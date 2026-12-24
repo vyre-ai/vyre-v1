@@ -9,6 +9,7 @@ import { scopedDb } from "../../../host/src/ctx/db.ts";
 import type { RawDb } from "../../../host/src/ctx/db.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { invitesSeam } from "../handlers/invite.ts";
+import { lockOut } from "../handlers/remove.ts";
 import type { MembersCtx, OwnedItem, RemovalAction, RemovalKind } from "../projections.ts";
 
 export const NOW = 1_760_000_000_000;
@@ -479,6 +480,10 @@ export function harness(now = NOW) {
       after: { targets: Array<{ kind: string; id: string }> };
     }>,
     projectRoles: new Map<string, Map<string, string>>(),
+    /** who gave each project of an invite: the host's seam runs it as the inviter */
+    projectsGivenBy: [] as string[],
+    /** `<channel>:<person>` who may not add people to that channel: not in it, or not managing it */
+    channelsNotTheirs: new Map<string, "no" | "unseen">(),
     devices: new Map<string, { id: string; revokedAt?: number }[]>(),
     holds: [] as { id: string; taskId: string; principal: { id: string }; actingFor?: string }[],
     owned: new Map<string, Partial<Record<RemovalKind, OwnedItem>>>(),
@@ -486,6 +491,8 @@ export function harness(now = NOW) {
     applied: [] as { person: string; kind: string; action: string; to?: string }[],
     /** capabilities (or "cap:arg") that fail, to see a join step retried */
     failing: new Set<string>(),
+    /** the error code a failing capability answers with */
+    failCode: "internal.unexpected",
     factors: new Map<string, "totp"[]>(),
     http: new Map<string, { status: number; body: unknown }>(),
     /** Vault items by handle: ones the caller may not use, and ones that are not in the Vault */
@@ -514,7 +521,7 @@ export function harness(now = NOW) {
     const i = (input ?? {}) as Record<string, any>;
     const arg = i.roleId ?? i.groupId ?? i.channelId ?? i.projectId ?? i.resource?.id ?? "";
     if (world.failing.has(cap) || world.failing.has(`${cap}:${arg}`))
-      throw fail("internal.unexpected", TRACE, { message: `${cap} is down` });
+      throw fail(world.failCode as Parameters<typeof fail>[0], TRACE, { message: `${cap} is down` });
     switch (cap) {
       case "spaces.get":
         return {
@@ -527,7 +534,11 @@ export function harness(now = NOW) {
         };
       case "access.roles.get": {
         const n = world.roles.get(i.roleId);
-        return n ? { role: { id: i.roleId, name: n }, holders: [] } : gone(TRACE, "validation.not_found");
+        const permissions = i.roleId === "rol_guest" ? ["chat.read"] : ["chat.read", "chat.write"];
+        const clearance = i.roleId === "rol_guest" ? "public" : "internal";
+        return n
+          ? { role: { id: i.roleId, name: n, permissions, clearance }, holders: [] }
+          : gone(TRACE, "validation.not_found");
       }
       case "access.groups.get":
         return world.groups.has(i.groupId) ? { group: { id: i.groupId } } : gone(TRACE, "validation.not_found");
@@ -538,8 +549,9 @@ export function harness(now = NOW) {
       case "access.principals.list":
         return {
           principals: [...world.principals.values()]
-            .filter((p) => p.kind === "person" && p.status === "active")
-            .map((p) => ({ id: p.id, name: p.name })),
+            .filter((p) => p.kind === (i.kind ?? "person") && p.status === (i.status ?? "active"))
+            .filter((p) => !i.q || p.name.toLowerCase().includes(String(i.q).toLowerCase()))
+            .map((p) => ({ id: p.id, name: p.name, status: p.status, roles: p.roles })),
         };
       case "access.roles.assign": {
         const p = world.principals.get(i.subject.id) ?? gone(TRACE, "validation.not_found");
@@ -627,7 +639,10 @@ export function harness(now = NOW) {
         return { ok: true };
       }
       case "gate.holds.list":
-        return { holds: world.holds.map((h) => ({ ...h })) };
+        return {
+          holds: world.holds.slice(Number(i.cursor ?? 0), Number(i.cursor ?? 0) + (i.limit ?? 50)).map((h) => ({ ...h })),
+          ...(world.holds.length > Number(i.cursor ?? 0) + (i.limit ?? 50) ? { next: String(Number(i.cursor ?? 0) + (i.limit ?? 50)) } : {}),
+        };
       case "gate.deny": {
         world.holds = world.holds.filter((h) => h.id !== i.holdId);
         return { ok: true };
@@ -664,8 +679,27 @@ export function harness(now = NOW) {
     db,
     emit(name: string, subject: string, payload: unknown) {
       events.push({ name, subject, payload });
+      // what access makes of it
+      const p = world.principals.get(subject);
+      if (p && name === "principal.suspended") p.status = "suspended";
+      if (p && name === "principal.reactivated") p.status = "active";
     },
     call,
+    invitedProject: {
+      give: async (a: { inviter: string; projectId: string; person: string; role: string }) => {
+        world.projectsGivenBy.push(a.inviter);
+        await call("projects.members.set", {
+          projectId: a.projectId,
+          principal: a.person,
+          role: a.role,
+          idempotencyKey: `join:${a.person}:project:${a.projectId}`,
+        });
+      },
+      roleOf: (projectId: string, id: string) => world.projectRoles.get(projectId)?.get(id) ?? "none",
+    },
+    mayAddToChannel: async (id: string, channelId: string) => world.channelsNotTheirs.get(`${channelId}:${id}`) ?? "yes",
+    mayGiveRoles: async (_space: string, id: string) =>
+      (world.principals.get(id)?.roles ?? []).some((r) => r === "rol_owner" || r === "rol_admin"),
     http: async (url: string) => {
       const r = world.http.get(url);
       if (!r) throw new Error(`no route for ${url}`);
@@ -686,7 +720,20 @@ export function harness(now = NOW) {
   };
   const ctx: MembersCtx = base;
   /** A signed-in call as person `id`. */
-  const as = (id: string): MembersCtx => ({ ...base, principal: { kind: "person", id } });
+  const as = (id: string): MembersCtx => by({ kind: "person", id });
+  /** The host call that locks a person out runs as the same caller, as it does on the server. */
+  const by = (principal: { kind: string; id: string }): MembersCtx => {
+    const mine: MembersCtx = {
+      ...base,
+      principal,
+      call: async (cap: string, i: unknown) => {
+        if (cap !== "host.hook.call.members.lock_out") return call(cap, i);
+        calls.push({ cap, input: i });
+        return lockOut(mine, (i as { input: { personId: string; reason?: string } }).input);
+      },
+    };
+    return mine;
+  };
   const anon: MembersCtx = { ...base };
   person("usr_owner", "Olive", ["rol_owner"]);
   person("usr_admin", "Ada", ["rol_admin"]);
@@ -698,6 +745,7 @@ export function harness(now = NOW) {
     world,
     person,
     as,
+    by,
     anon,
     ctx,
     advance(ms: number) {

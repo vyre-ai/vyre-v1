@@ -129,7 +129,9 @@ test("a 30 page PDF is drawn as pages: find steps through, a comment pins to pag
     assert.ok(copy, "the copy is a new file beside the original");
     const bytes = Buffer.from((await s.call("files.read", { fileId: copy.fileId, as: "base64" })).base64, "base64");
     assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
-    assert.doesNotMatch(bytes.toString("latin1"), /\/Font|\bBT\b|\bTj\b/, "no text operators in the copy");
+    // the dictionaries only: a page picture is compressed bytes, where the letters BT or Tj turn up by chance. What the pictures hold is read by the two extractors below
+    const dictionaries = bytes.toString("latin1").replace(/\bstream\r?\n[\s\S]*?endstream/g, "stream endstream");
+    assert.doesNotMatch(dictionaries, /\/Font|\bBT\b|\bTj\b/, "no text operators in the copy");
     const text = await s.call("previews.text", { fileId: copy.fileId });
     assert.equal((text.text ?? "").replace(/\s+/g, ""), "", "extracting text from the copy gives nothing");
     // a real extractor (pdf.js, in node) reads the copy: three pages, and not one word on any of them; the original gives its words

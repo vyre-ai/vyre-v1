@@ -16,8 +16,8 @@ export interface FileMarkdownEditorProps {
   /** The text the file has and its version. */
   text: string;
   version: number;
-  /** The text the file holds after each save, so the page reads it after Edit is left. */
-  onText?: (text: string) => void;
+  /** The text and version the file is at after each save: the page reads them after Edit is left, and hands them back to the editor. */
+  onText?: (text: string, version: number) => void;
   say?: (e: unknown) => void;
   /** Where the editor opens (a mount, a test). */
   startView?: MarkdownView;
@@ -50,8 +50,8 @@ export function FileMarkdownEditor({
   own.current = shown.own;
   const [view, setView] = useState<MarkdownView>(startView);
   useEffect(() => {
-    onText?.(fa.base.text);
-  }, [fa.base.text]);
+    onText?.(fa.base.text, fa.base.version);
+  }, [fa.base.text, fa.base.version]);
   const status = fa.auto.status;
   return (
     <View testID="file-md-editor" style={st.wrap}>

@@ -75,6 +75,7 @@ export default defineManifest({
       "console.diff_apply",
       "Apply a proposed change as the person, with on-behalf-of audit; fixes target Space-owned objects as changesets approved by their Manage holders",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { diffId },
         out: { applied: t.bool(), changesetId: t.opt(id.changeset), auditId: t.opt(t.str()) },
         perm: "console.access",

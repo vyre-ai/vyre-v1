@@ -1,6 +1,8 @@
 // governance (lane L7a). The host serves the generated stubs while host/modules.json says `status: 'stub'`; the flip to live is P-L7_LIVE's (ruling 25). Governance reaches the other modules only through
 // ctx.call (files, records, memory, audit, search, inbox, contacts, settings, access); it keeps holds, job state, findings and tombstones in its own tables.
-import { eraseIds } from "./handlers/erase.ts";
+import { eraseIds, eraseRecords } from "./handlers/erase.ts";
+import { onHoldAmong } from "./handlers/on-hold.ts";
+import type { HoldItem } from "../../packages/contracts/src/legal-hold.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 import * as h from "./handlers/index.ts";
@@ -57,6 +59,11 @@ export const hostCalls = {
     );
     return {};
   },
+  "governance.erase_records": async (_ctx: Ctx, i: { records: { type: string; id: string }[] }): Promise<void> => {
+    await eraseRecords(i.records);
+  },
+  /** Which of these are on legal hold: every delete for good asks this first (packages/contracts/src/legal-hold.ts). */
+  "governance.on_hold": (ctx: Ctx, i: { items: HoldItem[] }) => onHoldAmong(ctx, i),
   "governance.held_among": (ctx: Ctx, i: { person: string; ids: string[] }): number => {
     try {
       const held = new Set(
@@ -65,8 +72,10 @@ export const hostCalls = {
         ),
       );
       return [`person:${i.person}`, ...i.ids].filter((x) => held.has(x)).length;
-    } catch {
-      return 0;
+    } catch (e) {
+      // no hold was ever placed here; anything else is not an answer, and a delete must not go on without one
+      if (/no such table/i.test(e instanceof Error ? e.message : String(e))) return 0;
+      throw e;
     }
   },
 };

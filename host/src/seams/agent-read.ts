@@ -5,7 +5,7 @@
 // Paths that never pass through a capability are gated where they read: a CLI engine's disk folders (mounts.engine_folders, routed here), the agent computer's mirror (files.read as the agent,
 // routed here), git trees (git.* here), search and memory indexes (they index files.agent_view), and blob-route previews (host/src/routes/blobs.ts asks blobFor below).
 
-import { agentBound } from "../../../lib/redact.ts";
+import { FILE_CONTENT, agentBound } from "../../../lib/redact.ts";
 
 export interface GateSeed {
   principal: { kind: string; id: string };
@@ -14,6 +14,15 @@ export interface GateSeed {
   run?: string | undefined;
   origin?: string | undefined;
   forAgent?: string | undefined;
+  /** The agent that asked for a call a person said yes to. */
+  askedBy?: string | undefined;
+  /** The automation step this call is, with the agent that wrote it or filled it in. */
+  step?: { chosen?: { agentId?: string | undefined } | undefined; wrote?: { agentId?: string | undefined } | undefined } | undefined;
+}
+/** The action that opened a file on its way. Absent: the call was asked for itself. */
+export interface OpenedBy {
+  module: string;
+  effects: string;
 }
 export interface Refusal {
   code: string;
@@ -22,7 +31,7 @@ export interface Refusal {
 }
 export interface AgentGate {
   /** A write an agent may not make on a file it cannot read as it is. */
-  before(cap: string, input: unknown, seed: GateSeed): Promise<Refusal | null>;
+  before(cap: string, effects: string, input: unknown, seed: GateSeed, by?: OpenedBy): Promise<Refusal | null>;
   /** The output an agent may have, or a refusal. Capabilities outside the gate come back untouched. */
   after(
     cap: string,
@@ -30,19 +39,25 @@ export interface AgentGate {
     input: unknown,
     output: unknown,
     seed: GateSeed,
+    by?: OpenedBy,
   ): Promise<{ output: unknown } | { refuse: Refusal }>;
 }
 
 /** Families whose reads hand back a file's content, name, path or a snippet of it. */
 const PREFIXES = ["files.", "sheets.", "previews.", "changesets.", "search.", "memory.", "git.", "mounts."];
-/** Writes that would take a file out of its folder's layer. */
+/** Writes that would take a file out of its folder's layer, or put an earlier version nobody reviewed in place of the reviewed one. */
 export const CARRY_CAPS: ReadonlySet<string> = new Set([
   "files.copy",
   "files.move",
   "files.folder.move",
-  "files.share_external",
   "mail.send_file",
+  "files.restore_version",
+  "mounts.restore",
+  "git.push",
+  "git.sync",
 ]);
+/** Writes of a whole new text: refused while an agent can read only an older version of the file. */
+const OVER_CAPS: ReadonlySet<string> = new Set(["files.write", "files.save"]);
 /** Connector calls that reach a provider file a mount holds: the id names the provider's item. */
 export const CONNECTOR_CAPS: ReadonlyMap<string, string> = new Map([
   ["google.docs.get_document", "documentId"],
@@ -72,6 +87,33 @@ const who = (s: GateSeed): Record<string, unknown> => ({
   ...(s.run ? { run: s.run } : {}),
   ...(s.origin ? { origin: s.origin } : {}),
 });
+/** Is an agent behind this call: itself, the automation step it wrote or filled in, or the request a person said yes to. */
+const behind = (s: GateSeed): boolean =>
+  agentBound(s) || s.askedBy !== undefined || s.step?.chosen?.agentId !== undefined || s.step?.wrote?.agentId !== undefined;
+/** These keep the whole file for people (a preview, a repository on this server, the files module's own work); what they hand an agent is checked on its own way out. */
+const KEEPS_WHOLE: ReadonlySet<string> = new Set(["files", "previews", "mounts", "git"]);
+/** Reads that are checked when another action makes them: the ones that hand back content. Names in lists stay whole there. */
+const opensContent = (cap: string): boolean =>
+  FILE_CONTENT.has(cap) || CONNECTOR_CAPS.has(cap) || ["git.diff", "git.show", "changesets.diff", "changesets.get"].includes(cap);
+const FILE_ID = /^fil_[a-z0-9]+$/;
+/** Every file an input names, wherever in it. */
+function filesIn(v: unknown, out = new Set<string>()): Set<string> {
+  if (typeof v === "string") {
+    if (FILE_ID.test(v)) out.add(v);
+  } else if (Array.isArray(v)) for (const x of v) filesIn(x, out);
+  else if (isObj(v)) for (const x of Object.values(v)) filesIn(x, out);
+  return out;
+}
+/** Somebody outside the company, or anyone who has the link. */
+const external = (subject: unknown): boolean => isObj(subject) && (subject.kind === "actor" || subject.kind === "link");
+/** The files a call would send out or show to somebody outside. An edit of a mounted file goes back to where the file lives, so it carries nothing out. */
+function sends(cap: string, effects: string, input: unknown): string[] {
+  const outside =
+    (effects === "outward" && !cap.startsWith("mounts.")) ||
+    cap === "portal.file_link" ||
+    (cap === "files.share" && isObj(input) && external(input.subject));
+  return outside ? [...filesIn(input)] : [];
+}
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const unavailable = (cap: string): Refusal => ({
   code: "internal.unavailable",
@@ -82,6 +124,8 @@ const unavailable = (cap: string): Refusal => ({
 /** `call` runs a module's host call (the daemon's hook runner). */
 export function createAgentGate(d: {
   call(name: string, input: unknown): Promise<unknown>;
+  /** Only a person opens a private task to a project (seams/private-filing.ts). */
+  filing?(cap: string, input: unknown, seed: GateSeed): Refusal | null;
   warn?(msg: string, attrs: Record<string, unknown>): void;
 }): AgentGate {
   const ask = async (input: Record<string, unknown>): Promise<{ output: unknown } | { refuse: Refusal }> => {
@@ -91,10 +135,14 @@ export function createAgentGate(d: {
     throw new Error("the files gate answered nothing");
   };
   return {
-    async before(cap, input, seed) {
-      if (!CARRY_CAPS.has(cap) || !agentBound(seed)) return null;
+    async before(cap, effects, input, seed, by) {
+      const kept = by ? null : d.filing?.(cap, input, seed);
+      if (kept) return kept;
+      if (!behind(seed)) return null;
+      const out = sends(cap, effects, input);
+      if (!CARRY_CAPS.has(cap) && !OVER_CAPS.has(cap) && out.length === 0) return null;
       try {
-        const r = await ask({ phase: "before", cap, input, who: who(seed) });
+        const r = await ask({ phase: "before", cap, input, who: who(seed), ...(out.length ? { sends: out } : {}) });
         return "refuse" in r ? r.refuse : null;
       } catch (e) {
         d.warn?.("the read gate did not answer before a write", {
@@ -104,8 +152,11 @@ export function createAgentGate(d: {
         return unavailable(cap);
       }
     },
-    async after(cap, effects, input, output, seed) {
-      if (!agentBound(seed) || !gated(cap, effects)) return { output };
+    async after(cap, effects, input, output, seed, by) {
+      if (!behind(seed) || !gated(cap, effects)) return { output };
+      if (by && (KEEPS_WHOLE.has(by.module) || !(opensContent(cap) || (cap === "files.get" && by.effects === "outward"))))
+        return { output };
+      const opened = by ? { by } : {};
       try {
         const key = CONNECTOR_CAPS.get(cap);
         if (key !== undefined) {
@@ -122,9 +173,10 @@ export function createAgentGate(d: {
             input: { ...(m.fileId ? { fileId: m.fileId } : {}), ...(m.folderId ? { folderId: m.folderId } : {}) },
             output,
             who: who(seed),
+            ...opened,
           });
         }
-        return await ask({ phase: "after", cap, input, output, who: who(seed) });
+        return await ask({ phase: "after", cap, input, output, who: who(seed), ...opened });
       } catch (e) {
         d.warn?.("the read gate did not answer", { cap, error: e instanceof Error ? e.message : String(e) });
         return { refuse: unavailable(cap) };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { bootFlowSpace, expectStatus, short } from "./02-space.ts";
 
 test("folders.create, place and unplace answer 200 and the item follows the folder", async () => {
-  const s = await bootFlowSpace(["access", "members", "files", "devices", "spaces", "tasks"]);
+  const s = await bootFlowSpace(["access", "members", "files", "devices", "spaces", "tasks", "chat"]);
   try {
     const owner = s.signedIn("usr_olivia", "dev_olivia1");
     const folder = expectStatus(
@@ -17,7 +17,9 @@ test("folders.create, place and unplace answer 200 and the item follows the fold
       200,
       "folders.create",
     ).folder.id as string;
-    const item = { type: "channel", id: "chn_general" };
+    // a real channel: the door asks the chat module whether a channel is there
+    const made = await s.call("channels.create", owner, { idempotencyKey: "place-channel", name: "general", visibility: "public" });
+    const item = { type: "channel", id: expectStatus(made, 200, "channels.create").channel.channelId as string };
     expectStatus(await s.call("folders.place", owner, { resource: item, folderId: folder }), 200, "folders.place");
     const moved = expectStatus(
       await s.call("folders.create", owner, {

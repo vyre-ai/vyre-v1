@@ -11,7 +11,7 @@ Allow or stop an outside actor using the Engineer MCP toolset
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -6,6 +6,8 @@ export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> =
 
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.acts.list": Handler<"gate.acts.list", X>;
+  "gate.agent_lines.get": Handler<"gate.agent_lines.get", X>;
+  "gate.agent_lines.set": Handler<"gate.agent_lines.set", X>;
   "gate.allow.list": Handler<"gate.allow.list", X>;
   "gate.allow.remove": Handler<"gate.allow.remove", X>;
   "gate.allow.set": Handler<"gate.allow.set", X>;
@@ -17,9 +19,16 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.grants.goal": Handler<"gate.grants.goal", X>;
   "gate.grants.set": Handler<"gate.grants.set", X>;
   "gate.grants.take": Handler<"gate.grants.take", X>;
+  "gate.holds.chat": Handler<"gate.holds.chat", X>;
   "gate.holds.get": Handler<"gate.holds.get", X>;
   "gate.holds.list": Handler<"gate.holds.list", X>;
   "gate.holds.revise": Handler<"gate.holds.revise", X>;
+  "gate.keys.list": Handler<"gate.keys.list", X>;
+  "gate.keys.release": Handler<"gate.keys.release", X>;
+  "gate.left.add": Handler<"gate.left.add", X>;
+  "gate.left.clear": Handler<"gate.left.clear", X>;
+  "gate.left.done": Handler<"gate.left.done", X>;
+  "gate.left.list": Handler<"gate.left.list", X>;
   "gate.links.known": Handler<"gate.links.known", X>;
   "gate.park": Handler<"gate.park", X>;
   "gate.release": Handler<"gate.release", X>;
@@ -27,4 +36,5 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.rules.list": Handler<"gate.rules.list", X>;
   "gate.rules.set": Handler<"gate.rules.set", X>;
   "gate.taint.mark": Handler<"gate.taint.mark", X>;
+  "gate.text.outside": Handler<"gate.text.outside", X>;
 }

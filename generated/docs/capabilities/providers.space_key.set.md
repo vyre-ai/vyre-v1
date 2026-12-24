@@ -11,7 +11,7 @@ An owner or admin sets or replaces the Space AI key: it is checked with the prov
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

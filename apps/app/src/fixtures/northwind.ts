@@ -10,9 +10,9 @@ export const northwind: SpaceFixture = {
     team: true,
     role: "Owner",
   },
-  me: "usr_imran",
+  me: "usr_ilian",
   people: [
-    { id: "usr_imran", name: "Imran Ibarra", role: "Owner" },
+    { id: "usr_ilian", name: "Ilian Ibarra", role: "Owner" },
     { id: "usr_maya", name: "Maya Chen", role: "Admin", online: true },
     { id: "usr_omar", name: "Omar Haddad", role: "Member", online: true },
     { id: "usr_lena", name: "Lena Ortiz", role: "Member" },

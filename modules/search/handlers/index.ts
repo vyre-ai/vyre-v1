@@ -502,7 +502,8 @@ const threadSource: Source = async (ctx, id) => {
     kind: "chat",
     title,
     body,
-    link: `vyre://thread/${id}`,
+    // the chat a task has for its work belongs to that task: its link says which, so a list can show the two as one
+    link: text(t["scopeType"]) === "task" && text(t["scopeId"]) ? `vyre://task/${text(t["scopeId"])}` : `vyre://thread/${id}`,
     label: 0,
     resource: { type: "thread", id },
     ...(text(t["folderId"]) ? { folderId: text(t["folderId"]) } : {}),

@@ -32,8 +32,8 @@ import { assertWithinCpu, timeCpu } from "./support/cpu-time.ts";
 const D = { doc: true } as const;
 const schema = getSchema(markdownExtensions({ doc: {} }));
 const T = "2026-11-19T10:00:00Z";
-const who = { author: "Imran", now: () => T };
-const meta = (a = "Imran"): string => `{>>${a}|${T}<<}`;
+const who = { author: "Ilian", now: () => T };
+const meta = (a = "Ilian"): string => `{>>${a}|${T}<<}`;
 
 const roundtrip = (md: string): string => docToMarkdown(markdownToDoc(md, D), D);
 /** What the page writes back for a file it opened and did not touch: the text in the style it was found. */
@@ -100,11 +100,11 @@ test("chips: what a chip shows follows the record (name, value, amber when it ha
   assert.equal(fieldLabel("sign:client"), "Client signs");
   assert.equal(fieldLabel("date:client"), "Client signing date");
   assert.equal(chipLook("client.name").state, "name");
-  const rec = (k: string): string | null | undefined => ({ "client.name": "Imran Ibarra", fee: "" })[k] ?? null;
+  const rec = (k: string): string | null | undefined => ({ "client.name": "Ilian Ibarra", fee: "" })[k] ?? null;
   assert.deepEqual(chipLook("client.name", rec), {
     state: "value",
-    text: "Imran Ibarra",
-    title: "Client name: Imran Ibarra",
+    text: "Ilian Ibarra",
+    title: "Client name: Ilian Ibarra",
   });
   assert.equal(chipLook("fee", rec).state, "missing");
   assert.equal(chipLook("other", rec).state, "missing");
@@ -158,7 +158,7 @@ test("suggestions: CriticMarkup is only text on a page that is not a document", 
 test("suggestions: the text-level reader lists, counts and settles them the way a person's Accept all does", () => {
   const md = `One {++two++}${meta()} {--three--}${meta("Agent")} {~~four~>five~~}${meta()}\n\n\`\`\`\n{++kept++}\n\`\`\`\n`;
   assert.equal(countCritic(md), 3);
-  assert.deepEqual(criticAuthors(md), ["Imran", "Agent"]);
+  assert.deepEqual(criticAuthors(md), ["Ilian", "Agent"]);
   assert.deepEqual(
     listCritic(md).map((c) => c.kind),
     ["add", "del", "sub"],
@@ -222,8 +222,8 @@ test("review: accept and reject each, or all, and nothing else on the page moves
   assert.deepEqual(
     all.map((c) => [c.kind, c.author]),
     [
-      ["add", "Imran"],
-      ["del", "Imran"],
+      ["add", "Ilian"],
+      ["del", "Ilian"],
       ["sub", "Agent"],
     ],
   );

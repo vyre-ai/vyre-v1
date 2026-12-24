@@ -11,7 +11,7 @@ Switch a field's "Can go in emails"; private and secret fields never can
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

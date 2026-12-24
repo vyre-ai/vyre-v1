@@ -1,0 +1,1 @@
+Talk sessions the page never closed are billed: opening a new session closes the person's earlier open ones at that moment, and a sweep every ten minutes closes any session open for an hour, each billed at least one minute at the voice provider's list price. The Deepgram and ElevenLabs prices are the ones read on 17 Dec 2026 ($0.29 and $0.22 an hour).

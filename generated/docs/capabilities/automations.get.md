@@ -126,11 +126,28 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
   };
+  authors?: Array<{
+      stepId: string;
+      by: string;
+      person: boolean;
+      outside?: boolean;
+    }>;
+  unkept?: boolean;
   canEdit?: boolean;
+  missed?: {
+    count: number;
+    lastAt?: number;
+    reason: "late" | "busy" | "not_started" | "unreadable" | "license";
+    why: string;
+  };
+  failedInRow?: number;
+  reads?: Array<string>;
+  draftReads?: Array<string>;
   draft?: {
     definition: {
       triggers: Array<{
@@ -195,6 +212,12 @@ type Out = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -262,6 +285,12 @@ type Out = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 ```
@@ -284,6 +313,14 @@ type Out = {
     "version": 1
   },
   "output": {
+    "authors": [
+      {
+        "by": "example",
+        "outside": true,
+        "person": true,
+        "stepId": "example"
+      }
+    ],
     "automation": {
       "alerts": {
         "escalation": [
@@ -312,6 +349,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",
@@ -405,6 +443,14 @@ type Out = {
     "canEdit": true,
     "draft": {
       "at": 1,
+      "authors": [
+        {
+          "by": "example",
+          "outside": true,
+          "person": true,
+          "stepId": "example"
+        }
+      ],
       "baseVersion": 1,
       "by": "example",
       "definition": {
@@ -484,8 +530,26 @@ type Out = {
       },
       "rev": 1
     },
+    "draftReads": [
+      "example"
+    ],
+    "failedInRow": 1,
+    "missed": {
+      "count": 1,
+      "lastAt": 1760000000000,
+      "reason": "late",
+      "why": "example"
+    },
     "proposal": {
       "at": 1,
+      "authors": [
+        {
+          "by": "example",
+          "outside": true,
+          "person": true,
+          "stepId": "example"
+        }
+      ],
       "baseVersion": 1,
       "by": "example",
       "definition": {
@@ -566,7 +630,11 @@ type Out = {
       "for": "example",
       "steps": 1,
       "summary": "example"
-    }
+    },
+    "reads": [
+      "example"
+    ],
+    "unkept": true
   }
 }
 ```

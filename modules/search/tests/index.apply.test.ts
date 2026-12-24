@@ -605,3 +605,16 @@ test("a text file that lives at its provider and cannot be fetched right now is 
     ["fil_drive"],
   );
 });
+
+test("the chat a task has for its work points at that task; any other chat at itself", async () => {
+  const h = harness({
+    respond: {
+      "threads.get": (i) => ({ thread: { threadId: i["threadId"], kind: "thread", title: "Send the lease", ...(i["threadId"] === "thr_t" ? { scopeType: "task", scopeId: "tsk_l" } : { scopeType: "goal", scopeId: "gol_1" }) } }),
+      "chat.messages.list": () => ({ messages: [{ messageId: "msg_1", body: "The lease is signed", enc: 0 }] }),
+    },
+  });
+  await indexApply(h.ctx, { entity: "thread", id: "thr_t", op: "upsert", seq: 1 });
+  await indexApply(h.ctx, { entity: "thread", id: "thr_g", op: "upsert", seq: 2 });
+  const { hits } = await query(h.ctx, { q: "signed" });
+  assert.deepEqual(hits.map((x) => [x.id, x.link]).sort(), [["thr_g", "vyre://thread/thr_g"], ["thr_t", "vyre://task/tsk_l"]]);
+});

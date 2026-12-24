@@ -2,7 +2,7 @@
 // where others read. The line is one link_card (the shape the app already draws); Undo is memory.undo on the fact, named by the card's target.
 import { ensure } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
 
 interface Said {

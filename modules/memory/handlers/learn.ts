@@ -9,7 +9,10 @@
 // stored in someone's private memory. A chat with "Don't remember this chat" on teaches nothing, by model or by rules.
 // DECISION: two seams stay open for sibling lanes. Where a learned fact lands (lane l-profile: the person's Private profile) is `target`; what a fact learned in a shared chat carries about its
 //   audience (lane l-chatleaks) is `audience`. Sealing to the person's key (lane l-memkeys) is insertFact's own (sealText), so it applies here unchanged.
+import { readIn } from "../read-words.ts";
+import { aiPaused, refusedChats } from "../../../packages/contracts/src/errors.ts";
 import { IMPORTED_PREAMBLE } from "../../../lib/recall-intent.ts";
+import { outsideOf } from "../outside.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
 import { cheapestModel } from "../learn-model.ts";
 import { HOWS, correctionOf, groundedIn, lessonsOn, writeLesson } from "../lessons.ts";
@@ -293,6 +296,11 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     ...(from >= 0 ? { after: from } : {}),
     limit: 200,
   })) as { messages: Array<CaptureMessage & { threadSeq?: number }> };
+  // what an agent said after it read outside words is not learned from, nor what the asker wrote as a guest; asked before the cursor moves, so without an answer these lines wait for the next pass
+  const outside = await outsideOf(ctx, [
+    input.threadId,
+    ...page.messages.filter((m) => m.author.kind === "agent" || m.author.id === asker).map((m) => m.messageId),
+  ]);
   const seen = cursorOf(ctx, input.threadId, asker); // read again: a pass that ended meanwhile may have taken some of these
   const fresh = page.messages
     .filter((m) => num(m.threadSeq) > seen)
@@ -315,6 +323,7 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     const mine = m.author.kind === "person" && m.author.id === asker;
     // other people's lines never reach the pass: what they said is not this person's to keep
     if (!mine && m.author.kind !== "agent") continue;
+    if (mine && outside.has(m.messageId)) continue;
     // a line said before someone now in the place joined is not theirs to read. An agent's line from then (a "Noted" line, an answer) is not handed to the model at all, so nothing can be made of it
     // in the place's memory; a line the asker said then, still waiting for its pass, may be kept, but only in their own layer
     const early = num((m as { createdAt?: number }).createdAt) < cut;
@@ -322,7 +331,12 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     if (early && mine) beforeJoin.add(m.messageId);
     if (chars > MAX_PROMPT_LINES_CHARS) break;
     chars += Math.min(m.body.length, MAX_LINE_CHARS);
-    lines.push({ n: lines.length + 1, mine, m });
+    const unheard = !mine && (outside.has(input.threadId) || outside.has(m.messageId));
+    lines.push({
+      n: lines.length + 1,
+      mine,
+      m: unheard ? { ...m, body: "(left out: it may hold words from outside)" } : m,
+    });
   }
   if (!worthAPass(lines)) return none("nothing_new");
   const mineOnly = lines.filter((l) => l.mine).map((l) => l.m);
@@ -339,7 +353,12 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
   const audience = seams.audience({ threadId: input.threadId, shared, people });
   const who: Who = agentId ? { actor: agentId, kind: "agent" } : whoIs(ctx);
   const sourceKind: SourceKind = t.kind === "channel" ? "channel" : "chat";
-  const known = liveFacts(ctx, target);
+  const live = liveFacts(ctx, target);
+  const strange = await outsideOf(
+    ctx,
+    live.map((f) => f.id),
+  );
+  const known = live.filter((f) => !strange.has(f.id));
   const keepLessons = await lessonsOn(ctx);
   const w: Writer = {
     ctx,
@@ -433,7 +452,13 @@ async function modelPass(
   if (reserve(ctx, p.asker, p.day, caps, held) !== null) return false;
   let out: { text: string; tokensIn: number; tokensOut: number };
   try {
-    out = (await ctx.call("engine.complete", { accountRef: acct.ref, model, system, prompt })) as typeof out;
+    out = (await ctx.call("engine.complete", {
+      accountRef: acct.ref,
+      model,
+      system,
+      prompt,
+      chats: [input.threadId],
+    })) as typeof out;
   } catch (e) {
     settle(ctx, p.asker, p.day, held, null);
     // the person's computer is off or not on a private link: nothing is wrong with the account, so the pass is only skipped (the rules run) and no pause is put on it
@@ -442,6 +467,8 @@ async function modelPass(
       ctx.log.warn("memory learning skipped: the person's computer did not take the pass", { code });
       return false;
     }
+    // the Space's AI rule keeps this chat from this company, or all AI is paused: this pass is skipped, the account is fine
+    if (refusedChats(e) || aiPaused(e)) return false;
     accountFailed(ctx, acct.ref, ctx.now(), isLimitError(e));
     ctx.log.warn("memory learning paused for an account", {
       limit: isLimitError(e),
@@ -585,6 +612,7 @@ function write(
     sourceLink: lineLink(w.threadId, f.messageId),
     how: "learn" as const,
     who: w.who,
+    reads: readIn(w.threadId, w.agentId),
   };
   let fact: Fact;
   if (w.place && w.heard && !f.replaces) {

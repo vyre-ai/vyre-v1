@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (124)
+## Capabilities (138)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -82,6 +82,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.rewind](../capabilities/chat.rewind.md): Go back in a chat with an agent to a point: the agent's work folder is put back, the agents stop reading the messages after it, one line says so. Messages stay; anything sent stays sent. Your own message only; only the person
 - [chat.round.decide](../capabilities/chat.round.decide.md): Go with one agent's answer after a message asked several: one quiet line, "Decided: going with Nova's answer", in the chat. Only the person who asked, only for an agent that answered; no agent is woken by it
 - [chat.round.discuss](../capabilities/chat.round.discuss.md): Let the agents that answered a message talk it over: the thread under the message gets the answers and a request for one short turn each, ending on one line that starts "Decided:". The engine's hand-off limits cap it at four turns. Only the person who asked
+- [chat.rule_line](../capabilities/chat.rule_line.md): The engine only: when this Space's AI rule or license stops a reply and the agent may not write in that chat, leave one line that says why
 - [chat.screen.get](../capabilities/chat.screen.get.md): The screen context the person sent with a message (or the latest in the thread): the place, open objects, selection, filters and a summary of visible rows
 - [chat.search](../capabilities/chat.search.md): Search the messages of every chat and channel you are in, by the words and by meaning; each hit names its message so a screen can jump to it
 - [chat.share](../capabilities/chat.share.md): Share a message to another chat (a channel or a person): a card there carries it, and a card here says where it went; both open the other chat. You must be able to write in the chat it goes to
@@ -89,6 +90,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.thread](../capabilities/chat.thread.md): Open or create the inline thread under a message; an @mentioned agent works inside it
 - [chat.title_make](../capabilities/chat.title_make.md): Name a chat from its first real request: 2 to 5 plain words, on a cheap model of the account that ran the turn or from the request's own words, never from a greeting. Made again once if the first came from a thin request; never after a person renamed the chat
 - [chat.transcript.append](../capabilities/chat.transcript.append.md): Append canonical transcript rows for a turn (every engine writes here, API drivers directly and CLI drivers through hooks)
+- [chat.transcript.brief](../capabilities/chat.transcript.brief.md): One page of a chat, built by code with keys removed: the job, the person's own words, what failed and where it stopped. A person copies it elsewhere; an agent gets it after a change of model
 - [chat.transcript.get](../capabilities/chat.transcript.get.md): Read one turn of a transcript verbatim
 - [chat.transcript.purge](../capabilities/chat.transcript.purge.md): Remove messages and blocks older than a time from chats and channels, a batch at a time; threads listed in skipThreadIds (held ones) are left whole (retention)
 - [chat.transcript.read](../capabilities/chat.transcript.read.md): Read a window of a transcript as Markdown (the chats/<id>/transcript.md view)
@@ -96,6 +98,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.transcript.summarize](../capabilities/chat.transcript.summarize.md): Refresh the rolling summary on a cheap model in the background
 - [chat.transcript.summary](../capabilities/chat.transcript.summary.md): The rolling summary of a thread and the pointer to its transcript, used to hand off to another engine
 - [chat.unpin](../capabilities/chat.unpin.md): Remove the pinned marker from a message
+- [chat.waiting_line](../capabilities/chat.waiting_line.md): System: leave one line under Vyre's own name in a chat where an agent has not started on a message or stopped on a task, and wake the chat's lead for the person the work is for. The words are fixed; answers told: false when no other agent leads the chat
 - [chats.presence](../capabilities/chats.presence.md): Who is around (online or away; offline people are left out) and which agents are working now, with the chat when the asker may read it: the sidebar's dots and rings
 - [chats.sidebar](../capabilities/chats.sidebar.md): The Chats sidebar in one answer: what needs me, my goals, pinned, chats, channels and team, each with its first rows, its total and its marks, plus the one number for the rail
 - [threads.add_agent](../capabilities/threads.add_agent.md): Add an agent to a thread as listening (or leading when it is the only agent)
@@ -103,31 +106,42 @@ Requires: engine, hooks, mcp, members.
 - [threads.agent.create](../capabilities/threads.agent.create.md): Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it
 - [threads.agent_settings.set](../capabilities/threads.agent_settings.set.md): Set how and when one agent answers in one chat: mode lead (answers everything), listen (when tagged) or quiet (listening, posts only when poked); when always, topics or hours; topics, hours and style (short or full). A tag or a poke still reaches an agent that is not quiet
 - [threads.archive](../capabilities/threads.archive.md): Archive a chat for me: it leaves my list and waits in my Archived section; the others in a group chat still see it. New messages do not bring it back, an @mention of me does
-- [threads.close](../capabilities/threads.close.md): Close a thread (idle with nothing waiting, or done)
+- [threads.assign_project](../capabilities/threads.assign_project.md): System: put old chats under their projects from what the other modules say. The first of the seven ways a chat reached a project wins; a chat that already has another project keeps it and the clash is returned. undo takes the project off again; dryRun counts and writes nothing
+- [threads.close](../capabilities/threads.close.md): Mark a thread done
+- [threads.continue_from](../capabilities/threads.continue_from.md): Carry on from a message in a new thread of its project; the source keeps one quiet line
 - [threads.delete](../capabilities/threads.delete.md): Delete a chat only I am in (me and agents): hidden everywhere, running turns stop first, undone with threads.restore until the retention purge removes it. A chat with other people is left, not deleted
 - [threads.erase](../capabilities/threads.erase.md): Erase one chat thread for good: messages, blocks, pins, reactions, attachment links, transcript rows, summaries and search entries (governance erase)
+- [threads.fold](../capabilities/threads.fold.md): System: fold a short, quiet reply chain into the thread it hangs under. Its messages keep their ids and move to the end of the parent, each quoting what it answered; the old thread stays as a tombstone that points to the parent. dryRun says what would happen and writes nothing
 - [threads.follow](../capabilities/threads.follow.md): Follow a thread (its replies reach me), mute it (I stay in it, its replies are quiet and do not count as new) or leave it
 - [threads.get](../capabilities/threads.get.md): Read one thread with its members, agents, modes, plan mode and (for helpers) the address bar path
+- [threads.given_to](../capabilities/threads.given_to.md): The chats of a project that a person was given by name: they keep these when their role in the project ends. A chat you may not read is left out and not counted
 - [threads.invite_guest](../capabilities/threads.invite_guest.md): Invite someone by email as a guest of this channel chat only: no files folder, no records, no other chats. level view reads, reply also writes. Only the channel owner or a manager invites; a private chat becomes a channel first
 - [threads.leave](../capabilities/threads.leave.md): Leave a chat that has other people in it: I stop being a member, they keep it. A channel is left with channels.leave
 - [threads.list](../capabilities/threads.list.md): List threads by kind, folder, scope or record; or the threads I am in, newest reply first
-- [threads.make_channel](../capabilities/threads.make_channel.md): Make a private chat into a channel with another person; the new channel links back to the chat
+- [threads.list_with_state](../capabilities/threads.list_with_state.md): The threads of a project, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
+- [threads.main](../capabilities/threads.main.md): Open my main chat with an agent: the one we always use, made the first time
+- [threads.make_channel](../capabilities/threads.make_channel.md): Make a private chat into a channel with another person; the chat itself stays private
 - [threads.mark_read](../capabilities/threads.mark_read.md): Mark a thread read up to a sequence number, or unread again (the newest message from someone else counts as new)
 - [threads.mark_unread_from](../capabilities/threads.mark_unread_from.md): Mark a thread unread from one message on: the read point goes back to just before that message, so it and everything after it count as new (it never moves the point forward)
 - [threads.members.add](../capabilities/threads.members.add.md): Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (Include earlier messages), a goal chat shows its history, and agents stop using the asker's private profile there. A chat's own agents become visible to the newcomer.
 - [threads.members.remove](../capabilities/threads.members.remove.md): Remove a person from a thread
-- [threads.move](../capabilities/threads.move.md): Move a chat into a project: it then belongs to the project (its memory and its people). Needs Manage on the chat and the right to add to the project; audited
+- [threads.move](../capabilities/threads.move.md): Move a chat into a project, or out with null; audited
 - [threads.open_state](../capabilities/threads.open_state.md): System: whether a chat still exists and whether it is closed, and nothing else, for the host's clean-up jobs. A private chat answers like any other: its content and members stay unreadable
 - [threads.outside_agent.add](../capabilities/threads.outside_agent.add.md): Bring an outside agent into this chat with exactly this chat, its project, files folder and record, each tagged with the chat; it shows as "<person> (Agent)" and removing it ends access at once. You can only give what you hold
 - [threads.outside_agent.remove](../capabilities/threads.outside_agent.remove.md): Take an outside agent out of this chat and end every grant that bringing it in gave, at once
 - [threads.poke](../capabilities/threads.poke.md): Poke an agent: one turn for it now, even if it is listening. It reads the last 12 messages and tool calls, answers the poker, and its reply carries "Poked by <person>". An outside agent gets the poke in its queue
+- [threads.promote](../capabilities/threads.promote.md): System: list a reply chain as a thread of its own, in the project of its parent, and leave one quiet line in the parent that says where the replies went on
+- [threads.read_summary](../capabilities/threads.read_summary.md): The summary of another thread you may read, with the thread it came from; refused for a narrowed thread you are not in
 - [threads.remove_agent](../capabilities/threads.remove_agent.md): Remove an agent from a thread
 - [threads.reopen](../capabilities/threads.reopen.md): Reopen a closed thread
 - [threads.restore](../capabilities/threads.restore.md): Undo the delete of my chat (the Undo toast), while it has not been purged
 - [threads.set_agent_replies](../capabilities/threads.set_agent_replies.md): Choose where the agents of a chat reply: in the thread under the message that asked them, or in the chat itself. Approvals and answers an agent marks Also send to the chat still come to the chat
 - [threads.set_folder](../capabilities/threads.set_folder.md): Set the thread work folder (the folder chip above the composer)
-- [threads.set_mode](../capabilities/threads.set_mode.md): Set how much the agents of a chat may do alone: auto (the default), ask (Ask first) or plan. Anything that leaves Vyre is held for a yes in every mode
+- [threads.set_mode](../capabilities/threads.set_mode.md): Set how much a chat's agents may do alone: auto (the default), ask, plan or never (only a person sets it; what would wait is refused)
 - [threads.set_plan_mode](../capabilities/threads.set_plan_mode.md): Switch plan mode for a thread: the agent may read and plan but changes nothing until a plan is approved
+- [threads.set_reach](../capabilities/threads.set_reach.md): Narrow a thread of a project to some of the project's people, or open it to the whole project again. A person only: an agent is refused. The people are recorded by id and can never reach past the project. The answer says enforced false until the door narrows the grant below the thread
+- [threads.settle_replies](../capabilities/threads.settle_replies.md): System: walk every reply chain, a batch at a time, and fold or promote each by the rule (3 messages or fewer and nothing open folds; anything else is promoted; a chain whose facts cannot be read waits). Run it with dryRun first and read the numbers
+- [threads.start](../capabilities/threads.start.md): Start a thread with agents and people, in a project or alone, about a Plan piece, or from a message
 - [threads.unarchive](../capabilities/threads.unarchive.md): Put an archived chat back in my list
 - [threads.update](../capabilities/threads.update.md): Rename a thread
 
@@ -164,12 +178,12 @@ Requires: engine, hooks, mcp, members.
 - [plan.step_done](../events/plan.step_done.md): A plan step finished
 - [tab.opened](../events/tab.opened.md): An agent opened a side tab for a person (delivered live to that person devices)
 - [thread.archived](../events/thread.archived.md): A person archived a chat: it left their list only
-- [thread.closed](../events/thread.closed.md): A thread was closed
+- [thread.closed](../events/thread.closed.md): A thread was marked done, by a person or by an agent whose work is done
 - [thread.deleted](../events/thread.deleted.md): A person deleted a chat only they were in: hidden everywhere, kept for Undo and the audit trail until the retention purge
 - [thread.erased](../events/thread.erased.md): A chat thread was erased for good with its messages, blocks, pins and transcript (ids only)
 - [thread.plan_mode_changed](../events/thread.plan_mode_changed.md): Plan mode was switched for a thread
 - [thread.promoted](../events/thread.promoted.md): A private chat became a channel with another person
-- [thread.reopened](../events/thread.reopened.md): A thread was reopened
+- [thread.reopened](../events/thread.reopened.md): A thread was reopened: a person reopened it, someone wrote in it, or its work was woken
 - [thread.replied](../events/thread.replied.md): A reply landed in a thread someone follows
 - [thread.restored](../events/thread.restored.md): A person undid the delete of their chat
 - [thread.started](../events/thread.started.md): A thread, chat or channel main thread was started

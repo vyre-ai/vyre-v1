@@ -168,7 +168,7 @@ export function editedWords(n: Pick<Note, "clip" | "createdAt" | "updatedAt">, n
   return `${verb} ${whenWords(n.updatedAt, now, offsetMin)}`;
 }
 
-/** Where a note was saved from, for the line on the opened note: "From: Weinberger Law prep, 9:12". Null when it came from nowhere. A chat its owner can no longer read keeps only the time. */
+/** Where a note was saved from, for the line on the opened note: "From: Halloway Law prep, 9:12". Null when it came from nowhere. A chat its owner can no longer read keeps only the time. */
 export function fromLine(
   n: Pick<Note, "from">,
   now: number,

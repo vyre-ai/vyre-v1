@@ -174,7 +174,7 @@ test("the turn says who stopped it: a person, a guest or an agent, on the engine
     asker: t.asker,
     stoppedBy: { id: "usr_sam", kind: "person" },
   });
-  assert.deepEqual(turnGet(w.h.ctx as never, { turnId: t.id }).what.turn.stoppedBy, { id: "usr_sam", kind: "person" });
+  assert.deepEqual((await turnGet(w.h.ctx as never, { turnId: t.id })).what.turn.stoppedBy, { id: "usr_sam", kind: "person" });
   w.hold.open();
   await w.engine.idle(THREAD);
 });

@@ -1,0 +1,2 @@
+- Moving an automation to the Space now says which lists it reads. A shared automation reads only those, as whoever turned it on, and what a run read is shown only to people who may read it.
+- A shared automation: a test or a switched off one reads only what the person who presses may read; a change while off ends the earlier permission; failure messages and results never quote records, and the record that set a run off is shown only to people who may read it.

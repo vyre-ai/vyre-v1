@@ -398,7 +398,7 @@ export function CardButton({
   );
 }
 
-/** The one line an answered card folds to: "Allowed · edit Q4 pricing.docx", "Sent to Aliza · 04:38", "Not sent". */
+/** The one line an answered card folds to: "Allowed · edit Q4 pricing.docx", "Sent to Alina · 04:38", "Not sent". */
 export function CardDone({
   ok = true,
   text,

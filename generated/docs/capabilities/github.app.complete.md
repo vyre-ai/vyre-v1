@@ -11,7 +11,7 @@ Finish the manifest flow: exchange the code, store the app key in the Vault and 
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -9,6 +9,12 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "mounts.add": Handler<"mounts.add", X>;
   "mounts.browse": Handler<"mounts.browse", X>;
   "mounts.company_drive": Handler<"mounts.company_drive", X>;
+  "mounts.database_add": Handler<"mounts.database_add", X>;
+  "mounts.database_change": Handler<"mounts.database_change", X>;
+  "mounts.database_list": Handler<"mounts.database_list", X>;
+  "mounts.database_remove": Handler<"mounts.database_remove", X>;
+  "mounts.database_rows": Handler<"mounts.database_rows", X>;
+  "mounts.database_tables": Handler<"mounts.database_tables", X>;
   "mounts.doc_insert_text": Handler<"mounts.doc_insert_text", X>;
   "mounts.doc_replace_text": Handler<"mounts.doc_replace_text", X>;
   "mounts.editors": Handler<"mounts.editors", X>;

@@ -1,4 +1,4 @@
-// A call that names an agent by something that cannot be an agent's id never leaves the app (Meier, 30 Nov 2026: three bad_input answers a screen for a member whose Assistant was never made).
+// A call that names an agent by something that cannot be an agent's id never leaves the app (Larkin, 30 Nov 2026: three bad_input answers a screen for a member whose Assistant was never made).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CapError, createCapCaller, malformedAgentId } from "./index.ts";

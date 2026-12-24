@@ -16,3 +16,20 @@ test("a card that reads by capability hears each invalidate, and stops when it l
   hooks.invalidate();
   assert.equal(heard, 1);
 });
+
+test("when only work moved, what the person set up is not read again, and everything else is", async () => {
+  const read: string[] = [];
+  const hooks = createRemoteScreenHooks({ screens: new Map(), read: async (cap) => (read.push(cap), {}) });
+  const offs = ["connections.list", "tasks.needs_you"].map((c) => hooks.capQuery(c).subscribe(() => undefined));
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  await settle();
+  read.length = 0;
+  hooks.invalidate({ work: true });
+  await settle();
+  assert.deepEqual(read, ["tasks.needs_you"]);
+  read.length = 0;
+  hooks.invalidate();
+  await settle();
+  assert.deepEqual(read.sort(), ["connections.list", "tasks.needs_you"]);
+  for (const off of offs) off();
+});

@@ -1,5 +1,5 @@
 // @loop-bound: this test asserts how long the event loop is held, so CI runs it in the loop-bound job on its own cores (check.yml), never in a shared shard (scripts/loop-bound.ts)
-// The first document the index consumer put in after a start held the thread for 16 s on a firm of 275,000 documents (Meier, 1 Dec 2026: search.fts, 15.9 s, again at every start): removing the old
+// The first document the index consumer put in after a start held the thread for 16 s on a firm of 275,000 documents (Larkin, 1 Dec 2026: search.fts, 15.9 s, again at every start): removing the old
 // vector of that one document loaded every vector of the Space from the table in one stretch. A write now changes the table and the copy in memory only when that is loaded; the load is a reader's, a page
 // at a time with the loop given back.
 import test from "node:test";

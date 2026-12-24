@@ -12,7 +12,7 @@ Type text into the focused element or a ref; secrets only as #Handle.field refer
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -31,6 +31,7 @@ type In = {
   ref?: string;
   text: string;
   submit?: boolean;
+  step?: string;
 };
 ```
 
@@ -42,6 +43,7 @@ type Out = {
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -71,11 +73,13 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "inMyChrome": true,
     "ref": "example",
+    "step": "example",
     "submit": true,
     "tabId": "example",
     "text": "example"
   },
   "output": {
+    "act": "example",
     "downloads": [
       {
         "fileId": "fil_a1b2c3",

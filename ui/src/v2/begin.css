@@ -1,0 +1,12 @@
+/* The one beginning of an empty Home. It sits low, so the three presses are next to the box they lead to. */
+.v2 .v2-begin{display:flex;flex-direction:column;justify-content:flex-end;gap:22px;min-height:var(--begin-h,52vh);margin:0 4px}
+.v2 .wgrid>.v2-begin{grid-column:1/-1}
+.v2 .v2-begin h1{margin:0;max-width:22em;font:600 var(--fs-30)/1.23 var(--font);letter-spacing:-.022em;color:var(--ink);text-align:left}
+.v2 .v2-begin h1 span{color:var(--ink3)}
+.v2 .v2-begin div{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.v2 .v2-begin button{margin:0;padding:8px 0;border:0;background:none;font:500 var(--fs-17)/1.4 var(--font);color:var(--ink);text-align:left;text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:5px;cursor:pointer}
+.v2 .v2-begin button:hover{text-decoration-color:var(--ink)}
+.v2 .v2-begin button.v2-begin-who{display:flex;align-items:center;gap:12px;text-decoration:none;padding:6px 0}
+.v2 .v2-begin-who>span:last-child{display:flex;flex-direction:column}
+.v2 .v2-begin-who b{font-weight:600}
+.v2 .v2-begin-who span span{font-weight:400;font-size:var(--fs-15);color:var(--ink3)}

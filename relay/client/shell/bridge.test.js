@@ -209,7 +209,7 @@ test("the computer the phone dialled sleeps: the worker is told first, and a pag
   ]);
 });
 
-// ---- one request never closes the connection (Meier, 10 Dec 2026) ------------------------------------------------------------------------------------------------------------------------------
+// ---- one request never closes the connection (Larkin, 10 Dec 2026) ------------------------------------------------------------------------------------------------------------------------------
 // A request the box did not answer in time, or that failed, while the connection is up was taken for "the computer is asleep": the worker closed the shared connection, which ended the page's live
 // socket and every other request, and the next slow request did it again. The connection is closed only when it is down.
 

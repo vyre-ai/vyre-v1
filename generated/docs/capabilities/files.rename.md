@@ -11,7 +11,7 @@ Rename a file
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (agents) when files.policy_file(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

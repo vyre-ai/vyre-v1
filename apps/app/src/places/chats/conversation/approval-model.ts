@@ -1,5 +1,8 @@
 // The approval card of a chat (rc.8): when a turn parks on a hold the person answers it in the chat, with what the agent wants to do, a short excerpt, and Allow or Deny. This file is the words,
 // without a renderer. The hold is a task of kind approve (tasks.get); its first block carries { act, cap, input }; the actions are approve and reject.
+import { goalTermLines } from "../../../../../../lib/goal-terms.ts";
+import { readable } from "../../../../../../lib/hold-fold.ts";
+import { KEY_CAP, keyCommandRows } from "../../../../../../lib/key-command.ts";
 import { appName, hubById } from "../../../../../../lib/mcp-hubs.ts";
 import type { Outward } from "../../../../../../lib/outward.ts";
 import { WANTS, capPhrase, verbPhrase, wantsFromInput } from "../../../../../../lib/hold-words.ts";
@@ -10,6 +13,8 @@ const text = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
 export interface Held {
+  /** the card is for a plan: the step happens then, not on Allow */
+  later?: { at?: number; cron?: string; tz?: string };
   /** the held message in a person's words, when the Gate wrote it (lib/outward.ts) */ outward?: Outward;
   holdId?: string;
   cap: string;
@@ -25,6 +30,7 @@ export interface Held {
 /** The capability and input a hold's task carries in its first block, or an empty hold when it carries none. */
 export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held {
   const d = obj(blocks[0]?.data);
+  const later = obj(d["later"]);
   const what = text(obj(d["ask"])["what"]);
   // an agent asking a teammate in their direct chat to approve something (lane l-agentdm): a plain yes or no, nothing runs as them
   const ow = obj(d["outward"]);
@@ -32,11 +38,12 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
     cap: text(d["cap"]),
     act: text(d["act"]),
     input: obj(d["input"]),
+    ...(Object.keys(later).length > 0 ? { later: { ...(typeof later["at"] === "number" ? { at: later["at"] } : {}), ...(typeof later["cron"] === "string" ? { cron: later["cron"] } : {}), ...(typeof later["tz"] === "string" ? { tz: later["tz"] } : {}) } } : {}),
     ...(Object.keys(ow).length > 0 && Array.isArray(ow["to"]) ? { outward: ow as unknown as Outward } : {}),
     ...(text(d["holdId"]) ? { holdId: text(d["holdId"]) } : {}),
     ...(what ? { what } : {}),
     ...(d["plain"] === true ? { plain: true, detail: text(d["text"]) } : {}),
-    ...(text(d["note"]) ? { note: text(d["note"]).slice(0, 400) } : {}),
+    ...(text(d["note"]) ? { note: text(d["note"]).slice(0, 20_000) } : {}),
     ...(Array.isArray(d["noteSigners"])
       ? { noteSigners: (d["noteSigners"] as unknown[]).filter((n): n is string => typeof n === "string").slice(0, 6) }
       : {}),
@@ -68,8 +75,9 @@ export function askRows(blocks: readonly { type: string; data: unknown }[]): Arr
 export function wantsPhrase(cap: string, subject?: string, input?: Obj): string {
   const outside = cap === "engine.mcp.call" && input ? outsideTool(input) : null;
   if (outside) return outside.phrase;
-  // "Send this to Rubab?": the teammate's name, read when the card opens (lane l-agentdm)
+  // "Send this to Rhoda?": the teammate's name, read when the card opens (lane l-agentdm)
   if (cap === "chat.message_person" && subject) return `send this to ${subject}`;
+  if ((cap === "access.share" || cap === "vault.share") && subject) return `share ${subject}`;
   // an install from a link: the held act carries the plan's card, so the card names what is being installed
   if (cap === "install.apply" && input) {
     const c = obj(input["card"]);
@@ -99,7 +107,6 @@ function outsideTool(input: Obj): { phrase: string; hub?: string; fields: Obj } 
 }
 
 const SKIP = new Set(["idempotencyKey", "reason", "baseVersion", "as"]);
-const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
 const label = (k: string): string => {
   if (k === "url") return "Link";
   const w = k
@@ -110,35 +117,38 @@ const label = (k: string): string => {
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
 
-/** A few lines of what the step carries: the new text of a file, a mail's subject and body, or the plain fields of any other. Ids and keys are left out; nothing is shown that the person cannot read. */
-export function excerptLines(input: Obj, max = 5, cap?: string): Array<{ label: string; text: string }> {
-  const outside = cap === "engine.mcp.call" ? outsideTool(input) : null;
-  if (outside) {
-    const lines = excerptLines(outside.fields, outside.hub ? max - 1 : max);
-    return outside.hub ? [...lines, { label: "Runs through", text: outside.hub }] : lines;
-  }
+/** Everything an outside tool is given, and the app it runs through. */
+function outsideLines(input: Obj): Array<{ label: string; text: string }> {
+  const hub = outsideTool(input)?.hub;
+  const sent = input["input"];
+  const fields = sent !== null && typeof sent === "object" && !Array.isArray(sent) ? Object.entries(sent) : [["input", sent] as const];
+  const out = fields.map(([k, v]) => ({ label: label(k), text: readable(v, "empty") }));
+  return hub ? [...out, { label: "Runs through", text: hub }] : out;
+}
+
+/** What the step carries, every field of it and each one to its last word (a long one is folded by the card, never cut): the new text of a file, a mail's subject and body, or the plain fields of any other. Ids and keys are left out. */
+export function excerptLines(input: Obj, cap?: string): Array<{ label: string; text: string; whole?: boolean }> {
+  // an outside app's tool takes whatever it likes under whatever name: every field it is sent is shown, none passed over for what it is called
+  if (cap === "engine.mcp.call" && outsideTool(input)) return outsideLines(input);
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
-  const out: Array<{ label: string; text: string }> = [];
+  if (cap === "goals.confirm") return goalTermLines(input["shown"]);
+  if (cap === KEY_CAP) return keyCommandRows(input);
+  const out: Array<{ label: string; text: string; whole?: boolean }> = [];
   const content = obj(input["content"]);
-  const body = text(content["text"]);
+  const body = Object.keys(content).length === 1 ? text(content["text"]) : "";
   if (body)
     out.push({
       label: "New text",
-      text: cut(
-        body
-          .split("\n")
-          .filter((l) => l.trim() !== "")
-          .slice(0, 4)
-          .join("\n"),
-        320,
-      ),
+      text: body
+        .split("\n")
+        .filter((l) => l.trim() !== "")
+        .join("\n"),
     });
   for (const [k, v] of Object.entries(input)) {
-    if (out.length >= max) break;
-    if (SKIP.has(k) || k === "content" || /Id$/.test(k) || k === "id") continue;
+    if (SKIP.has(k) || (k === "content" && body) || /Id$/.test(k) || k === "id") continue;
     if (cap === "chat.message_person" && k === "to") continue; // the headline names the teammate; their id is no line to read
-    const t = Array.isArray(v) ? v.map(text).filter(Boolean).join(", ") : text(v);
-    if (t) out.push({ label: label(k), text: cut(t, k === "body" || k === "text" ? 320 : 120) });
+    const t = readable(v);
+    if (t) out.push({ label: label(k), text: t });
   }
   return out;
 }
@@ -159,7 +169,7 @@ function installLines(input: Obj): Array<{ label: string; text: string }> {
   const commit = text(c["commit"]);
   return [
     { label: "What", text: `${text(c["name"])} (${KIND[text(c["kind"])] ?? text(c["kind"])})` },
-    { label: "It does", text: cut(text(c["summary"]), 240) },
+    { label: "It does", text: text(c["summary"]) },
     { label: "Needs", text: `Network: ${list(needs["domains"])}. Vault: ${list(needs["vaultKeys"])}.` },
     { label: commit ? "Pinned to" : "Version", text: commit ? commit.slice(0, 7) : "Not pinned. It is their server." },
     { label: "For", text: FOR[text(input["for"])] ?? text(input["for"]) },
@@ -189,10 +199,12 @@ export interface DiffLine {
   text: string;
 }
 
-/** A compact diff of an edit: the lines taken out and the lines put in, in order, with the unchanged lines left out. At most `max` lines show; `more` counts the rest. Long files are compared on their first 400 lines. */
+/** A compact diff of an edit: the lines taken out and the lines put in, in order, with the unchanged lines left out. At most `max` lines show; `more` counts the rest. A file over 400 lines is not compared. */
 export function diffLines(before: string, after: string, max = 8): { lines: DiffLine[]; more: number } {
-  const a = before.split("\n").slice(0, 400);
-  const b = after.split("\n").slice(0, 400);
+  // too long to compare line by line: no lines, so the card shows the new text whole instead of a part of the changes
+  if (before.split("\n").length > 400 || after.split("\n").length > 400) return { lines: [], more: 0 };
+  const a = before.split("\n");
+  const b = after.split("\n");
   const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--)
     for (let j = b.length - 1; j >= 0; j--)

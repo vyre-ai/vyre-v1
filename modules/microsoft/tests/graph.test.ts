@@ -13,6 +13,7 @@
 // @reads /modules/microsoft/fixtures/graph/message-nosender.json
 // @reads /modules/microsoft/fixtures/graph/attachments-g1.json
 // @reads /modules/microsoft/fixtures/graph/attachment-a1.json
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -1029,4 +1030,12 @@ test("a folder made onto a taken name is saved as Name (3), never taken for the 
   assert.equal(h.hits(`${U}/drive/items/f1/children`).length, 3, "three tries, the last one made the folder");
   const free = await driveFolder(h.ctx, { ...act, parentId: "f1", name: "Fresh" });
   assert.equal((free as { renamedTo?: string }).renamedTo, undefined);
+});
+
+test("a send Microsoft clearly refuses frees the key, a breakdown does not", async () => {
+  for (const [status, free] of [[422, true], [429, true], [503, false]] as const) {
+    const h = ready();
+    h.on("POST", `${U}/sendMail`, { status, body: { error: { code: "x" } } });
+    await assert.rejects(mailSend(h.ctx, { ...act, to: ["pat@acme.test"], subject: "s", text: "t" }), (e: unknown) => isMarkedNoEffect(e) === free, `status ${status}`);
+  }
 });

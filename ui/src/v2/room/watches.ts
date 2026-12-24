@@ -1,0 +1,41 @@
+// What the room listens to for one open thread: the turns being written (the stream), the live turns read, the thread's messages, the thread list, and a gentle re-read on the host's clock for
+// a runtime that has no change feed (a reply that has arrived must show without a reload). Returns what to call to stop listening.
+import type { SurfaceCtx } from "../surface.ts";
+
+export const POLL_MS = 4000;
+
+export interface Heard {
+  frame(f: unknown): void;
+  live(t: { by: string; text: string } | undefined): void;
+  view(v: unknown): void;
+  threads(v: unknown[]): void;
+}
+
+export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknown }, id: string, ok: () => boolean, h: Heard): (() => void)[] {
+  const stream = ctx.data.stream("session.turns", { thread: id }, { frame: (f) => ok() && h.frame(f), state: () => undefined });
+  const live = (v: unknown): void => h.live(Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined);
+  let stopped = false;
+  let cancel = (): void => undefined;
+  const tick = (): void => {
+    cancel = ctx.later(POLL_MS, () => {
+      if (stopped || !ok()) return;
+      void Promise.all([ctx.data.get("room.thread", { thread: id }).catch(() => null), ctx.data.get("room.live", { thread: id }).catch(() => null)]).then(([v, l]) => {
+        if (stopped || !ok()) return;
+        if (v) h.view(v);
+        if (l) live(l);
+        tick();
+      });
+    });
+  };
+  tick();
+  return [
+    () => stream.close(),
+    ctx.data.watch("room.live", { thread: id }, (v) => ok() && live(v)),
+    ctx.data.watch("room.thread", { thread: id }, (v) => ok() && h.view(v)),
+    ctx.data.watch(list.name, list.input, (v) => ok() && Array.isArray(v) && h.threads(v)),
+    () => {
+      stopped = true;
+      cancel();
+    },
+  ];
+}

@@ -59,8 +59,8 @@ const KNOWN = {
       name: "Northwind",
       spaceId: "spc_01NORTH",
       kind: "team",
-      person: "Imran Ibarra",
-      username: "imran",
+      person: "Ilian Ibarra",
+      username: "ilian",
       via: "app",
       usedAt: 2000,
     },
@@ -72,10 +72,10 @@ const SAVED_SESSION: StoredSession = {
   baseUrl: "https://northwind.example",
   token: "vds_fixture",
   def: { ...NORTHWIND, spaceId: "spc_01NORTH", name: "Northwind" },
-  personId: "per_imran",
+  personId: "per_ilian",
   marker: "ab12",
-  username: "imran",
-  displayName: "Imran Ibarra",
+  username: "ilian",
+  displayName: "Ilian Ibarra",
 };
 
 /** The gate in a test root that can be taken down: a shell left mounted keeps timers that hold the test process open. */
@@ -201,18 +201,21 @@ test("the real gate, 6 walks of 8 random steps: never a dead end, every Space st
         const gate = await mountGate();
         stop = gate.stop;
         const root = gate.root;
-        // wait until the screen has stopped changing (two looks in a row the same) instead of a fixed count of waits: the fake network answers at once, so most steps settle in three looks
+        const present = (id: string): Node | null => find(root, id);
+        const rests = (): boolean => SCREENS.some((s) => s.exits.some((id) => present(id)));
+        // wait until a screen with a press that moves on is showing and has stopped changing (two looks in a row the same). A shell that is still loading is not a place to stop: on a slow computer
+        // the walk would step past the screen it was about to show. A real dead end never rests, so the wait runs out and the checks below fail.
         const settle = async (): Promise<void> => {
+          const end = Date.now() + 10_000;
           let last = "";
           let same = 0;
-          for (let look = 0; look < 14 && same < 2; look++) {
+          while (same < 2 && Date.now() < end) {
             await flush();
             const now = textOf(root);
-            same = now === last ? same + 1 : 0;
+            same = rests() && now === last ? same + 1 : 0;
             last = now;
           }
         };
-        const present = (id: string): Node | null => find(root, id);
         await settle();
         for (let step = 0; step < 8; step++) {
           const roll = r();
@@ -239,12 +242,8 @@ test("the real gate, 6 walks of 8 random steps: never a dead end, every Space st
           const showing = SCREENS.filter((s) => present(s.screen));
           for (const x of showing) visited.add(x.screen);
           const where = `seed ${seed} after [${log.join(", ")}]`;
-          assert.ok(showing.length > 0 || present("shell"), `${where}: no screen of Getting in is showing`);
-          for (const s of showing)
-            assert.ok(
-              s.exits.length === 0 || s.exits.some((id) => present(id)),
-              `${where}: ${s.screen} has none of ${s.exits.join(", ")} to press`,
-            );
+          assert.ok(showing.length > 0, `${where}: no screen of Getting in is showing`);
+          assert.ok(rests(), `${where}: ${showing.map((s) => s.screen).join(", ")} has nothing to press that moves on`);
           const known = JSON.parse(m.get("vyre.spaces.v1") ?? "{}").spaces as { address: string }[];
           assert.deepEqual(
             known.map((k) => k.address).sort(),

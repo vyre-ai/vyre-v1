@@ -110,6 +110,7 @@ test("answer and unblock requests close with the answer kept", async () => {
   assert.equal(r.task.state, "done");
   assert.deepEqual(r.result.answer, { choice: "B" });
   assert.equal(JSON.parse(r.task.workingNotes.answer).choice, "B");
+  assert.deepEqual(JSON.parse(r.task.workingNotes.answered_by), { kind: "person", id: alice.id }, "who answered is kept with the answer");
   const u = await create(h, { kind: "unblock", assigned: alice });
   await refused(
     h.call("tasks.act", { taskId: u, action: "cannot" }, { id: alice.id }),
@@ -122,6 +123,15 @@ test("answer and unblock requests close with the answer kept", async () => {
     { id: alice.id },
   );
   assert.equal(c.task.state, "canceled");
+});
+
+test("a picked choice is an answer: nobody has to add a note, and a bare press is still refused", async () => {
+  const h = harness();
+  const id = await create(h, { kind: "answer", assigned: alice, actions: [{ key: "answer", label: "Answer", note: "required" }] });
+  await assert.rejects(h.call("tasks.act", { taskId: id, action: "answer" }, { id: alice.id }), /Pick a choice or write the answer/);
+  const r = await h.call("tasks.act", { taskId: id, action: "answer", answer: { keys: ["dent"] } }, { id: alice.id });
+  assert.equal(r.task.state, "done");
+  assert.deepEqual(JSON.parse(r.task.workingNotes.answer), { keys: ["dent"] });
 });
 
 test("work tasks: start, submit to review, approve, reopen", async () => {
@@ -311,6 +321,49 @@ test("the decision id and payload hash are written once, only on a held act, and
 
 // ---- run source ----
 
+test("an agent that answers a question is kept as the one who answered, never the person it works for", async () => {
+  const h = harness();
+  const bot = { id: "agt_helper", kind: "agent" as const };
+  const id = await create(h, { kind: "answer", assigned: bot });
+  const r = await h.call("tasks.act", { taskId: id, action: "answer", note: "Yes" }, { ...bot, actingFor: owner.id });
+  assert.deepEqual(JSON.parse(r.task.workingNotes.answered_by), { kind: "agent", id: bot.id });
+});
+
+test("only answering writes the answer: nobody puts one on a question that waits for somebody else, at the start or later", async () => {
+  const h = harness();
+  const bot = { id: "agt_helper", kind: "agent" as const, actingFor: alice.id };
+  for (const kind of ["answer", "unblock"])
+    for (const key of ["answer", "outputs", "answered_by"]) {
+      const made = await h.call("tasks.create", newTask({ kind, assigned: alice, notes: { [key]: "\"Yes\"", client: "Lee" } }), bot);
+      assert.deepEqual([made.task.workingNotes[key], made.task.workingNotes.client], [undefined, "Lee"], `${kind} starts with no ${key}`);
+      const taskId = made.task.id as string;
+      for (const who of [bot, { id: alice.id }, svc])
+        await assert.rejects(h.call("tasks.working_notes.set", { taskId, key, value: "\"Yes\"" }, who), /only the person who was asked/i, `${kind} ${key}`);
+      await h.call("tasks.working_notes.set", { taskId, key: "client", value: "Lee and Kim" }, { id: alice.id });
+    }
+  const id = await create(h, { kind: "answer", assigned: alice });
+  await h.call("tasks.act", { taskId: id, action: "answer", answer: "No" }, { id: alice.id });
+  await assert.rejects(h.call("tasks.working_notes.delete", { taskId: id, key: "answer" }, bot));
+  await assert.rejects(h.call("tasks.working_notes.delete", { taskId: id, key: "answer" }, { id: alice.id }), /only the person who was asked/i);
+  const work = await create(h, { assigned: alice });
+  await h.call("tasks.working_notes.set", { taskId: work, key: "answer", value: "42" }, { id: alice.id });
+});
+
+test("the list of questions a task asked is written by asking alone: nobody puts another task on it, at the start or later", async () => {
+  const h = harness();
+  const bot = { id: "agt_helper", kind: "agent" as const, actingFor: alice.id };
+  const asked = JSON.stringify([{ taskId: "tsk_forged", question: "May I pay the 900?" }]);
+  const made = await h.call("tasks.create", newTask({ assigned: alice, notes: { asked, client: "Lee" } }), bot);
+  assert.deepEqual([made.task.workingNotes.asked, made.task.workingNotes.client], [undefined, "Lee"]);
+  const taskId = made.task.id as string;
+  for (const who of [bot, { id: alice.id }, svc])
+    await assert.rejects(h.call("tasks.working_notes.set", { taskId, key: "asked", value: asked }, who), /by asking/i);
+  const { answerTaskId } = await h.call("tasks.ask", { taskId, question: "Which date?", to: { kind: "person", id: "usr_bob" } }, { id: alice.id });
+  await assert.rejects(h.call("tasks.working_notes.delete", { taskId, key: "asked" }, { id: alice.id }), /by asking/i);
+  const list = JSON.parse((await h.call("tasks.get", { taskId }, { id: alice.id })).task.workingNotes.asked);
+  assert.deepEqual(list, [{ taskId: answerTaskId, question: "Which date?" }]);
+});
+
 test("answering a run's request resumes the run; a failed resume is reported, not undone", async () => {
   const h = harness();
   h.callee("runs.resume", () => ({ run: {} }));
@@ -460,7 +513,7 @@ test("stuck tasks: an unanswered Unblock, a quiet agent, a decision nobody made"
   const h = harness();
   h.callee("access.principals.get", () => ({ principal: { owner: alice.id } }));
   const agentTask = await create(h, { assigned: bot, title: "Research the docket" });
-  await h.call("tasks.transition", { taskId: agentTask, to: "doing" }, { id: bot.id, kind: "agent" });
+  await h.call("tasks.transition", { taskId: agentTask, to: "doing" }, { id: String(bot.id), kind: "agent" });
   const parent = await create(h, { assigned: alice, title: "File the motion" });
   const child = await create(h, {
     kind: "unblock",
@@ -487,6 +540,18 @@ test("stuck tasks: an unanswered Unblock, a quiet agent, a decision nobody made"
   await h.call("tasks.act", { taskId: child, action: "resolved" }, { id: cara.id });
   assert.equal(findStuck(h.ctxFor("tasks.escalate", { id: owner.id })).length, 2);
   assert.equal(findStuck(h.ctxFor("tasks.escalate", { id: owner.id }), { idleMs: 365 * DAY }).length, 0);
+});
+
+test("an agent's task that already waits on a person is one stuck thing, not two", async () => {
+  const h = harness();
+  const id = await create(h, { assigned: { kind: "agent", id: "agt_quiet" } });
+  await h.call("tasks.transition", { taskId: id, to: "doing" }, { id: "agt_quiet" });
+  await create(h, { kind: "unblock", assigned: alice, parentTaskId: id });
+  h.advance(25 * HOUR);
+  assert.deepEqual(
+    findStuck(h.ctxFor("tasks.escalate", { id: owner.id })).filter((s) => s.taskId === id).map((s) => s.why),
+    ["unblock_waiting"],
+  );
 });
 
 test("a snoozed request is waiting for its time, not stuck", async () => {
@@ -516,6 +581,23 @@ test("minting without a seal is refused instead of issuing an unsigned token", a
   );
 });
 // P-H_02 final run: this file shows its own ok line in the run on the last commit.
+
+test("an agent does not change who a request was given to; a person does, and work still changes hands", async () => {
+  const h = harness();
+  const agent = { id: bot.id, kind: "agent" as const, actingFor: bob.id };
+  for (const kind of ["review", "answer", "unblock", "approve", "signature"]) {
+    const request = await create(h, { kind, assigned: bob });
+    for (const to of [bot, cara])
+      await refused(
+        h.call("tasks.assign", { taskId: request, slot: "assigned", to }, agent),
+        "validation.precondition_failed",
+        "agent_cannot_reassign",
+      );
+    await h.call("tasks.assign", { taskId: request, slot: "assigned", to: cara }, { id: bob.id });
+  }
+  const work = await create(h, { assigned: bob });
+  await h.call("tasks.assign", { taskId: work, slot: "assigned", to: bot }, agent);
+});
 
 test("a held approval cannot be handed on by an agent, and a person-only one by nobody but the server", async () => {
   const h = harness();
@@ -567,4 +649,12 @@ test("a held approval cannot be handed on by an agent, and a person-only one by 
     "validation.field_locked",
   ); // never changed
   assert.equal(findTask(h.db, mine)!.workingNotes["gate.person_only"], "1");
+});
+
+test("an agent pressing a held request is refused outright and the request keeps waiting", async () => {
+  const h = await harness();
+  const id = await gateTask(h);
+  // the agent cannot even see another person's request here; one that can see it (its own hold) is refused by the handler with no_grant
+  await assert.rejects(h.call("tasks.act", { taskId: id, action: "approve" }, { id: bot.id, kind: "agent" }), (e) => ["permission.no_grant", "permission.not_found"].includes(String(codeOf(e))));
+  assert.equal(await state(h, id), "awaiting_approval", "still waiting");
 });

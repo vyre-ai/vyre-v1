@@ -1,0 +1,1 @@
+- A click made just after the app opens is no longer undone. Before, the browser's Back could then land on the wrong screen, or leave the app's own history.

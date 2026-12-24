@@ -1,6 +1,6 @@
 # computers.chrome.api
 
-Call a site backend with the session of this browser; non-GET calls pass the Gate
+Call a site backend with the session of this browser; non-GET calls pass the Gate, and in your own Chrome so does a GET whose address changes something (an unsubscribe, a confirm, a pay or a delete)
 
 | | |
 |---|---|
@@ -41,9 +41,11 @@ type In = {
 type Out = {
   reopened?: boolean;
   note?: string;
-  status: number;
-  headers: Record<string, string>;
-  body: unknown;
+  status?: number;
+  headers?: Record<string, string>;
+  body?: unknown;
+  heldId?: string;
+  act?: string;
 };
 ```
 
@@ -74,8 +76,10 @@ type Out = {
     "url": "https://example.com/api/items"
   },
   "output": {
+    "act": "example",
     "body": {},
     "headers": {},
+    "heldId": "example",
     "note": "example",
     "reopened": true,
     "status": 1

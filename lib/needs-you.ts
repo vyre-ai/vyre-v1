@@ -29,7 +29,7 @@ interface Row {
 const sourceOf = (id: string): { kind: "manual"; id: string } => ({ kind: "manual", id: `connection:${id}` });
 
 async function open(call: Call, id: string): Promise<Row[]> {
-  const out = (await call("tasks.list", { scope: "all", kinds: ["unblock"], states: ["todo", "doing"] })) as {
+  const out = (await call("tasks.list", { scope: "all", kinds: ["unblock"], states: ["todo", "doing"], sourceId: sourceOf(id).id })) as {
     tasks?: Row[];
   };
   return (out.tasks ?? []).filter((t) => t.source?.id === `connection:${id}`);

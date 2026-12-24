@@ -11,7 +11,7 @@ Add or replace a skill in the Space library, or in one agent (SKILL.md text with
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when skills.brings_servers(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -322,11 +322,11 @@ const SCRIPT = String.raw`
     var el = document.querySelector('[name$="-response"]');
     return el && el.value ? el.value : undefined;
   }
-  function done() {
+  function done(data) {
     var t = D.thankYou || {};
     if (t.redirect && /^(https?:\/\/|\/)/.test(t.redirect) && t.redirect.indexOf("//") !== 0) { location.href = t.redirect; return; }
     form.hidden = true;
-    var h = document.getElementById("vf-thanks"); h.textContent = t.text || (D.kind === "booking" ? "You are booked. A confirmation is on its way." : "Thank you. Your answers were sent."); h.hidden = false;
+    var h = document.getElementById("vf-thanks"); h.textContent = D.kind !== "booking" ? t.text || "Thank you. Your answers were sent." : data && data.confirmationSent ? t.text || "You are booked. A confirmation is on its way." : "Your booking is saved."; h.hidden = false;
     say("");
   }
   // on the public path (name.vyre.run/p/forms/<slug>) every call goes to the page's own address with an op, the only address the relay carries

@@ -24,15 +24,17 @@ export function wallSec(startIso: string, nowIso: string): number {
 }
 
 /** A run is inside its budget when its wall time is at most the limit. */
-export function checkBudget(kind: Kind, wall: number): Verdict {
-  const limitSec = LIMIT_MIN[kind] * 60;
+export function checkBudget(kind: Kind, wall: number, hosted = false): Verdict {
+  // GitHub's own machines are smaller than ours: a merge to main has 25 minutes there (24 Dec 2026).
+  const min = hosted && kind === "main" ? 25 : LIMIT_MIN[kind];
+  const limitSec = min * 60;
   const ok = wall <= limitSec;
   return {
     kind,
     wallSec: wall,
     limitSec,
     ok,
-    line: `${ok ? "ok  " : "FAIL"} ${kind} budget: ${fmt(wall)} of ${LIMIT_MIN[kind]}m`,
+    line: `${ok ? "ok  " : "FAIL"} ${kind} budget: ${fmt(wall)} of ${min}m`,
   };
 }
 
@@ -55,8 +57,8 @@ export function split(runStartedAt: string, jobs: JobTiming[], nowIso: string): 
 }
 
 /** The report lines: the budget verdict on execution time, then queue wait with an alert line above 2 minutes. */
-export function budgetLines(kind: Kind, queueSec: number, execSec: number): { ok: boolean; lines: string[] } {
-  const v = checkBudget(kind, execSec);
+export function budgetLines(kind: Kind, queueSec: number, execSec: number, hosted = false): { ok: boolean; lines: string[] } {
+  const v = checkBudget(kind, execSec, hosted);
   const lines = [v.line.replace("budget:", "budget (execution):"), `queue wait: ${fmt(queueSec)} (not counted)`];
   if (queueSec > QUEUE_ALERT_SEC)
     lines.push(`ALERT queue wait ${fmt(queueSec)} is over ${QUEUE_ALERT_SEC / 60}m: runners are saturated or offline`);
@@ -74,9 +76,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     console.error("usage: ci-budget.ts --kind push|main|tag (--run-id N --repo owner/name | --start ISO)");
     process.exit(2);
   }
+  const hosted = process.env.RUNNER_ENVIRONMENT === "github-hosted";
   const now = val("--now") ?? new Date().toISOString();
   if (val("--start")) {
-    const v = checkBudget(kind, wallSec(val("--start")!, now));
+    const v = checkBudget(kind, wallSec(val("--start")!, now), hosted);
     console.log(v.line);
     process.exit(v.ok ? 0 : 1);
   }
@@ -89,7 +92,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     const runStart = (await getJson<{ run_started_at: string }>(base, { token })).run_started_at;
     const jobs = await getAll<JobTiming>(`${base}/jobs?filter=latest`, "jobs", { token });
     const { queueSec, execSec } = split(runStart, jobs, now);
-    const out = budgetLines(kind, queueSec, execSec);
+    const out = budgetLines(kind, queueSec, execSec, hosted);
     console.log(out.lines.join("\n"));
     process.exit(out.ok ? 0 : 1);
   } catch (e) {
@@ -100,7 +103,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
       process.exit(2);
     }
     console.log(`${e instanceof Error ? e.message : "github api failed"}; measuring from ${fb} instead`);
-    const v = checkBudget(kind, wallSec(fb, now));
+    const v = checkBudget(kind, wallSec(fb, now), hosted);
     console.log(v.line);
     process.exit(v.ok ? 0 : 1);
   }

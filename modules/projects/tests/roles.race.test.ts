@@ -3,7 +3,7 @@
 // Each test holds the consumer's first write deterministically, makes the change while it is held, then lets it finish.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DANA, LEO, harness } from "../fixtures/harness.ts";
+import { BOT, DANA, LEO, MAYA, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { key, run } from "../fixtures/seed.ts";
 import { grantOnProject } from "../impl.ts";
@@ -201,4 +201,54 @@ test("an archived project channel is recognised by its reason, not its words: th
     () => run(h, "projects.members.set", { projectId: made.projectId, principal: LEO, role: "lead" }),
     /archived settings say no/,
   );
+});
+
+for (const [had, what] of [[undefined, "nothing"], ["guest", "the role they had"]] as const)
+  test(`a role refused part way leaves the person with ${what}, and the refusal is a plain sentence`, async () => {
+    const h = harness();
+    const made = await run(h, "projects.create", { type: "project", title: "Half", idempotencyKey: key() });
+    await grantOnProject(h.ctx, made.projectId);
+    if (had) await run(h, "projects.members.set", { projectId: made.projectId, principal: LEO, role: had });
+    const holds = (): string[] =>
+      h.world.grants.filter((g) => g.subject.id === LEO).map((g) => `${g.resource.type} ${g.level}`).sort();
+    const was = holds();
+    assert.equal(was.length > 0, had !== undefined);
+    const real = h.world.handlers["access.share"]!;
+    h.world.handlers["access.share"] = (i, o) => {
+      if (i.resource.type === "channel" && i.level === "edit")
+        throw Object.assign(new Error("no"), { error: { code: "permission.no_grant", message: "sharing needs edit on this" } });
+      return real(i, o);
+    };
+    await assert.rejects(
+      run(h, "projects.members.set", { projectId: made.projectId, principal: LEO, role: "member" }),
+      (e: { error?: { code?: string; message?: string } }) =>
+        e.error?.code === "permission.no_grant" && /^You can not add people to this project\./.test(e.error.message ?? ""),
+    );
+    assert.deepEqual(holds(), was);
+  });
+
+test("an agent asked for a project with others in it makes it without them and says who is missing; its person gets them all", async () => {
+  const input = {
+    type: "project",
+    title: "With others",
+    lead: LEO,
+    members: [
+      { principal: MAYA, role: "member" },
+      { principal: BOT, role: "member" },
+    ],
+  };
+  const h = harness({ principal: { kind: "agent", id: BOT }, actingFor: DANA });
+  const out = await run(h, "projects.create", { ...input, idempotencyKey: key() });
+  assert.equal(
+    out.note,
+    `The project is ready. Name of ${LEO} and Name of ${MAYA} are not in it yet. Name of ${DANA} can add them under Add people.`,
+  );
+  const asked = h.world.calls.filter((c) => c.cap === "channels.create");
+  assert.deepEqual(asked.map((c) => [c.input.memberIds, c.input.agentIds]), [[[DANA], [BOT]]]);
+  assert.ok(!h.world.grants.some((g) => [LEO, MAYA].includes(g.subject.id)), "nobody else holds anything");
+
+  const p = harness();
+  const own = await run(p, "projects.create", { ...input, idempotencyKey: key() });
+  assert.equal(own.note, undefined);
+  assert.ok(p.world.grants.some((g) => g.subject.id === MAYA) && p.world.grants.some((g) => g.subject.id === LEO));
 });

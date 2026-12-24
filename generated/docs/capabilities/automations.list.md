@@ -53,9 +53,22 @@ type Out = {
         runId: string;
         status: string;
         at: number;
+        why?: string;
       };
       failedRuns: number;
+      missed?: {
+        count: number;
+        lastAt?: number;
+        reason: "late" | "busy" | "not_started" | "unreadable" | "license";
+        why: string;
+      };
+      failedInRow?: number;
       sentence?: string;
+      when?: string;
+      does?: string;
+      usesAi?: boolean;
+      keeper?: string;
+      next?: Array<number>;
     }>;
   next?: string;
   total?: number;
@@ -86,16 +99,29 @@ type Out = {
   "output": {
     "automations": [
       {
+        "does": "example",
+        "failedInRow": 1,
         "failedRuns": 1,
         "groupId": "agr_a1b2c3",
         "id": "aut_a1b2c3",
+        "keeper": "agt_a1b2c3",
         "kind": "personal",
         "lastRun": {
           "at": 1760000000000,
           "runId": "run_a1b2c3",
-          "status": "example"
+          "status": "example",
+          "why": "example"
+        },
+        "missed": {
+          "count": 1,
+          "lastAt": 1760000000000,
+          "reason": "late",
+          "why": "example"
         },
         "name": "example",
+        "next": [
+          1760000000000
+        ],
         "ownerId": "example",
         "sentence": "example",
         "status": "on",
@@ -103,7 +129,9 @@ type Out = {
           "example"
         ],
         "updatedAt": 1760000000000,
-        "version": 1
+        "usesAi": true,
+        "version": 1,
+        "when": "example"
       }
     ],
     "next": "example",

@@ -11,7 +11,7 @@ Create or replace a gap-check rule: a missing or stale field goes to an AI field
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

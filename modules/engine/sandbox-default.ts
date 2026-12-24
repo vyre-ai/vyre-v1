@@ -4,8 +4,15 @@
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { PUBLIC_RULE, createEgressProxy, startNetWall, validHostPattern } from "../../sandbox/src/index.ts";
+import {
+  PUBLIC_RULE,
+  SandboxError,
+  createEgressProxy,
+  startNetWall,
+  validHostPattern,
+} from "../../sandbox/src/index.ts";
 import type { EgressEvent, EgressRule, LocalRoute } from "../../sandbox/src/index.ts";
+import type { SecretEdge } from "../../sandbox/src/egress-secrets.ts";
 import { DISTRO_PIN } from "../../sandbox/src/wsl/pins.ts";
 import { ensureDistro, startWslAgent, wslOn } from "../../sandbox/src/wsl/wsl.ts";
 import type { AgentOptions } from "../../sandbox/src/wsl/wsl.ts";
@@ -424,10 +431,19 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
         ...(o.programRead ? { programRead: o.programRead } : {}),
       };
       // one wall in the VM for every turn; a turn's rule (the Space's choice when it started) is sent to it as the engine starts (sandbox.ts wslWrap)
-      const openWall = async (e: WallEgress): Promise<OpenedWall> => ({
-        sandbox: { ...base, wall: { allow: e.allow, rule: e.rule } },
-        close: async () => undefined,
-      });
+      const openWall = async (
+        e: WallEgress,
+        _onEvent?: (ev: EgressEvent) => void,
+        secrets?: SecretEdge,
+      ): Promise<OpenedWall> => {
+        // the VM's proxy is another process: a key held at this host's edge would never be filled there, so the start is refused and says why
+        if (secrets)
+          throw new SandboxError(
+            "sandbox.policy",
+            "Keys at the network edge are not available in the contained Windows sandbox yet.",
+          );
+        return { sandbox: { ...base, wall: { allow: e.allow, rule: e.rule } }, close: async () => undefined };
+      };
       return done(base, () => agent.close(), openWall);
     }
     const bin = o.winBin ?? winBinDir();
@@ -463,8 +479,17 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
     const proxy = createEgressProxy({ ...egress, local: localRoute });
     const { port } = await proxy.listen();
     // a turn's own proxy: the rule it carries and its own record of where it went, as on a Mac
-    const openWall = async (e: WallEgress, onEvent?: (ev: EgressEvent) => void): Promise<OpenedWall> => {
-      const p = createEgressProxy({ ...e, local: localRoute, ...(onEvent ? { onEvent } : {}) });
+    const openWall = async (
+      e: WallEgress,
+      onEvent?: (ev: EgressEvent) => void,
+      secrets?: SecretEdge,
+    ): Promise<OpenedWall> => {
+      const p = createEgressProxy({
+        ...e,
+        local: localRoute,
+        ...(onEvent ? { onEvent } : {}),
+        ...(secrets ? { secrets } : {}),
+      });
       const l = await p.listen();
       return { sandbox: low(l.port), close: () => p.close() };
     };
@@ -482,8 +507,12 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
     });
     const wall = await startNetWall({ ...egress, egress: { local: localRoute } });
     // a turn's own wall: the rule it carries (the Space's choice when it started) and its own record of where it went
-    const openWall = async (e: WallEgress, onEvent?: (ev: EgressEvent) => void): Promise<OpenedWall> => {
-      const w = await startNetWall({ ...e, ...watched(onEvent) });
+    const openWall = async (
+      e: WallEgress,
+      onEvent?: (ev: EgressEvent) => void,
+      secrets?: SecretEdge,
+    ): Promise<OpenedWall> => {
+      const w = await startNetWall({ ...e, egress: { ...watched(onEvent).egress, ...(secrets ? { secrets } : {}) } });
       return { sandbox: bw(w.dir), close: () => w.close() };
     };
     return done(bw(wall.dir), () => wall.close(), openWall);
@@ -502,8 +531,17 @@ export async function defaultSandbox(o: DefaultSandboxOptions): Promise<DefaultS
       "/usr/local",
       ...cliInstallRoots({ PATH: enginePath(process.env, home) }, home),
     ].filter((p) => p !== "/");
-    const openWall = async (e: WallEgress, onEvent?: (ev: EgressEvent) => void): Promise<OpenedWall> => {
-      const p = createEgressProxy({ ...e, local: localRoute, ...(onEvent ? { onEvent } : {}) });
+    const openWall = async (
+      e: WallEgress,
+      onEvent?: (ev: EgressEvent) => void,
+      secrets?: SecretEdge,
+    ): Promise<OpenedWall> => {
+      const p = createEgressProxy({
+        ...e,
+        local: localRoute,
+        ...(onEvent ? { onEvent } : {}),
+        ...(secrets ? { secrets } : {}),
+      });
       const l = await p.listen();
       return { sandbox: { kind: "seatbelt", proxyPort: l.port, programRead }, close: () => p.close() };
     };

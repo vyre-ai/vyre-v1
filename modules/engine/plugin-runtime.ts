@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
-import type { CliProcess } from "../../agent/src/drivers/cli/types.ts";
+import type { CliProcess, EdgeKey } from "../../agent/src/drivers/cli/types.ts";
 import { McpClient, McpError, httpTransport, resultText, stdioTransport } from "../../agent/src/mcp-client/index.ts";
 import type { FetchPort, McpTool } from "../../agent/src/mcp-client/index.ts";
 import { createScrubber, handlesIn, WITHHELD } from "../../agent/src/vault-use/index.ts";
@@ -66,6 +66,11 @@ export interface PluginRuntimeDeps {
   oauth?: { token(connectionId: string, fresh?: boolean): Promise<string | undefined> };
   /** Replaces the process launcher (tests). */
   launch?: (argv: readonly string[], start: { env: Record<string, string>; cwd: string }) => Promise<CliProcess>;
+  /** Replaces the start of a server that holds keys at the network edge (tests). */
+  launchEdge?: (
+    argv: readonly string[],
+    start: { env: Record<string, string>; cwd: string; edge: readonly EdgeKey[] },
+  ) => Promise<CliProcess>;
   now?: () => number;
   /** Idle connections close after this long. Default 10 minutes. */
   idleMs?: number;
@@ -128,9 +133,35 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
   }
 
   /** Handles in `texts` resolved to values for the asker. A handle that is not a Vault item stays as written. */
-  async function fill(texts: readonly string[], who: Who): Promise<{ values: Map<string, string>; secrets: Secret[] }> {
+  async function fill(
+    texts: readonly string[],
+    who: Who,
+  ): Promise<{
+    values: Map<string, string>;
+    secrets: Secret[];
+    hosts: Map<
+      string,
+      {
+        itemId: string;
+        hosts: readonly string[];
+        paths: readonly string[];
+        methods: readonly string[];
+        places: readonly string[];
+      }
+    >;
+  }> {
     const values = new Map<string, string>();
     const secrets: Secret[] = [];
+    const hosts = new Map<
+      string,
+      {
+        itemId: string;
+        hosts: readonly string[];
+        paths: readonly string[];
+        methods: readonly string[];
+        places: readonly string[];
+      }
+    >();
     for (const h of new Set(texts.flatMap((t) => handlesIn(t)))) {
       if (!d.source)
         throw new PluginError(
@@ -142,8 +173,15 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
       if (r.kind === "denied") throw new PluginError("permission.no_grant", `You cannot use ${h} here.`);
       values.set(h, r.value);
       secrets.push({ handle: h, itemId: r.itemId, value: r.value });
+      hosts.set(h, {
+        itemId: r.itemId,
+        hosts: r.allowedHosts ?? [],
+        paths: r.allowedPaths ?? [],
+        methods: r.allowedMethods ?? [],
+        places: r.allowedPlaces ?? [],
+      });
     }
-    return { values, secrets };
+    return { values, secrets, hosts };
   }
   const sub = (text: string, values: Map<string, string>): string => {
     let out = text;
@@ -151,9 +189,27 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
     return out;
   };
 
-  async function launch(argv: readonly string[], env: Record<string, string>, cwd: string): Promise<CliProcess> {
+  async function launch(
+    argv: readonly string[],
+    env: Record<string, string>,
+    cwd: string,
+    edge: readonly EdgeKey[] = [],
+  ): Promise<CliProcess> {
+    if (edge.length > 0 && d.launchEdge) {
+      const stripped = { ...env };
+      for (const k of edge) delete stripped[k.env];
+      return d.launchEdge(argv, { env: stripped, cwd, edge });
+    }
     if (d.launch) return d.launch(argv, { env, cwd });
     const plan = await d.plan();
+    // keys at the network edge (K4): a key whose item allows hosts is a placeholder in the server's environment and its wall's proxy fills it, as for an engine. A plan with no wall of its own to hold it
+    // keeps the old way (the value in the environment): a person installed this server, and no model runs code in it.
+    if (edge.length > 0 && plan.openWall) {
+      const { spawnCli } = await import("./session.ts");
+      const stripped = { ...env };
+      for (const k of edge) delete stripped[k.env];
+      return spawnCli(plan, { argv, cwd, env: stripped, edge }, argv);
+    }
     return createLocalLauncher({ wrap: sandboxWrap(plan) }).spawn({ argv, env, cwd });
   }
 
@@ -170,13 +226,30 @@ export function createPluginRuntime(d: PluginRuntimeDeps) {
         ? await stage(spec.files, who, cwd)
         : { root: cwd, data: path.join(cwd, ".plugin-data") };
       const vars = { CLAUDE_PLUGIN_ROOT: staged.root, CLAUDE_PLUGIN_DATA: staged.data, CLAUDE_PROJECT_DIR: cwd };
-      const { values, secrets } = await fill([spec.command, ...spec.args, ...Object.values(spec.env)], who);
+      const { values, secrets, hosts } = await fill([spec.command, ...spec.args, ...Object.values(spec.env)], who);
       const argv = [spec.command, ...spec.args].map((a) => sub(expandVars(a, vars), values));
       const env: Record<string, string> = { HOME: cwd, ...vars };
-      for (const [k, v] of Object.entries(spec.env)) env[k] = sub(expandVars(v, vars), values);
+      const edge: EdgeKey[] = [];
+      for (const [k, v] of Object.entries(spec.env)) {
+        env[k] = sub(expandVars(v, vars), values);
+        // an environment variable that is exactly one handle, whose item allows hosts, goes through the edge
+        const one = expandVars(v, vars).trim();
+        const info = hosts.get(one);
+        if (info && info.hosts.length > 0 && values.has(one))
+          edge.push({
+            env: k,
+            itemId: info.itemId,
+            value: values.get(one) as string,
+            ref: one,
+            hosts: info.hosts,
+            ...(info.paths.length > 0 ? { paths: info.paths } : {}),
+            ...(info.methods.length > 0 ? { methods: info.methods } : {}),
+            ...(info.places.length > 0 ? { places: info.places } : {}),
+          });
+      }
       let proc: CliProcess;
       try {
-        proc = await launch(argv, env, cwd);
+        proc = await launch(argv, env, cwd, edge);
       } catch (e) {
         throw new PluginError("provider.unavailable", e instanceof Error ? e.message : "Could not start the server.");
       }

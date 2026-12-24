@@ -12,7 +12,7 @@ Click at screen coordinates
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -30,6 +30,7 @@ type In = {
   y: number;
   button?: "left" | "right" | "middle";
   double?: boolean;
+  step?: string;
 };
 ```
 
@@ -61,6 +62,7 @@ type Out = {
     "button": "left",
     "computerId": "cmt_a1b2c3",
     "double": true,
+    "step": "example",
     "x": 1,
     "y": 1
   },

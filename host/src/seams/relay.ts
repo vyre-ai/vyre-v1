@@ -815,8 +815,8 @@ function serveHook(
   req.end(body.length ? Buffer.from(body) : undefined);
 }
 
-/** The join's two calls: everything else needs a session, which an invite channel never carries. */
-const INVITE_CALLS = new Set(["/v1/members/invites/preview", "/v1/members/accept"]);
+/** The join page's calls and the ask-to-join page's: everything else needs a session, which an invite channel never carries. Each still needs its own live code. */
+const INVITE_CALLS = new Set(["/v1/members/invites/preview", "/v1/members/accept", "/v1/members/join_link/preview", "/v1/members/join_link/request"]);
 
 /** What a channel opened with an invite key may ask for: the app's own files and the join's two signed-out calls. No live socket, nothing that reads or writes the Space. */
 export function inviteScopeOk(method: string, path: string): boolean {
@@ -825,7 +825,7 @@ export function inviteScopeOk(method: string, path: string): boolean {
   if (/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(bare) || /%2f|%5c|\\/i.test(bare)) return false;
   if (method === "POST") return INVITE_CALLS.has(bare);
   if (method !== "GET" && method !== "HEAD") return false;
-  if (bare === "/" || bare === "/healthz" || /^\/join(\/[A-Za-z0-9-]{1,32})?\/?$/.test(bare)) return true;
+  if (bare === "/" || bare === "/healthz" || /^\/join(\/request)?(\/[A-Za-z0-9-]{1,32})?\/?$/.test(bare)) return true;
   if (/^\/(_expo|assets)\/[A-Za-z0-9._~@%+=\/-]{1,900}$/.test(bare)) return true;
   return /^\/[A-Za-z0-9._-]{1,128}\.(ico|png|svg|webmanifest|json|js|css|txt|ttf|woff2?)$/.test(bare);
 }

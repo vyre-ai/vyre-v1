@@ -8,6 +8,19 @@ on:
         required: false
         type: string
         default: ""
+      license_pubkey:
+        description: "Vyre's license public key, given by release.yml; empty for a build that is not a release"
+        required: false
+        type: string
+        default: ""
+      license_url:
+        required: false
+        type: string
+        default: ""
+      license_fingerprint:
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       only:
@@ -53,7 +66,7 @@ jobs:
         # only=update-proof (diagnosis): the Windows leg alone, which builds the installer and runs the update proof over the shipped rc.18
         os: ${{ inputs.only == 'update-proof' && fromJSON('["windows-latest"]') || fromJSON('["macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75   # the Windows leg builds the shell, the installer, installs it and updates it: 45 was too tight (2.0 practice run)
     # A built app checks for a newer Vyre when it opens and installs it (updater.rs); no test run of a build may update itself. Only the update proof below turns it back on.
     env:
       VYRE_NO_AUTO_UPDATE: "1"
@@ -86,12 +99,22 @@ jobs:
           set -o pipefail
           npx playwright-core install webkit
           node scripts/test-run.ts --no-cache --files scripts/shots/owner-model.test.ts 2>&1 | tee owner-model.out
-          grep -q '^ok .*scripts/shots/owner-model.test.ts' owner-model.out
+          grep -qE '^(ok|part) .*scripts/shots/owner-model.test.ts' owner-model.out # one of its two engines is not installed here, so the file reads part; the required one failing or missing is still red
       - name: Export the web shell and stage the sidecar
         working-directory: apps/desktop
+        env:
+          # a tag build is a release: without Vyre's license key and address the sidecar could never accept a license, so staging stops
+          VYRE_LICENSE_PUBKEY: ${{ inputs.license_pubkey }}
+          VYRE_LICENSE_URL: ${{ inputs.license_url }}
+          VYRE_LICENSE_REQUIRED: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
         run: |
           npm run web
           npm run stage
+      - name: The staged server holds the license key and the address
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          VYRE_LICENSE_PUBKEY_FINGERPRINT: ${{ inputs.license_fingerprint }}
+        run: node scripts/release/license-stamp.ts --check apps/desktop/src-tauri/runtime/kernel/src/license/build.ts
       - name: Rust unit tests
         run: cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: License policy
@@ -205,7 +228,8 @@ jobs:
           proof="$RUNNER_TEMP/Vyre-Update-Proof"
           rm -rf "$proof" && mkdir -p "$proof"
           ditto "$RUNNER_TEMP/Vyre-Applications/Vyre.app" "$proof/Vyre.app"
-          raw="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/apps/desktop/src-tauri/ci"
+          # The app takes an update address from vyre-ai/vyre-v1 only (updater.rs): a practice repo reads the public copies on main.
+          raw="https://raw.githubusercontent.com/vyre-ai/vyre-v1/${{ github.repository == 'vyre-ai/vyre-v1' && github.sha || 'main' }}/apps/desktop/src-tauri/ci"
           node apps/desktop/src-tauri/ci/update-proof.ts "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$PWD/out/update-proof" "$raw/update-proof.json" "$raw/update-proof-badsig.json"
       - name: The DMG's name and SHA-256, a small file the release carries instead of the DMG until publish
         if: runner.os == 'macOS'
@@ -287,14 +311,15 @@ jobs:
         run: |
           set -euo pipefail
           # first the shipped rc.18, opened twice on a fresh profile (its blank second start is the bug this build fixes), then this build installed over it, as an update would
-          gh release download v1.0.0-rc.18 -R "${{ github.repository }}" -p VyreSetup.exe -D shipped
+          gh release download v1.0.0-rc.18 -R vyre-ai/vyre-v1 -p VyreSetup.exe -D shipped
           ./shipped/VyreSetup.exe //S
           node apps/desktop/src-tauri/ci/update-proof.ts --day-two "$LOCALAPPDATA/Vyre/vyre-desktop.exe" "$PWD/out/update-proof"
           ./win-exe/VyreSetup.exe //S
           app=""
           for d in "$LOCALAPPDATA/Vyre" "$LOCALAPPDATA/Programs/Vyre"; do if [ -f "$d/vyre-desktop.exe" ]; then app="$d/vyre-desktop.exe"; fi; done
           [ -n "$app" ] || { echo "VyreSetup.exe /S installed no vyre-desktop.exe"; find "$LOCALAPPDATA" -maxdepth 3 -iname 'vyre-desktop.exe' || true; exit 1; }
-          raw="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/apps/desktop/src-tauri/ci"
+          # The app takes an update address from vyre-ai/vyre-v1 only (updater.rs): a practice repo reads the public copies on main.
+          raw="https://raw.githubusercontent.com/vyre-ai/vyre-v1/${{ github.repository == 'vyre-ai/vyre-v1' && github.sha || 'main' }}/apps/desktop/src-tauri/ci"
           node apps/desktop/src-tauri/ci/update-proof.ts --kept-profile "$app" "$app" "$PWD/out/update-proof" "$raw/update-proof.json" "$raw/update-proof-badsig.json"
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
@@ -388,6 +413,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Local sockets and the MCP bridge
         run: node --test --test-force-exit --test-reporter=spec sandbox/tests/sock.test.ts modules/engine/tests/mcp-bridge.test.ts
       # A Windows Personal Space (owner ruling 3 Nov 2026): Claude Code at Low integrity in a Job Object, built and started by Vyre's own code. A turn with one Bash tool call against a fake
@@ -422,6 +449,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Windows-shaped unit tests, on Windows
         run: node --test --test-force-exit --test-reporter=spec sandbox/tests/sandbox.access.win.test.ts modules/engine/tests/skills-native.win.test.ts modules/engine/tests/sudo-shim.win.test.ts agent/tests/codex-server.win.test.ts agent/tests/drivers-cli.models-close.test.ts
       - name: The ssh-agent service and an SSH server for the proof

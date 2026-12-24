@@ -1,0 +1,1 @@
+- Search no longer offers the hidden chat an agent reads the Forum in, and a colleague added to such a chat sees it in their lists.

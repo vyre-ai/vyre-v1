@@ -20,6 +20,8 @@ import type { HomeLink, NodeDeps } from "../src/compute/node.ts";
 import { startStreamServer } from "../../images/agent-computer/agentd/stream.ts";
 import type { StreamServer } from "../../images/agent-computer/agentd/stream.ts";
 
+process.env["VYRE_DEV_LICENSE"] = "1"; // a computer joins only a licensed Space; a development build takes this
+
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
     ok: true,
@@ -60,7 +62,7 @@ const post = async (d: Daemon, p: string, body: unknown, token?: string): Promis
   return { status: r.status, json: (await r.json()) as Reply["json"] };
 };
 
-async function boot(): Promise<{ d: Daemon; owner: string; dir: string }> {
+async function boot(recheckMs = 300): Promise<{ d: Daemon; owner: string; dir: string }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-stream-space-"));
   const d = await startDaemon({
     config: loadConfig(
@@ -90,7 +92,7 @@ async function boot(): Promise<{ d: Daemon; owner: string; dir: string }> {
       },
     }),
     fetch: caddyFetch,
-    computeStreamRecheckMs: 300,
+    computeStreamRecheckMs: recheckMs,
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
   });
   const code = decodeURIComponent(new URL(d.claim!.url).pathname.split("/").pop() ?? "");
@@ -319,6 +321,28 @@ function standIn(nodeDir: string): {
                 force: true,
               });
               return { removed: true };
+            case "tool": {
+              // the file and screen tools of agentd, over the same home and the same record of what reached the X server
+              const args = (a["args"] ?? {}) as Record<string, unknown>;
+              const file = path.join(mirrorOf(agentOf.get(String(a["computerId"]))!), String(args["path"] ?? ""));
+              switch (a["tool"]) {
+                case "computer_files_list":
+                  return { entries: fs.readdirSync(file).map((name) => ({ name, kind: "file" })) };
+                case "computer_files_read":
+                  return { content: fs.readFileSync(file, "utf8"), encoding: "utf8", truncated: false };
+                case "computer_files_write":
+                  fs.writeFileSync(file, String(args["content"]));
+                  return { ok: true };
+                case "screen_app":
+                  return { app: "Files", title: "Home", browser: false };
+                case "screen_type":
+                case "screen_click":
+                  state.inputs.push({ tool: a["tool"], ...args });
+                  return { ok: true };
+                default:
+                  throw new Error(`the stand-in has no ${String(a["tool"])}`);
+              }
+            }
             default:
               return {};
           }
@@ -385,9 +409,14 @@ async function enroll(
   return { nodeId: waiting!.serverId, running, node };
 }
 
-async function agent(d: Daemon, owner: string, name: string): Promise<{ agentId: string; folderId: string }> {
+async function agent(
+  d: Daemon,
+  owner: string,
+  name: string,
+  more: Record<string, unknown> = {},
+): Promise<{ agentId: string; folderId: string }> {
   assert.equal(
-    (await post(d, "/v1/agents/create", { name, role: `Use ${name}.`, idempotencyKey: `ag-${name}` }, owner)).status,
+    (await post(d, "/v1/agents/create", { name, role: `Use ${name}.`, idempotencyKey: `ag-${name}`, ...more }, owner)).status,
     200,
   );
   const r = d.db!.all("SELECT id, folderId FROM agents_agent WHERE name = ?", name)[0] as {
@@ -853,6 +882,222 @@ test("a site on a computer on a node: a visitor's request crosses the node's soc
     app.close();
     node.abort.abort();
     await running.catch(() => undefined);
+    mine.state.stop();
+    await d.stop();
+  }
+});
+
+test("a colleague who may not see an agent does not reach its desktop: not the picture, the files, the keys or the recordings", async () => {
+  const { d, owner } = await boot();
+  const nodeDir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-stream-private-"));
+  const mine = standIn(nodeDir);
+  const { nodeId, running, node } = await enroll(d, owner, nodeDir, mine.make);
+  try {
+    const a = await agent(d, owner, "Scout", { sharing: "me" });
+    const made = await post(d, "/v1/computers/provision", { agentId: a.agentId, nodeId, idempotencyKey: "pv" }, owner);
+    assert.equal(made.status, 200, JSON.stringify(made.json));
+    const id = made.json.data.computer.computerId as string;
+    assert.equal((await post(d, "/v1/computers/wake", { computerId: id }, owner)).status, 200);
+    const home = path.join(nodeDir, "computers", a.agentId, "Vyre");
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, "salaries.txt"), "words of Olivia");
+
+    const invite = await post(d, "/v1/members/invites/create", { role: "rol_member", idempotencyKey: "i" }, owner);
+    const code = decodeURIComponent(new URL(invite.json.data.link).pathname.split("/").pop() ?? "");
+    const device = { deviceName: "Mac", deviceClass: "desktop" };
+    const joined = await post(d, "/v1/members/accept", { code, username: "pia", password: PASSWORD, ...device, keys: KEYS });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    const pia = joined.json.data.token as string;
+
+    // one recording is there to be found
+    assert.equal((await post(d, "/v1/computers/take_over", { computerId: id }, owner)).status, 200);
+    const started = await post(d, "/v1/computers/record_start", { computerId: id }, owner);
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const recordingId = started.json.data.recordingId as string;
+    assert.equal((await post(d, "/v1/computers/record_stop", { computerId: id }, owner)).status, 200);
+    assert.equal((await post(d, "/v1/computers/give_back", { computerId: id }, owner)).status, 200);
+
+    const tries: Array<[string, Record<string, unknown>]> = [
+      ["recordings/list", {}],
+      ["get", {}],
+      ["stream", {}],
+      ["take_over", {}],
+      ["timeline", {}],
+      ["files/list", {}],
+      ["files/read", { path: "salaries.txt" }],
+      ["files/write", { path: "pia.txt", content: "from Pia" }],
+      ["screen/type", { text: "hello" }],
+      ["screen/click", { x: 1, y: 2 }],
+      ["sleep", {}],
+    ];
+    const reached = mine.state.inputs.length;
+    const asked = (): number => mine.state.executed.filter((k) => k === "tool" || k === "stop" || k === "stream").length;
+    const before = asked();
+    for (const [name, body] of tries) {
+      const real = await post(d, `/v1/computers/${name}`, { ...body, computerId: id }, pia);
+      assert.ok(real.status === 404 || (name === "take_over" && real.status === 403), `${name}: ${JSON.stringify(real.json)}`);
+      // the answer never names the agent, its machine or its person
+      assert.doesNotMatch(JSON.stringify(real.json), new RegExp(`Scout|${a.agentId}|${nodeId}|Olivia`), name);
+    }
+    const film = await post(d, "/v1/computers/recording/get", { recordingId }, pia);
+    assert.equal(film.json.error?.message, "There is no such recording.", JSON.stringify(film.json));
+    assert.deepEqual((await post(d, "/v1/computers/recording/delete", { recordingId }, pia)).json.data, { deleted: false });
+    assert.equal((await post(d, "/v1/computers/recording/get", { recordingId }, owner)).status, 200, "it is still there for the owner");
+    assert.deepEqual((await post(d, "/v1/computers/list", {}, pia)).json.data, { computers: [], total: 0 });
+    assert.equal(mine.state.inputs.length, reached, "nothing reached the desktop");
+    assert.equal(asked(), before, "the machine was never asked for anything");
+    assert.equal(fs.existsSync(path.join(home, "pia.txt")), false);
+
+    // the same member, once the agent is shared with them, watches it and types
+    const pid = joined.json.data.personId as string;
+    const shared = await post(
+      d,
+      "/v1/access/share",
+      { resource: { type: "agent", id: a.agentId }, subject: { kind: "person", id: pid }, level: "use", idempotencyKey: "sh" },
+      owner,
+    );
+    assert.equal(shared.status, 200, JSON.stringify(shared.json));
+    const typed = await post(d, "/v1/computers/screen/type", { computerId: id, text: "hello" }, pia);
+    assert.equal(typed.status, 200, JSON.stringify(typed.json));
+    assert.equal(mine.state.inputs.length, reached + 1, "the same words reach the desktop now, so the refusals above were real");
+    const seen = await post(d, "/v1/computers/stream", { computerId: id }, pia);
+    assert.equal(seen.status, 200, JSON.stringify(seen.json));
+    // and the owner reads the file all along
+    const own = await post(d, "/v1/computers/files/read", { computerId: id, path: "salaries.txt" }, owner);
+    assert.match(JSON.stringify(own.json), /words of Olivia/);
+  } finally {
+    node.abort.abort();
+    await Promise.allSettled([running]);
+    mine.state.stop();
+    await d.stop();
+  }
+});
+
+test("whoever loses the agent loses what they had open: the picture ends, the controls stop, and a pass they had not used opens nothing", async () => {
+  const { d, owner } = await boot();
+  const nodeDir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-stream-lost-"));
+  const mine = standIn(nodeDir);
+  const { nodeId, running, node } = await enroll(d, owner, nodeDir, mine.make);
+  try {
+    const a = await agent(d, owner, "Scout", { sharing: "me" });
+    const made = await post(d, "/v1/computers/provision", { agentId: a.agentId, nodeId, idempotencyKey: "pv" }, owner);
+    assert.equal(made.status, 200, JSON.stringify(made.json));
+    const id = made.json.data.computer.computerId as string;
+    assert.equal((await post(d, "/v1/computers/wake", { computerId: id }, owner)).status, 200);
+    const invite = await post(d, "/v1/members/invites/create", { role: "rol_admin", idempotencyKey: "i" }, owner);
+    assert.equal(invite.status, 200, JSON.stringify(invite.json));
+    const code = decodeURIComponent(new URL(invite.json.data.link).pathname.split("/").pop() ?? "");
+    const device = { deviceName: "Mac", deviceClass: "desktop" };
+    const joined = await post(d, "/v1/members/accept", { code, username: "ada", password: PASSWORD, ...device, keys: KEYS });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    const ada = joined.json.data.token as string;
+    const about = { resource: { type: "agent", id: a.agentId }, subject: { kind: "person", id: joined.json.data.personId as string } };
+    const shared = await post(d, "/v1/access/share", { ...about, level: "use", idempotencyKey: "sh" }, owner);
+    assert.equal(shared.status, 200, JSON.stringify(shared.json));
+
+    const base = d.url;
+    const pass = async (who: string, action: "stream" | "take_over"): Promise<string> => {
+      const r = await post(d, `/v1/computers/${action}`, { computerId: id }, who);
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      return r.json.data.ticket as string;
+    };
+    const socket = (ticket: string) => viewerSocket(`${base.replace("http", "ws")}/computers/${id}/ws?ticket=${ticket}`);
+    const flat = (ticket: string): Promise<Response> => fetch(`${base}/computers/${id}/stream?ticket=${ticket}`);
+    await openedView(d, owner, id, async (_url, ticket) => {
+      const r = await flat(ticket);
+      await r.body?.cancel();
+      return r.status === 200 ? true : null;
+    });
+
+    const watching = await socket(await pass(ada, "stream"));
+    const flatPicture = await flat(await pass(ada, "stream"));
+    assert.equal(flatPicture.status, 200);
+    const olivia = await socket(await pass(owner, "stream"));
+    await until("Ada's pictures", async () => (watching.frames.length >= 2 && olivia.frames.length >= 2) || undefined);
+    const nothing = async (ticket: string): Promise<void> => {
+      const late = await flat(ticket);
+      await late.body?.cancel();
+      assert.equal(late.status, 403, "an unused pass opens nothing");
+    };
+    // a pass in her hand that she has not used yet
+    const unusedWatch = await pass(ada, "stream");
+
+    const taken = await post(d, "/v1/access/unshare", { ...about, idempotencyKey: "un" }, owner);
+    assert.equal(taken.status, 200, JSON.stringify(taken.json));
+    await nothing(unusedWatch);
+    const gone = (p: Promise<unknown>) => Promise.race([p.then(() => "ended"), wait(5_000).then(() => "still open")]);
+    assert.equal(await gone(watching.closed), "ended", "the picture");
+    assert.equal((await readMjpeg(flatPicture, 1_000_000, 5_000)).ended, true, "the plain picture ends too");
+    // the owner's own picture never stopped
+    const had = olivia.frames.length;
+    await until("the owner's next picture", async () => olivia.frames.length > had || undefined);
+
+    // the same while she has the controls: the moment she takes them the owner's view ends, so this is a second round
+    const again = await post(d, "/v1/access/share", { ...about, level: "use", idempotencyKey: "sh2" }, owner);
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    const steering = await socket(await pass(ada, "take_over"));
+    assert.equal(await gone(olivia.closed), "ended", "the owner's view while Ada has the controls");
+    steering.send({ t: "move", x: 5, y: 5, seq: 1 });
+    await until("the first move", async () => mine.state.inputs.length > 0 || undefined);
+    const unusedSteer = await pass(ada, "take_over");
+    const lost = await post(d, "/v1/access/unshare", { ...about, idempotencyKey: "un2" }, owner);
+    assert.equal(lost.status, 200, JSON.stringify(lost.json));
+    await nothing(unusedSteer);
+    assert.equal(await gone(steering.closed), "ended", "the controls");
+    const typed = await post(d, "/v1/computers/screen/type", { computerId: id, text: "after" }, ada);
+    assert.equal(typed.status, 404, JSON.stringify(typed.json));
+  } finally {
+    node.abort.abort();
+    await Promise.allSettled([running]);
+    mine.state.stop();
+    await d.stop();
+  }
+});
+
+test("whoever takes the controls of a desktop ends the picture of everybody else at once, not at the next time somebody asks", async () => {
+  // the question whether a view may stay is asked every ten minutes here, so only the take-over itself can end one
+  const { d, owner } = await boot(600_000);
+  const nodeDir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-stream-atonce-"));
+  const mine = standIn(nodeDir);
+  const { nodeId, running, node } = await enroll(d, owner, nodeDir, mine.make);
+  try {
+    const good = async (name: string, body: Record<string, unknown>, who = owner): Promise<Record<string, unknown>> => {
+      const r = await post(d, `/v1/${name}`, body, who);
+      assert.equal(r.status, 200, `${name}: ${JSON.stringify(r.json)}`);
+      return r.json.data;
+    };
+    const a = await agent(d, owner, "Scout", { sharing: "me" });
+    const made = await good("computers/provision", { agentId: a.agentId, nodeId, idempotencyKey: "pv" });
+    const id = (made["computer"] as { computerId: string }).computerId;
+    await good("computers/wake", { computerId: id });
+    const invite = await good("members/invites/create", { role: "rol_admin", idempotencyKey: "i" });
+    const code = decodeURIComponent(new URL(String(invite["link"])).pathname.split("/").pop() ?? "");
+    const device = { deviceName: "Mac", deviceClass: "desktop" };
+    const joined = await good("members/accept", { code, username: "ada", password: PASSWORD, ...device, keys: KEYS });
+    const ada = String(joined["token"]);
+    const about = { resource: { type: "agent", id: a.agentId }, subject: { kind: "person", id: joined["personId"] } };
+    await good("access/share", { ...about, level: "use", idempotencyKey: "sh" });
+    await openedView(d, owner, id, async (_url, ticket) => {
+      const r = await fetch(`${d.url}/computers/${id}/stream?ticket=${ticket}`);
+      await r.body?.cancel();
+      return r.status === 200 ? true : null;
+    });
+    const watch = async (who: string) => {
+      const pass = await good("computers/stream", { computerId: id }, who);
+      return viewerSocket(`${d.url.replace("http", "ws")}/computers/${id}/ws?ticket=${String(pass["ticket"])}`);
+    };
+    const olivia = await watch(owner);
+    const own = await watch(ada);
+    await until("both pictures", async () => (olivia.frames.length > 0 && own.frames.length > 0) || undefined);
+
+    await good("computers/take_over", { computerId: id }, ada);
+    const how = await Promise.race([olivia.closed.then(() => "ended"), wait(5_000).then(() => "still open")]);
+    assert.equal(how, "ended", "the picture of the owner");
+    const had = own.frames.length;
+    await until("the next picture of the person at the controls", async () => own.frames.length > had || undefined);
+  } finally {
+    node.abort.abort();
+    await Promise.allSettled([running]);
     mine.state.stop();
     await d.stop();
   }

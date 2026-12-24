@@ -169,7 +169,7 @@ export async function adoptPersonBindings(o: {
           typeof u.handle === "string" &&
           u.handle.toLowerCase() === base &&
           typeof u.yourLevel === "string" &&
-          ["use", "edit", "manage"].includes(u.yourLevel),
+          ["edit", "manage"].includes(u.yourLevel),
       );
       if (!item || typeof item.id !== "string") continue;
       for (const d of domains) {

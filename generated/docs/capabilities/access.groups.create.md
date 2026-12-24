@@ -11,7 +11,7 @@ Create a group of people and agents
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

@@ -1,0 +1,1 @@
+- The general access check now also asks a chat who is in it. Somebody who was never let in, or was removed, gets a no, and so does an agent acting for them.

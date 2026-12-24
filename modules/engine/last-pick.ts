@@ -1,6 +1,5 @@
-// The model a person last picked (owner rule, 4 Nov): a new chat starts on it, not on the Space key's default. It is remembered per person and per agent (an agent whose chats have their own pick keeps it),
-// with the person's latest pick of any agent as the fallback, and it lives on the Space's server, so it follows the person to every device. An explicit pick in a chat (engine.set_model) updates it. A new
-// chat gets it as its own pick, so the resolver honours it as any pick: when nothing can run it, the turn says so, and nothing runs in its place.
+// The model a person last picked in a chat, on the Space's server so it follows them to every device. It no longer moves a new chat (design part 26, 22 Dec: each agent answers with its own model):
+// Settings shows it, and when a model is gone the fallback walks back through the recent ones (model-switch.ts).
 import type { Db } from "./projections.ts";
 
 export interface Pick {
@@ -53,7 +52,7 @@ export function rememberPick(db: Db, person: string, agent: string, pick: Pick, 
     );
 }
 
-/** What a new chat starts on for this person (owner, 6 Nov): the last pick they made anywhere, whichever agent it was for, so nothing is picked twice; their last pick for this agent only when no pick of any agent is kept. */
+/** The last pick this person made anywhere; their last pick for this agent only when no pick of any agent is kept. */
 export function recallPick(db: Db, person: string, agent: string): Pick | null {
   ensure(db);
   const rows = db.all(

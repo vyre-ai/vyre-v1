@@ -1,5 +1,5 @@
 // @heavy docker
-// A person at an agent's computer (rc.9 flows 12 and 13): a Chrome download reaches Files whole, the live view ticket opens, the person takes the wheel, clicks, and gives it back with the time recorded in the agent's steps.
+// A person at an agent's computer (rc.9 flows 12 and 13): a Chrome download reaches Files whole, a live view past Vyre is refused, the person takes the wheel, clicks, and gives it back with the time recorded in the agent's steps.
 // One of five tests that replace computers.live.test.ts, split by behaviour. Runs only with VYRE_HEAVY_DOCKER=1.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -69,29 +69,25 @@ test(
       ).files.find((f) => f.name === "dl.bin") as { size?: number } | undefined;
       assert.equal(dlRow?.size, 2097152, "a 2 MB download went through the upload path whole");
 
-      // take the wheel: a live view ticket, then the person's own click reaches the desktop, and giving back returns the controls to the agent with the time recorded in its steps (rc.9 flow 12)
-      // the ticket behind the live view of the pane and the live card; a hang fails here, with this message, instead of using up the whole test
+      // take the wheel: the person's own click reaches the desktop, and giving back returns the controls to the agent with the time recorded in its steps (rc.9 flow 12)
+      // the live view of the pane and the live card; a hang fails here, with this message, instead of using up the whole test
       const view = await Promise.race([
         call(d, "computers.stream", { computerId }),
         new Promise<never>((_, reject) =>
           setTimeout(
             () =>
               reject(
-                new Error("computers.stream did not answer in 15 s: the live view of a working computer cannot open"),
+                new Error("computers.stream did not answer in 15 s: nobody hears whether a working computer can be watched"),
               ),
             15_000,
           ).unref(),
         ),
       ]);
-      assert.equal(view.status, 200, JSON.stringify(view.data));
-      assert.ok(
-        typeof view.data.ticket === "string" && view.data.ticket.length > 0,
-        "a short-lived ticket for the live view",
-      );
-      assert.ok(
-        view.data.transport === "mjpeg" || view.data.transport === "webrtc",
-        `a transport: ${JSON.stringify(view.data)}`,
-      );
+      // a desktop on this machine has only an address of its own, past Vyre, which could not end such a view when somebody takes the controls: it is given to nobody
+      const refused = JSON.stringify(view.data);
+      assert.notEqual(view.status, 200, refused);
+      assert.match(refused, /no_live_view/);
+      assert.doesNotMatch(refused, /https?:|"ticket"/, "the refusal gives neither the address nor a ticket away");
       const took = await call(d, "computers.take_over", { computerId });
       assert.equal(took.status, 200, JSON.stringify(took.data));
       assert.equal(took.data.computer.state, "takeover");

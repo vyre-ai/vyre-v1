@@ -143,7 +143,7 @@ function Board({ part }: { part: string }): ReactNode {
           kind: "board",
           title: "Pipeline",
           shared: false,
-          ownerId: "usr_imran",
+          ownerId: "usr_ilian",
           config: { wip: { qual: 6, prop: 5, sign: 3 } },
           updatedAt: NOW,
         } as never,

@@ -120,7 +120,13 @@ function boot(dir: string): Promise<Daemon> {
     fetch: caddyFetch,
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
     vault: { secret: async () => KEY, signRs256: async () => "" },
-  });
+    // providers.add asks the provider whether it accepts a key before saving it: a stand-in answers, so the test reaches no outside service
+    providerFetch: (async () =>
+      new Response(JSON.stringify({ data: [{ id: "gpt-4o-mini" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch,
+  } as Parameters<typeof startDaemon>[0]);
 }
 
 type Reply = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any

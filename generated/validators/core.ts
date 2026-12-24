@@ -50,1152 +50,1227 @@ export const L8: Leaf = { "t":["string"],"en":["\"document\"","\"space\"","\"bui
 export const L9: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_]*$") };
 export const L10: Leaf = { "t":["integer"],"mn":1 };
 export const L11: Leaf = { "t":["integer"],"mn":0 };
-export const L12: Leaf = { "t":["string"],"en":["\"space\"","\"person\""] };
-export const L13: Leaf = { "t":["string"],"en":["\"default\"","\"space\"","\"person\""] };
-export const L14: Leaf = { "t":["string"], re: new RegExp("^dom_[a-z0-9]+$") };
-export const L15: Leaf = { "t":["string"],"en":["\"resend\"","\"mailgun\"","\"smtp\""] };
-export const L16: Leaf = { "t":["string"],"en":["\"pass\"","\"fail\"","\"pending\""] };
-export const L17: Leaf = { "t":["string"], re: new RegExp("^agt_[a-z0-9]+$") };
-export const L18: Leaf = { "t":["string"], re: new RegExp("^gol_[a-z0-9]+$") };
-export const L19: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") };
-export const L20: Leaf = { "t":["string"],"en":["\"space\"","\"server\"","\"computer\""] };
-export const L21: Leaf = { "t":["string"],"xl":40 };
-export const L22: Leaf = { "t":["string"], re: new RegExp("^usr_[a-z0-9]+$") };
-export const L23: Leaf = { "t":["number"],"mn":0,"mx":100 };
-export const L24: Leaf = { "t":["string"],"en":["\"claude_code\"","\"codex\"","\"docker\"","\"chrome\""] };
-export const L25: Leaf = { "t":["integer"],"mn":0,"mx":100 };
-export const L26: Leaf = { "t":["string"],"en":["\"cpu\"","\"memory\"","\"turns\"","\"disk\"","\"offline\"","\"draining\"","\"busy\""] };
-export const L27: Leaf = { "t":["string"], re: new RegExp("^cmt_[a-z0-9]+$") };
-export const L28: Leaf = { "t":["string"], re: new RegExp("^chg_[a-z0-9]+$") };
-export const L29: Leaf = { "t":["string"], re: new RegExp("^rte_[a-z0-9]+$") };
-export const L30: Leaf = { "t":["string"], re: new RegExp("^mbx_[a-z0-9]+$") };
-export const L31: Leaf = { "t":["string"], re: new RegExp("^eml_[a-z0-9]+$") };
-export const L32: Leaf = { "t":["string"],"en":["\"in\"","\"out\""] };
-export const L33: Leaf = { "t":["string"],"en":["\"draft\"","\"queued\"","\"sent\"","\"delivered\"","\"bounced\"","\"complained\"","\"failed\"","\"received\""] };
-export const L34: Leaf = { "t":["string"], re: new RegExp("^rec_[a-z0-9]+$") };
-export const L35: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z][A-Za-z0-9_]*$") };
-export const L36: Leaf = { "t":["string"], re: new RegExp("^imp_[a-z0-9]+$") };
-export const L37: Leaf = { "t":["string"],"en":["\"csv\"","\"excel\"","\"airtable\"","\"notion\"","\"google_sheets\""] };
-export const L38: Leaf = { "t":["string"],"en":["\"staged\"","\"running\"","\"done\"","\"failed\"","\"canceled\""] };
-export const L39: Leaf = { "t":["string"], re: new RegExp("^run_[a-z0-9]+$") };
-export const L40: Leaf = { "t":["string"], re: new RegExp("^fil_[a-z0-9]+$") };
-export const L41: Leaf = { "t":["string"],"en":["\"unverified\"","\"active\"","\"disabled\""] };
-export const L42: Leaf = { "t":["string"],"en":["\"us\"","\"eu\""] };
-export const L43: Leaf = { "t":["string"], re: new RegExp("^src_[a-z0-9]+$") };
-export const L44: Leaf = { "t":["string"], re: new RegExp("^con_[a-z0-9]+$") };
-export const L45: Leaf = { "t":["string"],"en":["\"hmac\"","\"signature\"","\"none\""] };
-export const L46: Leaf = { "t":["string"],"en":["\"active\"","\"paused\"","\"failing\""] };
-export const L47: Leaf = { "t":["string"], re: new RegExp("^blb_[a-z0-9]+$") };
-export const L48: Leaf = { "t":["string"],"en":["\"mine\"","\"space\""] };
-export const L49: Leaf = { "t":["string"],"en":["\"healthy\"","\"degraded\"","\"down\""] };
-export const L50: Leaf = { "t":["string"],"en":["\"required\"","\"optional\""] };
-export const L51: Leaf = { "t":["string"], re: new RegExp("^fld_[a-z0-9]+$") };
-export const L52: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9._-]+$") };
-export const L53: Leaf = { "t":["string"], re: new RegExp("^sit_[a-z0-9]+$") };
-export const L54: Leaf = { "t":["string"], re: new RegExp("^[A-Z]{3}$") };
-export const L55: Leaf = { "t":["string"],"en":["\"view\"","\"use\"","\"edit\"","\"manage\""] };
-export const L56: Leaf = { "t":["string"], re: new RegExp("^lnk_[a-z0-9]+$") };
-export const L57: Leaf = { "t":["string"],"ml":1 };
-export const L58: Leaf = { "t":["string"], re: new RegExp("^cld_[a-z0-9]+$") };
-export const L59: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"local\""] };
-export const L60: Leaf = { "t":["string"],"en":["\"syncing\"","\"paused\"","\"error\""] };
-export const L61: Leaf = { "t":["string"], re: new RegExp("^tsk_[a-z0-9]+$") };
-export const L62: Leaf = { "t":["string"],"ml":1,"xl":200 };
-export const L63: Leaf = { "t":["string"],"xl":500 };
-export const L64: Leaf = { "t":["string"],"en":["\"contact\"","\"company\""] };
-export const L65: Leaf = { "t":["number"],"mn":0,"mx":1 };
-export const L66: Leaf = { "t":["string"],"en":["\"http\"","\"https\""] };
-export const L67: Leaf = { "t":["string"],"en":["\"spf\"","\"dkim\"","\"dmarc\"","\"mx\"","\"verify\""] };
-export const L68: Leaf = { "t":["string"],"en":["\"TXT\"","\"CNAME\"","\"MX\""] };
-export const L69: Leaf = { "t":["string"], re: new RegExp("^nte_[a-z0-9]+$") };
-export const L70: Leaf = { "t":["string"], re: new RegExp("^act_[a-z0-9]+$") };
-export const L71: Leaf = { "t":["string"], re: new RegExp("^kit_[a-z0-9]+$") };
-export const L72: Leaf = { "t":["string"],"en":["\"routines\"","\"automations\"","\"agents\"","\"records\"","\"files\"","\"channels\"","\"projects\"","\"mailbox_connections\"","\"vault_mine\"","\"private_chats\"","\"memory_from_you\""] };
-export const L73: Leaf = { "t":["string"], re: new RegExp("^syt_[a-z0-9]+$") };
-export const L74: Leaf = { "t":["string"],"en":["\"initial\"","\"syncing\"","\"paused\"","\"needs_review\"","\"error\""] };
-export const L75: Leaf = { "t":["string"],"en":["\"off\"","\"soft\"","\"travel\""] };
-export const L76: Leaf = { "t":["string"],"en":["\"newest\"","\"source\"","\"vyre\"","\"ask\""] };
-export const L77: Leaf = { "t":["string"],"en":["\"agent\"","\"space\""] };
-export const L78: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"project\"","\"space\""] };
-export const L79: Leaf = { "t":["integer"],"mn":1,"mx":6 };
-export const L80: Leaf = { "t":["string"], re: new RegExp("^prj_[a-z0-9]+$") };
-export const L81: Leaf = { "t":["string"],"en":["\"working\"","\"waiting\"","\"paused\"","\"lost\"","\"done\"","\"failed\"","\"stopped\"","\"merged\""] };
-export const L82: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]{32}$") };
-export const L83: Leaf = { "t":["string"], re: new RegExp("^frm_[a-z0-9]+$") };
-export const L84: Leaf = { "t":["string"],"en":["\"public\"","\"one_use\"","\"booking\"","\"survey\""] };
-export const L85: Leaf = { "t":["string"],"en":["\"draft\"","\"published\"","\"closed\""] };
-export const L86: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9-]+$") };
-export const L87: Leaf = { "t":["null"] };
-export const L88: Leaf = { "t":["string"],"en":["\"following\"","\"left\""] };
-export const L89: Leaf = { "t":["number"] };
-export const L90: Leaf = { "t":["string"], re: new RegExp("^inc_[a-z0-9]+$") };
-export const L91: Leaf = { "t":["string"],"en":["\"marketplace\"","\"plugin\""] };
-export const L92: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"both\"","\"off\""] };
-export const L93: Leaf = { "t":["string"],"en":["\"edit\"","\"refuse\"","\"reverse\"","\"rewrite\""] };
-export const L94: Leaf = { "t":["string"],"en":["\"you\"","\"proposed\"","\"space\""] };
-export const L95: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") };
-export const L96: Leaf = { "t":["string"], re: new RegExp("^msg_[a-z0-9]+$") };
-export const L97: Leaf = { "t":["string"], re: new RegExp("^job_[a-f0-9]{12}$") };
-export const L98: Leaf = { "t":["string"],"en":["\"starting\"","\"running\"","\"restarting\"","\"stopped\"","\"done\"","\"failed\""] };
-export const L99: Leaf = { "t":["string"],"en":["\"on-failure\"","\"always\"","\"never\""] };
-export const L100: Leaf = { "t":["string"], re: new RegExp("^vit_[a-z0-9]+$") };
-export const L101: Leaf = { "t":["string"],"en":["\"terminal\"","\"http\"","\"browser\"","\"file\"","\"chat\""] };
-export const L102: Leaf = { "t":["integer"],"mn":5,"mx":120 };
-export const L103: Leaf = { "t":["string"],"en":["\"voice\"","\"sms\"","\"mms\""] };
-export const L104: Leaf = { "t":["integer"],"mn":1,"mx":30 };
-export const L105: Leaf = { "t":["string"],"en":["\"running\"","\"asleep\"","\"waiting\"","\"error\""] };
-export const L106: Leaf = { "t":["string"], re: new RegExp("^hld_[a-z0-9]+$") };
-export const L107: Leaf = { "t":["string"],"en":["\"owner\"","\"admin\"","\"viewer\""] };
-export const L108: Leaf = { "t":["string"], re: new RegExp("^mnt_[a-z0-9]+$") };
-export const L109: Leaf = { "t":["string"], re: new RegExp("^dlv_[a-z0-9]+$") };
-export const L110: Leaf = { "t":["string"], re: new RegExp("^whk_[a-z0-9]+$") };
-export const L111: Leaf = { "t":["string"], re: new RegExp("^evt_[a-z0-9]+$") };
-export const L112: Leaf = { "t":["string"],"en":["\"pending\"","\"retrying\"","\"delivered\"","\"failed\"","\"gave_up\""] };
-export const L113: Leaf = { "t":["string"],"en":["\"stable\"","\"beta\""] };
-export const L114: Leaf = { "t":["string"],"en":["\"ui\"","\"structure\"","\"steps\"","\"tools\""] };
-export const L115: Leaf = { "t":["string"], re: new RegExp("^inv_[a-z0-9]+$") };
-export const L116: Leaf = { "t":["string"],"en":["\"off\"","\"required\""] };
-export const L117: Leaf = { "t":["string"], re: new RegExp("^jrn_[a-z0-9]+$") };
-export const L118: Leaf = { "t":["string"], re: new RegExp("^aut_[a-z0-9]+$") };
-export const L119: Leaf = { "t":["string"],"en":["\"subject\"","\"migrating\"","\"pipeline\""] };
-export const L120: Leaf = { "t":["string"],"ml":1,"xl":800 };
-export const L121: Leaf = { "t":["string"],"xl":4000 };
-export const L122: Leaf = { "t":["string"],"en":["\"address\"","\"phone\"","\"handle\"","\"name\""] };
-export const L123: Leaf = { "t":["string"], re: new RegExp("^trm_[a-z0-9]+$") };
-export const L124: Leaf = { "t":["string"], re: new RegExp("^fct_[a-z0-9]+$") };
-export const L125: Leaf = { "t":["string"], re: new RegExp("^not_[a-z0-9]+$") };
-export const L126: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"task\"","\"record\"","\"run\"","\"journey\"","\"manual\""] };
-export const L127: Leaf = { "t":["string"],"en":["\"proposed\"","\"current\"","\"closed\"","\"removed\""] };
-export const L128: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"upkeep\"","\"system\""] };
-export const L129: Leaf = { "t":["string"],"en":["\"public\"","\"private\""] };
-export const L130: Leaf = { "t":["string"], re: new RegExp("^stp_[a-z0-9]+$") };
-export const L131: Leaf = { "t":["string"],"en":["\"agent\"","\"person\""] };
-export const L132: Leaf = { "t":["string"],"en":["\"use\"","\"edit\"","\"manage\""] };
-export const L133: Leaf = { "t":["string"],"en":["\"bearer\"","\"header\"","\"basic\"","\"query\"","\"oauth\"","\"oauth_refresh\""] };
-export const L134: Leaf = { "t":["string"],"en":["\"none\"","\"page\"","\"cursor\"","\"offset\"","\"link\""] };
-export const L135: Leaf = { "t":["integer"],"mn":1,"mx":10080 };
-export const L136: Leaf = { "t":["string"],"en":["\"text\"","\"number\"","\"money\"","\"date\"","\"bool\"","\"choice\"","\"multi\"","\"email\"","\"phone\"","\"url\"","\"relation\"","\"json\"","\"sealed\""] };
-export const L137: Leaf = { "t":["string"],"en":["\"both\"","\"pull\"","\"push\"","\"off\""] };
-export const L138: Leaf = { "t":["string"],"en":["\"later\"","\"now\""] };
-export const L139: Leaf = { "t":["string"],"c":"\"newest\"" };
-export const L140: Leaf = { "t":["number"],"mn":1,"mx":6000 };
-export const L141: Leaf = { "t":["string"],"en":["\"space\"","\"added\"","\"me\""] };
-export const L142: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\"","\"webex\"","\"whereby\"","\"around\"","\"other\""] };
-export const L143: Leaf = { "t":["integer"],"mn":1,"mx":500 };
-export const L144: Leaf = { "t":["string"],"en":["\"work\"","\"approve\"","\"review\"","\"answer\"","\"unblock\"","\"signature\""] };
-export const L145: Leaf = { "t":["string"],"en":["\"public\"","\"internal\"","\"confidential\"","\"restricted\""] };
-export const L146: Leaf = { "t":["string"],"en":["\"server\"","\"computer\""] };
-export const L147: Leaf = { "t":["string"],"en":["\"admins\"","\"managers\""] };
-export const L148: Leaf = { "t":["string"],"en":["\"personal\"","\"space\""] };
-export const L149: Leaf = { "t":["integer"],"mn":30 };
-export const L150: Leaf = { "t":["integer"],"mn":60 };
-export const L151: Leaf = { "t":["integer"],"mn":300 };
-export const L152: Leaf = { "t":["integer"],"mn":86400 };
-export const L153: Leaf = { "t":["string"], re: new RegExp("^dpl_[a-z0-9]+$") };
-export const L154: Leaf = { "t":["string"],"en":["\"staging\"","\"preview\"","\"production\""] };
-export const L155: Leaf = { "t":["string"],"en":["\"queued\"","\"building\"","\"ready\"","\"failed\"","\"stopped\""] };
-export const L156: Leaf = { "t":["string"],"en":["\"set_env\"","\"add_postgres\"","\"add_redis\"","\"retry\"","\"set_start\"","\"set_port\"","\"open_logs\"","\"connect_repo\"","\"free_space\"","\"more_memory\""] };
-export const L157: Leaf = { "t":["string"],"en":["\"fetch\"","\"build\"","\"start\"","\"check\""] };
-export const L158: Leaf = { "t":["string"],"en":["\"waiting\"","\"running\"","\"ok\"","\"failed\"","\"skipped\""] };
-export const L159: Leaf = { "t":["string"],"en":["\"text\"","\"agent\"","\"system\"","\"quiet\""] };
-export const L160: Leaf = { "t":["string"], re: new RegExp("^blk_[a-z0-9]+$") };
-export const L161: Leaf = { "t":["string"],"en":["\"live\"","\"done\"","\"waiting\"","\"error\""] };
-export const L162: Leaf = { "t":["integer"],"mn":0,"mx":2 };
-export const L163: Leaf = { "t":["string"], re: new RegExp("^sko_[a-z0-9]+$") };
-export const L164: Leaf = { "t":["string"],"en":["\"vault_item\"","\"vault_folder\""] };
-export const L165: Leaf = { "t":["string"],"en":["\"not_started\"","\"pending\"","\"verified\"","\"failed\""] };
-export const L166: Leaf = { "t":["string"], re: new RegExp("^fcm_[a-z0-9]+$") };
-export const L167: Leaf = { "t":["string"], re: new RegExp("^ver_[a-z0-9]+$") };
-export const L168: Leaf = { "t":["string"],"en":["\"bearer\"","\"header\"","\"basic\""] };
-export const L169: Leaf = { "t":["string"],"c":"\"all\"" };
-export const L170: Leaf = { "t":["string"],"en":["\"on\"","\"redact\"","\"off\""] };
-export const L171: Leaf = { "t":["string"],"en":["\"file\"","\"folder\""] };
-export const L172: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\"","\"role\"","\"link\""] };
-export const L173: Leaf = { "t":["string"],"en":["\"draft\"","\"tested\""] };
-export const L174: Leaf = { "t":["string"],"en":["\"text\"","\"heading\"","\"live\""] };
-export const L175: Leaf = { "t":["integer"],"mn":1,"mx":3 };
-export const L176: Leaf = { "t":["string"],"c":"\"project\"" };
-export const L177: Leaf = { "t":["string"],"en":["\"simple\"","\"detail\"","\"visual\""] };
-export const L178: Leaf = { "t":["string"],"c":"\"approval\"" };
-export const L179: Leaf = { "t":["string"],"en":["\"lww\"","\"assistant\"","\"text-crdt\"","\"append\""] };
-export const L180: Leaf = { "t":["string"], re: new RegExp("^cev_[a-z0-9]+$") };
-export const L181: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"form\"","\"automation\"","\"sync\"","\"import\""] };
-export const L182: Leaf = { "t":["string"],"en":["\"counted\"","\"needs_review\"","\"rejected\""] };
-export const L183: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"chat\"","\"inbox\"","\"record\"","\"file\"","\"automation\"","\"app\"","\"setting\"","\"memory\"","\"task\"","\"channel\"","\"note\""] };
-export const L184: Leaf = { "t":["string"], re: new RegExp("^rol_[a-z0-9]+$") };
-export const L185: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"revoked\""] };
-export const L186: Leaf = { "t":["string"],"en":["\"site\"","\"app\"","\"api\"","\"worker\"","\"artifact\""] };
-export const L187: Leaf = { "t":["string"],"en":["\"public\"","\"password\"","\"space\"","\"private\""] };
-export const L188: Leaf = { "t":["string"],"en":["\"link\"","\"space\""] };
-export const L189: Leaf = { "t":["integer"],"mn":0,"mx":3 };
-export const L190: Leaf = { "t":["string"], re: new RegExp("^mcs_[a-z0-9]+$") };
-export const L191: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]+-[0-9a-f]+-[a-z0-9_]+$") };
-export const L192: Leaf = { "t":["string"], re: new RegExp("^num_[a-z0-9]+$") };
-export const L193: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"inbox\""] };
-export const L194: Leaf = { "t":["string"],"en":["\"private\"","\"space\"","\"people\""] };
-export const L195: Leaf = { "t":["string"],"en":["\"provisioning\"","\"asleep\"","\"waking\"","\"working\"","\"takeover\"","\"error\""] };
-export const L196: Leaf = { "t":["string"],"en":["\"server\"","\"vm\""] };
-export const L197: Leaf = { "t":["string"],"en":["\"done\"","\"partial\"","\"failed\""] };
-export const L198: Leaf = { "t":["string"],"en":["\"ctx\"","\"add\"","\"del\""] };
-export const L199: Leaf = { "t":["string"],"en":["\"builtin\"","\"space\"","\"agent\"","\"mine\"","\"shared\""] };
-export const L200: Leaf = { "t":["string"],"en":["\"automation\"","\"automation_test\"","\"journey\"","\"journey_migrate\"","\"routine\"","\"deployment\"","\"connector_sync\"","\"connector_build\"","\"import\"","\"runbook\"","\"wait\"","\"terminal\"","\"replay\"","\"other\""] };
-export const L201: Leaf = { "t":["string"], re: new RegExp("^trn_[a-z0-9]+$") };
-export const L202: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"completed\"","\"failed\"","\"cancelled\""] };
-export const L203: Leaf = { "t":["string"],"en":["\"computer\"","\"server\"","\"space\""] };
-export const L204: Leaf = { "t":["string"],"en":["\"env\"","\"space\"","\"none\""] };
-export const L205: Leaf = { "t":["string"], re: new RegExp("^vex_[a-z0-9]+$") };
-export const L206: Leaf = { "t":["string"], re: new RegExp("^https?://") };
-export const L207: Leaf = { "t":["integer"],"mn":0,"mx":6 };
-export const L208: Leaf = { "t":["string"], re: new RegExp("^[0-2][0-9]:[0-5][0-9]$") };
-export const L209: Leaf = { "t":["string"],"en":["\"lead\"","\"member\"","\"reviewer\"","\"guest\""] };
-export const L210: Leaf = { "t":["string"],"en":["\"awake\"","\"working\"","\"asleep\"","\"paused\""] };
-export const L211: Leaf = { "t":["string"],"en":["\"owner_access\"","\"role\"","\"new_grant\""] };
-export const L212: Leaf = { "t":["string"],"en":["\"person\"","\"group\""] };
-export const L213: Leaf = { "t":["string"], re: new RegExp("^(usr|grp)_[a-z0-9_]+$") };
-export const L214: Leaf = { "t":["string"],"en":["\"granted\"","\"denied\"","\"unknown\""] };
-export const L215: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\""] };
-export const L216: Leaf = { "t":["string"],"en":["\"gate\"","\"spend\"","\"limit\"","\"provider_label\"","\"retention\"","\"sign_in\"","\"sharing\"","\"vault\""] };
-export const L217: Leaf = { "t":["string"], re: new RegExp("^dif_[a-z0-9]+$") };
-export const L218: Leaf = { "t":["string"],"en":["\"role\"","\"grant\"","\"schema\"","\"policy\"","\"setting\"","\"connector\"","\"config\""] };
-export const L219: Leaf = { "t":["string"], re: new RegExp("^obx_[a-z0-9]+$") };
-export const L220: Leaf = { "t":["string"],"en":["\"approval\"","\"background\"","\"key\""] };
-export const L221: Leaf = { "t":["string"],"en":["\"open\"","\"changes_requested\"","\"approved\"","\"discarded\""] };
-export const L222: Leaf = { "t":["string"],"en":["\"vyre_md\"","\"agent_md\"","\"agent_toml\"","\"routine_prompt\"","\"other\""] };
-export const L223: Leaf = { "t":["string"],"en":["\"ok\"","\"amber\"","\"red\""] };
-export const L224: Leaf = { "t":["string"],"en":["\"info\"","\"warn\"","\"error\""] };
-export const L225: Leaf = { "t":["string"],"en":["\"voicemail\"","\"ring\"","\"reject\""] };
-export const L226: Leaf = { "t":["string"],"en":["\"fact\"","\"decision\"","\"question\""] };
-export const L227: Leaf = { "t":["string"],"en":["\"day\"","\"hours\"","\"week\""] };
-export const L228: Leaf = { "t":["integer"],"mn":1,"mx":168 };
-export const L229: Leaf = { "t":["string"],"en":["\"held\"","\"approved\"","\"denied\"","\"expired\""] };
-export const L230: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"thread\"","\"ask\"","\"run\"","\"helper\"","\"console\""] };
-export const L231: Leaf = { "t":["string"], re: new RegExp("^arq_[a-z0-9]+$") };
-export const L232: Leaf = { "t":["string"],"en":["\"waiting\"","\"granted\"","\"declined\""] };
-export const L233: Leaf = { "t":["string"], re: new RegExp("^\\+[1-9][0-9]{6,14}$") };
-export const L234: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"channel\"","\"record\"","\"thread\""] };
-export const L235: Leaf = { "t":["string"],"en":["\"number\"","\"checklist\"","\"owner\""] };
-export const L236: Leaf = { "t":["string"],"en":["\"up\"","\"down\""] };
-export const L237: Leaf = { "t":["string"],"en":["\"records\"","\"connection\"","\"mcp\"","\"automation\"","\"watch\"","\"manual\""] };
-export const L238: Leaf = { "t":["string"], re: new RegExp("^wch_[a-z0-9]+$") };
-export const L239: Leaf = { "t":["string"],"ml":1,"xl":40 };
-export const L240: Leaf = { "t":["string"],"en":["\"waiting\"","\"added\"","\"not_now\""] };
-export const L241: Leaf = { "t":["string"],"en":["\"every\"","\"after_n\""] };
-export const L242: Leaf = { "t":["integer"],"mn":2,"mx":100 };
-export const L243: Leaf = { "t":["string"], re: new RegExp("^chn_[a-z0-9]+$") };
-export const L244: Leaf = { "t":["string"],"c":"\"everyone\"" };
-export const L245: Leaf = { "t":["string"], re: new RegExp("^grp_[a-z0-9]+$") };
-export const L246: Leaf = { "t":["string"],"en":["\"blocks\"","\"html\"","\"plain\""] };
-export const L247: Leaf = { "t":["string"],"en":["\"mcp\"","\"plugin\"","\"hub\"","\"skill\""] };
-export const L248: Leaf = { "t":["string"],"en":["\"mine\"","\"space\"","\"agent\""] };
-export const L249: Leaf = { "t":["string"], re: new RegExp("^plg_[a-z0-9]+$") };
-export const L250: Leaf = { "t":["string"],"en":["\"stdio\"","\"http\"","\"sse\"","\"ws\""] };
-export const L251: Leaf = { "t":["string"],"en":["\"registry\"","\"paste\"","\"import\"","\"hub\"","\"skill\"","\"kit\"","\"hand\"","\"plugin\""] };
-export const L252: Leaf = { "t":["string"],"en":["\"oauth\""] };
-export const L253: Leaf = { "t":["string"],"en":["\"composio\"","\"pipedream\""] };
-export const L254: Leaf = { "t":["string"],"en":["\"ok\"","\"needs_signin\"","\"key_refused\"","\"not_answering\"","\"needs_setup\"","\"off\"","\"unknown\""] };
-export const L255: Leaf = { "t":["string"],"en":["\"1h\"","\"1d\"","\"7d\""] };
-export const L256: Leaf = { "t":["boolean"],"c":"true" };
-export const L257: Leaf = { "t":["string"],"en":["\"s3\"","\"drive\"","\"local\""] };
-export const L258: Leaf = { "t":["string"], re: new RegExp("^cdr_[a-z0-9]+$") };
-export const L259: Leaf = { "t":["string"],"en":["\"all\"","\"one\""] };
-export const L260: Leaf = { "t":["string"],"en":["\"started\"","\"claimed\"","\"slept\"","\"woke\"","\"paused\"","\"resumed\"","\"done\"","\"failed\"","\"stopped\"","\"worker_lost\"","\"budget\"","\"stuck\"","\"parent_stopped\"","\"parent_paused\"","\"retry\"","\"lease_lost\""] };
-export const L261: Leaf = { "t":["string"], re: new RegExp("^agr_[a-z0-9]+$") };
-export const L262: Leaf = { "t":["string"], re: new RegExp("^rvw_[a-z0-9]+$") };
-export const L263: Leaf = { "t":["string"],"en":["\"open\"","\"closed\""] };
-export const L264: Leaf = { "t":["string"],"en":["\"checks\""] };
-export const L265: Leaf = { "t":["string"],"en":["\"pending\"","\"passing\"","\"failing\"","\"none\""] };
-export const L266: Leaf = { "t":["string"],"en":["\"agent_computer\"","\"space_server\"","\"device\""] };
-export const L267: Leaf = { "t":["string"], re: new RegExp("^dev_[a-z0-9]+$") };
-export const L268: Leaf = { "t":["string"],"en":["\"running\"","\"idle\"","\"exited\""] };
-export const L269: Leaf = { "t":["string"],"en":["\"agent\"","\"helper\"","\"person\""] };
-export const L270: Leaf = { "t":["string"],"en":["\"hold\"","\"allow\""] };
-export const L271: Leaf = { "t":["string"],"en":["\"low\"","\"medium\"","\"high\""] };
-export const L272: Leaf = { "t":["string"],"en":["\"drop\"","\"escalate\""] };
-export const L273: Leaf = { "t":["string"],"en":["\"delegate\"","\"role\""] };
-export const L274: Leaf = { "t":["string"],"en":["\"space\"","\"floor\"","\"agent\""] };
-export const L275: Leaf = { "t":["string"], re: new RegExp("^bkg_[a-z0-9]+$") };
-export const L276: Leaf = { "t":["string"],"en":["\"booked\"","\"cancelled\"","\"rescheduled\""] };
-export const L277: Leaf = { "t":["string"],"en":["\"approval.requested\"","\"answer.requested\"","\"unblock.requested\"","\"approval.backstop\"","\"dm\"","\"mention\"","\"call.incoming\"","\"agent.blocked\"","\"incident.owned\"","\"task.assigned\"","\"reply.followed\"","\"agent.task_finished\"","\"digest.away\"","\"mention.thread\"","\"run.failed\"","\"conflict.needs_you\"","\"access.requested\"","\"access.decided\"","\"sync.attention\"","\"health.degraded\"","\"problem.report\"","\"member.joined\"","\"member.join_requested\"","\"limit.hit\"","\"vault.rotation_due\"","\"reply.thread\"","\"task.turn\"","\"task.returned\"","\"task.finished\"","\"task.due\"","\"machine.alert\"","\"item.shared\"","\"space.deletion_scheduled\"","\"space.deletion_cancelled\"","\"ci.paused\"","\"hook.asked\""] };
-export const L278: Leaf = { "t":["string"],"en":["\"todo\"","\"doing\"","\"in_review\"","\"awaiting_approval\"","\"done\"","\"canceled\""] };
-export const L279: Leaf = { "t":["string"],"en":["\"review\"","\"approval\""] };
-export const L280: Leaf = { "t":["string"], re: new RegExp("^pac_[a-z0-9]+$") };
-export const L281: Leaf = { "t":["string"],"en":["\"invited\"","\"active\"","\"disabled\""] };
-export const L282: Leaf = { "t":["string"], re: new RegExp("^rpt_[a-z0-9]+$") };
-export const L283: Leaf = { "t":["string"],"en":["\"open\"","\"accepted\"","\"revoked\"","\"expired\""] };
-export const L284: Leaf = { "t":["string"], re: new RegExp("^mkt_[a-z0-9]+$") };
-export const L285: Leaf = { "t":["string"],"en":["\"space\"","\"agent\""] };
-export const L286: Leaf = { "t":["string"],"en":["\"ask\"","\"show\"","\"hide\""] };
-export const L287: Leaf = { "t":["string"], re: new RegExp("^tpl_[a-z0-9]+$") };
-export const L288: Leaf = { "t":["string"],"en":["\"on\"","\"off\"","\"draft\"","\"paused\""] };
-export const L289: Leaf = { "t":["string"],"en":["\"text\"","\"heading\"","\"image\"","\"button\"","\"columns\"","\"divider\"","\"merge\"","\"footer\"","\"html\"","\"spacer\"","\"social\"","\"saved\""] };
-export const L290: Leaf = { "t":["string"], re: new RegExp("^wkr_[a-z0-9]+$") };
-export const L291: Leaf = { "t":["string"],"en":["\"worker\"","\"web\""] };
-export const L292: Leaf = { "t":["string"],"en":["\"stopped\"","\"starting\"","\"running\"","\"backoff\"","\"failed\""] };
-export const L293: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\"","\"role\"","\"grant\"","\"policy\"","\"review\"","\"device\"","\"session\"","\"invite\""] };
-export const L294: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\""] };
-export const L295: Leaf = { "t":["string"],"ml":1,"xl":60 };
-export const L296: Leaf = { "t":["string"],"en":["\"always\"","\"ask\"","\"never\""] };
-export const L297: Leaf = { "t":["string"],"en":["\"CNAME\"","\"A\""] };
-export const L298: Leaf = { "t":["string"],"en":["\"waiting_dns\"","\"issuing\"","\"live\""] };
-export const L299: Leaf = { "t":["string"],"en":["\"api_key\"","\"subscription\""] };
-export const L300: Leaf = { "t":["string"],"en":["\"subscription\"","\"reported\"","\"catalog\"","\"estimate\"","\"unknown\"","\"flat\""] };
-export const L301: Leaf = { "t":["string"],"en":["\"input\"","\"output\"","\"cache_read\"","\"cache_write\""] };
-export const L302: Leaf = { "t":["string"],"en":["\"subscription\"","\"api_key\"","\"local_model\""] };
-export const L303: Leaf = { "t":["string"], re: new RegExp("^exc_[a-z0-9]+$") };
-export const L304: Leaf = { "t":["string"],"en":["\"allow\"","\"deny\"","\"own\"","\"ask\""] };
-export const L305: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"external\""] };
-export const L306: Leaf = { "t":["string"],"en":["\"read\"","\"act\""] };
-export const L307: Leaf = { "t":["integer"],"mn":1,"mx":5000 };
-export const L308: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"succeeded\"","\"failed\"","\"stopped\""] };
-export const L309: Leaf = { "t":["string"],"en":["\"disk_low\"","\"memory_pressure\"","\"offline_pinned\"","\"update_waiting\"","\"backup_failed\""] };
-export const L310: Leaf = { "t":["string"],"en":["\"info\"","\"warn\"","\"bad\""] };
-export const L311: Leaf = { "t":["string"],"en":["\"person\"","\"space\""] };
-export const L312: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"paused\"","\"needs_reconnect\"","\"failing\""] };
-export const L313: Leaf = { "t":["string"], re: new RegExp("^env_[a-z0-9]+$") };
-export const L314: Leaf = { "t":["string"], re: new RegExp("^aud_[a-z0-9]+$") };
-export const L315: Leaf = { "t":["string"],"en":["\"change\"","\"sensitive\"","\"deny\"","\"admin\"","\"erase\"","\"sign_in\""] };
-export const L316: Leaf = { "t":["string"],"xl":60, re: new RegExp("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$") };
-export const L317: Leaf = { "t":["string"],"en":["\"totp\"","\"passkey\""] };
-export const L318: Leaf = { "t":["string"],"en":["\"google_drive\"","\"sharepoint\"","\"onedrive\"","\"dropbox\"","\"local\"","\"github\""] };
-export const L319: Leaf = { "t":["string"],"en":["\"idle\"","\"syncing\"","\"paused\"","\"failing\"","\"device_offline\""] };
-export const L320: Leaf = { "t":["string"],"en":["\"server_copy\"","\"live_only\""] };
-export const L321: Leaf = { "t":["string"],"en":["\"push\"","\"poll\""] };
-export const L322: Leaf = { "t":["string"],"en":["\"open\"","\"closed\"","\"merged\""] };
-export const L323: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"passing\"","\"failing\""] };
-export const L324: Leaf = { "t":["string"],"en":["\"chat\"","\"run\"","\"gate\"","\"journey\"","\"meeting\"","\"goal\"","\"manual\""] };
-export const L325: Leaf = { "t":["integer"],"mn":1,"mx":65535 };
-export const L326: Leaf = { "t":["string"],"en":["\"starttls\"","\"tls\""] };
-export const L327: Leaf = { "t":["string"],"en":["\"none\"","\"unchecked\"","\"ok\"","\"failed\""] };
-export const L328: Leaf = { "t":["string"],"xl":200 };
-export const L329: Leaf = { "t":["string"],"en":["\"ok\"","\"blocked\"","\"note\"","\"error\"","\"timeout\"","\"skipped\"","\"allowed_once\"","\"allowed_always\""] };
-export const L330: Leaf = { "t":["string"],"en":["\"file\"","\"channel\"","\"thread\"","\"folder\"","\"person\""] };
-export const L331: Leaf = { "t":["string"], re: new RegExp("^ins_[a-z0-9]+$") };
-export const L332: Leaf = { "t":["string"],"en":["\"skill\"","\"plugin\"","\"mcp_local\"","\"mcp_remote\"","\"site\""] };
-export const L333: Leaf = { "t":["string"],"en":["\"claude\"","\"codex\""] };
-export const L334: Leaf = { "t":["string"],"en":["\"me\"","\"agent\"","\"space\""] };
-export const L335: Leaf = { "t":["string"],"en":["\"sandbox\"","\"space\""] };
-export const L336: Leaf = { "t":["string"],"en":["\"read\"","\"web\"","\"term\"","\"edit\"","\"find\"","\"think\"","\"send\"","\"cal\"","\"wait\"","\"kid\""] };
-export const L337: Leaf = { "t":["string"],"en":["\"fail\"","\"continue\"","\"retry\"","\"route\"","\"skip\"","\"substitute\""] };
-export const L338: Leaf = { "t":["integer"],"mn":1,"mx":10 };
-export const L339: Leaf = { "t":["string"],"en":["\"answer\"","\"task\""] };
-export const L340: Leaf = { "t":["string"], re: new RegExp("^jrx_[a-z0-9]+$") };
-export const L341: Leaf = { "t":["string"], re: new RegExp("^job_[a-z0-9]+$") };
-export const L342: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"succeeded\"","\"failed\"","\"timed_out\"","\"canceled\"","\"skipped\"","\"interrupted\""] };
-export const L343: Leaf = { "t":["string"],"en":["\"schedule\"","\"person\""] };
-export const L344: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\""] };
-export const L345: Leaf = { "t":["string"],"en":["\"error\"","\"warn\""] };
-export const L346: Leaf = { "t":["string"], re: new RegExp("^isc_[a-z0-9]+$") };
-export const L347: Leaf = { "t":["string"],"en":["\"codex\"","\"claude_code\""] };
-export const L348: Leaf = { "t":["string"],"en":["\"email\"","\"phone\""] };
-export const L349: Leaf = { "t":["string"], re: new RegExp("^viw_[a-z0-9]+$") };
-export const L350: Leaf = { "t":["string"],"en":["\"send\"","\"post\"","\"pay\"","\"delete\"","\"transfer\"","\"enroll_node\"","\"connection_change\"","\"push_protected\"","\"secret_export\"","\"site_promote\"","\"deploy\"","\"signature_send\"","\"spend_raise\"","\"signin_change\"","\"admit\"","\"access\"","\"install\"","\"approve\"","\"github_approval\"","\"agent_erase\""] };
-export const L351: Leaf = { "t":["string"],"en":["\"changed_since\"","\"not_undoable\"","\"sent\"","\"deployed\""] };
-export const L352: Leaf = { "t":["string"],"en":["\"urgent\"","\"high\"","\"normal\"","\"low\""] };
-export const L353: Leaf = { "t":["string"],"en":["\"day\"","\"week\"","\"month\""] };
-export const L354: Leaf = { "t":["integer"],"mn":1,"mx":365 };
-export const L355: Leaf = { "t":["string"],"en":["\"vault_item\"","\"message_sent\"","\"meeting_ended\"","\"connection_on\""] };
-export const L356: Leaf = { "t":["string"], re: new RegExp("^cfl_[a-z0-9]+$") };
-export const L357: Leaf = { "t":["string"],"en":["\"open\"","\"proposed\"","\"needs_you\"","\"resolved\""] };
-export const L358: Leaf = { "t":["string"],"en":["\"person\"","\"client\"","\"project\"","\"agent\"","\"record\"","\"topic\"","\"decision\"","\"site\""] };
-export const L359: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\""] };
-export const L360: Leaf = { "t":["string"], re: new RegExp("^bkp_[a-z0-9]+$") };
-export const L361: Leaf = { "t":["string"],"en":["\"off\"","\"announce\"","\"ask\""] };
-export const L362: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"approved\"","\"rejected\""] };
-export const L363: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"released\""] };
-export const L364: Leaf = { "t":["string"], re: new RegExp("^cal_[a-z0-9]+$") };
-export const L365: Leaf = { "t":["string"],"en":["\"ringing\"","\"answered\"","\"voicemail\"","\"completed\"","\"missed\"","\"failed\""] };
-export const L366: Leaf = { "t":["string"],"en":["\"bearer\"","\"basic\"","\"header\""] };
-export const L367: Leaf = { "t":["string"],"en":["\"space\"","\"record_type\"","\"record\"","\"project\"","\"folder\"","\"file\"","\"channel\"","\"thread\"","\"inbox\"","\"mailbox\"","\"vault_folder\"","\"vault_item\"","\"automation_group\"","\"automation\"","\"agent\"","\"connector\"","\"connection\"","\"site\"","\"form\"","\"kit\"","\"terminal\"","\"computer\"","\"task\"","\"run\"","\"number\"","\"domain\"","\"calendar\"","\"skill\""] };
-export const L368: Leaf = { "t":["string"], re: new RegExp("^vfd_[a-z0-9]+$") };
-export const L369: Leaf = { "t":["string"],"en":["\"mine\"","\"shared\""] };
-export const L370: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\""] };
-export const L371: Leaf = { "t":["string"],"en":["\"debug\"","\"info\"","\"warn\"","\"error\""] };
-export const L372: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]{7,40}$") };
-export const L373: Leaf = { "t":["string"], re: new RegExp("^bsi_[a-z0-9]+$") };
-export const L374: Leaf = { "t":["string"],"en":["\"chrome\"","\"computers\"","\"both\""] };
-export const L375: Leaf = { "t":["string"],"en":["\"label_denied\"","\"scrub_miss\"","\"runaway_spend\"","\"repeated_failure\"","\"person_report\"","\"other\""] };
-export const L376: Leaf = { "t":["string"],"en":["\"open\"","\"assigned\"","\"resolved\""] };
-export const L377: Leaf = { "t":["string"],"en":["\"tasks\"","\"milestones\"","\"links\"","\"records\"","\"metric\"","\"ci\"","\"goal\"","\"people\"","\"status\""] };
-export const L378: Leaf = { "t":["string"],"en":["\"list\"","\"table\"","\"count\"","\"cards\""] };
-export const L379: Leaf = { "t":["string"],"en":["\"file\"","\"line\"","\"range\"","\"area\"","\"page\"","\"cell\""] };
-export const L380: Leaf = { "t":["string"], re: new RegExp("^(usr|agt|act|svc)_[a-z0-9]+$") };
-export const L381: Leaf = { "t":["string"],"en":["\"invited\"","\"active\"","\"suspended\"","\"removed\""] };
-export const L382: Leaf = { "t":["string"],"en":["\"todo\"","\"doing\"","\"done\"","\"skipped\""] };
-export const L383: Leaf = { "t":["string"], re: new RegExp("^adr_[a-z0-9]+$") };
-export const L384: Leaf = { "t":["string"],"en":["\"email\"","\"phone\"","\"handle\""] };
-export const L385: Leaf = { "t":["string"],"en":["\"text\"","\"markdown\"","\"document\"","\"spreadsheet\"","\"presentation\"","\"pdf\"","\"image\"","\"video\"","\"audio\"","\"code\"","\"archive\"","\"google_native\"","\"other\""] };
-export const L386: Leaf = { "t":["string"], re: new RegExp("^cnv_[a-z0-9]+$") };
-export const L387: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\"","\"meeting\""] };
-export const L388: Leaf = { "t":["string"],"en":["\"draft\"","\"planning\"","\"active\"","\"waiting\"","\"stuck\"","\"paused\"","\"done\"","\"missed\"","\"stopped\""] };
-export const L389: Leaf = { "t":["string"],"en":["\"done\"","\"missed\"","\"stopped\""] };
-export const L390: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"agent\"","\"service\""] };
-export const L391: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\"","\"inbound_only\""] };
-export const L392: Leaf = { "t":["string"],"en":["\"pending\"","\"syncing\"","\"paused\"","\"error\"","\"disconnected\""] };
-export const L393: Leaf = { "t":["string"], re: new RegExp("^res_[a-z0-9]+$") };
-export const L394: Leaf = { "t":["string"], re: new RegExp("^snp_[a-z0-9]+$") };
-export const L395: Leaf = { "t":["string"],"en":["\"on\"","\"risk\"","\"off\"","\"hold\"","\"done\""] };
-export const L396: Leaf = { "t":["string"], re: new RegExp("^sup_[a-z0-9]+$") };
-export const L397: Leaf = { "t":["string"],"en":["\"bounce_hard\"","\"complaint\"","\"unsubscribe\"","\"stop\"","\"manual\"","\"do_not_contact\"","\"import\""] };
-export const L398: Leaf = { "t":["string"],"en":["\"turn\"","\"subagent\"","\"helper\"","\"crew\"","\"handoff\"","\"ask\"","\"routine\"","\"wait\"","\"watcher\"","\"terminal\"","\"job\"","\"mcp\"","\"other\""] };
-export const L399: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"paused\"","\"succeeded\"","\"failed\"","\"stopped\""] };
-export const L400: Leaf = { "t":["string"],"en":["\"git\"","\"local\""] };
-export const L401: Leaf = { "t":["string"],"en":["\"hand\"","\"asked\"","\"passed\"","\"gone\"","\"quiet\""] };
-export const L402: Leaf = { "t":["string"],"en":["\"agent\"","\"project\"","\"space\""] };
-export const L403: Leaf = { "t":["string"], re: new RegExp("^vrq_[a-z0-9]+$") };
-export const L404: Leaf = { "t":["string"],"en":["\"ask\"","\"have\"","\"admin\"","\"asked\"","\"connected\"","\"wrong\"","\"offline\"","\"later\"","\"gone\""] };
-export const L405: Leaf = { "t":["string"],"en":["\"permission\""] };
-export const L406: Leaf = { "t":["string"],"en":["\"on\"","\"loading\"","\"not_set_up\"","\"degraded\"","\"off\""] };
-export const L407: Leaf = { "t":["string"],"en":["\"assistant\"","\"teammate\"","\"agent\""] };
-export const L408: Leaf = { "t":["string"],"en":["\"vyre\"","\"outside\""] };
-export const L409: Leaf = { "t":["string"],"en":["\"same_provider\"","\"any\"","\"ask\""] };
-export const L410: Leaf = { "t":["string"],"en":["\"asker\"","\"key\""] };
-export const L411: Leaf = { "t":["string"],"en":["\"auto\"","\"propose\"","\"auto_low_risk\"","\"off\""] };
-export const L412: Leaf = { "t":["string"],"en":["\"open\"","\"proposed\"","\"needs_you\"","\"resolved\"","\"undone\""] };
-export const L413: Leaf = { "t":["string"],"en":["\"ours\"","\"theirs\"","\"merged\"","\"custom\""] };
-export const L414: Leaf = { "t":["string"],"en":["\"zoom\"","\"meet\"","\"teams\"","\"none\""] };
-export const L415: Leaf = { "t":["string"],"en":["\"confirmed\"","\"tentative\"","\"canceled\""] };
-export const L416: Leaf = { "t":["string"],"en":["\"login\"","\"api_key\"","\"env\"","\"card\"","\"note\"","\"totp\"","\"ssh_key\"","\"ai_subscription\"","\"other\""] };
-export const L417: Leaf = { "t":["string"],"xl":14000000 };
-export const L418: Leaf = { "t":["string"],"en":["\"image/png\"","\"image/jpeg\"","\"image/gif\"","\"image/webp\""] };
-export const L419: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"ready\"","\"failed\""] };
-export const L420: Leaf = { "t":["string"], re: new RegExp("^prv_[a-z0-9]+$") };
-export const L421: Leaf = { "t":["string"], re: new RegExp("^\\d+\\.\\d+\\.\\d+") };
-export const L422: Leaf = { "t":["string"], re: new RegExp("^reg_[a-z0-9]+$") };
-export const L423: Leaf = { "t":["string"],"en":["\"draft\"","\"submitted\"","\"in_review\"","\"approved\"","\"rejected\""] };
-export const L424: Leaf = { "t":["string"],"en":["\"text\"","\"paragraph\"","\"image\"","\"binary\""] };
-export const L425: Leaf = { "t":["string"], re: new RegExp("^sch_[a-z0-9]+$") };
-export const L426: Leaf = { "t":["string"],"en":["\"skip\"","\"run_once\""] };
-export const L427: Leaf = { "t":["string"],"en":["\"private\"","\"shared\"","\"room\""] };
-export const L428: Leaf = { "t":["string"],"en":["\"scheduled\"","\"live\"","\"ended\"","\"canceled\""] };
-export const L429: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"attached\"","\"unavailable\""] };
-export const L430: Leaf = { "t":["string"],"en":["\"send\"","\"post\"","\"push_protected\"","\"site_promote\"","\"signature_send\""] };
-export const L431: Leaf = { "t":["string"],"en":["\"lead\"","\"listen\""] };
-export const L432: Leaf = { "t":["string"],"en":["\"low\"","\"medium\"","\"high\"","\"max\""] };
-export const L433: Leaf = { "t":["string"],"en":["\"always\"","\"topics\"","\"hours\""] };
-export const L434: Leaf = { "t":["string"], re: new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$") };
-export const L435: Leaf = { "t":["string"],"en":["\"short\"","\"full\""] };
-export const L436: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\"","\"role\""] };
-export const L437: Leaf = { "t":["string"],"en":["\"digitalocean\""] };
-export const L438: Leaf = { "t":["integer"],"mn":1,"mx":20 };
-export const L439: Leaf = { "t":["number"],"mn":0 };
-export const L440: Leaf = { "t":["integer"],"mn":5,"mx":360 };
-export const L441: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]{1,40}$") };
-export const L442: Leaf = { "t":["string"],"en":["\"metadata\"","\"full\"","\"raw\""] };
-export const L443: Leaf = { "t":["string"],"en":["\"message\"","\"step\""] };
-export const L444: Leaf = { "t":["string"],"en":["\"person\"","\"limit\"","\"transient\"","\"other\""] };
-export const L445: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"web\"","\"extension\"","\"daemon\""] };
-export const L446: Leaf = { "t":["string"],"en":["\"needs_action\"","\"accepted\"","\"declined\"","\"tentative\""] };
-export const L447: Leaf = { "t":["string"],"en":["\"own\"","\"space\"","\"none\""] };
-export const L448: Leaf = { "t":["string"],"en":["\"ok\"","\"failing\""] };
-export const L449: Leaf = { "t":["string"],"en":["\"ask\"","\"allow\"","\"auto\""] };
-export const L450: Leaf = { "t":["string"],"en":["\"role\"","\"person\""] };
-export const L451: Leaf = { "t":["string"], re: new RegExp("^sug_[a-z0-9]+$") };
-export const L452: Leaf = { "t":["string"],"en":["\"agent_md\"","\"template\""] };
-export const L453: Leaf = { "t":["string"],"en":["\"open\"","\"accepted\"","\"dismissed\""] };
-export const L454: Leaf = { "t":["string"],"en":["\"person\"","\"guest\"","\"agent\"","\"system\""] };
-export const L455: Leaf = { "t":["string"],"en":["\"type.create\"","\"type.update\"","\"type.drop\"","\"field.add\"","\"field.update\"","\"field.mergeable\"","\"field.retype\"","\"field.rename\"","\"field.drop\"","\"field.reorder\"","\"relation.add\"","\"relation.drop\""] };
-export const L456: Leaf = { "t":["string"], re: new RegExp("^mrk_[a-z0-9]+$") };
-export const L457: Leaf = { "t":["string"],"en":["\"redact\"","\"highlight\""] };
-export const L458: Leaf = { "t":["string"],"en":["\"span\"","\"box\"","\"range\"","\"name\""] };
-export const L459: Leaf = { "t":["string"], re: new RegExp("^pln_[a-z0-9]+$") };
-export const L460: Leaf = { "t":["string"],"en":["\"added\"","\"modified\"","\"deleted\"","\"renamed\"","\"untracked\"","\"conflicted\""] };
-export const L461: Leaf = { "t":["string"],"en":["\"failing_check\"","\"expiring_certificate\"","\"failed_run\"","\"stuck_update\"","\"limit_hit\"","\"access_review_due\"","\"join_stuck\"","\"home_channel\"","\"no_ai_account\"","\"space_deletion_scheduled\""] };
-export const L462: Leaf = { "t":["string"],"en":["\"person\"","\"agent\""] };
-export const L463: Leaf = { "t":["string"],"en":["\"ok\"","\"second_factor_required\""] };
-export const L464: Leaf = { "t":["string"], re: new RegExp("^chl_[a-z0-9]+$") };
-export const L465: Leaf = { "t":["string"], re: new RegExp("^ses_[a-z0-9]+$") };
-export const L466: Leaf = { "t":["string"],"en":["\"record\"","\"file\"","\"chat\"","\"task\"","\"artifact\"","\"mail_thread\"","\"calendar_event\"","\"github.pr\"","\"github.commit\"","\"ci.run\"","\"url\""] };
-export const L467: Leaf = { "t":["string"],"en":["\"manual\"","\"agent\"","\"rule\""] };
-export const L468: Leaf = { "t":["string"],"en":["\"space\"","\"agent\"","\"mine\""] };
-export const L469: Leaf = { "t":["string"],"en":["\"stdio\"","\"http\""] };
-export const L470: Leaf = { "t":["string"], re: new RegExp("^gnt_[a-z0-9]+$") };
-export const L471: Leaf = { "t":["string"],"en":["\"ask\"","\"auto\"","\"plan\""] };
-export const L472: Leaf = { "t":["string"],"en":["\"space\"","\"person\"","\"agent\"","\"chat\"","\"run\""] };
-export const L473: Leaf = { "t":["string"],"en":["\"session.start\"","\"prompt.submit\"","\"tool.before\"","\"tool.after\"","\"outward.before\"","\"turn.end\"","\"helper.start\"","\"helper.end\""] };
-export const L474: Leaf = { "t":["string"],"en":["\"command\"","\"check\"","\"action\""] };
-export const L475: Leaf = { "t":["string"],"en":["\"admin\"","\"person\"","\"agent\""] };
-export const L476: Leaf = { "t":["integer"],"mn":1,"mx":60 };
-export const L477: Leaf = { "t":["string"],"en":["\"missing\"","\"stale\""] };
-export const L478: Leaf = { "t":["string"],"en":["\"ai_field\"","\"agent_lookup\"","\"task\"","\"form\""] };
-export const L479: Leaf = { "t":["string"],"en":["\"ok\"","\"needs_sign_in\"","\"failing\""] };
-export const L480: Leaf = { "t":["string"],"en":["\"postgres\"","\"redis\""] };
-export const L481: Leaf = { "t":["string"],"en":["\"starting\"","\"ready\"","\"failed\""] };
-export const L482: Leaf = { "t":["string"],"en":["\"region\"","\"page\""] };
-export const L483: Leaf = { "t":["integer"],"mn":5,"mx":10080 };
-export const L484: Leaf = { "t":["string"],"en":["\"computer\"","\"chrome\""] };
-export const L485: Leaf = { "t":["string"],"en":["\"on\"","\"paused\"","\"error\""] };
-export const L486: Leaf = { "t":["string"],"en":["\"page\"","\"chat\"","\"run\"","\"record\""] };
-export const L487: Leaf = { "t":["string"], re: new RegExp("^spc_[a-z0-9]+$") };
-export const L488: Leaf = { "t":["string"],"en":["\"personal\"","\"team\""] };
-export const L489: Leaf = { "t":["string"],"en":["\"relay\"","\"own_domain\"","\"device\""] };
-export const L490: Leaf = { "t":["string"],"en":["\"device\"","\"agent_run\""] };
-export const L491: Leaf = { "t":["string"],"en":["\"note\"","\"person\"","\"client\"","\"project\"","\"site\"","\"decision\"","\"record\"","\"chat\"","\"agent\"","\"topic\""] };
-export const L492: Leaf = { "t":["string"],"en":["\"link\"","\"relation\"","\"came_from\"","\"mention\""] };
-export const L493: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"succeeded\"","\"failed\"","\"stopped\""] };
-export const L494: Leaf = { "t":["string"], re: new RegExp("^rcd_[a-z0-9]+$") };
-export const L495: Leaf = { "t":["string"],"en":["\"recording\"","\"saved\"","\"processed\""] };
-export const L496: Leaf = { "t":["string"], re: new RegExp("^rtn_[a-z0-9]+$") };
-export const L497: Leaf = { "t":["string"],"en":["\"schedule\"","\"watch\""] };
-export const L498: Leaf = { "t":["string"],"en":["\"running\"","\"succeeded\"","\"failed\"","\"stopped\""] };
-export const L499: Leaf = { "t":["string"], re: new RegExp("^cir_[a-z0-9]+$") };
-export const L500: Leaf = { "t":["string"],"en":["\"queued\"","\"starting\"","\"running\"","\"finished\"","\"failed\"","\"swept\"","\"refused\""] };
-export const L501: Leaf = { "t":["string"],"en":["\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\""] };
-export const L502: Leaf = { "t":["string"],"en":["\"event\"","\"time\"","\"process\"","\"person\"","\"child\"","\"deps\"","\"log\""] };
-export const L503: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\"","\"role\"","\"automation\""] };
-export const L504: Leaf = { "t":["string"],"en":["\"agent\"","\"automation\"","\"journey\"","\"record_type\"","\"runbook\"","\"project\"","\"site\"","\"form\"","\"portal\""] };
-export const L505: Leaf = { "t":["string"], re: new RegExp("^prm_[a-z0-9]+$") };
-export const L506: Leaf = { "t":["string"],"en":["\"mailbox\"","\"alias\""] };
-export const L507: Leaf = { "t":["string"],"en":["\"standing\"","\"always\"","\"goal\""] };
-export const L508: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\""] };
-export const L509: Leaf = { "t":["string"], re: new RegExp("^(usr|agt|act|svc|grp)_[a-z0-9]+$") };
-export const L510: Leaf = { "t":["string"],"en":["\"public\"","\"invite\""] };
-export const L511: Leaf = { "t":["string"],"en":["\"message\""] };
-export const L512: Leaf = { "t":["string"],"en":["\"automation\"","\"journey\"","\"agent_routine\"","\"gate\"","\"task\"","\"system\"","\"goal\""] };
-export const L513: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"project\"","\"goal\"","\"person\"","\"agent\""] };
-export const L514: Leaf = { "t":["string"],"en":["\"waiting\"","\"fulfilled\"","\"declined\"","\"canceled\""] };
-export const L515: Leaf = { "t":["string"],"en":["\"task\"","\"record\"","\"email\"","\"hold\""] };
-export const L516: Leaf = { "t":["string"],"en":["\"proposed\"","\"approved\"","\"skipped\"","\"failed\""] };
-export const L517: Leaf = { "t":["string"],"en":["\"send\"","\"draft\""] };
-export const L518: Leaf = { "t":["string"],"en":["\"task\"","\"record\"","\"comment\"","\"email\"","\"draft\"","\"event\"","\"approval\""] };
-export const L519: Leaf = { "t":["string"],"en":["\"api\"","\"mcp\"","\"dwd\"","\"oauth_app\"","\"webhook_only\""] };
-export const L520: Leaf = { "t":["string"],"en":["\"live\"","\"draft\"","\"failing_tests\""] };
-export const L521: Leaf = { "t":["string"],"en":["\"decision\"","\"finished\"","\"record_change\"","\"routine\"","\"notice\"","\"waiting\""] };
-export const L522: Leaf = { "t":["string"],"en":["\"trash\"","\"run_logs\"","\"transcripts\"","\"audit\"","\"file_versions\"","\"logs\"","\"events\"","\"backups\"","\"memory\"","\"records\""] };
-export const L523: Leaf = { "t":["string"],"en":["\"\"","\"rose\"","\"sand\"","\"sage\"","\"sky\"","\"lilac\"","\"slate\""] };
-export const L524: Leaf = { "t":["string"],"en":["\"image\"","\"icon\""] };
-export const L525: Leaf = { "t":["string"],"en":["\"task\"","\"record\""] };
-export const L526: Leaf = { "t":["string"],"en":["\"edit\"","\"view\""] };
-export const L527: Leaf = { "t":["string"],"en":["\"off\"","\"view\"","\"edit\""] };
-export const L528: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"okta\""] };
-export const L529: Leaf = { "t":["string"],"xl":300 };
-export const L530: Leaf = { "t":["string"],"en":["\"records\"","\"files\"","\"memory\"","\"vault\"","\"automations\"","\"chats\"","\"inbox\"","\"sites\"","\"terminal\"","\"computer\"","\"agents\"","\"tasks\"","\"meta\"","\"engineer\""] };
-export const L531: Leaf = { "t":["string"],"en":["\"repo\"","\"record_filter\"","\"email_domain\""] };
-export const L532: Leaf = { "t":["string"],"en":["\"admins\"","\"viewers\"","\"chosen\""] };
-export const L533: Leaf = { "t":["string"],"en":["\"allow\"","\"deny\"","\"hold\""] };
-export const L534: Leaf = { "t":["string"],"en":["\"owner\"","\"person\"","\"group\"","\"role\""] };
-export const L535: Leaf = { "t":["string"],"en":["\"any\"","\"approved\"","\"none\""] };
-export const L536: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"space\"","\"starred\"","\"following\""] };
-export const L537: Leaf = { "t":["string"],"en":["\"owner\"","\"grant\"","\"folder\"","\"space\""] };
-export const L538: Leaf = { "t":["string"],"en":["\"none\"","\"view\"","\"use\"","\"edit\"","\"manage\""] };
-export const L539: Leaf = { "t":["string"],"en":["\"keep\"","\"remove\""] };
-export const L540: Leaf = { "t":["string"],"en":["\"direct\"","\"group\"","\"role\"","\"folder\"","\"owner\""] };
-export const L541: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9-]{0,63}$") };
-export const L542: Leaf = { "t":["string"],"en":["\"person_only\"","\"no_edit\""] };
-export const L543: Leaf = { "t":["string"],"xl":20000 };
-export const L544: Leaf = { "t":["string"],"en":["\"me\"","\"everyone\""] };
-export const L545: Leaf = { "t":["string"],"en":["\"automation\"","\"task\"","\"goal\"","\"project\""] };
-export const L546: Leaf = { "t":["string"],"c":"\".vyre/guide.md\"" };
-export const L547: Leaf = { "t":["string"],"xl":240 };
-export const L548: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"space\""] };
-export const L549: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"space\""] };
-export const L550: Leaf = { "t":["string"],"en":["\"hide\"","\"include\"","\"only\""] };
-export const L551: Leaf = { "t":["string"], re: new RegExp("^ojb_[a-z0-9]+$") };
-export const L552: Leaf = { "t":["string"],"en":["\"mention\"","\"task\"","\"answer\""] };
-export const L553: Leaf = { "t":["string"],"en":["\"AGENT.md\"","\"agent.toml\""] };
-export const L554: Leaf = { "t":["string"],"en":["\"private\"","\"personal\"","\"shared\"","\"space\""] };
-export const L555: Leaf = { "t":["string"],"en":["\"suggest\"","\"new_only\"","\"off\""] };
-export const L556: Leaf = { "t":["integer"],"mn":1,"mx":90 };
-export const L557: Leaf = { "t":["string"],"en":["\"accepted\"","\"absent\""] };
-export const L558: Leaf = { "t":["string"],"en":["\"declined\"","\"absent\""] };
-export const L559: Leaf = { "t":["string"],"en":["\"missing\"","\"off\""] };
-export const L560: Leaf = { "t":["string"],"en":["\"draft\""] };
-export const L561: Leaf = { "t":["string"],"en":["\"oauth\"","\"api_key\"","\"none\"","\"unknown\""] };
-export const L562: Leaf = { "t":["string"],"en":["\"GET\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\"","\"HEAD\"","\"OPTIONS\"","\"TRACE\""] };
-export const L563: Leaf = { "t":["string"],"en":["\"path\"","\"query\"","\"header\"","\"body\""] };
-export const L564: Leaf = { "t":["string"],"en":["\"read\"","\"outward\""] };
-export const L565: Leaf = { "t":["string"],"en":["\"header\"","\"query\"","\"body\""] };
-export const L566: Leaf = { "t":["string"],"en":["\"dry_run\"","\"hold\""] };
-export const L567: Leaf = { "t":["string"],"en":["\"connection\""] };
-export const L568: Leaf = { "t":["string"],"en":["\"secret\"","\"string\""] };
-export const L569: Leaf = { "t":["string"],"en":["\"missing\""] };
-export const L570: Leaf = { "t":["string"],"en":["\"GET\"","\"HEAD\""] };
-export const L571: Leaf = { "t":["string"],"en":["\"safe\"","\"ambiguous\"","\"inactive\""] };
-export const L572: Leaf = { "t":["string"],"en":["\"openapi\"","\"html\"","\"text\""] };
-export const L573: Leaf = { "t":["string"],"en":["\"Connect\"","\"Fix\""] };
-export const L574: Leaf = { "t":["string"],"en":["\"ai_account\"","\"mailbox\"","\"number\"","\"connection\"","\"file\"","\"step\""] };
-export const L575: Leaf = { "t":["string"],"en":["\"same\"","\"current\""] };
-export const L576: Leaf = { "t":["string"],"en":["\"nobody\"","\"not_active\"","\"cannot_ask\"","\"assistant\""] };
-export const L577: Leaf = { "t":["string"],"en":["\"run_first_n\"","\"run_latest_n\"","\"skip_backlog_and_resume\"","\"change_limits\"","\"keep_paused\""] };
-export const L578: Leaf = { "t":["integer"],"mn":0,"mx":2592000000 };
-export const L579: Leaf = { "t":["string"],"en":["\"queue\"","\"skip_while_active\"","\"bounded_concurrency\""] };
-export const L580: Leaf = { "t":["string"],"en":["\"email\"","\"text\""] };
-export const L581: Leaf = { "t":["string"],"en":["\"post\""] };
-export const L582: Leaf = { "t":["string"],"en":["\"data\"","\"send\"","\"ai\"","\"control\"","\"wait\"","\"code\"","\"sheet\"","\"sign\"","\"journey\""] };
-export const L583: Leaf = { "t":["string"],"en":["\"read\"","\"write\"","\"outward\""] };
-export const L584: Leaf = { "t":["string"],"en":["\"tested\"","\"draft\""] };
-export const L585: Leaf = { "t":["string"],"en":["\"error\"","\"warning\""] };
-export const L586: Leaf = { "t":["string"],"en":["\"remove\"","\"pause\"","\"resume\""] };
-export const L587: Leaf = { "t":["string"],"ml":1,"xl":2000 };
-export const L588: Leaf = { "t":["string"],"c":"\"POST\"" };
-export const L589: Leaf = { "t":["string"],"en":["\"not_started\"","\"stopped\"","\"failed\"","\"waiting\"","\"running\"","\"ran\"","\"off\""] };
-export const L590: Leaf = { "t":["string"],"c":"\"ready\"" };
-export const L591: Leaf = { "t":["string"],"en":["\"scheduled\"","\"manual\"","\"pre_update\""] };
-export const L592: Leaf = { "t":["integer"],"mn":5 };
-export const L593: Leaf = { "t":["string"],"en":["\"chrome_held\"","\"chrome_step\""] };
-export const L594: Leaf = { "t":["string"],"en":["\"send\"","\"drop\"","\"watch\"","\"takeover\""] };
-export const L595: Leaf = { "t":["string"], re: new RegExp("^hld_[0-9a-f]+$") };
-export const L596: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\"","\"none\""] };
-export const L597: Leaf = { "t":["integer"],"mn":5,"mx":600 };
-export const L598: Leaf = { "t":["string"],"en":["\"day\"","\"weekday\"","\"week\"","\"two_weeks\"","\"month\"","\"other\""] };
-export const L599: Leaf = { "t":["string"],"en":["\"mine\"","\"shared\"","\"all\""] };
-export const L600: Leaf = { "t":["string"],"en":["\"accepted\"","\"declined\"","\"tentative\""] };
-export const L601: Leaf = { "t":["string"],"en":["\"this\"","\"all\""] };
-export const L602: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\""] };
-export const L603: Leaf = { "t":["string"],"en":["\"unified\"","\"split\"","\"words\"","\"paragraph\""] };
-export const L604: Leaf = { "t":["string"],"en":["\"hunks\"","\"full\""] };
-export const L605: Leaf = { "t":["string"],"en":["\"added\"","\"modified\"","\"deleted\"","\"renamed\""] };
-export const L606: Leaf = { "t":["integer"],"mn":1,"mx":200 };
-export const L607: Leaf = { "t":["string"],"en":["\"people\"","\"agents\"","\"runs\""] };
-export const L608: Leaf = { "t":["string"],"en":["\"message\"","\"run\"","\"run_group\""] };
-export const L609: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\""] };
-export const L610: Leaf = { "t":["integer"],"mn":2 };
-export const L611: Leaf = { "t":["string"],"en":["\"booked_by\"","\"contact_agent\"","\"last_used\"","\"none\""] };
-export const L612: Leaf = { "t":["string"],"en":["\"extract\"","\"model\"","\"person\""] };
-export const L613: Leaf = { "t":["string"],"en":["\"@\"","\"#\"","\"/\""] };
-export const L614: Leaf = { "t":["string"],"en":["\"followup\"","\"progress\"","\"question\"","\"result\""] };
-export const L615: Leaf = { "t":["string"],"en":["\"brief\"","\"person\"","\"parent\"","\"helper\""] };
-export const L616: Leaf = { "t":["string"],"xl":120 };
-export const L617: Leaf = { "t":["string"],"en":["\"running\"","\"done\"","\"failed\"","\"stopped\""] };
-export const L618: Leaf = { "t":["integer"],"mn":1,"mx":100 };
-export const L619: Leaf = { "t":["string"],"xl":400 };
-export const L620: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"paused\"","\"resumed\"","\"blocked\"","\"failed\"","\"allowed\"","\"asked\""] };
-export const L621: Leaf = { "t":["string"],"xl":80 };
-export const L622: Leaf = { "t":["string"],"en":["\"allowed\"","\"always\"","\"denied\""] };
-export const L623: Leaf = { "t":["string"],"en":["\"now\"","\"online\"","\"at\""] };
-export const L624: Leaf = { "t":["string"],"en":["\"approval\"","\"review\"","\"key\""] };
-export const L625: Leaf = { "t":["string"],"xl":2000 };
-export const L626: Leaf = { "t":["string"],"en":["\"sent\"","\"scheduled\""] };
-export const L627: Leaf = { "t":["string"],"en":["\"person\"","\"self\""] };
-export const L628: Leaf = { "t":["string"],"en":["\"save\"","\"dismiss\""] };
-export const L629: Leaf = { "t":["string"],"en":["\"saved\"","\"dismissed\""] };
-export const L630: Leaf = { "t":["string"],"en":["\"off\"","\"already_offered\"","\"too_soon\"","\"declined_recently\""] };
-export const L631: Leaf = { "t":["string"],"en":["\"disabled_by_person\"","\"no_device\""] };
-export const L632: Leaf = { "t":["string"],"en":["\"minutes\"","\"hour\"","\"day\"","\"slow\"","\"unknown\""] };
-export const L633: Leaf = { "t":["string"],"en":["\"all\"","\"mentions\"","\"off\""] };
-export const L634: Leaf = { "t":["string"],"en":["\"online\"","\"away\"","\"offline\"","\"unknown\""] };
-export const L635: Leaf = { "t":["string"],"en":["\"single\"","\"multi\"","\"free\""] };
-export const L636: Leaf = { "t":["string"],"en":["\"terminal\"","\"signin\""] };
-export const L637: Leaf = { "t":["string"],"en":["\"read\"","\"change\"","\"danger\""] };
-export const L638: Leaf = { "t":["string"],"en":["\"terminal\"","\"browser\""] };
-export const L639: Leaf = { "t":["string"],"en":["\"all\"","\"unread\"","\"people\"","\"agents\""] };
-export const L640: Leaf = { "t":["string"],"en":["\"project\"","\"person\""] };
-export const L641: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"hybrid\""] };
-export const L642: Leaf = { "t":["integer"],"mn":1,"mx":50 };
-export const L643: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"both\""] };
-export const L644: Leaf = { "t":["string"],"en":["\"chat\"","\"ask\""] };
-export const L645: Leaf = { "t":["string"],"en":["\"renamed\"","\"not_a_chat\"","\"direct\"","\"small_talk\"","\"done\"","\"has_title\""] };
-export const L646: Leaf = { "t":["string"],"en":["\"keyword\"","\"semantic\"","\"hybrid\""] };
-export const L647: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\"","\"tool\"","\"system\""] };
-export const L648: Leaf = { "t":["string"],"en":["\"online\"","\"away\""] };
-export const L649: Leaf = { "t":["string"],"en":["\"goals\"","\"pinned\"","\"chats\"","\"channels\"","\"team\""] };
-export const L650: Leaf = { "t":["string"],"en":["\"Allow\"","\"Review\"","\"Answer\"","\"Blocked\"","\"Sign\""] };
-export const L651: Leaf = { "t":["string"], re: new RegExp("^\\d{4}-\\d{2}$") };
-export const L652: Leaf = { "t":["string"],"en":["\"queued\"","\"completed\""] };
-export const L653: Leaf = { "t":["string"],"en":["\"no\"","\"yes\"","\"unknown\""] };
-export const L654: Leaf = { "t":["string"],"en":["\"started\"","\"queued\"","\"refused\"","\"ignored\"","\"finished\"","\"failed\""] };
-export const L655: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9]{2,10}$") };
-export const L656: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9-]{3,40}$") };
-export const L657: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9._-]{3,80}$") };
-export const L658: Leaf = { "t":["number"],"mn":0,"mx":100000 };
-export const L659: Leaf = { "t":["string"],"en":["\"certificate\"","\"secret\""] };
-export const L660: Leaf = { "t":["string"],"en":["\"own\"","\"agent\""] };
-export const L661: Leaf = { "t":["string"],"c":"\"browser\"" };
-export const L662: Leaf = { "t":["string"],"en":["\"live\"","\"asleep\"","\"held\""] };
-export const L663: Leaf = { "t":["string"],"en":["\"mjpeg\""] };
-export const L664: Leaf = { "t":["string"],"en":["\"warming\"","\"up\"","\"skipped\""] };
-export const L665: Leaf = { "t":["string"],"en":["\"click\"","\"double_click\"","\"hover\"","\"press\"","\"select\"","\"scroll\"","\"check\"","\"uncheck\"","\"focus\""] };
-export const L666: Leaf = { "t":["string"],"en":["\"GET\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\""] };
-export const L667: Leaf = { "t":["string"],"en":["\"left\"","\"right\"","\"middle\""] };
-export const L668: Leaf = { "t":["string"],"en":["\"log\"","\"warn\"","\"error\""] };
-export const L669: Leaf = { "t":["string"],"xl":253 };
-export const L670: Leaf = { "t":["string"],"en":["\"tree\"","\"text\""] };
-export const L671: Leaf = { "t":["string"],"en":["\"list\"","\"use\"","\"find\"","\"new\"","\"close\""] };
-export const L672: Leaf = { "t":["string"],"en":["\"load\"","\"text\"","\"selector\"","\"network_idle\"","\"time\""] };
-export const L673: Leaf = { "t":["integer"],"mn":100,"mx":120000 };
-export const L674: Leaf = { "t":["integer"],"mn":0,"mx":1440 };
-export const L675: Leaf = { "t":["integer"],"mn":1,"mx":5000000 };
-export const L676: Leaf = { "t":["string"],"en":["\"utf8\"","\"base64\""] };
-export const L677: Leaf = { "t":["string"],"en":["\"create\"","\"overwrite\"","\"append\""] };
-export const L678: Leaf = { "t":["string"],"en":["\"ready\"","\"missing\""] };
-export const L679: Leaf = { "t":["string"],"en":["\"this\"","\"space\"","\"server\""] };
-export const L680: Leaf = { "t":["string"],"en":["\"make_skill\"","\"learn_routine\"","\"work_out_backend_calls\"","\"learn_workflow\""] };
-export const L681: Leaf = { "t":["integer"],"mn":50,"mx":60000 };
-export const L682: Leaf = { "t":["string"],"en":["\"webrtc\"","\"mjpeg\""] };
-export const L683: Leaf = { "t":["string"],"en":["\"lww_loser\"","\"resolved\"","\"superseded\""] };
-export const L684: Leaf = { "t":["string"],"en":["\"mine\"","\"space\"","\"all\""] };
-export const L685: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"failing\"","\"needs_reconnect\"","\"paused\""] };
-export const L686: Leaf = { "t":["string"],"en":["\"ok\"","\"rejected\"","\"limited\"","\"unreachable\""] };
-export const L687: Leaf = { "t":["string"],"en":["\"none\"","\"api_key\"","\"bearer\"","\"basic\"","\"header\""] };
-export const L688: Leaf = { "t":["number"],"mn":0.01 };
-export const L689: Leaf = { "t":["string"],"en":["\"page\"","\"cursor\"","\"offset\"","\"link\""] };
-export const L690: Leaf = { "t":["string"],"en":["\"pending\"","\"sent\"","\"failed\"","\"canceled\"","\"undone\""] };
-export const L691: Leaf = { "t":["string"],"en":["\"create\"","\"update\"","\"delete\""] };
-export const L692: Leaf = { "t":["string"],"en":["\"sent\"","\"failed\""] };
-export const L693: Leaf = { "t":["string"],"en":["\"incremental\"","\"reconcile\"","\"backfill\"","\"dry_run\""] };
-export const L694: Leaf = { "t":["string"],"en":["\"verified\"","\"unverified\""] };
-export const L695: Leaf = { "t":["string"],"en":["\"min\"","\"max\"","\"exact\""] };
-export const L696: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"model\""] };
-export const L697: Leaf = { "t":["string"],"en":["\"sms_stop\"","\"email_unsubscribe\"","\"link\"","\"reply\""] };
-export const L698: Leaf = { "t":["string"],"en":["\"good\"","\"risky\"","\"bounced\"","\"complained\""] };
-export const L699: Leaf = { "t":["string"],"en":["\"audience\"","\"journey_enrol\"","\"import\""] };
-export const L700: Leaf = { "t":["integer"],"mx":0 };
-export const L701: Leaf = { "t":["string"],"en":["\"owner\"","\"shared_inbox\""] };
-export const L702: Leaf = { "t":["string"],"en":["\"device_revoked\"","\"suspended\"","\"removed\"","\"password_reset\"","\"clearance_lowered\"","\"key_rotation\""] };
-export const L703: Leaf = { "t":["string"],"en":["\"online\"","\"away\"","\"offline\""] };
-export const L704: Leaf = { "t":["string"],"en":["\"text\"","\"date\"","\"money\"","\"list\"","\"condition\"","\"loop\""] };
-export const L705: Leaf = { "t":["string"], re: new RegExp("^\\d{4}-\\d{2}-\\d{2}$") };
-export const L706: Leaf = { "t":["string"],"en":["\"docx\"","\"pdf\"","\"md\""] };
-export const L707: Leaf = { "t":["string"],"en":["\"word\"","\"simple\""] };
-export const L708: Leaf = { "t":["string"],"en":["\"pulling\"","\"failed\"","\"none\""] };
-export const L709: Leaf = { "t":["integer"],"mn":1,"mx":2000 };
-export const L710: Leaf = { "t":["integer"],"mn":30,"mx":480 };
-export const L711: Leaf = { "t":["string"],"en":["\"desktop\"","\"mobile\"","\"dark\"","\"plain\""] };
-export const L712: Leaf = { "t":["string"],"en":["\"chat\"","\"wake\"","\"automation\"","\"goal\"","\"agent_work\""] };
-export const L713: Leaf = { "t":["string"],"en":["\"starter\"","\"steerer\"","\"step_key\"","\"backup_key\"","\"none\""] };
-export const L714: Leaf = { "t":["string"],"en":["\"unknown\"","\"expired\"","\"failed\"","\"policy_company\"","\"not_yours\"","\"space_may_not_use\"","\"failed_this_turn\"","\"capped\"","\"no_model\"","\"not_used_for\""] };
-export const L715: Leaf = { "t":["string"],"en":["\"thread\"","\"chat_key\"","\"work\"","\"step\"","\"space\"","\"backup\""] };
-export const L716: Leaf = { "t":["string"],"en":["\"no_account\"","\"expired\"","\"failed\"","\"policy\"","\"no_model\""] };
-export const L717: Leaf = { "t":["string"],"en":["\"chat\"","\"automation\"","\"agent\"","\"space\""] };
-export const L718: Leaf = { "t":["string"],"en":["\"anthropic\"","\"openai\"","\"openrouter\"","\"google\"","\"xai\"","\"opencode_go\"","\"local\"","\"custom\"","\"claude_code\"","\"codex\"","\"grok\""] };
-export const L719: Leaf = { "t":["string"],"en":["\"ok\"","\"expired\"","\"failed\"","\"untested\""] };
-export const L720: Leaf = { "t":["string"],"en":["\"engine\"","\"vyre\""] };
-export const L721: Leaf = { "t":["string"],"en":["\"helper\"","\"teammate\"","\"subagent\""] };
-export const L722: Leaf = { "t":["string"],"en":["\"working\"","\"done\"","\"needs_you\"","\"failed\"","\"stopped\""] };
-export const L723: Leaf = { "t":["string"],"en":["\"running\"","\"passing\"","\"failing\""] };
-export const L724: Leaf = { "t":["string"],"en":["\"cheap\"","\"standard\"","\"strong\""] };
-export const L725: Leaf = { "t":["string"],"en":["\"turn\"","\"wait\""] };
-export const L726: Leaf = { "t":["string"],"en":["\"plugin\"","\"connection\""] };
-export const L727: Leaf = { "t":["string"],"en":["\"label_provider\"","\"policy_model\"","\"not_connected\"","\"usage_limit\"","\"checking\"","\"not_checked\"","\"slow\""] };
-export const L728: Leaf = { "t":["string"],"en":["\"live\"","\"saved\"","\"shipped\""] };
-export const L729: Leaf = { "t":["string"],"en":["\"api_key\"","\"subscription\"","\"local\""] };
-export const L730: Leaf = { "t":["string"],"en":["\"ok\"","\"checking\"","\"unavailable\"","\"unverified\""] };
-export const L731: Leaf = { "t":["string"],"en":["\"read\"","\"not_readable\""] };
-export const L732: Leaf = { "t":["string"],"en":["\"space\"","\"computer\"","\"server\""] };
-export const L733: Leaf = { "t":["string"],"en":["\"message\"","\"interrupt\"","\"wake\"","\"handoff\""] };
-export const L734: Leaf = { "t":["string"],"en":["\"host\"","\"device\"","\"wait\""] };
-export const L735: Leaf = { "t":["string"],"en":["\"device\"","\"space\"","\"server\""] };
-export const L736: Leaf = { "t":["string"],"en":["\"auto\"","\"device\"","\"space\"","\"server\""] };
-export const L737: Leaf = { "t":["string"],"en":["\"any\"","\"company\""] };
-export const L738: Leaf = { "t":["string"],"en":["\"api\"","\"cli\""] };
-export const L739: Leaf = { "t":["string"],"en":["\"waiting\"","\"ok\"","\"flagged\""] };
-export const L740: Leaf = { "t":["string"],"en":["\"ok\"","\"flagged\""] };
-export const L741: Leaf = { "t":["string"],"en":["\"working\"","\"waiting\"","\"replied\"","\"stopped\""] };
-export const L742: Leaf = { "t":["string"],"en":["\"space\"","\"person\"","\"agent\""] };
-export const L743: Leaf = { "t":["string"],"en":["\"run\"","\"day\"","\"month\"","\"turns\"","\"time\""] };
-export const L744: Leaf = { "t":["string"],"en":["\"once\"","\"permanent\""] };
-export const L745: Leaf = { "t":["string"],"en":["\"automation\""] };
-export const L746: Leaf = { "t":["string"],"en":["\"update\""] };
-export const L747: Leaf = { "t":["string"],"en":["\"running\"","\"waiting\"","\"failed\"","\"done\""] };
-export const L748: Leaf = { "t":["string"],"ml":1,"xl":120 };
-export const L749: Leaf = { "t":["string"],"xl":60 };
-export const L750: Leaf = { "t":["string"],"en":["\"text\"","\"thinking\"","\"tool_call\"","\"tool_result\"","\"block\""] };
-export const L751: Leaf = { "t":["string"],"en":["\"message\"","\"interrupt\"","\"wake\"","\"handoff\"","\"none\""] };
-export const L752: Leaf = { "t":["string"],"en":["\"switch_model\"","\"backup_key\""] };
-export const L753: Leaf = { "t":["string"],"en":["\"completed\"","\"failed\"","\"cancelled\""] };
-export const L754: Leaf = { "t":["string"],"en":["\"host\"","\"device\""] };
-export const L755: Leaf = { "t":["string"],"en":["\"started\"","\"waiting\"","\"completed\"","\"failed\"","\"cancelled\""] };
-export const L756: Leaf = { "t":["string"],"en":["\"provider\"","\"estimate\"","\"none\""] };
-export const L757: Leaf = { "t":["string"],"en":["\"day\"","\"person\"","\"agent\"","\"model\"","\"account\""] };
-export const L758: Leaf = { "t":["string"],"en":["\"vyre\"","\"documenso\"","\"dropbox_sign\"","\"docusign\""] };
-export const L759: Leaf = { "t":["string"],"en":["\"sent\"","\"viewed\"","\"signed\"","\"declined\"","\"cancelled\"","\"expired\""] };
-export const L760: Leaf = { "t":["string"],"en":["\"sign\"","\"decline\"","\"copy\""] };
-export const L761: Leaf = { "t":["integer"],"mn":1,"mx":1000 };
-export const L762: Leaf = { "t":["string"],"en":["\"clear\"","\"hidden\"","\"reviewed\"","\"needs_review\"","\"off\""] };
-export const L763: Leaf = { "t":["string"],"en":["\"clear\"","\"redacted\"","\"needs\"","\"off\""] };
-export const L764: Leaf = { "t":["string"],"en":["\"agent\"","\"project\""] };
-export const L765: Leaf = { "t":["string"],"en":["\"folders\"","\"channels\"","\"all\""] };
-export const L766: Leaf = { "t":["string"],"en":["\"memory\"","\"graph\""] };
-export const L767: Leaf = { "t":["string"],"en":["\"name\"","\"updated\"","\"size\"","\"kind\""] };
-export const L768: Leaf = { "t":["string"],"en":["\"asc\"","\"desc\""] };
-export const L769: Leaf = { "t":["string"],"en":["\"select\"","\"check\"","\"box\"","\"range\"","\"name\""] };
-export const L770: Leaf = { "t":["string"],"en":["\"available\"","\"reviewed\"","\"needs_review\"","\"off\""] };
-export const L771: Leaf = { "t":["string"], re: new RegExp("^rrq_[a-z0-9]+$") };
-export const L772: Leaf = { "t":["string"],"en":["\"text\"","\"base64\"","\"url\""] };
-export const L773: Leaf = { "t":["string"],"en":["\"patterns\""] };
-export const L774: Leaf = { "t":["string"],"en":["\"folder\"","\"virtual\""] };
-export const L775: Leaf = { "t":["string"],"en":["\"provider_api\"","\"open_in_provider\""] };
-export const L776: Leaf = { "t":["string"],"en":["\"record\"","\"person\""] };
-export const L777: Leaf = { "t":["string"],"en":["\"send_back\"","\"drop\""] };
-export const L778: Leaf = { "t":["string"],"en":["\"dropped\"","\"escalated\""] };
-export const L779: Leaf = { "t":["string"],"en":["\"save\"","\"on\""] };
-export const L780: Leaf = { "t":["string"],"en":["\"create\"","\"switch\"","\"delete\""] };
-export const L781: Leaf = { "t":["string"],"en":["\"merge\"","\"rebase\"","\"ff_only\""] };
-export const L782: Leaf = { "t":["string"], re: new RegExp("^https://[^@\\s]+$") };
-export const L783: Leaf = { "t":["string"],"en":["\"all\"","\"selected\""] };
-export const L784: Leaf = { "t":["string"],"en":["\"read\"","\"push_branch\"","\"open_pr\"","\"comment\"","\"merge\"","\"push_default\""] };
-export const L785: Leaf = { "t":["string"],"en":["\"space\"","\"vyre\""] };
-export const L786: Leaf = { "t":["string"],"en":["\"all\"","\"selected\"","\"none\""] };
-export const L787: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_.:-]{1,60}$") };
-export const L788: Leaf = { "t":["string"],"en":["\"merge\"","\"squash\"","\"rebase\""] };
-export const L789: Leaf = { "t":["string"],"en":["\"ping\"","\"installation\"","\"push\"","\"pull_request\"","\"issues\"","\"check_run\"","\"workflow_run\"","\"workflow_job\""] };
-export const L790: Leaf = { "t":["string"], re: new RegExp("^\\d+\\.\\d+\\.\\d+$") };
-export const L791: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]{1,64}$") };
-export const L792: Leaf = { "t":["string"],"ml":1,"xl":80 };
-export const L793: Leaf = { "t":["string"],"ml":1,"xl":600 };
-export const L794: Leaf = { "t":["string"],"ml":1,"xl":140 };
-export const L795: Leaf = { "t":["string"],"en":["\"Plan\"","\"Drafts\"","\"Research\"","\"Reports\""] };
-export const L796: Leaf = { "t":["string"],"en":["\"mine\"","\"helping\"","\"project\"","\"record\"","\"task\"","\"all\""] };
-export const L797: Leaf = { "t":["string"],"ml":1,"xl":400 };
-export const L798: Leaf = { "t":["string"],"en":["\"started\"","\"already_done\"","\"done\""] };
-export const L799: Leaf = { "t":["string"],"en":["\"all\"","\"externalOnly\"","\"none\""] };
-export const L800: Leaf = { "t":["string"],"en":["\"after\"","\"before\"","\"start\"","\"end\""] };
-export const L801: Leaf = { "t":["string"],"en":["\"reader\"","\"commenter\"","\"writer\""] };
-export const L802: Leaf = { "t":["string"],"en":["\"gmail\"","\"calendar\"","\"drive\"","\"meet\""] };
-export const L803: Leaf = { "t":["string"],"en":["\"RAW\"","\"USER_ENTERED\""] };
-export const L804: Leaf = { "t":["string"], re: new RegExp("^fnd_[a-z0-9]+$") };
-export const L805: Leaf = { "t":["string"],"en":["\"records\"","\"files\"","\"chats\"","\"inbox\"","\"mail\"","\"calls\"","\"memory\"","\"runs\""] };
-export const L806: Leaf = { "t":["string"],"en":["\"idle\"","\"running\"","\"failed\""] };
-export const L807: Leaf = { "t":["string"], re: new RegExp("^(forever|per_policy|[0-9]+[dwmy])$") };
-export const L808: Leaf = { "t":["string"], re: new RegExp("^tmb_[a-z0-9]+$") };
-export const L809: Leaf = { "t":["string"],"en":["\"automations\"","\"sync\"","\"sends\""] };
-export const L810: Leaf = { "t":["string"], re: new RegExp("^bnd_[a-z0-9]+$") };
-export const L811: Leaf = { "t":["string"],"en":["\"overdue\"","\"blocked\"","\"slipped\""] };
-export const L812: Leaf = { "t":["string"], re: new RegExp("^dgs_[a-z0-9]+$") };
-export const L813: Leaf = { "t":["string"],"en":["\"photo_and_title\"","\"connect_mailbox_and_calendar\"","\"meet_assistant\"","\"open_first_project\"","\"import\""] };
-export const L814: Leaf = { "t":["string"],"en":["\"scheduled\"","\"running\"","\"done\"","\"failed\""] };
-export const L815: Leaf = { "t":["string"],"en":["\"engine\"","\"tools\"","\"cli\""] };
-export const L816: Leaf = { "t":["string"],"en":["\"ok\"","\"blocked\"","\"note\"","\"error\"","\"timeout\"","\"skipped\"","\"allowed_once\""] };
-export const L817: Leaf = { "t":["string"],"en":["\"space\""] };
-export const L818: Leaf = { "t":["string"],"xl":1000 };
-export const L819: Leaf = { "t":["string"],"en":["\"contacts\"","\"companies\"","\"deals\""] };
-export const L820: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9_.-]{2,32}$") };
-export const L821: Leaf = { "t":["string"],"ml":16,"xl":200 };
-export const L822: Leaf = { "t":["string"],"en":["\"first_device\"","\"password_change\"","\"reset\"","\"recovery\"","\"space_key_epoch\"","\"new_device\""] };
-export const L823: Leaf = { "t":["string"],"en":["\"app\"","\"phone\"","\"extension\"","\"daemon\""] };
-export const L824: Leaf = { "t":["string"], re: new RegExp("^[0-9a-fA-F]{64}$") };
-export const L825: Leaf = { "t":["string"],"xl":32 };
-export const L826: Leaf = { "t":["string"],"en":["\"vault_mine\"","\"private_chats\"","\"personal_memory\""] };
-export const L827: Leaf = { "t":["string"], re: new RegExp("^[0-9]{6}$") };
-export const L828: Leaf = { "t":["string"], re: new RegExp("^enr_[a-z0-9]+$") };
-export const L829: Leaf = { "t":["string"],"xl":1 };
-export const L830: Leaf = { "t":["string"],"en":["\"update\"","\"skip\"","\"create\""] };
-export const L831: Leaf = { "t":["string"],"en":["\"mailbox\"","\"number\""] };
-export const L832: Leaf = { "t":["string"],"en":["\"owner\"","\"project\"","\"follow\"","\"shared_inbox\""] };
-export const L833: Leaf = { "t":["string"],"en":["\"mail_message\"","\"sms\"","\"call\""] };
-export const L834: Leaf = { "t":["string"],"en":["\"sure\"","\"unsure\"","\"none\""] };
-export const L835: Leaf = { "t":["string"],"en":["\"contact\"","\"member\"","\"inbox\"","\"group\""] };
-export const L836: Leaf = { "t":["string"],"en":["\"email\"","\"sms\""] };
-export const L837: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\"","\"meeting\"","\"record_chip\"","\"note\""] };
-export const L838: Leaf = { "t":["string"],"en":["\"started\"","\"to\"","\"cc\"","\"added_later\"","\"none\""] };
-export const L839: Leaf = { "t":["string"],"en":["\"subject\"","\"pipeline\""] };
-export const L840: Leaf = { "t":["string"],"en":["\"todo\"","\"in_review\"","\"blocked\"","\"done\""] };
-export const L841: Leaf = { "t":["string"],"en":["\"done\"","\"here\"","\"next\""] };
-export const L842: Leaf = { "t":["string"],"en":["\"apply\"","\"undo\""] };
-export const L843: Leaf = { "t":["string"], re: new RegExp("^rpl_[a-z0-9]+$") };
-export const L844: Leaf = { "t":["string"],"en":["\"running\"","\"done\"","\"failed\""] };
-export const L845: Leaf = { "t":["string"],"en":["\"clear_caches\"","\"stop_idle\"","\"restart_service\""] };
-export const L846: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_.-]{0,40}$") };
-export const L847: Leaf = { "t":["string"],"en":["\"done\"","\"failed\""] };
-export const L848: Leaf = { "t":["string"],"en":["\"turn\"","\"site\"","\"automation\""] };
-export const L849: Leaf = { "t":["string"],"en":["\"clear_caches\"","\"stop_idle\"","\"update\""] };
-export const L850: Leaf = { "t":["string"],"en":["\"full\"","\"vyre_only\""] };
-export const L851: Leaf = { "t":["integer"],"mn":1,"mx":64 };
-export const L852: Leaf = { "t":["integer"],"mn":0,"mx":32 };
-export const L853: Leaf = { "t":["string"],"en":["\"status\"","\"test\"","\"smtp_get\"","\"smtp_set\"","\"smtp_verify\"","\"address_list\"","\"address_add\"","\"address_move\"","\"monitor\"","\"template_list\"","\"template_get\"","\"template_preview\"","\"template_save\"","\"template_reset\"","\"doc_template_get\"","\"doc_template_set\"","\"doc_template_clear\""] };
-export const L854: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\""] };
-export const L855: Leaf = { "t":["string"], re: new RegExp("^(gua|mua)_[0-9a-f]{32}$") };
-export const L856: Leaf = { "t":["string"],"en":["\"sent\"","\"skipped\"","\"gave_up\"","\"rescheduled\"","\"held\""] };
-export const L857: Leaf = { "t":["string"],"en":["\"waiting\"","\"sent\"","\"delivered\"","\"retrying\"","\"held\"","\"bounced\"","\"complained\"","\"failed\""] };
-export const L858: Leaf = { "t":["string"],"en":["\"queued\"","\"held\"","\"sent\"","\"delivered\"","\"opened\"","\"clicked\"","\"soft_bounced\"","\"bounced\"","\"complained\"","\"failed\"","\"retry_scheduled\"","\"retried\"","\"gave_up\""] };
-export const L859: Leaf = { "t":["string"],"en":["\"imap\"","\"google\"","\"microsoft\"","\"provider_webhook\""] };
-export const L860: Leaf = { "t":["string"],"en":["\"ok\"","\"late\"","\"failing\"","\"paused\""] };
-export const L861: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\"","\"resend\"","\"mailgun\""] };
-export const L862: Leaf = { "t":["string"],"en":["\"shared\"","\"agent\"","\"service\""] };
-export const L863: Leaf = { "t":["string"],"en":["\"error\"","\"syncing\""] };
-export const L864: Leaf = { "t":["string"],"en":["\"mailbox\"","\"space_domain\""] };
-export const L865: Leaf = { "t":["string"],"en":["\"queued\"","\"sent\"","\"held\"","\"suppressed\""] };
-export const L866: Leaf = { "t":["string"],"en":["\"email\""] };
-export const L867: Leaf = { "t":["string"],"en":["\"provider_route\"","\"duplicate_route\""] };
-export const L868: Leaf = { "t":["string"],"en":["\"choose_provider\"","\"connect_server\"","\"add_domain\"","\"publish_dns\"","\"set_default\"","\"ready\""] };
-export const L869: Leaf = { "t":["string"],"en":["\"blocked\"","\"refused\"","\"unknown_host\"","\"address\"","\"auth\"","\"tls\"","\"failed\""] };
-export const L870: Leaf = { "t":["string"],"en":["\"delivered\"","\"bounced\"","\"complained\"","\"opened\"","\"clicked\"","\"failed\""] };
-export const L871: Leaf = { "t":["string"],"en":["\"hard\"","\"soft\""] };
-export const L872: Leaf = { "t":["string"],"en":["\"space\"","\"builtin\""] };
-export const L873: Leaf = { "t":["string"],"en":["\"document\"","\"space\"","\"builtin\"","\"draft\""] };
-export const L874: Leaf = { "t":["string"],"en":["\"accepted\"","\"delivered\"","\"failed\"","\"opened\"","\"clicked\"","\"complained\"","\"unsubscribed\""] };
-export const L875: Leaf = { "t":["string"],"en":["\"permanent\"","\"temporary\""] };
-export const L876: Leaf = { "t":["string"], re: new RegExp("^mca_[a-z0-9]+$") };
-export const L877: Leaf = { "t":["string"],"en":["\"ok\"","\"error\"","\"held\""] };
-export const L878: Leaf = { "t":["string"], re: new RegExp("^oar_[a-z0-9]+$") };
-export const L879: Leaf = { "t":["string"], re: new RegExp("^[0-9]{4}$") };
-export const L880: Leaf = { "t":["integer"],"mn":60,"mx":86400 };
-export const L881: Leaf = { "t":["string"],"en":["\"outside\"","\"driver\""] };
-export const L882: Leaf = { "t":["string"],"en":["\"zoom\"","\"meet\"","\"teams\"","\"upload\""] };
-export const L883: Leaf = { "t":["string"],"en":["\"preparing\"","\"ready\"","\"closed\"","\"nothing\""] };
-export const L884: Leaf = { "t":["string"],"ml":1,"xl":300 };
-export const L885: Leaf = { "t":["string"],"ml":1,"xl":20000 };
-export const L886: Leaf = { "t":["string"],"en":["\"project\"","\"channel\""] };
-export const L887: Leaf = { "t":["string"],"en":["\"calendar\"","\"zoom\"","\"meet\"","\"teams\""] };
-export const L888: Leaf = { "t":["string"],"en":["\"none\"","\"working\"","\"ready\""] };
-export const L889: Leaf = { "t":["string"],"en":["\"live\"","\"ended\""] };
-export const L890: Leaf = { "t":["string"],"c":"\"channel\"" };
-export const L891: Leaf = { "t":["string"],"en":["\"view\"","\"reply\""] };
-export const L892: Leaf = { "t":["string"],"xl":100 };
-export const L893: Leaf = { "t":["string"], re: new RegExp("^jrq_[a-z0-9]+$") };
-export const L894: Leaf = { "t":["string"],"en":["\"waiting\"","\"approved\"","\"declined\""] };
-export const L895: Leaf = { "t":["string"],"en":["\"pause\"","\"reassign\"","\"revoke\"","\"export\"","\"retain\"","\"keep\"","\"delete\""] };
-export const L896: Leaf = { "t":["string"],"en":["\"closed\"","\"idle\"","\"turn\""] };
-export const L897: Leaf = { "t":["string"],"en":["\"model\"","\"rules\"","\"none\""] };
-export const L898: Leaf = { "t":["string"],"en":["\"forgotten\"","\"off\"","\"nothing_new\""] };
-export const L899: Leaf = { "t":["string"],"en":["\"off\"","\"forgotten\"","\"nothing\"","\"duplicate\""] };
-export const L900: Leaf = { "t":["string"],"en":["\"no_key\"","\"key_unavailable\""] };
-export const L901: Leaf = { "t":["string"],"en":["\"agent\"","\"project\"","\"space\"","\"person\""] };
-export const L902: Leaf = { "t":["string"],"en":["\"space\"","\"project\"","\"person\""] };
-export const L903: Leaf = { "t":["string"],"en":["\"learned\"","\"merged\"","\"flagged\""] };
-export const L904: Leaf = { "t":["string"],"en":["\"learning\"","\"rules_only\""] };
-export const L905: Leaf = { "t":["string"],"en":["\"cap\"","\"no_key\""] };
-export const L906: Leaf = { "t":["string"],"en":["\"local\"","\"key\"","\"off\""] };
-export const L907: Leaf = { "t":["string"],"en":["\"notes\"","\"proposed\"","\"recipes\"","\"journal\""] };
-export const L908: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"project\"","\"task\"","\"goal\"","\"record\""] };
-export const L909: Leaf = { "t":["string"],"en":["\"archive\"","\"delete\""] };
-export const L910: Leaf = { "t":["string"],"en":["\"short_ack\"","\"mid_tool_loop\"","\"no_match\"","\"duplicate\""] };
-export const L911: Leaf = { "t":["string"],"en":["\"private\"","\"shared\""] };
-export const L912: Leaf = { "t":["string"],"en":["\"keep_a\"","\"keep_b\"","\"keep_both\"","\"drop\""] };
-export const L913: Leaf = { "t":["string"],"en":["\"open\"","\"resolved\""] };
-export const L914: Leaf = { "t":["string"],"en":["\"contradiction\"","\"stale\""] };
-export const L915: Leaf = { "t":["string"],"en":["\"fact\"","\"quote\""] };
-export const L916: Leaf = { "t":["string"],"en":["\"trash\"","\"archive\""] };
-export const L917: Leaf = { "t":["string"],"en":["\"note\"","\"fact\"","\"page\""] };
-export const L918: Leaf = { "t":["string"],"en":["\"create\"","\"edit\"","\"merge\"","\"delete\"","\"restore\"","\"archive\"","\"erase\"","\"learn\"","\"undo\"","\"accept\"","\"reject\"","\"promote\"","\"flag\"","\"resolve\""] };
-export const L919: Leaf = { "t":["string"],"en":["\"google_doc\"","\"google_sheet\"","\"google_slides\"","\"google_file\"","\"word\"","\"excel\"","\"powerpoint\"","\"sharepoint_file\"","\"onedrive_file\"","\"dropbox_file\""] };
-export const L920: Leaf = { "t":["string"],"en":["\"replace_text\"","\"insert_text\"","\"read_cells\"","\"write_cells\"","\"append_rows\""] };
-export const L921: Leaf = { "t":["string"],"en":["\"add\"","\"modify\"","\"delete\"","\"rename\""] };
-export const L922: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"dropbox\"","\"client\""] };
-export const L923: Leaf = { "t":["string"],"en":["\"keep_both\"","\"use_theirs\"","\"keep_here\"","\"discard\""] };
-export const L924: Leaf = { "t":["string"],"en":["\"accept\"","\"decline\"","\"tentativelyAccept\""] };
-export const L925: Leaf = { "t":["string"],"c":"\"powershell\"" };
-export const L926: Leaf = { "t":["string"],"en":["\"read\"","\"write\""] };
-export const L927: Leaf = { "t":["string"],"en":["\"created\"","\"updated\"","\"deleted\""] };
-export const L928: Leaf = { "t":["string"],"en":["\"direct\"","\"relay\"","\"tunnel\""] };
-export const L929: Leaf = { "t":["string"], re: new RegExp("^srv_[a-z0-9]+$") };
-export const L930: Leaf = { "t":["string"],"c":"\"pending\"" };
-export const L931: Leaf = { "t":["string"],"en":["\"pending\"","\"approved\"","\"declined\"","\"revoked\""] };
-export const L932: Leaf = { "t":["string"],"c":"\"approved\"" };
-export const L933: Leaf = { "t":["string"],"c":"\"declined\"" };
-export const L934: Leaf = { "t":["string"],"en":["\"pending\"","\"approved\""] };
-export const L935: Leaf = { "t":["string"],"c":"\"allowed\"" };
-export const L936: Leaf = { "t":["string"],"en":["\"renamed\"","\"kept_aside\""] };
-export const L937: Leaf = { "t":["string"],"en":["\"computer\"","\"server\""] };
-export const L938: Leaf = { "t":["string"],"en":["\"none\"","\"claiming\"","\"claimed\"","\"releasing\"","\"failed\""] };
-export const L939: Leaf = { "t":["string"],"c":"\"claiming\"" };
-export const L940: Leaf = { "t":["string"],"en":["\"none\"","\"releasing\""] };
-export const L941: Leaf = { "t":["string"],"en":["\"app\"","\"console\"","\"site\"","\"form\"","\"booking\"","\"hook\""] };
-export const L942: Leaf = { "t":["string"],"en":["\"own_domain\"","\"relay\""] };
-export const L943: Leaf = { "t":["string"],"en":["\"space\"","\"compute\""] };
-export const L944: Leaf = { "t":["string"],"en":["\"pending\"","\"applied\"","\"failed\""] };
-export const L945: Leaf = { "t":["string"],"xl":100000 };
-export const L946: Leaf = { "t":["string"],"en":["\"image\"","\"link\""] };
-export const L947: Leaf = { "t":["string"],"en":["\"all\"","\"mine\"","\"shared\""] };
-export const L948: Leaf = { "t":["string"],"en":["\"edit\"","\"view\"","\"remove\""] };
-export const L949: Leaf = { "t":["string"],"en":["\"person\"","\"role\""] };
-export const L950: Leaf = { "t":["string"],"en":["\"interrupt\"","\"badge\"","\"digest\""] };
-export const L951: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"email\""] };
-export const L952: Leaf = { "t":["string"],"en":["\"home\"","\"chats\"","\"inbox\"","\"records\"","\"files\"","\"apps\"","\"automations\"","\"vault\"","\"settings\"","\"console\""] };
-export const L953: Leaf = { "t":["string"], re: new RegExp("^ntf_[a-z0-9]+$") };
-export const L954: Leaf = { "t":["integer"],"mn":1,"mx":525600 };
-export const L955: Leaf = { "t":["string"],"en":["\"ios\"","\"android\"","\"mac\"","\"windows\"","\"web\""] };
-export const L956: Leaf = { "t":["string"],"en":["\"interrupt\"","\"badge\"","\"digest\"","\"dropped_muted\"","\"capped\""] };
-export const L957: Leaf = { "t":["string"],"en":["\"registry\"","\"paste\"","\"import\"","\"hub\"","\"skill\"","\"kit\"","\"hand\""] };
-export const L958: Leaf = { "t":["string"],"en":["\"mine\""] };
-export const L959: Leaf = { "t":["string"],"en":["\"oauth\"","\"none\""] };
-export const L960: Leaf = { "t":["string"], re: new RegExp("^(plg|sko|skl)_[a-z0-9]+$") };
-export const L961: Leaf = { "t":["string"],"en":["\"official\"","\"smithery\""] };
-export const L962: Leaf = { "t":["string"],"en":["\"http\"","\"sse\""] };
-export const L963: Leaf = { "t":["string"],"en":["\"npm\"","\"pypi\"","\"oci\""] };
-export const L964: Leaf = { "t":["string"],"en":["\"npx\"","\"uvx\"","\"docker\""] };
-export const L965: Leaf = { "t":["string"],"en":["\"oauth\"","\"key\"","\"none\""] };
-export const L966: Leaf = { "t":["string"],"en":["\"magic_link\"","\"password\""] };
-export const L967: Leaf = { "t":["string"],"en":["\"s\"","\"m\"","\"l\"","\"xl\""] };
-export const L968: Leaf = { "t":["string"],"en":["\"native\"","\"pdf\"","\"office\"","\"none\""] };
-export const L969: Leaf = { "t":["string"], re: new RegExp("^csc_[a-z0-9]+$") };
-export const L970: Leaf = { "t":["string"],"en":["\"apply\"","\"keep\""] };
-export const L971: Leaf = { "t":["string"],"en":["\"working\"","\"done\"","\"needs_you\"","\"stopped\""] };
-export const L972: Leaf = { "t":["string"], re: new RegExp("^dec_[a-z0-9]+$") };
-export const L973: Leaf = { "t":["string"],"en":["\"insert\"","\"update\"","\"move\"","\"delete\"","\"set_property\""] };
-export const L974: Leaf = { "t":["string"],"en":["\"lead\"","\"member\"","\"reviewer\""] };
-export const L975: Leaf = { "t":["string"],"en":["\"builtin\"","\"kit\""] };
-export const L976: Leaf = { "t":["string"],"en":["\"api_key\"","\"local_model\""] };
-export const L977: Leaf = { "t":["string"], re: new RegExp("^sub_[a-z0-9]+$") };
-export const L978: Leaf = { "t":["string"],"en":["\"created\"","\"edited\"","\"stage\"","\"linked\"","\"unlinked\"","\"removed\"","\"restored\"","\"synced\""] };
-export const L979: Leaf = { "t":["string"],"en":["\"unavailable\"","\"version_conflict\""] };
-export const L980: Leaf = { "t":["string"],"en":["\"upsert\"","\"patch\"","\"delete\""] };
-export const L981: Leaf = { "t":["string"],"ml":1,"xl":4000 };
-export const L982: Leaf = { "t":["string"],"en":["\"csv\"","\"xlsx\""] };
-export const L983: Leaf = { "t":["integer"],"mn":1,"mx":2 };
-export const L984: Leaf = { "t":["string"],"en":["\"accept\"","\"reject\""] };
-export const L985: Leaf = { "t":["string"],"en":["\"on\"","\"ask\"","\"off\""] };
-export const L986: Leaf = { "t":["string"],"en":["\"sent\"","\"delivered\"","\"bounced\"","\"complained\"","\"opened\"","\"clicked\"","\"failed\"","\"delayed\""] };
-export const L987: Leaf = { "t":["string"],"en":["\"sh\"","\"bash\""] };
-export const L988: Leaf = { "t":["string"],"en":["\"stdout\"","\"stderr\""] };
-export const L989: Leaf = { "t":["string"],"en":["\"mine\"","\"all\""] };
-export const L990: Leaf = { "t":["string"],"en":["\"succeeded\"","\"failed\"","\"stopped\""] };
-export const L991: Leaf = { "t":["string"],"en":["\"mine\"","\"subject\"","\"owner\"","\"all\""] };
-export const L992: Leaf = { "t":["string"],"en":["\"pause\"","\"resume\"","\"stop\""] };
-export const L993: Leaf = { "t":["string"],"en":["\"kept\"","\"narrowed\"","\"default\""] };
-export const L994: Leaf = { "t":["string"],"en":["\"pending\"","\"running\"","\"succeeded\"","\"failed\"","\"skipped\"","\"waiting\"","\"stopped\""] };
-export const L995: Leaf = { "t":["string"],"en":["\"not_in_space\"","\"cannot_use_agent\"","\"cannot_read_channel\"","\"agent_missing\""] };
-export const L996: Leaf = { "t":["string"],"en":["\"ran_once\"","\"skipped\""] };
-export const L997: Leaf = { "t":["string"],"en":["\"running\"","\"waiting\"","\"done\"","\"failed\"","\"stopped\"","\"skipped\""] };
-export const L998: Leaf = { "t":["string"],"en":["\"call\"","\"routine\"","\"watch\"","\"goal\"","\"baton\""] };
-export const L999: Leaf = { "t":["string"],"en":["\"skip\"","\"coalesce\""] };
-export const L1000: Leaf = { "t":["string"], re: new RegExp("^wat_[a-z0-9]+$") };
-export const L1001: Leaf = { "t":["string"],"en":["\"subject_deleted\"","\"left_stage\"","\"stopped\"","\"manual\""] };
-export const L1002: Leaf = { "t":["string"],"en":["\"open\"","\"matched\"","\"expired\"","\"canceled\""] };
-export const L1003: Leaf = { "t":["string"],"en":["\"id_number\"","\"card\"","\"bank\"","\"health\"","\"other\""] };
-export const L1004: Leaf = { "t":["string"],"ml":1,"xl":500 };
-export const L1005: Leaf = { "t":["string"],"en":["\"answered\"","\"no_access\"","\"no_account\"","\"failed\""] };
-export const L1006: Leaf = { "t":["string"],"en":["\"upsert\"","\"delete\""] };
-export const L1007: Leaf = { "t":["string"],"en":["\"personal\""] };
-export const L1008: Leaf = { "t":["string"],"en":["\"project\"","\"imported_sessions\""] };
-export const L1009: Leaf = { "t":["string"],"ml":4,"xl":12 };
-export const L1010: Leaf = { "t":["string"],"en":["\"photo\"","\"name\"","\"handle\"","\"timezone\"","\"hours\"","\"contact\""] };
-export const L1011: Leaf = { "t":["string"],"en":["\"you\"","\"space\""] };
-export const L1012: Leaf = { "t":["string"],"en":["\"pending\"","\"issued\"","\"failed\""] };
-export const L1013: Leaf = { "t":["string"],"en":["\"secret\"","\"plain\""] };
-export const L1014: Leaf = { "t":["string"],"en":["\"all\"","\"production\"","\"previews\""] };
-export const L1015: Leaf = { "t":["integer"],"mn":5,"mx":21600 };
-export const L1016: Leaf = { "t":["string"],"en":["\"site\"","\"artifact\""] };
-export const L1017: Leaf = { "t":["string"],"en":["\"app\"","\"requests\"","\"build\"","\"jobs\""] };
-export const L1018: Leaf = { "t":["string"],"en":["\"error\"","\"warn\"","\"info\""] };
-export const L1019: Leaf = { "t":["string"],"en":["\"1h\"","\"6h\"","\"24h\""] };
-export const L1020: Leaf = { "t":["string"],"ml":8,"xl":200 };
-export const L1021: Leaf = { "t":["string"],"en":["\"worker\""] };
-export const L1022: Leaf = { "t":["string"],"en":["\"setup\"","\"deploy\"","\"fetch\"","\"build\"","\"start\"","\"check\""] };
-export const L1023: Leaf = { "t":["string"],"en":["\"skill\"","\"plugin\"","\"codex\""] };
-export const L1024: Leaf = { "t":["string"],"en":["\"add\"","\"not_now\""] };
-export const L1025: Leaf = { "t":["string"], re: new RegExp("^srl_[a-z0-9]+$") };
-export const L1026: Leaf = { "t":["string"],"en":["\"accepted\"","\"duplicate\"","\"rejected\"","\"failed\"","\"linked_pending\""] };
-export const L1027: Leaf = { "t":["string"],"en":["\"accepted\"","\"duplicate\"","\"rejected\"","\"failed\""] };
-export const L1028: Leaf = { "t":["string"], re: new RegExp("^mat_[a-z0-9]+$") };
-export const L1029: Leaf = { "t":["string"],"en":["\"create\"","\"update\"","\"skip\""] };
-export const L1030: Leaf = { "t":["string"],"en":["\"apps_public\"","\"console\"","\"webhooks\"","\"always_on_runs\"","\"sharing\"","\"members\""] };
-export const L1031: Leaf = { "t":["string"],"en":["\"photo_title\"","\"connect_mailbox\"","\"meet_assistant\"","\"first_project\"","\"import\""] };
-export const L1032: Leaf = { "t":["string"],"en":["\"personal\"","\"team\"","\"member\""] };
-export const L1033: Leaf = { "t":["string"],"en":["\"done\"","\"later\""] };
-export const L1034: Leaf = { "t":["string"],"en":["\"done\"","\"later\"","\"open\""] };
-export const L1035: Leaf = { "t":["string"],"en":["\"relay\"","\"own_domain\""] };
-export const L1036: Leaf = { "t":["string"],"en":["\"starred\"","\"following\"","\"done\"","\"unread\"","\"muted\"","\"pinned\"","\"any\""] };
-export const L1037: Leaf = { "t":["string"],"en":["\"head\"","\"unread\"","\"count\""] };
-export const L1038: Leaf = { "t":["string"],"en":["\"payment\"","\"subscription\"","\"setup\""] };
-export const L1039: Leaf = { "t":["string"],"en":["\"day\"","\"week\"","\"month\"","\"year\""] };
-export const L1040: Leaf = { "t":["string"],"en":["\"duplicate\"","\"fraudulent\"","\"requested_by_customer\""] };
-export const L1041: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"web\""] };
-export const L1042: Leaf = { "t":["string"], re: new RegExp("^(https|wss)://") };
-export const L1043: Leaf = { "t":["string"],"en":["\"all\"","\"window\"","\"none\""] };
-export const L1044: Leaf = { "t":["string"],"en":["\"live\"","\"update_required\"","\"resync\"","\"purge\""] };
-export const L1045: Leaf = { "t":["string"],"c":"\"purge\"" };
-export const L1046: Leaf = { "t":["string"],"en":["\"polling\"","\"webhook\""] };
-export const L1047: Leaf = { "t":["string"],"en":["\"object\"","\"array\"","\"empty\"","\"text\""] };
-export const L1048: Leaf = { "t":["string"],"en":["\"mark_removed\"","\"keep\""] };
-export const L1049: Leaf = { "t":["string"],"en":["\"app\"","\"you\"","\"push\""] };
-export const L1050: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"conflict\"","\"error\"","\"schema\""] };
-export const L1051: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"both\""] };
-export const L1052: Leaf = { "t":["string"],"en":["\"synced\"","\"saving\"","\"failed\"","\"local\""] };
-export const L1053: Leaf = { "t":["string"],"en":["\"ours\"","\"theirs\"","\"value\""] };
-export const L1054: Leaf = { "t":["string"],"en":["\"field_added\"","\"field_removed\"","\"field_retyped\"","\"object_removed\""] };
-export const L1055: Leaf = { "t":["string"],"en":["\"own\"","\"space\""] };
-export const L1056: Leaf = { "t":["string"],"en":["\"assigned\"","\"reviewer\"","\"approver\""] };
-export const L1057: Leaf = { "t":["string"],"ml":3 };
-export const L1058: Leaf = { "t":["string"],"xl":200, re: new RegExp("^((vault_item|message_sent|meeting_ended|connection_on):.+)?$") };
-export const L1059: Leaf = { "t":["string"],"en":["\"approve\"","\"reject\""] };
-export const L1060: Leaf = { "t":["string"],"en":["\"done\"","\"fixes\""] };
-export const L1061: Leaf = { "t":["string"],"en":["\"timeout\"","\"manual\"","\"away\""] };
-export const L1062: Leaf = { "t":["string"],"en":["\"mine\"","\"given\"","\"everyone\""] };
-export const L1063: Leaf = { "t":["string"],"en":["\"mine\"","\"assigned_by_me\"","\"following\"","\"record\"","\"run\"","\"all\""] };
-export const L1064: Leaf = { "t":["string"],"en":["\"open\"","\"assigned_by_me\"","\"done\"","\"all\""] };
-export const L1065: Leaf = { "t":["string"],"en":["\"ready\"","\"due_today\"","\"overdue\"","\"blocking\""] };
-export const L1066: Leaf = { "t":["string"],"en":["\"thread\"","\"crew\""] };
-export const L1067: Leaf = { "t":["string"],"en":["\"approve\"","\"send_back\""] };
-export const L1068: Leaf = { "t":["string"],"en":["\"approval\"","\"done\"","\"fixes\"","\"person\""] };
-export const L1069: Leaf = { "t":["string"],"en":["\"keep\"","\"archive\"","\"seen\"","\"done\""] };
-export const L1070: Leaf = { "t":["string"],"en":["\"review\"","\"approval\"","\"done\""] };
-export const L1071: Leaf = { "t":["string"],"en":["\"chat\"","\"run\"","\"gate\"","\"journey\""] };
-export const L1072: Leaf = { "t":["string"], re: new RegExp("^sms_[a-z0-9]+$") };
-export const L1073: Leaf = { "t":["string"],"en":["\"call\"","\"sms\""] };
-export const L1074: Leaf = { "t":["string"],"en":["\"ring\"","\"voicemail\"","\"reject\"","\"agent\""] };
-export const L1075: Leaf = { "t":["string"],"en":["\"start\"","\"stop\""] };
-export const L1076: Leaf = { "t":["string"],"en":["\"queued\"","\"sent\"","\"delivered\"","\"undelivered\"","\"failed\"","\"received\""] };
-export const L1077: Leaf = { "t":["string"],"en":["\"warm\"","\"cold\""] };
-export const L1078: Leaf = { "t":["string"],"en":["\"project\"","\"journey\""] };
-export const L1079: Leaf = { "t":["integer"],"mn":1,"mx":400 };
-export const L1080: Leaf = { "t":["integer"],"mn":0,"mx":5 };
-export const L1081: Leaf = { "t":["string"],"en":["\"agent_computer\"","\"device\""] };
-export const L1082: Leaf = { "t":["integer"],"mn":20,"mx":500 };
-export const L1083: Leaf = { "t":["integer"],"mn":5,"mx":200 };
-export const L1084: Leaf = { "t":["string"],"en":["\"deny\"","\"ask\"","\"allow\"","\"none\""] };
-export const L1085: Leaf = { "t":["integer"],"mn":1,"mx":3600 };
-export const L1086: Leaf = { "t":["string"],"en":["\"running\"","\"asleep\"","\"waiting\"","\"none\"","\"unavailable\""] };
-export const L1087: Leaf = { "t":["string"],"en":["\"space\"","\"server\""] };
-export const L1088: Leaf = { "t":["string"],"en":["\"chat\"","\"agent\""] };
-export const L1089: Leaf = { "t":["string"],"en":["\"lead\"","\"listen\"","\"quiet\""] };
-export const L1090: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\"","\"leave\""] };
-export const L1091: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\"","\"none\""] };
-export const L1092: Leaf = { "t":["string"],"en":["\"created\"","\"latest\""] };
-export const L1093: Leaf = { "t":["string"],"en":["\"engine\"","\"outside_queue\""] };
-export const L1094: Leaf = { "t":["string"],"en":["\"hangup\"","\"hold\"","\"resume\"","\"redirect\""] };
-export const L1095: Leaf = { "t":["string"],"en":["\"voice\"","\"sms\"","\"status\"","\"recording\""] };
-export const L1096: Leaf = { "t":["string"],"en":["\"stable\"","\"beta\"","\"nightly\""] };
-export const L1097: Leaf = { "t":["string"],"en":["\"ok\"","\"failed\"","\"rolled_back\""] };
-export const L1098: Leaf = { "t":["string"],"en":["\"connected\"","\"waiting_person\"","\"waiting_admin\"","\"declined\"","\"no_connector\""] };
-export const L1099: Leaf = { "t":["string"],"en":["\"asked\"","\"connected\"","\"declined\""] };
-export const L1100: Leaf = { "t":["string"],"en":["\"asker\"","\"anyone\""] };
-export const L1101: Leaf = { "t":["string"],"en":["\"connected\"","\"wrong\"","\"offline\""] };
-export const L1102: Leaf = { "t":["string"],"en":["\"env\"","\"http_header\"","\"browser\"","\"terminal\"","\"file\"","\"git_credential\"","\"container_env\"","\"route_auth\""] };
-export const L1103: Leaf = { "t":["string"],"en":["\"device\"","\"host\"","\"computer\""] };
-export const L1104: Leaf = { "t":["string"],"en":["\"password\"","\"passphrase\"","\"token\""] };
-export const L1105: Leaf = { "t":["integer"],"mn":8,"mx":128 };
-export const L1106: Leaf = { "t":["integer"],"mn":3,"mx":10 };
-export const L1107: Leaf = { "t":["string"],"en":["\"fair\"","\"good\"","\"strong\""] };
-export const L1108: Leaf = { "t":["string"],"en":["\"weak\"","\"reused\"","\"stale\"","\"rotation_due\""] };
-export const L1109: Leaf = { "t":["string"],"en":["\"onepassword\"","\"bitwarden\"","\"lastpass\"","\"chrome\""] };
-export const L1110: Leaf = { "t":["string"],"en":["\"skip\"","\"overwrite\"","\"keep_both\""] };
-export const L1111: Leaf = { "t":["string"],"en":["\"created\"","\"used\"","\"revealed\"","\"edited\"","\"moved\"","\"rotated\"","\"shared\"","\"unshared\"","\"exported\"","\"deleted\"","\"restored\""] };
-export const L1112: Leaf = { "t":["string"],"xl":320 };
-export const L1113: Leaf = { "t":["string"],"ml":1,"xl":1024 };
-export const L1114: Leaf = { "t":["string"],"en":["\"known\"","\"changed\"","\"new\""] };
-export const L1115: Leaf = { "t":["string"],"en":["\"none\"","\"local\"","\"cloud\""] };
-export const L1116: Leaf = { "t":["string"],"en":["\"scheduled\"","\"live\"","\"upcoming\"","\"previous\""] };
-export const L1117: Leaf = { "t":["string"],"en":["\"meeting.started\"","\"meeting.ended\"","\"recording.completed\"","\"recording.transcript_completed\"","\"endpoint.url_validation\""] };
-export const L1118: Leaf = { "t":["string"],"en":["\"role\"","\"group\"","\"membership\"","\"label\"","\"actor\"","\"assignment\""] };
-export const L1119: Leaf = { "t":["string"],"en":["\"on\"","\"save\"","\"restore\"","\"promote\"","\"cleared\""] };
-export const L1120: Leaf = { "t":["string"],"en":["\"self_trigger\"","\"depth_limit\"","\"paused\"","\"filter_error\"","\"outsider\""] };
-export const L1121: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"paused\"","\"resumed\"","\"removed\""] };
-export const L1122: Leaf = { "t":["string"],"en":["\"question\"","\"plan\""] };
-export const L1123: Leaf = { "t":["string"],"en":["\"vyre\"","\"google\"","\"microsoft\"","\"booking\""] };
-export const L1124: Leaf = { "t":["string"],"en":["\"done\"","\"dismissed\""] };
-export const L1125: Leaf = { "t":["string"],"en":["\"runner_unverified\""] };
-export const L1126: Leaf = { "t":["string"],"en":["\"fork_with_secrets\"","\"cap_reached\"","\"not_enabled\"","\"no_key\"","\"runner_unverified\""] };
-export const L1127: Leaf = { "t":["string"],"en":["\"too_long\"","\"no_run\""] };
-export const L1128: Leaf = { "t":["string"],"en":["\"idle\"","\"requested\""] };
-export const L1129: Leaf = { "t":["string"],"en":["\"rule\"","\"person\"","\"agent\""] };
-export const L1130: Leaf = { "t":["string"],"en":["\"assigned\"","\"delegated\"","\"escalated\""] };
-export const L1131: Leaf = { "t":["string"],"en":["\"success\"","\"failure\"","\"neutral\"","\"cancelled\"","\"timed_out\"","\"action_required\""] };
-export const L1132: Leaf = { "t":["string"],"c":"\"google\"" };
-export const L1133: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"paused\"","\"resumed\"","\"allowed_once\"","\"allowed_always\"","\"allow_removed\"","\"denied\"","\"agents_on\"","\"agents_off\""] };
-export const L1134: Leaf = { "t":["string"],"en":["\"first_device\"","\"password_change\"","\"reset\"","\"recovery\"","\"space_key_epoch\"","\"new_device\"","\"link\""] };
-export const L1135: Leaf = { "t":["string"],"en":["\"nickname\"","\"limits\"","\"drain\"","\"pins\"","\"full\"","\"room\""] };
-export const L1136: Leaf = { "t":["string"],"en":["\"time_and_attendees\"","\"link\"","\"person\""] };
-export const L1137: Leaf = { "t":["string"],"en":["\"on\"","\"rotated\"","\"off\"","\"role\""] };
-export const L1138: Leaf = { "t":["string"],"c":"\"microsoft\"" };
-export const L1139: Leaf = { "t":["string"],"en":["\"unsupported\"","\"too_large\"","\"corrupt\"","\"converter_down\"","\"timeout\""] };
-export const L1140: Leaf = { "t":["string"],"en":["\"thumbnail\"","\"pages\"","\"text\""] };
-export const L1141: Leaf = { "t":["string"],"en":["\"new\"","\"channel\"","\"journey\"","\"template\""] };
-export const L1142: Leaf = { "t":["string"],"en":["\"accepted\"","\"rejected\""] };
-export const L1143: Leaf = { "t":["string"],"en":["\"in_review\"","\"approved\"","\"rejected\""] };
-export const L1144: Leaf = { "t":["string"],"en":["\"bad_credentials\"","\"bad_code\"","\"locked\"","\"sso_denied\""] };
-export const L1145: Leaf = { "t":["string"],"en":["\"password\"","\"github\"","\"sso\"","\"pair\"","\"recovery\""] };
-export const L1146: Leaf = { "t":["string"],"en":["\"staging\"","\"preview\""] };
-export const L1147: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"updated\""] };
-export const L1148: Leaf = { "t":["string"],"en":["\"rule\"","\"person\""] };
-export const L1149: Leaf = { "t":["string"],"en":["\"bad_signature\"","\"unknown_source\"","\"paused\"","\"too_large\"","\"bad_payload\""] };
-export const L1150: Leaf = { "t":["string"],"en":["\"read\"","\"done\"","\"star\"","\"follow\"","\"mute\"","\"pin\""] };
-export const L1151: Leaf = { "t":["string"],"en":["\"finished\"","\"blocked\"","\"asked\""] };
-export const L1152: Leaf = { "t":["string"],"en":["\"day\"","\"time\""] };
-export const L1153: Leaf = { "t":["string"],"en":["\"added\"","\"removed\""] };
-export const L1154: Leaf = { "t":["string"],"en":["\"record\"","\"file\"","\"dependency\""] };
-export const L1155: Leaf = { "t":["string"],"en":["\"unblock_waiting\"","\"idle_agent\"","\"waiting_on_decision\""] };
-export const L1156: Leaf = { "t":["string"],"en":["\"work\"","\"review\"","\"approval\""] };
-export const L1157: Leaf = { "t":["string"],"en":["\"person\"","\"mention\""] };
+export const L12: Leaf = { "t":["string"],"en":["\"late\"","\"busy\"","\"not_started\"","\"unreadable\"","\"license\""] };
+export const L13: Leaf = { "t":["string"],"en":["\"space\"","\"person\""] };
+export const L14: Leaf = { "t":["string"],"en":["\"default\"","\"space\"","\"person\""] };
+export const L15: Leaf = { "t":["string"], re: new RegExp("^dom_[a-z0-9]+$") };
+export const L16: Leaf = { "t":["string"],"en":["\"resend\"","\"mailgun\"","\"smtp\""] };
+export const L17: Leaf = { "t":["string"],"en":["\"pass\"","\"fail\"","\"pending\""] };
+export const L18: Leaf = { "t":["string"], re: new RegExp("^agt_[a-z0-9]+$") };
+export const L19: Leaf = { "t":["string"], re: new RegExp("^gol_[a-z0-9]+$") };
+export const L20: Leaf = { "t":["string"], re: new RegExp("^thr_[a-z0-9]+$") };
+export const L21: Leaf = { "t":["string"],"en":["\"space\"","\"server\"","\"computer\""] };
+export const L22: Leaf = { "t":["string"],"xl":40 };
+export const L23: Leaf = { "t":["string"], re: new RegExp("^usr_[a-z0-9]+$") };
+export const L24: Leaf = { "t":["number"],"mn":0,"mx":100 };
+export const L25: Leaf = { "t":["string"],"en":["\"claude_code\"","\"codex\"","\"docker\"","\"chrome\""] };
+export const L26: Leaf = { "t":["integer"],"mn":0,"mx":100 };
+export const L27: Leaf = { "t":["string"],"en":["\"cpu\"","\"memory\"","\"turns\"","\"disk\"","\"offline\"","\"draining\"","\"busy\""] };
+export const L28: Leaf = { "t":["string"], re: new RegExp("^cmt_[a-z0-9]+$") };
+export const L29: Leaf = { "t":["string"], re: new RegExp("^chg_[a-z0-9]+$") };
+export const L30: Leaf = { "t":["string"], re: new RegExp("^rte_[a-z0-9]+$") };
+export const L31: Leaf = { "t":["string"], re: new RegExp("^mbx_[a-z0-9]+$") };
+export const L32: Leaf = { "t":["string"],"en":["\"assistant\"","\"teammate\"","\"agent\""] };
+export const L33: Leaf = { "t":["string"],"en":["\"vyre\"","\"outside\""] };
+export const L34: Leaf = { "t":["string"],"en":["\"awake\"","\"working\"","\"asleep\"","\"paused\""] };
+export const L35: Leaf = { "t":["string"], re: new RegExp("^fld_[a-z0-9]+$") };
+export const L36: Leaf = { "t":["string"],"en":["\"same_provider\"","\"any\"","\"ask\""] };
+export const L37: Leaf = { "t":["string"],"en":["\"asker\"","\"key\""] };
+export const L38: Leaf = { "t":["string"],"en":["\"auto\"","\"propose\"","\"auto_low_risk\"","\"off\""] };
+export const L39: Leaf = { "t":["string"], re: new RegExp("^eml_[a-z0-9]+$") };
+export const L40: Leaf = { "t":["string"],"en":["\"in\"","\"out\""] };
+export const L41: Leaf = { "t":["string"],"en":["\"draft\"","\"queued\"","\"sent\"","\"delivered\"","\"bounced\"","\"complained\"","\"failed\"","\"received\""] };
+export const L42: Leaf = { "t":["string"], re: new RegExp("^rec_[a-z0-9]+$") };
+export const L43: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z][A-Za-z0-9_]*$") };
+export const L44: Leaf = { "t":["string"], re: new RegExp("^imp_[a-z0-9]+$") };
+export const L45: Leaf = { "t":["string"],"en":["\"csv\"","\"excel\"","\"airtable\"","\"notion\"","\"google_sheets\""] };
+export const L46: Leaf = { "t":["string"],"en":["\"staged\"","\"running\"","\"done\"","\"failed\"","\"canceled\""] };
+export const L47: Leaf = { "t":["string"], re: new RegExp("^run_[a-z0-9]+$") };
+export const L48: Leaf = { "t":["string"], re: new RegExp("^fil_[a-z0-9]+$") };
+export const L49: Leaf = { "t":["string"],"ml":1,"xl":200 };
+export const L50: Leaf = { "t":["string"],"en":["\"unverified\"","\"active\"","\"disabled\""] };
+export const L51: Leaf = { "t":["string"],"en":["\"us\"","\"eu\""] };
+export const L52: Leaf = { "t":["string"], re: new RegExp("^src_[a-z0-9]+$") };
+export const L53: Leaf = { "t":["string"], re: new RegExp("^con_[a-z0-9]+$") };
+export const L54: Leaf = { "t":["string"],"en":["\"hmac\"","\"signature\"","\"none\""] };
+export const L55: Leaf = { "t":["string"],"en":["\"active\"","\"paused\"","\"failing\""] };
+export const L56: Leaf = { "t":["string"], re: new RegExp("^blb_[a-z0-9]+$") };
+export const L57: Leaf = { "t":["string"],"en":["\"mine\"","\"space\""] };
+export const L58: Leaf = { "t":["string"],"en":["\"healthy\"","\"degraded\"","\"down\""] };
+export const L59: Leaf = { "t":["string"], re: new RegExp("^aut_[a-z0-9]+$") };
+export const L60: Leaf = { "t":["string"],"en":["\"fold\"","\"promote\"","\"later\"","\"settled\""] };
+export const L61: Leaf = { "t":["string"],"en":["\"long\"","\"open_block\"","\"open_wait\"","\"open_turn\"","\"linked\"","\"other_people\"","\"other_agents\""] };
+export const L62: Leaf = { "t":["string"],"en":["\"required\"","\"optional\""] };
+export const L63: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9._-]+$") };
+export const L64: Leaf = { "t":["string"], re: new RegExp("^sit_[a-z0-9]+$") };
+export const L65: Leaf = { "t":["string"], re: new RegExp("^[A-Z]{3}$") };
+export const L66: Leaf = { "t":["string"],"en":["\"view\"","\"use\"","\"edit\"","\"manage\""] };
+export const L67: Leaf = { "t":["string"], re: new RegExp("^lnk_[a-z0-9]+$") };
+export const L68: Leaf = { "t":["string"],"ml":1 };
+export const L69: Leaf = { "t":["string"], re: new RegExp("^cld_[a-z0-9]+$") };
+export const L70: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"local\""] };
+export const L71: Leaf = { "t":["string"],"en":["\"syncing\"","\"paused\"","\"error\""] };
+export const L72: Leaf = { "t":["string"], re: new RegExp("^tsk_[a-z0-9]+$") };
+export const L73: Leaf = { "t":["string"],"xl":500 };
+export const L74: Leaf = { "t":["string"],"en":["\"contact\"","\"company\""] };
+export const L75: Leaf = { "t":["number"],"mn":0,"mx":1 };
+export const L76: Leaf = { "t":["string"],"en":["\"http\"","\"https\""] };
+export const L77: Leaf = { "t":["string"],"en":["\"spf\"","\"dkim\"","\"dmarc\"","\"mx\"","\"verify\""] };
+export const L78: Leaf = { "t":["string"],"en":["\"TXT\"","\"CNAME\"","\"MX\""] };
+export const L79: Leaf = { "t":["string"], re: new RegExp("^nte_[a-z0-9]+$") };
+export const L80: Leaf = { "t":["string"], re: new RegExp("^act_[a-z0-9]+$") };
+export const L81: Leaf = { "t":["string"], re: new RegExp("^kit_[a-z0-9]+$") };
+export const L82: Leaf = { "t":["string"],"en":["\"routines\"","\"automations\"","\"agents\"","\"records\"","\"files\"","\"channels\"","\"projects\"","\"mailbox_connections\"","\"vault_mine\"","\"private_chats\"","\"memory_from_you\""] };
+export const L83: Leaf = { "t":["string"], re: new RegExp("^syt_[a-z0-9]+$") };
+export const L84: Leaf = { "t":["string"],"en":["\"initial\"","\"syncing\"","\"paused\"","\"needs_review\"","\"error\""] };
+export const L85: Leaf = { "t":["string"],"en":["\"off\"","\"soft\"","\"travel\""] };
+export const L86: Leaf = { "t":["string"],"en":["\"newest\"","\"source\"","\"vyre\"","\"ask\""] };
+export const L87: Leaf = { "t":["string"],"en":["\"agent\"","\"space\""] };
+export const L88: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"project\"","\"space\""] };
+export const L89: Leaf = { "t":["integer"],"mn":1,"mx":6 };
+export const L90: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]{32}$") };
+export const L91: Leaf = { "t":["string"], re: new RegExp("^frm_[a-z0-9]+$") };
+export const L92: Leaf = { "t":["string"],"en":["\"public\"","\"one_use\"","\"booking\"","\"survey\""] };
+export const L93: Leaf = { "t":["string"],"en":["\"draft\"","\"published\"","\"closed\""] };
+export const L94: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9-]+$") };
+export const L95: Leaf = { "t":["null"] };
+export const L96: Leaf = { "t":["string"],"en":["\"following\"","\"left\""] };
+export const L97: Leaf = { "t":["number"] };
+export const L98: Leaf = { "t":["string"], re: new RegExp("^inc_[a-z0-9]+$") };
+export const L99: Leaf = { "t":["string"],"en":["\"marketplace\"","\"plugin\""] };
+export const L100: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"both\"","\"off\""] };
+export const L101: Leaf = { "t":["string"],"ml":1,"xl":60 };
+export const L102: Leaf = { "t":["string"],"en":["\"edit\"","\"refuse\"","\"reverse\"","\"rewrite\""] };
+export const L103: Leaf = { "t":["string"],"en":["\"you\"","\"proposed\"","\"space\""] };
+export const L104: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") };
+export const L105: Leaf = { "t":["string"], re: new RegExp("^msg_[a-z0-9]+$") };
+export const L106: Leaf = { "t":["string"], re: new RegExp("^job_[a-f0-9]{12}$") };
+export const L107: Leaf = { "t":["string"],"en":["\"starting\"","\"running\"","\"restarting\"","\"stopped\"","\"done\"","\"failed\""] };
+export const L108: Leaf = { "t":["string"],"en":["\"on-failure\"","\"always\"","\"never\""] };
+export const L109: Leaf = { "t":["string"], re: new RegExp("^vit_[a-z0-9]+$") };
+export const L110: Leaf = { "t":["string"],"en":["\"terminal\"","\"http\"","\"browser\"","\"file\"","\"chat\""] };
+export const L111: Leaf = { "t":["integer"],"mn":5,"mx":120 };
+export const L112: Leaf = { "t":["string"],"en":["\"voice\"","\"sms\"","\"mms\""] };
+export const L113: Leaf = { "t":["integer"],"mn":1,"mx":30 };
+export const L114: Leaf = { "t":["string"], re: new RegExp("^mnt_[a-z0-9]+$") };
+export const L115: Leaf = { "t":["string"], re: new RegExp("^dlv_[a-z0-9]+$") };
+export const L116: Leaf = { "t":["string"], re: new RegExp("^whk_[a-z0-9]+$") };
+export const L117: Leaf = { "t":["string"], re: new RegExp("^evt_[a-z0-9]+$") };
+export const L118: Leaf = { "t":["string"],"en":["\"pending\"","\"retrying\"","\"delivered\"","\"failed\"","\"gave_up\""] };
+export const L119: Leaf = { "t":["string"], re: new RegExp("^hud_[a-z0-9]+$") };
+export const L120: Leaf = { "t":["string"],"en":["\"live\"","\"ended\""] };
+export const L121: Leaf = { "t":["string"],"en":["\"empty\"","\"ended\""] };
+export const L122: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"outside\""] };
+export const L123: Leaf = { "t":["string"],"en":["\"invited\"","\"in\"","\"left\""] };
+export const L124: Leaf = { "t":["string"], re: new RegExp("^inv_[a-z0-9]+$") };
+export const L125: Leaf = { "t":["string"],"en":["\"off\"","\"required\""] };
+export const L126: Leaf = { "t":["string"], re: new RegExp("^jrn_[a-z0-9]+$") };
+export const L127: Leaf = { "t":["string"],"en":["\"subject\"","\"migrating\"","\"pipeline\""] };
+export const L128: Leaf = { "t":["string"],"xl":64 };
+export const L129: Leaf = { "t":["string"],"ml":1,"xl":800 };
+export const L130: Leaf = { "t":["string"],"xl":4000 };
+export const L131: Leaf = { "t":["string"],"en":["\"address\"","\"phone\"","\"handle\"","\"name\""] };
+export const L132: Leaf = { "t":["string"], re: new RegExp("^trm_[a-z0-9]+$") };
+export const L133: Leaf = { "t":["string"], re: new RegExp("^fct_[a-z0-9]+$") };
+export const L134: Leaf = { "t":["string"], re: new RegExp("^not_[a-z0-9]+$") };
+export const L135: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"task\"","\"record\"","\"run\"","\"journey\"","\"manual\""] };
+export const L136: Leaf = { "t":["string"],"en":["\"proposed\"","\"current\"","\"closed\"","\"removed\""] };
+export const L137: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"upkeep\"","\"system\""] };
+export const L138: Leaf = { "t":["string"],"en":["\"public\"","\"private\""] };
+export const L139: Leaf = { "t":["string"], re: new RegExp("^stp_[a-z0-9]+$") };
+export const L140: Leaf = { "t":["string"],"en":["\"agent\"","\"person\""] };
+export const L141: Leaf = { "t":["string"],"en":["\"use\"","\"edit\"","\"manage\""] };
+export const L142: Leaf = { "t":["string"],"en":["\"bearer\"","\"header\"","\"basic\"","\"query\"","\"oauth\"","\"oauth_refresh\""] };
+export const L143: Leaf = { "t":["string"],"en":["\"none\"","\"page\"","\"cursor\"","\"offset\"","\"link\""] };
+export const L144: Leaf = { "t":["integer"],"mn":1,"mx":10080 };
+export const L145: Leaf = { "t":["string"],"en":["\"text\"","\"number\"","\"money\"","\"date\"","\"bool\"","\"choice\"","\"multi\"","\"email\"","\"phone\"","\"url\"","\"relation\"","\"json\"","\"sealed\""] };
+export const L146: Leaf = { "t":["string"],"en":["\"both\"","\"pull\"","\"push\"","\"off\""] };
+export const L147: Leaf = { "t":["string"],"en":["\"later\"","\"now\""] };
+export const L148: Leaf = { "t":["string"],"c":"\"newest\"" };
+export const L149: Leaf = { "t":["number"],"mn":1,"mx":6000 };
+export const L150: Leaf = { "t":["string"],"en":["\"space\"","\"added\"","\"me\""] };
+export const L151: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\"","\"webex\"","\"whereby\"","\"around\"","\"other\""] };
+export const L152: Leaf = { "t":["integer"],"mn":1,"mx":500 };
+export const L153: Leaf = { "t":["string"],"en":["\"work\"","\"approve\"","\"review\"","\"answer\"","\"unblock\"","\"signature\""] };
+export const L154: Leaf = { "t":["string"],"en":["\"server\"","\"computer\""] };
+export const L155: Leaf = { "t":["string"],"en":["\"admins\"","\"managers\""] };
+export const L156: Leaf = { "t":["string"],"en":["\"text\"","\"agent\"","\"system\"","\"quiet\""] };
+export const L157: Leaf = { "t":["string"], re: new RegExp("^blk_[a-z0-9]+$") };
+export const L158: Leaf = { "t":["string"],"en":["\"live\"","\"done\"","\"waiting\"","\"error\""] };
+export const L159: Leaf = { "t":["integer"],"mn":0,"mx":2 };
+export const L160: Leaf = { "t":["string"],"en":["\"personal\"","\"space\""] };
+export const L161: Leaf = { "t":["integer"],"mn":30 };
+export const L162: Leaf = { "t":["integer"],"mn":60 };
+export const L163: Leaf = { "t":["integer"],"mn":300 };
+export const L164: Leaf = { "t":["integer"],"mn":86400 };
+export const L165: Leaf = { "t":["string"], re: new RegExp("^dpl_[a-z0-9]+$") };
+export const L166: Leaf = { "t":["string"],"en":["\"staging\"","\"preview\"","\"production\""] };
+export const L167: Leaf = { "t":["string"],"en":["\"queued\"","\"building\"","\"ready\"","\"failed\"","\"stopped\""] };
+export const L168: Leaf = { "t":["string"],"en":["\"set_env\"","\"add_postgres\"","\"add_redis\"","\"retry\"","\"set_start\"","\"set_port\"","\"open_logs\"","\"connect_repo\"","\"free_space\"","\"more_memory\""] };
+export const L169: Leaf = { "t":["string"],"en":["\"fetch\"","\"build\"","\"start\"","\"check\""] };
+export const L170: Leaf = { "t":["string"],"en":["\"waiting\"","\"running\"","\"ok\"","\"failed\"","\"skipped\""] };
+export const L171: Leaf = { "t":["string"], re: new RegExp("^sko_[a-z0-9]+$") };
+export const L172: Leaf = { "t":["string"], re: new RegExp("^wdr_[a-z0-9]+$") };
+export const L173: Leaf = { "t":["string"], re: new RegExp("^prj_[a-z0-9]+$") };
+export const L174: Leaf = { "t":["string"],"en":["\"vault_item\"","\"vault_folder\""] };
+export const L175: Leaf = { "t":["string"],"en":["\"not_started\"","\"pending\"","\"verified\"","\"failed\""] };
+export const L176: Leaf = { "t":["string"], re: new RegExp("^fcm_[a-z0-9]+$") };
+export const L177: Leaf = { "t":["string"], re: new RegExp("^ver_[a-z0-9]+$") };
+export const L178: Leaf = { "t":["string"],"en":["\"bearer\"","\"header\"","\"basic\""] };
+export const L179: Leaf = { "t":["string"],"c":"\"all\"" };
+export const L180: Leaf = { "t":["string"],"en":["\"on\"","\"redact\"","\"off\""] };
+export const L181: Leaf = { "t":["string"],"en":["\"file\"","\"folder\""] };
+export const L182: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\"","\"role\"","\"link\""] };
+export const L183: Leaf = { "t":["string"],"en":["\"draft\"","\"tested\""] };
+export const L184: Leaf = { "t":["string"],"en":["\"text\"","\"heading\"","\"live\""] };
+export const L185: Leaf = { "t":["integer"],"mn":1,"mx":3 };
+export const L186: Leaf = { "t":["string"],"en":["\"public\"","\"internal\"","\"confidential\"","\"restricted\""] };
+export const L187: Leaf = { "t":["string"],"c":"\"project\"" };
+export const L188: Leaf = { "t":["string"],"en":["\"simple\"","\"detail\"","\"visual\""] };
+export const L189: Leaf = { "t":["string"],"c":"\"approval\"" };
+export const L190: Leaf = { "t":["string"],"en":["\"lww\"","\"assistant\"","\"text-crdt\"","\"append\""] };
+export const L191: Leaf = { "t":["string"], re: new RegExp("^cev_[a-z0-9]+$") };
+export const L192: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"form\"","\"automation\"","\"sync\"","\"import\""] };
+export const L193: Leaf = { "t":["string"],"en":["\"counted\"","\"needs_review\"","\"rejected\""] };
+export const L194: Leaf = { "t":["string"], re: new RegExp("^rol_[a-z0-9]+$") };
+export const L195: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"revoked\""] };
+export const L196: Leaf = { "t":["string"],"en":["\"site\"","\"app\"","\"api\"","\"worker\"","\"artifact\""] };
+export const L197: Leaf = { "t":["string"],"en":["\"public\"","\"password\"","\"space\"","\"private\""] };
+export const L198: Leaf = { "t":["string"],"en":["\"link\"","\"space\""] };
+export const L199: Leaf = { "t":["integer"],"mn":0,"mx":3 };
+export const L200: Leaf = { "t":["string"], re: new RegExp("^mcs_[a-z0-9]+$") };
+export const L201: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]+-[0-9a-f]+-[a-z0-9_]+$") };
+export const L202: Leaf = { "t":["string"], re: new RegExp("^num_[a-z0-9]+$") };
+export const L203: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"inbox\""] };
+export const L204: Leaf = { "t":["string"],"en":["\"private\"","\"space\"","\"people\""] };
+export const L205: Leaf = { "t":["string"],"en":["\"provisioning\"","\"asleep\"","\"waking\"","\"working\"","\"takeover\"","\"error\""] };
+export const L206: Leaf = { "t":["string"],"en":["\"server\"","\"vm\""] };
+export const L207: Leaf = { "t":["string"],"en":["\"done\"","\"partial\"","\"failed\""] };
+export const L208: Leaf = { "t":["string"],"en":["\"ctx\"","\"add\"","\"del\""] };
+export const L209: Leaf = { "t":["string"],"en":["\"builtin\"","\"space\"","\"agent\"","\"mine\"","\"shared\""] };
+export const L210: Leaf = { "t":["string"],"en":["\"automation\"","\"automation_test\"","\"journey\"","\"journey_migrate\"","\"routine\"","\"deployment\"","\"connector_sync\"","\"connector_build\"","\"import\"","\"runbook\"","\"wait\"","\"terminal\"","\"replay\"","\"other\""] };
+export const L211: Leaf = { "t":["string"],"en":["\"env\"","\"space\"","\"none\""] };
+export const L212: Leaf = { "t":["string"], re: new RegExp("^vex_[a-z0-9]+$") };
+export const L213: Leaf = { "t":["string"], re: new RegExp("^https?://") };
+export const L214: Leaf = { "t":["integer"],"mn":0,"mx":6 };
+export const L215: Leaf = { "t":["string"], re: new RegExp("^[0-2][0-9]:[0-5][0-9]$") };
+export const L216: Leaf = { "t":["string"],"en":["\"lead\"","\"member\"","\"reviewer\"","\"guest\""] };
+export const L217: Leaf = { "t":["string"],"en":["\"person\"","\"group\""] };
+export const L218: Leaf = { "t":["string"], re: new RegExp("^(usr|grp)_[a-z0-9_]+$") };
+export const L219: Leaf = { "t":["string"],"en":["\"granted\"","\"denied\"","\"unknown\""] };
+export const L220: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\""] };
+export const L221: Leaf = { "t":["string"],"en":["\"gate\"","\"spend\"","\"limit\"","\"provider_label\"","\"retention\"","\"sign_in\"","\"sharing\"","\"vault\""] };
+export const L222: Leaf = { "t":["string"], re: new RegExp("^dif_[a-z0-9]+$") };
+export const L223: Leaf = { "t":["string"],"en":["\"role\"","\"grant\"","\"schema\"","\"policy\"","\"setting\"","\"connector\"","\"config\""] };
+export const L224: Leaf = { "t":["string"], re: new RegExp("^obx_[a-z0-9]+$") };
+export const L225: Leaf = { "t":["string"],"en":["\"approval\"","\"background\"","\"key\""] };
+export const L226: Leaf = { "t":["string"],"en":["\"stable\"","\"beta\""] };
+export const L227: Leaf = { "t":["string"],"en":["\"ui\"","\"structure\"","\"steps\"","\"tools\""] };
+export const L228: Leaf = { "t":["string"],"en":["\"open\"","\"changes_requested\"","\"approved\"","\"discarded\""] };
+export const L229: Leaf = { "t":["string"],"en":["\"running\"","\"asleep\"","\"waiting\"","\"error\""] };
+export const L230: Leaf = { "t":["string"], re: new RegExp("^hld_[a-z0-9]+$") };
+export const L231: Leaf = { "t":["string"],"en":["\"owner\"","\"viewer\""] };
+export const L232: Leaf = { "t":["string"],"en":["\"vyre_md\"","\"agent_md\"","\"agent_toml\"","\"routine_prompt\"","\"other\""] };
+export const L233: Leaf = { "t":["string"],"en":["\"ok\"","\"amber\"","\"red\""] };
+export const L234: Leaf = { "t":["string"],"en":["\"info\"","\"warn\"","\"error\""] };
+export const L235: Leaf = { "t":["string"],"en":["\"voicemail\"","\"ring\"","\"reject\""] };
+export const L236: Leaf = { "t":["string"],"en":["\"fact\"","\"decision\"","\"question\""] };
+export const L237: Leaf = { "t":["string"],"en":["\"day\"","\"hours\"","\"week\""] };
+export const L238: Leaf = { "t":["integer"],"mn":1,"mx":168 };
+export const L239: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"thread\"","\"ask\"","\"run\"","\"helper\"","\"console\""] };
+export const L240: Leaf = { "t":["string"], re: new RegExp("^arq_[a-z0-9]+$") };
+export const L241: Leaf = { "t":["string"],"en":["\"waiting\"","\"granted\"","\"declined\""] };
+export const L242: Leaf = { "t":["string"], re: new RegExp("^\\+[1-9][0-9]{6,14}$") };
+export const L243: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"channel\"","\"record\"","\"thread\""] };
+export const L244: Leaf = { "t":["string"],"en":["\"waiting\"","\"added\"","\"not_now\""] };
+export const L245: Leaf = { "t":["string"],"en":["\"question\"","\"decision\"","\"fact\""] };
+export const L246: Leaf = { "t":["string"],"en":["\"every\"","\"after_n\""] };
+export const L247: Leaf = { "t":["integer"],"mn":2,"mx":100 };
+export const L248: Leaf = { "t":["string"], re: new RegExp("^chn_[a-z0-9]+$") };
+export const L249: Leaf = { "t":["string"],"c":"\"everyone\"" };
+export const L250: Leaf = { "t":["string"], re: new RegExp("^grp_[a-z0-9]+$") };
+export const L251: Leaf = { "t":["string"],"en":["\"blocks\"","\"html\"","\"plain\""] };
+export const L252: Leaf = { "t":["string"],"en":["\"mcp\"","\"plugin\"","\"hub\"","\"skill\""] };
+export const L253: Leaf = { "t":["string"],"en":["\"mine\"","\"space\"","\"agent\""] };
+export const L254: Leaf = { "t":["string"], re: new RegExp("^plg_[a-z0-9]+$") };
+export const L255: Leaf = { "t":["string"],"en":["\"stdio\"","\"http\"","\"sse\"","\"ws\""] };
+export const L256: Leaf = { "t":["string"],"en":["\"registry\"","\"paste\"","\"import\"","\"hub\"","\"skill\"","\"kit\"","\"hand\"","\"plugin\""] };
+export const L257: Leaf = { "t":["string"],"en":["\"oauth\""] };
+export const L258: Leaf = { "t":["string"],"en":["\"composio\"","\"pipedream\""] };
+export const L259: Leaf = { "t":["string"],"en":["\"ok\"","\"needs_signin\"","\"key_refused\"","\"not_answering\"","\"needs_setup\"","\"off\"","\"unknown\""] };
+export const L260: Leaf = { "t":["string"],"en":["\"space\"","\"project\"","\"thread\""] };
+export const L261: Leaf = { "t":["string"],"en":["\"new\"","\"ok\"","\"broken\"","\"unreadable\""] };
+export const L262: Leaf = { "t":["string"],"en":["\"1h\"","\"1d\"","\"7d\""] };
+export const L263: Leaf = { "t":["boolean"],"c":"true" };
+export const L264: Leaf = { "t":["string"],"en":["\"s3\"","\"drive\"","\"local\""] };
+export const L265: Leaf = { "t":["string"], re: new RegExp("^cdr_[a-z0-9]+$") };
+export const L266: Leaf = { "t":["string"],"en":["\"all\"","\"one\""] };
+export const L267: Leaf = { "t":["string"], re: new RegExp("^pst_[a-z0-9]+$") };
+export const L268: Leaf = { "t":["string"],"en":["\"started\"","\"claimed\"","\"slept\"","\"woke\"","\"paused\"","\"resumed\"","\"done\"","\"failed\"","\"stopped\"","\"worker_lost\"","\"budget\"","\"stuck\"","\"parent_stopped\"","\"parent_paused\"","\"retry\"","\"lease_lost\""] };
+export const L269: Leaf = { "t":["string"], re: new RegExp("^agr_[a-z0-9]+$") };
+export const L270: Leaf = { "t":["string"],"en":["\"approval.requested\"","\"answer.requested\"","\"unblock.requested\"","\"approval.backstop\"","\"dm\"","\"mention\"","\"call.incoming\"","\"agent.blocked\"","\"incident.owned\"","\"task.assigned\"","\"reply.followed\"","\"agent.task_finished\"","\"digest.away\"","\"mention.thread\"","\"run.failed\"","\"conflict.needs_you\"","\"access.requested\"","\"access.decided\"","\"sync.attention\"","\"health.degraded\"","\"problem.report\"","\"member.joined\"","\"setup.used\"","\"member.join_requested\"","\"limit.hit\"","\"vault.rotation_due\"","\"vault.key_expiring\"","\"rule.broken\"","\"reply.thread\"","\"task.turn\"","\"task.returned\"","\"task.finished\"","\"task.unseen\"","\"task.waiting\"","\"task.due\"","\"machine.alert\"","\"license.reminder\"","\"numbers.review\"","\"item.shared\"","\"space.deletion_scheduled\"","\"space.deletion_cancelled\"","\"ci.paused\"","\"hook.asked\""] };
+export const L271: Leaf = { "t":["string"], re: new RegExp("^rvw_[a-z0-9]+$") };
+export const L272: Leaf = { "t":["string"],"en":["\"open\"","\"closed\""] };
+export const L273: Leaf = { "t":["string"],"en":["\"checks\""] };
+export const L274: Leaf = { "t":["string"],"en":["\"pending\"","\"passing\"","\"failing\"","\"none\""] };
+export const L275: Leaf = { "t":["string"],"en":["\"agent_computer\"","\"space_server\"","\"device\""] };
+export const L276: Leaf = { "t":["string"], re: new RegExp("^dev_[a-z0-9]+$") };
+export const L277: Leaf = { "t":["string"],"en":["\"running\"","\"idle\"","\"exited\""] };
+export const L278: Leaf = { "t":["string"],"en":["\"agent\"","\"helper\"","\"person\""] };
+export const L279: Leaf = { "t":["string"], re: new RegExp("^bkg_[a-z0-9]+$") };
+export const L280: Leaf = { "t":["string"],"en":["\"booked\"","\"cancelled\"","\"rescheduled\""] };
+export const L281: Leaf = { "t":["string"],"en":["\"todo\"","\"doing\"","\"in_review\"","\"awaiting_approval\"","\"done\"","\"canceled\""] };
+export const L282: Leaf = { "t":["string"],"en":["\"review\"","\"approval\""] };
+export const L283: Leaf = { "t":["string"], re: new RegExp("^pac_[a-z0-9]+$") };
+export const L284: Leaf = { "t":["string"],"en":["\"invited\"","\"active\"","\"disabled\""] };
+export const L285: Leaf = { "t":["string"], re: new RegExp("^rpt_[a-z0-9]+$") };
+export const L286: Leaf = { "t":["string"], re: new RegExp("^mkt_[a-z0-9]+$") };
+export const L287: Leaf = { "t":["string"],"en":["\"space\"","\"agent\""] };
+export const L288: Leaf = { "t":["string"],"en":["\"ask\"","\"show\"","\"hide\""] };
+export const L289: Leaf = { "t":["string"], re: new RegExp("^tpl_[a-z0-9]+$") };
+export const L290: Leaf = { "t":["string"],"en":["\"text\"","\"heading\"","\"image\"","\"button\"","\"columns\"","\"divider\"","\"merge\"","\"footer\"","\"html\"","\"spacer\"","\"social\"","\"saved\""] };
+export const L291: Leaf = { "t":["string"], re: new RegExp("^ffl_[a-z0-9]+$") };
+export const L292: Leaf = { "t":["string"], re: new RegExp("^wkr_[a-z0-9]+$") };
+export const L293: Leaf = { "t":["string"],"en":["\"worker\"","\"web\""] };
+export const L294: Leaf = { "t":["string"],"en":["\"stopped\"","\"starting\"","\"running\"","\"backoff\"","\"failed\""] };
+export const L295: Leaf = { "t":["string"],"en":["\"send\"","\"post\"","\"pay\"","\"delete\"","\"transfer\"","\"enroll_node\"","\"connection_change\"","\"push_protected\"","\"secret_export\"","\"site_promote\"","\"deploy\"","\"signature_send\"","\"spend_raise\"","\"signin_change\"","\"admit\"","\"authority\"","\"access\"","\"install\"","\"approve\"","\"github_approval\"","\"agent_erase\""] };
+export const L296: Leaf = { "t":["string"],"ml":1,"xl":255 };
+export const L297: Leaf = { "t":["string"],"xl":11200000 };
+export const L298: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\"","\"role\"","\"grant\"","\"policy\"","\"review\"","\"device\"","\"session\"","\"invite\""] };
+export const L299: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"chat\"","\"inbox\"","\"record\"","\"file\"","\"folder\"","\"automation\"","\"app\"","\"setting\"","\"memory\"","\"task\"","\"channel\"","\"note\"","\"goal\"","\"project\""] };
+export const L300: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\""] };
+export const L301: Leaf = { "t":["string"],"en":["\"always\"","\"ask\"","\"never\""] };
+export const L302: Leaf = { "t":["string"],"en":["\"CNAME\"","\"A\""] };
+export const L303: Leaf = { "t":["string"],"en":["\"waiting_dns\"","\"issuing\"","\"live\""] };
+export const L304: Leaf = { "t":["string"], re: new RegExp("^trn_[a-z0-9]+$") };
+export const L305: Leaf = { "t":["string"],"en":["\"api_key\"","\"subscription\""] };
+export const L306: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"completed\"","\"failed\"","\"cancelled\""] };
+export const L307: Leaf = { "t":["string"],"en":["\"subscription\"","\"reported\"","\"catalog\"","\"estimate\"","\"unknown\"","\"flat\""] };
+export const L308: Leaf = { "t":["string"],"en":["\"input\"","\"output\"","\"cache_read\"","\"cache_write\""] };
+export const L309: Leaf = { "t":["string"],"en":["\"subscription\"","\"api_key\"","\"local_model\""] };
+export const L310: Leaf = { "t":["string"], re: new RegExp("^exc_[a-z0-9]+$") };
+export const L311: Leaf = { "t":["string"],"en":["\"allow\"","\"deny\"","\"own\"","\"ask\""] };
+export const L312: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"external\""] };
+export const L313: Leaf = { "t":["string"],"en":["\"read\"","\"act\""] };
+export const L314: Leaf = { "t":["integer"],"mn":1,"mx":5000 };
+export const L315: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"succeeded\"","\"failed\"","\"stopped\""] };
+export const L316: Leaf = { "t":["string"],"en":["\"disk_low\"","\"memory_pressure\"","\"offline_pinned\"","\"update_waiting\"","\"backup_failed\""] };
+export const L317: Leaf = { "t":["string"],"en":["\"info\"","\"warn\"","\"bad\""] };
+export const L318: Leaf = { "t":["string"],"en":["\"person\"","\"space\""] };
+export const L319: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"paused\"","\"needs_reconnect\"","\"failing\""] };
+export const L320: Leaf = { "t":["string"], re: new RegExp("^env_[a-z0-9]+$") };
+export const L321: Leaf = { "t":["string"], re: new RegExp("^aud_[a-z0-9]+$") };
+export const L322: Leaf = { "t":["string"],"en":["\"change\"","\"sensitive\"","\"deny\"","\"admin\"","\"erase\"","\"sign_in\""] };
+export const L323: Leaf = { "t":["string"],"xl":60, re: new RegExp("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$") };
+export const L324: Leaf = { "t":["string"],"en":["\"computer\"","\"server\"","\"space\""] };
+export const L325: Leaf = { "t":["string"],"en":["\"totp\"","\"passkey\""] };
+export const L326: Leaf = { "t":["integer"],"mn":28,"mx":84 };
+export const L327: Leaf = { "t":["string"],"en":["\"open\"","\"closed\"","\"merged\""] };
+export const L328: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"passing\"","\"failing\""] };
+export const L329: Leaf = { "t":["string"],"en":["\"chat\"","\"run\"","\"gate\"","\"journey\"","\"meeting\"","\"goal\"","\"manual\""] };
+export const L330: Leaf = { "t":["string"],"en":["\"space\"","\"person\"","\"agent\"","\"chat\"","\"run\""] };
+export const L331: Leaf = { "t":["string"],"en":["\"session.start\"","\"prompt.submit\"","\"tool.before\"","\"tool.after\"","\"outward.before\"","\"turn.end\"","\"helper.start\"","\"helper.end\""] };
+export const L332: Leaf = { "t":["string"],"en":["\"command\"","\"check\"","\"action\""] };
+export const L333: Leaf = { "t":["string"],"en":["\"admin\"","\"person\"","\"agent\""] };
+export const L334: Leaf = { "t":["integer"],"mn":1,"mx":60 };
+export const L335: Leaf = { "t":["string"],"en":["\"check\"","\"off\""] };
+export const L336: Leaf = { "t":["integer"],"mn":1,"mx":65535 };
+export const L337: Leaf = { "t":["string"],"en":["\"starttls\"","\"tls\""] };
+export const L338: Leaf = { "t":["string"],"en":["\"none\"","\"unchecked\"","\"ok\"","\"failed\""] };
+export const L339: Leaf = { "t":["string"],"xl":200 };
+export const L340: Leaf = { "t":["string"],"en":["\"draft\"","\"planning\"","\"active\"","\"waiting\"","\"stuck\"","\"paused\"","\"done\"","\"missed\"","\"stopped\""] };
+export const L341: Leaf = { "t":["string"],"en":["\"done\"","\"missed\"","\"stopped\""] };
+export const L342: Leaf = { "t":["string"],"en":["\"ok\"","\"blocked\"","\"note\"","\"error\"","\"timeout\"","\"skipped\"","\"allowed_once\"","\"allowed_always\""] };
+export const L343: Leaf = { "t":["string"],"en":["\"file\"","\"channel\"","\"thread\"","\"folder\"","\"person\""] };
+export const L344: Leaf = { "t":["string"],"en":["\"everyone\"","\"project\"","\"me\""] };
+export const L345: Leaf = { "t":["string"],"en":["\"person\"","\"agent\""] };
+export const L346: Leaf = { "t":["string"],"en":["\"idea\"","\"fun\""] };
+export const L347: Leaf = { "t":["string"], re: new RegExp("^ins_[a-z0-9]+$") };
+export const L348: Leaf = { "t":["string"],"en":["\"skill\"","\"plugin\"","\"mcp_local\"","\"mcp_remote\"","\"site\""] };
+export const L349: Leaf = { "t":["string"],"en":["\"claude\"","\"codex\""] };
+export const L350: Leaf = { "t":["string"],"en":["\"me\"","\"agent\"","\"space\""] };
+export const L351: Leaf = { "t":["string"],"en":["\"sandbox\"","\"space\""] };
+export const L352: Leaf = { "t":["string"],"en":["\"read\"","\"web\"","\"term\"","\"edit\"","\"find\"","\"think\"","\"send\"","\"cal\"","\"wait\"","\"kid\""] };
+export const L353: Leaf = { "t":["string"], re: new RegExp("^jrx_[a-z0-9]+$") };
+export const L354: Leaf = { "t":["string"], re: new RegExp("^job_[a-z0-9]+$") };
+export const L355: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"succeeded\"","\"failed\"","\"timed_out\"","\"canceled\"","\"skipped\"","\"interrupted\""] };
+export const L356: Leaf = { "t":["string"],"en":["\"schedule\"","\"person\""] };
+export const L357: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\""] };
+export const L358: Leaf = { "t":["string"],"en":["\"error\"","\"warn\""] };
+export const L359: Leaf = { "t":["string"], re: new RegExp("^isc_[a-z0-9]+$") };
+export const L360: Leaf = { "t":["string"],"en":["\"codex\"","\"claude_code\""] };
+export const L361: Leaf = { "t":["string"],"en":["\"email\"","\"phone\""] };
+export const L362: Leaf = { "t":["string"], re: new RegExp("^viw_[a-z0-9]+$") };
+export const L363: Leaf = { "t":["string"],"en":["\"changed_since\"","\"not_undoable\"","\"sent\"","\"deployed\""] };
+export const L364: Leaf = { "t":["string"], re: new RegExp("^cfl_[a-z0-9]+$") };
+export const L365: Leaf = { "t":["string"],"en":["\"open\"","\"proposed\"","\"needs_you\"","\"resolved\""] };
+export const L366: Leaf = { "t":["string"],"en":["\"person\"","\"client\"","\"project\"","\"agent\"","\"record\"","\"topic\"","\"decision\"","\"site\""] };
+export const L367: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\""] };
+export const L368: Leaf = { "t":["string"], re: new RegExp("^bkp_[a-z0-9]+$") };
+export const L369: Leaf = { "t":["string"], re: new RegExp("^rtn_[a-z0-9]+$") };
+export const L370: Leaf = { "t":["string"],"en":["\"schedule\"","\"watch\""] };
+export const L371: Leaf = { "t":["string"],"en":["\"running\"","\"succeeded\"","\"failed\"","\"stopped\""] };
+export const L372: Leaf = { "t":["string"],"en":["\"off\"","\"announce\"","\"ask\""] };
+export const L373: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"approved\"","\"rejected\""] };
+export const L374: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"released\""] };
+export const L375: Leaf = { "t":["string"], re: new RegExp("^cal_[a-z0-9]+$") };
+export const L376: Leaf = { "t":["string"],"en":["\"ringing\"","\"answered\"","\"voicemail\"","\"completed\"","\"missed\"","\"failed\""] };
+export const L377: Leaf = { "t":["string"],"en":["\"bearer\"","\"basic\"","\"header\""] };
+export const L378: Leaf = { "t":["string"],"en":["\"space\"","\"record_type\"","\"record\"","\"project\"","\"folder\"","\"file\"","\"channel\"","\"thread\"","\"inbox\"","\"mailbox\"","\"vault_folder\"","\"vault_item\"","\"automation_group\"","\"automation\"","\"agent\"","\"connector\"","\"connection\"","\"site\"","\"form\"","\"kit\"","\"terminal\"","\"computer\"","\"task\"","\"run\"","\"number\"","\"domain\"","\"calendar\"","\"skill\""] };
+export const L379: Leaf = { "t":["string"],"en":["\"lead\"","\"listen\""] };
+export const L380: Leaf = { "t":["string"],"en":["\"low\"","\"medium\"","\"high\"","\"max\""] };
+export const L381: Leaf = { "t":["string"],"en":["\"always\"","\"topics\"","\"hours\""] };
+export const L382: Leaf = { "t":["string"], re: new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$") };
+export const L383: Leaf = { "t":["string"],"en":["\"short\"","\"full\""] };
+export const L384: Leaf = { "t":["string"], re: new RegExp("^vfd_[a-z0-9]+$") };
+export const L385: Leaf = { "t":["string"],"en":["\"mine\"","\"shared\""] };
+export const L386: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\""] };
+export const L387: Leaf = { "t":["string"],"en":["\"debug\"","\"info\"","\"warn\"","\"error\""] };
+export const L388: Leaf = { "t":["string"],"en":["\"on\"","\"off\"","\"draft\"","\"paused\""] };
+export const L389: Leaf = { "t":["string"], re: new RegExp("^[0-9a-f]{7,40}$") };
+export const L390: Leaf = { "t":["string"], re: new RegExp("^bsi_[a-z0-9]+$") };
+export const L391: Leaf = { "t":["string"],"en":["\"chrome\"","\"computers\"","\"both\""] };
+export const L392: Leaf = { "t":["string"],"en":["\"label_denied\"","\"scrub_miss\"","\"runaway_spend\"","\"repeated_failure\"","\"person_report\"","\"other\""] };
+export const L393: Leaf = { "t":["string"],"en":["\"open\"","\"assigned\"","\"resolved\""] };
+export const L394: Leaf = { "t":["string"],"en":["\"tasks\"","\"milestones\"","\"links\"","\"records\"","\"metric\"","\"ci\"","\"goal\"","\"people\"","\"status\""] };
+export const L395: Leaf = { "t":["string"],"en":["\"list\"","\"table\"","\"count\"","\"cards\""] };
+export const L396: Leaf = { "t":["string"],"en":["\"file\"","\"line\"","\"range\"","\"area\"","\"page\"","\"cell\""] };
+export const L397: Leaf = { "t":["string"], re: new RegExp("^(usr|agt|act|svc)_[a-z0-9]+$") };
+export const L398: Leaf = { "t":["string"],"en":["\"invited\"","\"active\"","\"suspended\"","\"removed\""] };
+export const L399: Leaf = { "t":["string"],"en":["\"todo\"","\"doing\"","\"done\"","\"skipped\""] };
+export const L400: Leaf = { "t":["string"], re: new RegExp("^adr_[a-z0-9]+$") };
+export const L401: Leaf = { "t":["string"],"en":["\"email\"","\"phone\"","\"handle\""] };
+export const L402: Leaf = { "t":["string"],"en":["\"text\"","\"markdown\"","\"document\"","\"spreadsheet\"","\"presentation\"","\"pdf\"","\"image\"","\"video\"","\"audio\"","\"code\"","\"archive\"","\"google_native\"","\"other\""] };
+export const L403: Leaf = { "t":["string"],"en":["\"standing\"","\"always\"","\"goal\""] };
+export const L404: Leaf = { "t":["string"], re: new RegExp("^cnv_[a-z0-9]+$") };
+export const L405: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\"","\"meeting\""] };
+export const L406: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"agent\"","\"service\""] };
+export const L407: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\"","\"inbound_only\""] };
+export const L408: Leaf = { "t":["string"],"en":["\"pending\"","\"syncing\"","\"paused\"","\"error\"","\"disconnected\""] };
+export const L409: Leaf = { "t":["string"], re: new RegExp("^res_[a-z0-9]+$") };
+export const L410: Leaf = { "t":["string"], re: new RegExp("^snp_[a-z0-9]+$") };
+export const L411: Leaf = { "t":["string"],"en":["\"on\"","\"risk\"","\"off\"","\"hold\"","\"done\""] };
+export const L412: Leaf = { "t":["string"], re: new RegExp("^sup_[a-z0-9]+$") };
+export const L413: Leaf = { "t":["string"],"en":["\"bounce_hard\"","\"complaint\"","\"unsubscribe\"","\"stop\"","\"manual\"","\"do_not_contact\"","\"import\""] };
+export const L414: Leaf = { "t":["string"],"en":["\"turn\"","\"subagent\"","\"helper\"","\"crew\"","\"handoff\"","\"ask\"","\"routine\"","\"wait\"","\"watcher\"","\"terminal\"","\"job\"","\"mcp\"","\"other\""] };
+export const L415: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"paused\"","\"succeeded\"","\"failed\"","\"stopped\""] };
+export const L416: Leaf = { "t":["string"],"en":["\"git\"","\"local\""] };
+export const L417: Leaf = { "t":["string"],"en":["\"hand\"","\"asked\"","\"passed\"","\"gone\"","\"quiet\""] };
+export const L418: Leaf = { "t":["string"],"en":["\"agent\"","\"project\"","\"space\""] };
+export const L419: Leaf = { "t":["string"],"en":["\"number\"","\"checklist\"","\"owner\""] };
+export const L420: Leaf = { "t":["string"],"en":["\"up\"","\"down\""] };
+export const L421: Leaf = { "t":["string"],"en":["\"records\"","\"connection\"","\"mcp\"","\"automation\"","\"watch\"","\"manual\"","\"number\""] };
+export const L422: Leaf = { "t":["string"], re: new RegExp("^wch_[a-z0-9]+$") };
+export const L423: Leaf = { "t":["string"],"ml":1,"xl":40 };
+export const L424: Leaf = { "t":["string"],"en":["\"on\"","\"loading\"","\"not_set_up\"","\"degraded\"","\"off\""] };
+export const L425: Leaf = { "t":["string"],"en":["\"records\"","\"typed\""] };
+export const L426: Leaf = { "t":["string"],"en":["\"hold\"","\"allow\""] };
+export const L427: Leaf = { "t":["string"],"en":["\"low\"","\"medium\"","\"high\""] };
+export const L428: Leaf = { "t":["string"],"en":["\"drop\"","\"escalate\""] };
+export const L429: Leaf = { "t":["string"],"en":["\"delegate\"","\"role\""] };
+export const L430: Leaf = { "t":["string"],"en":["\"space\"","\"floor\"","\"agent\""] };
+export const L431: Leaf = { "t":["string"],"en":["\"open\"","\"proposed\"","\"needs_you\"","\"resolved\"","\"undone\""] };
+export const L432: Leaf = { "t":["string"],"en":["\"ours\"","\"theirs\"","\"merged\"","\"custom\""] };
+export const L433: Leaf = { "t":["string"],"en":["\"zoom\"","\"meet\"","\"teams\"","\"none\""] };
+export const L434: Leaf = { "t":["string"],"en":["\"confirmed\"","\"tentative\"","\"canceled\""] };
+export const L435: Leaf = { "t":["string"],"xl":14000000 };
+export const L436: Leaf = { "t":["string"],"en":["\"image/png\"","\"image/jpeg\"","\"image/gif\"","\"image/webp\""] };
+export const L437: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"ready\"","\"failed\""] };
+export const L438: Leaf = { "t":["string"], re: new RegExp("^prv_[a-z0-9]+$") };
+export const L439: Leaf = { "t":["string"], re: new RegExp("^\\d+\\.\\d+\\.\\d+") };
+export const L440: Leaf = { "t":["string"],"en":["\"fail\"","\"continue\"","\"retry\"","\"route\"","\"skip\"","\"substitute\""] };
+export const L441: Leaf = { "t":["integer"],"mn":1,"mx":10 };
+export const L442: Leaf = { "t":["string"],"en":["\"answer\"","\"task\""] };
+export const L443: Leaf = { "t":["string"], re: new RegExp("^reg_[a-z0-9]+$") };
+export const L444: Leaf = { "t":["string"],"en":["\"draft\"","\"submitted\"","\"in_review\"","\"approved\"","\"rejected\""] };
+export const L445: Leaf = { "t":["string"],"en":["\"text\"","\"paragraph\"","\"image\"","\"binary\""] };
+export const L446: Leaf = { "t":["string"], re: new RegExp("^sch_[a-z0-9]+$") };
+export const L447: Leaf = { "t":["string"],"en":["\"skip\"","\"run_once\""] };
+export const L448: Leaf = { "t":["string"],"en":["\"private\"","\"shared\"","\"room\""] };
+export const L449: Leaf = { "t":["string"],"en":["\"ask\"","\"auto\"","\"plan\"","\"never\""] };
+export const L450: Leaf = { "t":["string"],"en":["\"project\"","\"people\""] };
+export const L451: Leaf = { "t":["string"],"en":["\"person\"","\"work_done\""] };
+export const L452: Leaf = { "t":["string"],"xl":60 };
+export const L453: Leaf = { "t":["string"],"en":["\"done\"","\"asked\"","\"stopped\"","\"running\"","\"waiting\"","\"quiet\""] };
+export const L454: Leaf = { "t":["string"],"en":["\"scheduled\"","\"live\"","\"ended\"","\"canceled\""] };
+export const L455: Leaf = { "t":["string"],"en":["\"none\"","\"pending\"","\"attached\"","\"unavailable\""] };
+export const L456: Leaf = { "t":["string"],"en":["\"send\"","\"post\"","\"push_protected\"","\"site_promote\"","\"signature_send\""] };
+export const L457: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\"","\"role\""] };
+export const L458: Leaf = { "t":["string"],"en":["\"digitalocean\""] };
+export const L459: Leaf = { "t":["integer"],"mn":1,"mx":20 };
+export const L460: Leaf = { "t":["number"],"mn":0 };
+export const L461: Leaf = { "t":["integer"],"mn":5,"mx":360 };
+export const L462: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]{1,40}$") };
+export const L463: Leaf = { "t":["string"],"en":["\"metadata\"","\"full\"","\"raw\""] };
+export const L464: Leaf = { "t":["string"],"en":["\"message\"","\"step\""] };
+export const L465: Leaf = { "t":["string"],"en":["\"google_drive\"","\"sharepoint\"","\"onedrive\"","\"dropbox\"","\"local\"","\"github\""] };
+export const L466: Leaf = { "t":["string"],"en":["\"idle\"","\"syncing\"","\"paused\"","\"failing\"","\"device_offline\""] };
+export const L467: Leaf = { "t":["string"],"en":["\"server_copy\"","\"live_only\""] };
+export const L468: Leaf = { "t":["string"],"en":["\"push\"","\"poll\""] };
+export const L469: Leaf = { "t":["string"],"en":["\"person\"","\"limit\"","\"transient\"","\"other\""] };
+export const L470: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"web\"","\"extension\"","\"daemon\""] };
+export const L471: Leaf = { "t":["string"],"en":["\"needs_action\"","\"accepted\"","\"declined\"","\"tentative\""] };
+export const L472: Leaf = { "t":["string"],"en":["\"own\"","\"space\"","\"none\""] };
+export const L473: Leaf = { "t":["string"],"en":["\"ok\"","\"failing\""] };
+export const L474: Leaf = { "t":["string"],"en":["\"owner_access\"","\"role\"","\"new_grant\""] };
+export const L475: Leaf = { "t":["string"], re: new RegExp("^gnt_[a-z0-9]+$") };
+export const L476: Leaf = { "t":["string"],"en":["\"working\"","\"waiting\"","\"paused\"","\"lost\"","\"done\"","\"failed\"","\"stopped\"","\"merged\""] };
+export const L477: Leaf = { "t":["string"],"en":["\"ask\"","\"allow\"","\"auto\""] };
+export const L478: Leaf = { "t":["string"],"en":["\"role\"","\"person\""] };
+export const L479: Leaf = { "t":["string"], re: new RegExp("^sug_[a-z0-9]+$") };
+export const L480: Leaf = { "t":["string"],"en":["\"agent_md\"","\"template\""] };
+export const L481: Leaf = { "t":["string"],"en":["\"open\"","\"accepted\"","\"dismissed\""] };
+export const L482: Leaf = { "t":["string"],"xl":240 };
+export const L483: Leaf = { "t":["string"],"en":["\"person\"","\"guest\"","\"agent\"","\"system\""] };
+export const L484: Leaf = { "t":["string"],"en":["\"type.create\"","\"type.update\"","\"type.drop\"","\"field.add\"","\"field.update\"","\"field.mergeable\"","\"field.retype\"","\"field.rename\"","\"field.drop\"","\"field.reorder\"","\"relation.add\"","\"relation.drop\""] };
+export const L485: Leaf = { "t":["string"], re: new RegExp("^mrk_[a-z0-9]+$") };
+export const L486: Leaf = { "t":["string"],"en":["\"redact\"","\"highlight\""] };
+export const L487: Leaf = { "t":["string"],"en":["\"span\"","\"box\"","\"range\"","\"name\""] };
+export const L488: Leaf = { "t":["string"],"en":["\"added\"","\"modified\"","\"deleted\"","\"renamed\"","\"untracked\"","\"conflicted\""] };
+export const L489: Leaf = { "t":["string"],"en":["\"failing_check\"","\"expiring_certificate\"","\"failed_run\"","\"stuck_update\"","\"limit_hit\"","\"access_review_due\"","\"join_stuck\"","\"home_channel\"","\"no_ai_account\"","\"space_deletion_scheduled\""] };
+export const L490: Leaf = { "t":["string"],"en":["\"ok\"","\"second_factor_required\""] };
+export const L491: Leaf = { "t":["string"], re: new RegExp("^chl_[a-z0-9]+$") };
+export const L492: Leaf = { "t":["string"], re: new RegExp("^ses_[a-z0-9]+$") };
+export const L493: Leaf = { "t":["string"],"en":["\"record\"","\"file\"","\"chat\"","\"task\"","\"artifact\"","\"mail_thread\"","\"calendar_event\"","\"github.pr\"","\"github.commit\"","\"ci.run\"","\"url\""] };
+export const L494: Leaf = { "t":["string"],"en":["\"manual\"","\"agent\"","\"rule\""] };
+export const L495: Leaf = { "t":["string"],"en":["\"space\"","\"agent\"","\"mine\""] };
+export const L496: Leaf = { "t":["string"],"en":["\"stdio\"","\"http\""] };
+export const L497: Leaf = { "t":["string"],"en":["\"missing\"","\"stale\""] };
+export const L498: Leaf = { "t":["string"],"en":["\"ai_field\"","\"agent_lookup\"","\"task\"","\"form\""] };
+export const L499: Leaf = { "t":["string"],"en":["\"ok\"","\"needs_sign_in\"","\"failing\""] };
+export const L500: Leaf = { "t":["string"],"en":["\"postgres\"","\"redis\""] };
+export const L501: Leaf = { "t":["string"],"en":["\"starting\"","\"ready\"","\"failed\""] };
+export const L502: Leaf = { "t":["string"],"en":["\"region\"","\"page\""] };
+export const L503: Leaf = { "t":["integer"],"mn":5,"mx":10080 };
+export const L504: Leaf = { "t":["string"],"en":["\"computer\"","\"chrome\""] };
+export const L505: Leaf = { "t":["string"],"en":["\"on\"","\"paused\"","\"error\""] };
+export const L506: Leaf = { "t":["string"],"en":["\"open\"","\"accepted\"","\"revoked\"","\"expired\""] };
+export const L507: Leaf = { "t":["string"],"en":["\"page\"","\"chat\"","\"run\"","\"record\""] };
+export const L508: Leaf = { "t":["string"],"en":["\"thanks\"","\"agree\"","\"got_it\"","\"funny\""] };
+export const L509: Leaf = { "t":["string"],"en":["\"public\"","\"invite\""] };
+export const L510: Leaf = { "t":["string"], re: new RegExp("^vrq_[a-z0-9]+$") };
+export const L511: Leaf = { "t":["string"],"en":["\"ask\"","\"have\"","\"admin\"","\"asked\"","\"connected\"","\"wrong\"","\"offline\"","\"later\"","\"gone\""] };
+export const L512: Leaf = { "t":["string"],"en":["\"permission\""] };
+export const L513: Leaf = { "t":["string"],"en":["\"queued\"","\"running\"","\"waiting\"","\"succeeded\"","\"failed\"","\"stopped\""] };
+export const L514: Leaf = { "t":["string"], re: new RegExp("^spc_[a-z0-9]+$") };
+export const L515: Leaf = { "t":["string"],"en":["\"personal\"","\"team\""] };
+export const L516: Leaf = { "t":["string"],"en":["\"relay\"","\"own_domain\"","\"device\""] };
+export const L517: Leaf = { "t":["string"],"en":["\"device\"","\"agent_run\""] };
+export const L518: Leaf = { "t":["string"],"en":["\"number\"","\"text\"","\"clock\"","\"countdown\""] };
+export const L519: Leaf = { "t":["string"],"en":["\"today\"","\"week\"","\"month\"","\"quarter\"","\"year\""] };
+export const L520: Leaf = { "t":["string"],"en":["\"number\"","\"bar\"","\"places\""] };
+export const L521: Leaf = { "t":["number"],"mn":1 };
+export const L522: Leaf = { "t":["string"],"ml":10,"xl":10 };
+export const L523: Leaf = { "t":["string"],"en":["\"coral\"","\"tangerine\"","\"honey\"","\"peach\"","\"moss\"","\"lagoon\"","\"sky\"","\"rose\"","\"cocoa\"","\"berry\"","\"stone\""] };
+export const L524: Leaf = { "t":["integer"],"mn":5,"mx":600 };
+export const L525: Leaf = { "t":["string"],"en":["\"held\"","\"approved\"","\"denied\"","\"expired\""] };
+export const L526: Leaf = { "t":["string"],"en":["\"note\"","\"person\"","\"client\"","\"project\"","\"site\"","\"decision\"","\"record\"","\"chat\"","\"agent\"","\"topic\""] };
+export const L527: Leaf = { "t":["string"],"en":["\"link\"","\"relation\"","\"came_from\"","\"mention\""] };
+export const L528: Leaf = { "t":["string"],"en":["\"urgent\"","\"high\"","\"normal\"","\"low\""] };
+export const L529: Leaf = { "t":["string"],"en":["\"day\"","\"week\"","\"month\""] };
+export const L530: Leaf = { "t":["integer"],"mn":1,"mx":365 };
+export const L531: Leaf = { "t":["string"],"en":["\"vault_item\"","\"message_sent\"","\"meeting_ended\"","\"connection_on\""] };
+export const L532: Leaf = { "t":["string"], re: new RegExp("^rcd_[a-z0-9]+$") };
+export const L533: Leaf = { "t":["string"],"en":["\"recording\"","\"saved\"","\"processed\""] };
+export const L534: Leaf = { "t":["string"], re: new RegExp("^cir_[a-z0-9]+$") };
+export const L535: Leaf = { "t":["string"],"en":["\"queued\"","\"starting\"","\"running\"","\"finished\"","\"failed\"","\"swept\"","\"refused\""] };
+export const L536: Leaf = { "t":["string"],"en":["\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\""] };
+export const L537: Leaf = { "t":["string"],"en":["\"event\"","\"time\"","\"process\"","\"person\"","\"child\"","\"deps\"","\"log\""] };
+export const L538: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"group\"","\"role\"","\"automation\""] };
+export const L539: Leaf = { "t":["string"],"en":["\"agent\"","\"automation\"","\"journey\"","\"record_type\"","\"runbook\"","\"project\"","\"site\"","\"form\"","\"portal\""] };
+export const L540: Leaf = { "t":["string"], re: new RegExp("^prm_[a-z0-9]+$") };
+export const L541: Leaf = { "t":["string"],"en":["\"mailbox\"","\"alias\""] };
+export const L542: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\"","\"service\"","\"group\""] };
+export const L543: Leaf = { "t":["string"], re: new RegExp("^(usr|agt|act|svc|grp)_[a-z0-9]+$") };
+export const L544: Leaf = { "t":["string"],"en":["\"message\""] };
+export const L545: Leaf = { "t":["string"],"en":["\"automation\"","\"journey\"","\"agent_routine\"","\"gate\"","\"task\"","\"system\"","\"goal\""] };
+export const L546: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"project\"","\"goal\"","\"person\"","\"agent\""] };
+export const L547: Leaf = { "t":["string"],"en":["\"waiting\"","\"fulfilled\"","\"declined\"","\"canceled\""] };
+export const L548: Leaf = { "t":["string"],"en":["\"login\"","\"api_key\"","\"env\"","\"card\"","\"note\"","\"totp\"","\"ssh_key\"","\"ai_subscription\"","\"other\""] };
+export const L549: Leaf = { "t":["string"],"en":["\"task\"","\"record\"","\"email\"","\"hold\""] };
+export const L550: Leaf = { "t":["string"],"en":["\"proposed\"","\"approved\"","\"skipped\"","\"failed\""] };
+export const L551: Leaf = { "t":["string"],"en":["\"send\"","\"draft\""] };
+export const L552: Leaf = { "t":["string"],"en":["\"task\"","\"record\"","\"comment\"","\"email\"","\"draft\"","\"event\"","\"approval\""] };
+export const L553: Leaf = { "t":["string"],"en":["\"api\"","\"mcp\"","\"dwd\"","\"oauth_app\"","\"webhook_only\""] };
+export const L554: Leaf = { "t":["string"],"en":["\"live\"","\"draft\"","\"failing_tests\""] };
+export const L555: Leaf = { "t":["string"],"en":["\"decision\"","\"finished\"","\"record_change\"","\"routine\"","\"notice\"","\"waiting\""] };
+export const L556: Leaf = { "t":["string"],"en":["\"trash\"","\"run_logs\"","\"transcripts\"","\"audit\"","\"file_versions\"","\"logs\"","\"events\"","\"backups\"","\"memory\"","\"records\""] };
+export const L557: Leaf = { "t":["string"],"en":["\"\"","\"rose\"","\"sand\"","\"sage\"","\"sky\"","\"lilac\"","\"slate\""] };
+export const L558: Leaf = { "t":["string"],"en":["\"image\"","\"icon\""] };
+export const L559: Leaf = { "t":["string"],"en":["\"task\"","\"record\""] };
+export const L560: Leaf = { "t":["string"],"en":["\"edit\"","\"view\""] };
+export const L561: Leaf = { "t":["string"],"en":["\"off\"","\"view\"","\"edit\""] };
+export const L562: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"okta\""] };
+export const L563: Leaf = { "t":["string"],"xl":300 };
+export const L564: Leaf = { "t":["string"],"en":["\"records\"","\"files\"","\"memory\"","\"vault\"","\"automations\"","\"chats\"","\"inbox\"","\"sites\"","\"terminal\"","\"computer\"","\"agents\"","\"tasks\"","\"meta\"","\"engineer\""] };
+export const L565: Leaf = { "t":["string"],"en":["\"repo\"","\"record_filter\"","\"email_domain\""] };
+export const L566: Leaf = { "t":["string"],"en":["\"admins\"","\"viewers\"","\"chosen\""] };
+export const L567: Leaf = { "t":["string"],"en":["\"allow\"","\"deny\"","\"hold\""] };
+export const L568: Leaf = { "t":["string"],"en":["\"sees\"","\"label\"","\"setting\""] };
+export const L569: Leaf = { "t":["string"],"en":["\"owner\"","\"person\"","\"group\"","\"role\""] };
+export const L570: Leaf = { "t":["string"],"en":["\"any\"","\"approved\"","\"none\""] };
+export const L571: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"space\"","\"starred\"","\"following\""] };
+export const L572: Leaf = { "t":["string"],"en":["\"owner\"","\"grant\"","\"folder\"","\"space\""] };
+export const L573: Leaf = { "t":["string"],"en":["\"none\"","\"view\"","\"use\"","\"edit\"","\"manage\""] };
+export const L574: Leaf = { "t":["string"],"en":["\"keep\"","\"remove\""] };
+export const L575: Leaf = { "t":["string"],"en":["\"direct\"","\"group\"","\"role\"","\"folder\"","\"owner\""] };
+export const L576: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9-]{0,63}$") };
+export const L577: Leaf = { "t":["string"],"en":["\"person_only\"","\"no_edit\""] };
+export const L578: Leaf = { "t":["string"],"xl":20000 };
+export const L579: Leaf = { "t":["string"],"en":["\"me\"","\"everyone\""] };
+export const L580: Leaf = { "t":["string"],"en":["\"automation\"","\"task\"","\"goal\"","\"project\""] };
+export const L581: Leaf = { "t":["string"],"c":"\".vyre/guide.md\"" };
+export const L582: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"space\""] };
+export const L583: Leaf = { "t":["string"],"en":["\"personal\"","\"shared\"","\"space\""] };
+export const L584: Leaf = { "t":["string"],"en":["\"hide\"","\"include\"","\"only\""] };
+export const L585: Leaf = { "t":["string"], re: new RegExp("^ojb_[a-z0-9]+$") };
+export const L586: Leaf = { "t":["string"],"en":["\"mention\"","\"task\"","\"answer\""] };
+export const L587: Leaf = { "t":["string"],"en":["\"AGENT.md\"","\"agent.toml\""] };
+export const L588: Leaf = { "t":["string"],"en":["\"private\"","\"personal\"","\"shared\"","\"space\""] };
+export const L589: Leaf = { "t":["string"],"en":["\"suggest\"","\"new_only\"","\"off\""] };
+export const L590: Leaf = { "t":["integer"],"mn":1,"mx":90 };
+export const L591: Leaf = { "t":["string"],"en":["\"accepted\"","\"absent\""] };
+export const L592: Leaf = { "t":["string"],"en":["\"declined\"","\"absent\""] };
+export const L593: Leaf = { "t":["string"],"en":["\"missing\"","\"off\""] };
+export const L594: Leaf = { "t":["string"],"en":["\"draft\""] };
+export const L595: Leaf = { "t":["string"],"en":["\"oauth\"","\"api_key\"","\"none\"","\"unknown\""] };
+export const L596: Leaf = { "t":["string"],"en":["\"GET\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\"","\"HEAD\"","\"OPTIONS\"","\"TRACE\""] };
+export const L597: Leaf = { "t":["string"],"en":["\"path\"","\"query\"","\"header\"","\"body\""] };
+export const L598: Leaf = { "t":["string"],"en":["\"read\"","\"outward\""] };
+export const L599: Leaf = { "t":["string"],"en":["\"header\"","\"query\"","\"body\""] };
+export const L600: Leaf = { "t":["string"],"en":["\"dry_run\"","\"hold\""] };
+export const L601: Leaf = { "t":["string"],"en":["\"connection\""] };
+export const L602: Leaf = { "t":["string"],"en":["\"secret\"","\"string\""] };
+export const L603: Leaf = { "t":["string"],"en":["\"missing\""] };
+export const L604: Leaf = { "t":["string"],"en":["\"GET\"","\"HEAD\""] };
+export const L605: Leaf = { "t":["string"],"en":["\"safe\"","\"ambiguous\"","\"inactive\""] };
+export const L606: Leaf = { "t":["string"],"en":["\"openapi\"","\"html\"","\"text\""] };
+export const L607: Leaf = { "t":["string"],"en":["\"Connect\"","\"Fix\""] };
+export const L608: Leaf = { "t":["string"],"en":["\"ai_account\"","\"mailbox\"","\"number\"","\"connection\"","\"file\"","\"step\""] };
+export const L609: Leaf = { "t":["string"],"en":["\"same\"","\"current\""] };
+export const L610: Leaf = { "t":["string"],"en":["\"nobody\"","\"not_active\"","\"cannot_ask\"","\"assistant\""] };
+export const L611: Leaf = { "t":["string"],"en":["\"run_first_n\"","\"run_latest_n\"","\"skip_backlog_and_resume\"","\"change_limits\"","\"keep_paused\""] };
+export const L612: Leaf = { "t":["integer"],"mn":0,"mx":2592000000 };
+export const L613: Leaf = { "t":["string"],"en":["\"queue\"","\"skip_while_active\"","\"bounded_concurrency\""] };
+export const L614: Leaf = { "t":["string"],"en":["\"email\"","\"text\""] };
+export const L615: Leaf = { "t":["string"],"en":["\"post\""] };
+export const L616: Leaf = { "t":["string"],"en":["\"data\"","\"send\"","\"ai\"","\"control\"","\"wait\"","\"code\"","\"sheet\"","\"sign\"","\"journey\""] };
+export const L617: Leaf = { "t":["string"],"en":["\"read\"","\"write\"","\"outward\""] };
+export const L618: Leaf = { "t":["string"],"en":["\"tested\"","\"draft\""] };
+export const L619: Leaf = { "t":["string"],"en":["\"error\"","\"warning\""] };
+export const L620: Leaf = { "t":["string"],"en":["\"remove\"","\"pause\"","\"resume\""] };
+export const L621: Leaf = { "t":["string"],"ml":1,"xl":2000 };
+export const L622: Leaf = { "t":["string"],"c":"\"POST\"" };
+export const L623: Leaf = { "t":["string"],"en":["\"not_started\"","\"stopped\"","\"failed\"","\"waiting\"","\"running\"","\"ran\"","\"off\""] };
+export const L624: Leaf = { "t":["string"],"c":"\"ready\"" };
+export const L625: Leaf = { "t":["string"],"en":["\"scheduled\"","\"manual\"","\"pre_update\""] };
+export const L626: Leaf = { "t":["integer"],"mn":5 };
+export const L627: Leaf = { "t":["string"],"en":["\"chrome_held\"","\"chrome_step\""] };
+export const L628: Leaf = { "t":["string"],"en":["\"send\"","\"drop\"","\"watch\"","\"takeover\""] };
+export const L629: Leaf = { "t":["string"], re: new RegExp("^hld_[0-9a-f]+$") };
+export const L630: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\"","\"none\""] };
+export const L631: Leaf = { "t":["string"],"en":["\"day\"","\"weekday\"","\"week\"","\"two_weeks\"","\"month\"","\"other\""] };
+export const L632: Leaf = { "t":["string"],"en":["\"mine\"","\"shared\"","\"all\""] };
+export const L633: Leaf = { "t":["string"],"en":["\"accepted\"","\"declined\"","\"tentative\""] };
+export const L634: Leaf = { "t":["string"],"en":["\"this\"","\"all\""] };
+export const L635: Leaf = { "t":["string"],"en":["\"meet\"","\"zoom\"","\"teams\""] };
+export const L636: Leaf = { "t":["string"],"en":["\"unified\"","\"split\"","\"words\"","\"paragraph\""] };
+export const L637: Leaf = { "t":["string"],"en":["\"hunks\"","\"full\""] };
+export const L638: Leaf = { "t":["string"],"en":["\"added\"","\"modified\"","\"deleted\"","\"renamed\""] };
+export const L639: Leaf = { "t":["integer"],"mn":1,"mx":200 };
+export const L640: Leaf = { "t":["string"],"en":["\"people\"","\"agents\"","\"runs\""] };
+export const L641: Leaf = { "t":["string"],"en":["\"message\"","\"run\"","\"run_group\""] };
+export const L642: Leaf = { "t":["string"],"en":["\"person\"","\"agent\"","\"actor\""] };
+export const L643: Leaf = { "t":["integer"],"mn":2 };
+export const L644: Leaf = { "t":["string"], re: new RegExp("^pln_[a-z0-9]+$") };
+export const L645: Leaf = { "t":["string"],"en":["\"booked_by\"","\"contact_agent\"","\"last_used\"","\"none\""] };
+export const L646: Leaf = { "t":["string"],"en":["\"extract\"","\"model\"","\"person\""] };
+export const L647: Leaf = { "t":["string"],"en":["\"@\"","\"#\"","\"/\""] };
+export const L648: Leaf = { "t":["string"],"en":["\"followup\"","\"progress\"","\"question\"","\"result\""] };
+export const L649: Leaf = { "t":["string"],"en":["\"brief\"","\"person\"","\"parent\"","\"helper\""] };
+export const L650: Leaf = { "t":["string"],"xl":120 };
+export const L651: Leaf = { "t":["string"],"en":["\"running\"","\"done\"","\"failed\"","\"stopped\""] };
+export const L652: Leaf = { "t":["integer"],"mn":1,"mx":100 };
+export const L653: Leaf = { "t":["string"],"xl":400 };
+export const L654: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"paused\"","\"resumed\"","\"blocked\"","\"failed\"","\"allowed\"","\"asked\""] };
+export const L655: Leaf = { "t":["string"],"xl":80 };
+export const L656: Leaf = { "t":["string"],"en":["\"allowed\"","\"always\"","\"denied\""] };
+export const L657: Leaf = { "t":["string"],"en":["\"now\"","\"online\"","\"at\""] };
+export const L658: Leaf = { "t":["string"],"en":["\"approval\"","\"review\"","\"key\""] };
+export const L659: Leaf = { "t":["string"],"xl":2000 };
+export const L660: Leaf = { "t":["string"],"en":["\"sent\"","\"scheduled\""] };
+export const L661: Leaf = { "t":["string"],"en":["\"person\"","\"self\""] };
+export const L662: Leaf = { "t":["string"],"en":["\"save\"","\"dismiss\""] };
+export const L663: Leaf = { "t":["string"],"en":["\"saved\"","\"dismissed\""] };
+export const L664: Leaf = { "t":["string"],"en":["\"off\"","\"already_offered\"","\"too_soon\"","\"declined_recently\""] };
+export const L665: Leaf = { "t":["string"],"en":["\"disabled_by_person\"","\"no_device\""] };
+export const L666: Leaf = { "t":["string"],"en":["\"minutes\"","\"hour\"","\"day\"","\"slow\"","\"unknown\""] };
+export const L667: Leaf = { "t":["string"],"en":["\"all\"","\"mentions\"","\"off\""] };
+export const L668: Leaf = { "t":["string"],"en":["\"online\"","\"away\"","\"offline\"","\"unknown\""] };
+export const L669: Leaf = { "t":["string"],"en":["\"single\"","\"multi\"","\"free\""] };
+export const L670: Leaf = { "t":["string"],"en":["\"terminal\"","\"signin\""] };
+export const L671: Leaf = { "t":["string"],"en":["\"read\"","\"change\"","\"danger\""] };
+export const L672: Leaf = { "t":["string"],"en":["\"terminal\"","\"browser\""] };
+export const L673: Leaf = { "t":["string"],"en":["\"all\"","\"unread\"","\"people\"","\"agents\""] };
+export const L674: Leaf = { "t":["string"],"en":["\"project\"","\"person\""] };
+export const L675: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"hybrid\""] };
+export const L676: Leaf = { "t":["integer"],"mn":1,"mx":50 };
+export const L677: Leaf = { "t":["string"],"en":["\"keyword\"","\"meaning\"","\"both\""] };
+export const L678: Leaf = { "t":["string"],"en":["\"chat\"","\"ask\""] };
+export const L679: Leaf = { "t":["string"],"en":["\"renamed\"","\"not_a_chat\"","\"direct\"","\"small_talk\"","\"done\"","\"has_title\""] };
+export const L680: Leaf = { "t":["string"],"en":["\"keyword\"","\"semantic\"","\"hybrid\""] };
+export const L681: Leaf = { "t":["string"],"en":["\"user\"","\"assistant\"","\"tool\"","\"system\""] };
+export const L682: Leaf = { "t":["string"],"en":["\"online\"","\"away\""] };
+export const L683: Leaf = { "t":["string"],"en":["\"goals\"","\"pinned\"","\"chats\"","\"channels\"","\"team\""] };
+export const L684: Leaf = { "t":["string"],"en":["\"Allow\"","\"Review\"","\"Answer\"","\"Blocked\"","\"Sign\""] };
+export const L685: Leaf = { "t":["string"], re: new RegExp("^\\d{4}-\\d{2}$") };
+export const L686: Leaf = { "t":["string"],"en":["\"queued\"","\"completed\""] };
+export const L687: Leaf = { "t":["string"],"en":["\"no\"","\"yes\"","\"unknown\""] };
+export const L688: Leaf = { "t":["string"],"en":["\"started\"","\"queued\"","\"refused\"","\"ignored\"","\"finished\"","\"failed\""] };
+export const L689: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9]{2,10}$") };
+export const L690: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9-]{3,40}$") };
+export const L691: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9._-]{3,80}$") };
+export const L692: Leaf = { "t":["number"],"mn":0,"mx":100000 };
+export const L693: Leaf = { "t":["string"],"en":["\"certificate\"","\"secret\""] };
+export const L694: Leaf = { "t":["string"],"xl":10 };
+export const L695: Leaf = { "t":["string"],"xl":160 };
+export const L696: Leaf = { "t":["string"],"en":["\"shared\"","\"own\""] };
+export const L697: Leaf = { "t":["string"],"en":["\"watched\"","\"typed\"","\"in_front\"","\"busy\"","\"held\""] };
+export const L698: Leaf = { "t":["string"],"en":["\"own\"","\"agent\""] };
+export const L699: Leaf = { "t":["string"],"c":"\"browser\"" };
+export const L700: Leaf = { "t":["string"],"en":["\"live\"","\"asleep\"","\"held\""] };
+export const L701: Leaf = { "t":["string"],"en":["\"mjpeg\""] };
+export const L702: Leaf = { "t":["string"],"en":["\"warming\"","\"up\"","\"skipped\""] };
+export const L703: Leaf = { "t":["string"],"en":["\"click\"","\"double_click\"","\"hover\"","\"press\"","\"select\"","\"scroll\"","\"check\"","\"uncheck\"","\"focus\""] };
+export const L704: Leaf = { "t":["string"],"en":["\"GET\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\""] };
+export const L705: Leaf = { "t":["string"],"en":["\"left\"","\"right\"","\"middle\""] };
+export const L706: Leaf = { "t":["string"],"en":["\"log\"","\"warn\"","\"error\""] };
+export const L707: Leaf = { "t":["string"],"en":["\"send\"","\"payment\"","\"delete\"","\"script\""] };
+export const L708: Leaf = { "t":["string"],"xl":253 };
+export const L709: Leaf = { "t":["string"],"en":["\"tree\"","\"text\""] };
+export const L710: Leaf = { "t":["string"],"en":["\"list\"","\"use\"","\"find\"","\"new\"","\"close\""] };
+export const L711: Leaf = { "t":["string"],"en":["\"load\"","\"text\"","\"selector\"","\"network_idle\"","\"time\""] };
+export const L712: Leaf = { "t":["integer"],"mn":100,"mx":120000 };
+export const L713: Leaf = { "t":["integer"],"mn":0,"mx":1440 };
+export const L714: Leaf = { "t":["integer"],"mn":1,"mx":5000000 };
+export const L715: Leaf = { "t":["string"],"en":["\"utf8\"","\"base64\""] };
+export const L716: Leaf = { "t":["string"],"en":["\"create\"","\"overwrite\"","\"append\""] };
+export const L717: Leaf = { "t":["string"],"en":["\"ready\"","\"missing\""] };
+export const L718: Leaf = { "t":["string"],"en":["\"this\"","\"space\"","\"server\""] };
+export const L719: Leaf = { "t":["string"],"en":["\"make_skill\"","\"learn_routine\"","\"work_out_backend_calls\"","\"learn_workflow\""] };
+export const L720: Leaf = { "t":["integer"],"mn":50,"mx":60000 };
+export const L721: Leaf = { "t":["string"],"en":["\"webrtc\"","\"mjpeg\""] };
+export const L722: Leaf = { "t":["string"],"en":["\"lww_loser\"","\"resolved\"","\"superseded\""] };
+export const L723: Leaf = { "t":["string"],"en":["\"mine\"","\"space\"","\"all\""] };
+export const L724: Leaf = { "t":["string"],"en":["\"pending\"","\"active\"","\"failing\"","\"needs_reconnect\"","\"paused\""] };
+export const L725: Leaf = { "t":["string"],"en":["\"ok\"","\"rejected\"","\"limited\"","\"unreachable\""] };
+export const L726: Leaf = { "t":["string"],"en":["\"none\"","\"api_key\"","\"bearer\"","\"basic\"","\"header\""] };
+export const L727: Leaf = { "t":["number"],"mn":0.01 };
+export const L728: Leaf = { "t":["string"],"en":["\"page\"","\"cursor\"","\"offset\"","\"link\""] };
+export const L729: Leaf = { "t":["string"],"en":["\"pending\"","\"sent\"","\"failed\"","\"canceled\"","\"undone\""] };
+export const L730: Leaf = { "t":["string"],"en":["\"create\"","\"update\"","\"delete\""] };
+export const L731: Leaf = { "t":["string"],"en":["\"sent\"","\"failed\""] };
+export const L732: Leaf = { "t":["string"],"en":["\"incremental\"","\"reconcile\"","\"backfill\"","\"dry_run\""] };
+export const L733: Leaf = { "t":["string"],"en":["\"verified\"","\"unverified\""] };
+export const L734: Leaf = { "t":["string"],"en":["\"min\"","\"max\"","\"exact\""] };
+export const L735: Leaf = { "t":["string"],"en":["\"agent\"","\"person\"","\"model\""] };
+export const L736: Leaf = { "t":["string"],"en":["\"sms_stop\"","\"email_unsubscribe\"","\"link\"","\"reply\""] };
+export const L737: Leaf = { "t":["string"],"en":["\"good\"","\"risky\"","\"bounced\"","\"complained\""] };
+export const L738: Leaf = { "t":["string"],"en":["\"audience\"","\"journey_enrol\"","\"import\""] };
+export const L739: Leaf = { "t":["integer"],"mx":0 };
+export const L740: Leaf = { "t":["string"],"en":["\"owner\"","\"shared_inbox\""] };
+export const L741: Leaf = { "t":["string"],"en":["\"device_revoked\"","\"suspended\"","\"removed\"","\"password_reset\"","\"clearance_lowered\"","\"key_rotation\""] };
+export const L742: Leaf = { "t":["string"],"en":["\"online\"","\"away\"","\"offline\""] };
+export const L743: Leaf = { "t":["string"],"en":["\"text\"","\"date\"","\"money\"","\"list\"","\"condition\"","\"loop\""] };
+export const L744: Leaf = { "t":["string"], re: new RegExp("^\\d{4}-\\d{2}-\\d{2}$") };
+export const L745: Leaf = { "t":["string"],"en":["\"docx\"","\"pdf\"","\"md\""] };
+export const L746: Leaf = { "t":["string"],"en":["\"word\"","\"simple\""] };
+export const L747: Leaf = { "t":["string"],"en":["\"pulling\"","\"failed\"","\"none\""] };
+export const L748: Leaf = { "t":["integer"],"mn":1,"mx":2000 };
+export const L749: Leaf = { "t":["integer"],"mn":30,"mx":480 };
+export const L750: Leaf = { "t":["string"],"en":["\"desktop\"","\"mobile\"","\"dark\"","\"plain\""] };
+export const L751: Leaf = { "t":["string"],"en":["\"chat\"","\"wake\"","\"automation\"","\"goal\"","\"agent_work\""] };
+export const L752: Leaf = { "t":["string"],"en":["\"starter\"","\"steerer\"","\"step_key\"","\"backup_key\"","\"none\""] };
+export const L753: Leaf = { "t":["string"],"en":["\"unknown\"","\"expired\"","\"failed\"","\"policy_company\"","\"not_yours\"","\"space_may_not_use\"","\"failed_this_turn\"","\"capped\"","\"no_model\"","\"not_used_for\""] };
+export const L754: Leaf = { "t":["string"],"en":["\"thread\"","\"chat_key\"","\"work\"","\"step\"","\"space\"","\"backup\""] };
+export const L755: Leaf = { "t":["string"],"en":["\"no_account\"","\"expired\"","\"failed\"","\"policy\"","\"no_model\""] };
+export const L756: Leaf = { "t":["string"],"en":["\"full\""] };
+export const L757: Leaf = { "t":["string"],"en":["\"chat\"","\"automation\"","\"agent\"","\"space\""] };
+export const L758: Leaf = { "t":["string"],"en":["\"anthropic\"","\"openai\"","\"openrouter\"","\"google\"","\"xai\"","\"opencode_go\"","\"local\"","\"custom\"","\"claude_code\"","\"codex\"","\"grok\""] };
+export const L759: Leaf = { "t":["string"],"en":["\"ok\"","\"expired\"","\"failed\"","\"untested\""] };
+export const L760: Leaf = { "t":["string"],"en":["\"default\"","\"space\"","\"project\""] };
+export const L761: Leaf = { "t":["string"],"en":["\"space\"","\"project\""] };
+export const L762: Leaf = { "t":["string"],"en":["\"engine\"","\"vyre\""] };
+export const L763: Leaf = { "t":["string"],"en":["\"helper\"","\"teammate\"","\"subagent\""] };
+export const L764: Leaf = { "t":["string"],"en":["\"working\"","\"done\"","\"needs_you\"","\"failed\"","\"stopped\""] };
+export const L765: Leaf = { "t":["string"],"en":["\"running\"","\"passing\"","\"failing\""] };
+export const L766: Leaf = { "t":["string"],"en":["\"cheap\"","\"standard\"","\"strong\""] };
+export const L767: Leaf = { "t":["string"],"en":["\"turn\"","\"wait\""] };
+export const L768: Leaf = { "t":["string"],"en":["\"plugin\"","\"connection\""] };
+export const L769: Leaf = { "t":["string"],"en":["\"label_provider\"","\"policy_model\"","\"not_connected\"","\"usage_limit\"","\"checking\"","\"not_checked\"","\"slow\""] };
+export const L770: Leaf = { "t":["string"],"en":["\"live\"","\"saved\"","\"shipped\""] };
+export const L771: Leaf = { "t":["string"],"en":["\"api_key\"","\"subscription\"","\"local\""] };
+export const L772: Leaf = { "t":["string"],"en":["\"ok\"","\"checking\"","\"unavailable\"","\"unverified\""] };
+export const L773: Leaf = { "t":["string"],"en":["\"read\"","\"not_readable\""] };
+export const L774: Leaf = { "t":["string"],"en":["\"space\"","\"computer\"","\"server\""] };
+export const L775: Leaf = { "t":["string"],"en":["\"message\"","\"interrupt\"","\"wake\"","\"handoff\""] };
+export const L776: Leaf = { "t":["string"],"en":["\"host\"","\"device\"","\"wait\""] };
+export const L777: Leaf = { "t":["string"],"en":["\"device\"","\"space\"","\"server\""] };
+export const L778: Leaf = { "t":["string"],"en":["\"auto\"","\"device\"","\"space\"","\"server\""] };
+export const L779: Leaf = { "t":["string"],"en":["\"any\"","\"company\""] };
+export const L780: Leaf = { "t":["string"],"en":["\"api\"","\"cli\""] };
+export const L781: Leaf = { "t":["string"],"en":["\"waiting\"","\"ok\"","\"flagged\""] };
+export const L782: Leaf = { "t":["string"],"en":["\"ok\"","\"flagged\""] };
+export const L783: Leaf = { "t":["string"],"en":["\"working\"","\"waiting\"","\"replied\"","\"stopped\""] };
+export const L784: Leaf = { "t":["string"],"en":["\"space\"","\"person\"","\"agent\""] };
+export const L785: Leaf = { "t":["string"],"en":["\"run\"","\"day\"","\"month\"","\"turns\"","\"time\""] };
+export const L786: Leaf = { "t":["string"],"en":["\"once\"","\"permanent\""] };
+export const L787: Leaf = { "t":["string"],"en":["\"automation\""] };
+export const L788: Leaf = { "t":["string"],"en":["\"update\""] };
+export const L789: Leaf = { "t":["string"],"en":["\"running\"","\"waiting\"","\"failed\"","\"done\""] };
+export const L790: Leaf = { "t":["string"],"ml":1,"xl":120 };
+export const L791: Leaf = { "t":["string"],"en":["\"text\"","\"thinking\"","\"tool_call\"","\"tool_result\"","\"block\""] };
+export const L792: Leaf = { "t":["string"],"en":["\"message\"","\"interrupt\"","\"wake\"","\"handoff\"","\"none\""] };
+export const L793: Leaf = { "t":["string"],"en":["\"switch_model\"","\"backup_key\""] };
+export const L794: Leaf = { "t":["string"],"en":["\"completed\"","\"failed\"","\"cancelled\""] };
+export const L795: Leaf = { "t":["string"],"en":["\"host\"","\"device\""] };
+export const L796: Leaf = { "t":["string"],"en":["\"started\"","\"waiting\"","\"completed\"","\"failed\"","\"cancelled\""] };
+export const L797: Leaf = { "t":["string"],"en":["\"provider\"","\"estimate\"","\"none\""] };
+export const L798: Leaf = { "t":["string"],"en":["\"day\"","\"person\"","\"agent\"","\"model\"","\"account\""] };
+export const L799: Leaf = { "t":["string"],"en":["\"vyre\"","\"documenso\"","\"dropbox_sign\"","\"docusign\""] };
+export const L800: Leaf = { "t":["string"],"en":["\"sent\"","\"viewed\"","\"signed\"","\"declined\"","\"cancelled\"","\"expired\""] };
+export const L801: Leaf = { "t":["string"],"en":["\"sign\"","\"decline\"","\"copy\""] };
+export const L802: Leaf = { "t":["integer"],"mn":1,"mx":1000 };
+export const L803: Leaf = { "t":["string"],"en":["\"clear\"","\"hidden\"","\"reviewed\"","\"needs_review\"","\"off\""] };
+export const L804: Leaf = { "t":["string"],"en":["\"clear\"","\"redacted\"","\"needs\"","\"off\""] };
+export const L805: Leaf = { "t":["string"],"en":["\"agent\"","\"project\""] };
+export const L806: Leaf = { "t":["string"],"en":["\"folders\"","\"channels\"","\"all\""] };
+export const L807: Leaf = { "t":["string"],"en":["\"memory\"","\"graph\""] };
+export const L808: Leaf = { "t":["string"],"en":["\"name\"","\"updated\"","\"size\"","\"kind\""] };
+export const L809: Leaf = { "t":["string"],"en":["\"asc\"","\"desc\""] };
+export const L810: Leaf = { "t":["string"],"en":["\"select\"","\"check\"","\"box\"","\"range\"","\"name\""] };
+export const L811: Leaf = { "t":["string"],"en":["\"available\"","\"reviewed\"","\"needs_review\"","\"off\""] };
+export const L812: Leaf = { "t":["string"], re: new RegExp("^rrq_[a-z0-9]+$") };
+export const L813: Leaf = { "t":["string"],"en":["\"text\"","\"base64\"","\"url\""] };
+export const L814: Leaf = { "t":["string"],"en":["\"contacts\"","\"text\"","\"text_cut\""] };
+export const L815: Leaf = { "t":["string"],"en":["\"patterns\""] };
+export const L816: Leaf = { "t":["string"],"en":["\"folder\"","\"virtual\""] };
+export const L817: Leaf = { "t":["string"],"en":["\"provider_api\"","\"open_in_provider\""] };
+export const L818: Leaf = { "t":["string"],"en":["\"record\"","\"person\""] };
+export const L819: Leaf = { "t":["string"],"xl":40000 };
+export const L820: Leaf = { "t":["string"],"xl":100 };
+export const L821: Leaf = { "t":["string"],"en":["\"send_back\"","\"drop\""] };
+export const L822: Leaf = { "t":["string"],"en":["\"dropped\"","\"escalated\""] };
+export const L823: Leaf = { "t":["string"],"en":["\"none\"","\"sent\"","\"all\""] };
+export const L824: Leaf = { "t":["string"],"en":["\"save\"","\"on\""] };
+export const L825: Leaf = { "t":["string"],"en":["\"refused\"","\"answer\"","\"command\""] };
+export const L826: Leaf = { "t":["string"], re: new RegExp("^lft_[a-z0-9]+$") };
+export const L827: Leaf = { "t":["string"],"en":["\"create\"","\"switch\"","\"delete\""] };
+export const L828: Leaf = { "t":["string"],"en":["\"merge\"","\"rebase\"","\"ff_only\""] };
+export const L829: Leaf = { "t":["string"], re: new RegExp("^https://[^@\\s]+$") };
+export const L830: Leaf = { "t":["string"],"en":["\"all\"","\"selected\""] };
+export const L831: Leaf = { "t":["string"],"en":["\"read\"","\"push_branch\"","\"open_pr\"","\"comment\"","\"merge\"","\"push_default\""] };
+export const L832: Leaf = { "t":["string"],"en":["\"space\"","\"vyre\""] };
+export const L833: Leaf = { "t":["string"],"en":["\"all\"","\"selected\"","\"none\""] };
+export const L834: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_.:-]{1,60}$") };
+export const L835: Leaf = { "t":["string"],"en":["\"merge\"","\"squash\"","\"rebase\""] };
+export const L836: Leaf = { "t":["string"],"en":["\"ping\"","\"installation\"","\"push\"","\"pull_request\"","\"issues\"","\"check_run\"","\"workflow_run\"","\"workflow_job\""] };
+export const L837: Leaf = { "t":["string"], re: new RegExp("^\\d+\\.\\d+\\.\\d+$") };
+export const L838: Leaf = { "t":["string"], re: new RegExp("^[A-Za-z0-9_.-]{1,64}$") };
+export const L839: Leaf = { "t":["string"],"ml":1,"xl":80 };
+export const L840: Leaf = { "t":["string"],"ml":1,"xl":600 };
+export const L841: Leaf = { "t":["string"],"en":["\"ledger\"","\"file\""] };
+export const L842: Leaf = { "t":["string"],"ml":1,"xl":140 };
+export const L843: Leaf = { "t":["string"],"ml":1,"xl":300 };
+export const L844: Leaf = { "t":["string"],"en":["\"Plan\"","\"Drafts\"","\"Research\"","\"Reports\""] };
+export const L845: Leaf = { "t":["string"],"en":["\"mine\"","\"helping\"","\"project\"","\"record\"","\"task\"","\"all\""] };
+export const L846: Leaf = { "t":["string"],"en":["\"on_pace\"","\"behind\""] };
+export const L847: Leaf = { "t":["string"],"ml":1,"xl":400 };
+export const L848: Leaf = { "t":["string"],"en":["\"started\"","\"already_done\"","\"done\""] };
+export const L849: Leaf = { "t":["string"],"en":["\"all\"","\"externalOnly\"","\"none\""] };
+export const L850: Leaf = { "t":["string"],"en":["\"after\"","\"before\"","\"start\"","\"end\""] };
+export const L851: Leaf = { "t":["string"],"en":["\"reader\"","\"commenter\"","\"writer\""] };
+export const L852: Leaf = { "t":["string"],"en":["\"gmail\"","\"calendar\"","\"drive\"","\"meet\""] };
+export const L853: Leaf = { "t":["string"],"en":["\"RAW\"","\"USER_ENTERED\""] };
+export const L854: Leaf = { "t":["string"], re: new RegExp("^fnd_[a-z0-9]+$") };
+export const L855: Leaf = { "t":["string"],"en":["\"records\"","\"files\"","\"chats\"","\"inbox\"","\"mail\"","\"calls\"","\"memory\"","\"runs\""] };
+export const L856: Leaf = { "t":["string"],"en":["\"idle\"","\"running\"","\"failed\""] };
+export const L857: Leaf = { "t":["string"], re: new RegExp("^(forever|per_policy|[0-9]+[dwmy])$") };
+export const L858: Leaf = { "t":["string"], re: new RegExp("^tmb_[a-z0-9]+$") };
+export const L859: Leaf = { "t":["string"],"en":["\"automations\"","\"sync\"","\"sends\""] };
+export const L860: Leaf = { "t":["string"], re: new RegExp("^bnd_[a-z0-9]+$") };
+export const L861: Leaf = { "t":["string"],"en":["\"overdue\"","\"blocked\"","\"slipped\""] };
+export const L862: Leaf = { "t":["string"], re: new RegExp("^dgs_[a-z0-9]+$") };
+export const L863: Leaf = { "t":["string"],"en":["\"enter_license\"","\"license_other\"","\"license_grace\"","\"connect_ai_account\"","\"photo_and_title\"","\"connect_mailbox_and_calendar\"","\"meet_assistant\"","\"open_first_project\"","\"import\"","\"invite_someone\""] };
+export const L864: Leaf = { "t":["string"],"en":["\"scheduled\"","\"running\"","\"done\"","\"failed\""] };
+export const L865: Leaf = { "t":["string"],"en":["\"engine\"","\"tools\"","\"cli\""] };
+export const L866: Leaf = { "t":["string"],"en":["\"ok\"","\"blocked\"","\"note\"","\"error\"","\"timeout\"","\"skipped\"","\"allowed_once\""] };
+export const L867: Leaf = { "t":["string"],"en":["\"space\""] };
+export const L868: Leaf = { "t":["string"],"xl":1000 };
+export const L869: Leaf = { "t":["string"],"en":["\"contacts\"","\"companies\"","\"deals\""] };
+export const L870: Leaf = { "t":["string"],"en":["\"member\"","\"phone\"","\"email\"","\"link\""] };
+export const L871: Leaf = { "t":["string"],"en":["\"none\"","\"link\"","\"sent\"","\"queued\"","\"held\"","\"failed\""] };
+export const L872: Leaf = { "t":["string"],"en":["\"join\"","\"signal\"","\"mute\"","\"leave\"","\"ice\""] };
+export const L873: Leaf = { "t":["string"],"en":["\"offer\"","\"answer\"","\"ice\"","\"bye\""] };
+export const L874: Leaf = { "t":["string"], re: new RegExp("^[a-z0-9_.-]{2,32}$") };
+export const L875: Leaf = { "t":["string"],"ml":16,"xl":200 };
+export const L876: Leaf = { "t":["string"],"en":["\"first_device\"","\"password_change\"","\"reset\"","\"recovery\"","\"space_key_epoch\"","\"new_device\""] };
+export const L877: Leaf = { "t":["string"],"en":["\"app\"","\"phone\"","\"extension\"","\"daemon\""] };
+export const L878: Leaf = { "t":["string"], re: new RegExp("^[0-9a-fA-F]{64}$") };
+export const L879: Leaf = { "t":["string"],"xl":32 };
+export const L880: Leaf = { "t":["string"],"en":["\"vault_mine\"","\"private_chats\"","\"personal_memory\""] };
+export const L881: Leaf = { "t":["string"], re: new RegExp("^[0-9]{6}$") };
+export const L882: Leaf = { "t":["string"], re: new RegExp("^enr_[a-z0-9]+$") };
+export const L883: Leaf = { "t":["string"],"xl":1 };
+export const L884: Leaf = { "t":["string"],"en":["\"update\"","\"skip\"","\"create\""] };
+export const L885: Leaf = { "t":["string"],"en":["\"mailbox\"","\"number\""] };
+export const L886: Leaf = { "t":["string"],"en":["\"owner\"","\"project\"","\"follow\"","\"shared_inbox\""] };
+export const L887: Leaf = { "t":["string"],"en":["\"mail_message\"","\"sms\"","\"call\""] };
+export const L888: Leaf = { "t":["string"],"en":["\"sure\"","\"unsure\"","\"none\""] };
+export const L889: Leaf = { "t":["string"],"en":["\"contact\"","\"member\"","\"inbox\"","\"group\""] };
+export const L890: Leaf = { "t":["string"],"en":["\"email\"","\"sms\""] };
+export const L891: Leaf = { "t":["string"],"en":["\"email\"","\"sms\"","\"call\"","\"meeting\"","\"record_chip\"","\"note\""] };
+export const L892: Leaf = { "t":["string"],"en":["\"started\"","\"to\"","\"cc\"","\"added_later\"","\"none\""] };
+export const L893: Leaf = { "t":["string"],"en":["\"subject\"","\"pipeline\""] };
+export const L894: Leaf = { "t":["string"],"en":["\"todo\"","\"in_review\"","\"blocked\"","\"done\""] };
+export const L895: Leaf = { "t":["string"],"en":["\"done\"","\"here\"","\"next\""] };
+export const L896: Leaf = { "t":["string"],"en":["\"apply\"","\"undo\""] };
+export const L897: Leaf = { "t":["string"],"ml":16,"xl":64 };
+export const L898: Leaf = { "t":["string"],"en":["\"none\"","\"active\"","\"grace\"","\"lapsed\"","\"dev\""] };
+export const L899: Leaf = { "t":["string"],"ml":2,"xl":16384 };
+export const L900: Leaf = { "t":["string"], re: new RegExp("^rpl_[a-z0-9]+$") };
+export const L901: Leaf = { "t":["string"],"en":["\"running\"","\"done\"","\"failed\""] };
+export const L902: Leaf = { "t":["string"],"en":["\"clear_caches\"","\"stop_idle\"","\"restart_service\""] };
+export const L903: Leaf = { "t":["string"], re: new RegExp("^[a-z][a-z0-9_.-]{0,40}$") };
+export const L904: Leaf = { "t":["string"],"en":["\"done\"","\"failed\""] };
+export const L905: Leaf = { "t":["string"],"en":["\"turn\"","\"site\"","\"automation\""] };
+export const L906: Leaf = { "t":["string"],"en":["\"clear_caches\"","\"stop_idle\"","\"update\""] };
+export const L907: Leaf = { "t":["string"],"en":["\"full\"","\"vyre_only\""] };
+export const L908: Leaf = { "t":["integer"],"mn":1,"mx":64 };
+export const L909: Leaf = { "t":["integer"],"mn":0,"mx":32 };
+export const L910: Leaf = { "t":["string"],"en":["\"status\"","\"test\"","\"smtp_get\"","\"smtp_set\"","\"smtp_verify\"","\"address_list\"","\"address_add\"","\"address_move\"","\"monitor\"","\"template_list\"","\"template_get\"","\"template_preview\"","\"template_save\"","\"template_reset\"","\"doc_template_get\"","\"doc_template_set\"","\"doc_template_clear\""] };
+export const L911: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\""] };
+export const L912: Leaf = { "t":["string"], re: new RegExp("^(gua|mua)_[0-9a-f]{32}$") };
+export const L913: Leaf = { "t":["string"],"en":["\"sent\"","\"skipped\"","\"gave_up\"","\"rescheduled\"","\"held\""] };
+export const L914: Leaf = { "t":["string"],"en":["\"waiting\"","\"sent\"","\"delivered\"","\"retrying\"","\"held\"","\"bounced\"","\"complained\"","\"failed\""] };
+export const L915: Leaf = { "t":["string"],"en":["\"queued\"","\"held\"","\"sent\"","\"delivered\"","\"opened\"","\"clicked\"","\"soft_bounced\"","\"bounced\"","\"complained\"","\"failed\"","\"retry_scheduled\"","\"retried\"","\"gave_up\"","\"cancelled\""] };
+export const L916: Leaf = { "t":["string"],"en":["\"imap\"","\"google\"","\"microsoft\"","\"provider_webhook\""] };
+export const L917: Leaf = { "t":["string"],"en":["\"ok\"","\"late\"","\"failing\"","\"paused\""] };
+export const L918: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"imap\"","\"resend\"","\"mailgun\""] };
+export const L919: Leaf = { "t":["string"],"en":["\"shared\"","\"agent\"","\"service\""] };
+export const L920: Leaf = { "t":["string"],"en":["\"error\"","\"syncing\""] };
+export const L921: Leaf = { "t":["string"],"en":["\"mailbox\"","\"space_domain\""] };
+export const L922: Leaf = { "t":["integer"],"mn":0,"mx":30 };
+export const L923: Leaf = { "t":["string"],"en":["\"queued\"","\"sent\"","\"held\"","\"suppressed\""] };
+export const L924: Leaf = { "t":["string"],"en":["\"cancelled\""] };
+export const L925: Leaf = { "t":["string"],"en":["\"email\""] };
+export const L926: Leaf = { "t":["string"],"en":["\"provider_route\"","\"duplicate_route\""] };
+export const L927: Leaf = { "t":["string"],"en":["\"choose_provider\"","\"connect_server\"","\"add_domain\"","\"publish_dns\"","\"set_default\"","\"ready\""] };
+export const L928: Leaf = { "t":["string"],"en":["\"blocked\"","\"refused\"","\"unknown_host\"","\"address\"","\"auth\"","\"tls\"","\"failed\""] };
+export const L929: Leaf = { "t":["string"],"en":["\"delivered\"","\"bounced\"","\"complained\"","\"opened\"","\"clicked\"","\"failed\""] };
+export const L930: Leaf = { "t":["string"],"en":["\"hard\"","\"soft\""] };
+export const L931: Leaf = { "t":["string"],"en":["\"space\"","\"builtin\""] };
+export const L932: Leaf = { "t":["string"],"en":["\"document\"","\"space\"","\"builtin\"","\"draft\""] };
+export const L933: Leaf = { "t":["string"],"en":["\"accepted\"","\"delivered\"","\"failed\"","\"opened\"","\"clicked\"","\"complained\"","\"unsubscribed\""] };
+export const L934: Leaf = { "t":["string"],"en":["\"permanent\"","\"temporary\""] };
+export const L935: Leaf = { "t":["string"], re: new RegExp("^mca_[a-z0-9]+$") };
+export const L936: Leaf = { "t":["string"],"en":["\"ok\"","\"error\"","\"held\""] };
+export const L937: Leaf = { "t":["integer"],"mn":60,"mx":86400 };
+export const L938: Leaf = { "t":["string"],"en":["\"outside\"","\"driver\""] };
+export const L939: Leaf = { "t":["string"],"en":["\"zoom\"","\"meet\"","\"teams\"","\"upload\""] };
+export const L940: Leaf = { "t":["string"],"en":["\"preparing\"","\"ready\"","\"closed\"","\"nothing\""] };
+export const L941: Leaf = { "t":["string"],"ml":1,"xl":20000 };
+export const L942: Leaf = { "t":["string"],"en":["\"project\"","\"channel\""] };
+export const L943: Leaf = { "t":["string"],"en":["\"calendar\"","\"zoom\"","\"meet\"","\"teams\""] };
+export const L944: Leaf = { "t":["string"],"en":["\"none\"","\"working\"","\"ready\""] };
+export const L945: Leaf = { "t":["string"],"c":"\"channel\"" };
+export const L946: Leaf = { "t":["string"],"en":["\"view\"","\"reply\""] };
+export const L947: Leaf = { "t":["string"], re: new RegExp("^jrq_[a-z0-9]+$") };
+export const L948: Leaf = { "t":["string"],"en":["\"waiting\"","\"approved\"","\"declined\""] };
+export const L949: Leaf = { "t":["string"],"en":["\"invited\"","\"active\"","\"suspended\""] };
+export const L950: Leaf = { "t":["string"],"en":["\"pause\"","\"reassign\"","\"revoke\"","\"export\"","\"retain\"","\"keep\"","\"delete\""] };
+export const L951: Leaf = { "t":["string"],"en":["\"closed\"","\"idle\"","\"turn\""] };
+export const L952: Leaf = { "t":["string"],"en":["\"model\"","\"rules\"","\"none\""] };
+export const L953: Leaf = { "t":["string"],"en":["\"forgotten\"","\"off\"","\"nothing_new\""] };
+export const L954: Leaf = { "t":["string"],"en":["\"off\"","\"forgotten\"","\"nothing\"","\"duplicate\""] };
+export const L955: Leaf = { "t":["string"],"en":["\"no_key\"","\"key_unavailable\""] };
+export const L956: Leaf = { "t":["string"],"en":["\"agent\"","\"project\"","\"space\"","\"person\""] };
+export const L957: Leaf = { "t":["string"],"en":["\"space\"","\"project\"","\"person\""] };
+export const L958: Leaf = { "t":["string"],"en":["\"learned\"","\"merged\"","\"flagged\""] };
+export const L959: Leaf = { "t":["string"],"en":["\"learning\"","\"rules_only\""] };
+export const L960: Leaf = { "t":["string"],"en":["\"cap\"","\"no_key\""] };
+export const L961: Leaf = { "t":["string"],"en":["\"local\"","\"key\"","\"off\""] };
+export const L962: Leaf = { "t":["string"],"en":["\"notes\"","\"proposed\"","\"recipes\"","\"journal\""] };
+export const L963: Leaf = { "t":["string"],"en":["\"chat\"","\"channel\"","\"project\"","\"task\"","\"goal\"","\"record\""] };
+export const L964: Leaf = { "t":["string"],"en":["\"archive\"","\"delete\""] };
+export const L965: Leaf = { "t":["string"],"en":["\"short_ack\"","\"mid_tool_loop\"","\"no_match\"","\"duplicate\""] };
+export const L966: Leaf = { "t":["string"],"en":["\"private\"","\"shared\""] };
+export const L967: Leaf = { "t":["string"],"en":["\"keep_a\"","\"keep_b\"","\"keep_both\"","\"drop\""] };
+export const L968: Leaf = { "t":["string"],"en":["\"open\"","\"resolved\""] };
+export const L969: Leaf = { "t":["string"],"en":["\"contradiction\"","\"stale\""] };
+export const L970: Leaf = { "t":["string"],"en":["\"fact\"","\"quote\""] };
+export const L971: Leaf = { "t":["string"],"en":["\"trash\"","\"archive\""] };
+export const L972: Leaf = { "t":["string"],"en":["\"note\"","\"fact\"","\"page\""] };
+export const L973: Leaf = { "t":["string"],"en":["\"create\"","\"edit\"","\"merge\"","\"delete\"","\"restore\"","\"archive\"","\"erase\"","\"learn\"","\"undo\"","\"accept\"","\"reject\"","\"promote\"","\"flag\"","\"resolve\""] };
+export const L974: Leaf = { "t":["string"],"en":["\"google_doc\"","\"google_sheet\"","\"google_slides\"","\"google_file\"","\"word\"","\"excel\"","\"powerpoint\"","\"sharepoint_file\"","\"onedrive_file\"","\"dropbox_file\""] };
+export const L975: Leaf = { "t":["string"],"en":["\"replace_text\"","\"insert_text\"","\"read_cells\"","\"write_cells\"","\"append_rows\""] };
+export const L976: Leaf = { "t":["string"],"en":["\"add\"","\"modify\"","\"delete\"","\"rename\""] };
+export const L977: Leaf = { "t":["string"],"en":["\"google\"","\"microsoft\"","\"dropbox\"","\"client\""] };
+export const L978: Leaf = { "t":["string"],"en":["\"keep_both\"","\"use_theirs\"","\"keep_here\"","\"discard\""] };
+export const L979: Leaf = { "t":["string"],"en":["\"accept\"","\"decline\"","\"tentativelyAccept\""] };
+export const L980: Leaf = { "t":["string"],"c":"\"powershell\"" };
+export const L981: Leaf = { "t":["string"],"en":["\"read\"","\"write\""] };
+export const L982: Leaf = { "t":["string"],"en":["\"created\"","\"updated\"","\"deleted\""] };
+export const L983: Leaf = { "t":["string"],"en":["\"direct\"","\"relay\"","\"tunnel\""] };
+export const L984: Leaf = { "t":["string"], re: new RegExp("^srv_[a-z0-9]+$") };
+export const L985: Leaf = { "t":["string"],"c":"\"pending\"" };
+export const L986: Leaf = { "t":["string"],"en":["\"pending\"","\"approved\"","\"declined\"","\"revoked\""] };
+export const L987: Leaf = { "t":["string"],"c":"\"approved\"" };
+export const L988: Leaf = { "t":["string"],"c":"\"declined\"" };
+export const L989: Leaf = { "t":["string"],"en":["\"pending\"","\"approved\""] };
+export const L990: Leaf = { "t":["string"],"c":"\"allowed\"" };
+export const L991: Leaf = { "t":["string"],"en":["\"renamed\"","\"kept_aside\""] };
+export const L992: Leaf = { "t":["string"],"en":["\"computer\"","\"server\""] };
+export const L993: Leaf = { "t":["string"],"en":["\"none\"","\"claiming\"","\"claimed\"","\"releasing\"","\"failed\""] };
+export const L994: Leaf = { "t":["string"],"c":"\"claiming\"" };
+export const L995: Leaf = { "t":["string"],"en":["\"none\"","\"releasing\""] };
+export const L996: Leaf = { "t":["string"],"en":["\"app\"","\"console\"","\"site\"","\"form\"","\"booking\"","\"hook\""] };
+export const L997: Leaf = { "t":["string"],"en":["\"own_domain\"","\"relay\""] };
+export const L998: Leaf = { "t":["string"],"en":["\"space\"","\"compute\""] };
+export const L999: Leaf = { "t":["string"],"en":["\"pending\"","\"applied\"","\"failed\""] };
+export const L1000: Leaf = { "t":["string"],"xl":100000 };
+export const L1001: Leaf = { "t":["string"],"en":["\"image\"","\"link\""] };
+export const L1002: Leaf = { "t":["string"],"en":["\"all\"","\"mine\"","\"shared\""] };
+export const L1003: Leaf = { "t":["string"],"en":["\"edit\"","\"view\"","\"remove\""] };
+export const L1004: Leaf = { "t":["string"], re: new RegExp("^ntf_[a-z0-9]+$") };
+export const L1005: Leaf = { "t":["string"],"en":["\"person\"","\"role\""] };
+export const L1006: Leaf = { "t":["string"],"en":["\"interrupt\"","\"badge\"","\"digest\""] };
+export const L1007: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"email\""] };
+export const L1008: Leaf = { "t":["string"],"en":["\"home\"","\"chats\"","\"inbox\"","\"records\"","\"files\"","\"apps\"","\"automations\"","\"vault\"","\"settings\"","\"console\""] };
+export const L1009: Leaf = { "t":["string"],"en":["\"send\"","\"money\"","\"keys\"","\"code\"","\"delete\"","\"other\""] };
+export const L1010: Leaf = { "t":["integer"],"mn":1,"mx":525600 };
+export const L1011: Leaf = { "t":["string"],"en":["\"ios\"","\"android\"","\"mac\"","\"windows\"","\"web\""] };
+export const L1012: Leaf = { "t":["string"],"en":["\"interrupt\"","\"badge\"","\"digest\"","\"dropped_muted\"","\"capped\""] };
+export const L1013: Leaf = { "t":["string"],"en":["\"add\"","\"change\"","\"remove\""] };
+export const L1014: Leaf = { "t":["string"],"en":["\"company\"","\"yours\""] };
+export const L1015: Leaf = { "t":["string"],"en":["\"registry\"","\"paste\"","\"import\"","\"hub\"","\"skill\"","\"kit\"","\"hand\""] };
+export const L1016: Leaf = { "t":["string"],"en":["\"mine\""] };
+export const L1017: Leaf = { "t":["string"],"en":["\"oauth\"","\"none\""] };
+export const L1018: Leaf = { "t":["string"], re: new RegExp("^(plg|sko|skl)_[a-z0-9]+$") };
+export const L1019: Leaf = { "t":["string"],"en":["\"official\"","\"smithery\""] };
+export const L1020: Leaf = { "t":["string"],"en":["\"http\"","\"sse\""] };
+export const L1021: Leaf = { "t":["string"],"en":["\"npm\"","\"pypi\"","\"oci\""] };
+export const L1022: Leaf = { "t":["string"],"en":["\"npx\"","\"uvx\"","\"docker\""] };
+export const L1023: Leaf = { "t":["string"],"en":["\"oauth\"","\"key\"","\"none\""] };
+export const L1024: Leaf = { "t":["string"],"en":["\"magic_link\"","\"password\""] };
+export const L1025: Leaf = { "t":["string"],"en":["\"s\"","\"m\"","\"l\"","\"xl\""] };
+export const L1026: Leaf = { "t":["string"],"en":["\"native\"","\"pdf\"","\"office\"","\"none\""] };
+export const L1027: Leaf = { "t":["string"], re: new RegExp("^csc_[a-z0-9]+$") };
+export const L1028: Leaf = { "t":["string"],"en":["\"apply\"","\"keep\""] };
+export const L1029: Leaf = { "t":["string"],"en":["\"working\"","\"done\"","\"needs_you\"","\"stopped\""] };
+export const L1030: Leaf = { "t":["string"], re: new RegExp("^dec_[a-z0-9]+$") };
+export const L1031: Leaf = { "t":["string"],"en":["\"insert\"","\"update\"","\"move\"","\"delete\"","\"set_property\""] };
+export const L1032: Leaf = { "t":["string"],"en":["\"lead\"","\"member\"","\"reviewer\""] };
+export const L1033: Leaf = { "t":["string"],"en":["\"builtin\"","\"kit\""] };
+export const L1034: Leaf = { "t":["string"],"en":["\"api_key\"","\"local_model\""] };
+export const L1035: Leaf = { "t":["string"], re: new RegExp("^sub_[a-z0-9]+$") };
+export const L1036: Leaf = { "t":["string"],"en":["\"created\"","\"edited\"","\"stage\"","\"linked\"","\"unlinked\"","\"removed\"","\"restored\"","\"synced\""] };
+export const L1037: Leaf = { "t":["string"],"en":["\"unavailable\"","\"version_conflict\""] };
+export const L1038: Leaf = { "t":["string"],"en":["\"upsert\"","\"patch\"","\"delete\""] };
+export const L1039: Leaf = { "t":["string"],"ml":1,"xl":4000 };
+export const L1040: Leaf = { "t":["string"],"en":["\"csv\"","\"xlsx\""] };
+export const L1041: Leaf = { "t":["integer"],"mn":1,"mx":2 };
+export const L1042: Leaf = { "t":["string"],"en":["\"accept\"","\"reject\""] };
+export const L1043: Leaf = { "t":["string"],"en":["\"on\"","\"ask\"","\"off\""] };
+export const L1044: Leaf = { "t":["string"],"en":["\"sent\"","\"delivered\"","\"bounced\"","\"complained\"","\"opened\"","\"clicked\"","\"failed\"","\"delayed\""] };
+export const L1045: Leaf = { "t":["string"],"en":["\"sh\"","\"bash\""] };
+export const L1046: Leaf = { "t":["string"],"en":["\"stdout\"","\"stderr\""] };
+export const L1047: Leaf = { "t":["string"],"en":["\"mine\"","\"all\""] };
+export const L1048: Leaf = { "t":["string"],"en":["\"succeeded\"","\"failed\"","\"stopped\""] };
+export const L1049: Leaf = { "t":["string"],"en":["\"mine\"","\"subject\"","\"owner\"","\"all\""] };
+export const L1050: Leaf = { "t":["string"],"en":["\"pause\"","\"resume\"","\"stop\""] };
+export const L1051: Leaf = { "t":["string"],"en":["\"kept\"","\"narrowed\"","\"default\""] };
+export const L1052: Leaf = { "t":["string"],"en":["\"pending\"","\"running\"","\"succeeded\"","\"failed\"","\"skipped\"","\"waiting\"","\"stopped\""] };
+export const L1053: Leaf = { "t":["string"],"xl":600 };
+export const L1054: Leaf = { "t":["string"],"en":["\"not_in_space\"","\"cannot_use_agent\"","\"cannot_read_channel\"","\"agent_missing\""] };
+export const L1055: Leaf = { "t":["string"],"en":["\"ran_once\"","\"skipped\""] };
+export const L1056: Leaf = { "t":["string"],"en":["\"running\"","\"waiting\"","\"done\"","\"failed\"","\"stopped\"","\"skipped\""] };
+export const L1057: Leaf = { "t":["string"],"en":["\"call\"","\"routine\"","\"watch\"","\"goal\"","\"baton\""] };
+export const L1058: Leaf = { "t":["string"],"en":["\"skip\"","\"coalesce\""] };
+export const L1059: Leaf = { "t":["string"], re: new RegExp("^wat_[a-z0-9]+$") };
+export const L1060: Leaf = { "t":["string"],"en":["\"subject_deleted\"","\"left_stage\"","\"stopped\"","\"manual\""] };
+export const L1061: Leaf = { "t":["string"],"en":["\"open\"","\"matched\"","\"expired\"","\"canceled\""] };
+export const L1062: Leaf = { "t":["string"],"en":["\"id_number\"","\"card\"","\"bank\"","\"health\"","\"other\""] };
+export const L1063: Leaf = { "t":["string"],"ml":1,"xl":500 };
+export const L1064: Leaf = { "t":["string"],"en":["\"answered\"","\"no_access\"","\"no_account\"","\"failed\""] };
+export const L1065: Leaf = { "t":["string"],"en":["\"upsert\"","\"delete\""] };
+export const L1066: Leaf = { "t":["string"],"en":["\"personal\""] };
+export const L1067: Leaf = { "t":["string"],"en":["\"project\"","\"imported_sessions\""] };
+export const L1068: Leaf = { "t":["string"],"ml":4,"xl":12 };
+export const L1069: Leaf = { "t":["string"],"en":["\"photo\"","\"name\"","\"handle\"","\"timezone\"","\"hours\"","\"contact\""] };
+export const L1070: Leaf = { "t":["string"],"en":["\"you\"","\"space\""] };
+export const L1071: Leaf = { "t":["string"],"en":["\"pending\"","\"issued\"","\"failed\""] };
+export const L1072: Leaf = { "t":["string"],"en":["\"secret\"","\"plain\""] };
+export const L1073: Leaf = { "t":["string"],"en":["\"all\"","\"production\"","\"previews\""] };
+export const L1074: Leaf = { "t":["integer"],"mn":5,"mx":21600 };
+export const L1075: Leaf = { "t":["string"],"en":["\"site\"","\"artifact\""] };
+export const L1076: Leaf = { "t":["string"],"en":["\"app\"","\"requests\"","\"build\"","\"jobs\""] };
+export const L1077: Leaf = { "t":["string"],"en":["\"error\"","\"warn\"","\"info\""] };
+export const L1078: Leaf = { "t":["string"],"en":["\"1h\"","\"6h\"","\"24h\""] };
+export const L1079: Leaf = { "t":["string"],"ml":8,"xl":200 };
+export const L1080: Leaf = { "t":["string"],"en":["\"worker\""] };
+export const L1081: Leaf = { "t":["string"],"en":["\"setup\"","\"deploy\"","\"fetch\"","\"build\"","\"start\"","\"check\""] };
+export const L1082: Leaf = { "t":["string"],"en":["\"skill\"","\"plugin\"","\"codex\""] };
+export const L1083: Leaf = { "t":["string"],"en":["\"add\"","\"not_now\""] };
+export const L1084: Leaf = { "t":["string"], re: new RegExp("^srl_[a-z0-9]+$") };
+export const L1085: Leaf = { "t":["string"],"en":["\"accepted\"","\"duplicate\"","\"rejected\"","\"failed\"","\"linked_pending\""] };
+export const L1086: Leaf = { "t":["string"],"en":["\"accepted\"","\"duplicate\"","\"rejected\"","\"failed\""] };
+export const L1087: Leaf = { "t":["string"], re: new RegExp("^mat_[a-z0-9]+$") };
+export const L1088: Leaf = { "t":["string"],"en":["\"create\"","\"update\"","\"skip\""] };
+export const L1089: Leaf = { "t":["string"],"en":["\"apps_public\"","\"console\"","\"webhooks\"","\"always_on_runs\"","\"sharing\"","\"members\""] };
+export const L1090: Leaf = { "t":["string"],"en":["\"photo_title\"","\"connect_mailbox\"","\"meet_assistant\"","\"first_project\"","\"import\""] };
+export const L1091: Leaf = { "t":["string"],"en":["\"personal\"","\"team\"","\"member\""] };
+export const L1092: Leaf = { "t":["string"],"en":["\"done\"","\"later\""] };
+export const L1093: Leaf = { "t":["string"],"en":["\"done\"","\"later\"","\"open\""] };
+export const L1094: Leaf = { "t":["string"],"en":["\"relay\"","\"own_domain\""] };
+export const L1095: Leaf = { "t":["string"],"en":["\"starred\"","\"following\"","\"done\"","\"unread\"","\"muted\"","\"pinned\"","\"any\""] };
+export const L1096: Leaf = { "t":["string"],"en":["\"head\"","\"unread\"","\"count\""] };
+export const L1097: Leaf = { "t":["string"],"en":["\"payment\"","\"subscription\"","\"setup\""] };
+export const L1098: Leaf = { "t":["string"],"en":["\"day\"","\"week\"","\"month\"","\"year\""] };
+export const L1099: Leaf = { "t":["string"],"en":["\"duplicate\"","\"fraudulent\"","\"requested_by_customer\""] };
+export const L1100: Leaf = { "t":["string"],"en":["\"desktop\"","\"phone\"","\"web\""] };
+export const L1101: Leaf = { "t":["string"], re: new RegExp("^(https|wss)://") };
+export const L1102: Leaf = { "t":["string"],"en":["\"all\"","\"window\"","\"none\""] };
+export const L1103: Leaf = { "t":["string"],"en":["\"live\"","\"update_required\"","\"resync\"","\"purge\""] };
+export const L1104: Leaf = { "t":["string"],"c":"\"purge\"" };
+export const L1105: Leaf = { "t":["string"],"en":["\"polling\"","\"webhook\""] };
+export const L1106: Leaf = { "t":["string"],"en":["\"object\"","\"array\"","\"empty\"","\"text\""] };
+export const L1107: Leaf = { "t":["string"],"en":["\"mark_removed\"","\"keep\""] };
+export const L1108: Leaf = { "t":["string"],"en":["\"app\"","\"you\"","\"push\""] };
+export const L1109: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"conflict\"","\"error\"","\"schema\""] };
+export const L1110: Leaf = { "t":["string"],"en":["\"pull\"","\"push\"","\"both\""] };
+export const L1111: Leaf = { "t":["string"],"en":["\"synced\"","\"saving\"","\"failed\"","\"local\""] };
+export const L1112: Leaf = { "t":["string"],"en":["\"ours\"","\"theirs\"","\"value\""] };
+export const L1113: Leaf = { "t":["string"],"en":["\"field_added\"","\"field_removed\"","\"field_retyped\"","\"object_removed\""] };
+export const L1114: Leaf = { "t":["string"],"en":["\"own\"","\"space\""] };
+export const L1115: Leaf = { "t":["string"],"en":["\"assigned\"","\"reviewer\"","\"approver\""] };
+export const L1116: Leaf = { "t":["string"],"ml":3 };
+export const L1117: Leaf = { "t":["string"],"xl":200, re: new RegExp("^((vault_item|message_sent|meeting_ended|connection_on):.+)?$") };
+export const L1118: Leaf = { "t":["string"],"en":["\"approve\"","\"reject\""] };
+export const L1119: Leaf = { "t":["string"],"en":["\"done\"","\"fixes\""] };
+export const L1120: Leaf = { "t":["string"],"en":["\"timeout\"","\"manual\"","\"away\""] };
+export const L1121: Leaf = { "t":["string"],"en":["\"mine\"","\"given\"","\"everyone\""] };
+export const L1122: Leaf = { "t":["string"],"en":["\"mine\"","\"assigned_by_me\"","\"following\"","\"record\"","\"run\"","\"all\""] };
+export const L1123: Leaf = { "t":["string"],"en":["\"open\"","\"assigned_by_me\"","\"done\"","\"all\""] };
+export const L1124: Leaf = { "t":["string"],"en":["\"ready\"","\"due_today\"","\"overdue\"","\"blocking\""] };
+export const L1125: Leaf = { "t":["string"],"en":["\"thread\"","\"crew\""] };
+export const L1126: Leaf = { "t":["string"],"en":["\"approve\"","\"send_back\""] };
+export const L1127: Leaf = { "t":["string"],"en":["\"approval\"","\"done\"","\"fixes\"","\"person\""] };
+export const L1128: Leaf = { "t":["string"],"en":["\"keep\"","\"archive\"","\"seen\"","\"done\""] };
+export const L1129: Leaf = { "t":["string"],"en":["\"review\"","\"approval\"","\"done\""] };
+export const L1130: Leaf = { "t":["string"],"en":["\"chat\"","\"run\"","\"gate\"","\"journey\""] };
+export const L1131: Leaf = { "t":["string"], re: new RegExp("^sms_[a-z0-9]+$") };
+export const L1132: Leaf = { "t":["string"],"en":["\"call\"","\"sms\""] };
+export const L1133: Leaf = { "t":["string"],"en":["\"ring\"","\"voicemail\"","\"reject\"","\"agent\""] };
+export const L1134: Leaf = { "t":["string"],"en":["\"start\"","\"stop\""] };
+export const L1135: Leaf = { "t":["string"],"en":["\"queued\"","\"sent\"","\"delivered\"","\"undelivered\"","\"failed\"","\"received\""] };
+export const L1136: Leaf = { "t":["string"],"en":["\"warm\"","\"cold\""] };
+export const L1137: Leaf = { "t":["string"],"en":["\"project\"","\"journey\""] };
+export const L1138: Leaf = { "t":["integer"],"mn":1,"mx":400 };
+export const L1139: Leaf = { "t":["integer"],"mn":0,"mx":5 };
+export const L1140: Leaf = { "t":["string"],"en":["\"agent_computer\"","\"device\""] };
+export const L1141: Leaf = { "t":["integer"],"mn":20,"mx":500 };
+export const L1142: Leaf = { "t":["integer"],"mn":5,"mx":200 };
+export const L1143: Leaf = { "t":["string"],"en":["\"deny\"","\"ask\"","\"allow\"","\"none\""] };
+export const L1144: Leaf = { "t":["integer"],"mn":1,"mx":3600 };
+export const L1145: Leaf = { "t":["string"],"en":["\"running\"","\"asleep\"","\"waiting\"","\"none\"","\"unavailable\""] };
+export const L1146: Leaf = { "t":["string"],"en":["\"space\"","\"server\""] };
+export const L1147: Leaf = { "t":["string"],"en":["\"terminal\"","\"job\"","\"server\"","\"tab\""] };
+export const L1148: Leaf = { "t":["string"],"en":["\"person\"","\"running\"","\"watched\"","\"held\"","\"waiting\"","\"typed\"","\"in_front\"","\"busy\""] };
+export const L1149: Leaf = { "t":["string"],"en":["\"chat\"","\"agent\""] };
+export const L1150: Leaf = { "t":["string"],"en":["\"lead\"","\"listen\"","\"quiet\""] };
+export const L1151: Leaf = { "t":["integer"],"mn":1,"mx":7 };
+export const L1152: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\"","\"leave\""] };
+export const L1153: Leaf = { "t":["string"],"en":["\"follow\"","\"mute\"","\"none\""] };
+export const L1154: Leaf = { "t":["string"],"en":["\"created\"","\"latest\""] };
+export const L1155: Leaf = { "t":["string"],"en":["\"open\"","\"done\"","\"all\""] };
+export const L1156: Leaf = { "t":["integer"],"mn":-840,"mx":840 };
+export const L1157: Leaf = { "t":["string"],"en":["\"engine\"","\"outside_queue\""] };
+export const L1158: Leaf = { "t":["string"],"ml":1,"xl":20 };
+export const L1159: Leaf = { "t":["string"],"en":["\"waiting\"","\"on\"","\"off\""] };
+export const L1160: Leaf = { "t":["string"],"en":["\"hangup\"","\"hold\"","\"resume\"","\"redirect\""] };
+export const L1161: Leaf = { "t":["string"],"en":["\"voice\"","\"sms\"","\"status\"","\"recording\""] };
+export const L1162: Leaf = { "t":["string"],"en":["\"stable\"","\"beta\"","\"nightly\""] };
+export const L1163: Leaf = { "t":["string"],"en":["\"ok\"","\"failed\"","\"rolled_back\""] };
+export const L1164: Leaf = { "t":["string"],"en":["\"connected\"","\"waiting_person\"","\"waiting_admin\"","\"declined\"","\"no_connector\""] };
+export const L1165: Leaf = { "t":["string"],"en":["\"asked\"","\"connected\"","\"declined\""] };
+export const L1166: Leaf = { "t":["string"],"en":["\"asker\"","\"anyone\""] };
+export const L1167: Leaf = { "t":["string"],"en":["\"connected\"","\"wrong\"","\"offline\""] };
+export const L1168: Leaf = { "t":["string"],"en":["\"env\"","\"http_header\"","\"browser\"","\"terminal\"","\"file\"","\"git_credential\"","\"container_env\"","\"route_auth\"","\"database_address\""] };
+export const L1169: Leaf = { "t":["string"],"en":["\"device\"","\"host\"","\"computer\""] };
+export const L1170: Leaf = { "t":["string"],"en":["\"password\"","\"passphrase\"","\"token\""] };
+export const L1171: Leaf = { "t":["integer"],"mn":8,"mx":128 };
+export const L1172: Leaf = { "t":["integer"],"mn":3,"mx":10 };
+export const L1173: Leaf = { "t":["string"],"en":["\"fair\"","\"good\"","\"strong\""] };
+export const L1174: Leaf = { "t":["string"],"en":["\"weak\"","\"reused\"","\"stale\"","\"rotation_due\""] };
+export const L1175: Leaf = { "t":["string"],"en":["\"onepassword\"","\"bitwarden\"","\"lastpass\"","\"chrome\""] };
+export const L1176: Leaf = { "t":["string"],"en":["\"skip\"","\"overwrite\"","\"keep_both\""] };
+export const L1177: Leaf = { "t":["string"],"en":["\"created\"","\"used\"","\"revealed\"","\"edited\"","\"moved\"","\"rotated\"","\"shared\"","\"unshared\"","\"exported\"","\"deleted\"","\"restored\""] };
+export const L1178: Leaf = { "t":["integer"],"mn":12,"mx":128 };
+export const L1179: Leaf = { "t":["string"],"en":["\"GET\"","\"HEAD\"","\"POST\"","\"PUT\"","\"PATCH\"","\"DELETE\"","\"OPTIONS\""] };
+export const L1180: Leaf = { "t":["string"],"en":["\"filled\"","\"withheld\"","\"answer_withheld\""] };
+export const L1181: Leaf = { "t":["string"],"xl":320 };
+export const L1182: Leaf = { "t":["string"],"ml":1,"xl":1024 };
+export const L1183: Leaf = { "t":["string"],"en":["\"known\"","\"changed\"","\"new\""] };
+export const L1184: Leaf = { "t":["string"],"en":["\"add\"","\"done\"","\"list\"","\"rules\""] };
+export const L1185: Leaf = { "t":["string"],"xl":512 };
+export const L1186: Leaf = { "t":["string"],"xl":128 };
+export const L1187: Leaf = { "t":["string"],"en":["\"none\"","\"local\"","\"cloud\""] };
+export const L1188: Leaf = { "t":["string"],"en":["\"scheduled\"","\"live\"","\"upcoming\"","\"previous\""] };
+export const L1189: Leaf = { "t":["string"],"en":["\"meeting.started\"","\"meeting.ended\"","\"recording.completed\"","\"recording.transcript_completed\"","\"endpoint.url_validation\""] };
+export const L1190: Leaf = { "t":["string"],"en":["\"role\"","\"group\"","\"membership\"","\"label\"","\"actor\"","\"assignment\""] };
+export const L1191: Leaf = { "t":["string"],"en":["\"on\"","\"save\"","\"restore\"","\"promote\"","\"cleared\""] };
+export const L1192: Leaf = { "t":["string"],"en":["\"self_trigger\"","\"depth_limit\"","\"paused\"","\"filter_error\"","\"outsider\""] };
+export const L1193: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"paused\"","\"resumed\"","\"removed\""] };
+export const L1194: Leaf = { "t":["string"],"en":["\"person\"","\"activity\""] };
+export const L1195: Leaf = { "t":["string"],"en":["\"question\"","\"plan\""] };
+export const L1196: Leaf = { "t":["string"],"en":["\"vyre\"","\"google\"","\"microsoft\"","\"booking\""] };
+export const L1197: Leaf = { "t":["string"],"en":["\"done\"","\"dismissed\""] };
+export const L1198: Leaf = { "t":["string"],"en":["\"runner_unverified\""] };
+export const L1199: Leaf = { "t":["string"],"en":["\"fork_with_secrets\"","\"cap_reached\"","\"not_enabled\"","\"no_key\"","\"runner_unverified\""] };
+export const L1200: Leaf = { "t":["string"],"en":["\"too_long\"","\"no_run\""] };
+export const L1201: Leaf = { "t":["string"],"en":["\"idle\"","\"requested\""] };
+export const L1202: Leaf = { "t":["string"],"en":["\"rule\"","\"person\"","\"agent\""] };
+export const L1203: Leaf = { "t":["string"],"en":["\"assigned\"","\"delegated\"","\"escalated\""] };
+export const L1204: Leaf = { "t":["string"],"en":["\"success\"","\"failure\"","\"neutral\"","\"cancelled\"","\"timed_out\"","\"action_required\""] };
+export const L1205: Leaf = { "t":["string"],"c":"\"google\"" };
+export const L1206: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"paused\"","\"resumed\"","\"allowed_once\"","\"allowed_always\"","\"allow_removed\"","\"allow_kept\"","\"denied\"","\"agents_on\"","\"agents_off\""] };
+export const L1207: Leaf = { "t":["string"],"en":["\"first_device\"","\"password_change\"","\"reset\"","\"recovery\"","\"space_key_epoch\"","\"new_device\"","\"link\""] };
+export const L1208: Leaf = { "t":["string"],"xl":16 };
+export const L1209: Leaf = { "t":["string"],"en":["\"nickname\"","\"limits\"","\"drain\"","\"pins\"","\"full\"","\"room\""] };
+export const L1210: Leaf = { "t":["string"],"en":["\"time_and_attendees\"","\"link\"","\"person\""] };
+export const L1211: Leaf = { "t":["string"],"en":["\"on\"","\"rotated\"","\"off\"","\"role\""] };
+export const L1212: Leaf = { "t":["string"],"c":"\"microsoft\"" };
+export const L1213: Leaf = { "t":["string"],"en":["\"unsupported\"","\"too_large\"","\"corrupt\"","\"converter_down\"","\"timeout\""] };
+export const L1214: Leaf = { "t":["string"],"en":["\"thumbnail\"","\"pages\"","\"text\""] };
+export const L1215: Leaf = { "t":["string"],"en":["\"new\"","\"channel\"","\"journey\"","\"template\""] };
+export const L1216: Leaf = { "t":["string"],"en":["\"accepted\"","\"rejected\""] };
+export const L1217: Leaf = { "t":["string"],"en":["\"in_review\"","\"approved\"","\"rejected\""] };
+export const L1218: Leaf = { "t":["string"],"en":["\"bad_credentials\"","\"bad_code\"","\"locked\"","\"sso_denied\""] };
+export const L1219: Leaf = { "t":["string"],"en":["\"password\"","\"github\"","\"sso\"","\"pair\"","\"recovery\""] };
+export const L1220: Leaf = { "t":["string"],"en":["\"staging\"","\"preview\""] };
+export const L1221: Leaf = { "t":["string"],"en":["\"added\"","\"changed\"","\"removed\"","\"updated\""] };
+export const L1222: Leaf = { "t":["string"],"en":["\"rule\"","\"person\""] };
+export const L1223: Leaf = { "t":["string"],"en":["\"bad_signature\"","\"unknown_source\"","\"paused\"","\"too_large\"","\"bad_payload\""] };
+export const L1224: Leaf = { "t":["string"],"en":["\"read\"","\"done\"","\"star\"","\"follow\"","\"mute\"","\"pin\""] };
+export const L1225: Leaf = { "t":["string"],"en":["\"finished\"","\"blocked\"","\"asked\""] };
+export const L1226: Leaf = { "t":["string"],"en":["\"day\"","\"time\""] };
+export const L1227: Leaf = { "t":["string"],"en":["\"added\"","\"removed\""] };
+export const L1228: Leaf = { "t":["string"],"en":["\"record\"","\"file\"","\"dependency\""] };
+export const L1229: Leaf = { "t":["string"],"en":["\"unblock_waiting\"","\"idle_agent\"","\"waiting_on_decision\"","\"unseen\"","\"still_unseen\""] };
+export const L1230: Leaf = { "t":["string"],"en":["\"work\"","\"review\"","\"approval\""] };
+export const L1231: Leaf = { "t":["string"],"en":["\"person\"","\"write\"","\"wake\""] };
+export const L1232: Leaf = { "t":["string"],"en":["\"person\"","\"mention\""] };
 
 export function d_s_016e5e2f02(v: unknown, p: string, e: string[]): void {
 {
@@ -1225,15 +1300,15 @@ if ("optional" in o5) lf(o5["optional"], p + '/' + i4 + "/optional", e, L3);
 
 export function d_s_02b7591c93(v: unknown, p: string, e: string[]): void {
 {
-const x11 = v;
-const g11 = typeOf(x11);
-const b11: string[] = []; lf(x11, p, b11, L0); if (b11.length) e.push(...b11);
-if (g11 === "object") {
-if (g11 === 'object') { const o11 = x11 as Record<string, unknown>;
-if (!("agentId" in o11)) e.push(p + "/agentId" + ': required');
-if (!("by" in o11)) e.push(p + "/by" + ': required');
-if ("agentId" in o11) lf(o11["agentId"], p + "/agentId", e, L17);
-if ("by" in o11) lf(o11["by"], p + "/by", e, L1);
+const x12 = v;
+const g12 = typeOf(x12);
+const b12: string[] = []; lf(x12, p, b12, L0); if (b12.length) e.push(...b12);
+if (g12 === "object") {
+if (g12 === 'object') { const o12 = x12 as Record<string, unknown>;
+if (!("agentId" in o12)) e.push(p + "/agentId" + ': required');
+if (!("by" in o12)) e.push(p + "/by" + ': required');
+if ("agentId" in o12) lf(o12["agentId"], p + "/agentId", e, L18);
+if ("by" in o12) lf(o12["by"], p + "/by", e, L1);
 }
 }
 }
@@ -1241,13 +1316,13 @@ if ("by" in o11) lf(o11["by"], p + "/by", e, L1);
 
 export function d_s_0506fc3ab2(v: unknown, p: string, e: string[]): void {
 {
-const x32 = v;
-const g32 = typeOf(x32);
-const b32: string[] = []; lf(x32, p, b32, L0); if (b32.length) e.push(...b32);
-if (g32 === "object") {
-if (g32 === 'object') { const o32 = x32 as Record<string, unknown>;
-if (!("at" in o32)) e.push(p + "/at" + ': required');
-if ("at" in o32) lf(o32["at"], p + "/at", e, L11);
+const x33 = v;
+const g33 = typeOf(x33);
+const b33: string[] = []; lf(x33, p, b33, L0); if (b33.length) e.push(...b33);
+if (g33 === "object") {
+if (g33 === 'object') { const o33 = x33 as Record<string, unknown>;
+if (!("at" in o33)) e.push(p + "/at" + ': required');
+if ("at" in o33) lf(o33["at"], p + "/at", e, L11);
 }
 }
 }
@@ -1255,15 +1330,15 @@ if ("at" in o32) lf(o32["at"], p + "/at", e, L11);
 
 export function d_s_0977332dc5(v: unknown, p: string, e: string[]): void {
 {
-const x52 = v;
-const g52 = typeOf(x52);
-const b52: string[] = []; lf(x52, p, b52, L0); if (b52.length) e.push(...b52);
-if (g52 === "object") {
-if (g52 === 'object') { const o52 = x52 as Record<string, unknown>;
-if (!("blobId" in o52)) e.push(p + "/blobId" + ': required');
-if (!("size" in o52)) e.push(p + "/size" + ': required');
-if ("blobId" in o52) lf(o52["blobId"], p + "/blobId", e, L47);
-if ("size" in o52) lf(o52["size"], p + "/size", e, L2);
+const x63 = v;
+const g63 = typeOf(x63);
+const b63: string[] = []; lf(x63, p, b63, L0); if (b63.length) e.push(...b63);
+if (g63 === "object") {
+if (g63 === 'object') { const o63 = x63 as Record<string, unknown>;
+if (!("blobId" in o63)) e.push(p + "/blobId" + ': required');
+if (!("size" in o63)) e.push(p + "/size" + ': required');
+if ("blobId" in o63) lf(o63["blobId"], p + "/blobId", e, L56);
+if ("size" in o63) lf(o63["size"], p + "/size", e, L2);
 }
 }
 }
@@ -1271,15 +1346,15 @@ if ("size" in o52) lf(o52["size"], p + "/size", e, L2);
 
 export function d_s_0a70adf1b7(v: unknown, p: string, e: string[]): void {
 {
-const x58 = v;
-const g58 = typeOf(x58);
-const b58: string[] = []; lf(x58, p, b58, L0); if (b58.length) e.push(...b58);
-if (g58 === "object") {
-if (g58 === 'object') { const o58 = x58 as Record<string, unknown>;
-if (!("state" in o58)) e.push(p + "/state" + ': required');
-if ("state" in o58) lf(o58["state"], p + "/state", e, L49);
-if ("detail" in o58) lf(o58["detail"], p + "/detail", e, L1);
-if ("latencyMs" in o58) lf(o58["latencyMs"], p + "/latencyMs", e, L2);
+const x68 = v;
+const g68 = typeOf(x68);
+const b68: string[] = []; lf(x68, p, b68, L0); if (b68.length) e.push(...b68);
+if (g68 === "object") {
+if (g68 === 'object') { const o68 = x68 as Record<string, unknown>;
+if (!("state" in o68)) e.push(p + "/state" + ': required');
+if ("state" in o68) lf(o68["state"], p + "/state", e, L58);
+if ("detail" in o68) lf(o68["detail"], p + "/detail", e, L1);
+if ("latencyMs" in o68) lf(o68["latencyMs"], p + "/latencyMs", e, L2);
 }
 }
 }
@@ -1287,22 +1362,22 @@ if ("latencyMs" in o58) lf(o58["latencyMs"], p + "/latencyMs", e, L2);
 
 export function d_s_0c2db29a95(v: unknown, p: string, e: string[]): void {
 {
-const x64 = v;
-const g64 = typeOf(x64);
-const b64: string[] = []; lf(x64, p, b64, L4); if (b64.length) e.push(...b64);
-if (g64 === "array") {
-if (g64 === 'array') { const a64 = x64 as unknown[];
-for (let i64 = 0; i64 < a64.length; i64++) {
+const x79 = v;
+const g79 = typeOf(x79);
+const b79: string[] = []; lf(x79, p, b79, L4); if (b79.length) e.push(...b79);
+if (g79 === "array") {
+if (g79 === 'array') { const a79 = x79 as unknown[];
+for (let i79 = 0; i79 < a79.length; i79++) {
 {
-const x65 = a64[i64];
-const g65 = typeOf(x65);
-const b65: string[] = []; lf(x65, p + '/' + i64, b65, L0); if (b65.length) e.push(...b65);
-if (g65 === "object") {
-if (g65 === 'object') { const o65 = x65 as Record<string, unknown>;
-if (!("name" in o65)) e.push(p + '/' + i64 + "/name" + ': required');
-if (!("fileId" in o65)) e.push(p + '/' + i64 + "/fileId" + ': required');
-if ("name" in o65) lf(o65["name"], p + '/' + i64 + "/name", e, L1);
-if ("fileId" in o65) lf(o65["fileId"], p + '/' + i64 + "/fileId", e, L40);
+const x80 = a79[i79];
+const g80 = typeOf(x80);
+const b80: string[] = []; lf(x80, p + '/' + i79, b80, L0); if (b80.length) e.push(...b80);
+if (g80 === "object") {
+if (g80 === 'object') { const o80 = x80 as Record<string, unknown>;
+if (!("name" in o80)) e.push(p + '/' + i79 + "/name" + ': required');
+if (!("fileId" in o80)) e.push(p + '/' + i79 + "/fileId" + ': required');
+if ("name" in o80) lf(o80["name"], p + '/' + i79 + "/name", e, L1);
+if ("fileId" in o80) lf(o80["fileId"], p + '/' + i79 + "/fileId", e, L48);
 }
 }
 }
@@ -1314,21 +1389,21 @@ if ("fileId" in o65) lf(o65["fileId"], p + '/' + i64 + "/fileId", e, L40);
 
 export function d_s_0e0e29eef2(v: unknown, p: string, e: string[]): void {
 {
-const x72 = v;
-const g72 = typeOf(x72);
-const b72: string[] = []; lf(x72, p, b72, L0); if (b72.length) e.push(...b72);
-if (g72 === "object") {
-if (g72 === 'object') { const o72 = x72 as Record<string, unknown>;
-if (!("excluded" in o72)) e.push(p + "/excluded" + ': required');
-if ("excluded" in o72) {
+const x88 = v;
+const g88 = typeOf(x88);
+const b88: string[] = []; lf(x88, p, b88, L0); if (b88.length) e.push(...b88);
+if (g88 === "object") {
+if (g88 === 'object') { const o88 = x88 as Record<string, unknown>;
+if (!("excluded" in o88)) e.push(p + "/excluded" + ': required');
+if ("excluded" in o88) {
 {
-const x73 = o72["excluded"];
-const g73 = typeOf(x73);
-const b73: string[] = []; lf(x73, p + "/excluded", b73, L4); if (b73.length) e.push(...b73);
-if (g73 === "array") {
-if (g73 === 'array') { const a73 = x73 as unknown[];
-for (let i73 = 0; i73 < a73.length; i73++) {
-lf(a73[i73], p + "/excluded" + '/' + i73, e, L6);
+const x89 = o88["excluded"];
+const g89 = typeOf(x89);
+const b89: string[] = []; lf(x89, p + "/excluded", b89, L4); if (b89.length) e.push(...b89);
+if (g89 === "array") {
+if (g89 === 'array') { const a89 = x89 as unknown[];
+for (let i89 = 0; i89 < a89.length; i89++) {
+lf(a89[i89], p + "/excluded" + '/' + i89, e, L6);
 }
 }
 }
@@ -1341,53 +1416,53 @@ lf(a73[i73], p + "/excluded" + '/' + i73, e, L6);
 
 export function d_s_12617633eb(v: unknown, p: string, e: string[]): void {
 {
-const x85 = v;
-const g85 = typeOf(x85);
-const b85: string[] = []; lf(x85, p, b85, L0); if (b85.length) e.push(...b85);
-if (g85 === "object") {
-if (g85 === 'object') { const o85 = x85 as Record<string, unknown>;
-if (!("name" in o85)) e.push(p + "/name" + ': required');
-if (!("label" in o85)) e.push(p + "/label" + ': required');
-if (!("options" in o85)) e.push(p + "/options" + ': required');
-if ("name" in o85) lf(o85["name"], p + "/name", e, L1);
-if ("label" in o85) lf(o85["label"], p + "/label", e, L1);
-if ("options" in o85) {
+const x101 = v;
+const g101 = typeOf(x101);
+const b101: string[] = []; lf(x101, p, b101, L0); if (b101.length) e.push(...b101);
+if (g101 === "object") {
+if (g101 === 'object') { const o101 = x101 as Record<string, unknown>;
+if (!("name" in o101)) e.push(p + "/name" + ': required');
+if (!("label" in o101)) e.push(p + "/label" + ': required');
+if (!("options" in o101)) e.push(p + "/options" + ': required');
+if ("name" in o101) lf(o101["name"], p + "/name", e, L1);
+if ("label" in o101) lf(o101["label"], p + "/label", e, L1);
+if ("options" in o101) {
 {
-const x86 = o85["options"];
-const g86 = typeOf(x86);
-const b86: string[] = []; lf(x86, p + "/options", b86, L4); if (b86.length) e.push(...b86);
-if (g86 === "array") {
-if (g86 === 'array') { const a86 = x86 as unknown[];
-for (let i86 = 0; i86 < a86.length; i86++) {
+const x102 = o101["options"];
+const g102 = typeOf(x102);
+const b102: string[] = []; lf(x102, p + "/options", b102, L4); if (b102.length) e.push(...b102);
+if (g102 === "array") {
+if (g102 === 'array') { const a102 = x102 as unknown[];
+for (let i102 = 0; i102 < a102.length; i102++) {
 {
-const x87 = a86[i86];
-const g87 = typeOf(x87);
-const b87: string[] = []; lf(x87, p + "/options" + '/' + i86, b87, L0); if (b87.length) e.push(...b87);
-if (g87 === "object") {
-if (g87 === 'object') { const o87 = x87 as Record<string, unknown>;
-if (!("value" in o87)) e.push(p + "/options" + '/' + i86 + "/value" + ': required');
-if (!("label" in o87)) e.push(p + "/options" + '/' + i86 + "/label" + ': required');
-if (!("connector" in o87)) e.push(p + "/options" + '/' + i86 + "/connector" + ': required');
-if (!("hosts" in o87)) e.push(p + "/options" + '/' + i86 + "/hosts" + ': required');
-if (!("revision" in o87)) e.push(p + "/options" + '/' + i86 + "/revision" + ': required');
-if ("value" in o87) lf(o87["value"], p + "/options" + '/' + i86 + "/value", e, L1);
-if ("label" in o87) lf(o87["label"], p + "/options" + '/' + i86 + "/label", e, L1);
-if ("connector" in o87) lf(o87["connector"], p + "/options" + '/' + i86 + "/connector", e, L1);
-if ("hosts" in o87) {
+const x103 = a102[i102];
+const g103 = typeOf(x103);
+const b103: string[] = []; lf(x103, p + "/options" + '/' + i102, b103, L0); if (b103.length) e.push(...b103);
+if (g103 === "object") {
+if (g103 === 'object') { const o103 = x103 as Record<string, unknown>;
+if (!("value" in o103)) e.push(p + "/options" + '/' + i102 + "/value" + ': required');
+if (!("label" in o103)) e.push(p + "/options" + '/' + i102 + "/label" + ': required');
+if (!("connector" in o103)) e.push(p + "/options" + '/' + i102 + "/connector" + ': required');
+if (!("hosts" in o103)) e.push(p + "/options" + '/' + i102 + "/hosts" + ': required');
+if (!("revision" in o103)) e.push(p + "/options" + '/' + i102 + "/revision" + ': required');
+if ("value" in o103) lf(o103["value"], p + "/options" + '/' + i102 + "/value", e, L1);
+if ("label" in o103) lf(o103["label"], p + "/options" + '/' + i102 + "/label", e, L1);
+if ("connector" in o103) lf(o103["connector"], p + "/options" + '/' + i102 + "/connector", e, L1);
+if ("hosts" in o103) {
 {
-const x88 = o87["hosts"];
-const g88 = typeOf(x88);
-const b88: string[] = []; lf(x88, p + "/options" + '/' + i86 + "/hosts", b88, L4); if (b88.length) e.push(...b88);
-if (g88 === "array") {
-if (g88 === 'array') { const a88 = x88 as unknown[];
-for (let i88 = 0; i88 < a88.length; i88++) {
-lf(a88[i88], p + "/options" + '/' + i86 + "/hosts" + '/' + i88, e, L1);
+const x104 = o103["hosts"];
+const g104 = typeOf(x104);
+const b104: string[] = []; lf(x104, p + "/options" + '/' + i102 + "/hosts", b104, L4); if (b104.length) e.push(...b104);
+if (g104 === "array") {
+if (g104 === 'array') { const a104 = x104 as unknown[];
+for (let i104 = 0; i104 < a104.length; i104++) {
+lf(a104[i104], p + "/options" + '/' + i102 + "/hosts" + '/' + i104, e, L1);
 }
 }
 }
 }
 }
-if ("revision" in o87) lf(o87["revision"], p + "/options" + '/' + i86 + "/revision", e, L1);
+if ("revision" in o103) lf(o103["revision"], p + "/options" + '/' + i102 + "/revision", e, L1);
 }
 }
 }
@@ -1403,28 +1478,28 @@ if ("revision" in o87) lf(o87["revision"], p + "/options" + '/' + i86 + "/revisi
 
 export function d_s_13c1b1d2bc(v: unknown, p: string, e: string[]): void {
 {
-const x99 = v;
-const g99 = typeOf(x99);
-const b99: string[] = []; lf(x99, p, b99, L4); if (b99.length) e.push(...b99);
-if (g99 === "array") {
-if (g99 === 'array') { const a99 = x99 as unknown[];
-for (let i99 = 0; i99 < a99.length; i99++) {
+const x115 = v;
+const g115 = typeOf(x115);
+const b115: string[] = []; lf(x115, p, b115, L4); if (b115.length) e.push(...b115);
+if (g115 === "array") {
+if (g115 === 'array') { const a115 = x115 as unknown[];
+for (let i115 = 0; i115 < a115.length; i115++) {
 {
-const x100 = a99[i99];
-const g100 = typeOf(x100);
-const b100: string[] = []; lf(x100, p + '/' + i99, b100, L0); if (b100.length) e.push(...b100);
-if (g100 === "object") {
-if (g100 === 'object') { const o100 = x100 as Record<string, unknown>;
-if (!("purpose" in o100)) e.push(p + '/' + i99 + "/purpose" + ': required');
-if (!("type" in o100)) e.push(p + '/' + i99 + "/type" + ': required');
-if (!("name" in o100)) e.push(p + '/' + i99 + "/name" + ': required');
-if (!("value" in o100)) e.push(p + '/' + i99 + "/value" + ': required');
-if (!("state" in o100)) e.push(p + '/' + i99 + "/state" + ': required');
-if ("purpose" in o100) lf(o100["purpose"], p + '/' + i99 + "/purpose", e, L67);
-if ("type" in o100) lf(o100["type"], p + '/' + i99 + "/type", e, L68);
-if ("name" in o100) lf(o100["name"], p + '/' + i99 + "/name", e, L1);
-if ("value" in o100) lf(o100["value"], p + '/' + i99 + "/value", e, L1);
-if ("state" in o100) lf(o100["state"], p + '/' + i99 + "/state", e, L16);
+const x116 = a115[i115];
+const g116 = typeOf(x116);
+const b116: string[] = []; lf(x116, p + '/' + i115, b116, L0); if (b116.length) e.push(...b116);
+if (g116 === "object") {
+if (g116 === 'object') { const o116 = x116 as Record<string, unknown>;
+if (!("purpose" in o116)) e.push(p + '/' + i115 + "/purpose" + ': required');
+if (!("type" in o116)) e.push(p + '/' + i115 + "/type" + ': required');
+if (!("name" in o116)) e.push(p + '/' + i115 + "/name" + ': required');
+if (!("value" in o116)) e.push(p + '/' + i115 + "/value" + ': required');
+if (!("state" in o116)) e.push(p + '/' + i115 + "/state" + ': required');
+if ("purpose" in o116) lf(o116["purpose"], p + '/' + i115 + "/purpose", e, L77);
+if ("type" in o116) lf(o116["type"], p + '/' + i115 + "/type", e, L78);
+if ("name" in o116) lf(o116["name"], p + '/' + i115 + "/name", e, L1);
+if ("value" in o116) lf(o116["value"], p + '/' + i115 + "/value", e, L1);
+if ("state" in o116) lf(o116["state"], p + '/' + i115 + "/state", e, L17);
 }
 }
 }
@@ -1436,22 +1511,22 @@ if ("state" in o100) lf(o100["state"], p + '/' + i99 + "/state", e, L16);
 
 export function d_s_13ee309840(v: unknown, p: string, e: string[]): void {
 {
-const x101 = v;
-const g101 = typeOf(x101);
-const b101: string[] = []; lf(x101, p, b101, L4); if (b101.length) e.push(...b101);
-if (g101 === "array") {
-if (g101 === 'array') { const a101 = x101 as unknown[];
-for (let i101 = 0; i101 < a101.length; i101++) {
+const x117 = v;
+const g117 = typeOf(x117);
+const b117: string[] = []; lf(x117, p, b117, L4); if (b117.length) e.push(...b117);
+if (g117 === "array") {
+if (g117 === 'array') { const a117 = x117 as unknown[];
+for (let i117 = 0; i117 < a117.length; i117++) {
 {
-const x102 = a101[i101];
-const g102 = typeOf(x102);
-const b102: string[] = []; lf(x102, p + '/' + i101, b102, L0); if (b102.length) e.push(...b102);
-if (g102 === "object") {
-if (g102 === 'object') { const o102 = x102 as Record<string, unknown>;
-if (!("path" in o102)) e.push(p + '/' + i101 + "/path" + ': required');
-if (!("before" in o102)) e.push(p + '/' + i101 + "/before" + ': required');
-if (!("after" in o102)) e.push(p + '/' + i101 + "/after" + ': required');
-if ("path" in o102) lf(o102["path"], p + '/' + i101 + "/path", e, L1);
+const x118 = a117[i117];
+const g118 = typeOf(x118);
+const b118: string[] = []; lf(x118, p + '/' + i117, b118, L0); if (b118.length) e.push(...b118);
+if (g118 === "object") {
+if (g118 === 'object') { const o118 = x118 as Record<string, unknown>;
+if (!("path" in o118)) e.push(p + '/' + i117 + "/path" + ': required');
+if (!("before" in o118)) e.push(p + '/' + i117 + "/before" + ': required');
+if (!("after" in o118)) e.push(p + '/' + i117 + "/after" + ': required');
+if ("path" in o118) lf(o118["path"], p + '/' + i117 + "/path", e, L1);
 }
 }
 }
@@ -1463,16 +1538,16 @@ if ("path" in o102) lf(o102["path"], p + '/' + i101 + "/path", e, L1);
 
 export function d_s_162b976a1c(v: unknown, p: string, e: string[]): void {
 {
-const x108 = v;
-const g108 = typeOf(x108);
-const b108: string[] = []; lf(x108, p, b108, L0); if (b108.length) e.push(...b108);
-if (g108 === "object") {
-if (g108 === 'object') { const o108 = x108 as Record<string, unknown>;
-if (!("email" in o108)) e.push(p + "/email" + ': required');
-if (!("idempotencyKey" in o108)) e.push(p + "/idempotencyKey" + ': required');
-if ("email" in o108) lf(o108["email"], p + "/email", e, L6);
-if ("userId" in o108) lf(o108["userId"], p + "/userId", e, L22);
-if ("idempotencyKey" in o108) lf(o108["idempotencyKey"], p + "/idempotencyKey", e, L57);
+const x128 = v;
+const g128 = typeOf(x128);
+const b128: string[] = []; lf(x128, p, b128, L0); if (b128.length) e.push(...b128);
+if (g128 === "object") {
+if (g128 === 'object') { const o128 = x128 as Record<string, unknown>;
+if (!("email" in o128)) e.push(p + "/email" + ': required');
+if (!("idempotencyKey" in o128)) e.push(p + "/idempotencyKey" + ': required');
+if ("email" in o128) lf(o128["email"], p + "/email", e, L6);
+if ("userId" in o128) lf(o128["userId"], p + "/userId", e, L23);
+if ("idempotencyKey" in o128) lf(o128["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -1480,16 +1555,16 @@ if ("idempotencyKey" in o108) lf(o108["idempotencyKey"], p + "/idempotencyKey", 
 
 export function d_s_173d2b8b74(v: unknown, p: string, e: string[]): void {
 {
-const x116 = v;
-const g116 = typeOf(x116);
-const b116: string[] = []; lf(x116, p, b116, L0); if (b116.length) e.push(...b116);
-if (g116 === "object") {
-if (g116 === 'object') { const o116 = x116 as Record<string, unknown>;
-if (!("accountId" in o116)) e.push(p + "/accountId" + ': required');
-if (!("email" in o116)) e.push(p + "/email" + ': required');
-if ("accountId" in o116) lf(o116["accountId"], p + "/accountId", e, L1);
-if ("email" in o116) lf(o116["email"], p + "/email", e, L6);
-if ("mailboxId" in o116) lf(o116["mailboxId"], p + "/mailboxId", e, L30);
+const x136 = v;
+const g136 = typeOf(x136);
+const b136: string[] = []; lf(x136, p, b136, L0); if (b136.length) e.push(...b136);
+if (g136 === "object") {
+if (g136 === 'object') { const o136 = x136 as Record<string, unknown>;
+if (!("accountId" in o136)) e.push(p + "/accountId" + ': required');
+if (!("email" in o136)) e.push(p + "/email" + ': required');
+if ("accountId" in o136) lf(o136["accountId"], p + "/accountId", e, L1);
+if ("email" in o136) lf(o136["email"], p + "/email", e, L6);
+if ("mailboxId" in o136) lf(o136["mailboxId"], p + "/mailboxId", e, L31);
 }
 }
 }
@@ -1497,30 +1572,30 @@ if ("mailboxId" in o116) lf(o116["mailboxId"], p + "/mailboxId", e, L30);
 
 export function d_s_1fff9c7146(v: unknown, p: string, e: string[]): void {
 {
-const x172 = v;
-const g172 = typeOf(x172);
-const b172: string[] = []; lf(x172, p, b172, L0); if (b172.length) e.push(...b172);
-if (g172 === "object") {
-if (g172 === 'object') { const o172 = x172 as Record<string, unknown>;
-if (!("country" in o172)) e.push(p + "/country" + ': required');
-if ("country" in o172) lf(o172["country"], p + "/country", e, L1);
-if ("areaCode" in o172) lf(o172["areaCode"], p + "/areaCode", e, L1);
-if ("contains" in o172) lf(o172["contains"], p + "/contains", e, L1);
-if ("capabilities" in o172) {
+const x191 = v;
+const g191 = typeOf(x191);
+const b191: string[] = []; lf(x191, p, b191, L0); if (b191.length) e.push(...b191);
+if (g191 === "object") {
+if (g191 === 'object') { const o191 = x191 as Record<string, unknown>;
+if (!("country" in o191)) e.push(p + "/country" + ': required');
+if ("country" in o191) lf(o191["country"], p + "/country", e, L1);
+if ("areaCode" in o191) lf(o191["areaCode"], p + "/areaCode", e, L1);
+if ("contains" in o191) lf(o191["contains"], p + "/contains", e, L1);
+if ("capabilities" in o191) {
 {
-const x173 = o172["capabilities"];
-const g173 = typeOf(x173);
-const b173: string[] = []; lf(x173, p + "/capabilities", b173, L4); if (b173.length) e.push(...b173);
-if (g173 === "array") {
-if (g173 === 'array') { const a173 = x173 as unknown[];
-for (let i173 = 0; i173 < a173.length; i173++) {
-lf(a173[i173], p + "/capabilities" + '/' + i173, e, L103);
+const x192 = o191["capabilities"];
+const g192 = typeOf(x192);
+const b192: string[] = []; lf(x192, p + "/capabilities", b192, L4); if (b192.length) e.push(...b192);
+if (g192 === "array") {
+if (g192 === 'array') { const a192 = x192 as unknown[];
+for (let i192 = 0; i192 < a192.length; i192++) {
+lf(a192[i192], p + "/capabilities" + '/' + i192, e, L112);
 }
 }
 }
 }
 }
-if ("limit" in o172) lf(o172["limit"], p + "/limit", e, L104);
+if ("limit" in o191) lf(o191["limit"], p + "/limit", e, L113);
 }
 }
 }
@@ -1528,24 +1603,24 @@ if ("limit" in o172) lf(o172["limit"], p + "/limit", e, L104);
 
 export function d_s_2067814375(v: unknown, p: string, e: string[]): void {
 {
-const x178 = v;
-const g178 = typeOf(x178);
-const b178: string[] = []; lf(x178, p, b178, L4); if (b178.length) e.push(...b178);
-if (g178 === "array") {
-if (g178 === 'array') { const a178 = x178 as unknown[];
-for (let i178 = 0; i178 < a178.length; i178++) {
+const x195 = v;
+const g195 = typeOf(x195);
+const b195: string[] = []; lf(x195, p, b195, L4); if (b195.length) e.push(...b195);
+if (g195 === "array") {
+if (g195 === 'array') { const a195 = x195 as unknown[];
+for (let i195 = 0; i195 < a195.length; i195++) {
 {
-const x179 = a178[i178];
-const g179 = typeOf(x179);
-const b179: string[] = []; lf(x179, p + '/' + i178, b179, L0); if (b179.length) e.push(...b179);
-if (g179 === "object") {
-if (g179 === 'object') { const o179 = x179 as Record<string, unknown>;
-if (!("name" in o179)) e.push(p + '/' + i178 + "/name" + ': required');
-if (!("label" in o179)) e.push(p + '/' + i178 + "/label" + ': required');
-if (!("optional" in o179)) e.push(p + '/' + i178 + "/optional" + ': required');
-if ("name" in o179) lf(o179["name"], p + '/' + i178 + "/name", e, L1);
-if ("label" in o179) lf(o179["label"], p + '/' + i178 + "/label", e, L1);
-if ("optional" in o179) lf(o179["optional"], p + '/' + i178 + "/optional", e, L3);
+const x196 = a195[i195];
+const g196 = typeOf(x196);
+const b196: string[] = []; lf(x196, p + '/' + i195, b196, L0); if (b196.length) e.push(...b196);
+if (g196 === "object") {
+if (g196 === 'object') { const o196 = x196 as Record<string, unknown>;
+if (!("name" in o196)) e.push(p + '/' + i195 + "/name" + ': required');
+if (!("label" in o196)) e.push(p + '/' + i195 + "/label" + ': required');
+if (!("optional" in o196)) e.push(p + '/' + i195 + "/optional" + ': required');
+if ("name" in o196) lf(o196["name"], p + '/' + i195 + "/name", e, L1);
+if ("label" in o196) lf(o196["label"], p + '/' + i195 + "/label", e, L1);
+if ("optional" in o196) lf(o196["optional"], p + '/' + i195 + "/optional", e, L3);
 }
 }
 }
@@ -1557,15 +1632,15 @@ if ("optional" in o179) lf(o179["optional"], p + '/' + i178 + "/optional", e, L3
 
 export function d_s_21ad0044e6(v: unknown, p: string, e: string[]): void {
 {
-const x186 = v;
-const g186 = typeOf(x186);
-const b186: string[] = []; lf(x186, p, b186, L0); if (b186.length) e.push(...b186);
-if (g186 === "object") {
-if (g186 === 'object') { const o186 = x186 as Record<string, unknown>;
-if (!("url" in o186)) e.push(p + "/url" + ': required');
-if (!("expiresAt" in o186)) e.push(p + "/expiresAt" + ': required');
-if ("url" in o186) lf(o186["url"], p + "/url", e, L1);
-if ("expiresAt" in o186) lf(o186["expiresAt"], p + "/expiresAt", e, L11);
+const x201 = v;
+const g201 = typeOf(x201);
+const b201: string[] = []; lf(x201, p, b201, L0); if (b201.length) e.push(...b201);
+if (g201 === "object") {
+if (g201 === 'object') { const o201 = x201 as Record<string, unknown>;
+if (!("url" in o201)) e.push(p + "/url" + ': required');
+if (!("expiresAt" in o201)) e.push(p + "/expiresAt" + ': required');
+if ("url" in o201) lf(o201["url"], p + "/url", e, L1);
+if ("expiresAt" in o201) lf(o201["expiresAt"], p + "/expiresAt", e, L11);
 }
 }
 }
@@ -1573,33 +1648,33 @@ if ("expiresAt" in o186) lf(o186["expiresAt"], p + "/expiresAt", e, L11);
 
 export function d_s_24c0d63ac5(v: unknown, p: string, e: string[]): void {
 {
-const x189 = v;
-const g189 = typeOf(x189);
-const b189: string[] = []; lf(x189, p, b189, L0); if (b189.length) e.push(...b189);
-if (g189 === "object") {
-if (g189 === 'object') { const o189 = x189 as Record<string, unknown>;
-if (!("invited" in o189)) e.push(p + "/invited" + ': required');
-if (!("skipped" in o189)) e.push(p + "/skipped" + ': required');
-if ("invited" in o189) {
+const x208 = v;
+const g208 = typeOf(x208);
+const b208: string[] = []; lf(x208, p, b208, L0); if (b208.length) e.push(...b208);
+if (g208 === "object") {
+if (g208 === 'object') { const o208 = x208 as Record<string, unknown>;
+if (!("invited" in o208)) e.push(p + "/invited" + ': required');
+if (!("skipped" in o208)) e.push(p + "/skipped" + ': required');
+if ("invited" in o208) {
 {
-const x190 = o189["invited"];
-const g190 = typeOf(x190);
-const b190: string[] = []; lf(x190, p + "/invited", b190, L4); if (b190.length) e.push(...b190);
-if (g190 === "array") {
-if (g190 === 'array') { const a190 = x190 as unknown[];
-for (let i190 = 0; i190 < a190.length; i190++) {
+const x209 = o208["invited"];
+const g209 = typeOf(x209);
+const b209: string[] = []; lf(x209, p + "/invited", b209, L4); if (b209.length) e.push(...b209);
+if (g209 === "array") {
+if (g209 === 'array') { const a209 = x209 as unknown[];
+for (let i209 = 0; i209 < a209.length; i209++) {
 {
-const x191 = a190[i190];
-const g191 = typeOf(x191);
-const b191: string[] = []; lf(x191, p + "/invited" + '/' + i190, b191, L0); if (b191.length) e.push(...b191);
-if (g191 === "object") {
-if (g191 === 'object') { const o191 = x191 as Record<string, unknown>;
-if (!("email" in o191)) e.push(p + "/invited" + '/' + i190 + "/email" + ': required');
-if (!("inviteId" in o191)) e.push(p + "/invited" + '/' + i190 + "/inviteId" + ': required');
-if (!("link" in o191)) e.push(p + "/invited" + '/' + i190 + "/link" + ': required');
-if ("email" in o191) lf(o191["email"], p + "/invited" + '/' + i190 + "/email", e, L6);
-if ("inviteId" in o191) lf(o191["inviteId"], p + "/invited" + '/' + i190 + "/inviteId", e, L115);
-if ("link" in o191) lf(o191["link"], p + "/invited" + '/' + i190 + "/link", e, L1);
+const x210 = a209[i209];
+const g210 = typeOf(x210);
+const b210: string[] = []; lf(x210, p + "/invited" + '/' + i209, b210, L0); if (b210.length) e.push(...b210);
+if (g210 === "object") {
+if (g210 === 'object') { const o210 = x210 as Record<string, unknown>;
+if (!("email" in o210)) e.push(p + "/invited" + '/' + i209 + "/email" + ': required');
+if (!("inviteId" in o210)) e.push(p + "/invited" + '/' + i209 + "/inviteId" + ': required');
+if (!("link" in o210)) e.push(p + "/invited" + '/' + i209 + "/link" + ': required');
+if ("email" in o210) lf(o210["email"], p + "/invited" + '/' + i209 + "/email", e, L6);
+if ("inviteId" in o210) lf(o210["inviteId"], p + "/invited" + '/' + i209 + "/inviteId", e, L124);
+if ("link" in o210) lf(o210["link"], p + "/invited" + '/' + i209 + "/link", e, L1);
 }
 }
 }
@@ -1608,24 +1683,24 @@ if ("link" in o191) lf(o191["link"], p + "/invited" + '/' + i190 + "/link", e, L
 }
 }
 }
-if ("skipped" in o189) {
+if ("skipped" in o208) {
 {
-const x192 = o189["skipped"];
-const g192 = typeOf(x192);
-const b192: string[] = []; lf(x192, p + "/skipped", b192, L4); if (b192.length) e.push(...b192);
-if (g192 === "array") {
-if (g192 === 'array') { const a192 = x192 as unknown[];
-for (let i192 = 0; i192 < a192.length; i192++) {
+const x211 = o208["skipped"];
+const g211 = typeOf(x211);
+const b211: string[] = []; lf(x211, p + "/skipped", b211, L4); if (b211.length) e.push(...b211);
+if (g211 === "array") {
+if (g211 === 'array') { const a211 = x211 as unknown[];
+for (let i211 = 0; i211 < a211.length; i211++) {
 {
-const x193 = a192[i192];
-const g193 = typeOf(x193);
-const b193: string[] = []; lf(x193, p + "/skipped" + '/' + i192, b193, L0); if (b193.length) e.push(...b193);
-if (g193 === "object") {
-if (g193 === 'object') { const o193 = x193 as Record<string, unknown>;
-if (!("email" in o193)) e.push(p + "/skipped" + '/' + i192 + "/email" + ': required');
-if (!("reason" in o193)) e.push(p + "/skipped" + '/' + i192 + "/reason" + ': required');
-if ("email" in o193) lf(o193["email"], p + "/skipped" + '/' + i192 + "/email", e, L6);
-if ("reason" in o193) lf(o193["reason"], p + "/skipped" + '/' + i192 + "/reason", e, L1);
+const x212 = a211[i211];
+const g212 = typeOf(x212);
+const b212: string[] = []; lf(x212, p + "/skipped" + '/' + i211, b212, L0); if (b212.length) e.push(...b212);
+if (g212 === "object") {
+if (g212 === 'object') { const o212 = x212 as Record<string, unknown>;
+if (!("email" in o212)) e.push(p + "/skipped" + '/' + i211 + "/email" + ': required');
+if (!("reason" in o212)) e.push(p + "/skipped" + '/' + i211 + "/reason" + ': required');
+if ("email" in o212) lf(o212["email"], p + "/skipped" + '/' + i211 + "/email", e, L6);
+if ("reason" in o212) lf(o212["reason"], p + "/skipped" + '/' + i211 + "/reason", e, L1);
 }
 }
 }
@@ -1641,14 +1716,14 @@ if ("reason" in o193) lf(o193["reason"], p + "/skipped" + '/' + i192 + "/reason"
 
 export function d_s_25d114c9ac(v: unknown, p: string, e: string[]): void {
 {
-const x199 = v;
-const g199 = typeOf(x199);
-const b199: string[] = []; lf(x199, p, b199, L0); if (b199.length) e.push(...b199);
-if (g199 === "object") {
-if (g199 === 'object') { const o199 = x199 as Record<string, unknown>;
-if (!("address" in o199)) e.push(p + "/address" + ': required');
-if ("address" in o199) lf(o199["address"], p + "/address", e, L6);
-if ("name" in o199) lf(o199["name"], p + "/name", e, L1);
+const x220 = v;
+const g220 = typeOf(x220);
+const b220: string[] = []; lf(x220, p, b220, L0); if (b220.length) e.push(...b220);
+if (g220 === "object") {
+if (g220 === 'object') { const o220 = x220 as Record<string, unknown>;
+if (!("address" in o220)) e.push(p + "/address" + ': required');
+if ("address" in o220) lf(o220["address"], p + "/address", e, L6);
+if ("name" in o220) lf(o220["name"], p + "/name", e, L1);
 }
 }
 }
@@ -1656,14 +1731,14 @@ if ("name" in o199) lf(o199["name"], p + "/name", e, L1);
 
 export function d_s_2bc8269b80(v: unknown, p: string, e: string[]): void {
 {
-const x253 = v;
-const g253 = typeOf(x253);
-const b253: string[] = []; lf(x253, p, b253, L0); if (b253.length) e.push(...b253);
-if (g253 === "object") {
-if (g253 === 'object') { const o253 = x253 as Record<string, unknown>;
-if ("type" in o253) lf(o253["type"], p + "/type", e, L9);
-if ("cursor" in o253) lf(o253["cursor"], p + "/cursor", e, L1);
-if ("limit" in o253) lf(o253["limit"], p + "/limit", e, L143);
+const x273 = v;
+const g273 = typeOf(x273);
+const b273: string[] = []; lf(x273, p, b273, L0); if (b273.length) e.push(...b273);
+if (g273 === "object") {
+if (g273 === 'object') { const o273 = x273 as Record<string, unknown>;
+if ("type" in o273) lf(o273["type"], p + "/type", e, L9);
+if ("cursor" in o273) lf(o273["cursor"], p + "/cursor", e, L1);
+if ("limit" in o273) lf(o273["limit"], p + "/limit", e, L152);
 }
 }
 }
@@ -1671,14 +1746,14 @@ if ("limit" in o253) lf(o253["limit"], p + "/limit", e, L143);
 
 export function d_s_35de1f9141(v: unknown, p: string, e: string[]): void {
 {
-const x295 = v;
-const g295 = typeOf(x295);
-const b295: string[] = []; lf(x295, p, b295, L0); if (b295.length) e.push(...b295);
-if (g295 === "object") {
-if (g295 === 'object') { const o295 = x295 as Record<string, unknown>;
-if (!("connectionId" in o295)) e.push(p + "/connectionId" + ': required');
-if ("connectionId" in o295) lf(o295["connectionId"], p + "/connectionId", e, L44);
-if ("as" in o295) lf(o295["as"], p + "/as", e, L6);
+const x316 = v;
+const g316 = typeOf(x316);
+const b316: string[] = []; lf(x316, p, b316, L0); if (b316.length) e.push(...b316);
+if (g316 === "object") {
+if (g316 === 'object') { const o316 = x316 as Record<string, unknown>;
+if (!("connectionId" in o316)) e.push(p + "/connectionId" + ': required');
+if ("connectionId" in o316) lf(o316["connectionId"], p + "/connectionId", e, L53);
+if ("as" in o316) lf(o316["as"], p + "/as", e, L6);
 }
 }
 }
@@ -1686,32 +1761,32 @@ if ("as" in o295) lf(o295["as"], p + "/as", e, L6);
 
 export function d_s_3835a08606(v: unknown, p: string, e: string[]): void {
 {
-const x301 = v;
-const g301 = typeOf(x301);
-const b301: string[] = []; lf(x301, p, b301, L0); if (b301.length) e.push(...b301);
-if (g301 === "object") {
-if (g301 === 'object') { const o301 = x301 as Record<string, unknown>;
-if (!("which" in o301)) e.push(p + "/which" + ': required');
-if ("which" in o301) {
+const x322 = v;
+const g322 = typeOf(x322);
+const b322: string[] = []; lf(x322, p, b322, L0); if (b322.length) e.push(...b322);
+if (g322 === "object") {
+if (g322 === 'object') { const o322 = x322 as Record<string, unknown>;
+if (!("which" in o322)) e.push(p + "/which" + ': required');
+if ("which" in o322) {
 {
-const x302 = o301["which"];
-const t302_0: string[] = [];
-lf(x302, p + "/which", t302_0, L169);
-const t302_1: string[] = [];
+const x323 = o322["which"];
+const t323_0: string[] = [];
+lf(x323, p + "/which", t323_0, L179);
+const t323_1: string[] = [];
 {
-const x303 = x302;
-const g303 = typeOf(x303);
-const b303: string[] = []; lf(x303, p + "/which", b303, L4); if (b303.length) t302_1.push(...b303);
-if (g303 === "array") {
-if (g303 === 'array') { const a303 = x303 as unknown[];
-if (a303.length < 1) t302_1.push(p + "/which" + ': too few items');
-for (let i303 = 0; i303 < a303.length; i303++) {
-lf(a303[i303], p + "/which" + '/' + i303, t302_1, L17);
+const x324 = x323;
+const g324 = typeOf(x324);
+const b324: string[] = []; lf(x324, p + "/which", b324, L4); if (b324.length) t323_1.push(...b324);
+if (g324 === "array") {
+if (g324 === 'array') { const a324 = x324 as unknown[];
+if (a324.length < 1) t323_1.push(p + "/which" + ': too few items');
+for (let i324 = 0; i324 < a324.length; i324++) {
+lf(a324[i324], p + "/which" + '/' + i324, t323_1, L18);
 }
 }
 }
 }
-if (![t302_0, t302_1].some((x) => x.length === 0)) e.push(p + "/which" + ': matches none of anyOf');
+if (![t323_0, t323_1].some((x) => x.length === 0)) e.push(p + "/which" + ': matches none of anyOf');
 }
 }
 }
@@ -1721,15 +1796,15 @@ if (![t302_0, t302_1].some((x) => x.length === 0)) e.push(p + "/which" + ': matc
 
 export function d_s_38b6d47dbd(v: unknown, p: string, e: string[]): void {
 {
-const x308 = v;
-const g308 = typeOf(x308);
-const b308: string[] = []; lf(x308, p, b308, L0); if (b308.length) e.push(...b308);
-if (g308 === "object") {
-if (g308 === 'object') { const o308 = x308 as Record<string, unknown>;
-if (!("kind" in o308)) e.push(p + "/kind" + ': required');
-if (!("id" in o308)) e.push(p + "/id" + ': required');
-if ("kind" in o308) lf(o308["kind"], p + "/kind", e, L172);
-if ("id" in o308) lf(o308["id"], p + "/id", e, L1);
+const x329 = v;
+const g329 = typeOf(x329);
+const b329: string[] = []; lf(x329, p, b329, L0); if (b329.length) e.push(...b329);
+if (g329 === "object") {
+if (g329 === 'object') { const o329 = x329 as Record<string, unknown>;
+if (!("kind" in o329)) e.push(p + "/kind" + ': required');
+if (!("id" in o329)) e.push(p + "/id" + ': required');
+if ("kind" in o329) lf(o329["kind"], p + "/kind", e, L182);
+if ("id" in o329) lf(o329["id"], p + "/id", e, L1);
 }
 }
 }
@@ -1737,13 +1812,13 @@ if ("id" in o308) lf(o308["id"], p + "/id", e, L1);
 
 export function d_s_39a2155802(v: unknown, p: string, e: string[]): void {
 {
-const x312 = v;
-const g312 = typeOf(x312);
-const b312: string[] = []; lf(x312, p, b312, L4); if (b312.length) e.push(...b312);
-if (g312 === "array") {
-if (g312 === 'array') { const a312 = x312 as unknown[];
-for (let i312 = 0; i312 < a312.length; i312++) {
-d_s_6c1eb10d98(a312[i312], p + '/' + i312, e);
+const x333 = v;
+const g333 = typeOf(x333);
+const b333: string[] = []; lf(x333, p, b333, L4); if (b333.length) e.push(...b333);
+if (g333 === "array") {
+if (g333 === 'array') { const a333 = x333 as unknown[];
+for (let i333 = 0; i333 < a333.length; i333++) {
+d_s_6c1eb10d98(a333[i333], p + '/' + i333, e);
 }
 }
 }
@@ -1756,35 +1831,35 @@ lf(v, p, e, L11);
 
 export function d_s_4101c59557(v: unknown, p: string, e: string[]): void {
 {
-const x359 = v;
-const g359 = typeOf(x359);
-const b359: string[] = []; lf(x359, p, b359, L0); if (b359.length) e.push(...b359);
-if (g359 === "object") {
-if (g359 === 'object') { const o359 = x359 as Record<string, unknown>;
-if (!("entries" in o359)) e.push(p + "/entries" + ': required');
-if ("entries" in o359) {
+const x379 = v;
+const g379 = typeOf(x379);
+const b379: string[] = []; lf(x379, p, b379, L0); if (b379.length) e.push(...b379);
+if (g379 === "object") {
+if (g379 === 'object') { const o379 = x379 as Record<string, unknown>;
+if (!("entries" in o379)) e.push(p + "/entries" + ': required');
+if ("entries" in o379) {
 {
-const x360 = o359["entries"];
-const g360 = typeOf(x360);
-const b360: string[] = []; lf(x360, p + "/entries", b360, L4); if (b360.length) e.push(...b360);
-if (g360 === "array") {
-if (g360 === 'array') { const a360 = x360 as unknown[];
-for (let i360 = 0; i360 < a360.length; i360++) {
+const x380 = o379["entries"];
+const g380 = typeOf(x380);
+const b380: string[] = []; lf(x380, p + "/entries", b380, L4); if (b380.length) e.push(...b380);
+if (g380 === "array") {
+if (g380 === 'array') { const a380 = x380 as unknown[];
+for (let i380 = 0; i380 < a380.length; i380++) {
 {
-const x361 = a360[i360];
-const g361 = typeOf(x361);
-const b361: string[] = []; lf(x361, p + "/entries" + '/' + i360, b361, L0); if (b361.length) e.push(...b361);
-if (g361 === "object") {
-if (g361 === 'object') { const o361 = x361 as Record<string, unknown>;
-if (!("who" in o361)) e.push(p + "/entries" + '/' + i360 + "/who" + ': required');
-if (!("mailbox" in o361)) e.push(p + "/entries" + '/' + i360 + "/mailbox" + ': required');
-if (!("cap" in o361)) e.push(p + "/entries" + '/' + i360 + "/cap" + ': required');
-if (!("at" in o361)) e.push(p + "/entries" + '/' + i360 + "/at" + ': required');
-if ("who" in o361) lf(o361["who"], p + "/entries" + '/' + i360 + "/who", e, L1);
-if ("onBehalf" in o361) lf(o361["onBehalf"], p + "/entries" + '/' + i360 + "/onBehalf", e, L1);
-if ("mailbox" in o361) lf(o361["mailbox"], p + "/entries" + '/' + i360 + "/mailbox", e, L1);
-if ("cap" in o361) lf(o361["cap"], p + "/entries" + '/' + i360 + "/cap", e, L1);
-if ("at" in o361) lf(o361["at"], p + "/entries" + '/' + i360 + "/at", e, L11);
+const x381 = a380[i380];
+const g381 = typeOf(x381);
+const b381: string[] = []; lf(x381, p + "/entries" + '/' + i380, b381, L0); if (b381.length) e.push(...b381);
+if (g381 === "object") {
+if (g381 === 'object') { const o381 = x381 as Record<string, unknown>;
+if (!("who" in o381)) e.push(p + "/entries" + '/' + i380 + "/who" + ': required');
+if (!("mailbox" in o381)) e.push(p + "/entries" + '/' + i380 + "/mailbox" + ': required');
+if (!("cap" in o381)) e.push(p + "/entries" + '/' + i380 + "/cap" + ': required');
+if (!("at" in o381)) e.push(p + "/entries" + '/' + i380 + "/at" + ': required');
+if ("who" in o381) lf(o381["who"], p + "/entries" + '/' + i380 + "/who", e, L1);
+if ("onBehalf" in o381) lf(o381["onBehalf"], p + "/entries" + '/' + i380 + "/onBehalf", e, L1);
+if ("mailbox" in o381) lf(o381["mailbox"], p + "/entries" + '/' + i380 + "/mailbox", e, L1);
+if ("cap" in o381) lf(o381["cap"], p + "/entries" + '/' + i380 + "/cap", e, L1);
+if ("at" in o381) lf(o381["at"], p + "/entries" + '/' + i380 + "/at", e, L11);
 }
 }
 }
@@ -1793,7 +1868,7 @@ if ("at" in o361) lf(o361["at"], p + "/entries" + '/' + i360 + "/at", e, L11);
 }
 }
 }
-if ("next" in o359) lf(o359["next"], p + "/next", e, L1);
+if ("next" in o379) lf(o379["next"], p + "/next", e, L1);
 }
 }
 }
@@ -1801,15 +1876,15 @@ if ("next" in o359) lf(o359["next"], p + "/next", e, L1);
 
 export function d_s_4498795573(v: unknown, p: string, e: string[]): void {
 {
-const x374 = v;
-const g374 = typeOf(x374);
-const b374: string[] = []; lf(x374, p, b374, L0); if (b374.length) e.push(...b374);
-if (g374 === "object") {
-if (g374 === 'object') { const o374 = x374 as Record<string, unknown>;
-if (!("state" in o374)) e.push(p + "/state" + ': required');
-if ("state" in o374) lf(o374["state"], p + "/state", e, L49);
-if ("detail" in o374) lf(o374["detail"], p + "/detail", e, L1);
-if ("latencyMs" in o374) lf(o374["latencyMs"], p + "/latencyMs", e, L11);
+const x395 = v;
+const g395 = typeOf(x395);
+const b395: string[] = []; lf(x395, p, b395, L0); if (b395.length) e.push(...b395);
+if (g395 === "object") {
+if (g395 === 'object') { const o395 = x395 as Record<string, unknown>;
+if (!("state" in o395)) e.push(p + "/state" + ': required');
+if ("state" in o395) lf(o395["state"], p + "/state", e, L58);
+if ("detail" in o395) lf(o395["detail"], p + "/detail", e, L1);
+if ("latencyMs" in o395) lf(o395["latencyMs"], p + "/latencyMs", e, L11);
 }
 }
 }
@@ -1817,21 +1892,21 @@ if ("latencyMs" in o374) lf(o374["latencyMs"], p + "/latencyMs", e, L11);
 
 export function d_s_4541f8f90f(v: unknown, p: string, e: string[]): void {
 {
-const x379 = v;
-const g379 = typeOf(x379);
-const b379: string[] = []; lf(x379, p, b379, L0); if (b379.length) e.push(...b379);
-if (g379 === "object") {
-if (g379 === 'object') { const o379 = x379 as Record<string, unknown>;
-if (!("accounts" in o379)) e.push(p + "/accounts" + ': required');
-if ("accounts" in o379) {
+const x397 = v;
+const g397 = typeOf(x397);
+const b397: string[] = []; lf(x397, p, b397, L0); if (b397.length) e.push(...b397);
+if (g397 === "object") {
+if (g397 === 'object') { const o397 = x397 as Record<string, unknown>;
+if (!("accounts" in o397)) e.push(p + "/accounts" + ': required');
+if ("accounts" in o397) {
 {
-const x380 = o379["accounts"];
-const g380 = typeOf(x380);
-const b380: string[] = []; lf(x380, p + "/accounts", b380, L4); if (b380.length) e.push(...b380);
-if (g380 === "array") {
-if (g380 === 'array') { const a380 = x380 as unknown[];
-for (let i380 = 0; i380 < a380.length; i380++) {
-d_s_e6d65cc314(a380[i380], p + "/accounts" + '/' + i380, e);
+const x398 = o397["accounts"];
+const g398 = typeOf(x398);
+const b398: string[] = []; lf(x398, p + "/accounts", b398, L4); if (b398.length) e.push(...b398);
+if (g398 === "array") {
+if (g398 === 'array') { const a398 = x398 as unknown[];
+for (let i398 = 0; i398 < a398.length; i398++) {
+d_s_e6d65cc314(a398[i398], p + "/accounts" + '/' + i398, e);
 }
 }
 }
@@ -1844,18 +1919,18 @@ d_s_e6d65cc314(a380[i380], p + "/accounts" + '/' + i380, e);
 
 export function d_s_489f2891b9(v: unknown, p: string, e: string[]): void {
 {
-const x403 = v;
-const g403 = typeOf(x403);
-const b403: string[] = []; lf(x403, p, b403, L0); if (b403.length) e.push(...b403);
-if (g403 === "object") {
-if (g403 === 'object') { const o403 = x403 as Record<string, unknown>;
-if (!("connectionId" in o403)) e.push(p + "/connectionId" + ': required');
-if (!("messageId" in o403)) e.push(p + "/messageId" + ': required');
-if (!("attachmentId" in o403)) e.push(p + "/attachmentId" + ': required');
-if ("connectionId" in o403) lf(o403["connectionId"], p + "/connectionId", e, L44);
-if ("as" in o403) lf(o403["as"], p + "/as", e, L6);
-if ("messageId" in o403) lf(o403["messageId"], p + "/messageId", e, L1);
-if ("attachmentId" in o403) lf(o403["attachmentId"], p + "/attachmentId", e, L1);
+const x411 = v;
+const g411 = typeOf(x411);
+const b411: string[] = []; lf(x411, p, b411, L0); if (b411.length) e.push(...b411);
+if (g411 === "object") {
+if (g411 === 'object') { const o411 = x411 as Record<string, unknown>;
+if (!("connectionId" in o411)) e.push(p + "/connectionId" + ': required');
+if (!("messageId" in o411)) e.push(p + "/messageId" + ': required');
+if (!("attachmentId" in o411)) e.push(p + "/attachmentId" + ': required');
+if ("connectionId" in o411) lf(o411["connectionId"], p + "/connectionId", e, L53);
+if ("as" in o411) lf(o411["as"], p + "/as", e, L6);
+if ("messageId" in o411) lf(o411["messageId"], p + "/messageId", e, L1);
+if ("attachmentId" in o411) lf(o411["attachmentId"], p + "/attachmentId", e, L1);
 }
 }
 }
@@ -1863,15 +1938,15 @@ if ("attachmentId" in o403) lf(o403["attachmentId"], p + "/attachmentId", e, L1)
 
 export function d_s_49566494eb(v: unknown, p: string, e: string[]): void {
 {
-const x405 = v;
-const g405 = typeOf(x405);
-const b405: string[] = []; lf(x405, p, b405, L0); if (b405.length) e.push(...b405);
-if (g405 === "object") {
-if (g405 === 'object') { const o405 = x405 as Record<string, unknown>;
-if (!("deliveryId" in o405)) e.push(p + "/deliveryId" + ': required');
-if (!("idempotencyKey" in o405)) e.push(p + "/idempotencyKey" + ': required');
-if ("deliveryId" in o405) lf(o405["deliveryId"], p + "/deliveryId", e, L109);
-if ("idempotencyKey" in o405) lf(o405["idempotencyKey"], p + "/idempotencyKey", e, L57);
+const x412 = v;
+const g412 = typeOf(x412);
+const b412: string[] = []; lf(x412, p, b412, L0); if (b412.length) e.push(...b412);
+if (g412 === "object") {
+if (g412 === 'object') { const o412 = x412 as Record<string, unknown>;
+if (!("deliveryId" in o412)) e.push(p + "/deliveryId" + ': required');
+if (!("idempotencyKey" in o412)) e.push(p + "/idempotencyKey" + ': required');
+if ("deliveryId" in o412) lf(o412["deliveryId"], p + "/deliveryId", e, L115);
+if ("idempotencyKey" in o412) lf(o412["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -1879,15 +1954,15 @@ if ("idempotencyKey" in o405) lf(o405["idempotencyKey"], p + "/idempotencyKey", 
 
 export function d_s_4e30f81d76(v: unknown, p: string, e: string[]): void {
 {
-const x427 = v;
-const g427 = typeOf(x427);
-const b427: string[] = []; lf(x427, p, b427, L0); if (b427.length) e.push(...b427);
-if (g427 === "object") {
-if (g427 === 'object') { const o427 = x427 as Record<string, unknown>;
-if (!("blockId" in o427)) e.push(p + "/blockId" + ': required');
-if (!("messageId" in o427)) e.push(p + "/messageId" + ': required');
-if ("blockId" in o427) lf(o427["blockId"], p + "/blockId", e, L160);
-if ("messageId" in o427) lf(o427["messageId"], p + "/messageId", e, L96);
+const x443 = v;
+const g443 = typeOf(x443);
+const b443: string[] = []; lf(x443, p, b443, L0); if (b443.length) e.push(...b443);
+if (g443 === "object") {
+if (g443 === 'object') { const o443 = x443 as Record<string, unknown>;
+if (!("blockId" in o443)) e.push(p + "/blockId" + ': required');
+if (!("messageId" in o443)) e.push(p + "/messageId" + ': required');
+if ("blockId" in o443) lf(o443["blockId"], p + "/blockId", e, L157);
+if ("messageId" in o443) lf(o443["messageId"], p + "/messageId", e, L105);
 }
 }
 }
@@ -1895,15 +1970,15 @@ if ("messageId" in o427) lf(o427["messageId"], p + "/messageId", e, L96);
 
 export function d_s_52f4e45014(v: unknown, p: string, e: string[]): void {
 {
-const x448 = v;
-const g448 = typeOf(x448);
-const b448: string[] = []; lf(x448, p, b448, L0); if (b448.length) e.push(...b448);
-if (g448 === "object") {
-if (g448 === 'object') { const o448 = x448 as Record<string, unknown>;
-if (!("email" in o448)) e.push(p + "/email" + ': required');
-if (!("excluded" in o448)) e.push(p + "/excluded" + ': required');
-if ("email" in o448) lf(o448["email"], p + "/email", e, L6);
-if ("excluded" in o448) lf(o448["excluded"], p + "/excluded", e, L3);
+const x468 = v;
+const g468 = typeOf(x468);
+const b468: string[] = []; lf(x468, p, b468, L0); if (b468.length) e.push(...b468);
+if (g468 === "object") {
+if (g468 === 'object') { const o468 = x468 as Record<string, unknown>;
+if (!("email" in o468)) e.push(p + "/email" + ': required');
+if (!("excluded" in o468)) e.push(p + "/excluded" + ': required');
+if ("email" in o468) lf(o468["email"], p + "/email", e, L6);
+if ("excluded" in o468) lf(o468["excluded"], p + "/excluded", e, L3);
 }
 }
 }
@@ -1911,13 +1986,13 @@ if ("excluded" in o448) lf(o448["excluded"], p + "/excluded", e, L3);
 
 export function d_s_53cbc8f17b(v: unknown, p: string, e: string[]): void {
 {
-const x450 = v;
-const g450 = typeOf(x450);
-const b450: string[] = []; lf(x450, p, b450, L0); if (b450.length) e.push(...b450);
-if (g450 === "object") {
-if (g450 === 'object') { const o450 = x450 as Record<string, unknown>;
-if ("threadId" in o450) lf(o450["threadId"], p + "/threadId", e, L19);
-if ("agentId" in o450) lf(o450["agentId"], p + "/agentId", e, L17);
+const x469 = v;
+const g469 = typeOf(x469);
+const b469: string[] = []; lf(x469, p, b469, L0); if (b469.length) e.push(...b469);
+if (g469 === "object") {
+if (g469 === 'object') { const o469 = x469 as Record<string, unknown>;
+if ("threadId" in o469) lf(o469["threadId"], p + "/threadId", e, L20);
+if ("agentId" in o469) lf(o469["agentId"], p + "/agentId", e, L18);
 }
 }
 }
@@ -1925,19 +2000,19 @@ if ("agentId" in o450) lf(o450["agentId"], p + "/agentId", e, L17);
 
 export function d_s_540168f373(v: unknown, p: string, e: string[]): void {
 {
-const x451 = v;
-const g451 = typeOf(x451);
-const b451: string[] = []; lf(x451, p, b451, L0); if (b451.length) e.push(...b451);
-if (g451 === "object") {
-if (g451 === 'object') { const o451 = x451 as Record<string, unknown>;
-if (!("threadId" in o451)) e.push(p + "/threadId" + ': required');
-if (!("agentId" in o451)) e.push(p + "/agentId" + ': required');
-if (!("mode" in o451)) e.push(p + "/mode" + ': required');
-if (!("by" in o451)) e.push(p + "/by" + ': required');
-if ("threadId" in o451) lf(o451["threadId"], p + "/threadId", e, L19);
-if ("agentId" in o451) lf(o451["agentId"], p + "/agentId", e, L17);
-if ("mode" in o451) lf(o451["mode"], p + "/mode", e, L1);
-if ("by" in o451) lf(o451["by"], p + "/by", e, L1);
+const x470 = v;
+const g470 = typeOf(x470);
+const b470: string[] = []; lf(x470, p, b470, L0); if (b470.length) e.push(...b470);
+if (g470 === "object") {
+if (g470 === 'object') { const o470 = x470 as Record<string, unknown>;
+if (!("threadId" in o470)) e.push(p + "/threadId" + ': required');
+if (!("agentId" in o470)) e.push(p + "/agentId" + ': required');
+if (!("mode" in o470)) e.push(p + "/mode" + ': required');
+if (!("by" in o470)) e.push(p + "/by" + ': required');
+if ("threadId" in o470) lf(o470["threadId"], p + "/threadId", e, L20);
+if ("agentId" in o470) lf(o470["agentId"], p + "/agentId", e, L18);
+if ("mode" in o470) lf(o470["mode"], p + "/mode", e, L1);
+if ("by" in o470) lf(o470["by"], p + "/by", e, L1);
 }
 }
 }
@@ -1945,40 +2020,40 @@ if ("by" in o451) lf(o451["by"], p + "/by", e, L1);
 
 export function d_s_5634f66b2f(v: unknown, p: string, e: string[]): void {
 {
-const x469 = v;
-const g469 = typeOf(x469);
-const b469: string[] = []; lf(x469, p, b469, L0); if (b469.length) e.push(...b469);
-if (g469 === "object") {
-if (g469 === 'object') { const o469 = x469 as Record<string, unknown>;
-if (!("available" in o469)) e.push(p + "/available" + ': required');
-if ("available" in o469) {
+const x486 = v;
+const g486 = typeOf(x486);
+const b486: string[] = []; lf(x486, p, b486, L0); if (b486.length) e.push(...b486);
+if (g486 === "object") {
+if (g486 === 'object') { const o486 = x486 as Record<string, unknown>;
+if (!("available" in o486)) e.push(p + "/available" + ': required');
+if ("available" in o486) {
 {
-const x470 = o469["available"];
-const g470 = typeOf(x470);
-const b470: string[] = []; lf(x470, p + "/available", b470, L4); if (b470.length) e.push(...b470);
-if (g470 === "array") {
-if (g470 === 'array') { const a470 = x470 as unknown[];
-for (let i470 = 0; i470 < a470.length; i470++) {
+const x487 = o486["available"];
+const g487 = typeOf(x487);
+const b487: string[] = []; lf(x487, p + "/available", b487, L4); if (b487.length) e.push(...b487);
+if (g487 === "array") {
+if (g487 === 'array') { const a487 = x487 as unknown[];
+for (let i487 = 0; i487 < a487.length; i487++) {
 {
-const x471 = a470[i470];
-const g471 = typeOf(x471);
-const b471: string[] = []; lf(x471, p + "/available" + '/' + i470, b471, L0); if (b471.length) e.push(...b471);
-if (g471 === "object") {
-if (g471 === 'object') { const o471 = x471 as Record<string, unknown>;
-if (!("e164" in o471)) e.push(p + "/available" + '/' + i470 + "/e164" + ': required');
-if (!("capabilities" in o471)) e.push(p + "/available" + '/' + i470 + "/capabilities" + ': required');
-if ("e164" in o471) lf(o471["e164"], p + "/available" + '/' + i470 + "/e164", e, L233);
-if ("locality" in o471) lf(o471["locality"], p + "/available" + '/' + i470 + "/locality", e, L1);
-if ("region" in o471) lf(o471["region"], p + "/available" + '/' + i470 + "/region", e, L1);
-if ("capabilities" in o471) {
+const x488 = a487[i487];
+const g488 = typeOf(x488);
+const b488: string[] = []; lf(x488, p + "/available" + '/' + i487, b488, L0); if (b488.length) e.push(...b488);
+if (g488 === "object") {
+if (g488 === 'object') { const o488 = x488 as Record<string, unknown>;
+if (!("e164" in o488)) e.push(p + "/available" + '/' + i487 + "/e164" + ': required');
+if (!("capabilities" in o488)) e.push(p + "/available" + '/' + i487 + "/capabilities" + ': required');
+if ("e164" in o488) lf(o488["e164"], p + "/available" + '/' + i487 + "/e164", e, L242);
+if ("locality" in o488) lf(o488["locality"], p + "/available" + '/' + i487 + "/locality", e, L1);
+if ("region" in o488) lf(o488["region"], p + "/available" + '/' + i487 + "/region", e, L1);
+if ("capabilities" in o488) {
 {
-const x472 = o471["capabilities"];
-const g472 = typeOf(x472);
-const b472: string[] = []; lf(x472, p + "/available" + '/' + i470 + "/capabilities", b472, L4); if (b472.length) e.push(...b472);
-if (g472 === "array") {
-if (g472 === 'array') { const a472 = x472 as unknown[];
-for (let i472 = 0; i472 < a472.length; i472++) {
-lf(a472[i472], p + "/available" + '/' + i470 + "/capabilities" + '/' + i472, e, L1);
+const x489 = o488["capabilities"];
+const g489 = typeOf(x489);
+const b489: string[] = []; lf(x489, p + "/available" + '/' + i487 + "/capabilities", b489, L4); if (b489.length) e.push(...b489);
+if (g489 === "array") {
+if (g489 === 'array') { const a489 = x489 as unknown[];
+for (let i489 = 0; i489 < a489.length; i489++) {
+lf(a489[i489], p + "/available" + '/' + i487 + "/capabilities" + '/' + i489, e, L1);
 }
 }
 }
@@ -1999,29 +2074,29 @@ lf(a472[i472], p + "/available" + '/' + i470 + "/capabilities" + '/' + i472, e, 
 
 export function d_s_56432c461b(v: unknown, p: string, e: string[]): void {
 {
-const x473 = v;
-const g473 = typeOf(x473);
-const b473: string[] = []; lf(x473, p, b473, L0); if (b473.length) e.push(...b473);
-if (g473 === "object") {
-if (g473 === 'object') { const o473 = x473 as Record<string, unknown>;
-if (!("checked" in o473)) e.push(p + "/checked" + ': required');
-if (!("gone" in o473)) e.push(p + "/gone" + ': required');
-if ("checked" in o473) lf(o473["checked"], p + "/checked", e, L2);
-if ("gone" in o473) {
+const x490 = v;
+const g490 = typeOf(x490);
+const b490: string[] = []; lf(x490, p, b490, L0); if (b490.length) e.push(...b490);
+if (g490 === "object") {
+if (g490 === 'object') { const o490 = x490 as Record<string, unknown>;
+if (!("checked" in o490)) e.push(p + "/checked" + ': required');
+if (!("gone" in o490)) e.push(p + "/gone" + ': required');
+if ("checked" in o490) lf(o490["checked"], p + "/checked", e, L2);
+if ("gone" in o490) {
 {
-const x474 = o473["gone"];
-const g474 = typeOf(x474);
-const b474: string[] = []; lf(x474, p + "/gone", b474, L4); if (b474.length) e.push(...b474);
-if (g474 === "array") {
-if (g474 === 'array') { const a474 = x474 as unknown[];
-for (let i474 = 0; i474 < a474.length; i474++) {
-lf(a474[i474], p + "/gone" + '/' + i474, e, L6);
+const x491 = o490["gone"];
+const g491 = typeOf(x491);
+const b491: string[] = []; lf(x491, p + "/gone", b491, L4); if (b491.length) e.push(...b491);
+if (g491 === "array") {
+if (g491 === 'array') { const a491 = x491 as unknown[];
+for (let i491 = 0; i491 < a491.length; i491++) {
+lf(a491[i491], p + "/gone" + '/' + i491, e, L6);
 }
 }
 }
 }
 }
-if ("held" in o473) lf(o473["held"], p + "/held", e, L1);
+if ("held" in o490) lf(o490["held"], p + "/held", e, L1);
 }
 }
 }
@@ -2029,32 +2104,32 @@ if ("held" in o473) lf(o473["held"], p + "/held", e, L1);
 
 export function d_s_568cc80da9(v: unknown, p: string, e: string[]): void {
 {
-const x481 = v;
-const g481 = typeOf(x481);
-const b481: string[] = []; lf(x481, p, b481, L0); if (b481.length) e.push(...b481);
-if (g481 === "object") {
-if (g481 === 'object') { const o481 = x481 as Record<string, unknown>;
-if (!("who" in o481)) e.push(p + "/who" + ': required');
-if ("who" in o481) {
+const x498 = v;
+const g498 = typeOf(x498);
+const b498: string[] = []; lf(x498, p, b498, L0); if (b498.length) e.push(...b498);
+if (g498 === "object") {
+if (g498 === 'object') { const o498 = x498 as Record<string, unknown>;
+if (!("who" in o498)) e.push(p + "/who" + ': required');
+if ("who" in o498) {
 {
-const x482 = o481["who"];
-const t482_0: string[] = [];
-lf(x482, p + "/who", t482_0, L244);
-const t482_1: string[] = [];
+const x499 = o498["who"];
+const t499_0: string[] = [];
+lf(x499, p + "/who", t499_0, L249);
+const t499_1: string[] = [];
 {
-const x483 = x482;
-const g483 = typeOf(x483);
-const b483: string[] = []; lf(x483, p + "/who", b483, L4); if (b483.length) t482_1.push(...b483);
-if (g483 === "array") {
-if (g483 === 'array') { const a483 = x483 as unknown[];
-if (a483.length < 1) t482_1.push(p + "/who" + ': too few items');
-for (let i483 = 0; i483 < a483.length; i483++) {
-lf(a483[i483], p + "/who" + '/' + i483, t482_1, L245);
+const x500 = x499;
+const g500 = typeOf(x500);
+const b500: string[] = []; lf(x500, p + "/who", b500, L4); if (b500.length) t499_1.push(...b500);
+if (g500 === "array") {
+if (g500 === 'array') { const a500 = x500 as unknown[];
+if (a500.length < 1) t499_1.push(p + "/who" + ': too few items');
+for (let i500 = 0; i500 < a500.length; i500++) {
+lf(a500[i500], p + "/who" + '/' + i500, t499_1, L250);
 }
 }
 }
 }
-if (![t482_0, t482_1].some((x) => x.length === 0)) e.push(p + "/who" + ': matches none of anyOf');
+if (![t499_0, t499_1].some((x) => x.length === 0)) e.push(p + "/who" + ': matches none of anyOf');
 }
 }
 }
@@ -2064,32 +2139,32 @@ if (![t482_0, t482_1].some((x) => x.length === 0)) e.push(p + "/who" + ': matche
 
 export function d_s_588af360ec(v: unknown, p: string, e: string[]): void {
 {
-const x493 = v;
-const g493 = typeOf(x493);
-const b493: string[] = []; lf(x493, p, b493, L0); if (b493.length) e.push(...b493);
-if (g493 === "object") {
-if (g493 === 'object') { const o493 = x493 as Record<string, unknown>;
-if (!("busy" in o493)) e.push(p + "/busy" + ': required');
-if ("busy" in o493) {
+const x510 = v;
+const g510 = typeOf(x510);
+const b510: string[] = []; lf(x510, p, b510, L0); if (b510.length) e.push(...b510);
+if (g510 === "object") {
+if (g510 === 'object') { const o510 = x510 as Record<string, unknown>;
+if (!("busy" in o510)) e.push(p + "/busy" + ': required');
+if ("busy" in o510) {
 {
-const x494 = o493["busy"];
-const g494 = typeOf(x494);
-const b494: string[] = []; lf(x494, p + "/busy", b494, L4); if (b494.length) e.push(...b494);
-if (g494 === "array") {
-if (g494 === 'array') { const a494 = x494 as unknown[];
-for (let i494 = 0; i494 < a494.length; i494++) {
+const x511 = o510["busy"];
+const g511 = typeOf(x511);
+const b511: string[] = []; lf(x511, p + "/busy", b511, L4); if (b511.length) e.push(...b511);
+if (g511 === "array") {
+if (g511 === 'array') { const a511 = x511 as unknown[];
+for (let i511 = 0; i511 < a511.length; i511++) {
 {
-const x495 = a494[i494];
-const g495 = typeOf(x495);
-const b495: string[] = []; lf(x495, p + "/busy" + '/' + i494, b495, L0); if (b495.length) e.push(...b495);
-if (g495 === "object") {
-if (g495 === 'object') { const o495 = x495 as Record<string, unknown>;
-if (!("email" in o495)) e.push(p + "/busy" + '/' + i494 + "/email" + ': required');
-if (!("start" in o495)) e.push(p + "/busy" + '/' + i494 + "/start" + ': required');
-if (!("end" in o495)) e.push(p + "/busy" + '/' + i494 + "/end" + ': required');
-if ("email" in o495) lf(o495["email"], p + "/busy" + '/' + i494 + "/email", e, L6);
-if ("start" in o495) lf(o495["start"], p + "/busy" + '/' + i494 + "/start", e, L1);
-if ("end" in o495) lf(o495["end"], p + "/busy" + '/' + i494 + "/end", e, L1);
+const x512 = a511[i511];
+const g512 = typeOf(x512);
+const b512: string[] = []; lf(x512, p + "/busy" + '/' + i511, b512, L0); if (b512.length) e.push(...b512);
+if (g512 === "object") {
+if (g512 === 'object') { const o512 = x512 as Record<string, unknown>;
+if (!("email" in o512)) e.push(p + "/busy" + '/' + i511 + "/email" + ': required');
+if (!("start" in o512)) e.push(p + "/busy" + '/' + i511 + "/start" + ': required');
+if (!("end" in o512)) e.push(p + "/busy" + '/' + i511 + "/end" + ': required');
+if ("email" in o512) lf(o512["email"], p + "/busy" + '/' + i511 + "/email", e, L6);
+if ("start" in o512) lf(o512["start"], p + "/busy" + '/' + i511 + "/start", e, L1);
+if ("end" in o512) lf(o512["end"], p + "/busy" + '/' + i511 + "/end", e, L1);
 }
 }
 }
@@ -2105,22 +2180,22 @@ if ("end" in o495) lf(o495["end"], p + "/busy" + '/' + i494 + "/end", e, L1);
 
 export function d_s_5a34561c27(v: unknown, p: string, e: string[]): void {
 {
-const x501 = v;
-const g501 = typeOf(x501);
-const b501: string[] = []; lf(x501, p, b501, L4); if (b501.length) e.push(...b501);
-if (g501 === "array") {
-if (g501 === 'array') { const a501 = x501 as unknown[];
-for (let i501 = 0; i501 < a501.length; i501++) {
+const x519 = v;
+const g519 = typeOf(x519);
+const b519: string[] = []; lf(x519, p, b519, L4); if (b519.length) e.push(...b519);
+if (g519 === "array") {
+if (g519 === 'array') { const a519 = x519 as unknown[];
+for (let i519 = 0; i519 < a519.length; i519++) {
 {
-const x502 = a501[i501];
-const g502 = typeOf(x502);
-const b502: string[] = []; lf(x502, p + '/' + i501, b502, L0); if (b502.length) e.push(...b502);
-if (g502 === "object") {
-if (g502 === 'object') { const o502 = x502 as Record<string, unknown>;
-if (!("key" in o502)) e.push(p + '/' + i501 + "/key" + ': required');
-if (!("value" in o502)) e.push(p + '/' + i501 + "/value" + ': required');
-if ("key" in o502) lf(o502["key"], p + '/' + i501 + "/key", e, L35);
-if ("value" in o502) lf(o502["value"], p + '/' + i501 + "/value", e, L1);
+const x520 = a519[i519];
+const g520 = typeOf(x520);
+const b520: string[] = []; lf(x520, p + '/' + i519, b520, L0); if (b520.length) e.push(...b520);
+if (g520 === "object") {
+if (g520 === 'object') { const o520 = x520 as Record<string, unknown>;
+if (!("key" in o520)) e.push(p + '/' + i519 + "/key" + ': required');
+if (!("value" in o520)) e.push(p + '/' + i519 + "/value" + ': required');
+if ("key" in o520) lf(o520["key"], p + '/' + i519 + "/key", e, L43);
+if ("value" in o520) lf(o520["value"], p + '/' + i519 + "/value", e, L1);
 }
 }
 }
@@ -2132,28 +2207,28 @@ if ("value" in o502) lf(o502["value"], p + '/' + i501 + "/value", e, L1);
 
 export function d_s_5f3abd3a5c(v: unknown, p: string, e: string[]): void {
 {
-const x516 = v;
-const g516 = typeOf(x516);
-const b516: string[] = []; lf(x516, p, b516, L4); if (b516.length) e.push(...b516);
-if (g516 === "array") {
-if (g516 === 'array') { const a516 = x516 as unknown[];
-for (let i516 = 0; i516 < a516.length; i516++) {
+const x533 = v;
+const g533 = typeOf(x533);
+const b533: string[] = []; lf(x533, p, b533, L4); if (b533.length) e.push(...b533);
+if (g533 === "array") {
+if (g533 === 'array') { const a533 = x533 as unknown[];
+for (let i533 = 0; i533 < a533.length; i533++) {
 {
-const x517 = a516[i516];
-const g517 = typeOf(x517);
-const b517: string[] = []; lf(x517, p + '/' + i516, b517, L0); if (b517.length) e.push(...b517);
-if (g517 === "object") {
-if (g517 === 'object') { const o517 = x517 as Record<string, unknown>;
-if (!("rowId" in o517)) e.push(p + '/' + i516 + "/rowId" + ': required');
-if (!("values" in o517)) e.push(p + '/' + i516 + "/values" + ': required');
-if ("rowId" in o517) lf(o517["rowId"], p + '/' + i516 + "/rowId", e, L1);
-if ("values" in o517) {
+const x534 = a533[i533];
+const g534 = typeOf(x534);
+const b534: string[] = []; lf(x534, p + '/' + i533, b534, L0); if (b534.length) e.push(...b534);
+if (g534 === "object") {
+if (g534 === 'object') { const o534 = x534 as Record<string, unknown>;
+if (!("rowId" in o534)) e.push(p + '/' + i533 + "/rowId" + ': required');
+if (!("values" in o534)) e.push(p + '/' + i533 + "/values" + ': required');
+if ("rowId" in o534) lf(o534["rowId"], p + '/' + i533 + "/rowId", e, L1);
+if ("values" in o534) {
 {
-const x518 = o517["values"];
-const g518 = typeOf(x518);
-const b518: string[] = []; lf(x518, p + '/' + i516 + "/values", b518, L0); if (b518.length) e.push(...b518);
-if (g518 === "object") {
-if (g518 === 'object') { const o518 = x518 as Record<string, unknown>;
+const x535 = o534["values"];
+const g535 = typeOf(x535);
+const b535: string[] = []; lf(x535, p + '/' + i533 + "/values", b535, L0); if (b535.length) e.push(...b535);
+if (g535 === "object") {
+if (g535 === 'object') { const o535 = x535 as Record<string, unknown>;
 }
 }
 }
@@ -2169,26 +2244,26 @@ if (g518 === 'object') { const o518 = x518 as Record<string, unknown>;
 
 export function d_s_62774a3f3d(v: unknown, p: string, e: string[]): void {
 {
-const x533 = v;
-const g533 = typeOf(x533);
-const b533: string[] = []; lf(x533, p, b533, L4); if (b533.length) e.push(...b533);
-if (g533 === "array") {
-if (g533 === 'array') { const a533 = x533 as unknown[];
-for (let i533 = 0; i533 < a533.length; i533++) {
+const x549 = v;
+const g549 = typeOf(x549);
+const b549: string[] = []; lf(x549, p, b549, L4); if (b549.length) e.push(...b549);
+if (g549 === "array") {
+if (g549 === 'array') { const a549 = x549 as unknown[];
+for (let i549 = 0; i549 < a549.length; i549++) {
 {
-const x534 = a533[i533];
-const g534 = typeOf(x534);
-const b534: string[] = []; lf(x534, p + '/' + i533, b534, L0); if (b534.length) e.push(...b534);
-if (g534 === "object") {
-if (g534 === 'object') { const o534 = x534 as Record<string, unknown>;
-if (!("name" in o534)) e.push(p + '/' + i533 + "/name" + ': required');
-if (!("mime" in o534)) e.push(p + '/' + i533 + "/mime" + ': required');
-if (!("size" in o534)) e.push(p + '/' + i533 + "/size" + ': required');
-if (!("blobId" in o534)) e.push(p + '/' + i533 + "/blobId" + ': required');
-if ("name" in o534) lf(o534["name"], p + '/' + i533 + "/name", e, L1);
-if ("mime" in o534) lf(o534["mime"], p + '/' + i533 + "/mime", e, L1);
-if ("size" in o534) lf(o534["size"], p + '/' + i533 + "/size", e, L2);
-if ("blobId" in o534) lf(o534["blobId"], p + '/' + i533 + "/blobId", e, L47);
+const x550 = a549[i549];
+const g550 = typeOf(x550);
+const b550: string[] = []; lf(x550, p + '/' + i549, b550, L0); if (b550.length) e.push(...b550);
+if (g550 === "object") {
+if (g550 === 'object') { const o550 = x550 as Record<string, unknown>;
+if (!("name" in o550)) e.push(p + '/' + i549 + "/name" + ': required');
+if (!("mime" in o550)) e.push(p + '/' + i549 + "/mime" + ': required');
+if (!("size" in o550)) e.push(p + '/' + i549 + "/size" + ': required');
+if (!("blobId" in o550)) e.push(p + '/' + i549 + "/blobId" + ': required');
+if ("name" in o550) lf(o550["name"], p + '/' + i549 + "/name", e, L1);
+if ("mime" in o550) lf(o550["mime"], p + '/' + i549 + "/mime", e, L1);
+if ("size" in o550) lf(o550["size"], p + '/' + i549 + "/size", e, L2);
+if ("blobId" in o550) lf(o550["blobId"], p + '/' + i549 + "/blobId", e, L56);
 }
 }
 }
@@ -2200,14 +2275,14 @@ if ("blobId" in o534) lf(o534["blobId"], p + '/' + i533 + "/blobId", e, L47);
 
 export function d_s_6376ef2ac7(v: unknown, p: string, e: string[]): void {
 {
-const x538 = v;
-const g538 = typeOf(x538);
-const b538: string[] = []; lf(x538, p, b538, L0); if (b538.length) e.push(...b538);
-if (g538 === "object") {
-if (g538 === 'object') { const o538 = x538 as Record<string, unknown>;
-if ("email" in o538) lf(o538["email"], p + "/email", e, L6);
-if ("connectionId" in o538) lf(o538["connectionId"], p + "/connectionId", e, L44);
-if ("files" in o538) lf(o538["files"], p + "/files", e, L3);
+const x554 = v;
+const g554 = typeOf(x554);
+const b554: string[] = []; lf(x554, p, b554, L0); if (b554.length) e.push(...b554);
+if (g554 === "object") {
+if (g554 === 'object') { const o554 = x554 as Record<string, unknown>;
+if ("email" in o554) lf(o554["email"], p + "/email", e, L6);
+if ("connectionId" in o554) lf(o554["connectionId"], p + "/connectionId", e, L53);
+if ("files" in o554) lf(o554["files"], p + "/files", e, L3);
 }
 }
 }
@@ -2215,15 +2290,15 @@ if ("files" in o538) lf(o538["files"], p + "/files", e, L3);
 
 export function d_s_67a40a5508(v: unknown, p: string, e: string[]): void {
 {
-const x566 = v;
-const g566 = typeOf(x566);
-const b566: string[] = []; lf(x566, p, b566, L0); if (b566.length) e.push(...b566);
-if (g566 === "object") {
-if (g566 === 'object') { const o566 = x566 as Record<string, unknown>;
-if (!("folderId" in o566)) e.push(p + "/folderId" + ': required');
-if (!("name" in o566)) e.push(p + "/name" + ': required');
-if ("folderId" in o566) lf(o566["folderId"], p + "/folderId", e, L51);
-if ("name" in o566) lf(o566["name"], p + "/name", e, L1);
+const x575 = v;
+const g575 = typeOf(x575);
+const b575: string[] = []; lf(x575, p, b575, L0); if (b575.length) e.push(...b575);
+if (g575 === "object") {
+if (g575 === 'object') { const o575 = x575 as Record<string, unknown>;
+if (!("folderId" in o575)) e.push(p + "/folderId" + ': required');
+if (!("name" in o575)) e.push(p + "/name" + ': required');
+if ("folderId" in o575) lf(o575["folderId"], p + "/folderId", e, L35);
+if ("name" in o575) lf(o575["name"], p + "/name", e, L1);
 }
 }
 }
@@ -2231,71 +2306,71 @@ if ("name" in o566) lf(o566["name"], p + "/name", e, L1);
 
 export function d_s_6ab15fd7a1(v: unknown, p: string, e: string[]): void {
 {
-const x573 = v;
-const g573 = typeOf(x573);
-const b573: string[] = []; lf(x573, p, b573, L0); if (b573.length) e.push(...b573);
-if (g573 === "object") {
-if (g573 === 'object') { const o573 = x573 as Record<string, unknown>;
-if (!("id" in o573)) e.push(p + "/id" + ': required');
-if (!("at" in o573)) e.push(p + "/at" + ': required');
-if (!("direction" in o573)) e.push(p + "/direction" + ': required');
-if (!("mailboxId" in o573)) e.push(p + "/mailboxId" + ': required');
-if (!("mailboxIds" in o573)) e.push(p + "/mailboxIds" + ': required');
-if (!("from" in o573)) e.push(p + "/from" + ': required');
-if (!("to" in o573)) e.push(p + "/to" + ': required');
-if (!("cc" in o573)) e.push(p + "/cc" + ': required');
-if (!("subject" in o573)) e.push(p + "/subject" + ': required');
-if (!("body" in o573)) e.push(p + "/body" + ': required');
-if (!("reactions" in o573)) e.push(p + "/reactions" + ': required');
-if (!("attachments" in o573)) e.push(p + "/attachments" + ': required');
-if (!("isPrivate" in o573)) e.push(p + "/isPrivate" + ': required');
-if ("id" in o573) lf(o573["id"], p + "/id", e, L31);
-if ("at" in o573) lf(o573["at"], p + "/at", e, L11);
-if ("direction" in o573) lf(o573["direction"], p + "/direction", e, L32);
-if ("mailboxId" in o573) lf(o573["mailboxId"], p + "/mailboxId", e, L30);
-if ("mailboxIds" in o573) {
+const x586 = v;
+const g586 = typeOf(x586);
+const b586: string[] = []; lf(x586, p, b586, L0); if (b586.length) e.push(...b586);
+if (g586 === "object") {
+if (g586 === 'object') { const o586 = x586 as Record<string, unknown>;
+if (!("id" in o586)) e.push(p + "/id" + ': required');
+if (!("at" in o586)) e.push(p + "/at" + ': required');
+if (!("direction" in o586)) e.push(p + "/direction" + ': required');
+if (!("mailboxId" in o586)) e.push(p + "/mailboxId" + ': required');
+if (!("mailboxIds" in o586)) e.push(p + "/mailboxIds" + ': required');
+if (!("from" in o586)) e.push(p + "/from" + ': required');
+if (!("to" in o586)) e.push(p + "/to" + ': required');
+if (!("cc" in o586)) e.push(p + "/cc" + ': required');
+if (!("subject" in o586)) e.push(p + "/subject" + ': required');
+if (!("body" in o586)) e.push(p + "/body" + ': required');
+if (!("reactions" in o586)) e.push(p + "/reactions" + ': required');
+if (!("attachments" in o586)) e.push(p + "/attachments" + ': required');
+if (!("isPrivate" in o586)) e.push(p + "/isPrivate" + ': required');
+if ("id" in o586) lf(o586["id"], p + "/id", e, L39);
+if ("at" in o586) lf(o586["at"], p + "/at", e, L11);
+if ("direction" in o586) lf(o586["direction"], p + "/direction", e, L40);
+if ("mailboxId" in o586) lf(o586["mailboxId"], p + "/mailboxId", e, L31);
+if ("mailboxIds" in o586) {
 {
-const x574 = o573["mailboxIds"];
-const g574 = typeOf(x574);
-const b574: string[] = []; lf(x574, p + "/mailboxIds", b574, L4); if (b574.length) e.push(...b574);
-if (g574 === "array") {
-if (g574 === 'array') { const a574 = x574 as unknown[];
-for (let i574 = 0; i574 < a574.length; i574++) {
-lf(a574[i574], p + "/mailboxIds" + '/' + i574, e, L30);
+const x587 = o586["mailboxIds"];
+const g587 = typeOf(x587);
+const b587: string[] = []; lf(x587, p + "/mailboxIds", b587, L4); if (b587.length) e.push(...b587);
+if (g587 === "array") {
+if (g587 === 'array') { const a587 = x587 as unknown[];
+for (let i587 = 0; i587 < a587.length; i587++) {
+lf(a587[i587], p + "/mailboxIds" + '/' + i587, e, L31);
 }
 }
 }
 }
 }
-if ("from" in o573) d_s_25d114c9ac(o573["from"], p + "/from", e);
-if ("to" in o573) d_s_9eb38dfc46(o573["to"], p + "/to", e);
-if ("cc" in o573) d_s_9eb38dfc46(o573["cc"], p + "/cc", e);
-if ("subject" in o573) lf(o573["subject"], p + "/subject", e, L1);
-if ("body" in o573) lf(o573["body"], p + "/body", e, L1);
-if ("quoted" in o573) lf(o573["quoted"], p + "/quoted", e, L1);
-if ("signature" in o573) lf(o573["signature"], p + "/signature", e, L1);
-if ("html" in o573) lf(o573["html"], p + "/html", e, L1);
-if ("imagesHeld" in o573) lf(o573["imagesHeld"], p + "/imagesHeld", e, L11);
-if ("reactions" in o573) {
+if ("from" in o586) d_s_25d114c9ac(o586["from"], p + "/from", e);
+if ("to" in o586) d_s_9eb38dfc46(o586["to"], p + "/to", e);
+if ("cc" in o586) d_s_9eb38dfc46(o586["cc"], p + "/cc", e);
+if ("subject" in o586) lf(o586["subject"], p + "/subject", e, L1);
+if ("body" in o586) lf(o586["body"], p + "/body", e, L1);
+if ("quoted" in o586) lf(o586["quoted"], p + "/quoted", e, L1);
+if ("signature" in o586) lf(o586["signature"], p + "/signature", e, L1);
+if ("html" in o586) lf(o586["html"], p + "/html", e, L1);
+if ("imagesHeld" in o586) lf(o586["imagesHeld"], p + "/imagesHeld", e, L11);
+if ("reactions" in o586) {
 {
-const x575 = o573["reactions"];
-const g575 = typeOf(x575);
-const b575: string[] = []; lf(x575, p + "/reactions", b575, L4); if (b575.length) e.push(...b575);
-if (g575 === "array") {
-if (g575 === 'array') { const a575 = x575 as unknown[];
-for (let i575 = 0; i575 < a575.length; i575++) {
+const x588 = o586["reactions"];
+const g588 = typeOf(x588);
+const b588: string[] = []; lf(x588, p + "/reactions", b588, L4); if (b588.length) e.push(...b588);
+if (g588 === "array") {
+if (g588 === 'array') { const a588 = x588 as unknown[];
+for (let i588 = 0; i588 < a588.length; i588++) {
 {
-const x576 = a575[i575];
-const g576 = typeOf(x576);
-const b576: string[] = []; lf(x576, p + "/reactions" + '/' + i575, b576, L0); if (b576.length) e.push(...b576);
-if (g576 === "object") {
-if (g576 === 'object') { const o576 = x576 as Record<string, unknown>;
-if (!("emoji" in o576)) e.push(p + "/reactions" + '/' + i575 + "/emoji" + ': required');
-if (!("from" in o576)) e.push(p + "/reactions" + '/' + i575 + "/from" + ': required');
-if (!("at" in o576)) e.push(p + "/reactions" + '/' + i575 + "/at" + ': required');
-if ("emoji" in o576) lf(o576["emoji"], p + "/reactions" + '/' + i575 + "/emoji", e, L1);
-if ("from" in o576) d_s_25d114c9ac(o576["from"], p + "/reactions" + '/' + i575 + "/from", e);
-if ("at" in o576) lf(o576["at"], p + "/reactions" + '/' + i575 + "/at", e, L11);
+const x589 = a588[i588];
+const g589 = typeOf(x589);
+const b589: string[] = []; lf(x589, p + "/reactions" + '/' + i588, b589, L0); if (b589.length) e.push(...b589);
+if (g589 === "object") {
+if (g589 === 'object') { const o589 = x589 as Record<string, unknown>;
+if (!("emoji" in o589)) e.push(p + "/reactions" + '/' + i588 + "/emoji" + ': required');
+if (!("from" in o589)) e.push(p + "/reactions" + '/' + i588 + "/from" + ': required');
+if (!("at" in o589)) e.push(p + "/reactions" + '/' + i588 + "/at" + ': required');
+if ("emoji" in o589) lf(o589["emoji"], p + "/reactions" + '/' + i588 + "/emoji", e, L1);
+if ("from" in o589) d_s_25d114c9ac(o589["from"], p + "/reactions" + '/' + i588 + "/from", e);
+if ("at" in o589) lf(o589["at"], p + "/reactions" + '/' + i588 + "/at", e, L11);
 }
 }
 }
@@ -2304,28 +2379,28 @@ if ("at" in o576) lf(o576["at"], p + "/reactions" + '/' + i575 + "/at", e, L11);
 }
 }
 }
-if ("attachments" in o573) {
+if ("attachments" in o586) {
 {
-const x577 = o573["attachments"];
-const g577 = typeOf(x577);
-const b577: string[] = []; lf(x577, p + "/attachments", b577, L4); if (b577.length) e.push(...b577);
-if (g577 === "array") {
-if (g577 === 'array') { const a577 = x577 as unknown[];
-for (let i577 = 0; i577 < a577.length; i577++) {
+const x590 = o586["attachments"];
+const g590 = typeOf(x590);
+const b590: string[] = []; lf(x590, p + "/attachments", b590, L4); if (b590.length) e.push(...b590);
+if (g590 === "array") {
+if (g590 === 'array') { const a590 = x590 as unknown[];
+for (let i590 = 0; i590 < a590.length; i590++) {
 {
-const x578 = a577[i577];
-const g578 = typeOf(x578);
-const b578: string[] = []; lf(x578, p + "/attachments" + '/' + i577, b578, L0); if (b578.length) e.push(...b578);
-if (g578 === "object") {
-if (g578 === 'object') { const o578 = x578 as Record<string, unknown>;
-if (!("attachmentId" in o578)) e.push(p + "/attachments" + '/' + i577 + "/attachmentId" + ': required');
-if (!("name" in o578)) e.push(p + "/attachments" + '/' + i577 + "/name" + ': required');
-if (!("mime" in o578)) e.push(p + "/attachments" + '/' + i577 + "/mime" + ': required');
-if (!("size" in o578)) e.push(p + "/attachments" + '/' + i577 + "/size" + ': required');
-if ("attachmentId" in o578) lf(o578["attachmentId"], p + "/attachments" + '/' + i577 + "/attachmentId", e, L1);
-if ("name" in o578) lf(o578["name"], p + "/attachments" + '/' + i577 + "/name", e, L1);
-if ("mime" in o578) lf(o578["mime"], p + "/attachments" + '/' + i577 + "/mime", e, L1);
-if ("size" in o578) lf(o578["size"], p + "/attachments" + '/' + i577 + "/size", e, L2);
+const x591 = a590[i590];
+const g591 = typeOf(x591);
+const b591: string[] = []; lf(x591, p + "/attachments" + '/' + i590, b591, L0); if (b591.length) e.push(...b591);
+if (g591 === "object") {
+if (g591 === 'object') { const o591 = x591 as Record<string, unknown>;
+if (!("attachmentId" in o591)) e.push(p + "/attachments" + '/' + i590 + "/attachmentId" + ': required');
+if (!("name" in o591)) e.push(p + "/attachments" + '/' + i590 + "/name" + ': required');
+if (!("mime" in o591)) e.push(p + "/attachments" + '/' + i590 + "/mime" + ': required');
+if (!("size" in o591)) e.push(p + "/attachments" + '/' + i590 + "/size" + ': required');
+if ("attachmentId" in o591) lf(o591["attachmentId"], p + "/attachments" + '/' + i590 + "/attachmentId", e, L1);
+if ("name" in o591) lf(o591["name"], p + "/attachments" + '/' + i590 + "/name", e, L1);
+if ("mime" in o591) lf(o591["mime"], p + "/attachments" + '/' + i590 + "/mime", e, L1);
+if ("size" in o591) lf(o591["size"], p + "/attachments" + '/' + i590 + "/size", e, L2);
 }
 }
 }
@@ -2334,9 +2409,9 @@ if ("size" in o578) lf(o578["size"], p + "/attachments" + '/' + i577 + "/size", 
 }
 }
 }
-if ("isPrivate" in o573) lf(o573["isPrivate"], p + "/isPrivate", e, L3);
-if ("rfcMessageId" in o573) lf(o573["rfcMessageId"], p + "/rfcMessageId", e, L1);
-if ("inReplyTo" in o573) lf(o573["inReplyTo"], p + "/inReplyTo", e, L1);
+if ("isPrivate" in o586) lf(o586["isPrivate"], p + "/isPrivate", e, L3);
+if ("rfcMessageId" in o586) lf(o586["rfcMessageId"], p + "/rfcMessageId", e, L1);
+if ("inReplyTo" in o586) lf(o586["inReplyTo"], p + "/inReplyTo", e, L1);
 }
 }
 }
@@ -2344,15 +2419,15 @@ if ("inReplyTo" in o573) lf(o573["inReplyTo"], p + "/inReplyTo", e, L1);
 
 export function d_s_6c1eb10d98(v: unknown, p: string, e: string[]): void {
 {
-const x583 = v;
-const g583 = typeOf(x583);
-const b583: string[] = []; lf(x583, p, b583, L0); if (b583.length) e.push(...b583);
-if (g583 === "object") {
-if (g583 === 'object') { const o583 = x583 as Record<string, unknown>;
-if (!("kind" in o583)) e.push(p + "/kind" + ': required');
-if (!("id" in o583)) e.push(p + "/id" + ': required');
-if ("kind" in o583) lf(o583["kind"], p + "/kind", e, L294);
-if ("id" in o583) lf(o583["id"], p + "/id", e, L1);
+const x596 = v;
+const g596 = typeOf(x596);
+const b596: string[] = []; lf(x596, p, b596, L0); if (b596.length) e.push(...b596);
+if (g596 === "object") {
+if (g596 === 'object') { const o596 = x596 as Record<string, unknown>;
+if (!("kind" in o596)) e.push(p + "/kind" + ': required');
+if (!("id" in o596)) e.push(p + "/id" + ': required');
+if ("kind" in o596) lf(o596["kind"], p + "/kind", e, L300);
+if ("id" in o596) lf(o596["id"], p + "/id", e, L1);
 }
 }
 }
@@ -2360,13 +2435,13 @@ if ("id" in o583) lf(o583["id"], p + "/id", e, L1);
 
 export function d_s_6d0de879ff(v: unknown, p: string, e: string[]): void {
 {
-const x586 = v;
-const g586 = typeOf(x586);
-const b586: string[] = []; lf(x586, p, b586, L0); if (b586.length) e.push(...b586);
-if (g586 === "object") {
-if (g586 === 'object') { const o586 = x586 as Record<string, unknown>;
-if (!("vaultItem" in o586)) e.push(p + "/vaultItem" + ': required');
-if ("vaultItem" in o586) lf(o586["vaultItem"], p + "/vaultItem", e, L7);
+const x599 = v;
+const g599 = typeOf(x599);
+const b599: string[] = []; lf(x599, p, b599, L0); if (b599.length) e.push(...b599);
+if (g599 === "object") {
+if (g599 === 'object') { const o599 = x599 as Record<string, unknown>;
+if (!("vaultItem" in o599)) e.push(p + "/vaultItem" + ': required');
+if ("vaultItem" in o599) lf(o599["vaultItem"], p + "/vaultItem", e, L7);
 }
 }
 }
@@ -2374,13 +2449,13 @@ if ("vaultItem" in o586) lf(o586["vaultItem"], p + "/vaultItem", e, L7);
 
 export function d_s_6fbfd139dc(v: unknown, p: string, e: string[]): void {
 {
-const x595 = v;
-const g595 = typeOf(x595);
-const b595: string[] = []; lf(x595, p, b595, L0); if (b595.length) e.push(...b595);
-if (g595 === "object") {
-if (g595 === 'object') { const o595 = x595 as Record<string, unknown>;
-if (!("since" in o595)) e.push(p + "/since" + ': required');
-if ("since" in o595) lf(o595["since"], p + "/since", e, L11);
+const x608 = v;
+const g608 = typeOf(x608);
+const b608: string[] = []; lf(x608, p, b608, L0); if (b608.length) e.push(...b608);
+if (g608 === "object") {
+if (g608 === 'object') { const o608 = x608 as Record<string, unknown>;
+if (!("since" in o608)) e.push(p + "/since" + ': required');
+if ("since" in o608) lf(o608["since"], p + "/since", e, L11);
 }
 }
 }
@@ -2388,291 +2463,291 @@ if ("since" in o595) lf(o595["since"], p + "/since", e, L11);
 
 export function d_s_70058de0c7(v: unknown, p: string, e: string[]): void {
 {
-const x599 = v;
-const g599 = typeOf(x599);
-const b599: string[] = []; lf(x599, p, b599, L0); if (b599.length) e.push(...b599);
-if (g599 === "object") {
-if (g599 === 'object') { const o599 = x599 as Record<string, unknown>;
-if (!("turnId" in o599)) e.push(p + "/turnId" + ': required');
-if (!("traceId" in o599)) e.push(p + "/traceId" + ': required');
-if (!("agentId" in o599)) e.push(p + "/agentId" + ': required');
-if (!("asker" in o599)) e.push(p + "/asker" + ': required');
-if (!("model" in o599)) e.push(p + "/model" + ': required');
-if (!("engine" in o599)) e.push(p + "/engine" + ': required');
-if (!("state" in o599)) e.push(p + "/state" + ': required');
-if (!("ranOn" in o599)) e.push(p + "/ranOn" + ': required');
-if (!("timing" in o599)) e.push(p + "/timing" + ': required');
-if (!("tokens" in o599)) e.push(p + "/tokens" + ': required');
-if (!("tools" in o599)) e.push(p + "/tools" + ': required');
-if (!("files" in o599)) e.push(p + "/files" + ': required');
-if (!("skills" in o599)) e.push(p + "/skills" + ': required');
-if (!("switches" in o599)) e.push(p + "/switches" + ': required');
-if (!("private" in o599)) e.push(p + "/private" + ': required');
-if (!("partial" in o599)) e.push(p + "/partial" + ': required');
-if ("turnId" in o599) lf(o599["turnId"], p + "/turnId", e, L201);
-if ("traceId" in o599) lf(o599["traceId"], p + "/traceId", e, L82);
-if ("agentId" in o599) lf(o599["agentId"], p + "/agentId", e, L17);
-if ("asker" in o599) lf(o599["asker"], p + "/asker", e, L1);
-if ("model" in o599) lf(o599["model"], p + "/model", e, L1);
-if ("effort" in o599) lf(o599["effort"], p + "/effort", e, L1);
-if ("engine" in o599) lf(o599["engine"], p + "/engine", e, L1);
-if ("provider" in o599) lf(o599["provider"], p + "/provider", e, L1);
-if ("accountKind" in o599) lf(o599["accountKind"], p + "/accountKind", e, L299);
-if ("shared" in o599) lf(o599["shared"], p + "/shared", e, L3);
-if ("accountRef" in o599) lf(o599["accountRef"], p + "/accountRef", e, L1);
-if ("state" in o599) lf(o599["state"], p + "/state", e, L202);
-if ("paid" in o599) lf(o599["paid"], p + "/paid", e, L1);
-if ("ranOn" in o599) {
-{
-const x600 = o599["ranOn"];
-const g600 = typeOf(x600);
-const b600: string[] = []; lf(x600, p + "/ranOn", b600, L4); if (b600.length) e.push(...b600);
-if (g600 === "array") {
-if (g600 === 'array') { const a600 = x600 as unknown[];
-for (let i600 = 0; i600 < a600.length; i600++) {
-{
-const x601 = a600[i600];
-const g601 = typeOf(x601);
-const b601: string[] = []; lf(x601, p + "/ranOn" + '/' + i600, b601, L0); if (b601.length) e.push(...b601);
-if (g601 === "object") {
-if (g601 === 'object') { const o601 = x601 as Record<string, unknown>;
-if (!("kind" in o601)) e.push(p + "/ranOn" + '/' + i600 + "/kind" + ': required');
-if (!("name" in o601)) e.push(p + "/ranOn" + '/' + i600 + "/name" + ': required');
-if ("kind" in o601) lf(o601["kind"], p + "/ranOn" + '/' + i600 + "/kind", e, L1);
-if ("name" in o601) lf(o601["name"], p + "/ranOn" + '/' + i600 + "/name", e, L1);
-if ("note" in o601) lf(o601["note"], p + "/ranOn" + '/' + i600 + "/note", e, L1);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("timing" in o599) {
-{
-const x602 = o599["timing"];
-const g602 = typeOf(x602);
-const b602: string[] = []; lf(x602, p + "/timing", b602, L0); if (b602.length) e.push(...b602);
-if (g602 === "object") {
-if (g602 === 'object') { const o602 = x602 as Record<string, unknown>;
-if (!("startedAt" in o602)) e.push(p + "/timing" + "/startedAt" + ': required');
-if ("queuedAt" in o602) lf(o602["queuedAt"], p + "/timing" + "/queuedAt", e, L11);
-if ("startedAt" in o602) lf(o602["startedAt"], p + "/timing" + "/startedAt", e, L11);
-if ("firstTokenAt" in o602) lf(o602["firstTokenAt"], p + "/timing" + "/firstTokenAt", e, L11);
-if ("endedAt" in o602) lf(o602["endedAt"], p + "/timing" + "/endedAt", e, L11);
-}
-}
-}
-}
-if ("tokens" in o599) {
-{
-const x603 = o599["tokens"];
-const g603 = typeOf(x603);
-const b603: string[] = []; lf(x603, p + "/tokens", b603, L0); if (b603.length) e.push(...b603);
-if (g603 === "object") {
-if (g603 === 'object') { const o603 = x603 as Record<string, unknown>;
-if (!("in" in o603)) e.push(p + "/tokens" + "/in" + ': required');
-if (!("out" in o603)) e.push(p + "/tokens" + "/out" + ': required');
-if ("in" in o603) lf(o603["in"], p + "/tokens" + "/in", e, L2);
-if ("out" in o603) lf(o603["out"], p + "/tokens" + "/out", e, L2);
-if ("context" in o603) lf(o603["context"], p + "/tokens" + "/context", e, L2);
-if ("cacheRead" in o603) lf(o603["cacheRead"], p + "/tokens" + "/cacheRead", e, L2);
-if ("cacheWrite" in o603) lf(o603["cacheWrite"], p + "/tokens" + "/cacheWrite", e, L2);
-if ("reasoning" in o603) lf(o603["reasoning"], p + "/tokens" + "/reasoning", e, L2);
-}
-}
-}
-}
-if ("cost" in o599) {
-{
-const x604 = o599["cost"];
-const g604 = typeOf(x604);
-const b604: string[] = []; lf(x604, p + "/cost", b604, L0); if (b604.length) e.push(...b604);
-if (g604 === "object") {
-if (g604 === 'object') { const o604 = x604 as Record<string, unknown>;
-if (!("source" in o604)) e.push(p + "/cost" + "/source" + ': required');
-if ("source" in o604) lf(o604["source"], p + "/cost" + "/source", e, L300);
-if ("micros" in o604) lf(o604["micros"], p + "/cost" + "/micros", e, L2);
-if ("lines" in o604) {
-{
-const x605 = o604["lines"];
-const g605 = typeOf(x605);
-const b605: string[] = []; lf(x605, p + "/cost" + "/lines", b605, L4); if (b605.length) e.push(...b605);
-if (g605 === "array") {
-if (g605 === 'array') { const a605 = x605 as unknown[];
-for (let i605 = 0; i605 < a605.length; i605++) {
-{
-const x606 = a605[i605];
-const g606 = typeOf(x606);
-const b606: string[] = []; lf(x606, p + "/cost" + "/lines" + '/' + i605, b606, L0); if (b606.length) e.push(...b606);
-if (g606 === "object") {
-if (g606 === 'object') { const o606 = x606 as Record<string, unknown>;
-if (!("kind" in o606)) e.push(p + "/cost" + "/lines" + '/' + i605 + "/kind" + ': required');
-if (!("tokens" in o606)) e.push(p + "/cost" + "/lines" + '/' + i605 + "/tokens" + ': required');
-if (!("perMillion" in o606)) e.push(p + "/cost" + "/lines" + '/' + i605 + "/perMillion" + ': required');
-if (!("micros" in o606)) e.push(p + "/cost" + "/lines" + '/' + i605 + "/micros" + ': required');
-if ("kind" in o606) lf(o606["kind"], p + "/cost" + "/lines" + '/' + i605 + "/kind", e, L301);
-if ("tokens" in o606) lf(o606["tokens"], p + "/cost" + "/lines" + '/' + i605 + "/tokens", e, L2);
-if ("perMillion" in o606) lf(o606["perMillion"], p + "/cost" + "/lines" + '/' + i605 + "/perMillion", e, L89);
-if ("micros" in o606) lf(o606["micros"], p + "/cost" + "/lines" + '/' + i605 + "/micros", e, L2);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("priceAsOf" in o604) lf(o604["priceAsOf"], p + "/cost" + "/priceAsOf", e, L1);
-if ("missing" in o604) {
-{
-const x607 = o604["missing"];
-const g607 = typeOf(x607);
-const b607: string[] = []; lf(x607, p + "/cost" + "/missing", b607, L4); if (b607.length) e.push(...b607);
-if (g607 === "array") {
-if (g607 === 'array') { const a607 = x607 as unknown[];
-for (let i607 = 0; i607 < a607.length; i607++) {
-lf(a607[i607], p + "/cost" + "/missing" + '/' + i607, e, L1);
-}
-}
-}
-}
-}
-}
-}
-}
-}
-if ("tools" in o599) {
-{
-const x608 = o599["tools"];
-const g608 = typeOf(x608);
-const b608: string[] = []; lf(x608, p + "/tools", b608, L4); if (b608.length) e.push(...b608);
-if (g608 === "array") {
-if (g608 === 'array') { const a608 = x608 as unknown[];
-for (let i608 = 0; i608 < a608.length; i608++) {
-{
-const x609 = a608[i608];
-const g609 = typeOf(x609);
-const b609: string[] = []; lf(x609, p + "/tools" + '/' + i608, b609, L0); if (b609.length) e.push(...b609);
-if (g609 === "object") {
-if (g609 === 'object') { const o609 = x609 as Record<string, unknown>;
-if (!("name" in o609)) e.push(p + "/tools" + '/' + i608 + "/name" + ': required');
-if ("name" in o609) lf(o609["name"], p + "/tools" + '/' + i608 + "/name", e, L1);
-if ("args" in o609) lf(o609["args"], p + "/tools" + '/' + i608 + "/args", e, L1);
-if ("ok" in o609) lf(o609["ok"], p + "/tools" + '/' + i608 + "/ok", e, L3);
-if ("durationMs" in o609) lf(o609["durationMs"], p + "/tools" + '/' + i608 + "/durationMs", e, L2);
-if ("heldTaskId" in o609) lf(o609["heldTaskId"], p + "/tools" + '/' + i608 + "/heldTaskId", e, L61);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("files" in o599) {
-{
-const x610 = o599["files"];
-const g610 = typeOf(x610);
-const b610: string[] = []; lf(x610, p + "/files", b610, L0); if (b610.length) e.push(...b610);
-if (g610 === "object") {
-if (g610 === 'object') { const o610 = x610 as Record<string, unknown>;
-if (!("read" in o610)) e.push(p + "/files" + "/read" + ': required');
-if (!("written" in o610)) e.push(p + "/files" + "/written" + ': required');
-if ("read" in o610) {
-{
-const x611 = o610["read"];
-const g611 = typeOf(x611);
-const b611: string[] = []; lf(x611, p + "/files" + "/read", b611, L4); if (b611.length) e.push(...b611);
-if (g611 === "array") {
-if (g611 === 'array') { const a611 = x611 as unknown[];
-for (let i611 = 0; i611 < a611.length; i611++) {
-lf(a611[i611], p + "/files" + "/read" + '/' + i611, e, L1);
-}
-}
-}
-}
-}
-if ("written" in o610) {
-{
-const x612 = o610["written"];
+const x612 = v;
 const g612 = typeOf(x612);
-const b612: string[] = []; lf(x612, p + "/files" + "/written", b612, L4); if (b612.length) e.push(...b612);
-if (g612 === "array") {
-if (g612 === 'array') { const a612 = x612 as unknown[];
-for (let i612 = 0; i612 < a612.length; i612++) {
-lf(a612[i612], p + "/files" + "/written" + '/' + i612, e, L1);
-}
-}
-}
-}
-}
-}
-}
-}
-}
-if ("skills" in o599) {
+const b612: string[] = []; lf(x612, p, b612, L0); if (b612.length) e.push(...b612);
+if (g612 === "object") {
+if (g612 === 'object') { const o612 = x612 as Record<string, unknown>;
+if (!("turnId" in o612)) e.push(p + "/turnId" + ': required');
+if (!("traceId" in o612)) e.push(p + "/traceId" + ': required');
+if (!("agentId" in o612)) e.push(p + "/agentId" + ': required');
+if (!("asker" in o612)) e.push(p + "/asker" + ': required');
+if (!("model" in o612)) e.push(p + "/model" + ': required');
+if (!("engine" in o612)) e.push(p + "/engine" + ': required');
+if (!("state" in o612)) e.push(p + "/state" + ': required');
+if (!("ranOn" in o612)) e.push(p + "/ranOn" + ': required');
+if (!("timing" in o612)) e.push(p + "/timing" + ': required');
+if (!("tokens" in o612)) e.push(p + "/tokens" + ': required');
+if (!("tools" in o612)) e.push(p + "/tools" + ': required');
+if (!("files" in o612)) e.push(p + "/files" + ': required');
+if (!("skills" in o612)) e.push(p + "/skills" + ': required');
+if (!("switches" in o612)) e.push(p + "/switches" + ': required');
+if (!("private" in o612)) e.push(p + "/private" + ': required');
+if (!("partial" in o612)) e.push(p + "/partial" + ': required');
+if ("turnId" in o612) lf(o612["turnId"], p + "/turnId", e, L304);
+if ("traceId" in o612) lf(o612["traceId"], p + "/traceId", e, L90);
+if ("agentId" in o612) lf(o612["agentId"], p + "/agentId", e, L18);
+if ("asker" in o612) lf(o612["asker"], p + "/asker", e, L1);
+if ("model" in o612) lf(o612["model"], p + "/model", e, L1);
+if ("effort" in o612) lf(o612["effort"], p + "/effort", e, L1);
+if ("engine" in o612) lf(o612["engine"], p + "/engine", e, L1);
+if ("provider" in o612) lf(o612["provider"], p + "/provider", e, L1);
+if ("accountKind" in o612) lf(o612["accountKind"], p + "/accountKind", e, L305);
+if ("shared" in o612) lf(o612["shared"], p + "/shared", e, L3);
+if ("accountRef" in o612) lf(o612["accountRef"], p + "/accountRef", e, L1);
+if ("state" in o612) lf(o612["state"], p + "/state", e, L306);
+if ("paid" in o612) lf(o612["paid"], p + "/paid", e, L1);
+if ("ranOn" in o612) {
 {
-const x613 = o599["skills"];
+const x613 = o612["ranOn"];
 const g613 = typeOf(x613);
-const b613: string[] = []; lf(x613, p + "/skills", b613, L4); if (b613.length) e.push(...b613);
+const b613: string[] = []; lf(x613, p + "/ranOn", b613, L4); if (b613.length) e.push(...b613);
 if (g613 === "array") {
 if (g613 === 'array') { const a613 = x613 as unknown[];
 for (let i613 = 0; i613 < a613.length; i613++) {
-lf(a613[i613], p + "/skills" + '/' + i613, e, L1);
-}
-}
-}
-}
-}
-if ("switches" in o599) {
 {
-const x614 = o599["switches"];
+const x614 = a613[i613];
 const g614 = typeOf(x614);
-const b614: string[] = []; lf(x614, p + "/switches", b614, L4); if (b614.length) e.push(...b614);
-if (g614 === "array") {
-if (g614 === 'array') { const a614 = x614 as unknown[];
-for (let i614 = 0; i614 < a614.length; i614++) {
+const b614: string[] = []; lf(x614, p + "/ranOn" + '/' + i613, b614, L0); if (b614.length) e.push(...b614);
+if (g614 === "object") {
+if (g614 === 'object') { const o614 = x614 as Record<string, unknown>;
+if (!("kind" in o614)) e.push(p + "/ranOn" + '/' + i613 + "/kind" + ': required');
+if (!("name" in o614)) e.push(p + "/ranOn" + '/' + i613 + "/name" + ': required');
+if ("kind" in o614) lf(o614["kind"], p + "/ranOn" + '/' + i613 + "/kind", e, L1);
+if ("name" in o614) lf(o614["name"], p + "/ranOn" + '/' + i613 + "/name", e, L1);
+if ("note" in o614) lf(o614["note"], p + "/ranOn" + '/' + i613 + "/note", e, L1);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("timing" in o612) {
 {
-const x615 = a614[i614];
+const x615 = o612["timing"];
 const g615 = typeOf(x615);
-const b615: string[] = []; lf(x615, p + "/switches" + '/' + i614, b615, L0); if (b615.length) e.push(...b615);
+const b615: string[] = []; lf(x615, p + "/timing", b615, L0); if (b615.length) e.push(...b615);
 if (g615 === "object") {
 if (g615 === 'object') { const o615 = x615 as Record<string, unknown>;
-if (!("at" in o615)) e.push(p + "/switches" + '/' + i614 + "/at" + ': required');
-if (!("why" in o615)) e.push(p + "/switches" + '/' + i614 + "/why" + ': required');
-if (!("sameAccount" in o615)) e.push(p + "/switches" + '/' + i614 + "/sameAccount" + ': required');
-if ("at" in o615) lf(o615["at"], p + "/switches" + '/' + i614 + "/at", e, L11);
-if ("why" in o615) lf(o615["why"], p + "/switches" + '/' + i614 + "/why", e, L1);
-if ("sameAccount" in o615) lf(o615["sameAccount"], p + "/switches" + '/' + i614 + "/sameAccount", e, L3);
-if ("from" in o615) lf(o615["from"], p + "/switches" + '/' + i614 + "/from", e, L1);
-if ("to" in o615) lf(o615["to"], p + "/switches" + '/' + i614 + "/to", e, L1);
+if (!("startedAt" in o615)) e.push(p + "/timing" + "/startedAt" + ': required');
+if ("queuedAt" in o615) lf(o615["queuedAt"], p + "/timing" + "/queuedAt", e, L11);
+if ("startedAt" in o615) lf(o615["startedAt"], p + "/timing" + "/startedAt", e, L11);
+if ("firstTokenAt" in o615) lf(o615["firstTokenAt"], p + "/timing" + "/firstTokenAt", e, L11);
+if ("endedAt" in o615) lf(o615["endedAt"], p + "/timing" + "/endedAt", e, L11);
 }
 }
 }
 }
-}
-}
-}
-}
-if ("error" in o599) {
+if ("tokens" in o612) {
 {
-const x616 = o599["error"];
+const x616 = o612["tokens"];
 const g616 = typeOf(x616);
-const b616: string[] = []; lf(x616, p + "/error", b616, L0); if (b616.length) e.push(...b616);
+const b616: string[] = []; lf(x616, p + "/tokens", b616, L0); if (b616.length) e.push(...b616);
 if (g616 === "object") {
 if (g616 === 'object') { const o616 = x616 as Record<string, unknown>;
-if (!("code" in o616)) e.push(p + "/error" + "/code" + ': required');
-if (!("message" in o616)) e.push(p + "/error" + "/message" + ': required');
-if ("code" in o616) lf(o616["code"], p + "/error" + "/code", e, L1);
-if ("message" in o616) lf(o616["message"], p + "/error" + "/message", e, L1);
+if (!("in" in o616)) e.push(p + "/tokens" + "/in" + ': required');
+if (!("out" in o616)) e.push(p + "/tokens" + "/out" + ': required');
+if ("in" in o616) lf(o616["in"], p + "/tokens" + "/in", e, L2);
+if ("out" in o616) lf(o616["out"], p + "/tokens" + "/out", e, L2);
+if ("context" in o616) lf(o616["context"], p + "/tokens" + "/context", e, L2);
+if ("cacheRead" in o616) lf(o616["cacheRead"], p + "/tokens" + "/cacheRead", e, L2);
+if ("cacheWrite" in o616) lf(o616["cacheWrite"], p + "/tokens" + "/cacheWrite", e, L2);
+if ("reasoning" in o616) lf(o616["reasoning"], p + "/tokens" + "/reasoning", e, L2);
 }
 }
 }
 }
-if ("private" in o599) lf(o599["private"], p + "/private", e, L3);
-if ("partial" in o599) lf(o599["partial"], p + "/partial", e, L3);
+if ("cost" in o612) {
+{
+const x617 = o612["cost"];
+const g617 = typeOf(x617);
+const b617: string[] = []; lf(x617, p + "/cost", b617, L0); if (b617.length) e.push(...b617);
+if (g617 === "object") {
+if (g617 === 'object') { const o617 = x617 as Record<string, unknown>;
+if (!("source" in o617)) e.push(p + "/cost" + "/source" + ': required');
+if ("source" in o617) lf(o617["source"], p + "/cost" + "/source", e, L307);
+if ("micros" in o617) lf(o617["micros"], p + "/cost" + "/micros", e, L2);
+if ("lines" in o617) {
+{
+const x618 = o617["lines"];
+const g618 = typeOf(x618);
+const b618: string[] = []; lf(x618, p + "/cost" + "/lines", b618, L4); if (b618.length) e.push(...b618);
+if (g618 === "array") {
+if (g618 === 'array') { const a618 = x618 as unknown[];
+for (let i618 = 0; i618 < a618.length; i618++) {
+{
+const x619 = a618[i618];
+const g619 = typeOf(x619);
+const b619: string[] = []; lf(x619, p + "/cost" + "/lines" + '/' + i618, b619, L0); if (b619.length) e.push(...b619);
+if (g619 === "object") {
+if (g619 === 'object') { const o619 = x619 as Record<string, unknown>;
+if (!("kind" in o619)) e.push(p + "/cost" + "/lines" + '/' + i618 + "/kind" + ': required');
+if (!("tokens" in o619)) e.push(p + "/cost" + "/lines" + '/' + i618 + "/tokens" + ': required');
+if (!("perMillion" in o619)) e.push(p + "/cost" + "/lines" + '/' + i618 + "/perMillion" + ': required');
+if (!("micros" in o619)) e.push(p + "/cost" + "/lines" + '/' + i618 + "/micros" + ': required');
+if ("kind" in o619) lf(o619["kind"], p + "/cost" + "/lines" + '/' + i618 + "/kind", e, L308);
+if ("tokens" in o619) lf(o619["tokens"], p + "/cost" + "/lines" + '/' + i618 + "/tokens", e, L2);
+if ("perMillion" in o619) lf(o619["perMillion"], p + "/cost" + "/lines" + '/' + i618 + "/perMillion", e, L97);
+if ("micros" in o619) lf(o619["micros"], p + "/cost" + "/lines" + '/' + i618 + "/micros", e, L2);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("priceAsOf" in o617) lf(o617["priceAsOf"], p + "/cost" + "/priceAsOf", e, L1);
+if ("missing" in o617) {
+{
+const x620 = o617["missing"];
+const g620 = typeOf(x620);
+const b620: string[] = []; lf(x620, p + "/cost" + "/missing", b620, L4); if (b620.length) e.push(...b620);
+if (g620 === "array") {
+if (g620 === 'array') { const a620 = x620 as unknown[];
+for (let i620 = 0; i620 < a620.length; i620++) {
+lf(a620[i620], p + "/cost" + "/missing" + '/' + i620, e, L1);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+if ("tools" in o612) {
+{
+const x621 = o612["tools"];
+const g621 = typeOf(x621);
+const b621: string[] = []; lf(x621, p + "/tools", b621, L4); if (b621.length) e.push(...b621);
+if (g621 === "array") {
+if (g621 === 'array') { const a621 = x621 as unknown[];
+for (let i621 = 0; i621 < a621.length; i621++) {
+{
+const x622 = a621[i621];
+const g622 = typeOf(x622);
+const b622: string[] = []; lf(x622, p + "/tools" + '/' + i621, b622, L0); if (b622.length) e.push(...b622);
+if (g622 === "object") {
+if (g622 === 'object') { const o622 = x622 as Record<string, unknown>;
+if (!("name" in o622)) e.push(p + "/tools" + '/' + i621 + "/name" + ': required');
+if ("name" in o622) lf(o622["name"], p + "/tools" + '/' + i621 + "/name", e, L1);
+if ("args" in o622) lf(o622["args"], p + "/tools" + '/' + i621 + "/args", e, L1);
+if ("ok" in o622) lf(o622["ok"], p + "/tools" + '/' + i621 + "/ok", e, L3);
+if ("durationMs" in o622) lf(o622["durationMs"], p + "/tools" + '/' + i621 + "/durationMs", e, L2);
+if ("heldTaskId" in o622) lf(o622["heldTaskId"], p + "/tools" + '/' + i621 + "/heldTaskId", e, L72);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("files" in o612) {
+{
+const x623 = o612["files"];
+const g623 = typeOf(x623);
+const b623: string[] = []; lf(x623, p + "/files", b623, L0); if (b623.length) e.push(...b623);
+if (g623 === "object") {
+if (g623 === 'object') { const o623 = x623 as Record<string, unknown>;
+if (!("read" in o623)) e.push(p + "/files" + "/read" + ': required');
+if (!("written" in o623)) e.push(p + "/files" + "/written" + ': required');
+if ("read" in o623) {
+{
+const x624 = o623["read"];
+const g624 = typeOf(x624);
+const b624: string[] = []; lf(x624, p + "/files" + "/read", b624, L4); if (b624.length) e.push(...b624);
+if (g624 === "array") {
+if (g624 === 'array') { const a624 = x624 as unknown[];
+for (let i624 = 0; i624 < a624.length; i624++) {
+lf(a624[i624], p + "/files" + "/read" + '/' + i624, e, L1);
+}
+}
+}
+}
+}
+if ("written" in o623) {
+{
+const x625 = o623["written"];
+const g625 = typeOf(x625);
+const b625: string[] = []; lf(x625, p + "/files" + "/written", b625, L4); if (b625.length) e.push(...b625);
+if (g625 === "array") {
+if (g625 === 'array') { const a625 = x625 as unknown[];
+for (let i625 = 0; i625 < a625.length; i625++) {
+lf(a625[i625], p + "/files" + "/written" + '/' + i625, e, L1);
+}
+}
+}
+}
+}
+}
+}
+}
+}
+if ("skills" in o612) {
+{
+const x626 = o612["skills"];
+const g626 = typeOf(x626);
+const b626: string[] = []; lf(x626, p + "/skills", b626, L4); if (b626.length) e.push(...b626);
+if (g626 === "array") {
+if (g626 === 'array') { const a626 = x626 as unknown[];
+for (let i626 = 0; i626 < a626.length; i626++) {
+lf(a626[i626], p + "/skills" + '/' + i626, e, L1);
+}
+}
+}
+}
+}
+if ("switches" in o612) {
+{
+const x627 = o612["switches"];
+const g627 = typeOf(x627);
+const b627: string[] = []; lf(x627, p + "/switches", b627, L4); if (b627.length) e.push(...b627);
+if (g627 === "array") {
+if (g627 === 'array') { const a627 = x627 as unknown[];
+for (let i627 = 0; i627 < a627.length; i627++) {
+{
+const x628 = a627[i627];
+const g628 = typeOf(x628);
+const b628: string[] = []; lf(x628, p + "/switches" + '/' + i627, b628, L0); if (b628.length) e.push(...b628);
+if (g628 === "object") {
+if (g628 === 'object') { const o628 = x628 as Record<string, unknown>;
+if (!("at" in o628)) e.push(p + "/switches" + '/' + i627 + "/at" + ': required');
+if (!("why" in o628)) e.push(p + "/switches" + '/' + i627 + "/why" + ': required');
+if (!("sameAccount" in o628)) e.push(p + "/switches" + '/' + i627 + "/sameAccount" + ': required');
+if ("at" in o628) lf(o628["at"], p + "/switches" + '/' + i627 + "/at", e, L11);
+if ("why" in o628) lf(o628["why"], p + "/switches" + '/' + i627 + "/why", e, L1);
+if ("sameAccount" in o628) lf(o628["sameAccount"], p + "/switches" + '/' + i627 + "/sameAccount", e, L3);
+if ("from" in o628) lf(o628["from"], p + "/switches" + '/' + i627 + "/from", e, L1);
+if ("to" in o628) lf(o628["to"], p + "/switches" + '/' + i627 + "/to", e, L1);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("error" in o612) {
+{
+const x629 = o612["error"];
+const g629 = typeOf(x629);
+const b629: string[] = []; lf(x629, p + "/error", b629, L0); if (b629.length) e.push(...b629);
+if (g629 === "object") {
+if (g629 === 'object') { const o629 = x629 as Record<string, unknown>;
+if (!("code" in o629)) e.push(p + "/error" + "/code" + ': required');
+if (!("message" in o629)) e.push(p + "/error" + "/message" + ': required');
+if ("code" in o629) lf(o629["code"], p + "/error" + "/code", e, L1);
+if ("message" in o629) lf(o629["message"], p + "/error" + "/message", e, L1);
+}
+}
+}
+}
+if ("private" in o612) lf(o612["private"], p + "/private", e, L3);
+if ("partial" in o612) lf(o612["partial"], p + "/partial", e, L3);
 }
 }
 }
@@ -2680,16 +2755,16 @@ if ("partial" in o599) lf(o599["partial"], p + "/partial", e, L3);
 
 export function d_s_744cca82fa(v: unknown, p: string, e: string[]): void {
 {
-const x638 = v;
-const g638 = typeOf(x638);
-const b638: string[] = []; lf(x638, p, b638, L0); if (b638.length) e.push(...b638);
-if (g638 === "object") {
-if (g638 === 'object') { const o638 = x638 as Record<string, unknown>;
-if (!("before" in o638)) e.push(p + "/before" + ': required');
-if (!("idempotencyKey" in o638)) e.push(p + "/idempotencyKey" + ': required');
-if ("before" in o638) lf(o638["before"], p + "/before", e, L11);
-if ("limit" in o638) lf(o638["limit"], p + "/limit", e, L307);
-if ("idempotencyKey" in o638) lf(o638["idempotencyKey"], p + "/idempotencyKey", e, L57);
+const x652 = v;
+const g652 = typeOf(x652);
+const b652: string[] = []; lf(x652, p, b652, L0); if (b652.length) e.push(...b652);
+if (g652 === "object") {
+if (g652 === 'object') { const o652 = x652 as Record<string, unknown>;
+if (!("before" in o652)) e.push(p + "/before" + ': required');
+if (!("idempotencyKey" in o652)) e.push(p + "/idempotencyKey" + ': required');
+if ("before" in o652) lf(o652["before"], p + "/before", e, L11);
+if ("limit" in o652) lf(o652["limit"], p + "/limit", e, L314);
+if ("idempotencyKey" in o652) lf(o652["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -2697,16 +2772,16 @@ if ("idempotencyKey" in o638) lf(o638["idempotencyKey"], p + "/idempotencyKey", 
 
 export function d_s_7a2160f39e(v: unknown, p: string, e: string[]): void {
 {
-const x666 = v;
-const g666 = typeOf(x666);
-const b666: string[] = []; lf(x666, p, b666, L0); if (b666.length) e.push(...b666);
-if (g666 === "object") {
-if (g666 === 'object') { const o666 = x666 as Record<string, unknown>;
-if (!("configured" in o666)) e.push(p + "/configured" + ': required');
-if ("configured" in o666) lf(o666["configured"], p + "/configured", e, L3);
-if ("clientId" in o666) lf(o666["clientId"], p + "/clientId", e, L1);
-if ("vaultItem" in o666) lf(o666["vaultItem"], p + "/vaultItem", e, L1);
-if ("redirectUri" in o666) lf(o666["redirectUri"], p + "/redirectUri", e, L1);
+const x690 = v;
+const g690 = typeOf(x690);
+const b690: string[] = []; lf(x690, p, b690, L0); if (b690.length) e.push(...b690);
+if (g690 === "object") {
+if (g690 === 'object') { const o690 = x690 as Record<string, unknown>;
+if (!("configured" in o690)) e.push(p + "/configured" + ': required');
+if ("configured" in o690) lf(o690["configured"], p + "/configured", e, L3);
+if ("clientId" in o690) lf(o690["clientId"], p + "/clientId", e, L1);
+if ("vaultItem" in o690) lf(o690["vaultItem"], p + "/vaultItem", e, L1);
+if ("redirectUri" in o690) lf(o690["redirectUri"], p + "/redirectUri", e, L1);
 }
 }
 }
@@ -2714,36 +2789,36 @@ if ("redirectUri" in o666) lf(o666["redirectUri"], p + "/redirectUri", e, L1);
 
 export function d_s_7ab22817bc(v: unknown, p: string, e: string[]): void {
 {
-const x670 = v;
-const g670 = typeOf(x670);
-const b670: string[] = []; lf(x670, p, b670, L0); if (b670.length) e.push(...b670);
-if (g670 === "object") {
-if (g670 === 'object') { const o670 = x670 as Record<string, unknown>;
-if (!("versions" in o670)) e.push(p + "/versions" + ': required');
-if ("versions" in o670) {
+const x691 = v;
+const g691 = typeOf(x691);
+const b691: string[] = []; lf(x691, p, b691, L0); if (b691.length) e.push(...b691);
+if (g691 === "object") {
+if (g691 === 'object') { const o691 = x691 as Record<string, unknown>;
+if (!("versions" in o691)) e.push(p + "/versions" + ': required');
+if ("versions" in o691) {
 {
-const x671 = o670["versions"];
-const g671 = typeOf(x671);
-const b671: string[] = []; lf(x671, p + "/versions", b671, L4); if (b671.length) e.push(...b671);
-if (g671 === "array") {
-if (g671 === 'array') { const a671 = x671 as unknown[];
-for (let i671 = 0; i671 < a671.length; i671++) {
+const x692 = o691["versions"];
+const g692 = typeOf(x692);
+const b692: string[] = []; lf(x692, p + "/versions", b692, L4); if (b692.length) e.push(...b692);
+if (g692 === "array") {
+if (g692 === 'array') { const a692 = x692 as unknown[];
+for (let i692 = 0; i692 < a692.length; i692++) {
 {
-const x672 = a671[i671];
-const g672 = typeOf(x672);
-const b672: string[] = []; lf(x672, p + "/versions" + '/' + i671, b672, L0); if (b672.length) e.push(...b672);
-if (g672 === "object") {
-if (g672 === 'object') { const o672 = x672 as Record<string, unknown>;
-if (!("versionId" in o672)) e.push(p + "/versions" + '/' + i671 + "/versionId" + ': required');
-if (!("n" in o672)) e.push(p + "/versions" + '/' + i671 + "/n" + ': required');
-if (!("by" in o672)) e.push(p + "/versions" + '/' + i671 + "/by" + ': required');
-if (!("at" in o672)) e.push(p + "/versions" + '/' + i671 + "/at" + ': required');
-if ("versionId" in o672) lf(o672["versionId"], p + "/versions" + '/' + i671 + "/versionId", e, L167);
-if ("n" in o672) lf(o672["n"], p + "/versions" + '/' + i671 + "/n", e, L2);
-if ("by" in o672) lf(o672["by"], p + "/versions" + '/' + i671 + "/by", e, L1);
-if ("at" in o672) lf(o672["at"], p + "/versions" + '/' + i671 + "/at", e, L11);
-if ("reason" in o672) lf(o672["reason"], p + "/versions" + '/' + i671 + "/reason", e, L1);
-if ("name" in o672) lf(o672["name"], p + "/versions" + '/' + i671 + "/name", e, L1);
+const x693 = a692[i692];
+const g693 = typeOf(x693);
+const b693: string[] = []; lf(x693, p + "/versions" + '/' + i692, b693, L0); if (b693.length) e.push(...b693);
+if (g693 === "object") {
+if (g693 === 'object') { const o693 = x693 as Record<string, unknown>;
+if (!("versionId" in o693)) e.push(p + "/versions" + '/' + i692 + "/versionId" + ': required');
+if (!("n" in o693)) e.push(p + "/versions" + '/' + i692 + "/n" + ': required');
+if (!("by" in o693)) e.push(p + "/versions" + '/' + i692 + "/by" + ': required');
+if (!("at" in o693)) e.push(p + "/versions" + '/' + i692 + "/at" + ': required');
+if ("versionId" in o693) lf(o693["versionId"], p + "/versions" + '/' + i692 + "/versionId", e, L177);
+if ("n" in o693) lf(o693["n"], p + "/versions" + '/' + i692 + "/n", e, L2);
+if ("by" in o693) lf(o693["by"], p + "/versions" + '/' + i692 + "/by", e, L1);
+if ("at" in o693) lf(o693["at"], p + "/versions" + '/' + i692 + "/at", e, L11);
+if ("reason" in o693) lf(o693["reason"], p + "/versions" + '/' + i692 + "/reason", e, L1);
+if ("name" in o693) lf(o693["name"], p + "/versions" + '/' + i692 + "/name", e, L1);
 }
 }
 }
@@ -2759,14 +2834,14 @@ if ("name" in o672) lf(o672["name"], p + "/versions" + '/' + i671 + "/name", e, 
 
 export function d_s_7c93479a7e(v: unknown, p: string, e: string[]): void {
 {
-const x691 = v;
-const g691 = typeOf(x691);
-const b691: string[] = []; lf(x691, p, b691, L0); if (b691.length) e.push(...b691);
-if (g691 === "object") {
-if (g691 === 'object') { const o691 = x691 as Record<string, unknown>;
-if (!("fileId" in o691)) e.push(p + "/fileId" + ': required');
-if ("fileId" in o691) lf(o691["fileId"], p + "/fileId", e, L40);
-if ("versionId" in o691) lf(o691["versionId"], p + "/versionId", e, L167);
+const x714 = v;
+const g714 = typeOf(x714);
+const b714: string[] = []; lf(x714, p, b714, L0); if (b714.length) e.push(...b714);
+if (g714 === "object") {
+if (g714 === 'object') { const o714 = x714 as Record<string, unknown>;
+if (!("fileId" in o714)) e.push(p + "/fileId" + ': required');
+if ("fileId" in o714) lf(o714["fileId"], p + "/fileId", e, L48);
+if ("versionId" in o714) lf(o714["versionId"], p + "/versionId", e, L177);
 }
 }
 }
@@ -2774,23 +2849,23 @@ if ("versionId" in o691) lf(o691["versionId"], p + "/versionId", e, L167);
 
 export function d_s_7d8a982423(v: unknown, p: string, e: string[]): void {
 {
-const x696 = v;
-const g696 = typeOf(x696);
-const b696: string[] = []; lf(x696, p, b696, L4); if (b696.length) e.push(...b696);
-if (g696 === "array") {
-if (g696 === 'array') { const a696 = x696 as unknown[];
-if (a696.length > 2) e.push(p + ': too many items');
-for (let i696 = 0; i696 < a696.length; i696++) {
+const x719 = v;
+const g719 = typeOf(x719);
+const b719: string[] = []; lf(x719, p, b719, L4); if (b719.length) e.push(...b719);
+if (g719 === "array") {
+if (g719 === 'array') { const a719 = x719 as unknown[];
+if (a719.length > 2) e.push(p + ': too many items');
+for (let i719 = 0; i719 < a719.length; i719++) {
 {
-const x697 = a696[i696];
-const g697 = typeOf(x697);
-const b697: string[] = []; lf(x697, p + '/' + i696, b697, L0); if (b697.length) e.push(...b697);
-if (g697 === "object") {
-if (g697 === 'object') { const o697 = x697 as Record<string, unknown>;
-if (!("label" in o697)) e.push(p + '/' + i696 + "/label" + ': required');
-if (!("ask" in o697)) e.push(p + '/' + i696 + "/ask" + ': required');
-if ("label" in o697) lf(o697["label"], p + '/' + i696 + "/label", e, L21);
-if ("ask" in o697) lf(o697["ask"], p + '/' + i696 + "/ask", e, L328);
+const x720 = a719[i719];
+const g720 = typeOf(x720);
+const b720: string[] = []; lf(x720, p + '/' + i719, b720, L0); if (b720.length) e.push(...b720);
+if (g720 === "object") {
+if (g720 === 'object') { const o720 = x720 as Record<string, unknown>;
+if (!("label" in o720)) e.push(p + '/' + i719 + "/label" + ': required');
+if (!("ask" in o720)) e.push(p + '/' + i719 + "/ask" + ': required');
+if ("label" in o720) lf(o720["label"], p + '/' + i719 + "/label", e, L22);
+if ("ask" in o720) lf(o720["ask"], p + '/' + i719 + "/ask", e, L339);
 }
 }
 }
@@ -2802,34 +2877,34 @@ if ("ask" in o697) lf(o697["ask"], p + '/' + i696 + "/ask", e, L328);
 
 export function d_s_8e8b8fb9fc(v: unknown, p: string, e: string[]): void {
 {
-const x795 = v;
-const g795 = typeOf(x795);
-const b795: string[] = []; lf(x795, p, b795, L0); if (b795.length) e.push(...b795);
-if (g795 === "object") {
-if (g795 === 'object') { const o795 = x795 as Record<string, unknown>;
-if (!("members" in o795)) e.push(p + "/members" + ': required');
-if ("members" in o795) {
+const x798 = v;
+const g798 = typeOf(x798);
+const b798: string[] = []; lf(x798, p, b798, L0); if (b798.length) e.push(...b798);
+if (g798 === "object") {
+if (g798 === 'object') { const o798 = x798 as Record<string, unknown>;
+if (!("members" in o798)) e.push(p + "/members" + ': required');
+if ("members" in o798) {
 {
-const x796 = o795["members"];
-const g796 = typeOf(x796);
-const b796: string[] = []; lf(x796, p + "/members", b796, L4); if (b796.length) e.push(...b796);
-if (g796 === "array") {
-if (g796 === 'array') { const a796 = x796 as unknown[];
-for (let i796 = 0; i796 < a796.length; i796++) {
+const x799 = o798["members"];
+const g799 = typeOf(x799);
+const b799: string[] = []; lf(x799, p + "/members", b799, L4); if (b799.length) e.push(...b799);
+if (g799 === "array") {
+if (g799 === 'array') { const a799 = x799 as unknown[];
+for (let i799 = 0; i799 < a799.length; i799++) {
 {
-const x797 = a796[i796];
-const g797 = typeOf(x797);
-const b797: string[] = []; lf(x797, p + "/members" + '/' + i796, b797, L0); if (b797.length) e.push(...b797);
-if (g797 === "object") {
-if (g797 === 'object') { const o797 = x797 as Record<string, unknown>;
-if (!("email" in o797)) e.push(p + "/members" + '/' + i796 + "/email" + ': required');
-if (!("mapped" in o797)) e.push(p + "/members" + '/' + i796 + "/mapped" + ': required');
-if (!("excluded" in o797)) e.push(p + "/members" + '/' + i796 + "/excluded" + ': required');
-if ("email" in o797) lf(o797["email"], p + "/members" + '/' + i796 + "/email", e, L6);
-if ("userId" in o797) lf(o797["userId"], p + "/members" + '/' + i796 + "/userId", e, L22);
-if ("mapped" in o797) lf(o797["mapped"], p + "/members" + '/' + i796 + "/mapped", e, L3);
-if ("excluded" in o797) lf(o797["excluded"], p + "/members" + '/' + i796 + "/excluded", e, L3);
-if ("mailboxState" in o797) lf(o797["mailboxState"], p + "/members" + '/' + i796 + "/mailboxState", e, L1);
+const x800 = a799[i799];
+const g800 = typeOf(x800);
+const b800: string[] = []; lf(x800, p + "/members" + '/' + i799, b800, L0); if (b800.length) e.push(...b800);
+if (g800 === "object") {
+if (g800 === 'object') { const o800 = x800 as Record<string, unknown>;
+if (!("email" in o800)) e.push(p + "/members" + '/' + i799 + "/email" + ': required');
+if (!("mapped" in o800)) e.push(p + "/members" + '/' + i799 + "/mapped" + ': required');
+if (!("excluded" in o800)) e.push(p + "/members" + '/' + i799 + "/excluded" + ': required');
+if ("email" in o800) lf(o800["email"], p + "/members" + '/' + i799 + "/email", e, L6);
+if ("userId" in o800) lf(o800["userId"], p + "/members" + '/' + i799 + "/userId", e, L23);
+if ("mapped" in o800) lf(o800["mapped"], p + "/members" + '/' + i799 + "/mapped", e, L3);
+if ("excluded" in o800) lf(o800["excluded"], p + "/members" + '/' + i799 + "/excluded", e, L3);
+if ("mailboxState" in o800) lf(o800["mailboxState"], p + "/members" + '/' + i799 + "/mailboxState", e, L1);
 }
 }
 }
@@ -2838,8 +2913,8 @@ if ("mailboxState" in o797) lf(o797["mailboxState"], p + "/members" + '/' + i796
 }
 }
 }
-if ("next" in o795) lf(o795["next"], p + "/next", e, L1);
-if ("total" in o795) lf(o795["total"], p + "/total", e, L2);
+if ("next" in o798) lf(o798["next"], p + "/next", e, L1);
+if ("total" in o798) lf(o798["total"], p + "/total", e, L2);
 }
 }
 }
@@ -2847,15 +2922,15 @@ if ("total" in o795) lf(o795["total"], p + "/total", e, L2);
 
 export function d_s_9287e79a4f(v: unknown, p: string, e: string[]): void {
 {
-const x816 = v;
-const g816 = typeOf(x816);
-const b816: string[] = []; lf(x816, p, b816, L0); if (b816.length) e.push(...b816);
-if (g816 === "object") {
-if (g816 === 'object') { const o816 = x816 as Record<string, unknown>;
-if (!("type" in o816)) e.push(p + "/type" + ': required');
-if (!("recordId" in o816)) e.push(p + "/recordId" + ': required');
-if ("type" in o816) lf(o816["type"], p + "/type", e, L9);
-if ("recordId" in o816) lf(o816["recordId"], p + "/recordId", e, L34);
+const x822 = v;
+const g822 = typeOf(x822);
+const b822: string[] = []; lf(x822, p, b822, L0); if (b822.length) e.push(...b822);
+if (g822 === "object") {
+if (g822 === 'object') { const o822 = x822 as Record<string, unknown>;
+if (!("type" in o822)) e.push(p + "/type" + ': required');
+if (!("recordId" in o822)) e.push(p + "/recordId" + ': required');
+if ("type" in o822) lf(o822["type"], p + "/type", e, L9);
+if ("recordId" in o822) lf(o822["recordId"], p + "/recordId", e, L42);
 }
 }
 }
@@ -2863,44 +2938,44 @@ if ("recordId" in o816) lf(o816["recordId"], p + "/recordId", e, L34);
 
 export function d_s_951cc300db(v: unknown, p: string, e: string[]): void {
 {
-const x823 = v;
-const g823 = typeOf(x823);
-const b823: string[] = []; lf(x823, p, b823, L0); if (b823.length) e.push(...b823);
-if (g823 === "object") {
-if (g823 === 'object') { const o823 = x823 as Record<string, unknown>;
-if (!("url" in o823)) e.push(p + "/url" + ': required');
-if ("url" in o823) lf(o823["url"], p + "/url", e, L1);
-if ("expiresAt" in o823) lf(o823["expiresAt"], p + "/expiresAt", e, L11);
+const x832 = v;
+const g832 = typeOf(x832);
+const b832: string[] = []; lf(x832, p, b832, L0); if (b832.length) e.push(...b832);
+if (g832 === "object") {
+if (g832 === 'object') { const o832 = x832 as Record<string, unknown>;
+if (!("url" in o832)) e.push(p + "/url" + ': required');
+if ("url" in o832) lf(o832["url"], p + "/url", e, L1);
+if ("expiresAt" in o832) lf(o832["expiresAt"], p + "/expiresAt", e, L11);
 }
 }
 }
 }
 
 export function d_s_96787fc2f6(v: unknown, p: string, e: string[]): void {
-lf(v, p, e, L367);
+lf(v, p, e, L378);
 }
 
 export function d_s_9c53155de1(v: unknown, p: string, e: string[]): void {
 {
-const x845 = v;
-const g845 = typeOf(x845);
-const b845: string[] = []; lf(x845, p, b845, L0); if (b845.length) e.push(...b845);
-if (g845 === "object") {
-if (g845 === 'object') { const o845 = x845 as Record<string, unknown>;
-if ("by" in o845) {
+const x859 = v;
+const g859 = typeOf(x859);
+const b859: string[] = []; lf(x859, p, b859, L0); if (b859.length) e.push(...b859);
+if (g859 === "object") {
+if (g859 === 'object') { const o859 = x859 as Record<string, unknown>;
+if ("by" in o859) {
 {
-const x846 = o845["by"];
-const g846 = typeOf(x846);
-const b846: string[] = []; lf(x846, p + "/by", b846, L0); if (b846.length) e.push(...b846);
-if (g846 === "object") {
-if (g846 === 'object') { const o846 = x846 as Record<string, unknown>;
-if ("name" in o846) lf(o846["name"], p + "/by" + "/name", e, L1);
-if ("email" in o846) lf(o846["email"], p + "/by" + "/email", e, L1);
+const x860 = o859["by"];
+const g860 = typeOf(x860);
+const b860: string[] = []; lf(x860, p + "/by", b860, L0); if (b860.length) e.push(...b860);
+if (g860 === "object") {
+if (g860 === 'object') { const o860 = x860 as Record<string, unknown>;
+if ("name" in o860) lf(o860["name"], p + "/by" + "/name", e, L1);
+if ("email" in o860) lf(o860["email"], p + "/by" + "/email", e, L1);
 }
 }
 }
 }
-if ("at" in o845) lf(o845["at"], p + "/at", e, L11);
+if ("at" in o859) lf(o859["at"], p + "/at", e, L11);
 }
 }
 }
@@ -2908,33 +2983,33 @@ if ("at" in o845) lf(o845["at"], p + "/at", e, L11);
 
 export function d_s_9c97baf2a0(v: unknown, p: string, e: string[]): void {
 {
-const x847 = v;
-const g847 = typeOf(x847);
-const b847: string[] = []; lf(x847, p, b847, L0); if (b847.length) e.push(...b847);
-if (g847 === "object") {
-if (g847 === 'object') { const o847 = x847 as Record<string, unknown>;
-if (!("people" in o847)) e.push(p + "/people" + ': required');
-if (!("idempotencyKey" in o847)) e.push(p + "/idempotencyKey" + ': required');
-if ("people" in o847) {
+const x861 = v;
+const g861 = typeOf(x861);
+const b861: string[] = []; lf(x861, p, b861, L0); if (b861.length) e.push(...b861);
+if (g861 === "object") {
+if (g861 === 'object') { const o861 = x861 as Record<string, unknown>;
+if (!("people" in o861)) e.push(p + "/people" + ': required');
+if (!("idempotencyKey" in o861)) e.push(p + "/idempotencyKey" + ': required');
+if ("people" in o861) {
 {
-const x848 = o847["people"];
-const g848 = typeOf(x848);
-const b848: string[] = []; lf(x848, p + "/people", b848, L4); if (b848.length) e.push(...b848);
-if (g848 === "array") {
-if (g848 === 'array') { const a848 = x848 as unknown[];
-if (a848.length < 1) e.push(p + "/people" + ': too few items');
-if (a848.length > 100) e.push(p + "/people" + ': too many items');
-for (let i848 = 0; i848 < a848.length; i848++) {
+const x862 = o861["people"];
+const g862 = typeOf(x862);
+const b862: string[] = []; lf(x862, p + "/people", b862, L4); if (b862.length) e.push(...b862);
+if (g862 === "array") {
+if (g862 === 'array') { const a862 = x862 as unknown[];
+if (a862.length < 1) e.push(p + "/people" + ': too few items');
+if (a862.length > 100) e.push(p + "/people" + ': too many items');
+for (let i862 = 0; i862 < a862.length; i862++) {
 {
-const x849 = a848[i848];
-const g849 = typeOf(x849);
-const b849: string[] = []; lf(x849, p + "/people" + '/' + i848, b849, L0); if (b849.length) e.push(...b849);
-if (g849 === "object") {
-if (g849 === 'object') { const o849 = x849 as Record<string, unknown>;
-if (!("email" in o849)) e.push(p + "/people" + '/' + i848 + "/email" + ': required');
-if (!("role" in o849)) e.push(p + "/people" + '/' + i848 + "/role" + ': required');
-if ("email" in o849) lf(o849["email"], p + "/people" + '/' + i848 + "/email", e, L6);
-if ("role" in o849) lf(o849["role"], p + "/people" + '/' + i848 + "/role", e, L184);
+const x863 = a862[i862];
+const g863 = typeOf(x863);
+const b863: string[] = []; lf(x863, p + "/people" + '/' + i862, b863, L0); if (b863.length) e.push(...b863);
+if (g863 === "object") {
+if (g863 === 'object') { const o863 = x863 as Record<string, unknown>;
+if (!("email" in o863)) e.push(p + "/people" + '/' + i862 + "/email" + ': required');
+if (!("role" in o863)) e.push(p + "/people" + '/' + i862 + "/role" + ': required');
+if ("email" in o863) lf(o863["email"], p + "/people" + '/' + i862 + "/email", e, L6);
+if ("role" in o863) lf(o863["role"], p + "/people" + '/' + i862 + "/role", e, L194);
 }
 }
 }
@@ -2943,7 +3018,7 @@ if ("role" in o849) lf(o849["role"], p + "/people" + '/' + i848 + "/role", e, L1
 }
 }
 }
-if ("idempotencyKey" in o847) lf(o847["idempotencyKey"], p + "/idempotencyKey", e, L57);
+if ("idempotencyKey" in o861) lf(o861["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -2951,13 +3026,13 @@ if ("idempotencyKey" in o847) lf(o847["idempotencyKey"], p + "/idempotencyKey", 
 
 export function d_s_9eb38dfc46(v: unknown, p: string, e: string[]): void {
 {
-const x864 = v;
-const g864 = typeOf(x864);
-const b864: string[] = []; lf(x864, p, b864, L4); if (b864.length) e.push(...b864);
-if (g864 === "array") {
-if (g864 === 'array') { const a864 = x864 as unknown[];
-for (let i864 = 0; i864 < a864.length; i864++) {
-d_s_25d114c9ac(a864[i864], p + '/' + i864, e);
+const x882 = v;
+const g882 = typeOf(x882);
+const b882: string[] = []; lf(x882, p, b882, L4); if (b882.length) e.push(...b882);
+if (g882 === "array") {
+if (g882 === 'array') { const a882 = x882 as unknown[];
+for (let i882 = 0; i882 < a882.length; i882++) {
+d_s_25d114c9ac(a882[i882], p + '/' + i882, e);
 }
 }
 }
@@ -2966,14 +3041,14 @@ d_s_25d114c9ac(a864[i864], p + '/' + i864, e);
 
 export function d_s_a02beb108e(v: unknown, p: string, e: string[]): void {
 {
-const x867 = v;
-const g867 = typeOf(x867);
-const b867: string[] = []; lf(x867, p, b867, L0); if (b867.length) e.push(...b867);
-if (g867 === "object") {
-if (g867 === 'object') { const o867 = x867 as Record<string, unknown>;
-if (!("threadId" in o867)) e.push(p + "/threadId" + ': required');
-if ("threadId" in o867) lf(o867["threadId"], p + "/threadId", e, L19);
-if ("messageId" in o867) lf(o867["messageId"], p + "/messageId", e, L96);
+const x885 = v;
+const g885 = typeOf(x885);
+const b885: string[] = []; lf(x885, p, b885, L0); if (b885.length) e.push(...b885);
+if (g885 === "object") {
+if (g885 === 'object') { const o885 = x885 as Record<string, unknown>;
+if (!("threadId" in o885)) e.push(p + "/threadId" + ': required');
+if ("threadId" in o885) lf(o885["threadId"], p + "/threadId", e, L20);
+if ("messageId" in o885) lf(o885["messageId"], p + "/messageId", e, L105);
 }
 }
 }
@@ -2981,13 +3056,13 @@ if ("messageId" in o867) lf(o867["messageId"], p + "/messageId", e, L96);
 
 export function d_s_a764aa8ba1(v: unknown, p: string, e: string[]): void {
 {
-const x892 = v;
-const g892 = typeOf(x892);
-const b892: string[] = []; lf(x892, p, b892, L4); if (b892.length) e.push(...b892);
-if (g892 === "array") {
-if (g892 === 'array') { const a892 = x892 as unknown[];
-for (let i892 = 0; i892 < a892.length; i892++) {
-d_s_38b6d47dbd(a892[i892], p + '/' + i892, e);
+const x912 = v;
+const g912 = typeOf(x912);
+const b912: string[] = []; lf(x912, p, b912, L4); if (b912.length) e.push(...b912);
+if (g912 === "array") {
+if (g912 === 'array') { const a912 = x912 as unknown[];
+for (let i912 = 0; i912 < a912.length; i912++) {
+d_s_38b6d47dbd(a912[i912], p + '/' + i912, e);
 }
 }
 }
@@ -2996,16 +3071,16 @@ d_s_38b6d47dbd(a892[i892], p + '/' + i892, e);
 
 export function d_s_c6cb50d174(v: unknown, p: string, e: string[]): void {
 {
-const x1025 = v;
-const g1025 = typeOf(x1025);
-const b1025: string[] = []; lf(x1025, p, b1025, L0); if (b1025.length) e.push(...b1025);
-if (g1025 === "object") {
-if (g1025 === 'object') { const o1025 = x1025 as Record<string, unknown>;
-if (!("removed" in o1025)) e.push(p + "/removed" + ': required');
-if (!("more" in o1025)) e.push(p + "/more" + ': required');
-if ("removed" in o1025) lf(o1025["removed"], p + "/removed", e, L11);
-if ("more" in o1025) lf(o1025["more"], p + "/more", e, L3);
-if ("skippedOnHold" in o1025) lf(o1025["skippedOnHold"], p + "/skippedOnHold", e, L11);
+const x1059 = v;
+const g1059 = typeOf(x1059);
+const b1059: string[] = []; lf(x1059, p, b1059, L0); if (b1059.length) e.push(...b1059);
+if (g1059 === "object") {
+if (g1059 === 'object') { const o1059 = x1059 as Record<string, unknown>;
+if (!("removed" in o1059)) e.push(p + "/removed" + ': required');
+if (!("more" in o1059)) e.push(p + "/more" + ': required');
+if ("removed" in o1059) lf(o1059["removed"], p + "/removed", e, L11);
+if ("more" in o1059) lf(o1059["more"], p + "/more", e, L3);
+if ("skippedOnHold" in o1059) lf(o1059["skippedOnHold"], p + "/skippedOnHold", e, L11);
 }
 }
 }
@@ -3013,16 +3088,16 @@ if ("skippedOnHold" in o1025) lf(o1025["skippedOnHold"], p + "/skippedOnHold", e
 
 export function d_s_d06586147f(v: unknown, p: string, e: string[]): void {
 {
-const x1069 = v;
-const g1069 = typeOf(x1069);
-const b1069: string[] = []; lf(x1069, p, b1069, L0); if (b1069.length) e.push(...b1069);
-if (g1069 === "object") {
-if (g1069 === 'object') { const o1069 = x1069 as Record<string, unknown>;
-if ("cpuPercent" in o1069) lf(o1069["cpuPercent"], p + "/cpuPercent", e, L23);
-if ("memoryUsedBytes" in o1069) lf(o1069["memoryUsedBytes"], p + "/memoryUsedBytes", e, L11);
-if ("memoryTotalBytes" in o1069) lf(o1069["memoryTotalBytes"], p + "/memoryTotalBytes", e, L11);
-if ("diskFreeBytes" in o1069) lf(o1069["diskFreeBytes"], p + "/diskFreeBytes", e, L11);
-if ("diskTotalBytes" in o1069) lf(o1069["diskTotalBytes"], p + "/diskTotalBytes", e, L11);
+const x1121 = v;
+const g1121 = typeOf(x1121);
+const b1121: string[] = []; lf(x1121, p, b1121, L0); if (b1121.length) e.push(...b1121);
+if (g1121 === "object") {
+if (g1121 === 'object') { const o1121 = x1121 as Record<string, unknown>;
+if ("cpuPercent" in o1121) lf(o1121["cpuPercent"], p + "/cpuPercent", e, L24);
+if ("memoryUsedBytes" in o1121) lf(o1121["memoryUsedBytes"], p + "/memoryUsedBytes", e, L11);
+if ("memoryTotalBytes" in o1121) lf(o1121["memoryTotalBytes"], p + "/memoryTotalBytes", e, L11);
+if ("diskFreeBytes" in o1121) lf(o1121["diskFreeBytes"], p + "/diskFreeBytes", e, L11);
+if ("diskTotalBytes" in o1121) lf(o1121["diskTotalBytes"], p + "/diskTotalBytes", e, L11);
 }
 }
 }
@@ -3030,15 +3105,15 @@ if ("diskTotalBytes" in o1069) lf(o1069["diskTotalBytes"], p + "/diskTotalBytes"
 
 export function d_s_d616552431(v: unknown, p: string, e: string[]): void {
 {
-const x1099 = v;
-const g1099 = typeOf(x1099);
-const b1099: string[] = []; lf(x1099, p, b1099, L0); if (b1099.length) e.push(...b1099);
-if (g1099 === "object") {
-if (g1099 === 'object') { const o1099 = x1099 as Record<string, unknown>;
-if (!("name" in o1099)) e.push(p + "/name" + ': required');
-if (!("idempotencyKey" in o1099)) e.push(p + "/idempotencyKey" + ': required');
-if ("name" in o1099) lf(o1099["name"], p + "/name", e, L1);
-if ("idempotencyKey" in o1099) lf(o1099["idempotencyKey"], p + "/idempotencyKey", e, L57);
+const x1152 = v;
+const g1152 = typeOf(x1152);
+const b1152: string[] = []; lf(x1152, p, b1152, L0); if (b1152.length) e.push(...b1152);
+if (g1152 === "object") {
+if (g1152 === 'object') { const o1152 = x1152 as Record<string, unknown>;
+if (!("name" in o1152)) e.push(p + "/name" + ': required');
+if (!("idempotencyKey" in o1152)) e.push(p + "/idempotencyKey" + ': required');
+if ("name" in o1152) lf(o1152["name"], p + "/name", e, L1);
+if ("idempotencyKey" in o1152) lf(o1152["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -3046,15 +3121,15 @@ if ("idempotencyKey" in o1099) lf(o1099["idempotencyKey"], p + "/idempotencyKey"
 
 export function d_s_da0a8cbea6(v: unknown, p: string, e: string[]): void {
 {
-const x1121 = v;
-const g1121 = typeOf(x1121);
-const b1121: string[] = []; lf(x1121, p, b1121, L0); if (b1121.length) e.push(...b1121);
-if (g1121 === "object") {
-if (g1121 === 'object') { const o1121 = x1121 as Record<string, unknown>;
-if (!("threadId" in o1121)) e.push(p + "/threadId" + ': required');
-if (!("messageId" in o1121)) e.push(p + "/messageId" + ': required');
-if ("threadId" in o1121) lf(o1121["threadId"], p + "/threadId", e, L19);
-if ("messageId" in o1121) lf(o1121["messageId"], p + "/messageId", e, L96);
+const x1174 = v;
+const g1174 = typeOf(x1174);
+const b1174: string[] = []; lf(x1174, p, b1174, L0); if (b1174.length) e.push(...b1174);
+if (g1174 === "object") {
+if (g1174 === 'object') { const o1174 = x1174 as Record<string, unknown>;
+if (!("threadId" in o1174)) e.push(p + "/threadId" + ': required');
+if (!("messageId" in o1174)) e.push(p + "/messageId" + ': required');
+if ("threadId" in o1174) lf(o1174["threadId"], p + "/threadId", e, L20);
+if ("messageId" in o1174) lf(o1174["messageId"], p + "/messageId", e, L105);
 }
 }
 }
@@ -3062,24 +3137,24 @@ if ("messageId" in o1121) lf(o1121["messageId"], p + "/messageId", e, L96);
 
 export function d_s_db772584cc(v: unknown, p: string, e: string[]): void {
 {
-const x1132 = v;
-const g1132 = typeOf(x1132);
-const b1132: string[] = []; lf(x1132, p, b1132, L4); if (b1132.length) e.push(...b1132);
-if (g1132 === "array") {
-if (g1132 === 'array') { const a1132 = x1132 as unknown[];
-for (let i1132 = 0; i1132 < a1132.length; i1132++) {
+const x1180 = v;
+const g1180 = typeOf(x1180);
+const b1180: string[] = []; lf(x1180, p, b1180, L4); if (b1180.length) e.push(...b1180);
+if (g1180 === "array") {
+if (g1180 === 'array') { const a1180 = x1180 as unknown[];
+for (let i1180 = 0; i1180 < a1180.length; i1180++) {
 {
-const x1133 = a1132[i1132];
-const g1133 = typeOf(x1133);
-const b1133: string[] = []; lf(x1133, p + '/' + i1132, b1133, L0); if (b1133.length) e.push(...b1133);
-if (g1133 === "object") {
-if (g1133 === 'object') { const o1133 = x1133 as Record<string, unknown>;
-if (!("type" in o1133)) e.push(p + '/' + i1132 + "/type" + ': required');
-if (!("id" in o1133)) e.push(p + '/' + i1132 + "/id" + ': required');
-if (!("title" in o1133)) e.push(p + '/' + i1132 + "/title" + ': required');
-if ("type" in o1133) lf(o1133["type"], p + '/' + i1132 + "/type", e, L1);
-if ("id" in o1133) lf(o1133["id"], p + '/' + i1132 + "/id", e, L1);
-if ("title" in o1133) lf(o1133["title"], p + '/' + i1132 + "/title", e, L1);
+const x1181 = a1180[i1180];
+const g1181 = typeOf(x1181);
+const b1181: string[] = []; lf(x1181, p + '/' + i1180, b1181, L0); if (b1181.length) e.push(...b1181);
+if (g1181 === "object") {
+if (g1181 === 'object') { const o1181 = x1181 as Record<string, unknown>;
+if (!("type" in o1181)) e.push(p + '/' + i1180 + "/type" + ': required');
+if (!("id" in o1181)) e.push(p + '/' + i1180 + "/id" + ': required');
+if (!("title" in o1181)) e.push(p + '/' + i1180 + "/title" + ': required');
+if ("type" in o1181) lf(o1181["type"], p + '/' + i1180 + "/type", e, L1);
+if ("id" in o1181) lf(o1181["id"], p + '/' + i1180 + "/id", e, L1);
+if ("title" in o1181) lf(o1181["title"], p + '/' + i1180 + "/title", e, L1);
 }
 }
 }
@@ -3091,18 +3166,18 @@ if ("title" in o1133) lf(o1133["title"], p + '/' + i1132 + "/title", e, L1);
 
 export function d_s_e4327547f1(v: unknown, p: string, e: string[]): void {
 {
-const x1191 = v;
-const g1191 = typeOf(x1191);
-const b1191: string[] = []; lf(x1191, p, b1191, L0); if (b1191.length) e.push(...b1191);
-if (g1191 === "object") {
-if (g1191 === 'object') { const o1191 = x1191 as Record<string, unknown>;
-if (!("email" in o1191)) e.push(p + "/email" + ': required');
-if (!("mapped" in o1191)) e.push(p + "/mapped" + ': required');
-if (!("connected" in o1191)) e.push(p + "/connected" + ': required');
-if ("email" in o1191) lf(o1191["email"], p + "/email", e, L6);
-if ("userId" in o1191) lf(o1191["userId"], p + "/userId", e, L22);
-if ("mapped" in o1191) lf(o1191["mapped"], p + "/mapped", e, L3);
-if ("connected" in o1191) lf(o1191["connected"], p + "/connected", e, L3);
+const x1251 = v;
+const g1251 = typeOf(x1251);
+const b1251: string[] = []; lf(x1251, p, b1251, L0); if (b1251.length) e.push(...b1251);
+if (g1251 === "object") {
+if (g1251 === 'object') { const o1251 = x1251 as Record<string, unknown>;
+if (!("email" in o1251)) e.push(p + "/email" + ': required');
+if (!("mapped" in o1251)) e.push(p + "/mapped" + ': required');
+if (!("connected" in o1251)) e.push(p + "/connected" + ': required');
+if ("email" in o1251) lf(o1251["email"], p + "/email", e, L6);
+if ("userId" in o1251) lf(o1251["userId"], p + "/userId", e, L23);
+if ("mapped" in o1251) lf(o1251["mapped"], p + "/mapped", e, L3);
+if ("connected" in o1251) lf(o1251["connected"], p + "/connected", e, L3);
 }
 }
 }
@@ -3110,15 +3185,15 @@ if ("connected" in o1191) lf(o1191["connected"], p + "/connected", e, L3);
 
 export function d_s_e6d65cc314(v: unknown, p: string, e: string[]): void {
 {
-const x1201 = v;
-const g1201 = typeOf(x1201);
-const b1201: string[] = []; lf(x1201, p, b1201, L0); if (b1201.length) e.push(...b1201);
-if (g1201 === "object") {
-if (g1201 === 'object') { const o1201 = x1201 as Record<string, unknown>;
-if (!("accountId" in o1201)) e.push(p + "/accountId" + ': required');
-if (!("email" in o1201)) e.push(p + "/email" + ': required');
-if ("accountId" in o1201) lf(o1201["accountId"], p + "/accountId", e, L1);
-if ("email" in o1201) lf(o1201["email"], p + "/email", e, L6);
+const x1268 = v;
+const g1268 = typeOf(x1268);
+const b1268: string[] = []; lf(x1268, p, b1268, L0); if (b1268.length) e.push(...b1268);
+if (g1268 === "object") {
+if (g1268 === 'object') { const o1268 = x1268 as Record<string, unknown>;
+if (!("accountId" in o1268)) e.push(p + "/accountId" + ': required');
+if (!("email" in o1268)) e.push(p + "/email" + ': required');
+if ("accountId" in o1268) lf(o1268["accountId"], p + "/accountId", e, L1);
+if ("email" in o1268) lf(o1268["email"], p + "/email", e, L6);
 }
 }
 }
@@ -3126,22 +3201,22 @@ if ("email" in o1201) lf(o1201["email"], p + "/email", e, L6);
 
 export function d_s_e9725ed975(v: unknown, p: string, e: string[]): void {
 {
-const x1217 = v;
-const g1217 = typeOf(x1217);
-const b1217: string[] = []; lf(x1217, p, b1217, L4); if (b1217.length) e.push(...b1217);
-if (g1217 === "array") {
-if (g1217 === 'array') { const a1217 = x1217 as unknown[];
-for (let i1217 = 0; i1217 < a1217.length; i1217++) {
+const x1297 = v;
+const g1297 = typeOf(x1297);
+const b1297: string[] = []; lf(x1297, p, b1297, L4); if (b1297.length) e.push(...b1297);
+if (g1297 === "array") {
+if (g1297 === 'array') { const a1297 = x1297 as unknown[];
+for (let i1297 = 0; i1297 < a1297.length; i1297++) {
 {
-const x1218 = a1217[i1217];
-const g1218 = typeOf(x1218);
-const b1218: string[] = []; lf(x1218, p + '/' + i1217, b1218, L0); if (b1218.length) e.push(...b1218);
-if (g1218 === "object") {
-if (g1218 === 'object') { const o1218 = x1218 as Record<string, unknown>;
-if (!("epoch" in o1218)) e.push(p + '/' + i1217 + "/epoch" + ': required');
-if (!("wrapped" in o1218)) e.push(p + '/' + i1217 + "/wrapped" + ': required');
-if ("epoch" in o1218) lf(o1218["epoch"], p + '/' + i1217 + "/epoch", e, L11);
-if ("wrapped" in o1218) lf(o1218["wrapped"], p + '/' + i1217 + "/wrapped", e, L1);
+const x1298 = a1297[i1297];
+const g1298 = typeOf(x1298);
+const b1298: string[] = []; lf(x1298, p + '/' + i1297, b1298, L0); if (b1298.length) e.push(...b1298);
+if (g1298 === "object") {
+if (g1298 === 'object') { const o1298 = x1298 as Record<string, unknown>;
+if (!("epoch" in o1298)) e.push(p + '/' + i1297 + "/epoch" + ': required');
+if (!("wrapped" in o1298)) e.push(p + '/' + i1297 + "/wrapped" + ': required');
+if ("epoch" in o1298) lf(o1298["epoch"], p + '/' + i1297 + "/epoch", e, L11);
+if ("wrapped" in o1298) lf(o1298["wrapped"], p + '/' + i1297 + "/wrapped", e, L1);
 }
 }
 }
@@ -3153,21 +3228,21 @@ if ("wrapped" in o1218) lf(o1218["wrapped"], p + '/' + i1217 + "/wrapped", e, L1
 
 export function d_s_eb798ed593(v: unknown, p: string, e: string[]): void {
 {
-const x1227 = v;
-const g1227 = typeOf(x1227);
-const b1227: string[] = []; lf(x1227, p, b1227, L0); if (b1227.length) e.push(...b1227);
-if (g1227 === "object") {
-if (g1227 === 'object') { const o1227 = x1227 as Record<string, unknown>;
-if (!("line1" in o1227)) e.push(p + "/line1" + ': required');
-if (!("city" in o1227)) e.push(p + "/city" + ': required');
-if (!("region" in o1227)) e.push(p + "/region" + ': required');
-if (!("postal" in o1227)) e.push(p + "/postal" + ': required');
-if (!("country" in o1227)) e.push(p + "/country" + ': required');
-if ("line1" in o1227) lf(o1227["line1"], p + "/line1", e, L1);
-if ("city" in o1227) lf(o1227["city"], p + "/city", e, L1);
-if ("region" in o1227) lf(o1227["region"], p + "/region", e, L1);
-if ("postal" in o1227) lf(o1227["postal"], p + "/postal", e, L1);
-if ("country" in o1227) lf(o1227["country"], p + "/country", e, L1);
+const x1307 = v;
+const g1307 = typeOf(x1307);
+const b1307: string[] = []; lf(x1307, p, b1307, L0); if (b1307.length) e.push(...b1307);
+if (g1307 === "object") {
+if (g1307 === 'object') { const o1307 = x1307 as Record<string, unknown>;
+if (!("line1" in o1307)) e.push(p + "/line1" + ': required');
+if (!("city" in o1307)) e.push(p + "/city" + ': required');
+if (!("region" in o1307)) e.push(p + "/region" + ': required');
+if (!("postal" in o1307)) e.push(p + "/postal" + ': required');
+if (!("country" in o1307)) e.push(p + "/country" + ': required');
+if ("line1" in o1307) lf(o1307["line1"], p + "/line1", e, L1);
+if ("city" in o1307) lf(o1307["city"], p + "/city", e, L1);
+if ("region" in o1307) lf(o1307["region"], p + "/region", e, L1);
+if ("postal" in o1307) lf(o1307["postal"], p + "/postal", e, L1);
+if ("country" in o1307) lf(o1307["country"], p + "/country", e, L1);
 }
 }
 }
@@ -3175,31 +3250,45 @@ if ("country" in o1227) lf(o1227["country"], p + "/country", e, L1);
 
 export function d_s_ec9defdf0d(v: unknown, p: string, e: string[]): void {
 {
-const x1231 = v;
-const g1231 = typeOf(x1231);
-const b1231: string[] = []; lf(x1231, p, b1231, L0); if (b1231.length) e.push(...b1231);
-if (g1231 === "object") {
-if (g1231 === 'object') { const o1231 = x1231 as Record<string, unknown>;
-if (!("data" in o1231)) e.push(p + "/data" + ': required');
-if (!("idempotencyKey" in o1231)) e.push(p + "/idempotencyKey" + ': required');
-if ("data" in o1231) {
+const x1311 = v;
+const g1311 = typeOf(x1311);
+const b1311: string[] = []; lf(x1311, p, b1311, L0); if (b1311.length) e.push(...b1311);
+if (g1311 === "object") {
+if (g1311 === 'object') { const o1311 = x1311 as Record<string, unknown>;
+if (!("data" in o1311)) e.push(p + "/data" + ': required');
+if (!("idempotencyKey" in o1311)) e.push(p + "/idempotencyKey" + ': required');
+if ("data" in o1311) {
 {
-const x1232 = o1231["data"];
-const g1232 = typeOf(x1232);
-const b1232: string[] = []; lf(x1232, p + "/data", b1232, L0); if (b1232.length) e.push(...b1232);
-if (g1232 === "object") {
-if (g1232 === 'object') { const o1232 = x1232 as Record<string, unknown>;
-if (!("mail" in o1232)) e.push(p + "/data" + "/mail" + ': required');
-if (!("calendar" in o1232)) e.push(p + "/data" + "/calendar" + ': required');
-if (!("files" in o1232)) e.push(p + "/data" + "/files" + ': required');
-if ("mail" in o1232) lf(o1232["mail"], p + "/data" + "/mail", e, L3);
-if ("calendar" in o1232) lf(o1232["calendar"], p + "/data" + "/calendar", e, L3);
-if ("files" in o1232) lf(o1232["files"], p + "/data" + "/files", e, L3);
+const x1312 = o1311["data"];
+const g1312 = typeOf(x1312);
+const b1312: string[] = []; lf(x1312, p + "/data", b1312, L0); if (b1312.length) e.push(...b1312);
+if (g1312 === "object") {
+if (g1312 === 'object') { const o1312 = x1312 as Record<string, unknown>;
+if (!("mail" in o1312)) e.push(p + "/data" + "/mail" + ': required');
+if (!("calendar" in o1312)) e.push(p + "/data" + "/calendar" + ': required');
+if (!("files" in o1312)) e.push(p + "/data" + "/files" + ': required');
+if ("mail" in o1312) lf(o1312["mail"], p + "/data" + "/mail", e, L3);
+if ("calendar" in o1312) lf(o1312["calendar"], p + "/data" + "/calendar", e, L3);
+if ("files" in o1312) lf(o1312["files"], p + "/data" + "/files", e, L3);
 }
 }
 }
 }
-if ("idempotencyKey" in o1231) lf(o1231["idempotencyKey"], p + "/idempotencyKey", e, L57);
+if ("idempotencyKey" in o1311) lf(o1311["idempotencyKey"], p + "/idempotencyKey", e, L68);
+}
+}
+}
+}
+
+export function d_s_ee65d916f9(v: unknown, p: string, e: string[]): void {
+{
+const x1324 = v;
+const g1324 = typeOf(x1324);
+const b1324: string[] = []; lf(x1324, p, b1324, L0); if (b1324.length) e.push(...b1324);
+if (g1324 === "object") {
+if (g1324 === 'object') { const o1324 = x1324 as Record<string, unknown>;
+if ("agentId" in o1324) lf(o1324["agentId"], p + "/agentId", e, L18);
+if ("projectId" in o1324) lf(o1324["projectId"], p + "/projectId", e, L173);
 }
 }
 }
@@ -3207,15 +3296,15 @@ if ("idempotencyKey" in o1231) lf(o1231["idempotencyKey"], p + "/idempotencyKey"
 
 export function d_s_f05a3f77df(v: unknown, p: string, e: string[]): void {
 {
-const x1262 = v;
-const g1262 = typeOf(x1262);
-const b1262: string[] = []; lf(x1262, p, b1262, L0); if (b1262.length) e.push(...b1262);
-if (g1262 === "object") {
-if (g1262 === 'object') { const o1262 = x1262 as Record<string, unknown>;
-if (!("kind" in o1262)) e.push(p + "/kind" + ': required');
-if (!("id" in o1262)) e.push(p + "/id" + ': required');
-if ("kind" in o1262) lf(o1262["kind"], p + "/kind", e, L503);
-if ("id" in o1262) lf(o1262["id"], p + "/id", e, L1);
+const x1339 = v;
+const g1339 = typeOf(x1339);
+const b1339: string[] = []; lf(x1339, p, b1339, L0); if (b1339.length) e.push(...b1339);
+if (g1339 === "object") {
+if (g1339 === 'object') { const o1339 = x1339 as Record<string, unknown>;
+if (!("kind" in o1339)) e.push(p + "/kind" + ': required');
+if (!("id" in o1339)) e.push(p + "/id" + ': required');
+if ("kind" in o1339) lf(o1339["kind"], p + "/kind", e, L538);
+if ("id" in o1339) lf(o1339["id"], p + "/id", e, L1);
 }
 }
 }
@@ -3223,14 +3312,14 @@ if ("id" in o1262) lf(o1262["id"], p + "/id", e, L1);
 
 export function d_s_f1ba657719(v: unknown, p: string, e: string[]): void {
 {
-const x1271 = v;
-const g1271 = typeOf(x1271);
-const b1271: string[] = []; lf(x1271, p, b1271, L0); if (b1271.length) e.push(...b1271);
-if (g1271 === "object") {
-if (g1271 === 'object') { const o1271 = x1271 as Record<string, unknown>;
-if ("cursor" in o1271) lf(o1271["cursor"], p + "/cursor", e, L1);
-if ("limit" in o1271) lf(o1271["limit"], p + "/limit", e, L143);
-if ("mailbox" in o1271) lf(o1271["mailbox"], p + "/mailbox", e, L6);
+const x1347 = v;
+const g1347 = typeOf(x1347);
+const b1347: string[] = []; lf(x1347, p, b1347, L0); if (b1347.length) e.push(...b1347);
+if (g1347 === "object") {
+if (g1347 === 'object') { const o1347 = x1347 as Record<string, unknown>;
+if ("cursor" in o1347) lf(o1347["cursor"], p + "/cursor", e, L1);
+if ("limit" in o1347) lf(o1347["limit"], p + "/limit", e, L152);
+if ("mailbox" in o1347) lf(o1347["mailbox"], p + "/mailbox", e, L6);
 }
 }
 }
@@ -3238,17 +3327,17 @@ if ("mailbox" in o1271) lf(o1271["mailbox"], p + "/mailbox", e, L6);
 
 export function d_s_f34c269949(v: unknown, p: string, e: string[]): void {
 {
-const x1278 = v;
-const g1278 = typeOf(x1278);
-const b1278: string[] = []; lf(x1278, p, b1278, L0); if (b1278.length) e.push(...b1278);
-if (g1278 === "object") {
-if (g1278 === 'object') { const o1278 = x1278 as Record<string, unknown>;
-if (!("providerEventId" in o1278)) e.push(p + "/providerEventId" + ': required');
-if (!("envelopeId" in o1278)) e.push(p + "/envelopeId" + ': required');
-if (!("status" in o1278)) e.push(p + "/status" + ': required');
-if ("providerEventId" in o1278) lf(o1278["providerEventId"], p + "/providerEventId", e, L1);
-if ("envelopeId" in o1278) lf(o1278["envelopeId"], p + "/envelopeId", e, L1);
-if ("status" in o1278) lf(o1278["status"], p + "/status", e, L1);
+const x1353 = v;
+const g1353 = typeOf(x1353);
+const b1353: string[] = []; lf(x1353, p, b1353, L0); if (b1353.length) e.push(...b1353);
+if (g1353 === "object") {
+if (g1353 === 'object') { const o1353 = x1353 as Record<string, unknown>;
+if (!("providerEventId" in o1353)) e.push(p + "/providerEventId" + ': required');
+if (!("envelopeId" in o1353)) e.push(p + "/envelopeId" + ': required');
+if (!("status" in o1353)) e.push(p + "/status" + ': required');
+if ("providerEventId" in o1353) lf(o1353["providerEventId"], p + "/providerEventId", e, L1);
+if ("envelopeId" in o1353) lf(o1353["envelopeId"], p + "/envelopeId", e, L1);
+if ("status" in o1353) lf(o1353["status"], p + "/status", e, L1);
 }
 }
 }
@@ -3256,32 +3345,32 @@ if ("status" in o1278) lf(o1278["status"], p + "/status", e, L1);
 
 export function d_s_f3add3544d(v: unknown, p: string, e: string[]): void {
 {
-const x1279 = v;
-const g1279 = typeOf(x1279);
-const b1279: string[] = []; lf(x1279, p, b1279, L0); if (b1279.length) e.push(...b1279);
-if (g1279 === "object") {
-if (g1279 === 'object') { const o1279 = x1279 as Record<string, unknown>;
-if (!("fileId" in o1279)) e.push(p + "/fileId" + ': required');
-if (!("signers" in o1279)) e.push(p + "/signers" + ': required');
-if ("fileId" in o1279) lf(o1279["fileId"], p + "/fileId", e, L40);
-if ("signers" in o1279) {
+const x1354 = v;
+const g1354 = typeOf(x1354);
+const b1354: string[] = []; lf(x1354, p, b1354, L0); if (b1354.length) e.push(...b1354);
+if (g1354 === "object") {
+if (g1354 === 'object') { const o1354 = x1354 as Record<string, unknown>;
+if (!("fileId" in o1354)) e.push(p + "/fileId" + ': required');
+if (!("signers" in o1354)) e.push(p + "/signers" + ': required');
+if ("fileId" in o1354) lf(o1354["fileId"], p + "/fileId", e, L48);
+if ("signers" in o1354) {
 {
-const x1280 = o1279["signers"];
-const g1280 = typeOf(x1280);
-const b1280: string[] = []; lf(x1280, p + "/signers", b1280, L4); if (b1280.length) e.push(...b1280);
-if (g1280 === "array") {
-if (g1280 === 'array') { const a1280 = x1280 as unknown[];
-for (let i1280 = 0; i1280 < a1280.length; i1280++) {
+const x1355 = o1354["signers"];
+const g1355 = typeOf(x1355);
+const b1355: string[] = []; lf(x1355, p + "/signers", b1355, L4); if (b1355.length) e.push(...b1355);
+if (g1355 === "array") {
+if (g1355 === 'array') { const a1355 = x1355 as unknown[];
+for (let i1355 = 0; i1355 < a1355.length; i1355++) {
 {
-const x1281 = a1280[i1280];
-const g1281 = typeOf(x1281);
-const b1281: string[] = []; lf(x1281, p + "/signers" + '/' + i1280, b1281, L0); if (b1281.length) e.push(...b1281);
-if (g1281 === "object") {
-if (g1281 === 'object') { const o1281 = x1281 as Record<string, unknown>;
-if (!("name" in o1281)) e.push(p + "/signers" + '/' + i1280 + "/name" + ': required');
-if (!("email" in o1281)) e.push(p + "/signers" + '/' + i1280 + "/email" + ': required');
-if ("name" in o1281) lf(o1281["name"], p + "/signers" + '/' + i1280 + "/name", e, L1);
-if ("email" in o1281) lf(o1281["email"], p + "/signers" + '/' + i1280 + "/email", e, L1);
+const x1356 = a1355[i1355];
+const g1356 = typeOf(x1356);
+const b1356: string[] = []; lf(x1356, p + "/signers" + '/' + i1355, b1356, L0); if (b1356.length) e.push(...b1356);
+if (g1356 === "object") {
+if (g1356 === 'object') { const o1356 = x1356 as Record<string, unknown>;
+if (!("name" in o1356)) e.push(p + "/signers" + '/' + i1355 + "/name" + ': required');
+if (!("email" in o1356)) e.push(p + "/signers" + '/' + i1355 + "/email" + ': required');
+if ("name" in o1356) lf(o1356["name"], p + "/signers" + '/' + i1355 + "/name", e, L1);
+if ("email" in o1356) lf(o1356["email"], p + "/signers" + '/' + i1355 + "/email", e, L1);
 }
 }
 }
@@ -3297,15 +3386,15 @@ if ("email" in o1281) lf(o1281["email"], p + "/signers" + '/' + i1280 + "/email"
 
 export function d_s_f423029e33(v: unknown, p: string, e: string[]): void {
 {
-const x1282 = v;
-const g1282 = typeOf(x1282);
-const b1282: string[] = []; lf(x1282, p, b1282, L0); if (b1282.length) e.push(...b1282);
-if (g1282 === "object") {
-if (g1282 === 'object') { const o1282 = x1282 as Record<string, unknown>;
-if (!("type" in o1282)) e.push(p + "/type" + ': required');
-if (!("id" in o1282)) e.push(p + "/id" + ': required');
-if ("type" in o1282) d_s_96787fc2f6(o1282["type"], p + "/type", e);
-if ("id" in o1282) lf(o1282["id"], p + "/id", e, L1);
+const x1357 = v;
+const g1357 = typeOf(x1357);
+const b1357: string[] = []; lf(x1357, p, b1357, L0); if (b1357.length) e.push(...b1357);
+if (g1357 === "object") {
+if (g1357 === 'object') { const o1357 = x1357 as Record<string, unknown>;
+if (!("type" in o1357)) e.push(p + "/type" + ': required');
+if (!("id" in o1357)) e.push(p + "/id" + ': required');
+if ("type" in o1357) d_s_96787fc2f6(o1357["type"], p + "/type", e);
+if ("id" in o1357) lf(o1357["id"], p + "/id", e, L1);
 }
 }
 }
@@ -3313,24 +3402,24 @@ if ("id" in o1282) lf(o1282["id"], p + "/id", e, L1);
 
 export function d_s_fd1ce6dded(v: unknown, p: string, e: string[]): void {
 {
-const x1360 = v;
-const g1360 = typeOf(x1360);
-const b1360: string[] = []; lf(x1360, p, b1360, L4); if (b1360.length) e.push(...b1360);
-if (g1360 === "array") {
-if (g1360 === 'array') { const a1360 = x1360 as unknown[];
-for (let i1360 = 0; i1360 < a1360.length; i1360++) {
+const x1440 = v;
+const g1440 = typeOf(x1440);
+const b1440: string[] = []; lf(x1440, p, b1440, L4); if (b1440.length) e.push(...b1440);
+if (g1440 === "array") {
+if (g1440 === 'array') { const a1440 = x1440 as unknown[];
+for (let i1440 = 0; i1440 < a1440.length; i1440++) {
 {
-const x1361 = a1360[i1360];
-const g1361 = typeOf(x1361);
-const b1361: string[] = []; lf(x1361, p + '/' + i1360, b1361, L0); if (b1361.length) e.push(...b1361);
-if (g1361 === "object") {
-if (g1361 === 'object') { const o1361 = x1361 as Record<string, unknown>;
-if (!("email" in o1361)) e.push(p + '/' + i1360 + "/email" + ': required');
-if (!("suspended" in o1361)) e.push(p + '/' + i1360 + "/suspended" + ': required');
-if ("email" in o1361) lf(o1361["email"], p + '/' + i1360 + "/email", e, L6);
-if ("name" in o1361) lf(o1361["name"], p + '/' + i1360 + "/name", e, L1);
-if ("suspended" in o1361) lf(o1361["suspended"], p + '/' + i1360 + "/suspended", e, L3);
-if ("userId" in o1361) lf(o1361["userId"], p + '/' + i1360 + "/userId", e, L22);
+const x1441 = a1440[i1440];
+const g1441 = typeOf(x1441);
+const b1441: string[] = []; lf(x1441, p + '/' + i1440, b1441, L0); if (b1441.length) e.push(...b1441);
+if (g1441 === "object") {
+if (g1441 === 'object') { const o1441 = x1441 as Record<string, unknown>;
+if (!("email" in o1441)) e.push(p + '/' + i1440 + "/email" + ': required');
+if (!("suspended" in o1441)) e.push(p + '/' + i1440 + "/suspended" + ': required');
+if ("email" in o1441) lf(o1441["email"], p + '/' + i1440 + "/email", e, L6);
+if ("name" in o1441) lf(o1441["name"], p + '/' + i1440 + "/name", e, L1);
+if ("suspended" in o1441) lf(o1441["suspended"], p + '/' + i1440 + "/suspended", e, L3);
+if ("userId" in o1441) lf(o1441["userId"], p + '/' + i1440 + "/userId", e, L23);
 }
 }
 }
@@ -3342,18 +3431,18 @@ if ("userId" in o1361) lf(o1361["userId"], p + '/' + i1360 + "/userId", e, L22);
 
 export function d_s_fdf34fa22c(v: unknown, p: string, e: string[]): void {
 {
-const x1364 = v;
-const g1364 = typeOf(x1364);
-const b1364: string[] = []; lf(x1364, p, b1364, L0); if (b1364.length) e.push(...b1364);
-if (g1364 === "object") {
-if (g1364 === 'object') { const o1364 = x1364 as Record<string, unknown>;
-if (!("connectionId" in o1364)) e.push(p + "/connectionId" + ': required');
-if (!("messageId" in o1364)) e.push(p + "/messageId" + ': required');
-if (!("idempotencyKey" in o1364)) e.push(p + "/idempotencyKey" + ': required');
-if ("connectionId" in o1364) lf(o1364["connectionId"], p + "/connectionId", e, L44);
-if ("as" in o1364) lf(o1364["as"], p + "/as", e, L6);
-if ("messageId" in o1364) lf(o1364["messageId"], p + "/messageId", e, L1);
-if ("idempotencyKey" in o1364) lf(o1364["idempotencyKey"], p + "/idempotencyKey", e, L57);
+const x1442 = v;
+const g1442 = typeOf(x1442);
+const b1442: string[] = []; lf(x1442, p, b1442, L0); if (b1442.length) e.push(...b1442);
+if (g1442 === "object") {
+if (g1442 === 'object') { const o1442 = x1442 as Record<string, unknown>;
+if (!("connectionId" in o1442)) e.push(p + "/connectionId" + ': required');
+if (!("messageId" in o1442)) e.push(p + "/messageId" + ': required');
+if (!("idempotencyKey" in o1442)) e.push(p + "/idempotencyKey" + ': required');
+if ("connectionId" in o1442) lf(o1442["connectionId"], p + "/connectionId", e, L53);
+if ("as" in o1442) lf(o1442["as"], p + "/as", e, L6);
+if ("messageId" in o1442) lf(o1442["messageId"], p + "/messageId", e, L1);
+if ("idempotencyKey" in o1442) lf(o1442["idempotencyKey"], p + "/idempotencyKey", e, L68);
 }
 }
 }
@@ -3361,22 +3450,22 @@ if ("idempotencyKey" in o1364) lf(o1364["idempotencyKey"], p + "/idempotencyKey"
 
 export function d_s_fe17a01e9e(v: unknown, p: string, e: string[]): void {
 {
-const x1365 = v;
-const g1365 = typeOf(x1365);
-const b1365: string[] = []; lf(x1365, p, b1365, L4); if (b1365.length) e.push(...b1365);
-if (g1365 === "array") {
-if (g1365 === 'array') { const a1365 = x1365 as unknown[];
-for (let i1365 = 0; i1365 < a1365.length; i1365++) {
+const x1443 = v;
+const g1443 = typeOf(x1443);
+const b1443: string[] = []; lf(x1443, p, b1443, L4); if (b1443.length) e.push(...b1443);
+if (g1443 === "array") {
+if (g1443 === 'array') { const a1443 = x1443 as unknown[];
+for (let i1443 = 0; i1443 < a1443.length; i1443++) {
 {
-const x1366 = a1365[i1365];
-const g1366 = typeOf(x1366);
-const b1366: string[] = []; lf(x1366, p + '/' + i1365, b1366, L0); if (b1366.length) e.push(...b1366);
-if (g1366 === "object") {
-if (g1366 === 'object') { const o1366 = x1366 as Record<string, unknown>;
-if (!("kind" in o1366)) e.push(p + '/' + i1365 + "/kind" + ': required');
-if (!("id" in o1366)) e.push(p + '/' + i1365 + "/id" + ': required');
-if ("kind" in o1366) lf(o1366["kind"], p + '/' + i1365 + "/kind", e, L462);
-if ("id" in o1366) lf(o1366["id"], p + '/' + i1365 + "/id", e, L1);
+const x1444 = a1443[i1443];
+const g1444 = typeOf(x1444);
+const b1444: string[] = []; lf(x1444, p + '/' + i1443, b1444, L0); if (b1444.length) e.push(...b1444);
+if (g1444 === "object") {
+if (g1444 === 'object') { const o1444 = x1444 as Record<string, unknown>;
+if (!("kind" in o1444)) e.push(p + '/' + i1443 + "/kind" + ': required');
+if (!("id" in o1444)) e.push(p + '/' + i1443 + "/id" + ': required');
+if ("kind" in o1444) lf(o1444["kind"], p + '/' + i1443 + "/kind", e, L345);
+if ("id" in o1444) lf(o1444["id"], p + '/' + i1443 + "/id", e, L1);
 }
 }
 }
@@ -3388,13 +3477,13 @@ if ("id" in o1366) lf(o1366["id"], p + '/' + i1365 + "/id", e, L1);
 
 export function d_s_ff7445c64f(v: unknown, p: string, e: string[]): void {
 {
-const x1370 = v;
-const g1370 = typeOf(x1370);
-const b1370: string[] = []; lf(x1370, p, b1370, L0); if (b1370.length) e.push(...b1370);
-if (g1370 === "object") {
-if (g1370 === 'object') { const o1370 = x1370 as Record<string, unknown>;
-if (!("until" in o1370)) e.push(p + "/until" + ': required');
-if ("until" in o1370) lf(o1370["until"], p + "/until", e, L11);
+const x1448 = v;
+const g1448 = typeOf(x1448);
+const b1448: string[] = []; lf(x1448, p, b1448, L0); if (b1448.length) e.push(...b1448);
+if (g1448 === "object") {
+if (g1448 === 'object') { const o1448 = x1448 as Record<string, unknown>;
+if (!("until" in o1448)) e.push(p + "/until" + ': required');
+if ("until" in o1448) lf(o1448["until"], p + "/until", e, L11);
 }
 }
 }

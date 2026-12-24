@@ -1,0 +1,1 @@
+- An agent that works for the owner of a new company no longer asks first in every chat, as if a stranger had written there. Companies that already had this are put right once.

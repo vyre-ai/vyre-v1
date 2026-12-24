@@ -16,8 +16,8 @@ import type { MenuEntry } from "../Menu/index.tsx";
 import { SOFTPHONE_MODES, softphoneLabel } from "./props.ts";
 import type { SoftphoneCaller, SoftphoneMode, SoftphoneNumber, SoftphoneProps, TransferTarget } from "./props.ts";
 
+export type { Density } from "../kit/types.ts";
 export type {
-  Density,
   SoftphoneCaller,
   SoftphoneMode,
   SoftphoneNumber,

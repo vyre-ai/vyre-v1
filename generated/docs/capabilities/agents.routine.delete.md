@@ -8,7 +8,7 @@ Delete a routine
 | Version | 1 (since 1.0.0) |
 | Effects | write |
 | Permission | agents.schedule |
-| Grant level | edit |
+| Grant level | view |
 | Risk | medium |
 | Resource | agent (/agentId) |
 | Gate | none |

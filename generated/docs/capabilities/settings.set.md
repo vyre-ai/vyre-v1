@@ -11,7 +11,7 @@ Change one of my settings; saves as made and returns the previous value so Undo 
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

@@ -1,0 +1,2 @@
+- Search opens the thing you pressed: a channel, a task's chat, a record or an automation, on the computer and on the phone. Before, a channel opened Mail, a task an empty page, a record an error and an automation only the list.
+- On a phone, one automation opens its own page from Search, from the Automations list and from a saved link.

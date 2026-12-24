@@ -1,0 +1,51 @@
+// A project puts people and agents into its own chat with the rights of the program, because the one who changes the roles may hold no right on the chat itself. A closed chat is for the people in it, though, so
+// the chat is asked first whether the one who pressed may bring somebody in. The answer is a no for an admin from outside, also for themselves.
+import { fail } from "../routes/errors.ts";
+
+export type Seat = "yes" | "self" | "no";
+/** The hand-over of a project when its Lead is removed from the company: it always goes through, and the new Lead gets the project without a seat in the chat. */
+const HANDS_ON = "host.hook.call.projects.reassign_owned";
+const SEATS = new Set(["channels.members.add", "channels.agents.add"]);
+
+export interface SeatRule {
+  /** Before every call the project makes: throws when the caller may not bring this one in, so nothing is written. */
+  check(): Promise<void>;
+  /** How this call goes: with the rights of the program, as the caller, or not at all. */
+  way(name: string): "program" | "caller" | "skip";
+}
+
+export function seatRule(d: {
+  /** asks the chat, as the person behind the call */
+  ask(): Promise<Seat>;
+  /** a person pressed, and not an agent that works for them */
+  byPerson: boolean;
+  callerCap?: string | undefined;
+  traceId: string;
+}): SeatRule {
+  let asked: Promise<Seat> | undefined;
+  let seat: Seat = "no";
+  const handsOn = d.callerCap === HANDS_ON;
+  return {
+    async check() {
+      seat = await (asked ??= d.ask());
+      if (seat === "yes" || handsOn || (seat === "self" && d.byPerson)) return;
+      throw fail("permission.no_grant", d.traceId, {
+        message: "This project's chat is closed, and you are not in it. Ask somebody who is in it to add them.",
+        details: { reason: "not_in_chat" },
+      });
+    },
+    way(name) {
+      if (!SEATS.has(name) || seat === "yes") return "program";
+      return handsOn ? "skip" : "caller";
+    },
+  };
+}
+
+/**
+ * The host writes only where the project's own grant already is. A project somebody's Assistant made has none on its folder and channel, because its person owns both. That person then gives the role with
+ * their own right, and access checks them like any share. Never an agent: what it may not share stays refused.
+ */
+export function triesAsPerson(d: { cap: string; name: string; byPerson: boolean; code: string | undefined }): boolean {
+  if (!d.byPerson || d.cap !== "projects.members.set" || d.name !== "access.share") return false;
+  return d.code === "permission.no_grant" || d.code === "permission.not_contained";
+}

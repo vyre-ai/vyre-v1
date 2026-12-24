@@ -11,7 +11,7 @@ System: the join step of an invite that picked an agent; the new member gets the
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -62,6 +62,9 @@ type Out = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -103,6 +106,11 @@ type Out = {
           "example"
         ],
         "labelCeiling": "public",
+        "narrower": {
+          "only": [
+            "usr_a1b2c3"
+          ]
+        },
         "reshare": true,
         "rowFilter": {},
         "window": {

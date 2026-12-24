@@ -1,0 +1,1 @@
+- In a chat with a colleague, the message box says their name, on a computer and a phone.

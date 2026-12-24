@@ -11,7 +11,7 @@ System: move audit rows older than the retention window into the encrypted archi
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

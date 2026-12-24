@@ -6,6 +6,7 @@
 import { defineManifest, ev, gateAct, read, screen, setting, t, write } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut, principalRef, risk } from "./_common.ts";
 
+const agentLine = t.obj({ act: t.str(), title: t.str(), asks: t.bool(), locked: t.opt(t.str()), until: t.opt(t.ts()), still: t.opt(t.str()) });
 const actKey = t.enm(
   "send",
   "post",
@@ -22,12 +23,14 @@ const actKey = t.enm(
   "spend_raise",
   "signin_change",
   "admit",
+  "authority",
   "access",
   "install",
   "approve",
   "github_approval",
   "agent_erase",
 );
+const leftWhat = t.enm("refused", "answer", "command");
 const holdState = t.enm("held", "approved", "denied", "expired");
 const approverRule = t.str({ description: "role:<name>, owner or asker", examples: ["role:admin"] });
 const ruleRow = t.obj({
@@ -45,6 +48,7 @@ const ruleRow = t.obj({
 });
 const holdRow = t.obj({
   id: t.id("hld"),
+  heldId: t.opt(t.str({ description: "The held item the call lets go (a Chrome send names the page action it releases), so a panel can tie the hold to its card" })),
   act: actKey,
   capName: t.str({ examples: ["mail.send"] }),
   taskId: id.task,
@@ -58,14 +62,13 @@ const holdRow = t.obj({
   askedBy: t.opt(principalRef),
 });
 const holdId = t.id("hld");
-/** Where a held call came from, recorded at hold time: the capability, the chat, the agent that made it and the person it acted for (an answer wakes that agent there). */
+/** What a held call was, recorded at hold time: the capability, the agent that made it and the person it acted for. Not the chat: who gets the note may not be in it (gate.holds.chat, for the server). */
 const heldFrom = {
   capName: t.opt(t.str()),
-  threadId: t.opt(t.str()),
   agentId: t.opt(t.str()),
   actingFor: t.opt(t.str()),
 };
-const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()) });
+const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()), byPerson: t.opt(t.bool()), filled: t.opt(t.bool()), chosen: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), wrote: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })) });
 const allowRow = t.obj({
   id: t.str(),
   kind: t.enm("standing", "always", "goal"),
@@ -77,6 +80,7 @@ const allowRow = t.obj({
   stepId: t.opt(t.str()),
   goalId: t.opt(id.goal),
   expiresAt: t.opt(t.ts()),
+  broad: t.opt(t.bool()),
 });
 const grantRow = t.obj({ id: t.str(), act: actKey, target: t.str(), stepId: t.opt(t.str()) });
 
@@ -127,6 +131,10 @@ export default defineManifest({
     // Letting someone in or widening what they reach, asked by an agent, an outside actor or an Automation step (invitations, join requests, members, groups, grants, roles). Not an outward act: a turn's "email Sarah"
     // never covers it. Signed: lead, 20 Nov 2026.
     gateAct("admit", "Let someone in or change who can reach what", "medium", "record_card", {
+      approvers: { default: "asker", peopleOnly: true },
+    }),
+    // What changes who may do what, or how much (grants, roles, rules, budgets, Vault items, members, hooks, automation definitions, skills, connectors, an agent's instructions, sign-in): a person may do it; an agent, an outside actor or an Automation step stops for a person unless a standing rule covers it. Signed: lead, 18 Dec 2026.
+    gateAct("authority", "Change who may do what or how much", "high", "record_card", {
       approvers: { default: "asker", peopleOnly: true },
     }),
     // Changing the rules of access itself (a role's permissions, an exception, a Space policy, an outside actor, an approved plan): stops for a person every time, in every mode. Signed: lead, 20 Nov 2026.
@@ -265,10 +273,19 @@ export default defineManifest({
           runId: t.opt(id.run),
           threadId: t.opt(id.thread),
           step: t.opt(stepRef),
+          closedWords: t.opt(t.bool()),
           // what started the call, when it was not a person's own press (a push): the rule is judged as for anything that is not a person
           origin: t.opt(t.str()),
-          // Ask the person (docs/ask-the-person.md): an agent asked the person this runs as (principal); only that person approves it, and the card names the agent and what happens.
-          ask: t.opt(t.obj({ by: principalRef, what: t.str() })),
+          // Ask the person (docs/ask-the-person.md): an agent asked the person this runs as (principal); only that person approves it, and the card names the agent and what happens. `named`: the card says what this very call does, not what the action does in general.
+          ask: t.opt(t.obj({ by: principalRef, what: t.str(), named: t.opt(t.bool()) })),
+          // the page the call writes or opens up, and who sees it already: the question names them
+          page: t.opt(t.obj({ name: t.opt(t.str()), seenBy: t.arr(t.obj({ kind: t.str(), id: t.str() })) })),
+          // the file or folder the call opens to people who can not open it now, and who they are: the question names both
+          opens: t.opt(t.obj({ name: t.str(), seenBy: t.arr(t.obj({ kind: t.str(), id: t.str() })) })),
+          // held again although it carried a yes: what the person read has changed since (a mail that waited its time)
+          changed: t.opt(t.bool()),
+          // the question after many deletes: a yes covers the rest of this person's job in this chat
+          rest: t.opt(t.obj({ person: t.str(), threadId: id.thread })),
         },
         out: { holdId, taskId: id.task, runId: t.opt(id.run) },
         emits: ["gate.requested"],
@@ -285,11 +302,10 @@ export default defineManifest({
           defHash: t.str(),
           press: t.enm("save", "on"),
           steps: t.arr(
-            t.obj({ stepId: t.str(), act: actKey, targets: t.arr(t.str()), computed: t.bool(), changed: t.bool() }),
+            t.obj({ stepId: t.str(), act: actKey, targets: t.arr(t.str()), computed: t.bool(), changed: t.bool(), person: t.opt(t.bool()), unknown: t.opt(t.bool()) }),
           ),
         },
         out: { grants: t.arr(grantRow) },
-        gate: { act: "admit", when: "gate.by_actor(input)" },
         perm: null,
         level: "view",
         audit: "always",
@@ -300,12 +316,24 @@ export default defineManifest({
       "gate.grants.take",
       "System: does a grant cover this call? Asked by the Gate hook at act time, it spends a single-use grant; only the server may call it",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           act: actKey,
           targets: t.arr(t.str()),
           step: t.opt(stepRef),
+          // the step has a field Vyre does not know: only a person's own step (row target *) is covered
+          unknown: t.opt(t.bool()),
+          // only say whether the person ordered every one of these targets; nothing is spent (with turn)
+          peek: t.opt(t.bool()),
           turn: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
-          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str() })),
+          never: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
+          // a new address on a saved contact: granted while no outside words were read, else only when the person ordered it
+          change: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
+          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str(), scope: t.opt(t.str()) })),
+          // the rule already said run: granted unless one of these threads read outside words (the rule of two)
+          outside: t.opt(t.obj({ threads: t.arr(id.thread, { minItems: 1 }) })),
+          // one more delete in a job (threadId, its topmost chat), made in the chat `from`: granted until there are many
+          bin: t.opt(t.obj({ person: t.str(), threadId: id.thread, from: id.thread, target: t.str() })),
         },
         out: { granted: t.bool(), spent: t.opt(t.arr(t.str())) },
         perm: null,
@@ -336,6 +364,7 @@ export default defineManifest({
       "gate.grants.give_back",
       "System: hand back the turn grants a call spent when the call was refused before it went out; only the server may call it",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { ids: t.arr(t.str(), { minItems: 1 }) },
         out: { returned: t.int() },
         perm: null,
@@ -347,6 +376,7 @@ export default defineManifest({
       "gate.allow.set",
       "Always allow: a rule the Gate reads, for one agent or one chat, one act and one target, with an expiry. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           act: actKey,
           target: t.str({ minLength: 1 }),
@@ -376,6 +406,7 @@ export default defineManifest({
       "gate.allow.remove",
       "Take an Always allow rule or an automation's permission back. It stops at the next act",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { id: t.str() },
         out: { ok: t.bool() },
         perm: null,
@@ -384,6 +415,58 @@ export default defineManifest({
         errors: ["permission.not_found"],
       },
     ),
+    write("gate.left.add", "System: an agent left something undone in a chat on Never ask. The server says it for a refused step, the chat for a question or a command it kept", {
+      in: {
+        what: leftWhat,
+        person: t.opt(id.user),
+        agentId: t.opt(id.agent),
+        threads: t.arr(id.thread, { minItems: 1, description: "Its own chat first, then the ones above it" }),
+        capName: t.opt(t.str()),
+        act: t.opt(actKey),
+        input: t.json(),
+        messageId: t.opt(id.message),
+      },
+      out: { ok: t.bool() },
+      perm: null,
+      level: "view",
+      idem: "none",
+    }),
+    write("gate.left.done", "System: a step that was left undone went through after all, so its line leaves the list. Only the server may call it", {
+      in: { person: id.user, threads: t.arr(id.thread, { minItems: 1 }), capName: t.str(), input: t.json() },
+      out: { ok: t.bool() },
+      perm: null,
+      level: "view",
+      idem: "natural",
+    }),
+    read("gate.left.list", "What your agents left undone because nobody was asked: refused steps, and questions and commands kept for later", {
+      in: { ...pageIn },
+      out: {
+        lines: t.arr(
+          t.obj({
+            id: t.id("lft"),
+            agentId: id.agent,
+            threadId: id.thread,
+            what: leftWhat,
+            words: t.opt(t.str()),
+            why: t.opt(t.str()),
+            messageId: t.opt(id.message),
+            times: t.int({ minimum: 1 }),
+            at: t.ts(),
+            fromOutside: t.bool({ description: "Words from outside the Space had reached that chat" }),
+          }),
+        ),
+        ...pageOut,
+      },
+      perm: null,
+      level: "view",
+    }),
+    write("gate.left.clear", "Take lines off your own list of what agents left undone. Nothing is done or allowed by it", {
+      in: { ids: t.arr(t.id("lft"), { minItems: 1, maxItems: 500 }) },
+      out: { cleared: t.int({ minimum: 0 }) },
+      perm: null,
+      level: "view",
+      idem: "natural",
+    }),
     write(
       "gate.taint.mark",
       "System: outside words entered the turn in these threads, and the links a page gave are now known. Only the server may call it",
@@ -395,6 +478,12 @@ export default defineManifest({
         idem: "natural",
       },
     ),
+    read("gate.text.outside", "System: which of these things came from outside the Space. Only the server and its modules may ask", {
+      in: { ids: t.arr(t.str()) },
+      out: { outside: t.arr(t.str()) },
+      perm: null,
+      level: "view",
+    }),
     read(
       "gate.links.known",
       "System: did the person give this link, or did a page already read in this chat link to it",
@@ -409,11 +498,28 @@ export default defineManifest({
       "gate.grants.ask",
       "What a person asks for in their own message: one single-use grant per act and target, read from their words by the server before the turn starts",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           threadId: id.thread,
           messageId: id.message,
           asked: t.arr(t.obj({ act: actKey, target: t.str() })),
           links: t.opt(t.arr(t.str())),
+          stopped: t.opt(t.arr(t.str())),
+          named: t.opt(
+            t.arr(t.str(), {
+              description:
+                "The addresses the message plainly orders something sent to: the only ones a Never ask agent may still write to after it read outside words",
+            }),
+          ),
+          changes: t.opt(
+            t.arr(t.str(), {
+              description: "The new addresses the message plainly orders put on a contact: the only ones an agent may still save there by itself after it read outside words",
+            }),
+          ),
+          // what the message ends of the orders before it in this chat (lib/named.ts); left out, it ends all of them
+          ends: t.opt(t.enm("none", "sent", "all")),
+          // the person edited this message: only take back what it asked for
+          takeBack: t.opt(t.bool()),
           since: t.opt(
             t.ts({
               description:
@@ -431,6 +537,7 @@ export default defineManifest({
       "gate.release",
       "Re-invoke the parked capability with an approval token bound to the payload hash, then resume the turn or step",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           holdId,
           taskId: id.task,
@@ -451,6 +558,7 @@ export default defineManifest({
       "gate.holds.revise",
       "Change what a held message says before it is sent. The approval is bound to the new words and the card says it was edited",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { holdId, taskId: id.task, body: t.str({ maxLength: 20000 }), title: t.opt(t.str({ maxLength: 300 })) },
         out: { ok: t.bool(), edited: t.int() },
         on: ["task", "/taskId"],
@@ -501,6 +609,22 @@ export default defineManifest({
         agent: true,
       },
     ),
+    read("gate.agent_lines.get", "An agent's two lists for the person looking: what it does by itself and what it asks first, one line each", {
+      in: { agentId: id.agent },
+      out: { lines: t.arr(agentLine) },
+      tool: "engineer",
+    }),
+    write("gate.agent_lines.set", "Move one line: ask first, or do by itself (their own Always allow for 30 days, or the agent's own rule). The Gate rules apply as ever: money always asks, sending needs an admin", {
+      idem: "natural",
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+      in: { agentId: id.agent, act: actKey, asks: t.bool() },
+      out: { line: agentLine },
+      perm: null,
+      level: "view",
+      emits: ["gate.rule_changed"],
+      audit: "always",
+      errors: ["validation.precondition_failed", "permission.role_lacks_permission"],
+    }),
     read("gate.acts.list", "The ten Gate act kinds with risk, preview and who they apply to", {
       in: {},
       out: { acts: t.arr(t.obj({ key: actKey, title: t.str(), risk, humanToo: t.bool(), peopleOnly: t.bool() })) },
@@ -515,6 +639,7 @@ export default defineManifest({
       "gate.rules.set",
       "Set a Gate rule for an act at the Space, owner floor or agent level; a rule can never loosen the strictest level",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           act: actKey,
           scope: t.enm("space", "floor", "agent"),
@@ -553,6 +678,38 @@ export default defineManifest({
         idem: "natural",
       },
     ),
+    read("gate.keys.list", "List the calls that began and never said how they ended, so a person can check the other side", {
+      in: {},
+      out: {
+        keys: t.arr(
+          t.obj({ keyId: t.str(), capability: t.str(), askedBy: t.str(), startedAt: t.int() }),
+        ),
+      },
+      perm: "policy.manage",
+      level: "manage",
+      errors: ["permission.role_lacks_permission"],
+    }),
+    write(
+      "gate.keys.release",
+      "Free a call that began and never said how it ended, after looking on the other side: the same call may then be made again",
+      {
+        in: { keyId: t.str({ minLength: 1 }), startedAt: t.int() },
+        out: { released: t.bool(), capability: t.str(), askedBy: t.str(), startedAt: t.int() },
+        idem: "natural",
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+        perm: "policy.manage",
+        level: "manage",
+        risk: "high",
+        audit: "always",
+        errors: ["validation.bad_input", "validation.not_found", "permission.role_lacks_permission"],
+      },
+    ),
+    read("gate.holds.chat", "System: the chat a held call came from, to wake the agent there. Only the server may ask", {
+      in: { holdId },
+      out: { threadId: t.opt(id.thread) },
+      perm: null,
+      level: "view",
+    }),
     read("gate.holds.get", "Read one hold", { in: { holdId }, out: { hold: holdRow }, tool: "meta", label: "check" }),
   ],
   settings: [
@@ -580,6 +737,14 @@ export default defineManifest({
       "Default hours before a hold times out",
       t.int({ minimum: 1, maximum: 720 }),
       24,
+    ),
+    setting(
+      "gate.work_without_asking",
+      "space",
+      "Policies",
+      "Agents may work without asking",
+      t.bool(),
+      true,
     ),
   ],
   screens: [

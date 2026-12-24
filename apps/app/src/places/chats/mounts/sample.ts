@@ -29,7 +29,7 @@ export const RECORDING = "rec_1";
 export const HELPER = "h1";
 
 export const PEOPLE: Principal[] = [
-  { id: "usr_imran", name: "Imran Ibarra", kind: "person" },
+  { id: "usr_ilian", name: "Ilian Ibarra", kind: "person" },
   { id: "usr_omar", name: "Omar Haddad", kind: "person" },
   { id: "usr_maya", name: "Maya Chen", kind: "person" },
   { id: "agt_intake", name: "Intake", kind: "agent" },
@@ -131,7 +131,7 @@ export function createMountSample(
     },
     {
       id: "trm_old",
-      ...term("trm_old", "Invoice export", "device", "imran-macbook", {
+      ...term("trm_old", "Invoice export", "device", "ilian-macbook", {
         state: "exited",
         exitCode: 0,
         lastActiveAt: at(7, 45),
@@ -175,7 +175,7 @@ export function createMountSample(
       visibility: "invite",
       archived: false,
       members: [
-        { kind: "person", id: "usr_imran" },
+        { kind: "person", id: "usr_ilian" },
         { kind: "person", id: "usr_maya" },
       ],
       agents: [{ agentId: "agt_intake", mode: "lead" }],
@@ -254,7 +254,7 @@ export function createMountSample(
     title: threadId,
     listed: true,
     planMode: false,
-    members: [{ kind: "person", id: "usr_imran" }],
+    members: [{ kind: "person", id: "usr_ilian" }],
     agents: [{ agentId: "agt_intake", mode: "lead" }],
     createdAt: at(9, 0),
   });
@@ -269,7 +269,7 @@ export function createMountSample(
       input.name ??
         (host === "space_server" ? "Space server" : host === "device" ? "This computer" : "Intake's computer"),
       host,
-      host === "space_server" ? "Space server" : host === "device" ? "imran-macbook" : "Intake's computer",
+      host === "space_server" ? "Space server" : host === "device" ? "ilian-macbook" : "Intake's computer",
       {
         ...(host === "agent_computer"
           ? { agentId: input.agentId ?? "agt_intake", computerId: input.computerId ?? COMPUTER }
@@ -291,6 +291,7 @@ export function createMountSample(
   const writes: Record<string, (input: any) => unknown> = {
     "threads.get": (i: { threadId: string }) => ({ thread: threadFor(i.threadId) }),
     "threads.list": () => ({ threads: [] }),
+    "threads.main": (i: { agentId: string }) => ({ thread: threadFor(`t_main_${i.agentId}`) }),
     "computers.list": () => replica.run("computers.list", {})?.data,
     // the Computer tab reads the workspace and the browser profile of the agent when it opens (a sleeping computer is only read, never woken); without answers it drew "no write for terminal.workspace" as a failure
     "terminal.workspace": () => ({ state: o.asleep ? "asleep" : "running", host: "space", canAttach: true }),

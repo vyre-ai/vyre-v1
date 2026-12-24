@@ -163,9 +163,9 @@ test(
         "his folder in Personal files",
       );
       ok(await again.as("usr_noah", "files.folder.get", { folderId: mine.personalFolder }), "folder get");
-      const vault = ok(await again.as("usr_olivia", "vault.items.list", { folderId: hers.vaultFolder }), "Mine items");
+      const vault = ok(await again.as("usr_olivia", "vault.items.list", {}), "Mine items");
       assert.ok(JSON.stringify(vault).includes(hers.vaultItem), "her Vault item in Mine");
-      const noahsView = await again.as("usr_noah", "vault.items.list", { folderId: hers.vaultFolder });
+      const noahsView = await again.as("usr_noah", "vault.items.list", {});
       assert.ok(!JSON.stringify(noahsView.data).includes(hers.vaultItem), "and not Noah");
       assert.notEqual((await again.as("usr_sana", "calendar.get_event", { eventId: mine.event })).status, 200);
       assert.notEqual((await again.as("usr_sana", "files.folder.get", { folderId: mine.personalFolder })).status, 200);

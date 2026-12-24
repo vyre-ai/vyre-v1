@@ -22,7 +22,7 @@ function freshHome(): string {
       tokens: {
         access_token: "codex-access",
         refresh_token: "codex-refresh",
-        id_token: jwt({ email: "saqib@example.com" }),
+        id_token: jwt({ email: "soren@example.com" }),
       },
     }),
   );
@@ -39,7 +39,7 @@ const CLAUDE_LINE = JSON.stringify({
   type: "user",
   uuid: "u1",
   timestamp: "2026-11-04T10:00:00Z",
-  cwd: "/Users/saqib/work/site",
+  cwd: "/Users/soren/work/site",
   message: { role: "user", content: "Fix the login redirect" },
 });
 const CLAUDE_REPLY = JSON.stringify({
@@ -49,7 +49,7 @@ const CLAUDE_REPLY = JSON.stringify({
   message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
 });
 const CODEX_REAL = [
-  JSON.stringify({ type: "session_meta", payload: { id: "c2", cwd: "/Users/saqib/work/api" } }),
+  JSON.stringify({ type: "session_meta", payload: { id: "c2", cwd: "/Users/soren/work/api" } }),
   JSON.stringify({
     type: "response_item",
     timestamp: "2026-11-04T09:30:02Z",
@@ -79,7 +79,7 @@ const SOURCES = [
     sessionId: "a1",
     sessionKey: "claude:a1",
     projectKey: "p",
-    cwd: "/Users/saqib/work/site",
+    cwd: "/Users/soren/work/site",
     title: "Fix the login redirect",
     updatedAt: String(Date.now() - 2 * 3_600_000),
   },
@@ -88,7 +88,7 @@ const SOURCES = [
     sessionId: "c2",
     sessionKey: "codex:c2",
     projectKey: "q",
-    cwd: "/Users/saqib/work/api",
+    cwd: "/Users/soren/work/api",
     title: "Add a health endpoint",
     updatedAt: String(Date.now() - 30 * 3_600_000),
   },
@@ -97,7 +97,7 @@ const SOURCES = [
     sessionId: "c1",
     sessionKey: "codex:c1",
     projectKey: "q",
-    cwd: "/Users/saqib/work/api",
+    cwd: "/Users/soren/work/api",
     title: "",
     updatedAt: String(Date.now() - 50 * 3_600_000),
   },
@@ -151,8 +151,8 @@ for (const SIZE of ["wide", "phone"] as const)
       const first = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const claim = await first.newPage();
       await claim.goto(claimOnEdge(space.claim!, web.origin), { waitUntil: "load" });
-      await claim.getByTestId("claim-name").fill("Saqib Khan");
-      await claim.getByTestId("claim-username").fill("saqib");
+      await claim.getByTestId("claim-name").fill("Soren Khan");
+      await claim.getByTestId("claim-username").fill("soren");
       await claim.getByTestId("claim-password").fill(PASSWORD);
       await claim.getByTestId("claim-confirm").fill(PASSWORD);
       await claim.getByTestId("claim-next").click();

@@ -40,7 +40,9 @@ type Out = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -53,6 +55,8 @@ type Out = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -72,6 +76,7 @@ type Out = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -100,6 +105,7 @@ type Out = {
         "example"
       ],
       "accountKey": "#Team_Anthropic_Key",
+      "accountPickedBy": "example",
       "accountPolicy": "asker",
       "agentId": "agt_a1b2c3",
       "captureMode": "auto",
@@ -120,6 +126,7 @@ type Out = {
         "tokensPerDay": 1,
         "turnsPerDay": 1
       },
+      "madeBy": "agt_a1b2c3",
       "memoryKey": "#Team_Anthropic_Key",
       "model": "example",
       "name": "example",
@@ -130,6 +137,7 @@ type Out = {
       "runtime": "vyre",
       "status": "awake",
       "switchOnLimit": true,
+      "team": "example",
       "teammateOf": "example",
       "templateVersion": 1,
       "toolsAllowed": [
@@ -141,7 +149,9 @@ type Out = {
       "vaultKeys": [
         "example"
       ],
-      "workKey": "#Team_Anthropic_Key"
+      "voice": "example",
+      "workKey": "#Team_Anthropic_Key",
+      "workPickedBy": "example"
     }
   }
 }

@@ -1,5 +1,6 @@
 // The Mailgun backend against recorded responses (spec 2.18, 2.19; ARCH 8.2): sending, delivery event lookups, domains and their DNS records, routes,
 // health, and the delivery events and inbound mail the host passes on after it has verified the signature.
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import test from "node:test";
 import { fail } from "../../../host/src/routes/errors.ts";
 import assert from "node:assert/strict";
@@ -774,4 +775,12 @@ test("the handler map covers exactly the capabilities of the manifest and runs t
   h.on("GET /v4/domains?limit=1000", { status: 200, body: RECORDED.domains });
   const asHost = h.ctx as unknown as Parameters<(typeof handlers)[string]>[0];
   assert.equal(((await handlers["mailgun.domains.list"]!(asHost, {})) as { domains: unknown[] }).domains.length, 3);
+});
+
+test("a send Mailgun clearly refuses frees the key, a breakdown does not", async () => {
+  const h = harness();
+  for (const [status, free] of [[401, true], [422, true], [429, true], [500, false]] as const) {
+    h.uploadAnswers({ status, text: "{}" });
+    await assert.rejects(sendEmail(h.ctx, mail({ attachments: [{ name: "a.pdf", fileId: "fil_one" }] })), (e: unknown) => isMarkedNoEffect(e) === free, `status ${status}`);
+  }
 });

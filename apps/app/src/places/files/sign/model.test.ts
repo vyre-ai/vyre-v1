@@ -24,9 +24,9 @@ test("an empty sheet cannot send; it asks for a person, not a form field", () =>
 });
 
 test("a name is needed, an email is optional, a typed email must be one", () => {
-  const ok = blankSigner("Imran Ibarra");
+  const ok = blankSigner("Ilian Ibarra");
   assert.deepEqual(problemsOf([ok]), []);
-  const noName = blankSigner("", "imran@northwind.example");
+  const noName = blankSigner("", "ilian@northwind.example");
   assert.equal(problemsOf([noName])[0]?.text, "Give this person a name.");
   const bad = blankSigner("Andrea Lindahl", "andrea@");
   assert.equal(problemsOf([bad])[0]?.text, "Andrea's email needs another look.");
@@ -34,16 +34,16 @@ test("a name is needed, an email is optional, a typed email must be one", () => 
 });
 
 test("an empty extra row is ignored, not an error", () => {
-  assert.deepEqual(problemsOf([blankSigner("Imran Ibarra", "imran@northwind.example"), blankSigner()]), []);
+  assert.deepEqual(problemsOf([blankSigner("Ilian Ibarra", "ilian@northwind.example"), blankSigner()]), []);
 });
 
 test("the input signs everyone at once by default, in a row when asked, trims, and leaves out an empty email and message", () => {
-  const a = blankSigner(" Imran Ibarra ", " imran@northwind.example ");
+  const a = blankSigner(" Ilian Ibarra ", " ilian@northwind.example ");
   const b = blankSigner("Andrea Lindahl");
   assert.deepEqual(sendInput("fil_1", undefined, [a, blankSigner(), b], "  ", "k1"), {
     fileId: "fil_1",
     signers: [
-      { name: "Imran Ibarra", email: "imran@northwind.example", order: 1 },
+      { name: "Ilian Ibarra", email: "ilian@northwind.example", order: 1 },
       { name: "Andrea Lindahl", order: 1 },
     ],
     idempotencyKey: "k1",
@@ -63,7 +63,7 @@ test("an envelope reads from whatever the server returned, and says Waiting for 
     title: "Northwind NDA.pdf",
     status: "sent",
     signers: [
-      { name: "Imran Ibarra", status: "signed" },
+      { name: "Ilian Ibarra", status: "signed" },
       { name: "Andrea Lindahl", status: "sent" },
     ],
   });
@@ -76,7 +76,7 @@ test("once someone has opened it the line still says who it waits for, and the n
     envelopeId: "env_1",
     status: "viewed",
     signers: [
-      { name: "Imran Ibarra", status: "signed" },
+      { name: "Ilian Ibarra", status: "signed" },
       { name: "Andrea Lindahl", status: "viewed" },
     ],
   })!;
@@ -89,11 +89,11 @@ test("signed says the day and by whom; declined names the person; the other ends
     status: "signed",
     signedAt: Date.UTC(2026, 10, 14, 9),
     signers: [
-      { name: "Imran Ibarra", status: "signed" },
+      { name: "Ilian Ibarra", status: "signed" },
       { name: "Andrea Lindahl", status: "signed" },
     ],
   })!;
-  assert.deepEqual(statusLine(signed, NOW), { tone: "ok", label: "Signed on 14 Nov", note: "By Imran and Andrea" });
+  assert.deepEqual(statusLine(signed, NOW), { tone: "ok", label: "Signed on 14 Nov", note: "By Ilian and Andrea" });
   assert.equal(
     statusLine({ ...signed, state: "declined", declinedBy: "Andrea Lindahl" }, NOW).label,
     "Andrea declined",
@@ -118,9 +118,9 @@ test("the open request is the one a person cares about, even when an older one e
 });
 
 test("names stay short", () => {
-  assert.equal(names(["Imran Ibarra"]), "Imran");
-  assert.equal(names(["Imran Ibarra", "Andrea Lindahl"]), "Imran and Andrea");
-  assert.equal(names(["Imran Ibarra", "Andrea Lindahl", "Sam Reyes", "Lee Park"]), "Imran, Andrea and 2 more");
+  assert.equal(names(["Ilian Ibarra"]), "Ilian");
+  assert.equal(names(["Ilian Ibarra", "Andrea Lindahl"]), "Ilian and Andrea");
+  assert.equal(names(["Ilian Ibarra", "Andrea Lindahl", "Sam Reyes", "Lee Park"]), "Ilian, Andrea and 2 more");
 });
 
 test("a day in another year carries the year; the Space's zone decides the day", () => {
@@ -135,8 +135,8 @@ test("the server's answer to a send gives each link, who was emailed, and its ow
       links: [
         {
           index: 0,
-          name: "Imran Ibarra",
-          email: "imran@northwind.example",
+          name: "Ilian Ibarra",
+          email: "ilian@northwind.example",
           url: "https://x.vyre.run/p/sign/abc/",
           path: "/p/sign/abc/",
         },
@@ -155,8 +155,8 @@ test("the server's answer to a send gives each link, who was emailed, and its ow
     "This Space has no sending mailbox, so nothing was emailed. Copy each link and send it yourself.",
   );
   assert.equal(
-    mailWords(["imran@northwind.example"], null, 1),
-    "Emailed to imran@northwind.example. The link below works too.",
+    mailWords(["ilian@northwind.example"], null, 1),
+    "Emailed to ilian@northwind.example. The link below works too.",
   );
   assert.equal(mailWords([], null, 2), "Copy each link and send it to the person it is for.");
   assert.equal(sentOf({ ok: true }), null);
@@ -193,7 +193,7 @@ test("a request that finishes while it is open says so once; nothing else does",
 });
 
 test("a sealed file says so with the short fingerprint; an unsealed one says nothing", () => {
-  const base = { envelopeId: "env_1", status: "signed", signers: [{ name: "Imran Ibarra", status: "signed" }] };
+  const base = { envelopeId: "env_1", status: "signed", signers: [{ name: "Ilian Ibarra", status: "signed" }] };
   assert.match(
     statusLine(envelopeOf({ ...base, sealed: true, sealFingerprint: "586ff7c43e196ae1" })!, NOW).note ?? "",
     /Sealed 586ff7c4$/,

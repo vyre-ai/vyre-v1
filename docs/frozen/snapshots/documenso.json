@@ -1,8 +1,8 @@
 {
   "module": "documenso",
   "capabilities": {
-    "documenso.cancel@1": "26e32d3de79b6fc3a2e9337ed5157b12e4777670d041e5e0f07bcd358945e575",
-    "documenso.create@1": "ccc346e5db2c4c0c6dab543de58fd886228a521e6d2b9bb74fde1f54fa492ed3",
+    "documenso.cancel@1": "28412f4b55b506907117ab2f18dc1e984ea67a0fbab72f363a51e01c0dd5f0b0",
+    "documenso.create@1": "5e54a1a9bcc45dfc2cfca5cd1236177b88e5f9bbedc694258f1889110e21cfa6",
     "documenso.fetch_signed@1": "09a8b480afd52a5d041ad65206a9a3095eef89536cb69e51e62b70d5db41d366",
     "documenso.health@1": "0fa949e0a35b9c5fcc6e16fbfa31374de5eef83ad748fca9b0fe213c5088df57",
     "documenso.status@1": "d25876b5574bcd03335b154d6e0b08207a147b118887ef85cc9e2e032cf0ccd7"

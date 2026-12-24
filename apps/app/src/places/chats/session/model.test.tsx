@@ -171,7 +171,7 @@ test("what needs the person: an open question, a proposed plan, a card with butt
     true,
   );
   assert.equal(
-    needsPerson(msg({ at: T0, body: "hey @Imran" }), (m) => m.body.includes("@Imran")),
+    needsPerson(msg({ at: T0, body: "hey @Ilian" }), (m) => m.body.includes("@Ilian")),
     true,
   );
   assert.equal(needsPerson(msg({ at: T0, body: "fine" })), false);
@@ -184,7 +184,7 @@ test("quiet: short agent lines and system lines; never your words, a question, a
   assert.equal(isQuiet(msg({ at: T0, body: "x".repeat(300) }), "usr_me"), false);
   assert.equal(isQuiet(msg({ at: T0, kind: "system", body: "Release v1.0.0 tagged" }), "usr_me"), false);
   assert.equal(
-    isQuiet(msg({ at: T0, author: { kind: "person", id: "usr_aliza" }, body: "agent computers are broken" }), "usr_me"),
+    isQuiet(msg({ at: T0, author: { kind: "person", id: "usr_alina" }, body: "agent computers are broken" }), "usr_me"),
     false,
   );
 });

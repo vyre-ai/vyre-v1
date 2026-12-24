@@ -107,6 +107,32 @@ test("the queue: one job per message, oldest first, only for the agent itself, a
   );
 });
 
+test("a job given back waits again in its old place; only the server gives one back, and only for the agent that took it", async () => {
+  const hn = harness();
+  const { agentId } = await connect(hn);
+  const other = await connect(hn, "Codex");
+  const me = hn.as({ kind: "agent", id: agentId }, DANA);
+  for (const messageId of ["msg_1", "msg_2"]) {
+    await h["agents.outside.enqueue"]!(nested(hn), {
+      agentId,
+      kind: "mention",
+      messageId,
+      asker: DANA,
+      text: messageId,
+    });
+    hn.advance(10);
+  }
+  const { jobId } = (await h["agents.next"]!(me, {})).job;
+  await assert.rejects(async () => h["agents.outside.give_back"]!(me, { agentId, jobId }), "not the app itself");
+  await assert.rejects(async () => h["agents.outside.give_back"]!(hn.ctx, { agentId, jobId }), "nor its person");
+  const back = (id: string) => h["agents.outside.give_back"]!(nested(hn), { agentId: id, jobId });
+  assert.deepEqual(await back(other.agentId), { queued: false }, "it is not that one's job");
+  assert.deepEqual(await back(agentId), { queued: true });
+  assert.deepEqual(await back(agentId), { queued: false }, "it waits already");
+  assert.equal((await h["agents.next"]!(me, {})).job.text, "msg_1", "before the one queued after it");
+  assert.equal((await h["agents.next"]!(me, {})).job.text, "msg_2");
+});
+
 test("status: Working for a minute after a call, Awake for two, then asleep, which the app says as Offline", async () => {
   const hn = harness();
   const { agentId } = await connect(hn);
@@ -116,6 +142,20 @@ test("status: Working for a minute after a call, Awake for two, then asleep, whi
   assert.equal((await h["agents.get"]!(hn.ctx, { agentId })).agent.status, "awake");
   hn.advance(60_000);
   assert.equal((await h["agents.get"]!(hn.ctx, { agentId })).agent.status, "asleep");
+});
+
+test("status: one that waits for a job is Awake, and waiting never hides work it just did", async () => {
+  const hn = harness();
+  const { agentId } = await connect(hn);
+  const status = async (): Promise<string> => (await h["agents.get"]!(hn.ctx, { agentId })).agent.status;
+  hn.advance(130_000);
+  assert.equal(await status(), "asleep");
+  await h["agents.outside.seen"]!(nested(hn), { agentId, waiting: true });
+  assert.equal(await status(), "awake");
+  await h["agents.outside.seen"]!(nested(hn), { agentId });
+  hn.advance(1_000);
+  await h["agents.outside.seen"]!(nested(hn), { agentId, waiting: true });
+  assert.equal(await status(), "working");
 });
 
 test("it cannot be paused or handed on, and it ends with its person", async () => {

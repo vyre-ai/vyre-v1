@@ -1,6 +1,6 @@
 # mail.draft
 
-Create or update a draft (an agent's waits for a person)
+Write or change a draft (agent's wait)
 
 | | |
 |---|---|
@@ -48,6 +48,7 @@ type In = {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  stamp?: string;
   idempotencyKey: string;
 };
 ```
@@ -57,6 +58,7 @@ type In = {
 ```ts
 type Out = {
   draftId: string;
+  stamp?: string;
   gateLine?: string;
 };
 ```
@@ -98,6 +100,7 @@ type Out = {
     "idempotencyKey": "idem_1",
     "mailboxId": "mbx_a1b2c3",
     "replyToMessageId": "eml_a1b2c3",
+    "stamp": "example",
     "subject": "example",
     "text": "example",
     "to": [
@@ -110,7 +113,8 @@ type Out = {
   },
   "output": {
     "draftId": "eml_a1b2c3",
-    "gateLine": "example"
+    "gateLine": "example",
+    "stamp": "example"
   }
 }
 ```

@@ -1,0 +1,1 @@
+- Huddles: an agent gets into, reads or changes a chat's huddle only if the person it works for can open that chat, and it can too. A chat that is closed to you answers like one that does not exist.

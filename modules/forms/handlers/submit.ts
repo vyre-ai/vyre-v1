@@ -41,7 +41,7 @@ import { answerableFields, consumeLink, releaseLink, resolveLink } from "./links
 const ANSWERS_MAX_BYTES = 128 * 1024;
 const TEXT_ANSWER_MAX = 10_000;
 const DUPLICATE_WINDOW_MS = 60_000;
-const EMAIL = /^[^\s@<>()",;:\\]+@[^\s@<>()",;:\\]+\.[^\s@<>()",;:\\]{2,}$/;
+const EMAIL = /^[^\s\p{C}@<>()",;:\\]+@[^\s\p{C}@<>()",;:\\]+\.[^\s\p{C}@<>()",;:\\]{2,}$/u;
 /** Answer keys the renderer sends beside the form fields; they are never written to the record. */
 const RESERVED = new Set(["consent", "captcha"]);
 
@@ -667,8 +667,12 @@ async function submit(ctx: Ctx, input: unknown): Promise<{ recordId: string; tha
   if (schemaReader) {
     const schema = await schemaReader(str(form.record_type));
     for (const field of schema)
-      if (field.type === "files") {
+      if (field.type === "files" || field.type === "file") {
         const value = answers[field.key];
+        // only what checkUploads turned into a file is one: an id typed into a question the page does not show is refused here
+        if (!isEmptyAnswer(value) && (!value || typeof value !== "object" || !("fileId" in value)))
+          fail(ctx, "validation.bad_input", "Choose a file uploaded through this form.", { field: `answers.${field.key}` });
+        if (field.type === "file") continue;
         if (value && typeof value === "object" && !Array.isArray(value) && "fileId" in value)
           answers[field.key] = [value.fileId];
       }

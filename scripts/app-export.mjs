@@ -2,17 +2,40 @@
 // The one way to export the app for release: expo export with the daemon's registry hash baked in, then a check that it is there. An export without it says registryHash "" in its
 // hello, the server refuses the live socket and nothing live reaches the app: no Working, no streaming, no live line (rc.8 and rc.9 on the Mac).
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { exportEnv } from "./lib/registry-hash.mjs";
 import { precompress } from "./lib/precompress.mjs";
+import { pagesWithoutScripts } from "./lib/export-pages.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const run = (cmd, args, cwd, env) => {
   const r = spawnSync(cmd, args, { cwd, env, stdio: "inherit", shell: process.platform === "win32" });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
-run("npx", ["expo", "export", "--platform", "web", "--output-dir", "dist"], path.join(repo, "apps/app"), exportEnv());
+// Metro keeps its cache in the temporary folder. Two copies of the repository on one machine shared it, and an export then came out with pages that load no script, or looked for files of the other copy
+// (22 Dec). So each copy has a temporary folder of its own.
+const tmp = path.join(
+  os.tmpdir(),
+  `vyre-export-${crypto.createHash("sha256").update(repo).digest("hex").slice(0, 12)}`,
+);
+fs.mkdirSync(tmp, { recursive: true });
+run(
+  "npx",
+  ["expo", "export", "--platform", "web", "--output-dir", "dist"],
+  path.join(repo, "apps/app"),
+  exportEnv({ TMPDIR: tmp, TMP: tmp, TEMP: tmp }),
+);
+const blank = pagesWithoutScripts(path.join(repo, "apps/app/dist"));
+if (blank.length) {
+  console.error(
+    `The export is not usable: ${blank.length} pages load no script and would stay blank, for example ${blank[0]}. Remove ${tmp} and export again.`,
+  );
+  process.exit(1);
+}
 run(
   process.execPath,
   [path.join(repo, "scripts/shots/registry-hash-in-bundle.mjs"), path.join(repo, "apps/app/dist")],

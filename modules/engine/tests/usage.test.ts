@@ -351,6 +351,7 @@ test("a limit window an engine reports during a real turn is stored for the payi
     openSession: p.openSession,
     now: () => NOW,
     async call(cap) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return {
           accountRef: "#Dana_Claude",
@@ -360,6 +361,7 @@ test("a limit window an engine reports during a real turn is stored for the payi
           itemId: "vit_aaaaaaaaaaaa",
         };
       if (cap === "engine.accounts.list") return { accounts: [CLAUDE] };
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       if (cap === "engine.turn.record_usage" || cap === "engine.turn.record") return {};
       if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)
       throw new Error(`unexpected ${cap}`);

@@ -10,6 +10,7 @@ import { AccessSnapshot } from "../../kernel/src/authorize/index.ts";
 import { THROUGH_AGENT } from "../../lib/through-agent.ts";
 import { agentOfName } from "../../lib/words/agent-name.ts";
 import { isElevatedRole, isOwnerRole } from "../../kernel/src/authorize/snapshot.ts";
+import { FOR_AUTOMATION, ON_TASK } from "../../lib/trust.ts";
 import type { Expr, GrantRow, Policy, PrincipalRow, ResourceRow } from "../../kernel/src/authorize/index.ts";
 
 type ProviderPolicy = Extract<Policy, { kind: "provider_label" }>;
@@ -48,6 +49,8 @@ export interface Cond {
   export?: boolean;
   /** The holder may share it further, up to their own level, without Manage. */
   reshare?: boolean;
+  /** On a grant whose resource is a child thing: it adds no access and narrows what is inherited, to these people (kernel/src/authorize narrowedOut). */
+  narrower?: { only: string[] };
   /** A permission exception (handlers/exceptions.ts): not a grant on a resource; it changes which permissions the subject holds. */
   exception?: {
     perms: string[];
@@ -145,6 +148,14 @@ export interface AccessCtx {
   now(): number;
   db: Db;
   emit(name: string, subject: string, payload: unknown): unknown;
+  /** Asks the chat module whether this person or service may read this chat, thread or channel (host/src/seams/people.ts). */
+  /** The license's places (host license-places.ts): a guest given a real role takes one. */
+  places?: { fullForGuests(personIds: readonly string[]): number | null };
+  chatLetsIn?: (who: ChatAsker, r: { type: "thread" | "channel"; id: string }) => Promise<boolean>;
+}
+export interface ChatAsker {
+  kind: "person" | "service";
+  id: string;
 }
 
 type Code = Parameters<typeof fail>[0];
@@ -1457,6 +1468,8 @@ export function kernelResource(r: ResourceRec): ResourceRow {
     ...(typeof r.row?.["madeBy"] === "string" ? { made_by: r.row["madeBy"] } : {}),
     ...(typeof r.row?.["madeFor"] === "string" ? { made_for: r.row["madeFor"] } : {}),
     ...(r.row?.["outside"] === true ? { outside: true } : {}),
+    ...(typeof r.row?.["agentHome"] === "string" ? { agent_home: r.row["agentHome"] } : {}),
+    ...(r.row?.["agentShut"] === true ? { agent_shut: true } : {}),
   };
 }
 
@@ -1479,6 +1492,7 @@ export function kernelGrant(g: GrantRec): GrantRow {
   }
   if (c.export) conditions.export = true;
   if (c.reshare) conditions.reshare = true;
+  if (c.narrower) conditions.narrower = { only: [...c.narrower.only] };
   const row: GrantRow = {
     id: g.id,
     subject_kind: subjectKind(g.subject.kind),
@@ -1490,7 +1504,11 @@ export function kernelGrant(g: GrantRec): GrantRow {
     expires_at: c.expiresAt ?? null,
     by: g.by,
   };
-  if (g.source?.startsWith(THROUGH_AGENT)) row.source = g.source;
+  // "audience": the roles Only people added leaves on a thing. The checker passes them over on an agent and its folder, so it must be told which they are.
+  // ON_TASK: somebody put on the task of an agent. The checker keeps the agent's runs and guests out of it, and it is taken away when they leave the task
+  // FOR_AUTOMATION on a channel: it lets the Automation post there, never read, and goes when the Automation is turned off
+  const posts = g.resource.type === "channel" && g.source?.startsWith(FOR_AUTOMATION);
+  if (g.source?.startsWith(THROUGH_AGENT) || g.source === "audience" || g.source === ON_TASK || posts) row.source = g.source;
   if (c.exception)
     row.exception = {
       perms: [...c.exception.perms],
@@ -2164,6 +2182,7 @@ export function grantView(g: GrantRec): GrantRec {
   if (g.conditions.expiresAt !== undefined) conditions.expiresAt = g.conditions.expiresAt;
   if (g.conditions.export) conditions.export = true;
   if (g.conditions.reshare) conditions.reshare = true;
+  if (g.conditions.narrower) conditions.narrower = { only: [...g.conditions.narrower.only] };
   const out: GrantRec = {
     id: g.id,
     subject: { kind: g.subject.kind, id: g.subject.id },
@@ -2214,7 +2233,7 @@ export const asAgentOf = (personName: string, assistant = false): string =>
   agentOfName(personName, assistant ? "assistant" : "outside");
 
 /**
- * A principal as `viewer` sees it. Someone else's private agent (their assistant, an outside agent they connected) is named as its person, "Imran Ibarra (Agent)", wears its person's face (`owner`),
+ * A principal as `viewer` sees it. Someone else's private agent (their assistant, an outside agent they connected) is named as its person, "Ilian Ibarra (Agent)", wears its person's face (`owner`),
  * and never carries its own name, except for an owner or admin (`agentName`, for the audit details line). Its person sees it as it is. No viewer (the server's own reads) sees it as it is.
  */
 export function principalView(

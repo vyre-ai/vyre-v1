@@ -16,6 +16,8 @@ export interface CalCtx {
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string;
+  /** set by the pipeline on a nested call, never by a caller */
+  callerCap?: string;
   trace: { traceId: string };
   run?: string;
   now(): number;

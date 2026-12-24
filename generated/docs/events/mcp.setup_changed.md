@@ -22,5 +22,6 @@ type Payload = {
   person: string;
   setup: boolean;
   by: string;
+  expiresAt?: number;
 };
 ```

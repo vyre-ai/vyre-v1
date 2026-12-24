@@ -11,7 +11,7 @@ Link an outside account to a contact or client record with a row rule
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

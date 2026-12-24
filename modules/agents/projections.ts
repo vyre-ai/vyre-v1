@@ -5,17 +5,23 @@
 // Rows of the agents module (the agent, its routines, suggestions, snapshots and the template state), the agent.toml reader and writer, the checks a configuration must pass, the ports to Files
 // (every file of an agent is a file in Agents/<name>), and the small pure helpers the handlers share (status, cron, unified diffs).
 // Every statement names an agents_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
+import { accountPick, pickedBy } from "../../lib/account-pick.ts";
+import { capped } from "./maker-line.ts";
+import { isSpeechVoice } from "../../lib/speech.ts";
 import { readFileSync } from "node:fs";
-import { nextCron, parseCron as clockCron, startOfDay } from "../../lib/clock.ts";
 import type { CronSpec } from "../../lib/clock.ts";
 import { isHostService } from "../../lib/trust.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintId as mint } from "../../lib/ids.ts";
 import type { ErrorCode, EventName } from "../../packages/contracts/src/types.ts";
+import { looksLikeLimit, obeyed, unknownTool } from "./tool-names.ts";
+import { newNames } from "../../agent/src/tools/old-names.ts";
 
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all the writes of fn, or none (absent on a database without transactions) */
+  batch?<T>(fn: () => T): T;
 }
 export interface Principal {
   kind: "person" | "agent" | "actor" | "service";
@@ -24,8 +30,25 @@ export interface Principal {
 
 /** The part of the host Ctx these handlers read. A test passes a small object; the host passes the full Ctx. */
 export interface AgentsCtx {
+  /** May this person see this chat or channel? The chat's own answer (host/src/seams/people.ts, chat.visible_to_me): the general rights say yes to every member. */
+  chatSees?(personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean>;
+  /** May every one of these people do this, each on their own rights? A server that cannot tell says no (host/src/invoke.ts). */
+  mayAll?(
+    people: readonly string[],
+    action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
+    resource: { type: string; id: string | null },
+  ): boolean;
   /** The host's directory (host/src/seams/people.ts): a person's groups, for connections shared with groups. Absent in a bare harness. */
   directory?: { of(personId: string): { roles: string[]; groups: string[] } };
+  /** The host's half of left-behind.ts (host/src/seams/people.ts): who owns the Space, whom an agent was shared with by name, whether somebody can open its files today, and its access and folder moved to a new owner. */
+  left?: {
+    spaceOwner(): string | null;
+    named(gone: string, a: { agentId: string; madeFor?: string }): string[] | undefined;
+    /** active, suspended or removed; undefined when access does not know them */
+    stands(personId: string): string | undefined;
+    readsFiles(personId: string, folderId: string): Promise<boolean>;
+    move(a: { agentId: string; folderId: string }, from: string, to: string): Promise<void>;
+  };
   space: string;
   principal: Principal;
   actingFor?: string | undefined;
@@ -35,7 +58,18 @@ export interface AgentsCtx {
   depth?: number | undefined;
   /** forwarded for its caller by another module (a stored schedule, a template or Kit step): the caller's own call, never module code (lib/trust.ts isForwarded) */
   forwarded?: boolean | undefined;
+  /** the module whose capability made this call, set by the pipeline */
+  callerModule?: string | undefined;
   trace: { traceId: string };
+  /** the person who released this held call, and the capability that made this call (host/src/invoke.ts) */
+  approvedBy?: string | undefined;
+  callerCap?: string | undefined;
+  /** each of these people on their own grants, as no one's agent */
+  mayAll?(
+    people: readonly string[],
+    action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
+    resource: { type: string; id: string | null },
+  ): boolean;
   now(): number;
   db: Db;
   emit(name: EventName, subject: string, payload: unknown): unknown;
@@ -99,6 +133,15 @@ const SCHEMA = [
   "0016_erase_ids.sql",
   "0017_erase_retry.sql",
   "0018_erase_people.sql",
+  "0019_voice.sql",
+  "0020_team.sql",
+  "0021_tool_ask.sql",
+  "0022_routine_tz.sql",
+  "0022_made_by.sql",
+  "0023_account_pick.sql",
+  "0023_tool_listed.sql",
+  "0023_routine_handed.sql",
+  "0024_left_behind.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -129,7 +172,14 @@ export function ensure(db: Db): void {
     db.all("SELECT agentId, doneJson FROM agents_erase WHERE agentId = ?", "probe");
     db.all("SELECT id FROM agents_erase_ids WHERE agentId = ?", "probe");
     db.all("SELECT nextAt FROM agents_erase_retry WHERE agentId = ?", "probe");
+    db.all("SELECT team FROM agents_agent WHERE id = ?", "probe");
     db.all("SELECT personId FROM agents_erase_people WHERE agentId = ?", "probe");
+    db.all("SELECT key FROM agents_tool_ask WHERE key = ?", "probe");
+    db.all("SELECT accountPick, workPick FROM agents_agent WHERE id = ?", "probe");
+    db.all("SELECT tz FROM agents_routine WHERE id = ?", "probe");
+    db.all("SELECT waiting FROM agents_routine_was WHERE routineId = ?", "probe");
+    db.all("SELECT state FROM agents_routine_ask WHERE routineId = ?", "probe");
+    db.all("SELECT state FROM agents_left_behind WHERE agentId = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }
@@ -432,6 +482,8 @@ const CAPTURE = new Set(["auto", "propose", "auto_low_risk", "off"]);
 export interface Problem {
   line?: number;
   message: string;
+  /** For a wrongly placed limit: where it stands and what it says. */
+  slip?: string;
 }
 export interface Checked {
   ok: boolean;
@@ -443,8 +495,8 @@ export interface Checked {
 const strList = (v: TomlValue | undefined): string[] | null =>
   v === undefined ? [] : Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null;
 
-/** The checks a configuration must pass to be the one that runs. Errors keep the last good version running; warnings are said and do not stop a save. */
-export function checkToml(text: string, o: { agentNames?: readonly string[]; self?: string } = {}): Checked {
+/** The checks a configuration must pass to be the one that runs. Errors keep the last good version running; warnings are said and do not stop a save. `held` names are forbidden already: they never stop a later save. */
+export function checkToml(text: string, o: { agentNames?: readonly string[]; self?: string; held?: readonly string[]; before?: string } = {}): Checked {
   const parsed = parseToml(text);
   const errors: Problem[] = [],
     warnings: Problem[] = [];
@@ -460,7 +512,21 @@ export function checkToml(text: string, o: { agentNames?: readonly string[]; sel
   if (parsed.error)
     return { ok: false, errors: [{ line: parsed.error.line, message: parsed.error.message }], warnings };
   const d = parsed.value;
-  for (const k of Object.keys(d)) if (!TOP_KEYS.has(k)) warn(k, `${k} is not a field of agent.toml and is ignored.`);
+  // a wrongly placed limit that is already saved, saying the same, limits nothing either way: refusing it now would stop every later save. One that is new, or now says something else, is refused
+  const before = o.before === undefined ? undefined : checkToml(o.before);
+  const old = new Set([...(before?.errors ?? []), ...(before?.warnings ?? [])].flatMap((p) => p.slip ?? []));
+  const slip = (path: string, message: string, value: unknown): void => {
+    const said = `${path}=${JSON.stringify(value)}`;
+    const line = at(path);
+    const problem = { ...(line === undefined ? {} : { line }), message, slip: said };
+    if (old.has(said)) warnings.push({ ...problem, message: `${message} The line that is there limits nothing.` });
+    else errors.push(problem);
+  };
+  for (const k of Object.keys(d)) {
+    if (TOP_KEYS.has(k)) continue;
+    if (looksLikeLimit(k)) slip(k, `${k} is not a field of agent.toml. A tool limit goes under [tools], as allowed or denied.`, d[k]);
+    else warn(k, `${k} is not a field of agent.toml and is ignored.`);
+  }
   for (const k of ["name", "description", "model", "fallback_model"] as const)
     if (d[k] !== undefined && typeof d[k] !== "string") err(k, `${k} must be text.`);
   if (typeof d["name"] !== "string" || d["name"].trim() === "") err("name", "An agent needs a name.");
@@ -508,6 +574,8 @@ export function checkToml(text: string, o: { agentNames?: readonly string[]; sel
     else allowed = a;
     if (b === null) err("tools.denied", "tools.denied is a list of tool names.");
     else denied = b;
+    for (const k of Object.keys(tools))
+      if (k !== "allowed" && k !== "denied") slip(`tools.${k}`, `tools.${k} is not a field of agent.toml. A tool limit is tools.allowed or tools.denied.`, tools[k]);
   }
   let accountKey: string | undefined;
   let accountFallback: string[] = [];
@@ -562,7 +630,8 @@ export function checkToml(text: string, o: { agentNames?: readonly string[]; sel
     for (const [k, v] of Object.entries(limits)) {
       const key = LIMIT_KEYS.find((lk) => LIMIT_TOML[lk] === k);
       if (key === undefined) {
-        if (k !== "spend") warn(`limits.${k}`, `limits.${k} is not a limit and is ignored.`);
+        if (looksLikeLimit(k)) slip(`limits.${k}`, `limits.${k} is not a limit. A tool limit goes under [tools], as allowed or denied.`, limits[k]);
+        else if (k !== "spend") warn(`limits.${k}`, `limits.${k} is not a limit and is ignored.`);
         continue;
       }
       if (typeof v !== "number" || !Number.isFinite(v) || v < 0)
@@ -582,6 +651,25 @@ export function checkToml(text: string, o: { agentNames?: readonly string[]; sel
   const routines = d["routines"];
   if (routines !== undefined && (!Array.isArray(routines) || routines.some((r) => !isObj(r))))
     err("routines", "routines is a list of [[routines]] tables.");
+  // a limit written under any other heading limits nothing, so it is refused too ([tools] and [limits] check their own keys above)
+  const misplaced = (path: string, v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach((x) => misplaced(path, x));
+    if (!isObj(v)) return;
+    for (const [k, inner] of Object.entries(v)) {
+      if (looksLikeLimit(k)) slip(`${path}.${k}`, `${path}.${k} is not a field of agent.toml. A tool limit goes under [tools], as allowed or denied.`, inner);
+      else misplaced(`${path}.${k}`, inner);
+    }
+  };
+  for (const [k, v] of Object.entries(d)) if (k !== "tools" && k !== "limits" && !looksLikeLimit(k)) misplaced(k, v);
+  for (const [k, v] of Object.entries(limits ?? {})) if (!looksLikeLimit(k)) misplaced(`limits.${k}`, v);
+  // a slip that would loosen a limit is refused: a "may not use" name nothing obeys. One that is still obeyed, or an "only these" name that opens nothing, is only said
+  for (const [path, list] of [["tools.allowed", allowed], ["tools.denied", denied]] as const)
+    for (const given of list) {
+      const odd = unknownTool([given]);
+      if (!odd) continue;
+      if (path === "tools.denied" && !obeyed(given) && !o.held?.includes(given)) err(path, odd);
+      else warn(path, odd);
+    }
   if (errors.length > 0) return { ok: false, errors, warnings };
   const config: AgentConfig = {
     name: (d["name"] as string).trim(),
@@ -668,8 +756,8 @@ export function newConfig(a: {
     name: a.name.trim(),
     accountPolicy: "asker",
     handoffs: [],
-    toolsAllowed: a.tools?.allowed ?? [],
-    toolsDenied: a.tools?.denied ?? [],
+    toolsAllowed: newNames(a.tools?.allowed ?? []),
+    toolsDenied: newNames(a.tools?.denied ?? []),
     vaultKeys: [],
     limits: { ...(a.limits ?? {}) },
     captureMode: "auto",
@@ -707,7 +795,7 @@ export function widenings(before: AgentConfig, after: AgentConfig): string[] {
 }
 
 export type PatchResult =
-  | { ok: true; doc: TomlDoc; config: AgentConfig; fields: string[]; face?: string }
+  | { ok: true; doc: TomlDoc; config: AgentConfig; fields: string[]; face?: string; voice?: string }
   | { ok: false; code: "validation.field_locked" | "validation.bad_input"; message: string };
 const LOCKED = new Set([
   "agentId",
@@ -724,6 +812,7 @@ const LOCKED = new Set([
 const SETTABLE = new Set([
   "name",
   "face",
+  "voice",
   "role",
   "model",
   "fallbackModel",
@@ -755,6 +844,7 @@ export function applyPatch(doc: TomlDoc, current: AgentConfig, patch: Record<str
   };
   const fields: string[] = [];
   let face: string | undefined;
+  let voice: string | undefined;
   const bad = (message: string): PatchResult => ({ ok: false, code: "validation.bad_input", message });
   for (const [k, v] of Object.entries(patch)) {
     if (LOCKED.has(k)) return { ok: false, code: "validation.field_locked", message: `${k} is not changed here.` };
@@ -779,6 +869,14 @@ export function applyPatch(doc: TomlDoc, current: AgentConfig, patch: Record<str
         if (typeof t !== "string") return t;
         if (t.trim() === "") return bad("A face needs a seed.");
         face = t.trim();
+        break;
+      }
+      case "voice": {
+        const t = text(64);
+        if (typeof t !== "string") return t;
+        // empty goes back to automatic
+        if (t !== "" && !isSpeechVoice(t)) return bad("That is not one of the voices.");
+        voice = t;
         break;
       }
       case "role": {
@@ -842,13 +940,17 @@ export function applyPatch(doc: TomlDoc, current: AgentConfig, patch: Record<str
       case "toolsAllowed": {
         const l = list();
         if (!Array.isArray(l)) return l;
-        next.toolsAllowed = [...new Set(l)];
+        const odd = unknownTool(l.filter((x) => !current.toolsAllowed.includes(x))); // a name saved earlier stays
+        if (odd) return bad(odd);
+        next.toolsAllowed = newNames(l, current.toolsAllowed);
         break;
       }
       case "toolsDenied": {
         const l = list();
         if (!Array.isArray(l)) return l;
-        next.toolsDenied = [...new Set(l)];
+        const odd = unknownTool(l.filter((x) => !current.toolsDenied.includes(x))); // a name saved earlier stays
+        if (odd) return bad(odd);
+        next.toolsDenied = newNames(l);
         break;
       }
       case "vaultKeys": {
@@ -882,7 +984,7 @@ export function applyPatch(doc: TomlDoc, current: AgentConfig, patch: Record<str
   }
   if (next.accountPolicy === "key" && next.accountKey === undefined)
     return bad('accountPolicy "key" needs accountKey, the name of the shared key.');
-  return { ok: true, doc: writeConfig(doc, next), config: next, fields, ...(face !== undefined ? { face } : {}) };
+  return { ok: true, doc: writeConfig(doc, next), config: next, fields, ...(face !== undefined ? { face } : {}), ...(voice !== undefined ? { voice } : {}) };
 }
 
 // ---- the agent row --------------------------------------------------------------------------------------------------------------------------------------
@@ -897,7 +999,12 @@ export interface AgentRec {
   runtime: AgentRuntime;
   projectId?: string;
   /** the chat or channel that made it, a teammate of that chat */ threadId?: string;
+  /** the agent that made it, written once when it is made */ madeBy?: string;
   face: string;
+  voice?: string;
+  accountPick?: string;
+  workPick?: string;
+  team?: string;
   ownerId: string;
   folderId?: string;
   tomlFileId?: string;
@@ -938,8 +1045,12 @@ export function agentOf(r: Row): AgentRec {
   const set = <K extends keyof AgentRec>(k: K, v: AgentRec[K] | undefined): void => {
     if (v !== undefined) o[k] = v;
   };
+  set("voice", optStr(r["voice"]));
+  set("accountPick", optStr(r["accountPick"]));
+  set("workPick", optStr(r["workPick"]));
   set("projectId", optStr(r["projectId"]));
   set("threadId", optStr(r["threadId"]));
+  set("madeBy", optStr(r["madeBy"]));
   set("folderId", optStr(r["folderId"]));
   set("tomlFileId", optStr(r["tomlFileId"]));
   set("agentMdFileId", optStr(r["agentMdFileId"]));
@@ -951,6 +1062,7 @@ export function agentOf(r: Row): AgentRec {
   set("deletedAt", optNum(r["deletedAt"]));
   if (r["configError"] !== null && r["configError"] !== undefined)
     set("configError", parseJson<Problem | undefined>(r["configError"], undefined));
+  if (r["team"]) o.team = str(r["team"]);
   return o;
 }
 export function agentBy(db: Db, id: string, withDeleted = false): AgentRec | null {
@@ -981,6 +1093,12 @@ export function statusOf(a: AgentRec, now: number): Status {
   return a.lastActiveAt !== undefined && now - a.lastActiveAt < AWAKE_MS ? "awake" : "asleep";
 }
 
+function picks(a: AgentRec): { accountPickedBy?: string; workPickedBy?: string } {
+  const key = pickedBy(a.accountPick, a.config.accountKey);
+  const work = pickedBy(a.workPick, a.config.workKey);
+  return { ...(key !== undefined ? { accountPickedBy: key } : {}), ...(work !== undefined ? { workPickedBy: work } : {}) };
+}
+
 /** The agent row of the contract. */
 export function agentOut(a: AgentRec, now: number): Record<string, unknown> {
   const c = a.config;
@@ -988,18 +1106,22 @@ export function agentOut(a: AgentRec, now: number): Record<string, unknown> {
     agentId: a.id,
     name: a.name,
     kind: a.kind,
+    ...(a.voice !== undefined ? { voice: a.voice } : {}),
     ...(a.runtime === "outside" ? { runtime: a.runtime } : {}),
     face: a.face,
+    ...(a.team !== undefined ? { team: a.team } : {}),
     ...(c.description !== undefined ? { role: c.description } : {}),
     status: statusOf(a, now),
     ...(a.paused && a.pausedReason !== undefined ? { pausedReason: a.pausedReason } : {}),
     ...(a.paused && a.pausedBy !== undefined ? { pausedBy: a.pausedBy } : {}),
     ownerId: a.ownerId,
+    ...(a.madeBy !== undefined ? { madeBy: a.madeBy } : {}),
     folderId: a.folderId ?? "fld_unset",
     ...(c.model !== undefined ? { model: c.model } : {}),
     ...(c.fallbackModel !== undefined ? { fallbackModel: c.fallbackModel } : {}),
     accountPolicy: c.accountPolicy,
     ...(c.accountKey !== undefined ? { accountKey: c.accountKey } : {}),
+    ...picks(a),
     accountFallback: c.accountFallback ?? [],
     ...(c.memoryKey !== undefined ? { memoryKey: c.memoryKey } : {}),
     ...(c.workKey !== undefined ? { workKey: c.workKey } : {}),
@@ -1019,8 +1141,8 @@ export function agentOut(a: AgentRec, now: number): Record<string, unknown> {
 
 export function insertAgent(db: Db, a: AgentRec): void {
   db.run(
-    `INSERT INTO agents_agent (id, name, nameKey, kind, runtime, projectId, threadId, face, ownerId, folderId, tomlFileId, agentMdFileId, tomlText, config, configError, lastGoodVersionId, hasComputer, templateVersion, paused, working, lastActiveAt, createdAt, updatedAt, deletedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?, ?, ?, NULL)`,
+    `INSERT INTO agents_agent (id, name, nameKey, kind, runtime, projectId, threadId, madeBy, face, ownerId, folderId, tomlFileId, agentMdFileId, tomlText, config, configError, lastGoodVersionId, hasComputer, templateVersion, paused, working, lastActiveAt, createdAt, updatedAt, deletedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?, ?, ?, NULL)`,
     a.id,
     a.name,
     nameKey(a.name),
@@ -1028,6 +1150,7 @@ export function insertAgent(db: Db, a: AgentRec): void {
     a.runtime,
     a.projectId ?? null,
     a.threadId ?? null,
+    a.madeBy ?? null,
     a.face,
     a.ownerId,
     a.folderId ?? null,
@@ -1047,8 +1170,16 @@ export function insertAgent(db: Db, a: AgentRec): void {
 export function storeConfig(
   db: Db,
   id: string,
-  c: { name: string; text: string; config: AgentConfig; versionId?: string | undefined; at: number },
+  c: { name: string; text: string; config: AgentConfig; versionId?: string | undefined; at: number; picker?: Parameters<typeof accountPick>[0] },
 ): void {
+  // whoever changes an account is its picker from now on; a change by no person (a file, a restore) leaves none
+  const was = agentBy(db, id)?.config;
+  const picks = [
+    ["accountPick", was?.accountKey, c.config.accountKey],
+    ["workPick", was?.workKey, c.config.workKey],
+  ] as const;
+  for (const [column, before, after] of picks)
+    if (before !== after) db.run(`UPDATE agents_agent SET ${column} = ? WHERE id = ?`, c.picker ? accountPick(c.picker, after) : null, id);
   db.run(
     "UPDATE agents_agent SET name = ?, nameKey = ?, tomlText = ?, config = ?, configError = NULL, lastGoodVersionId = COALESCE(?, lastGoodVersionId), updatedAt = ? WHERE id = ?",
     c.name,
@@ -1061,43 +1192,8 @@ export function storeConfig(
   );
 }
 
-// ---- cron: five numeric fields, read in UTC ---------------------------------------------------------------------------------------------------------
-
-/**
- * A routine's cron: five fields of numbers, lists, ranges and steps, as the agent skill teaches. Names (mon) and the @daily macros are not routine syntax. Null for anything else.
- * A routine saved on a live Space keeps the meaning this reader always gave it, so three readings stay as they were (and are named in lib/clock-golden-kit.test.ts): a 7 in the weekday field is Sunday
- * (0) wherever it stands, so "0-7" is Sunday only and "7/2" is Sunday, Tuesday, Thursday and Saturday, and "1-7" is refused, and "1/3" counts up to 6 (not to a 7 that would add Sunday); and a "*" inside a list ("1,*") is every value but does not make the field
- * "any day", so the other day field still counts.
- */
-export function parseCron(expr: string): CronSpec | null {
-  if (!/^[\d*,/\s-]+$/.test(expr)) return null;
-  const f = expr.trim().split(/\s+/);
-  if (f.length !== 5) return null;
-  const inList = (field: string): string =>
-    field.includes(",")
-      ? field
-          .split(",")
-          .map((x) => (x === "*" ? "*/1" : x))
-          .join(",")
-      : field;
-  const weekday = f[4]!.replace(/\b7\b/g, "0");
-  if ((weekday.match(/\d+/g) ?? []).some((n) => Number(n) > 6)) return null; // no weekday above 6 (7 became 0 above)
-  // "1/3" runs from 1 to the end of the field: the end of the weekday field is 6 here, not the 7 the clock reads (it would add Sunday)
-  const openStep = (x: string): string => x.replace(/^(\d+)\/(\d+)$/, "$1-6/$2");
-  f[2] = inList(f[2]!);
-  f[4] = inList(weekday.split(",").map(openStep).join(","));
-  return clockCron(f.join(" ")) ?? null;
-}
-/** A year and a day: how far ahead a routine's next time is looked for. */
-const ROUTINE_LOOK_AHEAD_DAYS = 367;
-/** The first minute after `after` (ms, UTC) that the expression names, looking a year ahead; null when there is none (31 February). */
-export function nextRun(expr: string, after: number): number | null {
-  const spec = parseCron(expr);
-  if (!spec) return null;
-  const start = after - (after % 60_000) + 60_000;
-  const at = nextCron(spec, "UTC", start - 1);
-  return at !== undefined && at < startOfDay(start, "UTC") + ROUTINE_LOOK_AHEAD_DAYS * 86_400_000 ? at : null;
-}
+import { nextRun, parseCron } from "../../lib/routine-cron.ts";
+export { nextRun, parseCron };
 
 // ---- routines ------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -1111,6 +1207,8 @@ export interface RoutineRec {
   ownerId: string;
   title: string;
   cron: string;
+  /** the zone its clock is read in; a routine saved before zones is UTC */
+  tz: string;
   prompt: string;
   channelId?: string;
   enabled: boolean;
@@ -1126,6 +1224,7 @@ export function routineOf(r: Row): RoutineRec {
     ownerId: str(r["ownerId"]),
     title: str(r["title"]),
     cron: str(r["cron"]),
+    tz: optStr(r["tz"]) ?? "UTC",
     prompt: str(r["prompt"]),
     enabled: flag(r["enabled"]),
     createdAt: num(r["createdAt"]),
@@ -1164,7 +1263,7 @@ export function routineOut(r: RoutineRec): Record<string, unknown> {
     agentId: r.agentId,
     title: r.title,
     ...(r.watchChannel === undefined
-      ? { cron: r.cron }
+      ? { cron: r.cron, tz: r.tz }
       : { kind: "watch", watch: { on: "message", channelId: r.watchChannel } }),
     prompt: r.prompt,
     ...(r.channelId !== undefined ? { channelId: r.channelId } : {}),
@@ -1212,7 +1311,7 @@ export function markRoutineRan(db: Db, id: string, at: number, ran = true): Rout
   const r = routineBy(db, id);
   if (!r) return null;
   // the next run counts from now, so a routine that missed several times while the server was off runs once, not once per missed time
-  const next = r.enabled ? nextRun(r.cron, at) : null;
+  const next = r.enabled ? nextRun(r.cron, at, r.tz) : null;
   if (ran)
     db.run("UPDATE agents_routine SET lastRunAt = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?", at, next, at, id);
   else db.run("UPDATE agents_routine SET nextRunAt = ?, updatedAt = ? WHERE id = ?", next, at, id);
@@ -1426,6 +1525,8 @@ export interface FolderOut {
   parentId?: string;
   name: string;
   path: string;
+  /** whose folder it is, when it is somebody's */
+  subject?: { kind: string; id: string };
 }
 export interface FileOut {
   fileId: string;
@@ -1601,7 +1702,7 @@ const LEARNED = (who: string): string[] => [
   "",
 ];
 
-/** The private assistant's AGENT.md: instructions to a chief of staff for one person, across their Spaces. The title is the agent's own name ("Imran’s Assistant"). */
+/** The private assistant's AGENT.md: instructions to a chief of staff for one person, across their Spaces. The title is the agent's own name ("Ilian’s Assistant"). */
 export const ASSISTANT_AGENT_MD = (name: string): string =>
   [
     `# ${name}`,
@@ -1644,7 +1745,7 @@ export const ASSISTANT_AGENT_MD = (name: string): string =>
     "- People and contacts: contacts_resolve turns an email or phone into a record; read inbox_thread for the whole history before you write to someone.",
     "- Inbox and sending: draft in the thread. inbox_send_options gives the right sender (by default the inbox the thread came in on). Call mail_send or telephony_send_sms only after a yes.",
     "- Calendar: calendar_list_events and calendar_find_time before you propose a time. calendar_create_event invites people, so it waits for a yes like a send.",
-    "- Tasks and Needs you: tasks_needs_you shows what waits on your owner; tasks_create tracks a follow-up, always with a due date; tasks_transition closes one.",
+    "- Tasks and Needs you: tasks_needs_you shows what waits on your owner; tasks_create tracks a follow-up, always with a due date; tasks_transition closes one; tasks_act approves a review or sends it back.",
     "- Follow-ups: when something is owed, to or by your owner, make a task due on the day it is owed. On that day nudge once, then tell your owner.",
     "- Automations: automations_list before automations_create. A new one starts Personal; say when it should be shared.",
     "- Vault: vault_use gives a handle (#Name) and field names; work with the handle. vault_request asks for a key that is missing.",
@@ -1892,25 +1993,16 @@ export function canSee(ctx: AgentsCtx, a: AgentRec): boolean {
 /** An agent only its person sees, uses and opens: their private assistant, and an outside agent they connected through /mcp. What it did in a shared place stays visible, attributed to it and its person. */
 export const isPrivateAgent = (a: Pick<AgentRec, "kind" | "runtime">): boolean =>
   isAssistant(a) || a.runtime === "outside";
-/** What a person is told when they reach for someone else's private agent by its id. */
-export const PRIVATE_AGENT =
-  "That agent is private to the person it belongs to. Only they can open it, chat with it or @mention it.";
-/** An agent the caller may see, or the same answer as for one that is not there (what exists is not leaked). Someone else's private agent is refused in plain words: its work in shared places already names it. */
+/** An agent the caller may see, or the same answer as for one that is not there: what exists is not leaked. Only the chat module, inside the server, is told that it is a person's own (refuseUnseenAgents). */
 export function visible(ctx: AgentsCtx, id: string, code: ErrorCode = "validation.not_found"): AgentRec {
   ensure(ctx.db);
   const a = agentBy(ctx.db, id);
-  if (!a || !canSee(ctx, a))
-    raise(
-      ctx,
-      code,
-      a && isPrivateAgent(a) && ctx.principal.kind === "person" ? PRIVATE_AGENT : "That agent does not exist.",
-      a && isPrivateAgent(a) ? { reason: "private" } : undefined,
-    );
+  if (!a || !canSee(ctx, a)) {
+    const toChat = (ctx.depth ?? 0) > 0 && ctx.callerModule === "chat" && ctx.forwarded !== true;
+    raise(ctx, code, "That agent does not exist.", toChat && a && isPrivateAgent(a) ? { reason: "private" } : undefined);
+  }
   return a;
 }
-/** An owner or admin (access.manage) answers for every outside agent in the Space: they may remove one from Console, without seeing it anywhere else or chatting as it. */
-export const governs = (ctx: AgentsCtx, a: AgentRec): boolean =>
-  a.runtime === "outside" && ctx.authorize !== undefined && allows(ctx, "access.manage", "manage", "space", ctx.space);
 
 export async function makeFolder(
   ctx: AgentsCtx,
@@ -2013,6 +2105,6 @@ export function agentView(a: AgentRec, now: number): Record<string, unknown> {
 }
 /** agentView for this caller: every read of an agent goes through here. */
 export function agentFor(ctx: AgentsCtx, a: AgentRec, now: number): Record<string, unknown> {
-  const out = agentView(a, now);
+  const out = agentView(capped(ctx.db, a), now);
   return seesSetup(ctx, a) ? out : withoutSetup(out);
 }

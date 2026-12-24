@@ -212,3 +212,13 @@ test("phone: the tab-view screen kind collides with no subject type, so no opene
     assert.deepEqual(placeOf(e), { place, hash }, `${hash} comes back whole`);
   }
 });
+
+test("phone: a link that names a Settings page opens that page, not the list", async () => {
+  const e = entryFor("settings", "page=signin");
+  assert.equal(e.tab, "you");
+  assert.deepEqual(placeOf(e), { place: "settings", hash: "page=signin" });
+  assert.equal(headerBack(e), true, "Settings draws its own back");
+  const { ownsHeaderScreen } = await import("./mobile-map.ts");
+  assert.equal(ownsHeaderScreen(e.screen, placeOf(e)?.hash), true);
+  assert.deepEqual(placeOf(entryFor("settings", "")), { place: "settings", hash: "" });
+});

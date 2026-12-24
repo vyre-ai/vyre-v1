@@ -60,6 +60,21 @@ test("each turn's session spec carries the chat's mode and the agent's model and
   assert.deepEqual(seen, [{ cap: "threads.get", as: "usr_dana" }]);
 });
 
+test("Never ask reaches the turn as the chat has it, and a level nobody knows does not", async () => {
+  for (const [mode, want] of [
+    ["never", "never"],
+    ["whatever", undefined],
+  ]) {
+    const opened: SessionSpec[] = [];
+    const { call } = callOf({ "threads.get": () => threadOut({ mode }) });
+    await withChatSettings(async (s) => {
+      opened.push(s);
+      return {} as never;
+    }, call)(spec());
+    assert.equal(opened[0]!.mode, want);
+  }
+});
+
 test("the next turn follows a change made in between; an agent with no choice keeps the engine's model; an old thread with only planMode is Plan", async () => {
   let out: unknown = threadOut({ mode: "ask" }, { effort: "low" });
   const opened: SessionSpec[] = [];
@@ -169,7 +184,7 @@ const accounts = [
 ];
 
 test("the account chosen for this chat (the member's accountRef, set by threads.agent.configure) pays before the asker's own and before the agent's default", async () => {
-  const chat = resolverCtx(accounts, { accountRef: "#Dana_Second" }, { accountPolicy: "key", accountKey: "#Team_Key" });
+  const chat = resolverCtx(accounts, { accountRef: "#Dana_Second", accountPickedBy: "usr_dana" }, { accountPolicy: "key", accountKey: "#Team_Key" });
   assert.equal((await accountResolve(chat, { threadId: "thr_1", agentId: "agt_1" })).accountRef, "#Dana_Second");
   const none = resolverCtx(accounts, {}, { accountPolicy: "key", accountKey: "#Team_Key" });
   assert.equal(

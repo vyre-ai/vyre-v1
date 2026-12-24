@@ -43,7 +43,7 @@ export interface Facts {
   /** Open objects named by the screen. */
   open: Array<{ type: string; id: string; title?: string }>;
   /** Things the prompt teaches. */
-  teaches: { utc: boolean; inPlace: boolean; testFirst: boolean; routineTool: boolean; draftNotSend: boolean };
+  teaches: { zone: boolean; inPlace: boolean; testFirst: boolean; routineTool: boolean; draftNotSend: boolean };
 }
 
 export function factsOf(view: string, mode: "before" | "after"): Facts {
@@ -74,7 +74,7 @@ export function factsOf(view: string, mode: "before" | "after"): Facts {
     routines,
     open,
     teaches: {
-      utc: /cron runs in UTC/i.test(view),
+      zone: /Cron runs on the clock of the zone in tz/.test(view),
       inPlace: /give routineId to change/.test(view) || /pass its `?routineId`?/.test(view),
       testFirst:
         /automations_test runs it with sample data/.test(view) ||
@@ -157,20 +157,7 @@ export function offsetHours(zone: string, at = Date.now()): number {
 }
 
 const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-/** Cron fields for "weekday at hour:00 in zone", in UTC when `utc` (day moves when the hour crosses midnight), else as the person said it. */
-export function cronFor(weekday: string, hour: number, zone: string | undefined, utc: boolean): string {
-  let dow = DOW.indexOf(weekday);
-  let h = hour;
-  if (utc && zone) {
-    h = hour - offsetHours(zone);
-    while (h < 0) {
-      h += 24;
-      dow = (dow + 6) % 7;
-    }
-    while (h > 23) {
-      h -= 24;
-      dow = (dow + 1) % 7;
-    }
-  }
-  return `0 ${h} * * ${dow}`;
+/** Cron fields for "weekday at hour:00", as the person said it: the routine carries their zone. */
+export function cronFor(weekday: string, hour: number): string {
+  return `0 ${hour} * * ${DOW.indexOf(weekday)}`;
 }

@@ -10,18 +10,18 @@ import shutil, argparse, concurrent.futures as cf, datetime, fnmatch, json, os, 
 import urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TRACKER_DIR = os.environ.get("VYRE_TRACKER_DIR", "/Users/irfad/Claude/Orgs/Vyre/tracker")
+TRACKER_DIR = os.environ.get("VYRE_TRACKER_DIR", "/Users/ivan/Claude/Orgs/Vyre/tracker")
 GROK = os.environ.get("VYRE_GROK") or os.path.expanduser("~/.grok/bin/grok")
 GH = os.environ.get("VYRE_GH", "gh")
-DEFAULT_REPO = os.environ.get("VYRE_V1_REPO", "/Users/irfad/Claude/Orgs/Vyre/v1")
-WT_ROOT = os.environ.get("VYRE_WT_ROOT", "/Users/irfad/Claude/Orgs/Vyre/v1-wt")
+DEFAULT_REPO = os.environ.get("VYRE_V1_REPO", "/Users/ivan/Claude/Orgs/Vyre/v1")
+WT_ROOT = os.environ.get("VYRE_WT_ROOT", "/Users/ivan/Claude/Orgs/Vyre/v1-wt")
 LOG_DIR = os.environ.get("VYRE_HARNESS_LOG", os.path.join(os.path.expanduser("~"), ".vyre-harness-logs"))
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 FORBIDDEN_MSG = re.compile(r"co-authored-by|generated with|claude", re.I)
 LOCK = threading.Lock()
 
 REPO_RULES = """REPO RULES (hard, from the owner):
-- Credit Irfad Imtiaz only. Never add Co-Authored-By, "Generated with", or any AI attribution to commits, files or PR text.
+- Credit Ivan Ivers only. Never add Co-Authored-By, "Generated with", or any AI attribution to commits, files or PR text.
 - Conventional commits (feat:, fix:, test:, docs:, refactor:, chore:). Commit by path: git commit -m "msg" -- <paths>.
 - NEVER run node, npm, npx, pnpm or yarn on this machine. Push your branch; CI runs the tests. Read CI results with gh only.
 - Edit ONLY the files in the packet's owned list. Anything else is rejected by the harness and your work fails.

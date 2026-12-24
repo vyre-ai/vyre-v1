@@ -511,7 +511,7 @@ test("two contacts who share a Cc: each contact's view shows only the drafts add
     contacts: {
       "josh@jcs.test": [{ recordId: "rec_josh1", score: 0.9 }],
       "osama@mail.test": [{ recordId: "rec_osama", score: 0.9 }],
-      "aliza@northwind.test": [{ recordId: "rec_aliza", score: 0.9 }],
+      "alina@northwind.test": [{ recordId: "rec_alina", score: 0.9 }],
     },
   });
   const josh = await ingest(
@@ -529,14 +529,14 @@ test("two contacts who share a Cc: each contact's view shows only the drafts add
   const forJosh = await draft(h.ctx, {
     mailboxId: MBX,
     replyToMessageId: josh.messageId,
-    cc: [{ address: "aliza@northwind.test", contactId: "rec_aliza" } as never],
+    cc: [{ address: "alina@northwind.test", contactId: "rec_alina" } as never],
     text: "Josh, the call is set.",
     idempotencyKey: key(),
   });
   const forOsama = await draft(h.ctx, {
     mailboxId: MBX,
     replyToMessageId: osama.messageId,
-    cc: [{ address: "aliza@northwind.test", contactId: "rec_aliza" } as never],
+    cc: [{ address: "alina@northwind.test", contactId: "rec_alina" } as never],
     text: "Osama, the setup is ready.",
     contactId: "rec_josh1",
     idempotencyKey: key(),
@@ -556,7 +556,7 @@ test("two contacts who share a Cc: each contact's view shows only the drafts add
     [forOsama.draftId],
   );
   assert.deepEqual(
-    (await draftsList(h.ctx, { contactId: "rec_aliza" })).drafts.map((d) => d.id),
+    (await draftsList(h.ctx, { contactId: "rec_alina" })).drafts.map((d) => d.id),
     [],
     "Cc is not an address the draft is for",
   );
@@ -618,19 +618,19 @@ test("the same agent writing the same new email twice (naming no message it answ
 
 test("drafts by address: a conversation with someone who is not a contact yet gets only the drafts written to them (To or Cc), whatever the case, and nobody's address gets none", async () => {
   const h = setup({ principal: AGENT });
-  const toUsman = await draft(h.ctx, {
+  const toUlric = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "usman@nowhere.test" }],
+    to: [{ address: "ulric@nowhere.test" }],
     subject: "Your application",
     text: "Thank you.",
     idempotencyKey: key(),
   });
-  const ccUsman = await draft(h.ctx, {
+  const ccUlric = await draft(h.ctx, {
     mailboxId: MBX,
     to: [{ address: "josh@jcs.test" }],
-    cc: [{ address: "Usman@Nowhere.test" }],
+    cc: [{ address: "Ulric@Nowhere.test" }],
     subject: "Intro",
-    text: "Meet Usman.",
+    text: "Meet Ulric.",
     idempotencyKey: key(),
   });
   await draft(h.ctx, {
@@ -640,9 +640,9 @@ test("drafts by address: a conversation with someone who is not a contact yet ge
     text: "For Osama only.",
     idempotencyKey: key(),
   });
-  const mine = await draftsList(h.ctx, { address: "USMAN@nowhere.test" });
-  assert.deepEqual(contractErrors("mail.drafts.list", "in", { address: "usman@nowhere.test" }), []);
-  assert.deepEqual(mine.drafts.map((d) => d.id).sort(), [toUsman.draftId, ccUsman.draftId].sort());
+  const mine = await draftsList(h.ctx, { address: "ULRIC@nowhere.test" });
+  assert.deepEqual(contractErrors("mail.drafts.list", "in", { address: "ulric@nowhere.test" }), []);
+  assert.deepEqual(mine.drafts.map((d) => d.id).sort(), [toUlric.draftId, ccUlric.draftId].sort());
   assert.equal(mine.total, 2);
   assert.equal((await draftsList(h.ctx, { address: "nobody@drafts.invalid" })).drafts.length, 0);
   assert.equal(

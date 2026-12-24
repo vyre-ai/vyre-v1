@@ -76,7 +76,18 @@ async function boot(spaceKind: "personal" | "team" = "personal") {
   };
   const conn = openConnectors({ tx: schema.tx, resolveSecret: async (h) => VAULT[h], probe });
   const trace = { traceId: "0123456789abcdef0123456789abcdef" };
-  const schemaCtx = { trace, emit: () => undefined, actor: "usr_dana" };
+  /** Records on legal hold, as governance would answer. */
+  const onHold = new Set<string>();
+  const schemaCtx = {
+    trace,
+    emit: () => undefined,
+    actor: "usr_dana",
+    call: async (cap: string, input: unknown) => {
+      if (cap !== "host.hook.call.governance.on_hold") throw new Error(`no ${cap}`);
+      const { items } = (input as { input: { items: { id: string }[] } }).input;
+      return { held: items.map((i) => i.id).filter((id) => onHold.has(id)), overridden: false };
+    },
+  };
   const ctx: ConnectorsCtx = {
     trace,
     actor: "usr_dana",
@@ -176,6 +187,7 @@ async function boot(spaceKind: "personal" | "team" = "personal") {
     events,
     tasks,
     closed,
+    onHold,
     drain,
     rows,
     byName,
@@ -539,6 +551,22 @@ test("Remove: keep the records as plain records, or remove them with their types
   }
 });
 
+test("Remove with the records is refused while one of them is on legal hold, and every record stays", async () => {
+  const w = await boot();
+  try {
+    await bring(w, LEDGER, "a");
+    const [one] = await w.rows("person");
+    w.onHold.add(one!.id);
+    await assert.rejects(
+      () => w.hs["sync_specs.remove"](w.ctx, { type: "person", records: "remove" }) as Promise<unknown>,
+      /on hold/,
+    );
+    assert.equal((await w.rows("person")).length, 4);
+  } finally {
+    await w.close();
+  }
+});
+
 test("two accounts of one app share one record type: a From field tells them apart, nothing crosses between them", async () => {
   const w = await boot();
   try {
@@ -794,6 +822,245 @@ test("an asker who cannot set the audience: apply refuses in plain words, import
       undefined,
       "no connector",
     );
+  } finally {
+    await w.close();
+  }
+});
+
+type Seen = "space" | "added" | "me";
+/** Who each table is open to, as the access module keeps it. `stops` says why a change is not let through. */
+function whoSees(w: World, at: Record<string, Seen>, stops: Record<string, string> = {}, noManage: string[] = []) {
+  const asked: string[] = [];
+  const next = w.ctx.call;
+  w.ctx.call = async (cap: string, input: unknown) => {
+    const i = input as { resource?: { id: string }; audience?: Seen };
+    if (cap === "access.shares_of") {
+      const id = i.resource!.id;
+      return { shares: [], audience: at[id] ?? "space", mine: noManage.includes(id) ? "view" : "manage" };
+    }
+    if (cap !== "access.audience_set") return next(cap, input);
+    const id = i.resource!.id;
+    asked.push(id);
+    const code = noManage.includes(id) ? "permission.no_grant" : stops[id];
+    if (code)
+      throw {
+        error: {
+          code,
+          message: code,
+          ...(code === "permission.needs_approval" ? { details: { taskId: `tsk_${id}` } } : {}),
+        },
+      };
+    at[id] = i.audience!;
+    return { audience: i.audience, exporters: "admins", outside: false };
+  };
+  return { at, asked };
+}
+const tablesOf = async (w: World): Promise<{ key: string; fields: { key: string }[] }[]> =>
+  (
+    (await w.schema.handlers["schema.describe"](
+      { trace: { traceId: "0123456789abcdef0123456789abcdef" }, emit: () => undefined, actor: "usr_dana" } as never,
+      {},
+    )) as { types: { key: string; fields: { key: string }[] }[] }
+  ).types;
+const makeTable = (w: World, key: string) =>
+  w.ctx.call("schema.apply", {
+    idempotencyKey: `have-${key}`,
+    reason: "already here",
+    ops: [
+      {
+        op: "type.create",
+        type: key,
+        def: {
+          title: key,
+          plural: `${key}s`,
+          icon: "users",
+          label: "internal",
+          titleField: "name",
+          fields: [{ key: "name", type: "text", title: "Name" }],
+        },
+      },
+    ],
+  });
+interface Refusal {
+  error: { code?: string; message: string; details?: { waiting?: string[] } };
+}
+const addedSpec = (): ReturnType<typeof ledgerSpec> => {
+  const spec = structuredClone(ledgerSpec());
+  spec.plan.audience = "added";
+  return spec;
+};
+
+test("a table that needs a yes: the import stops before it makes a table, closes another or adds a field", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    const seen = whoSees(w, { person: "space" }, { person: "permission.needs_approval" });
+    await assert.rejects(
+      w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "hold" }),
+      (e: Refusal) =>
+        e.error.code === "permission.no_grant" &&
+        /Nothing was brought in/.test(e.error.message) &&
+        /person/.test(e.error.message) &&
+        /waiting for a yes/.test(e.error.message) &&
+        e.error.details?.waiting?.[0] === "tsk_person",
+    );
+    const tables = await tablesOf(w);
+    assert.ok(!tables.some((t) => t.key === "org"), "the other table was not made");
+    assert.deepEqual(
+      tables.find((t) => t.key === "person")!.fields.map((f) => f.key),
+      ["name"],
+      "no field was added",
+    );
+    assert.deepEqual(seen.at, { person: "space" });
+    // the yes sets it; the same import then goes through and does not ask again
+    seen.at["person"] = "added";
+    seen.asked.length = 0;
+    await w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "after-yes" });
+    assert.deepEqual(seen.asked, ["org"], "only the new table is set");
+    assert.equal(seen.at["org"], "added");
+  } finally {
+    await w.close();
+  }
+});
+
+test("a rule somebody wrote stops an agent's import before it makes a table or asks, and says whose rule it is", async () => {
+  const w = await boot("team");
+  try {
+    const seen = whoSees(w, {});
+    const next = w.ctx.call;
+    let sources: Record<string, string> = {};
+    let adminRule = true;
+    w.ctx.call = async (cap: string, input: unknown) => {
+      if (cap !== "gate.effective_rule") return next(cap, input);
+      assert.deepEqual(input, { principal: { kind: "agent", id: "agt_a" }, act: "authority" });
+      return { hold: true, adminRule, sources };
+    };
+    w.ctx.callerKind = "agent";
+    w.ctx.actor = "agt_a";
+    for (const [from, words] of [
+      [{ space: "hold" }, /rule of this Space.*admin can change/],
+      [{ space: "hold", floor: "hold" }, /owner's rule.*owner can change/],
+      [{ space: "allow", agent: "hold" }, /rule for this agent.*admin can change/],
+    ] as const) {
+      sources = from;
+      await assert.rejects(
+        w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: `rule-${JSON.stringify(from)}` }),
+        (e: Refusal) => e.error.code === "permission.no_grant" && words.test(e.error.message),
+      );
+      assert.ok(!(await tablesOf(w)).some((t) => t.key === "org" || t.key === "person"), "no table was made");
+      assert.deepEqual(seen.asked, [], "nobody was asked");
+    }
+    // the default, which nobody wrote, stops nothing here
+    adminRule = false;
+    await w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "default" });
+    assert.equal(seen.at["org"], "added");
+  } finally {
+    await w.close();
+  }
+});
+
+test("two tables that both need a yes are asked together, not one after the other", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    await makeTable(w, "org");
+    const code = "permission.needs_approval";
+    whoSees(w, { person: "space", org: "space" }, { person: code, org: code });
+    await assert.rejects(w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "both" }), (e: Refusal) => {
+      assert.deepEqual([...(e.error.details?.waiting ?? [])].sort(), ["tsk_org", "tsk_person"]);
+      return true;
+    });
+  } finally {
+    await w.close();
+  }
+});
+
+test("a table that was closed before another one stopped the import is open again afterwards", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    await makeTable(w, "org");
+    for (const stopped of ["person", "org"]) {
+      const seen = whoSees(w, { person: "space", org: "space" }, { [stopped]: "permission.needs_approval" });
+      await assert.rejects(w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: `one-${stopped}` }));
+      assert.deepEqual(seen.at, { person: "space", org: "space" }, `${stopped} stopped it`);
+    }
+  } finally {
+    await w.close();
+  }
+});
+
+test("a table the asker does not manage stops the import before anybody is asked", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    await makeTable(w, "org");
+    for (const [locked, open] of [
+      ["person", "org"],
+      ["org", "person"],
+    ] as const) {
+      const seen = whoSees(w, { person: "space", org: "space" }, { [open]: "permission.needs_approval" }, [locked]);
+      await assert.rejects(w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: `lock-${locked}` }));
+      assert.deepEqual(seen.asked, [locked], "no question whose yes would not help");
+    }
+  } finally {
+    await w.close();
+  }
+});
+
+test("when a closed table cannot be opened again, the refusal names it", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    await makeTable(w, "org");
+    const at: Record<string, Seen> = { person: "space", org: "space" };
+    const next = w.ctx.call;
+    let closed = "";
+    w.ctx.call = async (cap: string, input: unknown) => {
+      const i = input as { resource: { id: string }; audience: Seen };
+      if (cap === "access.shares_of") return { shares: [], audience: at[i.resource.id] ?? "space", mine: "manage" };
+      if (cap !== "access.audience_set") return next(cap, input);
+      if (closed) throw { error: { code: "permission.needs_approval", message: "ask", details: { taskId: "tsk_1" } } };
+      closed = i.resource.id;
+      at[closed] = i.audience;
+      return {};
+    };
+    await assert.rejects(w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "stuck" }), (e: Refusal) =>
+      new RegExp(`${closed} is still open to only the people added`).test(e.error.message),
+    );
+  } finally {
+    await w.close();
+  }
+});
+
+test("the same import again after a stop, with the same key, does every step again", async () => {
+  const w = await boot("team");
+  try {
+    await makeTable(w, "person");
+    const at: Record<string, Seen> = { person: "space" };
+    const next = w.ctx.call;
+    const done = new Map<string, unknown>();
+    let stop = true;
+    // what a call did once is answered from memory for the same key, as the server does
+    w.ctx.call = async (cap: string, input: unknown) => {
+      const i = input as { resource: { id: string }; audience: Seen; idempotencyKey?: string };
+      if (cap === "access.shares_of") return { shares: [], audience: at[i.resource.id] ?? "space", mine: "manage" };
+      const key = i.idempotencyKey && `${cap} ${i.idempotencyKey}`;
+      if (key && done.has(key)) return done.get(key);
+      let out: unknown = {};
+      if (cap !== "access.audience_set") out = await next(cap, input);
+      else if (stop && i.resource.id === "org") throw { error: { code: "permission.no_grant", message: "no" } };
+      else at[i.resource.id] = i.audience;
+      if (key) done.set(key, out);
+      return out;
+    };
+    const again = () => w.hs["sync_specs.apply"](w.ctx, { spec: addedSpec(), idempotencyKey: "same" });
+    await assert.rejects(again());
+    assert.equal(at["person"], "space");
+    stop = false;
+    await again();
+    assert.deepEqual([at["person"], at["org"]], ["added", "added"]);
+    assert.ok((await tablesOf(w)).some((t) => t.key === "org"));
   } finally {
     await w.close();
   }

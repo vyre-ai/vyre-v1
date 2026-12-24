@@ -5,6 +5,7 @@ import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineEvent } from "../../../agent/src/turn-engine/types.ts";
 import { actorOf, raise } from "../projections.ts";
 import type { Db, EngineCtx } from "../projections.ts";
+import type { PostAs } from "./bridge.ts";
 
 export type Reviewer = { kind: "agent" | "person"; id: string };
 
@@ -67,17 +68,7 @@ export async function reviewerSet(
 
 export interface ReviewHost {
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
-  postAs?: (
-    agentId: string,
-    post: {
-      actingFor?: string;
-      threadId: string;
-      body: string;
-      blocks: Array<{ type: string; v: number; data: unknown }>;
-      mentions: unknown[];
-      clientId: string;
-    },
-  ) => Promise<unknown>;
+  postAs?: PostAs;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
 }
 

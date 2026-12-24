@@ -141,7 +141,7 @@ test("only what the revoke needs is stored: address, token, Space id and time, n
   const whole = {
     ...S,
     def: { name: "Northwind", image: "data:image/png;base64,AAAA" },
-    username: "imran",
+    username: "ilian",
   } as typeof S;
   await revokeToken(whole, { queue, make: () => unreachable });
   const [e] = await queue.list();

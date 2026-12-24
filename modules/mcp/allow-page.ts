@@ -1,5 +1,5 @@
 // The tab an MCP client opens: the only page the sign-in draws in a browser it does not know. It carries no Allow button and takes no password, so nothing here can be pressed by a frame, a forged form or a look-alike: the
-// press is made in Vyre, where the person is already signed in, and through the relay a password would pass the Worker. This page opens Vyre, shows the code to compare, and collects the answer. Same frame as the entry screens
+// press is made in Vyre, where the person is already signed in, and through the relay a password would pass the Worker. This page opens Vyre, shows the number the person types there, and collects the answer. Same frame as the entry screens
 // (apps/app/src/join/kit.tsx): the rail ground, one soft sheet, the mark, one heading, one action. What a client says about itself is escaped, marked as its own words, and the redirect host is named when it is not this computer.
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
@@ -61,7 +61,7 @@ export interface AllowTab {
   redirectHost?: string;
   /** The address an app named itself by (a client metadata document): its host is shown, since its name is the app's own word. */
   clientHost?: string;
-  /** Where a person with no Vyre app can sign in. */
+  /** Where the web app is served: "" for this same address. Absent when this server serves none. */
   webApp?: string;
 }
 
@@ -72,9 +72,14 @@ export const appLink = (origin: string, requestId: string): string =>
 export function allowTab(t: AllowTab): { headers: PageHeaders; body: string } {
   const nonce = nonceOf();
   const app = appLink(t.origin, t.requestId);
-  const web = t.webApp
-    ? `${t.webApp}/oauth/allow?${new URLSearchParams({ space: t.origin, request: t.requestId })}`
-    : "";
+  const web =
+    t.webApp === undefined
+      ? ""
+      : `${t.webApp}/oauth/allow?${new URLSearchParams({ space: t.origin, request: t.requestId })}`;
+  // the browser first: it is where a person with no desktop app can answer, and this tab has to stay open to collect it
+  const press = web
+    ? `<a class="btn" id="open" href="${esc(web)}" target="_blank" rel="noopener">Allow in this browser</a><div class="links" id="links"><a href="${esc(app)}">Open the desktop app</a></div>`
+    : `<a class="btn" id="open" href="${esc(app)}">Open Vyre</a><div class="links" id="links"></div>`;
   const name = esc(t.clientName);
   const body =
     `<h1 id="title">${name} wants to join ${esc(t.spaceName)}</h1><p class="tag">That name is what the app calls itself. Vyre has not checked it.</p>` +
@@ -84,8 +89,8 @@ export function allowTab(t: AllowTab): { headers: PageHeaders; body: string } {
     (t.redirectHost
       ? `<p class="warn">When you allow this, it goes to <b>${esc(t.redirectHost)}</b>, not an app on this computer.</p>`
       : "") +
-    `<div class="code" id="code">${esc(t.match)}</div><p id="line">Vyre shows the same code. Check they match, then press Allow there.</p><div class="grow"></div>` +
-    `<a class="btn" id="open" href="${esc(app)}">Open Vyre</a><div class="links" id="links">${web ? `<a href="${esc(web)}" target="_blank" rel="noopener noreferrer">Use the web app</a>` : ""}</div>`;
+    `<div class="code" id="code">${esc(t.match)}</div><p id="line">Type this number in Vyre.</p><div class="grow"></div>` +
+    press;
   const data = JSON.stringify({
     request: t.requestId,
     proof: t.proof,
@@ -100,6 +105,6 @@ if(a.status==="allowed"){end(d.name+" joined "+d.space,"Go back to the app. You 
 else if(a.status==="declined"){end("Not allowed",d.name+" did not join. You can close this tab.");if(a.redirect)location.replace(a.redirect)}
 else if(a.status==="expired"){end("This link ended","Links to join last five minutes. Start again from the app you are connecting.")}
 else if(a.status==="done"){end(d.name+" joined "+d.space,"Go back to the app. You can close this tab.")}}).catch(function(){})}
-var timer=setInterval(look,1500);setTimeout(function(){location.href=d.app},300)})()</script>`;
+var timer=setInterval(look,1500);${web ? "" : "setTimeout(function(){location.href=d.app},300)"}})()</script>`; // standard-ok: this timer runs in the served page in the person's browser, where the kernel clock does not exist
   return { headers: headers(nonce), body: shell(nonce, `${t.clientName} wants to join ${t.spaceName}`, body, script) };
 }

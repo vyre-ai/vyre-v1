@@ -1,0 +1,1 @@
+A person can go Away with no end date and no delegate, and the away line says since when. Search finds goals and projects, the account sheet can show the signed-in email and the people they can see, and the shell can list Spaces, undo a digest item, and press Allow or Deny on a notification without opening it.

@@ -49,6 +49,17 @@ type Out = {
       failed: number;
       ranAutomations: boolean;
       errorsFileId?: string;
+      planned?: {
+        previewToken: string;
+        file?: string;
+        adds: number;
+        changes: number;
+        leftOut: number;
+        hidden: number;
+        runAutomations: boolean;
+        sample: Array<string>;
+        newFields: Array<string>;
+      };
       errors?: Array<{
           row: number;
           column?: string;
@@ -94,6 +105,21 @@ type Out = {
         "errorsFileId": "fil_a1b2c3",
         "failed": 1,
         "importId": "imp_a1b2c3",
+        "planned": {
+          "adds": 1,
+          "changes": 1,
+          "file": "example",
+          "hidden": 1,
+          "leftOut": 1,
+          "newFields": [
+            "example"
+          ],
+          "previewToken": "example",
+          "runAutomations": true,
+          "sample": [
+            "example"
+          ]
+        },
         "ranAutomations": true,
         "runId": "run_a1b2c3",
         "skipped": 1,

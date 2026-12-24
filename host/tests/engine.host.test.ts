@@ -56,6 +56,16 @@ test("postAs posts into chat as the agent, and a call held at the Gate is an err
   await assert.rejects(held.call("agents.get", {}, "usr_dana"), /held for approval/);
 });
 
+test("a post says which chat its words were written in: the chat it goes to, or the one it is carried from, on the call and never in its input", async () => {
+  const w = world();
+  const h = createEngineHost({ space: "spc_1", invoke: w.invoke });
+  const post = { threadId: "thr_1", body: "hi", blocks: [], mentions: [], clientId: "msg_1" };
+  await h.postAs("agt_1", post);
+  await h.postAs("agt_1", { ...post, from: "thr_2" });
+  assert.deepEqual(w.calls.map((c) => (c.seed as { from?: string }).from), ["thr_1", "thr_2"]);
+  assert.equal(w.calls.some((c) => "from" in (c.input as object) || "thread" in c.seed), false);
+});
+
 test("the daemon's options reach the module unchanged: data directory, sandbox plan, CLI swap, invoke and Space id; and without the Vault there are no session ports", () => {
   const w = world();
   const plan = { sandbox: { kind: "server" }, dataDir: "/data", egressHosts: [] };
@@ -173,4 +183,14 @@ test("a person's typing goes only to other people who may read that chat, never 
   h.typing!("agt_helper", "thr_1");
   await settle();
   assert.equal(sent.length, 2, "a person who cannot read the chat, and an agent, tell nobody anything");
+});
+
+test("a read for what an agent is given names the chat it goes into; any other read names none (kernel law 6)", async () => {
+  const w = world();
+  const h = createEngineHost({ space: "spc_1", invoke: w.invoke });
+  await h.call("memory.pointer", {}, "usr_dana", "thr_1");
+  await h.call("agents.get", {}, "usr_dana");
+  assert.equal(w.calls[0]!.seed.into, "thr_1");
+  assert.equal(w.calls[0]!.seed.thread, undefined, "it is still the person's own read");
+  assert.equal("into" in w.calls[1]!.seed, false);
 });

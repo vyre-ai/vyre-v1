@@ -69,7 +69,7 @@ export function statusView(
     return {
       button: ACCESS_REQUEST_STATUS_LABEL.waiting,
       enabled: false,
-      line: "Asked. You will see the answer here.",
+      line: "If it exists, its owner has been asked. You will see the answer here.",
     };
   if (status === "granted")
     return { button: ACCESS_REQUEST_STATUS_LABEL.granted, enabled: false, line: "You have access now." };
@@ -88,21 +88,15 @@ export function statusView(
   return { button: ASK_FOR_ACCESS_LABEL, enabled: true, line: "" };
 }
 
-/** Sends the request. The caller's invoke is the generated client; a duplicate means one is already open, so the state is Waiting either way. */
+/** Sends the request. The caller's invoke is the generated client; asking again is the same request. */
 export async function askForAccess(
   invoke: AskInvoke,
   props: Pick<LockedStateProps, "resourceType" | "resourceId">,
   level: LockedLevel,
   note: string,
 ): Promise<AccessRequestStatus> {
-  try {
-    await invoke(ASK_CAPABILITY, requestInput(props, level, note));
-    return "waiting";
-  } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    if (code === "validation.duplicate") return "waiting";
-    throw error;
-  }
+  await invoke(ASK_CAPABILITY, requestInput(props, level, note));
+  return "waiting";
 }
 
 export interface LockedStateViewProps extends LockedStateProps {

@@ -18,7 +18,8 @@ import { scratchFolder, sandboxWrap, workFolder } from "../sandbox.ts";
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1";
 
-const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-engine-hv-")));
+// Linux: not under /tmp. Inside bubblewrap /tmp is a fresh, writable, private tmpfs, so a data folder there has parent folders the process can write to (nothing reaches the machine), unlike a real data folder.
+const data = fs.realpathSync(fs.mkdtempSync(path.join(process.platform === "linux" ? "/var/tmp" : os.tmpdir(), "vyre-engine-hv-")));
 fs.chmodSync(data, 0o755);
 const HOME_SECRET = path.join(os.homedir(), `.vyre-engine-hv-${process.pid}`);
 let dflt: DefaultSandbox | undefined;
@@ -90,6 +91,7 @@ test(
     assert.match(out, /home=.*(No such file|Permission denied)/);
     assert.doesNotMatch(out, /outside=0/);
     assert.doesNotMatch(out, /outside2=0/);
+    assert.ok(!fs.existsSync(path.join(data, "outside.txt")), "nothing reached the machine");
     assert.match(out, /key=sk-ant-key token=mcp-token daemon=\n/);
     assert.doesNotMatch(out, /daemon-secret/);
     assert.match(out, new RegExp(`pwd=${workFolder(data, "usr_dana", "thr_1")}`));

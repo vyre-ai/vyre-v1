@@ -2,14 +2,18 @@
 // records, memory). The stand-ins keep just enough state for the goal to read back what it did: tasks with states and parents, folders, shares, grants, posts.
 import { scopedDb } from "../../../host/src/ctx/db.ts";
 import { handlers } from "../impl.ts";
-import { onMention, onMessage, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
+import { registry } from "../../../generated/registry.ts";
+import { setGoalsHost } from "../host.ts";
+import type { Reader } from "../host.ts";
+import { onMessage } from "../handlers/drop.ts";
+import { onAiResumed, onBudget, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
 import type { Db, GoalsCtx } from "../projections.ts";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
 export const OWNER = "usr_owner",
   LEAD = "agt_lead",
   HELPER = "agt_helper",
-  ALIZA = "usr_aliza",
+  ALINA = "usr_alina",
   STRANGER = "usr_stranger";
 /** Tue 3 Nov 2026, 10:00 in Karachi (05:00 UTC). */
 export const T0 = Date.UTC(2026, 10, 3, 5, 0);
@@ -38,8 +42,10 @@ export interface Caller {
   actingFor?: string;
   origin?: string;
   depth?: number;
+  callerCap?: string;
+  approvedBy?: string;
 }
-export const owner: Caller = { id: OWNER, kind: "person", origin: "app" };
+export const owner: Caller = { id: OWNER, kind: "person", origin: "user" };
 export const lead: Caller = { id: LEAD, kind: "agent", actingFor: OWNER };
 export const host: Caller = { id: "svc_host", kind: "service" };
 
@@ -48,14 +54,27 @@ export function world(
     count?: number;
     failRead?: string;
     failMembers?: string;
+    /** the host gave the goals module no way to read as a person */
+    noHost?: boolean;
     fakes?: Record<string, (i: Obj, who: Caller) => unknown>;
   } = {},
 ) {
   const sqlite = new DatabaseSync(":memory:");
   const norm = (a: unknown): unknown => (a === undefined ? null : a);
-  const raw: Db = {
+  const raw: Db & { tx<T>(fn: () => T): T } = {
     all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
     run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
+    tx: (fn) => {
+      sqlite.exec("BEGIN");
+      try {
+        const out = fn();
+        sqlite.exec("COMMIT");
+        return out;
+      } catch (e) {
+        sqlite.exec("ROLLBACK");
+        throw e;
+      }
+    },
   };
   const db = scopedDb("goals", raw, "0123456789abcdef0123456789abcdef") as Db;
   const state = {
@@ -116,6 +135,7 @@ export function world(
         workingNotes: { ...(i.notes ?? {}) },
         createdBy: who.id,
         summary: i.summary,
+        ...(i.actions ? { actions: i.actions as Obj[] } : {}),
         ...(i.parentTaskId ? { parentTaskId: i.parentTaskId } : {}),
         assigned: i.assigned,
         ...(i.source ? { source: i.source as Obj } : {}),
@@ -189,6 +209,7 @@ export function world(
       if (f) f.name = i.name;
       return { folder: { folderId: i.folderId, name: i.name } };
     },
+    "files.get": (i) => ({ file: { fileId: i.fileId } }),
     "files.copy": (i) => {
       state.files.push({ folderId: i.toFolderId, name: `copy of ${i.fileId}`, text: "" });
       return { file: { fileId: next("fil") } };
@@ -202,7 +223,7 @@ export function world(
           : i.messageId === "msg_owner_old"
             ? { author: { kind: "person", id: OWNER }, createdAt: state.now - 3_600_000 }
             : i.messageId === "msg_other"
-              ? { author: { kind: "person", id: ALIZA }, createdAt: state.now - 1000 }
+              ? { author: { kind: "person", id: ALINA }, createdAt: state.now - 1000 }
               : {}),
       },
     }),
@@ -239,22 +260,46 @@ export function world(
       state.memory.push(i);
       return {};
     },
-    "projects.get": () => ({ project: { folderId: "fld_project" } }),
+    "projects.get": () => ({ project: { folderId: "fld_project", recordId: "rec_project" } }),
   };
 
   Object.assign(fake, o.fakes ?? {});
 
-  function ctx(who: Caller): GoalsCtx {
+  // the host's half: a source is read as a call of that person's own. Set for each call, since the seam is one per process and a test may hold two worlds
+  const readAs = async (_ctx: unknown, who: Reader, cap: string, input: unknown): Promise<unknown> => {
+    const i = (input ?? {}) as Obj;
+    state.calls.push({ cap, input: i, by: who.agent ?? who.person });
+    const f = fake[cap];
+    if (!f) throw new Error(`no fake for ${cap}`);
+    const k = typeof i["idempotencyKey"] === "string" ? `${cap}:${i["idempotencyKey"]}` : undefined;
+    if (k && keyed.has(k)) return keyed.get(k);
+    const out = f(i, {
+      ...(who.agent ? { id: who.agent, kind: "agent", actingFor: who.person } : { id: who.person, kind: "person" }),
+      origin: "engine",
+      depth: 0,
+    });
+    if (k) keyed.set(k, out);
+    return out;
+  };
+  // the real server refuses an event the running capability does not declare, so this one does too
+  const declared = new Map(
+    (registry.capabilities as unknown as Array<{ name: string; emits?: string[] }>).map((c) => [c.name, c.emits ?? []]),
+  );
+  function ctx(who: Caller, running?: string): GoalsCtx {
+    setGoalsHost(o.noHost ? null : { readAs });
     return {
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
-      origin: who.origin ?? (who.kind === "service" ? "host" : "app"),
+      origin: who.origin ?? (who.kind === "service" ? "host" : "user"),
       depth: who.depth ?? 0,
+      ...(who.callerCap ? { callerCap: who.callerCap } : {}),
+      ...(who.approvedBy ? { approvedBy: who.approvedBy } : {}),
       trace: { traceId: "0123456789abcdef0123456789abcdef" },
       now: () => state.now,
       db,
       emit: (name, _subject, payload, opts) => {
+        if (running && !declared.get(running)!.includes(name)) throw new Error(`${running} does not declare ${name}`);
         state.events.push({
           name,
           payload: payload as Obj,
@@ -287,7 +332,7 @@ export function world(
     };
   }
   const call = async (cap: string, input: Obj, who: Caller = owner): Promise<any> =>
-    (handlers as Record<string, (c: GoalsCtx, i: Obj) => Promise<unknown>>)[cap]!(ctx(who), input); // eslint-disable-line @typescript-eslint/no-explicit-any
+    (handlers as unknown as Record<string, (c: GoalsCtx, i: Obj) => Promise<unknown>>)[cap]!(ctx(who, cap), input); // eslint-disable-line @typescript-eslint/no-explicit-any
   const ev = (name: string, payload: Obj) => ({ name, payload });
   return {
     state,
@@ -297,6 +342,8 @@ export function world(
     sweep: () => sweep(ctx(host)),
     task: (name: string, taskId: string, extra: Obj = {}) => onTask(ctx(host), ev(name, { taskId, ...extra })),
     turn: (name: string, payload: Obj) => onTurn(ctx(host), ev(name, payload)),
+    budget: (name: string, payload: Obj) => onBudget(ctx(host), ev(name, payload)),
+    aiResumed: () => onAiResumed(ctx(host)),
     waiting: (payload: Obj) => onWaiting(ctx(host), ev("turn.waiting", payload)),
     mention: (payload: Obj) => onMention(ctx(host), ev("message.mentioned", payload)),
     message: (payload: Obj) => onMessage(ctx(host), ev("message.received", payload)),
@@ -327,7 +374,7 @@ export function labGoal(over: Obj = {}): Obj {
     deadline: T0 + 4 * DAY,
     leadAgentId: LEAD,
     helpers: [
-      { kind: "person", id: ALIZA },
+      { kind: "person", id: ALINA },
       { kind: "agent", id: HELPER },
     ],
     budget: { spendMicros: 10_000_000, turns: 20 },

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { defaultPrompt } from "../agent/src/drivers/cli/prompt.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 import { boot, call, connect, makeAgent, post, say, sayAuto, scriptedModel, seededDir } from "./support/live.ts";
+import { waitFor } from "./support/eco-live.ts";
 
 const standIn: OpenSession = async () =>
   ({
@@ -79,6 +80,7 @@ test("loops: an agent sets, lists, changes and stops its own schedules and watch
         agentId,
         title: "Overdue invoices",
         cron: "0 9 * * 1",
+        tz: "Asia/Karachi",
         prompt: "Send the asker the list of overdue invoices.",
         idempotencyKey: "rt-1",
       });
@@ -104,6 +106,7 @@ test("loops: an agent sets, lists, changes and stops its own schedules and watch
         routineId: mine?.routineId,
         title: "Overdue invoices",
         cron: "0 9 * * 2",
+        tz: "Asia/Karachi",
         prompt: "Send the asker the list of overdue invoices.",
         idempotencyKey: "rt-3",
       });
@@ -202,24 +205,27 @@ test("screen context: what the person had open reaches the agent with the focus 
   }
 });
 
-test("settings: an agent reads the asker's time zone and cannot change it", async () => {
+test("settings: an agent reads the asker's time zone, and changing it waits for that person's yes, which makes the change", async () => {
   const model = scriptedModel(async function* (input, run) {
     yield* run("tool_search", { query: "settings get set" });
     const r = yield* run("settings_get", { key: "profile.timezone" });
-    const w = yield* run("settings_set", { key: "profile.timezone", value: "UTC", idempotencyKey: "tz-w" });
-    yield {
-      type: "text",
-      text: `${(r.content as { data?: { row?: { value?: string } } }).data?.row?.value ?? "none"} ${w.ok ? "changed" : "kept"}`,
-    };
-    void input;
+    if (input.trigger?.body?.includes("change")) yield* run("settings_set", { key: "profile.timezone", value: "UTC", idempotencyKey: "tz-w" });
+    yield { type: "text", text: (r.content as { data?: { row?: { value?: string } } }).data?.row?.value ?? "none" };
   });
   const d = await boot(seededDir(), model);
   try {
     await connect(d);
     const agent = await makeAgent(d, "Clock");
     await call(d, "settings.set", { key: "profile.timezone", value: "Asia/Karachi" });
-    assert.equal((await sayAuto(d, agent, "what is my zone", "tz")).reply, "Asia/Karachi kept");
+    assert.equal((await sayAuto(d, agent, "what is my zone", "tz")).reply, "Asia/Karachi");
+    const threadId = (await call(d, "chat.start", { kind: "chat", agentIds: [agent], idempotencyKey: "tz2-start" })).data.thread.threadId;
+    await call(d, "chat.post", { threadId, body: "change my zone to UTC", mentions: [{ kind: "agent", id: agent }], idempotencyKey: "tz2-post" });
+    const asked = await waitFor(async () => ((await call(d, "tasks.needs_you", {})).data.items as Array<{ task: { id: string; title: string } }>)[0] ?? null);
+    assert.equal(asked.task.title, "Clock wants to change your time zone from Asia/Karachi to UTC");
     assert.equal((await call(d, "settings.get", { key: "profile.timezone" })).data.row.value, "Asia/Karachi");
+    const yes = await call(d, "tasks.act", { taskId: asked.task.id, action: "approve", idempotencyKey: "tz2-yes" });
+    assert.equal(yes.status, 200, JSON.stringify(yes.data));
+    assert.equal((await call(d, "settings.get", { key: "profile.timezone" })).data.row.value, "UTC");
   } finally {
     await d.stop();
   }

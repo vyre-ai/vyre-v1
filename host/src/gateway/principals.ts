@@ -5,6 +5,7 @@
 // reach of a call is the intersection of the two (ARCH 4.5 rule 5).
 // The agent is never above the person who made it: its role is Member only when its maker may edit the Space, else Guest, and its Space grant is the maker's own level (edit, view, or none).
 import { decodePayload } from "../../../lib/decode-payload.ts";
+import { tvService } from "../../../lib/tv-service.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 
 export interface PrincipalEvent {
@@ -393,6 +394,28 @@ export function createPrincipalRegistrar(deps: {
           if (!deps.exists(serviceId) || seen.has(`${type}:${serviceId}`)) continue;
           seen.add(`${type}:${serviceId}`);
           out.push({ type, entity: "principal", id: serviceId, payload: { principalId: serviceId } });
+          continue;
+        }
+        // A TV that an admin lets in signs in as its own service, which gets no role: it may see only what is shared with it. Stop suspends it.
+        if (ev.type === "tv.paired" || ev.type === "tv.stopped") {
+          const id = (ev.payload as { id?: unknown } | null)?.id;
+          if (typeof id !== "string" || !/^tvp_[0-9a-f-]{36}$/.test(id)) continue;
+          const serviceId = tvService(id);
+          if (ev.type === "tv.stopped") {
+            if (deps.exists(serviceId))
+              out.push({
+                type: "principal.suspended",
+                entity: "principal",
+                id: serviceId,
+                payload: { principalId: serviceId },
+              });
+          } else if (!deps.exists(serviceId))
+            out.push({
+              type: "principal.created",
+              entity: "principal",
+              id: serviceId,
+              payload: { id: serviceId, kind: "service", owner: a.maker, status: "active", name: "TV" },
+            });
           continue;
         }
         if (ev.type !== "agent.created") continue;

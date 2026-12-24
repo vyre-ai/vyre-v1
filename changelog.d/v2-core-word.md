@@ -1,0 +1,3 @@
+- An answer an agent writes itself no longer shows up as the answer of the person who was asked. Only that person answering the question makes one, so an agent can not mark a question as answered by an event, or leave a made-up answer in its notes.
+- The list of questions a task has asked is written only by asking. Nobody can put other finished work on it and pass that off as an answer: only a question that somebody answered counts.
+- A "may I go on" is closed only by the person who was asked, never by an event.

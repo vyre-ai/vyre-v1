@@ -405,6 +405,45 @@ test("a correction outside the chat: an edit of a draft makes one lesson, the sa
   );
 });
 
+for (const how of ["refuse", "reverse", "edit"] as const)
+  test(`a correction (${how}) from a chat the person cannot open: only their own note is kept, and nothing in the lesson says which chat it was`, async () => {
+    // Dana was asked to approve something that came from a private chat Dana is not in
+    const h = harness({
+      respond: {
+        "threads.get": () => {
+          throw Object.assign(new Error("not available"), { code: "permission.not_found" });
+        },
+      },
+    });
+    const no = { agentId: AGENT, how, was: "Send the offer to Rivera", ...(how === "edit" ? { now: "Send the offer to Lee" } : {}), threadId: "thr_secret" };
+    assert.equal((await recordCorrection(h.ctx, { ...no, ref: "hld_1" })).why, "nothing", "words from that chat are not kept");
+    const out = await recordCorrection(h.ctx, { ...no, note: "Never send offers without a price", ref: "hld_2" });
+    assert.equal(out.kept, true);
+    assert.equal(out.lesson?.text, "Never send offers without a price");
+    assert.deepEqual(contractErrors("memory.corrections.record", "out", out), []);
+    assert.equal(JSON.stringify(out).includes("thr_secret"), false, "not in the answer");
+    assert.equal(JSON.stringify(h.emitted).includes("thr_secret"), false, "not in a note");
+    for (const table of ["memory_facts", "memory_fact_links", "memory_trail"])
+      assert.equal(JSON.stringify(h.rows(`SELECT * FROM ${table}`)).includes("thr_secret"), false, `not in ${table}`);
+  });
+
+test("a correction from the person's own chat still links back to it", async () => {
+  const h = harness({
+    respond: {
+      "threads.get": () => ({ thread: { threadId: THREAD, kind: "chat", starter: DANA, agents: [], members: [person(DANA)] } }),
+    },
+  });
+  const out = await recordCorrection(h.ctx, {
+    agentId: AGENT,
+    how: "refuse",
+    was: "Send the offer to Rivera",
+    threadId: THREAD,
+    ref: "hld_3",
+  });
+  assert.equal(out.kept, true);
+  assert.equal(lessons(h)[0]!["source_link"], `/chats/${THREAD}`);
+});
+
 test("an undo (how reverse) of what an agent did makes one lesson in the person's layer; made in a chat other people read it keeps nothing", async () => {
   const h = harness();
   const input = {

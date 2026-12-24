@@ -7,6 +7,7 @@ import type { CapMap } from "../../../../../generated/types.ts";
 import { Row } from "../../../../../ui/src/Row/index.tsx";
 import { useConsoleData } from "../shell/data.tsx";
 import { ago } from "../shell/format.ts";
+import { money } from "../../places/chats/crew/model.ts";
 import { Group, Section, StatusLabel } from "../shell/ui.tsx";
 import { Actions, Button, Note, ReadState, Segmented, useAction, useRead } from "./shared.tsx";
 
@@ -75,28 +76,31 @@ export function ActivityPage(): ReactElement {
           { key: "failed", title: `Failed and stopped ${n("failed")}` },
         ]}
       />
-      <Group testID="activity-runs">
-        {/* ui-rows-lint: not a list (each run is a ui/Row, wrapped with the detail that opens under it) */}
-        {shown.map((r) => (
-          <View key={r.id}>
+      <View style={{ marginBottom: 22 }}>
+        <Group testID="activity-runs">
+          {/* ui-rows-lint: not a list (each run is a ui/Row, wrapped with the detail that opens under it) */}
+          {shown.map((r) => (
+            <View key={r.id}>
+              <Row
+                id={`run-${r.id}`}
+                title={r.name ?? kindWord(r.kind)}
+                note={`${data.name(r.owner) === r.owner ? "Someone" : data.name(r.owner)} · ${ago(now, r.startedAt)}`}
+                trailing={<StatusLabel status={statusWords(r)} />}
+                onPress={() => setOpen(open === r.id ? null : r.id)}
+              />
+              {open === r.id ? <RunDetail run={r} onChanged={list.refresh} /> : null}
+            </View>
+          ))}
+          {shown.length === 0 ? (
             <Row
-              id={`run-${r.id}`}
-              title={r.name ?? kindWord(r.kind)}
-              note={`${data.name(r.owner) === r.owner ? "Someone" : data.name(r.owner)} · ${ago(now, r.startedAt)}`}
-              trailing={<StatusLabel status={statusWords(r)} />}
-              onPress={() => setOpen(open === r.id ? null : r.id)}
+              id="activity-none"
+              title="No runs here"
+              note="Runs from Space agents and automations show up as they start."
             />
-            {open === r.id ? <RunDetail run={r} onChanged={list.refresh} /> : null}
-          </View>
-        ))}
-        {shown.length === 0 ? (
-          <Row
-            id="activity-none"
-            title="No runs here"
-            note="Runs from Space agents and automations show up as they start."
-          />
-        ) : null}
-      </Group>
+          ) : null}
+        </Group>
+      </View>
+      <PrivateChats />
       <Section title="People's own agents" testID="activity-own">
         <Group>
           <Row
@@ -107,6 +111,41 @@ export function ActivityPage(): ReactElement {
         </Group>
       </Section>
     </View>
+  );
+}
+
+/** Agents at work in private chats the admin is not in: which agent, since when, what it cost, and Stop. The server sends nothing else about them. */
+function PrivateChats(): ReactElement | null {
+  const data = useConsoleData();
+  const list = useRead<CapMap["runs.activity.list"]["out"]>("runs.activity.list", { scope: "all", limit: 200 });
+  const action = useAction(list.refresh);
+  const lines = list.data?.inPrivateChats ?? [];
+  if (!list.data && list.error) return <ReadState error={list.error} retry={list.refresh} />;
+  if (lines.length === 0) return action.note ? <Note>{action.note}</Note> : null;
+  return (
+    <Section title="In private chats" testID="activity-private">
+      <Group>
+        {/* ui-rows-lint: not a list (only what is running now, each with its own Stop) */}
+        {lines.map((l) => (
+          <Row
+            key={l.runId}
+            id={`private-${l.runId}`}
+            title={(l.agentId && data.agentName?.(l.agentId)) || l.agentName || "An agent"}
+            note={`${ago(data.clock().now, l.startedAt)} · ${money(l.usdMicros)}`}
+            trailing={
+              <Button
+                label="Stop"
+                testID={`private-stop-${l.runId}`}
+                danger
+                disabled={action.busy}
+                onPress={() => void action.run("runs.node.control", { runId: l.runId, action: "stop" }, "Stopped.")}
+              />
+            }
+          />
+        ))}
+      </Group>
+      {action.note ? <Note>{action.note}</Note> : null}
+    </Section>
   );
 }
 

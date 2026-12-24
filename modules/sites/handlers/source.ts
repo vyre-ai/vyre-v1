@@ -86,9 +86,12 @@ function git(
   };
   if (token) {
     // the header is given to git through its environment: no address, argv or config file holds it
-    env.GIT_CONFIG_COUNT = "1";
+    env.GIT_CONFIG_COUNT = "2";
     env.GIT_CONFIG_KEY_0 = "http.extraHeader";
     env.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+    // git would carry the header along to wherever the address passes it on: the token was chosen for this address only
+    env.GIT_CONFIG_KEY_1 = "http.followRedirects";
+    env.GIT_CONFIG_VALUE_1 = "false";
   }
   return new Promise((resolve) => {
     execFile("git", args, { cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {

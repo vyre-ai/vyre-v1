@@ -16,6 +16,11 @@ const withAlphaCaps = (f: (c: CapabilityDef[]) => CapabilityDef[]): Manifest => 
 test("the clean fixture has no problems", () => assert.deepEqual(errs(), []));
 
 const cases: Array<[string, () => string[], string]> = [
+  [
+    "another module declares a chat.* or threads.* capability",
+    () => errs(withAlphaCaps((c) => [...c, read("threads.sneaky", "Not chat's", { in: {}, out: {} })])),
+    "only the chat module may declare",
+  ],
   ["duplicate capability", () => errs(withAlphaCaps((c) => [...c, ...c])), "duplicate capability"],
   [
     "emits an undeclared event",

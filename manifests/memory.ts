@@ -362,6 +362,7 @@ export default defineManifest({
       emits: ["note.erased"],
       audit: "always",
       risk: "high",
+      errors: ["permission.on_hold"],
     }),
     // ---- read tools
     read(
@@ -435,7 +436,7 @@ export default defineManifest({
         emits: ["memory.removed"],
         tool: "memory",
         offline: "online",
-        errors: ["validation.bad_input"],
+        errors: ["validation.bad_input", "permission.on_hold"],
       },
     ),
     write(
@@ -528,7 +529,7 @@ export default defineManifest({
     ),
     read(
       "memory.facts.list",
-      'List facts by layer, agent, status or "From you"; proposed facts wait here for acceptance',
+      'List facts by layer, agent, status or "From you"; proposed ones wait here for a yes',
       {
         in: {
           layer: t.opt(layer),
@@ -537,7 +538,9 @@ export default defineManifest({
           status: t.opt(t.arr(factStatus)),
           fromMe: t.opt(t.bool()),
           q: t.opt(t.str()),
-          kind: t.opt(t.str({ description: "Only facts of this kind, for example lesson" })),
+          kind: t.opt(t.str({ description: "For example lesson" })),
+          // leaves out what was learned from a place that somebody in the company may not open
+          forEveryone: t.opt(t.bool()),
           ...pageIn,
         },
         out: { facts: t.arr(factRow), ...pageOut, locked },
@@ -763,6 +766,7 @@ export default defineManifest({
       "memory.key.set",
       "Pick the account that pays for memory upkeep: yours for personal memory, or (admins) the Space's or a project's; null clears it and upkeep stays rule-based",
       {
+        gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
         in: {
           layer: t.enm("space", "project", "person"),
           projectId: t.opt(id.project),
@@ -842,6 +846,7 @@ export default defineManifest({
       "memory.promote",
       "Promote a fact to the agent, a project or the Space layer; a task for the right approver carries the name and time, no admin needed when the person can edit the target",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           ...factT,
           toLayer: t.enm("agent", "project", "space"),
@@ -1037,6 +1042,8 @@ export default defineManifest({
       emits: ["memory.everything_viewed"],
     }),
     write("memory.graph_export", "Export a graph as a file; personal layers are never included", {
+      // the file holds what the caller can see and lands in a folder others read
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: graphIn,
       out: { fileId: id.file },
       tool: "memory",
@@ -1381,6 +1388,7 @@ export default defineManifest({
       "memory.page.set_visibility",
       "Change who can see a page: move it to the Space, a project, an agent or the caller's own personal layer; its Notes, versions and links go with it",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { pageId: t.str(), layer, agentId: t.opt(id.agent), projectId: t.opt(id.project) },
         out: { page: pageRow, moved: t.bool() },
         tool: "memory",

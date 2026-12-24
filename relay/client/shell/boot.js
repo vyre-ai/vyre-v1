@@ -149,7 +149,8 @@ async function go() {
   ) {
     // a phone that already trusts this computer joins over its own channel; anyone else gets the invite's key, which opens the join page and nothing more, and only while the invite is open
     if (!have) await pins.setInvite(name, invite);
-    return start(`/join/${code}#fp=${fp}`);
+    // m=request is the Space's ask-to-join link, which has a page of its own
+    return start(`/join/${frag.get("m") === "request" ? "request/" : ""}${code}#fp=${fp}`);
   }
   if (BOX_RE.test(link) && link !== have) {
     if (!have) {

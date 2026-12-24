@@ -2,6 +2,7 @@
 import * as chrome from "./chrome.ts";
 import * as files from "./files.ts";
 import * as screen from "./screen.ts";
+import { applyHandler } from "./guard.ts";
 
 export const toolHandlers = {
   "computers.chrome.snapshot": chrome.snapshot,
@@ -16,14 +17,19 @@ export const toolHandlers = {
   "computers.chrome.wait": chrome.wait,
   "computers.chrome.screenshot": chrome.screenshot,
   "computers.chrome.eval": chrome.evaluate,
+  "computers.chrome.eval_net": chrome.evaluateNet,
+  "computers.act.apply": applyHandler(),
   "computers.chrome.console": chrome.consoleMessages,
   "computers.chrome.net": chrome.net,
   "computers.chrome.inspect": chrome.inspect,
   "computers.chrome.state": chrome.state,
   "computers.chrome.status": chrome.status,
+  "computers.chrome.held": chrome.held,
   "computers.chrome.stop": chrome.stop,
   "computers.chrome.resume": chrome.resume,
   "computers.chrome.send": chrome.send,
+  "computers.chrome.send_pay": chrome.sendPay,
+  "computers.chrome.send_delete": chrome.sendDelete,
   "computers.chrome.batch": chrome.batch,
   "computers.chrome.plan": chrome.plan,
   "computers.chrome.api": chrome.api,

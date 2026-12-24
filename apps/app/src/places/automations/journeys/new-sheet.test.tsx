@@ -63,7 +63,7 @@ function rig(handler: (cap: string, input: Record<string, unknown>) => unknown =
       ask() {},
       connect() {},
     },
-    me: { id: "usr_imran", name: "Imran" },
+    me: { id: "usr_ilian", name: "Ilian" },
     name: (id: string) => id,
     keys: [],
     screens: {},

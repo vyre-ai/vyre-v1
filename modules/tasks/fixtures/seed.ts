@@ -19,6 +19,8 @@ export interface Caller {
   actingFor?: string;
   device?: string;
   thread?: string;
+  /** where the reads of an agent from outside are kept, as the MCP door names it */
+  readIn?: string;
 }
 export const as = (a: Assignee, extra: Partial<Caller> = {}): Caller => ({
   id: a.id,

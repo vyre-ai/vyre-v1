@@ -555,6 +555,11 @@ test("files.save: lint first, errors and warnings stop it, a clean save commits 
     await handlers["files.create"](k.ctx, { folderId: agentId, name: "notes.txt", content: { text: "x" } })
   ).file.fileId;
   await expectCode("validation.precondition_failed", () => handlers["files.save"](k.ctx, { fileId: other, text: "y" }));
+  // the refusal names the capability to use, which is how the screen saves an ordinary file
+  await assert.rejects(
+    () => handlers["files.save"](k.ctx, { fileId: other, text: "y" }),
+    (e: unknown) => e instanceof VyreErr && (e.error.details as { use?: string }).use === "files.write",
+  );
   await expectCode("validation.bad_input", () => handlers["files.save"](k.ctx, { fileId: id }));
   await expectCode("validation.bad_input", () =>
     handlers["files.save"](k.ctx, { fileId: id, text: "x", baseVersion: 0 }),

@@ -11,7 +11,7 @@ Publish the records or people a public relation or person question may offer: a 
 | Grant level | edit |
 | Risk | medium |
 | Resource | form (/formId) |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

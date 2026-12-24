@@ -200,6 +200,8 @@ const msgOf = (r: Row): Message =>
     seenAt: int(r["seen_at"]),
   }) as Message;
 
+export const notInWork = (ctx: RunsCtx): never =>
+  raise(ctx, "validation.bad_input", "That one is not in this work.", { reason: "not_in_tree" });
 /** `to` is a node of the same tree, or "parent". A finished receiver takes no message. The same (from, key) twice is the first message. */
 export function messageSend(
   ctx: RunsCtx,
@@ -213,8 +215,7 @@ export function messageSend(
     raise(ctx, "validation.bad_input", `Write it in up to ${MAX_TEXT} characters.`, { reason: "bad_text" });
   const to =
     toRef === "parent" ? (from.parentRun ? findNode(ctx.db, from.parentRun) : undefined) : findNode(ctx.db, toRef);
-  if (!to || to.rootRun !== from.rootRun)
-    raise(ctx, "validation.bad_input", "That one is not in this work.", { reason: "not_in_tree" });
+  if (!to || to.rootRun !== from.rootRun) return notInWork(ctx);
   if (key !== undefined) {
     const have = (
       ctx.db.all("SELECT * FROM runs_message WHERE from_run = ? AND msg_key = ?", from.id, key) as Row[]

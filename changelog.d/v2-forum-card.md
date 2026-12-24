@@ -1,0 +1,1 @@
+- An approval card no longer says the same sentence twice.

@@ -1,6 +1,6 @@
 # thread.closed
 
-A thread was closed
+A thread was marked done, by a person or by an agent whose work is done
 
 | | |
 |---|---|
@@ -19,5 +19,7 @@ A thread was closed
 ```ts
 type Payload = {
   threadId: string;
+  by?: string;
+  how?: "person" | "work_done";
 };
 ```

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { boot, call, connect, makeAgent, scriptedModel, seededDir, waitFor } from "./support/live.ts";
 import type { RunTool } from "./support/live.ts";
 import { makeUse } from "./support/bench.ts";
+import { maps as shellMaps } from "../ui/src/v2/shell/live.ts";
 
 type Msg = {
   body?: string;
@@ -143,6 +144,21 @@ test("a question and a plan wait in Needs you, and the answer reaches the agent 
     const free = await block(d, threadId, "question");
     await call(d, "chat.answer_block", { threadId, blockId: free.id, answer: "Dana Fox", idempotencyKey: "na-card" });
     await heard(d, threadId, /Heard: Answered: Dana Fox/);
+    await waitFor(async () => {
+      await d.hooks?.pump?.();
+      return (await count(d)) === 0 ? true : null;
+    });
+
+    // a choice picked on the Needs you card, sent exactly as the screen sends it: no note, and the agent carries on
+    await say("ask", "na-pick");
+    await block(d, threadId, "question");
+    await d.hooks?.pump?.();
+    const pick = (await needs(d)).find((i) => i.task.kind === "answer")!;
+    const press = shellMaps.act!["shell.approve"]!;
+    const picked = await call(d, press.cap, { ...(press.input!({ ask: pick.task.id, key: "answer", pick: "b" }, undefined as never) as object), idempotencyKey: "na-picked" });
+    assert.equal(picked.status, 200, JSON.stringify(picked.data));
+    assert.equal(picked.data.task.state, "done");
+    await heard(d, threadId, /Heard: Answered: 6 May \(b\)/);
     await waitFor(async () => {
       await d.hooks?.pump?.();
       return (await count(d)) === 0 ? true : null;

@@ -1,0 +1,169 @@
+// The shell's types. SurfaceCtx and Surface are the shared contract (ui/src/v2/surface.ts); the shell adds what only a host has: the registry door and the faces.
+import type { Surface, SurfaceCtx } from "../surface.ts";
+
+export type { Surface, SurfaceCtx };
+
+/** What the shell adds to the surface context. Both are optional: without `mountSurface` every window shows its surface's name, quietly. */
+export interface ShellCtx extends SurfaceCtx {
+  /** Mount a registered surface by name into an element; null when that name is not registered yet. */
+  mountSurface?: ((name: string, el: HTMLElement, ctx: SurfaceCtx) => Surface | null) | undefined;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  state?: "awake" | "resting" | "working" | "needs" | undefined;
+}
+export interface Person {
+  id: string;
+  name: string;
+  initials: string;
+  color: string;
+  email?: string | undefined;
+}
+
+/** One question that needs the person, shown in amber on a card and in the need-you panel. */
+/** One answer to a question: the word tasks.act takes, and the button's words. */
+export interface Answer {
+  key: string;
+  label: string;
+}
+
+export interface Ask {
+  id: string;
+  project: string;
+  text: string;
+  detail?: string | undefined;
+  action: string;
+  waited?: string | undefined;
+  /** Since when it has waited (ms), so a card can say how long against the app's clock. */
+  since?: number | undefined;
+  urgent?: boolean | undefined;
+  /** The task kind: "work" is a hand-in (tasks.decide); the others are held acts and requests (tasks.act). */
+  kind?: string | undefined;
+  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and Not now. */
+  yes?: Answer | undefined;
+  no?: Answer | undefined;
+  /** A question answered on a page of its own: the main button opens it. */
+  link?: string | undefined;
+  /** The agent that is waiting on the answer. */
+  by?: string | undefined;
+  /** The agent's own choices: pressing one is the answer. */
+  choices?: Array<Answer & { detail?: string | undefined }> | undefined;
+  /** What would go out on a yes, shown as one line that opens. */
+  goes?: { line: string; to: string; subject: string; body: string } | undefined;
+  /** It must be read whole before a yes: the button opens its chat (where the card is) and approves nothing. */
+  readIn?: { threadId?: string | undefined } | undefined;
+  /** A goal that waits for its Start: its id. The one button starts it, and there is nothing to refuse. */
+  start?: string | undefined;
+}
+
+/** Back from Away: decisions waiting first, then what was done without asking (each can be undone), then what changed (L58). */
+export interface CatchUp {
+  /** The digest, so reading it can be marked seen. */
+  id?: string | undefined;
+  asks: Ask[];
+  did: Array<{ id: string; text: string; project?: string | undefined }>;
+  changed: Array<{ id: string; text: string; project?: string | undefined }>;
+}
+
+/** A Space the person belongs to (a person's own Space is the one called Personal). */
+export interface SpaceRef {
+  id: string;
+  name: string;
+  active: boolean;
+  /** Where that Space is: switching opens this address (the sign-in carries over or asks). */
+  address?: string | undefined;
+  /** Saved on this device: the app switches to it. */
+  here?: boolean | undefined;
+  /** Its sign-in ran out: a press leads to signing in. */
+  signIn?: boolean | undefined;
+}
+
+/** One line in search: an agent, a person, a project, or a place in the app. */
+export interface Hit {
+  kind: "agent" | "person" | "project" | "place";
+  id: string;
+  title: string;
+  sub: string;
+  agent?: Agent | undefined;
+  person?: Person | undefined;
+  icon?: string | undefined;
+  /** What opens it, when it is not a project or a chat (a file, a setting, an automation). */
+  open?: { kind: string; id: string } | undefined;
+}
+
+export interface Project {
+  id: string;
+  /** The project the goal belongs to: its money is read by this id from the spend log. */
+  projectId?: string | undefined;
+  /** Short name, two words at most, used in tabs and sentences. */
+  short: string;
+  /** The outcome sentence, the card's title. */
+  title: string;
+  team: Agent[];
+  num: string;
+  of: string;
+  /** A word instead of a number ("Exploring three directions"). */
+  word?: string | undefined;
+  wordSub?: string | undefined;
+  steps?: string[] | undefined;
+  stepAt?: number | undefined;
+  trend: string;
+  traj?: number[] | undefined;
+  pace?: [number, number] | undefined;
+  target?: number | undefined;
+  line: string;
+  ask?: Ask | undefined;
+  paused?: boolean | undefined;
+  /** Nobody has started it yet. */
+  draft?: boolean | undefined;
+  /** Real money spent, in dollars. Nothing is shown at zero. */
+  spent: number;
+  budget?: number | undefined;
+  running: number;
+  /** How long since anything moved, for the quiet look of a still card. */
+  last?: string | undefined;
+}
+
+export interface Screen {
+  name: string;
+  /** Project ids, in wall order. */
+  items: string[];
+}
+
+/** The first-run checklist (home.checklist): what a new owner does first, each step done once it is. Hidden once all are done or dismissed. */
+export interface Checklist {
+  visible: boolean;
+  items: Array<{ key: string; title: string; done: boolean; ask?: string; askName?: string }>;
+}
+
+export interface Counts {
+  running: number;
+  needs: number;
+  messages: number;
+}
+
+/** The Space and the person, read from the runtime's own session reads. */
+export interface Space {
+  name: string;
+  me: Person;
+}
+
+/** The person's account in this Space, for the head of the account menu. */
+export interface Account {
+  role: string;
+  kind: string;
+}
+
+/** What the phone's lock screen shows: the urgent things, grouped (L58). */
+export interface LockItem {
+  id: string;
+  title: string;
+  body?: string | undefined;
+  count: number;
+  /** "here": the lock screen shows Allow and Deny. "open": a money, keys or code hold, which the server will not decide from here; the card shows Open instead (L58). */
+  decide: "here" | "open";
+  /** What the hold is about, so Open can open its card. */
+  subject?: { type: string; id: string } | undefined;
+}

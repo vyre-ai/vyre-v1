@@ -45,13 +45,14 @@ test("a CLI turn's usage, price and steps reach the turn record, and the posted 
     openSession: p.openSession,
     now: () => h.clock.t,
     async call(cap, input) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return { accountRef: "#Dana_Key", payer: "usr_dana", reason: "starter", allowed: true };
       if (cap === "engine.accounts.list")
         return {
           accounts: [{ ref: "#Dana_Key", driver: "claude_code", provider: "anthropic", kind: "api_key", status: "ok" }],
         };
-      if (cap === "engine.turn.record") return handlers[cap]!(h.ctx as never, input as never);
+      if (cap === "engine.turn.record") return handlers[cap]!(h.server as never, input as never);
       if (cap === "threads.get") return { thread: THREADS[0] };
       if (cap === "engine.turn.record_usage") {
         metered.push(input as Record<string, unknown>);

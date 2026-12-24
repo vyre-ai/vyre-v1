@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D shapes</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1d21;--accent:#2f5fd0}
+@media (prefers-color-scheme: dark){:root{--bg:#15171b;--fg:#e8eaee;--accent:#8fb0ff}}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+p{margin:0;padding:10px 12px;text-align:center}
+canvas{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab}
+canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+</style>
+<p>Drag to turn, or select the picture and use the arrow keys.</p>
+<canvas tabindex="0" role="img" aria-label="A box with a pointed roof and a small block beside it"></canvas>
+<script>
+// EDIT: each shape has a colour (hue 0 to 360), points [x, y, z] (y is up) and faces (point numbers in order round the face).
+const BOX_FACES = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]];
+const SHAPES = [
+  { hue: 215, faces: BOX_FACES, points: [[-1,-1,-1],[1,-1,-1],[1,0.4,-1],[-1,0.4,-1],[-1,-1,1],[1,-1,1],[1,0.4,1],[-1,0.4,1]] },
+  { hue: 10, faces: [[0,1,4],[1,2,4],[2,3,4],[3,0,4]], points: [[-1,0.4,-1],[1,0.4,-1],[1,0.4,1],[-1,0.4,1],[0,1.4,0]] },
+  { hue: 140, faces: BOX_FACES, points: [[1.4,-1,-0.4],[2,-1,-0.4],[2,-0.4,-0.4],[1.4,-0.4,-0.4],[1.4,-1,0.4],[2,-1,0.4],[2,-0.4,0.4],[1.4,-0.4,0.4]] },
+];
+// EDIT ends
+
+const canvas = document.querySelector("canvas");
+const pen = canvas.getContext("2d");
+let yaw = 0.6, pitch = 0.4, last = null;
+function turn([x, y, z]) {
+  const a = x * Math.cos(yaw) + z * Math.sin(yaw);
+  const b = z * Math.cos(yaw) - x * Math.sin(yaw);
+  return [a, y * Math.cos(pitch) - b * Math.sin(pitch), y * Math.sin(pitch) + b * Math.cos(pitch)];
+}
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1;
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  pen.scale(ratio, ratio);
+  const size = Math.min(w, h) / 5;
+  const faces = SHAPES.flatMap((shape) => {
+    const points = shape.points.map(turn);
+    return shape.faces.map((face) => {
+      const p = face.map((i) => points[i]);
+      return { p, hue: shape.hue, depth: p.reduce((sum, q) => sum + q[2], 0) / p.length };
+    });
+  });
+  // the far faces first, so near ones cover them
+  faces.sort((a, b) => b.depth - a.depth);
+  for (const { p, hue } of faces) {
+    const u = p[1].map((v, i) => v - p[0][i]), v = p[2].map((n, i) => n - p[0][i]);
+    const n = [u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]];
+    const lit = Math.abs(n[0]*0.3 + n[1]*0.5 - n[2]*0.8) / Math.hypot(...n);
+    pen.beginPath();
+    for (const [x, y, z] of p) {
+      const near = 6 / (6 + z);
+      pen.lineTo(w / 2 + x * size * near, h / 2 - y * size * near);
+    }
+    pen.closePath();
+    pen.fillStyle = "hsl(" + hue + " 55% " + (32 + 34 * lit) + "%)";
+    pen.strokeStyle = "hsl(" + hue + " 55% 25%)";
+    pen.fill();
+    pen.stroke();
+  }
+}
+function move(dx, dy) {
+  yaw += dx;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch + dy));
+  draw();
+}
+canvas.addEventListener("pointerdown", (e) => { last = e; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!last) return;
+  move((last.clientX - e.clientX) / 100, (last.clientY - e.clientY) / 100);
+  last = e;
+});
+for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { last = null; });
+canvas.addEventListener("keydown", (e) => {
+  const step = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, 0.15], ArrowDown: [0, -0.15] }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  move(...step);
+});
+new ResizeObserver(draw).observe(canvas);
+</script>
+</html>

@@ -39,6 +39,11 @@ test("a person's own write names the person, with no one acted for", async () =>
   host.close();
 });
 
+test("a step an agent wrote names the agent, for the person it runs as", () => {
+  const w = writerOf({ principal: { id: "usr_noah" }, byAgent: "agt_simba" })!;
+  assert.deepEqual([w.actor, w.onBehalf], ["agt_simba", "usr_noah"]);
+});
+
 test("with no call behind it, the store's own actor stands", async () => {
   const { host, store } = openRecordStore({ path: ":memory:", space: "sp_1" });
   await store.define({ add_types: [CONTACT] });

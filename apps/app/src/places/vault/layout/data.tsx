@@ -1,5 +1,6 @@
 // Vault data: the one context the place reads. Lists are live screen queries over the local copy (generated/screens.ts: vault.layout, vault.item), so the place paints from what
 // the device keeps and updates when it changes. Writes go through `call`, one capability per action. Values never come through a query: only vault.item.reveal returns them.
+import { nameOr } from "../../chats/names.ts";
 import type { Selection } from "./model.ts";
 import type { AiHome } from "../../../ai-signin/own-ai.ts";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
@@ -137,7 +138,7 @@ export function usePrincipals(): { name(id: string): string; all: readonly Princ
   return useMemo(() => {
     const by = new Map((snap.status === "ready" ? snap.data : []).map((p) => [p.id, p] as const));
     return {
-      name: (id: string) => by.get(id)?.name ?? id,
+      name: (id: string) => nameOr(by.get(id)?.name, id),
       all: snap.status === "ready" ? snap.data : [],
       loading: snap.status !== "ready",
     };

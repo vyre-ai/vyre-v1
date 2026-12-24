@@ -70,7 +70,7 @@ async function code(
   const b = beginAuthorize(hn.db, query(id, {}, redirect), ORIGIN, hn.clock.t);
   assert.equal(b.kind, "page");
   if (b.kind !== "page") throw new Error("no page");
-  await h["mcp.oauth.allow"]!(people(hn), { requestId: b.request.requestId });
+  await h["mcp.oauth.allow"]!(people(hn), { code: b.request.match });
   const w = collect(hn.db, b.request.requestId, b.proof, ORIGIN, hn.clock.t);
   assert.equal(w?.status, "allowed");
   const u = new URL((w as { redirect: string }).redirect);
@@ -481,7 +481,7 @@ test("only the tab that asked collects the code, once; a press alone gives nobod
   const b = beginAuthorize(hn.db, query(id), ORIGIN, hn.clock.t);
   if (b.kind !== "page") throw new Error("no page");
   assert.deepEqual(collect(hn.db, b.request.requestId, b.proof, ORIGIN, hn.clock.t), { status: "waiting" });
-  await h["mcp.oauth.allow"]!(people(hn), { requestId: b.request.requestId });
+  await h["mcp.oauth.allow"]!(people(hn), { code: b.request.match });
   assert.equal(collect(hn.db, b.request.requestId, "vyp_wrong", ORIGIN, hn.clock.t), null);
   assert.equal(
     hn.rows("SELECT COUNT(*) AS n FROM mcp_oauth_tokens WHERE kind = 'code'")[0]!["n"],
@@ -497,7 +497,7 @@ test("a request ends in five minutes, a no goes back to the client, and a press 
   const id = client(hn);
   const b = beginAuthorize(hn.db, query(id), ORIGIN, hn.clock.t);
   if (b.kind !== "page") throw new Error("no page");
-  await h["mcp.oauth.decline"]!(hn.ctx, { requestId: b.request.requestId });
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: b.request.match });
   const no = collect(hn.db, b.request.requestId, b.proof, ORIGIN, hn.clock.t) as { status: string; redirect: string };
   assert.equal(no.status, "declined");
   assert.equal(new URL(no.redirect).searchParams.get("error"), "access_denied");
@@ -509,8 +509,8 @@ test("a request ends in five minutes, a no goes back to the client, and a press 
 
   const d = beginAuthorize(hn.db, query(id), ORIGIN, hn.clock.t);
   if (d.kind !== "page") throw new Error("no page");
-  await h["mcp.oauth.allow"]!(people(hn), { requestId: d.request.requestId });
-  await assert.rejects(() => h["mcp.oauth.allow"]!(people(hn), { requestId: d.request.requestId }));
+  await h["mcp.oauth.allow"]!(people(hn), { code: d.request.match });
+  await assert.rejects(() => h["mcp.oauth.allow"]!(people(hn), { code: d.request.match }));
 });
 
 test("the same app signing in again stays the same agent, and the old sign-in ends", async () => {
@@ -545,7 +545,7 @@ test("an agent cannot answer: Allow, decline and reading a request are a person'
   for (const ctx of [agent, through])
     for (const cap of ["mcp.oauth.allow", "mcp.oauth.decline", "mcp.oauth.request"]) {
       await assert.rejects(
-        async () => h[cap]!(ctx, { requestId: b.request.requestId }),
+        async () => h[cap]!(ctx, { code: b.request.match }),
         (e: { error?: { code?: string } }) => e.error?.code === "permission.no_grant",
         cap,
       );
@@ -588,6 +588,7 @@ test("the tab: no Allow button, framed by nobody, a hostile name inert and marke
   assert.match(page.body, /That name is what the app calls itself\. Vyre has not checked it\./);
   assert.match(page.body, /<b>evil\.example<\/b>, not an app on this computer/);
   assert.equal(/>Allow</.test(page.body), false, "the press happens in Vyre");
+  assert.match(page.body, /Type this number in Vyre\./);
   assert.match(page.headers["content-security-policy"], /frame-ancestors 'none'/);
   assert.match(page.headers["content-security-policy"], /form-action 'none'/);
   assert.match(page.headers["content-security-policy"], /default-src 'none'/);
@@ -609,4 +610,15 @@ test("the tab: no Allow button, framed by nobody, a hostile name inert and marke
     "a loopback redirect stays quiet",
   );
   assert.equal(refusalPage("<b>x", "y").body.includes("<b>x"), false);
+});
+
+test("the tab leads to the browser first, and does not launch the desktop app by itself, when the app is served from here", () => {
+  const tab = { clientName: "Claude Code", spaceName: "Acme", match: "4821", requestId: "oar_1", proof: "vyp_1", origin: ORIGIN };
+  const page = allowTab({ ...tab, webApp: "" }).body;
+  assert.match(page, /<a class="btn" id="open" href="\/oauth\/allow\?[^"]*request=oar_1" target="_blank" rel="noopener">Allow in this browser<\/a>/);
+  assert.match(page, />Open the desktop app</);
+  assert.equal(page.includes("location.href=d.app"), false);
+  const bare = allowTab(tab).body;
+  assert.match(bare, />Open Vyre</);
+  assert.equal(bare.includes("/oauth/allow"), false);
 });

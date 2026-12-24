@@ -3,7 +3,7 @@
 // (Olivia the Owner, cleared for Restricted; Noah a Member, cleared for Internal, with Edit on the Space):
 //   Vault: an item put into a Restricted folder, a folder labelled after its items exist, an item moved in, an item in a subfolder;
 //   Files: a file in a subfolder of a Restricted folder, a file moved in; files.get reports the label the file inherits;
-//   public links (lead ruling 3 Nov): none is made for anything Restricted by its own label or a folder's, through access.share, vault.share or files.share_external.
+//   public links (lead ruling 3 Nov): none is made for anything Restricted by its own label or a folder's, through access.share or vault.share. Files have no outside link of their own.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -178,9 +178,7 @@ test("a Restricted folder covers its items, subfolders and what is moved in, in 
       idempotencyKey: key(),
     });
     assert.equal(viaAccess.body.error?.code, "validation.precondition_failed", JSON.stringify(viaAccess.body));
-    const outside = await call("owner", "files.share_external", { fileId: payroll, idempotencyKey: key() });
-    assert.equal(outside.body.error?.code, "permission.above_clearance", JSON.stringify(outside.body));
-    // outside a Restricted folder the Owner still makes both
+    // outside a Restricted folder the Owner still makes one
     const free = (
       await ok("owner", "files.create", {
         folderId: shared,
@@ -189,7 +187,9 @@ test("a Restricted folder covers its items, subfolders and what is moved in, in 
         idempotencyKey: key(),
       })
     ).file.fileId as string;
-    await ok("owner", "files.share_external", { fileId: free, idempotencyKey: key() });
+    // a file has no outside link of its own: nothing opens one, so not even the Owner can make it
+    const outside = await call("owner", "files.share_external", { fileId: free, idempotencyKey: key() });
+    assert.equal(outside.body.error?.code, "validation.unknown_capability", JSON.stringify(outside.body));
     await ok("owner", "access.share", {
       resource: { type: "file", id: free },
       subject: { kind: "link", id: token },

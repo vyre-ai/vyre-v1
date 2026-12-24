@@ -24,6 +24,11 @@ export function defaultRemovalPlan(preview: Preview): Step[] {
     ...(item.defaultAction === "reassign" && item.reassignTo ? { to: item.reassignTo } : {}),
   }));
 }
+/** Agents only the person or a few people know: how many stop, never which. */
+export function privateAgentsLine(preview: Preview): string {
+  const n = preview.pausesPrivateAgents ?? 0;
+  return n === 0 ? "" : `Pauses ${n} private ${n === 1 ? "agent" : "agents"}`;
+}
 export function removalImpact(name: string, preview: Preview): string {
   return `Remove ${name}? Their roles, group memberships and device sessions end. ${preview.items.reduce((count, item) => count + item.count, 0)} owned items follow the reviewed plan. Devices purge their local copies on next contact. This cannot be undone by reactivating the account.`;
 }
@@ -197,6 +202,9 @@ function RemovalPlan({
               }
             />
           ))}
+        {privateAgentsLine(preview.data) ? (
+          <Row id="removal-private-agents" title="Private agents" note={privateAgentsLine(preview.data)} />
+        ) : null}
         {preview.data.items.every((item) => item.count === 0) ? (
           <Row
             title="No owned items need transfer"
@@ -212,8 +220,7 @@ function RemovalPlan({
         />
       ) : null}
       <Note>
-        Private export availability ends {new Date(preview.data.exportUntil).toLocaleString()}. Legal holds can prevent
-        deletion.
+        Legal holds can prevent deletion.
       </Note>
       {confirmed ? (
         <>

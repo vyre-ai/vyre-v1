@@ -35,7 +35,8 @@ import { createContainerHomeFs } from "./handlers/home-fs.ts";
 import type { HomeDeps, HomeSync, MadeFile } from "./handlers/home.ts";
 import { createFillService, fillHttp } from "./handlers/fill.ts";
 import type { FillSource, FillUse } from "./handlers/fill.ts";
-import { bindFill, bindHost, boundHost, ensure as ensureSchema } from "./projections.ts";
+import { bindFill, bindHost, boundHost, ensure as ensureSchema, personalChrome } from "./projections.ts";
+import { allClosed, chatClosed, worksIn } from "./chrome-jobs.ts";
 import { inTurn, markOwnProfiles, reconcileClaims, turnActive, turnEnded, turnStarted } from "./sbrowser/room.ts";
 import { dropPausesOfAgent } from "./sbrowser/pause.ts";
 import { browserOfDeleted, browserOfLeaver, browserOfRestored, forgetExpired } from "./sbrowser/forget.ts";
@@ -46,13 +47,14 @@ import {
   nodeResult,
   nodeStreamInput,
   nodeStreamOpen,
+  nodeStreamSees,
 } from "./handlers/node.ts";
 import { nodeRun } from "./remote.ts";
 import { ToolError } from "./handlers/tools/common.ts";
 import type { ToolAnswer, ToolCode, ToolHost } from "./handlers/tools/common.ts";
 import type { CompCtx, ComputerHost, HostKind, Probe, RecordResult, SessionInfo } from "./projections.ts";
 import "./sbrowser/migrate.ts";
-import { browserStreamInput, browserStreamOpen } from "./sbrowser/handlers.ts";
+import { browserStreamInput, browserStreamOpen, browserStreamSees } from "./sbrowser/handlers.ts";
 import "./sbrowser/room.ts";
 import { bindSpaceBrowser, spaceBrowser } from "./sbrowser/port.ts";
 import type { SpaceBrowser } from "./sbrowser/port.ts";
@@ -969,6 +971,9 @@ export function buildComputerHost(c: ComputersHostConfig): ComputerHost & ToolHo
   });
 }
 
+/** The host says how it ends open live views; a take-over ends everybody else's before it gives out the controls (live-views.ts). */
+export { onTakeOver } from "./live-views.ts";
+
 /** The address of a computer on this machine, for a site served from it; null when there is none or it is not running. */
 export async function localComputerAddress(computerId: string): Promise<string | null> {
   return (await boundHost()?.address?.(computerId)) ?? null;
@@ -1042,16 +1047,83 @@ bindMigrationPort("browserReady", async () => {
 
 /** An agent moved to Trash (also a person's Assistant when the person leaves): its Space browser stops and its profile is kept while it can be restored, then removed (sbrowser/forget.ts). */
 export const consumers = {
+  // the person said no (or the ask ran out) to an agent's send from their own Chrome: the page action it named is forgotten there, and what the browser paused for it fails, so nothing can go later. A yes needs
+  // nothing here: the approved call is the send itself.
+  "computers.chrome_send_refused": {
+    on: ["gate.denied", "gate.expired"],
+    run: async (ctx: CompCtx, event: { name: string; payload: { holdId?: unknown; capName?: unknown } }): Promise<string[]> => {
+      const cap = event.payload.capName;
+      if (typeof cap !== "string" || !cap.startsWith("computers.chrome.send") || typeof event.payload.holdId !== "string") return [];
+      const port = personalChrome();
+      if (!port) return [];
+      let hold: { heldId?: unknown; principal?: { id?: unknown }; actingFor?: unknown } | undefined;
+      try {
+        hold = ((await ctx.call("gate.holds.get", { holdId: event.payload.holdId })) as { hold?: typeof hold }).hold;
+      } catch {
+        return []; // standard-ok: a hold that cannot be read leaves its card to run out on its own (it ends at its expiry)
+      }
+      const heldId = hold?.heldId;
+      const agent = hold?.principal?.id;
+      const person = hold?.actingFor;
+      if (typeof heldId !== "string" || heldId === "" || typeof agent !== "string" || typeof person !== "string") return [];
+      // only the card of the agent that asked: that agent's own cards in that person's Chrome are the ones it may name
+      try {
+        if (!(await port.available({ space: ctx.space, person }))) return [];
+        const mine = (await port.call({ tool: "chrome_held", args: { all: false }, agent: { id: agent, name: agent }, space: ctx.space, person, timeoutMs: 10_000 })) as { cards?: Array<{ id?: unknown }> };
+        if (!(mine.cards ?? []).some((c) => c.id === heldId)) return [];
+      } catch {
+        return []; // standard-ok: Chrome did not answer; the card runs out at its expiry and fails what it paused
+      }
+      port.drop(heldId, person);
+      return [heldId];
+    },
+  },
+  // the agent asks to send what its person's Chrome holds: the card is final from that moment, so an approval from anywhere (the panel, the web app, the desktop app) releases what the card said when it was
+  // asked for, never a request the page added after. The ask is the Gate's own hold (gate.requested); the card must be one of the asking agent's own in that person's Chrome.
+  "computers.chrome_send_sealed": {
+    on: ["gate.requested"],
+    run: async (ctx: CompCtx, event: { name: string; payload: { holdId?: unknown; taskId?: unknown; capName?: unknown } }): Promise<string[]> => {
+      const cap = event.payload.capName;
+      if (typeof cap !== "string" || !cap.startsWith("computers.chrome.send") || typeof event.payload.holdId !== "string") return [];
+      const port = personalChrome();
+      if (!port) return [];
+      try {
+        const hold = ((await ctx.call("gate.holds.get", { holdId: event.payload.holdId })) as { hold?: { heldId?: unknown; principal?: { id?: unknown }; actingFor?: unknown } }).hold;
+        const heldId = hold?.heldId;
+        const agent = hold?.principal?.id;
+        const person = hold?.actingFor;
+        if (typeof heldId !== "string" || heldId === "" || typeof agent !== "string" || typeof person !== "string") return [];
+        if (!(await port.available({ space: ctx.space, person }))) return [];
+        const who = { id: agent, name: agent };
+        const mine = (await port.call({ tool: "chrome_held", args: { all: false }, agent: who, space: ctx.space, person, timeoutMs: 10_000 })) as { cards?: Array<{ id?: unknown }> };
+        if (!(mine.cards ?? []).some((c) => c.id === heldId)) return [];
+        await port.call({ tool: "chrome_held", args: { all: true, seal: heldId }, agent: who, space: ctx.space, person, timeoutMs: 10_000 });
+        // then that person's extension, and no one else's, learns which Approve task and hold the card is decided with: the panel never has to ask the Space for them
+        const taskId = event.payload.taskId;
+        if (typeof taskId === "string") port.linkHold(person, heldId, taskId, event.payload.holdId as string);
+        return [heldId];
+      } catch (e) {
+        // the card is not sealed: the extension refuses to release it ("It changed. Look again."), and the Allow from the panel seals it. Said, with the hold, so it is found
+        ctx.log.warn("a Chrome card could not be sealed when the agent asked to send it", { holdId: event.payload.holdId, error: e instanceof Error ? e.message : String(e) });
+        return [];
+      }
+    },
+  },
   // an agent mid-turn keeps its Space browser: make room never closes it (sbrowser/room.ts). turn.block says a running turn is alive; turn.waiting (parked on a person, a task or a time) ends the
   // protection, and the turn's continuation starts again with turn.started
   "computers.browser_turns": {
-    on: ["turn.started", "turn.block", "turn.waiting", "turn.completed", "turn.failed", "turn.cancelled"],
+    on: ["turn.started", "turn.block", "turn.waiting", "turn.completed", "turn.failed", "turn.cancelled", "thread.closed"],
     run: async (
       ctx: CompCtx,
-      event: { name: string; payload: { agentId?: unknown; turnId?: unknown } },
+      event: { name: string; payload: { agentId?: unknown; turnId?: unknown; threadId?: unknown } },
     ): Promise<void> => {
       const a = event.payload.agentId,
         t = event.payload.turnId;
+      if (event.name === "thread.closed") {
+        ensureSchema(ctx.db);
+        for (const done of chatClosed(ctx.db, String(event.payload.threadId))) if (!inTurn(ctx.space, done, ctx.now())) personalChrome()?.jobDone(done);
+        return;
+      }
       if (typeof t !== "string") return;
       if (event.name === "turn.block") {
         turnActive(t, ctx.now());
@@ -1060,6 +1132,10 @@ export const consumers = {
       if (event.name === "turn.started") {
         if (typeof a === "string") {
           turnStarted(ctx.space, a, t, ctx.now());
+          if (typeof event.payload.threadId === "string") {
+            ensureSchema(ctx.db);
+            worksIn(ctx.db, a, event.payload.threadId);
+          }
           // no warm start here since rc.44 (owner ruling 13 Nov: the browser is asleep by default; the agent wakes it, a person wakes it by pressing the picture): a turn does not say whether it will browse,
           // and a start for every turn kept Chromium running for agents that never opened a page. sbrowser/warm.ts stays for an explicit computers.browser.warm ask.
         }
@@ -1067,6 +1143,9 @@ export const consumers = {
       }
       // a stop (or a failure) ends a pause on the agent's browsers by itself: whoever pressed Stop, the call that waits behind the pause never runs after it (sbrowser/pause.ts)
       turnEnded(ctx.space, typeof a === "string" ? a : "", t);
+      // the chat was closed while this turn ran (the agent marked its own work done): the job is over now, so what it opened in a person's Chrome closes a little later
+      ensureSchema(ctx.db);
+      if (typeof a === "string" && allClosed(ctx.db, a) && !inTurn(ctx.space, a, ctx.now())) personalChrome()?.jobDone(a);
       // only when the agent has no other turn running: an agent working in two chats is not stopped in one because the other was (a pause is the browser's, not a chat's)
       if (
         (event.name === "turn.cancelled" || event.name === "turn.failed") &&
@@ -1155,11 +1234,13 @@ export const hostCalls = {
     tryRun(ctx.db, "DELETE FROM computers_recordings WHERE agent_id = ?", i.agentId);
     tryRun(ctx.db, "DELETE FROM computers_migration WHERE agent_id = ?", i.agentId);
     tryRun(ctx.db, "DELETE FROM computers_computers WHERE agent_id = ?", i.agentId);
+    tryRun(ctx.db, "DELETE FROM computers_chrome_chats WHERE agent_id = ?", i.agentId);
     for (const t of ["computers_browser_gone", "computers_browser_hold", "computers_browser_pause"])
       tryRun(ctx.db, `DELETE FROM ${t} WHERE profile_id = ?`, profile ?? i.agentId);
     return {};
   },
   "computers.browser_stream_open": browserStreamOpen,
+  "computers.browser_stream_sees": browserStreamSees,
   "computers.browser_stream_input": browserStreamInput,
   "computers.workspace_claim": workspaceClaim,
   "computers.workspace_release": workspaceRelease,
@@ -1168,6 +1249,7 @@ export const hostCalls = {
   "computers.node_result": nodeResult,
   "computers.node_home_check": nodeHomeCheck,
   "computers.stream_open": nodeStreamOpen,
+  "computers.stream_sees": nodeStreamSees,
   "computers.stream_input": nodeStreamInput,
   "computers.node_recording_check": nodeRecordingCheck,
 };

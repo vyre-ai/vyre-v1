@@ -390,7 +390,11 @@ test("no note for a turn put back because the host was closing: it is redelivere
   second.receive({ threadId: "T", author: person, body: "And then the summary" });
   await second.idle("T");
   const inputs = m.p.sessions.flatMap((x) => x.inputs);
-  assert.equal(inputs[0]?.trigger?.body, LONG, "the long ask runs again, as it should");
+  assert.deepEqual(
+    [...(inputs[0]?.waiting ?? []), inputs[0]?.trigger].map((x) => x?.body),
+    [LONG, "And then the summary"],
+    "the long ask runs again, as it should, and what was sent after it is read with it",
+  );
   assert.ok(
     inputs.every(
       (i) => !(i.notice ?? "").includes("That turn is closed") && !i.history.some((h) => h.body === STOPPED_MARK),

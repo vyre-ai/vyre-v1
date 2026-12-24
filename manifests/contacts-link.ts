@@ -236,6 +236,7 @@ export default defineManifest({
       label: "check",
     }),
     write("contacts.address.add", "Add an email, phone or handle to a contact", {
+      gate: { act: "authority", scope: "data", when: "records.changes_address(input)" },
       in: {
         contactId: id.record,
         kind: t.enm("email", "phone", "handle"),
@@ -261,6 +262,7 @@ export default defineManifest({
       offline: "queue",
     }),
     write("contacts.address.set_primary", "Make one address the primary email or phone of a contact", {
+      gate: { act: "authority", scope: "data", when: "records.changes_address(input)" },
       in: { contactId: id.record, addressId: adrId },
       out: { address: addrRow },
       on: ["record", "/contactId"],
@@ -279,6 +281,7 @@ export default defineManifest({
       "contacts.preferences.set",
       "Set consent, Do-not-contact and channel opt-outs (source and time are stamped)",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           contactId: id.record,
           emailConsent: t.opt(prefs.emailConsent),
@@ -345,6 +348,7 @@ export default defineManifest({
       },
     ),
     write("contacts.suppression.remove", "Take an address off the suppression list (a person decision, audited)", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { suppressionId: supId, note: t.opt(t.str()) },
       out: { removed: t.bool() },
       perm: "records.delete",

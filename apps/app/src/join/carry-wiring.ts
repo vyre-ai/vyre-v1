@@ -56,7 +56,7 @@ export function haveAccountDeps(device: { deviceName: string; deviceClass: strin
       const normalized = normalizeSpaceAddress(typed);
       const address = normalized ? spaceEndpoint(normalized) : null;
       if (!address)
-        throw new CarryError("unreachable", "That is not a Space address. It looks like northwind.vyre.run.");
+        throw new CarryError("unreachable", "That is not a Space address. It looks like yourteam.vyre.run.");
       try {
         return { ...(await homeOptions(deps, address)), address };
       } catch {

@@ -21,6 +21,9 @@
 
 set -eu
 
+# The data format this release keeps the Space in; the same number as DATA_FORMAT in host/src/daemon/upgrade-backup.ts (a test holds them together). A release from before this line has format 1.
+DATA_FORMAT=2
+
 # real_path PATH: PATH with every link resolved. readlink -f where it works; macOS before 12.3 has no -f, so links are followed one by one there.
 real_path() {
   readlink -f "$1" 2>/dev/null && return 0
@@ -60,9 +63,12 @@ BACKUP_DIR=$(cat "$DIR/backup-dir" 2>/dev/null || printf '%s/backups' "$DIR")
 UNIT_DIR=${VYRE_SYSTEMD_DIR:-/etc/systemd/system}
 KEEP_RELEASES=3
 
-say() { printf '%s\n' "$*"; }
-die() { printf 'vyre-server: %s\n' "$1" >&2; exit "${2:-1}"; }
-cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; [ -z "${STAGE:-}" ] || rm -rf "$STAGE"; [ -z "${RSTAGE:-}" ] || rm -rf "$RSTAGE"; [ -z "${LOCKDIR:-}" ] || rm -f "$LOCKDIR/pid" "$LOCKDIR/child"; rmdir "$LOCKDIR" 2>/dev/null || true; return 0; }
+# say never fails: the output may be a log on the disk that just ran full, and a line nobody can read must not end an update halfway.
+say() { printf '%s\n' "$*" 2>/dev/null || true; }
+# tell FORMAT ARG...: a line for people on stderr, and like say it never ends the work.
+tell() { printf "$@" >&2 2>/dev/null || true; }
+die() { printf 'vyre-server: %s\n' "$1" >&2 || true; exit "${2:-1}"; }
+cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; [ -z "${STAGE:-}" ] || rm -rf "$STAGE"; [ -z "${RSTAGE:-}" ] || rm -rf "$RSTAGE"; [ -z "${LOCKDIR:-}" ] || rm -f "$LOCKDIR/pid" "$LOCKDIR/child" "$DIR/state/update.boot"; rmdir "$LOCKDIR" 2>/dev/null || true; return 0; }
 
 # BEGIN diskcheck
 # disk_encrypted DIR: 0 when the volume that holds DIR is encrypted, 1 when it is not, 2 when it cannot be told.
@@ -258,7 +264,7 @@ dc() {
 }
 
 # ensure_scratch_compose: on a Mac the data folder is the Mac's own folder shared into Docker's virtual machine (virtiofs, SMB or 9p), and that file system answers chmod of a unix socket with EINVAL, so every
-# agent turn failed with engine.mcp_unavailable (Meier, 1 Dec 2026). The scratch folder (the engine's sockets, shims and homes; rebuilt on demand) is a named volume inside the VM instead, mounted over
+# agent turn failed with engine.mcp_unavailable (Larkin, 1 Dec 2026). The scratch folder (the engine's sockets, shims and homes; rebuilt on demand) is a named volume inside the VM instead, mounted over
 # <data>/scratch. Written to its own file, like the backups folder, so an install made before this gets it at its next start or update with nothing else changed. Returns 0 when compose.scratch.yml is
 # in place and may be passed (a Mac only); on Linux the data folder is a local disk and the file is removed (return 1).
 ensure_scratch_compose() {
@@ -377,10 +383,19 @@ cmd_status() {
   printf '\nTrusted proxies: %s\n' "$(sed -n 's/^VYRE_TRUSTED_PROXIES=//p' "$DIR/compose.env" 2>/dev/null | head -n 1 | grep . || printf 'none (only this machine)')"
   printf 'Extra addresses: %s\n' "$(sed -n 's/^VYRE_ALSO_ADDRESS=//p' "$DIR/compose.env" 2>/dev/null | head -n 1 | grep . || printf 'none')"
 }
+# on_disk FILE...: waits until these files are really on the disk. A file written a moment before the power goes can come back empty, also when it was renamed into place. Never a reason to stop: without it the server is as safe as before.
+on_disk() { sync "$@" 2>/dev/null || sync 2>/dev/null || true; }
+# env_put TEXT: compose.env becomes TEXT, whole or not at all: read back before it takes the place of the old one, because a full disk can leave a file short or empty.
+env_put() {
+  _en="$DIR/compose.env.new"
+  if [ ! -f "$DIR/compose.env" ] || cp -p "$DIR/compose.env" "$_en" 2>/dev/null; then
+    if { printf '%s\n' "$1" >"$_en"; } 2>/dev/null && [ "$(cat "$_en" 2>/dev/null)" = "$1" ]; then on_disk "$_en"; mv -f "$_en" "$DIR/compose.env" && return 0; fi
+  fi
+  rm -f "$_en"; return 1
+}
 # env_set KEY VALUE: compose.env with KEY set to VALUE (removed when VALUE is empty); every other line as it was.
 env_set() {
-  { grep -v "^$1=" "$DIR/compose.env" || true; [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"; } >"$DIR/compose.env.new" || { rm -f "$DIR/compose.env.new"; die "could not write $DIR/compose.env"; }
-  mv -f "$DIR/compose.env.new" "$DIR/compose.env"
+  env_put "$(grep -v "^$1=" "$DIR/compose.env" || true; [ -z "$2" ] || printf '%s=%s\n' "$1" "$2")" || die "could not write $DIR/compose.env; is the disk full?"
 }
 env_get() { sed -n "s/^$1=//p" "$DIR/compose.env" 2>/dev/null | head -n 1; }
 # bridge_gateway: the address the server sees for everything that arrives through a published port (Docker's userland proxy); empty when it cannot be read.
@@ -523,7 +538,7 @@ cmd_claim_link() {
 # ---- the schedules and the Docker this server lives in --------------------------------------------------------------------------------
 # select_docker_context: a Mac can hold several Docker engines (Docker Desktop, OrbStack, one Colima machine per profile), and `docker` talks to whichever is in use at that moment. This server's containers are in
 # one of them, so every command must go to that one: the one named in DOCKER_CONTEXT (the command's wrapper names the one the installer used), else the one recorded in state/docker-context, else the one where
-# this install's containers are found (and then recorded). A doctor run from a shell whose context was something else used to report vyred and caddy DOWN (Meier, 7 Dec 2026).
+# this install's containers are found (and then recorded). A doctor run from a shell whose context was something else used to report vyred and caddy DOWN (Larkin, 7 Dec 2026).
 select_docker_context() {
   command -v docker >/dev/null 2>&1 || return 0
   _dcf="$DIR/state/docker-context"
@@ -722,7 +737,7 @@ SPACEDB_QUERY_JS="try{const {DatabaseSync}=require('node:sqlite');const d=new Da
 # spacedb_node JS ARGS...: node in the virtual machine with /data = the Space folder: in the running vyred when there is one (SPACEDB_CID), else a one-shot container of the server's image.
 spacedb_node() {
   if [ -n "$SPACEDB_CID" ]; then docker exec "$SPACEDB_CID" node --no-warnings -e "$@"
-  else docker run --rm --network none --user 1000:1000 -v "$DATA_DIR/space:/data" --entrypoint node "$SPACEDB_IMG" --no-warnings -e "$@"; fi
+  else docker run --rm --network none --log-driver none --user 1000:1000 -v "$DATA_DIR/space:/data" --entrypoint node "$SPACEDB_IMG" --no-warnings -e "$@"; fi
 }
 # spacedb_vm KIND DB [ARG]: as space_db, inside the virtual machine. 3 when there is no safe reader (no Docker, no running vyred and no server image named).
 spacedb_vm() {
@@ -762,7 +777,7 @@ spacedb_host() {
       fi
       if [ "$_snode" = 1 ]; then node --no-warnings -e "$SPACEDB_HOST_SNAP_JS" "$2" "$3" && return 0; rm -f "$3"; return 1; fi
       [ -n "$_simg" ] && command -v docker >/dev/null 2>&1 || return 3
-      docker run --rm --network none --user 1000:1000 -v "$_sd:/in" --entrypoint node "$_simg" --no-warnings -e "$SPACEDB_SNAP_JS" "/in/$_sb" >"$3.part" && mv -f "$3.part" "$3" && return 0
+      docker run --rm --network none --log-driver none --user 1000:1000 -v "$_sd:/in" --entrypoint node "$_simg" --no-warnings -e "$SPACEDB_SNAP_JS" "/in/$_sb" >"$3.part" && mv -f "$3.part" "$3" && return 0
       rm -f "$3.part"; return 1 ;;
     check)
       if command -v sqlite3 >/dev/null 2>&1; then [ "$(sqlite3 "$2" 'PRAGMA integrity_check' 2>/dev/null)" = ok ]; return; fi
@@ -807,10 +822,10 @@ refresh_disk_env() {
   # Docker's data root: agent browser sign-ins live in Docker volumes there. The server inside Docker cannot see it, so the host says what it sees: encrypted, plain, or unknown (cannot tell).
   rd=$(docker_root_dir); rstate=""
   [ -z "$rd" ] || rstate=$(docker_root_state "$rd")
-  { grep -v -e '^VYRE_DISK_ENCRYPTION=' -e '^VYRE_DISK_ENCRYPTION_SINCE=' -e '^VYRE_DOCKER_ROOT_DIR=' -e '^VYRE_DOCKER_ROOT_STATE=' "$DIR/compose.env" || true
+  _de=$(grep -v -e '^VYRE_DISK_ENCRYPTION=' -e '^VYRE_DISK_ENCRYPTION_SINCE=' -e '^VYRE_DOCKER_ROOT_DIR=' -e '^VYRE_DOCKER_ROOT_STATE=' "$DIR/compose.env" || true
     [ -z "$k" ] || printf 'VYRE_DISK_ENCRYPTION=%s\nVYRE_DISK_ENCRYPTION_SINCE=%s\n' "$k" "$since"
-    [ -z "$rstate" ] || printf 'VYRE_DOCKER_ROOT_DIR=%s\nVYRE_DOCKER_ROOT_STATE=%s\n' "$rd" "$rstate"; } >"$DIR/compose.env.new" || { rm -f "$DIR/compose.env.new"; return 1; }
-  if cmp -s "$DIR/compose.env" "$DIR/compose.env.new"; then rm -f "$DIR/compose.env.new"; else mv -f "$DIR/compose.env.new" "$DIR/compose.env"; fi
+    [ -z "$rstate" ] || printf 'VYRE_DOCKER_ROOT_DIR=%s\nVYRE_DOCKER_ROOT_STATE=%s\n' "$rd" "$rstate")
+  [ "$(cat "$DIR/compose.env")" = "$_de" ] || env_put "$_de"
 }
 
 # docker_root_state DIR: encrypted, plain, or unknown. Unknown is not plain: on a Mac the root is inside Docker's virtual machine (no folder here to look at), and a root that cannot be resolved cannot be judged.
@@ -866,7 +881,7 @@ backup_findings() {
   _bfree=$(df -Pm "$BACKUP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   if [ -n "$_bfree" ] && [ "${_bneed:-0}" -gt 0 ]; then
     _bwant=$((_bneed + 256))
-    _brec=$(ls -1 "$BACKUP_DIR"/vyre-pre-*.tar.gz "$BACKUP_DIR"/vyre-scheduled-*.tar.gz 2>/dev/null | xargs du -sk 2>/dev/null | awk '{ s += $1 } END { print int(s / 1024) }')
+    _brec=$(old_backups room | while IFS= read -r _bo; do du -sk "$_bo"; done 2>/dev/null | awk '{ s += $1 } END { print int(s / 1024) }')
     if [ "$_bfree" -le "$_bwant" ]; then
       if [ "$((_bfree + ${_brec:-0}))" -le "$_bwant" ]; then
         finding host.backup_room degraded "An update needs up to $_bwant MB free for its backup, and $_bfree MB are free in $BACKUP_DIR (older update and scheduled backups, $((_brec + 0)) MB, are removed first and still would not be enough). Free room or point the backups folder at a bigger disk (its path is in $DIR/backup-dir); until then an update stops before it changes anything."
@@ -1133,6 +1148,22 @@ data_volumes() {
   done
 }
 
+# end_answers: ends the answers that run in a 1.x server, right before it is stopped. 1.x writes an answer that its stop cuts off as finished: nobody is told, and the new version finds nothing to pick up.
+# Ended first, each chat says that it was stopped for an update. A 2.x picks its answers up again by itself after a stop, so it is left alone. The program runs inside the server's container, where the
+# local address and its token are; the token is never printed. It never stops an update: what could not be ended is said. VYRE_END_WAIT_MS is how long it waits for the last one to end.
+END_ANSWERS_JS='const fs=require("node:fs"),b="http://127.0.0.1:"+(process.env.VYRE_PORT||8420)+"/local/daemon/",h={authorization:"Bearer "+fs.readFileSync((process.env.VYRE_DATA_DIR||"/data")+"/admin.token","utf8").trim()};const ask=async(m,p)=>{const r=await fetch(b+p,{method:m,headers:h,signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error("refused");return Number((await r.json()).data.turns)};(async()=>{const had=await ask("GET","busy");let left=had;if(had>0){left=await ask("POST","stop-turns");const end=Date.now()+Number(process.env.VYRE_END_WAIT_MS||10000);while(left>0&&Date.now()<end){await new Promise(r=>setTimeout(r,100));left=await ask("GET","busy")}}console.log(had+" "+left)})().catch(()=>process.exit(1))'
+end_answers() {
+  case "$(cur_version)" in 0.*|1.*) ;; *) return 0 ;; esac
+  _ec=$(spacedb_vyred) || return 0
+  _en=$(docker exec "$_ec" node --no-warnings -e "$END_ANSWERS_JS" 2>/dev/null) || _en=""
+  case "$_en" in *[!0-9\ ]*|"") say "  (could not ask the server which answers are still being written; one that runs now may be cut off)"; return 0 ;; esac
+  _el=${_en#* }; _ed=$((${_en% *} - _el))
+  if [ "$_ed" = 1 ]; then say "  Ended 1 answer that was still being written. Its chat says so, and the person can ask again."
+  elif [ "$_ed" -gt 1 ]; then say "  Ended $_ed answers that were still being written. Their chats say so, and the people can ask again."; fi
+  [ "$_el" = 0 ] || say "  ($_el $([ "$_el" = 1 ] && printf answer || printf answers) could not be ended and may be cut off)"
+  return 0
+}
+
 # stop_strays: `dc stop` stops what compose runs. Anything else with the data folder mounted (a container started outside compose) would still be writing, so it is stopped
 # too, by name in the output, and written to state/stopped-strays for resume_strays to start again.
 stop_strays() {
@@ -1333,9 +1364,13 @@ backup_data() {
   if [ "${free_mb:-0}" -le "$need_total" ]; then prune_backups room; free_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}'); fi
   if [ "${free_mb:-0}" -le "$need_total" ]; then
     man_mb=$(du -sk "$BACKUP_DIR"/vyre-manual-*.tar.gz 2>/dev/null | awk '{ s += $1 } END { print int(s / 1024) }')
-    die "not enough room for a backup ($need_mb MB of data, $free_mb MB free; the backup needs $need_total MB, so $((need_total - ${free_mb:-0})) MB more must be free in $BACKUP_DIR). Older update and scheduled backups were removed first; manual backups are never removed$([ "${man_mb:-0}" -gt 0 ] && printf ' and take %s MB' "$man_mb"). Free that room, or point the backups folder at a bigger disk (its path is in $DIR/backup-dir); nothing was changed."
+    die "not enough room for a backup ($need_mb MB of data, $free_mb MB free; the backup needs $need_total MB, so $((need_total - ${free_mb:-0})) MB more must be free in $BACKUP_DIR). Older update and scheduled backups were removed first; manual backups are never removed$([ "${man_mb:-0}" -gt 0 ] && printf ' and take %s MB' "$man_mb")$(_kb=$(kept_backup); [ -z "$_kb" ] || printf '; %s, from before the first try of an update, is kept until an update succeeds' "$(basename "$_kb")"). Free that room, or point the backups folder at a bigger disk (its path is in $DIR/backup-dir); nothing was changed."
   fi
-  if [ "$BACKUP_MODE" = stopped ]; then dc stop >/dev/null || true; stop_strays; fi
+  if [ "$BACKUP_MODE" = stopped ]; then
+    end_answers; dc stop >/dev/null || true; stop_strays
+    # the container the databases were going to be read in is off now: look again, so a one-shot container of the same image reads them instead
+    [ "$streaming" = 0 ] || SPACEDB_CID=$(spacedb_vyred) || SPACEDB_CID=""
+  fi
   umask 077
   built=0
   if [ "$streaming" = 1 ]; then
@@ -1373,22 +1408,35 @@ backup_data() {
   prune_backups
 }
 
-# prune_backups: old backups go by kind, never across kinds, and only the kinds nobody chose to take are pruned. A manual backup (vyre-manual-...: `vyre-server backup`) is a person's own and is
-# never removed here; a name this script does not know is left alone too (19 Nov, a Mac mini: the CLI deleted a manual backup nobody asked it to). Pruned: the newest 2 taken before an update
-# (vyre-pre-<version>-...) stay, the newest 2 taken before a restore stay (12 Nov: twelve manual backups once evicted the only good copy from before a failed update). What goes is named; when manual
-# backups pile up, the one line below says how much room they take.
-prune_backups() {
+# kept_backup: the backup from before the first try of an update that has not succeeded yet, when it is still there.
+kept_backup() { _kb=$(cat "$DIR/state/keep-backup" 2>/dev/null) || return 0; [ ! -f "$_kb" ] || printf '%s\n' "$_kb"; }
+# keep_first_backup: marks it before the switch, on the disk, so it also holds when the power goes and nothing here gets to clean up. A later try leaves the mark where it is.
+keep_first_backup() {
+  [ -z "$(kept_backup)" ] || return 0
+  printf '%s\n' "$BACKUP_FILE" >"$DIR/state/keep-backup"
+  on_disk "$DIR/state/keep-backup" "$DIR/state"
+}
+
+# old_backups [room]: the backups that may go, one a line.
+old_backups() {
   # `room`: the next backup needs the room, so only what is older than the newest backup of each kind goes (update, restore, scheduled): the newest completed one is never removed before the new one has been written and read back
   if [ "${1:-}" = room ]; then k_pre=1; k_sch=1; else k_pre=2; k_sch=2; fi
-  ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | awk -v kpre="$k_pre" -v ksch="$k_sch" '
+  ls -1t "$BACKUP_DIR"/vyre-*.tar.gz 2>/dev/null | awk -v kpre="$k_pre" -v ksch="$k_sch" -v kept="$(kept_backup)" '
     { n = $0; sub(/.*\//, "", n)
       if (n ~ /^vyre-pre-restore-/) { kind = "pre-restore"; keep = kpre }
       else if (n ~ /^vyre-pre-[0-9]/) { kind = "pre-update"; keep = kpre }
       else if (n ~ /^vyre-scheduled-/) { kind = "scheduled"; keep = ksch }
       else next
-      if (++seen[kind] > keep) print $0 }' | while IFS= read -r old; do
+      if (++seen[kind] > keep && $0 != kept) print $0 }'
+}
+
+# prune_backups: old backups go by kind, never across kinds, and only the kinds nobody chose to take are pruned. A manual backup (vyre-manual-...: `vyre-server backup`) is a person's own and is
+# never removed here; a name this script does not know is left alone too (19 Nov, a Mac mini: the CLI deleted a manual backup nobody asked it to). Pruned: the newest 2 taken before an update
+# (vyre-pre-<version>-...) stay, the newest 2 taken before a restore stay (12 Nov: twelve manual backups once evicted the only good copy from before a failed update). What goes is named; when manual
+# backups pile up, the one line below says how much room they take.
+prune_backups() {
+  old_backups "${1:-}" | while IFS= read -r old; do
     [ "$old" != "$out" ] || continue
-    [ "$old" != "$(cat "$DIR/state/keep-backup" 2>/dev/null)" ] || continue
     rm -f "$old" && say "  Removed an older backup: $(basename "$old")"
   done
   [ "${1:-}" != room ] || return 0
@@ -1566,10 +1614,11 @@ update_skipped_line() {
   printf '%s did not start here and was rolled back on %s %s. It will not be tried again; the next release will.' "$_sv" "$_day" "$_mon"
 }
 
+# record_update FROM TO RESULT SECONDS REASON: for people and the doctor. It never fails: an update does not end over a line that could not be written.
 record_update() {
   mkdir -p "$DIR/state"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$4" "$5" >>"$DIR/state/updates.tsv"
-  printf '%s\n' "$3" >"$DIR/state/last-update-result"
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$4" "$5" >>"$DIR/state/updates.tsv"; } 2>/dev/null || true
+  put_line "$DIR/state/last-update-result" "$3" || true
 }
 
 set_current() {
@@ -1717,28 +1766,27 @@ settle_caddy() {
 # up_stack: bring the stack up on the current release, then make sure Caddy is on the new vyred.
 up_stack() { dc up -d --remove-orphans >/dev/null 2>&1 || return 1; settle_caddy || true; }
 
-# sync_image: compose.env names the image of the release `current` points at. Written whole and moved into place, so a cut-off write never leaves half a file.
+# sync_image [RELEASE]: compose.env names the image of the release `current` points at, or of RELEASE. Written whole and moved into place, so a cut-off write never leaves half a file.
 sync_image() {
-  img=$(sed -n 's/^VYRE_IMAGE=//p' "$DIR/current/images.lock" | head -n 1)
+  _rel="$DIR/current"; [ -z "${1:-}" ] || _rel="$DIR/releases/$1"
+  img=$(sed -n 's/^VYRE_IMAGE=//p' "$_rel/images.lock" | head -n 1)
   [ -n "$img" ] || return 1
   # the agent computer image of this release, by digest: vyred asks for exactly this one (compose.server.yml VYRE_AGENT_COMPUTER_IMAGE). A release without one leaves the line out and the default applies.
-  aimg=$(sed -n 's/^VYRE_AGENT_IMAGE=//p' "$DIR/current/images.lock" | head -n 1)
+  aimg=$(sed -n 's/^VYRE_AGENT_IMAGE=//p' "$_rel/images.lock" | head -n 1)
   # the Space browser image of this release, by digest (compose.server.yml VYRE_SPACE_BROWSER_IMAGE), the same way
-  bimg=$(sed -n 's/^VYRE_BROWSER_IMAGE=//p' "$DIR/current/images.lock" | head -n 1)
-  wimg=$(sed -n 's/^VYRE_WORKSPACE_IMAGE=//p' "$DIR/current/images.lock" | head -n 1)
+  bimg=$(sed -n 's/^VYRE_BROWSER_IMAGE=//p' "$_rel/images.lock" | head -n 1)
+  wimg=$(sed -n 's/^VYRE_WORKSPACE_IMAGE=//p' "$_rel/images.lock" | head -n 1)
   # the Word to PDF converter image, by digest: fetched by the server on first use
-  cimg=$(sed -n 's/^VYRE_CONVERTER_IMAGE=//p' "$DIR/current/images.lock" | head -n 1)
-  cp -p "$DIR/compose.env" "$DIR/compose.env.new" || return 1
-  { grep -v -e '^VYRE_IMAGE=' -e '^VYRE_AGENT_COMPUTER_IMAGE=' -e '^VYRE_SPACE_BROWSER_IMAGE=' -e '^VYRE_WORKSPACE_IMAGE=' -e '^VYRE_DOC_CONVERTER_IMAGE=' "$DIR/compose.env" || true; printf 'VYRE_IMAGE=%s\n' "$img"; [ -z "$aimg" ] || printf 'VYRE_AGENT_COMPUTER_IMAGE=%s\n' "$aimg"; [ -z "$bimg" ] || printf 'VYRE_SPACE_BROWSER_IMAGE=%s\n' "$bimg"; [ -z "$wimg" ] || printf 'VYRE_WORKSPACE_IMAGE=%s\n' "$wimg"; [ -z "$cimg" ] || printf 'VYRE_DOC_CONVERTER_IMAGE=%s\n' "$cimg"; } >"$DIR/compose.env.new" || { rm -f "$DIR/compose.env.new"; return 1; }
-  mv -f "$DIR/compose.env.new" "$DIR/compose.env"
+  cimg=$(sed -n 's/^VYRE_CONVERTER_IMAGE=//p' "$_rel/images.lock" | head -n 1)
+  env_put "$(grep -v -e '^VYRE_IMAGE=' -e '^VYRE_AGENT_COMPUTER_IMAGE=' -e '^VYRE_SPACE_BROWSER_IMAGE=' -e '^VYRE_WORKSPACE_IMAGE=' -e '^VYRE_DOC_CONVERTER_IMAGE=' "$DIR/compose.env" || true; printf 'VYRE_IMAGE=%s\n' "$img"; [ -z "$aimg" ] || printf 'VYRE_AGENT_COMPUTER_IMAGE=%s\n' "$aimg"; [ -z "$bimg" ] || printf 'VYRE_SPACE_BROWSER_IMAGE=%s\n' "$bimg"; [ -z "$wimg" ] || printf 'VYRE_WORKSPACE_IMAGE=%s\n' "$wimg"; [ -z "$cimg" ] || printf 'VYRE_DOC_CONVERTER_IMAGE=%s\n' "$cimg")" || return 1
   # a server with no domain (the relay) opens no port to the internet: 80 and 443 stay on this machine, unless the Space serves its own domain (set in the Console). In relay mode a site cannot have a custom domain, so nothing else is lost.
   if ! grep -q '^VYRE_ADDRESS=' "$DIR/compose.env"; then
     space_serves_domain && sd=0 || sd=$?
     case "$sd" in
       0)
         # the Space's own domain was set in the Console: its ports stay open (and an earlier closing of them is undone)
-        if grep -q '^VYRE_BIND=' "$DIR/compose.env"; then awk '$0 !~ /^VYRE_BIND=/' "$DIR/compose.env" >"$DIR/compose.env.new" && mv -f "$DIR/compose.env.new" "$DIR/compose.env"; fi ;;
-      1) grep -q '^VYRE_BIND=' "$DIR/compose.env" || printf 'VYRE_BIND=127.0.0.1\n' >>"$DIR/compose.env" ;;
+        if grep -q '^VYRE_BIND=' "$DIR/compose.env"; then env_put "$(grep -v '^VYRE_BIND=' "$DIR/compose.env" || true)" || return 1; fi ;;
+      1) grep -q '^VYRE_BIND=' "$DIR/compose.env" || env_put "$(cat "$DIR/compose.env"; printf 'VYRE_BIND=127.0.0.1\n')" || return 1 ;;
       *) say "  Could not tell whether this server serves its own domain, so ports 80 and 443 were left exactly as they were." ;;
     esac
   fi
@@ -1748,29 +1796,75 @@ sync_image() {
 # An update writes state/update.pending (the release it left) before it switches, and removes it once it has settled. If the file is still there when the next
 # command takes the lock, the update was cut off (killed, power loss): recover_pending puts the previous release back and starts it.
 PENDING_FILE() { printf '%s/state/update.pending' "$DIR"; }
+# note_before_switch LINK: the release to go back to, on the disk before `current` moves, with the lock beside it (lock_boot). Everything the way back has to write is written here, while there is
+# room: the settings as they are now and the number no process has. Going back is then only moving files, which a full disk allows. 1: no room, and nothing was changed.
+ENV_BEFORE() { printf '%s/state/compose.env.before' "$DIR"; }
+NOBODY=99999999
+put_line() { { printf '%s\n' "$2" >"$1.new"; } 2>/dev/null && [ "$(cat "$1.new" 2>/dev/null)" = "$2" ] && mv -f "$1.new" "$1" || { rm -f "$1.new"; return 1; }; }
+note_before_switch() {
+  rm -f "$(ENV_BEFORE)"
+  if ! { cp -p "$DIR/compose.env" "$(ENV_BEFORE)" 2>/dev/null && cmp -s "$DIR/compose.env" "$(ENV_BEFORE)" && put_line "$DIR/state/update.nobody" "$NOBODY" && put_line "$DIR/previous" "$1" && put_line "$(PENDING_FILE)" "$1"; }; then
+    rm -f "$(ENV_BEFORE)" "$DIR/state/update.nobody"; return 1
+  fi
+  for _nf in "$DIR/state/update.lock/pid" "$DIR/state/update.lock/child" "$DIR/state/update.boot"; do [ ! -f "$_nf" ] || on_disk "$_nf"; done
+  on_disk "$(ENV_BEFORE)" "$DIR/state/update.nobody" "$(PENDING_FILE)" "$DIR/previous" "$DIR/state/update.lock" "$DIR/state" "$DIR"
+}
+# image_of FILE: the server image a compose.env or an images.lock names.
+image_of() { sed -n 's/^VYRE_IMAGE=//p' "$1" 2>/dev/null | head -n 1; }
+# settings_back RELEASE: compose.env as it was under RELEASE: the kept copy, else written anew, else it is so already (cut off after an earlier try had put it back).
+settings_back() {
+  _want=$(image_of "$DIR/releases/$1/images.lock")
+  [ -n "$_want" ] || return 1
+  if [ "$(image_of "$(ENV_BEFORE)")" = "$_want" ] && mv -f "$(ENV_BEFORE)" "$DIR/compose.env"; then return 0; fi
+  sync_image "$1" || [ "$(image_of "$DIR/compose.env")" = "$_want" ]
+}
+# switch_back RELEASE: to an earlier release. It may be cut off anywhere, and the script of that release may be one that takes any living process with the number in the lock for the update (1.0.1). So the note
+# (update.pending names RELEASE) is on the disk first, then the image, and `current` moves last: until then this script does the start. For that one moment the lock names no process that can exist.
+# 1: the settings could not be put back; `current`, the settings and the note are as they were, and the next start tries again.
+switch_back() {
+  _lk="$DIR/state/update.lock"; _nob="$DIR/state/update.nobody"
+  if [ -d "$_lk" ]; then [ "$(cat "$_nob" 2>/dev/null)" = "$NOBODY" ] || put_line "$_nob" "$NOBODY" || return 1; on_disk "$_nob"; fi
+  settings_back "$1" || return 1
+  for _lf in pid child; do rm -f "$DIR/state/update.was-$_lf"; [ ! -f "$_lk/$_lf" ] || ln "$_lk/$_lf" "$DIR/state/update.was-$_lf" 2>/dev/null || cp "$_lk/$_lf" "$DIR/state/update.was-$_lf" || return 1; done
+  # a second name for the kept file, not the file itself: a try after another cut needs it again
+  if [ -d "$_lk" ]; then rm -f "$_nob.now"; ln "$_nob" "$_nob.now" 2>/dev/null || cp "$_nob" "$_nob.now" || return 1; mv -f "$_nob.now" "$_lk/pid" || return 1; rm -f "$_lk/child"; fi
+  on_disk "$_lk" "$DIR/state" "$DIR"
+  set_current "$1" || return 1
+  rm -f "$(PENDING_FILE)" "$(ENV_BEFORE)" "$_nob"
+  for _lf in pid child; do [ ! -f "$DIR/state/update.was-$_lf" ] || mv -f "$DIR/state/update.was-$_lf" "$_lk/$_lf"; done
+  on_disk "$DIR" "$DIR/state"
+}
+# recover_pending: 1 when the way back could not be finished. Then the note stays and nothing is started: the program of one version never runs with the image of another.
 recover_pending() {
   pf=$(PENDING_FILE)
   if [ -f "$pf" ]; then
     back=$(sed -n 's|^releases/||p' "$pf" | head -n 1)
     if [ -n "$back" ] && [ -f "$DIR/releases/$back/.complete" ]; then
       say "  An earlier update was cut off; going back to $back."
-      set_current "$back"
-      sync_image || true
+      switch_back "$back" || return 1
+    else
+      # the note cannot be read: the program and the image are of one version all the same
+      sync_image || [ "$(image_of "$DIR/compose.env")" = "$(image_of "$DIR/current/images.lock")" ] || return 1
+      rm -f "$pf" "$(ENV_BEFORE)" "$DIR/state/update.nobody"
     fi
-    rm -f "$pf"
   fi
   dc up -d --remove-orphans >/dev/null 2>&1 || true
 }
+NOT_BACK="could not finish going back to the version before; is the disk full? Free some room, then run: vyre-server start"
 update_interrupted() {
   trap '' INT TERM HUP
-  printf 'vyre-server: interrupted; putting the server back as it was.\n' >&2
-  recover_pending
+  tell 'vyre-server: interrupted; putting the server back as it was.\n'
+  recover_pending || tell 'vyre-server: %s\n' "$NOT_BACK"
   exit 143
 }
 
+# space_dbs_mb: how big the databases are together.
+space_dbs_mb() { du -cm "$DATA_DIR"/space/*.db* 2>/dev/null | awk 'END { print $1 + 0 }'; }
+# wait_healthy: three minutes, and one more for every GB of databases: the first start of a new data format copies and reads them all (5 GB took 108 s on a fast disk, 24 Dec 2026).
 wait_healthy() {
   n=0
-  while [ "$n" -lt "${VYRE_UP_WAIT:-180}" ]; do
+  _wmax=${VYRE_UP_WAIT:-$((180 + $(space_dbs_mb) / 1024 * 60))}
+  while [ "$n" -lt "$_wmax" ]; do
     check_quiet && return 0
     n=$((n + 3)); sleep 3
   done
@@ -1825,6 +1919,16 @@ prune_images() {
   return 0
 }
 
+# lock_boot PID: which start of the computer the lock of PID is from. After a restart another program can have that number, and the update would seem to run for good. It is
+# beside the lock, not in it: the script of 1.0 removes a lock by the names it knows, and could not remove one with a file more.
+drop_lock() { rm -f "$operation_lock_path/pid" "$operation_lock_path/child"; rmdir "$operation_lock_path" 2>/dev/null || true; }
+lock_boot() { printf '%s %s\n' "$1" "$(spacedb_host_boot)" >"$DIR/state/update.boot" 2>/dev/null || true; }
+# lock_before_restart PID: 0 when the lock of PID (or one whose number was lost) is from before the last restart. A computer that names no start (a Mac) is never sure: 1.
+lock_before_restart() {
+  _lnow=$(spacedb_host_boot); _lpid=; _lwas=
+  [ ! -f "$DIR/state/update.boot" ] || read -r _lpid _lwas <"$DIR/state/update.boot" || true
+  [ -n "$_lnow" ] && [ -n "$_lwas" ] && [ "$_lwas" != "$_lnow" ] && { [ -z "$1" ] || [ "$1" = "$_lpid" ]; }
+}
 lock_update_operation() {
   operation_lock_path="$DIR/state/update.lock"
   mkdir -p "$DIR/state"
@@ -1834,15 +1938,17 @@ lock_update_operation() {
     # the second half of an update (a child of the first) writes its own pid as `child`: the lock is live while either is alive, so a first half killed alone never lets
     # another command take the lock and roll back while the second half is still bringing the new release up
     kid=$(cat "$operation_lock_path/child" 2>/dev/null || true)
+    [ "$owner" != "$NOBODY" ] || [ ! -f "$DIR/state/update.boot" ] || owner=$(cut -d" " -f1 "$DIR/state/update.boot")
     case "$kid" in ""|*[!0-9]*) kid_alive=1; [ -n "$kid" ] || kid_alive=0 ;; *) kill -0 "$kid" 2>/dev/null && kid_alive=1 || kid_alive=0 ;; esac
-    case "$owner" in ""|*[!0-9]*) ;; *) kill -0 "$owner" 2>/dev/null || [ "$kid_alive" = 1 ] || { rm -f "$operation_lock_path/pid" "$operation_lock_path/child"; rmdir "$operation_lock_path" 2>/dev/null || true; } ;; esac
+    case "$owner" in ""|*[!0-9]*) ;; *) kill -0 "$owner" 2>/dev/null || [ "$kid_alive" = 1 ] || drop_lock ;; esac
+    ! lock_before_restart "$owner" || drop_lock
   fi
   # A failed contender owns nothing: EXIT cleanup must leave the active lock alone.
-  if mkdir "$operation_lock_path" 2>/dev/null; then LOCKDIR=$operation_lock_path; printf '%s\n' "$$" >"$operation_lock_path/pid"
+  if mkdir "$operation_lock_path" 2>/dev/null; then LOCKDIR=$operation_lock_path; { printf '%s\n' "$$" >"$operation_lock_path/pid"; } 2>/dev/null && [ "$(cat "$operation_lock_path/pid" 2>/dev/null)" = "$$" ] || die "no room on the disk of $DIR to begin; nothing was changed. Free some room, then run the same command again." 1; lock_boot "$$"
   elif [ -d "$operation_lock_path" ]; then die "another update or rollback is running (or died: check $operation_lock_path)." 75
   else die "could not create the update lock; check the install directory permissions." 1
   fi
-  [ ! -f "$(PENDING_FILE)" ] || recover_pending
+  [ ! -f "$(PENDING_FILE)" ] || recover_pending || die "$NOT_BACK" 1
 }
 
 parse_update_args() {
@@ -1888,13 +1994,13 @@ update_delegate() {
     sh "$new" update "$@" && urc=0 || urc=$?
   trap - INT TERM HUP
   # a child that says it finished must have switched: anything else is a second half that did not run
-  if [ "$urc" = 0 ] && [ "$(cur_version)" != "$REL_VERSION" ]; then printf 'vyre-server: the new release'"'"'s updater ended without installing %s.\n' "$REL_VERSION" >&2; urc=1; fi
+  if [ "$urc" = 0 ] && [ "$(cur_version)" != "$REL_VERSION" ]; then tell 'vyre-server: the new release'"'"'s updater ended without installing %s.\n' "$REL_VERSION"; urc=1; fi
   case "$urc" in
     0|4|5) ;;
     *)
       # the second half stopped before it finished: the old version back (an update cut off mid-switch left update.pending), and the server started
-      if [ -f "$(PENDING_FILE)" ]; then recover_pending; else dc up -d --remove-orphans >/dev/null 2>&1 || true; resume_strays; fi
-      if [ "$(cur_version)" = "$from" ] && [ -f "$DIR/state/update.started" ]; then printf 'vyre-server: the new release'"'"'s updater stopped before it finished (exit %s); the server was started again on %s.\n' "$urc" "$from" >&2; fi ;;
+      if [ -f "$(PENDING_FILE)" ]; then recover_pending || tell 'vyre-server: %s\n' "$NOT_BACK"; else dc up -d --remove-orphans >/dev/null 2>&1 || true; resume_strays; fi
+      if [ "$(cur_version)" = "$from" ] && [ -f "$DIR/state/update.started" ]; then tell 'vyre-server: the new release'"'"'s updater stopped before it finished (exit %s); the server was started again on %s.\n' "$urc" "$from"; fi ;;
   esac
   rm -f "$DIR/state/update.started"
   exit "$urc"
@@ -1930,6 +2036,8 @@ update_continue() {
   lp=$(cat "$DIR/state/update.lock/pid" 2>/dev/null || true)
   [ -n "$lp" ] && [ "$lp" = "${VYRE_UPDATE_LOCK_PID:-}" ] && kill -0 "$lp" 2>/dev/null || die "this is the second half of an update, but the update lock is not held by the first half that started it; nothing was changed."
   printf '%s\n' "$$" >"$DIR/state/update.lock/child"
+  # the first half may be of a version that does not note this
+  lock_boot "$lp"
   from=${VYRE_UPDATE_FROM:-}; REL_VERSION=${VYRE_UPDATE_TO:-}; started=${VYRE_UPDATE_STARTED:-$(date +%s)}
   [ -n "$from" ] && [ -f "$DIR/releases/$REL_VERSION/.complete" ] || die "the second half of the update was not told which release to install; nothing was changed."
   update_apply
@@ -1966,6 +2074,27 @@ prewarm_cache() {
   return 0
 }
 
+# second_copy_room: the first start of a release with a newer data format copies every database aside before it changes anything (host/src/daemon/upgrade-backup.ts), and a server with under 1024 MB free afterwards
+# counts as down, which would roll the update back. So that room is asked for here, while the old server still runs. Prints what is missing and returns 1; returns 0 when there is room. No copy will be made, so only the 1024 MB are asked for, when
+# the running release has this format already, or the copy of a try that never finished is still there and is used again.
+second_copy_room() {
+  _scopy=1
+  [ "$(sed -n 's/^DATA_FORMAT=//p' "$DIR/releases/$from/bin/vyre-server" 2>/dev/null | head -n 1)" != "$DATA_FORMAT" ] || _scopy=0
+  if [ ! -f "$DATA_DIR/space/data-format" ]; then
+    for _sc in "$DATA_DIR"/space/backups/pre-upgrade-format-*-to-"$DATA_FORMAT"-*; do case "$_sc" in *.partial) ;; *) [ ! -d "$_sc" ] || _scopy=0 ;; esac; done
+  fi
+  _sdb=$(space_dbs_mb)
+  _sneed=$((_sdb * 12 / 10 + 1152)); [ "$_scopy" = 1 ] || _sneed=1024
+  _sfree=$(df -Pm "$DATA_DIR/space" 2>/dev/null | awk 'NR==2 {print $4}')
+  [ -n "$_sfree" ] && [ "$_sfree" -lt "$_sneed" ] || return 0
+  if [ "$_scopy" = 0 ]; then
+    printf 'not enough room for this update: the new version needs %s MB free to start; %s MB free on the disk of %s. %s MB more must be free. Free some room, or make the disk bigger, and update again; nothing was changed.' "$_sneed" "$_sfree" "$DATA_DIR" "$((_sneed - _sfree))"
+    return 1
+  fi
+  printf 'not enough room for this update: the new version first keeps a second copy of the databases (%s MB) and needs %s MB free for that; %s MB free on the disk of %s. %s MB more must be free. Free some room, or make the disk bigger, and update again; nothing was changed.' "$_sdb" "$_sneed" "$_sfree" "$DATA_DIR" "$((_sneed - _sfree))"
+  return 1
+}
+
 # update_apply: pulls, backup, stop, switch, health check, roll back. Run by the new release's script (update_continue) or, for a new release that cannot, by the old one.
 update_apply() {
   for k in VYRE_IMAGE VYRE_AGENT_IMAGE VYRE_BROWSER_IMAGE VYRE_WORKSPACE_IMAGE VYRE_SANDBOX_IMAGE; do
@@ -1976,6 +2105,7 @@ update_apply() {
     if [ "$k" = VYRE_AGENT_IMAGE ]; then docker pull -q "$ref" >/dev/null 2>&1 || say "  (skipped: the old agent desktop image is not available for this computer, and nothing new needs it)"; continue; fi
     docker pull -q "$ref" >/dev/null || die "could not pull $ref; nothing was changed."
   done
+  _room=$(second_copy_room) || die "$_room"
   prewarm_cache
   trap update_interrupted INT TERM HUP
   if [ "$STOPPED_BACKUP" = 1 ]; then
@@ -1983,12 +2113,16 @@ update_apply() {
     backup_data "pre-$REL_VERSION"
     say "  Backed up to $BACKUP_FILE"
     backup_note
+    _room=$(second_copy_room) || { rm -f "$BACKUP_FILE"; dc up -d --remove-orphans >/dev/null 2>&1 || true; resume_strays; die "$_room"; }
   else
     # The backup is the long part (every database is copied and the folder is compressed). It is taken while the server keeps running, each database as one consistent snapshot, and
     # only then is the server stopped, so the Space is down for the switch and the restart alone. Writes made after a database was copied are not in the backup file.
     backup_data "pre-$REL_VERSION" live
     say "  Backed up to $BACKUP_FILE while the server kept running."
     backup_note
+    # the backup took room too. It is of data that is still here and never changed: left behind, one a night would fill the disk
+    _room=$(second_copy_room) || { rm -f "$BACKUP_FILE"; die "$_room"; }
+    end_answers
     dc stop >/dev/null || true
     stop_strays
   fi
@@ -1996,8 +2130,8 @@ update_apply() {
   : >"$DIR/state/update.started" 2>/dev/null || true
   prev_link=$(readlink "$DIR/current")
   [ -n "$prev_link" ] || { dc up -d --remove-orphans >/dev/null 2>&1 || true; die "the install has no current release to go back to; nothing was changed."; }
-  printf '%s\n' "$prev_link" >"$DIR/state/update.pending"
-  printf '%s\n' "$prev_link" >"$DIR/previous"
+  keep_first_backup
+  note_before_switch "$prev_link" || { rm -f "$DIR/state/update.started"; dc up -d --remove-orphans >/dev/null 2>&1 || true; resume_strays; die "no room on the disk of $DIR to keep the way back; nothing was changed."; }
   set_current "$REL_VERSION"
   ln -sfn "$DIR/vyre.env" "$DIR/releases/$REL_VERSION/vyre.env"
   ensure_metadata_block
@@ -2008,14 +2142,15 @@ update_apply() {
   elif ! up_stack; then reason="the new version did not start"
   elif ! wait_healthy; then reason="the new version did not pass its health check"
   fi
+  # healthy: the update is done. The note goes before anything else, and nothing after it may end the update: 1.0.1 would find the note, put its own program back and leave the new image.
+  [ -n "$reason" ] || rm -f "$DIR/state/update.pending" "$(ENV_BEFORE)" "$DIR/state/update.nobody"
   secs=$(( $(date +%s) - started ))
   resume_strays
   rm -f "$DIR/state/update.started"
   if [ -z "$reason" ]; then
     # Only a healthy install changes the daily updater's selected feed.
-    printf '%s\n' "$CHANNEL" >"$DIR/channel"
-    printf '%s\n' "$UPDATE_URL" >"$DIR/update-url"
-    rm -f "$DIR/state/update.pending"
+    put_line "$DIR/channel" "$CHANNEL" || true
+    put_line "$DIR/update-url" "$UPDATE_URL" || true
     record_update "$from" "$REL_VERSION" ok "$secs" ""
     rm -f "$DIR/state/keep-backup"
     prune_releases || true
@@ -2028,24 +2163,34 @@ update_apply() {
   said=$(server_said "$DIR/state/update-$REL_VERSION-failed.log")
   say "  $reason; going back to $from."
   [ -z "$said" ] || say "  The new version said: $said"
-  set_current "${prev_link#releases/}"
-  sync_image || true
-  rm -f "$DIR/state/update.pending"
+  if ! switch_back "${prev_link#releases/}"; then
+    # neither version is started: this one failed, and the one before has no settings yet. The note stays, so the next start goes back.
+    dc stop >/dev/null 2>&1 || true
+    record_update "$from" "$REL_VERSION" failed "$secs" "$reason" || true
+    die "the update to $REL_VERSION failed ($reason), and it $NOT_BACK. Backup: $BACKUP_FILE" 5
+  fi
   refresh_bin
   up_stack || true
-  # the backup from before this failed update is the one a person needs after a bad night: kept until an update succeeds (the first one since the last success)
-  [ -s "$DIR/state/keep-backup" ] || printf '%s\n' "$BACKUP_FILE" >"$DIR/state/keep-backup"
-  if wait_healthy; then record_update "$from" "$REL_VERSION" rolled_back "$secs" "$reason"; die "the update to $REL_VERSION failed ($reason) and the server is back on $from. Backup: $BACKUP_FILE" 4; fi
-  record_update "$from" "$REL_VERSION" failed "$secs" "$reason"
+  if wait_healthy; then record_update "$from" "$REL_VERSION" rolled_back "$secs" "$reason" || true; die "the update to $REL_VERSION failed ($reason) and the server is back on $from. Backup: $BACKUP_FILE" 4; fi
+  record_update "$from" "$REL_VERSION" failed "$secs" "$reason" || true
   said_old=$(server_said "$DIR/state/update-$REL_VERSION-rollback.log")
-  printf 'vyre-server: the update to %s failed (%s) and the server did not come back healthy on %s either.\n' "$REL_VERSION" "$reason" "$from" >&2
-  [ -z "$said_old" ] || printf '  The server says: %s\n' "$said_old" >&2
+  tell 'vyre-server: the update to %s failed (%s) and the server did not come back healthy on %s either.\n' "$REL_VERSION" "$reason" "$from"
+  [ -z "$said_old" ] || tell '  The server says: %s\n' "$said_old"
   bad=$(damaged_db_in "$DIR/state/update-$REL_VERSION-rollback.log" "$DIR/state/update-$REL_VERSION-failed.log")
-  [ -z "$bad" ] || printf '  The database %s is damaged (the server does not repair it).\n' "$DATA_DIR/space/$bad" >&2
-  printf '  To put back the data from just before this update, run:\n    vyre-server restore %s --yes\n' "$BACKUP_FILE" >&2
-  if [ "$STOPPED_BACKUP" = 1 ]; then printf '  That backup was taken with the server stopped, so nothing written before the update is lost. The data now in place is kept beside it.\n' >&2
-  else printf '  It loses what the Space wrote after that backup, which was taken moments before the server stopped for the switch. The data now in place is kept beside it.\n' >&2; fi
-  printf '  The server'"'"'s last log lines are in %s.\n' "$DIR/state/update-$REL_VERSION-rollback.log" >&2
+  [ -z "$bad" ] || tell '  The database %s is damaged (the server does not repair it).\n' "$DATA_DIR/space/$bad"
+  # below 1 GB the server calls itself unhealthy whatever version runs: room is the cure then, and the backup would only lose work
+  _left=$(df -Pm "$DATA_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+  if [ "${_left:-1024}" -lt 1024 ]; then
+    tell '  Only %s MB is free on the disk with the data. Make room first (1 GB or more), then run:\n    vyre-server start\n  Only if %s does not come back after that, use the backup. ' "$_left" "$from"
+  else tell '  '; fi
+  tell 'To put back the data from just before this update, run:\n    vyre-server restore %s --yes\n' "$BACKUP_FILE"
+  if [ "$STOPPED_BACKUP" = 1 ]; then tell '  That backup was taken with the server stopped, so nothing written before the update is lost. The data now in place is kept beside it.\n'
+  else tell '  It loses what the Space wrote after that backup, which was taken moments before the server stopped for the switch. The data now in place is kept beside it.\n'; fi
+  first=$(kept_backup)
+  if [ -n "$first" ] && [ "$first" != "$BACKUP_FILE" ]; then
+    tell '  An earlier try may have changed the data already. The backup from before the first try is still here:\n    vyre-server restore %s --yes\n' "$first"
+  fi
+  tell '  The server'"'"'s last log lines are in %s.\n' "$DIR/state/update-$REL_VERSION-rollback.log"
   exit 5
 }
 
@@ -2077,14 +2222,20 @@ cmd_rollback() {
   from=$(cur_version)
   [ "$from" != "$prev" ] || die "already on $prev."
   say "Switching from $from to $prev. Data written by $from stays; only the code goes back."
-  printf 'releases/%s\n' "$from" >"$DIR/previous"
-  set_current "$prev"
-  sync_image || die "the image of $prev could not be set; read $DIR/releases/$prev/images.lock."
+  # cut off from here on, the next start finishes it. `previous` names $prev until the end: somebody who asks again after a cut is never taken back to $from.
+  note_before_switch "releases/$prev" || die "no room on the disk of $DIR to switch safely; nothing was changed."
+  if ! switch_back "$prev"; then
+    [ "$(image_of "$DIR/compose.env")" = "$(image_of "$DIR/current/images.lock")" ] || die "could not finish going to $prev; is the disk full? The next vyre-server start finishes it."
+    rm -f "$(PENDING_FILE)" "$(ENV_BEFORE)" "$DIR/state/update.nobody"
+    die "the image of $prev could not be set (is the disk full? else read $DIR/releases/$prev/images.lock); nothing was changed."
+  fi
   ensure_metadata_block
   refresh_bin
   ensure_userns
-  up_stack || die "the server did not start on $prev. Read: vyre-server logs."
-  wait_healthy || die "the server did not become healthy on $prev. Read: vyre-server logs."
+  bad=""
+  if ! up_stack; then bad="did not start"; elif ! wait_healthy; then bad="did not become healthy"; fi
+  put_line "$DIR/previous" "releases/$from" || true
+  [ -z "$bad" ] || die "the server $bad on $prev. Read: vyre-server logs."
   record_update "$from" "$prev" rolled_back 0 "manual rollback"
   say "Running $prev."
 }

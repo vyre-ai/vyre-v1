@@ -17,16 +17,18 @@ test("engine.signin_resume listens to every way an AI account can arrive", () =>
 test("only an event that says an AI account arrived reaches the engine: not a share turned off, a login edit or a token refresh", async () => {
   const run = (consumers["engine.signin_resume"] as { run: (c: unknown, e: unknown) => Promise<{ skipped?: string }> })
     .run;
+  const space = { now: () => 0, db: { run: () => ({ changes: 0 }), all: () => [] } }; // no work waits for a full plan here
   const withKind = (kind: string | undefined) => ({
+    ...space,
     call: async () => {
       if (!kind) throw new Error("not found");
       return { item: { kind } };
     },
   });
   const skipped = async (c: unknown, e: unknown) => (await run(c, e)).skipped === "not_an_account";
-  assert.equal(await skipped({}, { name: "engine.subscription_share_changed", payload: { enabled: false } }), true);
-  assert.equal(await skipped({}, { name: "engine.subscription_share_changed", payload: { enabled: true } }), false);
-  assert.equal(await skipped({}, { name: "provider.added", payload: {} }), false);
+  assert.equal(await skipped(space, { name: "engine.subscription_share_changed", payload: { enabled: false } }), true);
+  assert.equal(await skipped(space, { name: "engine.subscription_share_changed", payload: { enabled: true } }), false);
+  assert.equal(await skipped(space, { name: "provider.added", payload: {} }), false);
   assert.equal(
     await skipped(withKind("login"), { name: "vault.item_updated", payload: { itemId: "v" } }),
     true,

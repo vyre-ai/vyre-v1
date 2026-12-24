@@ -17,6 +17,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "access.automation_senders": Handler<"access.automation_senders", X>;
   "access.check": Handler<"access.check", X>;
   "access.clears": Handler<"access.clears", X>;
+  "access.client_link": Handler<"access.client_link", X>;
+  "access.company_holds": Handler<"access.company_holds", X>;
   "access.connector_builder.grant": Handler<"access.connector_builder.grant", X>;
   "access.connector_builder.status": Handler<"access.connector_builder.status", X>;
   "access.deciders": Handler<"access.deciders", X>;
@@ -52,6 +54,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "access.propose_change": Handler<"access.propose_change", X>;
   "access.provider_check": Handler<"access.provider_check", X>;
   "access.reach": Handler<"access.reach", X>;
+  "access.reach_grant": Handler<"access.reach_grant", X>;
   "access.record_marks": Handler<"access.record_marks", X>;
   "access.request": Handler<"access.request", X>;
   "access.requests.approve": Handler<"access.requests.approve", X>;
@@ -73,6 +76,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "access.roles.update": Handler<"access.roles.update", X>;
   "access.share": Handler<"access.share", X>;
   "access.shares_of": Handler<"access.shares_of", X>;
+  "access.tv_lists": Handler<"access.tv_lists", X>;
   "access.unshare": Handler<"access.unshare", X>;
   "access.view_as": Handler<"access.view_as", X>;
   "folders.create": Handler<"folders.create", X>;

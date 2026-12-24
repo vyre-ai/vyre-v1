@@ -11,7 +11,7 @@ Bring an item back from Trash
 | Grant level | manage |
 | Risk | medium |
 | Resource | vault_item (/itemId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |
@@ -44,6 +44,11 @@ type Out = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -73,6 +78,18 @@ type Out = {
   },
   "output": {
     "item": {
+      "allowedHosts": [
+        "example"
+      ],
+      "allowedMethods": [
+        "example"
+      ],
+      "allowedPaths": [
+        "example"
+      ],
+      "allowedPlaces": [
+        "example"
+      ],
       "createdAt": 1760000000000,
       "fieldKeys": [
         "api_key"
@@ -86,6 +103,7 @@ type Out = {
       "lastRotatedAt": 1760000000000,
       "lastUsedAt": 1760000000000,
       "name": "example",
+      "onlyFor": "example",
       "owner": "usr_a1b2c3",
       "rotateEveryDays": 1,
       "scope": "mine",

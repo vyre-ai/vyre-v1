@@ -1,0 +1,1 @@
+- Settings and the first-run screens no longer say that something is "not available yet". Where an older screen does the job, the line opens it, with a "Back to Vyre 2.0" button to return; a person who may not open it gets no line. First-run steps with nothing behind them are passed over.

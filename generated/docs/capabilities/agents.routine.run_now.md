@@ -1,6 +1,6 @@
 # agents.routine.run_now
 
-Run a routine now. The run starts as the routine owner, never as the caller, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
+Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Run a routine now. The run starts as the routine owner, never as the caller, so 
 | Grant level | edit |
 | Risk | medium |
 | Resource | agent (/agentId) |
-| Gate | none |
+| Gate | authority (agents) when agents.edits_other(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |
@@ -40,6 +40,7 @@ type Out = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -107,6 +108,7 @@ type Out = {
         "kind": "person"
       },
       "title": "example",
+      "tz": "America/New_York",
       "watch": {
         "channelId": "chn_a1b2c3",
         "on": "message"

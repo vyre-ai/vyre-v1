@@ -47,8 +47,9 @@ const sessionRow = t.obj({
   expiresAt: t.opt(t.ts()),
 });
 const requestId = t.id("oar");
+/** The number the app's own sign-in page shows: the person types it. */
+const code = t.str({ pattern: "^[0-9]{6}$", examples: ["482113"] });
 const allowRow = t.obj({
-  requestId,
   clientName: t.str({ description: "What the app calls itself. Vyre has not checked it.", examples: ["Claude Code"] }),
   redirectHost: t.opt(
     t.str({
@@ -57,9 +58,9 @@ const allowRow = t.obj({
     }),
   ),
   spaceName: t.str(),
-  match: t.str({ description: "The code the tab that asked shows too", pattern: "^[0-9]{4}$", examples: ["4821"] }),
   expiresAt: t.ts(),
   rejoins: t.bool(),
+  replaces: t.opt(t.str({ description: "The agent this app is connected as today, which a yes hands to the one asking now" })),
   // canSetup: the person may let it act for them, including setup (owner ruling 3 Nov), because they hold those rights themselves
   canSetup: t.opt(t.bool()),
 });
@@ -74,6 +75,10 @@ const connectedRow = t.obj({
   lastDid: t.opt(t.str()),
   // setup: acts for its person including setup, without a card (owner ruling 3 Nov)
   setup: t.opt(t.bool()),
+  // who gave the setup grant and when it ends (it lasts a day and only its giver renews it); setupEnded is true when it was given and has run out, so the list can say "ended" and offer Renew
+  setupBy: t.opt(t.str()),
+  setupExpiresAt: t.opt(t.ts()),
+  setupEnded: t.opt(t.bool()),
   person: t.opt(t.str()),
 });
 const activityRow = t.obj({
@@ -98,17 +103,15 @@ export default defineManifest({
       "mcp.oauth.request",
       "An app that asked to join this Space: what it calls itself and where it goes, for the Allow sheet",
       {
-        in: { requestId },
+        in: { code },
         out: { request: allowRow },
         level: "member",
-        errors: ["validation.not_found", "auth.expired"],
+        errors: ["validation.not_found", "permission.limit"],
         ex: {
           output: {
             request: {
-              requestId: "oar_a1b2c3",
               clientName: "Claude Code",
               spaceName: "Northwind",
-              match: "4821",
               expiresAt: 1760000300000,
               rejoins: false,
             },
@@ -116,26 +119,50 @@ export default defineManifest({
         },
       },
     ),
+    read(
+      "mcp.oauth.waiting",
+      "Whether an app is asking to join since you last asked for the line to paste, for the card in Vyre",
+      {
+        out: { listening: t.bool(), asking: t.bool() },
+        level: "member",
+        ex: { output: { listening: true, asking: true } },
+      },
+    ),
     write(
       "mcp.oauth.allow",
       "A person allows an app to join: it becomes an agent they own, acting for them, and only the tab that asked can collect the sign-in",
       {
         // setup: "Act for me, including setup" (owner ruling 3 Nov). Only a person who holds those rights may give it; off when left out.
-        in: { requestId, setup: t.opt(t.bool()) },
-        out: { agentId: id.agent, name: t.str(), setup: t.opt(t.bool()) },
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+        in: { code, setup: t.opt(t.bool()) },
+        out: { agentId: id.agent, name: t.str(), setup: t.opt(t.bool()), expiresAt: t.opt(t.ts()) },
         level: "member",
         emits: ["mcp.client_allowed", "mcp.setup_changed"],
         audit: "always",
         risk: "high",
         idem: "natural",
         offline: "online",
-        errors: ["validation.not_found", "auth.expired", "permission.no_grant"],
+        errors: ["validation.not_found", "auth.expired", "permission.no_grant", "permission.limit"],
+      },
+    ),
+    write(
+      "mcp.setup.note",
+      "System: an authority act ran under a setup grant; files the line its giver reads when they catch up",
+      {
+        in: { agentId: id.agent, giver: t.str(), cap: t.str(), did: t.str(), at: t.ts() },
+        out: { noted: t.bool() },
+        gate: { act: "none", reason: "the host files this itself after the act ran; it changes nothing but a line in the giver's list" },
+        emits: ["mcp.setup_used"],
+        audit: "none",
+        idem: "natural",
+        risk: "low",
       },
     ),
     write("mcp.oauth.decline", "A person says no to an app that asked to join", {
-      in: { requestId },
+      in: { code },
       out: { declined: t.bool() },
       level: "member",
+      errors: ["validation.not_found", "permission.limit"],
       emits: ["mcp.client_declined"],
       audit: "always",
       idem: "natural",
@@ -157,15 +184,16 @@ export default defineManifest({
         in: { all: t.opt(t.bool()) },
         out: { agents: t.arr(connectedRow) },
         level: "member",
-        errors: ["permission.no_grant"],
+        errors: ["permission.no_grant", "permission.limit"],
       },
     ),
     write(
       "mcp.setup.set",
-      "Let an outside agent act for its person including setup, or take that back. Its person turns it on (they must hold the rights); its person or an owner or admin turns it off. Not a tool: no agent reaches it",
+      "Let an outside agent act for its person including setup, or take that back. Its person turns it on (they must hold the rights) and turns it on again to renew it; it ends a day after it was given or renewed. Its person or an owner or admin turns it off. Not a tool: no agent reaches it",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { agentId: id.agent, setup: t.bool() },
-        out: { setup: t.bool() },
+        out: { setup: t.bool(), expiresAt: t.opt(t.ts()) },
         level: "member",
         emits: ["mcp.setup_changed"],
         audit: "always",
@@ -188,6 +216,7 @@ export default defineManifest({
       "mcp.connected.remove",
       "Remove an outside agent: its tokens end at once, a call in flight fails, and the agent goes to Trash",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: { agentId: id.agent },
         out: { removed: t.bool() },
         level: "member",
@@ -216,6 +245,7 @@ export default defineManifest({
       "mcp.session.mint",
       "Mint the loopback session for a CLI engine: a session token that encodes principal, acting-for person, thread, run and trace",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           principal: t.str(),
           actingFor: t.str(),
@@ -278,6 +308,21 @@ export default defineManifest({
       tool: "meta",
       agent: { planMode: "allowed" },
     }),
+    write(
+      "mcp.script.run",
+      "Do many steps in one go: a short JavaScript body that calls tools with `await tool(name, input)` and returns only the answer. Each call is checked like a single one. Use it to loop over, filter or join many records",
+      {
+        in: { script: t.opt(t.str({ maxLength: 20000 })), resume: t.opt(t.str()) },
+        out: { result: t.json(), steps: t.int() },
+        tool: "meta",
+        mcpName: "run_script",
+        agent: { planMode: "allowed" },
+        // it changes things through the calls inside it, so it runs alone and is never run again by itself
+        offline: "online",
+        idem: "natural",
+        risk: "low",
+      },
+    ),
     read("mcp.toolsets.list", "Toolsets the caller may use (engineer needs engineer.mcp)", {
       out: { toolsets: t.arr(t.obj({ toolset, tools: t.int(), listed: t.int(), allowed: t.bool() })) },
       tool: "meta",
@@ -305,10 +350,18 @@ export default defineManifest({
       vis: "participants",
     }),
     ev("mcp.setup_changed", "An outside agent may now act for its person including setup, or may not any more", {
-      p: { agentId: id.agent, person: t.str(), setup: t.bool(), by: t.str() },
+      p: { agentId: id.agent, person: t.str(), setup: t.bool(), by: t.str(), expiresAt: t.opt(t.ts()) },
       subject: ["agent", "/agentId"],
       vis: "participants",
       retention: "audit",
+    }),
+    ev("mcp.setup_used", "An authority act ran under a setup grant: the agent, the person who gave the grant, and what it did", {
+      // did: what it did in plain words ("Added a group"), never a name or a value
+      p: { agentId: id.agent, giver: t.str(), cap: t.str(), did: t.str(), at: t.ts() },
+      subject: ["agent", "/agentId"],
+      vis: "participants",
+      retention: "audit",
+      notify: "setup.used",
     }),
     ev("mcp.client_removed", "A person removed an outside agent; its sign-in ended", {
       p: { agentId: id.agent, by: t.str() },

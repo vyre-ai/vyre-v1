@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "channel": "stable",
   "description": "A design studio: commissions on a board, its own words, rail and skin, and two agents. The third seeded Space uses it to prove a Space switch swaps the Kit.",
+  "offer": {"title": "Design studio", "summary": "Keeps commissions on a board, with two agents to help run them.", "words": ["design", "studio", "creative", "agency"], "first": "Add your first commission", "type": "commission"},
   "items": [
     {
       "key": "rt.commission",

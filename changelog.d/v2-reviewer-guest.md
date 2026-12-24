@@ -1,0 +1,1 @@
+- A guest now lands on the new screens: a list of every chat shared with them, on the computer and on the phone, in light and dark. Old addresses bring them there too.

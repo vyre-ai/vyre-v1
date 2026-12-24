@@ -11,7 +11,7 @@ Post into a record conversation or channel as the outside account; lands in the 
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (create under /recordId) |
-| Gate | none |
+| Gate | post |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

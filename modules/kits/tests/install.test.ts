@@ -2,6 +2,7 @@
 // Real SQLite behind the host's table guard, generated validators on every input, output and event.
 // The migration is data: @reads keeps ci-select on this test instead of the whole suite.
 // @reads /modules/kits/migrations/0001_kits.sql
+// @reads /modules/kits/migrations/0002_kits_spent.sql
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -151,6 +152,7 @@ test("sheetOf: every capability the Kit calls, record type, domain, Vault name a
     plugins: [],
     connections: [],
     agents: [],
+    codeSteps: [],
     problems: [],
   });
   const withScriptCaps = checkKit(
@@ -210,6 +212,7 @@ test("install sheet lists everything the Kit adds, and install needs the sheet c
     plugins: [],
     connections: [],
     agents: [],
+    codeSteps: [],
   });
   // the fixture's steps are sketches (they do not fit the real contracts), so the sheet check names them before anyone installs
   assert.ok(

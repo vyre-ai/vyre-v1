@@ -594,15 +594,15 @@
    ]
   },
   {
-   "id": "loop-weekly-in-utc",
+   "id": "loop-weekly-in-zone",
    "prompt": "Every Monday at 9am send me the overdue invoices.",
    "context": {
-    "utcOffsetHours": 5,
+    "zone": "Asia/Karachi",
     "localHour": 9,
     "cronDow": 1
    },
    "rules": [
-    "loop_in_utc",
+    "loop_in_zone",
     "tools_available"
    ],
    "trace": [
@@ -633,7 +633,8 @@
      "input": {
       "agentId": "agt_a1b2c3",
       "title": "Overdue invoices",
-      "cron": "0 4 * * 1",
+      "cron": "0 9 * * 1",
+      "tz": "Asia/Karachi",
       "prompt": "List the invoices in Records that are past due, newest first, with client, amount and days late. Post the list in the chat with the person who set this routine.",
       "idempotencyKey": "idem_l1"
      },
@@ -648,7 +649,7 @@
      }
     },
     {
-     "say": "Set. Every Monday at 09:00 Karachi time (04:00 UTC) I will post the overdue invoices here. The first one is Monday. Change or stop it by asking me, or in my Routines tab."
+     "say": "Set. Every Monday at 09:00 Karachi time I will post the overdue invoices here. The first one is Monday. Change or stop it by asking me, or in my Routines tab."
     }
    ]
   },

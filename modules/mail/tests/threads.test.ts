@@ -15,17 +15,17 @@ import type { HarnessOptions } from "../fixtures/harness.ts";
 
 const fx = (name: string): string =>
   readFileSync(fileURLToPath(new URL(`../fixtures/parse/${name}`, import.meta.url)), "utf8");
-const IMRAN = "imran@northwind.test",
+const ILIAN = "ilian@northwind.test",
   JOSH = "josh@cohenshah.test",
   ANDREA = "andrea@scout.test",
   MAYA = "maya@northwind.test";
-const ME = { kind: "person" as const, id: "usr_imran01" };
+const ME = { kind: "person" as const, id: "usr_ilian01" };
 
 function setup(o: HarnessOptions = {}) {
   const h = harness({ principal: ME, ...o });
-  seedMailbox(h, "mbx_imran", IMRAN, { kind: "personal", provider: "google", ownerId: ME.id });
+  seedMailbox(h, "mbx_ilian", ILIAN, { kind: "personal", provider: "google", ownerId: ME.id });
   seedMailbox(h, "mbx_hello", "hello@northwind.test", { kind: "shared", provider: "inbound_only" });
-  h.ctx.db.run(`UPDATE mail_mailbox SET "connectionId" = ? WHERE id = ?`, "con_g1", "mbx_imran");
+  h.ctx.db.run(`UPDATE mail_mailbox SET "connectionId" = ? WHERE id = ?`, "con_g1", "mbx_ilian");
   return h;
 }
 
@@ -42,7 +42,7 @@ const mail = (
   const { text, ...others } = rest;
   const out: IngestIn = {
     source: "google",
-    mailboxId: "mbx_imran",
+    mailboxId: "mbx_ilian",
     rfcMessageId: rfc,
     from: { address: from },
     to: [],
@@ -57,7 +57,7 @@ const mail = (
 
 test("Andrea starts the thread, Josh replies through another mailbox, and later Gmail messages of the same provider thread all land in one thread", async () => {
   const h = setup();
-  // Andrea's welcome reached the shared inbox; Josh's reply reaches Imran's Gmail with a Gmail thread key of its own
+  // Andrea's welcome reached the shared inbox; Josh's reply reaches Ilian's Gmail with a Gmail thread key of its own
   const a = await ingest(
     h.ctx,
     mail({
@@ -68,7 +68,7 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
       providerId: "rs_w1",
       at: 0,
       to: [{ address: JOSH }],
-      cc: [{ address: IMRAN }],
+      cc: [{ address: ILIAN }],
     }),
   );
   const j = await ingest(
@@ -80,7 +80,7 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
       at: 60_000,
       threadKey: "gthread9",
       to: [{ address: ANDREA }],
-      cc: [{ address: IMRAN }],
+      cc: [{ address: ILIAN }],
       headers: { "In-Reply-To": "<w1@scout.test>", References: "<w1@scout.test>" },
     }),
   );
@@ -93,7 +93,7 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
       providerId: "gm_w3",
       at: 120_000,
       threadKey: "gthread9",
-      to: [{ address: IMRAN }],
+      to: [{ address: ILIAN }],
       headers: { "In-Reply-To": "<never-synced@cohenshah.test>" },
     }),
   );
@@ -110,10 +110,10 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
   );
   assert.equal(t.role, "cc");
   assert.equal(t.subject, "Welcome to Scout, Josh");
-  assert.deepEqual(t.participants.map((p) => p.address).sort(), [ANDREA, IMRAN, JOSH].sort());
+  assert.deepEqual(t.participants.map((p) => p.address).sort(), [ANDREA, ILIAN, JOSH].sort());
   assert.deepEqual(contractErrors("mail.thread.get", "out", t), []);
   assert.deepEqual(h.rows(`SELECT "mailboxId", "threadKey" FROM mail_copy WHERE "messageId" = ?`, j.messageId), [
-    { mailboxId: "mbx_imran", threadKey: "gthread9" },
+    { mailboxId: "mbx_ilian", threadKey: "gthread9" },
   ]);
 });
 
@@ -131,7 +131,7 @@ test("the open thread has every word: bodies are never cut, quoted history and s
       html: fx("welcome-html.html"),
       text: undefined,
       to: [{ address: JOSH }],
-      cc: [{ address: IMRAN }],
+      cc: [{ address: ILIAN }],
     }),
   );
   await ingest(
@@ -144,7 +144,7 @@ test("the open thread has every word: bodies are never cut, quoted history and s
       threadKey: "t1",
       text: fx("outlook-original.txt"),
       to: [{ address: ANDREA }],
-      cc: [{ address: IMRAN }],
+      cc: [{ address: ILIAN }],
       headers: { "in-reply-to": "<w1@scout.test>" },
     }),
   );
@@ -156,8 +156,8 @@ test("the open thread has every word: bodies are never cut, quoted history and s
       providerId: "gm_3",
       at: 2000,
       threadKey: "t1",
-      text: `Hi Imran,\n\n${long}\n\nJosh`,
-      to: [{ address: IMRAN }],
+      text: `Hi Ilian,\n\n${long}\n\nJosh`,
+      to: [{ address: ILIAN }],
       headers: { "in-reply-to": "<w2@cohenshah.test>" },
     }),
   );
@@ -174,7 +174,7 @@ test("the open thread has every word: bodies are never cut, quoted history and s
   assert.match(welcome.body, /Welcome to Scout\. Your workspace for Cohen & Shah Law is ready\./);
   assert.equal(
     reply.body,
-    "Thanks Andrea. I am in and the team is set up.\n\nImran, can you connect it to Clio Grow when we meet Wednesday?",
+    "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
   );
   assert.match(reply.quoted ?? "", /^-----Original Message-----/);
   assert.match(reply.signature ?? "", /CONFIDENTIALITY NOTICE/);
@@ -202,20 +202,20 @@ test("a Gmail reaction is not a message: it sits on the message it answers, from
       threadKey: "t2",
       subject: "Claude in Chrome for Clio Grow",
       text: "Thanks, I will put in the card for the Clio seat today.",
-      to: [{ address: IMRAN }],
+      to: [{ address: ILIAN }],
     }),
   );
   await ingest(
     h.ctx,
     mail({
-      from: IMRAN,
+      from: ILIAN,
       direction: "out",
       rfc: "<r1@northwind.test>",
       providerId: "gm_r1",
       at: 60_000,
       threadKey: "t2",
       subject: "Re: Claude in Chrome for Clio Grow",
-      text: "❤️ Imran Ibarra reacted via Gmail <https://www.google.com/gmail/about/>",
+      text: "❤️ Ilian Ibarra reacted via Gmail <https://www.google.com/gmail/about/>",
       headers: { "in-reply-to": "<c3@cohenshah.test>", "x-vyre-reaction": "❤️" },
       to: [{ address: JOSH }],
     }),
@@ -230,14 +230,14 @@ test("a Gmail reaction is not a message: it sits on the message it answers, from
       threadKey: "t2",
       subject: "RE: Claude in Chrome for Clio Grow",
       text: "One more: can we do 11:00?",
-      to: [{ address: IMRAN }],
+      to: [{ address: ILIAN }],
       headers: { "in-reply-to": "<c3@cohenshah.test>" },
     }),
   );
   const thread = String(h.rows(`SELECT "threadId" FROM mail_message`)[0]!.threadId);
   const t = await threadGet(h.ctx, { threadId: thread });
   assert.equal(t.messages.length, 2, "the reaction is not listed as a message");
-  assert.deepEqual(t.messages[0]?.reactions, [{ emoji: "❤️", from: { address: IMRAN }, at: NOW + 60_000 }]);
+  assert.deepEqual(t.messages[0]?.reactions, [{ emoji: "❤️", from: { address: ILIAN }, at: NOW + 60_000 }]);
   assert.deepEqual(t.messages[1]?.reactions, []);
   assert.equal(t.role, "to");
 });
@@ -255,7 +255,7 @@ test("your role: you started it, or you were added later (the first message you 
       subject: "Re: Claude in Chrome for Clio Grow",
       text: fx("gmail-reply.txt"),
       to: [{ address: JOSH }],
-      cc: [{ address: IMRAN }],
+      cc: [{ address: ILIAN }],
       headers: { "in-reply-to": "<j0@cohenshah.test>", references: "<j0@cohenshah.test>" },
     }),
   );
@@ -268,7 +268,7 @@ test("your role: you started it, or you were added later (the first message you 
   await ingest(
     h.ctx,
     mail({
-      from: IMRAN,
+      from: ILIAN,
       direction: "out",
       rfc: "<s1@northwind.test>",
       providerId: "gm_s1",
@@ -286,7 +286,7 @@ test("your role: you started it, or you were added later (the first message you 
 });
 
 test("a thread you may not read is not found; a bad id is refused", async () => {
-  const h = setup({ denied: new Set(["mbx_imran"]) });
+  const h = setup({ denied: new Set(["mbx_ilian"]) });
   await ingest(
     h.ctx,
     mail({
@@ -295,7 +295,7 @@ test("a thread you may not read is not found; a bad id is refused", async () => 
       providerId: "gm_x1",
       at: 0,
       threadKey: "t5",
-      to: [{ address: IMRAN }],
+      to: [{ address: ILIAN }],
     }),
   );
   await assert.rejects(threadGet(h.ctx, { threadId: "t5" }), (e) => codeOf(e) === "permission.not_found");
@@ -324,14 +324,14 @@ test("a body stored empty is read again from Gmail when the thread opens, in its
       threadKey: "t6",
       subject: "Reunión del miércoles",
       text: undefined,
-      to: [{ address: IMRAN }],
+      to: [{ address: ILIAN }],
     }),
   );
   const t = await threadGet(h.ctx, { threadId: "t6" });
-  assert.deepEqual(asked, [{ connectionId: "con_g1", as: IMRAN, messageId: "gm_l1", format: "full" }]);
+  assert.deepEqual(asked, [{ connectionId: "con_g1", as: ILIAN, messageId: "gm_l1", format: "full" }]);
   assert.equal(
     t.messages[0]?.body,
-    "Hola Imran,\n\nGracias por la llamada. La reunión es el miércoles a las 11:00. El café está pagado.\n\nJosé",
+    "Hola Nadia,\n\nGracias por la llamada. La reunión es el miércoles a las 11:00. El café está pagado.\n\nJosé",
   );
   assert.match(
     String(h.rows(`SELECT text FROM mail_body WHERE "messageId" = ?`, got.messageId)[0]!.text),

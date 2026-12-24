@@ -1,5 +1,6 @@
 // One artifact in its own tab, inside Chats (the sidebar stays). One header row (back, the name with one quiet line, Share, "..."), then the page fills the rest edge to edge, with a loading
 // state and a real error. The address is made for the person opening it (sites.artifact_open), so a link never outlives their access.
+import { unnamed } from "../names.ts";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -55,7 +56,7 @@ const msg = (e: unknown): string => {
 };
 
 /** An artifact row as the card reads it: its picture, the chat that made it, and the people it is shared with by name. */
-export const infoOf = (s: Site, nameOf: (id: string) => string = (id) => id): ArtifactInfo => ({
+export const infoOf = (s: Site, nameOf: (id: string) => string = unnamed): ArtifactInfo => ({
   id: s.siteId,
   name: s.name,
   owner: s.owner,
@@ -254,7 +255,9 @@ export function ArtifactView({
         {denied ? (
           <View testID="artifact-denied" accessibilityRole="alert" style={s.state}>
             <Text style={s.stateTitle}>You don{"\u2019"}t have access</Text>
-            <Text style={s.stateLine}>Ask the person who made it to share it with you.</Text>
+            <Text style={s.stateLine}>
+              {asked ? "If it exists, its owner has been asked." : "Ask the person who made it to share it with you."}
+            </Text>
             <View style={s.row}>
               {asked ? (
                 <View style={s.btn}>

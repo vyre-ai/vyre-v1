@@ -125,7 +125,8 @@ test("a service with no connector answers no_connector with the one next step, a
   const w = room();
   const r = await ask(w, "Zendesk");
   assert.equal(r.status, "no_connector");
-  assert.match(r.tell, /Build one/);
+  assert.match(r.tell, /No connector for Zendesk\. With an API: connectors_init/);
+  assert.match(r.tell, /Without: use the browser/);
   assert.equal(BANNED.test(r.tell), false);
   assert.equal(w.called("chat.post").length, 0);
 });
@@ -823,4 +824,14 @@ test("an empty revision is a missing one: refused when the card sends none, and 
     0,
     "nothing was tried",
   );
+});
+
+test("a card for an app somebody added carries who added it, beside where the key goes; one on Vyre's list does not", async () => {
+  for (const thirdParty of [true, false]) {
+    const w = room({ thirdParty });
+    const got = await ask(w);
+    const c = await card(w, got.requestId!);
+    assert.equal(c.addedBy, thirdParty ? "usr_olivia" : undefined);
+    assert.ok(c.checksWith);
+  }
 });

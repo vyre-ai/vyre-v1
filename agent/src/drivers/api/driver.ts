@@ -1,7 +1,7 @@
 // The five API drivers behind the engine's driver port (ARCH 6.6). The frozen agent/src/driver.ts is not on main yet, so the port is written here to its spec text and the pool's PoolDriver;
 // when it lands, `ApiDriver` is the one place to adapt.
 import { anthropic } from "./anthropic.ts";
-import { classify } from "./errors.ts";
+import { classify, keyLookupFailure } from "./errors.ts";
 import { reportWindow } from "../../transcript/windows.ts";
 import { google } from "./google.ts";
 import {
@@ -49,10 +49,13 @@ export interface ApiDriver {
 
 export class DriverError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  /** The Gate task a held key use waits on (code engine.key_held). */
+  readonly taskId: string | undefined;
+  constructor(code: string, message: string, taskId?: string) {
     super(message);
     this.name = "DriverError";
     this.code = code;
+    this.taskId = taskId;
   }
 }
 
@@ -66,8 +69,10 @@ export interface ApiDriverDeps {
   idleMs?: number;
   firstTokenMs?: number;
   onNoFirstToken?: SessionDeps["onNoFirstToken"];
-  maxSteps?: number;
   random?: () => number;
+  store?: SessionDeps["store"];
+  /** Holds money for each step of a session (agent/src/engine/reserve.ts), made per session because the account and chat are the session's. Absent or answering nothing: no step is reserved. */
+  reserve?: (spec: SessionSpec) => SessionDeps["reserve"];
   /** The account a session runs on: the agent's accountRef (the accounts module resolved it before the engine opened the session), with the address the account names for itself. */
   accountOf?: (spec: SessionSpec) => AccountRef;
 }
@@ -128,6 +133,11 @@ export const ADAPTERS: Readonly<Record<ApiId, ProviderAdapter>> = Object.freeze(
   custom,
 });
 
+function reserveOf(deps: ApiDriverDeps, spec: SessionSpec): Pick<SessionDeps, "reserve"> | Record<string, never> {
+  const reserve = deps.reserve?.(spec);
+  return reserve ? { reserve } : {};
+}
+
 export function createApiDriver(adapter: ProviderAdapter, deps: ApiDriverDeps): ApiDriver {
   const doFetch = deps.fetch ?? realFetch;
   const clock = deps.clock ?? realClock;
@@ -149,8 +159,9 @@ export function createApiDriver(adapter: ProviderAdapter, deps: ApiDriverDeps): 
     let auth: Record<string, string>;
     try {
       auth = await deps.authorize(acct, adapter.id);
-    } catch {
-      throw new DriverError("provider.auth_failed", "No usable key for this account.");
+    } catch (e) {
+      const failed = keyLookupFailure(e);
+      throw new DriverError(failed.code, failed.message);
     }
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 15_000);
@@ -212,8 +223,9 @@ export function createApiDriver(adapter: ProviderAdapter, deps: ApiDriverDeps): 
           ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
           ...(deps.firstTokenMs !== undefined ? { firstTokenMs: deps.firstTokenMs } : {}),
           ...(deps.onNoFirstToken ? { onNoFirstToken: deps.onNoFirstToken } : {}),
-          ...(deps.maxSteps !== undefined ? { maxSteps: deps.maxSteps } : {}),
           ...(deps.random ? { random: deps.random } : {}),
+          ...(deps.store ? { store: deps.store } : {}),
+          ...reserveOf(deps, spec),
         },
         spec,
       );

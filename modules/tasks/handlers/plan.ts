@@ -1,12 +1,14 @@
 // tasks.plan: one piece of work broken into tasks in one step (agent tool task_plan). A parent, new or existing, and its children with their briefs, what done means, who does each and which others each waits on.
 // Atomic: every check runs before the first write, and the events land in one commit. Idempotent: a child is known by its key under its parent, a new parent by its title and maker while it is open, so a retry adds
 // nothing. It makes no thread (the baton makes one when the work starts) and it shares nothing: a task an agent made holds no permissions of its own.
+import { together } from "../../../lib/together.ts";
 import {
   allTasks,
   clean,
   emitTask,
   ensurePrefix,
   findTask,
+  namedTask,
   getTask,
   isOpen,
   newTaskId,
@@ -17,6 +19,7 @@ import {
   touch,
 } from "../projections.ts";
 import type { Assignee, Priority, Task, TasksCtx } from "../projections.ts";
+import { chatToStayIn, keepRead, refuseClosedTask } from "./read-words.ts";
 import { INITIAL_STATE, checkOutside, checkSlots, responsibleFor } from "./state.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -73,6 +76,14 @@ const notesOf = (brief: string | undefined, doneMeans: readonly string[] | undef
   ...(brief?.trim() ? { brief: brief.trim() } : {}),
   ...(doneMeans?.length ? { done_means: JSON.stringify(doneMeans) } : {}),
 });
+
+function sameProjects(ctx: TasksCtx, parentId: string, children: Child[]): boolean {
+  const have = allTasks(ctx.db, "m.parent_task = ?", parentId);
+  return children.every((c) => {
+    const old = have.find((t) => t.workingNotes[PLAN_KEY] === c.key);
+    return !old || old.workingNotes[CREW_PROJECT_NOTE] === c.projectId;
+  });
+}
 
 function fresh(ctx: TasksCtx, title: string, assigned: Assignee, notes: Record<string, string>): Task {
   const now = ctx.now();
@@ -157,11 +168,20 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "dependency_cycle",
       key: loop,
     });
+  // only a crew worker has a project of its own: anywhere else the name would be dropped without a word
+  const lost = children.find((c) => c.projectId !== undefined && c.worker !== "crew");
+  if (lost)
+    raise(
+      ctx,
+      "validation.precondition_failed",
+      `${lost.key} names a project, which only a crew worker takes. To file the plan under a project, give the parent that project's recordId.`,
+      { reason: "project_not_taken", key: lost.key },
+    );
   const external = new Set<string>();
   for (const c of children)
     for (const d of c.dependsOn ?? []) {
       if (keys.has(d)) continue;
-      if (!findTask(ctx.db, d))
+      if (!namedTask(ctx, d))
         raise(
           ctx,
           "validation.precondition_failed",
@@ -176,11 +196,16 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
     await checkOutside(ctx, [c.assigned, c.reviewer, c.approver]);
   }
   let parent: Task | undefined;
+  let newParent: Task | undefined;
   if (input.parentTaskId !== undefined) {
-    parent = getTask(ctx, input.parentTaskId);
+    parent = namedTask(ctx, input.parentTaskId) ?? raise(ctx, "permission.not_found", "That task is not available.");
     if (parent.kind !== "work" || !isOpen(parent.state))
       raise(ctx, "validation.precondition_failed", "A plan goes under an open work task.", { reason: "parent_closed" });
   }
+  const top = (input.parent ?? {}) as { assigned?: Assignee; recordId?: string };
+  const place = { recordId: top.recordId ?? parent?.recordId, parentTaskId: input.parentTaskId };
+  await refuseClosedTask(ctx, [top.assigned, ...children.flatMap((c) => [c.assigned, c.reviewer, c.approver])], place);
+  await chatToStayIn(ctx, place); // a plan is under its chat already (fresh): this refuses one that somebody in the chat may not open
   await ensurePrefix(ctx);
   // ---- the parent
   const meAssignee: Assignee = { kind: ctx.principal.kind === "agent" ? "agent" : "person", id: ctx.principal.id };
@@ -196,12 +221,13 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
     const title = p.title.trim();
     if (title === "")
       raise(ctx, "validation.precondition_failed", "A task needs a title.", { reason: "title_required" });
+    // the same plan again, not only the same words: same record, and a child it already has went to the same project
     parent = allTasks(
       ctx.db,
       "c.created_by = ? AND c.title = ? AND c.state NOT IN ('done', 'canceled')",
       ctx.principal.id,
       title,
-    ).find((t) => t.kind === "work");
+    ).find((t) => t.kind === "work" && t.recordId === p.recordId && sameProjects(ctx, t.id, children));
     if (!parent) {
       const made = fresh(ctx, title, p.assigned ?? meAssignee, {
         ...notesOf(p.brief, p.doneMeans),
@@ -213,9 +239,7 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
       if (ctx.thread) made.threadId = ctx.thread;
       const resp = await responsibleFor(ctx, made.assigned);
       if (resp !== undefined) made.responsible = resp;
-      touch(ctx, ctx.db, made);
-      announce(ctx, made);
-      parent = made;
+      parent = newParent = made;
     }
   }
   // ---- the children: a key already under this parent is that child
@@ -249,14 +273,23 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
     ids.set(c.key, t);
     made.push(t);
   }
-  for (const c of children) {
-    const t = ids.get(c.key)!;
-    if (!made.includes(t)) continue;
-    t.dependsOn = [...new Set((c.dependsOn ?? []).map((d) => ids.get(d)?.id ?? d))];
-    saveTask(ctx.db, t);
-    touch(ctx, ctx.db, t);
-    announce(ctx, t);
-  }
+  // the whole plan is kept or none of it, also when the server is killed here
+  together(ctx, () => {
+    if (newParent) {
+      keepRead(ctx, newParent.id);
+      touch(ctx, ctx.db, newParent);
+      announce(ctx, newParent);
+    }
+    for (const c of children) {
+      const t = ids.get(c.key)!;
+      if (!made.includes(t)) continue;
+      t.dependsOn = [...new Set((c.dependsOn ?? []).map((d) => ids.get(d)?.id ?? d))];
+      keepRead(ctx, t.id);
+      saveTask(ctx.db, t);
+      touch(ctx, ctx.db, t);
+      announce(ctx, t);
+    }
+  });
   return clean({
     parent: out(ctx, parent),
     children: children.map((c) => {

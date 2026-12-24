@@ -9,6 +9,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import type { FetchFn } from "../host/src/platform/probes.ts";
 import { boot, clock, hostLog, seededDir } from "./memory-live-kit.ts";
 import { api, ok, standIn } from "./member-key-kit.ts";
+import { closedPage } from "../host/src/routes/artifact-page.ts";
 
 const ADDRESS = "northwind.vyre.run";
 const ART = "a.northwind.vyre.run";
@@ -133,14 +134,17 @@ test(
       assert.equal(first.status, 302);
       const cookie = /(__vyre_a=[^;]+)/.exec(String(first.headers["set-cookie"]?.[0]))?.[1] as string;
       const page = await ask(d, `/${id}/`, { cookie });
-      assert.equal(page.body, "<p>the page</p>");
+      assert.equal(page.body, closedPage("<p>the page</p>"));
       assert.match(
         String(page.headers["content-security-policy"]),
         /sandbox allow-scripts/,
         "no content rule is loosened",
       );
       // the relay-form name is nothing of this Space's
-      assert.notEqual((await ask(d, `/${id}/`, { cookie }, "northwind-a.vyre.run")).body, "<p>the page</p>");
+      assert.notEqual(
+        (await ask(d, `/${id}/`, { cookie }, "northwind-a.vyre.run")).body,
+        closedPage("<p>the page</p>"),
+      );
       // the server's own check reached it, and Console, Health has nothing to say
       assert.ok(net.asked.length >= 1, "the daemon asked its own artifact host");
       assert.equal((await finding(d))?.state, "healthy");

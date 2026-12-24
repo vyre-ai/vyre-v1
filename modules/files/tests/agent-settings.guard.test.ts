@@ -201,3 +201,72 @@ test("when the agents module is not there nothing reads agent.toml as settings, 
   assert.match(r.message, /could not check that you may change them\. Nothing was saved/);
   assert.equal(await textOf(w.ctx, a.toml), WIDER, "nothing was written");
 });
+
+test("an agent writes a policy file only with a person's yes (ctx.approvedBy), on every way to write it; its notes need none", async () => {
+  const w = world();
+  const a = await agentToml(w.ctx);
+  const as = (extra: object) => ({ ...w.ctx, principal: { kind: "agent", id: "agt_scout1" }, ...extra }) as unknown as Ctx;
+  const unapproved = as({});
+  const e1 = await refusal(run["files.write"]!(unapproved, { fileId: a.toml, content: { text: WIDER } }));
+  assert.equal(e1.code, "permission.no_grant");
+  assert.equal(e1.details?.["reason"], "agent_settings");
+  assert.equal(await textOf(w.ctx, a.toml), TOML, "nothing was written");
+  const versions = (await run["files.versions"]!(w.ctx, { fileId: a.toml })).versions as Array<{ versionId: string }>;
+  await refusal(run["files.restore_version"]!(unapproved, { fileId: a.toml, versionId: versions[0]!.versionId }));
+  assert.equal(w.asked.length, 0, "refused before the agents module is asked");
+  // the notes of the same folder are an ordinary file
+  await run["files.write"]!(unapproved, { fileId: a.notes, content: { text: "# more\n" } });
+  // released by a person: the call goes on to the settings check as before
+  await run["files.write"]!(as({ approvedBy: "usr_a" }), { fileId: a.toml, content: { text: WIDER } });
+  assert.equal(await textOf(w.ctx, a.toml), WIDER);
+  assert.equal(w.asked.length, 1);
+  // a person's own save needs no approval
+  await run["files.write"]!(w.ctx, { fileId: a.toml, content: { text: TOML } });
+  assert.equal(await textOf(w.ctx, a.toml), TOML);
+});
+
+test("an agent makes, copies, renames or moves a file onto a policy-file name only with a person's yes; other names need none", async () => {
+  const w = world();
+  const a = await agentToml(w.ctx);
+  const as = (extra: object) => ({ ...w.ctx, principal: { kind: "agent", id: "agt_scout1" }, ...extra }) as unknown as Ctx;
+  const agent = as({});
+  const names = async () =>
+    ((await run["files.list"]!(w.ctx, { folderId: a.home })) as { files: Array<{ name: string }> }).files.map((f) => f.name).sort();
+  const before = await names();
+  const asRefused = async (p: Promise<unknown>) => {
+    const e = await refusal(p);
+    assert.equal(e.code, "permission.no_grant");
+    assert.equal(e.details?.["reason"], "agent_settings");
+  };
+  await asRefused(run["files.create"]!(agent, { folderId: a.home, name: ".mcp.json", content: { text: "{}" }, idempotencyKey: "x1" }));
+  await asRefused(run["files.copy"]!(agent, { fileId: a.notes, toFolderId: a.home, name: ".mcp.json", idempotencyKey: "x3" }));
+  await asRefused(run["files.rename"]!(agent, { fileId: a.notes, name: "Agent.toml" }));
+  await asRefused(run["files.move"]!(agent, { fileId: a.notes, toFolderId: a.home, name: ".mcp.json" }));
+  assert.deepEqual(await names(), before, "nothing was made, renamed or moved");
+  // names that are not policy files are ordinary
+  await run["files.create"]!(agent, { folderId: a.home, name: "plan.md", content: { text: "p" }, idempotencyKey: "x4" });
+  await run["files.rename"]!(agent, { fileId: a.notes, name: "notes2.md" });
+  // released by a person: the same call goes on
+  const made = await run["files.create"]!(as({ approvedBy: "usr_a" }), { folderId: a.home, name: ".mcp.json", content: { text: "{}" }, idempotencyKey: "x5" });
+  assert.equal(made.file.name, ".mcp.json");
+  // a person's own call needs no approval
+  await run["files.create"]!(w.ctx, { folderId: a.home, name: "agent2.toml", content: { text: "x" }, idempotencyKey: "x6" });
+  await run["files.rename"]!(w.ctx, { fileId: a.notes, name: "agent.toml.bak" });
+});
+
+test("a call made by a settings writer is not refused here, its own Gate cleared it; a call made by any other capability is", async () => {
+  const w = world();
+  const a = await agentToml(w.ctx);
+  const from = (callerCap: string) => ({ ...w.ctx, principal: { kind: "agent", id: "agt_scout1" }, depth: 1, callerCap }) as unknown as Ctx;
+  for (const cap of ["sheets.append_rows", "forms.fields_set", "kits.install", "agents.routine.save", "agents.suggestion.accept", "files.save"]) {
+    const e = await refusal(run["files.write"]!(from(cap), { fileId: a.toml, content: { text: WIDER } }));
+    assert.equal(e.details?.["reason"], "agent_settings", cap);
+  }
+  assert.equal(await textOf(w.ctx, a.toml), TOML, "nothing was written");
+  for (const cap of ["agents.update", "agents.create", "agents.role_line.set", "agents.restore_version", "agents.template.apply"]) {
+    await run["files.write"]!(from(cap), { fileId: a.toml, content: { text: cap === "agents.update" ? WIDER : TOML } });
+  }
+  assert.equal(await textOf(w.ctx, a.toml), TOML);
+  const noParent = { ...w.ctx, principal: { kind: "agent", id: "agt_scout1" }, depth: 1 } as unknown as Ctx;
+  await refusal(run["files.write"]!(noParent, { fileId: a.toml, content: { text: WIDER } }));
+});

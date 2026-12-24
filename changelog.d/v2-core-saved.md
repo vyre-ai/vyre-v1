@@ -1,0 +1,8 @@
+- A message is saved together with the work it starts, so a stop in the middle loses neither. A message saved just before a stop is announced at the next start, once. An agent's answer that had not reached the chat when Vyre stopped, or that was refused because the agent answered too many chats at once, is posted by itself, in the right order.
+- Each message an agent gets keeps when it was delivered, seen, picked up and done. When nobody starts on it, it is tried again, then the lead gets one line in the chat, then a person gets one task.
+- Asking for the same new message or chat twice, for example after a broken connection, gives the first answer back and never makes a second one.
+- Several messages from one person that wait for the same agent wake it once, and it reads them all together. Someone else's message still gets a turn of its own. A second message that was being answered when Vyre stopped is read again after the start; before, the answer to the first one could count for it.
+- When nobody starts on a message, the line in the chat comes from Vyre and not from the person who asked. If the lead can not be told, for example because the chat was closed, a person gets the task at once.
+- When the news of a message can not be saved, Vyre tries again by itself within seconds. Before, the agent heard nothing until the next restart.
+- Who works on a message can now be read with the times it was delivered, seen, picked up and done, also for a message sent while the agent was already working.
+- Repeating an old request to start a chat no longer shows the chat to someone who was removed from it.

@@ -730,7 +730,7 @@ export function draftDiff(path: string, saved: string, draft: string): DiffFile 
 /** A capability's error code as a sentence. The code is never shown. */
 export function errorWords(e: unknown, what: string): string {
   const code = (e as { code?: unknown } | null)?.code;
-  if (code === "validation.conflict") return `Someone changed this first. Reload and try ${what} again.`;
+  if (code === "validation.conflict" || code === "validation.version_conflict") return `Someone changed this first. Reload and try ${what} again.`;
   if (code === "auth.forbidden" || code === "auth.denied") return `You cannot ${what} here.`;
   if (code === "validation.precondition_failed") return `That is no longer possible, so ${what} did not happen.`;
   return `Could not ${what}. Try again.`;

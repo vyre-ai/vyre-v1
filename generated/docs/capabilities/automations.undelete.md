@@ -11,7 +11,7 @@ Restore an Automation from Trash
 | Grant level | manage |
 | Risk | medium |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -125,6 +125,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -177,6 +178,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",

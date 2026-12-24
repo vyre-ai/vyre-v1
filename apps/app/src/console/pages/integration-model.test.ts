@@ -8,8 +8,10 @@ test("Only selected authorized Vault metadata handles and fields become connecti
   });
   assert.throws(() => selectedVaultHandles([{ name: "Token" }], { Token: "raw-secret" }, items));
   assert.throws(() => selectedVaultHandles([{ name: "Token" }], { Token: "#Support.missing" }, items));
-  assert.throws(() =>
+  // "view" is above "use" on the Vault ladder, so someone who reads it may also use it
+  assert.deepEqual(
     selectedVaultHandles([{ name: "Token" }], { Token: "#Support.api_key" }, [{ ...items[0]!, yourLevel: "view" }]),
+    { Token: "#Support.api_key" },
   );
 });
 test("Provider scope tokens stay explicit and stable without invented permissions", () => {

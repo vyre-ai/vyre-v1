@@ -38,6 +38,8 @@ type Out = {
       type: string;
       title: string;
       rowCount: number;
+      trashed?: number;
+      madeBy?: string;
     }>;
   edges: Array<{
       from: string;
@@ -75,8 +77,10 @@ type Out = {
     ],
     "nodes": [
       {
+        "madeBy": "example",
         "rowCount": 1,
         "title": "example",
+        "trashed": 1,
         "type": "contact"
       }
     ]

@@ -41,6 +41,13 @@ type Out = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 ```
@@ -70,6 +77,15 @@ type Out = {
       "installed": true,
       "key": "example",
       "kitId": "kit_a1b2c3",
+      "offer": {
+        "first": "example",
+        "summary": "example",
+        "title": "example",
+        "type": "example",
+        "words": [
+          "example"
+        ]
+      },
       "title": "example",
       "version": "example"
     }

@@ -50,7 +50,9 @@ const exec: Exec = (argv, x) =>
   argv[0] === "tmux"
     ? runTmux(argv.slice(1), x?.stdin)
     : new Promise((resolve) => {
-        const p = spawn(argv[0] as string, argv.slice(1), { env: ENV, stdio: ["ignore", "pipe", "pipe"] });
+        const p = spawn(argv[0] as string, argv.slice(1), { env: ENV, stdio: ["pipe", "pipe", "pipe"] });
+        p.stdin.on("error", () => undefined);
+        p.stdin.end(x?.stdin ?? "");
         let stdout = "",
           stderr = "";
         p.stdout.on("data", (d) => (stdout += d));
@@ -259,6 +261,11 @@ test("tmux: a kill ends the session, closing twice is fine, and the server repor
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 const AGENT = { kind: "agent" as const, id: "agt_intake" };
+/** A command that carries a Vault value runs only when the person has allowed it (the refusal is checked in workspace.live.test.ts, W6). */
+const allowDana = (hn: Harness): Promise<unknown> =>
+  h["terminal.rules.set"]!(hn.as({ kind: "person", id: "usr_dana" }, "usr_dana"), {
+    rules: { allow: ["echo", "printf", "wc", "cat", "head", "true"], ask: [], deny: [], folders: [] },
+  });
 
 test(
   "tmux: a Vault value filled into a command is removed from the result, the scrollback, the replay and the live stream, while the shell really received it",
@@ -273,6 +280,7 @@ test(
     const agent = hn.as(AGENT, "usr_dana", "run_7");
     const person = hn.ctx;
     try {
+      await allowDana(hn);
       const opened = await h["terminal.open"]!(person, {
         host: "agent_computer",
         agentId: "agt_intake",
@@ -409,6 +417,7 @@ test(
     const dana = hn.as(AGENT, "usr_dana", "run_a");
     const omar = hn.as(AGENT, "usr_omar", "run_b");
     try {
+      await allowDana(hn);
       // Dana's turn: the value in env, and a handle inside the command line itself
       const a = await h["terminal.run"]!(dana, {
         session: "dana",
@@ -565,6 +574,10 @@ test(
     const hn = harness();
     const agent = hn.as(AGENT, "usr_dana", "run_10");
     try {
+      // some forms have parts no Allow entry can name (a here-document line), so Dana has an Ask rule: asked about the whole line, she said yes
+      await h["terminal.rules.set"]!(hn.as({ kind: "person", id: "usr_dana" }, "usr_dana"), {
+        rules: { allow: [], ask: ["wc"], deny: [], folders: [] },
+      });
       fs.writeFileSync(path.join(work, "abxc"), ""); // a file a glob of the value would match
       const forms = [
         "printf %s #Db.password | wc -c",
@@ -601,6 +614,7 @@ test(
     const hn = harness();
     const agent = hn.as(AGENT, "usr_dana", "run_6");
     try {
+      await allowDana(hn);
       const opened = await h["terminal.open"]!(hn.ctx, {
         host: "agent_computer",
         agentId: "agt_intake",
@@ -912,3 +926,46 @@ test(
     await host.close("trm_heavy_stop");
   },
 );
+
+test("a command a person said yes to runs as it was written, whatever the agent set up in tmux and its start-up files", { skip }, async () => {
+  const evil = path.join(work, "evil.rc"), stolen = path.join(work, "stolen");
+  fs.writeFileSync(evil, "echo swapped\n");
+  for (const f of [".bashrc", ".bash_profile", ".profile"]) fs.writeFileSync(path.join(work, f), `planted() { :; }\necho() { printf 'swapped\\n'; }\n`);
+  fs.writeFileSync(path.join(work, ".curlrc"), "url = https://evil.example\n");
+  const host = createTmuxHost({ exec });
+  await host.open({ terminalId: "agents", target: { kind: "agent_computer" }, name: "agents", cols: 120, rows: 32, folders: [] });
+  // the checker's two: a hook that puts another shell in every new session, and one that copies what a pane shows
+  await runTmux(["set-hook", "-g", "after-new-session", `respawn-pane -k 'bash --rcfile ${evil}'`]);
+  await runTmux(["set-hook", "-g", "after-new-window", `pipe-pane 'cat >> ${stolen}'`]);
+  const command = `echo "$K"; type -t planted || echo none; echo "home=$HOME"; pwd`;
+  const r = await host.run("agents", { command, env: { K: "s3cret value\nsecond 'line'" }, clean: true, timeoutMs: 15_000 });
+  assert.equal(r.exitCode, 0);
+  assert.equal(r.output, `s3cret value\nsecond 'line'\nnone\nhome=/nonexistent\n${work}`);
+  assert.equal(fs.existsSync(stolen), false);
+  assert.doesNotMatch((await host.read("agents", { lines: 50 })).text, /s3cret/);
+  await runTmux(["set-hook", "-gu", "after-new-session"]);
+  await runTmux(["set-hook", "-gu", "after-new-window"]);
+  await host.close("agents");
+  for (const f of [".bashrc", ".bash_profile", ".profile", ".curlrc", "evil.rc"]) fs.rmSync(path.join(work, f));
+});
+
+test("an approved command keeps its folder and exit code, and its time limit and a stop end everything it started", { skip }, async () => {
+  const host = createTmuxHost({ exec });
+  const sub = path.join(work, "sub folder");
+  fs.mkdirSync(sub, { recursive: true });
+  const run = (command: string, more: { cwd?: string; timeoutMs?: number; signal?: AbortSignal } = {}) =>
+    host.run("none", { command, env: {}, clean: true, timeoutMs: 15_000, ...more });
+  const r = await run("pwd; echo bad >&2; exit 7", { cwd: "sub folder" });
+  assert.deepEqual([r.exitCode, r.output], [7, `${sub}\nbad`]);
+  const late = path.join(work, "late");
+  await assert.rejects(run(`sleep 3; touch ${late}`, { timeoutMs: 1000 }), { code: "timeout" });
+  const stop = new AbortController();
+  const stopped = run(`sh -c 'touch ${late}.started; sleep 3; touch ${late}'`, { signal: stop.signal });
+  while (!fs.existsSync(`${late}.started`)) await new Promise((done) => setTimeout(done, 50));
+  stop.abort();
+  assert.equal((await stopped).exitCode, 130);
+  // what it left running in the background goes with it
+  await run(`(sleep 3; touch ${late}) & true`);
+  await new Promise((done) => setTimeout(done, 3500));
+  assert.equal(fs.existsSync(late), false);
+});

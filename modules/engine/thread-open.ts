@@ -28,6 +28,7 @@ export type ThreadGet = {
     kind?: string;
     scopeType?: string;
     scopeId?: string;
+    parentThreadId?: string;
     starter?: string;
     members?: Array<{ kind?: string; id: string }>;
     agents: RosterAgent[];

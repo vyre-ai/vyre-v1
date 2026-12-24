@@ -1,6 +1,6 @@
 # mail.send
 
-Send an email (suppression, limits and the Gate apply)
+Send an email (limits, Gate apply)
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ Send an email (suppression, limits and the Gate apply)
 | HTTP | POST /v1/mail/send |
 | MCP tool | mail_send (inbox) |
 | CLI | vyre mail send |
-| Emits | message.sent, message.suppressed, message.failed |
+| Emits | message.sent, message.suppressed, message.failed, mail_draft.saved |
 
 ## Input
 
@@ -50,11 +50,13 @@ type In = {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  stamp?: string;
   templateKey?: string;
   documentId?: string;
   recordId?: string;
   vars?: Record<string, unknown>;
   sendAt?: number;
+  holdFor?: number;
   unsubscribe?: boolean;
   idempotencyKey: string;
 };
@@ -66,6 +68,7 @@ type In = {
 type Out = {
   messageId?: string;
   status: "queued" | "sent" | "held" | "suppressed";
+  holdUntil?: number;
   taskId?: string;
   suppressed: Array<string>;
   note?: string;

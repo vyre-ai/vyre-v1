@@ -96,7 +96,7 @@ test("an agent that creates a channel for a person creates it as that person's",
 
 // ---- threads.make_channel ---------------------------------------------------------------------------------------------------------------------------
 
-test("a private chat becomes a channel with another person, linked back, with the chat's agents listening", async () => {
+test("a private chat becomes a channel with another person, with the chat's agents listening", async () => {
   const hn = harness();
   const chat = (
     await h["chat.start"]!(hn.ctx, {
@@ -127,9 +127,15 @@ test("a private chat becomes a channel with another person, linked back, with th
     "in a channel the agent answers when it is @mentioned",
   );
   const main = hn.rows("SELECT parentThreadId, kind FROM chat_thread WHERE id = ?", channel.mainThreadId)[0]!;
-  assert.equal(main["parentThreadId"], chat.threadId, "the new channel links back to the chat");
+  assert.equal(main["parentThreadId"], null, "it does not hang under the private chat: nobody else could open it");
   assert.equal(main["kind"], "channel");
-  assert.deepEqual(hn.names(), ["channel.created", "thread.promoted"]);
+  assert.deepEqual(hn.names(), ["channel.created", "thread.started", "thread.promoted", "message.received"]);
+  assert.deepEqual(hn.named("thread.started")[0]!.payload, {
+    threadId: channel.mainThreadId,
+    kind: "channel",
+    starter: DANA,
+    channelId: channel.channelId,
+  });
   assert.deepEqual(hn.named("thread.promoted")[0]!.payload, {
     threadId: chat.threadId,
     channelId: channel.channelId,
@@ -143,6 +149,22 @@ test("a private chat becomes a channel with another person, linked back, with th
     hn.rows("SELECT principal FROM chat_thread_member WHERE thread = ?", chat.threadId).map((r) => r["principal"]),
     [DANA],
   );
+});
+
+test("the chat a channel was made from says where the talk went on, and opens it", async () => {
+  const hn = harness();
+  const dm = (await h["chat.start"]!(hn.ctx, { kind: "chat", personId: MAYA, title: "Launch", idempotencyKey: "k" }))
+    .thread;
+  const { channel } = await h["threads.make_channel"]!(hn.ctx, { threadId: dm.threadId, personId: LEO, idempotencyKey: "m1" });
+  const lines = (await h["chat.messages.list"]!(hn.ctx, { threadId: dm.threadId })).messages;
+  assert.equal(lines.length, 1, "one line in the old chat");
+  assert.equal(lines[0].kind, "system");
+  assert.equal(lines[0].body, "This talk carries on in a channel.");
+  const kept = JSON.stringify(hn.rows("SELECT body, blocks FROM chat_message WHERE thread = ?", dm.threadId));
+  assert.ok(!kept.includes("Launch"), `the kept line does not name the channel: ${kept}`);
+  assert.deepEqual(lines[0].blocks[0].data.target, { type: "thread", id: channel.mainThreadId });
+  const there = (await h["chat.messages.list"]!(hn.ctx, { threadId: channel.mainThreadId })).messages;
+  assert.equal(there.length, 0, "the channel says nothing of the private chat");
 });
 
 test("a direct message with a third person becomes a channel with all three; names do not collide", async () => {

@@ -63,6 +63,8 @@ export function fakeWorld(clock: { t: number }) {
   /** What access.shares_of says about links outside the Space for a record type: true, false, absent (no field) or a failure. */
   const outside: { answer: boolean | "absent" | "fails" } = { answer: true };
   const recordShares = new Map<string, Array<{ subject: { kind: string; id: string }; level: string }>>();
+  /** Who wrote the lead of a record last (records.value_source); a person when it is not said. */
+  const leadBy = new Map<string, string>();
   const channels = new Map<
     string,
     { channelId: string; mainThreadId: string; name: string; folderId?: string; recordId?: string }
@@ -79,6 +81,10 @@ export function fakeWorld(clock: { t: number }) {
   /** access.audience_set refuses the follows branch (a caller without Manage on the folder). */
   /** Files folders closed to the people added (what access.folder_narrow does). */
   const closed = new Set<string>();
+  /** What a folder follows (access.audience_set follows). */
+  const follows = new Map<string, string>();
+  /** Files somebody may not move, as `who:file` (access.check). */
+  const noMove = new Set<string>();
   const refuse: { follows: boolean; code: string; times?: number } = { follows: false, code: "permission.no_grant" };
   /** Principals and groups the Space does not know: access.principals.get and access.groups.get refuse them, as the real module does. */
   const unknown = new Set<string>();
@@ -152,11 +158,19 @@ export function fakeWorld(clock: { t: number }) {
     }),
     "records.create": (i, o) =>
       keyed(o, "rc", () => {
+        // the real record store refuses a number in a datetime field (kernel/src/store/values.ts)
+        for (const k of ["start", "due"])
+          if (i.fields[k] !== undefined && !(typeof i.fields[k] === "string" && !Number.isNaN(Date.parse(i.fields[k]))))
+            fail("validation.bad_input", `${k} must be an ISO date`);
         const id = next("rec");
         const r = { id, type: i.type, fields: { ...i.fields } };
         records.set(id, r);
         return { record: recordOut(r) };
       }),
+    "records.value_source": (i) => {
+      const actor = leadBy.get(i.recordId) ?? DANA;
+      return { source: { kind: actor.startsWith("usr_") ? "person" : "agent", actor, at: clock.t, state: "counted" } };
+    },
     "records.get": (i) => {
       const r = records.get(i.recordId) ?? fail("validation.not_found", "no such record");
       return { record: recordOut(r) };
@@ -216,7 +230,9 @@ export function fakeWorld(clock: { t: number }) {
             audience: closed.has(i.resource.id) ? "added" : "space",
             ...(folders.get(i.resource.id)?.parentId?.startsWith("rec_")
               ? { inherits: folders.get(i.resource.id)!.parentId }
-              : {}),
+              : follows.has(i.resource.id)
+                ? { inherits: follows.get(i.resource.id) }
+                : {}),
           }
         : outside.answer === "fails" && i.resource.type === "record_type"
           ? fail("internal.unavailable", "down")
@@ -294,11 +310,11 @@ export function fakeWorld(clock: { t: number }) {
     "access.principals.get": (i) =>
       unknown.has(i.principal.id)
         ? fail("validation.not_found", "no such person, agent or actor")
-        : { principal: { id: i.principal.id, kind: i.principal.kind, status: "active" } },
+        : { principal: { id: i.principal.id, kind: i.principal.kind, name: `Name of ${i.principal.id}`, status: "active" } },
     "access.groups.get": (i) =>
       unknown.has(i.groupId)
         ? fail("validation.not_found", "no such group")
-        : { group: { id: i.groupId }, roles: [], grants: [] },
+        : { group: { id: i.groupId, name: `Name of ${i.groupId}` }, roles: [], grants: [] },
     "agents.create": (i, o) =>
       keyed(o, "ag", () => {
         const agentId = next("agt");
@@ -368,8 +384,12 @@ export function fakeWorld(clock: { t: number }) {
     "access.audience_set": (i) => {
       if (i.follows !== undefined && refuse.follows && (refuse.times === undefined || refuse.times-- > 0))
         fail(refuse.code, "only a manager attaches a folder to its record");
+      if (i.follows !== undefined) follows.set(i.resource.id, i.follows);
       return {};
     },
+    "access.check": (i) => ({
+      decision: { effect: noMove.has(`${i.principal.id}:${i.resource.id}`) ? "deny" : "allow" },
+    }),
     "tasks.create": (i, o) =>
       keyed(o, "tc", () => {
         const t: FakeTask = {
@@ -409,6 +429,7 @@ export function fakeWorld(clock: { t: number }) {
     outside,
     records,
     recordShares,
+    leadBy,
     tasks,
     grants,
     folders,
@@ -422,6 +443,8 @@ export function fakeWorld(clock: { t: number }) {
     down,
     refuse,
     closed,
+    follows,
+    noMove,
     unknown,
     next,
     agents,

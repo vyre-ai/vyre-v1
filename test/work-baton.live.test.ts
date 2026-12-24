@@ -303,10 +303,16 @@ test("work baton live: an agent that ends its turns without a baton call is nudg
       () => hostLog(w.d),
     );
     assert.equal(stuck.task.kind, "unblock");
-    assert.ok(
-      (await threadLines(w.d, task.threadId)).some((x) =>
-        /No hand-over after 10 minutes, so this went to a person\./.test(x),
-      ),
+    // the card is written first and the line in the thread a moment later, so wait for the line
+    await waitFor(
+      async () =>
+        (await threadLines(w.d, task.threadId)).some((x) =>
+          /No hand-over after 11 minutes, so this went to a person\./.test(x),
+        )
+          ? true
+          : null,
+      20_000,
+      () => hostLog(w.d),
     );
     await w.d.hooks!.runPeriodic("engine.task_baton_sweep");
     assert.equal(

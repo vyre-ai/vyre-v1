@@ -18,7 +18,7 @@ const NAMES: Record<string, string> = {
   usr_leo: "Leo Park",
   usr_maya: "Maya Chen",
   usr_priya: "Priya Nair",
-  usr_imran: "Imran Ibarra",
+  usr_ilian: "Ilian Ibarra",
 };
 
 /** The sample sidebar's own rows, with unread replies on two chats (as chat.recent returns them) and two Ask rows for the Asks filter. */
@@ -94,7 +94,7 @@ const REPLIES = {
       lastMessageAt: at(14, 5),
     }),
     row("thr_2", {
-      parentTitle: "Weinberger intake",
+      parentTitle: "Halloway intake",
       preview: "Done. The field list is in the folder",
       repliers: [{ kind: "person", id: "usr_maya" }],
       unread: 1,

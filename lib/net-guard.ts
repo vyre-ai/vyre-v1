@@ -1,12 +1,13 @@
 // The one network guard for an address a person typed (a local model, a custom OpenAI-compatible endpoint): never link-local, and on a node that is not the caller's own computer never loopback or private
 // either; the socket then connects to the address that was checked, so a name that answers differently the second time (DNS rebinding) changes nothing. Redirects are not followed.
+// The same file holds `refusalOf`, the guard of the sandbox proxies and of every server-side fetch that must not be pointed inward.
 // Used by the provider probe (host/src/seams/vault.ts) and by the API drivers' guarded fetch (agent/src/drivers/open), which streams.
 import dns from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { refusesAddress, reservedAddress } from "./address-guard.ts";
-import { approvedAddressAllowed, approvedFor, localServices } from "./local-services.ts";
+import { approvedAddressAllowed, approvedFor, localServices, privateAddress } from "./local-services.ts";
 
 /** An address the probe may not reach (SSRF): link-local always (cloud metadata is 169.254.169.254); loopback, private, unique-local and unspecified unless this is the caller's own computer. */
 export function blockedAddress(ip: string, own: boolean): string | null {
@@ -178,10 +179,17 @@ export function createGuardedFetch(o: {
   resolve?: (host: string) => Promise<string[]>;
   /** Also reach the endpoints a Space admin approved under "Services on this server" (remote MCP servers do; a local model's address does not). */
   approved?: boolean;
+  /**
+   * Asked at each call: when true, every address the name answers with must be loopback or private, or the call is refused. A server counted as a free local one (keyless, on this computer or its network) is
+   * held to it, so that free means the connection really was private, whatever an earlier lookup said.
+   */
+  requirePrivate?: () => boolean;
 }): (url: string, init: GuardedInit) => Promise<GuardedResponse> {
   return async (address, init) => {
     const checked = await checkModelAddress(address, o.own, o.resolve, o.approved === true);
     if ("why" in checked) throw new AddressRefused(checked.why);
+    if (o.requirePrivate?.() === true && !checked.ips.every((ip) => privateAddress(ip)))
+      throw new AddressRefused("This server is counted as a free local one, but its name answers with an address that is not on this computer or its network.");
     const url = checked.url;
     const secure = url.protocol === "https:";
     const ips = checked.ips;
@@ -241,4 +249,123 @@ export function createGuardedFetch(o: {
       req.end();
     });
   };
+}
+
+// ---- one function for every proxy and fetch: an address read into words, the IPv4 addresses it stands for checked too, an unreadable one refused -----------------------------------------------
+
+export interface Cidr {
+  address: string;
+  prefix: number;
+  family: 4 | 6;
+}
+
+function v4num(ip: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some((n) => n > 255)) return null;
+  return (((p[0]! << 24) >>> 0) + (p[1]! << 16) + (p[2]! << 8) + p[3]!) >>> 0;
+}
+
+/** An IPv6 address as eight 16-bit words, or null. Accepts `::` and an IPv4 tail. */
+function v6words(ip: string): number[] | null {
+  let s = ip.toLowerCase();
+  const pct = s.indexOf("%");
+  if (pct >= 0) s = s.slice(0, pct);
+  if (!net.isIPv6(s)) return null;
+  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (tail) {
+    const n = v4num(tail[1]!);
+    if (n === null) return null;
+    s = `${s.slice(0, -tail[1]!.length)}${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+  }
+  const [head, rest] = s.includes("::") ? (s.split("::") as [string, string]) : [s, null];
+  const a = head === "" ? [] : head.split(":");
+  const b = rest === null ? [] : rest === "" ? [] : rest.split(":");
+  const fill = rest === null ? 0 : 8 - a.length - b.length;
+  const words = [...a, ...Array(fill).fill("0"), ...b].map((w) => parseInt(w, 16));
+  return words.length === 8 && words.every((w) => Number.isInteger(w) && w >= 0 && w <= 0xffff) ? words : null;
+}
+
+export function inCidr(ip: string, c: Cidr): boolean {
+  if (c.family === 4) {
+    const a = v4num(ip),
+      b = v4num(c.address);
+    if (a === null || b === null) return false;
+    if (c.prefix <= 0) return true;
+    const mask = c.prefix >= 32 ? 0xffffffff : (~0 << (32 - c.prefix)) >>> 0;
+    return (a & mask) >>> 0 === (b & mask) >>> 0;
+  }
+  const a = v6words(ip),
+    b = v6words(c.address);
+  if (!a || !b) return false;
+  let bits = Math.max(0, Math.min(128, c.prefix));
+  for (let i = 0; i < 8 && bits > 0; i++, bits -= 16) {
+    const m = bits >= 16 ? 0xffff : (0xffff << (16 - bits)) & 0xffff;
+    if ((a[i]! & m) !== (b[i]! & m)) return false;
+  }
+  return true;
+}
+
+/** A dotted IPv4 address from two 16-bit words. */
+const dotted = (hi: number, lo: number): string => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+/**
+ * The IPv4 addresses an IPv6 literal stands for, whatever its spelling: IPv4-mapped (::ffff:a.b.c.d, however the words are written), IPv4-compatible (::a.b.c.d), NAT64 (64:ff9b::/96) and 6to4
+ * (2002:AABB:CCDD::). The literal is read into words once, so a form with leading zeros, a long form or a hex tail all come out the same.
+ */
+export function innerV4(ip: string): string[] {
+  const w = v6words(ip);
+  if (!w) return [];
+  const zero5 = w.slice(0, 5).every((x) => x === 0);
+  const out: string[] = [];
+  if (zero5 && w[5] === 0xffff) out.push(dotted(w[6]!, w[7]!)); // mapped
+  if (w.slice(0, 4).every((x) => x === 0) && w[4] === 0xffff && w[5] === 0) out.push(dotted(w[6]!, w[7]!)); // translated (SIIT)
+  if (zero5 && w[5] === 0 && !(w[6] === 0 && w[7]! <= 1)) out.push(dotted(w[6]!, w[7]!)); // compatible
+  if (w[0] === 0x64 && w[1] === 0xff9b && w.slice(2, 6).every((x) => x === 0)) out.push(dotted(w[6]!, w[7]!)); // NAT64
+  if (w[0] === 0x2002) out.push(dotted(w[1]!, w[2]!)); // 6to4
+  return out;
+}
+
+/** What is never reached, on any rule: this host, link-local (cloud metadata included), carrier-grade NAT, unspecified, multicast, reserved, broadcast, Teredo, and the IPv6 metadata address. */
+const NEVER: readonly Cidr[] = [
+  { address: "0.0.0.0", prefix: 8, family: 4 },
+  { address: "100.64.0.0", prefix: 10, family: 4 },
+  { address: "127.0.0.0", prefix: 8, family: 4 },
+  { address: "169.254.0.0", prefix: 16, family: 4 },
+  { address: "192.0.0.0", prefix: 24, family: 4 },
+  { address: "198.18.0.0", prefix: 15, family: 4 },
+  { address: "224.0.0.0", prefix: 3, family: 4 },
+  { address: "::", prefix: 128, family: 6 },
+  { address: "::1", prefix: 128, family: 6 },
+  { address: "fe80::", prefix: 10, family: 6 },
+  { address: "ff00::", prefix: 8, family: 6 },
+  { address: "2001::", prefix: 32, family: 6 },
+  { address: "fd00:ec2::254", prefix: 128, family: 6 },
+];
+
+/**
+ * Why an address may not be reached by any server on someone's say-so, or null when it may. `own` are the networks to refuse (this machine's own addresses, Docker's networks). One function for every proxy: the literal is read into bytes,
+ * the IPv4 addresses it stands for are checked as well as the address itself, and an address that cannot be read, or carries a zone, is refused. `allowLan`: a private or unique-local address is reached
+ * (agents keep the local network); everything else above still is not.
+ */
+export function refusalOf(
+  ip: string,
+  own: readonly Cidr[],
+  o: { allowLan?: boolean } = {},
+): "private_address" | "own_network" | null {
+  if (ip.includes("%") || (!net.isIPv4(ip) && !net.isIPv6(ip))) return "private_address";
+  const all = [ip, ...innerV4(ip)];
+  for (const c of all) {
+    const fam = net.isIPv4(c) ? 4 : 6;
+    if (NEVER.some((r) => r.family === fam && inCidr(c, r))) return "private_address";
+    if (o.allowLan !== true && refusesAddress(c)) return "private_address";
+    if (reservedAddress(c)) return "private_address";
+  }
+  for (const c of all) {
+    const fam = net.isIPv4(c) ? 4 : 6;
+    // the machine's own address, and every address on a network it sits on: a person's LAN that uses public addresses, a server's neighbours in the same block
+    if (own.some((r) => r.family === fam && inCidr(c, r))) return "own_network";
+  }
+  return null;
 }

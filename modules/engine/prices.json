@@ -1,13 +1,432 @@
 {
-  "about": "List prices per million tokens, in US dollars, for the models whose turns Vyre prices itself (an API key whose provider does not send its own price). A turn keeps the price it was charged at, so a later change here never rewrites an old turn. A price that is not listed is not guessed: the turn says its cost was not reported. Cache writes are left out until the provider publishes an exact rate for them.",
-  "asOf": "2026-10-06",
-  "source": "Anthropic's model table (Claude API, first-party rates)",
+  "about": "List prices per million tokens, in US dollars, for the models whose turns Vyre prices itself (an API key whose provider does not send its own price). A turn keeps the price it was charged at, so a later change here never rewrites an old turn. A price that is not listed is not guessed: a turn of an unlisted model on a key is priced at its provider's dearest listed price, on the usage the provider reported. Cache writes are left out until the provider publishes an exact rate for them. `sources` names the page each provider's rows were read from and the day. A price the provider has announced for a later day is a dated row in `then` (from: a day, UTC) and applies by itself on that day: gemini-3.8-flash and gemini-3.6-flash change on 1 Jan 2027. The Gemini 4 models charge cache writes at 1.25 times input from 12 Jan 2027, which is not priced here. OpenRouter is not listed: it reports each call's cost itself, and a routed model named vendor/model is estimated at that vendor's price.",
+  "asOf": "2026-12-17",
+  "sources": {
+    "anthropic": {
+      "page": "https://platform.claude.com/docs/en/about-claude/pricing (first-party, standard)",
+      "asOf": "2026-12-17"
+    },
+    "openai": {
+      "page": "https://developers.openai.com/api/docs/pricing (standard tier)",
+      "asOf": "2026-12-17"
+    },
+    "google": {
+      "page": "https://aistudio.google.com/docs/pricing (paid tier, standard; every row read as page text)",
+      "asOf": "2026-12-17"
+    },
+    "xai": {
+      "page": "https://docs.grok.com/docs/pricing (standard)",
+      "asOf": "2026-12-17"
+    }
+  },
   "providers": {
     "anthropic": {
-      "claude-fable-5-1": { "in": 10, "out": 50, "cacheRead": 0.25 },
-      "claude-opus-5-5": { "in": 4, "out": 20, "cacheRead": 0.2 },
-      "claude-sonnet-5-5": { "in": 2, "out": 10, "cacheRead": 0.2 },
-      "claude-haiku-5-5": { "in": 0.1, "out": 0.5, "longPrompt": { "over": 100000, "in": 0.5, "out": 2.5 } }
+      "claude-fable-5-2": {
+        "in": 8,
+        "out": 40,
+        "cacheRead": 0.2
+      },
+      "claude-fable-5-1": {
+        "in": 10,
+        "out": 50,
+        "cacheRead": 0.25
+      },
+      "claude-opus-5-5": {
+        "in": 4,
+        "out": 20,
+        "cacheRead": 0.2
+      },
+      "claude-sonnet-5-5": {
+        "in": 2,
+        "out": 10,
+        "cacheRead": 0.1
+      },
+      "claude-haiku-5-5": {
+        "in": 0.1,
+        "out": 0.5,
+        "cacheRead": 0.01,
+        "longPrompt": {
+          "over": 100000,
+          "in": 0.5,
+          "out": 2.5,
+          "cacheRead": 0.05
+        }
+      }
+    },
+    "openai": {
+      "gpt-6.3-astra": {
+        "in": 8,
+        "out": 40,
+        "cacheRead": 0.4,
+        "longPrompt": {
+          "over": 272000,
+          "in": 16,
+          "out": 60,
+          "cacheRead": 0.8
+        }
+      },
+      "gpt-6.2-astra": {
+        "in": 8,
+        "out": 40,
+        "cacheRead": 0.4,
+        "longPrompt": {
+          "over": 272000,
+          "in": 16,
+          "out": 60,
+          "cacheRead": 0.8
+        }
+      },
+      "gpt-6.2-sol": {
+        "in": 2,
+        "out": 10,
+        "cacheRead": 0.1,
+        "longPrompt": {
+          "over": 272000,
+          "in": 4,
+          "out": 15,
+          "cacheRead": 0.2
+        }
+      },
+      "gpt-6.1-sol": {
+        "in": 2,
+        "out": 10,
+        "cacheRead": 0.1,
+        "longPrompt": {
+          "over": 272000,
+          "in": 4,
+          "out": 15,
+          "cacheRead": 0.2
+        }
+      },
+      "gpt-6.1-terra": {
+        "in": 1,
+        "out": 5,
+        "cacheRead": 0.05,
+        "longPrompt": {
+          "over": 272000,
+          "in": 2,
+          "out": 7.5,
+          "cacheRead": 0.1
+        }
+      },
+      "gpt-6-astra": {
+        "in": 10,
+        "out": 50,
+        "cacheRead": 1,
+        "longPrompt": {
+          "over": 272000,
+          "in": 20,
+          "out": 75,
+          "cacheRead": 2
+        }
+      },
+      "gpt-6-sol": {
+        "in": 2,
+        "out": 10,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 272000,
+          "in": 4,
+          "out": 15,
+          "cacheRead": 0.4
+        }
+      },
+      "gpt-6-luna": {
+        "in": 0.1,
+        "out": 0.5,
+        "cacheRead": 0.01,
+        "longPrompt": {
+          "over": 272000,
+          "in": 0.2,
+          "out": 0.75,
+          "cacheRead": 0.02
+        }
+      },
+      "gpt-5.6-sol": {
+        "in": 5,
+        "out": 30,
+        "cacheRead": 0.5,
+        "longPrompt": {
+          "over": 272000,
+          "in": 10,
+          "out": 45,
+          "cacheRead": 1
+        }
+      },
+      "gpt-5.6-terra": {
+        "in": 2,
+        "out": 12,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 272000,
+          "in": 4,
+          "out": 18,
+          "cacheRead": 0.4
+        }
+      },
+      "gpt-5.6-luna": {
+        "in": 0.2,
+        "out": 1.2,
+        "cacheRead": 0.02,
+        "longPrompt": {
+          "over": 272000,
+          "in": 0.4,
+          "out": 1.8,
+          "cacheRead": 0.04
+        }
+      },
+      "gpt-5.5": {
+        "in": 5,
+        "out": 30,
+        "cacheRead": 0.5,
+        "longPrompt": {
+          "over": 272000,
+          "in": 10,
+          "out": 45,
+          "cacheRead": 1
+        }
+      },
+      "gpt-5.5-pro": {
+        "in": 30,
+        "out": 180,
+        "longPrompt": {
+          "over": 272000,
+          "in": 60,
+          "out": 270
+        }
+      },
+      "gpt-5.4": {
+        "in": 2.5,
+        "out": 15,
+        "cacheRead": 0.25,
+        "longPrompt": {
+          "over": 272000,
+          "in": 5,
+          "out": 22.5,
+          "cacheRead": 0.5
+        }
+      },
+      "gpt-5.4-pro": {
+        "in": 30,
+        "out": 180,
+        "longPrompt": {
+          "over": 272000,
+          "in": 60,
+          "out": 270
+        }
+      },
+      "gpt-5.4-mini": {
+        "in": 0.75,
+        "out": 4.5,
+        "cacheRead": 0.075
+      },
+      "gpt-5.4-nano": {
+        "in": 0.2,
+        "out": 1.25,
+        "cacheRead": 0.02
+      },
+      "gpt-5.3-codex": {
+        "in": 1.75,
+        "out": 14,
+        "cacheRead": 0.175
+      },
+      "gpt-5.2": {
+        "in": 1.75,
+        "out": 14,
+        "cacheRead": 0.175
+      },
+      "gpt-5.2-pro": {
+        "in": 21,
+        "out": 168
+      },
+      "gpt-5.1": {
+        "in": 1.25,
+        "out": 10,
+        "cacheRead": 0.125
+      },
+      "gpt-5-search-api": {
+        "in": 1.25,
+        "out": 10,
+        "cacheRead": 0.125
+      },
+      "chat-latest": {
+        "in": 5,
+        "out": 30,
+        "cacheRead": 0.5
+      },
+      "gpt-4.1": {
+        "in": 2,
+        "out": 8,
+        "cacheRead": 0.5
+      },
+      "gpt-4.1-mini": {
+        "in": 0.4,
+        "out": 1.6,
+        "cacheRead": 0.1
+      },
+      "gpt-4o": {
+        "in": 2.5,
+        "out": 10,
+        "cacheRead": 1.25
+      },
+      "gpt-4o-mini": {
+        "in": 0.15,
+        "out": 0.6,
+        "cacheRead": 0.075
+      }
+    },
+    "google": {
+      "gemini-4-carbon": {
+        "in": 4,
+        "out": 20,
+        "cacheRead": 0.2
+      },
+      "gemini-4-neon": {
+        "in": 3,
+        "out": 15,
+        "cacheRead": 0.15
+      },
+      "gemini-4-hydrogen": {
+        "in": 1.5,
+        "out": 7.5,
+        "cacheRead": 0.075
+      },
+      "gemini-3.8-flash": {
+        "in": 0.75,
+        "out": 3.75,
+        "cacheRead": 0.075,
+        "then": [
+          {
+            "from": "2027-01-01",
+            "in": 1.5,
+            "out": 7.5,
+            "cacheRead": 0.15
+          }
+        ]
+      },
+      "gemini-3.6-flash": {
+        "in": 0.75,
+        "out": 3.75,
+        "cacheRead": 0.075,
+        "then": [
+          {
+            "from": "2027-01-01",
+            "in": 1.5,
+            "out": 7.5,
+            "cacheRead": 0.15
+          }
+        ]
+      },
+      "gemini-3.5-flash-lite": {
+        "in": 0.3,
+        "out": 2.5,
+        "cacheRead": 0.03
+      },
+      "gemini-3.1-pro-preview": {
+        "in": 2,
+        "out": 12,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 200000,
+          "in": 4,
+          "out": 18,
+          "cacheRead": 0.4
+        }
+      },
+      "gemini-3.1-flash-lite": {
+        "in": 0.25,
+        "out": 1.5,
+        "cacheRead": 0.025
+      },
+      "gemini-3-flash-preview": {
+        "in": 0.5,
+        "out": 3,
+        "cacheRead": 0.05
+      },
+      "gemini-2.5-flash-lite": {
+        "in": 0.1,
+        "out": 0.4,
+        "cacheRead": 0.01
+      }
+    },
+    "xai": {
+      "grok-4.7": {
+        "in": 2,
+        "out": 6,
+        "cacheRead": 0.5,
+        "longPrompt": {
+          "over": 199999,
+          "in": 4,
+          "out": 12,
+          "cacheRead": 1
+        }
+      },
+      "grok-4.6": {
+        "in": 2,
+        "out": 6,
+        "cacheRead": 0.5,
+        "longPrompt": {
+          "over": 199999,
+          "in": 4,
+          "out": 12,
+          "cacheRead": 1
+        }
+      },
+      "grok-4.5": {
+        "in": 2,
+        "out": 6,
+        "cacheRead": 0.3,
+        "longPrompt": {
+          "over": 199999,
+          "in": 4,
+          "out": 12,
+          "cacheRead": 0.6
+        }
+      },
+      "grok-4.3": {
+        "in": 1.25,
+        "out": 2.5,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 199999,
+          "in": 2.5,
+          "out": 5,
+          "cacheRead": 0.4
+        }
+      },
+      "grok-4.20-multi-agent-0309": {
+        "in": 1.25,
+        "out": 2.5,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 199999,
+          "in": 2.5,
+          "out": 5,
+          "cacheRead": 0.4
+        }
+      },
+      "grok-4.20-0309-reasoning": {
+        "in": 1.25,
+        "out": 2.5,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 199999,
+          "in": 2.5,
+          "out": 5,
+          "cacheRead": 0.4
+        }
+      },
+      "grok-4.20-0309-non-reasoning": {
+        "in": 1.25,
+        "out": 2.5,
+        "cacheRead": 0.2,
+        "longPrompt": {
+          "over": 199999,
+          "in": 2.5,
+          "out": 5,
+          "cacheRead": 0.4
+        }
+      }
     }
   }
 }

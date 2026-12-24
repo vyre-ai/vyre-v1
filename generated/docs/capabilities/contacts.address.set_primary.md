@@ -11,7 +11,7 @@ Make one address the primary email or phone of a contact
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/contactId) |
-| Gate | none |
+| Gate | authority (data) when records.changes_address(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

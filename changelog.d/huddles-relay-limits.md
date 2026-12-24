@@ -1,0 +1,1 @@
+The huddle relay now checks at every request that the person is still in the huddle, so a credential stops working the moment its owner leaves, a guest's link is replaced, or the huddle ends. It listens on UDP only unless asked (VYRE_TURN_TCP=1), caps connections and packets, drops idle strangers after ten seconds, and can be turned off with VYRE_TURN=off.

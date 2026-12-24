@@ -14,7 +14,7 @@ import { browserService, browserSlots, browserTasks, LIMITS } from "../capacity.
 import { cpus, totalmem } from "node:os";
 import { request as httpRequest } from "node:http";
 import { ToolError } from "../handlers/tools/common.ts";
-import type { BrowserAnswer, BrowserPointer, BrowserToolCall, ProfileRow, SpaceBrowser } from "./port.ts";
+import type { BrowserAnswer, BrowserPointer, BrowserTab, BrowserToolCall, ProfileRow, SpaceBrowser } from "./port.ts";
 
 export const DEFAULT_BROWSER_IMAGE = "vyre/space-browser:1";
 export const BROWSERD_CTL = "/opt/browserd/ctl";
@@ -898,6 +898,7 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
         timeoutMs: a.timeoutMs,
         ...(a.by ? { by: a.by } : {}),
         ...(a.fill ? { fillUrl: a.fill.url, fillToken: a.fill.token } : {}),
+        ...(a.thread ? { threadId: a.thread } : {}),
         ...(a.space ? { spaceId: a.space } : {}),
         ...(a.hold !== undefined ? { hold: a.hold } : {}),
         ...(a.refsFrom ? { refsFrom: a.refsFrom } : {}),
@@ -974,6 +975,12 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
     async screenshot(profileId) {
       const s = (await call("screenshot", { profileId })) as { png: string; width: number; height: number };
       return { bytes: decode64(s.png), width: Number(s.width), height: Number(s.height) };
+    },
+    async tabs(profileId) {
+      // never starts or remakes the container: a stopped one lists nothing
+      if (!(await o.api.containerRunning(name))) return [];
+      const r = await exec("tabs", { profileId });
+      return Array.isArray(r["tabs"]) ? (r["tabs"] as BrowserTab[]) : [];
     },
     async preview(profileId) {
       const s = (await call("screenshot", { profileId, quiet: true })) as {

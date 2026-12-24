@@ -52,7 +52,7 @@ export const AVATAR_DEFAULT_SIZE = 18;
 
 /**
  * The drawing modules, held once loaded so a face can be written in the same frame its row is first drawn (no placeholder frame, no timer). The browser starts loading both when this file
- * is first evaluated, ahead of the first row that asks, so by the time a surface opens they are almost always here. Before they land a row shows its tinted placeholder, as it always did.
+ * is first evaluated, ahead of the first row that asks, so by the time a surface opens they are almost always here. Before they land a face shows its tint alone; the stand-in figure is only for a drawing that could not be made.
  */
 let notionistsMod: typeof import("./notionists.ts") | null = null;
 let libraryMod: typeof import("./library.ts") | null = null;
@@ -326,6 +326,8 @@ export const Avatar = memo(function Avatar({
       : faceKey(seed, looked ? "agent" : kind, size, currentSkin());
   const [, bump] = useState(0);
   const [agentFace, setAgentFace] = useState<{ key: string; markup: string } | null>(null);
+  // the face whose drawing could not be made: the only time a browser shows the stand-in figure for it
+  const [failedKey, setFailedKey] = useState("");
   const bitmap = drawn ? cachedFace(key) : undefined;
   // drawn in this frame from the loaded modules (and the bitmap replaces it when it is ready): a surface that opens shows its faces at once
   const now = drawn && bitmap === undefined ? drawnNow(key, spec, seed, expression, size) : undefined;
@@ -345,11 +347,19 @@ export const Avatar = memo(function Avatar({
       setAgentFace({ key, markup });
       requestFace(key, markup, size, () => bump((n) => n + 1));
     };
+    const fail = (): void => {
+      if (alive) setFailedKey(key);
+    };
     if (spec !== null && spec.fam === "emoji") paint(emojiSvg(spec.e, spec.tint, size));
     else if (spec !== null && spec.fam !== "img" && spec.fam !== "file") {
       installBlink();
-      void loadLibrary().then(({ faceSvg }) => paint(faceSvg(spec, expression, size)));
-    } else void loadNotionists().then(({ notionistsSvg }) => paint(sized(notionistsSvg(seed), size)));
+      void loadLibrary()
+        .then(({ faceSvg }) => paint(faceSvg(spec, expression, size)))
+        .catch(fail);
+    } else
+      void loadNotionists()
+        .then(({ notionistsSvg }) => paint(sized(notionistsSvg(seed), size)))
+        .catch(fail);
     return () => {
       alive = false;
     };
@@ -453,7 +463,7 @@ export const Avatar = memo(function Avatar({
           dangerouslySetInnerHTML: { __html: markup },
         })
       ) : (
-        <AgentFallback name={name} seed={seed} size={size} />
+        <AgentFallback name={name} seed={seed} size={size} waiting={browser && failedKey !== key} />
       );
   } else if (kind === "space") {
     face = (
@@ -550,7 +560,18 @@ function NativeLetters({
   );
 }
 
-function AgentFallback({ name, seed, size }: { name: string; seed: string; size: number }): ReactElement {
+function AgentFallback({
+  name,
+  seed,
+  size,
+  waiting = false,
+}: {
+  name: string;
+  seed: string;
+  size: number;
+  /** The drawing is on its way: the tint alone, so no other face flashes before the real one. */
+  waiting?: boolean;
+}): ReactElement {
   return (
     <View
       style={{
@@ -561,7 +582,7 @@ function AgentFallback({ name, seed, size }: { name: string; seed: string; size:
         backgroundColor: `#${faceTint(seed)}`,
       }}
     >
-      {web ? (
+      {waiting ? null : web ? (
         svg(AGENT_PLACEHOLDER, Math.round(size * 0.72), "0 0 16 16", {
           fill: "none",
           stroke: "currentColor",

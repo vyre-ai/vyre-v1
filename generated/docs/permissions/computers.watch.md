@@ -14,6 +14,7 @@ Area: agents. Risk: low. Applies to: computer.
 
 ## Capabilities that need it
 
+- computers.agent_tabs
 - computers.browser.give_back
 - computers.browser.pause
 - computers.browser.pointer

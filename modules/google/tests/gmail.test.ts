@@ -12,6 +12,7 @@
 // @reads /modules/google/fixtures/gmail/message-nosender.json
 // @reads /modules/google/fixtures/gmail/attachment.json
 // @reads /modules/google/fixtures/gmail/list-messages.json
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -448,4 +449,12 @@ test("a draft its person decided not to send is deleted in Gmail, and nothing is
   assert.equal(h.hits(`${BASE}/drafts/dr1`).length, 1);
   assert.equal(h.hits(`${BASE}/messages/send`).length, 0);
   assert.deepEqual(contractErrors("google.gmail.delete_draft", "out", { deleted: true }), []);
+});
+
+test("a send Gmail clearly refuses frees the key, a breakdown does not", async () => {
+  for (const [status, free] of [[422, true], [429, true], [503, false]] as const) {
+    const h = ready();
+    h.on("POST", `${BASE}/messages/send`, { status, body: { error: { code: status } } });
+    await assert.rejects(sendMessage(h.ctx, { ...act, to: ["pat@acme.test"], subject: "s", text: "t" }), (e: unknown) => isMarkedNoEffect(e) === free, `status ${status}`);
+  }
 });

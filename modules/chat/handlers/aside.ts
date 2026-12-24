@@ -11,9 +11,10 @@ import {
   insertMessage,
   raise,
   threadBy,
+  together,
 } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { deliver } from "./post.ts";
 import { postLinkCard } from "./link-card.ts";
 
@@ -92,31 +93,34 @@ export async function aside(ctx: ChatCtx, input: { threadId: string; question: s
     "",
     `The question: ${question}`,
   ].join("\n");
-  const thread = insertThread(ctx, {
-    kind: "chat",
-    title: `Aside: ${flat(question, 60)}`,
-    starter: asker,
-    scopeType: "aside",
-    scopeId: parent.id,
-    listed: false,
-    mode: "plan",
+  const { thread, first } = together(ctx, () => {
+    const thread = insertThread(ctx, {
+      kind: "chat",
+      title: `Aside: ${flat(question, 60)}`,
+      starter: asker,
+      scopeType: "aside",
+      scopeId: parent.id,
+      listed: false,
+      mode: "plan",
+    });
+    addMember(ctx, thread.id, asker, "owner");
+    addAgent(ctx, thread.id, {
+      agentId: lead.agentId,
+      mode: "lead",
+      ...(lead.model !== undefined ? { model: lead.model } : {}),
+      addedBy: asker,
+    });
+    const first = insertMessage(ctx, thread.id, { author: asker, kind: "text", body: prompt });
+    ctx.emit("thread.started", thread.id, {
+      threadId: thread.id,
+      kind: "chat",
+      starter: asker,
+      scopeType: "aside",
+      scopeId: parent.id,
+    });
+    deliver(ctx, thread, first, [], { kind: "person", id: asker }, { notify: false });
+    return { thread, first };
   });
-  addMember(ctx, thread.id, asker, "owner");
-  addAgent(ctx, thread.id, {
-    agentId: lead.agentId,
-    mode: "lead",
-    ...(lead.model !== undefined ? { model: lead.model } : {}),
-    addedBy: asker,
-  });
-  const first = insertMessage(ctx, thread.id, { author: asker, kind: "text", body: prompt });
-  ctx.emit("thread.started", thread.id, {
-    threadId: thread.id,
-    kind: "chat",
-    starter: asker,
-    scopeType: "aside",
-    scopeId: parent.id,
-  });
-  deliver(ctx, thread, first, [], { kind: "person", id: asker }, { notify: false });
   return { asideThreadId: thread.id, messageId: first.id };
 }
 

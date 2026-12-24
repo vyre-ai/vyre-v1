@@ -47,10 +47,9 @@ test(
       // asleep: no preview request wakes it, and the box keeps its shape
       const row = k.browserd.rows.get(k.agentId)!;
       k.browserd.rows.set(k.agentId, { ...row, running: false });
-      await page
-        .getByTestId("browser-caption")
-        .getByText(/^Asleep/)
-        .waitFor({ timeout: 15_000 });
+      // the heading above the picture says Asleep; the line under it says when the browser was last seen
+      await page.getByTestId("browser-head").getByText("Asleep").waitFor({ timeout: 15_000 });
+      assert.match(await page.getByTestId("browser-caption").innerText(), /^Last seen /, "the caption says when");
       const box = await page.getByTestId("browser-picture").boundingBox();
       assert.ok(box && Math.abs(box.width / box.height - 1.6) < 0.02, "the box keeps its 8:5 shape asleep");
       await k.guard.check("preview");

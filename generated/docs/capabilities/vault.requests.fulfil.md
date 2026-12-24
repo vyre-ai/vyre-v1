@@ -11,7 +11,7 @@ Supply the key: attach an existing item, or save new fields as an item in the re
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -1,6 +1,6 @@
 # computers.browser.take_over
 
-Take over an agent's browser ("You're in control"): its tools wait, your clicks and keys reach the page. An Assistant's or personal agent's browser is its person's alone; a team agent's goes to its owner and admins; one shared with named people may be watched by them but not taken over
+Take over an agent's browser ("You're in control"): its tools wait, your clicks and keys reach the page. Only its owner may; the people an agent is shared with by name may watch it but not take it over
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ type Out = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
   note?: string;
 };

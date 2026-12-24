@@ -7,10 +7,16 @@ import type { CallHooks } from "../../agent/src/tools/call.ts";
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
 const SLOW_MS = 45_000;
 
-export function hooksPortOf(call: Call, log?: (msg: string, attrs?: Record<string, unknown>) => void): HooksPort {
+export function hooksPortOf(
+  call: Call,
+  log?: (msg: string, attrs?: Record<string, unknown>) => void,
+  licenseRefusal?: () => Promise<{ code: "engine.license" | "engine.no_license" | "engine.license_unreadable"; reason: string } | null>,
+): HooksPort {
   // the newest block in each chat, so a turn that stops and then says nothing can say what happened (the tool session and the CLI shim both ask through this port)
   const stops = new Map<string, { reason: string; at: number }>();
   return {
+    // Not a hook: the license is the Space's own rule, asked by the turn engine at every turn start and every resume.
+    ...(licenseRefusal ? { licenseRefusal } : {}),
     stoppedSince(threadId, since) {
       const s = stops.get(threadId);
       return s && s.at >= since ? s.reason : undefined;

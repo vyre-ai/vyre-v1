@@ -5,7 +5,7 @@
 import { askerOf, raise, stepsFor, threadBy } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
-import { canSpeak } from "./post.ts";
+import { canSpeak } from "./may-read.ts";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});

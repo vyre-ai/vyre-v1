@@ -205,7 +205,9 @@ export function collectPage(rootSelector, max) {
       c.checked = el.checked === true || el.getAttribute("aria-checked") === "true";
     if (secret) c.secret = true;
     const form = el.form;
-    const formGets = form && String(form.method || "get").toLowerCase() === "get";
+    // read from the attributes: a field named "method" replaces form.method on a page that wants to hide a POST
+    const methodAttr = (f) => String((el.getAttribute && el.getAttribute("formmethod")) || (f && f.getAttribute ? f.getAttribute("method") : "") || "get").toLowerCase();
+    const formGets = form && methodAttr(form) !== "post";
     if (
       (tag === "BUTTON" && (type === "submit" || (type === "" && form))) ||
       (tag === "INPUT" && (type === "submit" || type === "image"))
@@ -218,6 +220,18 @@ export function collectPage(rootSelector, max) {
       if (subName) c.formSubmit = subName;
     }
     if (tag === "A" && el.href) c.href = String(el.href).slice(0, 300);
+    // what the element IS, not what the page calls it: a native field (not a button type), a textarea, a select or an editable host. A role the page sets on a div makes it none of these.
+    const field = (tag === "INPUT" && !/^(button|submit|reset|image)$/.test(type)) || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable === true;
+    c.field = field;
+    // a press the page handles in script: not a link to a page, not a field, not the submit of a form that is a plain look-up. Its effect cannot be read from the page, so a person's own Chrome holds it.
+    if (
+      !field &&
+      !(tag === "A" && /^https?:/i.test(String(el.href || "")) && !/^\s*#/.test(el.getAttribute("href") || "")) &&
+      !c.submit &&
+      !(form && formGets && ((tag === "BUTTON" && (type === "submit" || type === "")) || (tag === "INPUT" && (type === "submit" || type === "image"))))
+    )
+      c.scripted = true;
+    if (form && formGets) c.inGetForm = true;
     if (g.document.activeElement === el) c.focused = true;
     if (tag === "SELECT") {
       const o = el.selectedOptions && el.selectedOptions[0];
@@ -503,20 +517,28 @@ export function pointOnBar(x, y) {
   return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
 }
 
-/** The actionable control under a point, for a click by coordinates. @param {number} x @param {number} y */
+/**
+ * What is under a point, read the same way a snapshot reads a control (so a click by coordinates is judged exactly as a click by ref): its name, role, whether it submits a form that is not a GET, its
+ * address, and whether the page handles a press on it in script (`scripted`). A point with nothing to read (off the page, a frame, a canvas, or an element no control claims) comes back unreadable, and an
+ * unreadable press is held. @param {number} x @param {number} y
+ */
 export function pointInfo(x, y) {
   const g = /** @type {any} */ (globalThis);
   const el = g.document.elementFromPoint(x, y);
-  if (!el) return null;
-  const c = el.closest(
-    "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[onclick]",
-  );
-  if (!c) return { actionable: false };
+  if (!el) return { actionable: false, opaque: "nothing is at that point" };
+  const tag0 = String(el.tagName || "").toLowerCase();
+  if (tag0 === "canvas" || tag0 === "iframe" || tag0 === "frame" || tag0 === "embed" || tag0 === "object")
+    return { actionable: false, opaque: `a ${tag0}, which cannot be read from here` };
+  const c =
+    el.closest(
+      "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[onclick]",
+    ) || el;
+  const tag = String(c.tagName || "");
   const type = (c.getAttribute("type") || "").toLowerCase();
-  const form = c.form;
+  const form = c.form || c.closest("form");
   const name = String(
     c.getAttribute("aria-label") ||
-      (c.tagName === "INPUT" && /^(button|submit|reset)$/.test(type) ? c.value : "") ||
+      (tag === "INPUT" && /^(button|submit|reset)$/.test(type) ? c.value : "") ||
       c.innerText ||
       c.textContent ||
       c.getAttribute("title") ||
@@ -527,26 +549,35 @@ export function pointInfo(x, y) {
     .slice(0, 120);
   const role =
     c.getAttribute("role") ||
-    (c.tagName === "A"
+    (tag === "A"
       ? "link"
-      : c.tagName === "INPUT" && !/^(button|submit|reset|image|checkbox|radio)$/.test(type)
-        ? "textbox"
-        : c.tagName === "SELECT" || c.tagName === "TEXTAREA"
-          ? "textbox"
-          : "button");
-  const submit = Boolean(
-    form &&
-      String(form.method || "get").toLowerCase() !== "get" &&
-      ((c.tagName === "BUTTON" && (type === "submit" || type === "")) ||
-        (c.tagName === "INPUT" && (type === "submit" || type === "image"))),
-  );
+      : tag === "INPUT" && type === "checkbox"
+        ? "checkbox"
+        : tag === "INPUT" && type === "radio"
+          ? "radio"
+          : tag === "INPUT" && !/^(button|submit|reset|image)$/.test(type)
+            ? "textbox"
+            : tag === "SELECT"
+              ? "combobox"
+              : tag === "TEXTAREA" || c.isContentEditable === true
+              ? "textbox"
+              : "button");
+  // the form's method is read from its attribute: a field named "method" replaces form.method
+  const method = String((c.getAttribute("formmethod") || (form && form.getAttribute("method")) || "get")).toLowerCase();
+  const submitControl = (tag === "BUTTON" && (type === "submit" || type === "")) || (tag === "INPUT" && (type === "submit" || type === "image"));
+  const submit = Boolean(form && method === "post" && submitControl);
+  const passive = (tag === "INPUT" && !/^(button|submit|reset|image)$/.test(type)) || tag === "TEXTAREA" || tag === "SELECT" || c.isContentEditable === true;
+  const plainLink = tag === "A" && /^https?:/i.test(String(c.href || "")) && !/^\s*#/.test(c.getAttribute("href") || "");
+  const scripted = !passive && !plainLink && !submit && !(form && method !== "post" && submitControl);
   return {
     actionable: true,
     name,
     nameless: !name,
     role,
     submit,
-    href: c.tagName === "A" && c.href ? String(c.href).slice(0, 300) : undefined,
+    scripted,
+    field: passive,
+    href: tag === "A" && c.href ? String(c.href).slice(0, 300) : undefined,
   };
 }
 
@@ -635,4 +666,18 @@ export async function pageRequest(req) {
     body: text.length > req.max ? text.slice(0, req.max) : text,
     truncated: text.length > req.max,
   };
+}
+
+/** Does the focus sit somewhere the reader cannot see into (a frame, a canvas, an object, a shadow tree)? Then a Return there goes to something nothing here can judge. */
+export function focusOpaque() {
+  const g = /** @type {any} */ (globalThis);
+  const a = g.document.activeElement;
+  if (!a) return "";
+  const t = String(a.tagName || "").toLowerCase();
+  if (t === "iframe" || t === "frame" || t === "embed" || t === "object" || t === "canvas") return `a ${t}`;
+  if (t.includes("-")) return "a custom element";
+  if (a.shadowRoot) return "a shadow tree";
+  // a closed shadow root on an ordinary host shows nothing: focus on anything that is not a control the reader lists and not the page itself is the page's own, and unreadable
+  if (t !== "body" && t !== "html" && !/^(a|button|input|select|textarea|summary)$/.test(t) && a.isContentEditable !== true) return "an element the page handles itself";
+  return "";
 }

@@ -116,7 +116,8 @@ test("a notification, a chat preview and every event of a reply that carries ste
     .threadId as string;
   await h["threads.members.add"]!(hn.ctx, { threadId, personId: MAYA });
   hn.clear();
-  await h["chat.post"]!(hn.agent(INTAKE, DANA), {
+  // the reply of an agent turn: only the engine post may carry the status line
+  await h["chat.post"]!({ ...hn.agent(INTAKE, DANA), enginePost: true }, {
     threadId,
     body: "Done.",
     mentions: [{ kind: "person", id: MAYA }],

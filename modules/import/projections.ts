@@ -8,6 +8,7 @@
 // DECISION: the preview token is a plain 128-bit hash of the staged data and the plan (this module may not use crypto primitives, boundary B3); it only has to change when either changes.
 // DECISION: the import Run is started with kind `other` because the frozen Run kinds have no `import`; its name is "Import <type>".
 // DECISION: a row that fails to convert is not written and is counted as failed; the first 1,000 are kept with the import for the errors list.
+import { agentBound } from "../../lib/redact.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintId as mint } from "../../lib/ids.ts";
@@ -27,6 +28,7 @@ export interface ImportCtx {
   space: string;
   principal: Principal;
   actingFor?: string | undefined;
+  origin?: string | undefined;
   trace: { traceId: string };
   now(): number;
   db: Db;
@@ -110,6 +112,13 @@ const MANAGE = readFileSync(new URL("./migrations/0003_manage.sql", import.meta.
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const AGENT_SESSION = readFileSync(new URL("./migrations/0005_agent_session.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const ready = new WeakSet<object>();
 
 /** Make sure the import tables exist. One cheap probe per handle; the IF NOT EXISTS statements run only when it fails. */
@@ -134,6 +143,11 @@ export function ensure(db: Db): void {
     db.all("SELECT runId FROM import_unfinished WHERE runId = ?", "probe");
   } catch {
     for (const stmt of UNFINISHED) db.run(stmt);
+  }
+  try {
+    db.all("SELECT byAgent FROM import_session WHERE importId = ?", "probe");
+  } catch {
+    for (const stmt of AGENT_SESSION) db.run(stmt);
   }
   ready.add(db);
 }
@@ -227,6 +241,10 @@ export interface Table {
   name: string;
   columns: Column[];
   rows: string[][];
+  /** The name of the file it was read from, when it came from one. */
+  file?: string;
+  fileId?: string;
+  fileVersion?: number;
 }
 export interface Mapping {
   column: string;
@@ -263,6 +281,8 @@ export interface Session {
   dataHash: string;
   state: State;
   createdBy: string;
+  /** An agent started it, so it holds the file as agents may read it. */
+  byAgent: boolean;
   createdAt: number;
   expiresAt: number;
   type?: string | undefined;
@@ -284,6 +304,7 @@ const toSession = (r: Row): Session => ({
   dataHash: str(r["dataHash"]),
   state: str(r["state"]) as State,
   createdBy: str(r["createdBy"]),
+  byAgent: num(r["byAgent"]) === 1,
   createdAt: num(r["createdAt"]),
   expiresAt: num(r["expiresAt"]),
   type: optStr(r["type"]),
@@ -315,6 +336,7 @@ export function createSession(ctx: ImportCtx, source: string, tables: Table[]): 
     dataHash: hashOf(stable(tables)),
     state: "staged",
     createdBy: me(ctx),
+    byAgent: agentBound(ctx),
     createdAt: now,
     expiresAt: now + SESSION_TTL,
     created: 0,
@@ -325,7 +347,7 @@ export function createSession(ctx: ImportCtx, source: string, tables: Table[]): 
     errors: [],
   };
   ctx.db.run(
-    "INSERT INTO import_session (importId, source, tables, dataHash, state, createdBy, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO import_session (importId, source, tables, dataHash, state, createdBy, createdAt, expiresAt, byAgent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     s.importId,
     s.source,
     JSON.stringify(s.tables),
@@ -334,6 +356,7 @@ export function createSession(ctx: ImportCtx, source: string, tables: Table[]): 
     s.createdBy,
     s.createdAt,
     s.expiresAt,
+    s.byAgent ? 1 : 0,
   );
   return s;
 }
@@ -373,6 +396,9 @@ export function dropSession(db: Db, importId: string): boolean {
   return db.run("DELETE FROM import_session WHERE importId = ?", importId).changes > 0;
 }
 
+/** A person's import holds the whole file, with the parts hidden from AI. */
+export const keptFrom = (ctx: Pick<ImportCtx, "principal" | "origin">, s: Session): boolean => agentBound(ctx) && !s.byAgent;
+
 /** A staged import that is still good: it exists, has not expired and has not been written. */
 export function staged(ctx: ImportCtx, importId: string, code: ErrorCode): Session {
   ensure(ctx.db);
@@ -382,6 +408,11 @@ export function staged(ctx: ImportCtx, importId: string, code: ErrorCode): Sessi
     dropSession(ctx.db, importId);
     raise(ctx, code, "That import expired. Parse the file again.", { importId, reason: "expired" });
   }
+  if (keptFrom(ctx, s))
+    raise(ctx, code, "A person started this import, so an agent may not work with it. Read the file again to start one of your own.", {
+      importId,
+      reason: "started_by_person",
+    });
   return s;
 }
 export function tableOf(ctx: ImportCtx, s: Session, name: string | undefined): Table {

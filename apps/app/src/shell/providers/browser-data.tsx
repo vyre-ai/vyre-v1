@@ -1,5 +1,5 @@
 // The agent's profile in the Space browser for the Computer tab's Browser section: read from computers.browser.profiles (polled, it has no live query), driven with take_over, give_back and stream, and drawn
-// live by BrowserLive. Who may take over is the server's rule (agents.share_class); the row's `access` says it for the viewer: owner and admin may, a viewer may watch only. A refusal comes back as the
+// live by BrowserLive. Who may take over is the server's rule (agents.share_class); the row's `access` says it for the viewer: the owner may, a viewer may watch only. A refusal comes back as the
 // server's sentence ("Waiting for room on the Space browser" when it is full).
 import type { ReactElement } from "react";
 import { BrowserLive } from "../../places/chats/rightpane/BrowserLive.tsx";
@@ -21,7 +21,7 @@ export interface BrowserRowLike {
     | { count: number; first?: { holdId: string; taskId: string; what: string; mayAnswer: boolean } | undefined }
     | undefined;
   paired: boolean;
-  access: "owner" | "admin" | "viewer";
+  access: "owner" | "viewer";
 }
 
 /** The profile as the pane draws it. A profile that is not listed has not started: closed, and the person's own say over it comes from the server when they ask. */
@@ -46,7 +46,7 @@ export function browserView(
 ): BrowserView {
   const r = rows.find((x) => x.agentId === agentId);
   if (!r) return { state: "closed", canTakeOver: true, sites: [] };
-  const may = r.access === "owner" || r.access === "admin";
+  const may = r.access === "owner";
   const base = {
     ...heldOf(r),
     canTakeOver: may,
@@ -125,7 +125,7 @@ export function browserData(d: {
           // its logins are for a person who may take it over; a sleeping browser answers from the list saved when it closed, and is not woken
           const r = rows.find((x) => x.agentId === agentId);
           let sites: BrowserView["sites"] = [];
-          if (r && (r.access === "owner" || r.access === "admin")) {
+          if (r && r.access === "owner") {
             try {
               sites =
                 (

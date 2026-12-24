@@ -3,33 +3,33 @@ import assert from "node:assert/strict";
 import { isServiceSlug, parseService, serviceHostFor, serviceSlugOfHost, slugOfName } from "./service-host.ts";
 
 test("a service host is <name>-<slug> beside the artifact host, and the slug comes back out of it", () => {
-  assert.equal(serviceHostFor("meier-law-firm-a.vyre.run", "docs"), "meier-law-firm-docs.vyre.run");
-  assert.equal(serviceSlugOfHost("meier-law-firm-a.vyre.run", "meier-law-firm-docs.vyre.run"), "docs");
-  assert.equal(serviceSlugOfHost("meier-a.vyre.run", "meier-doc-studio.vyre.run"), "doc-studio");
+  assert.equal(serviceHostFor("larkin-law-firm-a.vyre.run", "docs"), "larkin-law-firm-docs.vyre.run");
+  assert.equal(serviceSlugOfHost("larkin-law-firm-a.vyre.run", "larkin-law-firm-docs.vyre.run"), "docs");
+  assert.equal(serviceSlugOfHost("larkin-a.vyre.run", "larkin-doc-studio.vyre.run"), "doc-studio");
   assert.equal(serviceHostFor("a.localhost:8420", "docs"), "docs.s.localhost:8420");
   assert.equal(serviceSlugOfHost("a.localhost:8420", "docs.s.localhost:8420"), "docs");
   assert.equal(serviceHostFor("a.example.com", "docs"), "docs.s.example.com");
   assert.equal(serviceSlugOfHost("a.example.com", "docs.s.example.com"), "docs");
   assert.equal(serviceHostFor(null, "docs"), null);
-  assert.equal(serviceHostFor("meier-a.vyre.run", "Docs"), null, "a slug is lower case");
+  assert.equal(serviceHostFor("larkin-a.vyre.run", "Docs"), null, "a slug is lower case");
 });
 
 test("another Space's name, the Space's own name, the artifact host and a bad slug are not this Space's service host", () => {
-  const ah = "meier-a.vyre.run";
+  const ah = "larkin-a.vyre.run";
   assert.equal(serviceSlugOfHost(ah, "other-docs.vyre.run"), null);
-  assert.equal(serviceSlugOfHost(ah, "meier.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "larkin.vyre.run"), null);
   assert.equal(
-    serviceSlugOfHost(ah, "meier-a.vyre.run"),
+    serviceSlugOfHost(ah, "larkin-a.vyre.run"),
     null,
     "-a is the artifact host, a one-letter slug is no slug",
   );
-  assert.equal(serviceSlugOfHost(ah, "meier-x.vyre.run"), null);
-  assert.equal(serviceSlugOfHost(ah, "meier-docs.vyre.run.evil.com"), null);
-  assert.equal(serviceSlugOfHost(ah, "x.meier-docs.vyre.run"), null);
-  assert.equal(serviceSlugOfHost(ah, "meier--docs.vyre.run"), null);
-  assert.equal(serviceSlugOfHost(ah, "meier-docs-.vyre.run"), null);
-  assert.equal(serviceSlugOfHost(ah, `meier-${"x".repeat(21)}.vyre.run`), null);
-  assert.equal(serviceSlugOfHost(ah, "MEIER-DOCS.vyre.run"), "docs");
+  assert.equal(serviceSlugOfHost(ah, "larkin-x.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "larkin-docs.vyre.run.evil.com"), null);
+  assert.equal(serviceSlugOfHost(ah, "x.larkin-docs.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "larkin--docs.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, "larkin-docs-.vyre.run"), null);
+  assert.equal(serviceSlugOfHost(ah, `larkin-${"x".repeat(21)}.vyre.run`), null);
+  assert.equal(serviceSlugOfHost(ah, "LARKIN-DOCS.vyre.run"), "docs");
 });
 
 test("a slug is 2 to 20 letters, digits and single hyphens; one is made from a name", () => {

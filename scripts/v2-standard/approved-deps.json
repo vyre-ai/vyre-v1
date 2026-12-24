@@ -1,0 +1,9 @@
+[
+  {
+    "name": "turn-server",
+    "version": "0.10.0",
+    "reason": "TURN relay inside the Space for huddles across networks; runs in a child under Node permissions; port-mapper, mdns-local and quico overridden to empty",
+    "approvedBy": "lead",
+    "date": "2026-12-18"
+  }
+]

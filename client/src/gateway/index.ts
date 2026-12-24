@@ -135,7 +135,7 @@ const AGENT_ID = /^agt_[a-z0-9]+$/;
 /** The capabilities that take an agent's id and answer a bad one with a validation error the person never needed to cause. */
 const TAKES_AGENT_ID = /^(agents\.|terminal\.workspace$|computers\.)/;
 /**
- * An agent id that cannot be one (empty, a placeholder, a name) is asked of nobody: the Space would answer validation.bad_input for it, three times a screen (Meier, 30 Nov 2026: a member whose Assistant
+ * An agent id that cannot be one (empty, a placeholder, a name) is asked of nobody: the Space would answer validation.bad_input for it, three times a screen (Larkin, 30 Nov 2026: a member whose Assistant
  * was never made had the app asking agents.get, agents.summary and terminal.workspace with a malformed id). It is the same "no such agent" the Space answers for one that is gone, so every screen already
  * knows what to do with it, and nothing goes out.
  */
@@ -212,7 +212,7 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
     }
     return send(cap, input, opts, token);
   };
-  // An agent the Space has said does not exist is not asked about again for a few seconds (a stale tab or link asked three times a screen, 33 times in three minutes on MLA). A new agent clears it, so one
+  // An agent the Space has said does not exist is not asked about again for a few seconds (a stale tab or link asked three times a screen, 33 times in three minutes on Larkin). A new agent clears it, so one
   // that is made a moment after a read of its id is never hidden behind the old answer.
   const goneAgents = new Map<string, { until: number; error: CapError }>();
   const call: CapCall = async (cap, input = {}, opts = {}) => {

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf } from "../../../../../../ui/src/testing/dom.ts";
-import { HookLineActs, HookSteps } from "./hookline.tsx";
+import { HookLineActs, HookLineRow, HookSteps } from "./hookline.tsx";
 
 const blocked = {
   line: "A hook stopped this: the address isn't in Contacts",
@@ -280,6 +280,42 @@ test("an answered stop reads the same after a reload and for everyone: the block
         assert.equal(find(root, `hook-act-${a}-m1`), null, `${resolved}: ${a}`);
     }
     assert.deepEqual(s.calls, [], "nothing is asked of the server to show it");
+  } finally {
+    off();
+  }
+});
+
+test("a refused Always allow says why and leaves the buttons, so Allow still works on that line", async () => {
+  const off = installDom();
+  try {
+    const calls: string[] = [];
+    const call = async (cap: string): Promise<unknown> => {
+      if (cap === "hooks.list") return { hooks: [{ id: "hok_1", canChange: true }] };
+      calls.push(cap);
+      if (cap === "hooks.allow_always") throw new Error("This can not be always allowed.");
+      return {};
+    };
+    const root = await mount(
+      createRoot,
+      <HookLineRow
+        id="m1"
+        line={{ ...blocked, subject: "sending an email to sara@acme.com" }}
+        words="A hook stopped this: What was stopped: nothing much"
+        threadId="thr_1"
+        call={call}
+        open={() => undefined}
+        st={{ event: {}, text: {}, lead: {}, act: {} }}
+      />,
+    );
+    await flush();
+    assert.match(textOf(find(root, "hook-act-of-m1")), /^What was stopped:\s+sending an email to sara@acme\.com$/);
+    await press(find(root, "hook-act-always-m1"));
+    await flush();
+    assert.match(textOf(find(root, "hook-said-m1")), /can not be always allowed/);
+    await press(find(root, "hook-act-allow-m1"));
+    await flush();
+    assert.deepEqual(calls, ["hooks.allow_always", "hooks.allow_once"]);
+    assert.match(textOf(find(root, "hook-said-m1")), /Allowed this time/);
   } finally {
     off();
   }

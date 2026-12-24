@@ -711,3 +711,21 @@ test("account.resolve: with nothing naming a model, a person's own API key runs 
   );
   assert.equal(router.model, undefined);
 });
+
+test("account.resolve: a model written with its company in front is the one the key lists without it, and the turn runs under the key's name", async () => {
+  const key = prov({ id: "prv_o", handle: "#Dana_OpenAI", providerKey: "openai", engine: "openai", models: ["gpt-4o-mini"] });
+  const written = { "threads.get": () => ({ thread: { starter: "usr_dana", agents: [{ agentId: "agt_1", model: "openai/gpt-4o-mini" }] } }) };
+  const out = await accountResolve(fake(routes([key], written)).ctx, { threadId: "thr_1", agentId: "agt_1" });
+  assert.deepEqual([out.accountRef, out.model, out.useModel, out.modelFallback], ["#Dana_OpenAI", "gpt-4o-mini", "gpt-4o-mini", undefined]);
+});
+
+test("account.resolve: a shared key whose model list is unknown keeps the chat's model, it has no model of its own to fall to", async () => {
+  const key = prov({ id: "prv_u", handle: "#Team_OpenAI", providerKey: "openai", engine: "openai", scope: "shared", uses: { teamChats: { who: "everyone" } } });
+  // the model is the agent's own: nobody picked one for this chat
+  const chat = {
+    "threads.get": () => ({ thread: { starter: "usr_dana", agents: [{ agentId: "agt_1" }] } }),
+    "agents.get": () => ({ agent: { accountPolicy: "asker", model: "gpt-4o-mini" } }),
+  };
+  const out = await accountResolve(fake(routes([key], chat)).ctx, { threadId: "thr_1", agentId: "agt_1" });
+  assert.deepEqual([out.accountRef, out.model, out.modelFallback], ["#Team_OpenAI", "gpt-4o-mini", undefined]);
+});

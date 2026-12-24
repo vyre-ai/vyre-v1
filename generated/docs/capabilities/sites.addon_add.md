@@ -11,7 +11,7 @@ Give a site its own Postgres or Redis (DATABASE_URL, REDIS_URL); data survives r
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (/siteId) |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

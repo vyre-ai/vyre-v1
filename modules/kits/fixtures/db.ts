@@ -14,7 +14,9 @@ import { handlers } from "../impl.ts";
 
 // Boundary B2 keeps the node:sqlite import out of modules; a test still needs a real SQL engine behind the host's table guard.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-const migration = readFileSync(new URL("../migrations/0001_kits.sql", import.meta.url), "utf8");
+const migration = ["0001_kits", "0002_kits_spent"]
+  .map((f) => readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), "utf8"))
+  .join("\n");
 
 export const NOW = 1_760_000_000_000;
 export const TRACE = "0123456789abcdef0123456789abcdef";

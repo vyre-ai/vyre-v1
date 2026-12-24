@@ -346,3 +346,84 @@ test("reach: a private channel's name (and a private project's, its channel carr
   assert.match(names(await port.since({ principal: "usr_aina" }, 0)).join("\n"), /T-privchan/);
   assert.ok(asked.includes("usr_ben:channel:chn_priv"), "the chat module was asked as the reader");
 });
+
+const grantOf = (id: string, resource: { type: string; id: string }, subject: { kind: string; id: string }) => ({ grantId: id, subject, resource, level: "view" });
+const AINA_TASK = { type: "task", id: "tsk_priv" };
+
+test("reach: who was given a private thing, who joined a closed chat and what a notice was about is read by nobody else", async () => {
+  const w = world([
+    ev({ type: "grant.created", entity: "grant", entity_id: "gnt_1", payload: grantOf("gnt_1", AINA_TASK, { kind: "person", id: "usr_cal" }) }),
+    ev({ type: "grant.created", entity: "grant", entity_id: "gnt_2", payload: grantOf("gnt_2", { type: "file", id: "fil_shared" }, { kind: "agent", id: "agt_diary" }) }),
+    ev({ type: "grant.revoked", entity: "grant", entity_id: "gnt_3", payload: grantOf("gnt_3", AINA_TASK, { kind: "person", id: "usr_ben" }) }),
+    ev({ type: "grant.created", entity: "grant", entity_id: "gnt_4", payload: grantOf("gnt_4", { type: "file", id: "fil_shared" }, { kind: "person", id: "usr_cal" }) }),
+    ev({ type: "channel.member_added", entity: "channel", entity_id: "usr_cal", payload: { personId: "usr_cal", threadId: "thr_priv", by: "usr_aina" } }),
+    ev({ type: "channel.member_removed", entity: "channel", entity_id: "usr_ben", payload: { personId: "usr_ben", threadId: "thr_priv", by: "usr_aina" } }),
+    ev({ type: "notification.delivered", vis: "owner", payload: { notificationId: "ntf_1", person: "usr_cal", subject: AINA_TASK } }),
+    ev({ type: "notification.delivered", vis: "owner", payload: { notificationId: "ntf_2", person: "usr_zed", subject: AINA_TASK } }),
+    ev({ type: "notification.delivered", vis: "owner", payload: { notificationId: "ntf_3", person: "usr_cal", subject: { type: "chat", id: "thr_priv" } } }),
+  ]);
+  for (const [id, type] of [["tsk_priv", "task"], ["agt_diary", "agent"]] as const)
+    w.snap.putResource({ id, type, parent_id: null, label: 0, owner_id: "usr_aina", holds: 0, home: "spc_1" });
+  const ids = async (principal: string): Promise<string[]> =>
+    (await w.port.list({ principal })).events.map((e) => {
+      const p = e.payload as Record<string, string>;
+      return p["grantId"] ?? p["notificationId"] ?? `${e.type} ${p["personId"]}`;
+    });
+  assert.deepEqual(await ids("usr_ben"), ["gnt_3", "gnt_4", "channel.member_removed usr_ben"], "Ben: what is about him, and the open file");
+  assert.deepEqual(await ids("usr_zed"), ["gnt_4", "ntf_2"], "the owner of the Space: the open file and their own notice");
+  assert.equal((await ids("usr_aina")).length, 9, "Aina did it all and keeps it");
+});
+
+test("reach: a chat that is not in the access snapshot is judged by the chat module, not left open", async () => {
+  const store = new LogStore({ db: new DatabaseSync(":memory:"), space: "spc_1", clock: () => NOW });
+  store.appendBatch([ev({ type: "message.received", payload: { threadId: "thr_new", messageId: "msg_1" } })]);
+  const snap = snapshot();
+  const port = createEventLogPort({
+    source: { read: (q) => store.read(q), head: () => store.head.seq },
+    access: () => snap,
+    owner: () => "usr_zed",
+    now: () => NOW,
+    subjects: (t) => SUBJECTS[t],
+    moduleView: async (person, type) => (type === "thread" ? person === "usr_zed" : undefined),
+  });
+  assert.equal((await port.list({ principal: "usr_ben" })).events.length, 0);
+  assert.equal((await port.list({ principal: "usr_zed" })).events.length, 1);
+});
+
+test("reach: an event that is about no thing of its own but names a chat is read only by someone who may read that chat: who came in, who left, that it was archived, that people talk in it", async () => {
+  const store = new LogStore({ db: new DatabaseSync(":memory:"), space: "spc_1", clock: () => NOW });
+  const snap = snapshot();
+  // the kernel lets every member view both; the chat module knows who reads the private one
+  for (const id of ["thr_shut", "thr_open"])
+    snap.putResource({ id, type: "thread", parent_id: "spc_1", label: 0, owner_id: "usr_aina", holds: 0 });
+  for (const id of ["chn_shut", "chn_open"])
+    snap.putResource({ id, type: "channel", parent_id: "spc_1", label: 0, owner_id: "usr_aina", holds: 0 });
+  const about = (type: string, entity_id: string, payload: Record<string, unknown>): NewEvent =>
+    ev({ type, entity: "entity", entity_id, payload });
+  store.appendBatch([
+    about("channel.member_added", "chn_shut", { channelId: "chn_shut", threadId: "thr_shut", personId: "usr_cal" }),
+    about("channel.member_removed", "usr_cal", { threadId: "thr_shut", personId: "usr_cal" }),
+    about("channel.member_added", "chn_shut", { channelId: "chn_shut", personId: "usr_cal" }),
+    about("thread.archived", "thr_shut", { threadId: "thr_shut", person: "usr_aina" }),
+    about("huddle.started", "hud_1", { huddleId: "hud_1", threadId: "thr_shut" }),
+    about("channel.member_added", "chn_open", { channelId: "chn_open", threadId: "thr_open", personId: "usr_cal" }),
+    about("notes.created", "nte_1", { noteId: "nte_1" }),
+  ]);
+  const port = createEventLogPort({
+    source: { read: (q) => store.read(q), head: () => store.head.seq },
+    access: () => snap,
+    owner: () => "usr_zed",
+    now: () => NOW,
+    subjects: () => ({ type: "entity", id: "/personId" }),
+    moduleView: async (person, _type, id) => !id.endsWith("_shut") || person === "usr_ben",
+  });
+  for (const read of [
+    (principal: string) => port.list({ principal }),
+    (principal: string) => port.since({ principal }, 0),
+  ]) {
+    const zed = names(await read("usr_zed"));
+    assert.equal(zed.length, 2, `an admin outside it reads the open channel and the note only: ${zed.join(" ")}`);
+    assert.doesNotMatch(zed.join(" "), /_shut/);
+    assert.equal((await read("usr_ben")).events.length, 7, "somebody in the chat reads all of them");
+  }
+});

@@ -16,15 +16,15 @@ function scene(usable: boolean | null) {
     threads: [{ threadId: "thr_goal", kind: "thread", starter: OWNER, agents: [{ agentId: LEAD, mode: "listen" }] }],
   });
   const provider = scriptedProvider({ script: said });
-  const engine = h.runtime({ openSession: provider.openSession });
+  const engine = h.runtime({ openSession: provider.openSession, brake: "on" });
   const asked: Array<{ cap: string; as?: string }> = [];
-  let attempt = 0;
+  const claimed = new Set<number>();
   const host = {
     call: async (cap: string, input: unknown, as?: string) => {
       asked.push({ cap, ...(as ? { as } : {}) });
       // what the real wakeClaim answers: the stored owner and lead, claimed once per attempt
       if (cap === "goals.wake_claim")
-        return ++attempt === 1
+        return !claimed.has((input as { attempt: number }).attempt) && claimed.add((input as { attempt: number }).attempt)
           ? { claimed: true, threadId: "thr_goal", leadAgentId: LEAD, owner: OWNER }
           : { claimed: false };
       if (cap === "agents.outside.usable") {
@@ -36,8 +36,8 @@ function scene(usable: boolean | null) {
     now: () => h.clock.t,
     log: () => undefined,
   };
-  const wake = () =>
-    onGoalEvent(h.ctx, host, engine, { name: "goal.woken", payload: { goalId: "gol_1", wakeId: "gwk_1", attempt: 1 } });
+  const wake = (attempt = 1) =>
+    onGoalEvent(h.ctx, host, engine, { name: "goal.woken", payload: { goalId: "gol_1", wakeId: "gwk_1", attempt } });
   return { h, provider, engine, asked, wake };
 }
 
@@ -59,4 +59,14 @@ test("a goal's owner who can no longer give its lead agent work does not start i
 
   const down = scene(null);
   assert.deepEqual(await down.wake(), [], "fails closed");
+});
+
+test("a goal's own tries of one check-in are not held back as repeats: the goal spaces them itself, and the owner hears of the fourth failure on time", async () => {
+  const s = scene(true);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await s.wake(attempt);
+    await s.engine.idle("thr_goal");
+    assert.equal(s.provider.specs.length, attempt, `try ${attempt} runs at once`);
+    s.h.clock.t += 60_000;
+  }
 });

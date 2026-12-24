@@ -1,0 +1,3 @@
+- Work that meets a full AI plan now waits and goes on by itself when the plan is free, also after a server restart. This holds for chats, helpers, handed-over jobs, comments and routines. Before, it failed and somebody had to send it again.
+- Work stopped in the middle carries on from there: the agent is told what it already did, so it does not do it twice.
+- The chat says once that the work waits and until when, with a Try now button. Stop ends it. Writing in the chat again, or adding an AI account, tries it at once.

@@ -27,3 +27,25 @@ export function sameProviderFamily(account: string, wanted: string): boolean {
   };
   return norm(account) === norm(wanted);
 }
+
+/** The makers whose own accounts serve only their own models; every other provider (a router, a cloud host) serves many. */
+const SINGLE_MAKER: ReadonlySet<string> = new Set(PREFIXES.map(([, provider]) => provider));
+
+/** True for a maker whose accounts serve only its own models. A router or a cloud host serves many. */
+export function isSingleMaker(provider: string): boolean {
+  const own = provider.toLowerCase();
+  return SINGLE_MAKER.has(FAMILY[own] ?? own);
+}
+
+/** Can this account serve the model at all? Fullness and permission are the resolver's to say, not this. */
+export function canServe(
+  account: { provider: string; models?: readonly string[] | undefined },
+  model: string,
+  maker: string | undefined,
+): boolean {
+  const listed = account.models ?? [];
+  if (listed.includes(model)) return true;
+  // a model whose maker is unknown could land on any account: one that lists its models must list it
+  if (maker === undefined) return listed.length === 0;
+  return !isSingleMaker(account.provider) || sameProviderFamily(account.provider, maker);
+}

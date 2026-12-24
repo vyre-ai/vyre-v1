@@ -1,0 +1,1 @@
+- An answer or a routine goes on after the computer slept while the agent was working. Before, Vyre could think another server had taken the chat, and the message was never answered.

@@ -25,7 +25,7 @@ An app that asked to join this Space: what it calls itself and where it goes, fo
 
 ```ts
 type In = {
-  requestId: string;
+  code: string;
 };
 ```
 
@@ -34,13 +34,12 @@ type In = {
 ```ts
 type Out = {
   request: {
-    requestId: string;
     clientName: string;
     redirectHost?: string;
     spaceName: string;
-    match: string;
     expiresAt: number;
     rejoins: boolean;
+    replaces?: string;
     canSetup?: boolean;
   };
 };
@@ -48,9 +47,9 @@ type Out = {
 
 ## Errors
 
-- auth.expired
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.no_grant
 - validation.bad_input
 - validation.not_found
@@ -61,14 +60,12 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "requestId": "oar_a1b2c3"
+    "code": "482113"
   },
   "output": {
     "request": {
-      "requestId": "oar_a1b2c3",
       "clientName": "Claude Code",
       "spaceName": "Northwind",
-      "match": "4821",
       "expiresAt": 1760000300000,
       "rejoins": false
     }

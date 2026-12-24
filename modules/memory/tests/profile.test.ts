@@ -223,7 +223,7 @@ test("an agent cannot make a fact public; it suggests, and the fact stays privat
 test("someone else cannot move Dana's facts", async () => {
   const h = seeded();
   const maya = asPerson(h, { kind: "person", id: MAYA });
-  await assert.rejects(profileMove(maya.ctx, { factId: "fct_priv", to: "public" }), /Only facts about you/);
+  await assert.rejects(profileMove(maya.ctx, { factId: "fct_priv", to: "public" }), /That fact is not there/);
 });
 
 test("a fact added by hand lands where Dana puts it; an edit keeps a public fact public", async () => {

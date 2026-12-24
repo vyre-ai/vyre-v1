@@ -16,6 +16,11 @@ export interface TalkHostSeam {
     ctx: Pick<SeamCtx, "trace" | "space">,
     p: { provider: string; handle: string; asker?: string; own: boolean; ttl?: number },
   ): Promise<{ token: string; expiresIn: number }>;
+  /** Text to audio for one sentence: the key is read at the last moment, put in one header and dropped. The audio is 16 kHz mono 16-bit, returned whole. */
+  speak(
+    ctx: Pick<SeamCtx, "trace" | "space">,
+    p: { provider: string; handle: string; asker?: string; voiceId: string; text: string; model?: string },
+  ): Promise<{ pcm: Uint8Array }>;
 }
 
 const refused = (
@@ -88,6 +93,33 @@ export function createTalkHost(d: TalkHostDeps): TalkHostSeam {
         });
       }
       return grant(ctx.trace.traceId, p.provider, key, p.ttl ?? TOKEN_SECONDS, { own: p.own });
+    },
+    async speak(ctx, p) {
+      const trace = ctx.trace.traceId;
+      const prov = talkProvider(p.provider);
+      if (!prov?.speech) throw fail("validation.bad_input", trace, { message: "That voice provider cannot speak." });
+      let key: string;
+      try {
+        key = await d.vault.secret(p.handle, ctx.space, p.asker);
+      } catch {
+        throw fail("validation.precondition_failed", trace, {
+          message: "The Space key for speech is gone from the Vault. An admin can add it again in Console, Voice.",
+          details: { reason: "no_key" },
+        });
+      }
+      const req = prov.speech.request(key, { voiceId: p.voiceId, text: p.text, model: p.model ?? prov.speech.defaultModel });
+      let status: number, bytes: ArrayBuffer;
+      try {
+        const r = await d.fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
+        status = r.status;
+        bytes = status >= 200 && status < 300 ? await r.arrayBuffer() : new ArrayBuffer(0);
+      } catch {
+        throw fail("provider.network", trace, { message: `Could not reach ${prov.name}. Check the connection and try again.` });
+      }
+      const out = prov.speech.readSpeech(status);
+      if (!out.ok)
+        return refused(trace, prov.name, out.why, { own: false }, "That key cannot make speech. Make one in ElevenLabs with Text to Speech access.");
+      return { pcm: new Uint8Array(bytes) };
     },
   };
 }

@@ -1,13 +1,24 @@
 // Chat modes and the per-chat choice of model, effort and account (threads.set_mode, threads.agent.configure). The older plan switch (threads.set_plan_mode, g24a.ts) shares applyMode.
-import { CHAT_MODES, agentsOf, agentsReplyInThreads, askerOf, codeOfMode, raise } from "../projections.ts";
+import { accountPick } from "../../../lib/account-pick.ts";
+import { CHAT_MODES, agentsOf, agentsReplyInThreads, askerOf, codeOfMode, levelFrom, raise } from "../projections.ts";
 import type { ChatCtx, ChatMode, ThreadRec } from "../projections.ts";
-import { load, out, touch } from "./g24a.ts";
+import { isOwnPress } from "../../../lib/trust.ts";
+import { load, out, touch } from "./load.ts";
+import { mayWorkWithoutAsking } from "./never.ts";
+
+/** A person's own press at the top of a call: not an agent, not an outside agent working as its person, not something another capability, a schedule or a text set off. */
+const pressed = (ctx: ChatCtx): boolean => isOwnPress(ctx) && (ctx.depth ?? 0) === 0 && ctx.forwarded !== true;
 
 /** Switch how much the agents of a chat may do alone. Plan flipping on or off also says so on the older plan event, so a client that only knows plan mode keeps working. */
 export function applyMode(ctx: ChatCtx, t: ThreadRec, mode: ChatMode): void {
-  if (mode === t.mode) return;
-  touch(ctx, t.id, "modePlan = ?", codeOfMode(mode));
   const by = askerOf(ctx);
+  // Never ask belongs to who pressed it: a second person pressing it takes it over, and every other mode leaves nobody's name
+  const neverBy = mode === "never" ? by : undefined;
+  // what a person picks in this chat counts here: from now on it no longer follows the chat an agent started it from
+  const own = pressed(ctx) && levelFrom(ctx.db, t.id) !== undefined;
+  if (own) ctx.db.run("UPDATE chat_level_from SET own = 1 WHERE thread = ?", t.id);
+  if (!own && mode === t.mode && neverBy === t.neverBy) return;
+  touch(ctx, t.id, "modePlan = ?, neverBy = ?", codeOfMode(mode), neverBy ?? null);
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["mode"] });
   if ((mode === "plan") !== t.planMode)
     ctx.emit("thread.plan_mode_changed", t.id, { threadId: t.id, planMode: mode === "plan", by });
@@ -15,7 +26,15 @@ export function applyMode(ctx: ChatCtx, t: ThreadRec, mode: ChatMode): void {
 
 export async function setThreadMode(ctx: ChatCtx, input: { threadId: string; mode: ChatMode }) {
   const t = load(ctx, input.threadId);
-  if (!CHAT_MODES.includes(input.mode)) raise(ctx, "validation.bad_input", "A chat runs Ask first, Auto or Plan.");
+  if (!CHAT_MODES.includes(input.mode)) raise(ctx, "validation.bad_input", "A chat runs Ask first, Auto, Never ask or Plan.");
+  if (input.mode === "never" && !pressed(ctx))
+    raise(ctx, "permission.role_lacks_permission", "Only a person can turn on Never ask, with their own press in the chat.", {
+      reason: "press_only",
+    });
+  if (input.mode === "never" && !(await mayWorkWithoutAsking(ctx)))
+    raise(ctx, "permission.role_lacks_permission", "Working without asking is switched off for this Space.", {
+      reason: "off_for_space",
+    });
   applyMode(ctx, t, input.mode);
   return out(ctx, t.id);
 }
@@ -29,6 +48,11 @@ export async function setAgentReplies(ctx: ChatCtx, input: { threadId: string; i
   if (t.kind !== "channel" && t.kind !== "chat")
     raise(ctx, "validation.bad_input", "Only a chat or a channel chooses where its agents reply.");
   if (typeof input.inThreads !== "boolean") raise(ctx, "validation.bad_input", "Say whether agents reply in threads.");
+  // a thread of a project has no reply threads: nothing is written, and asking for them is refused
+  if (t.projectId !== undefined) {
+    if (input.inThreads) raise(ctx, "validation.bad_input", "A thread of a project has no reply threads. Its agents answer in the thread itself.");
+    return out(ctx, t.id);
+  }
   if (agentsReplyInThreads(t) !== input.inThreads || t.repliesIn === undefined) {
     touch(ctx, t.id, `"repliesIn" = ?`, input.inThreads ? 1 : 0);
     ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["repliesIn"] });
@@ -80,7 +104,7 @@ export async function configureAgent(
   if (model !== undefined) sets.push(["model", model]);
   if (provider !== undefined) sets.push(["provider", provider]);
   if (effort !== undefined) sets.push(["effort", effort]);
-  if (accountRef !== undefined) sets.push(["accountRef", accountRef]);
+  if (accountRef !== undefined) sets.push(["accountRef", accountRef], ["accountPick", accountPick(ctx, accountRef)]);
   if (scope === "agent") {
     if (accountRef !== undefined && accountRef !== null && !HANDLE.test(accountRef))
       raise(ctx, "validation.bad_input", "An agent default account is a Vault name like #Team_Anthropic_Key.", {

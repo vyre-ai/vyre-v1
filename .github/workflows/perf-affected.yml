@@ -1,9 +1,7 @@
 name: affected-perf
 
 on:
-  push:
-    branches-ignore: [main, 'gh-readonly-queue/**', 'wip/**']   # lane branches are tested on the lane box; CI runs on pull requests and integration branches
-  merge_group:
+  # by hand only while there is no speed-test machine: a push would wait forever for the v1-perf runner
   workflow_dispatch:
 
 concurrency:
@@ -12,7 +10,7 @@ concurrency:
 
 jobs:
   select:
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.sel.outputs.matrix }}
@@ -49,7 +47,7 @@ jobs:
     name: affected-perf-gate
     needs: [select, perf]
     if: always()
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Affected perf coverage completed

@@ -1,9 +1,10 @@
-// The service host (a Site that points at a service on this server, opened by Vyre's own sign-in): <name>-<slug>.vyre.run for a Space reached through the relay (meier-docs.vyre.run), <slug>.s.localhost:<port> on this computer
+// The service host (a Site that points at a service on this server, opened by Vyre's own sign-in): <name>-<slug>.vyre.run for a Space reached through the relay (larkin-docs.vyre.run), <slug>.s.localhost:<port> on this computer
 // (lib/service-host.ts). A service is a whole app with its own login, cookies and root-absolute paths, so it gets an origin of its own and is served at the ROOT of it: nothing is rewritten.
 //   /x/<code>   the one-time code the app minted for the signed-in person (sites.artifact_open): traded for `__vyre_s`, an HttpOnly Secure SameSite=Lax cookie of this host only, and the browser goes on to /.
 //   anything    the service itself, for a browser holding that session. Access is asked again on every request (a member of the Space, the site live and not taken down, the service still approved), so a
 //               person removed is out at once and a stranger never reaches the service: it is not dialled for them.
 // The app sees its own cookies and nothing of Vyre's session; what it sets stays on this host (Domain is removed). It gets no sandbox policy: the isolation is the origin itself, shared with no other page.
+import { nextPathOf } from "../../../lib/next-path.ts";
 import type http from "node:http";
 import { cookieOf } from "./site-host.ts";
 import { HOST_CHECK_PATH } from "./artifact-host.ts";
@@ -67,14 +68,6 @@ export interface ServiceHostDeps {
   fetch(target: { service?: string }, request: PortRequest, sink: PortSink): Promise<void>;
   /** This Space's marker for the host check, as the artifact host answers it. */
   marker(): string;
-}
-
-/** Where on the service a person was going: a path on that service, never another address. */
-export function nextPathOf(value: string | null): string {
-  const v = value ?? "";
-  return v.startsWith("/") && !v.startsWith("//") && !v.includes("\\") && !/[\r\n]/.test(v) && v.length <= 2000
-    ? v
-    : "/";
 }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

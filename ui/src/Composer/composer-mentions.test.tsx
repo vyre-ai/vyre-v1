@@ -1,4 +1,4 @@
-// The @mention wash on a long draft (owner report, rc.20 on Northwind: boxes sat on "able to" and "t on CX" instead of @Aliza and @Rubab, and slid as lines were added). Two causes had to go: the wash never followed
+// The @mention wash on a long draft (owner report, rc.20 on Northwind: boxes sat on "able to" and "t on CX" instead of @Alina and @Rhoda, and slid as lines were added). Two causes had to go: the wash never followed
 // the field's scroll (React Native Web's onScroll carries no contentOffset), and nothing proved the wash and the field hold the same text, so a box lands on the word it names.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,21 +11,21 @@ import type { ComposerLists } from "./index.tsx";
 
 const lists: ComposerLists = {
   agents: [
-    { t: "Aliza Cohen", ref: "agt_aliza", kind: "Agent" },
-    { t: "Rubab Khan", ref: "agt_rubab", kind: "Agent" },
+    { t: "Alina Cohen", ref: "agt_alina", kind: "Agent" },
+    { t: "Rhoda Kerr", ref: "agt_rhoda", kind: "Agent" },
     { t: "Sol", ref: "agt_sol", kind: "Agent" },
   ],
   people: [],
 };
-const NAMES = ["Aliza Cohen", "Rubab Khan", "Sol"];
+const NAMES = ["Alina Cohen", "Rhoda Kerr", "Sol"];
 
 /** Ten lines, three mentions, each line long enough to wrap in a narrow field. */
 const LINES = [
   "Kickoff notes for the Moore file, written the morning after the call so nothing is lost.",
-  "@Aliza please confirm that the engagement letter went out and that the client was able to sign it on the first try.",
+  "@Alina please confirm that the engagement letter went out and that the client was able to sign it on the first try.",
   "The retainer is paid, the intake form is complete, and the conflict check came back clean.",
   "Two open questions remain about the trust schedule and who holds the originals.",
-  "@Rubab can you check the numbers on CX before the Thursday review, and tell us what is still missing.",
+  "@Rhoda can you check the numbers on CX before the Thursday review, and tell us what is still missing.",
   "I will draft the cover note tonight and send it for a read before it goes anywhere.",
   "Nothing here goes to the client until someone has seen the final version in full.",
   "The calendar hold for Friday stays until the court confirms the new date for the hearing.",
@@ -38,7 +38,7 @@ test("a draft with 3 mentions over 10 lines: each range names its own word, at i
   const ranges = tokenRanges(DRAFT, [], NAMES).filter((r) => r.kind === "mention");
   assert.deepEqual(
     ranges.map((r) => DRAFT.slice(r.start, r.end)),
-    ["@Aliza", "@Rubab", "@Sol"],
+    ["@Alina", "@Rhoda", "@Sol"],
   );
   const lineOf = (at: number): number => DRAFT.slice(0, at).split("\n").length;
   assert.deepEqual(
@@ -50,7 +50,7 @@ test("a draft with 3 mentions over 10 lines: each range names its own word, at i
   const again = tokenRanges(wrapped, [], NAMES).filter((r) => r.kind === "mention");
   assert.deepEqual(
     again.map((r) => wrapped.slice(r.start, r.end)),
-    ["@Aliza", "@Rubab", "@Sol"],
+    ["@Alina", "@Rhoda", "@Sol"],
   );
 });
 
@@ -61,7 +61,7 @@ test("the wash holds exactly the field's text, so a box sits on the word it name
   const clean = (s: string): string =>
     s.replaceAll("<!-- -->", "").replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
   const marks = [...clean(html).matchAll(/data-testid="composer-token-mention"[^>]*>([^<]*)</g)].map((m) => m[1]);
-  assert.deepEqual(marks, ["@Aliza", "@Rubab", "@Sol"], "three boxes, on the three names");
+  assert.deepEqual(marks, ["@Alina", "@Rhoda", "@Sol"], "three boxes, on the three names");
   // the wash's whole text, boxes and the plain text between them, is the draft
   const wash = clean(html.slice(html.indexOf('data-testid="composer-tokens"')));
   const text = wash

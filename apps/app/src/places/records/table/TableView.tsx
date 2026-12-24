@@ -68,7 +68,8 @@ import {
 } from "./model.ts";
 import { allIds, eachId, recordsWord } from "./bulk.ts";
 import { plainError } from "../typeedit/model.ts";
-import { makeRecord } from "./make.ts";
+import { StillOpen, closeProject, madeKind, makeRecord, pressKey } from "./make.ts";
+import { WhoOpens } from "../../../../../../ui/src/WhoOpens/index.tsx";
 import { filterMenuEntries } from "./filtermenu.ts";
 import { useRecordAccess } from "../sharing/useRecordAccess.ts";
 import type { RowMark } from "../sharing/model.ts";
@@ -1147,7 +1148,8 @@ function Grid({
     });
   };
   /** New: ask for the title first (the field every record needs), create, open it. A refusal shows its reason in the bar; nothing fails silently. */
-  const [adding, setAdding] = useState<{ name: string; busy: boolean; error?: string } | null>(null);
+  const [adding, setAdding] = useState<{ name: string; busy: boolean; error?: string; made?: string } | null>(null);
+  const [opens, setOpens] = useState<"space" | "added">("space"); // who can open a new project
   const titleLabel = (def.fields.find((f) => f.key === def.titleField)?.title ?? "name").toLowerCase();
   const startNew = (): void => setAdding({ name: `New ${def.title.toLowerCase()}`, busy: false }); // the prototype starts a new row with this name, selected: Enter saves, Esc cancels
   // New project from Cmd-K or the Projects +: the table opens with its new row started, once
@@ -1164,15 +1166,22 @@ function Grid({
       setAdding({ ...adding, error: `Give the ${def.title.toLowerCase()} a ${titleLabel}.` });
       return;
     }
-    setAdding({ name, busy: true });
-    makeRecord(data.call, def, name, `new-${type}-${Date.now()}`).then(
+    const made = adding.made;
+    setAdding({ name, busy: true, ...(made ? { made } : {}) });
+    // a project that was made but not closed is only closed now: it is never made twice
+    (made
+      ? closeProject(data.call, made).then(() => made)
+      : makeRecord(data.call, def, name, pressKey(type), opens)
+    ).then(
       (id) => {
         setAdding(null);
+        setOpens("space");
         if (id) openNamed(id);
       },
       (e: unknown) => {
         const x = e as { error?: { message?: string }; message?: string };
-        setAdding({ name, busy: false, error: plainError(x?.error?.message ?? x?.message, def.title.toLowerCase()) });
+        if (e instanceof StillOpen) setAdding({ name, busy: false, error: e.message, made: e.id });
+        else setAdding({ name, busy: false, error: plainError(x?.error?.message ?? x?.message, def.title.toLowerCase()) });
       },
     );
   };
@@ -1578,7 +1587,7 @@ function Grid({
           </View>
           <TextInput
             value={adding.name}
-            onChangeText={(t) => setAdding({ name: t, busy: false })}
+            onChangeText={(t) => setAdding({ name: t, busy: false, ...(adding.made ? { made: adding.made } : {}) })}
             placeholder={`New ${def.title.toLowerCase()}`}
             placeholderTextColor="var(--ink-3)"
             accessibilityLabel={`New ${def.title.toLowerCase()}`}
@@ -1617,6 +1626,11 @@ function Grid({
           >
             <Text style={styles.pickLinkText}>Cancel</Text>
           </Pressable>
+        </View>
+      ) : null}
+      {adding && data.share && madeKind(def) === "project" ? (
+        <View style={styles.draftOpens}>
+          <WhoOpens value={adding.made ? "space" : opens} onChange={adding.made ? undefined : setOpens} />
         </View>
       ) : null}
       {work ? (
@@ -2135,6 +2149,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "var(--line)" as string,
   },
+  draftOpens: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "var(--line)" as string },
   draft: {
     height: ROW_H,
     flexDirection: "row",

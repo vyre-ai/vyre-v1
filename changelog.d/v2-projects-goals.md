@@ -1,0 +1,1 @@
+- Goals: when an agent asks to start a goal, the question shows the goal, and the yes of its owner starts it. A yes from anybody else does not. A goal that changed is asked again.

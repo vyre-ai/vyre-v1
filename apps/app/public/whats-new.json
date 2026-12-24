@@ -1,11 +1,11 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "lines": [
-    "You stay signed in when the server restarts or updates.",
-    "Updates work on large Spaces, and backups now run every night.",
-    "A computer linked to a Space through its vyre.run address runs agents and their tools.",
-    "Sign-in, Records, Automations and the Console look cleaner.",
-    "Removed members' usernames are free to invite again.",
-    "What you just did shows in the title bar with Undo, and on a phone under the top bar."
+    "Coming from Vyre 1? You have 30 days to enter a license code.",
+    "A new look. Home shows your projects and says in one line what needs you.",
+    "Give an agent a goal. It keeps working on it and asks only when it needs you.",
+    "One place to hand over work. People and agents talk to each other in the Forum.",
+    "Set what a project may spend, and pause it whenever you like.",
+    "On your phone too: Automations, Team and Apps now fit the small screen."
   ]
 }

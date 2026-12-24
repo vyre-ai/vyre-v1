@@ -148,3 +148,25 @@ test("an edit the Space refuses for access says so in words once, and autosave s
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(attempts, 1, "nothing is asked again at the next pause");
 });
+
+test("Off: between the save answering and the saved version arriving, the page does not go back to the old steps", async () => {
+  let saves = 0;
+  let version = 0;
+  const { s, root } = await open("aut_lead", { initialSelected: "draft" }, (d) => ({
+    ...d,
+    call: async (cap: string, input: unknown) => {
+      if (cap !== "automations.draft.save") return (d as { call(c: string, i: unknown): Promise<unknown> }).call(cap, input);
+      // the server took it, and this screen has not read it back yet
+      saves++;
+      return { automation: { version: version + 1, status: "off" } };
+    },
+  }));
+  version = stored(s, "aut_lead").version;
+  await press(find(root, "delete-step"));
+  await flush();
+  const edited = textOf(root);
+  await new Promise((r) => setTimeout(r, 1300));
+  await flush();
+  assert.equal(saves, 1);
+  assert.equal(textOf(root), edited, "the removed step did not come back");
+});

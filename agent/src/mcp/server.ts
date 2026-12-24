@@ -15,8 +15,9 @@ import type { ToolSession } from "../tools/call.ts";
 import { hooksHolder, NO_VERDICT, subagentGateHolder } from "../tools/hooks.ts";
 import type { CallHooks } from "../tools/call.ts";
 import { CLI_EVENT } from "../../../lib/hooks.ts";
-import type { ToolCtx, ToolDef } from "../tools/types.ts";
+import type { AgentRules, ToolCtx, ToolDef } from "../tools/types.ts";
 import type { Invoke } from "../../../host/src/invoke.ts";
+import { outsidePlace } from "../../../host/src/seams/answer-reads.ts";
 import { makeError } from "../../../host/src/routes/errors.ts";
 import {
   INTERNAL_ERROR,
@@ -30,9 +31,12 @@ import {
 } from "./jsonrpc.ts";
 import type { Id, Request, Response } from "./jsonrpc.ts";
 import { outsideAllows, outsideDoor, setupCovers, setupRefusal } from "./outside.ts";
+import { shortResult } from "../tools/short-result.ts";
 import { searchTools } from "../tools/access.ts";
 import { HostError } from "../../../host/src/routes/errors.ts";
 import { heldCard, workCardOf } from "../tools/work-cards.ts";
+import { agentAllows } from "../tools/access.ts";
+import { builtinRefused, builtinsOff } from "../tools/builtins.ts";
 import type { McpCaller, McpChange, McpHttpRequest, McpHttpResponse, McpServer, McpServerDeps } from "./types.ts";
 import {
   LIST_READS,
@@ -47,6 +51,7 @@ import {
   promptsOf,
   routeOf,
 } from "./resources.ts";
+import { createJobLines } from "./next-job.ts";
 
 /** structuredContent for a machine: the error as a model reads it, plus `code` (the same value as supportCode). */
 function withMachineCode(v: unknown): unknown {
@@ -101,7 +106,7 @@ const SEARCH_LIMIT = 8;
 const INSTRUCTIONS =
   "Vyre tools. The list shows the common ones. Call tool_search with what you want to do to find the rest; the tools it returns can then be called. " +
   "Every call runs as you acting for the person who connected you, with the access you both have and no more. Some actions wait for a person to approve them. Call a tool that is not in your list with use_tool.";
-const OUTSIDE_INSTRUCTIONS = `${INSTRUCTIONS} You are a member of this Space. Call agents_next to take the next mention or task; it tells you the chat to work in, and what you do there shows in that chat.`;
+const OUTSIDE_INSTRUCTIONS = `${INSTRUCTIONS} You are a member of this Space. Call agents_next to take the next mention or task; it tells you the chat to work in, and what you do there shows in that chat. If your person wants you to stay ready for work, call agents_next with wait true: it answers as soon as there is a job, or with job null after 45 seconds, and then you call it again.`;
 /** The tool a client that lists once uses for everything tool_search found: most MCP clients never list again in a session. */
 const USE_TOOL = "use_tool";
 const USE_TOOL_VIEW = {
@@ -135,6 +140,7 @@ const SETUP_NOTE =
 const OUTSIDE_PRELOAD: readonly string[] = ["agents_next"];
 /** Listed for a CLI engine from the start: "make me a file" is a first-hour ask, and it needs a new file and a place to put it. */
 const ENGINE_PRELOAD: readonly string[] = [
+  "run_script",
   "files_tree",
   "files_create",
   "files_folder_create",
@@ -165,6 +171,18 @@ interface Session {
   /** Settles when the session ends: a call in flight stops waiting and fails. */
   gone: Promise<"gone">;
   end: () => void;
+}
+
+/** The HTTP request a call came in on. */
+interface OpenCall {
+  /** Settles when the client goes away before it has its answer. */
+  closed?: Promise<void>;
+  /** Do its sign-in, and the person behind it, still stand? */
+  valid: () => Promise<boolean>;
+}
+interface NextJob {
+  jobId?: unknown;
+  threadId?: unknown;
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): McpHttpResponse => ({
@@ -212,6 +230,10 @@ export function toolView(t: ToolDef): {
   };
 }
 
+/** An outside agent fetches its next job whatever its "only these" says: the job is how it is asked to work at all. A list that forbids it by name still does. */
+const fetchingJobs = (caller: McpCaller, rules: AgentRules): AgentRules =>
+  caller.kind === "outside" && rules.allow?.length ? { ...rules, allow: [...rules.allow, ...OUTSIDE_PRELOAD] } : rules;
+
 export function createMcpServer(deps: McpServerDeps): McpServer {
   const now = deps.now ?? Date.now;
   const info = deps.info ?? { name: "vyre", version: "1.0.0" };
@@ -221,6 +243,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
   /** The tools each chat has found, across the sessions of its engine process: a process started again keeps them. */
   const foundByChat = new Map<string, Set<string>>();
   const bySession = new Map<string, Session>();
+  const jobLines = createJobLines(deps.jobWaitMs);
 
   const originOk = (origin: string | undefined): boolean =>
     origin === undefined || LOOPBACK.test(origin) || (deps.allowedOrigins?.includes(origin) ?? false);
@@ -244,7 +267,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         space: caller.space,
         ...(thread !== undefined && (!outsideCall || thread.startsWith("thr_")) ? { thread } : {}),
         ...(outsideCall
-          ? { auditAll: true, askPerson: seed.askPerson ?? "if_refused", ...(setup ? { setupGrant: true } : {}) }
+          ? { auditAll: true, readIn: outsidePlace(asker), askPerson: seed.askPerson ?? "if_refused", ...(setup ? { setupGrant: true } : {}) }
           : {}),
       });
     };
@@ -270,6 +293,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       defaults: deps.defaults,
       invoke,
       ...(deps.needsYou ? { needsYou: deps.needsYou } : {}),
+      // an outside agent works on its own machine: no script of its runs on this one
+      ...(caller.kind === "outside" ? { scripts: null } : {}),
       hooks,
       levelFor: () => caller.askLevel ?? null,
       canEngineer: () => false,
@@ -302,6 +327,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         ...(caller.scope ? { scope: caller.scope } : {}),
       },
       ...(caller.rules ? { rules: caller.rules } : {}),
+      ...(deps.rulesFor ? { rulesNow: async () => fetchingJobs(caller, await deps.rulesFor!(caller)) } : {}),
       ...(caller.provider ? { provider: caller.provider } : {}),
       ...(caller.runId ? { runId: caller.runId } : {}),
       ...(caller.traceId ? { trace: { traceId: caller.traceId, spanId: hex(8) } } : {}),
@@ -342,21 +368,25 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
   const allowed = (s: Session, t: ToolDef): boolean => s.caller.kind !== "outside" || outsideAllows(t);
 
   /** An outside agent took a job: from here its tools work in that chat, under the chat's mode. Auto never reaches it: "asked this turn" needs a turn Vyre can see, so an outward act stops for a person unless they gave a standing yes. */
-  async function bind(s: Session, threadId: string): Promise<void> {
-    if (s.ctx.thread.threadId === threadId) return;
+  async function readyToBind(s: Session, threadId: string): Promise<() => void> {
+    if (s.ctx.thread.threadId === threadId) return () => undefined;
     const facts: Partial<Pick<McpCaller, "mode" | "planMode" | "threadKind" | "scope">> =
       (await deps.bindThread?.(s.caller, threadId).catch(() => null)) ?? {};
-    const was = s.tools.loaded(s.ctx.thread.threadId);
-    s.tools.preload(threadId, [...was]);
-    s.ctx = {
-      ...s.ctx,
-      thread: {
-        threadId,
-        kind: facts.threadKind ?? "chat",
-        planMode: facts.planMode === true || facts.mode === "plan",
-        ...(facts.mode === "ask" || facts.mode === "plan" ? { mode: facts.mode } : {}),
-        ...(facts.scope ? { scope: facts.scope } : {}),
-      },
+    return () => {
+      // saved first: an app whose chat cannot be saved does not get the job, because after a restart it would count as one with no chat, which reads more
+      deps.keepThread?.(s.caller, threadId);
+      const was = s.tools.loaded(s.ctx.thread.threadId);
+      s.tools.preload(threadId, [...was]);
+      s.ctx = {
+        ...s.ctx,
+        thread: {
+          threadId,
+          kind: facts.threadKind ?? "chat",
+          planMode: facts.planMode === true || facts.mode === "plan",
+          ...(facts.mode === "ask" || facts.mode === "plan" ? { mode: facts.mode } : {}),
+          ...(facts.scope ? { scope: facts.scope } : {}),
+        },
+      };
     };
   }
 
@@ -381,14 +411,23 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
   }
 
   /** The text a model reads. The same data also travels as structuredContent unless it had to be cut: a cut answer is never sent twice. */
-  const textResult = (value0: unknown, isError: boolean, structured0?: unknown): Record<string, unknown> => {
+  const textResult = (
+    value0: unknown,
+    isError: boolean,
+    structured0?: unknown,
+    /** The tool, when one of our own engines reads this: its model gets the shorter copy (tools/short-result.ts). An outside client's code may parse the text, so only the far larger cap applies to it. */
+    engineTool?: string,
+  ): Record<string, unknown> => {
     // an error reaches the model as a code and a plain sentence: no trace and no internal id (tools/model-error.ts)
     const value = isError && typeof value0 === "object" ? safeContent(value0) : value0;
     // the machine copy keeps `code` for a client that branches on it; what the model reads (the text) has it only as supportCode
     const structured = isError && structured0 !== undefined ? withMachineCode(safeContent(structured0)) : structured0;
-    let text = typeof value === "string" ? value : JSON.stringify(value);
-    const cut = text.length > MAX_RESULT_CHARS;
-    if (cut) text = `${text.slice(0, MAX_RESULT_CHARS)}\n[cut: ${text.length - MAX_RESULT_CHARS} more characters]`;
+    const full = typeof value === "string" ? value : JSON.stringify(value);
+    let text = full;
+    if (engineTool !== undefined) text = shortResult(engineTool, full);
+    else if (full.length > MAX_RESULT_CHARS)
+      text = `${full.slice(0, MAX_RESULT_CHARS)}\n[cut: ${full.length - MAX_RESULT_CHARS} more characters]`;
+    const cut = text !== full;
     // the trace id goes in _meta, for the turn's Details: it is not part of what the model reads
     const trace =
       isError && value0 !== null && typeof value0 === "object"
@@ -406,6 +445,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     s: Session,
     params: unknown,
     callId?: string,
+    line?: OpenCall,
   ): Promise<{ result: Record<string, unknown> } | { invalid: string }> {
     const p = params as { name?: unknown; arguments?: unknown } | null;
     if (!p || typeof p.name !== "string" || p.name === "") return { invalid: "tools/call needs a tool name" };
@@ -415,7 +455,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     )
       return { invalid: "arguments must be an object" };
     const args = (p.arguments ?? {}) as Record<string, unknown>;
-    if (p.name === USE_TOOL) return callTool(s, { name: args["name"], arguments: args["arguments"] ?? {} }, callId);
+    if (p.name === USE_TOOL)
+      return callTool(s, { name: args["name"], arguments: args["arguments"] ?? {} }, callId, line);
     const t = deps.catalog.byName(p.name);
     if (!t) return { invalid: `Unknown tool: ${p.name}` };
     const traceId = s.ctx.trace?.traceId ?? hex(16);
@@ -429,7 +470,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       return { result: textResult({ error }, true, { error }) };
     }
 
-    if (!allowed(s, t)) {
+    // a tool the agent's own lists take away goes straight to the tool session, which refuses it: never to a person as a question
+    if (!allowed(s, t) && agentAllows(s.ctx.rules, t)) {
       const door = outsideDoor(t);
       // with the setup grant, what is in its scope runs as the person, values included; what is not stays where it was
       if (door !== "open" && setupCovers(t) && deps.setupGrant?.(s.caller) === true) {
@@ -468,7 +510,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       }
       const found = s.tools
         .search(s.ctx, q)
-        .filter((f) => allowed(s, f))
+        .filter((f) => allowed(s, f) && agentAllows(s.ctx.rules, f))
         .slice(0, SEARCH_LIMIT);
       const data: { tools: Array<Record<string, unknown>> } = {
         tools: found.map((f) => ({ name: f.name, summary: f.summary, toolset: f.toolset, inputSchema: f.inputSchema })),
@@ -510,8 +552,44 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 
     // the session can end while the call runs (Remove on the agent's profile): it fails here at once, whatever the call is still waiting on
     if (s.caller.kind === "outside" && !deps.defaults.has(t.name)) s.tools.preload(s.ctx.thread.threadId, [t.name]);
-    const run = s.tools.call(callId ? { ...s.ctx, callId } : s.ctx, t.name, args);
+    const call = (): ReturnType<ToolSession["call"]> =>
+      s.tools.call(callId ? { ...s.ctx, callId } : s.ctx, t.name, args);
+    const nextJob = s.caller.kind === "outside" && t.cap === "agents.next";
+    const waits = nextJob && args["wait"] === true;
+    type Out = Awaited<ReturnType<typeof call>>;
+    const jobIn = (r: Out): NextJob | null | undefined =>
+      r.kind === "result" ? (r.result.content as { data?: { job?: NextJob | null } | null }).data?.job : undefined;
+    const run = nextJob
+      ? jobLines.next<Out>(
+          {
+            sessionId: s.caller.sessionId,
+            agentId: s.caller.principal.id,
+            callId,
+            wait: waits,
+            ends: [s.gone, ...(line?.closed ? [line.closed] : [])],
+          },
+          {
+            ask: call,
+            job: jobIn,
+            allowed: async () => (line ? line.valid() : true),
+            idle: () => deps.onWaiting?.(s.caller),
+            ready: async (r) => {
+              const threadId = jobIn(r)?.threadId;
+              return typeof threadId === "string" ? readyToBind(s, threadId) : () => undefined;
+            },
+            giveBack: async (r) => {
+              const jobId = jobIn(r)?.jobId;
+              if (typeof jobId === "string") await deps.giveBack?.(s.caller, jobId);
+            },
+          },
+        )
+      : call();
     const out = s.caller.kind === "outside" ? await Promise.race([run, s.gone]) : await run;
+    if (out === "left") {
+      // nobody reads this answer: the program is gone, and its job waits for its next call
+      const none = { data: { job: null, waiting: 0 } };
+      return { result: textResult(none, false, none) };
+    }
     if (out === "gone") {
       const error = makeError("permission.revoked", traceId, { message: "This connection was removed." });
       return { result: textResult({ error }, true, { error }) };
@@ -519,28 +597,34 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     const threadId = s.ctx.thread.threadId;
     if (out.kind === "result") {
       const c = out.result.content as { data?: unknown; blocks?: string[] };
-      const job = t.cap === "agents.next" ? (c.data as { job?: { threadId?: unknown } | null } | null)?.job : undefined;
-      if (typeof job?.threadId === "string") await bind(s, job.threadId);
+      const job = nextJob ? jobIn(out) : undefined;
+      // it waited and nothing came: that is not work, so it is no line in its activity
+      if (waits && job === null) return { result: textResult(c, false, c) };
       deps.onCall?.(s.caller, t.name, "ok", {
         cap: t.cap,
         threadId,
         ...(typeof job?.threadId === "string" ? { threadId: job.threadId } : {}),
         card: workCardOf(t.cap, args, c.data),
       });
-      return { result: textResult(c, false, c) };
+      return { result: textResult(c, false, c, s.caller.kind === "driver" ? t.name : undefined) };
     }
     if (out.kind === "held") {
       deps.onCall?.(s.caller, t.name, "held", {
-        cap: t.cap,
+        cap: out.of?.cap ?? t.cap,
         threadId,
         taskId: out.taskId,
-        card: heldCard(t.cap, out.taskId, args),
+        card: heldCard(out.of?.cap ?? t.cap, out.taskId, out.of?.input ?? args),
       });
       const structured = {
         held: true,
         taskId: out.taskId,
         ...(out.runId === undefined ? {} : { runId: out.runId }),
         message: "Waiting for a person to approve this.",
+        // a script that stopped says how it goes on
+        ...((): { script?: string; message?: string } => {
+          const c = out.result.content as { script?: string; message?: string } | null;
+          return c?.script ? { script: c.script, ...(c.message ? { message: c.message } : {}) } : {};
+        })(),
       };
       return { result: textResult(structured, true, structured) };
     }
@@ -740,7 +824,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
    * One message. `modern` is a request of the 2026-07-28 revision or later: it was not preceded by a handshake, so nothing here reads what an earlier request left behind, and its result says it is complete,
    * who answered, and (for a list) how long it may be kept.
    */
-  async function dispatch(s: Session | null, req: Request, modern = false): Promise<Response | null> {
+  async function dispatch(s: Session | null, req: Request, modern = false, line?: OpenCall): Promise<Response | null> {
     const id: Id = req.id ?? null;
     const isNote = req.id === undefined;
     const done = (result: Record<string, unknown>, ttlMs?: number): Response =>
@@ -762,6 +846,13 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         ? { resources: { subscribe: true }, prompts: { listChanged: true }, completions: {} }
         : {};
     const params = (req.params ?? {}) as Record<string, unknown>;
+    if (s && deps.rulesFor && /^(tools|resources|prompts|completion)\//.test(req.method)) {
+      try {
+        s.ctx.rules = fetchingJobs(s.caller, await deps.rulesFor(s.caller));
+      } catch {
+        return isNote ? null : err(id, INTERNAL_ERROR, "Vyre could not check what you may use. Try again.");
+      }
+    }
     switch (req.method) {
       case "initialize":
         return isNote
@@ -860,8 +951,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         const types = await readFor(s, LIST_READS.types.tool, LIST_READS.types.args, false);
         return done({ completion: completionsOf(params["ref"], params["argument"], types?.data) });
       }
-      case "notifications/initialized":
       case "notifications/cancelled":
+        if (s) jobLines.cancel(`${s.caller.sessionId}:${String(params["requestId"])}`);
+        return null;
+      case "notifications/initialized":
         return null;
       case "ping":
         // gone from the protocol with the handshake
@@ -875,7 +968,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         if (isNote) return null;
         if (!s) return err(id, INVALID_REQUEST, "No session.");
         try {
-          const r = await callTool(s, req.params, `${s.caller.sessionId}:${String(id)}`);
+          const r = await callTool(s, req.params, `${s.caller.sessionId}:${String(id)}`, line);
           return "invalid" in r ? err(id, INVALID_PARAMS, r.invalid) : done(r.result);
         } catch {
           return err(id, INTERNAL_ERROR, "Something went wrong on our side.");
@@ -906,6 +999,12 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           } catch {
             /* a gate that cannot answer lets the call go: nothing stops by failing */
           }
+        }
+        // the engine's own tools under the agent's lists, read now: a chat already open is held to a change at once. What cannot be read is refused.
+        if (event === "tool.before" && tool && deps.rulesFor) {
+          const off = await deps.rulesFor(s.caller).then(builtinsOff, () => builtinsOff({ deny: ["terminal", "files", "web"] }));
+          if (builtinRefused(tool, off))
+            return ok(id, { block: "You may not use this tool. Say so to the person if they need it.", notes: told });
         }
         if (!event || !hooksHolder.port || (tool?.startsWith("mcp__vyre__") ?? false))
           return ok(id, { block: null, notes: told });
@@ -997,6 +1096,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     return null;
   }
 
+  /** Is this session still the live one, and does the token it was opened with still stand? Read again for whatever stays open. */
+  const stillIn = async (s: Session, token: string, origin: string | undefined): Promise<boolean> =>
+    bySession.get(s.caller.sessionId) === s && (await deps.open(token, undefined, origin)) !== null;
+
   /** The session this token belongs to, or null. An outside agent's token is read on every request: it may have expired, or its sign-in may have ended, since the last one. */
   async function sessionFor(
     token: string,
@@ -1020,6 +1123,13 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     if (s) return s;
     const caller = await deps.open(token, clientName, origin);
     if (!caller) return null;
+    let fresh: Session | null = null;
+    if (caller.kind === "outside" && caller.threadId !== undefined && !bySession.has(caller.sessionId)) {
+      // it took a job before Vyre restarted: it is still in that chat
+      const { threadId, ...free } = caller;
+      fresh = newSession(free, tokenKey, clientName);
+      (await readyToBind(fresh, threadId))();
+    }
     // a rotated token keeps its session: the client goes on with the session id it holds
     const kept = bySession.get(caller.sessionId);
     if (kept) {
@@ -1028,7 +1138,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       byToken.set(tokenKey, kept);
       return kept;
     }
-    const made = newSession(caller, tokenKey, clientName);
+    const made = fresh ?? newSession(caller, tokenKey, clientName);
     byToken.set(tokenKey, made);
     bySession.set(caller.sessionId, made);
     return made;
@@ -1114,8 +1224,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           uris: watch.uris,
           prompts: watch.prompts,
           notify: (method, params) => write(sse({ jsonrpc: "2.0", method, params: { ...params, ...tag } })),
-          valid: async () =>
-            bySession.get(s.caller.sessionId) === s && (await deps.open(token, undefined, origin)) !== null,
+          valid: () => stillIn(s, token, origin),
           end: () => over("ended"),
         };
         // the acknowledgment is the first thing on the stream, before any notification can be
@@ -1297,6 +1406,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     const clientName = typeof named === "string" ? named.slice(0, 120) : undefined;
     const s = await sessionFor(token, tokenKey, clientName, req.origin);
     if (!s) return unauthorized(req.origin, "invalid_token");
+    const line: OpenCall = {
+      valid: () => stillIn(s, token, req.origin),
+      ...(req.closed ? { closed: req.closed } : {}),
+    };
     if (modern) {
       const item = items[0];
       if (batch || !isRequest(item)) return json(400, err(null, INVALID_REQUEST, "Send one request in each POST."));
@@ -1304,7 +1417,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       if (refusal) return json(400, refusal);
       if (clientName !== undefined) s.clientName = clientName;
       if (item.method === "subscriptions/listen") return listen(s, token, req.origin, item);
-      const r = await dispatch(s, item, true);
+      const r = await dispatch(s, item, true, line);
       if (!r) return empty(202);
       // an unknown method is 404 with the JSON-RPC error in the body, which is how a client tells this endpoint from an older server that has no such address
       return json("error" in r && r.error.code === METHOD_NOT_FOUND ? 404 : 200, r);
@@ -1324,7 +1437,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         s.protocol = PROTOCOL_VERSIONS.includes(asked) ? asked : (PROTOCOL_VERSIONS[0] ?? "2025-06-18");
         if (typeof p?.clientInfo?.name === "string") s.clientName = p.clientInfo.name.slice(0, 120);
       }
-      const r = await dispatch(s, item);
+      const r = await dispatch(s, item, false, line);
       if (r) out.push(r);
     }
     const headers: Record<string, string> = initializing ? { "mcp-session-id": s.caller.sessionId } : {};
@@ -1342,6 +1455,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       return true;
     },
     changed,
+    jobQueued: (agentId) => jobLines.queued(agentId),
     listeners: () => listeners.size,
     streamSlots: () => takenTotal,
   };

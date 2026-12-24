@@ -9,6 +9,8 @@ import { bindHost, bindKit, bindTeam, ensure, forgetSecrets } from "../projectio
 import { resetMoveState } from "../migrate.ts";
 import type { CompCtx } from "../projections.ts";
 import { fakeHost } from "./fake-host.ts";
+import { NoEffect } from "../../../kernel/src/idempotency/index.ts";
+import { APPLY_CAP, applyHandler } from "../handlers/tools/guard.ts";
 import type { FakeHost, FakeHostOptions } from "./fake-host.ts";
 
 export const NOW = 1_760_000_000_000;
@@ -85,6 +87,16 @@ export function harness(o: HarnessOptions = {}) {
       called.push({ cap, input: body });
       const r = respond[cap];
       if (r) return r(body);
+      // the capabilities that do an act (guard.ts) run their real handler here, as the door would call them
+      if (cap === APPLY_CAP) {
+        // as the door does: a handler that is certain nothing was done says so with NoEffect, and the caller sees the error it meant
+        try {
+          // the caller's own ctx (a test may hand the handler a copy of this one with a thread or a turn on it)
+          return await applyHandler()(this as unknown as CompCtx, body as never);
+        } catch (e) {
+          throw e instanceof NoEffect ? e.inner : e;
+        }
+      }
       if (cap === "agents.get")
         return { agent: { agentId: body["agentId"], folderId: `fld_${String(body["agentId"]).replace(/^agt_/, "")}` } };
       if (cap === "tasks.create") return { task: { id: `tsk_cmp${++tasks}` } };

@@ -8,6 +8,7 @@ import { resolveInput as resolvePointers } from "../../../../../client/src/fake/
 export { resolvePointers };
 import { stableJson } from "./stable-json.ts";
 import { mayWarm } from "./warm-caps.ts";
+import { CALM_READS } from "../../../../../ui/src/v2/provider/calm.ts";
 export { stableJson };
 
 /**
@@ -53,9 +54,9 @@ export interface RemoteHooks extends ScreenHooks {
   /** Used only by useChange (apps/app/src/load), which tests it. Show a changed answer for a watched read at once (an optimistic change); each patch can be taken back alone and the answer is always the last real one with the rest applied. Answers how to undo it; the next real answer replaces the patch either way. A read nobody has answered is left alone. */
   patch(cap: string, input: Record<string, unknown>, apply: (data: unknown) => unknown): () => void;
   /** Re-read every query that is being watched. `now` is the person's own action (a retry, a pin, a rename): it is read at once, never held for the quiet time. */
-  invalidate(o?: { now?: boolean }): void;
+  invalidate(o?: { now?: boolean; work?: boolean }): void;
   /** Hear each invalidate: what a card that reads by capability follows, on the same tick as the queries. */
-  onInvalidate(listener: () => void): () => void;
+  onInvalidate(listener: (work?: boolean, now?: boolean) => void): () => void;
   /** Warm a screen query: read it now with nobody watching, so the first draw of the place finds the answer. */
   prefetch(screenId: string, name: string, state?: Record<string, unknown>): void;
   /** The last answer held for a read, without reading: this session's own, else what the device kept. Undefined when there is none. */
@@ -129,7 +130,7 @@ function failureOf(err: unknown): { message: string; code?: string; traceId?: st
 
 export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
   const entries = new Map<string, Entry>();
-  const followers = new Set<() => void>();
+  const followers = new Set<(work?: boolean, now?: boolean) => void>();
   let closed = false;
   const now = opts.now ?? Date.now;
   // reads in flight, and who waits for none to be
@@ -432,6 +433,8 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
           e.stale = true;
           continue;
         }
+        // only work moved: what the person set up has not changed (calm.ts)
+        if (o?.work === true && e.snap.status === "ready" && CALM_READS.has(e.cap)) continue;
         const wait = (opts.quietMs?.[e.cap] ?? 0) - (now() - e.lastAt);
         if (wait > 0 && o?.now !== true) {
           // inside the quiet time: one read when it is up, whatever number of changes came meanwhile
@@ -450,7 +453,7 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         }
         fetchEntry(e);
       }
-      for (const l of [...followers]) l();
+      for (const l of [...followers]) l(o?.work === true, o?.now === true);
     },
     onInvalidate(listener) {
       followers.add(listener);

@@ -1,6 +1,6 @@
 # goals.ask
 
-Ask the owner (or a named person) for a decision only they can make: one Waiting-on item, with the options. The same decision asked again returns the first ask; the answer wakes you
+Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you
 
 | | |
 |---|---|

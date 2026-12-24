@@ -56,6 +56,7 @@ test("the answer is made from rows the asker may read, on a Mine account first, 
   assert.ok(prompt.includes("4200 dollars"));
   assert.ok(!/9100000|Skylark/.test(prompt), "not the row she cannot read, not the private profile");
   assert.ok(out.sources.every((s) => s.kind !== "memory" && s.id !== "rec_secret"));
+  assert.deepEqual(sent[0]!["chats"], ["thr_a"], "the request names the chats it read, for the label rule");
 });
 
 test("with nothing the asker may read, the answer is the no-access line and no model is called", async () => {
@@ -134,4 +135,19 @@ test("Ask the Space searches as an agent does: a redacted word in a file is neit
   const prompt = String(sent[sent.length - 1]!["prompt"]);
   assert.ok(prompt.includes("REDACTED tear") && !/meniscus/i.test(prompt), "the file is read as an agent reads it");
   assert.ok(!/meniscus/i.test(JSON.stringify(other)), "nor in the sources or snippets");
+});
+
+test("with no license the person reads why there is no answer", async () => {
+  const why = "This Space has no Vyre license yet. Enter your license code to start agents and automations.";
+  const h = harness({
+    respond: {
+      "engine.accounts.list": () => ({ accounts: ACCOUNTS }),
+      "engine.complete": () => {
+        throw Object.assign(new Error(why), { code: "permission.license_required" });
+      },
+    },
+  });
+  seed(h, { id: "fil_a", title: "Rivera deposit.md", kind: "file", body: "Rivera lease deposit 4200" });
+  const out = await ask(h.ctx, { q: "Rivera lease deposit" });
+  assert.deepEqual([out.state, out.answer], ["failed", why]);
 });

@@ -1,9 +1,11 @@
 // engine.complete: one request on an account through the engine's session opener. Only a module's own nested call may make it; a person or an agent arriving at depth 0 is refused.
+import { refusedChats } from "../../../packages/contracts/src/errors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, hostSeams } from "../impl.ts";
 import { ensureRuntime } from "../runtime.ts";
 import { bindEngine } from "../projections.ts";
+import { ensureExtra } from "../handlers/extra/schema.ts";
 import { codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
 import type { DriverEvent } from "../../../agent/src/turn-engine/types.ts";
@@ -64,7 +66,8 @@ test("only a nested call may run it: a person and an agent at depth 0 are refuse
       return p.openSession(spec);
     },
     now: () => 1_760_000_000_000,
-    async call() {
+    async call(cap: string) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       throw new Error("unexpected");
     },
   });
@@ -109,7 +112,8 @@ test("a job that names no model on an API key runs on the default from the accou
       return p.openSession(spec);
     },
     now: () => 1_760_000_000_000,
-    async call() {
+    async call(cap: string) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       throw new Error("unexpected");
     },
   });
@@ -128,6 +132,52 @@ test("a job that names no model on an API key runs on the default from the accou
       model: "claude-opus-4-1-20250805",
     });
     assert.deepEqual(models, ["claude-sonnet-4-5-20250929", "claude-opus-4-1-20250805"]);
+  } finally {
+    hostSeams.setEngineHost(null);
+  }
+});
+
+test("the Space's label rule holds for a one-off request: it says which chats its words came from, and each chat's label is checked before anything is sent", async () => {
+  bindEngine(null);
+  const h = harness();
+  ensureExtra(h.ctx.db);
+  h.ctx.db.run(
+    "INSERT OR REPLACE INTO engine_policy (key, value, updated_at) VALUES ('labelProviders', ?, 0)",
+    JSON.stringify({ restricted: ["openai"] }),
+  );
+  const labels: Record<string, string | undefined> = { thr_open: undefined, thr_closed: "restricted" };
+  const p = scriptedProvider({ script });
+  hostSeams.setEngineHost({
+    holder: "host:spc_enginetest",
+    openSession: p.openSession,
+    now: () => 1_760_000_000_000,
+    chatLabel: (id: string) => {
+      if (id in labels) return labels[id];
+      throw new Error("unreadable");
+    },
+    async call(cap: string) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
+      throw new Error("unreadable");
+    },
+  });
+  const run = (chats?: string[]) =>
+    complete(withProviders(h, 1), { accountRef: "#Team_Key", prompt: "x", ...(chats ? { chats } : {}) });
+  try {
+    for (const chats of [["thr_closed"], ["thr_open", "thr_closed"], ["thr_gone"], undefined]) {
+      // what a caller gets: a code it knows, and which chats to leave out
+      await assert.rejects(
+        () => run(chats),
+        (e) => {
+          const left = refusedChats(e);
+          return left !== null && (!chats?.includes("thr_closed") || left.join() === "thr_closed");
+        },
+        String(chats),
+      );
+    }
+    assert.equal(p.sessions.length, 0, "nothing was sent");
+    await run(["thr_open"]);
+    await run([]);
+    assert.equal(p.sessions.length, 2);
   } finally {
     hostSeams.setEngineHost(null);
   }

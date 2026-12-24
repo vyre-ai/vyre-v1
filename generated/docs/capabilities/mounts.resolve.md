@@ -1,6 +1,6 @@
 # mounts.resolve
 
-Settle a file that changed at the provider while it was edited in Vyre: keep both (the Vyre edit is saved beside it as a copy there) or use theirs; or one deleted there while an edit waited: keep it here (it goes back as a new file) or discard the edit
+Settle a file changed both sides: keep both or use theirs; deleted there: keep here or discard
 
 | | |
 |---|---|

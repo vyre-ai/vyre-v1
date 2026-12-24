@@ -206,10 +206,10 @@ test("a subagent is known by the task id its hooks call agent_id: a stop asked o
   assert.match(told.notes[0]!, /Pine's price changed to 3,820/);
   assert.equal((await f.gate({ threadId: THREAD, subagent: "ae63a0c7cf1d188f5" })).notes.length, 0, "once");
   // a stop asked of the second one touches that one only
-  assert.equal(f.requestStop(b!, "Rubab asked it to stop"), true);
+  assert.equal(f.requestStop(b!, "Rhoda asked it to stop"), true);
   assert.match(
     String((await f.gate({ threadId: THREAD, subagent: "a3a1aa893f5f8d8fc" })).block),
-    /^Stopped: Rubab asked it to stop/,
+    /^Stopped: Rhoda asked it to stop/,
   );
   assert.equal((await f.gate({ threadId: THREAD, subagent: "ae63a0c7cf1d188f5" })).block, null);
   // unknown ids, another chat, and a node this process never saw

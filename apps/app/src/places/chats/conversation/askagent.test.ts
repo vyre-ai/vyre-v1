@@ -2,7 +2,7 @@
 // once and never twice, an edit that adds a mention, and the quiet line under your own unanswered message.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ASK_AGENT_LABEL, addedAgentMentions, askClientId, askPost, pickerAgents, unansweredOwn } from "./askagent.ts";
+import { ASK_AGENT_LABEL, addedAgentMentions, askClientId, askPost, pickerAgents, unansweredOwn, nobodyLeads } from "./askagent.ts";
 import type { Message, Thread } from "./model.ts";
 
 const names: Record<string, string> = {
@@ -160,4 +160,17 @@ test("the quiet line hangs under your own newest message in a channel when no ag
     null,
     "only in a channel",
   );
+});
+
+test("in a project nobody leads, the line also shows when no agent is in the chat at all, and in a thread of the project", () => {
+  const mine = msg("msg_m1", { kind: "person", id: "usr_me" }, "Can someone check the dates?");
+  const unled = { ...channel([]), projectId: "prj_a" } as Thread;
+  assert.equal(nobodyLeads(unled), true);
+  assert.equal(unansweredOwn(unled, [mine], "usr_me", directory)?.messageId, "msg_m1");
+  assert.equal(unansweredOwn({ ...unled, kind: "chat" } as Thread, [mine], "usr_me", directory)?.messageId, "msg_m1");
+  const led = { ...channel([{ agentId: "agt_docs", mode: "lead" }]), projectId: "prj_a" } as Thread;
+  assert.equal(nobodyLeads(led), false);
+  assert.equal(unansweredOwn(led, [mine], "usr_me", directory), null, "a lead answers");
+  assert.equal(nobodyLeads(channel([])), false, "not a project");
+  assert.equal(unansweredOwn(channel([]), [mine], "usr_me", directory), null);
 });

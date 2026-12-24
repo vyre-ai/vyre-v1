@@ -1,0 +1,1 @@
+- An automation that starts when something becomes a value (a deal becomes won) no longer starts again when the record is saved with that value unchanged.

@@ -1,0 +1,2 @@
+- A Postgres database can be connected and shows in Files like a drive, with its tables inside as they are now. Agents may read it; a change by an agent waits for a yes.
+- There is no separate Records place: a list opens from Files as a table.

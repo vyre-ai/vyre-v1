@@ -1,0 +1,1 @@
+- Tests: the check that no pattern takes more than linear time allows 250 ms instead of 100. On a busy build machine the slowest linear case used 101 to 105 ms; the faults it is for used 2,600 ms and more.

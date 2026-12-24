@@ -128,6 +128,10 @@ port.on("message", (m: { req: number; op: string; args?: any }) => {
           ok: true,
           value: idem.settle(m.args.key, m.args.principal, m.args.cap, m.args.rec, Date.now()),
         });
+      case "idem_started":
+        return port.postMessage({ req: m.req, ok: true, value: idem.listStarted(m.args.now as number) });
+      case "idem_release":
+        return port.postMessage({ req: m.req, ok: true, value: idem.release(m.args.key) });
       case "idem_forget_field":
         return port.postMessage({ req: m.req, ok: true, value: forgetField(store.db, m.args.type, m.args.field) });
       case "idem_forget_text":

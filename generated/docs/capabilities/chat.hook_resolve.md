@@ -11,7 +11,7 @@ Hooks module only: mark a stop line answered (allowed this time, always allowed,
 | Grant level | use |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

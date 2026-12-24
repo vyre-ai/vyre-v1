@@ -872,3 +872,20 @@ test("a file that lives at its provider and cannot be fetched: every preview doo
     if (thumbs) assert.equal(((thumbs["items"] as Row[])[0] as Row)["ready"], false);
   });
 });
+
+test("a picture or text already made is not shown of a file in the Trash to somebody who can not bring it back", () =>
+  with_(async (w) => {
+    const f = w.files.add("photo.png", "image/png", encodePng(gradient(100, 50)));
+    await call(w, "previews.get", { fileId: f.fileId });
+    // as the files module answers somebody who may only view: the details stay, the versions are refused
+    const trashed: Ctx = {
+      ...w.ctx,
+      call: async (cap, input) => {
+        if ((cap as string) === "files.versions") throw new VyreErr({ code: "validation.not_found", message: "gone" } as never);
+        const out = (await w.ctx.call(cap, input)) as Row;
+        return (cap as string) === "files.get" ? { file: { ...(out["file"] as Row), deletedAt: 1 } } : out;
+      },
+    };
+    for (const cap of ["previews.get", "previews.pages", "previews.text", "previews.render"] as const)
+      await expectCode("validation.not_found", () => call(w, cap, { fileId: f.fileId }, trashed));
+  }));

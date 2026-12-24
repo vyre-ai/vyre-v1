@@ -447,7 +447,14 @@ test(
     assert.equal((await ask({ t: "up", n: 1 })).t, "ack");
     assert.equal(
       String(
-        (await tool("agt_dex", "chrome_eval", { expression: "String(window.clicks||0)" }, { by: "person" }))["result"],
+        (
+          await tool(
+            "agt_dex",
+            "chrome_eval",
+            { expression: "document.getElementById('n').textContent" },
+            { by: "person" },
+          )
+        )["result"],
       ),
       "1",
       "the person's click reached the button",
@@ -515,7 +522,11 @@ test(
       [{ handle: "#Login_Site.password", itemId: "itm_login", value: PASSWORD }],
       "browserd reports what it used so the host can scrub every later answer (the module does, and drops `used`)",
     );
-    await tool("agt_dex", "chrome_act", { ref: submit, action: "click" });
+    // pressing Sign in is an act the browser judges as a send: asked without a door in front of it, it holds the press until chrome_send
+    const press = await tool("agt_dex", "chrome_act", { ref: submit, action: "click" });
+    assert.equal(typeof press["heldId"], "string", "the sign-in press is held");
+    assert.equal(logins.length, 0, "nothing was posted while it is held");
+    await tool("agt_dex", "chrome_send", { heldId: press["heldId"] });
     for (let i = 0; i < 40 && logins.length === 0; i++) await sleep(100);
     assert.deepEqual(logins.at(-1), { user: "dex", password: PASSWORD }, "the page received the Vault value");
     assert.ok(uses.includes("agt_dex:#Login_Site.password:filled"), "the Vault logged the use under the agent");
@@ -825,7 +836,7 @@ test(
   async () => {
     await tool("agt_dler", "chrome_open", { url: siteUrl("/whoami") });
     // a navigation to an attachment downloads it without leaving the page
-    await tool("agt_dler", "chrome_eval", {
+    await tool("agt_dler", "chrome_eval_net", {
       expression: `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(siteUrl("/download?name=quarterly%20report.txt"))}; a.download = ""; document.body.appendChild(a); a.click(); return true; })()`,
     });
     let rows: Array<{ name: string; size: number }> = [];
@@ -925,7 +936,7 @@ test(
     await tool("agt_snoop", "chrome_open", { url: siteUrl("/whoami") });
     const got: Record<string, string> = {};
     const evalB = async (expression: string): Promise<string> =>
-      String((await tool("agt_snoop", "chrome_eval", { expression }))["result"]);
+      String((await tool("agt_snoop", "chrome_eval_net", { expression }))["result"]);
     // the DevTools ports the browsers used (9300 and up), and Chrome's usual one
     for (const port of [9222, 9300, 9301, 9302, 9303, 9304, 9305, 9306, 9307, 9308]) {
       const base = `http://127.0.0.1:${port}`;
@@ -1043,14 +1054,14 @@ test(
         );
         seen[`get ${host}`] = String(
           (
-            await t("chrome_eval", {
+            await t("chrome_eval_net", {
               expression: `fetch("http://${host}:${port}/local/daemon/stop").then((r) => r.text(), () => "unreachable")`,
             })
           )["result"],
         );
         seen[`fill ${host}`] = String(
           (
-            await t("chrome_eval", {
+            await t("chrome_eval_net", {
               expression: `fetch("http://${host}:${port}${FILL_PATH}", { method: "POST", body: "{}" }).then((r) => r.text(), () => "unreachable")`,
             })
           )["result"],
@@ -1452,7 +1463,11 @@ test(
         "browserd still has the person at the controls",
       );
       assert.equal(
-        String((await tool(AG, "chrome_eval", { expression: "String(window.clicks||0)" }, { by: "person" }))["result"]),
+        String(
+          (await tool(AG, "chrome_eval", { expression: "document.getElementById('n').textContent" }, { by: "person" }))[
+            "result"
+          ],
+        ),
         "0",
         "the page got no click from the agent",
       );

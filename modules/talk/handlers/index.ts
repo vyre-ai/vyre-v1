@@ -1,8 +1,12 @@
 // Talk (lib/talk.ts): a person's choices, the keys and the session. What covers a person: their own key, else the Space key while it is on, else nothing and the first-press sheet asks.
 // DECISION: a key is validated before anything is written, with the same grant Talk makes every time. A key that fails is never stored.
 // DECISION: talk.session mints from the Space key through the host with no asker, so it reads a Shared item with no grant to the member. That is what keeps the key Restricted: members never need Use on it.
+import { mintId } from "../../../lib/ids.ts";
+import { chargeTool, priceMicros } from "../../../lib/tool-prices.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { VOICE_FOLDER } from "../../../lib/company-keys.ts";
+import { isSpeechCall } from "../../../lib/trust.ts";
+import { SPEECH_MAX_SENTENCE, pcmMs, toBase64 } from "../../../lib/speech.ts";
 import { boostTerms, talkProvider } from "../../../lib/talk.ts";
 import type { TalkProvider } from "../../../lib/talk.ts";
 import {
@@ -218,7 +222,22 @@ export async function session(ctx: TalkCtx, _i: Record<string, never>) {
       })
     : await needHost(ctx).mint(ctx, { provider: p.key, handle: `${space!.handle}.${p.keyField}`, own: false });
   const socket = p.socket({ model, language, token: minted.token, terms: await termsFor(ctx) });
+  // what this person left open before (a page that never said it was over) ends now, as of this mint
+  for (const left of ctx.db.all(`SELECT * FROM talk_session WHERE "person" = ? AND "endedAt" IS NULL`, person) as Row[]) await closeSession(ctx, left, ctx.now());
+  // the session is written down so its minutes can be counted when the page closes it (sessionEnd)
+  const sessionId = mintId("b", ctx.now());
+  ctx.db.run(
+    `INSERT OR REPLACE INTO talk_session ("id", "person", "provider", "source", "threadId", "startedAt", "endedAt") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    sessionId,
+    person,
+    p.key,
+    own ? "own" : "space",
+    ctx.thread ?? null,
+    ctx.now(),
+    null,
+  );
   return {
+    sessionId,
     provider: p.key,
     url: socket.url,
     protocols: socket.protocols,
@@ -226,6 +245,60 @@ export async function session(ctx: TalkCtx, _i: Record<string, never>) {
     source: own ? "own" : "space",
     expiresIn: Math.max(1, Math.round(minted.expiresIn)),
   };
+}
+
+/** A socket stays open at most this long however the page closes it: a token is for one socket and a person does not talk for hours. */
+const MAX_SESSION_MINUTES = 60;
+
+/** Ends a Talk session as of `endAt` and counts its minutes (at least one, at most MAX_SESSION_MINUTES) at the provider's list price, once, in the chat it was opened from. */
+async function closeSession(ctx: TalkCtx, row: Row, endAt: number, billMinutes?: number): Promise<{ minutes: number; recorded: boolean }> {
+  ctx.db.run(
+    `INSERT OR REPLACE INTO talk_session ("id", "person", "provider", "source", "threadId", "startedAt", "endedAt") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    row["id"],
+    row["person"],
+    row["provider"],
+    row["source"],
+    row["threadId"],
+    row["startedAt"],
+    endAt,
+  );
+  const minutes = billMinutes ?? Math.min(MAX_SESSION_MINUTES, Math.max(1, Math.ceil((endAt - Number(row["startedAt"])) / 60_000)));
+  const thread = typeof row["threadId"] === "string" ? (row["threadId"] as string) : undefined;
+  const provider = String(row["provider"]);
+  const recorded = await chargeTool(
+    { call: (cap, input) => ctx.call(cap, input), thread, person: String(row["person"]), log: (ctx as { log?: { warn(m: string, a?: Record<string, unknown>): void } }).log },
+    `talk:${provider}`,
+    priceMicros(`${provider}_talk`, minutes),
+    true,
+    `talk:${String(row["id"])}`,
+  );
+  return { minutes, recorded };
+}
+
+/** The page closed a Talk session: its minutes, counted by the server from the session's start, once, only for the person who opened it. */
+export async function sessionEnd(ctx: TalkCtx, i: { sessionId: string }) {
+  const person = personOnly(ctx);
+  const found = ctx.db.all(`SELECT * FROM talk_session WHERE "id" = ?`, i.sessionId)[0] as Row | undefined;
+  const row = found && found["person"] === person ? found : undefined;
+  if (!row) refuse(ctx, "There is no such Talk session.", "not_found");
+  if (row!["endedAt"] !== null) return { minutes: 0, recorded: false };
+  return closeSession(ctx, row!, ctx.now());
+}
+
+/** A session still open after this long is closed by the sweep: the page did not say it was over. */
+const SWEEP_AFTER_MS = 60 * 60_000;
+
+/**
+ * Closes what the page did not: a session open for an hour is closed and billed at the cap, 60 minutes (how long it ran is not known, so the larger figure), and a closed one a week old is dropped.
+ * Opening a new session closes the person's earlier open ones at that moment, billed up to that new mint (session above).
+ */
+export async function sweepSessions(ctx: TalkCtx): Promise<number> {
+  const at = ctx.now();
+  const open = ctx.db.all(`SELECT * FROM talk_session WHERE "endedAt" IS NULL AND "startedAt" <= ?`, at - SWEEP_AFTER_MS) as Row[];
+  // how long it really ran is not known, so the larger figure is billed: the cap
+  for (const row of open) await closeSession(ctx, row, Number(row["startedAt"]) + MAX_SESSION_MINUTES * 60_000, MAX_SESSION_MINUTES);
+  ctx.db.run(`DELETE FROM talk_session WHERE "endedAt" IS NOT NULL AND "endedAt" < ?`, at - 7 * 24 * 3_600_000);
+  return open.length;
 }
 
 /** The words a provider mishears most: Vyre, the Space's name, and the names of its agents and people. Read as the person asking, so only what they may see; a read that fails leaves its words out and the session goes on. */
@@ -382,4 +455,45 @@ export async function spaceDisconnect(ctx: TalkCtx, _i: Record<string, never>) {
       { vis: "participants" },
     );
   return spaceOut(ctx, spaceOf(ctx));
+}
+
+// ---- an agent's voice
+
+/**
+ * One sentence of an agent's voice, for a huddle. Only another capability may ask (huddles.say): a person's press or an agent's own call is refused, so no one can spend the Space's key by typing the address.
+ * The key is the Space's ElevenLabs key, read through the host at the last moment, and never a person's own: an agent speaks for the Space. Returns the audio whole, as 16 kHz mono 16-bit, base64.
+ */
+export async function speak(ctx: TalkCtx, i: { text: string; voice: string; requestId: string; model?: string; threadId?: string; idempotencyKey?: string }) {
+  if (!isSpeechCall(ctx as never))
+    throw fail("permission.no_grant", ctx.trace.traceId, { message: "Speech is made by a huddle, not asked for directly." });
+  const text = i.text.trim();
+  if (text === "") return bad(ctx, "There is nothing to say.");
+  if (text.length > SPEECH_MAX_SENTENCE + 60) return bad(ctx, "Say one sentence at a time.");
+  const p = providerOf(ctx, "elevenlabs");
+  if (!p.speech) return bad(ctx, "That voice provider cannot speak.");
+  const space = spaceOf(ctx, p.key);
+  if (!space || !space.on)
+    return refuse(ctx, "Agents can speak once the Space has an ElevenLabs key. An admin can add it in Console, Voice.", "no_key");
+  const { pcm } = await needHost(ctx).speak(ctx, {
+    provider: p.key,
+    handle: `${space.handle}.${p.keyField}`,
+    voiceId: i.voice,
+    text,
+    ...(i.model ? { model: i.model } : {}),
+  });
+  // the Space's money: the characters asked of the provider, once under this sentence's request id, in the chat the huddle is in. A bill that cannot be recorded never stops the voice.
+  await chargeTool(
+    { call: (cap, input) => ctx.call(cap, input), ...(i.threadId ? { thread: i.threadId } : {}), ...(ctx.actingFor ? { person: ctx.actingFor } : {}), log: (ctx as { log?: { warn(m: string, a?: Record<string, unknown>): void } }).log },
+    "elevenlabs:tts",
+    priceMicros("elevenlabs_tts", text.length),
+    true,
+    `tts:${i.requestId}`,
+  );
+  return {
+    requestId: i.requestId,
+    audio: toBase64(pcm),
+    format: "pcm_16000",
+    ms: pcmMs(pcm.length),
+    characters: text.length,
+  };
 }

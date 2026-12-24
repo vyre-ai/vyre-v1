@@ -2,6 +2,7 @@
 // a ticket for the live view, a frame per step, and a skill from a step.
 // A recording is a folder under the agent's Files folder (work/recordings/<id>/{events.jsonl,network.har,video.mp4}). The host (agentd) writes the video; the events and the network log pass
 // through here first, so a password typed, an Authorization header or a token in a request body never reaches disk, and neither does any value the computer filled from the Vault.
+import { takeOverCount } from "../live-views.ts";
 import {
   actorOf,
   addStep,
@@ -23,7 +24,10 @@ import {
   setComputer,
   stepOf,
   stepOut,
+  takenByOther,
 } from "../projections.ts";
+import { openComputer, seesAgent } from "../access.ts";
+import { sameAsNow } from "./same-hold.ts";
 import type { CompCtx, ComputerHost, ComputerRow, RecordingRow, RecordResult } from "../projections.ts";
 
 export const pageOf = <T>(
@@ -174,11 +178,14 @@ const minutesOf = (ms: number): string => {
   return `${m} ${m === 1 ? "minute" : "minutes"}`;
 };
 
+/** Desktops that are being asked to record right now: a second press meanwhile starts no second recording, which nobody could stop. */
+const starting = new Set<string>();
+
 export async function recordStart(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
   const me = actorOf(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   if (c.state !== "takeover") raise(ctx, "validation.precondition_failed", "Take over the computer to record.");
   if (c.takeoverBy !== me)
     raise(ctx, "validation.precondition_failed", "Only the person at the controls can record.", {
@@ -186,13 +193,30 @@ export async function recordStart(ctx: CompCtx, input: { computerId: string }) {
     });
   if (c.recordingId)
     raise(ctx, "validation.precondition_failed", "A recording is already running.", { recordingId: c.recordingId });
+  if (starting.has(c.computerId)) raise(ctx, "validation.precondition_failed", "A recording is already running.");
   const recordingId = mintId("rcd", ctx.now());
   const folderPath = `work/recordings/${recordingId}`;
+  const same = sameAsNow(ctx, c);
+  starting.add(c.computerId);
   try {
     await hostOf(ctx, c.computerId).record({ computerId: c.computerId, recordingId, action: "start" });
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
     raise(ctx, "internal.unexpected", `The computer could not start recording: ${reason}`, { reason });
+  } finally {
+    starting.delete(c.computerId);
+  }
+  if (!same()) {
+    // the controls were given back while it started: nobody asked to record what comes now
+    try {
+      await hostOf(ctx, c.computerId).record({ computerId: c.computerId, recordingId, action: "stop" });
+    } catch (e) {
+      ctx.log.warn("a recording that began too late could not be stopped", {
+        computerId: c.computerId,
+        reason: e instanceof Error ? e.message.slice(0, 200) : "unknown",
+      });
+    }
+    raise(ctx, "validation.precondition_failed", "You gave the controls back. Take over the computer to record.");
   }
   ctx.db.run(
     "INSERT INTO computers_recordings (recording_id, computer_id, agent_id, started_at, ended_at, duration_ms, folder_path, state, intents, by_person, task_id) VALUES (?, ?, ?, ?, NULL, NULL, ?, 'recording', '[]', ?, NULL)",
@@ -208,11 +232,23 @@ export async function recordStart(ctx: CompCtx, input: { computerId: string }) {
   return { recordingId };
 }
 
-/** Stop the recording of a computer, mask what it captured, save it and add the step. Also used when the controls are given back with a recording still running. */
+const finishing = new Map<string, Promise<RecordingRow>>();
+
+/** Stop the recording of a computer and keep it. Also used when the controls are given back with a recording still running. Asked twice, the second waits for the first: it would save an empty one over it. */
 export async function finishRecording(ctx: CompCtx, c: ComputerRow): Promise<RecordingRow> {
   const id = c.recordingId;
   const rec = id ? recordingBy(ctx.db, id) : null;
   if (!id || !rec) raise(ctx, "validation.bad_input", "No recording is running on this computer.");
+  if (rec.state !== "recording") return rec;
+  const under = finishing.get(id);
+  if (under) return under;
+  const work = saveFinished(ctx, c, id, rec).finally(() => finishing.delete(id));
+  finishing.set(id, work);
+  return work;
+}
+
+/** Stop it, mask what it captured, save it and add the step. */
+async function saveFinished(ctx: CompCtx, c: ComputerRow, id: string, rec: RecordingRow): Promise<RecordingRow> {
   const host = hostOf(ctx, c.computerId);
   let got: RecordResult;
   try {
@@ -258,7 +294,7 @@ export async function finishRecording(ctx: CompCtx, c: ComputerRow): Promise<Rec
 export async function recordStop(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   if (!c.recordingId) raise(ctx, "validation.bad_input", "No recording is running on this computer.");
   const me = actorOf(ctx);
   if (
@@ -279,14 +315,14 @@ export async function recordStop(ctx: CompCtx, input: { computerId: string }) {
 /** A recording follows the access of the agent's folder it is stored in. */
 async function mayOpen(ctx: CompCtx, agentId: string): Promise<void> {
   const folder = await agentFolder(ctx, agentId);
-  if (folder && ctx.authorize({ perm: null, level: "view" }, { type: "folder", id: folder }).effect !== "allow")
+  if (!folder || ctx.authorize({ perm: null, level: "view" }, { type: "folder", id: folder }).effect !== "allow")
     raise(ctx, "permission.no_grant", "You cannot open this agent's recordings.");
 }
 
 export async function recordingsList(ctx: CompCtx, input: { computerId: string; cursor?: string; limit?: number }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   await mayOpen(ctx, c.agentId);
   const rows = rowsOf(
     ctx.db,
@@ -297,8 +333,14 @@ export async function recordingsList(ctx: CompCtx, input: { computerId: string; 
   return { recordings: p.page.map(recordingOut), ...(p.next ? { next: p.next } : {}), total: p.total };
 }
 
-function needRecording(ctx: CompCtx, recordingId: string): RecordingRow {
+/** The recording with this id, or null when there is none or the caller may not see its agent: the two are told apart to nobody. */
+async function openRecording(ctx: CompCtx, recordingId: string): Promise<RecordingRow | null> {
   const r = recordingBy(ctx.db, recordingId);
+  return r && (await seesAgent(ctx, r.agentId)) ? r : null;
+}
+
+async function needRecording(ctx: CompCtx, recordingId: string): Promise<RecordingRow> {
+  const r = await openRecording(ctx, recordingId);
   if (!r) raise(ctx, "validation.bad_input", "There is no such recording.", { recordingId });
   return r;
 }
@@ -306,7 +348,7 @@ function needRecording(ctx: CompCtx, recordingId: string): RecordingRow {
 export async function recordingGet(ctx: CompCtx, input: { recordingId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const r = needRecording(ctx, input.recordingId);
+  const r = await needRecording(ctx, input.recordingId);
   await mayOpen(ctx, r.agentId);
   return { recording: recordingOut(r), ...recordingFiles(r.folderPath) };
 }
@@ -330,7 +372,7 @@ export async function recordingProcess(
 ) {
   ensure(ctx.db);
   needTeam(ctx);
-  const r = needRecording(ctx, input.recordingId);
+  const r = await needRecording(ctx, input.recordingId);
   await mayOpen(ctx, r.agentId);
   if (r.state === "recording") raise(ctx, "validation.bad_input", "The recording is still running.");
   const intents = [...new Set(input.intents)];
@@ -393,7 +435,7 @@ async function clearFilesCopy(ctx: CompCtx, r: RecordingRow): Promise<void> {
 export async function recordingDelete(ctx: CompCtx, input: { recordingId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const r = recordingBy(ctx.db, input.recordingId);
+  const r = await openRecording(ctx, input.recordingId);
   if (!r) return { deleted: false };
   await mayOpen(ctx, r.agentId);
   if (r.state === "recording") raise(ctx, "validation.bad_input", "The recording is still running.");
@@ -421,12 +463,20 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** Whoever has the controls may be signing in: nobody else gets the screen until they give them back. */
+function notWhileTaken(ctx: CompCtx, c: { state: string; takeoverBy?: string }): void {
+  if (takenByOther(c, ctx.principal.id))
+    raise(ctx, "validation.precondition_failed", "Someone else has the controls.", { takeoverBy: c.takeoverBy });
+}
+
 export async function screenshot(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   if (c.state !== "working" && c.state !== "takeover")
     raise(ctx, "validation.bad_input", "The computer is asleep. Wake it to take a picture.");
+  notWhileTaken(ctx, c);
+  const before = takeOverCount(c.computerId);
   const folderId = await agentFolder(ctx, c.agentId);
   if (!folderId) raise(ctx, "validation.bad_input", "The agent has no folder to keep the picture in.");
   let shot: Awaited<ReturnType<ComputerHost["screenshot"]>>;
@@ -436,6 +486,10 @@ export async function screenshot(ctx: CompCtx, input: { computerId: string }) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
     raise(ctx, "internal.unexpected", `The computer did not give a picture: ${reason}`, { reason });
   }
+  // somebody may have taken the controls while the picture was being made
+  notWhileTaken(ctx, needComputer(ctx, c.computerId));
+  if (takeOverCount(c.computerId) !== before)
+    raise(ctx, "validation.precondition_failed", "Someone took the controls while the picture was made. Try again.");
   const at = ctx.now();
   const made = (await ctx.call("files.create", {
     folderId,
@@ -445,16 +499,19 @@ export async function screenshot(ctx: CompCtx, input: { computerId: string }) {
     content: { base64: base64(shot.bytes) },
     idempotencyKey: `cmpshot:${c.computerId}:${at}`,
   })) as { file: { fileId: string } };
-  setComputer(ctx.db, c.computerId, { last_frame_at: at, last_frame_file: made.file.fileId });
+  // the last picture is shown to everybody who sees the computer: never one from while a person has the controls
+  if (c.state !== "takeover")
+    setComputer(ctx.db, c.computerId, { last_frame_at: at, last_frame_file: made.file.fileId });
   return { fileId: made.file.fileId, width: shot.width, height: shot.height, at };
 }
 
 export async function stream(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   if (c.state !== "working" && c.state !== "takeover")
     raise(ctx, "validation.bad_input", "The computer is asleep. Wake it to watch it.");
+  notWhileTaken(ctx, c);
   const t = await mintTicket(ctx.db, "stream", c.computerId, actorOf(ctx), ctx.now());
   let target: Awaited<ReturnType<ComputerHost["stream"]>>;
   try {
@@ -463,6 +520,9 @@ export async function stream(ctx: CompCtx, input: { computerId: string }) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
     raise(ctx, "internal.unexpected", `The live view could not be opened: ${reason}`, { reason });
   }
+  // a view goes through Vyre, which ends it when somebody takes the controls. A desktop's own address goes past Vyre and nothing could end a view there, so it is given to nobody
+  if (!target.url.startsWith("/computers/"))
+    raise(ctx, "provider.unavailable", "There is no live view of this desktop.", { reason: "no_live_view" });
   return { transport: target.transport, url: target.url, ticket: t.ticket, expiresAt: t.expiresAt };
 }
 
@@ -474,7 +534,7 @@ export async function timeline(
 ) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   const args: unknown[] = [c.computerId];
   let sql = "SELECT * FROM computers_timeline WHERE computer_id = ?";
   if (input.runId) {
@@ -493,7 +553,7 @@ export async function timeline(
 export async function timelineStep(ctx: CompCtx, input: { computerId: string; stepId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   const r = rowsOf(
     ctx.db,
     "SELECT * FROM computers_timeline WHERE computer_id = ? AND step_id = ?",
@@ -510,7 +570,7 @@ export async function skillFromStep(
 ) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   const r = rowsOf(
     ctx.db,
     "SELECT * FROM computers_timeline WHERE computer_id = ? AND step_id = ?",

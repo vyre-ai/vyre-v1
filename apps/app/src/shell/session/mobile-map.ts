@@ -18,9 +18,12 @@ export function tabOf(place: PlaceId): TabId {
   return (TAB_PLACES as readonly string[]).includes(place) ? (place as TabId) : "you";
 }
 
+const SETTINGS_SCREEN = "you:settings";
+const isSettings = (screen: string): boolean => screen === SETTINGS_SCREEN || screen.startsWith(`${SETTINGS_SCREEN}:`);
+
 /** The screens that are a conversation: its header carries the Back chevron, so the shell draws no Back bar above it. */
 export const headerBack = (e: Entry): boolean =>
-  (e.tab === "chats" && /^(chat|thread|channel|ask):/.test(e.screen)) || e.screen === "you:settings";
+  (e.tab === "chats" && /^(chat|thread|channel|ask):/.test(e.screen)) || isSettings(e.screen);
 
 /** Places only a computer draws. On a phone a link to one opens the Chat-about-it line instead. */
 export const DESKTOP_ONLY: readonly PlaceId[] = ["automations", "console"];
@@ -99,7 +102,8 @@ export function entryFor(place: PlaceId, hash: string): Entry {
   if ((TAB_PLACES as readonly string[]).includes(place) && (t.screen || Object.keys(t.args).length > 0))
     return { tab: place as TabId, screen: `${TAB_VIEW}:${place}:${encodeURIComponent(hash)}` };
   if ((TAB_PLACES as readonly string[]).includes(place)) return { tab: place as TabId, screen: place };
-  if (place === "settings") return { tab: "you", screen: "you:settings", title: "Settings" };
+  // a link to one page of Settings keeps its hash, so the phone opens that page and not the list
+  if (place === "settings") return { tab: "you", screen: hash ? `${SETTINGS_SCREEN}:${encodeURIComponent(hash)}` : SETTINGS_SCREEN, title: "Settings" };
   if (place === "automations") return { tab: "you", screen: "you:automations", title: "Automations" };
   return { tab: "you", screen: "you" };
 }
@@ -158,7 +162,13 @@ export function placeOf(e: Entry): { place: PlaceId; hash: string } | null {
     return { place: "inbox", hash: formatHash({ screen: "inbox.replies", args: {} }) };
   if (kind === "you") {
     const what = e.screen.slice(i + 1);
-    if (what === "settings") return { place: "settings", hash: "" };
+    if (isSettings(e.screen)) {
+      try {
+        return { place: "settings", hash: decodeURIComponent(what.slice("settings:".length)) };
+      } catch {
+        return { place: "settings", hash: "" };
+      }
+    }
     if (what === "automations") return { place: "automations", hash: "" };
     return { place: "chats", hash: "screen=tasks.my-work" };
   }
@@ -170,4 +180,4 @@ export function placeOf(e: Entry): { place: PlaceId; hash: string } | null {
 
 /** Screens that draw their own top bar, so the shell's ("< You") is not drawn above it: an Apps page that is open on something, and Settings (its list has its own title, a page has its back and title). */
 export const ownsHeaderScreen = (screen: string, hash: string | undefined): boolean =>
-  (screen.startsWith("apps:") && hash !== "") || screen === "you:settings";
+  (screen.startsWith("apps:") && hash !== "") || isSettings(screen);

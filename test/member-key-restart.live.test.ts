@@ -1,5 +1,5 @@
 // Keys reopen after a restart or a deploy with nothing to type (owner ruling 3 Nov). A Team Space server is restarted in the middle of two members' sessions:
-//   Rubab signed in with Google: the server's own wrap of her key opens again for her still-live session, so her next turn runs on her own Claude.
+//   Rhoda signed in with Google: the server's own wrap of her key opens again for her still-live session, so her next turn runs on her own Claude.
 //   Sara signed in with her password: the wrap the server made when her app handed the key over opens again for her still-live session (rc.49, ruling 87), with no app open; and if it did not, her app
 //   hands its kept key back through the Space's key door when it reconnects (the client's rehandKey). Her next turn runs on her own Claude too. Nobody is asked for a password. The wrap's secret is in the
 //   machine's key folder (VYRE_KEY_DIR), never in the data folder. A Space AI key stands by, so a key that did not reopen shows as a turn on it rather than a silent wait.
@@ -17,7 +17,7 @@ const ISSUER = "https://accounts.google.com";
 const CLIENT = "firm-app-client";
 const SECRET = "client-secret-value-123";
 const DOMAIN = "firm.test";
-const EMAIL = `rubab@${DOMAIN}`;
+const EMAIL = `rhoda@${DOMAIN}`;
 const SPACE_URL = "https://team.firm.test";
 
 test("Team server restart: a Google member's key reopens from the server's wrap, a password member's app hands its kept key back; both next turns run on their own Claude, nothing typed", async () => {
@@ -86,11 +86,11 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
 
-    // Rubab joins with her password once, connects her Claude, then lives on Google sign-ins
-    const rubab = await join(d, "rubab", EMAIL);
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-    const rubabRef = await connectClaude(d, rubab.token, "Rubab_Claude", { spaceUse: false });
-    await ok(d, rubab.token, "identity.sign_out", {});
+    // Rhoda joins with her password once, connects her Claude, then lives on Google sign-ins
+    const rhoda = await join(d, "rhoda", EMAIL);
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+    const rhodaRef = await connectClaude(d, rhoda.token, "Rhoda_Claude", { spaceUse: false });
+    await ok(d, rhoda.token, "identity.sign_out", {});
     const google = async (): Promise<string> => {
       const s = await fetch(`${d.url}/auth/sso/google/start?return=${encodeURIComponent(`${d.url}/app`)}`, {
         redirect: "manual",
@@ -98,7 +98,7 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
       const to = new URL(s.headers.get("location")!);
       const cookie = s.headers.get("set-cookie")!.split(";")[0]!;
       const back = await fetch(
-        `${d.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rubab-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
+        `${d.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rhoda-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
         { redirect: "manual", headers: { cookie } },
       );
       const fragment = new URLSearchParams(new URL(back.headers.get("location")!).hash.slice(1));
@@ -112,7 +112,7 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
       assert.equal(signed.status, 200, JSON.stringify(signed.data));
       return signed.data.session.token as string;
     };
-    const rubabGoogle = await google();
+    const rhodaGoogle = await google();
 
     // Sara signs in with her password: her app opens the key, hands it over and keeps it in memory (key-keeper.ts)
     const sara = await join(d, "sara");
@@ -121,8 +121,8 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     const saraRef = await connectClaude(d, sara.token, "Sara_Claude", { spaceUse: false });
 
     assert.equal(
-      (await ask(d, agentId, { token: rubabGoogle }, "before")).reply,
-      `ran for ${rubab.personId} on subscription ${rubabRef}`,
+      (await ask(d, agentId, { token: rhodaGoogle }, "before")).reply,
+      `ran for ${rhoda.personId} on subscription ${rhodaRef}`,
     );
     assert.equal((await ask(d, agentId, sara, "before")).reply, `ran for ${sara.personId} on subscription ${saraRef}`);
 
@@ -132,10 +132,10 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     assert.ok(fs.existsSync(`${keyDir}/person-wrap.key`), "the wrap secret is in the machine's key folder");
     assert.equal(fs.existsSync(`${dir}/person-wrap.key`), false, "and not in the data folder");
 
-    // Rubab: still signed in with Google, nothing typed, her own Claude answers
+    // Rhoda: still signed in with Google, nothing typed, her own Claude answers
     assert.equal(
-      (await ask(d, agentId, { token: rubabGoogle }, "after the restart")).reply,
-      `ran for ${rubab.personId} on subscription ${rubabRef}`,
+      (await ask(d, agentId, { token: rhodaGoogle }, "after the restart")).reply,
+      `ran for ${rhoda.personId} on subscription ${rhodaRef}`,
     );
     const reopened = (
       (await ok(d, d.token, "audit.list", { limit: 50 })).rows as Array<{ action: string; onBehalfOf?: { id: string } }>
@@ -150,7 +150,7 @@ test("Team server restart: a Google member's key reopens from the server's wrap,
     ).filter((r) => r.action === "vault.key_reopened_after_restart");
     assert.deepEqual(
       reopenedNow.map((r) => r.onBehalfOf?.id).sort(),
-      [rubab.personId, sara.personId].sort(),
+      [rhoda.personId, sara.personId].sort(),
       "each reopen is an audit row for the person",
     );
     assert.ok(reopened.length >= 1);

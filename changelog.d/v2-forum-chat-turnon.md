@@ -1,0 +1,1 @@
+- When an agent has its tools off, the question to turn them on now also shows as a button in the chat with that agent.

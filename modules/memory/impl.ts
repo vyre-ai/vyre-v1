@@ -9,6 +9,8 @@ type EraseDb = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql
 import { handlers as table } from "./handlers/index.ts";
 import { followSchemaChange } from "./handlers/graph.ts";
 import type { MemCtx } from "./projections.ts";
+import { factItem, memoryHeld, noteItem, pageItem } from "./holds.ts";
+import { heldAmong, onHold } from "../../packages/contracts/src/legal-hold.ts";
 import { setCaptureExtractor, heuristicExtract } from "./handlers/facts.ts";
 import { configureMeaning } from "./meaning.ts";
 import type { MeaningHost } from "./meaning.ts";
@@ -53,52 +55,53 @@ const ownedRows = (
   ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } },
   sql: string,
   ...a: unknown[]
-): OwnedRow[] => {
-  try {
-    return ctx.db.all(sql, ...a) as OwnedRow[];
-  } catch {
-    return [];
-  }
-};
+): OwnedRow[] => tryAll(ctx.db, sql, ...a);
 const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
   ids: r.slice(0, 500).map((x) => String(x["id"])),
 });
 export const hostCalls = {
+  /** Is this fact or note on legal hold? See holds.ts. */
+  "memory.held": (ctx: MemCtx, i: { factId?: string; noteId?: string }) => memoryHeld(ctx, i),
   /**
    * Delete for good (F77): everything of an agent's memory, of every layer: facts and the ones it proposed, lessons, summaries, pages with their versions, links and mentions, the graph, its map, its questions and
    * promotions, and the embeddings and index entries of each. The trail keeps ids only (it never held content). Safe to run again.
    */
-  "memory.erase_agent": (ctx: { db: EraseDb }, i: EraseInput): Footprint => {
+  "memory.erase_agent": async (ctx: { db: EraseDb } & Parameters<typeof heldAmong>[0], i: EraseInput): Promise<Footprint> => {
     const db = ctx.db;
-    const facts = tryAll(
+    const factRows = tryAll(
       db,
-      `SELECT id FROM memory_facts WHERE layer = 'agent' AND (agent_id = ? OR (proposed_by = ? AND status = 'proposed'))`,
+      `SELECT * FROM memory_facts WHERE layer = 'agent' AND (agent_id = ? OR (proposed_by = ? AND status = 'proposed'))`,
       i.agentId,
       i.agentId,
-    ).map((r) => String(r["id"]));
-    const pages = tryAll(
+    );
+    const pageRows = tryAll(
       db,
-      `SELECT page_id AS id FROM memory_pages WHERE agent_id = ? AND layer = 'agent'`,
+      `SELECT * FROM memory_pages WHERE agent_id = ? AND layer = 'agent'`,
       i.agentId,
-    ).map((r) => String(r["id"]));
-    const notes = tryAll(
+    );
+    const noteRows = tryAll(
       db,
-      `SELECT note_id AS id FROM memory_notes WHERE agent_id = ? AND layer = 'agent'`,
+      `SELECT * FROM memory_notes WHERE agent_id = ? AND layer = 'agent'`,
       i.agentId,
-    ).map((r) => String(r["id"]));
+    );
+    const items = [...factRows.map(factItem), ...pageRows.map(pageItem), ...noteRows.map(noteItem)];
+    const held = (await heldAmong(ctx, items)).held.size > 0;
+    if (held && !i.dry) onHold(ctx, "agent");
+    const [facts, pages, notes] = [factRows.map((r) => String(r["id"])), pageRows.map((r) => String(r["page_id"])), noteRows.map((r) => String(r["note_id"]))];
     const nodes = tryAll(
       db,
       `SELECT node_id AS id FROM memory_graph_nodes WHERE agent_id = ? AND layer = 'agent'`,
       i.agentId,
     ).map((r) => String(r["id"]));
     const count = facts.length + pages.length + notes.length;
-    if (i.dry) return { memory: count };
+    if (i.dry) return { memory: count, held };
     for (const id of facts) {
       tryRun(db, `DELETE FROM memory_fact_links WHERE fact_id = ?`, id);
       tryRun(db, `DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?`, id);
       tryRun(db, `DELETE FROM memory_promotions WHERE fact_id = ? OR new_fact_id = ?`, id, id);
+      tryRun(db, `DELETE FROM memory_read WHERE kind = 'fact' AND id = ?`, id);
       tryRun(db, `DELETE FROM memory_facts WHERE id = ?`, id);
     }
     for (const id of pages) {
@@ -106,6 +109,7 @@ export const hostCalls = {
       tryRun(db, `DELETE FROM memory_page_links WHERE from_page = ? OR to_page = ?`, id, id);
       tryRun(db, `DELETE FROM memory_mentions WHERE page_id = ?`, id);
       tryRun(db, `DELETE FROM memory_vectors WHERE doc_kind = 'page' AND doc_id = ?`, id);
+      tryRun(db, `DELETE FROM memory_read WHERE kind = 'page' AND id = ?`, id);
       tryRun(db, `DELETE FROM memory_pages WHERE page_id = ?`, id);
     }
     for (const id of notes) {
@@ -141,6 +145,11 @@ export const hostCalls = {
       "title",
     ),
   }),
+  /** Is any of the memory that goes with the person (their own layer, emptied whatever the plan says) on legal hold? Asked before a removal begins. */
+  "memory.owned_held": async (ctx: MemCtx, i: { person: string }): Promise<boolean> => {
+    const own = tryAll(ctx.db, `SELECT * FROM memory_facts WHERE "layer" = 'person' AND "owner_ref" = ? AND "status" IN ('proposed', 'current')`, i.person);
+    return (await heldAmong(ctx, own.map(factItem))).held.size > 0;
+  },
   /**
    * keep (the default): facts the person contributed to a shared layer stay, text and all, and become the Space's: only the authorship link is dropped (source_person becomes the Space). Their own
    * person-layer facts are theirs and go. delete (the admin picked it): the shared facts go too, with their text.
@@ -151,32 +160,31 @@ export const hostCalls = {
   ): number => {
     if (i.kind !== "memory_from_you" || (i.action !== "keep" && i.action !== "delete")) return 0;
     const now = ctx.now();
-    try {
-      const own = ctx.db.run(
-        `UPDATE memory_facts SET "status" = 'removed', "closed_at" = ?, "text" = '', "sealed" = NULL WHERE "layer" = 'person' AND "owner_ref" = ? AND "status" IN ('proposed', 'current')`,
-        now,
-        i.person,
-      ).changes;
-      if (i.action === "keep")
-        return (
-          own +
-          ctx.db.run(
-            `UPDATE memory_facts SET "source_person" = ? WHERE "source_person" = ? AND "layer" <> 'person' AND "status" IN ('proposed', 'current')`,
-            ctx.space,
-            i.person,
-          ).changes
-        );
+    const own = tryRun(
+      ctx.db,
+      `UPDATE memory_facts SET "status" = 'removed', "closed_at" = ?, "text" = '', "sealed" = NULL WHERE "layer" = 'person' AND "owner_ref" = ? AND "status" IN ('proposed', 'current')`,
+      now,
+      i.person,
+    );
+    if (i.action === "keep")
       return (
         own +
-        ctx.db.run(
-          `UPDATE memory_facts SET "status" = 'removed', "closed_at" = ?, "text" = '', "sealed" = NULL WHERE "source_person" = ? AND "layer" <> 'person' AND "status" IN ('proposed', 'current')`,
-          now,
+        tryRun(
+          ctx.db,
+          `UPDATE memory_facts SET "source_person" = ? WHERE "source_person" = ? AND "layer" <> 'person' AND "status" IN ('proposed', 'current')`,
+          ctx.space,
           i.person,
-        ).changes
+        )
       );
-    } catch {
-      return 0;
-    }
+    return (
+      own +
+      tryRun(
+        ctx.db,
+        `UPDATE memory_facts SET "status" = 'removed', "closed_at" = ?, "text" = '', "sealed" = NULL WHERE "source_person" = ? AND "layer" <> 'person' AND "status" IN ('proposed', 'current')`,
+        now,
+        i.person,
+      )
+    );
   },
 };
 

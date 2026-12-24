@@ -1,0 +1,1 @@
+- When an agent's browser is only just starting, the person is told to try again in a moment. Before, they were told they had no access.

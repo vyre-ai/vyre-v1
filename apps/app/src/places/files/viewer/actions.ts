@@ -2,6 +2,7 @@
 import type { Anchor, DocBlock, Stroke } from "../../../../../../ui/src/Viewer/index.tsx";
 import type { FilesViewerData } from "./data.tsx";
 import { blocksToText, strokesToSave } from "./model.ts";
+import { saveFileText } from "../review/actions.ts";
 import type { FileKind } from "./model.ts";
 
 const key = (what: string, fileId: string, now: number): string =>
@@ -44,13 +45,14 @@ export async function saveText(
   kind: FileKind,
   baseVersion: number,
 ): Promise<number> {
-  const out = (await d.call("files.save", {
+  const out = await saveFileText(d.call, {
     fileId,
     text: blocksToText(blocks, kind),
     baseVersion,
     reason: "Edited in the viewer",
-  })) as { n?: number; file?: { version?: number } } | undefined;
-  return out?.n ?? out?.file?.version ?? baseVersion + 1;
+    acceptWarnings: false,
+  });
+  return out.n;
 }
 
 /** A comment on a place of a page: an area (a point when the box is tiny) with the page it is on, and the selected words when there were some. */

@@ -1,0 +1,1 @@
+- A company automation can be turned on by anyone who may change it and may post in its open channels. Before, it could say On while every run failed. Somebody who may not post there is told so.

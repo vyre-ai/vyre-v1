@@ -12,10 +12,10 @@
     "webhooks.get@1": "b084cc0f414911d456ca3fd77616078b8448b5c4c4aab318395667f5a777d0db",
     "webhooks.health@1": "504533f08fb54371a4735d37520e2336858d51203d7e65beb785757c1cdf5aea",
     "webhooks.list@1": "b2e111f1d28ea23fd41786b6b10b1310c20ee94a1ed357366b2290db03f4196f",
-    "webhooks.replay_delivery@1": "aee4a63d2e5c6299c5aa483ee957b7de17207d43179466d5a0e6c6469ab17be6",
-    "webhooks.rotate_secret@1": "d4cbda695f8150086ed9c3d027d615084961d08f474303b279119566a0de4ad0",
-    "webhooks.send_delivery@1": "64703d81aa2319a305df17b1c82a305f8d68aa1254280f77d1d86a834ae1b509",
-    "webhooks.test@1": "c0e040166b57410a0caba8c259fe1ab8908aa578475cc76f19795e2f6420430a",
+    "webhooks.replay_delivery@1": "11ad423141948d196cd1551f8ce85380c345cab4cad0e7687e3c5d02d58d256d",
+    "webhooks.rotate_secret@1": "7a7bc55840d9e2d9f51fd49ab1ff1fa33eddd38c895e8ac811a04c88dbcb2354",
+    "webhooks.send_delivery@1": "3558c1dd7b46a7cf8309e268f2c664135f30065d0834543ea68d1968fe33a415",
+    "webhooks.test@1": "825ded8ee2e0cdb55763b110623b99cc4fe43f37214e1cb8639452cabe746b87",
     "webhooks.update@1": "ce8f989fcd08ee2ae9e2ac6dfe81039ec78e696f328837a0c07c5e0ad1dc8638"
   },
   "events": {

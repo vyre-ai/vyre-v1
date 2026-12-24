@@ -1,0 +1,1 @@
+- A yes to a saved key now counts for one folder and computer as well as the command, and that command runs on its own, outside the terminal the agent works in. Every Needs you list, on the phone and computer, opens the card instead of approving it.

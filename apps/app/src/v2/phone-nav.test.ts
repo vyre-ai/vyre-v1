@@ -1,0 +1,81 @@
+// Which screen a press or an address means on the phone.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { WINDOW_KINDS } from "../../../../ui/src/v2/shell/stage.ts";
+import { PHONE_HOME, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
+
+test("a chat from search and a link to a chat both open that chat, and keep its address", () => {
+  const chat = { surface: "phone", view: "thread", id: "c:thr_1" };
+  assert.deepEqual(phoneTarget({ kind: "chat", id: "thr_1" }), chat);
+  assert.deepEqual(screenOfPlace("c/thr_1"), chat);
+  assert.equal(placeOfScreen(chat), "c/thr_1");
+});
+
+test("search results for files, records and library items open their screens", () => {
+  for (const kind of ["files", "data", "library"]) assert.deepEqual(phoneTarget({ kind, id: "x" }), { surface: kind, view: "", id: "x" });
+});
+
+test("Open the full record on the phone opens the record screen", () => {
+  assert.deepEqual(phoneTarget({ kind: "ledger", id: "all" }), { surface: "ledger", view: "", id: "all" });
+});
+
+test("an old link rewritten to a tool window opens that screen on the phone, not Home", () => {
+  assert.deepEqual(screenOfPlace("w/file/f1"), { surface: "view", view: "", id: "f1" });
+  assert.deepEqual(screenOfPlace("w/files/d1"), { surface: "files", view: "", id: "d1" });
+  for (const kind of ["files", "data", "vault", "settings"]) assert.equal(screenOfPlace(`w/${kind}`).surface, kind, kind);
+  assert.deepEqual(screenOfPlace("w/mail"), { surface: "phone", view: "mail", id: "" });
+});
+
+test("one automation opens its own page from Search, the list and a saved link; without one it is the list", () => {
+  const one = { surface: "run", view: "loop", id: "aut_1" };
+  assert.deepEqual(phoneTarget({ kind: "loop", id: "aut_1" }), one);
+  assert.deepEqual(screenOfPlace("w/loop/aut_1"), one);
+  assert.deepEqual(phoneTarget({ kind: "loop" }), { surface: "phone", view: "running", id: "" });
+});
+
+test("a broken address is Home, not a crash", () => {
+  assert.doesNotThrow(() => screenOfPlace("p/%E0%A4%A"));
+});
+
+// the phone itself, the desktop around the windows, and a project's room (which has the addresses p/ and c/) are not windows of their own
+const NOT_A_WINDOW = new Set(["phone", "shell", "room"]);
+
+test("every window the desktop can open also opens from its address on the phone, never Home", () => {
+  assert.equal(WINDOW_KINDS.includes("dashboard") && WINDOW_KINDS.includes("apps"), true);
+  for (const kind of WINDOW_KINDS)
+    if (!NOT_A_WINDOW.has(kind)) assert.notDeepEqual(screenOfPlace(`w/${kind}`), PHONE_HOME, kind);
+});
+
+test("reloading Forum, Dashboard, Goal or Learn on a phone shows that screen again, with what was open in it", () => {
+  for (const kind of ["forum", "dashboard", "goal", "learn"]) assert.equal(screenOfPlace(`w/${kind}`).surface, kind);
+  assert.deepEqual(screenOfPlace("w/forum/pst_1"), { surface: "forum", view: "", id: "pst_1" });
+  assert.deepEqual(screenOfPlace("w/goal/prj_1"), { surface: "goal", view: "", id: "prj_1" });
+});
+
+test("the way back from an old page opens the phone screen it names, and nothing made up", () => {
+  assert.deepEqual(screenFrom("?phone=phone~mail~"), { surface: "phone", view: "mail", id: "" });
+  assert.deepEqual(screenFrom("?phone=phone~thread~c%3Athr_1"), { surface: "phone", view: "thread", id: "c:thr_1" });
+  for (const bad of ["", "?phone=", "?phone=%3Cimg%3E~x~y"]) assert.equal(screenFrom(bad), null, bad);
+});
+
+test("an agent or a person pressed anywhere leads to your chat with them", () => {
+  for (const kind of ["agent", "person"]) assert.deepEqual(phoneTarget({ kind, id: "x_1" }), { surface: "phone", view: "talk", id: `${kind}:x_1` });
+});
+
+test("Team in the account sheet opens the team page, where an agent is made", () => {
+  assert.deepEqual(phoneTarget({ kind: "settings", id: "members" }), { surface: "team", view: "", id: "" });
+  assert.equal(phoneTarget({ kind: "settings", id: "ai" }) !== null, true);
+});
+
+test("the people page of Settings opens on the people, from your list and from the Team page's invite", () => {
+  for (const view of ["members", "team"]) assert.deepEqual(phoneTarget({ kind: "settings", view }), { surface: "settings", view: "members", id: "" });
+});
+
+test("your Spaces open on the phone's own account sheet", () => {
+  assert.deepEqual(phoneTarget({ kind: "spaces" }), { surface: "phone", view: "account", id: "" });
+});
+
+test("the address of one agent or person opens their page on the phone, not the list", () => {
+  assert.deepEqual(screenOfPlace("w/team/agt_1"), { surface: "team", view: "", id: "agt_1" });
+  assert.deepEqual(screenOfPlace("w/team"), { surface: "team", view: "", id: "" });
+});

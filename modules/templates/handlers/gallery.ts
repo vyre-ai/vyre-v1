@@ -10,6 +10,8 @@ import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
 import { fail as hostFail } from "../../../host/src/routes/errors.ts";
+import { peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
+import { anyClosed, closedDetails, membersIn, notOpen } from "../../../lib/closed-words.ts";
 
 export const KINDS = [
   "agent",
@@ -329,6 +331,8 @@ async function projectStarters(ctx: Ctx, input: unknown): Promise<{ starters: Te
 // ---- install ------------------------------------------------------------------------------------------------
 
 const subject = (templateId: string): string => `entity/${templateId}`;
+/** The key of a saved automation's item: this, then the id of the automation it was saved from. */
+const SAVED_FROM = "auto.";
 
 async function install(ctx: Ctx, input: unknown): Promise<{ installed: { kind: string; id: string }[] }> {
   const o = rec(ctx, input);
@@ -359,6 +363,8 @@ async function install(ctx: Ctx, input: unknown): Promise<{ installed: { kind: s
     if (!it.apply) continue;
     const step = it.apply;
     const stepInput: Obj = { ...step.input };
+    // what an agent had read when it wrote the automation stays with its words, also in what is made from the template
+    if (step.cap === "automations.create" && it.key.startsWith(SAVED_FROM)) stepInput.copyOf = it.key.slice(SAVED_FROM.length);
     if (into !== undefined) {
       if (step.cap !== "automations.create")
         fail(ctx, "validation.bad_input", "This template installs into the Space, not into a folder.", {
@@ -439,7 +445,7 @@ async function itemFor(ctx: Ctx, kind: TemplateKind, ref: string, title: string,
     const a = got.automation;
     if (!a) fail(ctx, "validation.not_found", "That Automation does not exist.");
     return {
-      key: `auto.${ref}`.slice(0, 61),
+      key: `${SAVED_FROM}${ref}`.slice(0, 61),
       content: "steps",
       type: "automation",
       title,
@@ -462,6 +468,15 @@ async function itemFor(ctx: Ctx, kind: TemplateKind, ref: string, title: string,
   );
 }
 
+/** The whole company sees a template, and its title and what is in it can be an agent's words: what it read in this chat is open to everyone. The thing it saves is not held against it. */
+async function refuseClosedWords(ctx: Ctx, ref: string): Promise<void> {
+  const place = readPlace(ctx);
+  if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined || place === undefined) return;
+  const reads = peekReads(place, ctx.principal.id, ctx.actingFor).filter((r) => r.id !== ref);
+  if (await anyClosed(ctx, reads, membersIn(ctx), ctx.actingFor))
+    fail(ctx, "validation.precondition_failed", notOpen("in the company, so no template was saved"), closedDetails(!reads.some((r) => r.others)));
+}
+
 async function save(ctx: Ctx, input: unknown): Promise<{ template: TemplateRow }> {
   const o = rec(ctx, input);
   const kind = reqStr(ctx, o, "kind");
@@ -470,6 +485,7 @@ async function save(ctx: Ctx, input: unknown): Promise<{ template: TemplateRow }
   const title = reqStr(ctx, o, "title").trim();
   if (title === "" || title.length > 120)
     fail(ctx, "validation.bad_input", "Give the template a title of 1 to 120 characters.", { field: "title" });
+  await refuseClosedWords(ctx, ref);
   const id = nid(ctx, "tpl");
   const item = await itemFor(ctx, kind, ref, title, id);
   const key = `saved-${id.slice(4)}`;

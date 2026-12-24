@@ -176,6 +176,8 @@ interface Spec {
   last?: AutoRow["lastRun"];
   def?: Definition;
   shared?: boolean;
+  /** from before Vyre kept who wrote its steps */
+  unkept?: boolean;
 }
 const run = (status: string, ago: number): NonNullable<AutoRow["lastRun"]> => ({
   runId: `run_${status}_${ago}`,
@@ -198,7 +200,7 @@ export interface SampleSpace {
 export const northwind: SampleSpace = {
   id: "northwind",
   name: "Northwind",
-  me: { id: "usr_imran", name: "Imran Ibarra" },
+  me: { id: "usr_ilian", name: "Ilian Ibarra" },
   names: namesFor("northwind", { key_claude: "Your Claude sign-in", key_nw_openai: "Northwind OpenAI key" }),
   keys: [
     { id: "key_claude", name: "Your Claude sign-in", kind: "subscription" },
@@ -217,7 +219,7 @@ export const northwind: SampleSpace = {
       id: "aut_digest",
       name: "Morning digest",
       kind: "personal",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       group: "agr_daily",
       status: "on",
       version: 2,
@@ -229,7 +231,7 @@ export const northwind: SampleSpace = {
       id: "aut_flag",
       name: "Flag invoices over $5k to me",
       kind: "personal",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       group: "agr_money",
       status: "on",
       version: 3,
@@ -255,7 +257,7 @@ export const northwind: SampleSpace = {
       id: "aut_lead",
       name: "New lead follow-up",
       kind: "space",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       group: "agr_sales",
       status: "paused",
       version: 5,
@@ -316,7 +318,7 @@ export const northwind: SampleSpace = {
       id: "aut_invoice",
       name: "Invoice reminders",
       kind: "space",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       group: "agr_billing",
       status: "on",
       version: 4,
@@ -506,6 +508,7 @@ const rowOf = (s: Spec, space: SampleSpace): Row => ({
   triggers: s.triggers,
   updatedAt: at(1),
   failedRuns: s.failed,
+  ...(s.unkept ? { unkept: true } : {}),
   ...(s.group ? { groupId: s.group } : {}),
   ...(s.last ? { lastRun: s.last } : {}),
   ...(s.status === "paused" && space.reasons[s.id] ? { pausedReason: space.reasons[s.id] } : {}),
@@ -663,7 +666,7 @@ export function createSampleAutomations(space: SampleSpace = northwind): SampleA
     const d = drafts.get(String(input.automationId));
     const p = proposals.get(String(input.automationId));
     // a deleted Automation reads as absent; the canvas then says it is not available
-    return { automation: r as unknown as Automation, ...(d ? { draft: d } : {}), ...(p ? { proposal: p } : {}) };
+    return { automation: r as unknown as Automation, ...(r?.["unkept"] === true ? { unkept: true } : {}), ...(d ? { draft: d } : {}), ...(p ? { proposal: p } : {}) };
   });
   replica.resolve("runs.list", (_t, input) => {
     const id = input.subject?.id;
@@ -817,6 +820,7 @@ export function createSampleAutomations(space: SampleSpace = northwind): SampleA
       proposals.delete(i.automationId);
       return { automation: patch(i.automationId, { proposalAt: 0 }) };
     },
+    "automations.confirm_mine": (i: { automationId: string }) => ({ automation: patch(i.automationId, { unkept: false }) }),
     "automations.make_live": (i: { automationId: string; expectedRev?: number }) => {
       const d = drafts.get(i.automationId);
       const cur = autos().find((x) => x.id === i.automationId);

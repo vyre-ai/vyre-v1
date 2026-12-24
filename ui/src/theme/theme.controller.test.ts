@@ -30,7 +30,7 @@ function rig(
     },
   };
   const controller = createThemeController({
-    personId: opts.person ?? "usr_imran",
+    personId: opts.person ?? "usr_ilian",
     spaceId: opts.space ?? "nw",
     spaceSkin: seedSpaceSkin(),
     prefersDark: opts.dark ?? false,

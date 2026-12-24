@@ -5,6 +5,8 @@ import type { CapMap, HandlerCtx } from '../../types.ts';
 export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> = (ctx: X, input: CapMap[C]['in']) => Promise<CapMap[C]['out']>;
 
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
+  "computers.act.apply": Handler<"computers.act.apply", X>;
+  "computers.agent_tabs": Handler<"computers.agent_tabs", X>;
   "computers.browser.ask_signin": Handler<"computers.browser.ask_signin", X>;
   "computers.browser.give_back": Handler<"computers.browser.give_back", X>;
   "computers.browser.my_sign_ins": Handler<"computers.browser.my_sign_ins", X>;
@@ -25,7 +27,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "computers.chrome.click": Handler<"computers.chrome.click", X>;
   "computers.chrome.console": Handler<"computers.chrome.console", X>;
   "computers.chrome.eval": Handler<"computers.chrome.eval", X>;
+  "computers.chrome.eval_net": Handler<"computers.chrome.eval_net", X>;
   "computers.chrome.fill": Handler<"computers.chrome.fill", X>;
+  "computers.chrome.held": Handler<"computers.chrome.held", X>;
   "computers.chrome.inspect": Handler<"computers.chrome.inspect", X>;
   "computers.chrome.net": Handler<"computers.chrome.net", X>;
   "computers.chrome.open": Handler<"computers.chrome.open", X>;
@@ -35,6 +39,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "computers.chrome.screenshot": Handler<"computers.chrome.screenshot", X>;
   "computers.chrome.search": Handler<"computers.chrome.search", X>;
   "computers.chrome.send": Handler<"computers.chrome.send", X>;
+  "computers.chrome.send_delete": Handler<"computers.chrome.send_delete", X>;
+  "computers.chrome.send_pay": Handler<"computers.chrome.send_pay", X>;
   "computers.chrome.snapshot": Handler<"computers.chrome.snapshot", X>;
   "computers.chrome.sources": Handler<"computers.chrome.sources", X>;
   "computers.chrome.state": Handler<"computers.chrome.state", X>;

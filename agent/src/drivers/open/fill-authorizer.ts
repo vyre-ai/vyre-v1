@@ -29,6 +29,7 @@ export function createFillAuthorizer(d: FillAuthorizerDeps): Authorizer {
         agentId: d.who.agentId,
         asker: d.who.asker,
         where: d.who.where,
+        ...(d.who.threadId ? { threadId: d.who.threadId } : {}),
         account: true,
       },
       async (args) => {
@@ -37,7 +38,7 @@ export function createFillAuthorizer(d: FillAuthorizerDeps): Authorizer {
         return "";
       },
     );
-    if (!run.ok) throw new DriverError(fillErrorCode(run.error.code), run.error.message);
+    if (!run.ok) throw new DriverError(fillErrorCode(run.error.code), run.error.message, run.error.taskId);
     if (got.headers === undefined || run.used.length === 0)
       throw new DriverError("engine.account_unavailable", "The account's key is not in the Vault.");
     d.onUsed?.(run.used);

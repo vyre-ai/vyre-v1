@@ -100,12 +100,16 @@ for (const engine of ["chromium", "webkit"] as const) {
           assert.deepEqual(await page.context().cookies(), [], "and no cookie was stored");
           return;
         }
-        await frame!.waitForSelector("#hi", { timeout: 15_000 }).catch(async (e: Error) => {
-          throw new Error(
-            `${e.message}; frame url ${frame!.url()}; failed ${net.join(" | ")}; cookies ${JSON.stringify(await page.context().cookies())}`,
-          );
-        });
-        assert.equal(await frame!.textContent("#hi"), "framed page", "the artifact loaded in the frame");
+        // their page sits in a frame of its own inside ours (artifact-page.ts)
+        const inner = await frame!
+          .waitForSelector("iframe", { timeout: 15_000 })
+          .then((h) => h.contentFrame())
+          .catch(async (e: Error) => {
+            throw new Error(
+              `${e.message}; frame url ${frame!.url()}; failed ${net.join(" | ")}; cookies ${JSON.stringify(await page.context().cookies())}`,
+            );
+          });
+        assert.equal(await inner!.textContent("#hi"), "framed page", "the artifact loaded in the frame");
       } finally {
         await browser.close();
         front.close();

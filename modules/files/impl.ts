@@ -1,11 +1,15 @@
+import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { eraseFolderTree, folderTreeBytes } from "./handlers/tree.ts";
+import { heldAmong, refuseHeld } from "../../packages/contracts/src/legal-hold.ts";
+import { fileHoldItem, folderHoldItems } from "./handlers/holds.ts";
+import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 // files (lane L4). The host loads generated stub handlers while status is stub, and this module once the manifest is live.
 
 export { handlers } from "./handlers/index.ts";
 export { inline } from "./projections.ts";
 import { consumers as projectionConsumers } from "./projections.ts";
 import { agentGate, redactConsumers } from "./handlers/redact.ts";
-import { ensurePersonalOf } from "./handlers/tree.ts";
+import { ensurePersonalOf, inTrash } from "./handlers/tree.ts";
 /** The module's consumers: Redaction for AI's (a Review task for a request to read with no chat, closed on Done). */
 export const consumers = {
   ...projectionConsumers,
@@ -45,13 +49,9 @@ const ownedRows = (
   ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } },
   sql: string,
   ...a: unknown[]
-): OwnedRow[] => {
-  try {
-    return ctx.db.all(sql, ...a) as OwnedRow[];
-  } catch {
-    return [];
-  }
-};
+): OwnedRow[] => tryAll(ctx.db, sql, ...a);
+const holdRowOf = (ctx: Ctx, table: "files_file" | "files_folder", id: string): OwnedRow | undefined =>
+  ownedRows(ctx, `SELECT * FROM ${table} WHERE id = ?`, id)[0];
 const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
@@ -59,15 +59,29 @@ const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
 });
 export const hostCalls = {
   /** Delete for good (F77): the agent's folder, its versions and Trash copy, and what Files keeps for it. The access tree and the search index follow the file.purged events and the access step. */
-  "files.erase_agent": (ctx: unknown, i: { agentId: string; folderId?: string; dry?: boolean }) => {
-    if (i.dry === true) return { bytes: i.folderId ? folderTreeBytes(ctx as never, i.folderId) : 0 };
+  "files.erase_agent": async (ctx: Ctx, i: { agentId: string; folderId?: string; dry?: boolean }) => {
+    const folder = i.folderId ? holdRowOf(ctx, "files_folder", i.folderId) : undefined;
+    const items = folder ? folderHoldItems(ctx, folder) : [];
+    if (i.dry === true)
+      return {
+        bytes: i.folderId ? folderTreeBytes(ctx as never, i.folderId) : 0,
+        held: (await heldAmong(ctx, items)).held.size > 0,
+      };
     if (!i.folderId) return {};
+    await refuseHeld(ctx, items, "agent");
     eraseFolderTree(ctx as never, i.folderId, i.agentId);
     return {};
+  },
+  /** Is this file on legal hold, itself or by its owner or a folder above it? Asked by a module that must know before it deletes something else (a call's recording at the phone company). */
+  "files.held": async (ctx: Ctx, i: { fileId: string }): Promise<{ held: boolean }> => {
+    const file = holdRowOf(ctx, "files_file", i.fileId);
+    return { held: (await heldAmong(ctx, [file ? fileHoldItem(ctx, file) : { id: i.fileId }])).held.size > 0 };
   },
   /** The read gate's files half (Redaction for AI): the host asks before and after every call an agent is behind (host/src/seams/agent-read.ts). Never throws a refusal: it answers one, so the request it
    * makes ("Redact before I can read") is committed with its event. */
   "files.agent_gate": (ctx: unknown, i: unknown) => agentGate(ctx as never, i),
+  /** Whether a file is in the Trash: the blob route asks before it hands a picture of one to somebody who can not edit it. */
+  "files.in_trash": (ctx: unknown, i: { fileId: string }) => ({ trashed: inTrash(ctx as never, i.fileId) }),
   /** The bytes for an upload slot from files.upload_url (the blob route's PUT): sealed into the blob store like any upload. */
   "files.put_upload": (ctx: unknown, i: { blobId: string; token: string; base64: string }) =>
     putUploadedBytes(ctx as never, i.blobId, i.token, Buffer.from(i.base64, "base64")),
@@ -85,29 +99,39 @@ export const hostCalls = {
       "name",
     ),
   }),
+  /** Everything files.reassign_owned is about to rename, all of it: the host hands each one over in access first (host/src/seams/people.ts). Folders first. */
+  "files.owned_things": (ctx: HostCallCtx, i: { person: string }): Array<{ type: "folder" | "file"; id: string }> => [
+    ...ownedRows(
+      ctx,
+      `SELECT "id" FROM files_folder WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL`,
+      i.person,
+    ).map((x) => ({ type: "folder" as const, id: String(x["id"]) })),
+    ...ownedRows(ctx, `SELECT "id" FROM files_file WHERE "owner" = ? AND "deleted_at" IS NULL`, i.person).map((x) => ({
+      type: "file" as const,
+      id: String(x["id"]),
+    })),
+  ],
   "files.reassign_owned": (
     ctx: HostCallCtx,
     i: { person: string; kind: string; action: string; to?: string },
   ): number => {
     if (i.kind !== "files" || i.action !== "reassign" || !i.to) return 0; // retain: they stay with the person's name on them
     const now = ctx.now();
-    try {
-      const a = ctx.db.run(
-        `UPDATE files_file SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL`,
-        i.to,
-        now,
-        i.person,
-      ).changes;
-      const b = ctx.db.run(
-        `UPDATE files_folder SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL`,
-        i.to,
-        now,
-        i.person,
-      ).changes;
-      return a + b;
-    } catch {
-      return 0;
-    }
+    const a = tryRun(
+      ctx.db,
+      `UPDATE files_file SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL`,
+      i.to,
+      now,
+      i.person,
+    );
+    const b = tryRun(
+      ctx.db,
+      `UPDATE files_folder SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL`,
+      i.to,
+      now,
+      i.person,
+    );
+    return a + b;
   },
 };
 /** The part of the module ctx these calls use. */

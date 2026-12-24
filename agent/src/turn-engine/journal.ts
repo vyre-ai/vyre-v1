@@ -99,6 +99,46 @@ export function scrubInput(input: unknown): { value: unknown; changed: boolean }
   return { value: walk(input, "", 0), changed };
 }
 
+/** What is kept as the answer of a step of which nobody can say whether it was done. The step is not asked again: the agent looks first. */
+export const MAY_BE_DONE = "It may already be done. Check whether it happened before you do it again.";
+/** The server refused to do a step a second time because the first time may have worked (K8). That is not a step that failed. */
+export const mayBeDone = (content: unknown): boolean =>
+  (content as { error?: { details?: { reason?: unknown } } } | null | undefined)?.error?.details?.reason ===
+  "may_have_taken_effect";
+/**
+ * A step as the next try takes it over. A call is named to the server by its turn, so one that never answered cannot be asked again from another turn: it would go out under a new name and be done twice.
+ * It is kept as one that may be done. An unsafe one stays as it is, and goes to a person.
+ */
+export const takenOver = (e: JournalEntry): JournalEntry =>
+  e.state === "started" && e.safety === "keyed" && e.own !== true && e.scrubbed !== true
+    ? { ...e, state: "failed", summary: MAY_BE_DONE }
+    : e;
+const told = (e: JournalEntry): string =>
+  `Done: ${e.name} ${e.state === "failed" ? "failed" : "answered"}: ${e.summary ?? ""}`.trim();
+const isOpen = (e: JournalEntry): boolean => e.state === "started" || e.state === "held" || e.summary === MAY_BE_DONE;
+/**
+ * The steps as the agent reads them. Finished ones are cut to the last few, and the note says so. One nobody is sure about, or that waits for a yes, is never left out, or the agent would do it twice;
+ * those of one name are one line, which keeps the note short.
+ */
+function stepLines(entries: readonly JournalEntry[], line: (e: JournalEntry) => string, open = isOpen): string[] {
+  const finished = entries.filter((e) => !open(e));
+  const shown = finished.slice(-MAX_NOTE_ENTRIES);
+  const times = new Map<string, { name: string; held: boolean; n: number }>();
+  for (const e of entries.filter(open)) {
+    const held = e.state === "held";
+    const key = `${held}:${e.name}`;
+    times.set(key, { name: e.name, held, n: (times.get(key)?.n ?? 0) + 1 });
+  }
+  return [
+    ...(finished.length > shown.length ? [`(${finished.length - shown.length} earlier steps are not listed.)`] : []),
+    ...shown.map(line),
+    ...[...times.values()].map(({ name, held, n }) => {
+      const what = n > 1 ? `${name} (${n} times)` : name;
+      return held ? `${what} was waiting for a person's yes.` : `${what} was started and its answer was not seen. ${MAY_BE_DONE}`;
+    }),
+  ];
+}
+
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 export const summaryOf = (content: unknown): string => {
   let s: string;
@@ -121,14 +161,54 @@ export function resumeNote(
       ? `You were paused at a safe point (${paused}) and are going on now. You are continuing the same request. Do not repeat what is already done.`
       : "The server stopped while you were working on this and has started again. You are continuing the same request. Do not repeat what is already done.",
   ];
-  const shown = [...done].slice(-MAX_NOTE_ENTRIES);
-  if (done.length > shown.length) lines.push(`(${done.length - shown.length} earlier steps are not listed.)`);
-  for (const e of shown)
-    lines.push(`Done: ${e.name} ${e.state === "failed" ? "failed" : "answered"}: ${e.summary ?? ""}`.trim());
+  lines.push(...stepLines(done, told));
   for (const r of replayed)
     lines.push(
-      `${r.entry.name} was running when it stopped; it was asked again and ${r.ok ? "answered" : "failed"}: ${r.summary}`.trim(),
+      r.summary === MAY_BE_DONE
+        ? `${r.entry.name} was running when it stopped. ${MAY_BE_DONE}`
+        : `${r.entry.name} was running when it stopped; it was asked again and ${r.ok ? "answered" : "failed"}: ${r.summary}`.trim(),
     );
   lines.push("Carry on from here.");
   return lines.join("\n");
 }
+
+/** What a turn is told that goes on after an account limit stopped the try before it. */
+export function limitNote(entries: readonly JournalEntry[]): string {
+  // an engine that runs its own tools reports only the start of a call; the limit came from the model afterwards, so the call had ended
+  const open = (e: JournalEntry): boolean => isOpen(e) && !(e.state === "started" && e.own === true);
+  return [
+    "You were working on this when the AI account's limit or a budget stopped you. You can go on now, and you are continuing the same request. Do not repeat what is already done.",
+    ...(entries.length === 0
+      ? ["The list of what you did is not there. Check what is done before you do anything again."]
+      : []),
+    ...stepLines(entries, (e) => (e.state === "started" ? `Done: ${e.name}` : told(e)), open),
+    "Carry on from here.",
+  ].join("\n");
+}
+
+const UNTOLD = "untold:";
+/** SQL LIKE for the lists below: they are not swept after a day, somebody may ask again after a weekend. */
+export const UNTOLD_LIKE = `${UNTOLD}%`;
+/** The list under which a chat keeps what this agent did in requests a stop ended for good, until an answer of the agent was finished with it. */
+export const untoldKey = (threadId: string, agentId: string): string => `${UNTOLD}${threadId}:${agentId}`;
+/**
+ * A lost turn's steps as they are kept for the agent's next answer in the chat. Only which step and how it stood: somebody else may be the next to ask, and may not see what a step was sent or what it answered.
+ * The same turn kept twice is one list.
+ */
+export const untoldOf = (lost: readonly JournalEntry[], key: string): JournalEntry[] =>
+  lost.map((e, i) => ({
+    threadId: e.threadId,
+    turnId: key,
+    callId: `${e.turnId}:${String(i).padStart(5, "0")}`,
+    name: e.name,
+    input: null,
+    safety: e.safety,
+    state: e.summary === MAY_BE_DONE ? "started" : e.state,
+    at: e.at,
+  }));
+/** What the agent's next answer in the chat is told of a request a stop ended for good. */
+export const untoldNote = (entries: readonly JournalEntry[]): string =>
+  [
+    "The server stopped while you were working on an earlier request in this chat, and that request was not finished. Do not repeat what is already done. This is what you did for it:",
+    ...stepLines(entries, (e) => `${e.state === "failed" ? "Failed" : "Done"}: ${e.name}`),
+  ].join("\n");

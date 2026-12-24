@@ -29,6 +29,7 @@ type In = {
   prompt: string;
   system?: string;
   model?: string;
+  chats?: Array<string>;
 };
 ```
 
@@ -58,6 +59,9 @@ type Out = {
   "name": "example",
   "input": {
     "accountRef": "example",
+    "chats": [
+      "example"
+    ],
     "model": "example",
     "prompt": "example",
     "system": "example"

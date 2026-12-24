@@ -1,6 +1,7 @@
 // The Kit file step (spec 2.21, 2.16): a runbook ships as a Markdown file at a tree path. Folders are made on the way, the same step twice changes nothing, and nothing outside the tree's
 // roots can be made. The files module is a scripted tree that answers like the real one: resolve, folder.create and create.
 // @reads /modules/kits/migrations/0001_kits.sql
+// @reads /modules/kits/migrations/0002_kits_spent.sql
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -156,4 +157,12 @@ test("checkFileStep names the problem for the Kit format check; the step kind ha
   });
   assert.match(checkFileStep({ path: "a.md", content: "x" }).problem ?? "", /a root and 1 to 7 more names/);
   assert.match(checkFileStep({ path: "Projects/../a.md", content: "x" }).problem ?? "", /".." is not a valid name/);
+});
+
+test("every call of a file step is made as the person installing (asCaller): a Kit author chooses the path, so it never runs with this module's standing", async () => {
+  const h = harness();
+  tree(h);
+  await runFileStep(h.ctxFor(null), { path: "Projects/Runbooks/Intake/new-matter.md", content: RUNBOOK });
+  assert.ok(h.calls.length >= 3, "it resolves, makes the folders and the file");
+  for (const c of h.calls) assert.deepEqual(c.opts, { asCaller: true }, `${c.cap} is forwarded for the installer`);
 });

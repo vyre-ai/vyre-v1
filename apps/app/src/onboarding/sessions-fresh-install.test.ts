@@ -11,13 +11,13 @@ const claudeSrc = (id: string) => ({
   provider: "claude" as const,
   sessionId: id,
   sessionKey: `claude:${id}`,
-  cwd: "/Users/saqib/work/site",
+  cwd: "/Users/soren/work/site",
 });
 const codexSrc = (id: string) => ({
   provider: "codex" as const,
   sessionId: id,
   sessionKey: `codex:${id}`,
-  cwd: "/Users/saqib/work/api",
+  cwd: "/Users/soren/work/api",
 });
 
 // ~/.claude/projects/<dir>/<uuid>.jsonl on a new Mac
@@ -27,7 +27,7 @@ const CLAUDE_REAL = J(
     type: "user",
     uuid: "u1",
     timestamp: "2026-11-04T10:00:00Z",
-    cwd: "/Users/saqib/work/site",
+    cwd: "/Users/soren/work/site",
     message: { role: "user", content: "Fix the login redirect" },
   },
   {
@@ -49,7 +49,7 @@ const CLAUDE_TOOLS_ONLY = J({
 });
 // ~/.codex/sessions/2026/11/04/rollout-*.jsonl on a new Mac: the first user lines are setup text, which the importer strips as private
 const CODEX_SETUP_ONLY = J(
-  { type: "session_meta", payload: { id: "c1", cwd: "/Users/saqib/work/api" } },
+  { type: "session_meta", payload: { id: "c1", cwd: "/Users/soren/work/api" } },
   {
     type: "response_item",
     timestamp: "2026-11-04T09:00:00Z",
@@ -60,7 +60,7 @@ const CODEX_SETUP_ONLY = J(
       content: [
         {
           type: "input_text",
-          text: "<environment_context>\n  <cwd>/Users/saqib/work/api</cwd>\n</environment_context>",
+          text: "<environment_context>\n  <cwd>/Users/soren/work/api</cwd>\n</environment_context>",
         },
       ],
     },
@@ -77,7 +77,7 @@ const CODEX_SETUP_ONLY = J(
   },
 );
 const CODEX_REAL = J(
-  { type: "session_meta", payload: { id: "c2", cwd: "/Users/saqib/work/api" } },
+  { type: "session_meta", payload: { id: "c2", cwd: "/Users/soren/work/api" } },
   {
     type: "response_item",
     timestamp: "2026-11-04T09:30:00Z",

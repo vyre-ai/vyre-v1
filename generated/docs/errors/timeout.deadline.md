@@ -6,12 +6,14 @@ HTTP 504. Retryable: yes.
 
 ## Raised by
 
+- computers.act.apply
 - computers.chrome.act
 - computers.chrome.api
 - computers.chrome.batch
 - computers.chrome.click
 - computers.chrome.console
 - computers.chrome.eval
+- computers.chrome.eval_net
 - computers.chrome.fill
 - computers.chrome.inspect
 - computers.chrome.net
@@ -20,6 +22,8 @@ HTTP 504. Retryable: yes.
 - computers.chrome.resume
 - computers.chrome.screenshot
 - computers.chrome.send
+- computers.chrome.send_delete
+- computers.chrome.send_pay
 - computers.chrome.snapshot
 - computers.chrome.sources
 - computers.chrome.state
@@ -27,7 +31,3 @@ HTTP 504. Retryable: yes.
 - computers.chrome.stop
 - computers.chrome.tabs
 - computers.chrome.type
-- computers.chrome.wait
-- computers.files.delete
-- computers.files.list
-- computers.files.move

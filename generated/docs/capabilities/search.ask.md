@@ -36,7 +36,7 @@ type Out = {
   state: "answered" | "no_access" | "no_account" | "failed";
   answer?: string;
   sources: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
       id: string;
       title: string;
       recordType?: string;

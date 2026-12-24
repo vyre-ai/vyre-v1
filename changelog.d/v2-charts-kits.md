@@ -1,0 +1,1 @@
+- A new company is offered ready-made setups (Law firm intake, Estate planning, Design studio). Each shows what comes with it before you add it, and can be skipped. The same window is under Settings, Ready-made.

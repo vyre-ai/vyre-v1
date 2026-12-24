@@ -64,6 +64,21 @@ const hooks: ModuleHooks[] = [
     ],
   },
   {
+    module: "members",
+    consumers: [],
+    periodic: [],
+    calls: [
+      {
+        name: "members.lock_out",
+        module: "members",
+        run: () => {
+          touched.push("lock_out");
+          return { ok: true };
+        },
+      },
+    ],
+  },
+  {
     module: "terminal",
     consumers: [],
     periodic: [],
@@ -248,4 +263,40 @@ test("cutting an agent's workspace from a project (terminal.workspace_revoke) ru
     );
   }
   assert.deepEqual(touched, [], "none of them ran");
+});
+
+test("locking a person out is a host call only a suspension or a removal may make", async () => {
+  const { invoke } = rig();
+  const cap = "host.hook.call.members.lock_out";
+  const ask = (seed: object) =>
+    invoke(cap as never, { input: { personId: "usr_bob" } }, { space: "spc_t", principal: { kind: "person", id: "usr_admin" }, ...seed } as unknown as CtxSeed);
+  touched.length = 0;
+  for (const from of ["members.suspend", "members.remove"]) await ask({ origin: "user", depth: 1, callerCap: from });
+  assert.deepEqual(touched, ["lock_out", "lock_out"]);
+  for (const seed of [
+    { origin: "user", depth: 1, callerCap: "members.reactivate" },
+    { origin: "user", depth: 1, callerCap: "chat.post" },
+    { origin: "user", depth: 1 },
+    { origin: "user", depth: 0, callerCap: "members.remove" },
+    { origin: "mcp", depth: 0 },
+  ])
+    await assert.rejects(ask(seed), (e) => code(e) === "permission.no_grant", JSON.stringify(seed));
+  assert.equal(touched.length, 2);
+});
+
+test("a guest's call may ask who reads a Forum post, as the door asks for everybody; a call not on that list needs a view on the Space", () => {
+  const runner = createHookRunner({
+    space: "spc_t",
+    now: () => 1,
+    db: { all: () => [], run: () => ({ changes: 0 }) },
+    log: { read: async () => [], currentHead: async () => ({ seq: 0 }) },
+    hooks: [{ module: "forum", consumers: [], periodic: [], calls: ["forum.readers", "forum.other"].map((name) => ({ name, module: "forum", run: () => null })) }],
+    invoke: (async () => ({ status: "ok" })) as unknown as Invoke,
+    emitsOf: () => [],
+    capOf: () => undefined,
+    warn: () => undefined,
+  } as never);
+  const level = (name: string): string | undefined => runner.caps.find((c) => c.name === `host.hook.call.${name}`)?.level;
+  assert.equal(level("forum.readers"), "member");
+  assert.equal(level("forum.other"), "view");
 });

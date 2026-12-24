@@ -3,7 +3,7 @@
 // @reads /modules/files/migrations/0001_files_tree.sql
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { open } from "../fixtures/lists-world.ts";
 
 const DAY = 86_400_000;
@@ -91,4 +91,31 @@ test("without a hold list the held file's old version goes too; batches go oldes
   assert.deepEqual(second, { removed: 1, more: false });
   assert.deepEqual(versions(w), ["ver_f1n2", "ver_f1n3", "ver_f2n2", "ver_f3n1", "ver_f3n2"]);
   assert.deepEqual(await purge(w, { before: NOW - 30 * DAY }), { removed: 0, more: false });
+});
+
+test("an agent's folder on legal hold: Files itself refuses and keeps all of it, whoever asks", async () => {
+  const { ctx, held, db } = open();
+  await handlers["files.trash.list"](ctx, {}); // sets the tables up
+  const folder = (id: string, parent: string | null, key: string | null) =>
+    ctx.db.run(
+      "INSERT INTO files_folder (id, parent_id, name, path, system_key) VALUES (?, ?, ?, ?, ?)",
+      id,
+      parent,
+      id,
+      id,
+      key,
+    );
+  folder("fld_desk", null, "agent:agt_desk");
+  folder("fld_inner", "fld_desk", null);
+  held.add("fld_inner");
+  const input = { agentId: "agt_desk", folderId: "fld_desk" };
+  assert.equal(((await hostCalls["files.erase_agent"](ctx, { ...input, dry: true })) as { held?: boolean }).held, true);
+  await assert.rejects(hostCalls["files.erase_agent"](ctx, input), (e) =>
+    /on legal hold/.test(JSON.stringify((e as { error?: unknown }).error)),
+  );
+  const left = () => db.rows("files_folder").filter((r) => ["fld_desk", "fld_inner"].includes(String(r["id"]))).length;
+  assert.equal(left(), 2);
+  held.clear();
+  await hostCalls["files.erase_agent"](ctx, input);
+  assert.equal(left(), 0);
 });

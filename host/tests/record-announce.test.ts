@@ -202,7 +202,7 @@ test("the replay never runs as a principal that is gone: the person it acted for
   assert.equal(replayActors(p({}), alive(), "usr_owner"), null, "nobody left");
 });
 
-// 26 Nov 2026 (Meier, rc.42): dv_event had 4,267 records and the owner saw 986. A sync pass that an update stopped before its call committed left records no announcement ever named and no marker in their own
+// 26 Nov 2026 (Larkin, rc.42): lk_event had 4,267 records and the owner saw 986. A sync pass that an update stopped before its call committed left records no announcement ever named and no marker in their own
 // event to say one was owed; the marker replay cannot find them, and a record the log never heard of is not a resource, so nobody sees it. The repair announces them at the next start.
 test("records with no announcement and no marker are announced at the start, quietly, for the actor their own event names; a later start looks only at the records made since", async () => {
   const w = world([
@@ -289,9 +289,9 @@ test("a repair that fails for one record is not marked done, so the next start l
   }
 });
 
-// 27 Nov 2026 (freeze-2 on the merged tree): the repair's two counts at start-up held the loop 224 ms on a Meier-sized Space (9,400 matters: 120 ms; the log: 80 ms). A start now reads no count: the first look
+// 27 Nov 2026 (freeze-2 on the merged tree): the repair's two counts at start-up held the loop 224 ms on a Larkin-sized Space (9,400 matters: 120 ms; the log: 80 ms). A start now reads no count: the first look
 // is whole and in steps, every later one reads only the rows past the mark.
-test("on a Meier-sized Space no step of the repair holds the loop 100 ms, and a start after the first reads only what was made since", async () => {
+test("on a Larkin-sized Space no step of the repair holds the loop 100 ms, and a start after the first reads only what was made since", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-ann-big-"));
   try {
     const space = new DatabaseSync(path.join(dir, "space.db"));

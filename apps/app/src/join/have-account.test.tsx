@@ -125,8 +125,8 @@ test("a recovery-code proof carries the same person key under a password chosen 
   const home = await makeBundle("forgotten", CODE, { argon: FAST, spaceId: "spc_a" });
   const byCode: Proof = {
     kind: "code",
-    username: "rubab",
-    name: "Rubab",
+    username: "rhoda",
+    name: "Rhoda",
     code: "k7qm 4txd 9wpa h3ne",
     newPassword: "chosen now please",
     bundle: {
@@ -146,7 +146,7 @@ test("a recovery-code proof carries the same person key under a password chosen 
     (e) => e instanceof CarryError && e.failure === "code",
   );
   const byPw = carriedOf(
-    { kind: "password", username: "rubab", name: "Rubab", password: "forgotten", bundle: home },
+    { kind: "password", username: "rhoda", name: "Rhoda", password: "forgotten", bundle: home },
     crypto,
   );
   assert.equal(byPw.viaPassword, true);
@@ -255,7 +255,7 @@ test("I already have a Vyre account at a Space that uses Google: the recovery co
     null,
     "no password field: that Space does not take one",
   );
-  await typeInto(find(root as never, "claim-have-username"), "rubab");
+  await typeInto(find(root as never, "claim-have-username"), "rhoda");
   await typeInto(find(root as never, "claim-have-code-field"), "WRNG-4TXD-9WPA-H3NE");
   await press(find(root as never, "claim-have-next"));
   await flush();
@@ -282,7 +282,7 @@ test("Continue as a person known from Google: one field takes the password or th
     <ContinueAs
       prefix="join-as"
       space="Beacon"
-      username="Rubab"
+      username="Rhoda"
       sub="Your Vyre password (the one you set when you joined), or your recovery code, to join Beacon"
       working="Joining Beacon"
       onContinue={async (pw) => {
@@ -316,7 +316,7 @@ test("Continue as a person known from Google: one field takes the password or th
     <ContinueAs
       prefix="claim-as"
       space="Beacon"
-      username="Rubab"
+      username="Rhoda"
       sub="s"
       working="w"
       onContinue={async (pw) => {
@@ -343,7 +343,7 @@ test("the claim form and the invite form offer I already have a Vyre account; th
       space="Beacon"
       newCode={() => CODE}
       onClaim={async () => undefined}
-      known={{ username: "Rubab", name: "Rubab", provider: true }}
+      known={{ username: "Rhoda", name: "Rhoda", provider: true }}
       onClaimAs={async () => undefined}
       either={{ onCheckCode: async () => undefined, onRecovery: async () => undefined }}
     />,
@@ -364,10 +364,10 @@ test("Use one account everywhere: the sheet offers the two accounts; the link se
   });
   const sent: Record<string, unknown>[] = [];
   const keepCall = async (cap: string): Promise<unknown> =>
-    cap === "identity.keys_get" ? { keys: wire(kept) } : { username: "imran" };
+    cap === "identity.keys_get" ? { keys: wire(kept) } : { username: "ilian" };
   const otherCall = async (cap: string, input: unknown): Promise<unknown> => {
     if (cap === "identity.keys_get") return { keys: wire(other) };
-    if (cap === "identity.security.get") return { username: "imran.northwind" };
+    if (cap === "identity.security.get") return { username: "ilian.northwind" };
     if (cap === "identity.link_account") {
       sent.push(input as Record<string, unknown>);
       return { status: "ok", session: { token: "vst_new" } };
@@ -375,12 +375,12 @@ test("Use one account everywhere: the sheet offers the two accounts; the link se
     throw new Error(cap);
   };
   const sides = [
-    { name: "Personal", spaceId: "spc_personal", call: keepCall, username: "imran", publicKey: kept.publicKey },
+    { name: "Personal", spaceId: "spc_personal", call: keepCall, username: "ilian", publicKey: kept.publicKey },
     {
       name: "Northwind",
       spaceId: "spc_northwind",
       call: otherCall,
-      username: "imran.northwind",
+      username: "ilian.northwind",
       publicKey: other.publicKey,
     },
   ];
@@ -400,9 +400,9 @@ test("Use one account everywhere: the sheet offers the two accounts; the link se
     "Use one account everywhere",
     "Your account in Personal",
     "Your account in Northwind",
-    "Password for imran",
-    "Password or recovery code for imran.northwind in Northwind",
-    "Northwind will sign you in as imran",
+    "Password for ilian",
+    "Password or recovery code for ilian.northwind in Northwind",
+    "Northwind will sign you in as ilian",
   ])
     assert.ok(html.includes(t), t);
   const stored: string[] = [];
@@ -415,9 +415,9 @@ test("Use one account everywhere: the sheet offers the two accounts; the link se
     (id, token, username) => stored.push(`${id} ${token} ${username}`),
     { argon: FAST },
   );
-  assert.deepEqual(stored, ["spc_northwind vst_new imran"]);
+  assert.deepEqual(stored, ["spc_northwind vst_new ilian"]);
   const input = sent[0]!;
-  assert.equal(input["username"], "imran");
+  assert.equal(input["username"], "ilian");
   assert.equal(input["password"], "kept password");
   assert.equal(input["currentPassword"], "other password");
   const keys = input["keys"] as Parameters<typeof openBundle>[1];
@@ -448,7 +448,7 @@ test("Use one account everywhere: the sheet offers the two accounts; the link se
       initial={{ sides, keep: "spc_personal", done: true }}
     />,
   );
-  assert.ok(done.includes("Northwind now signs you in as imran"));
+  assert.ok(done.includes("Northwind now signs you in as ilian"));
   const none = await sheetText(
     <LinkSheet
       spaces={[]}

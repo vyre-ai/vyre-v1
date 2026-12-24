@@ -127,8 +127,8 @@ withSpace(
     assert.equal(relay.issuer, "https://northwind.vyre.run");
     assert.equal(relay.resource, "https://northwind.vyre.run/mcp");
     await relay.register();
-    const { requestId, proof } = await relay.authorize();
-    expectStatus(await s.call("mcp.oauth.allow", owner, { requestId }), 200, "mcp.oauth.allow");
+    const { requestId, proof, number } = await relay.authorize();
+    expectStatus(await s.call("mcp.oauth.allow", owner, { code: number }), 200, "mcp.oauth.allow");
     const w = await relay.wait(requestId, proof);
     assert.equal(new URL(w.redirect).searchParams.get("iss"), "https://northwind.vyre.run");
     await relay.trade(new URL(w.redirect).searchParams.get("code")!);
@@ -168,8 +168,8 @@ withSpace(
     const c = new Client(mcp);
     await c.discover();
     await c.register();
-    const { requestId, proof } = await c.authorize();
-    const body = JSON.stringify({ requestId });
+    const { requestId, proof, number } = await c.authorize();
+    const body = JSON.stringify({ code: number });
     const post = (headers: Record<string, string>) =>
       raw(`${s.d.url}/v1/mcp/oauth/allow`, {
         method: "POST",
@@ -189,7 +189,7 @@ withSpace(
     const form = await raw(`${s.d.url}/v1/mcp/oauth/allow`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" },
-      body: `requestId=${requestId}`,
+      body: `code=${number}`,
     });
     assert.notEqual(form.status, 200);
     const preflight = await raw(`${s.d.url}/v1/mcp/oauth/allow`, {

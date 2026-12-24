@@ -130,6 +130,7 @@ export default defineManifest({
     ),
     write("spaces.update", "Change the Space name, legal name, logo or defaults", {
       ...V,
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: {
         name: t.opt(t.str()),
         legalName: t.opt(t.str()),
@@ -170,7 +171,26 @@ export default defineManifest({
         tool: "meta",
       },
     ),
-    read("spaces.matrix", "Which features work in this Space and which need a Team Space (the Personal matrix)", {
+    read(
+      "spaces.mine",
+      "The Spaces I am in, for the switcher: this Space, marked active (a Space knows only itself; the app adds the others it has signed in to)",
+      {
+        level: "member",
+        in: {},
+        out: {
+          spaces: t.arr(
+            t.obj({
+              id: id.space,
+              name: t.str(),
+              kind: t.enm("personal", "team"),
+              active: t.bool(),
+              address: t.opt(t.str({ description: "The web address a person opens to reach the Space; none for a Space that runs only on a device" })),
+            }),
+          ),
+        },
+      },
+    ),
+    read("spaces.matrix","Which features work in this Space and which need a Team Space (the Personal matrix)", {
       ...V,
       in: {},
       out: {
@@ -349,6 +369,7 @@ export default defineManifest({
       "spaces.delete_due",
       "Host only: when the scheduled date has passed, remove the Space's data and stop serving it",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         ...V,
         in: {},
         out: { deleted: t.bool() },
@@ -362,6 +383,7 @@ export default defineManifest({
       "spaces.switch_address",
       "Move the Space between the relay and an own domain; devices pin the Space key, so nobody is re-invited",
       {
+        gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
         level: "manage",
         in: { mode: t.enm("relay", "own_domain"), host: t.opt(t.str({ examples: ["team.example.com"] })) },
         out: { space: spaceRow },

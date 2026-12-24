@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS "rt_client_plan" (
   "client" TEXT,
   "stage" TEXT,
   "trust_name" TEXT,
+  "family" TEXT,
+  "assets" TEXT,
+  "wishes" TEXT,
   "tax_id" TEXT,
   "signed" TEXT
 );

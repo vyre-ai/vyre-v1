@@ -9,6 +9,9 @@ import { bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 import { call, connect, makeAgent, waitFor } from "./support/live.ts";
 
+// the direct call below sends a range on purpose, as somebody who means harm would: the server drops it, as in the running product
+process.env["VYRE_TEST_UNDECLARED"] = "allow";
+
 const FAKE_CLI = fileURLToPath(new URL("../host/tests/fixtures/fake-cli-driver/fake-cli.mjs", import.meta.url));
 const cli = { command: { claude: [process.execPath, FAKE_CLI, "claude"] }, programRead: [path.dirname(FAKE_CLI)] };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

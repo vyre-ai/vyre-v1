@@ -37,6 +37,16 @@ type Out = {
   url?: string;
   expiresAt: number;
   checked?: boolean;
+  title?: string;
+  updatedAt?: number;
+  versions?: Array<{
+      n: number;
+      by: string;
+      byName?: string;
+      model?: string;
+      at: number;
+      note?: string;
+    }>;
 };
 ```
 
@@ -60,7 +70,19 @@ type Out = {
     "checked": true,
     "expiresAt": 1760000000000,
     "path": "example",
-    "url": "example"
+    "title": "example",
+    "updatedAt": 1760000000000,
+    "url": "example",
+    "versions": [
+      {
+        "at": 1760000000000,
+        "by": "example",
+        "byName": "example",
+        "model": "example",
+        "n": 1,
+        "note": "example"
+      }
+    ]
   }
 }
 ```

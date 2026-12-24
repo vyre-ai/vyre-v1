@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mintRecordId } from "../../lib/ids.ts";
+import { wallCeiling, watchHeld } from "../../testkit/src/cpu-time.ts";
 import { openRecordStore } from "../../kernel/src/store/records.ts";
 import { applyLinks, createSyncEngine, namesFor } from "../src/daemon/syncengine.ts";
 import type { BindingRow, EngineCtx, LinkDef, SyncCore } from "../src/daemon/syncengine.ts";
@@ -304,23 +305,18 @@ test("a pass of thousands of join rows gives the loop back between slices: no st
   for (let i = 0; i < 400; i++) await k.pulled("person", `p${i}`);
   const rows: StoredRecord[] = [];
   for (let i = 0; i < 20; i++) for (let j = 0; j < 400; j++) rows.push(k.row(`j${i}_${j}`, `m${i}`, `p${j}`));
-  let longest = 0;
-  let last = performance.now();
-  const watch = setInterval(() => {
-    const at = performance.now();
-    longest = Math.max(longest, at - last - 5);
-    last = at;
-  }, 5);
+  const watch = watchHeld();
+  let held = { cpuMs: 0, wallMs: 0 };
   let report;
   try {
     report = await k.pass(rows, new Set(rows.map((r) => r.id)));
-    await new Promise((r) => setTimeout(r, 15)); // the timer gets its turn, so a stretch that ended with the pass is seen
   } finally {
-    clearInterval(watch);
+    held = watch.stop();
   }
   assert.deepEqual(report, { made: 8000, removed: 0, waiting: 0 });
   assert.equal((await k.urns("matter", ms[0]!, "people")).length, 400);
   assert.deepEqual(await k.pass(rows), { made: 0, removed: 0, waiting: 0 }, "a repeat changes nothing");
-  console.log(`LINKS longest stretch ${Math.round(longest)} ms for ${rows.length} rows`);
-  assert.ok(longest < 50, `the longest stretch the loop was held was ${Math.round(longest)} ms (limit 50)`);
+  console.log(`LINKS longest stretch ${Math.round(held.cpuMs)} ms of CPU for ${rows.length} rows`);
+  assert.ok(held.cpuMs < 50, `the longest stretch the loop was held was ${Math.round(held.cpuMs)} ms of CPU (limit 50)`);
+  assert.ok(held.wallMs < wallCeiling(50), `${Math.round(held.wallMs)} ms on the clock in one stretch, something hangs`);
 });

@@ -11,7 +11,7 @@ Add a server to your Personal Space: a one-time code for the install line. The s
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

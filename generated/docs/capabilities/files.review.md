@@ -11,7 +11,7 @@ Mark a file reviewed for AI (Done): agents may read its redacted version, and ev
 | Grant level | view |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -26,6 +26,7 @@ Mark a file reviewed for AI (Done): agents may read its redacted version, and ev
 ```ts
 type In = {
   fileId: string;
+  version?: number;
 };
 ```
 
@@ -50,6 +51,7 @@ type Out = {
 - validation.bad_input
 - validation.not_found
 - validation.precondition_failed
+- validation.version_conflict
 
 ## Example
 
@@ -57,7 +59,8 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "fileId": "fil_a1b2c3"
+    "fileId": "fil_a1b2c3",
+    "version": 1
   },
   "output": {
     "reviewed": {

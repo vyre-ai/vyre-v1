@@ -76,10 +76,10 @@ async function scenario(id: string, grokBody: string) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "grok-h-"));
   const env = {
     ...process.env,
-    GIT_AUTHOR_NAME: "Irfad Imtiaz",
-    GIT_AUTHOR_EMAIL: "irfadimtiaz7@gmail.com",
-    GIT_COMMITTER_NAME: "Irfad Imtiaz",
-    GIT_COMMITTER_EMAIL: "irfadimtiaz7@gmail.com",
+    GIT_AUTHOR_NAME: "Ivan Ivers",
+    GIT_AUTHOR_EMAIL: "dev@example.com",
+    GIT_COMMITTER_NAME: "Ivan Ivers",
+    GIT_COMMITTER_EMAIL: "dev@example.com",
     GIT_CONFIG_GLOBAL: "/dev/null",
   };
   const origin = path.join(root, "origin.git"),

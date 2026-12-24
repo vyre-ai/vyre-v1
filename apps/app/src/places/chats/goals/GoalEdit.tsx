@@ -284,7 +284,7 @@ export function HelpersRow({
   );
 }
 
-/** The shared close mark as a remove control, with its tooltip ("Remove Aliza"). */
+/** The shared close mark as a remove control, with its tooltip ("Remove Alina"). */
 export function RemoveX({ label, onPress, testID }: { label: string; onPress(): void; testID?: string }): ReactElement {
   return (
     <Tooltip text={label}>

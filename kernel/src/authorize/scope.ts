@@ -1,6 +1,7 @@
 // scopeFor: the same rules as authorize (roles, grants with flow-down, owner, clearance, holds) compiled to a predicate over an entity table, for lists, search and sync (ARCH 4.5 "Scope compilation").
 // Record-level and folder flow-down grants come from the acl_index (here built from the snapshot; the kernel keeps the real table as an inline projection); type-wide grants become row filters over columns.
 // Policies (provider label, spend, Gate) are not part of a scope: they act per call. Time windows and expiry are evaluated at `now`, so a scope is valid for the instant it was compiled.
+import { makersOf } from "./makers.ts";
 import { evalExpr, safeIdent } from "./expr.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
 import { LEVEL_BY_RANK, rankOf } from "./types.ts";
@@ -13,6 +14,8 @@ export type Pred =
   | { t: "expr"; e: Expr; me: string }
   | { t: "acl"; person: string; entityType: string; rank: number; ids: ReadonlySet<string> }
   | { t: "owner"; me: string }
+  /** the row is not one of these ids: the things a narrowing keeps this person out of */
+  | { t: "not_in"; ids: ReadonlySet<string> }
   /** the row's effective label is at most n: its own `label` column, or the higher label it inherits from a folder above it (`lifted`, ids of rows whose folders raise their label) */
   | { t: "label_le"; n: number; lifted?: ReadonlyMap<string, number> }
   | { t: "no_hold" };
@@ -126,7 +129,11 @@ function subjectPred(snap: AccessSnapshot, s: SubjectInfo, q: ScopeForReq, lifte
   const ids = aclIds(snap, s, q.entityType, rank, q.now);
   if (ids.size) parts.push({ t: "acl", person: s.p.id, entityType: q.entityType, rank, ids });
   parts.push({ t: "owner", me: s.p.id });
-  return and([or(parts), labelLe(s.clearance, lifted), ...(q.destructive ? [{ t: "no_hold" } as Pred] : [])]);
+  // a narrowing keeps a person out of a thing and of what is in it, whatever grant above would let them in (H1)
+  const out = new Set<string>();
+  if (snap.hasNarrowers())
+    for (const r of snap.allResources()) if (r.type === q.entityType && snap.narrowedOutSubject(r.id, s.p)) out.add(r.id);
+  return and([or(parts), ...(out.size ? [{ t: "not_in", ids: out } as Pred] : []), labelLe(s.clearance, lifted), ...(q.destructive ? [{ t: "no_hold" } as Pred] : [])]);
 }
 
 /** The predicate for "every row of entityType this principal (acting for someone) may touch at this level". */
@@ -145,6 +152,9 @@ export function scopeFor(snap: AccessSnapshot, q: ScopeForReq): ScopeResult {
     const a = q.actingFor && q.actingFor !== q.principal ? snap.info(q.actingFor) : null;
     if (!a || a.p.kind !== "person") return empty("agent_needs_actor");
     subjects.push(a);
+    const makers = makersOf(snap, me.p.id);
+    if (!makers) return empty("no_grant");
+    subjects.push(...makers);
   } else {
     if (me.p.kind === "svc" || (me.p.kind === "actor" && me.p.owner)) {
       const o = me.p.owner ? snap.info(me.p.owner) : null;
@@ -201,6 +211,8 @@ export function evalPred(p: Pred, row: Readonly<Record<string, unknown>>): boole
       return (p.lifted?.get(row["id"] as string) ?? (row["label"] as number)) <= p.n;
     case "no_hold":
       return (row["holds"] as number) === 0;
+    case "not_in":
+      return !p.ids.has(row["id"] as string);
   }
 }
 
@@ -254,6 +266,10 @@ export function toSql(p: Pred, opts: { table?: string } = {}): Sql {
       case "owner":
         params.push(x.me);
         return `${t}"owner_id" = ?`;
+      case "not_in":
+        if (x.ids.size === 0) return "1";
+        for (const id of x.ids) params.push(id);
+        return `${t}"id" NOT IN (${[...x.ids].map(() => "?").join(", ")})`;
       case "label_le": {
         params.push(x.n);
         const over: string[] = [];

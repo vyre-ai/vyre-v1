@@ -1,9 +1,10 @@
 // The canonical transcript of a chat, written by the engine (ARCH 6.9): every turn becomes rows through chat.transcript.append, the person's words and what the agent said and did, so the rolling
 // summary (chat.transcript.summarize) can stand for older turns and any line stays one transcript_search away. Written as the asker; a transcript that cannot be written never holds a turn up.
+import { turnIdOf } from "../../lib/turn-id.ts";
 import { createTurnBuilder } from "../../agent/src/transcript/turns.ts";
 import { stepWords } from "../../lib/plain-words.ts";
 import { chatAudience, othersRead } from "../../lib/audience.ts";
-import { hasReads } from "../../host/src/seams/answer-reads.ts";
+import { hasShown } from "../../host/src/seams/answer-reads.ts";
 import { answerVerdict } from "./answer-audience.ts";
 import type { Part } from "../../agent/src/transcript/types.ts";
 import type {
@@ -35,7 +36,13 @@ export function rowsOf(parts: readonly Part[], plain = false): Row[] {
         toolCallId: p.id,
       });
     else if (p.kind === "tool_result")
-      out.push({ role: "tool", kind: "tool_result", content: p.output, toolCallId: p.id });
+      // a step that failed is marked, so the chat's page can say what not to repeat (chat.transcript.brief)
+      out.push({
+        role: "tool",
+        kind: "tool_result",
+        content: p.ok ? p.output : { text: p.output, failed: true },
+        toolCallId: p.id,
+      });
   }
   return out;
 }
@@ -70,9 +77,7 @@ function heldRows(rows: readonly Row[], said: string): Row[] {
   return out;
 }
 
-/** A transcript turn id (trn_ and lower-case letters and digits) made from an engine id, with a letter saying whose turn it is. */
-export const turnIdOf = (who: "p" | "a", id: string): string =>
-  `trn_${who}${id.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+export { turnIdOf };
 
 export function withTranscript(open: OpenSession, call: Call, now: () => number = Date.now): OpenSession {
   const written = new Map<string, number>();
@@ -115,14 +120,14 @@ export function withTranscript(open: OpenSession, call: Call, now: () => number 
                     },
                   }
                 : given;
-            const t = input.trigger;
-            if (t && t.author.kind === "person" && t.body.trim() !== "" && !input.resumed)
-              await append(
-                input.threadId,
-                turnIdOf("p", t.id),
-                [{ role: "user", kind: "text", content: t.body }],
-                input.asker,
-              );
+            for (const t of [...(input.waiting ?? []), input.trigger])
+              if (t && t.author.kind === "person" && t.body.trim() !== "" && !input.resumed)
+                await append(
+                  input.threadId,
+                  turnIdOf("p", t.id),
+                  [{ role: "user", kind: "text", content: t.body }],
+                  input.asker,
+                );
             builder = createTurnBuilder({
               threadId: input.threadId,
               authorId: input.agent.id,
@@ -134,12 +139,12 @@ export function withTranscript(open: OpenSession, call: Call, now: () => number 
             let readSomething = false;
             try {
               for await (const ev of session.send(input)) {
-                readSomething ||= hasReads(input.threadId, input.agent.id, input.asker);
+                readSomething ||= hasShown(input.threadId, input.agent.id, input.asker);
                 builder.push(ev);
                 yield ev;
               }
             } finally {
-              readSomething ||= hasReads(input.threadId, input.agent.id, input.asker);
+              readSomething ||= hasShown(input.threadId, input.agent.id, input.asker);
               const parts = builder.build().parts;
               // only a turn that made calls needs to know who else reads the chat
               const sharedChat = parts.some((x) => x.kind === "tool_call")

@@ -48,7 +48,7 @@ export interface DefineResult {
   changes: readonly string[];
 }
 
-export type FilterOp = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "contains" | "is_null";
+export type FilterOp = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "contains" | "is_null" | "empty" | "notempty" | "starts" | "between";
 export type Filter =
   | { and: readonly Filter[] }
   | { or: readonly Filter[] }

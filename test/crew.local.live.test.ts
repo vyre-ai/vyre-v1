@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { claimedSpace, hostLog, scriptedModel, stop, waitFor } from "./support/eco-live.ts";
 import { workFolder } from "../modules/engine/sandbox.ts";
+import { giveYes, goesOn } from "./support/give-yes.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 type Answer = { ok: boolean; content: { data?: any; error?: { code?: string; message?: string } } }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -32,65 +33,69 @@ const git = (cwd: string, ...args: string[]): string => {
 };
 
 test("the owner's Assistant makes a project in one go, every read of the id list gives resolves, it adds a teammate; no agent can give itself a desktop computer, the Assistant included, and is told what it has instead; a Space agent asked by the owner is refused", async () => {
+  const answered: string[] = [];
   const out: Record<string, any> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
   let assistant = "";
   let spaceAgent = "";
   let d: Daemon | undefined;
-  const model = scriptedModel(async function* (input, run) {
-    if (!/make a project/.test(input.trigger?.body ?? "")) return;
-    const mine = input.agent.id === assistant;
-    if (!mine && input.agent.id !== spaceAgent) return;
-    yield* run("tool_search", { query: "projects create get list members teammates" });
-    yield* run("tool_search", { query: "projects get project" });
-    yield* run("tool_search", { query: "computers provision" });
-    if (!mine) {
-      // a Space agent acting for the owner: it makes a project (it is only edit-level) but is not the owner on it
+  const model = scriptedModel(
+    goesOn(async function* (input, run) {
+      if (input.trigger?.body === "hello all") answered.push(input.agent.id);
+      if (!/make a project/.test(input.trigger?.body ?? "")) return;
+      const mine = input.agent.id === assistant;
+      if (!mine && input.agent.id !== spaceAgent) return;
+      yield* run("tool_search", { query: "projects create get list members teammates" });
+      yield* run("tool_search", { query: "projects get project" });
+      yield* run("tool_search", { query: "computers provision" });
+      if (!mine) {
+        // a Space agent acting for the owner: it makes a project (it is only edit-level) but is not the owner on it
+        const made = data(
+          (yield* run("projects_create", {
+            type: "project",
+            title: "By a Space agent",
+            idempotencyKey: "sa1",
+          })) as Answer,
+          "projects_create",
+        );
+        await d!.hooks?.pump?.();
+        out["sa_mate"] = yield* run("projects_teammates_create", {
+          projectId: made.projectId,
+          name: "Nope",
+          role: "member",
+          idempotencyKey: "sa-t1",
+        });
+        out["sa_prov"] = yield* run("computers_provision", { agentId: spaceAgent, idempotencyKey: "sa-cp1" });
+        return;
+      }
       const made = data(
-        (yield* run("projects_create", {
-          type: "project",
-          title: "By a Space agent",
-          idempotencyKey: "sa1",
-        })) as Answer,
+        (yield* run("projects_create", { type: "project", title: "Crew test", idempotencyKey: "p1" })) as Answer,
         "projects_create",
       );
+      out["made"] = made;
       await d!.hooks?.pump?.();
-      out["sa_mate"] = yield* run("projects_teammates_create", {
-        projectId: made.projectId,
-        name: "Nope",
-        role: "member",
-        idempotencyKey: "sa-t1",
-      });
-      out["sa_prov"] = yield* run("computers_provision", { agentId: spaceAgent, idempotencyKey: "sa-cp1" });
-      return;
-    }
-    const made = data(
-      (yield* run("projects_create", { type: "project", title: "Crew test", idempotencyKey: "p1" })) as Answer,
-      "projects_create",
-    );
-    out["made"] = made;
-    await d!.hooks?.pump?.();
-    out["list"] = data((yield* run("projects_list", {})) as Answer, "projects_list");
-    out["get"] = data((yield* run("projects_get", { projectId: made.projectId })) as Answer, "projects_get");
-    out["members"] = data(
-      (yield* run("projects_members_list", { projectId: made.projectId })) as Answer,
-      "projects_members_list",
-    );
-    out["mates"] = data(
-      (yield* run("projects_teammates_list", { projectId: made.projectId })) as Answer,
-      "projects_teammates_list",
-    );
-    out["mate"] = data(
-      (yield* run("projects_teammates_create", {
-        projectId: made.projectId,
-        name: "Ember",
-        role: "member",
-        idempotencyKey: "t1",
-      })) as Answer,
-      "projects_teammates_create",
-    );
-    out["computer"] = yield* run("computers_provision", { agentId: assistant, idempotencyKey: "cp1" });
-    yield { type: "text", text: "done" };
-  });
+      out["list"] = data((yield* run("projects_list", {})) as Answer, "projects_list");
+      out["get"] = data((yield* run("projects_get", { projectId: made.projectId })) as Answer, "projects_get");
+      out["members"] = data(
+        (yield* run("projects_members_list", { projectId: made.projectId })) as Answer,
+        "projects_members_list",
+      );
+      out["mates"] = data(
+        (yield* run("projects_teammates_list", { projectId: made.projectId })) as Answer,
+        "projects_teammates_list",
+      );
+      out["mate"] = data(
+        (yield* run("projects_teammates_create", {
+          projectId: made.projectId,
+          name: "Ember",
+          role: "member",
+          idempotencyKey: "t1",
+        })) as Answer,
+        "projects_teammates_create",
+      );
+      out["computer"] = yield* run("computers_provision", { agentId: assistant, idempotencyKey: "cp1" });
+      yield { type: "text", text: "done" };
+    }),
+  );
   const s = await claimedSpace(model);
   d = s.d;
   assistant = s.assistant;
@@ -109,6 +114,8 @@ test("the owner's Assistant makes a project in one go, every read of the id list
         mentions: [{ kind: "agent", id: who }],
         idempotencyKey: `setup-${key}-post`,
       });
+      // a new teammate comes with one yes
+      if (key === "a") await giveYes(s.api, "projects.teammates.create", async () => d!.hooks?.pump?.());
       await waitFor(
         async () => ((key === "a" ? out["computer"] : out["sa_prov"]) !== undefined ? true : null),
         40_000,
@@ -129,23 +136,28 @@ test("the owner's Assistant makes a project in one go, every read of the id list
     assert.equal((out["computer"] as Answer).ok, false, JSON.stringify(out["computer"]));
     assert.match(JSON.stringify(out["computer"]), /terminal_run/);
     assert.doesNotMatch(JSON.stringify(out["computer"]), /Give it a computer|About tab/);
-    // the project's chat starts with someone to answer: its maker's Assistant, so a plain message is not met with silence
+    // without an AI teammate nobody leads the project's chat: whoever writes there is answered by their own Assistant, which comes in with the first plain message (no-lead.ts, 24 Dec 2026)
     await s.d.hooks?.pump?.();
     const channel = (await s.api("channels.get", { channelId: out["made"].channelId })).channel as {
       mainThreadId: string;
     };
-    const thread = (await s.api("threads.get", { threadId: channel.mainThreadId })).thread as {
-      agents: Array<{ agentId: string }>;
-    };
-    // its lead from the start, and the teammate the Assistant added is in the project's channel too (a refusal there is reported, never swallowed; review, 12 Nov 2026)
+    const agents = async (): Promise<string[]> =>
+      (
+        (await s.api("threads.get", { threadId: channel.mainThreadId })).thread as { agents: Array<{ agentId: string }> }
+      ).agents
+        .map((a) => a.agentId)
+        .sort();
+    // the teammate the Assistant added is in the project's channel too (a refusal there is reported, never swallowed; review, 12 Nov 2026)
     const mateId = String(out["mate"].teammate.agentId);
-    assert.deepEqual(
-      thread.agents.map((a) => a.agentId).sort(),
-      [assistant, mateId].sort(),
-      "the project chat has its lead from the start, and the teammate is in it",
-    );
-    const route = await s.api("engine.route.preview", { threadId: channel.mainThreadId });
-    assert.deepEqual(route.responders, [assistant], "a plain message in the project chat is answered by its lead");
+    assert.deepEqual(await agents(), [mateId], "the teammate is in the project chat, and nobody leads it");
+    await s.api("chat.post", {
+      threadId: channel.mainThreadId,
+      body: "hello all",
+      idempotencyKey: "plain-in-project",
+    });
+    assert.deepEqual(await agents(), [assistant, mateId].sort(), "a plain message brings in the writer's own Assistant");
+    await waitFor(async () => (answered.length ? true : null), 20_000, () => hostLog(d!));
+    assert.deepEqual(answered, [assistant], "and it is the only one asked to answer");
     // a Space agent is not the owner's hands: it is refused where the Assistant passes
     assert.equal((out["sa_mate"] as Answer).ok, false, JSON.stringify(out["sa_mate"]));
     assert.equal((out["sa_prov"] as Answer).ok, false, JSON.stringify(out["sa_prov"]));

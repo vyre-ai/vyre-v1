@@ -11,7 +11,7 @@ Rotate the signing secret; returns the new secret once
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

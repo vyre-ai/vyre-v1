@@ -65,11 +65,11 @@ test("set_owner: the access engine names the new owner, the previous owner loses
     await ok(d, "usr_noah", "agents.set_owner", { agentId, ownerId: "usr_sana" });
 
     const principal = (
-      await ok(d, "usr_olivia", "access.principals.get", { principal: { kind: "agent", id: agentId } })
+      await ok(d, "usr_sana", "access.principals.get", { principal: { kind: "agent", id: agentId } })
     ).principal as { owner?: string };
     assert.equal(principal.owner, "usr_sana", "the access engine names the new owner (what a turn's fallback reads)");
     assert.equal(
-      ((await ok(d, "usr_olivia", "agents.get", { agentId })).agent as { ownerId: string }).ownerId,
+      ((await ok(d, "usr_sana", "agents.get", { agentId })).agent as { ownerId: string }).ownerId,
       "usr_sana",
     );
     const noah = await as(d, "usr_noah", "agents.set_owner", { agentId, ownerId: "usr_noah" });
@@ -105,7 +105,7 @@ test("set_owner: the access engine names the new owner, the previous owner loses
     await ok(d, "usr_sana", "agents.set_owner", { agentId, ownerId: "usr_mia" });
     assert.equal(
       (
-        (await ok(d, "usr_olivia", "access.principals.get", { principal: { kind: "agent", id: agentId } }))
+        (await ok(d, "usr_mia", "access.principals.get", { principal: { kind: "agent", id: agentId } }))
           .principal as { owner?: string }
       ).owner,
       "usr_mia",

@@ -18,11 +18,11 @@ test("acts read as sentences", () => {
     "Tom Reyes changed the record Acme Legal",
   );
   assert.equal(
-    actionSentence({ who: "Imran", action: "agents.delete", thing: "Dex", forWho: "Andrea" }),
-    "Imran deleted the agent Dex, for Andrea",
+    actionSentence({ who: "Ilian", action: "agents.delete", thing: "Dex", forWho: "Andrea" }),
+    "Ilian deleted the agent Dex, for Andrea",
   );
   assert.equal(actionSentence({ who: "Someone", action: "audit.viewed" }), "Someone opened the audit log");
-  assert.equal(actionSentence({ who: "Aliza", action: "agents.create" }), "Aliza created an agent");
+  assert.equal(actionSentence({ who: "Alina", action: "agents.create" }), "Alina created an agent");
   assert.equal(actionWords("access.audience_set"), "changed the audience");
   assert.equal(actionWords("agents.routine.save"), "saved a routine");
   assert.equal(actionWords("vault.items.create"), "created an item");

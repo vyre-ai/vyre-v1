@@ -75,6 +75,19 @@ test("an agent that waits on someone's behalf leaves the Run with that person", 
   assert.equal((await get(h, r.runId)).startedBy, bot.id);
 });
 
+test("the end of an agent's wait names the message that ended it only when that message is in the chat the agent waits in", async () => {
+  const [here, there] = [`thr_${"a".repeat(32)}`, `thr_${"b".repeat(32)}`];
+  for (const [threadId, named] of [[here, "msg_1"], [there, undefined]] as const) {
+    const h = harness();
+    const r = await h.call("runs.wait_for", { on: { event: "message.received" } }, { ...bot, actingFor: alice.id });
+    saveWait(h.db, { ...readWait(h.db, r.runId)!, wakeThread: here });
+    await h.engineRun(engine, (ctx) => wake(ctx, { type: "message.received", payload: { threadId, messageId: "msg_1" } }));
+    const over = h.allEvents.find((e) => e.name === "run.succeeded")!.payload as { wake?: { threadId: string; messageId?: string } };
+    assert.equal(over.wake?.threadId, here);
+    assert.equal(over.wake?.messageId, named);
+  }
+});
+
 test("the default timeout is 30 days; at the deadline the wait ends and says it timed out", async () => {
   const h = harness();
   const t0 = h.now();

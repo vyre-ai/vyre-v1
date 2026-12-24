@@ -16,6 +16,7 @@ export const WALK_JOBS: readonly string[] = [
   "release-evidence-walks",
   "release-evidence-walks-b",
   "release-evidence-walks-c",
+  "release-evidence-walks-d",
   "release-evidence-clicks (team)",
   "release-evidence-clicks (personal)",
 ];

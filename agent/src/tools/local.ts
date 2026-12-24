@@ -29,9 +29,9 @@ export function modePair(row: { value?: unknown; floor?: unknown } | undefined, 
 }
 
 /** The mode a local tool runs at in this chat: the chat's dial when there is one, held to the owner's floor. A setting that could not be read keeps its floor of Ask. */
-export function dialFor(chat: "ask" | "auto" | "plan" | undefined, pair: ModePair | undefined): ModePair {
+export function dialFor(chat: "ask" | "auto" | "plan" | "never" | undefined, pair: ModePair | undefined): ModePair {
   return {
-    person: chat === "auto" ? "auto" : chat === undefined ? (pair?.person ?? "ask") : "ask",
+    person: chat === "auto" || chat === "never" ? "auto" : chat === undefined ? (pair?.person ?? "ask") : "ask",
     floor: pair?.floor ?? "ask",
   };
 }

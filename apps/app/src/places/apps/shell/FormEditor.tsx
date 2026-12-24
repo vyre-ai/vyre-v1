@@ -9,6 +9,7 @@ import type { Choice } from "./form-design.ts";
 import { FormWorkspace } from "./FormWorkspace.tsx";
 import { codeProblem } from "./FormCode.tsx";
 import { FormAsk } from "./FormAsk.tsx";
+import { FormLink } from "./FormLink.tsx";
 import { FormChoices } from "./FormChoices.tsx";
 import { applyChange } from "./form-ask.ts";
 import type { SourceChange } from "./form-ask.ts";
@@ -581,11 +582,7 @@ export function FormEditor({ route, back }: { route: AppsRoute; back(): void }):
           ) : (
             <Button title="Review signed link" disabled={disabled || !recordId} onPress={() => setLinkConfirm(true)} />
           )}
-          {link ? (
-            <Text selectable style={s.text}>
-              {link}
-            </Text>
-          ) : null}
+          {link ? <FormLink url={link} /> : null}
         </Card>
       ) : null}
       {!route.id ? controls : null}
@@ -643,12 +640,7 @@ export function FormEditor({ route, back }: { route: AppsRoute; back(): void }):
       ) : null}
       {published ? (
         <Card title="Published form">
-          <Text selectable style={s.text}>
-            {published.url}
-          </Text>
-          <Text selectable style={s.text}>
-            {published.embed}
-          </Text>
+          <FormLink url={published.url} embed={published.embed} />
         </Card>
       ) : null}
     </>

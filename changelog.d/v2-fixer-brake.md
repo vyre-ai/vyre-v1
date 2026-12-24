@@ -1,0 +1,2 @@
+- An agent that is woken for the same thing again and again, with nobody writing, is now slowed and then stopped. You read once which agent and how often, with a Carry on button.
+- When an agent stops after a very long turn, you are now asked whether to carry on. Before, that question was never made.

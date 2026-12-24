@@ -190,6 +190,9 @@ test("answers to the questions a task asked come from the answered child tasks",
       asked: JSON.stringify([
         { taskId: "tsk_q1", question: "Which date?" },
         { taskId: "tsk_q2", question: "Still open?" },
+        { taskId: "tsk_w3", question: "May I pay the 900?" },
+        { taskId: "tsk_q4", question: "Is the draft right?" },
+        { taskId: "tsk_q5", question: "Which colour?" },
       ]),
     },
   });
@@ -198,16 +201,25 @@ test("answers to the questions a task asked come from the answered child tasks",
     "tasks.get": (i: unknown) => ({
       task:
         (i as { taskId: string }).taskId === "tsk_q1"
-          ? { id: "tsk_q1", state: "done", workingNotes: { answer: JSON.stringify("5 May") } }
+          ? { id: "tsk_q1", kind: "answer", state: "done", workingNotes: { answer: JSON.stringify("5 May"), answered_by: JSON.stringify({ kind: "person", id: "usr_olivia" }) } }
+          : (i as { taskId: string }).taskId === "tsk_q4"
+            ? { id: "tsk_q4", kind: "answer", state: "done", workingNotes: { answer: JSON.stringify("Looks fine"), answered_by: JSON.stringify({ kind: "agent", id: "agt_check" }) } }
+          : (i as { taskId: string }).taskId === "tsk_q5"
+            ? { id: "tsk_q5", kind: "answer", state: "done", workingNotes: { answer: JSON.stringify("Green") } }
           : (i as { taskId: string }).taskId === "tsk_q2"
-            ? { id: "tsk_q2", state: "todo", workingNotes: {} }
-            : parent,
+            ? { id: "tsk_q2", kind: "answer", state: "todo", workingNotes: {} }
+            : (i as { taskId: string }).taskId === "tsk_w3"
+              ? { id: "tsk_w3", kind: "work", state: "done", workingNotes: { answer: JSON.stringify("Yes, pay the 900") } }
+              : parent,
     }),
   });
   const ctx = await createContextBuilder({ call, skills, now: () => 1 }).build(input());
   const text = ctx.sections.find((s) => s.id === "task")!.text;
-  assert.match(text, /Answers to your questions:\n- Which date\? -> 5 May/);
+  assert.match(text, /Answers to your questions:\n- Which date\? -> 5 May \(answered by Olivia, a person\)/);
+  assert.match(text, /Is the draft right\? -> Looks fine \(answered by Checker, an agent, not a person\)/, "an agent that answered is never taken for a person");
+  assert.match(text, /Which colour\? -> Green \(who answered is not recorded\)/, "an older answer says so");
   assert.doesNotMatch(text, /Still open/);
+  assert.doesNotMatch(text, /900/, "finished work is nobody's answer");
 });
 
 test("a chat that is not about a task has no task section and keeps its own focus", async () => {

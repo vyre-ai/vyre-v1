@@ -123,7 +123,7 @@ export function OpenLink({
         {shown.ask ? (
           asked ? (
             <Text testID="open-link-asked" style={st.text}>
-              {" · Asked for access"}
+              {" · If it exists, its owner has been asked."}
             </Text>
           ) : (
             <Pressable accessibilityRole="link" testID="open-link-ask" onPress={() => void ask()}>

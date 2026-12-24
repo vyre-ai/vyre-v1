@@ -86,3 +86,11 @@ test("the hourly perf run has its own 30 minute budget (ruling 55)", () => {
   assert.equal(checkBudget("perf", 29 * 60).ok, true);
   assert.equal(checkBudget("perf", 31 * 60).ok, false);
 });
+
+test("on GitHub-hosted machines a merge to main has 25 minutes; the other budgets stay", () => {
+  assert.equal(checkBudget("main", 11 * 60, true).ok, true);
+  assert.equal(checkBudget("main", 25 * 60 + 1, true).ok, false);
+  assert.equal(budgetLines("main", 0, 11 * 60, true).ok, true);
+  assert.equal(checkBudget("main", 11 * 60).ok, false, "our own machines keep 10");
+  assert.equal(checkBudget("push", 6 * 60, true).ok, false);
+});

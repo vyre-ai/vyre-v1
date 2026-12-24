@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { MODES, effortForKey, effortsFor, kTokens, limitWords, modeInfo, windowWords } from "./brain.ts";
+import { MODES, effortForKey, effortsFor, kTokens, limitWords, modeInfo, nextMode, windowWords } from "./brain.ts";
 import type { ChatMode, ComposerAgent, Effort } from "./brain.ts";
 import { BrandMark, I, ensureComposerCss, webOnly } from "./parts.tsx";
 import { Glyph } from "./shared.tsx";
@@ -355,8 +355,7 @@ export function ModelPanel(p: ModelPanelProps): ReactElement {
     }
     if (e.key === "Tab" && e.shiftKey === true && p.onMode && p.mode) {
       e.preventDefault();
-      const i = MODES.findIndex((m) => m.id === p.mode);
-      p.onMode((MODES[(i + 1) % MODES.length] as { id: ChatMode }).id);
+      p.onMode(nextMode(p.mode));
     }
   };
 
@@ -816,7 +815,17 @@ const st = StyleSheet.create({
     borderRadius: RADIUS,
     backgroundColor: "var(--sunk)" as string,
   },
-  segBtn: { flex: 1, height: 27, alignItems: "center", justifyContent: "center", borderRadius: RADIUS },
+  // each button is as wide as its word needs, and the room that is left is shared
+  segBtn: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    paddingHorizontal: 6,
+    height: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: RADIUS,
+  },
   segOn: { backgroundColor: "var(--raised)" as string, boxShadow: "var(--sh-1)" } as object,
   segText: { fontSize: 12.5, color: "var(--ink-2)" as string },
   segTextOn: { color: "var(--ink)" as string, fontWeight: "500" },

@@ -3,8 +3,10 @@
 import { factAccept, proposeFact } from "./facts.ts";
 import { ensureProfile, privateTo, profileAudience, profileFacts, profileOut, setPlace } from "../profile.ts";
 import type { Place, ProfileFact } from "../profile.ts";
-import { actorOf, loadFact, raise, str } from "../projections.ts";
+import { canSee } from "./lifecycle.ts";
+import { actorOf, loadFact, makeAccess, raise, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
+import { openToAll } from "../read-words.ts";
 
 /** Lines of the profile a turn loads, and the most characters a line may have. */
 export const PUBLIC_LINES = 15;
@@ -102,7 +104,10 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
   const me = actorOf(ctx);
   const a = await profileAudience(ctx, input.threadId);
   const priv = privateTo(a, me);
-  const mine = profileFacts(ctx, me, priv ? "all" : "public");
+  const mine: ProfileFact[] = [];
+  // a public line is there by the person's own yes; a private one made from a closed place is found by memory_profile, which knows where it came from
+  for (const p of profileFacts(ctx, me, priv ? "all" : "public"))
+    if (p.place === "public" || (await openToAll(ctx, { kind: "fact", id: p.fact.id }))) mine.push(p);
   const people: Array<{ personId: string; self: boolean; basics: string[]; public: string[]; private: string[] }> = [
     {
       personId: me,
@@ -128,12 +133,15 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
 }
 
 /** A current fact of the caller's own person layer, or a refusal. */
-function ownFact(ctx: MemCtx, factId: string): Fact {
+async function ownFact(ctx: MemCtx, factId: string): Promise<Fact> {
   ensureProfile(ctx.db);
   const f = loadFact(ctx, factId);
   if (!f) raise(ctx, "validation.bad_input", "That fact is not there.", { factId });
-  if (f.layer !== "person" || f.ownerRef !== actorOf(ctx))
+  if (f.layer !== "person" || f.ownerRef !== actorOf(ctx)) {
+    // somebody else's, or a shared one the caller can not see: the same words as for one that is not there
+    if (!(await canSee(ctx, makeAccess(ctx), f))) raise(ctx, "validation.bad_input", "That fact is not there.", { factId });
     raise(ctx, "permission.no_grant", "Only facts about you can go on your profile, and only you can move them.");
+  }
   if (f.status !== "current") raise(ctx, "validation.bad_input", "Only a current fact can move.", { status: f.status });
   // a lesson is what an agent learned about how to work for you: it is never part of what you say about yourself, so it never goes on a profile, public or private
   if (f.kind === "lesson")
@@ -153,7 +161,7 @@ const onlyYou = (ctx: MemCtx): never =>
   );
 
 export async function profileMove(ctx: MemCtx, input: { factId: string; to: Place }) {
-  const f = ownFact(ctx, input.factId);
+  const f = await ownFact(ctx, input.factId);
   // public is the person's own act: an agent acting for them never moves a fact there, it asks
   if (input.to === "public" && ctx.principal.kind !== "person") onlyYou(ctx);
   setPlace(ctx, f, input.to);
@@ -183,7 +191,7 @@ export async function profileSuggest(ctx: MemCtx, input: { factId?: string; text
     factId = made.fact.factId;
     if (made.fact.status === "proposed") await factAccept(ctx, { factId });
   }
-  const f = ownFact(ctx, factId);
+  const f = await ownFact(ctx, factId);
   if (
     str(
       (ctx.db.all("SELECT profile FROM memory_facts WHERE id = ?", f.id)[0] as { profile?: unknown } | undefined)
@@ -207,7 +215,7 @@ export async function profileAdd(ctx: MemCtx, input: { text: string; to: Place; 
     sourceRef: "profile",
   });
   if (made.fact.status === "proposed") await factAccept(ctx, { factId: made.fact.factId });
-  const f = ownFact(ctx, made.fact.factId);
+  const f = await ownFact(ctx, made.fact.factId);
   if (input.to === "public") setPlace(ctx, f, "public");
   const after = profileFacts(ctx, f.ownerRef, "all").find((p) => p.fact.id === f.id)!;
   return { fact: profileOut(after) };

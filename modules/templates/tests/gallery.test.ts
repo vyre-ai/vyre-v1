@@ -363,6 +363,7 @@ test("save: an Automation is saved with its definition and installs through auto
   assert.equal(input.description, "Sends the welcome.");
   assert.deepEqual(input.definition, AUTOMATION.definition);
   assert.equal(input.folderId, "fld_automations");
+  assert.equal(input.copyOf, "aut_abc1", "it names the automation it was saved from, so what an agent had read stays with the words");
   // a template's step is a capability someone chose when they saved it: it runs with the installer's own standing, never as the templates module's code
   assert.deepEqual(h.callsTo("automations.create")[0]!.opts, { asCaller: true });
   const plain = await h.call("templates.install", { templateId: saved.template.templateId });

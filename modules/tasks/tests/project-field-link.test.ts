@@ -1,4 +1,4 @@
-// A task made with fields.project is linked to that project record, as tasks.links.add links it (Meier Mac mini, 19 Nov: eight tasks sat outside their project because the value was only stored).
+// A task made with fields.project is linked to that project record, as tasks.links.add links it (Larkin Mac mini, 19 Nov: eight tasks sat outside their project because the value was only stored).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
@@ -48,4 +48,12 @@ test("editing another field never puts a moved or removed project link back", as
   const cleared = (await h.call("tasks.update", { taskId: t.id, fields: { project: null } }, me)).task;
   assert.equal(cleared.fields.project, undefined, "null clears the field");
   assert.equal(cleared.recordId, undefined, "and leaves the link alone");
+});
+
+test("a project id with spaces around it is refused: it would point at no project", async () => {
+  const h = harness();
+  const t = (await h.call("tasks.create", newTask({}), me)).task;
+  await assert.rejects(h.call("tasks.create", newTask({ fields: { project: " rec_proj" } }), me), /spaces/);
+  await assert.rejects(h.call("tasks.update", { taskId: t.id, fields: { project: "rec_proj " } }, me), /spaces/);
+  assert.equal((await h.call("tasks.get", { taskId: t.id }, me)).task.recordId, undefined);
 });

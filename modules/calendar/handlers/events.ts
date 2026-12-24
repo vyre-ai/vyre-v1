@@ -95,6 +95,9 @@ function personOf(ctx: CalCtx): string {
   return id;
 }
 
+/** A public booking page works on its host's calendar: neither the visitor nor the server acting for them holds a grant on it. callerCap is the pipeline's own, a caller cannot set it. */
+const forBooking = (ctx: CalCtx): boolean => ctx.callerCap === "bookings.book" || ctx.callerCap === "bookings.cancel";
+
 const ownerOnly = (ctx: CalCtx, row: Row): boolean => strOrNull(row, "ownerId") === (ctx.actingFor ?? ctx.principal.id);
 
 function calendarRow(ctx: CalCtx, id: string, level: "view" | "use" | "edit" | "manage"): Row {
@@ -102,7 +105,7 @@ function calendarRow(ctx: CalCtx, id: string, level: "view" | "use" | "edit" | "
   const row =
     first(ctx.db.all(`SELECT * FROM calendar_list WHERE id = ? AND deleted_at IS NULL`, id)) ??
     missing(ctx, "There is no such calendar.");
-  if (ownerOnly(ctx, row)) return row;
+  if (ownerOnly(ctx, row) || forBooking(ctx)) return row;
   if (!can(ctx, level, { type: "calendar", id })) {
     if (level === "view") missing(ctx, "There is no such calendar."); // a private calendar does not say it exists
     allow(ctx, level, { type: "calendar", id });
@@ -228,7 +231,9 @@ export async function listCalendars(
   ensure(ctx);
   const scope = input.scope ?? "all";
   if (scope !== "mine" && scope !== "shared" && scope !== "all") bad(ctx, "The scope is mine, shared or all.");
-  const rows = await visibleCalendars(ctx);
+  const rows = forBooking(ctx)
+    ? rowsOf(ctx.db.all(`SELECT * FROM calendar_list WHERE deleted_at IS NULL`))
+    : await visibleCalendars(ctx);
   const out = rows
     .filter((r) => (ownerOnly(ctx, r) ? scope !== "shared" : scope !== "mine"))
     .sort(
@@ -547,7 +552,7 @@ export async function createEvent(
   ensure(ctx);
   calendarRow(ctx, input.calendarId, "edit");
   const remote = remoteOf(ctx, input.calendarId);
-  const video = checkVideo(ctx, input.video, remote);
+  const video = checkVideo(ctx, input.video ?? askedCall(input.joinProvider), remote);
   const title = clean(ctx, input.title, "The title", 500, true) ?? "";
   const { startsAt, endsAt } = checkTimes(ctx, input.startsAt, input.endsAt);
   if (input.allDay !== undefined && typeof input.allDay !== "boolean") bad(ctx, "All day is true or false.");
@@ -564,7 +569,7 @@ export async function createEvent(
   const zoom = video === "zoom" ? await zoomFor(ctx, title, startsAt, endsAt, key) : undefined;
   if (zoom) description = [description, conferenceLines(zoom)].filter(Boolean).join("\n\n");
   // then the event goes to its provider calendar, which invites the guests (and makes the Meet or Teams call)
-  const answer = remote
+  let answer = remote
     ? await pushCreate(
         ctx,
         remote,
@@ -573,6 +578,8 @@ export async function createEvent(
         key,
       )
     : null;
+  if (answer && remote && (video === "meet" || video === "teams"))
+    answer = await withLink(ctx, remote, input.calendarId, answer, video, key);
   const providerId = answer ? text(answer["id"]) || null : null;
   const row: NewEvent = {
     calendarId: input.calendarId,
@@ -637,8 +644,15 @@ export async function updateEvent(
     );
   const remote = remoteOf(ctx, str(row, "calendarId"));
   const providerId = strOrNull(row, "providerId");
-  const video = input.video === undefined ? "none" : checkVideo(ctx, input.video, remote);
-  if (input.scope === "all" && strOrNull(row, "seriesId")) return updateSeries(ctx, row, input, remote);
+  // naming Meet or Teams as the way to join asks for the call, unless the event already has its link
+  const wanted = input.video ?? (toEvent(row).joinUrl ? undefined : askedCall(input.joinProvider));
+  const video = wanted === undefined ? "none" : checkVideo(ctx, wanted, remote);
+  const asked = video === "meet" || video === "teams" ? video : undefined;
+  if (input.scope === "all" && strOrNull(row, "seriesId")) {
+    // only one event is ever asked of the provider, so a series would be labelled with no call behind it
+    if (asked) refuse(ctx, "A video call is added to one event at a time. Open the event you want it on.");
+    return updateSeries(ctx, row, input, remote);
+  }
   const set = new Map<string, string | number | null>();
   const changed: string[] = [];
   const put = (field: string, value: string | number | null, have: string | number | null): void => {
@@ -711,7 +725,8 @@ export async function updateEvent(
         providerId,
         fields,
         video === "zoom" ? "none" : video,
-        `cal:update:${input.eventId}:${num(row, "version")}`,
+        // a try for a call has a key of its own: one that got no link leaves the version as it was, and its stored answer must not stand in for a later change
+        `cal:update:${input.eventId}:${num(row, "version")}${asked ? `:${ctx.now()}` : ""}`,
       );
     } catch (e) {
       if (codeOf(e) !== "validation.precondition_failed") throw e;
@@ -721,6 +736,19 @@ export async function updateEvent(
         event: toEvent(eventRow(ctx, input.eventId)),
         notice: `This event changed in ${remote.provider === "google" ? "Google Calendar" : "Outlook"} meanwhile, so Vyre kept that version.`,
       };
+    }
+  }
+  // the provider must answer with the link: else the event gets no call label, and it stays (it was there before)
+  let notice: string | undefined;
+  if (asked && remote && opts.push !== false) {
+    const calendarId = str(row, "calendarId");
+    if (answer && providerId && !linkIn(remote, calendarId, answer)) answer = await pushRead(ctx, remote, providerId);
+    if (!answer || !linkIn(remote, calendarId, answer)) {
+      set.delete("joinProvider");
+      const at = changed.indexOf("joinProvider");
+      if (at >= 0) changed.splice(at, 1);
+      notice = `${noLink(asked)}, so no call was added to this event.`;
+      if (!set.size) refuse(ctx, notice);
     }
   }
   const names = [...set.keys()];
@@ -740,7 +768,7 @@ export async function updateEvent(
   }
   if (answer && remote) await takeAnswer(ctx, remote, str(row, "calendarId"), answer);
   if (changed.some((f) => MEETING_FIELDS.has(f))) await joinMeeting(ctx, input.eventId);
-  return { event: toEvent(eventRow(ctx, input.eventId)) };
+  return { event: toEvent(eventRow(ctx, input.eventId)), ...(notice ? { notice } : {}) };
 }
 
 /**
@@ -816,14 +844,50 @@ async function updateSeries(
   return { event: toEvent(eventRow(ctx, input.eventId)), changed };
 }
 
+/** Meet or Teams named as the way to join is a call to make: a name with no link would leave nobody a way in. */
+function askedCall(joinProvider: unknown): "meet" | "teams" | undefined {
+  return joinProvider === "meet" || joinProvider === "teams" ? joinProvider : undefined;
+}
+
+/** The provider answer to a Meet or Teams call, only when it holds the link: read once more when the first had none, else the event is taken back. */
+async function withLink(
+  ctx: CalCtx,
+  remote: Remote,
+  calendarId: string,
+  answer: Json,
+  video: "meet" | "teams",
+  key: string,
+): Promise<Json> {
+  if (linkIn(remote, calendarId, answer)) return answer;
+  const providerId = text(answer["id"]);
+  if (providerId) {
+    const again = await pushRead(ctx, remote, providerId);
+    if (linkIn(remote, calendarId, again)) return again;
+    await pushDelete(ctx, remote, providerId, `${key}:nolink`);
+  }
+  refuse(
+    ctx,
+    `${noLink(video)}, so the meeting was not kept. Guests may get an invitation and then its cancellation. Pick Zoom, or meet in a Vyre huddle started from a chat.`,
+  );
+}
+
+function linkIn(remote: Remote, calendarId: string, answer: Json): boolean {
+  const ing = remote.provider === "google" ? fromGoogle(calendarId, answer) : fromGraph(calendarId, answer);
+  return Boolean(ing?.joinUrl ?? ing?.conference?.url);
+}
+
+function noLink(video: "meet" | "teams"): string {
+  return video === "meet" ? "Google gave no Meet link" : "Microsoft gave no Teams link";
+}
+
 /** The video call asked for: Meet needs a Google calendar and Teams a Microsoft one; Zoom goes through the zoom connection on any calendar. */
 function checkVideo(ctx: CalCtx, v: unknown, remote: Remote | null): Video {
   if (v === undefined || v === "none") return "none";
   if (v !== "meet" && v !== "zoom" && v !== "teams") bad(ctx, "The video call is meet, zoom, teams or none.");
   if (v === "meet" && remote?.provider !== "google")
-    refuse(ctx, "A Google Meet link comes with a Google calendar. Put the event on one, or pick Zoom.");
+    refuse(ctx, "A Google Meet link comes with a Google calendar. Put the event on one, pick Zoom, or meet in a Vyre huddle.");
   if (v === "teams" && remote?.provider !== "microsoft")
-    refuse(ctx, "A Teams meeting comes with a Microsoft calendar. Put the event on one, or pick Zoom.");
+    refuse(ctx, "A Teams meeting comes with a Microsoft calendar. Put the event on one, pick Zoom, or meet in a Vyre huddle.");
   return v as Video;
 }
 

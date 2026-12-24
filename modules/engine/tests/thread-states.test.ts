@@ -16,14 +16,14 @@ function turn(
   threadId: string,
   finish?: { state: "completed" | "failed"; error?: unknown },
 ): void {
-  const { qseq } = H["engine.turn.enqueue"](h.ctx, {
+  const { qseq } = H["engine.turn.enqueue"](h.server, {
     threadId,
     agentId: A,
     kind: "message",
     messageId: `msg_${++n}`,
     from: "usr_dana",
   });
-  const { turn: t } = H["engine.turn.start"](h.ctx, {
+  const { turn: t } = H["engine.turn.start"](h.server, {
     threadId,
     agentId: A,
     qseq,

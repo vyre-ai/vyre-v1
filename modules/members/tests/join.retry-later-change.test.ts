@@ -271,3 +271,14 @@ test("a role step that failed because access did not know the new person yet (no
   assert.ok(sh(h).roles.includes("rol_admin"), "the retry gives the role");
   assert.equal(stepOf(h, "role:rol_admin").state, "done");
 });
+
+test("a group step refused because every licensed place is taken says that no place was free", async () => {
+  const h = harness();
+  h.world.failCode = "permission.limit";
+  await joinWithFailing(h, { groups: ["grp_sales"] }, "access.groups.add_member");
+  const listed = (await handlers["members.joins.list"](h.as("usr_admin"), {})).joins.find((x: { personId: string }) => x.personId === DANA);
+  assert.equal(
+    listed?.steps.find((x: { key: string }) => x.key === "group:grp_sales")?.error,
+    "No place was free. Ask Vyre to add more people, or remove someone, then try again.",
+  );
+});

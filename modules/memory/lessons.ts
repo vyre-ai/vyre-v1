@@ -3,6 +3,7 @@
 // with Undo, recalled on every later turn of that agent for that person, and only ever the person's own. There is no second store.
 // Privacy: a lesson is private to the person who corrected (a person-layer fact is never read into a chat other people read). Sharing one goes through memory.promote, so a person accepts it. In a chat
 // other people read, a lesson may only use words that chat already shows, so no private fact can ride along. With the switch (setting memory.lessons) off nothing is kept.
+import { readIn } from "./read-words.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "./factcore.ts";
 import { actorOf, readFact, rowsOf, str } from "./projections.ts";
 import type { Fact, FactStatus, MemCtx } from "./projections.ts";
@@ -171,6 +172,7 @@ export function writeLesson(ctx: MemCtx, l: LessonIn): Fact | null {
         : {}),
     how: "learn",
     who: l.who,
+    ...(l.threadId ? { reads: readIn(l.threadId, l.agentId) } : {}),
     why: `lesson:${l.how}`,
   });
   emitProposed(ctx, fact);

@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: files.
 
-## Capabilities (77)
+## Capabilities (81)
 
 - [access.actors.create](../capabilities/access.actors.create.md): Register an outside actor and issue a one-time token (works once, within 10 minutes)
 - [access.actors.list](../capabilities/access.actors.list.md): List outside actors (registered external tools such as Claude Code or Codex)
@@ -18,6 +18,8 @@ Requires: files.
 - [access.automation_senders](../capabilities/access.automation_senders.md): A person's press gives a Space Automation use of the mailboxes and numbers its send steps name, inside that person's own access, and takes back what no step names any more
 - [access.check](../capabilities/access.check.md): Access checker: can principal P do action A on resource R, with each step in plain words
 - [access.clears](../capabilities/access.clears.md): Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no only. The server, a call another capability made, or a person with Edit on it may ask; anyone else gets not found
+- [access.client_link](../capabilities/access.client_link.md): Whether a link that hands a resource to somebody outside the company may work: its maker still sees it, nothing above it is Confidential or Restricted, and the public link setting allows them. Server only
+- [access.company_holds](../capabilities/access.company_holds.md): Whether the whole company holds an agent, yes or no, for a screen that may read no sharing list
 - [access.connector_builder.grant](../capabilities/access.connector_builder.grant.md): Give an assistant the Connector builder role (Member permissions plus connectors.manage), making the role if the Space has none. Needs access.manage.
 - [access.connector_builder.status](../capabilities/access.connector_builder.status.md): Does this assistant hold the permission to build connectors, may the caller give it, and (when an item is named) may the assistant use that Vault item
 - [access.deciders](../capabilities/access.deciders.md): The people who hold Manage on a resource and so may decide a request about it. Used to route a request to a person even when the caller, an agent, cannot see the resource itself; it names people and shows nothing else
@@ -53,6 +55,7 @@ Requires: files.
 - [access.propose_change](../capabilities/access.propose_change.md): View-level Ask: store a drafted change for the editors of an object as a changeset or Review task; writes nothing to the object
 - [access.provider_check](../capabilities/access.provider_check.md): Which of these resources may not go to an AI provider, by the same label-against-provider rule a chat turn is held to
 - [access.reach](../capabilities/access.reach.md): What level the caller holds on each of up to 200 things, in one call: none, view, use, edit or manage. A thing that does not exist answers none, the same as one the caller cannot see
+- [access.reach_grant](../capabilities/access.reach_grant.md): System: the server lets people into a chat narrowed to some people, or takes them out again; use on one thread only, never called by a person or an agent
 - [access.record_marks](../capabilities/access.record_marks.md): For the rows of one record type: which differ from the type (their own audience or direct grants), and whether the caller was given the type or a row by name
 - [access.request](../capabilities/access.request.md): Ask the Manage holders of a resource (or the admins, for a permission) for access; one open request per person and resource
 - [access.requests.approve](../capabilities/access.requests.approve.md): Approve an access request: shares as the approver and tells the requester
@@ -74,6 +77,7 @@ Requires: files.
 - [access.roles.update](../capabilities/access.roles.update.md): Rename a custom role or change its clearance; built-in roles are locked
 - [access.share](../capabilities/access.share.md): Give a person, group, role, agent or automation a level on a resource (flows down; folders cover their items)
 - [access.shares_of](../capabilities/access.shares_of.md): Who has access to a resource, through what (direct, group, role, folder), with conditions and expiry; for a record type or a record also who it is open to and who may export
+- [access.tv_lists](../capabilities/access.tv_lists.md): A person's press gives a TV view of the lists its slides are counted from, inside that person's own access, and takes back the rest
 - [access.unshare](../capabilities/access.unshare.md): Remove a grant, or every grant of one source on a resource
 - [access.view_as](../capabilities/access.view_as.md): Preview what a member sees: a read-only preview session for 10 minutes (audited)
 - [folders.create](../capabilities/folders.create.md): Make a folder for one type of thing (Personal, or Space when the person may share)

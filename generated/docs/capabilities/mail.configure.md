@@ -11,7 +11,7 @@ Email setup, templates and inbox health: action status|test|smtp_*|address_*|mon
 | Grant level | use |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

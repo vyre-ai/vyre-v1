@@ -1,0 +1,1 @@
+- After you take control of a terminal, what you type goes to the terminal at once, and the cursor stays there while an agent works beside you.

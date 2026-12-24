@@ -18,7 +18,7 @@ LOOP (same steps for every worker kind):
 1. python3 trk.py brief {pid}   (the claim is done: status is in_progress and you are the assignee)
 2. Work in your own worktree: git -C {repo} fetch; git -C {repo} worktree add {wt_root}/{pid}-{slot} -b {branch} origin/main
    (a changes_requested packet continues on the existing remote branch {branch}; read the lead's note first: trk show {pid})
-3. Edit only the owned files below. Commits credit Irfad Imtiaz only: no Co-Authored-By, no Generated-with. No ts-nocheck, no ts-ignore, never edit changelog.md.
+3. Edit only the owned files below. Commits credit Ivan Ivers only: no Co-Authored-By, no Generated-with. No ts-nocheck, no ts-ignore, never edit changelog.md.
 4. Never run node or npm on this machine. Push the branch; CI runs everything. Poll gh run view every 2 to 3 minutes.
 5. Tick each checklist item with its own evidence: trk.py check {pid} N "evidence". Named tests must show ok in the linked CI run. Post proofs: trk.py proof {pid} KIND REF pass.
 6. trk.py submit {pid} "note". After approval open a PR and squash-merge once green.
@@ -155,7 +155,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
     p = sub.add_parser("prompt"); p.add_argument("--packet", required=True); p.add_argument("--actor", default="sonnet-w1"); p.add_argument("--slot", type=int, default=1)
-    p.add_argument("--tracker-dir", default="/Users/irfad/Claude/Orgs/Vyre/tracker"); p.add_argument("--repo", default="/Users/irfad/Claude/Orgs/Vyre/v1"); p.add_argument("--wt-root", default="/Users/irfad/Claude/Orgs/Vyre/v1-wt"); p.add_argument("--docs-root", default="")
+    p.add_argument("--tracker-dir", default="/Users/ivan/Claude/Orgs/Vyre/tracker"); p.add_argument("--repo", default="/Users/ivan/Claude/Orgs/Vyre/v1"); p.add_argument("--wt-root", default="/Users/ivan/Claude/Orgs/Vyre/v1-wt"); p.add_argument("--docs-root", default="")
     u = sub.add_parser("usage"); u.add_argument("--packet", required=True); u.add_argument("--in", dest="tin", type=int, required=True); u.add_argument("--out", dest="tout", type=int, required=True); u.add_argument("--cost", type=float, default=0.0)
     a = ap.parse_args()
     if a.mode == "prompt":

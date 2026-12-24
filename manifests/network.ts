@@ -81,6 +81,7 @@ export default defineManifest({
       "network.local_service_add",
       "Allow one service on this server's own computer or network (an address like http://host.docker.internal:4460, with its port): remote MCP servers and the HTTP step may then reach exactly that, and nothing else private. Cloud metadata addresses are never allowed",
       {
+        gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
         in: {
           address: t.str({ examples: ["http://host.docker.internal:4460"] }),
           label: t.opt(t.str({ description: "A name for the list, such as Document Studio" })),
@@ -135,6 +136,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("network.domain_set", "Set the Space address to an own domain (DNS check, then ACME)", {
+      gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
       in: { domain: t.str({ examples: ["space.example.com"] }) },
       out: { dnsOk: t.bool(), records: t.arr(t.obj({ type: t.str(), name: t.str(), value: t.str() })) },
       perm: "server.network",
@@ -214,7 +216,7 @@ export default defineManifest({
       },
     ),
     create("network.server_join_code", "Make a join code to add a cloud box or office Mac for compute", {
-      in: {},
+      in: { nickname: t.opt(t.str({ maxLength: 40 })) },
       out: { code: t.str({ examples: ["VYRE-1234-ABCD"] }), expiresAt: t.ts() },
       gate: { act: "admit", when: "gate.by_actor(input)" },
       perm: "server.network",
@@ -228,6 +230,7 @@ export default defineManifest({
       "network.my_computer_code",
       "Make a join code for your own computer or server (a Mac, PC or Linux box): it will run only your own agents. A nickname names it once it arrives; it also works in a Personal Space",
       {
+        gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
         in: { nickname: t.opt(t.str({ maxLength: 40, examples: ["home-box"] })) },
         out: {
           code: t.str({ examples: ["VYRE-1234-ABCD"] }),
@@ -492,6 +495,7 @@ export default defineManifest({
       "network.peer_server_code",
       "Add a server to your Personal Space: a one-time code for the install line. The server joins through Vyre's relay (no address needed), keeps a full copy in sync, keeps the Space going and runs scheduled work while your computers sleep",
       {
+        gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
         in: { nickname: t.opt(t.str({ maxLength: 40, examples: ["home-server"] })) },
         out: { code: t.str({ examples: ["VYRE-PS-eyJ2IjoxfQ"] }), expiresAt: t.ts() },
         level: "use",

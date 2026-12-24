@@ -3,7 +3,7 @@
 // from the screen is private to the person who opened it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatAudience, othersRead, within } from "../audience.ts";
+import { audienceText, chatAudience, othersRead, within } from "../audience.ts";
 
 const person = (id: string) => ({ kind: "person", id });
 const agent = { kind: "agent", id: "agt_a" };
@@ -51,9 +51,9 @@ test("an invite-only channel is its members; a public one is the Space's; a thre
       chn_p: { visibility: "public", members: [person("usr_dana")] },
     },
   );
-  assert.deepEqual(await chatAudience(call, "thr_i"), { space: false, people: ["usr_dana", "usr_maya"] });
+  assert.deepEqual(await chatAudience(call, "thr_i"), { space: false, people: ["usr_dana", "usr_maya"], invite: true });
   assert.equal((await chatAudience(call, "thr_p")).space, true);
-  assert.deepEqual(await chatAudience(call, "thr_it"), { space: false, people: ["usr_dana", "usr_maya"] });
+  assert.deepEqual(await chatAudience(call, "thr_it"), { space: false, people: ["usr_dana", "usr_maya"], invite: true });
 });
 
 test("a chat that cannot be read is Space-wide: nothing private goes in unless it is known to be safe", async () => {
@@ -99,4 +99,23 @@ test("within: a chat's people must all be among those the words were for", () =>
   assert.equal(within({ space: false, people: ["usr_dana", "usr_leo"] }, dm), false);
   assert.equal(within({ space: true, people: [] }, dm), false, "a Space-wide chat is never inside a group");
   assert.equal(within({ space: true, people: [] }, { space: true, people: [] }), true);
+});
+
+test("a chat open to its whole project is read by more than the people in it, and what is kept from it stays with those people", async () => {
+  const open = { kind: "chat", projectId: "prj_1", reach: "project", starter: "usr_dana", members: [person("usr_dana"), agent] };
+  const call = world({
+    thr_o: open,
+    thr_u: { kind: "thread", parentThreadId: "thr_o", projectId: "prj_1", reach: "project", members: [] },
+    thr_n: { ...open, reach: "people" },
+  });
+  const alone = { space: false, people: ["usr_dana"] };
+  for (const id of ["thr_o", "thr_u"]) {
+    const a = await chatAudience(call, id);
+    assert.equal(othersRead(a, "usr_dana"), true, "everybody who sees the project reads it");
+    assert.equal(within(a, alone), false, "so what is Dana's alone stays out");
+    assert.equal(within(a, a), true);
+    assert.equal(within(a, { ...a, project: "prj_2" }), false);
+    assert.equal(audienceText(a), audienceText(alone), "memory from it is kept for the people in it, never for the Space");
+  }
+  assert.deepEqual(await chatAudience(call, "thr_n"), alone, "narrowed to some people, it is theirs");
 });

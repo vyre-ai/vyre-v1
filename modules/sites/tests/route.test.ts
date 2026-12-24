@@ -12,7 +12,7 @@ import {
   routeByTicket,
 } from "../handlers/route.ts";
 import { configureDomainEdge } from "../handlers/route.ts";
-import { handlers } from "../impl.ts";
+import { handlers, spendSigninLink } from "../impl.ts";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import { harness as base } from "../fixtures/world.ts";
@@ -289,6 +289,32 @@ test("with an artifact host, artifact_open gives a one-time code for it: one use
     const code2 = /^\/x\/([0-9a-f]{48})$/.exec(again.path)?.[1] as string;
     assert.equal(await exchangeArtifactCode(w.ctx, code2, again.expiresAt + 1), null);
     assert.equal(await exchangeArtifactCode(w.ctx, "0".repeat(48), now), null);
+  } finally {
+    configureRoutes(null);
+  }
+});
+
+test("a sign-in link for a site: one use, two minutes, for that site only, never a cookie, and it goes on to a page of that site", async () => {
+  const w = harness();
+  configureRoutes(host({ sitesDomain: () => "sites.vyre.run" }) as never);
+  try {
+    const { siteId } = (await h["sites.create"]!(w.ctx, { name: "Numbers", port: 3000 })).site;
+    const link = async (next: string): Promise<{ code: string; next: string | null; host: string; expiresAt: number }> => {
+      const made = await h["sites.signin_link"]!(w.ctx, { siteId, next });
+      const url = new URL(made.url);
+      return { code: url.searchParams.get("t") as string, next: url.searchParams.get("next"), host: url.host, expiresAt: made.expiresAt };
+    };
+    const now = w.ctx.now();
+    const first = await link("/cases?x=1");
+    assert.equal(first.next, "/cases?x=1");
+    assert.match(first.host, /\.sites\.vyre\.run$/);
+    assert.equal(await routeByTicket(w.ctx, siteId, first.code, now), null, "what is in the link is no cookie");
+    assert.equal(await spendSigninLink(w.ctx.db, "sit_other", first.code, now), null, "for this site only");
+    assert.equal(await spendSigninLink(w.ctx.db, siteId, first.code, now), w.ctx.principal.id);
+    assert.equal(await spendSigninLink(w.ctx.db, siteId, first.code, now), null, "a second use is refused");
+    const late = await link("/");
+    assert.equal(await spendSigninLink(w.ctx.db, siteId, late.code, late.expiresAt), null, "it ends after two minutes");
+    for (const next of ["//evil.example", "/\\evil.example", "/\t/evil.example"]) assert.equal((await link(next)).next, "/", JSON.stringify(next));
   } finally {
     configureRoutes(null);
   }

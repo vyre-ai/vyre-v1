@@ -1,0 +1,378 @@
+// Files: what changed lately, the folders, the connected places; open a folder; find by name. Ported from prototypes/next-things.
+// All state is inside mount(). The screen reads through ctx.data and opens things through ctx.onOpen.
+import { esc } from "../esc.ts";
+import type { Surface, SurfaceCtx } from "../surface.ts";
+import type { Peek } from "./preview.ts";
+import { COMPANY_NAME, COMPANY_ID, isDatabase, loadFind, loadFront, loadInside, loadName } from "./place.ts";
+import { dbTable } from "./db-table.ts";
+import type { DbTable } from "./db-table.ts";
+import { loadPeople, loadPeeks, loadInsidePictures } from "./extras.ts";
+import type { Front, Inside, Node } from "./queries.ts";
+import { drives, headRow, row, sorted, tile, views } from "./view.ts";
+import { createAdding } from "./adding.ts";
+import { createActing } from "./acting.ts";
+import { createNote } from "./note.ts";
+import type { Folder } from "./adding.ts";
+import type { Look, Person, SortKey } from "./view.ts";
+
+const PAGE = 60;
+const MANY = 24;
+interface Step {
+  id: string;
+  name: string;
+  scroll: number;
+}
+
+export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string): boolean; hint(): string } {
+  let ctx = ctx0;
+  let gone = false;
+  let gen = 0;
+  const ac = new AbortController();
+  const path: Step[] = [];
+  const peeks = new Map<string, Peek>();
+  const inside = new Map<string, Node[]>();
+  let who = new Map<string, Person>();
+  let front: Front | null = null;
+  let folder: Inside | null = null;
+  let found: Node[] | null = null;
+  let find = "";
+  let failed = false;
+  let moreFailed = false;
+  let more = 0;
+  let sortKey: SortKey = "name";
+  let sortDir: 1 | -1 = 1;
+  const asRows = new Map<string, boolean>();
+  let frontScroll = 0;
+  let off: () => void = () => undefined;
+  let grid: { id: string; table: DbTable } | null = null;
+
+  el.classList.add("v2", "v2-files");
+  // a list's way back opens Files inside Company; a folder found by search opens inside that folder, its name read with it
+  if (ctx.id) path.push({ id: ctx.id, name: ctx.id === COMPANY_ID ? COMPANY_NAME : "", scroll: 0 });
+  const here = (): string => (find ? "find" : (path[path.length - 1]?.id ?? ""));
+  const rows = (many: number): boolean => asRows.get(here()) ?? many > MANY;
+  const look = (): Look => ({ now: ctx.now(), peeks, inside, who, renaming: acting.renaming() });
+
+  const listing = (nodes: readonly Node[], where: boolean): string => {
+    const l = look();
+    const inRows = rows(nodes.length);
+    const all = inRows ? sorted(nodes, sortKey, sortDir, l) : [...nodes];
+    const shown = all.slice(0, PAGE * (more + 1));
+    const rest = all.length - shown.length;
+    const next = !find && folder?.next;
+    const button = rest > 0 || next ? `<button class="mr" data-a="more">${moreFailed ? "Could not read more. Try again" : rest > 0 ? `${rest} more` : "More"}</button>` : "";
+    return inRows ? `<div class="fl">${headRow(sortKey, sortDir, where)}${shown.map((n) => row(n, l, where)).join("")}${button}</div>` : `<div class="fg">${shown.map((n) => tile(n, l, where)).join("")}</div>${button}`;
+  };
+
+  const bar = (title: string, many: number): string =>
+    `<div class="fbar"><div class="cr">${title}</div>${note.html()}${acting.bar()}${adding.bar()}${views(rows(many))}</div>`;
+
+  /** Where an added file goes from here: the folder that is open, else the person's own. Nowhere while finding, in a database or a list. */
+  function target(): Folder | null {
+    const step = path[path.length - 1];
+    if (find || failed) return null;
+    if (!step) return front?.home ?? null;
+    if (isDatabase(step.id) || step.id.includes("|")) return null;
+    if (step.id === COMPANY_ID) return folder?.into ? { id: folder.into, name: step.name } : null;
+    return { id: step.id, name: step.name };
+  }
+
+  function body(): string {
+    if (failed) return `<p class="ds7 em7">Files could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
+    if (find) {
+      if (!found) return `${bar(`<h1>Finding \u201c${esc(find)}\u201d</h1>`, 0)}<p class="ds7 em7">Looking.</p>`;
+      const head = `<h1>${found.length ? found.length : "Nothing"} for \u201c${esc(find)}\u201d</h1><button class="lk" data-a="clear">Clear</button>`;
+      return bar(head, found.length) + (found.length ? listing(found, true) : `<p class="ds7">Ask an agent to make it, or look in another folder.</p>`);
+    }
+    const step = path[path.length - 1];
+    if (step) {
+      const crumb = `<button data-a="goto" data-depth="0">Files</button><i>/</i>${path.map((p, i) => (i === path.length - 1 ? `<h1>${esc(p.name)}</h1>` : `<button data-a="goto" data-depth="${i + 1}">${esc(p.name)}</button><i>/</i>`)).join("")}`;
+      if (step.id.includes("|")) return `<div class="fbar"><div class="cr">${crumb}</div></div><div data-slot="table"></div>`;
+      if (!folder) return `${bar(crumb, 0)}<p class="ds7 em7">Opening.</p>`;
+      return bar(crumb, folder.nodes.length) + (folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`);
+    }
+    if (!front) return `<p class="ds7 em7">Opening Files.</p>`;
+    const l = look();
+    const inRows = asRows.get("") ?? false;
+    const list = (ns: readonly Node[], cls: string): string => (inRows ? `<div class="fl">${ns.map((n) => row(n, l)).join("")}</div>` : `<div class="${cls}">${ns.map((n) => tile(n, l)).join("")}</div>`);
+    const missing = front.missing.length ? `<p class="ds7">Could not read ${front.missing.map((m) => (m === "changed" ? "what changed" : m === "pages" ? "published pages" : m)).join(" or ")}. <button class="lk" data-a="retry">Try again</button></p>` : "";
+    const changed = front.changed.length ? list(front.changed, "fg one") : `<p class="ds7">Nothing has changed yet. What your agents make shows up here.</p>`;
+    return `${bar("<h1>Just changed</h1>", 0)}${missing}${changed}<h2>Folders</h2>${list(front.folders, "fg")}${front.drives.length ? `<h2>Connected</h2>${drives(front.drives)}` : ""}`;
+  }
+
+  function draw(): void {
+    if (gone) return;
+    const top = el.scrollTop;
+    // what was focused is found again by what it does, so a view button or a sort heading keeps the keyboard's place
+    const spot = (x: HTMLElement): string => ["a", "k", "id", "depth"].map((k) => x.dataset[k] ?? "").join("|");
+    const active = el.ownerDocument.activeElement as HTMLElement | null;
+    const at = active && el.contains(active) && active.dataset["a"] ? spot(active) : "";
+    el.dataset["theme"] = ctx.theme;
+    acting.before();
+    el.innerHTML = `<div class="col fx">${body()}</div>`; // standard-ok: every value in body() goes through esc()
+    seat();
+    el.scrollTop = top;
+    if (at) [...el.querySelectorAll<HTMLElement>("[data-a]")].find((x) => spot(x) === at)?.focus({ preventScroll: true });
+    // last: a name being typed, or an open menu, has the keyboard
+    acting.after();
+  }
+
+  /** A database table keeps its own element: it is put back into the page after each redraw, and closed when the person leaves it. */
+  function seat(): void {
+    const step = path[path.length - 1];
+    const id = !find && step?.id.includes("|") ? step.id : "";
+    if (grid && grid.id !== id) {
+      grid.table.unmount();
+      grid = null;
+    }
+    if (!id) return;
+    if (!grid) {
+      const cut = id.indexOf("|");
+      grid = { id, table: dbTable(el.ownerDocument, ctx.data, id.slice(0, cut), id.slice(cut + 1), step!.name, (row) => ctx.onOpen({ kind: "data", id: row })) };
+    }
+    el.querySelector("[data-slot=table]")?.append(grid.table.el);
+  }
+
+  /** Small pictures arrive after the names, so the screen never waits for them. */
+  function pictures(nodes: readonly Node[], folders: readonly Node[], g: number): void {
+    const fill = async (): Promise<void> => {
+      const kids = await loadInsidePictures(ctx.data, folders.slice(0, MANY), inside);
+      if (g !== gen) return;
+      draw();
+      if (await loadPeeks(ctx.data, [...nodes.slice(0, PAGE), ...kids], peeks, ctx.blobUrl)) if (g === gen) draw();
+    };
+    void fill().catch(() => undefined); // standard-ok: a picture that cannot be read leaves the plain page
+  }
+
+  async function load(): Promise<void> {
+    const g = ++gen;
+    failed = false;
+    moreFailed = false;
+    more = 0;
+    const step = path[path.length - 1];
+    try {
+      if (find) {
+        found = null;
+        draw();
+        const r = await loadFind(ctx.data, find);
+        if (g !== gen) return;
+        found = r;
+        draw();
+        pictures(r, r.filter((n) => n.kind === "folder"), g);
+        return;
+      }
+      if (step) {
+        folder = null;
+        draw();
+        if (step.id.includes("|")) return;
+        if (!step.name) step.name = await loadName(ctx.data, step.id);
+        const r = await loadInside(ctx.data, step.id);
+        if (g !== gen) return;
+        folder = r;
+        draw();
+        pictures(r.nodes, r.nodes.filter((n) => n.kind === "folder"), g);
+        return;
+      }
+      if (!front) draw();
+      const r = await loadFront(ctx.data);
+      if (g !== gen) return;
+      front = r;
+      draw();
+      el.scrollTop = frontScroll;
+      pictures(r.changed, r.folders, g);
+    } catch {
+      if (g !== gen) return;
+      failed = true;
+      draw();
+    }
+  }
+
+  /** Read what is on screen again without clearing it first. */
+  async function refresh(): Promise<void> {
+    if (gone) return;
+    const g = ++gen;
+    const step = path[path.length - 1];
+    try {
+      if (find) {
+        const r = await loadFind(ctx.data, find);
+        if (g !== gen) return;
+        found = r;
+        draw();
+      } else if (step) {
+        const r = await loadInside(ctx.data, step.id);
+        if (g !== gen) return;
+        folder = r;
+        draw();
+        pictures(r.nodes, r.nodes.filter((n) => n.kind === "folder"), g);
+      } else {
+        const r = await loadFront(ctx.data);
+        if (g !== gen) return;
+        front = r;
+        draw();
+        pictures(r.changed, r.folders, g);
+      }
+    } catch {
+      draw(); // what is shown stays; the note already says what happened
+    }
+  }
+
+  async function further(): Promise<void> {
+    const step = path[path.length - 1];
+    const all = find ? (found?.length ?? 0) : (folder?.nodes.length ?? 0);
+    if (PAGE * (more + 1) >= all && step && folder?.next && !find) {
+      const g = gen;
+      try {
+        const r = await loadInside(ctx.data, step.id, folder.next);
+        if (g !== gen) return;
+        folder = { nodes: [...folder.nodes, ...r.nodes], total: r.total, ...(r.next ? { next: r.next } : {}) };
+      } catch {
+        moreFailed = true; // said on the button, which can be pressed again
+        draw();
+        return;
+      }
+    }
+    moreFailed = false;
+    more += 1;
+    draw();
+    const g = gen;
+    const nodes = (find ? found : folder?.nodes) ?? [];
+    pictures(nodes.slice(PAGE * more), [], g);
+  }
+
+  function open(kind: string, id: string, name: string): void {
+    if (kind === "file" || kind === "page") return ctx.onOpen({ kind: "file", id });
+    if (kind === "list") return ctx.onOpen({ kind: "data", view: "table", id });
+    const step = path[path.length - 1];
+    if (step) step.scroll = el.scrollTop;
+    else if (!find) frontScroll = el.scrollTop;
+    find = "";
+    note.forget();
+    acting.forget();
+    path.push({ id, name, scroll: 0 });
+    el.scrollTop = 0;
+    void load();
+  }
+
+  function goto(depth: number): void {
+    note.forget();
+    acting.forget();
+    path.length = depth;
+    const back = path[depth - 1]?.scroll ?? frontScroll;
+    find = "";
+    void load().then(() => {
+      el.scrollTop = back;
+    });
+  }
+
+  const note = createNote({ ctx: () => ctx, draw, refresh });
+  const adding = createAdding({ el, signal: ac.signal, ctx: () => ctx, target, draw, refresh, note });
+  const acting = createActing({
+    el,
+    signal: ac.signal,
+    ctx: () => ctx,
+    note,
+    nodes: () => (find ? (found ?? []) : path.length ? (folder?.nodes ?? []) : [...(front?.changed ?? []), ...(front?.folders ?? []), ...(front?.drives ?? [])]),
+    target,
+    path: () => path,
+    places: async () => (front ??= await loadFront(ctx.data)).folders,
+    finding: () => find !== "",
+    open,
+    draw,
+    refresh,
+  });
+
+  el.addEventListener(
+    "click",
+    (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
+      if (!b || !el.contains(b)) return;
+      const d = b.dataset;
+      if (d["a"] === "open") open(d["kind"] ?? "", d["id"] ?? "", d["name"] ?? "");
+      else if (d["a"] === "goto") goto(Number(d["depth"] ?? 0));
+      else if (d["a"] === "clear") goto(path.length);
+      else if (d["a"] === "retry") void load();
+      else if (d["a"] === "add") adding.choose();
+      else if (d["a"] === "undo") note.undo();
+      else if (d["a"] === "more") void further();
+      else if (d["a"] === "grid" || d["a"] === "rows") {
+        asRows.set(here(), d["a"] === "rows");
+        draw();
+      } else if (d["a"] === "sort") {
+        const k = d["k"] as SortKey;
+        sortDir = sortKey === k ? (sortDir === 1 ? -1 : 1) : 1;
+        sortKey = k;
+        draw();
+      }
+    },
+    { signal: ac.signal },
+  );
+  el.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && (find || path.length)) {
+        e.preventDefault();
+        e.stopPropagation();
+        goto(find ? path.length : path.length - 1);
+        return;
+      }
+      if (!e.key.startsWith("Arrow") || (e.target as HTMLElement).closest(".fdb")) return;
+      const items = [...el.querySelectorAll<HTMLElement>("[data-a=open]")];
+      const at = items.indexOf((e.target as HTMLElement).closest<HTMLElement>("[data-a=open]") as HTMLElement);
+      if (at < 0) return;
+      e.preventDefault();
+      const box = items[at]!.getBoundingClientRect();
+      const up = e.key === "ArrowUp";
+      const next =
+        e.key === "ArrowLeft" || e.key === "ArrowRight"
+          ? items[at + (e.key === "ArrowRight" ? 1 : -1)]
+          : items
+              .map((x) => ({ x, r: x.getBoundingClientRect() }))
+              .filter(({ r }) => (up ? box.top - r.top : r.top - box.top) > 8)
+              .sort((a, b) => Math.abs(a.r.top - box.top) * 4 + Math.abs(a.r.left - box.left) - Math.abs(b.r.top - box.top) * 4 - Math.abs(b.r.left - box.left))[0]?.x;
+      next?.focus();
+    },
+    { signal: ac.signal },
+  );
+
+  void loadPeople(ctx.data).then((p) => {
+    who = p;
+    draw();
+  });
+  void load();
+  off = ctx.data.watch("files.place.changed", {}, () => {
+    // something was made or changed: read the front again, quietly
+    if (front && !path.length && !find) void load();
+  });
+
+  return {
+    update(next) {
+      ctx = { ...ctx, ...next };
+      draw();
+    },
+    addFiles: () => adding.choose(),
+    say(text) {
+      const t = text.trim().replace(/[.!?]+$/, "");
+      const s = /^sort (?:them )?by (name|date|time|newest|who)$/i.exec(t);
+      if (s) {
+        sortKey = /name/i.test(s[1]!) ? "name" : /who/i.test(s[1]!) ? "by" : "when";
+        sortDir = 1;
+        asRows.set(here(), true);
+        draw();
+        return true;
+      }
+      find = t.replace(/^(?:please\s+)?(?:find|show|open|get|search)\s+(?:me\s+)?(?:for\s+)?(?:(?:the|all|any|my)\s+)*(?:files?\s+(?:about|for|from)\s+)?/i, "");
+      if (!find) return false;
+      void load();
+      return true;
+    },
+    hint: () => "Find a file, or say how to sort them",
+    unmount() {
+      gone = true;
+      gen += 1;
+      off();
+      grid?.table.unmount();
+      ac.abort();
+      el.innerHTML = "";
+    },
+  };
+}

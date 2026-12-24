@@ -17,7 +17,7 @@ const CURSOR_EVERY_MS = 100;
 const CURSOR_EVERY_EVENTS = 500;
 const MAX_PROJECTION_TRIES = 5;
 const PAGE = 200;
-/** After this many ms of synchronous work a pass lets the event loop run: a page of 200 heavy events held the loop for seconds on a large Space (Meier, Nov 2026). */
+/** After this many ms of synchronous work a pass lets the event loop run: a page of 200 heavy events held the loop for seconds on a large Space (Larkin, Nov 2026). */
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isAsync = (p: unknown): p is AsyncConsumer =>

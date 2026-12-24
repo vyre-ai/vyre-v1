@@ -39,8 +39,10 @@ type In = {
 
 ```ts
 type Out = {
-  planId: string;
-  blockId: string;
+  planId?: string;
+  blockId?: string;
+  messageId?: string;
+  notAsked?: string;
 };
 ```
 
@@ -70,6 +72,8 @@ type Out = {
   },
   "output": {
     "blockId": "blk_a1b2c3",
+    "messageId": "msg_a1b2c3",
+    "notAsked": "example",
     "planId": "pln_a1b2c3"
   }
 }

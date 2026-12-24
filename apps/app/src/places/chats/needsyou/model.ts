@@ -1,5 +1,6 @@
 // Needs you, with no renderer (spec 3.2 flow 7, 2.8): one list in the queue's order as the prototype lists it (ruling 45), a quiet kind filter, and the request on the right with what, why,
 // source, one primary action and Send back. The rules live here so the tests drive them directly.
+import { readable } from "../../../../../../lib/hold-fold.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { capText, stripTags } from "../../../../../../lib/html-text.ts";
 
@@ -368,40 +369,51 @@ export function blockView(b: Task["blocks"][number], gate = false): BlockView {
           ? `${str(r.name)} <${str(r.address)}>`
           : str(r.name) || str(r.address) || str(r.handle) || str(r.id)
         : str(r);
-    const to = (Array.isArray(i.to) ? i.to.map(named) : [named(i.to ?? i.recipient ?? i.person ?? i.channel)])
-      .filter((x) => x !== "")
-      .join(", ");
-    const subject = str(i.subject ?? i.title);
-    const body = stripTags(capText(str(i.text ?? i.body ?? i.message ?? i.content ?? i.html))).trim();
+    const toKey = ["to", "recipient", "person", "channel"].find((k) => i[k] !== undefined && i[k] !== null) ?? "to";
+    const to = (Array.isArray(i[toKey]) ? (i[toKey] as unknown[]) : [i[toKey]]).map(named).filter((x) => x !== "").join(", ");
+    const subjectKey = str(i.subject) !== "" ? "subject" : "title";
+    const subject = str(i[subjectKey]);
+    const bodyKey = ["text", "body", "message", "content", "html"].find((k) => str(i[k]) !== "") ?? "";
+    // only HTML loses its tags: in plain words "<...>" is part of what is said
+    const body = (bodyKey === "html" ? stripTags(capText(str(i[bodyKey]))) : str(i[bodyKey])).trim();
     const pairs: [string, string][] = [];
     if (to) pairs.push(["To", to]);
     if (subject) pairs.push(["Subject", subject]);
-    if (body)
-      return pairs.length > 0
-        ? { type: "quote", lines: [...pairs.map(([k, v]) => `${k}: ${v}`), "", ...body.split("\n")] }
-        : { type: "quote", lines: body.split("\n") };
-    if (pairs.length > 0) return { type: "pairs", pairs };
-    const scalars = Object.entries(i)
-      .filter(([, v]) => typeof v === "string" || typeof v === "number")
-      .slice(0, 5)
-      .map(([k, v]): [string, string] => [k.replaceAll("_", " "), str(v).slice(0, 120)]);
-    return scalars.length > 0 ? { type: "pairs", pairs: scalars } : { type: "line", text: "A held act" };
+    // whatever else the step carries is read out too: nothing a yes covers is left off
+    const used = new Set([toKey, subjectKey, bodyKey, "idempotencyKey", ...(bodyKey === "text" || bodyKey === "body" ? ["html"] : [])]);
+    const rest = Object.entries(i)
+      .filter(([k]) => !used.has(k) && !/Ids?$/.test(k))
+      .map(([k, v]): [string, string] => [k.replaceAll("_", " "), readable(v)])
+      .filter(([, v]) => v !== "");
+    if (body) {
+      const after = rest.flatMap(([k, v]) => `${k}: ${v}`.split("\n"));
+      const lines = [...(pairs.length > 0 ? [...pairs.map(([k, v]) => `${k}: ${v}`), ""] : []), ...body.split("\n")];
+      return { type: "quote", lines: after.length > 0 ? [...lines, "", ...after] : lines };
+    }
+    const all = [...pairs, ...rest];
+    return all.length > 0 ? { type: "pairs", pairs: all } : { type: "line", text: "A held act" };
   }
   const label = isRec(d) ? str(d.title ?? d.name ?? d.caption) : "";
   return { type: "line", text: label ? `${b.type.replaceAll("_", " ")}: ${label}` : b.type.replaceAll("_", " ") };
 }
 
+/** Who asks: the person or agent who wants the access when the server made the card for them, else whoever made the task. */
+export function requesterOf(t: Task): string {
+  const d = t.blocks.find((b) => b.type === "access_request")?.data;
+  return (isRec(d) && str(d.requester)) || t.createdBy;
+}
+
 /** A request Vyre itself made (a connection that stopped working, any step the system runs): it is from "Vyre", or from the app it is about ("Composio", named in the task's own notes), never from a person. Null for a request an agent or a person made. */
 export function originOf(t: Task): string | null {
   const system =
-    t.createdBy.startsWith("svc_") || (t.source?.kind === "manual" && t.source.id.startsWith("connection:"));
+    requesterOf(t).startsWith("svc_") || (t.source?.kind === "manual" && t.source.id.startsWith("connection:"));
   if (!system) return null;
   return t.workingNotes["origin"] || "Vyre";
 }
 
 /** Who made the request, as a person reads it: the origin for a system request, else the name of the agent or person. */
 export function fromName(t: Task, nameOf: (id: string) => string): string {
-  return originOf(t) ?? nameOf(t.createdBy);
+  return originOf(t) ?? nameOf(requesterOf(t));
 }
 
 const ROLES: Record<string, string> = {
@@ -538,7 +550,7 @@ export function participants(t: Task, kindOf: (id: string) => string): Participa
     order.push(id);
     roles.set(id, { kind, roles: [role] });
   };
-  add(t.createdBy, kindOf(t.createdBy), "Requester");
+  add(requesterOf(t), kindOf(requesterOf(t)), "Requester");
   add(t.assigned.id, t.assigned.kind, "Assigned");
   if (t.reviewer) add(t.reviewer.id, t.reviewer.kind, "Reviewer");
   if (t.approver) add(t.approver.id, t.approver.kind, "Approver");

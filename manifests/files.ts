@@ -731,7 +731,7 @@ export default defineManifest({
     ),
     read(
       "files.list",
-      "List files and folders in a folder or a section (Personal, Shared with me, Space). deep with section space lists every file in every Space folder the caller may see; q keeps names that contain it",
+      "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
       {
         level: "member",
         in: {
@@ -741,6 +741,7 @@ export default defineManifest({
           sort: t.opt(t.enm("name", "updated", "size", "kind")),
           dir: t.opt(t.enm("asc", "desc")),
           deep: t.opt(t.bool()),
+          changed: t.opt(t.bool()),
           q: t.opt(t.str({ maxLength: 200 })),
           ...pageIn,
         },
@@ -905,6 +906,7 @@ export default defineManifest({
       "files.create",
       'Create a file from text (content.text), base64 or an uploaded blob, in a folder; with no folder it goes in the person\'s own files. A name already taken becomes "name (2)" for an agent. A direct write holds at most 256 KB: split larger content into several files',
       {
+        gate: { act: "authority", scope: "agents", when: "files.policy_file(input)" },
         in: {
           folderId: id.folder,
           name: t.str(),
@@ -926,6 +928,7 @@ export default defineManifest({
       "files.create_many",
       "Up to 200 files in one folder in one call, all or none; each as files.create takes it",
       {
+        gate: { act: "authority", scope: "agents", when: "files.policy_file(input)" },
         in: {
           folderId: id.folder,
           files: t.arr(t.obj({ name: t.str(), content: t.opt(content) }), { minItems: 1, maxItems: 200 }),
@@ -942,6 +945,7 @@ export default defineManifest({
       "files.write",
       "Replace the content of a file, at most 256 KB at once. In a Review changes folder an agent write lands in a changeset and syncs only on Approve",
       {
+        gate: { act: "authority", scope: "agents", when: "files.policy_file(input)" },
         in: { fileId: id.file, content, baseVersion: t.opt(t.int({ minimum: 1 })), reason: t.opt(t.str()) },
         out: { file: fileRow, versionId: t.opt(id.version), changesetId: t.opt(id.changeset) },
         on: ["file", "/fileId"],
@@ -956,6 +960,7 @@ export default defineManifest({
       "files.save",
       "Save a guidance file (VYRE.md, AGENT.md, agent.toml, routine prompts): snapshot first, lint, then commit as a version",
       {
+        gate: { act: "authority", scope: "agents", when: "files.save_other(input)" },
         in: {
           fileId: id.file,
           text: t.str(),
@@ -990,6 +995,7 @@ export default defineManifest({
       },
     ),
     write("files.rename", "Rename a file", {
+      gate: { act: "authority", scope: "agents", when: "files.policy_file(input)" },
       in: { fileId: id.file, name: t.str() },
       out: { file: fileRow, changesetId: t.opt(id.changeset) },
       on: ["file", "/fileId"],
@@ -1000,6 +1006,7 @@ export default defineManifest({
       errors: ["validation.duplicate"],
     }),
     write("files.move", "Move a file to another folder (grants of the new folder apply, nothing is copied)", {
+      gate: { act: "authority", scope: "access", when: "files.move_widens(input)" },
       in: { fileId: id.file, toFolderId: id.folder, name: t.opt(t.str()) },
       out: { file: fileRow, changesetId: t.opt(id.changeset) },
       on: ["file", "/fileId"],
@@ -1007,14 +1014,15 @@ export default defineManifest({
       emits: ["file.moved", "file.renamed", "changeset.opened", "changeset.updated"],
       tool: "files",
       offline: "queue",
-      errors: ["validation.duplicate"],
+      errors: ["validation.duplicate", "permission.on_hold"],
     }),
     create("files.copy", "Copy a file into a folder", {
+      gate: { act: "authority", scope: "access", when: "files.restore_asks(input)" },
       in: { fileId: id.file, toFolderId: id.folder, name: t.opt(t.str()) },
       out: { file: fileRow },
       make: ["file", "/toFolderId"],
       perm: "files.write",
-      emits: ["file.created", "file.version_added"],
+      emits: ["file.created", "file.version_added", "file.needs_review"],
       tool: "files",
     }),
     write("files.delete", "Move a file to Trash", {
@@ -1029,12 +1037,14 @@ export default defineManifest({
       errors: ["permission.on_hold"],
     }),
     write("files.restore", "Bring a file back from Trash", {
+      gate: { act: "authority", scope: "access", when: "files.restore_asks(input)" },
       in: { fileId: id.file, toFolderId: t.opt(id.folder) },
       out: { file: fileRow },
       on: ["file", "/fileId"],
       perm: "files.delete",
       emits: ["file.restored"],
       tool: "files",
+      errors: ["permission.on_hold"],
     }),
     write("files.purge", "Delete a file from Trash for good", {
       in: { fileId: id.file },
@@ -1067,6 +1077,7 @@ export default defineManifest({
       emits: ["file.purged", "folder.purged"],
       tool: "files",
       risk: "high",
+      errors: ["permission.on_hold"],
     }),
     // ---- versions (One History)
     read("files.versions", "List versions of a file with who and why", {
@@ -1077,6 +1088,7 @@ export default defineManifest({
       label: "check",
     }),
     write("files.restore_version", "Restore a file to an earlier version (a new version is added)", {
+      gate: { act: "authority", scope: "agents", when: "files.save_other(input)" },
       in: { fileId: id.file, versionId: id.version },
       out: { file: fileRow, versionId: id.version },
       on: ["file", "/fileId"],
@@ -1114,6 +1126,7 @@ export default defineManifest({
       "files.share",
       "Share a file with a person, group, role or agent at View, Use, Edit or Manage (folders use access.share)",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { fileId: id.file, subject: subjectRef, level },
         out: { ok: t.bool() },
         on: ["file", "/fileId"],
@@ -1122,17 +1135,6 @@ export default defineManifest({
         tool: "files",
       },
     ),
-    outward("files.share_external", "Make a view-only link to a file for someone outside the Space, with an expiry", {
-      in: { fileId: id.file, expiresAt: t.opt(t.ts()) },
-      out: { url: t.str(), linkId, expiresAt: t.opt(t.ts()) },
-      on: ["file", "/fileId"],
-      perm: "files.share_external",
-      level: "manage",
-      gate: { act: "send", when: "actor.kind != 'person'" },
-      emits: ["file.shared_external"],
-      tool: "files",
-      errors: ["permission.above_clearance"],
-    }),
     read("files.external_links", "List the outside links of a file", {
       in: { fileId: id.file },
       out: {
@@ -1226,6 +1228,7 @@ export default defineManifest({
       "files.agent_access.set",
       "Set Agent access on a folder or a file (on Available, redact Redacted, off Not available); null follows the folder above",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { target, value: t.nullable(agentAccess) },
         out: accessOut,
         dyn: { ref: "/target", allowed: ["file", "folder"] },
@@ -1284,6 +1287,7 @@ export default defineManifest({
       },
     ),
     write("files.marks.remove", "Un-redact or remove a highlight; only a person takes a redaction off", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { markId },
       out: { removed: t.bool() },
       level: "view",
@@ -1301,19 +1305,21 @@ export default defineManifest({
       "files.review",
       "Mark a file reviewed for AI (Done): agents may read its redacted version, and every agent that asked is woken",
       {
-        in: { fileId: id.file },
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
+        // version: the one the person looked at; a newer one is refused
+        in: { fileId: id.file, version: t.opt(t.int({ minimum: 1 })) },
         out: { reviewed: t.obj({ by: t.str(), at: t.ts(), version: t.int() }), woke: t.int({ minimum: 0 }) },
         on: ["file", "/fileId"],
         level: "view",
         audit: "always",
         emits: ["file.reviewed", "file.redact_ready", "file.needs_review"],
         agent: false,
-        errors: ["validation.precondition_failed"],
+        errors: ["validation.precondition_failed", "validation.version_conflict"],
       },
     ),
     write(
       "files.redact.request",
-      "Ask a person to review a file in a Redacted folder before you read it (Redact before I can read); you are woken when it is ready",
+      "Ask a person to review a file in a Redacted folder before you read it. When they mark it reviewed, you are woken in the chat you asked from",
       {
         in: { fileId: id.file },
         out: { requestId: t.nullable(redactRequestId), state: t.enm("clear", "redacted", "needs", "off") },
@@ -1338,6 +1344,13 @@ export default defineManifest({
         out: {
           suggestions: t.arr(t.obj({ kind: t.str(), label: t.str(), text: t.str(), count: t.int({ minimum: 1 }) })),
           textLayer: t.bool(),
+          gaps: t.arr(
+            t.enm("contacts", "text", "text_cut"),
+            {
+              description:
+                "What could not be checked: contacts (the list was not read to its end), text (no words could be read), text_cut (only the first part of a long file). Empty: everything was checked",
+            },
+          ),
           checkedBy: t.enm("patterns"),
         },
         on: ["file", "/fileId"],
@@ -1407,6 +1420,7 @@ export default defineManifest({
       errors: ["validation.duplicate"],
     }),
     write("files.folder.rename", "Rename a folder", {
+      gate: { act: "authority", scope: "access", when: "files.folder_skill(input)" },
       in: { folderId: id.folder, name: t.str() },
       out: { folder: folderRow },
       on: ["folder", "/folderId"],
@@ -1419,13 +1433,14 @@ export default defineManifest({
       "files.folder.move",
       "Move a folder under another folder, or to the top of its tree when no folder is given (its sharing follows the new parent)",
       {
+        gate: { act: "authority", scope: "access", when: "files.move_widens(input)" },
         in: { folderId: id.folder, toParentId: t.opt(id.folder) },
         out: { folder: folderRow },
         on: ["folder", "/folderId"],
         perm: "files.write",
         emits: ["folder.moved"],
         tool: "files",
-        errors: ["validation.precondition_failed"],
+        errors: ["validation.precondition_failed", "permission.on_hold"],
       },
     ),
     write("files.folder.delete", "Move a folder and its files to Trash", {
@@ -1439,6 +1454,7 @@ export default defineManifest({
       errors: ["permission.on_hold"],
     }),
     write("files.folder.restore", "Bring a folder back from Trash", {
+      gate: { act: "authority", scope: "access", when: "files.folder_back_asks(input)" },
       in: { folderId: id.folder },
       out: { folder: folderRow },
       on: ["folder", "/folderId"],
@@ -1450,6 +1466,7 @@ export default defineManifest({
       "files.folder.settings",
       "Change Review changes, sensitivity label or the working-folder flags of a folder; the mounts module marks a mounted folder with its source (null takes the mark off)",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           folderId: id.folder,
           reviewChanges: t.opt(t.bool()),
@@ -1565,6 +1582,7 @@ export default defineManifest({
       "changesets.review_externally",
       "Open a changeset to an outside agent (Claude Code, Codex) with a read and comment token; returns a one-time review link (the token is in the link, shown once, never logged)",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { changesetId: id.changeset, actorId: t.opt(id.actor) },
         out: {
           actorId: id.actor,
@@ -1736,7 +1754,6 @@ export default defineManifest({
         comment: ["files.comments.add", { fileId: "/state/fileId", anchor: "/draft/anchor", text: "/draft/text" }],
         resolve: ["files.comments.resolve", { commentId: "/state/commentId", resolved: "/draft/resolved" }],
         markup: ["files.markup.save", { fileId: "/state/fileId", page: "/state/page", strokes: "/draft/strokes" }],
-        shareExternal: ["files.share_external", { fileId: "/state/fileId", expiresAt: "/draft/expiresAt" }],
       },
       empty: "Pick a file to see it here",
     }),

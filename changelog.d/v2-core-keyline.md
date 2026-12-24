@@ -1,0 +1,1 @@
+- When an automation stops because a saved key may not go to a site, its owner is told again which key, which site and what to do. Only Vyre itself can say so: the same sentence in a website's answer or in a Stop step is not passed on.

@@ -40,6 +40,12 @@ type Out = {
       at: number;
       reason?: string;
       name?: string;
+      authors?: Array<{
+          stepId: string;
+          by: string;
+          person: boolean;
+          outside?: boolean;
+        }>;
     }>;
 };
 ```
@@ -64,6 +70,14 @@ type Out = {
     "versions": [
       {
         "at": 1760000000000,
+        "authors": [
+          {
+            "by": "example",
+            "outside": true,
+            "person": true,
+            "stepId": "example"
+          }
+        ],
         "by": "example",
         "n": 1,
         "name": "example",

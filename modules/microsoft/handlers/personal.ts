@@ -280,6 +280,7 @@ export async function userSigninLost(ctx: MsCtx, a: UserAccount): Promise<void> 
         summary: "Microsoft stopped accepting the saved sign-in.",
         why: "The mailbox does not sync until you sign in again. Mail already here stays.",
         assigned: { kind: "person", id: a.ownerId },
+        notes: { "person.only": "1" },
         source: { kind: "manual", id: a.accountId },
         blocks: [
           { type: "mail_signin", v: 1, data: { provider: "microsoft", address: a.email, accountId: a.accountId } },

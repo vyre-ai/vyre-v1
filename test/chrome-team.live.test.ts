@@ -166,18 +166,18 @@ test(
       );
       await until("the computer's link to the Space", () => space.d.nodeRelay.devices(person).length > 0);
 
+      // a real agent of the Space: Vyre saves nothing about an agent that does not exist
+      const agent = async (name: string, sharing: string, token: string): Promise<string> => {
+        const made = await post(space.d, "/v1/agents/create", { name, role: "Helper", sharing, idempotencyKey: `chrome-team-${name}` }, token);
+        assert.equal(made.status, 200, JSON.stringify(made.json));
+        return String(made.json.data.agent.agentId);
+      };
+      const letAct = (agentId: string, key: string, token: string) =>
+        post(space.d, "/v1/browser/sites/set", { host: "127.0.0.1", runsIn: "chrome", rights: [{ agentId, right: "act" }], idempotencyKey: key }, token);
+      const scout = await agent("Scout", "everyone", space.owner);
+
       // the person lets Scout act on this site, through the Space's own Browser connections
-      const set = await post(
-        space.d,
-        "/v1/browser/sites/set",
-        {
-          host: "127.0.0.1",
-          runsIn: "chrome",
-          rights: [{ agentId: "agt_scout", right: "act" }],
-          idempotencyKey: "site1",
-        },
-        space.owner,
-      );
+      const set = await letAct(scout, "site1", space.owner);
       assert.equal(set.status, 200, JSON.stringify(set.json));
 
       // the scripted server-side turn, for the person, in a chat; the Space's own port (its extension first, then the person's computer)
@@ -185,10 +185,10 @@ test(
       const turnFor = (who: string) => {
         const bw = browserWorld("spc_stream");
         const h = harness({
-          principal: { kind: "agent", id: "agt_scout" },
+          principal: { kind: "agent", id: scout },
           actingFor: who,
           respond: {
-            "browser.cards.post": (i) => browser["browser.cards.post"](bw.as("agt_scout", "agent"), i as never),
+            "browser.cards.post": (i) => browser["browser.cards.post"](bw.as(scout, "agent"), i as never),
             "chat.messages.list": () => ({
               messages: [{ threadSeq: 1, author: { kind: "person", id: who }, body: "Please do it in my Chrome" }],
               hasMore: false,
@@ -264,7 +264,7 @@ test(
       const press = (id: string, key: string, extra: Record<string, unknown> = {}) =>
         browser["browser.chrome.act"](mine.bw.as(person), {
           action: "send",
-          agentId: "agt_scout",
+          agentId: scout,
           heldId: id,
           threadId: "thr_lab7",
           idempotencyKey: key,
@@ -296,6 +296,20 @@ test(
       assert.equal(joined.status, 200, JSON.stringify(joined.json));
       const noahToken = String(joined.json.data.token);
       const noahId = String(joined.json.data.personId);
+      // a member too: an agent shared with everyone and their own one may act in their Chrome, somebody else's private one answers like one nobody made
+      const ofNoah = await agent("Fern", "me", noahToken);
+      for (const id of [scout, ofNoah]) {
+        const ok = await letAct(id, `noah-${id}`, noahToken);
+        assert.equal(ok.status, 200, JSON.stringify(ok.json));
+      }
+      const secret = await agent("Ruby", "me", space.owner);
+      const words = async (id: string) => {
+        const no = await letAct(id, `noah-${id}`, noahToken);
+        return { status: no.status, code: no.json.error?.code, message: no.json.error?.message };
+      };
+      const closed = await words(secret);
+      assert.equal(closed.status, 404, JSON.stringify(closed));
+      assert.deepEqual(closed, await words("agt_nobodymadethis"));
       const dirNoah = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-chrome-device-noah-"));
       const noah = await startDaemon({
         config: loadConfig(["--role", "device", "--data-dir", dirNoah, "--port", "0"], {}, "1.2.3"),

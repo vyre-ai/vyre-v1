@@ -40,6 +40,8 @@ import { IconButton } from "../../chats/conversation/parts.tsx";
 import type { FrameStore } from "../../chats/conversation/frame.ts";
 import { ImportedHistory } from "./ImportedHistory.tsx";
 import { TeammatesTab } from "./TeammatesTab.tsx";
+import { StillIn } from "./StillIn.tsx";
+import type { StillInChat } from "./StillIn.tsx";
 import { useAddSheet } from "../../chats/addsheet/index.ts";
 import { PeoplePopover } from "../../../../../../ui/src/PeoplePopover/index.tsx";
 import type { MemberAction, MemberRow } from "../../../../../../ui/src/PeoplePopover/index.tsx";
@@ -95,8 +97,10 @@ export function ProjectPage({
 
   const read = useCallback(async (): Promise<void> => {
     try {
-      const overview = (await d.call("projects.overview", { projectId })) as Overview;
-      const plan = (await d.call("projects.plan", { projectId })) as PlanOut;
+      const [overview, plan] = (await Promise.all([
+        d.call("projects.overview", { projectId }),
+        d.call("projects.plan", { projectId }),
+      ])) as [Overview, PlanOut];
       setLoad({ status: "ready", overview, plan });
       // what the right-click menu offers follows the person's role on the project and whether they starred it
       try {
@@ -144,6 +148,7 @@ export function ProjectPage({
   );
   // the people popover of the head (the same component the chats use)
   const [people, setPeople] = useState<{ x: number; y: number; left?: number } | null>(null);
+  const [still, setStill] = useState<{ person: { id: string; name: string }; chats: StillInChat[] } | null>(null);
   useEffect(() => {
     if (!note) return undefined;
     const t = setTimeout(() => setNote(null), 4500);
@@ -154,11 +159,20 @@ export function ProjectPage({
   useLineNotice(noteLine, undefined, 4500);
 
   const tasks = useMemo(() => (load.status === "ready" ? planTasks(load.plan, d.nameOf) : []), [load, d]);
+  // while the project is read, its chat is already drawn, in the same place as in the finished page, so it is not started over
   if (load.status === "loading")
     return (
       <View testID="project-loading" style={s.frame} accessibilityLabel="Loading the project">
+        {null}
         <View style={s.skHead} />
-        <View style={s.skBody} />
+        {null}
+        {tab === "chat" && chatSlot ? (
+          <View style={s.chatSlot} testID="project-chat-main">
+            {chatSlot}
+          </View>
+        ) : (
+          <View style={s.skBody} />
+        )}
       </View>
     );
   if (load.status === "gone")
@@ -527,6 +541,19 @@ export function ProjectPage({
             void read();
           }}
           say={say}
+          onStillIn={(person, chats) => {
+            setPeople(null);
+            setStill({ person, chats });
+          }}
+        />
+      ) : null}
+      {still ? (
+        <StillIn
+          person={still.person}
+          chats={still.chats}
+          nameOf={d.nameOf}
+          takeOut={(threadId) => Promise.resolve(d.call("threads.members.remove", { threadId, personId: still.person.id }))}
+          onClose={() => setStill(null)}
         />
       ) : null}
     </View>
@@ -567,6 +594,7 @@ function ProjectPeople({
   menu,
   reload,
   say,
+  onStillIn,
 }: {
   o: Overview;
   projectId: string;
@@ -576,6 +604,8 @@ function ProjectPeople({
   menu: ReturnType<typeof useMenu>;
   reload(): void;
   say(e: unknown): void;
+  /** Their role ended and they still have chats of the project that they were given by name. */
+  onStillIn(person: { id: string; name: string }, chats: StillInChat[]): void;
 }): ReactElement {
   const d = useProjectPageData();
   const rows: MemberRow[] = o.people.map((m) => ({
@@ -596,7 +626,12 @@ function ProjectPeople({
       return;
     }
     if (action === "remove") {
-      run(Promise.resolve(d.call("projects.members.remove", { projectId, principal: r.id })));
+      run(
+        Promise.resolve(d.call("projects.members.remove", { projectId, principal: r.id })).then((out) => {
+          const chats = (out as { stillIn?: StillInChat[] } | null)?.stillIn ?? [];
+          if (chats.length > 0) onStillIn({ id: r.id, name: r.name }, chats);
+        }),
+      );
       return;
     }
     if (action === "role") {

@@ -50,6 +50,9 @@ async function spaceWithChat() {
       }),
     },
   });
+  // the agents of these chats: one that is not there is refused
+  for (const id of ["agt_intake", "agt_last"])
+    space.access.putResource({ id, type: "agent", parent_id: space.space, label: 0, owner_id: "usr_ana", holds: 0 });
   return space;
 }
 

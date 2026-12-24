@@ -11,7 +11,7 @@ Host only: when the scheduled date has passed, remove the Space's data and stop 
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

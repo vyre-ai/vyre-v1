@@ -19,6 +19,7 @@ export interface BridgeWindow {
     go(delta: number): void;
   };
   setTimeout?(f: () => void, ms: number): unknown;
+  navigator?: { userActivation?: { hasBeenActive: boolean } };
   addEventListener(type: string, fn: (e: never) => void, capture?: boolean): void;
   removeEventListener(type: string, fn: (e: never) => void, capture?: boolean): void;
 }
@@ -107,6 +108,8 @@ export function startHistoryBridge(hub: ShellHub, win: BridgeWindow): () => void
   win.addEventListener("keydown", onFirstPress, true);
   const off = hub.subscribe(show);
   show();
+  // a press made before the bridge was listening counts too: without the guards the browser's Back would leave the app's own history
+  if (win.navigator?.userActivation?.hasBeenActive) guard();
   return () => {
     off();
     win.removeEventListener("popstate", onPop as (e: never) => void);

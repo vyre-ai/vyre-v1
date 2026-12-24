@@ -20,7 +20,7 @@ const row = (o: Partial<BrowserRowLike> = {}): BrowserRowLike => ({
   busy: false,
   viewers: 0,
   paired: true,
-  access: "admin",
+  access: "owner",
   ...o,
 });
 const d = { me: "usr_me", nameOf: (id: string) => (({ usr_maya: "Maya" }) as Record<string, string>)[id] ?? id };

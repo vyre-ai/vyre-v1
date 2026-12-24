@@ -261,7 +261,8 @@ test("Team: the module's own door holds now that conversations and messages are 
       cap: string,
       input: Record<string, unknown>,
     ): Promise<{ status: number; code: string | undefined; body: string }> => {
-      const r = await who.call(cap, { idempotencyKey: `door-${cap}-${who.username}`, ...input });
+      // a key is kept after a refusal once the handler ran (K8), so each probe has its own: the same key with another message is a conflict, not the answer being compared
+      const r = await who.call(cap, { idempotencyKey: `door-${cap}-${who.username}-${String(input["messageId"] ?? input["threadId"] ?? input["conversationId"] ?? "")}`, ...input });
       return { status: r.status, code: r.error?.code, body: JSON.stringify(r.data) };
     };
     for (const other of [bo, w.owner]) {
@@ -283,7 +284,9 @@ test("Team: the module's own door holds now that conversations and messages are 
       // the Inbox: no conversation, thread or unmatched sender of Ana's mail appears
       const unmatched = JSON.stringify((await other.call("inbox.unmatched", {})).data);
       assert.ok(!unmatched.includes("pat@acme.test"), "Ana's sender is not in anyone's Unmatched");
-      const thread = await denied(other, "inbox.list_by_thread", { threadId: mine.threadId });
+      const thread = await denied(other, "inbox.list_by_thread", {});
+      assert.equal(thread.status, 200, "the list of conversations itself opens");
+      assert.ok(!thread.body.includes("pat@acme.test"), "nobody Ana writes with is in it");
       assert.ok(!thread.body.includes("For Ana"), `no thread of Ana's: ${thread.body.slice(0, 200)}`);
       const byAddress = await denied(other, "inbox.thread", { conversationId: "cnv_0000000000000000000000000000ffff" });
       assert.notEqual(byAddress.status, 200);
@@ -295,7 +298,9 @@ test("Team: the module's own door holds now that conversations and messages are 
         `search shows ${other.username} nothing of Ana's`,
       );
     }
-    // and Ana herself still reads it
+    // and Ana herself still reads it, and has the conversation in her own list
+    const hers = JSON.stringify((await ana.call("inbox.list_by_thread", {})).data);
+    assert.ok(hers.includes("For Ana") && hers.includes("pat@acme.test"), `the conversation is in the list of Ana: ${hers.slice(0, 200)}`);
     assert.equal((await ana.call("mail.message.get", { messageId: mine.id })).status, 200, "Ana reads her own message");
   } finally {
     await w.stop();

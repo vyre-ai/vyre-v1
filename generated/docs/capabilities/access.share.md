@@ -11,7 +11,7 @@ Give a person, group, role, agent or automation a level on a resource (flows dow
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | access when gate.vault_share_by_actor(input) |
+| Gate | access when access.share_gives(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |
@@ -45,6 +45,9 @@ type In = {
     expiresAt?: number;
     export?: boolean;
     reshare?: boolean;
+    narrower?: {
+      only: Array<string>;
+    };
   };
   source?: string;
   export?: boolean;
@@ -82,6 +85,9 @@ type Out = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -113,6 +119,11 @@ type Out = {
         "example"
       ],
       "labelCeiling": "public",
+      "narrower": {
+        "only": [
+          "usr_a1b2c3"
+        ]
+      },
       "reshare": true,
       "rowFilter": {},
       "window": {
@@ -147,6 +158,11 @@ type Out = {
           "example"
         ],
         "labelCeiling": "public",
+        "narrower": {
+          "only": [
+            "usr_a1b2c3"
+          ]
+        },
         "reshare": true,
         "rowFilter": {},
         "window": {

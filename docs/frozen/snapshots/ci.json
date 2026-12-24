@@ -7,7 +7,7 @@
     "ci.runs.get@1": "9cc58019ed39737a296a8cb176c25bae0a502e6fd130a1c91ab38d25ad67bb32",
     "ci.runs.list@1": "a5c21b167dc8986f9d7601edaf930116ac59b3004c566cabb1d4c60777a3f41f",
     "ci.settings.get@1": "b8b50df254b93266d6ba1a7df80f944f2b77691e416e388c8bbbaab43e4617df",
-    "ci.settings.set@1": "cdca98907bb3ca6f92155c3ff4b42dffd76ef2338364fb82b7d089c25a1110d3",
+    "ci.settings.set@1": "1a3d020a260a374d782f94f738cf31b35f9eb9bd5e4eee04475a9854ee41ba76",
     "ci.sweep@1": "2370de416df2537677d5502ec5002d64a15a5005b78b907f7874651e29e2f7aa"
   },
   "events": {

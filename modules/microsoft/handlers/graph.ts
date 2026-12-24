@@ -2,6 +2,8 @@
 // Every call acts as one member through Graph /users/{id}; the application token comes from the host. The mailbox pull reads the Inbox and Sent Items
 // by delta query, so a missed change notification costs nothing, and lands each message through mail.ingest. A message is never lost: when
 // mail.ingest cannot take it, the folder's delta link stays where it was.
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { saidNo } from "../../../lib/provider-no.ts";
 import {
   api,
   apiRaw,
@@ -349,7 +351,7 @@ export async function mailSend(
       await call(ctx, a, "ms.mail.send_message", {
         method: "POST",
         url: userUrl(sub, `/messages/${enc(draftId)}/send`),
-      });
+      }).catch((e: unknown) => { throw saidNo(e) ? noEffect(e as object) : e; });
       return { sent: true };
     }
   }
@@ -358,7 +360,7 @@ export async function mailSend(
     method: "POST",
     url: userUrl(sub, "/sendMail"),
     body: { message, saveToSentItems: true },
-  });
+  }).catch((e: unknown) => { throw saidNo(e) ? noEffect(e as object) : e; });
   return { sent: true };
 }
 

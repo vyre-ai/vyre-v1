@@ -445,7 +445,7 @@ export function EventPane(p: EventPaneProps): ReactElement {
       ) : null}
       {organiser ? (
         <Text style={st.metaText} testID="event-organiser">
-          Organised by <Text style={st.metaBold}>{organiser}</Text>
+          Organized by <Text style={st.metaBold}>{organiser}</Text>
         </Text>
       ) : null}
       {e.location && past ? (

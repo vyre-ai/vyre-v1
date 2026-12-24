@@ -1,0 +1,116 @@
+/* The company's TV. Ported from the approved drawing (prototypes/next-tv/tv.css). The screen has its own paper and ink, so it looks the same on a wall. */
+@import url("../faces/faces.css");
+.v2-tv{display:block;height:100%;overflow:auto;padding:24px 32px 110px;box-sizing:border-box;container-type:inline-size;font-family:var(--font);color:var(--ink);background:var(--main)}
+.v2-tv *{box-sizing:border-box}
+.v2-tv button,.v2-tv input{font:inherit;color:inherit}
+.v2-tv button{background:none;border:0;padding:0;cursor:pointer}
+.v2-tv button:focus-visible,.v2-tv input:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:8px}
+.v2-tv .tv-state{display:grid;justify-items:center;gap:12px;padding:80px 0;color:var(--ink2)}
+.v2-tv .tv-state p{margin:0}
+.v2-tv .tvw{--wide:min(100cqw - 164px,(100vh - 312px)*16/9);display:grid;grid-template-columns:140px minmax(0,1fr);column-gap:24px;width:calc(var(--wide) + 164px);margin:0 auto}
+.v2-tv .stb{min-width:0}
+.v2-tv .tvu{grid-column:2;margin-top:18px;font-size:15px;line-height:22px}
+.v2-tv .stw{position:relative}
+.v2-tv .str{position:absolute;inset:-6px -8px -6px -6px;overflow:hidden auto;padding:6px 8px 6px 6px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none}
+.v2-tv .str::-webkit-scrollbar{display:none}
+.v2-tv .th{position:relative;flex:none;width:140px;border-radius:12px}
+.v2-tv .str.can .th{touch-action:none}
+.v2-tv .tb{display:block;width:100%;border-radius:12px;outline:2px solid transparent;outline-offset:2px;transition:outline-color .15s;text-align:left}
+.v2-tv .th:hover .tb{outline-color:var(--line2)}
+.v2-tv .th.on .tb,.v2-tv .th.dr .tb,.v2-tv .tb:focus-visible{outline-color:var(--ink)}
+.v2-tv .th.dr{opacity:.85;z-index:3;cursor:grabbing}
+.v2-tv .tvs.mini{display:block;border-radius:12px;pointer-events:none;transition:none}
+.v2-tv .mini .sc{padding-top:6cqw}
+.v2-tv .mini .sc *{animation:none!important} /* standard-ok: a small picture of a slide never moves */
+.v2-tv .th.ad{position:sticky;bottom:0;border-radius:0;background:var(--main);box-shadow:0 6px 0 var(--main),0 -6px 0 var(--main)}
+.v2-tv .pls{aspect-ratio:16/9;display:grid;place-items:center;background:var(--field);color:var(--ink2)}
+.v2-tv .th.ad .pls{aspect-ratio:auto;height:34px}
+.v2-tv .pls:hover{color:var(--ink)}
+.v2-tv .x{position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--main);opacity:0}
+.v2-tv .th:hover .x,.v2-tv .x:focus-visible{opacity:1}
+@media (hover:none){.v2-tv .th.on .x{opacity:1}}
+
+.v2-tv .tvs{--paper-tv:#fff;--k:#171717;--k2:rgba(23,23,23,.62);--k3:rgba(23,23,23,.2);--mix:24%} /* standard-ok: the screen's own paper and ink, as drawn */
+.v2-tv.dark .tvs{--paper-tv:#0b0b0b;--k:#fff;--k2:rgba(255,255,255,.64);--k3:rgba(255,255,255,.24);--mix:14%} /* standard-ok: the same in the dark */
+.v2-tv .tvs{position:relative;aspect-ratio:16/9;container-type:size;overflow:hidden;border-radius:20px;color:var(--k);background:color-mix(in srgb,var(--tc,var(--k3)) var(--mix),var(--paper-tv));transition:background 1s}
+.v2-tv .tvs.max{position:fixed;inset:0;z-index:99999;border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+.v2-tv.lift{position:fixed;inset:0;z-index:99999;padding:0;height:auto;overflow:hidden;container-type:normal}
+.v2-tv.lift:fullscreen .tvs{cursor:none}
+.v2-tv .tvs header{position:absolute;z-index:2;left:5cqw;right:5cqw;top:3.6cqw;display:flex;justify-content:space-between;font-size:2.1cqw;line-height:1.3;color:var(--k2);font-variant-numeric:tabular-nums}
+.v2-tv .tvs header b,.v2-tv .tvs header time{font-weight:600}
+.v2-tv .tvs .sc{position:absolute;inset:0;padding:8.6cqw 5cqw 4.4cqw;display:flex;flex-direction:column}
+.v2-tv .tvs h1,.v2-tv .tvs h2{margin:0;font-weight:700;letter-spacing:-.025em}
+.v2-tv .tvs h1{font-size:5.4cqw;line-height:1.1;max-width:84cqw;overflow-wrap:anywhere}
+.v2-tv .tvs h1.xl{font-size:7.6cqw;line-height:1.05}
+.v2-tv .tvs h1 span{color:var(--k2)}
+.v2-tv .tvs h2{font-size:4.3cqw;line-height:1.14}
+.v2-tv .tvs h2 span{display:block;color:var(--k2);font-weight:600;font-size:2.9cqw;line-height:1.3;letter-spacing:-.015em;margin-top:.5cqw}
+.v2-tv .tvs h1.tx{font-size:calc(var(--size,9)*1cqw);line-height:1.03;letter-spacing:-.035em}
+.v2-tv .tvs .n{display:block;font-size:calc(var(--size,23)*1cqw);line-height:.8;font-weight:750;letter-spacing:-.06em;margin:1.4cqw 0 2.4cqw -1cqw;font-variant-numeric:tabular-nums}
+.v2-tv .g1,.v2-tv .g2{display:flex;justify-content:space-between;align-items:center}
+.v2-tv .g2{flex:1;padding-bottom:3cqw}
+.v2-tv .pl{display:grid;grid-template-columns:repeat(var(--n,1),1fr);margin-top:auto;justify-items:center;align-items:end}
+.v2-tv .pl i{display:grid;place-items:center;width:min(8.2cqw,84cqw/var(--n,1));height:min(8.2cqw,84cqw/var(--n,1))}
+.v2-tv .pl i::before{content:"";width:62%;height:62%;border-radius:50%;border:.42cqw solid var(--k3)}
+.v2-tv .pl i.on::before{width:82%;height:82%;border:0;background:var(--tc)}
+.v2-tv .bar{height:3.2cqw;border-radius:2cqw;background:var(--k3);margin-top:auto;margin-bottom:3cqw;overflow:hidden}
+.v2-tv .bar i{display:block;height:100%;width:calc(var(--w,0)*1%);border-radius:2cqw;background:var(--tc)}
+.v2-tv .tvs .win{position:absolute;inset:0;z-index:3;color:#fff;display:flex;align-items:center;padding:0 7cqw} /* standard-ok: white words on the slide's own deep colour, as drawn */
+.v2-tv .tvs .win h1{font-size:7.6cqw;line-height:1.05}
+.v2-tv .tvs .win h1 span{display:block;color:rgba(255,255,255,.72);font-size:3.4cqw;line-height:1.3;margin-top:1.6cqw} /* standard-ok: the same white, quieter */
+.v2-tv .g1 .fc,.v2-tv .win .fc{flex:none;width:26cqw;height:26cqw}
+.v2-tv .fc .vf-svg{width:100%;height:100%}
+.v2-tv .tvs .win{gap:4cqw}
+.v2-tv .row{flex:1;display:flex;align-items:flex-end}
+.v2-tv .ex{margin-top:auto;display:flex;flex-wrap:wrap;gap:1.6cqw 4cqw}
+.v2-tv .ex button{font-size:max(14px,2.5cqw);line-height:1.4;font-weight:600;text-decoration:underline;text-underline-offset:.22em;text-decoration-color:var(--k3)}
+.v2-tv .ex button:hover{text-decoration-color:var(--k)}
+
+.v2-tv .tvr{display:flex;align-items:center;gap:18px;min-height:40px;margin:0}
+.v2-tv .tvr>:not(.nt,.sp,input,label){flex:none}
+.v2-tv .sp{flex:1}
+.v2-tv .pp{display:flex;align-items:center;gap:4px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.v2-tv .pp span{margin-left:8px;white-space:nowrap}
+.v2-tv .pp button{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;color:var(--ink)}
+.v2-tv .pp button:hover{background:var(--field)}
+.v2-tv .pp .go{width:44px;height:3px;border-radius:2px;background:var(--line2);overflow:hidden;margin:0 2px 0 8px}
+.v2-tv .pp .go i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:0 50%}
+.v2-tv .lk{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line2);color:var(--ink2)}
+.v2-tv .b1,.v2-tv .b2{height:38px;padding:0 16px;border-radius:11px;font-weight:600}
+.v2-tv .b1{background:var(--ink);color:var(--main)}
+.v2-tv .b2{background:var(--field)}
+.v2-tv .nt{margin:0;color:var(--ink);flex:1 1 0;min-width:0;line-height:20px}
+.v2-tv .nt+.sp{display:none}
+.v2-tv .pf input{flex:1 1 160px;min-width:0;height:38px;padding:0 12px;border:1.5px solid var(--line2);border-radius:11px;background:none}
+.v2-tv .pf{flex-wrap:wrap}
+.v2-tv .pf label{min-width:0}
+.v2-tv .pf input[name=code]{flex:none;width:112px;font-size:20px;font-weight:650;letter-spacing:.16em;text-transform:uppercase}
+.v2-tv .pf .nt{flex:1 0 100%;order:1}
+
+@container (max-width:640px){
+.v2-tv .tvw{--wide:100cqw;grid-template-columns:minmax(0,1fr);width:100%}
+.v2-tv .stb{order:-1}
+.v2-tv .stw{margin-top:14px}
+.v2-tv .str{position:static;margin:0 -6px;flex-direction:row;overflow:auto hidden}
+.v2-tv .th{width:112px}
+.v2-tv .th.ad{position:static;width:64px}
+.v2-tv .th.ad .pls{height:63px}
+.v2-tv .tvu{grid-column:1}
+.v2-tv .tvr{flex-wrap:wrap}
+.v2-tv .nt{flex-basis:100%}
+}
+@media (max-width:640px){.v2-tv{padding:16px 16px 110px}}
+
+@media (prefers-reduced-motion:no-preference){
+.v2-tv .sc.in{animation:tvi .7s cubic-bezier(.2,.8,.2,1) both}
+.v2-tv .sc.out{animation:tvo .4s both}
+.v2-tv .tvs .win{animation:tvi .8s cubic-bezier(.3,.7,.2,1) both}
+.v2-tv .tvs .win.bye{animation:tvo .6s both}
+.v2-tv .pl i.new::before{animation:tvn .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes tvn{from{transform:scale(.2)}}
+.v2-tv .sc.in .bar i{animation:tvb 1.2s .2s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes tvi{from{opacity:0;transform:translateY(2.4cqw)}}
+@keyframes tvo{to{opacity:0}}
+@keyframes tvb{from{width:0}}
+@keyframes tvg{to{transform:scaleX(1)}}

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, consumers } from "../impl.ts";
-import { DANA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
+import { DANA, MAYA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
@@ -284,4 +284,75 @@ test("a routine whose channel did not change is saved without asking for the cha
     }),
   );
   assert.equal(fresh, "permission.no_grant", "a new routine naming the channel is asked");
+});
+
+type Refusal = { error: { code: string }; message: string };
+// The general rights say yes to every member; only the chat knows who is in a closed channel (verifier, 22 Dec 2026).
+const NOT_YOURS = "That chat does not exist or is not yours to open.";
+
+test("a watcher on a channel its owner is not in is refused in the words the chat uses, and never saved", async () => {
+  const { hn, id } = await setup();
+  hn.chatAnswers((_p, r) => r.id !== "chn_closed");
+  const closed = { on: "message", channelId: "chn_closed" };
+  await assert.rejects(watch(hn, id, { watch: closed }), (e: Refusal) => e.error.code === "validation.not_found" && e.message === NOT_YOURS);
+  assert.equal((await call(hn, "agents.routines.list", { agentId: id })).routines.length, 0);
+});
+
+test("every message asks the chat again, as the owner: somebody removed hears nothing and no run starts", async () => {
+  const { hn, id } = await setup();
+  let runs = 0;
+  hn.world.answer("runs.start", () => ({ runId: `run_b${++runs}` }));
+  hn.world.answer("threads.get", (i: { threadId: string }) => ({ thread: { threadId: i.threadId, channelId: "chn_leads" } }));
+  const asked: string[] = [];
+  let inside = true;
+  hn.chatAnswers((p, r) => {
+    asked.push(`${p} ${r.type} ${r.id}`);
+    return inside;
+  });
+  const { routine } = await watch(hn, id);
+  assert.deepEqual(await fire(hn, msg()), ["run_b1"]);
+  inside = false;
+  hn.clear();
+  asked.length = 0;
+  assert.deepEqual(await fire(hn, msg({ threadId: "thr_side" })), []);
+  assert.deepEqual(asked, [`${DANA} thread thr_side`], "asked about the very chat the message is in, as the owner");
+  assert.equal(runs, 1);
+  assert.deepEqual(hn.named("agent.routine_run_started"), []);
+  // the owner can still switch the watcher off, but cannot switch it on again
+  const off = await watch(hn, id, { routineId: routine.routineId, enabled: false });
+  assert.equal(off.routine.enabled, false);
+  await assert.rejects(watch(hn, id, { routineId: routine.routineId }), (e: Refusal) => e.message === NOT_YOURS);
+});
+
+test("a watcher is not handed to a person who cannot see its channel", async () => {
+  const { hn, id } = await setup();
+  hn.chatAnswers((p) => p !== MAYA);
+  const { routine } = await watch(hn, id);
+  await assert.rejects(
+    call(hn, "agents.routine.delegate", { agentId: id, routineId: routine.routineId, to: { kind: "person", id: MAYA } }),
+    (e: Refusal) => e.error.code === "validation.precondition_failed" && /cannot read the channel it watches/.test(e.message),
+  );
+  assert.equal((await call(hn, "agents.routines.list", { agentId: id })).routines.length, 1, "it stays with its owner");
+});
+
+test("a schedule that posts into a chat its owner is not in is refused the same way", async () => {
+  const { hn, id } = await setup();
+  hn.chatAnswers((_p, r) => r.id !== "chn_closed");
+  await assert.rejects(
+    call(hn, "agents.routine.save", { agentId: id, title: "Daily", cron: "0 9 * * *", channelId: "chn_closed", prompt: "p", idempotencyKey: "cl1" }),
+    (e: Refusal) => e.message === NOT_YOURS,
+  );
+  assert.equal((await call(hn, "agents.routines.list", { agentId: id })).routines.length, 0);
+});
+
+test("a watcher whose owner is suspended starts nothing, and stays on for when they are back", async () => {
+  const { hn, id } = await setup();
+  hn.world.answer("threads.get", () => ({ thread: { threadId: "thr_leads", channelId: "chn_leads" } }));
+  hn.world.answer("runs.start", () => ({ runId: "run_back" }));
+  await watch(hn, id);
+  let status = "suspended";
+  hn.world.answer("access.principals.get", () => ({ principal: { id: DANA, kind: "person", name: "Dana", status, roles: [] } }));
+  assert.deepEqual(await fire(hn, msg()), []);
+  status = "active";
+  assert.equal((await fire(hn, msg())).length, 1);
 });

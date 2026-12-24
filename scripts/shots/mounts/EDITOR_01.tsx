@@ -6,10 +6,10 @@ export const title = "Composer mentions";
 
 const DRAFT = [
   "Kickoff notes for the Moore file, written the morning after the call so nothing is lost.",
-  "@Aliza please confirm that the engagement letter went out and that the client was able to sign it on the first try.",
+  "@Alina please confirm that the engagement letter went out and that the client was able to sign it on the first try.",
   "The retainer is paid, the intake form is complete, and the conflict check came back clean.",
   "Two open questions remain about the trust schedule and who holds the originals.",
-  "@Rubab can you check the numbers on CX before the Thursday review, and tell us what is still missing.",
+  "@Rhoda can you check the numbers on CX before the Thursday review, and tell us what is still missing.",
   "I will draft the cover note tonight and send it for a read before it goes anywhere.",
   "Nothing here goes to the client until someone has seen the final version in full.",
   "The calendar hold for Friday stays until the court confirms the new date for the hearing.",
@@ -31,12 +31,12 @@ export default function Mount() {
     >
       <View style={{ width: "100%", maxWidth: 720, alignSelf: "center" }}>
         <Composer
-          whoWillAnswer="Aliza, Rubab and Sol will reply"
-          lead="Aliza"
+          whoWillAnswer="Alina, Rhoda and Sol will reply"
+          lead="Alina"
           label="Message"
           density={phone ? "compact" : "regular"}
           value={DRAFT}
-          lists={{ agents: ["Aliza", "Rubab", "Sol"], people: [] }}
+          lists={{ agents: ["Alina", "Rhoda", "Sol"], people: [] }}
         />
       </View>
     </View>

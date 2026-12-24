@@ -6,8 +6,11 @@
 import { createBackgroundPort } from "./background-jobs.ts";
 import { readFileSync } from "node:fs";
 import { createApiTools } from "../../agent/src/drivers/open/api-tools.ts";
+import { readImage } from "./images.ts";
+import { seesPictures } from "./handlers/extra/models.ts";
 import type { ApiTools } from "../../agent/src/drivers/open/api-tools.ts";
 import { agentRefusedNeedsYou } from "../../lib/needs-you.ts";
+import { rulesOf } from "../../agent/src/tools/access.ts";
 import { createToolSession } from "../../agent/src/tools/call.ts";
 import { decideLocal, dialFor, modePair } from "../../agent/src/tools/local.ts";
 import { localFacts } from "../../agent/src/tools/local-facts.ts";
@@ -63,6 +66,9 @@ export const CORE_READ_TOOLS: readonly string[] = [
   "mail_thread_get",
   "mail_message_get",
 ];
+
+/** The Forum, listed in every chat: an agent looks up what the team knows before it starts and says what it did when it is done (design parts 6 and 27). */
+export const FORUM_TOOLS: readonly string[] = ["forum_feed", "forum_get", "forum_post", "forum_reply", "forum_take_skill"];
 
 /** Reads that still run alone: they change what the agent can call, ask the person, park the turn, or hand the work on. */
 export const SEQUENTIAL_READS: ReadonlySet<string> = new Set([
@@ -193,15 +199,14 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
     if (typeof tz?.row?.value === "string" && tz.row.value !== "") zones.set(t.asker, tz.row.value);
     modes.set(t.asker, { terminal: modePair(terminalMode?.row, d.space), chrome: modePair(chromeMode?.row, d.space) });
     const a = agent?.agent;
-    rules.set(t.agentId, {
-      ...(a?.toolsAllowed?.length ? { allow: a.toolsAllowed } : {}),
-      ...(a?.toolsDenied?.length ? { deny: a.toolsDenied } : {}),
-    });
+    rules.set(t.agentId, rulesOf(a));
     const th = thread?.thread;
     const scope = th?.scopeType && th.scopeId ? { type: th.scopeType, id: th.scopeId } : undefined;
     // who is in and a message to a teammate are listed in every chat, without a tool_search (owner ruling 3 Nov, lane l-agentdm)
+    session.preload(t.threadId, ["run_script"]);
     session.preload(t.threadId, TEAMMATE_TOOLS);
     session.preload(t.threadId, CORE_READ_TOOLS);
+    session.preload(t.threadId, FORUM_TOOLS);
     if (isRoom(th as never)) session.preload(t.threadId, ROOM_TOOLS); // a room's reads, so a tagged agent never searches before it speaks
     // a helper and the agent that started it talk with helper_note: listed in a helper chat and in the chat above it, so neither has to search for it
     if (th?.kind === "helper" || (await hasHelpers(t))) session.preload(t.threadId, ["helper_note"]);
@@ -212,7 +217,7 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
     facts.set(t.threadId, {
       kind: th?.kind ?? "chat",
       planMode: th?.planMode === true,
-      ...(th?.mode === "ask" || th?.mode === "auto" || th?.mode === "plan" ? { mode: th.mode } : {}),
+      ...(th?.mode === "ask" || th?.mode === "auto" || th?.mode === "plan" || th?.mode === "never" ? { mode: th.mode } : {}),
       ...(scope ? { scope } : {}),
     });
     if (th?.kind === "ask" && scope) {
@@ -242,6 +247,18 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
     system: (spec, input) => d.system(spec, input),
     prepare,
     rules: (id) => rules.get(id),
+    rulesNow: async (agentId, asker) => {
+      try {
+        const read = (await d.call?.("agents.get", { agentId }, asker)) as
+          | { agent?: Parameters<typeof rulesOf>[0] }
+          | undefined;
+        if (read?.agent) rules.set(agentId, rulesOf(read.agent));
+      } catch {
+        // an agent the asker cannot read keeps what the turn started with, as at the start of a turn
+        return rules.get(agentId) ?? {};
+      }
+      return rules.get(agentId) ?? {};
+    },
     thread: (id) => facts.get(id),
     isRead: (n: string) => toolClass(n) === "read",
     ...(d.usage
@@ -252,6 +269,10 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
         }
       : {}),
     ...(d.plugins ? { extra: d.plugins.extra } : {}),
+    // a picture the asker attached reaches the model as a picture, read as the asker (issue #976)
+    ...(d.call ? { image: (who: { asker: string }, fileId: string) => readImage(d.call!, who.asker, fileId) } : {}),
+    // whether the chat's model can be shown them, by the models catalog's own rule (never by a name pattern of the loop's)
+    sees: seesPictures,
   });
   return { ...tools, toolClass, toolSafety };
 }

@@ -9,9 +9,9 @@ import { post } from "../handlers/post.ts";
 import { start } from "../handlers/thread.ts";
 
 const offer = {
-  title: "Weinberger form link",
-  body: "weinbergerlaw.com/intake-form\nSend it with the field list on Wednesday.",
-  topic: "Weinberger intake form",
+  title: "Halloway form link",
+  body: "halloway.example/intake-form\nSend it with the field list on Wednesday.",
+  topic: "Halloway intake form",
 };
 const world = (on = true) =>
   harness({
@@ -40,7 +40,7 @@ test("an agent offers a note: a card with the preview in the chat, in the contra
   )[0]!;
   assert.deepEqual(
     [block.type, block.state, block.data["title"], block.data["state"]],
-    ["note_offer", "done", "Weinberger form link", "offered"],
+    ["note_offer", "done", "Halloway form link", "offered"],
   );
   assert.equal(
     hn.rows("SELECT state FROM chat_block WHERE id = ?", out.blockId!)[0]!["state"],
@@ -55,7 +55,7 @@ test("the offer is not repeated: the same topic once, nothing within 15 minutes 
   const agent = hn.agent();
   assert.equal((await make(agent, { threadId, ...offer })).offered, true);
   assert.deepEqual(
-    await make(agent, { threadId, ...offer, topic: "  weinberger  INTAKE form " }),
+    await make(agent, { threadId, ...offer, topic: "  halloway  INTAKE form " }),
     { offered: false, why: "already_offered" },
     "the same topic, however it is written",
   );

@@ -1,0 +1,1 @@
+- Goals: only the owner's own press in the app counts as theirs. A call the server makes in their name grants a goal nothing.

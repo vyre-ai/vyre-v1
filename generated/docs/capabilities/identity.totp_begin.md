@@ -11,7 +11,7 @@ Start a TOTP enrolment; returns the shared secret once as a setup URI
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

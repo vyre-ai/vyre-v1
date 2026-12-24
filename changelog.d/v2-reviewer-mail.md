@@ -1,0 +1,1 @@
+Fixed: an agent of a member who does not own the Space can ask that member for a yes again, for example before it deletes a file. Before, the question was lost and the agent was told that it does not exist.

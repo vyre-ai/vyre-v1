@@ -155,7 +155,7 @@ test("artifact tab: the artifact host answering shows the page; a host that answ
     // 3. it answers: Retry finds it, and the page is drawn inside the frame
     mode = "up";
     await page.getByTestId("state-retry").click();
-    const frame = page.frameLocator("[data-testid='artifact-frame']");
+    const frame = page.frameLocator("[data-testid='artifact-frame']").frameLocator("iframe");
     await frame.locator("#hi").waitFor({ timeout: 30_000 });
     assert.equal(await frame.locator("#hi").innerText(), "Crew numbers");
     assert.equal(await page.getByTestId("artifact-error").count(), 0);

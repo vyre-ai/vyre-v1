@@ -49,6 +49,7 @@ case "$1" in
     case "$name" in
       chrome_state) printf '{"url":"https://example.com/","title":"Example","loading":false}';;
       chrome_open) printf '{"tabId":"t1","url":"%s","title":"Opened"}' "$(field url)";;
+      chrome_judge) printf '{"judged":true,"act":"none","kind":"none","why":"navigating","cantTell":false,"origin":"https://example.com","path":"/","stable":"body>button"}';;
       chrome_click) printf '{"code":"paused","message":"Esc was pressed"}' >&2; exit 3;;
       chrome_wait) sleep 30; printf '{"ok":true,"waitedMs":30000}';;
       chrome_screenshot) printf '{"png":"iVBORw0KGgo=","width":800,"height":600}';;

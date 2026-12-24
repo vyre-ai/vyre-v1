@@ -19,7 +19,6 @@ An Automation was created (Personal)
 ```ts
 type Payload = {
   automationId: string;
-  name: string;
   kind: "personal" | "space";
 };
 ```

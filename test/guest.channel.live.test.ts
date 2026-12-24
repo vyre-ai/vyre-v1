@@ -37,10 +37,10 @@ for (const kind of ["public", "invite"] as const)
         for (const other of [w.other, kind === "public" ? w.priv : w.pub]) {
           assert.equal(
             (await g.call("threads.get", { threadId: other.mainThreadId })).status,
-            403,
-            "another channel does not open",
+            404,
+            "another channel does not open, and does not tell that it is there",
           );
-          assert.equal((await g.call("chat.messages.list", { threadId: other.mainThreadId })).status, 403, "or read");
+          assert.equal((await g.call("chat.messages.list", { threadId: other.mainThreadId })).status, 404, "or read");
         }
         // names: the guest's directory holds themselves and who is in their channel, and nobody else (not the owner's other agents, not people of other channels)
         const dir = await g.call("access.principals.list");

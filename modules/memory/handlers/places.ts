@@ -4,6 +4,8 @@ import type { Fact, MemCtx } from "../projections.ts";
 import { PLACE_KINDS, diffValue, kindOf, stateOf } from "../place.ts";
 import { trashFact } from "./lifecycle.ts";
 import { trail } from "../trail.ts";
+import { factItems } from "../holds.ts";
+import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 
 const placeRows = (ctx: MemCtx, kind: string, id: string): Fact[] =>
   rowsOf(
@@ -168,7 +170,7 @@ export async function placeArchive(
     raise(ctx, "validation.bad_input", "That is not a kind of place.", { placeKind: input.placeKind });
   const me = actorOf(ctx);
   const access = makeAccess(ctx, { write: true });
-  let n = 0;
+  const mine: Fact[] = [];
   for (const f of placeRows(ctx, input.placeKind, input.placeId)) {
     if (
       !(
@@ -177,9 +179,16 @@ export async function placeArchive(
       )
     )
       continue;
+    mine.push(f);
+  }
+  const markers = (id: string): string[] =>
+    rowsOf(ctx.db, "SELECT id FROM memory_facts WHERE promoted_from = ? AND state = 'marker'", id).map((m) => str(m["id"]));
+  if (input.action === "delete")
+    await refuseHeld(ctx, factItems(ctx.db, mine.flatMap((f) => [f.id, ...markers(f.id)])), "memory");
+  let n = 0;
+  for (const f of mine) {
     if (input.action === "delete") {
-      for (const m of rowsOf(ctx.db, "SELECT id FROM memory_facts WHERE promoted_from = ? AND state = 'marker'", f.id))
-        ctx.db.run("DELETE FROM memory_facts WHERE id = ?", str(m["id"]));
+      for (const m of markers(f.id)) ctx.db.run("DELETE FROM memory_facts WHERE id = ?", m);
       trail(ctx, {
         action: "erase",
         factId: f.id,

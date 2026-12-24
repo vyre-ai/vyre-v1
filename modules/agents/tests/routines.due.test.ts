@@ -194,3 +194,29 @@ test("the routine's Last run follows its last run: running when it starts, then 
   await outcome("run.failed", "run_r2");
   assert.deepEqual((await list()).lastRun, { runId: "run_r2", status: "failed" });
 });
+
+test("a schedule that asks again for a time already started gets the same run, and nothing starts twice", async () => {
+  const hn = harness();
+  const runs = runsWith(hn);
+  const { routine } = await withRoutine(hn);
+  hn.advance(MIN);
+  const ask = { routineId: routine.routineId, dueKey: String(routine.nextRunAt) };
+  assert.deepEqual(await h["agents.routine.fire"]!(hn.as(svc), ask), { started: true, runId: "run_r1" });
+  assert.deepEqual(await h["agents.routine.fire"]!(hn.as(svc), ask), { started: true, runId: "run_r1" }, "the answer was lost, not the start");
+  assert.equal(runs.keys.length, 1);
+  assert.equal(hn.named("agent.routine_run_started").length, 1);
+});
+
+test("a start that is cut off is one whole or nothing: the time has not moved, and the next try starts it", async () => {
+  const hn = harness();
+  runsWith(hn);
+  const { routine } = await withRoutine(hn);
+  hn.advance(MIN);
+  const ask = { routineId: routine.routineId, dueKey: String(routine.nextRunAt) };
+  const cut = { ...hn.as(svc), emit: () => { throw new Error("the server stops here"); } };
+  await assert.rejects(h["agents.routine.fire"]!(cut, ask), /stops here/);
+  const at = (hn.db.all("SELECT nextRunAt AS at, lastRunAt AS last FROM agents_routine WHERE id = ?", routine.routineId) as { at: number; last: number | null }[])[0]!;
+  assert.deepEqual(at, { at: routine.nextRunAt, last: null });
+  assert.equal(((await h["agents.routine.fire"]!(hn.as(svc), ask)) as { started: boolean }).started, true);
+  assert.equal(hn.named("agent.routine_run_started").length, 1);
+});

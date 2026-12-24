@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { harness } from "../fixtures/world.ts";
 import { run } from "../fixtures/seed.ts";
 import { configureForms, mustForm } from "../projections.ts";
-import { publicFormViewTyped, typedAnswers } from "../handlers/submit.ts";
+import { formPrincipal, publicFormViewTyped, typedAnswers } from "../handlers/submit.ts";
 const schema = [
   { key: "email", title: "Email", type: "email" },
   { key: "count", title: "Head count", type: "number" },
@@ -92,4 +92,25 @@ test("upload policy requires publisher folder write access and revocation blocks
   assert.throws(() =>
     checkUploads(h.ctx, mustForm(h.ctx, formId), { attachment: { fileId: id } }, null, h.ctx.principal.id),
   );
+});
+
+test("a file id typed into a hidden question is refused: a form writes only files that were uploaded through it", async () => {
+  const h = harness();
+  const fields = [...schema, { key: "photo", title: "Photo", type: "file" }];
+  configureForms({ schemaFields: async () => fields });
+  const { form } = (await run(h.ctx, "forms.create", { name: "Hidden file", recordType: "contact", kind: "public" })) as {
+    form: { formId: string; slug: string };
+  };
+  const { formId, slug } = form;
+  const hidden = ["attachment", "photo"].map((field) => ({ field, mode: "hide", prefillKey: field }));
+  await run(h.ctx, "forms.fields_set", { formId, fields: [{ field: "email", mode: "ask" }, ...hidden] });
+  await run(h.ctx, "forms.publish", { formId });
+  const pub = h.as({ kind: "service", id: formPrincipal(formId) });
+  const send = (answers: Record<string, unknown>) =>
+    run(pub, "forms.submit", { slug, answers: { email: "a@example.com", ...answers } });
+  for (const answers of [{ attachment: "fil_private" }, { attachment: ["fil_private"] }, { photo: "fil_private" }])
+    await assert.rejects(send(answers), /Choose a file uploaded through this form/);
+  assert.equal(h.calls.filter((c) => c.cap === "records.create").length, 0, "nothing is written");
+  await send({});
+  assert.equal(h.calls.filter((c) => c.cap === "records.create").length, 1);
 });

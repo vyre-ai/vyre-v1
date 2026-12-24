@@ -14,7 +14,7 @@ export interface CommentsCtx {
   trace: TraceContext;
   principal: Principal;
   emit: (name: EventName, subject: string, payload: Record<string, unknown>) => unknown;
-  call: (cap: never, input: unknown) => Promise<unknown>;
+  call: (cap: never, input: unknown, opts?: { madeFrom?: readonly string[] }) => Promise<unknown>;
   authorize?: (
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
@@ -213,7 +213,7 @@ export function createCommentsHandlers(deps: CommentsDeps): CommentsHandlers {
         source: { kind: "manual", id: c.id },
         why: "comment",
         idempotencyKey: `rcm-ask:${c.id}:${who}`,
-      });
+      }, { madeFrom: [c.id, c.record_id] });
     } catch (e) {
       ctx.log?.warn("a comment mention could not raise a request", {
         commentId: c.id,
@@ -285,7 +285,7 @@ export function createCommentsHandlers(deps: CommentsDeps): CommentsHandlers {
         body: promptFor(c, root, title, names),
         mentions: [{ kind: "agent", id: agentId }],
         idempotencyKey: `rcm-post:${c.id}:${agentId}`,
-      });
+      }, { madeFrom: [c.id, c.record_id] });
     } catch (e) {
       tx.run("UPDATE records_comment_agent SET state = 'failed' WHERE comment_id = ? AND agent_id = ?", c.id, agentId);
       ctx.log?.warn("a mentioned agent could not be started", {
@@ -317,6 +317,15 @@ export function createCommentsHandlers(deps: CommentsDeps): CommentsHandlers {
       if (text === "" || text.length > MAX_TEXT)
         return fail(ctx, "validation.bad_input", `A comment is 1 to ${MAX_TEXT} characters.`);
       const mentions = cleanMentions(ctx, input.mentions);
+      // a note sent to a person who may not open the record would hand them its words and ask them about a row they cannot see
+      for (const m of mentions) {
+        if (m.kind !== "person" || m.id === ctx.principal.id || !ctx.recordFieldGate) continue;
+        const may = await ctx.recordFieldGate(m.id, input.type, input.recordId).catch(() => "later" as const);
+        // no answer is not a yes: words sent by mistake can not be taken back
+        if (may === "later")
+          return fail(ctx, "internal.unavailable", "Could not check who may open this, so the note was not sent. Try again.");
+        if (may === null) return fail(ctx, "permission.no_grant", "They can not open this, so the note was not sent.");
+      }
       let parent: Row | undefined;
       if (input.parentId !== undefined) {
         parent = live(ctx, input.parentId);

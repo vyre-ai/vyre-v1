@@ -11,7 +11,7 @@ Choose the Kit for the Space or for yourself
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

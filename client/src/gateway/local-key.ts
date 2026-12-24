@@ -77,16 +77,17 @@ export async function keyHeldOnOwnNode(
   }
 }
 
-/** held: this computer has the key. locked: the daemon answered and has none. unreachable: it did not answer (still starting): ask again, do not treat it as locked. */
+/** held: this computer has the key. locked: the daemon answered and has none. unreachable: it did not answer (still starting): ask again, do not treat it as locked. signedout: it refused the sign-in, so asking again cannot help. */
 export async function keyStatusOnOwnNode(
   baseUrl: string,
   token: string,
   f: Fetch = (...a) => fetch(...a),
-): Promise<"held" | "locked" | "unreachable"> {
+): Promise<"held" | "locked" | "unreachable" | "signedout"> {
   const door = keyDoor(baseUrl);
   if (door === null) return "unreachable";
   try {
     const res = await f(`${door}/status`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    if (res.status === 401) return "signedout";
     if (res.status !== 200) return "unreachable";
     return ((await res.json()) as { held?: unknown }).held === true ? "held" : "locked";
   } catch {

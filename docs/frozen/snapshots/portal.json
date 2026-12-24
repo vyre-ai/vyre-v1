@@ -1,12 +1,13 @@
 {
   "module": "portal",
   "capabilities": {
-    "portal.account_create@1": "4c6269b0f1d47befbe57e8a92b59934e8593bb0f0cbabb8ea1b5ecd57f127611",
-    "portal.account_disable@1": "ceafa8f7291e2d5772fca73c5a27f211e2be69a766ec2b77f02cd66a1b5e5832",
+    "portal.account_create@1": "48a24e60e7704de4275d728fbfbce997897383d5bed01883dfa39d54e5e185f1",
+    "portal.account_disable@1": "89c453b256a98779c74c6349cfcfdaa4f7b3e10926521bde132d35122c05b46a",
     "portal.accounts@1": "3ab9cf7b37172bfddc64d1a2f65306fed3294a924d4e6a1a7dfc0a67a5c8920a",
     "portal.file_link@1": "366d0ba22870af1d125c65a6e4c85bedc7a0dd99cd56ca4b9358d6f9ed45303b",
-    "portal.link_record@1": "8491c3641c13efe345c7ef975e2700bbed8baf0367950e41f479b1c9ba444c4d",
-    "portal.post@1": "eb0610962515dc2f9cbd11cef60cbe1328d1dfc716713ae2e5e79e543f1e69c4",
+    "portal.file_open@1": "574d9784b4dcef328b58dd74f3c451f612695b2d0aaa96b354bb1c2c2deda534",
+    "portal.link_record@1": "6bd8620bd6e2c4af4e2882f7812503d0357e249ade13e07b7d5397d7b1e509e1",
+    "portal.post@1": "1bc721f20dae03b6b27b9d0ac4fe5947c50129ef578d4a443d131c682543bec0",
     "portal.rules@1": "eb60cf5ba6cf9da9c02d0566587a7adbb93d4249f2776dfc3e1f589ad02ae2cc",
     "portal.sign_in@1": "d5945d538082839abeae88b6efdbf253646ba0e4e9cea855f4fd29c585293b4e"
   },

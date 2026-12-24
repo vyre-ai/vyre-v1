@@ -85,7 +85,8 @@ export function VaultReference({
 }): ReactElement {
   const [q, setQ] = useState(""),
     list = useIntegrationRows<VaultItem>("vault.items.list", "items", { q });
-  const usable = list.rows.filter((item) => item.yourLevel !== "view");
+  // every item in this list may be used: the Vault ladder starts at "use", and "view" is above it
+  const usable = list.rows;
   const options = usable.flatMap((item) => [
     { key: item.handle, title: item.name },
     ...item.fieldKeys

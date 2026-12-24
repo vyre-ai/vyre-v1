@@ -1,0 +1,1 @@
+- Allowing a request for a channel or a private chat now puts the person in it. Before, they were told yes and still could not open it. In a private chat they read from then on, the same as when somebody adds them.

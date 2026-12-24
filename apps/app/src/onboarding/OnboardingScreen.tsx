@@ -32,6 +32,10 @@ export interface CardContext {
   flow: FlowKind;
   done(): void;
   later(): void;
+  /** mark this step done without leaving it: a card that finished its work says so, and Continue moves on */
+  markDone(): void;
+  /** the title of the step Continue goes to, or null on the last one */
+  nextTitle: string | null;
   device: Device;
   /** a card that saves on Continue hands over its save (true = saved, move on; false = stay, the card says what happened) while it has something to save; null takes it back.
    * `label` names that action on the button ("Import 3"); without one it reads Continue. */
@@ -87,6 +91,12 @@ const fade = web ? { dataSet: { vyreOb: "1" } } : {};
 const isLast0 = (flow: FlowKind, key: string, device: Device): boolean => {
   const st = visibleSteps(flow, device);
   return st[st.length - 1]?.key === key;
+};
+
+/** The title of the step Continue goes to once this one is done, or null on the last. */
+const nextTitleOf = (flow: FlowKind, progress: Progress, key: string, device: Device): string | null => {
+  const n = nextOn(flow, { ...progress, [key]: "done" }, key, device);
+  return visibleSteps(flow, device).find((x) => x.key === n)?.title ?? null;
 };
 
 /** What the ring in the preview fills to: what is really done, the same number the Finish setup entry shows. */
@@ -435,6 +445,8 @@ export function OnboardingScreen(p: OnboardingScreenProps): ReactElement {
           const l = save && label ? label : null;
           setGateLabel((was) => (was === l ? was : l));
         },
+        markDone: () => p.onStep(def.key, "done"),
+        nextTitle: nextTitleOf(p.flow, p.progress, def.key, device),
         done: () => {
           p.onStep(def.key, "done");
           const n = nextOn(p.flow, { ...p.progress, [def.key]: "done" }, def.key, device);

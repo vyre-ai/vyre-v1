@@ -1,0 +1,75 @@
+// Files on the new chat's box: chosen with the plus, shown above the box, and kept there until the message they go with is on the server.
+import type { SurfaceCtx } from "../surface.ts";
+import { again, forget, replace } from "../outbox.ts";
+import type { RoomState } from "./view.ts";
+
+export const KEPT = "Your words and files are still here.";
+const ONLY_WORDS = " If you close Vyre, only the words are kept.";
+
+export interface RoomFiles {
+  /** The files waiting in the thread in front. */
+  list(): File[];
+  pick(): Promise<void>;
+  drop(i: number): void;
+  /** Sends the words and the waiting files as one message. Nothing leaves the box until the server has it. */
+  send(text: string): Promise<void>;
+}
+
+export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: () => void, sent: (thread: string) => Promise<void>, key: () => string): RoomFiles {
+  // the same words and files pressed again are the same request, so a lost answer does not post them twice
+  const tried = new Map<string, { text: string; files: File[]; key: string }>();
+  const list = (): File[] => (state.view ? (state.files[state.view.thread.id] ?? []) : []);
+  return {
+    list,
+    async pick() {
+      const thread = state.view?.thread.id;
+      const chosen = thread ? await ctx().pickFile?.({ multiple: true }).catch(() => null) : null;
+      if (!thread || !chosen?.length) return;
+      state.files[thread] = [...(state.files[thread] ?? []), ...chosen];
+      repaint();
+    },
+    drop(i) {
+      const v = state.view;
+      if (!v || state.sending[v.thread.id]) return;
+      state.files[v.thread.id] = list().filter((_, n) => n !== i);
+      repaint();
+    },
+    async send(text) {
+      const thread = state.view?.thread.id;
+      const files = list();
+      if (!thread || !files.length || state.sending[thread]) return;
+      const t = text.trim();
+      const last = tried.get(thread);
+      const same = last && last.text === t && last.files.length === files.length && files.every((f, i) => f === last.files[i]);
+      // after a reload the files are chosen again: by name and size they are the same request
+      const mark = files.map((f) => `${f.name}:${f.size}`).join("/");
+      const kept = again(state.me, thread, t);
+      const mine = same ? last : { text: t, files, key: kept?.mark === mark ? kept.key : key() };
+      tried.set(thread, mine);
+      // the words are written down until the server has them; files cannot be, so their names are, to ask for them again
+      replace({ key: mine.key, me: state.me, thread, text: t, at: ctx().now(), held: true, files: files.map((f) => f.name).join(", "), mark });
+      state.sending[thread] = true;
+      state.notice = null;
+      state.pop = null;
+      repaint();
+      let why = "That did not send.";
+      let ok = false;
+      try {
+        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
+      } catch (e) {
+        why = (e as { sentence?: string }).sentence ?? why;
+      }
+      delete state.sending[thread];
+      if (!ok) {
+        if (state.view?.thread.id === thread) state.notice = `${why} ${KEPT}${t ? ONLY_WORDS : ""}`;
+        return repaint();
+      }
+      tried.delete(thread);
+      forget(mine.key);
+      state.files[thread] = (state.files[thread] ?? []).filter((f) => !files.includes(f));
+      if (state.view?.thread.id === thread && state.draft.trim() === t) state.draft = "";
+      await sent(thread);
+      repaint();
+    },
+  };
+}

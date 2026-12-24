@@ -1,5 +1,6 @@
 // The goals capabilities. Who may do what is decided here (a goal is not a kernel resource yet): see projections.ts canSee, mustControl, isOwnerPress, isLead.
 import {
+  canSee,
   ENDED,
   LIVE,
   activity,
@@ -8,6 +9,7 @@ import {
   said,
   rememberAsked,
   allGoals,
+  addReading,
   clean,
   dispatch,
   emit,
@@ -43,10 +45,15 @@ import {
   wakeById,
   when,
 } from "../projections.ts";
+import { isTrustedService } from "../../../lib/trust.ts";
+import { together } from "../../../lib/together.ts";
 import { ownerAsked } from "../../../lib/owner-asked.ts";
+import { goalTerms, sameTerms } from "../../../lib/goal-terms.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
 import type { Finish, Goal, GoalsCtx, Permission, Retro, Who } from "../projections.ts";
 import {
+  askNewOwner,
+  goalTask,
   addPlan,
   addWait,
   budgetLine,
@@ -63,17 +70,22 @@ import {
   blockedOut,
   clearBlock,
   ranOf,
+  resumeBlock,
   stuck,
   syncGrants,
   taskCounts,
   tryCall,
   waits,
 } from "./life.ts";
+import { pausedOnBudget } from "./budget.ts";
+import { closeRetired, oweBudgetCard, retire } from "./cards.ts";
 import type { PlanChild, Seat } from "./life.ts";
-import { sourceWords } from "../sources.ts";
+import { agreeNumber, namedByVyre, readsSame, sendsOut, sourceWords } from "../sources.ts";
+import { criteriaOf, tokenOf } from "./criteria-store.ts";
 import { atToken, whoToken } from "../../../lib/words/time.ts";
 import { expandWords, whoIn } from "../../../lib/words/activity.ts";
 import { validZone } from "../../../lib/zones.ts";
+import { lineAt, verdictOf } from "./verdict.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const me = (ctx: GoalsCtx): string => ctx.actingFor ?? ctx.principal.id;
@@ -82,10 +94,12 @@ const extrasOf = (ctx: GoalsCtx, g: Goal) => {
   const b = blockOf(ctx.db, g.id);
   return {
     ran: ranOf(ctx, g),
-    ...(b ? { blocked: blockedOut(g, b, heldWake(ctx.db, g.id) !== undefined) } : {}),
+    ...(b ? { blocked: blockedOut(g, b, heldWake(ctx.db, g.id) !== undefined, ctx.now()) } : {}),
   };
 };
-const out = (ctx: GoalsCtx, g: Goal) => ({ goal: goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)) });
+// an admin may pause and carry on, but only the owner starts a draft (confirm below), so a draft offers its button to nobody else
+const mayControl = (ctx: GoalsCtx, g: Goal): boolean => isSystem(ctx) || isOwner(ctx, g) || (g.status !== "draft" && isAdmin(ctx));
+const out = (ctx: GoalsCtx, g: Goal) => ({ goal: { ...goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), mayControl: mayControl(ctx, g) } });
 /** The activity as an agent or an older app reads it: the tokens filled in, times in the goal's zone, names from the directory. `tpl` keeps the sentence with its tokens so an app can fill them in for its own reader. */
 async function worded(ctx: GoalsCtx, g: Goal, rows: ReturnType<typeof activity>) {
   const names = new Map<string, string>();
@@ -106,6 +120,68 @@ async function worded(ctx: GoalsCtx, g: Goal, rows: ReturnType<typeof activity>)
     return text === r.text ? r : { ...r, text, tpl: r.text };
   });
 }
+const NOISE = new Set(["wake", "reading", "status", "files", "folder", "overlap"]);
+/** On a straight line from the first reading to the target by the deadline: is the number on or behind it. Nothing for a goal that has no number or no line to draw. */
+function paceState(g: Goal, now: number): "on_pace" | "behind" | undefined {
+  const f = g.finish;
+  if (
+    f.kind !== "number" ||
+    f.target === undefined ||
+    g.value === undefined ||
+    g.startValue === undefined ||
+    now >= g.deadline
+  )
+    return undefined;
+  const span = g.deadline - g.createdAt;
+  if (span <= 0) return undefined;
+  const expected = g.startValue + (f.target - g.startValue) * Math.min(1, (now - g.createdAt) / span);
+  return (f.direction === "down" ? g.value <= expected : g.value >= expected) ? "on_pace" : "behind";
+}
+/** The one word a card shows for a goal's state, from what is true now (never "Draft" for a goal that runs). */
+function stateWord(g: Goal, verdict: string | undefined, asked: boolean): string {
+  if (g.status === "active") return verdict ?? "Running";
+  if (g.status === "waiting") return asked ? "Needs you" : "Waiting";
+  if (g.status === "planning") return "Planning";
+  return (
+    { draft: "Draft", stuck: "Stuck", paused: "Paused", done: "Done", missed: "Missed", stopped: "Stopped" }[
+      g.status
+    ] ?? g.status
+  );
+}
+/** What a card on Home draws beyond the line: who works on it, the number's readings, what is happening now, the open ask, the money. All read from the goal's own tables. */
+async function cardOf(ctx: GoalsCtx, g: Goal) {
+  const seat = new Map<string, Who>();
+  for (const w of [{ kind: "agent", id: g.leadAgentId } as Who, ...g.helpers, { kind: "person", id: g.owner } as Who])
+    seat.set(`${w.kind}:${w.id}`, w);
+  const trend = readings(ctx.db, g.id, 24).flatMap((r) =>
+    r.ok && r.value !== undefined ? [{ at: r.at, value: r.value, ...(r.entered ? { entered: r.entered } : {}) }] : [],
+  );
+  const rows = activity(ctx.db, g.id, 15, undefined, false)
+    .filter((r) => !NOISE.has(r.kind))
+    .slice(0, 1);
+  const now = rows.length ? (await worded(ctx, g, rows))[0]!.text : undefined;
+  const ask = waits(ctx, g.id)[0];
+  const pace = paceState(g, ctx.now());
+  /* a number with a line to draw gets a word from its own readings; anything else keeps the status */
+  const aim = pace === undefined ? undefined
+    : { target: g.finish.target!, down: g.finish.direction === "down", startAt: g.createdAt, start: g.startValue!, deadline: g.deadline };
+  const verdict = aim && verdictOf(aim, trend, ctx.now());
+  const expected = aim && trend.length > 1 ? [lineAt(aim, trend[0]!.at), lineAt(aim, trend[trend.length - 1]!.at)] : undefined;
+  return clean({
+    team: [...seat.values()],
+    trend,
+    pace,
+    expected,
+    state: stateWord(g, verdict, ask !== undefined),
+    now,
+    question: ask
+      ? clean({ taskId: ask.taskId, text: ask.title, assigned: ask.assigned, since: ask.since })
+      : undefined,
+    spentMicros: g.spentMicros,
+    budgetMicros: g.budget.spendMicros,
+  });
+}
+
 const QUIET = { from: "22:00", to: "08:00" };
 const FIELD_WORDS: Record<string, string> = {
   title: "title",
@@ -142,6 +218,15 @@ function checkFinish(ctx: GoalsCtx, f: Finish): void {
       raise(ctx, "validation.precondition_failed", `Two conditions use the id ${i.id}.`, { reason: "duplicate_item" });
     ids.add(i.id);
   }
+}
+/** A question to a connected app or an outside tool goes out with the Space's or the lead's key and carries whatever text the source holds, so only the owner's own press chooses one: never an agent, an admin or the MCP door. */
+function mustChooseOutside(ctx: GoalsCtx): never {
+  raise(
+    ctx,
+    "validation.precondition_failed",
+    "Only the owner of a goal can choose a connected app or an outside tool as what it counts, in Vyre itself. Use another source, or a number the owner sets.",
+    { reason: "owner_press_only", field: "finish.source" },
+  );
 }
 function checkPermissions(ctx: GoalsCtx, ps: Permission[]): Permission[] {
   for (const p of ps)
@@ -224,6 +309,12 @@ export async function create(ctx: GoalsCtx, input: In) {
   if (owner !== me(ctx) && !isSystem(ctx) && !isAdmin(ctx))
     raise(ctx, "validation.precondition_failed", "You can only make a goal for yourself.", { reason: "not_owner" });
   checkFinish(ctx, input.finish as Finish);
+  const chosen = (input.finish as Finish).source;
+  const press = isOwnerPress(ctx, { owner } as Goal);
+  if (chosen && !press) {
+    if (sendsOut(chosen)) mustChooseOutside(ctx);
+    input.finish = { ...input.finish, source: namedByVyre(chosen) };
+  }
   mustUseNamed(ctx, input);
   if (input.deadline <= ctx.now())
     raise(ctx, "validation.precondition_failed", "The deadline has passed.", { reason: "deadline_past" });
@@ -238,6 +329,17 @@ export async function create(ctx: GoalsCtx, input: In) {
       { reason: "outside_lead" },
     );
   const now = ctx.now();
+  // a person starting their own goal may say it began in the past (a goal brought in from before Vyre); an agent's draft never does
+  let began = now;
+  if (input.startedAt !== undefined) {
+    if (ctx.principal.kind !== "person" || (input.owner !== undefined && input.owner !== ctx.principal.id))
+      raise(ctx, "validation.precondition_failed", "Only a person starting their own goal gives it a past start.", {
+        reason: "start_person_only",
+      });
+    if (!(input.startedAt < now))
+      raise(ctx, "validation.precondition_failed", "A past start needs a time in the past.", { reason: "not_past" });
+    began = input.startedAt;
+  }
   const g: Goal = clean({
     id: newGoalId(),
     title: String(input.title).trim(),
@@ -263,8 +365,9 @@ export async function create(ctx: GoalsCtx, input: In) {
     spentMicros: 0,
     turns: 0,
     budgetWarned: false,
+    sourceBy: press ? owner : undefined,
     createdBy: ctx.principal.id,
-    createdAt: now,
+    createdAt: began,
     updatedAt: now,
     version: 0,
   }) as Goal;
@@ -341,10 +444,31 @@ export async function create(ctx: GoalsCtx, input: In) {
   };
 }
 
+/** A held start that somebody said yes to: only the owner's yes counts, and only for the goal as the question showed it. */
+async function mustBeOwnersYes(ctx: GoalsCtx, g: Goal, shown: unknown): Promise<void> {
+  if (ctx.approvedBy !== g.owner) {
+    const name = (
+      await tryCall<{ principal?: { name?: unknown } }>(ctx, "access.principals.get", {
+        principal: { kind: "person", id: g.owner },
+      })
+    )?.principal?.name;
+    const who = typeof name === "string" && name !== "" && name !== g.owner ? name : "the person who owns it";
+    raise(ctx, "validation.precondition_failed", `The goal is still a draft. Only ${who} can start it.`, {
+      reason: "owner_only",
+    });
+  }
+  const now = await goalTerms({ ...out(ctx, g), draftPlan: draftPlanOf(ctx, g) });
+  if (!now || !sameTerms(shown, now))
+    raise(ctx, "validation.precondition_failed", "The goal changed after it was shown, so it did not start. Ask again.", {
+      reason: "goal_changed",
+    });
+}
+
 export async function confirm(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
-  const asked = isOwner(ctx, g) ? undefined : await ownerAsked(ctx, g.owner);
-  if (!isOwner(ctx, g) && !asked)
+  const afterYes = ctx.callerCap === "gate.release";
+  const asked = afterYes || isOwner(ctx, g) ? undefined : await ownerAsked(ctx, g.owner);
+  if (!afterYes && !isOwner(ctx, g) && !asked)
     raise(
       ctx,
       "validation.precondition_failed",
@@ -353,8 +477,9 @@ export async function confirm(ctx: GoalsCtx, input: In) {
     );
   if (g.status !== "draft")
     raise(ctx, "validation.precondition_failed", `This goal is ${g.status} already.`, { reason: "not_draft" });
+  if (afterYes) await mustBeOwnersYes(ctx, g, input.shown);
   rememberAsked(ctx, asked);
-  const press = isOwnerPress(ctx, g);
+  const press = !afterYes && isOwnerPress(ctx, g);
   const pick = input.permissions as string[] | undefined;
   g.permissions = g.permissions.map((p) => ({
     ...p,
@@ -390,6 +515,7 @@ export async function get(ctx: GoalsCtx, input: In) {
         task?: { id: string; key?: string; title: string; state: string; assigned?: Who; blocked?: boolean };
       }>(ctx, "tasks.get", { taskId: t.taskId })
     )?.task;
+    const crit = criteriaOf(ctx, g.id, t.taskId);
     tasks.push(
       clean({
         taskId: t.taskId,
@@ -398,6 +524,7 @@ export async function get(ctx: GoalsCtx, input: In) {
         state: got?.state ?? t.state,
         assigned: got?.assigned,
         blocked: got?.blocked === true,
+        ...(crit.items.length ? { criteria: crit.items, setBy: crit.setBy } : {}),
       }),
     );
   }
@@ -450,7 +577,11 @@ export async function list(ctx: GoalsCtx, input: In) {
       }
     })
     .filter((g) => input.open !== true || !ENDED.has(g.status));
-  return { goals: seen.map((g) => lineOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g))) };
+  return {
+    goals: await Promise.all(
+      seen.map(async (g) => ({ ...lineOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), ...(await cardOf(ctx, g)) })),
+    ),
+  };
 }
 
 /** Every goal of a project, counted without regard to who may open it; a number only. A manager of the project or the system may ask, anyone else is told there is no such project. */
@@ -460,6 +591,60 @@ export async function count(ctx: GoalsCtx, input: In) {
     ctx.authorize?.({ perm: null, level: "manage" }, { type: "project", id: input.projectId }).effect === "allow";
   if (!isSystem(ctx) && !manager) raise(ctx, "validation.not_found", "That project does not exist.");
   return { count: allGoals(ctx.db, "project_id = ?", input.projectId).length };
+}
+
+/** A person's sign-in is back. A check-in of theirs that waited for a yes to a paid key can run on that sign-in, so it is asked now and not at its hour. A check-in that waits for anything else keeps its time. */
+export async function keyBack(ctx: GoalsCtx, input: In) {
+  ensure(ctx.db);
+  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  let started = 0;
+  for (const g of allGoals(ctx.db, "owner = ?", input.personId)) {
+    if (ENDED.has(g.status) || g.status === "paused" || blockOf(ctx.db, g.id)?.code !== "paid_fallback") continue;
+    if (!resumeBlock(ctx, g)) continue;
+    saveGoal(ctx, g);
+    dispatch(ctx, g);
+    started++;
+  }
+  return { started };
+}
+
+/** The budgets of a project's open goals, numbers only, whoever may open them: what the budget door counts a project's spend against. Only the server may ask; a person or an agent is told it is not theirs. */
+export async function projectBudgets(ctx: GoalsCtx, input: In) {
+  ensure(ctx.db);
+  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  const goals = allGoals(ctx.db, "project_id = ?", input.projectId)
+    .filter((g) => !ENDED.has(g.status) && typeof g.budget.spendMicros === "number")
+    .map((g) => ({ goalId: g.id, budgetMicros: g.budget.spendMicros as number, startedAt: g.createdAt }));
+  return { goals };
+}
+
+/** The owner pressed Done on the budget card: the goal's budget rises to the amount on it (never down), and a goal the budget paused goes on. */
+export async function raiseFromCard(ctx: GoalsCtx, g: Goal, cardTaskId: string): Promise<void> {
+  const pending = g.pendingRaise;
+  const before = g.budget.spendMicros ?? 0;
+  delete g.budgetTaskId;
+  delete g.pendingRaise;
+  // only the raise this card offered, and only while the goal's budget is still what it was when the card was made: otherwise nothing is raised, and the next refusal makes a fresh card
+  if (!pending || pending.cardTaskId !== cardTaskId || pending.fromMicros !== before) return;
+  const to = pending.toMicros;
+  if (!(Number.isFinite(to) && to > before)) return;
+  g.budget = { ...g.budget, spendMicros: to };
+  g.budgetWarned = false;
+  note(ctx, g.id, "budget", `${whoToken(g.owner)} raised the budget from ${money(before)} to ${money(to)}.`);
+  emit(ctx, g, "goal.updated", { fields: ["budget"], by: g.owner });
+  if (g.status === "paused" && g.statusReason?.startsWith("The budget is used") && !overBudget(g)) await resumeGoal(ctx, g, "budget_raised");
+  saveGoal(ctx, g);
+}
+
+/** The goal and the amount a budget card would raise it to, from the goal's record: what the approval of an agent's press says. Only the server may ask; a task that is not the goal's current card has nothing. */
+export async function pendingRaise(ctx: GoalsCtx, input: In) {
+  ensure(ctx.db);
+  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  const known = goalOfTask(ctx.db, String(input.taskId));
+  const g = known ? getGoal(ctx.db, known.goalId) : undefined;
+  const p = g?.pendingRaise;
+  if (!g || !p || p.cardTaskId !== input.taskId || g.budgetTaskId !== input.taskId) return {};
+  return { goal: g.title, toMicros: p.toMicros };
 }
 
 export async function activityList(ctx: GoalsCtx, input: In) {
@@ -567,6 +752,22 @@ export async function update(ctx: GoalsCtx, input: In) {
   };
   if (input.finish) {
     checkFinish(ctx, input.finish as Finish);
+    // the source is read with the owner's access, so choosing it is the owner's alone: an admin who could change it would read through the owner's eyes
+    const next = input.finish.source as Finish["source"];
+    const press = isOwnerPress(ctx, g);
+    const same = readsSame(g.finish.source, next);
+    if (sendsOut(next) && !same && !press) mustChooseOutside(ctx);
+    if (isOwner(ctx, g)) {
+      // saving a finish line agrees to what it counts, but not to a connected app or an outside tool somebody else chose: the owner has not seen what is sent to it
+      if (!sendsOut(next) || !same) g.sourceBy = g.owner;
+      if (next && !press && !sameJson(g.finish.source, next)) input.finish = { ...input.finish, source: namedByVyre(next) };
+    } else if (!isSystem(ctx) && !sameJson(g.finish.source, next))
+      raise(
+        ctx,
+        "validation.precondition_failed",
+        "Only the owner of a goal changes where its number comes from.",
+        { reason: "owner_only", field: "finish.source" },
+      );
     if (input.finish.kind === "checklist")
       input.finish.items = input.finish.items.map((i: { id: string; done?: boolean }) => ({
         ...i,
@@ -576,6 +777,7 @@ export async function update(ctx: GoalsCtx, input: In) {
   set("title", input.title?.trim());
   set("outcome", input.outcome);
   set("finish", input.finish);
+  if (input.finish && isOwner(ctx, g)) await agreeNumber(ctx, g);
   set("deadline", input.deadline);
   set("rhythm", input.rhythm);
   set("zone", input.zone);
@@ -597,6 +799,8 @@ export async function update(ctx: GoalsCtx, input: In) {
         "The lead of a goal works inside Vyre; an outside agent can be a helper.",
         { reason: "outside_lead" },
       );
+    // an outside tool is looked up among the lead's own servers, so another lead is another source
+    if (g.finish.source?.kind === "mcp" && !isOwner(ctx, g) && !isSystem(ctx)) delete g.sourceBy;
     g.leadAgentId = input.leadAgentId;
     fields.push("lead");
   }
@@ -608,6 +812,8 @@ export async function update(ctx: GoalsCtx, input: In) {
         reason: "no_owner",
       });
     g.owner = input.owner;
+    // nor does what was agreed about its number, also when the goal comes back: whoever had it meanwhile could have changed what is read
+    delete g.sourceBy;
     fields.push("owner");
     // what the old owner allowed does not carry over: the new owner presses Start or grants again
     g.permissions = g.permissions.map((p) => ({ ...p, granted: false }));
@@ -638,6 +844,16 @@ export async function update(ctx: GoalsCtx, input: In) {
     fields.push("budget");
     g.budgetWarned = false;
   }
+  // a card made for another budget or another owner can raise nothing any more, and a No to it says nothing about the new one
+  const askAgain = g.budget.spendMicros !== budgetBefore.spendMicros || g.budget.turns !== budgetBefore.turns || g.owner !== wasOwner;
+  const staleCard = askAgain ? g.budgetTaskId : undefined;
+  if (askAgain) {
+    delete g.budgetTaskId;
+    delete g.pendingRaise;
+  }
+  // the card that says the goal is stuck asks its owner: the new one gets their own with the clock's next look
+  const stuckCard = g.owner !== wasOwner ? g.stuckTaskId : undefined;
+  if (stuckCard) delete g.stuckTaskId;
   let pressGrants = false;
   if (input.permissions) {
     const press = isOwnerPress(ctx, g);
@@ -694,7 +910,14 @@ export async function update(ctx: GoalsCtx, input: In) {
       ),
     );
   }
-  saveGoal(ctx, g);
+  together(ctx, () => {
+    if (g.owner !== wasOwner) askNewOwner(ctx, g);
+    retire(ctx, staleCard);
+    retire(ctx, stuckCard);
+    if (askAgain && pausedOnBudget(g)) oweBudgetCard(ctx, g);
+    saveGoal(ctx, g);
+  });
+  await closeRetired(ctx, g, "The goal's budget or owner changed.");
   return { ...out(ctx, g), ...(seated ? { seated } : {}) };
 }
 const overBudget = (g: Goal): boolean =>
@@ -706,7 +929,8 @@ export async function pause(ctx: GoalsCtx, input: In) {
   await mustControl(ctx, g);
   if (!LIVE.has(g.status))
     raise(ctx, "validation.precondition_failed", `A ${g.status} goal cannot be paused.`, { reason: "not_live" });
-  setStatus(ctx, g, "paused", input.reason ?? "Paused by the owner.");
+  setStatus(ctx, g, "paused", input.reason ?? "Paused.");
+  g.pausedBy = ctx.actingFor ?? ctx.principal.id;
   await syncGrants(ctx, g);
   saveGoal(ctx, g);
   return out(ctx, g);
@@ -716,6 +940,7 @@ async function resumeGoal(ctx: GoalsCtx, g: Goal, reason: string): Promise<void>
   if (g.budgetTaskId) {
     await tryCall(ctx, "tasks.withdraw", { taskId: g.budgetTaskId, note: "The goal goes on." });
     delete g.budgetTaskId;
+    delete g.pendingRaise;
   }
   g.nextCheckinAt = nextCheckin(g, ctx.now());
   await syncGrants(ctx, g);
@@ -724,6 +949,9 @@ async function resumeGoal(ctx: GoalsCtx, g: Goal, reason: string): Promise<void>
     .map((t) => t.taskId);
   emit(ctx, g, "goal.resumed", { taskIds: open, by: ctx.principal.id });
   queueWake(ctx, g, reason, undefined, `${reason}:${g.id}:${ctx.now()}`);
+  // a check-in held back until a person did something is asked again now that a person let the goal go on; one that knows when its limit lifts waits for that
+  const b = blockOf(ctx.db, g.id);
+  if (b && b.until === undefined) resumeBlock(ctx, g);
   dispatch(ctx, g);
 }
 export async function resume(ctx: GoalsCtx, input: In) {
@@ -795,13 +1023,19 @@ export async function progress(ctx: GoalsCtx, input: In) {
 
 export async function numberSet(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
+  if (input.at !== undefined) return enterReading(ctx, g, input);
   if (!isOwnerPress(ctx, g))
     raise(ctx, "validation.precondition_failed", "Only the owner sets this number, in Vyre.", {
       reason: "owner_press_only",
     });
   if (g.finish.kind !== "number" || g.finish.source?.kind !== "manual")
     raise(ctx, "validation.precondition_failed", "This goal reads its number from a source.", { reason: "not_manual" });
+  const before = g.value;
   g.value = input.value;
+  if (g.value !== before) {
+    const of = `${g.value} of ${g.finish.target}${g.finish.unit ? ` ${g.finish.unit}` : ""}`;
+    note(ctx, g.id, "number", said(ctx, before === undefined ? `set the number to ${of}.` : `changed the number from ${before} to ${of}.`));
+  }
   await readNow(ctx, g, "owner");
   if (LIVE.has(g.status) && reached(g)) await endGoal(ctx, g, "done");
   dispatch(ctx, g);
@@ -861,6 +1095,32 @@ export async function plan(ctx: GoalsCtx, input: In) {
   const tasks = await addPlan(ctx, g, input.children as PlanChild[]);
   saveGoal(ctx, g);
   return { tasks };
+}
+
+/** A past reading a person types in, to bring a number's history with it. A person who owns or manages the goal; the time is in the past, within the last two years (history may predate the goal); the reading is marked entered, with who. The current number is not touched. */
+async function enterReading(ctx: GoalsCtx, g: Goal, input: In) {
+  if (g.finish.kind !== "number")
+    raise(ctx, "validation.precondition_failed", "Only a goal with a number has readings.", { reason: "not_number" });
+  if (ctx.principal.kind !== "person" || (!isOwner(ctx, g) && !isAdmin(ctx)))
+    raise(ctx, "validation.precondition_failed", "Only a person who owns or manages this goal enters a past number.", {
+      reason: "not_owner_person",
+    });
+  const at = input.at as number;
+  if (!(at < ctx.now()))
+    raise(ctx, "validation.precondition_failed", "A past number needs a time in the past.", { reason: "not_past" });
+  if (!(at > ctx.now() - 2 * 365 * 86_400_000))
+    raise(ctx, "validation.precondition_failed", "A past number needs a time within the last two years.", {
+      reason: "too_old",
+    });
+  addReading(ctx.db, g.id, at, { ok: true, value: input.value });
+  ctx.db.run(
+    `INSERT OR REPLACE INTO goals_reading_entered (goal_id, at, "by") VALUES (?, ?, ?)`,
+    g.id,
+    at,
+    tokenOf(ctx),
+  );
+  note(ctx, g.id, "reading", said(ctx, `entered a past number: ${input.value} on ${when(at, g.zone)}.`));
+  return out(ctx, g);
 }
 
 /** The check-in: the number in it is the goal's own reading, never the agent's. */
@@ -929,11 +1189,12 @@ export async function ask(ctx: GoalsCtx, input: In) {
     return clean({
       taskId: row.result,
       asked: false,
-      answer: t?.task?.workingNotes?.["answer"] ?? t?.task?.workingNotes?.["outputs"],
+      // only an answered question has one: what stands there before is nobody's answer
+      answer: t?.task?.state === "done" ? t.task.workingNotes?.["answer"] : undefined,
     });
   }
   const to = input.to ?? g.owner;
-  const r = await tryCall<{ task?: { id?: string } }>(ctx, "tasks.create", {
+  const r = await goalTask(ctx, g, {
     kind: "answer",
     title: `${g.title}: ${String(input.question).slice(0, 100)}`,
     summary: input.question,
@@ -1089,6 +1350,8 @@ export async function searchPast(ctx: GoalsCtx, input: In) {
     goals: ranked.map(({ g }) =>
       clean({
         goalId: g.id,
+        // the chat it was in: who may read that chat may know what the goal was
+        threadId: g.threadId,
         title: g.title,
         line: g.finish.line,
         ended: g.ended,
@@ -1284,7 +1547,7 @@ export function briefText(ctx: GoalsCtx, g: Goal): string {
       `Records this goal shares with other goals: ${live.map((o) => `"${o.title}"`).join(", ")}. Change those records through tasks, never directly.`,
     );
   const steps = ctx.db.all(
-    "SELECT step_id, state FROM goals_step WHERE goal_id = ? AND step_id NOT LIKE 'draft:%' ORDER BY at DESC LIMIT 15",
+    "SELECT step_id, state FROM goals_step WHERE goal_id = ? AND step_id NOT LIKE 'draft:%' AND step_id NOT LIKE 'turn:%' AND step_id NOT LIKE 'ask:%' ORDER BY at DESC LIMIT 15",
     g.id,
   ) as Array<{ step_id: string; state: string }>;
   if (steps.length)
@@ -1341,5 +1604,8 @@ export async function wakeClaim(ctx: GoalsCtx, input: In) {
 }
 export async function go(ctx: GoalsCtx, input: In) {
   const g = getGoal(ctx.db, input.goalId);
-  return g ? { go: LIVE.has(g.status), status: g.status } : { go: true };
+  // the server's own services ask for every goal; anybody else hears of a hidden one what they hear of one that is not there
+  return g && (isTrustedService(ctx.principal) || canSee(ctx, g))
+    ? { go: LIVE.has(g.status), status: g.status }
+    : { go: true };
 }

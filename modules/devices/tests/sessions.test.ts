@@ -1,5 +1,6 @@
 // Devices and sessions through the real handlers (spec 2.25).
 // contract tests for revoke: revoking a device ends its sessions.
+import type { DevicesCtx } from "../projections.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
@@ -124,6 +125,21 @@ test("a device that is not yours reads as missing; an admin may revoke and see i
   assert.equal(
     (await handlers["devices.get"](h.as("usr_omar"), { deviceId: laptop.device.id })).device.revokedAt !== undefined,
     true,
+  );
+});
+
+test("Vyre itself ends the device of somebody who was removed; a call another module makes for a member does not", async () => {
+  const { h, mac } = await world();
+  const nested = { ...h.as("usr_omar"), depth: 1, callerCap: "chat.post" } as DevicesCtx;
+  await assert.rejects(
+    async () => handlers["devices.revoke"](nested, { deviceId: mac.device.id }),
+    (e) => codeOf(e) === "validation.not_found",
+  );
+  await handlers["devices.revoke"](h.host(), { deviceId: mac.device.id });
+  assert.equal(names(h)[0], "device.revoked");
+  await assert.rejects(
+    async () => handlers["devices.revoke"](h.host(), { deviceId: "dev_none" }),
+    (e) => codeOf(e) === "validation.not_found",
   );
 });
 

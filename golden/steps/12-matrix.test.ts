@@ -17,7 +17,7 @@ test("golden 12: the steps that are wired already pass", async () => {
   for (const name of [
     "every built-in role holds exactly the catalogue's permissions",
     "refusal: Tess cannot open View as",
-    "the General channel is not visible to Tess",
+    "neither the contact nor the channel is visible to Tess",
   ])
     assert.ok(ok.includes(name), `${name} is ok\n${trail.report()}`);
 });

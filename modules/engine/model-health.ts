@@ -5,6 +5,7 @@
 //  - neither: not checked yet. For an API key the picker shows it greyed ("Checking...") while a background probe (one tiny request, capped) runs.
 // A sign-in change (a key added, removed or changed, a re-auth) forgets everything for the accounts, so they are checked again.
 import { modelGone } from "../../agent/src/drivers/cli/errors.ts";
+import { aiPaused } from "../../packages/contracts/src/errors.ts";
 import type { Db } from "./projections.ts";
 
 /** How long a model stays off an account's list after it failed. */
@@ -192,7 +193,8 @@ export function probeModels(
         else markConfirmed(db, ref, m, now());
       } catch (e) {
         const text = `${(e as { code?: unknown } | null)?.code ?? ""} ${e instanceof Error ? e.message : String(e)}`;
-        if (keyMissing(text)) {
+        // no license: nothing was checked, so nothing is marked as working
+        if (keyMissing(text) || text.includes("license_required") || aiPaused(e)) {
           // one failure for the account, not one per model: the rest of the queue is dropped and the whole account reads "Not checked" for a while
           markNotChecked(ref, null, now());
           for (const left of queue.splice(0)) running.delete(key(ref, left));

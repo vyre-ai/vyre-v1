@@ -11,7 +11,7 @@ Accept a suggestion (shown to the owner and editors only); applies it through fi
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

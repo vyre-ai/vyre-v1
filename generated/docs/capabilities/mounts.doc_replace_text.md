@@ -1,6 +1,6 @@
 # mounts.doc_replace_text
 
-Replace text in a mounted Google Doc, in the Doc itself; the change shows in its Google version history
+Replace text in a mounted Google Doc itself
 
 | | |
 |---|---|

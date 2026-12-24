@@ -1,0 +1,27 @@
+/* Ready-made: one quiet column, rows that open in place. Colours come from the shared tokens. */
+.v2-kits{font:15px/1.45 var(--ui);color:var(--ink);background:var(--main);height:100%;overflow-y:auto;-webkit-font-smoothing:antialiased}
+.v2-kits *{box-sizing:border-box}
+:where(.v2-kits) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+.v2-kits button:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:8px}
+.v2-kits .kt{max-width:640px;margin:0 auto;padding:32px 24px 64px}
+.v2-kits h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+.v2-kits .kt-lead{margin:6px 0 20px;color:var(--ink3);font-size:14px}
+.v2-kits .kt-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.v2-kits .kt-row{border-bottom:1px solid var(--line)}
+.v2-kits .kt-head{display:flex;align-items:center;gap:12px;width:100%;padding:14px 8px;border-radius:10px}
+.v2-kits .kt-head:hover{background:var(--hover)}
+.v2-kits .kt-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.v2-kits .kt-t b{font-weight:600}
+.v2-kits .kt-t span{color:var(--ink3);font-size:13.5px}
+.v2-kits .kt-head em{margin-left:auto;font-style:normal;font-size:13px;color:var(--ink3);flex:none}
+.v2-kits .kt-body{padding:0 8px 16px}
+.v2-kits .kt-dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 14px;font-size:14px}
+.v2-kits .kt-dl dt{color:var(--ink3)}
+.v2-kits .kt-dl dd{margin:0;overflow-wrap:anywhere}
+.v2-kits .kt-btn{min-height:34px;padding:0 16px;border-radius:10px;background:var(--ink);color:var(--main);font-weight:600;font-size:14px}
+.v2-kits .kt-btn:disabled,.v2-kits .kt-btn[aria-disabled="true"]{opacity:.4;cursor:default}
+.v2-kits .kt-w{color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.v2-kits .kt-q{color:var(--ink3);font-size:14px;margin:0 0 14px}
+.v2-kits .kt-err{color:var(--red);font-size:13.5px;margin:0 0 12px}
+.v2-kits .kt-foot{margin-top:24px;text-align:right}
+@media (max-width:520px){.v2-kits .kt{padding:22px 16px 48px}.v2-kits .kt-dl{grid-template-columns:1fr;gap:2px}.v2-kits .kt-dl dd{margin-bottom:8px}}

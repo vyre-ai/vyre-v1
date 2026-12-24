@@ -3,21 +3,12 @@
 // an edit that adds an @mention. Each one posts one short reply from the person who pressed it, threaded to that exact message and naming the agent, so the agent answers as if it had been
 // mentioned. The turn runs on the presser's account and the usual audience checks of chat.post apply. A fixed message id per (message, agent, presser) makes it happen once, never twice.
 // Pure and free of the conversation's views (model.ts draws in blocks), so the server's tests can read it too.
-import type { CapMap } from "../../../../../../generated/types.ts";
+import { mentionsIn } from "../../../../../../lib/ask-agent.ts";
 import { route } from "../../../../../../lib/route.ts";
 import { namesItsPerson } from "../../../../../../lib/words/agent-name.ts";
 import type { Candidate, Message, Thread } from "./model.ts";
 
-/** The people and agents @mentioned in the text, by the first word of their name, as the composer line counts them. model.ts re-exports it. */
-export function mentionsIn(text: string, candidates: readonly Candidate[]): { kind: "person" | "agent"; id: string }[] {
-  const found: { at: number; kind: "person" | "agent"; id: string }[] = [];
-  for (const c of candidates) {
-    const first = (c.name.trim().split(/\s+/)[0] ?? c.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const m = new RegExp(`(^|[^\\w])@${first}(?![\\p{L}\\p{N}_])`, "iu").exec(text);
-    if (m) found.push({ at: m.index + m[0].length, kind: c.kind, id: c.id });
-  }
-  return found.sort((a, b) => a.at - b.at).map(({ kind, id }) => ({ kind, id }));
-}
+export { askClientId, askPost, mentionsIn } from "../../../../../../lib/ask-agent.ts";
 
 export const ASK_AGENT_LABEL = "Ask an Agent…";
 
@@ -64,40 +55,6 @@ export function pickerAgents(
   ];
 }
 
-/** FNV-1a, base 36: a short stable id part. */
-function hash(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(36);
-}
-
-/** The id of the ask: the same message, agent and presser always make the same id, and chat.post answers a second post with that id with the first one. */
-export function askClientId(messageId: string, agentId: string, presserId: string): string {
-  return `msg_ask${hash(`${messageId}|${agentId}|${presserId}`)}${hash(`${presserId}|${agentId}|${messageId}`)}`;
-}
-
-/** The post that asks: the presser's words name the agent and reply to that exact message. */
-export function askPost(
-  threadId: string,
-  messageId: string,
-  agent: { id: string; name: string },
-  presserId: string,
-  key: string,
-): CapMap["chat.post"]["in"] {
-  const first = agent.name.trim().split(/\s+/)[0] ?? agent.name;
-  return {
-    threadId,
-    body: `@${first}`,
-    mentions: [{ kind: "agent", id: agent.id }],
-    replyTo: messageId,
-    clientId: askClientId(messageId, agent.id, presserId),
-    idempotencyKey: key,
-  };
-}
-
 /** The agents an edit newly names: in the edited words, not in the old ones, and in this chat. */
 export function addedAgentMentions(
   before: string,
@@ -120,8 +77,12 @@ export function addedAgentMentions(
   ];
 }
 
+/** A project chat with no lead: nobody answers a message that names nobody, unless the writer has an Assistant (the server brings it in). */
+export const nobodyLeads = (t: Pick<Thread, "projectId" | "agents">): boolean =>
+  t.projectId !== undefined && !t.agents.some((a) => a.mode === "lead");
+
 /**
- * The message the quiet line hangs under: your own newest message in a channel with agents, when no agent will answer it (nobody named, no lead) and no agent has written since. Null
+ * The message the quiet line hangs under: your own newest message in a channel with agents or in a project nobody leads, when no agent will answer it (nobody named, no lead) and no agent has written since. Null
  * otherwise.
  */
 export function unansweredOwn(
@@ -131,7 +92,7 @@ export function unansweredOwn(
   directory: readonly Candidate[],
   hasThread: (messageId: string) => boolean = () => false,
 ): Message | null {
-  if (thread.kind !== "channel" || thread.agents.length === 0) return null;
+  if (!nobodyLeads(thread) && (thread.kind !== "channel" || thread.agents.length === 0)) return null;
   const last = rows[rows.length - 1];
   if (
     !last ||

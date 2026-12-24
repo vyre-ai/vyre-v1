@@ -33,7 +33,7 @@ type In = Record<string, unknown>;
 type Out = {
   people: Array<{
       person: string;
-      until: number;
+      until?: number;
     }>;
 };
 ```

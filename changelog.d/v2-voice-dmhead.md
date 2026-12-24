@@ -1,0 +1,1 @@
+- A chat with just one colleague is headed by their name, and a project's main chat opened by its address by the project's name, not "Thread" or "Chat".

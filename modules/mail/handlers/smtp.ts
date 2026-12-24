@@ -12,6 +12,7 @@ import dns from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../../host/src/routes/errors.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
 import { blockedAddress } from "../../../lib/net-guard.ts";
 import { bad, ensure, first, num, statements, str, strOrNull } from "../projections.ts";
 import type { MailCtx, Row } from "../projections.ts";
@@ -606,13 +607,16 @@ export async function smtpDeliver(ctx: MailCtx, m: DeliverIn): Promise<string> {
   ensureSmtp(ctx);
   const row = saved(ctx);
   if (!row)
-    throw fail("validation.precondition_failed", ctx.trace.traceId, {
-      message: "No mail server is set up. Add one in Console, Comms.",
-    });
+    throw noEffect(
+      fail("validation.precondition_failed", ctx.trace.traceId, {
+        message: "No mail server is set up. Add one in Console, Comms.",
+      }),
+    );
   const host = str(row, "host");
   const ip = await vet(ctx, host).catch((e: unknown) => {
-    if (e instanceof Refused) throw fail("provider.bad_response", ctx.trace.traceId, { message: e.message });
-    throw fail("provider.network", ctx.trace.traceId, { message: `No mail server answers at ${host}.` });
+    // before a connection was made: nothing left
+    if (e instanceof Refused) throw noEffect(fail("provider.bad_response", ctx.trace.traceId, { message: e.message }));
+    throw noEffect(fail("provider.network", ctx.trace.traceId, { message: `No mail server answers at ${host}.` }));
   });
   const conn: SmtpConn = {
     ip,
@@ -634,9 +638,11 @@ export async function smtpDeliver(ctx: MailCtx, m: DeliverIn): Promise<string> {
   if (Object.keys(headers).length) mail.headers = headers;
   if (m.attachments?.length) {
     if (!fileBytes)
-      throw fail("internal.unavailable", ctx.trace.traceId, {
-        message: "This server cannot attach files to SMTP mail yet.",
-      });
+      throw noEffect(
+        fail("internal.unavailable", ctx.trace.traceId, {
+          message: "This server cannot attach files to SMTP mail yet.",
+        }),
+      );
     mail.attachments = [];
     for (const a of m.attachments) {
       const f = await fileBytes(ctx, a.fileId);
@@ -661,13 +667,16 @@ export async function smtpDeliver(ctx: MailCtx, m: DeliverIn): Promise<string> {
     const why = explain(e, conn);
     ctx.log.warn("mail.send over smtp failed", { host: conn.host, reason: why.reason, traceId: ctx.trace.traceId });
     // a 4xx from the server is "try again later": it did not take the message, so the step retries, as with a provider that pushes back
+    // from here the failure is one the server answered, or a step before DATA: the message did not leave
     if (typeof status === "number" && status >= 400 && status < 500)
-      throw fail("provider.rate_limited", ctx.trace.traceId, { message: why.message });
+      throw noEffect(fail("provider.rate_limited", ctx.trace.traceId, { message: why.message }));
     // a server that cannot be reached by name, refuses the sign-in or fails TLS is not a place mail can go: the domain stops saying verified until it is checked again (a busy or slow server is not that)
     if (["auth", "unknown_host", "tls"].includes(why.reason)) recordServerFailure(ctx, why.message, m.domainId);
-    throw fail(why.reason === "auth" ? "provider.auth_failed" : "provider.bad_response", ctx.trace.traceId, {
-      message: why.message,
-    });
+    throw noEffect(
+      fail(why.reason === "auth" ? "provider.auth_failed" : "provider.bad_response", ctx.trace.traceId, {
+        message: why.message,
+      }),
+    );
   }
   const total = m.to.length + (m.cc?.length ?? 0) + (m.bcc?.length ?? 0);
   if (sent.rejected.length >= total)

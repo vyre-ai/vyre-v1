@@ -244,6 +244,9 @@ const label = (key: string, text: string, right?: number): Line => ({
 const WHY: Record<string, string> = {
   "provider.overloaded": "the provider was busy",
   "provider.rate_limited": "a usage limit was reached",
+  "engine.goal_budget": "the goal's budget is used up",
+  "engine.ai_paused": "AI is paused in this Space",
+  "engine.goal_budget_busy": "other work was using the goal's budget",
   "provider.auth_failed": "the sign-in stopped working",
   "auth.expired": "the sign-in expired",
 };

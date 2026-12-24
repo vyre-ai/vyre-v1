@@ -25,7 +25,7 @@ async function chatWith(hn: Harness, ...ids: string[]) {
 
 test("the finished handlers replace the group's entries of the same name in the table", () => {
   for (const name of Object.keys(g26Handlers))
-    assert.equal(h[name], (g26Handlers as Record<string, unknown>)[name], name);
+    assert.equal((h[name] as { inner?: unknown }).inner ?? h[name], (g26Handlers as Record<string, unknown>)[name], name);
 });
 
 test("chat.recent counts unread messages from others past the read cursor, filter unread keeps only those, and nextUnread names the first", async () => {

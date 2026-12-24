@@ -6,6 +6,8 @@
 //   2. discovery listed the fixture sessions through the IPC, and the same payload the UI builds imports into the archive (sessions.import, sessions.list, sessions.get);
 //   3. a chat turn runs: the model vendor stand-in is the fake `claude` CLI placed in ~/.local/bin, found on the app's PATH and started by the packaged sidecar under Seatbelt;
 //   4. the app quits and starts again, and the claim, the import and the chat are still there.
+// Licence: an agent only runs in a licensed Space. A development build runs under the development flag. A release build (a tag) refuses that flag and no licence code is given here, so there
+// step 3 proves what a new customer sees instead: the message reaches the agent and the chat says the Space has no licence yet. The turn on the CLI is then proven by development builds only.
 // Not covered: a turn on an API-key account. The API drivers have no address override for a hosted provider (a Local model account is the only one with an address), so there is nowhere to point
 // a vendor stand-in at; an API-key account on a CLI engine is refused by account resolution (the account's driver is the API driver).
 import test from "node:test";
@@ -26,6 +28,11 @@ const skip: string | false = ON ? false : "needs the built Mac app (VYRE_SHELL_A
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = path.join(REPO, "apps/desktop/tests/fixtures/session-import");
 const FAKE_CLI = path.join(REPO, "host/tests/fixtures/fake-cli-driver/fake-cli.mjs");
+
+// the staged server says which kind of build it is (scripts/release/license-stamp.ts rewrites this file on a tag)
+const RELEASE =
+  ON && fs.readFileSync(path.join(path.dirname(APP as string), "..", "Resources", "runtime", "kernel/src/license/build.ts"), "utf8").includes(`kind: "release"`);
+const ANSWER = RELEASE ? "no Vyre license yet" : "Hello from the fake engine.";
 
 const KEYS = {
   personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
@@ -97,6 +104,8 @@ function launch(proofUrl: string | null): { app: ChildProcess; out: () => string
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
   };
   delete env["VYRE_ADMIN_TOKEN"];
+  delete env["VYRE_DEV_LICENSE"];
+  if (!RELEASE) env["VYRE_DEV_LICENSE"] = "1";
   if (proofUrl) env["VYRE_SHELL_PROOF_URL"] = proofUrl;
   const app = spawn(APP as string, [], { env });
   let out = "";
@@ -519,7 +528,7 @@ test(
             await post(state.url, state.token, "chat.messages.list", { threadId: state.chatThread }),
             "chat.messages.list",
           ).messages as { author?: { kind?: string }; body?: string }[];
-          return msgs.some((m) => m.author?.kind === "agent" && (m.body ?? "").includes("Hello from the fake engine."));
+          return msgs.some((m) => (RELEASE || m.author?.kind === "agent") && (m.body ?? "").includes(ANSWER));
         },
         60_000,
         first.out,
@@ -563,14 +572,15 @@ test(
             await post(state.url, state.token, "chat.messages.list", { threadId: assistantThread }),
             "chat.messages.list (assistant)",
           ).messages as { author?: { kind?: string }; body?: string }[];
-          return msgs.some((m) => m.author?.kind === "agent" && (m.body ?? "").includes("Hello from the fake engine."));
+          return msgs.some((m) => (RELEASE || m.author?.kind === "agent") && (m.body ?? "").includes(ANSWER));
         },
         60_000,
         first.out,
       );
       // The turn's usage is what a CLI turn leaves behind that the spend caps and the usage page read: engine_usage, written through engine.turn.record_usage when the turn ends, which can be just after the
       // reply is posted, so wait for it. (engine.turns.list reads engine_turns, which only the worker capabilities engine.turn.start and finish write; the in-process turn engine that runs a chat turn does not.)
-      const usage = await until(
+      // no turn ran on an unlicensed release build, so there is no usage to read
+      const usage = RELEASE || await until(
         "the CLI turn's usage in engine.usage.query",
         async () => {
           const u = ok(
@@ -642,7 +652,7 @@ test(
         "chat.messages.list after restart",
       ).messages as { body?: string }[];
       assert.ok(
-        msgs.some((m) => (m.body ?? "").includes("Hello from the fake engine.")),
+        msgs.some((m) => (m.body ?? "").includes(ANSWER)),
         "the chat survived the restart",
       );
     } finally {

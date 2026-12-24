@@ -1,3 +1,6 @@
+# Every text file has the same bytes on every machine. Without this, git on Windows rewrites line endings, and a Windows build then differs from what was tested
+# (the license stamp did not find its lines). First, so the lines below can still say otherwise.
+* text=auto eol=lf
 # Generated and recorded files are rebuilt by tools/gen and the regen bot, never merged by hand. In a local merge git keeps our side and the regen bot rebuilds the file from the manifests,
 # so a worker who runs `git merge origin/main` gets no conflict in generated/ or the snapshots. Needs the driver once per clone: git config merge.ours.driver true
 # (scripts/setup-merge-drivers.sh sets it). GitHub's own merge button ignores merge drivers: that is why the hash, the counts and the lane tables that used to conflict every time were

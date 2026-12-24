@@ -1,0 +1,1 @@
+Agents can open, read, mute, unmute, announce speaking in and leave their chat's huddle (huddles_start, huddles_get, huddles_mute, huddles_speaking, huddles_leave) beside huddles_say and huddles_bring. An agent names no chat and no huddle. Tool text grows by 1,587 characters in the MCP view (690,494 to 692,081) and 44 in the API view.

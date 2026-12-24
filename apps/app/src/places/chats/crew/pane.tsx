@@ -946,8 +946,9 @@ function CrewPeekFor({ member, call, nameOfId, onBack, onOpenChat, onRefresh, me
                 role=""
                 instructions={brief.body}
                 onCancel={() => setForm(null)}
-                onSaved={(n, t) => {
-                  setAgentMade({ name: n, tools: toolsWords(t) });
+                onSaved={(n, t, left) => {
+                  const unknown = left.length > 0 ? ` Left out of its limits, because they did nothing: ${left.join(", ")}.` : "";
+                  setAgentMade({ name: n, tools: `${toolsWords(t) ?? ""}${unknown}`.trim() });
                   setForm(null);
                 }}
               />

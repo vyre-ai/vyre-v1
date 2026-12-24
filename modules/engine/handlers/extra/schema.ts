@@ -25,7 +25,8 @@ const SCHEMA: readonly string[] = [
     tokens_out INTEGER NOT NULL,
     cost_micros INTEGER NOT NULL,
     error TEXT,
-    retry_of TEXT
+    retry_of TEXT,
+    row_qseq INTEGER
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS engine_turns_queue ON engine_turns (thread_id, qseq)",
   "CREATE INDEX IF NOT EXISTS engine_turns_thread ON engine_turns (thread_id, started_at)",
@@ -87,6 +88,12 @@ export function ensureExtra(db: Db): void {
     db.all("SELECT person_id FROM engine_person_flags WHERE person_id = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
+  }
+  // row_qseq: the queue row a turn ran for. qseq is only the turn's own number in its chat, and differs once a row took more than one try. Null on a turn of an older build, where the two are the same.
+  try {
+    db.all("SELECT row_qseq FROM engine_turns WHERE turn_id = ?", "probe");
+  } catch {
+    db.run("ALTER TABLE engine_turns ADD COLUMN row_qseq INTEGER");
   }
   ready.add(db);
 }

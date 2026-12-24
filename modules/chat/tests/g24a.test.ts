@@ -61,8 +61,8 @@ const channelOf = async (hn: Harness, name = "intake") =>
     })
   ).channel;
 
-test("the table holds the fifteen capabilities of this group (the fourteen of P-L2_24a and threads.open_state), all frozen chat capabilities, and every example input is valid", () => {
-  assert.equal(OURS.length, 15);
+test("the table holds the seventeen capabilities of this group (the fourteen of P-L2_24a, threads.open_state, and threads.assign_project and threads.list_with_state of the threads-data lane), all frozen chat capabilities, and every example input is valid", () => {
+  assert.equal(OURS.length, 18); // 18: and threads.given_to (the chats of a project a person was given by name)
   for (const name of OURS) {
     const cap = registry.capabilities.find((c) => c.module === "chat" && c.name === name);
     assert.ok(cap, name);
@@ -146,7 +146,7 @@ test("threads.close and reopen: events once, closed threads take no posts, waiti
   assert.equal(closed.thread.closedAt, NOW);
   assert.deepEqual(
     hn.named("thread.closed").map((e) => e.payload),
-    [{ threadId: id }],
+    [{ threadId: id, by: DANA, how: "person" }],
   );
   await ok("threads.close", hn.ctx, { threadId: id });
   assert.equal(hn.named("thread.closed").length, 1, "closing twice is the same close");

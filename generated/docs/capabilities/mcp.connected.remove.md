@@ -11,7 +11,7 @@ Remove an outside agent: its tokens end at once, a call in flight fails, and the
 | Grant level | member |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

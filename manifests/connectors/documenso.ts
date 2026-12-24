@@ -17,6 +17,7 @@ export default defineManifest({
   ],
   capabilities: [
     write("documenso.create", "Create an envelope at Documenso", {
+      gate: { act: "send" },
       in: { fileId: id.file, signers: t.arr(t.obj({ name: t.str(), email: t.str() })) },
       out: { remoteId: t.str() },
       perm: "connectors.manage",
@@ -24,6 +25,7 @@ export default defineManifest({
     }),
     read("documenso.status", "Envelope status at Documenso", { in: { remoteId: t.str() }, out: { status: t.str() } }),
     write("documenso.cancel", "Cancel an envelope at Documenso", {
+      gate: { act: "send" },
       in: { remoteId: t.str() },
       out: { cancelled: t.bool() },
       perm: "connectors.manage",

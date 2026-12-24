@@ -8,7 +8,7 @@
     "zoom.meetings.list@1": "5ef575b63c61be42321c419e1634468404f6c8424abea75c7af6d0844a270ddb",
     "zoom.meetings.update@1": "3bd90bb638dc06a22e3ffc2e9fa1fe140bcaaf6cc1dd3ab61b60096a16e440cd",
     "zoom.receive_webhook@1": "f7b48f0eae175814bd3a408f8be855c4592f48254bf2c5c2483cbec03165ebc4",
-    "zoom.recordings.download@1": "25d9f62653a794d680ee107682aa65dbde41eb368d7b321a10b474ccb06c52f0",
+    "zoom.recordings.download@1": "e736ad3015c35c2472f3fe8800580867d7e2fcad0d1cdf22a5195e3cbd2b60a3",
     "zoom.recordings.get@1": "e99cc998a2392c6e69d31f02f2dc1c85dbe3376480d5e8bbac0e24f0a2e90776",
     "zoom.recordings.list@1": "69d8166961f69d87a352d0feee206310b8afb6afcf463cd677dd6a54c3ea4c3c",
     "zoom.transcripts.get@1": "64e9f29bfbe0403cf2642242ee1cc0d0b2c2cdd3e84abd4f392fc73d12ebf319",

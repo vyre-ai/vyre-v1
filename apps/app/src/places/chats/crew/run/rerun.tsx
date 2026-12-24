@@ -249,7 +249,7 @@ export function SaveAgentForm({
   role: string;
   /** What the agent will be told, from now on: the brief the work ran with. Shown and editable, because it may carry words the agent that started the work wrote. */
   instructions: string;
-  onSaved: (name: string, tools: string | undefined) => void;
+  onSaved: (name: string, tools: string | undefined, leftOut: string[]) => void;
   onCancel: () => void;
 }): ReactElement {
   const [name, setName] = useState(initial);
@@ -278,7 +278,8 @@ export function SaveAgentForm({
         inflight.current = false;
         setBusy(false);
         const t = (out as { toolsCarried?: unknown } | null)?.toolsCarried;
-        onSaved(n, typeof t === "string" ? t : undefined);
+        const left = (out as { leftOut?: unknown } | null)?.leftOut;
+        onSaved(n, typeof t === "string" ? t : undefined, Array.isArray(left) ? left.map(String) : []);
       },
       (e: unknown) => {
         inflight.current = false;

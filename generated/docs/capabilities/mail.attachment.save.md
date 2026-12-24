@@ -11,7 +11,7 @@ Save an attachment into Files
 | Grant level | edit |
 | Risk | medium |
 | Resource | entity (/messageId) |
-| Gate | none |
+| Gate | authority (access) when files.save_widens(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

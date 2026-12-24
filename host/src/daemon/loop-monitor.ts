@@ -16,6 +16,15 @@ const ticks: { from: number; to: number }[] = [];
 let skew = 0;
 let started = false;
 
+/** How long this thread has stood ready to run while other work had the processors (Linux keeps the number), in ms. The guards take it off a stretch: a busy machine is not the server holding its own loop, while everything the server itself does, its computing and its own waits on disk, still counts. 0 where the system does not say. */
+export function waitedForProcessorMs(): number {
+  try {
+    return Number(fs.readFileSync("/proc/thread-self/schedstat", "utf8").split(" ")[1] ?? 0) / 1e6;
+  } catch {
+    return 0; // not Linux: the whole stretch counts
+  }
+}
+
 /** The server's clock: the real one, moved forward by the ticks the test asked for. */
 export const now = (): number => Date.now() + skew;
 
@@ -24,9 +33,12 @@ export function startLoopMonitor(): void {
   if (started || !file) return;
   started = true;
   let last = performance.now();
+  let waited = waitedForProcessorMs();
   const timer = setInterval(() => {
     const at = performance.now();
-    const lag = at - last - sample;
+    const waitedNow = waitedForProcessorMs();
+    const lag = at - last - sample - (waitedNow - waited);
+    waited = waitedNow;
     if (lag > bound) blocks.push({ at: Math.round(at), ms: Math.round(lag) });
     last = at;
   }, sample);

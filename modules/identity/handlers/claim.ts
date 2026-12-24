@@ -73,8 +73,9 @@ export async function claimOwner(
  * Answers null when the owner already has an account.
  */
 export function claimIssue(ctx: IdentityCtx, input: { personId: string }): { code: string; expiresAt: number } | null {
-  if (accountById(ctx, input.personId)) return null;
+  // a link the owner no longer needs (they have an account) or that a newer one replaces stops working, whichever way the Space came to be owned
   ctx.db.run(`UPDATE identity_codes SET used_at = ? WHERE kind = ? AND used_at IS NULL`, ctx.now(), "claim");
+  if (accountById(ctx, input.personId)) return null;
   const code = `clm_${randomBytes(24).toString("base64url")}`;
   return { code, expiresAt: putCode(ctx, "claim", input.personId, code, RESET_TTL_MS) };
 }

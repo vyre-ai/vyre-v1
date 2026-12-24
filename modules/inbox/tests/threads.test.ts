@@ -7,7 +7,7 @@ import { listByContact, listByThread, thread, threads } from "../handlers/views.
 import { codeOf, contractErrors, harness, link, NOW } from "../fixtures/harness.ts";
 import type { Contact } from "../fixtures/harness.ts";
 
-const IMRAN = "imran@northwind.test",
+const ILIAN = "ilian@northwind.test",
   JOSH_AT = "josh@cohenshah.test",
   ANDREA_AT = "andrea@scout.test";
 const JOSH: Contact = {
@@ -38,7 +38,7 @@ function setup() {
         subject: SUBJECT,
         from: ANDREA_AT,
         to: [JOSH_AT],
-        cc: [IMRAN],
+        cc: [ILIAN],
         body: "Welcome to Scout. Your workspace is ready.",
         at: NOW,
         role: "cc",
@@ -49,7 +49,7 @@ function setup() {
         subject: `RE: ${SUBJECT}`,
         from: JOSH_AT,
         to: [ANDREA_AT],
-        cc: [IMRAN],
+        cc: [ILIAN],
         body: "Thanks Andrea. I am in and the team is set up.",
         at: NOW + 60_000,
         role: "cc",
@@ -66,8 +66,8 @@ const email = (address: string, id: string, at: number, participants: string[]) 
 });
 
 async function scout(h: ReturnType<typeof setup>) {
-  const a = await linkMessage(h.ctx, email(ANDREA_AT, "eml_w1", NOW, [ANDREA_AT, JOSH_AT, IMRAN]));
-  const j = await linkMessage(h.ctx, email(JOSH_AT, "eml_w2", NOW + 60_000, [JOSH_AT, ANDREA_AT, IMRAN]));
+  const a = await linkMessage(h.ctx, email(ANDREA_AT, "eml_w1", NOW, [ANDREA_AT, JOSH_AT, ILIAN]));
+  const j = await linkMessage(h.ctx, email(JOSH_AT, "eml_w2", NOW + 60_000, [JOSH_AT, ANDREA_AT, ILIAN]));
   return { andreaConv: a.conversationId, joshConv: j.conversationId };
 }
 
@@ -138,7 +138,7 @@ test("threads come newest first, page by cursor, and a thread mail will not read
     threadId: "thr_old",
     subject: "Intake form",
     from: JOSH_AT,
-    to: [IMRAN],
+    to: [ILIAN],
     body: "Here it is.",
     at: NOW - 86_400_000,
   });
@@ -146,7 +146,7 @@ test("threads come newest first, page by cursor, and a thread mail will not read
     ...link({ address: JOSH_AT, id: "eml_o1", at: NOW - 86_400_000 }),
     threadId: "thr_old",
     subject: "Intake form",
-    participants: [JOSH_AT, IMRAN],
+    participants: [JOSH_AT, ILIAN],
   });
   await scout(h);
   const all = await threads(h.ctx, { contactId: JOSH.id });

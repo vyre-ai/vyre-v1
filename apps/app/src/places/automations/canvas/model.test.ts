@@ -672,3 +672,8 @@ test("an AI step whose account is gone says so in words, never with the account'
     "Reply to the lead. Team account, then A removed AI account",
   );
 });
+
+test("words only when exact: a step that does not divide the hour, or a day some months lack, shows the line as it is", async () => {
+  const { cronWords } = await import("./model.ts");
+  for (const odd of ["*/45 * * * *", "0 9 31 * *"]) assert.equal(cronWords(odd), null, odd);
+});

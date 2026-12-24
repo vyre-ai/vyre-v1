@@ -1,0 +1,56 @@
+/* Home as approved (next-b bz-x-biz.css and bz-t7.css): the headline, the cards with their coloured line and face, the one line checklist, the counts in the top line. */
+.v2-shell .x7-say{margin:0 4px 24px;font:600 var(--fs-30)/1.23 var(--font);letter-spacing:-.022em;color:var(--ink);text-align:left}
+.v2-shell .x7-say span{color:var(--ink3)}
+.v2-shell .x7-say button{font:inherit;letter-spacing:inherit;color:inherit;padding:0;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--amber)}
+.v2-shell .x7-say button:hover{text-decoration-color:var(--ink)}
+.v2-shell .x7-wall .x7-wgrid{grid-auto-rows:clamp(64px,calc((100vh - 372px)/6),70px)}
+.v2-shell .x7-panel.x7-c2{padding:18px 0 0;border-radius:var(--r-20);min-height:0;transition:box-shadow .22s ease}
+.v2-shell .x7-c2>:not(.x7-road){margin-left:20px;margin-right:20px}
+.v2-shell .x7-c2 .x7-c2h{display:block;flex:none}
+.v2-shell .x7-panel.x7-c2 .x7-pn{display:block;margin:0;font-size:var(--fs-15);line-height:20px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-c2n{display:flex;align-items:center;gap:11px;margin-top:3px;flex:none;min-width:0}
+.v2-shell .x7-c2n>b{font-size:46px;line-height:54px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-shell .x7-c2n.word>b{font-size:22px;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-c2n>span{display:flex;flex-direction:column;min-width:0;padding-top:3px}
+.v2-shell .x7-c2n i{font-style:normal;font-size:var(--fs-14);line-height:18px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-c2n i.tr{color:var(--ink3)}
+.v2-shell .x7-panel.x7-c2 .x7-pline,.v2-shell .x7-panel.x7-c2 .x7-pask{margin-top:5px;margin-bottom:0;font-size:var(--fs-14);line-height:20px}
+.v2-shell .x7-panel.x7-c2 .x7-pask{font-weight:600}
+.v2-shell .x7-panel.x7-c2.asking{padding-bottom:16px}
+.v2-shell .x7-panel.x7-c2 .x7-pask.on{margin-top:10px}
+.v2-shell .x7-road{position:relative;display:block;flex:1;min-height:84px;margin-top:2px;overflow:hidden;border-radius:0 0 var(--r-20) var(--r-20)}
+.v2-shell .x7-road>svg{position:absolute;inset:0;width:100%;height:100%}
+.v2-shell .x7-road>svg *{vector-effect:non-scaling-stroke}
+.v2-shell .x7-road .ln,.v2-shell .x7-road polyline{fill:none;stroke:var(--c,var(--ink3));stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.v2-shell .x7-road .ar,.v2-shell .x7-road polygon{fill:var(--c,var(--ink3));opacity:.13}
+.v2-shell .x7-road .nx,.v2-shell .x7-road polyline.nx{fill:none;stroke:var(--ink3);stroke-width:1.4;stroke-dasharray:1.5 5;opacity:.75}
+.v2-shell .x7-tip{position:absolute;width:40px;height:40px;transform:translate(-50%,-84%);transition:transform .3s cubic-bezier(.3,1.5,.5,1)}
+.v2-shell .x7-c2:hover .x7-tip{transform:translate(-50%,-94%)}
+.v2-shell .x7-road>i{position:absolute;width:9px;height:9px;border-radius:50%;transform:translate(-50%,-50%);background:var(--tile);box-shadow:inset 0 0 0 1.6px var(--ink3)}
+.v2-shell .x7-road>i.dn{background:var(--c,var(--ink3));box-shadow:none}
+@media (prefers-reduced-motion:reduce){.v2-shell .x7-tip,.v2-shell .x7-panel.x7-c2{transition:none}.v2-shell .x7-c2:hover .x7-tip{transform:translate(-50%,-84%)}}
+.v2-shell .x7-firsth{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0;color:var(--ink2)}
+.v2-shell .x7-firsth button{padding:4px 0;color:var(--ink2);text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px;margin:0}
+.v2-shell .x7-firsth button.x7-next{color:var(--ink);font-weight:500}
+.v2-shell .x7-first{margin:0 4px 20px}
+.v2-shell .x7-newp{margin-top:10px;align-items:center}
+.v2-shell .x7-newname{flex:0 1 280px;min-width:0;padding:5px 0;border:0;border-bottom:1px solid var(--ink4);background:none;color:var(--ink);font:inherit}
+.v2-shell .x7-newname:focus{border-bottom-color:var(--ink)}
+.v2-shell .x7-first ul{margin:8px 0 0;padding:0;list-style:none}
+.v2-shell .x7-first li,.v2-shell .x7-first li>button{display:flex;align-items:center;gap:10px}
+.v2-shell .x7-first li>button{width:100%;padding:5px 0;text-align:left;color:var(--ink2)}
+.v2-shell .x7-first li>button>svg{width:14px;height:14px;flex:none;color:var(--ink4)}
+.v2-shell .x7-first .ck{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none;border:1px solid var(--ink4);border-radius:50%}
+.v2-shell .x7-first .ck svg{width:10px;height:10px}
+.v2-shell .x7-first li.done{color:var(--ink3);padding:5px 0}
+.v2-shell .sg-top .x7-state{gap:14px;align-items:center}
+.v2-shell .sg-top .x7-tc{display:inline-flex;align-items:center;gap:5px;height:28px;min-width:0;margin:0;padding:0;border:0;border-radius:var(--r-6);background:none;box-shadow:none;color:var(--ink3);font-size:13.5px;line-height:1;cursor:pointer}
+.v2-shell .sg-top .x7-tc svg.i{display:block;width:16px;height:16px;flex:none}
+.v2-shell .sg-top .x7-tc b{font-weight:500;font-variant-numeric:tabular-nums;color:inherit}
+.v2-shell .sg-top .x7-tc:hover,.v2-shell .sg-top .x7-tc.on{color:var(--ink)}
+.v2-shell .sg-top .x7-state .x7-tc.sg-need.am{color:var(--amber)}
+.v2-shell .sg-top .x7-tc:focus-visible{outline:2px solid var(--act);outline-offset:3px}
+.v2-shell .sg-top .x7-tc.x7-ov{margin-right:10px}
+@media (max-width:640px){.v2-shell .x7-say{font-size:24px;line-height:30px}.v2-shell .x7-firsth{gap:2px 12px}}
+.v2-shell .x7-panel.x7-c2 .x7-pask.go>b{color:var(--amber)}
+.v2-shell .x7-panel.x7-c2 .x7-who{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:var(--fs-14);font-weight:400;color:var(--ink2)}

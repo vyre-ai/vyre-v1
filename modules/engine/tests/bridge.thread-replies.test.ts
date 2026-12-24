@@ -23,6 +23,7 @@ interface Row {
   blocks: unknown[];
   mentions: unknown[];
   depth: number;
+  actingFor?: string;
 }
 const reply = (text: string): DriverEvent[] => [
   { type: "text", text },
@@ -89,6 +90,7 @@ function setup(o: {
       blocks: p.blocks,
       mentions: p.mentions,
       depth: 1,
+      ...(p.actingFor ? { actingFor: p.actingFor } : {}),
     };
     chat.push(row);
     await bridge.onEvent(ctx, {
@@ -251,6 +253,8 @@ test("an approval asked in the thread rises to the chat as one quiet line that o
   assert.match(blocks, /needs your OK/);
   assert.ok(blocks.includes(thread), "and it names the thread it opens");
   assert.equal(quiet[0]!.body, "", "no words of the work come to the chat");
+  // without the person it works for, the door refuses an agent post and the line is lost
+  assert.equal(quiet[0]!.actingFor, "usr_dana", "posted for the person who asked");
 });
 
 test("a group chat or a chat about a record (kind chat, switch off by default) answers inline", async () => {

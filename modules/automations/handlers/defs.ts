@@ -5,6 +5,9 @@
 // DECISION: a definition change appends a version; a name or description change does not.
 // DECISION: Promote keeps the id, history and versions, makes the Automation a Space one owned by the named person and run as its own Service principal. The access it was
 // confirmed with is stored (automations_access) with the vault names it may use (automations_vault); subscription keys must be replaced by shared API keys first.
+import { EMPTY } from "../templates.ts";
+import { failureClause } from "../../../lib/words/failure.ts";
+import { rememberMadeIn } from "./trouble.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { approvedFor, localServices } from "../../../lib/local-services.ts";
 import { agentStanding } from "../../../lib/agent-asker.ts";
@@ -29,6 +32,7 @@ import {
   newSecret,
   out,
   page,
+  changedBy,
   noteRunsAs,
   raise,
   readPolicy,
@@ -39,18 +43,26 @@ import {
   dropDraft,
   versionDefinition,
   findDraft,
+  draftShown,
   writeDraft,
 } from "../projections.ts";
 import { rememberAccountPicks } from "../accounts.ts";
 import { buttonType, noButtonLine } from "../button.ts";
 import { namesFor } from "../names.ts";
-import { flowSentence } from "../../../lib/flow-sentence.ts";
+import { flowParts, flowSentence } from "../../../lib/flow-sentence.ts";
+import { keeperOf, nextTimes, usesAi } from "../overview.ts";
+import { failuresInRow } from "../failures.ts";
+import { missedOf } from "../schedule/missed.ts";
+import type { Missed } from "../schedule/missed.ts";
+import { restartSchedule } from "../schedule/restart.ts";
 import { readsOf, textsIn } from "../../../lib/flow-reads.ts";
 import { shapeIssues } from "../shape.ts";
-import { readIssues } from "../reads.ts";
-import { regrant, sendersOf, shareSenders } from "../grants.ts";
+import { listsNamed, readIssues } from "../reads.ts";
+import { regrant, postsOf, sendersOf, shareSenders } from "../grants.ts";
 import { accountUseIssues } from "../account-use.ts";
-import { guardKeySteps, recordStepHosts, usableKeyIds } from "../key-steps.ts";
+import { aiAccounts, refsOf } from "../ai-accounts.ts";
+import type { AccountLite } from "../ai-accounts.ts";
+import { guardKeySteps, recordStepHosts, changeableKeyIds } from "../key-steps.ts";
 import { blockedKeySteps } from "../key-run.ts";
 import { hookBase } from "../key-ref-port.ts";
 import { publishAllowed } from "../connector-breadth.ts";
@@ -59,8 +71,15 @@ import { admit, contractOf } from "../val.ts";
 import { containsSecret } from "../trust.ts";
 import { missingMessage } from "../../../lib/words/step-missing.ts";
 import { SKILL_NEEDS_TASK, asksForSkill } from "../../../lib/ai-skill-hint.ts";
-import type { Alerts, AutoCtx, Automation, Db, Definition, Grant, Node, Policy } from "../projections.ts";
+import { isHostService, isPersonPress } from "../../../lib/trust.ts";
+import type { Alerts, AutoCtx, Automation, Db, Definition, Grant, MadeFrom, Node, Policy } from "../projections.ts";
+import { renamed } from "../name-marks.ts";
+import { ONE, nameTold } from "../name-told.ts";
+import { olderOf, onThePage, shownAuthors, versionWritten, writersOf } from "../authors.ts";
+import { claimable, known } from "../unkept.ts";
 import { findProposal, proposalOut } from "../proposals.ts";
+import { HIDDEN, openAmong, shutAmong, versionsShown } from "../shut.ts";
+import { refuseClosedFolder, refuseClosedReader, refuseClosedTemplate, refuseClosedWords } from "../shown-to.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -370,19 +389,6 @@ interface Support {
   code: { available: boolean; reason?: string };
   ai: { available: boolean; reason?: string };
 }
-/** One AI account as engine.accounts.list { place: "automation" } answers it: the same rule the resolver applies, with the reason when it cannot run an automation. */
-interface AccountLite {
-  ref: string;
-  providerId?: string;
-  name?: string;
-  title: string;
-  mine: boolean;
-  status: string;
-  usable?: boolean;
-  why?: string;
-  aliases?: string[];
-}
-
 async function supportOf(ctx: AutoCtx): Promise<Support> {
   const none = { available: false, reason: "This server has not started the part that runs it." };
   if (!ctx.call) return { code: none, ai: none };
@@ -450,22 +456,6 @@ async function hiddenSteps(ctx: AutoCtx, everyApp = false): Promise<{ hidden: Se
   };
 }
 
-async function providersOf(ctx: AutoCtx, kind: Automation["kind"], explicit = false): Promise<AccountLite[] | null> {
-  if (!ctx.call) return null;
-  try {
-    const r = (await ctx.call("engine.accounts.list", {
-      place: "automation",
-      runsAs: kind === "space" ? "space" : "person",
-      ...(explicit ? { explicit: true } : {}),
-    })) as { accounts?: AccountLite[] } | null;
-    return Array.isArray(r?.accounts) ? r!.accounts : [];
-  } catch {
-    return null;
-  }
-}
-
-const refOf = (p: AccountLite): string[] =>
-  [p.ref, p.providerId, ...(p.aliases ?? []), p.name].filter((x): x is string => typeof x === "string" && x !== "");
 const nameOf = (p: AccountLite): string => p.name ?? p.title;
 /** A Space AI account, kept for automations, working and under its cap: what Automatic picks from (the resolver's own answer for the automation place). */
 const paysForAutomations = (p: AccountLite): boolean => !p.mine && p.usable === true;
@@ -475,11 +465,12 @@ export async function aiAccountIssues(ctx: AutoCtx, kind: Automation["kind"], de
   const nodes = def.nodes.filter((n) => n.key === "ai");
   if (nodes.length === 0) return [];
   // an account the step itself names is the person's own choice for it, so a Space account is not checked against what it is kept for; the automation's own account and Automatic are
-  const forAutomation = await providersOf(ctx, kind);
+  const payer = kind === "space" ? "space" : "person";
+  const forAutomation = await aiAccounts(ctx, { runsAs: payer });
   const forStep = def.nodes.some(
     (n) => n.key === "ai" && typeof ({ ...(n.ai ?? {}), ...n.input } as Record<string, unknown>)["keyId"] === "string",
   )
-    ? await providersOf(ctx, kind, true)
+    ? await aiAccounts(ctx, { runsAs: payer, explicit: true })
     : forAutomation;
   const out: Issue[] = [];
   for (const n of nodes) {
@@ -495,7 +486,7 @@ export async function aiAccountIssues(ctx: AutoCtx, kind: Automation["kind"], de
           : undefined;
     const fromAutomation = own === undefined;
     const providers = own === undefined ? forAutomation : forStep;
-    const pick = (ref: string): AccountLite | undefined => providers?.find((p) => refOf(p).includes(ref));
+    const pick = (ref: string): AccountLite | undefined => providers?.find((p) => refsOf(p).includes(ref));
     if (providers === null) {
       out.push(issue("error", "AI steps run on the agent runtime, which this server has not started.", n.id));
       continue;
@@ -727,6 +718,14 @@ export async function senderIssues(ctx: AutoCtx, def: Definition): Promise<Issue
   return out;
 }
 
+/** A company Automation posts only in open channels: it is in no closed one and in nobody's chat, so Turn on says so instead of every run failing. */
+export async function postIssues(ctx: AutoCtx, kind: Automation["kind"], def: Definition): Promise<Issue[]> {
+  if (kind !== "space" || ctx.principal.kind !== "person" || !ctx.call) return [];
+  return (await postsOf(ctx, def))
+    .filter((s) => s.channelId === null)
+    .map((s) => issue("error", "A company automation can post only in an open channel you can post in yourself. Pick another channel for this step.", s.stepId));
+}
+
 export async function senders(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   const named = sendersOf(a.definition);
@@ -762,6 +761,7 @@ async function blocksGoingLive(
 ): Promise<Issue[]> {
   return [
     ...(await senderIssues(ctx, def)),
+    ...(await postIssues(ctx, kind, def)),
     ...validateDefinition(def, policy),
     ...admissionIssues(def),
     ...draftedActionIssues(def, ctx.db),
@@ -773,6 +773,7 @@ async function blocksGoingLive(
 
 export async function get(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
+  await refuseClosedTemplate(ctx, a);
   const d = findDraft(ctx.db, a.id);
   const p = findProposal(ctx.db, a.id);
   // a run's page reads the version the run RAN on (pinned), not the definition as it is now
@@ -780,10 +781,16 @@ export async function get(ctx: AutoCtx, input: In): Promise<unknown> {
     typeof input.version === "number" && input.version !== a.version
       ? versionDefinition(ctx.db, a.id, input.version)
       : undefined;
+  const authors = versionWritten(ctx.db, a.id, ran ? Number(input.version) : a.version)[0]?.authors;
   return {
     automation: ran ? { ...out(a), definition: ran } : out(a),
+    ...(authors ? { authors: shownAuthors(authors) } : {}),
+    ...(!ran && claimable(ctx.db, a.id, a.version, a.ownerId) ? { unkept: true } : {}),
     canEdit: await canChangeSpace(ctx, a),
-    ...(d ? { draft: { definition: d.definition, rev: d.rev, baseVersion: d.baseVersion, by: d.by, at: d.at } } : {}),
+    ...notRunning(ctx, a),
+    reads: listsNamed(a.definition),
+    ...(d ? { draftReads: listsNamed(d.definition) } : {}),
+    ...(d ? { draft: draftShown(d) } : {}),
     ...(p ? { proposal: proposalOut(p) } : {}),
   };
 }
@@ -826,7 +833,7 @@ export async function mustChange(ctx: AutoCtx, a: Automation): Promise<void> {
       { reason: "space_automation" },
     );
 }
-function visible(ctx: AutoCtx, a: Automation): Automation {
+export function visible(ctx: AutoCtx, a: Automation): Automation {
   if (!canView(ctx, a)) raise(ctx, "permission.not_found", "That automation is not available.");
   return a;
 }
@@ -834,7 +841,7 @@ function visible(ctx: AutoCtx, a: Automation): Automation {
 async function runStats(
   ctx: AutoCtx,
   id: string,
-): Promise<{ lastRun?: { runId: string; status: string; at: number }; failedRuns: number }> {
+): Promise<{ lastRun?: { runId: string; status: string; at: number; why?: string }; failedRuns: number }> {
   if (!ctx.call) return { failedRuns: 0 };
   try {
     const subject = { type: "automation", id };
@@ -851,8 +858,14 @@ async function runStats(
       total?: number;
     } | null;
     const r = last?.runs?.[0];
+    // a list row does not say why, so the one that failed is read
+    const got =
+      r?.status === "failed"
+        ? ((await ctx.call("runs.get", { runId: r.id }).catch(() => null)) as { run?: { errorCode?: string } } | null)
+        : null;
+    const why = got?.run ? failureClause(got.run.errorCode) : undefined;
     return clean({
-      lastRun: r ? { runId: r.id, status: r.status, at: r.startedAt } : undefined,
+      lastRun: r ? clean({ runId: r.id, status: r.status, at: r.startedAt, why }) : undefined,
       failedRuns: failed?.total ?? 0,
     });
   } catch {
@@ -865,6 +878,14 @@ const namesRecords = (def: Definition): boolean =>
   def.triggers.some((t) => typeof (t.filter as { type?: unknown } | null | undefined)?.type === "string") ||
   def.nodes.some((n) => n.key === "records.create" || n.key === "records.update");
 
+/** What keeps one that is on from doing its work: planned times without a run, and failures in a row. */
+function notRunning(ctx: AutoCtx, a: Automation): { missed?: Missed; failedInRow?: number } {
+  if (a.status !== "on") return {};
+  const missed = missedOf(ctx.db, a.id);
+  const failedInRow = failuresInRow(ctx.db, a);
+  return { ...(missed ? { missed } : {}), ...(failedInRow > 0 ? { failedInRow } : {}) };
+}
+
 export async function list(ctx: AutoCtx, input: In): Promise<unknown> {
   const who = me(ctx);
   let rows = allAutomations(ctx.db).filter((a) => canView(ctx, a));
@@ -876,28 +897,39 @@ export async function list(ctx: AutoCtx, input: In): Promise<unknown> {
   if (input.status) rows = rows.filter((a) => a.status === input.status);
   if (typeof input.q === "string" && input.q.trim()) {
     const q = input.q.trim().toLowerCase();
-    rows = rows.filter((a) => a.name.toLowerCase().includes(q));
+    rows = await openAmong(ctx, rows.filter((a) => a.name.toLowerCase().includes(q))); // finding it by a word would tell the word
   }
   const p = page(rows, input.cursor, input.limit);
   const automations = [];
   // what each one does, in one sentence, with the Space's own names for its record types and fields (one read for the whole list)
   const names = p.rows.some((a) => namesRecords(a.definition)) ? await namesFor(ctx) : undefined;
+  const now = ctx.now();
+  const shut = await shutAmong(ctx, p.rows);
   for (const a of p.rows) {
     const s = await runStats(ctx, a.id);
+    const hidden = shut.has(a.id);
+    const parts = hidden ? undefined : flowParts(a.definition, names);
     automations.push(
       clean({
         id: a.id,
-        name: a.name,
+        name: hidden ? HIDDEN : a.name,
         kind: a.kind,
         groupId: a.groupId,
         ownerId: a.ownerId,
         status: a.status,
         version: a.version,
-        triggers: a.definition.triggers.map((t) => t.key),
+        triggers: hidden ? [] : a.definition.triggers.map((t) => t.key),
         updatedAt: a.updatedAt,
         lastRun: s.lastRun,
         failedRuns: s.failedRuns,
-        sentence: flowSentence(a.definition, names),
+        ...notRunning(ctx, a),
+        ...(hidden ? { missed: undefined } : {}), // the times it missed tell when it runs, like `next`
+        sentence: hidden ? undefined : flowSentence(a.definition, names),
+        when: parts?.when,
+        does: parts?.does || undefined,
+        usesAi: usesAi(a.definition),
+        keeper: keeperOf(a),
+        next: a.status === "on" && !hidden ? nextTimes(a.definition, now) : [],
       }),
     );
   }
@@ -1084,8 +1116,6 @@ export async function stepsList(ctx: AutoCtx, input: In): Promise<unknown> {
 
 // ---- create, update, versions ----
 
-const EMPTY: Definition = { triggers: [{ key: "manual" }], nodes: [] };
-
 export function checkStructure(ctx: AutoCtx, def: Definition): void {
   const bad = [
     ...structuralIssues(def),
@@ -1095,9 +1125,22 @@ export function checkStructure(ctx: AutoCtx, def: Definition): void {
   if (bad.length) raise(ctx, "validation.bad_input", bad[0]!.message, { issues: bad });
 }
 
-export async function create(ctx: AutoCtx, input: In): Promise<unknown> {
+/** A copy keeps the writers of what stands on the page it was made on. An agent's copy is the agent's own, with what was read for the first one. */
+function copiedFrom(ctx: AutoCtx, input: In): MadeFrom | undefined {
+  if (input.copyOf === undefined) return undefined;
+  const own = !isPersonPress(ctx) && !isHostService(ctx.principal);
+  // installing a template names the automation it was saved from, which the installer may not see: who wrote it is remembered, and nothing about it is told. The server sets callerCap, never a caller.
+  if (ctx.callerCap === "templates.install") return { written: olderOf(ctx.db, input.copyOf), id: input.copyOf, ...(own ? { own } : {}) };
+  const src = visible(ctx, getAutomation(ctx, input.copyOf));
+  return { written: [...known(ctx.db, src.id, src.version), ...onThePage(ctx.db, src.id, src.version)], id: src.id, ...(own ? { own } : {}) };
+}
+
+/** `madeFrom` is what the server itself read the definition from, such as a package. */
+export async function create(ctx: AutoCtx, input: In, madeFrom?: MadeFrom): Promise<unknown> {
+  const from = madeFrom ?? copiedFrom(ctx, input);
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) raise(ctx, "validation.bad_input", "An automation needs a name.");
+  await refuseClosedWords(ctx, me(ctx));
   const def: Definition = input.definition ?? EMPTY;
   checkStructure(ctx, def);
   refuseSecret(ctx, def);
@@ -1131,11 +1174,12 @@ export async function create(ctx: AutoCtx, input: In): Promise<unknown> {
     updatedAt: now,
   });
   saveAutomation(ctx.db, a);
-  saveVersion(ctx, a, "Created");
+  rememberMadeIn(ctx.db, a.id, ctx.thread);
+  saveVersion(ctx, a, "Created", from);
   markChecked(ctx.db, a.id, a.version);
   rememberAccountPicks(ctx.db, owner, def, now);
-  await regrant(ctx, a, "save");
-  emitAuto(ctx, "automation.created", a.id, { name: a.name, kind: a.kind });
+  await regrant(ctx, a, "save", from && a.definition); // making a copy is no yes to what is in it: turning it on is
+  emitAuto(ctx, "automation.created", a.id, { kind: a.kind }); // no name: once it is shared, everybody reads this line
   return { automation: out(a) };
 }
 
@@ -1145,6 +1189,7 @@ export async function update(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   const wasRunsAs = a.runsAs;
   await mustChange(ctx, a);
+  await refuseClosedWords(ctx, a);
   if (input.expectedVersion !== undefined && input.expectedVersion !== a.version) {
     raise(ctx, "validation.version_conflict", `This automation is at version ${a.version} now.`, {
       current: a.version,
@@ -1190,11 +1235,12 @@ export async function update(ctx: AutoCtx, input: In): Promise<unknown> {
     fields.push("definition");
     definitionChanged = true;
     // a change saved to a live automation is published at once: the person who saved it is who it runs as, never the one who turned it on before (lead 12 Nov, (d))
-    if (a.status === "on") noteRunsAs(ctx, a);
+    changedBy(ctx, a);
   }
   if (fields.length === 0) return { automation: out(a) };
   touch(ctx, a);
-  if (definitionChanged) {
+  if (!definitionChanged) renamed(ctx, a);
+  else {
     saveVersion(ctx, a);
     markChecked(ctx.db, a.id, a.version); // edited here, so it passed the save check
     rememberAccountPicks(ctx.db, me(ctx), a.definition, ctx.now());
@@ -1210,7 +1256,7 @@ const draftOut = (ctx: AutoCtx, a: Automation): Record<string, unknown> => {
   const d = findDraft(ctx.db, a.id);
   return {
     automation: out(a),
-    ...(d ? { draft: { definition: d.definition, rev: d.rev, baseVersion: d.baseVersion, by: d.by, at: d.at } } : {}),
+    ...(d ? { draft: draftShown(d) } : {}),
   };
 };
 
@@ -1221,12 +1267,13 @@ const draftOut = (ctx: AutoCtx, a: Automation): Record<string, unknown> => {
 export async function draftSave(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   await mustChange(ctx, a);
+  await refuseClosedWords(ctx, a);
   const d = findDraft(ctx.db, a.id);
   if (a.status !== "on") {
-    if (d) dropDraft(ctx.db, a.id);
     if (input.expectedVersion !== undefined && input.expectedVersion !== a.version)
       raise(ctx, "validation.version_conflict", STALE, { current: a.version, expected: input.expectedVersion });
     await update(ctx, { automationId: a.id, definition: input.definition, expectedVersion: a.version });
+    if (d) dropDraft(ctx.db, a.id); // after the save, which still reads who wrote its steps
     return draftOut(ctx, getAutomation(ctx, a.id));
   }
   const readRev: number | undefined = input.expectedRev;
@@ -1246,6 +1293,7 @@ export async function draftSave(ctx: AutoCtx, input: In): Promise<unknown> {
     rev: (d?.rev ?? 0) + 1,
     by: me(ctx),
     at: ctx.now(),
+    authors: writersOf(ctx, input.definition, onThePage(ctx.db, a.id, a.version), () => olderOf(ctx.db, a.id)),
   });
   emitAuto(ctx, "automation.updated", a.id, { version: a.version, fields: ["draft"] });
   return draftOut(ctx, a);
@@ -1309,8 +1357,9 @@ export async function setEnabled(ctx: AutoCtx, input: In): Promise<unknown> {
     }
     a.status = "on";
     delete a.pausedReason;
+    restartSchedule(ctx, a);
     // turning it on is publishing it: a person who may use a step's key approves that step's host for it
-    if (ctx.principal.kind === "person") recordStepHosts(ctx, a.definition.nodes, await usableKeyIds(ctx));
+    if (ctx.principal.kind === "person") recordStepHosts(ctx, a.definition.nodes, await changeableKeyIds(ctx));
     touch(ctx, a);
     await regrant(ctx, a, "on");
     emitAuto(ctx, "automation.enabled", a.id, {});
@@ -1339,6 +1388,7 @@ export async function setOwner(ctx: AutoCtx, input: In & { ownerId?: string }): 
     raise(ctx, "validation.bad_input", "A Personal Automation belongs to its person. Promote it to the Space first.");
   const to = typeof input.ownerId === "string" ? input.ownerId : "";
   if (!to.startsWith("usr_") || to === a.ownerId) raise(ctx, "validation.bad_input", "Pick another person.");
+  await refuseClosedReader(ctx, a, to);
   const from = a.ownerId;
   a.ownerId = to;
   touch(ctx, a);
@@ -1376,7 +1426,7 @@ export async function undelete(ctx: AutoCtx, input: In): Promise<unknown> {
 
 export async function versions(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
-  return { versions: listVersions(ctx.db, a.id) };
+  return { versions: await versionsShown(ctx, a.id, listVersions(ctx.db, a.id)) };
 }
 
 export async function restoreVersion(ctx: AutoCtx, input: In): Promise<unknown> {
@@ -1399,9 +1449,9 @@ export async function restoreVersion(ctx: AutoCtx, input: In): Promise<unknown> 
   const before = a.definition;
   a.definition = v.definition;
   a.version += 1;
-  if (a.status === "on") noteRunsAs(ctx, a); // restoring a version of a live automation publishes it: the person who did is who it runs as
+  changedBy(ctx, a); // restoring a version of a live automation publishes it: the person who did is who it runs as
   touch(ctx, a);
-  const row = saveVersion(ctx, a, `Restored version ${v.n}`);
+  const row = saveVersion(ctx, a, `Restored version ${v.n}`, { written: versionWritten(ctx.db, a.id, v.n) });
   carryChecked(ctx.db, a.id, v.n, a.id, a.version);
   await regrant(ctx, a, "save", before);
   emitAuto(ctx, "automation.version_restored", a.id, { versionId: row.versionId, version: a.version });
@@ -1432,6 +1482,7 @@ export async function groupsList(ctx: AutoCtx): Promise<unknown> {
 }
 export async function groupsCreate(ctx: AutoCtx, input: In): Promise<unknown> {
   const name = cleanName(ctx, input.name);
+  await refuseClosedFolder(ctx);
   noDuplicateGroup(ctx, name);
   const id = newId("agr", ctx.now());
   const ord = Math.max(-1, ...listGroups(ctx.db).map((g) => g.order)) + 1;
@@ -1442,6 +1493,7 @@ export async function groupsCreate(ctx: AutoCtx, input: In): Promise<unknown> {
 export async function groupsRename(ctx: AutoCtx, input: In): Promise<unknown> {
   if (!findGroup(ctx.db, input.groupId)) raise(ctx, "permission.not_found", "That Group is not available.");
   const name = cleanName(ctx, input.name);
+  await refuseClosedFolder(ctx);
   noDuplicateGroup(ctx, name, input.groupId);
   ctx.db.run("UPDATE automations_groups SET name = ? WHERE id = ?", name, input.groupId);
   ctx.emit("automation.group_renamed", `entity/${input.groupId}`, { groupId: input.groupId, name });
@@ -1487,9 +1539,55 @@ export async function alertsSet(ctx: AutoCtx, input: In): Promise<unknown> {
   emitAuto(ctx, "automation.alerts_changed", a.id, {});
   return { alerts: a.alerts };
 }
+/**
+ * A Personal automation is closed to everyone but its person, so following one needs a view grant by name; only someone who may share it can give that (access.share refuses anyone else).
+ * A Space automation is open to members already.
+ */
+const followSource = (id: string): string => `automation-follow:${id}`;
+async function letFollow(ctx: AutoCtx, a: Automation, follower: string): Promise<void> {
+  if (a.kind !== "personal" || follower === a.ownerId || !follower.startsWith("usr_")) return;
+  await ctx.call?.("access.share", {
+    resource: { type: "automation", id: a.id },
+    subject: { kind: "person", id: follower },
+    level: "view",
+    source: followSource(a.id),
+    idempotencyKey: `follow:${a.id}:${follower}:${globalThis.crypto.randomUUID()}`,
+  });
+}
+async function endFollow(ctx: AutoCtx, a: Automation, follower: string): Promise<void> {
+  if (!ctx.call || !follower.startsWith("usr_")) return;
+  const listed = (await ctx.call("access.grants.list", {
+    resource: { type: "automation", id: a.id },
+    source: followSource(a.id),
+  })) as { grants?: Array<{ id: string; subject: { id: string } }> } | null;
+  for (const g of listed?.grants ?? [])
+    if (g.subject.id === follower) await ctx.call("access.unshare", { grantId: g.id });
+}
+/**
+ * The runs made while it was Personal stay their owner's when it becomes the Space's (host/src/gateway/resources.ts moves them). Nobody else gets them with the automation: a right copied onto each
+ * run would outlive the person being taken out of the automation.
+ */
+async function earlierRunIds(ctx: AutoCtx, id: string): Promise<string[]> {
+  if (!ctx.call) return [];
+  const runs: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const got = (await ctx.call("runs.list", {
+      scope: "subject",
+      subject: { type: "automation", id },
+      limit: 500,
+      ...(cursor ? { cursor } : {}),
+    })) as { runs?: Array<{ id: string }>; next?: string } | null;
+    runs.push(...(got?.runs ?? []).map((r) => r.id));
+    cursor = got?.next;
+  } while (cursor);
+  return runs;
+}
 export async function followersAdd(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   if (!a.followers.includes(input.follower)) {
+    await refuseClosedReader(ctx, a, input.follower);
+    await letFollow(ctx, a, input.follower);
     a.followers = [...a.followers, input.follower];
     touch(ctx, a);
     emitAuto(ctx, "automation.follower_added", a.id, { follower: input.follower });
@@ -1499,6 +1597,7 @@ export async function followersAdd(ctx: AutoCtx, input: In): Promise<unknown> {
 export async function followersRemove(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   if (a.followers.includes(input.follower)) {
+    await endFollow(ctx, a, input.follower);
     a.followers = a.followers.filter((f) => f !== input.follower);
     touch(ctx, a);
     emitAuto(ctx, "automation.follower_removed", a.id, { follower: input.follower });
@@ -1600,6 +1699,8 @@ export interface Diff {
   grants: Grant[];
   vaultNames: string[];
   connections: string[];
+  /** The lists its steps read. Whoever turns it on, or moves it to the Space, lets it read these and nothing else, as far as they may themselves. */
+  reads: string[];
   keysToReplace: { stepId: string; keyId: string; reason: string }[];
 }
 interface VaultItem {
@@ -1629,11 +1730,11 @@ export async function accessDiff(ctx: AutoCtx, a: Automation): Promise<Diff> {
     });
   }
   // the AI step's key is named by provider id; the Vault item behind it is what the Space automation must be allowed to use
-  const providers = await providersOf(ctx);
+  const providers = await aiAccounts(ctx, { runsAs: "person" });
   for (const n of a.definition.nodes) {
     if (n.key !== "ai") continue;
     for (const k of [n.ai?.keyId, n.ai?.backupKeyId]) {
-      const p = k ? providers?.find((x) => refOf(x).includes(k)) : undefined;
+      const p = k ? providers?.find((x) => refsOf(x).includes(k)) : undefined;
       if (p?.handle) vault.add(p.handle);
     }
   }
@@ -1665,7 +1766,13 @@ export async function accessDiff(ctx: AutoCtx, a: Automation): Promise<Diff> {
         reason: "This AI step ran on your own account. A Space automation needs a Space-shared AI key.",
       });
   }
-  return { grants, vaultNames: [...vault].sort(), connections: [...connections].sort(), keysToReplace };
+  return {
+    grants,
+    vaultNames: [...vault].sort(),
+    connections: [...connections].sort(),
+    reads: listsNamed(a.definition),
+    keysToReplace,
+  };
 }
 
 async function subscriptionKeys(ctx: AutoCtx): Promise<Set<string>> {
@@ -1698,6 +1805,7 @@ export async function promote(ctx: AutoCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "That automation is already a Space automation.", {
       reason: "already_space",
     });
+  await refuseClosedReader(ctx, a, "everyone");
   const diff = await accessDiff(ctx, a);
   const replace = new Map<string, string>();
   for (const r of (input.replaceKeys ?? []) as { stepId: string; keyId: string }[]) replace.set(r.stepId, r.keyId);
@@ -1766,7 +1874,9 @@ export async function promote(ctx: AutoCtx, input: In): Promise<unknown> {
   for (const v of diff.vaultNames)
     ctx.db.run("INSERT INTO automations_vault (automation_id, name) VALUES (?, ?)", a.id, v);
   await shareSenders(ctx, a, "on"); // Promote says it will run on the access shown, and the person confirmed it; the service is registered when this call commits
+  const earlierRuns = await earlierRunIds(ctx, a.id);
   emitAuto(ctx, "automation.promoted", a.id, {
+    ...(earlierRuns.length ? { earlierRuns } : {}),
     ownerId: a.ownerId,
     grants: diff.grants.length,
     keysReplaced: replaced,
@@ -1802,10 +1912,13 @@ export async function makePersonalCopy(ctx: AutoCtx, input: In): Promise<unknown
     updatedAt: now,
   });
   saveAutomation(ctx.db, copy);
-  saveVersion(ctx, copy, `Copied from ${src.name}`);
+  saveVersion(ctx, copy, `Copied from ${await nameTold(ctx, src, "another automation")}`, {
+    written: [...known(ctx.db, src.id, src.version), ...versionWritten(ctx.db, src.id, src.version)],
+    id: src.id,
+  });
   carryChecked(ctx.db, src.id, src.version, copy.id, copy.version);
   emitAuto(ctx, "automation.copied", copy.id, { fromId: src.id });
-  emitAuto(ctx, "automation.created", copy.id, { name: copy.name, kind: copy.kind });
+  emitAuto(ctx, "automation.created", copy.id, { kind: copy.kind });
   return { automation: out(copy) };
 }
 
@@ -1933,11 +2046,11 @@ async function runsAsMoved(
   if (a.runsAs !== undefined && from !== undefined && from.startsWith("usr_"))
     await tell(
       from,
-      `${a.name} now runs as ${await nameOf(a.runsAs)}, who ${why === "on" ? "turned it on" : why === "promote" ? "put it on the Space" : "changed it"}. It no longer uses your access.`,
+      `${await nameTold(ctx, a, ONE)} now runs as ${await nameOf(a.runsAs)}, who ${why === "on" ? "turned it on" : why === "promote" ? "put it on the Space" : "changed it"}. It no longer uses your access.`,
     );
   if (a.runsAs === undefined && a.ownerId.startsWith("usr_"))
     await tell(
       a.ownerId,
-      `${a.name} now runs as nobody, since a change no person pressed. Its agent work waits until someone turns it on again.`,
+      `${await nameTold(ctx, a, ONE)} now runs as nobody, since a change no person pressed. Its agent work waits until someone turns it on again.`,
     );
 }

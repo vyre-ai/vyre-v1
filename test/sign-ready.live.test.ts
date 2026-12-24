@@ -15,11 +15,11 @@ test("sign: a tick the browser restored is never consent; the name it restored i
     await page.getByTestId("vw-more").click();
     await page.getByText("Send for signature…").first().click();
     await page.getByTestId("sign-sheet").waitFor({ timeout: 10_000 });
-    await page.getByTestId("sign-name-0").fill("Imran Ibarra");
-    await page.getByTestId("sign-email-0").fill("imran@northwind.example");
+    await page.getByTestId("sign-name-0").fill("Ilian Ibarra");
+    await page.getByTestId("sign-email-0").fill("ilian@northwind.example");
     await page.getByTestId("sign-send").click();
     await page.getByTestId("sign-sheet-sent").waitFor({ timeout: 30_000 });
-    const link = await linkOf(page, "Imran");
+    const link = await linkOf(page, "Ilian");
     const me = await s.signer({ width: 1440, height: 900 }, "light");
     await me.page.goto(`${s.web.origin}${link}`, { waitUntil: "load" });
     await me.page.locator(".page canvas").first().waitFor({ timeout: 30_000 });
@@ -31,7 +31,7 @@ test("sign: a tick the browser restored is never consent; the name it restored i
     );
     // a restored page: the browser put a tick in the box (no event the page saw) and a name in the field, then shows the page again
     await me.page.evaluate(() => {
-      (document.getElementById("nm") as HTMLInputElement).value = "Imran Ibarra";
+      (document.getElementById("nm") as HTMLInputElement).value = "Ilian Ibarra";
       (document.getElementById("consent") as HTMLInputElement).checked = true;
       window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     });
@@ -50,7 +50,7 @@ test("sign: a tick the browser restored is never consent; the name it restored i
     assert.equal(await me.page.locator("#signbtn").isDisabled(), true);
     await me.page.check("#consent");
     await me.page.click("#signbtn");
-    await me.page.getByText("Thank you, Imran").waitFor({ timeout: 30_000 });
+    await me.page.getByText("Thank you, Ilian").waitFor({ timeout: 30_000 });
     await me.ctx.close();
   } finally {
     await s.close();

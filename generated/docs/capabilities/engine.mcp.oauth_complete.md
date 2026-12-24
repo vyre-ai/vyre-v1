@@ -11,7 +11,7 @@ Finish an OAuth sign-in with the state and code the server sent back, or the err
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

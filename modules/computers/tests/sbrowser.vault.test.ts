@@ -35,6 +35,15 @@ function browser(answers: Record<string, (c: BrowserToolCall) => BrowserAnswer |
           ok: true,
           tabId: "t1",
           loading: false,
+          // what the browser says an act is, before it is done (guard.ts): nothing here sends
+          judged: true,
+          act: "none",
+          kind: "none",
+          why: "navigating",
+          cantTell: false,
+          origin: "https://example.com",
+          path: "/",
+          stable: "body>button",
         }))
       )(a);
     },
@@ -143,7 +152,7 @@ test("B (production wiring): with no scrubber bound, as a daemon binds none, a v
     assert.equal(JSON.stringify(snap).includes(Buffer.from(KEY).toString("base64")), false, "nor its base64 spelling");
     assert.match(snap.tree, /\[#Dex_Api\.key\]/);
     assert.equal(
-      b.calls.filter((c) => c.tool !== "chrome_tabs").length,
+      b.calls.filter((c) => c.tool !== "chrome_tabs" && c.tool !== "chrome_judge").length,
       2,
       "the two calls the agent made (the module lists the tabs after a fill)",
     );

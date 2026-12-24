@@ -1,6 +1,6 @@
 # computers.browser.give_back
 
-Give an agent's browser back to the agent; the person who has the controls or an admin may
+Give an agent's browser back to the agent; its owner may
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ type Out = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 ```

@@ -2,6 +2,7 @@
 // rows hold names, kinds and field keys; sealed values live in vault_secret and are opened only in handlers/crypto.ts.
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { readFileSync } from "node:fs";
+import { exactHost } from "../../sandbox/src/egress-secrets.ts";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
@@ -22,6 +23,8 @@ export const LADDER: readonly Level[] = ["use", "view", "edit", "manage"];
 /** The part of the host Ctx (packages/contracts/src/ctx.ts) the vault handlers use; the host Ctx satisfies it. */
 export interface VaultCtx {
   depth?: number;
+  /** the module whose capability made this call, set by the pipeline */
+  callerModule?: string | undefined;
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string;
@@ -124,6 +127,9 @@ export function paging(
 
 const ready = new WeakSet<object>();
 const migrationSql = readFileSync(fileURLToPath(new URL("./migrations/0001_vault.sql", import.meta.url)), "utf8");
+const hostsSql = readFileSync(fileURLToPath(new URL("./migrations/0010_allowed_hosts.sql", import.meta.url)), "utf8");
+const placesSql = readFileSync(fileURLToPath(new URL("./migrations/0012_allowed_places.sql", import.meta.url)), "utf8");
+const shapeSql = readFileSync(fileURLToPath(new URL("./migrations/0011_allowed_shape.sql", import.meta.url)), "utf8");
 const backingSql = readFileSync(
   fileURLToPath(new URL("./migrations/0009_backing_folders.sql", import.meta.url)),
   "utf8",
@@ -163,7 +169,134 @@ export function ensure(ctx: Pick<VaultCtx, "db">): void {
     for (const statement of statements(backingSql)) ctx.db.run(statement);
     markBackingFolders(ctx);
   }
+  try {
+    ctx.db.all(`SELECT "itemId" FROM vault_item_hosts WHERE "itemId" = ?`, "probe");
+  } catch {
+    for (const statement of statements(hostsSql)) ctx.db.run(statement);
+  }
+  try {
+    ctx.db.all(`SELECT "itemId" FROM vault_item_shape WHERE "itemId" = ?`, "probe");
+  } catch {
+    for (const statement of statements(shapeSql)) ctx.db.run(statement);
+  }
+  try {
+    ctx.db.all(`SELECT "places" FROM vault_item_shape WHERE "itemId" = ?`, "probe");
+  } catch {
+    for (const statement of statements(placesSql)) ctx.db.run(statement);
+  }
   ready.add(ctx.db);
+}
+
+/** The hosts an item's key may be sent to from a sandbox, as the person set them. Empty: none. */
+export function hostsOf(ctx: Pick<VaultCtx, "db">, itemId: string): string[] {
+  const r = first(ctx.db.all(`SELECT "hosts" FROM vault_item_hosts WHERE "itemId" = ?`, itemId));
+  return r ? parseJson<string[]>(r["hosts"], []) : [];
+}
+
+/** Where within its allowed hosts an item's key may be used: path prefixes, methods and the places in a request it may stand in; empty means any path, any method, a header only. */
+export interface Shape {
+  paths: string[];
+  methods: string[];
+  places: string[];
+}
+export function shapeOf(ctx: Pick<VaultCtx, "db">, itemId: string): Shape {
+  const r = first(ctx.db.all(`SELECT * FROM vault_item_shape WHERE "itemId" = ?`, itemId));
+  return r
+    ? {
+        paths: parseJson<string[]>(r["paths"], []),
+        methods: parseJson<string[]>(r["methods"], []),
+        places: parseJson<string[]>(r["places"], []),
+      }
+    : { paths: [], methods: [], places: [] };
+}
+export function setShape(ctx: Pick<VaultCtx, "db">, itemId: string, s: Shape): void {
+  ctx.db.run(`DELETE FROM vault_item_shape WHERE "itemId" = ?`, itemId);
+  if (s.paths.length > 0 || s.methods.length > 0 || s.places.length > 0)
+    ctx.db.run(
+      `INSERT INTO vault_item_shape ("itemId", "paths", "methods", "places") VALUES (?, ?, ?, ?)`,
+      itemId,
+      JSON.stringify(s.paths),
+      JSON.stringify(s.methods),
+      JSON.stringify(s.places),
+    );
+}
+const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const PLACE = /^(query|json|form):[A-Za-z0-9_.-]{1,64}$/;
+/** Path prefixes, methods and places a person typed: prefixes start with "/" and hold no query, dot segment, backslash or encoded slash; methods are the usual verbs; a place is query:name, json:name (dotted for nesting) or form:name. At most 20 each. */
+export function cleanShape(
+  paths: unknown,
+  methods: unknown,
+  places: unknown = [],
+): { ok: true; shape: Shape } | { ok: false; why: string } {
+  const ps = paths === undefined ? [] : paths;
+  const ms = methods === undefined ? [] : methods;
+  const ls = places === undefined ? [] : places;
+  if (
+    !Array.isArray(ps) ||
+    !Array.isArray(ms) ||
+    !Array.isArray(ls) ||
+    ps.length > 20 ||
+    ms.length > 20 ||
+    ls.length > 20
+  )
+    return { ok: false, why: "Only for is a list of up to 20 paths, 20 methods and 20 places." };
+  const outP: string[] = [];
+  for (const p of ps) {
+    const t = typeof p === "string" ? p.trim() : "";
+    if (!/^\/[A-Za-z0-9._~\-\/]*$/.test(t) || t.includes("//") || t.split("/").some((x) => x === "." || x === ".."))
+      return {
+        ok: false,
+        why: `${typeof p === "string" ? `"${p}"` : "That"} is not a path prefix. Start with / and use letters, digits and - . _ ~ / only, for example /v1/messages.`,
+      };
+    if (!outP.includes(t)) outP.push(t);
+  }
+  const outM: string[] = [];
+  for (const m of ms) {
+    const t = typeof m === "string" ? m.trim().toUpperCase() : "";
+    if (!METHODS.includes(t))
+      return {
+        ok: false,
+        why: `${typeof m === "string" ? `"${m}"` : "That"} is not a method. Use ${METHODS.join(", ")}.`,
+      };
+    if (!outM.includes(t)) outM.push(t);
+  }
+  const outL: string[] = [];
+  for (const l of ls) {
+    const t = typeof l === "string" ? l.trim() : "";
+    if (!PLACE.test(t))
+      return {
+        ok: false,
+        why: `${typeof l === "string" ? `"${l}"` : "That"} is not a place a key may stand in. Use query:name, json:name or form:name (a header needs no entry).`,
+      };
+    if (!outL.includes(t)) outL.push(t);
+  }
+  return { ok: true, shape: { paths: outP, methods: outM, places: outL } };
+}
+/** "POST /v1/messages" in plain words, for the item. */
+export function onlyFor(s: Shape): string | undefined {
+  if (s.paths.length === 0 && s.methods.length === 0 && s.places.length === 0) return undefined;
+  const m = s.methods.length > 0 ? s.methods.join(" or ") : "any request";
+  return s.paths.length > 0 ? `${m} ${s.paths.join(", ")}` : m;
+}
+
+/**
+ * The first look at a list of allowed hosts a person typed: exact host names only (no wildcard of any kind), written in lower case and in ASCII (an international name in its punycode form), no address,
+ * no port, no path, no trailing dot, not a bare public suffix such as github.io or co.uk, no repeats, at most 20. Returns the cleaned list, or a plain sentence that says what is wrong.
+ */
+export function cleanHosts(input: unknown): { ok: true; hosts: string[] } | { ok: false; why: string } {
+  if (!Array.isArray(input)) return { ok: false, why: "Allowed hosts is a list of names such as api.example.com." };
+  if (input.length > 20) return { ok: false, why: "A key can name up to 20 allowed hosts." };
+  const out: string[] = [];
+  for (const h of input) {
+    const t = typeof h === "string" ? h.trim().toLowerCase() : "";
+    if (!exactHost(t))
+      return {
+        ok: false,
+        why: `${typeof h === "string" ? `"${h}"` : "That"} is not a host name a key can be sent to. Use one full name such as api.example.com: no wildcard, address, port, path or shared suffix, and an international name in its xn-- form.`,
+      };
+    if (!out.includes(t)) out.push(t);
+  }
+  return { ok: true, hosts: out };
 }
 
 /**
@@ -238,6 +371,14 @@ export function metaOut(ctx: VaultCtx, r: Row): Json {
     createdAt: num(x, "createdAt"),
     updatedAt: num(r, "updatedAt"),
   };
+  const hosts = hostsOf(ctx, str(r, "id"));
+  if (hosts.length > 0) out["allowedHosts"] = hosts;
+  const shape = shapeOf(ctx, str(r, "id"));
+  if (shape.paths.length > 0) out["allowedPaths"] = shape.paths;
+  if (shape.methods.length > 0) out["allowedMethods"] = shape.methods;
+  if (shape.places.length > 0) out["allowedPlaces"] = shape.places;
+  const only = onlyFor(shape);
+  if (only !== undefined) out["onlyFor"] = only;
   if (numOrNull(r, "rotateEveryDays") !== null) out["rotateEveryDays"] = num(r, "rotateEveryDays");
   if (numOrNull(x, "lastRotatedAt") !== null) out["lastRotatedAt"] = num(x, "lastRotatedAt");
   if (numOrNull(r, "lastUsedAt") !== null) out["lastUsedAt"] = num(r, "lastUsedAt");

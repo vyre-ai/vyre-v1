@@ -6,6 +6,7 @@
 // certificate (when the provider returns one) a file beside it, both in the record's folder.
 // @reads ../migrations/0001_esign.sql
 
+import { asPinned, isPinned } from "../../../lib/pinned-files.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
@@ -324,6 +325,14 @@ export async function assertHead(ctx: Ctx, fileId: string, pin: Pin, bytes: Uint
   }
 }
 
+/** A held send goes out with the version the person read. Call once the bytes are in hand: what they are must still be that version. */
+export async function assertAsRead(ctx: Ctx, fileId: string): Promise<void> {
+  if (!isPinned(fileId)) return;
+  const got = (await ctx.call("files.get", { fileId })) as { file?: { version?: unknown; name?: unknown } };
+  if (!asPinned(fileId, got.file?.version, got.file?.name))
+    fail(ctx, "validation.version_conflict", "This file changed while the request waited, so nothing was sent.", { field: "fileId", changed: true });
+}
+
 async function send(ctx: Ctx, input: unknown, pinned?: Pin): Promise<{ envelopeId: string }> {
   const o = rec(ctx, input);
   const fileId = reqStr(ctx, o, "fileId");
@@ -349,6 +358,7 @@ async function send(ctx: Ctx, input: unknown, pinned?: Pin): Promise<{ envelopeI
     fail(ctx, "validation.too_large", "The whole file could not be read for sending.", { field: "fileId" });
   const pdf = fromBase64(body.base64);
   if (pinned) await assertHead(ctx, fileId, pinned, pdf);
+  await assertAsRead(ctx, fileId);
   if (pdf.length === 0 || pdf.length > MAX_PDF_BYTES)
     fail(ctx, "validation.too_large", "That PDF is empty or over 25 MB.", { field: "fileId" });
 

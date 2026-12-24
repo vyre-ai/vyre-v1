@@ -454,7 +454,7 @@ test("the Automation uses a trigger and steps that exist, with a path from the t
   assert.deepEqual(validateInput("automations.validate", 1, { definition: def }), []);
 });
 
-test("the runbook is a file step at a path under Projects/Runbooks with Markdown that has fenced sh blocks of read-only vyre commands", () => {
+test("the runbook is a file step at a path under Projects/Runbooks with Markdown of plain numbered steps with no commands", () => {
   const it = item(RUNBOOK_ITEM);
   assert.equal(it.apply!.cap, "file.put");
   const input = it.apply!.input as { path: string; content: string };
@@ -467,10 +467,8 @@ test("the runbook is a file step at a path under Projects/Runbooks with Markdown
   );
   assert.ok(input.path.endsWith(".md") && input.content.length < 200_000);
   assert.match(input.content, /^# .+/);
-  const blocks = [...input.content.matchAll(/```(sh|bash)\n([\s\S]*?)```/g)].map((m) => m[2]!.trim().split("\n"));
-  assert.ok(blocks.length >= 2, "at least two runnable blocks");
-  for (const line of blocks.flat())
-    assert.match(line, /^vyre (journeys|automations|schema) (list|describe)$/, "read-only commands only");
+  assert.equal(/```|\bvyre \w+/.test(input.content), false, "plain steps, no commands");
+  assert.match(input.content, /^1\. Open \*\*/m, "numbered steps that name the place");
   assert.deepEqual(
     it.tools,
     ["files.resolve", "files.folder.create", "files.create"],
@@ -479,18 +477,21 @@ test("the runbook is a file step at a path under Projects/Runbooks with Markdown
   assert.equal(it.undo, undefined, "a shipped file is not removed by a rollback");
 });
 
+// An agent is told its tools by their tool names (dots become underscores); the install sheet lists the capabilities.
+const toolName = (cap: string): string => cap.replaceAll(".", "_");
+
 test("the agent may use only capabilities that exist, lists them as the item's tools too, and denies nothing it also allows", () => {
   const it = item(AGENT_ITEM);
   const tools = it.apply!.input["tools"] as { allowed: string[]; denied: string[] };
   assert.deepEqual(
     [...tools.allowed].sort(),
-    [...(it.tools ?? [])].sort(),
+    (it.tools ?? []).map(toolName).sort(),
     "the install sheet shows exactly what the agent may call",
   );
   assert.equal(tools.allowed.filter((t) => tools.denied.includes(t)).length, 0);
-  const caps = new Set(registry.capabilities.map((c) => c.name));
+  const caps = new Set(registry.capabilities.map((c) => toolName(c.name)));
   for (const t of tools.allowed) assert.ok(caps.has(t), t);
-  assert.ok(!tools.allowed.some((t) => /^(vault|kits)\./.test(t)), "never the Vault or Kits");
+  assert.ok(!tools.allowed.some((t) => /^(vault|kits)_/.test(t)), "never the Vault or Kits");
 });
 
 test("the Tax ID is a sealed field with the restricted label, the type is confidential, and no seed or layout step reads it into anything else", () => {

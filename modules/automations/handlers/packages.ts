@@ -3,6 +3,9 @@
 // An import makes a Personal Draft, puts the importer's own connections into the slots they chose, and lists what is still left to connect.
 import { canView, create } from "./defs.ts";
 import { getAutomation, me, newId, raise } from "../projections.ts";
+import { type StepAuthor, versionWritten } from "../authors.ts";
+import { known, knownPackage } from "../unkept.ts";
+import { isPersonPress } from "../../../lib/trust.ts";
 import { guardKeySteps } from "../key-steps.ts";
 import type { AutoCtx, Definition } from "../projections.ts";
 
@@ -16,6 +19,8 @@ interface PackageRow {
   definition: string;
   requires: string;
   created_at: number;
+  /** who wrote each step where it came from; null when nobody kept it. Never shown: it can name a private chat. */
+  authors: string | null;
 }
 
 export interface Slot {
@@ -36,7 +41,7 @@ const PERSONAL_KEYS = new Set(["keyId", "backupKeyId"]);
 
 function owned(ctx: AutoCtx, id: string): PackageRow | undefined {
   const rows = ctx.db.all(
-    "SELECT id, name, source_automation_id, owner_id, definition, requires, created_at FROM automations_packages WHERE id = ? AND owner_id = ?",
+    "SELECT id, name, source_automation_id, owner_id, definition, requires, created_at, authors FROM automations_packages WHERE id = ? AND owner_id = ?",
     id,
     me(ctx),
   ) as PackageRow[];
@@ -146,8 +151,9 @@ export async function exportPackage(ctx: AutoCtx, input: In): Promise<unknown> {
   const id = newId("pkg", ctx.now());
   const createdAt = ctx.now();
   const { definition, requires } = scrub(automation.definition);
+  const authors = [...known(ctx.db, automation.id, automation.version), ...versionWritten(ctx.db, automation.id, automation.version)][0]?.authors;
   ctx.db.run(
-    "INSERT INTO automations_packages (id, name, source_automation_id, owner_id, definition, created_at, requires) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO automations_packages (id, name, source_automation_id, owner_id, definition, created_at, requires, authors) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     id,
     name,
     automation.id,
@@ -155,6 +161,7 @@ export async function exportPackage(ctx: AutoCtx, input: In): Promise<unknown> {
     JSON.stringify(definition),
     createdAt,
     JSON.stringify(requires),
+    authors ? JSON.stringify(authors.filter((x) => !x.gone)) : null,
   );
   return {
     package: rowOut({
@@ -206,9 +213,11 @@ export async function importPackage(ctx: AutoCtx, input: In): Promise<unknown> {
     pick.set(slot, to);
   }
   const name = typeof input.name === "string" && input.name.trim() ? input.name.trim() : row.name;
-  const made = (await create(ctx, { name, definition: remap(definition, pick) as Definition })) as {
-    automation: unknown;
-  };
+  const ready = remap(definition, pick) as Definition;
+  // a person who picks their own connections did not write the steps; an agent that does chose something in them
+  const authors = row.authors === null ? knownPackage(ctx.db, row.source_automation_id, definition, (d) => scrub(d).definition) : (JSON.parse(row.authors) as StepAuthor[]);
+  const written = [{ definition: isPersonPress(ctx) ? ready : definition, authors }];
+  const made = (await create(ctx, { name, definition: ready }, { written })) as { automation: unknown };
   const left = {
     connections: requires.connections.filter((c) => !pick.has(c.slot)),
     vault: requires.vault,

@@ -19,7 +19,9 @@ const turn = (id: string, threadId: string, over: Record<string, unknown> = {}) 
   tokensOut: 300,
   ...over,
 });
-function world(opts: { broken?: boolean; tools?: { allowed: string[]; denied: string[] } } = {}) {
+function world(
+  opts: { firstTry?: (id: string) => string; broken?: boolean; tools?: { allowed: string[]; denied: string[] } } = {},
+) {
   const h: Harness = harness();
   const logs: string[] = [];
   let threadCalls = 0;
@@ -44,6 +46,8 @@ function world(opts: { broken?: boolean; tools?: { allowed: string[]; denied: st
       return h.call(cap, input, host);
     },
     nameOf: async () => "Dex",
+    runOf: (threadId, qseq) => (threadId === CHAT && qseq === 7 ? "run_watcher" : undefined),
+    firstTry: opts.firstTry,
     log: (m) => logs.push(m),
   });
   const rows = () =>
@@ -67,6 +71,14 @@ test("a turn is one node: running at its start, done with its tokens at its end"
   const r = w.rows()[0]!;
   assert.equal(r.status, "succeeded");
   assert.deepEqual(JSON.parse(r.spent_json), { tokensIn: 1200, tokensOut: 300, cacheRead: 0, usdMicros: 0, calls: 1 });
+});
+
+test("a turn that a routine woke says which run it belongs to, and any other turn says nothing", async () => {
+  const w = world();
+  await w.mirror.turn(turn("trn_1", CHAT, { qseq: 7 }), "started");
+  await w.mirror.turn(turn("trn_2", CHAT, { qseq: 8 }), "started");
+  const origins = w.h.sqlite.prepare("SELECT origin_json AS o FROM runs_node ORDER BY started_at").all() as Array<{ o: string | null }>;
+  assert.deepEqual(origins.map((r) => (r.o === null ? null : JSON.parse(r.o))), [{ forRun: "run_watcher" }, null]);
 });
 
 test("a helper's turn is a helper node under the turn of the chat that started it, with the thread's title", async () => {
@@ -154,7 +166,7 @@ test("a stopped turn is stopped with its reason; a turn the server lost is faile
 });
 
 test("a call that fails is logged and never thrown, and the next phase repairs the node", async () => {
-  const w = world({ broken: true });
+  const w = world({ broken: true, tools: { allowed: [], denied: [] } }); // the limits read well, so the one line is the node's
   await w.mirror.turn(turn("trn_6", CHAT), "started");
   assert.equal(w.logs.length, 1);
   assert.equal(w.rows().length, 0);
@@ -218,7 +230,7 @@ test("the node is told whose money the turn spends, once: the Space's when its a
   }
 });
 
-test("a helper node records the tools its agent was limited to when it began; a chat turn and a helper whose agent has no limits record none; limits that cannot be read are recorded as unknown", async () => {
+test("a helper node and a chat turn record the tools their agent was limited to when they began; an agent with no limits records none; limits that cannot be read are recorded as unknown", async () => {
   const limited = world({ tools: { allowed: ["web_search"], denied: ["mail_send"] } });
   await limited.mirror.turn(turn("trn_1", HELP), "started");
   await limited.mirror.turn(turn("trn_2", CHAT), "started");
@@ -228,13 +240,55 @@ test("a helper node records the tools its agent was limited to when it began; a 
   assert.deepEqual(JSON.parse(policy(limited, "helper")!), {
     tools: { allowed: ["web_search"], denied: ["mail_send"] },
   });
-  assert.equal(policy(limited, "turn"), null, "a chat turn has no helper limits");
+  assert.deepEqual(JSON.parse(policy(limited, "turn")!), { tools: { allowed: ["web_search"], denied: ["mail_send"] } });
   const free = world({ tools: { allowed: [], denied: [] } });
   await free.mirror.turn(turn("trn_3", HELP), "started");
   assert.equal(policy(free, "helper"), null, "no limits, nothing recorded");
+  await free.mirror.turn(turn("trn_5", CHAT), "started");
+  assert.equal(policy(free, "turn"), null, "nor for a chat turn");
   const unreadable = world();
   await unreadable.mirror.turn(turn("trn_4", HELP), "started");
   // limits that cannot be read are not "no limits": the node says they are unknown, so a save or a re-run reads them again and refuses when it still cannot (rc.43)
   assert.deepEqual(JSON.parse(policy(unreadable, "helper")!), { toolsUnknown: true });
   assert.equal(unreadable.rows().length, 1, "and the node is made all the same");
+});
+
+test("a turn a full AI plan stopped waits, and the try after it goes on in the same entry, also when it meets the full plan again", async () => {
+  const w = world({ firstTry: () => "trn_w1" });
+  const due = 1_900_000_000_000;
+  await w.mirror.turn(turn("trn_w1", CHAT), "started");
+  const full = { code: "provider.rate_limited", message: "full", waits: due };
+  await w.mirror.turn(turn("trn_w1", CHAT), "failed", full);
+  assert.deepEqual(
+    w.rows().map((r) => r.status),
+    ["waiting"],
+  );
+  await w.mirror.turn(turn("trn_w2", CHAT), "started");
+  assert.deepEqual(
+    w.rows().map((r) => r.status),
+    ["running"],
+  );
+  await w.mirror.turn(turn("trn_w2", CHAT), "failed", full);
+  assert.deepEqual(
+    w.rows().map((r) => r.status),
+    ["waiting"],
+  );
+  await w.mirror.turn(turn("trn_w3", CHAT), "started");
+  await w.mirror.turn(turn("trn_w3", CHAT), "completed");
+  assert.deepEqual(
+    w.rows().map((r) => r.status),
+    ["succeeded"],
+  );
+});
+
+test("Stop on a turn that waits for a full AI plan stops its entry", async () => {
+  const w = world({ firstTry: (id) => id });
+  const t = turn("trn_w4", CHAT);
+  await w.mirror.turn(t, "started");
+  await w.mirror.turn(t, "failed", { code: "provider.rate_limited", message: "full", waits: 1_900_000_000_000 });
+  await w.mirror.turn(t, "cancelled", { reason: "stop" });
+  assert.deepEqual(
+    w.rows().map((r) => r.status),
+    ["stopped"],
+  );
 });

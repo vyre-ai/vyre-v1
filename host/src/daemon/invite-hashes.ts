@@ -7,6 +7,21 @@ export interface InviteDb {
 
 export function openInviteHashes(db: InviteDb | null | undefined, now: number, limit: number): string[] {
   if (!db) return [];
+  const ask = askLinkHash(db);
+  return [...ask, ...invited(db, now, limit - ask.length)];
+}
+
+/** The Space's ask-to-join link (members_join_link), while it is on: it is opened the same way, under a key of its own. */
+function askLinkHash(db: InviteDb): string[] {
+  try {
+    return (db.all("SELECT code_hash FROM members_join_link WHERE state = 'on' LIMIT 1") as { code_hash: string }[]).map((r) => r.code_hash);
+  } catch {
+    // no such table yet: there is no ask-to-join link to open
+    return [];
+  }
+}
+
+function invited(db: InviteDb, now: number, limit: number): string[] {
   try {
     const rows = db.all(
       `SELECT code_hash FROM (

@@ -48,7 +48,7 @@ export interface InvokeRecord {
 export function fakeInvoke(caps: ReadonlyMap<string, RegistryCapRow>): { invoke: Invoke; calls: InvokeRecord[] } {
   const calls: InvokeRecord[] = [];
   let n = 0;
-  const invoke: Invoke = async (cap, _input, seed) => {
+  const invoke: Invoke = async (cap, input, seed) => {
     calls.push({
       cap,
       principal: seed.principal.id,
@@ -59,11 +59,13 @@ export function fakeInvoke(caps: ReadonlyMap<string, RegistryCapRow>): { invoke:
       ...(seed.askPerson === "always" ? { askPerson: "always" } : {}),
     });
     const row = caps.get(cap);
-    const gate = row?.gate as { act?: string } | undefined;
+    const gate = row?.gate as { act?: string; when?: string } | undefined;
     const traceId = seed.trace?.traceId ?? "trace";
     // the pipeline parks what only a person does for the person the agent acts for (docs/ask-the-person.md)
     if (seed.askPerson === "always") return { status: "held", taskId: `task_${++n}`, traceId };
-    if (gate && gate.act !== "none" && seed.principal.kind === "agent" && seed.approval === undefined)
+    // the real rule holds only a change that names an address (host/src/daemon/authority-whens.ts)
+    const plain = gate?.when === "records.changes_address(input)" && !(JSON.stringify(input) ?? "").includes("@");
+    if (gate && gate.act !== "none" && !plain && seed.principal.kind === "agent" && seed.approval === undefined)
       return { status: "held", taskId: `task_${++n}`, traceId };
     return { status: "ok", output: { cap }, traceId };
   };

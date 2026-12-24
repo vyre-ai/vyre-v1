@@ -1,0 +1,205 @@
+@import url("../faces/faces.css");
+/* The Vault. Ported from the prototype next-vault, scoped under .v2-vault. Colours come from the shared tokens (the prototype also used --track, --sh, --pop and --scrim). */
+.v2-vault{font:15px/1.45 var(--ui);color:var(--ink);background:var(--main);-webkit-font-smoothing:antialiased;container-type:inline-size;position:relative;overflow:auto;height:100%;--vf-ring:var(--raised)}
+.v2-vault *{box-sizing:border-box}
+:where(.v2-vault) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default;text-align:inherit}
+:where(.v2-vault) input{font:inherit;color:inherit}
+.v2-vault .ic{width:16px;height:16px;display:block;flex:none}
+.v2-vault .vf,.v2-vault .vfp{display:inline-flex;flex:none;line-height:0}.v2-vault .vf svg{display:block}
+.v2-vault button:focus-visible,.v2-vault input:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.v2-vault.dark button:focus-visible{outline-color:var(--ink)}
+
+.vt-page:where(.v2-vault,.v2-vault *){max-width:720px;margin:0 auto;padding:34px 28px 64px}
+.vt-h:where(.v2-vault,.v2-vault *){font-size:26px;font-weight:650;letter-spacing:-.022em;line-height:1.15;margin:0;display:flex;align-items:center;gap:10px}
+.vt-h:where(.v2-vault,.v2-vault *) .ic{width:20px;height:20px;color:var(--ink3)}
+.vt-lead:where(.v2-vault,.v2-vault *){margin:6px 0 0;color:var(--ink3);font-size:14px}
+
+/* the one field */
+.vt-field:where(.v2-vault,.v2-vault *){margin-top:22px;display:flex;align-items:flex-start;gap:10px;min-height:52px;padding:0 8px 0 16px;border-radius:14px;background:var(--field);transition:box-shadow .15s}
+.vt-field:focus-within:where(.v2-vault,.v2-vault *){box-shadow:0 0 0 2px var(--act)}
+.vt-field:where(.v2-vault,.v2-vault *)>.ic{color:var(--ink3);width:18px;height:18px;margin-top:17px}
+.vt-in.env:where(.v2-vault,.v2-vault *){font:13px/22px var(--mono);letter-spacing:0;white-space:pre;overflow-x:auto}
+.vt-in:where(.v2-vault,.v2-vault *)::placeholder{color:var(--ink3)}
+.vt-x:where(.v2-vault,.v2-vault *){margin-top:11px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
+.vt-x:hover:where(.v2-vault,.v2-vault *){background:var(--hover);color:var(--ink)}
+.vt-x:where(.v2-vault,.v2-vault *) .ic{width:14px;height:14px;color:inherit}
+
+/* what Vyre made of it */
+.vt-got:where(.v2-vault,.v2-vault *){margin-top:10px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line2);padding:16px 18px;animation:vtrise .22s ease both}
+.vt-got-h:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:14px}
+.vt-got-t:where(.v2-vault,.v2-vault *){flex:1;min-width:0}
+.vt-got-t:where(.v2-vault,.v2-vault *) b{display:block;font-weight:600;font-size:15px;letter-spacing:-.01em}
+.vt-got-t:where(.v2-vault,.v2-vault *) span{display:block;font-size:13.5px;color:var(--ink3);margin-top:2px;line-height:1.4}
+.vt-who:where(.v2-vault,.v2-vault *){margin-top:14px;border-top:1px solid var(--line)}
+.vt-pick:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:12px;width:100%;min-height:42px;border-bottom:1px solid var(--line);padding:0 2px;font-size:14.5px}
+.vt-pick:hover:where(.v2-vault,.v2-vault *){background:var(--hover)}
+.vt-pick:where(.v2-vault,.v2-vault *) .nm{flex:1}
+.vt-pick:where(.v2-vault,.v2-vault *) .tk{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line2);display:grid;place-items:center;color:var(--act-ink)}
+.vt-pick.on:where(.v2-vault,.v2-vault *) .tk{background:var(--act);box-shadow:none}.vt-pick:where(.v2-vault,.v2-vault *) .tk .ic{width:12px;height:12px}
+.vt-pick:where(.v2-vault,.v2-vault *) .tk .ic{opacity:0}.vt-pick.on:where(.v2-vault,.v2-vault *) .tk .ic{opacity:1}
+.vt-acts:where(.v2-vault,.v2-vault *){display:flex;gap:8px;align-items:center;margin-top:14px;justify-content:flex-end}
+.vt-btn:where(.v2-vault,.v2-vault *){height:32px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:500;box-shadow:inset 0 0 0 1px var(--line2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.vt-btn:hover:where(.v2-vault,.v2-vault *){background:var(--hover)}
+.vt-btn.pri:where(.v2-vault,.v2-vault *){background:var(--act);color:var(--act-ink);box-shadow:none}.vt-btn.pri:hover:where(.v2-vault,.v2-vault *){opacity:.86}
+.vt-btn.plain:where(.v2-vault,.v2-vault *){box-shadow:none;color:var(--ink2)}
+.vt-btn.sm:where(.v2-vault,.v2-vault *){height:28px;padding:0 10px;font-size:13px;border-radius:8px}
+.vt-ok:where(.v2-vault,.v2-vault *){font-size:14px;color:var(--green);display:inline-flex;align-items:center;gap:6px}.vt-ok:where(.v2-vault,.v2-vault *) .ic{width:14px;height:14px}
+
+/* the one amber line */
+.vt-warn:where(.v2-vault,.v2-vault *){margin-top:14px;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);padding:0 2px}
+.vt-warn:where(.v2-vault,.v2-vault *) i{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none}
+.vt-warn:where(.v2-vault,.v2-vault *) span{flex:1}
+.vt-link:where(.v2-vault,.v2-vault *){text-decoration:underline;text-decoration-color:var(--ink4,var(--ink3));text-underline-offset:3px;color:var(--act);font-weight:500;font-size:14px;border-radius:6px;padding:2px 4px}
+.v2-vault.dark .vt-link{color:var(--ink)}.v2-vault.dark .vt-link{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--ink4)}
+.vt-link:hover:where(.v2-vault,.v2-vault *){text-decoration:underline}
+
+/* groups and rows */
+.vt-g:where(.v2-vault,.v2-vault *){margin-top:32px}
+.vt-g:where(.v2-vault,.v2-vault *)>h2{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 6px 2px;display:flex;align-items:baseline;gap:8px}
+.vt-g:where(.v2-vault,.v2-vault *)>h2 .q{font-weight:400;color:var(--ink3)}
+.vt-list:where(.v2-vault,.v2-vault *){border-top:1px solid var(--line)}
+.vt-row:where(.v2-vault,.v2-vault *){border-bottom:1px solid var(--line)}
+.vt-main:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 4px 10px 2px;border-radius:10px}
+.vt-main:hover:where(.v2-vault,.v2-vault *){background:var(--hover)}
+.vt-mk:where(.v2-vault,.v2-vault *){width:34px;height:34px;border-radius:9px;background:var(--field);display:grid;place-items:center;font-size:15px;font-weight:600;color:var(--ink2);flex:none;letter-spacing:-.01em}
+.vt-mk:where(.v2-vault,.v2-vault *) .ic{width:18px;height:18px;color:var(--ink2)}
+.vt-t:where(.v2-vault,.v2-vault *){flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.vt-t:where(.v2-vault,.v2-vault *) b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-t:where(.v2-vault,.v2-vault *) span{font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-r:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:14px;flex:none;color:var(--ink2);font-size:13.5px;font-variant-numeric:tabular-nums}
+.vt-r:where(.v2-vault,.v2-vault *) .st{color:var(--ink3);min-width:84px;text-align:right}
+.vt-r:where(.v2-vault,.v2-vault *) .st.a{color:var(--amber)}
+.vt-chev:where(.v2-vault,.v2-vault *){color:var(--ink4);transition:transform .16s ease}
+.vt-row.open:where(.v2-vault,.v2-vault *) .vt-chev{transform:rotate(90deg)}
+.vt-faces:where(.v2-vault,.v2-vault *){display:flex;align-items:center}.vt-faces:where(.v2-vault,.v2-vault *){gap:5px}
+.vt-gauge:where(.v2-vault,.v2-vault *){width:128px;display:flex;align-items:center;gap:12px}.vt-gauge:where(.v2-vault,.v2-vault *) .n{width:34px;text-align:right;font-size:13.5px;color:var(--ink2)}
+.vt-bar:where(.v2-vault,.v2-vault *){display:block;height:4px;border-radius:2px;background:var(--track);overflow:hidden;width:100%;position:relative}
+.vt-bar:where(.v2-vault,.v2-vault *) i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--ink)}
+.vt-bar.warn:where(.v2-vault,.v2-vault *) i{background:var(--amber)}
+.vt-bar.ag:where(.v2-vault,.v2-vault *) i{background:var(--vf-c-line,var(--ink))}
+
+/* a row open in place */
+.vt-more:where(.v2-vault,.v2-vault *){padding:2px 4px 18px 50px;animation:vtfade .18s ease both}
+.vt-fact:where(.v2-vault,.v2-vault *){display:flex;gap:14px;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:14px}
+.vt-fact:first-child:where(.v2-vault,.v2-vault *){border-top:0}
+.vt-fact:where(.v2-vault,.v2-vault *)>.k{width:104px;flex:none;color:var(--ink3);font-size:13px;align-self:flex-start;padding-top:13px}
+.vt-fact:where(.v2-vault,.v2-vault *)>.v{flex:1;min-width:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0}
+.vt-code:where(.v2-vault,.v2-vault *){font:500 13.5px var(--mono);letter-spacing:.02em;background:var(--field);border-radius:8px;padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.vt-who2:where(.v2-vault,.v2-vault *){flex:1;min-width:0;align-self:stretch}
+.vt-w:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line)}
+.vt-w:last-of-type:where(.v2-vault,.v2-vault *){border-bottom:0}
+.vt-w:where(.v2-vault,.v2-vault *) .nm{flex:1;font-size:14.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-w:where(.v2-vault,.v2-vault *) .nm small{color:var(--ink3);font-size:13px;margin-left:6px}
+.vt-gl:where(.v2-vault,.v2-vault *){width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line2);display:grid;place-items:center;color:var(--ink2);flex:none}
+.vt-gl:where(.v2-vault,.v2-vault *) .ic{width:12px;height:12px}
+.vt-add:where(.v2-vault,.v2-vault *){padding:6px 0 4px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.vt-menu:where(.v2-vault,.v2-vault *){margin-top:6px;border-radius:12px;background:var(--raised);box-shadow:var(--pop);padding:4px;display:inline-flex;flex-direction:column;min-width:220px;animation:vtrise .16s ease both}
+.vt-mi:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;font-size:14px}
+.vt-mi:hover:where(.v2-vault,.v2-vault *){background:var(--hover)}
+.vt-go:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:8px;min-height:44px;width:100%;border-top:1px solid var(--line);font-size:14px;color:var(--ink2)}
+.vt-go:hover:where(.v2-vault,.v2-vault *){color:var(--ink)}.vt-go:where(.v2-vault,.v2-vault *) .ic{width:14px;height:14px;color:var(--ink4)}
+.vt-go:where(.v2-vault,.v2-vault *) span{flex:1}
+
+/* the card */
+.vt-lim:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line)}
+.vt-lim:last-of-type:where(.v2-vault,.v2-vault *){border-bottom:0}
+.vt-lim:where(.v2-vault,.v2-vault *) .nm{width:56px;font-size:14.5px;flex:none}
+.vt-lim:where(.v2-vault,.v2-vault *) .bar{flex:1;min-width:40px;display:block}
+.vt-lim:where(.v2-vault,.v2-vault *) .use{width:72px;text-align:right;font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
+.vt-step:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:2px;flex:none}
+.vt-step:where(.v2-vault,.v2-vault *) button{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--ink2)}
+.vt-step:where(.v2-vault,.v2-vault *) button:hover{background:var(--hover)}
+.vt-step:where(.v2-vault,.v2-vault *) button[disabled]{opacity:.3}
+.vt-step:where(.v2-vault,.v2-vault *) .ic{width:13px;height:13px}
+.vt-step:where(.v2-vault,.v2-vault *) span{min-width:44px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+.vt-note:where(.v2-vault,.v2-vault *){font-size:13px;color:var(--ink3);padding:4px 0 0}
+
+.vt-foot:where(.v2-vault,.v2-vault *){margin:40px 2px 0;font-size:13.5px;line-height:1.5;color:var(--ink3);display:flex;gap:10px;align-items:flex-start;max-width:56ch}
+.vt-foot:where(.v2-vault,.v2-vault *) .ic{width:15px;height:15px;margin-top:2px}
+
+@keyframes vtfade{from{opacity:0}}
+@keyframes vtrise{from{opacity:0;transform:translateY(6px)}}
+html[data-vf-still] .v2-vault *,.v2-vault.still *{animation:none!important;transition:none!important} /* standard-ok: the still flag must win over every animation */
+@media (prefers-reduced-motion:reduce){.v2-vault *{animation:none!important;transition:none!important}} /* standard-ok: reduced motion must win over every animation */
+
+@container (max-width:620px){
+  .vt-page:where(.v2-vault,.v2-vault *){padding:26px 18px 56px}
+  .vt-more:where(.v2-vault,.v2-vault *){padding-left:2px}
+  .vt-r:where(.v2-vault,.v2-vault *) .st{display:none}
+  .vt-r:where(.v2-vault,.v2-vault *) .vt-faces .vf:nth-child(n+4){display:none}
+}
+@container (max-width:470px){
+  .vt-h:where(.v2-vault,.v2-vault *){font-size:24px}
+  .vt-gauge:where(.v2-vault,.v2-vault *){width:92px;gap:8px}.vt-gauge:where(.v2-vault,.v2-vault *) .n{width:32px}
+  .vt-r:where(.v2-vault,.v2-vault *){gap:8px}
+  .vt-r:where(.v2-vault,.v2-vault *) .vt-faces{display:none}
+  .vt-fact:where(.v2-vault,.v2-vault *){flex-direction:column;align-items:stretch;gap:0}.vt-fact:where(.v2-vault,.v2-vault *)>.k{padding-top:10px;padding-bottom:2px}
+  .vt-got-h:where(.v2-vault,.v2-vault *){flex-wrap:wrap;gap:12px}.vt-got-t:where(.v2-vault,.v2-vault *){flex-basis:100%}
+  .vt-lim:where(.v2-vault,.v2-vault *) .use{display:none}.vt-lim:where(.v2-vault,.v2-vault *) .nm{width:48px}
+  .vt-mk:where(.v2-vault,.v2-vault *){width:30px;height:30px}
+}
+.vt-more-n:where(.v2-vault,.v2-vault *){font-size:12.5px;color:var(--ink3);margin-left:2px}
+
+/* fix8: narrow panes, names wrap to two lines, never cut mid-word */
+@container (max-width:700px){
+  .vt-t:where(.v2-vault,.v2-vault *) b,.vt-t:where(.v2-vault,.v2-vault *) span,.vt-w:where(.v2-vault,.v2-vault *) .nm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}
+}
+
+.vt-hint:where(.v2-vault,.v2-vault *){margin:12px 2px 0;font-size:13.5px;line-height:1.6;color:var(--ink3)}
+.vt-word:where(.v2-vault,.v2-vault *){font:inherit;color:var(--ink);border-bottom:1px solid var(--ink4);border-radius:0;padding:0;cursor:pointer}
+.vt-word:hover:where(.v2-vault,.v2-vault *){border-bottom-color:var(--ink)}
+.vt-where:where(.v2-vault,.v2-vault *){font-size:13px;color:var(--ink3);text-align:right;flex:none;max-width:48%}
+.vt-scroll:where(.v2-vault,.v2-vault *){max-height:252px;overflow:auto}
+.vt-ask:where(.v2-vault,.v2-vault *){box-shadow:inset 0 0 0 1px var(--amber)}
+.vt-fact:where(.v2-vault,.v2-vault *)>.vt-sites{flex-direction:column;align-items:stretch;gap:0}
+.vt-site:where(.v2-vault,.v2-vault *){padding:11px 0;border-bottom:1px solid var(--line)}
+.vt-site:last-child:where(.v2-vault,.v2-vault *){border-bottom:0}
+.vt-site:where(.v2-vault,.v2-vault *) p{margin:0;font-size:14.5px;line-height:1.5}
+.vt-sn:where(.v2-vault,.v2-vault *){display:block;margin-top:4px;font-size:13px;line-height:1.45;color:var(--ink3);animation:vtfade .2s ease both}
+@container (max-width:470px){.vt-where:where(.v2-vault,.v2-vault *){display:none}}
+
+.vt-main:where(.v2-vault,.v2-vault *){cursor:default}
+.vt-gi:where(.v2-vault,.v2-vault *){width:24px;height:24px;display:grid;place-items:center;color:var(--ink3);flex:none}
+.vt-gi:where(.v2-vault,.v2-vault *) .ic{width:18px;height:18px}
+.vt-head:where(.v2-vault,.v2-vault *){margin:26px 2px 0;font-size:17px;line-height:1.6;letter-spacing:-.012em;color:var(--ink);max-width:60ch}
+.vt-head:where(.v2-vault,.v2-vault *) b{font-weight:650}
+.vt-modeline:where(.v2-vault,.v2-vault *){margin:8px 2px 0;font-size:13.5px;color:var(--ink3);line-height:1.6}
+.vt-word.on:where(.v2-vault,.v2-vault *){border-bottom-color:var(--ink);border-bottom-width:2px}
+.vt-word.a:where(.v2-vault,.v2-vault *){color:var(--amber);border-bottom-color:var(--amber)}
+.vt-l3:where(.v2-vault,.v2-vault *){font-size:13px;color:var(--ink3);white-space:normal!important;overflow:visible!important;line-height:1.4;margin-top:2px} /* standard-ok: wins over the more specific row rule that clips it */
+.vt-l3:where(.v2-vault,.v2-vault *) .a{color:var(--amber)}
+.vt-l3:where(.v2-vault,.v2-vault *) .vt-word{font-size:13px}
+.vt-for:where(.v2-vault,.v2-vault *){margin-top:28px}
+.vt-sent:where(.v2-vault,.v2-vault *){font-size:20px!important;font-weight:600!important;color:var(--ink)!important;letter-spacing:-.015em;line-height:1.35;margin:0 0 14px 2px!important;display:block!important} /* standard-ok: wins over the more specific heading rule */
+.vt-sent:where(.v2-vault,.v2-vault *) .vt-word{font:inherit}
+.vt-sentence:where(.v2-vault,.v2-vault *){line-height:1.5}
+.vt-sub:where(.v2-vault,.v2-vault *){font-size:13px;color:var(--ink3);flex-basis:100%}
+.vt-mk:where(.v2-vault,.v2-vault *){display:none}
+.vt-t:where(.v2-vault,.v2-vault *) b,.vt-t:where(.v2-vault,.v2-vault *)>span{max-width:100%}
+.vt-main:where(.v2-vault,.v2-vault *) .vt-t .vt-l3{display:block}
+@container (max-width:470px){.vt-head:where(.v2-vault,.v2-vault *){font-size:16px}}
+
+.vt-page:where(.v2-vault,.v2-vault *){padding-bottom:120px}
+
+
+/* the face of an agent or a person, until the shell draws its own: a round tile with the first letter */
+.v2-vault .vf .vi{display:inline-grid;place-items:center;width:var(--s,22px);height:var(--s,22px);border-radius:50%;background:var(--sel);color:var(--ink2);font-size:calc(var(--s,22px)*.5);font-weight:600;line-height:1}
+.v2-vault [role=button]:focus-visible,.v2-vault textarea:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+
+.vt-dim:where(.v2-vault,.v2-vault *){color:var(--ink3)}
+.vt-modeline:where(.v2-vault,.v2-vault *) .vt-word,.vt-foot:where(.v2-vault,.v2-vault *) .vt-link{min-height:24px;display:inline-flex;align-items:center}
+
+/* a new value typed in place, under the line it replaces */
+.vt-ask:where(.v2-vault,.v2-vault *){display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;margin-bottom:8px;font-size:14px}
+.vt-ask:where(.v2-vault,.v2-vault *)>p{margin:0;display:flex;flex-direction:column;gap:2px}
+.vt-ask:where(.v2-vault,.v2-vault *)>p>span{color:var(--ink3);font-size:13px}
+.vt-past:where(.v2-vault,.v2-vault *){list-style:none;margin:0;padding:10px 0;display:flex;flex-direction:column;gap:6px;color:var(--ink3);font-size:13px}
+.vt-new:where(.v2-vault,.v2-vault *){display:flex;gap:8px;align-items:center;flex-basis:100%;flex-wrap:wrap}
+.vt-new:where(.v2-vault,.v2-vault *) input{flex:1;min-width:180px;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--field)}
+
+/* A phone: a full-window Vault lies over the phone's own box, so it has one of its own at the bottom. */
+.vt-phonebox:where(.v2-vault,.v2-vault *){display:none}
+[data-testid="phone-over"] .vt-phonebox:where(.v2-vault,.v2-vault *){display:flex;align-items:center;gap:8px;position:sticky;bottom:0;padding:10px 14px 14px;background:var(--main)}
+[data-testid="phone-over"] .vt-phonebox:where(.v2-vault,.v2-vault *) input{flex:1;min-width:0;height:44px;padding:0 16px;font-size:16px;border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);outline:none}
+[data-testid="phone-over"] .vt-phonebox:where(.v2-vault,.v2-vault *) input:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+[data-testid="phone-over"] .vt-phonebox:where(.v2-vault,.v2-vault *) button{height:44px;padding:0 14px;font-weight:600;cursor:pointer}

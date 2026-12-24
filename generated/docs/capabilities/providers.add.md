@@ -11,7 +11,7 @@ Connect a provider with a pasted API key (stored once, used by handle) or a loca
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |

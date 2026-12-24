@@ -4,12 +4,16 @@
 //   chat.helper.start / chat.helpers.list / chat.handoff   sub-task threads and agent-to-agent threads
 // No handler here calls a model. transcript.summarize writes the plain extract of agent/src/transcript (the floor every switch and rollover already uses) and marks the thread as wanting a
 // model refresh; search is lexical, because the module holds no embedding index.
+import { linkReads } from "../../../host/src/seams/answer-reads.ts";
+import { hasOwnPlace } from "../../../lib/asker-place.ts";
 import { stepWords } from "../../../lib/plain-words.ts";
 import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
 import { questionBody } from "../../../lib/helper-result.ts";
-import { readFloor } from "./floor.ts";
-import { createTranscript, redact, refreshSummary, transcriptPath } from "../../../agent/src/transcript/index.ts";
+import { lastJoin, readFloor } from "./floor.ts";
+import { pageTurns } from "./page-words.ts";
+import { callKey } from "../call-key.ts";
+import { buildPage, createTranscript, redact, refreshSummary, transcriptPath } from "../../../agent/src/transcript/index.ts";
 import type { Part, Turn } from "../../../agent/src/transcript/index.ts";
 import {
   addAgent,
@@ -33,12 +37,17 @@ import {
   refOf,
   threadBy,
   threadOut,
+  together,
 } from "../projections.ts";
 import type { ChatCtx, Db, PlanStep, ThreadRec } from "../projections.ts";
 import { mayRecall } from "./history.ts";
-import { canSpeak, deliver } from "./post.ts";
-import { touch } from "./g24a.ts";
+import { deliver } from "./post.ts";
+import { answersForTask, canSpeak, rootOf } from "./may-read.ts";
+import { touch } from "./load.ts";
+import { recordNoted } from "./record-reads.ts";
+import { keepForLater, neverAsks } from "./never.ts";
 import { ALREADY_DECIDED, openAsk, openAskFor, personFor, tellAgent } from "./waiting.ts";
+import type { Ask } from "./waiting.ts";
 
 type Row = Record<string, unknown>;
 
@@ -378,6 +387,34 @@ export async function transcriptSummary(ctx: ChatCtx, input: { threadId: string 
   };
 }
 
+/** The writer marks a step that failed inside its content ({ text, failed }), so the page can say what not to repeat. */
+const failed = (content: unknown): boolean => (json(content) as { failed?: unknown } | null)?.failed === true;
+
+/** The one page of a chat (page.ts), from the messages and saved rows this reader may see and no others: an agent is given it as the person it works for. */
+export async function transcriptBrief(ctx: ChatCtx, input: { threadId: string; forAgent?: boolean }) {
+  ensureTranscript(ctx.db);
+  const t = visible(ctx, input.threadId);
+  const own = seenRows(ctx);
+  // what an agent is given it may answer with, where the whole room reads it: so it starts where the latest person joined, like the rest of its turn. A person copying keeps their own floor
+  const floor = input.forAgent ? Math.max(readFloor(ctx, t), lastJoin(ctx, rootOf(ctx, t).id)) : readFloor(ctx, t);
+  const rows = ctx.db.all(
+    `SELECT * FROM chat_transcript_row r WHERE thread = ? AND at >= ? AND ${own.sql} ORDER BY idx`,
+    t.id,
+    floor,
+    ...own.args,
+  ) as Row[];
+  // the answers kept private from this reader, by the step's id only: the page says they are not shown instead of saying none came
+  const seen = new Set(rows.filter((r) => r["kind"] === "tool_result").map((r) => String(r["toolCallId"])));
+  const answered = ctx.db.all(
+    "SELECT toolCallId FROM chat_transcript_row WHERE thread = ? AND at >= ? AND kind = 'tool_result'",
+    t.id,
+    floor,
+  ) as Row[];
+  const hidden = new Set(answered.map((r) => String(r["toolCallId"])).filter((id) => !seen.has(id)));
+  const turns = pageTurns(ctx.db, t.id, floor, rows, (kept) => turnsOf(kept, t.id).turns);
+  return { text: buildPage(turns, { ...(t.title ? { title: t.title } : {}), hidden }) };
+}
+
 /** The stored rows of a thread as the agent package's turns: one turn per turn id, in the order written. */
 function turnsOf(rows: Row[], threadId: string): { turns: Turn[]; lastIdx: number[] } {
   const groups = new Map<string, Row[]>();
@@ -408,7 +445,7 @@ function turnsOf(rows: Row[], threadId: string): { turns: Turn[]; lastIdx: numbe
           links: [],
         });
       else if (kind === "tool_result")
-        parts.push({ kind: "tool_result", id, ok: true, output: text.slice(0, 2000), cut: text.length > 2000 });
+        parts.push({ kind: "tool_result", id, ok: !failed(r["content"]), output: text.slice(0, 2000), cut: text.length > 2000 });
       else if (roleOf(String(r["role"])) !== "tool" && text !== "") parts.push({ kind: "text", text });
     }
     turns.push({
@@ -555,6 +592,13 @@ export interface ChatCard {
   agentId?: string;
 }
 
+/** What asking gives back: the card, or, in Never ask, why nobody was asked. */
+interface Asked {
+  blockId?: string;
+  messageId: string;
+  notAsked?: string;
+}
+
 export async function questionAsk(
   ctx: ChatCtx,
   input: {
@@ -566,7 +610,7 @@ export async function questionAsk(
     card?: ChatCard;
     idempotencyKey?: string;
   },
-) {
+): Promise<Asked> {
   ensure(ctx.db);
   return questionIn(ctx, open(ctx, input.threadId), input);
 }
@@ -583,7 +627,7 @@ export async function questionIn(
     card?: ChatCard;
   },
   by?: { id: string; kind: "agent" | "text"; extra?: Record<string, unknown> },
-) {
+): Promise<Asked> {
   const prompt = input.prompt.trim();
   if (input.card?.kind === "terminal" && (input.card.command ?? "") === "")
     raise(ctx, "validation.bad_input", "A terminal card needs the command to run.");
@@ -612,6 +656,14 @@ export async function questionIn(
       keys.add(o.key);
     }
   }
+  // only a person can sign in, so that card stays; a command is kept for the person, every other question the agent answers itself
+  if (input.card?.kind !== "signin" && (await neverAsks(ctx, t)))
+    return keepForLater(
+      ctx,
+      t,
+      input.card?.command ? "command" : "answer",
+      [prompt, ...(input.card?.command ? [input.card.command] : options.map((o) => `- ${o.label}`))].join("\n"),
+    );
   const blockId = mintId("blk", ctx.now());
   const data: Record<string, unknown> = {
     threadId: t.id,
@@ -623,76 +675,89 @@ export async function questionIn(
     ...(input.card ? { card: input.card } : {}),
     ...(by?.extra ?? {}),
   };
-  const taskId = await openAsk(ctx, t, {
-    kind: "answer",
-    blockId,
-    block: { type: "question", data },
-    title: prompt,
-    summary: prompt,
+  const ask: Ask = { kind: "answer", blockId, block: { type: "question", data }, title: prompt, summary: prompt };
+  // a sign-in card reaches every person who can do it, not only whoever the chat has: a routine at 03:00 has nobody reading it. An unreadable answer keeps the chat's ordinary task
+  const signin = input.card?.kind === "signin" ? input.card : undefined;
+  if (signin) {
+    const signer = await signerOf(ctx, signin);
+    if (signer !== undefined) data["signer"] = signer;
+  }
+  const people = signin ? await signinPeople(ctx, data) : [];
+  const usual = personFor(ctx, t);
+  if (people.length === 0 || people.includes(usual ?? "")) {
+    const taskId = await openAsk(ctx, t, ask);
+    if (taskId !== undefined) data["taskId"] = taskId;
+  }
+  for (const person of people)
+    if (person !== usual) await openAskFor(ctx, t, person, ask, `signin:${blockId}:${person}`);
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: by?.id ?? ctx.principal.id,
+      kind: by?.kind ?? authorKind(ctx),
+      body: "",
+      blocks: [{ type: "question", v: 1, id: blockId, data, state: "waiting", traceId: ctx.trace.traceId }],
+    });
+    insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "question", data });
+    deliver(ctx, t, m, [], by ? { kind: "agent", id: by.id } : author(ctx), { notify: false });
+    ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "question" });
+    return m;
   });
-  if (taskId !== undefined) data["taskId"] = taskId;
-  // a sign-in card reaches every person who may take that computer over, not only whoever the chat has: a routine at 03:00 has nobody reading it
-  if (input.card?.kind === "signin" && input.card.agentId !== undefined)
-    await signinTasks(ctx, t, input.card.agentId, { blockId, title: prompt, data });
-  const m = insertMessage(ctx, t.id, {
-    author: by?.id ?? ctx.principal.id,
-    kind: by?.kind ?? authorKind(ctx),
-    body: "",
-    blocks: [{ type: "question", v: 1, id: blockId, data, state: "waiting", traceId: ctx.trace.traceId }],
-  });
-  insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "question", data });
-  deliver(ctx, t, m, [], by ? { kind: "agent", id: by.id } : author(ctx), { notify: false });
-  ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "question" });
   return { blockId, messageId: m.id };
 }
 
-/** Who may take over an agent's computer: its owner, and the Space's owners and admins when the agent is shared with the Space or by name (the Space browser's own rule, modules/computers/sbrowser/policy.ts). */
-export async function takeoverPeople(ctx: ChatCtx, agentId: string): Promise<string[]> {
-  if (!ctx.call) return [];
-  const out = new Set<string>();
+interface SigninCard {
+  surface?: string;
+  agentId?: string;
+}
+const shareOf = async (ctx: ChatCtx, agentId: string): Promise<{ class?: string; ownerId?: string }> => {
   try {
-    const cls = (await ctx.call("agents.share_class", { agentId })) as { class?: string; ownerId?: string };
-    if (typeof cls.ownerId === "string") out.add(cls.ownerId);
-    if (cls.class === "shared" || cls.class === "space") {
-      const got = (await ctx.call("access.deciders", { resource: { type: "space", id: ctx.space } })) as {
-        people?: unknown;
-      };
-      for (const p of Array.isArray(got.people) ? got.people : [])
-        if (typeof p === "string" && p.startsWith("usr_")) out.add(p);
-    }
+    return ((await ctx.call?.("agents.share_class", { agentId })) ?? {}) as { class?: string; ownerId?: string };
   } catch (e) {
     ctx.log.warn("sign-in card: who may take over could not be read", {
       agentId,
       error: e instanceof Error ? e.message : String(e),
     });
+    return {};
   }
-  return [...out].sort();
+};
+
+/**
+ * The person a sign-in card belongs to alone: somebody who works on a shared agent has a space of their own there (lib/asker-place.ts, the rule of its terminal and its browser), and nobody else is let in, the agent's
+ * owner included. Undefined when the agent works in its own space. The chat says it, from who the turn acts for; an agent cannot name anybody.
+ */
+async function signerOf(ctx: ChatCtx, card: SigninCard): Promise<string | undefined> {
+  if (card.agentId === undefined) return undefined;
+  const share = await shareOf(ctx, card.agentId);
+  // private: an Assistant or an outside agent, which has no spaces for other people
+  if (share.class === undefined || share.class === "private") return undefined;
+  const asker = askerOf(ctx);
+  return hasOwnPlace(share, card.agentId, asker) ? asker : undefined;
 }
 
-/** The sign-in card's task for each person who may take the computer over, except the one the chat's own task already went to. */
-async function signinTasks(
-  ctx: ChatCtx,
-  t: ThreadRec,
-  agentId: string,
-  a: { blockId: string; title: string; data: Record<string, unknown> },
-): Promise<void> {
-  const already = personFor(ctx, t);
-  for (const person of await takeoverPeople(ctx, agentId)) {
-    if (person === already) continue;
-    await openAskFor(
-      ctx,
-      t,
-      person,
-      {
-        kind: "answer",
-        blockId: a.blockId,
-        block: { type: "question", data: a.data },
-        title: a.title,
-        summary: a.title,
-      },
-      `signin:${a.blockId}:${person}`,
-    );
+/**
+ * Who can do what a sign-in card asks, and so who is asked and who may answer. In a person's own space: that person. In the agent's own terminal: its owner, the only one let in there (terminal needOwnPlace). In the
+ * agent's own browser: its owner, and whoever manages the Space when the agent is shared (the Admin role alone does not; modules/computers/sbrowser/policy.ts).
+ */
+export async function signinPeople(ctx: ChatCtx, data: Record<string, unknown>): Promise<string[]> {
+  if (typeof data["signer"] === "string") return [data["signer"]];
+  const card = data["card"] as SigninCard | undefined;
+  if (typeof card?.agentId !== "string") return [];
+  const share = await shareOf(ctx, card.agentId);
+  const out = new Set<string>();
+  if (typeof share.ownerId === "string") out.add(share.ownerId);
+  if (card.surface === "browser" && (share.class === "shared" || share.class === "space")) {
+    try {
+      const got = (await ctx.call?.("access.deciders", { resource: { type: "space", id: ctx.space } })) as
+        { people?: unknown } | undefined;
+      for (const p of Array.isArray(got?.people) ? got.people : [])
+        if (typeof p === "string" && p.startsWith("usr_")) out.add(p);
+    } catch (e) {
+      ctx.log.warn("sign-in card: the Space's admins could not be read", {
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
   }
+  return [...out].sort();
 }
 
 export async function planPropose(
@@ -704,7 +769,7 @@ export async function planPropose(
     docFileId?: string;
     idempotencyKey?: string;
   },
-) {
+): Promise<{ planId?: string; blockId?: string; messageId?: string; notAsked?: string }> {
   ensure(ctx.db);
   const t = open(ctx, input.threadId);
   const title = input.title.trim();
@@ -722,6 +787,13 @@ export async function planPropose(
     const detail = s.detail?.trim();
     return { stepId: mintId("stp", now), text, state: "todo", ...(detail ? { detail } : {}) };
   });
+  if (await neverAsks(ctx, t))
+    return keepForLater(
+      ctx,
+      t,
+      "plan",
+      [title, ...steps.map((s, i) => `${i + 1}. ${s.text}${s.detail ? `: ${s.detail}` : ""}`)].join("\n"),
+    );
   const planId = mintId("pln", now);
   const blockId = mintId("blk", now);
   const data: Record<string, unknown> = {
@@ -742,24 +814,26 @@ export async function planPropose(
     summary: steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n"),
   });
   if (taskId !== undefined) data["taskId"] = taskId;
-  const m = insertMessage(ctx, t.id, {
-    author: ctx.principal.id,
-    kind: authorKind(ctx),
-    body: "",
-    blocks: [{ type: "plan", v: 1, id: blockId, data, state: "waiting", traceId: ctx.trace.traceId }],
+  together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: ctx.principal.id,
+      kind: authorKind(ctx),
+      body: "",
+      blocks: [{ type: "plan", v: 1, id: blockId, data, state: "waiting", traceId: ctx.trace.traceId }],
+    });
+    insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "plan", data });
+    insertPlan(ctx, { id: planId, thread: t.id, block: blockId, title, steps, docFileId: input.docFileId });
+    ctx.emit("plan.proposed", t.id, { planId, threadId: t.id, steps: steps.length });
+    deliver(ctx, t, m, [], author(ctx), { notify: false });
+    ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "plan" });
   });
-  insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "plan", data });
-  insertPlan(ctx, { id: planId, thread: t.id, block: blockId, title, steps, docFileId: input.docFileId });
-  ctx.emit("plan.proposed", t.id, { planId, threadId: t.id, steps: steps.length });
-  deliver(ctx, t, m, [], author(ctx), { notify: false });
-  ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "plan" });
   return { planId, blockId };
 }
 
 function planOf(ctx: ChatCtx, threadId: string, planId: string) {
   const t = threadBy(ctx.db, threadId);
   const plan = planBy(ctx.db, planId);
-  if (!plan || !t || plan.thread !== t.id || !canSpeak(ctx, t))
+  if (!plan || !t || plan.thread !== t.id || !(canSpeak(ctx, t) || answersForTask(ctx)))
     raise(ctx, "validation.not_found", "That plan does not exist.");
   return { t, plan };
 }
@@ -1114,53 +1188,79 @@ export async function helperStart(
 
   // The line in the parent chat that stands for the helper, with its block; the helper thread hangs under that line.
   const blockId = mintId("blk", ctx.now());
-  const line = insertMessage(ctx, parent.id, {
-    author: ctx.principal.id,
-    kind: authorKind(ctx),
-    body: `Started a helper: ${title}`,
-    depth,
-    blocks: [
-      {
-        type: "helper",
-        v: 1,
-        id: blockId,
-        data: {
-          title,
-          agentId,
-          ...(input.model !== undefined ? { model: input.model } : {}),
-          ...(chosen ? { pick: chosen.pick } : {}),
-          ...(input.crew === true ? { crew: true } : {}),
-          ...(waitsFor.length > 0 ? { dependsOn: waitsFor } : {}),
-          ...(input.retryOf !== undefined ? { retryOf: input.retryOf } : {}),
+  const { helper, lineId } = together(ctx, () => {
+    const line = insertMessage(ctx, parent.id, {
+      author: ctx.principal.id,
+      kind: authorKind(ctx),
+      body: `Started a helper: ${title}`,
+      depth,
+      blocks: [
+        {
+          type: "helper",
+          v: 1,
+          id: blockId,
+          data: {
+            title,
+            agentId,
+            ...(input.model !== undefined ? { model: input.model } : {}),
+            ...(chosen ? { pick: chosen.pick } : {}),
+            ...(input.crew === true ? { crew: true } : {}),
+            ...(waitsFor.length > 0 ? { dependsOn: waitsFor } : {}),
+            ...(input.retryOf !== undefined ? { retryOf: input.retryOf } : {}),
+          },
+          state: "live",
+          traceId: ctx.trace.traceId,
         },
-        state: "live",
-        traceId: ctx.trace.traceId,
-      },
-    ],
-  });
-  const helper = insertThread(ctx, {
-    kind: "helper",
-    title,
-    starter: asker,
-    parentThreadId: parent.id,
-    parentMessageId: line.id,
-    listed: false,
-  });
-  patchBlockInMessage(ctx.db, line.id, blockId, (b) => ({
-    ...b,
-    data: { ...(b["data"] as Record<string, unknown>), helperThreadId: helper.id },
-  }));
-  if (asker.startsWith("usr_")) addMember(ctx, helper.id, asker, "owner");
-  addAgent(ctx, helper.id, {
-    agentId,
-    mode: "lead",
-    model: input.model,
-    provider: input.provider,
-    effort: input.effort,
-    ...(chosen ? { accountRef: chosen.account } : {}),
-    addedBy: asker,
-  });
+      ],
+    });
+    const helper = insertThread(ctx, {
+      kind: "helper",
+      title,
+      starter: asker,
+      parentThreadId: parent.id,
+      parentMessageId: line.id,
+      listed: false,
+    });
+    linkReads(helper.id, parent.id);
+    patchBlockInMessage(ctx.db, line.id, blockId, (b) => ({
+      ...b,
+      data: { ...(b["data"] as Record<string, unknown>), helperThreadId: helper.id },
+    }));
+    if (asker.startsWith("usr_")) addMember(ctx, helper.id, asker, "owner");
+    addAgent(ctx, helper.id, {
+      agentId,
+      mode: "lead",
+      model: input.model,
+      provider: input.provider,
+      effort: input.effort,
+      ...(chosen ? { accountRef: chosen.account } : {}),
+      addedBy: asker,
+    });
 
+    const first = insertMessage(ctx, helper.id, {
+      author: ctx.principal.id,
+      kind: authorKind(ctx),
+      body: instruction,
+      depth,
+    });
+    ctx.emit("helper.started", helper.id, {
+      helperThreadId: helper.id,
+      parentThreadId: parent.id,
+      agentId,
+      ...(input.model !== undefined ? { model: input.model } : {}),
+    });
+    emitStarted(ctx, helper);
+    deliver(ctx, parent, messageBy(ctx.db, line.id)!, [], by, { notify: false });
+    // a brief from one agent to another is addressed to it: an agent's message reaches another agent only when it names it
+    const addressed =
+      ctx.principal.kind === "agent" && agentId !== ctx.principal.id ? [{ kind: "agent" as const, id: agentId }] : [];
+    // a brief an agent gives itself is a Job's line: it stays the agent's words, and it starts the helper, which an agent's own message never does
+    deliver(ctx, helper, first, addressed, by, {
+      notify: false,
+      job: ctx.principal.kind === "agent" && agentId === ctx.principal.id,
+    });
+    return { helper, lineId: line.id };
+  });
   // A worker that outlives the turn is a task: the one named, else a new one. A crew job binds its own (engine.crew.start). Best effort: the helper runs whether or not this lands.
   if (input.crew !== true)
     await bindHelperTask(ctx, {
@@ -1170,31 +1270,9 @@ export async function helperStart(
       agentId,
       parentThreadId: parent.id,
       helperThreadId: helper.id,
-      lineId: line.id,
+      lineId,
       blockId,
     });
-  const first = insertMessage(ctx, helper.id, {
-    author: ctx.principal.id,
-    kind: authorKind(ctx),
-    body: instruction,
-    depth,
-  });
-  ctx.emit("helper.started", helper.id, {
-    helperThreadId: helper.id,
-    parentThreadId: parent.id,
-    agentId,
-    ...(input.model !== undefined ? { model: input.model } : {}),
-  });
-  emitStarted(ctx, helper);
-  deliver(ctx, parent, messageBy(ctx.db, line.id)!, [], by, { notify: false });
-  // a brief from one agent to another is addressed to it: an agent's message reaches another agent only when it names it
-  const addressed =
-    ctx.principal.kind === "agent" && agentId !== ctx.principal.id ? [{ kind: "agent" as const, id: agentId }] : [];
-  // a brief an agent gives itself is a Job's line: it stays the agent's words, and it starts the helper, which an agent's own message never does
-  deliver(ctx, helper, first, addressed, by, {
-    notify: false,
-    job: ctx.principal.kind === "agent" && agentId === ctx.principal.id,
-  });
   return { helper: threadOut(ctx.db, threadBy(ctx.db, helper.id)!), blockId };
 }
 
@@ -1217,17 +1295,22 @@ export async function helperSteer(ctx: ChatCtx, input: { threadId: string; body:
   if (body === "" || body.length > 20_000) raise(ctx, "validation.bad_input", "Write what to ask it.");
   const lead = agentsOf(ctx.db, t.id)[0];
   if (!lead) raise(ctx, "validation.precondition_failed", "This helper has no agent to ask.");
-  const m = insertMessage(ctx, t.id, { author: asker, kind: "text", body });
-  deliver(ctx, t, m, [{ kind: "agent", id: lead.agentId }], { kind: "person", id: asker }, { notify: false });
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, { author: asker, kind: "text", body });
+    deliver(ctx, t, m, [{ kind: "agent", id: lead.agentId }], { kind: "person", id: asker }, { notify: false });
+    return m;
+  });
   // the chat above sees it, as a line to be read and not answered, so the agent that started the helper knows what it was told
   if (root) {
-    const seen = insertMessage(ctx, root.id, {
-      author: asker,
-      kind: "quiet",
-      body: `To "${t.title ?? "a helper"}": ${body}`,
-      depth: 0,
+    together(ctx, () => {
+      const seen = insertMessage(ctx, root.id, {
+        author: asker,
+        kind: "quiet",
+        body: `To "${t.title ?? "a helper"}": ${body}`,
+        depth: 0,
+      });
+      deliver(ctx, root, seen, [], { kind: "person", id: asker }, { notify: false, copy: true });
     });
-    deliver(ctx, root, seen, [], { kind: "person", id: asker }, { notify: false, copy: true });
   }
   ctx.emit("helper.note", t.id, { helperThreadId: t.id, direction: "down", kind: "followup", messageId: m.id });
   return { messageId: m.id };
@@ -1294,36 +1377,39 @@ export async function helperNote(
       raise(ctx, "validation.precondition_failed", "This helper has finished. Start another, or answer in the chat.");
     const lead = agentsOf(ctx.db, h.id)[0];
     if (!lead) raise(ctx, "validation.precondition_failed", "This helper has no agent to tell.");
-    const m = insertMessage(ctx, h.id, {
-      author: by.id,
-      kind: "agent",
-      body,
-      blocks: [
-        {
-          type: "helper_note",
-          v: 1,
-          id: blockId,
-          data: { direction: "down", kind, from: by, state: "sent" },
-          state: "sent",
-          traceId: ctx.trace.traceId,
-        },
-      ],
-    });
-    // what the helper asked is now answered, in its chat and in the chat above
-    for (const q of openQuestions(ctx, h.id)) {
-      const data = q.b["data"] as Row;
-      patchBlockInMessage(ctx.db, q.m.id, String(q.b["id"]), (b) => ({
-        ...b,
-        data: { ...(b["data"] as Row), state: "answered" },
-      }));
-      if (typeof data["parentMessageId"] === "string" && typeof data["parentBlockId"] === "string")
-        patchBlockInMessage(ctx.db, data["parentMessageId"], data["parentBlockId"], (b) => ({
+    const m = together(ctx, () => {
+      const m = insertMessage(ctx, h.id, {
+        author: by.id,
+        kind: "agent",
+        body,
+        blocks: [
+          {
+            type: "helper_note",
+            v: 1,
+            id: blockId,
+            data: { direction: "down", kind, from: by, state: "sent" },
+            state: "sent",
+            traceId: ctx.trace.traceId,
+          },
+        ],
+      });
+      // what the helper asked is now answered, in its chat and in the chat above
+      for (const q of openQuestions(ctx, h.id)) {
+        const data = q.b["data"] as Row;
+        patchBlockInMessage(ctx.db, q.m.id, String(q.b["id"]), (b) => ({
           ...b,
           data: { ...(b["data"] as Row), state: "answered" },
         }));
-    }
-    ctx.emit("helper.note", h.id, { helperThreadId: h.id, direction: "down", kind, messageId: m.id });
-    deliver(ctx, h, m, [{ kind: "agent", id: lead.agentId }], by, { notify: false, job: lead.agentId === by.id });
+        if (typeof data["parentMessageId"] === "string" && typeof data["parentBlockId"] === "string")
+          patchBlockInMessage(ctx.db, data["parentMessageId"], data["parentBlockId"], (b) => ({
+            ...b,
+            data: { ...(b["data"] as Row), state: "answered" },
+          }));
+      }
+      ctx.emit("helper.note", h.id, { helperThreadId: h.id, direction: "down", kind, messageId: m.id });
+      deliver(ctx, h, m, [{ kind: "agent", id: lead.agentId }], by, { notify: false, job: lead.agentId === by.id });
+      return m;
+    });
     return { messageId: m.id };
   }
 
@@ -1342,7 +1428,8 @@ export async function helperNote(
       : (agentsOf(ctx.db, parent.id).find((a) => a.mode === "lead") ?? agentsOf(ctx.db, parent.id)[0])?.agentId;
     const title = h.title ?? "a helper";
     if (parentAgent === undefined) raise(ctx, "validation.precondition_failed", "Nobody in the chat above can answer.");
-    if (input.needsPerson === true) {
+    // in Never ask nobody is asked: the question goes to the agent that started the helper, which decides
+    if (input.needsPerson === true && !(await neverAsks(ctx, parent))) {
       // only the person can say: a card in the chat above, in Needs you; it speaks as the agent that started the helper, so the answer reaches that agent
       const q = await questionIn(
         ctx,
@@ -1366,25 +1453,27 @@ export async function helperNote(
           "The agents have passed this on too many times. A person has to reply first.",
         );
       const pblock = mintId("blk", ctx.now());
-      const pm = insertMessage(ctx, parent.id, {
-        author: by.id,
-        kind: "agent",
-        body: questionBody(title, body),
-        depth,
-        blocks: [
-          {
-            type: "helper_note",
-            v: 1,
-            id: pblock,
-            data: { direction: "up", kind, from: by, state: "open", helperThreadId: h.id },
-            state: "sent",
-            traceId: ctx.trace.traceId,
-          },
-        ],
+      together(ctx, () => {
+        const pm = insertMessage(ctx, parent.id, {
+          author: by.id,
+          kind: "agent",
+          body: questionBody(title, body),
+          depth,
+          blocks: [
+            {
+              type: "helper_note",
+              v: 1,
+              id: pblock,
+              data: { direction: "up", kind, from: by, state: "open", helperThreadId: h.id },
+              state: "sent",
+              traceId: ctx.trace.traceId,
+            },
+          ],
+        });
+        data["parentMessageId"] = pm.id;
+        data["parentBlockId"] = pblock;
+        deliver(ctx, parent, pm, [{ kind: "agent", id: parentAgent }], by, { notify: false, job: parentAgent === by.id });
       });
-      data["parentMessageId"] = pm.id;
-      data["parentBlockId"] = pblock;
-      deliver(ctx, parent, pm, [{ kind: "agent", id: parentAgent }], by, { notify: false, job: parentAgent === by.id });
     }
     patchBlockInMessage(ctx.db, m.id, blockId, (b) => ({ ...b, data }));
   }
@@ -1491,37 +1580,40 @@ export async function helperRestart(
   const word = chosen.pick["fellBackFrom"]
     ? `Starting again on ${modelName(chosen.model)} (${modelName(String(chosen.pick["fellBackFrom"]))} is not available). `
     : `Starting again on ${modelName(chosen.model)}. `;
-  const m = insertMessage(ctx, t.id, {
-    author: asker,
-    kind: "text",
-    body: `${word}Do the brief again from the start.`,
-    blocks: [
-      {
-        type: "helper_note",
-        v: 1,
-        id: blockId,
-        data: {
-          direction: "down",
-          kind: "followup",
-          from: { kind: "person", id: asker },
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: asker,
+      kind: "text",
+      body: `${word}Do the brief again from the start.`,
+      blocks: [
+        {
+          type: "helper_note",
+          v: 1,
+          id: blockId,
+          data: {
+            direction: "down",
+            kind: "followup",
+            from: { kind: "person", id: asker },
+            state: "sent",
+            restart: true,
+            model: modelName(chosen.model),
+          },
           state: "sent",
-          restart: true,
-          model: modelName(chosen.model),
+          traceId: ctx.trace.traceId,
         },
-        state: "sent",
-        traceId: ctx.trace.traceId,
-      },
-    ],
+      ],
+    });
+    ctx.emit("helper.note", t.id, { helperThreadId: t.id, direction: "down", kind: "followup", messageId: m.id });
+    deliver(
+      ctx,
+      t,
+      m,
+      [{ kind: "agent", id: lead.agentId }],
+      { kind: "person", id: asker },
+      { notify: false, job: true },
+    );
+    return m;
   });
-  ctx.emit("helper.note", t.id, { helperThreadId: t.id, direction: "down", kind: "followup", messageId: m.id });
-  deliver(
-    ctx,
-    t,
-    m,
-    [{ kind: "agent", id: lead.agentId }],
-    { kind: "person", id: asker },
-    { notify: false, job: true },
-  );
   // the row in the chat above wears the new pick
   const line = t.parentMessageId !== undefined ? messageBy(ctx.db, t.parentMessageId) : null;
   const hb = line?.blocks.find(
@@ -1587,6 +1679,14 @@ export async function handoff(
   if (source.kind === "helper") raise(ctx, "validation.bad_input", "A helper chat is read-only and hands nothing off.");
   if (!input.toAgentId.startsWith("agt_"))
     raise(ctx, "validation.bad_input", "That is not an agent.", { id: input.toAgentId });
+  const once = callKey<{ threadId: string; depth: number }>(ctx, "chat.handoff", input);
+  const answer = (made: { threadId: string; depth: number }) => {
+    const t = threadBy(ctx.db, made.threadId);
+    if (!t) raise(ctx, "validation.not_found", "The chat this work was handed to is gone.");
+    return { thread: threadOut(ctx.db, t), depth: made.depth };
+  };
+  const before = once.made();
+  if (before) return answer(before);
   const note = input.note.trim();
   if (note === "" || note.length > 100_000) raise(ctx, "validation.bad_input", "Say what the other agent should do.");
   const list = agentsOf(ctx.db, source.id);
@@ -1623,34 +1723,43 @@ export async function handoff(
   const asker = askerOf(ctx);
   // the thread hangs off the message the work was handed over at, so the agent it goes to reads what it was handed
   const at = lastMessage(ctx.db, source.id);
-  const t = insertThread(ctx, {
-    kind: "thread",
-    title: note.replace(/\s+/g, " ").slice(0, 60),
-    starter: asker,
-    parentThreadId: source.id,
-    ...(at ? { parentMessageId: at.id } : {}),
-    listed: false,
+  const made = together(ctx, () => {
+    const already = once.made();
+    if (already) return already;
+    const t = insertThread(ctx, {
+      kind: "thread",
+      title: note.replace(/\s+/g, " ").slice(0, 60),
+      starter: asker,
+      parentThreadId: source.id,
+      ...(at ? { parentMessageId: at.id } : {}),
+      listed: false,
+    });
+    linkReads(t.id, source.id);
+    if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
+    addAgent(ctx, t.id, { agentId: input.toAgentId, mode: "lead", addedBy: asker });
+    const m = insertMessage(ctx, t.id, { author: ctx.principal.id, kind: authorKind(ctx), body: note, depth });
+    ctx.emit("agent.handoff", t.id, {
+      fromThreadId: source.id,
+      toThreadId: t.id,
+      fromAgentId,
+      toAgentId: input.toAgentId,
+      depth,
+    });
+    emitStarted(ctx, t);
+    deliver(ctx, t, m, [], author(ctx), { notify: false });
+    const made = { threadId: t.id, depth };
+    once.keep(made);
+    return made;
   });
-  if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
-  addAgent(ctx, t.id, { agentId: input.toAgentId, mode: "lead", addedBy: asker });
-  const m = insertMessage(ctx, t.id, { author: ctx.principal.id, kind: authorKind(ctx), body: note, depth });
-  ctx.emit("agent.handoff", t.id, {
-    fromThreadId: source.id,
-    toThreadId: t.id,
-    fromAgentId,
-    toAgentId: input.toAgentId,
-    depth,
-  });
-  emitStarted(ctx, t);
-  deliver(ctx, t, m, [], author(ctx), { notify: false });
-  return { thread: threadOut(ctx.db, threadBy(ctx.db, t.id)!), depth };
+  return answer(made);
 }
 
 export const g24dHandlers = {
   "chat.transcript.append": transcriptAppend,
-  "chat.transcript.get": transcriptGet,
-  "chat.transcript.read": transcriptRead,
-  "chat.transcript.search": transcriptSearch,
+  "chat.transcript.brief": recordNoted(transcriptBrief),
+  "chat.transcript.get": recordNoted(transcriptGet),
+  "chat.transcript.read": recordNoted(transcriptRead),
+  "chat.transcript.search": recordNoted(transcriptSearch),
   "chat.transcript.summarize": transcriptSummarize,
   "chat.transcript.summary": transcriptSummary,
   "chat.plan.propose": planPropose,

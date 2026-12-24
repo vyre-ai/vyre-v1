@@ -47,7 +47,7 @@ const personal: StepDef[] = [
 ];
 
 const team: StepDef[] = [
-  { key: "org", title: "Your organisation", card: "org", line: "Name your Space" },
+  { key: "org", title: "Your organization", card: "org", line: "Name your Space" },
   { key: "space_ai", title: "AI for the Space", card: "space_ai", line: "Yours and a shared key" },
   { key: "workspace", title: "Google or Microsoft", card: "google_microsoft", line: "Mail, calendar, files" },
   { key: "sign_in", title: "Sign in for your domain", card: "sign_in_domain", line: "Same app" },
@@ -83,6 +83,18 @@ const FLOWS: Record<FlowKind, readonly StepDef[]> = {
 export const stepsOf = (flow: FlowKind): readonly StepDef[] => FLOWS[flow];
 export const stepDef = (flow: FlowKind, key: string): StepDef | undefined => FLOWS[flow].find((s) => s.key === key);
 export const isStepKey = (flow: FlowKind, key: string): boolean => stepDef(flow, key) !== undefined;
+
+/**
+ * The step a caller means when it asks the setup screen to open "ai": the one AI step of this flow, whatever it is called there (a team Space calls it space_ai, a person's own flows call it ai).
+ * A key the flow does not have opens the screen on its first step, so a caller never lands on "Name your Space" by asking for the AI card.
+ */
+export function openKey(flow: FlowKind | null, key: string | undefined): string | null {
+  if (!key) return null;
+  if (!flow) return key;
+  const ai = FLOWS[flow].find((s) => s.card === "space_ai" || s.card === "connect_ai");
+  const wanted = key === "ai" && ai ? ai.key : key;
+  return isStepKey(flow, wanted) ? wanted : null;
+}
 
 export type Progress = Readonly<Record<string, StepState>>;
 export const stateOf = (progress: Progress, key: string): StepState => progress[key] ?? "open";

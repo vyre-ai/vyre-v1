@@ -43,7 +43,14 @@ async function agentRunsHere(o: { tmux: boolean }): Promise<void> {
   // without tmux on the PATH this machine is a Mac as shipped: the plain shell runs the command
   const bare = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-agentterm-bin-"));
   const savedPath = process.env["PATH"];
-  if (!o.tmux) process.env["PATH"] = bare;
+  const savedShell = process.env["SHELL"];
+  if (!o.tmux) {
+    process.env["PATH"] = bare;
+    // still started as a login shell, but without this machine's /etc/profile: that file may call programs the empty PATH lacks, and their complaint would stand in the output
+    const shell = path.join(bare, "bash");
+    fs.writeFileSync(shell, '#!/bin/bash\nexec /bin/bash --noprofile "$@"\n', { mode: 0o755 });
+    process.env["SHELL"] = shell;
+  }
   // this test is about the person's own computer: a machine that has Docker would give the agent a workspace (test/terminal.workspace.live.test.ts), so the Space here has no runtime
   const d = await boot(dir, standIn, undefined, {
     workspaceRuntimeOff: true,
@@ -160,6 +167,8 @@ async function agentRunsHere(o: { tmux: boolean }): Promise<void> {
     await ok(d, token, "terminal.close", { terminalId: s.terminalId });
   } finally {
     process.env["PATH"] = savedPath;
+    if (savedShell === undefined) delete process.env["SHELL"];
+    else process.env["SHELL"] = savedShell;
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(bare, { recursive: true, force: true });

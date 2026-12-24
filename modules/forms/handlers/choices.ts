@@ -3,6 +3,7 @@
 // asked again at every submit, so a record that is deleted, re-labelled above the public ceiling or no longer visible to them simply stops being offered.
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { fail, fieldsOf, formsConfig, many, mustForm, optStr, randomToken, rec, reqStr, str } from "../projections.ts";
+import { mustPublishIfLive } from "./publisher.ts";
 import type { FormSchemaField, Row } from "../projections.ts";
 
 export const MAX_CHOICES = 200;
@@ -75,6 +76,7 @@ function source(ctx: Ctx) {
 export async function choicesSet(ctx: Ctx, input: unknown): Promise<{ choices: Choice[] }> {
   const o = rec(ctx, input);
   const form = mustForm(ctx, reqStr(ctx, o, "formId"));
+  mustPublishIfLive(ctx, form);
   const fieldKey = reqStr(ctx, o, "field");
   const list = o.choices;
   if (!Array.isArray(list)) fail(ctx, "validation.bad_input", "The choices are a list.", { field: "choices" });

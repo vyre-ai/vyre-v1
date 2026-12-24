@@ -1,0 +1,1 @@
+An automation remembers for each step whether a person or an agent wrote it. Accept, Restore and Make live no longer turn a step an agent wrote into the person's own: such a step may only send to the receivers it names.

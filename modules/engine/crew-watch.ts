@@ -1,6 +1,7 @@
 // The crew's lifecycle (DESIGN-crew.md, step 2): what a teammate's turns do to its job, and the one result card that reaches the lead's chat when a teammate finishes. The bridge reports every turn start, end and
 // the moment the reply is posted (StreamEvent); this reads those for the threads that are crew jobs and nothing else. A finished teammate has its leftovers committed, its branch summarised, and posts one
 // message in the lead's chat, as itself and mentioning the lead, with a `crew_result` block. That message is the wake: the lead's turn starts from it the ordinary way, so nobody polls and nothing new is routed.
+import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../lib/words/failure.ts";
 import { failedBody, oneLineTitle, parentBody, teammateBody } from "../../lib/helper-result.ts";
 import { noteSteps } from "./helper-tests.ts";
 import { hangOwn, noteOwn, settleOwn } from "./own-subagents.ts";
@@ -120,6 +121,7 @@ export function createCrewWatcher(o: {
     await o.host.postAs(e.agentId, {
       actingFor: asker,
       threadId: th.parentThreadId,
+      from: e.threadId,
       body,
       mentions: [],
       clientId: `msg_hlp${e.turnId.replace(/^trn_/, "")}`.replace(/[^a-z0-9_]/g, ""),
@@ -205,6 +207,7 @@ export function createCrewWatcher(o: {
     await o.host.postAs(str(job["agent_id"]), {
       actingFor: asker,
       threadId: str(job["lead_thread_id"]),
+      from: thread,
       body: cardBody({
         name,
         title: str(job["title"]),
@@ -306,7 +309,8 @@ export function createCrewWatcher(o: {
     }
     if (e.kind === "end") {
       ended.set(e.turnId, e.code === "host_lost" || e.code === "host_resumed" ? "lost" : e.state);
-      if (e.state === "waiting")
+      // waiting for a full AI plan or for a goal's budget is not waiting for an answer in this chat: the job goes on by itself, so it stays working
+      if (e.state === "waiting" && e.code !== "provider.rate_limited" && e.code !== GOAL_BUDGET && e.code !== GOAL_BUDGET_BUSY && e.code !== AI_PAUSED)
         o.db.run(
           "UPDATE engine_crew_job SET state = 'waiting' WHERE job_id = ? AND state = 'working'",
           str(job["job_id"]),

@@ -53,9 +53,9 @@ async function until(what: string, cond: () => boolean): Promise<void> {
   assert.ok(cond(), what);
 }
 
-const IMRAN: DirectSession = {
-  sessionId: "ses_imran",
-  person: "usr_imran",
+const ILIAN: DirectSession = {
+  sessionId: "ses_ilian",
+  person: "usr_ilian",
   device: "dev_chrome1",
   space: "spc_northwind",
 };
@@ -70,7 +70,7 @@ function rig() {
   let clock = 1_000_000;
   const timers: { f: () => void; at: number; every?: number; dead?: boolean }[] = [];
   const live = new Map<string, DirectSession>([
-    ["tok-imran", IMRAN],
+    ["tok-ilian", ILIAN],
     ["tok-andrea", ANDREA],
   ]);
   const calls: { token: string; cap: string; input: Record<string, unknown> }[] = [];
@@ -125,7 +125,7 @@ function rig() {
   };
 }
 
-async function signedIn(r: ReturnType<typeof rig>, token = "tok-imran") {
+async function signedIn(r: ReturnType<typeof rig>, token = "tok-ilian") {
   const p = fakePeer();
   r.socket.accept(p.peer);
   p.say({ type: "hello", token });
@@ -162,7 +162,7 @@ test("a live session is told the Space and the person, and its calls go to the g
   const p = await signedIn(r);
   assert.deepEqual(
     p.sent.find((m) => m["type"] === "ready"),
-    { type: "ready", space: { id: "spc_northwind", name: "Northwind" }, person: "usr_imran" },
+    { type: "ready", space: { id: "spc_northwind", name: "Northwind" }, person: "usr_ilian" },
   );
   r.gateway = (_t, cap) => (cap === "vault.site_rules.list" ? { sites: [{ host: "a.example" }] } : {});
   p.say({ id: "r1", type: "invoke", capability: "vault.site_rules.list", input: {} });
@@ -171,7 +171,7 @@ test("a live session is told the Space and the person, and its calls go to the g
     p.sent.find((m) => m["id"] === "r1"),
     { id: "r1", ok: true, output: { sites: [{ host: "a.example" }] } },
   );
-  assert.deepEqual(r.calls, [{ token: "tok-imran", cap: "vault.site_rules.list", input: {} }]);
+  assert.deepEqual(r.calls, [{ token: "tok-ilian", cap: "vault.site_rules.list", input: {} }]);
 
   // the Space switcher's list is this one Space, at the address people reach it at
   p.say({ id: "r2", type: "bridge", op: "hello", input: {} });
@@ -198,7 +198,7 @@ test("a live session is told the Space and the person, and its calls go to the g
 
 test("a Vault fill goes down the socket that asked, once, only while its call runs and only for that socket's person", async () => {
   const r = rig();
-  const imran = await signedIn(r, "tok-imran");
+  const ilian = await signedIn(r, "tok-ilian");
   const andrea = await signedIn(r, "tok-andrea");
   const REF = "w1-0123456789abcdef01234567";
   const pushes = (p: ReturnType<typeof fakePeer>) => p.sent.filter((m) => m["type"] === "fill");
@@ -208,25 +208,25 @@ test("a Vault fill goes down the socket that asked, once, only while its call ru
   r.gateway = (_t, cap, input) => {
     if (cap !== "vault.fill") return {};
     const ref = (input["target"] as { ref: string }).ref;
-    delivered = r.socket.fill(ref, "s3cret-value", { kind: "person", id: "usr_imran" });
+    delivered = r.socket.fill(ref, "s3cret-value", { kind: "person", id: "usr_ilian" });
     return { filled: delivered, field: "password", where: "host" };
   };
-  imran.say({
+  ilian.say({
     id: "f1",
     type: "invoke",
     capability: "vault.fill",
     input: { handle: "#Fieldbook.password", target: { kind: "browser", ref: REF } },
   });
-  await until("the fill is answered", () => imran.sent.some((m) => m["id"] === "f1"));
+  await until("the fill is answered", () => ilian.sent.some((m) => m["id"] === "f1"));
   assert.equal(delivered, true);
-  assert.deepEqual(pushes(imran), [{ type: "fill", ref: REF, value: "s3cret-value" }]);
+  assert.deepEqual(pushes(ilian), [{ type: "fill", ref: REF, value: "s3cret-value" }]);
   assert.deepEqual(pushes(andrea), [], "another person's extension never sees it");
-  const at = imran.sent.findIndex((m) => m["type"] === "fill");
-  assert.ok(at < imran.sent.findIndex((m) => m["id"] === "f1"), "the value lands before the answer");
+  const at = ilian.sent.findIndex((m) => m["type"] === "fill");
+  assert.ok(at < ilian.sent.findIndex((m) => m["id"] === "f1"), "the value lands before the answer");
 
   // the call is over: the same ref delivers nothing
-  assert.equal(r.socket.fill(REF, "again", { kind: "person", id: "usr_imran" }), false);
-  assert.equal(pushes(imran).length, 1);
+  assert.equal(r.socket.fill(REF, "again", { kind: "person", id: "usr_ilian" }), false);
+  assert.equal(pushes(ilian).length, 1);
 
   // a fill that ran for someone else is refused even with a waiting ref (an agent acting for another person, or another person's own call)
   r.gateway = (_t, cap, input) => {
@@ -236,44 +236,44 @@ test("a Vault fill goes down the socket that asked, once, only while its call ru
     assert.equal(r.socket.fill(ref, "not-yours", { kind: "agent", id: "agt_scout", actingFor: "usr_andrea" }), false);
     return { filled: false };
   };
-  imran.say({
+  ilian.say({
     id: "f2",
     type: "invoke",
     capability: "vault.fill",
     input: { handle: "#Fieldbook.password", target: { kind: "browser", ref: REF } },
   });
-  await until("the second fill is answered", () => imran.sent.some((m) => m["id"] === "f2"));
-  assert.equal(pushes(imran).length, 1);
+  await until("the second fill is answered", () => ilian.sent.some((m) => m["id"] === "f2"));
+  assert.equal(pushes(ilian).length, 1);
 
   // an agent working for this person fills into this person's Chrome
   r.gateway = (_t, cap, input) => {
     if (cap !== "vault.fill") return {};
-    const ok = r.socket.fill((input["target"] as { ref: string }).ref, "for-imran", {
+    const ok = r.socket.fill((input["target"] as { ref: string }).ref, "for-ilian", {
       kind: "agent",
       id: "agt_scout",
-      actingFor: "usr_imran",
+      actingFor: "usr_ilian",
     });
     return { filled: ok };
   };
-  imran.say({
+  ilian.say({
     id: "f3",
     type: "invoke",
     capability: "vault.fill",
     input: { handle: "#Fieldbook.password", target: { kind: "browser", ref: REF } },
   });
-  await until("the third fill is answered", () => imran.sent.some((m) => m["id"] === "f3"));
-  assert.equal(pushes(imran).length, 2);
+  await until("the third fill is answered", () => ilian.sent.some((m) => m["id"] === "f3"));
+  assert.equal(pushes(ilian).length, 2);
 
   // a ref nobody minted, and a ref too short to be one
-  assert.equal(r.socket.fill("w9-ffffffffffffffffffffffff", "x", { kind: "person", id: "usr_imran" }), false);
-  imran.say({
+  assert.equal(r.socket.fill("w9-ffffffffffffffffffffffff", "x", { kind: "person", id: "usr_ilian" }), false);
+  ilian.say({
     id: "f4",
     type: "invoke",
     capability: "vault.fill",
     input: { handle: "#Fieldbook.password", target: { kind: "browser", ref: "short" } },
   });
-  await until("the bad ref is answered", () => imran.sent.some((m) => m["id"] === "f4"));
-  assert.equal(imran.sent.find((m) => m["id"] === "f4")!["ok"], false);
+  await until("the bad ref is answered", () => ilian.sent.some((m) => m["id"] === "f4"));
+  assert.equal(ilian.sent.find((m) => m["id"] === "f4")!["ok"], false);
   // no value is left anywhere in what either socket was sent beyond the two deliveries
   assert.equal(JSON.stringify(andrea.sent).includes("s3cret-value"), false);
 });
@@ -288,7 +288,7 @@ test("a beat keeps the socket: a ping every 20 seconds, a quiet extension is dro
   assert.equal(p.open, true);
 
   // signed out in Settings: the session no longer resolves
-  r.live.delete("tok-imran");
+  r.live.delete("tok-ilian");
   r.pass(PING_MS);
   assert.equal(p.code, CLOSE.revoked);
   assert.equal(r.socket.connected, 0);
@@ -307,7 +307,7 @@ test("a newer socket of the same session replaces the older, and closing the mod
   assert.equal(first.code, CLOSE.replaced);
   assert.equal(second.open, true);
   assert.equal(r.socket.connected, 1);
-  assert.ok(r.socket.bridgeOf("usr_imran"), "the person's extension can be reached for agent calls");
+  assert.ok(r.socket.bridgeOf("usr_ilian"), "the person's extension can be reached for agent calls");
   assert.equal(r.socket.bridgeOf("usr_andrea"), null);
   r.socket.close();
   assert.equal(second.open, false);
@@ -328,7 +328,7 @@ test("frames that are not JSON objects, and binary frames, are ignored", async (
 
 test("a second extension cannot take over a ref the first is waiting on", async () => {
   const r = rig();
-  const imran = await signedIn(r, "tok-imran");
+  const ilian = await signedIn(r, "tok-ilian");
   const andrea = await signedIn(r, "tok-andrea");
   const REF = "w9-0123456789abcdef01234567";
   let release: (v: unknown) => void = () => {};
@@ -339,7 +339,7 @@ test("a second extension cannot take over a ref the first is waiting on", async 
     await waitingOn;
     return { filled: true };
   };
-  imran.say({
+  ilian.say({
     id: "a1",
     type: "invoke",
     capability: "vault.fill",
@@ -354,6 +354,6 @@ test("a second extension cannot take over a ref the first is waiting on", async 
   });
   await until("the second is answered", () => (andreaAnswer = andrea.sent.find((m) => m["id"] === "b1")) !== undefined);
   assert.equal(andreaAnswer?.["ok"], false, "refused: the ref is the first extension's");
-  assert.equal(r.socket.fill(REF, "v", { kind: "person", id: "usr_imran" }), true, "and the first can still be filled");
+  assert.equal(r.socket.fill(REF, "v", { kind: "person", id: "usr_ilian" }), true, "and the first can still be filled");
   release(true);
 });

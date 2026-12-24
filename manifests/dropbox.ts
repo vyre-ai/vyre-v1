@@ -58,6 +58,7 @@ const capabilities = [
     },
   ),
   write("dropbox.app.set", "Name the Vault item that holds the Dropbox app key (and secret, for change notices)", {
+    gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
     in: { vaultItem: id.handle },
     out: { configured: t.bool(), appKey: t.str(), webhooks: t.bool() },
     perm: "connectors.manage",
@@ -78,6 +79,7 @@ const capabilities = [
     "dropbox.connect.complete",
     "Finish signing in from the callback: the state and the code, or the error Dropbox sent when the person declined. Only who started it can finish it",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { state: t.str(), code: t.opt(t.str()), error: t.opt(t.str()) },
       out: { connectionId: conn, accountId: t.str(), email: t.opt(t.str()), name: t.opt(t.str()) },
       emits: ["dropbox.connected"],

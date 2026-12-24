@@ -71,6 +71,7 @@ test(
         if (cap === "engine.accounts.list")
           return { accounts: [{ ref: "#Dana_Claude", driver: "claude_code", kind: "subscription" }] };
         if (cap === "engine.turn.record_usage") return {};
+        if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
         if (cap === "agents.get") return { agent: { name: "Intake", role: "You answer intake questions." } };
         if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)
         throw new Error(`unexpected ${cap}`);

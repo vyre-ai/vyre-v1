@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   native:
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
     steps:

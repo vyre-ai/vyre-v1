@@ -281,6 +281,37 @@ export function createRecordAccess(ports: {
     });
     return result.effect === "allow" ? result : null;
   }
+  /** May this reader open this record at all. */
+  function mayView(seed: ReadSeed, id: string): boolean {
+    return viewing(seed, id).effect === "allow";
+  }
+  function viewing(seed: ReadSeed, id: string) {
+    return authorize(ports.snapshot(), {
+      principal: seed.principal.id,
+      actingFor: seed.actingFor,
+      provider: seed.provider,
+      action: { perm: null, level: "view" },
+      resource: { type: "record", id },
+      now: ports.now(),
+    });
+  }
+  /** Is any record that still exists, or one of these fields on it, kept from this reader? Judged on the whole list, never on what the fields hold. */
+  async function keptFrom(seed: ReadSeed, type: string, ids: readonly string[], names: readonly string[]) {
+    const asked = names.filter((name) => !["id", "version", "created_at", "updated_at"].includes(name));
+    for (const id of ids) {
+      const result = viewing(seed, id);
+      if (result.effect === "allow" && asked.every(gateFrom(seed, result, type))) continue;
+      // a deleted record is no longer part of the list
+      if (await ports.store().get(type, id)) return true;
+    }
+    return false;
+  }
+  /** May a filter or a sort lean on this field of this row: the reader sees it, or the row holds nothing there and it is one they would see. Empty is not the same as hidden. */
+  function usable(seed: ReadSeed, row: StoredRecord, visible: Record<string, unknown>, field: string): boolean {
+    if (["id", "version", "created_at", "updated_at"].includes(field)) return true;
+    const head = field.split(".")[0]!;
+    return Object.hasOwn(visible, head) || (!Object.hasOwn(row.data, head) && gateOf(seed, row)?.(head) === true);
+  }
   // a relation value is a reference (vyre://<space>/<type>/<id>) to a record: one the caller may not see is not in the list, so the value cannot say it exists
   function seeable(seed: ReadSeed, value: unknown): unknown {
     if (!Array.isArray(value)) return value;
@@ -291,22 +322,15 @@ export function createRecordAccess(ports: {
       const id = urn.split("/").pop()!;
       const resource = snapshot.resource(id);
       if (!resource || resource.type !== "record") return true;
-      return (
-        authorize(snapshot, {
-          principal: seed.principal.id,
-          actingFor: seed.actingFor,
-          provider: seed.provider,
-          action: { perm: null, level: "view" },
-          resource: { type: "record", id },
-          now: ports.now(),
-        }).effect === "allow"
-      );
+      return mayView(seed, id);
     });
   }
   /** The rule for which fields of a record a reader sees: not hidden by the grant, labelled, and within the label ceiling of the grant, the reader's provider and the type. Null when the reader may not see the record. */
   function gateOf(seed: ReadSeed, row: StoredRecord): ((key: string) => boolean) | null {
     const result = decision(seed, row);
-    if (!result) return null;
+    return result ? gateFrom(seed, result, row.type) : null;
+  }
+  function gateFrom(seed: ReadSeed, result: ReturnType<typeof authorize>, type: string): (key: string) => boolean {
     const snapshot = ports.snapshot(),
       hidden = new Set(result.scope?.hiddenFields ?? []);
     let ceiling = result.scope?.labelCeiling ?? -1;
@@ -317,7 +341,7 @@ export function createRecordAccess(ports: {
       !hidden.has(key) &&
       seed.labels?.[key] !== undefined &&
       seed.labels[key] <= ceiling &&
-      snapshot.fieldLabel(row.type, key) <= ceiling &&
+      snapshot.fieldLabel(type, key) <= ceiling &&
       snapshot.fieldLabel("record", key) <= ceiling;
   }
   // ---- computed values (formula, lookup, rollup) ----
@@ -773,9 +797,7 @@ export function createRecordAccess(ports: {
         if (row && !ports.fresh()) throw stale(trace);
         if (row && decision(seed, row)) {
           const visible = fields(seed, row, row.data, trace);
-          const sortable = touched.every(
-            (field) => ["id", "version", "created_at", "updated_at"].includes(field) || Object.hasOwn(visible, field),
-          );
+          const sortable = touched.every((field) => usable(seed, row, visible, field));
           const actual =
             Object.values(visible)
               .filter((item) => typeof item === "string")
@@ -823,17 +845,27 @@ export function createRecordAccess(ports: {
           seed = { ...seed, labels: await recordSensitivity(ports.store(), type, trace) };
           if (!mayRead(req, type)) throw fail("permission.no_grant", trace);
           assertFields(req, type, seed.labels ?? {}, touched, trace);
-          if (cap === "records.counts")
+          if (cap === "records.counts") {
+            // a reader with no grant on the list itself, or a narrowed one, counts a part
+            const part =
+              !scope ||
+              !!scope.rowFilter ||
+              (await keptFrom(
+                seed,
+                type,
+                children.map((r) => r.id),
+                touched,
+              ));
             return {
               count: rows.filter((row) => {
                 if (!decision(seed, row)) return false;
                 const visible = fields(seed, row, row.data, trace);
-                return touched.every(
-                  (field) =>
-                    ["id", "version", "created_at", "updated_at"].includes(field) || Object.hasOwn(visible, field),
-                );
+                return touched.every((field) => usable(seed, row, visible, field));
               }).length,
+              // Some of this list, or of a field asked about, is not the reader's to see, so the count is of a part
+              ...(part ? { partial: true } : {}),
             };
+          }
           if (hasComputed(seed, type))
             prefetch(
               seed,
@@ -846,13 +878,7 @@ export function createRecordAccess(ports: {
               if (!result) return [];
               const resource = ports.snapshot().resource(row.id)!;
               const projected = fields(seed, row, row.data, trace);
-              if (
-                !touched.every(
-                  (field) =>
-                    ["id", "version", "created_at", "updated_at"].includes(field) || Object.hasOwn(projected, field),
-                )
-              )
-                return [];
+              if (!touched.every((field) => usable(seed, row, projected, field))) return [];
               if (cap === "records.search") {
                 const actual =
                   Object.values(projected)

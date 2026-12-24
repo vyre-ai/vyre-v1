@@ -9,7 +9,12 @@
 // and Vyre's own ports. Files are confined by the sandbox as before; the network rule never opens a file.
 import os from "node:os";
 import net from "node:net";
+import { inCidr, refusalOf } from "../../lib/net-guard.ts";
+import type { Cidr } from "../../lib/net-guard.ts";
 import { isPrivateAddress, validHostPattern } from "./policy.ts";
+
+export { inCidr, innerV4, refusalOf } from "../../lib/net-guard.ts";
+export type { Cidr } from "../../lib/net-guard.ts";
 import { SandboxError } from "./types.ts";
 
 export type EgressRule =
@@ -92,60 +97,6 @@ export function ruleFromEnv(v: string | undefined): EgressRule | null {
 
 // ---- this machine's own networks ----------------------------------------------------------------------------------------------------------------
 
-export interface Cidr {
-  address: string;
-  prefix: number;
-  family: 4 | 6;
-}
-
-function v4num(ip: string): number | null {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
-  if (!m) return null;
-  const p = m.slice(1).map(Number);
-  if (p.some((n) => n > 255)) return null;
-  return (((p[0]! << 24) >>> 0) + (p[1]! << 16) + (p[2]! << 8) + p[3]!) >>> 0;
-}
-
-/** An IPv6 address as eight 16-bit words, or null. Accepts `::` and an IPv4 tail. */
-function v6words(ip: string): number[] | null {
-  let s = ip.toLowerCase();
-  const pct = s.indexOf("%");
-  if (pct >= 0) s = s.slice(0, pct);
-  if (!net.isIPv6(s)) return null;
-  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
-  if (tail) {
-    const n = v4num(tail[1]!);
-    if (n === null) return null;
-    s = `${s.slice(0, -tail[1]!.length)}${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
-  }
-  const [head, rest] = s.includes("::") ? (s.split("::") as [string, string]) : [s, null];
-  const a = head === "" ? [] : head.split(":");
-  const b = rest === null ? [] : rest === "" ? [] : rest.split(":");
-  const fill = rest === null ? 0 : 8 - a.length - b.length;
-  const words = [...a, ...Array(fill).fill("0"), ...b].map((w) => parseInt(w, 16));
-  return words.length === 8 && words.every((w) => Number.isInteger(w) && w >= 0 && w <= 0xffff) ? words : null;
-}
-
-export function inCidr(ip: string, c: Cidr): boolean {
-  if (c.family === 4) {
-    const a = v4num(ip),
-      b = v4num(c.address);
-    if (a === null || b === null) return false;
-    if (c.prefix <= 0) return true;
-    const mask = c.prefix >= 32 ? 0xffffffff : (~0 << (32 - c.prefix)) >>> 0;
-    return (a & mask) >>> 0 === (b & mask) >>> 0;
-  }
-  const a = v6words(ip),
-    b = v6words(c.address);
-  if (!a || !b) return false;
-  let bits = Math.max(0, Math.min(128, c.prefix));
-  for (let i = 0; i < 8 && bits > 0; i++, bits -= 16) {
-    const m = bits >= 16 ? 0xffff : (0xffff << (16 - bits)) & 0xffff;
-    if ((a[i]! & m) !== (b[i]! & m)) return false;
-  }
-  return true;
-}
-
 /** The networks this machine's interfaces sit on (address and prefix), loopback left out (isPrivateAddress has it). Read from the system; a test passes its own. */
 export function ownNetworks(read: () => NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces): Cidr[] {
   const out: Cidr[] = [];
@@ -159,13 +110,11 @@ export function ownNetworks(read: () => NodeJS.Dict<os.NetworkInterfaceInfo[]> =
   return out;
 }
 
-/** Why an address may not be reached, or null when it may. `own` are this machine's networks. */
+/** Why an address may not be reached under the list and public rules (egress-policy.ts), or null when it may. */
 export function addressRefusal(ip: string, own: readonly Cidr[]): "private_address" | "own_network" | null {
+  // the sandbox's own list of what is private is kept as well: the stricter of the two rules
   if (isPrivateAddress(ip)) return "private_address";
-  const fam = net.isIPv4(ip) ? 4 : 6;
-  // the machine's own address, and every address on a network it sits on: a person's LAN that uses public addresses, a server's neighbours in the same block
-  if (own.some((c) => c.family === fam && inCidr(ip, c))) return "own_network";
-  return null;
+  return refusalOf(ip, own);
 }
 
 // ---- what the tools inside need -------------------------------------------------------------------------------------------------------------------

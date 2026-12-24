@@ -155,7 +155,51 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
       await desk.close();
     });
 
-    await t.test("1 the app opens on sign-in when nobody is signed in", async () => {
+    await t.test("1 a Space nobody owns yet says so and how to claim it, with no form to fill in", async () => {
+      await page.goto(`${web.origin}/chat`, { waitUntil: "load" });
+      await page.getByRole("heading", { name: "Nobody owns Fresh Co yet", exact: true }).waitFor({ timeout: 15_000 });
+      assert.match(await page.getByTestId("unclaimed-how").innerText(), /claim-link\.txt/);
+      assert.equal(await page.getByTestId("si-user").count(), 0, "no username to fill in before there is an owner");
+      assert.equal(await page.getByTestId("shell").count(), 0, "no shell before sign-in");
+    });
+
+    await t.test("2 the owner claims the Space with the one-time link and lands in the shell", async (s) => {
+      const gap =
+        todoFor("sign in", live) ??
+        (space.claim
+          ? null
+          : "claim: the daemon printed no claim link (a fresh install prints one with P-L7_23, #578)");
+      if (gap) {
+        todo.push(gap);
+        s.todo(gap);
+        return;
+      }
+      await step("claim", async () => {
+        await page.goto(claimOnEdge(space.claim ?? "", web.origin), { waitUntil: "load" });
+        // The page names the Space by its name (from the link), never by a host or an address.
+        await page.getByText("Set up Fresh Co").first().waitFor({ timeout: 15_000 });
+        assert.equal(await page.getByText(/127\.0\.0\.1|localhost/).count(), 0, "no host or address on the claim page");
+        await page.getByTestId("claim-name").fill("Olivia Owner");
+        await page.getByTestId("claim-username").fill("olivia");
+        await page.getByTestId("claim-password").fill("correct horse battery 9");
+        await page.getByTestId("claim-confirm").fill("correct horse battery 9");
+        await page.getByTestId("claim-next").click();
+        await page.getByTestId("claim-create").click();
+        await dismissOnboarding(page);
+        await page.getByTestId("shell").waitFor({ timeout: 30_000 });
+        signedIn = true;
+      });
+    });
+
+    await t.test("2b the app opens on sign-in in a browser nobody signed in on", async (s) => {
+      if (!signedIn) {
+        s.skip("needs the claimed owner (step 2)");
+        return;
+      }
+      // its own browser session: the owner stays signed in on the first page
+      const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await visitor.newPage();
+      page.on("pageerror", (e) => errors.push(e.message));
       let releaseOptions!: () => void;
       let releaseSignIn!: () => void;
       const optionsGate = new Promise<void>((resolve) => {
@@ -252,34 +296,7 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
       await page.screenshot({ path: "shots-evidence/auth-forms/signin-phone.png" });
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.evaluate(() => document.documentElement.removeAttribute("data-mode"));
-    });
-
-    await t.test("2 the owner claims the Space with the one-time link and lands in the shell", async (s) => {
-      const gap =
-        todoFor("sign in", live) ??
-        (space.claim
-          ? null
-          : "claim: the daemon printed no claim link (a fresh install prints one with P-L7_23, #578)");
-      if (gap) {
-        todo.push(gap);
-        s.todo(gap);
-        return;
-      }
-      await step("claim", async () => {
-        await page.goto(claimOnEdge(space.claim ?? "", web.origin), { waitUntil: "load" });
-        // The page names the Space by its name (from the link), never by a host or an address.
-        await page.getByText("Set up Fresh Co").first().waitFor({ timeout: 15_000 });
-        assert.equal(await page.getByText(/127\.0\.0\.1|localhost/).count(), 0, "no host or address on the claim page");
-        await page.getByTestId("claim-name").fill("Olivia Owner");
-        await page.getByTestId("claim-username").fill("olivia");
-        await page.getByTestId("claim-password").fill("correct horse battery 9");
-        await page.getByTestId("claim-confirm").fill("correct horse battery 9");
-        await page.getByTestId("claim-next").click();
-        await page.getByTestId("claim-create").click();
-        await dismissOnboarding(page);
-        await page.getByTestId("shell").waitFor({ timeout: 30_000 });
-        signedIn = true;
-      });
+      await visitor.close();
     });
 
     await t.test("3 Home shows real data from the Space", async (s) => {

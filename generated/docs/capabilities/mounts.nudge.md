@@ -1,6 +1,6 @@
 # mounts.nudge
 
-A provider push notice (Drive channel, Graph subscription, Dropbox account) or an app showing a mount asks for a sync pass (system)
+System: a provider notice or an open mount asks for a sync
 
 | | |
 |---|---|

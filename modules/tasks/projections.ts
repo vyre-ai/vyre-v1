@@ -2,10 +2,12 @@
 // tasks.get, tasks.list, tasks.needs_you, tasks.count_needs_you, tasks.my_work and tasks.history.
 // Durable tables: migrations/0001_tasks_state.sql. Every statement names only tasks_* tables (ctx.db refuses anything else, ARCH B2).
 import { startOfDay, zoneNamed } from "../../lib/clock.ts";
+import { together } from "../../lib/together.ts";
 import { isHostService, isTrustedService } from "../../lib/trust.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { makeId } from "../../packages/contracts/src/ids.ts";
+import { shownDigest } from "./shown.ts";
 
 export type TaskKind = "work" | "approve" | "review" | "answer" | "unblock" | "signature";
 export type TaskState = "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -123,6 +125,8 @@ export interface Archived {
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all the writes of fn, or none (absent on a database without transactions) */
+  batch?<T>(fn: () => T): T;
 }
 export interface EmitOpts {
   idempotencyKey?: string;
@@ -133,22 +137,47 @@ export interface TasksCtx {
   space: string;
   principal: { kind: string; id: string };
   actingFor?: string;
+  /** The person who pressed yes on a held call that now runs (set only on the Gate's resume path): the call runs as the asker, and this is who approved it. */
+  approvedBy?: string;
   /** the capability that made this call, from inside another (the pipeline sets it; a caller cannot): how the Gate, a Run step or a module is told from a person or an agent at the top of a call */
   callerCap?: string;
+  /** the module that owns callerCap, from the host's own registry: an app a Space installs can name its capability like another's, it cannot take the module's id */
+  callerModule?: string;
+  /** what the agents behind the automation step that makes this call had read, and no person has said yes to since (the pipeline sets it) */
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[];
   trace: { traceId: string };
   device?: string;
   run?: string;
   thread?: string;
+  /** where what an agent from outside has read is kept: it works in no chat (seams/answer-reads.ts readPlace) */
+  readIn?: string;
   /** why the engine started the turn an agent's call is made in (message, wake, resume, interrupt, handoff); absent when unknown */
   turn?: { kind: string };
   now(): number;
+  log?: { warn(msg: string, attrs?: Record<string, unknown>): void };
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: EmitOpts): { id: string };
   call?(cap: string, input: unknown): Promise<unknown>;
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
-  ): { effect: string };
+  ): { effect: string; reason?: string };
+  /** the same answer about other people, each on their own access (the gateway supplies it) */
+  mayAll?(
+    people: readonly string[],
+    action: { perm: string | null; level: string },
+    resource: { type: string; id: string | null },
+  ): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** was this chat always this person's alone, with agents (the gateway supplies it) */
+  aloneIn?(person: string, threadId: string): boolean;
+  /** every active person of the company (the host supplies it); throws while the list is being read again */
+  everyone?(): readonly string[];
+  /** those of them who are no guests */
+  members?(): readonly string[];
+  /** Is this principal in the group or role now (lib/seat.ts)? Being allowed on the task says nothing about that. Absent: nobody is. */
+  inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
   seal?: {
     seal(v: Uint8Array, scope: string): { keyId: string; nonce: string; bytes: string };
     unseal(s: { keyId: string; nonce: string; bytes: string }): Uint8Array;
@@ -374,9 +403,19 @@ function rowToTask(r: Raw): Task {
 const nul = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
 const js = (v: unknown): string => JSON.stringify(v);
 
+/** This agent worked on the task, for good (own-work.ts). */
+export function noteWorker(db: Db, taskId: string, worker: string): void {
+  db.run("INSERT OR IGNORE INTO tasks_workers (task_id, worker) VALUES (?, ?)", taskId, worker);
+}
+export const ASKED_IN = "gate.asked_in";
+export const workersOf = (db: Db, taskId: string): string[] =>
+  (db.all("SELECT worker FROM tasks_workers WHERE task_id = ?", taskId) as { worker: string }[]).map((r) => r.worker);
+
 /** Insert or replace both halves of the row. The caller sets updatedAt; version counts writes. */
 export function saveTask(db: Db, t: Task): void {
   if (t.keyNo === undefined) mintKey(db, t);
+  // every change of hands is saved here, so no way of handing work on forgets who had it
+  if (t.kind === "work" && (t.assigned.kind === "agent" || t.assigned.kind === "automation")) noteWorker(db, t.id, t.assigned.id);
   if (t.doneWhen !== undefined)
     db.run(
       "INSERT OR REPLACE INTO tasks_proof (task_id, kind, key) VALUES (?, ?, ?)",
@@ -602,7 +641,9 @@ export function isBlocked(t: Task, idx: OpenIndex): boolean {
 
 export function toOut(t: Task, idx: OpenIndex): Record<string, unknown> {
   const notes: Record<string, string> = { ...t.workingNotes };
+  delete notes[ASKED_IN]; // handed out as askThreadId, and only to someone who may open that chat
   return clean({
+    digest: shownDigest(t),
     id: t.id,
     kind: t.kind,
     title: t.title,
@@ -707,15 +748,29 @@ export function whoOn(ctx: TasksCtx, t: Task, mode: "read" | "act" = "read"): Wh
 export const sameAssignee = (a: Assignee | undefined, b: Assignee | undefined): boolean =>
   !!a && !!b && a.kind === b.kind && a.id === b.id;
 
-/** Does the caller stand behind this slot? Persons, agents and automations by id. A group or role slot is open to any holder (the pipeline already authorized
- *  the call at level use on the task) until one of them takes it. A service caller (Gate, Journeys, e-sign) acts for every slot. */
-export function holds(t: Task, slot: Slot, who: Who): boolean {
+/** Who took a group or role task. A request held by an agent counts as taken by nobody: only a person answers it, so it stays open to the people it was meant for. */
+export const takerOf = (t: Task): string | undefined =>
+  t.kind !== "work" && t.takenBy?.startsWith("agt_") ? undefined : t.takenBy;
+/** Is the caller one of the group or role this slot names? A question put to people (a request, a review, an approval) is for people: for it an agent only ever stands in for the person it reads the list for. */
+export function seated(ctx: TasksCtx, t: Task, a: Assignee, who: Who): boolean {
+  if (a.kind !== "group" && a.kind !== "role") return false;
+  const seat = { kind: a.kind, id: a.id };
+  const asked = isRequest(t.kind) || t.state === "in_review" || t.state === "awaiting_approval";
+  const ids = asked ? [who.kind === "agent" ? who.actingFor : who.id] : [who.id, who.actingFor];
+  return ids.some((id) => id !== undefined && ctx.inSeat?.(seat, id) === true);
+}
+/** Does the caller stand behind this slot? Persons, agents and automations by id. A group or role slot is its members' until one of them takes it, and an agent never answers a question put to them.
+ *  A service caller (Gate, Journeys, e-sign) acts for every slot. */
+export function holds(ctx: TasksCtx, t: Task, slot: Slot, who: Who): boolean {
   if (isTrustedService(who)) return true;
   const a = t[slot];
   if (!a) return false;
   const me = (id: string): boolean => id === who.id || id === who.actingFor;
   if (a.kind === "person" || a.kind === "agent" || a.kind === "automation") return me(a.id);
-  return t.takenBy === undefined || me(t.takenBy);
+  if (ctx.principal.kind === "agent" && (isRequest(t.kind) || slot !== "assigned")) return false;
+  const taker = takerOf(t);
+  if (taker !== undefined && !me(taker)) return false;
+  return seated(ctx, t, a, who);
 }
 /** The slot whose holder acts next: the work slot for todo and doing, the reviewer for In review, the approver for Awaiting approval. */
 export function actionableSlot(s: TaskState): Slot | null {
@@ -733,12 +788,34 @@ export function involved(t: Task, who: Who): boolean {
   }
   return t.takenBy !== undefined && me(t.takenBy);
 }
+/** A request for a yes to a held act (modules/gate) or to something remembered for more people (modules/memory): it carries what would be sent or kept. */
+export const asksYes = (t: Task): boolean =>
+  t.source?.kind === "gate" || (t.source?.kind === "manual" && t.source.id?.startsWith("prm_") === true);
+/**
+ * Is the task open to this caller at all? A part in it (a slot, having made it, following it) stays after its project closes, so by itself it shows nobody the task: the door decides, as it does when the task is opened.
+ * A task the door does not know yet (made in this very call) is nobody's to refuse, and with no door to ask (a hand-built context) the part is enough. An agent that acts for a person is held to that person,
+ * except for a request for a yes: that one is the asking agent's and the people's, so another agent of the same person needs its own way in.
+ */
+export function openTo(ctx: TasksCtx, t: Task, who: Who): boolean {
+  if (!ctx.authorize || isTrustedService(who)) return true;
+  const view = { perm: null, level: "view" };
+  const said = ctx.authorize(view, { type: "task", id: t.id });
+  if (said.effect === "allow" || said.reason === "not_found") return true;
+  if (who.kind === "person" || (ctx.principal.kind === "agent" && asksYes(t))) return false;
+  return who.actingFor === undefined || ctx.mayAll?.([who.actingFor], view, { type: "task", id: t.id }) === true;
+}
+/** The task a call names beside its own (the one above it, one it waits on). One that is closed to the caller answers exactly like one that does not exist. */
+export function namedTask(ctx: TasksCtx, id: string): Task | null {
+  const t = findTask(ctx.db, id);
+  return t && openTo(ctx, t, whoOn(ctx, t)) ? t : null;
+}
 /** Group and role slots: the caller sees the task when the kernel grants view on it (the grant follows the group or role). */
 export function visibleTo(ctx: TasksCtx, t: Task): boolean {
   const who = whoOn(ctx, t);
   // only the server itself (a hook such as a Journey advancing a record on a finished task); no other service, and never a tenant's svc_ principal
   if (isHostService(who)) return true;
-  if (involved(t, who) || t.createdBy === who.id || t.followers.includes(who.id)) return true;
+  if (involved(t, who) || t.createdBy === who.id || t.followers.includes(who.id))
+    return openTo(ctx, t, who);
   if (!ctx.authorize) return false;
   return ctx.authorize({ perm: null, level: "view" }, { type: "task", id: t.id }).effect === "allow";
 }
@@ -750,12 +827,14 @@ export function actionableByMe(ctx: TasksCtx, t: Task): boolean {
   if (!a) return false;
   const who = whoOn(ctx, t, "act");
   if (a.kind === "group" || a.kind === "role") {
-    if (t.takenBy !== undefined && t.takenBy !== who.id && t.takenBy !== who.actingFor) return false;
+    const taker = takerOf(t);
+    if (taker !== undefined && taker !== who.id && taker !== who.actingFor) return false;
+    if (!seated(ctx, t, a, who)) return false;
     return (
       !!ctx.authorize && ctx.authorize({ perm: null, level: "use" }, { type: "task", id: t.id }).effect === "allow"
     );
   }
-  return holds(t, slot, who);
+  return holds(ctx, t, slot, who);
 }
 
 // ---- history and events ----
@@ -780,6 +859,21 @@ export function emitTask(
     ev.id,
   );
   return ev.id;
+}
+
+/** Save a change and tell of it in one step: a server that is killed in between keeps both or neither, so nobody is given a task they were never told of. */
+export function touchAndTell(
+  ctx: TasksCtx,
+  db: Db,
+  name: string,
+  t: Task,
+  payload: Record<string, unknown>,
+  h: { type: string; by: string; note?: string },
+): string {
+  return together(ctx, () => {
+    touch(ctx, db, t);
+    return emitTask(ctx, db, name, t, payload, h);
+  });
 }
 
 // ---- queries ----
@@ -829,18 +923,19 @@ export function syncTz(db: Db, p: Record<string, unknown>): boolean {
   return true;
 }
 
-/** An Approve that was sent back stays open for the requester's thread, and nobody is waiting on it. */
-const sentBack = (t: Task): boolean => t.kind === "approve" && t.state === "doing";
+/** An Approve or a Review that was sent back stays open for the requester's thread, and the person asked has nothing to press until it is handed in again. */
+const sentBack = (t: Task): boolean => (t.kind === "approve" || t.kind === "review") && t.state === "doing";
 
 /**
  * Is the next move on this task the caller's, so it belongs at the top of their Tasks under Needs you? A request addressed to them; a work task handed in for their review or approval; work sent
- * back to them with fixes; work someone else gave them that nobody has started; a group or role task of theirs nobody took yet. Never a blocked task, and never one that is closed.
+ * back to them with fixes; work someone else gave them that nobody has started; a group or role task of theirs nobody took yet. Never one that is closed, and a blocked one only when it was handed in: whoever checks it has to hear of it.
  */
 export function isMyTurn(ctx: TasksCtx, t: Task, idx: OpenIndex): boolean {
-  if (!isOpen(t.state) || t.archived !== undefined || isBlocked(t, idx) || !actionableByMe(ctx, t)) return false;
+  const handedIn = t.kind === "work" && (t.state === "in_review" || t.state === "awaiting_approval");
+  if (!isOpen(t.state) || t.archived !== undefined || (isBlocked(t, idx) && !handedIn) || !actionableByMe(ctx, t)) return false;
   if (isRequest(t.kind)) return !sentBack(t);
   if (t.kind !== "work") return false;
-  if (t.state === "in_review" || t.state === "awaiting_approval") return true;
+  if (handedIn) return true;
   const shared = t.assigned.kind === "group" || t.assigned.kind === "role";
   if (shared && t.takenBy === undefined) return true;
   if (t.workingNotes["fixes"] !== undefined) return true;
@@ -881,7 +976,8 @@ export function needsYou(ctx: TasksCtx): NeedsItem[] {
     const mine =
       actionableByMe(ctx, t) ||
       (t.assigned.kind !== "group" && t.assigned.kind !== "role" && involved(t, whoOn(ctx, t)));
-    if (!mine) continue;
+    if (!mine || !openTo(ctx, t, whoOn(ctx, t))) continue;
+    if (sentBack(t) && actionableByMe(ctx, t)) continue;
     if (t.snoozedUntil !== undefined && t.snoozedUntil > now) continue;
     const turn = isMyTurn(ctx, t, idx);
     let reason: Reason | null = null;
@@ -898,7 +994,8 @@ export function needsYou(ctx: TasksCtx): NeedsItem[] {
     now - DAY,
   )) {
     if (!isRequest(t.kind) || t.handledBy === undefined || t.handledBy === who.id) continue;
-    const addressed = [t.assigned, t.reviewer, t.approver].some((a) => a && (a.kind === "group" || a.kind === "role"));
+    // "handled by" is for the others of that group or role, not for everybody who may read the task
+    const addressed = [t.assigned, t.reviewer, t.approver].some((a) => a && seated(ctx, t, a, who));
     if (
       !addressed ||
       !ctx.authorize ||
@@ -929,6 +1026,8 @@ export interface ListFilter {
   recordId?: string | undefined;
   runId?: string | undefined;
   assignee?: Assignee | undefined;
+  /** The one item made for something: what its `source.id` names. */
+  sourceId?: string | undefined;
   includeSnoozed?: boolean | undefined;
 }
 
@@ -954,6 +1053,7 @@ export function listTasks(ctx: TasksCtx, f: ListFilter): Task[] {
     if (f.states && !f.states.includes(t.state)) return false;
     if (f.kinds && !f.kinds.includes(t.kind)) return false;
     if (f.assignee && !sameAssignee(t.assigned, f.assignee)) return false;
+    if (f.sourceId !== undefined && t.source?.id !== f.sourceId) return false;
     if (!f.includeSnoozed && t.snoozedUntil !== undefined && t.snoozedUntil > now) return false;
     return visibleTo(ctx, t);
   });
@@ -966,7 +1066,7 @@ export function myWork(
 ): { tasks: Task[]; counts: { open: number; assignedByMe: number; done: number } } {
   const on = (t: Task): Who => whoOn(ctx, t);
   const all = allTasks(ctx.db, NOT_ARCHIVED).filter(
-    (t) => involved(t, on(t)) || t.createdBy === on(t).id || actionableByMe(ctx, t),
+    (t) => (involved(t, on(t)) || t.createdBy === on(t).id || actionableByMe(ctx, t)) && openTo(ctx, t, on(t)),
   );
   const open = all.filter((t) => isOpen(t.state) && (involved(t, on(t)) || actionableByMe(ctx, t)));
   const byMe = all.filter((t) => isOpen(t.state) && t.createdBy === on(t).id && !(t.assigned.id === on(t).id));

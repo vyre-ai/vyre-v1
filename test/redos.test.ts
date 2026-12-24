@@ -1,5 +1,5 @@
 // rc.40: no regex in shipped code takes more than linear time on hostile input. Each case runs the code on about 100 KB of the worst
-// shape the reviewer found (they took 2.6 to 16 s before) and must finish well inside 100 ms; the first lines of each group keep the
+// shape the reviewer found (they took 2.6 to 16 s before) and must finish well inside a quarter of a second; the first lines of each group keep the
 // ordinary outputs the code gave before.
 import test from "node:test";
 import { timeCpu, wallCeiling } from "./support/cpu-time.ts";
@@ -24,6 +24,8 @@ import { parseAddresses } from "../modules/google/handlers/gmail.ts";
 import { cleanHtml, fillTokens, htmlToText, safeUrl } from "../modules/email-builder-api/handlers/compile.ts";
 import { summaryOf } from "../modules/agents/handlers/install.ts";
 import { askedIn } from "../lib/asked.ts";
+import { namedIn } from "../lib/named.ts";
+import { filingAsked, filingMeant } from "../lib/filing-asked.ts";
 import { redact } from "../agent/src/transcript/sanitize.ts";
 import { pageMeta } from "../modules/automations/page-meta.ts";
 import { docsView } from "../modules/automations/docs-text.ts";
@@ -95,10 +97,12 @@ const SAMPLES: string[][] = [
 ];
 
 const N = 100_000;
-const BUDGET_MS = 100;
+const BUDGET_MS = 250;
 function fast<T>(label: string, fn: () => T): T {
   // One run, measured in CPU time (test/support/cpu-time.ts): a busy runner can stretch the wall clock of a 30 ms case to 400 ms, but it cannot
-  // make linear code use more CPU, and quadratic code on this input uses seconds of it. The bound stays 100 ms; the wall ceiling is a hang guard.
+  // make linear code use more CPU, and quadratic code on this input uses seconds of it. The bound was 100 ms until
+  // 23 Dec 2026: on a build machine with every core busy the slowest linear case used 101 to 105 ms, and a group of six joins fell over it. What this
+  // test is for used 2,600 ms and more, so 250 ms still catches every case. The wall ceiling is a hang guard.
   const { out, cpuMs, wallMs } = timeCpu(fn);
   assert.ok(
     cpuMs < BUDGET_MS,
@@ -112,7 +116,7 @@ function fast<T>(label: string, fn: () => T): T {
 }
 
 test("mail HTML: an open tag with no end is read once (lib/mail-parse.ts tokenizer)", () => {
-  assert.equal(mailText("<p>Hello <b>Imran</b></p><p>Bye</p>").trim(), "Hello Imran\n\nBye");
+  assert.equal(mailText("<p>Hello <b>Ilian</b></p><p>Bye</p>").trim(), "Hello Ilian\n\nBye");
   assert.match(
     sanitizeHtml('<a href="https://northwind.example/x" onclick="x()">Go</a>').html,
     /href="https:\/\/northwind.example\/x"/,
@@ -127,10 +131,10 @@ test("mail HTML: an open tag with no end is read once (lib/mail-parse.ts tokeniz
 test("address headers: a long space run cannot stall the parser (google gmail parseAddresses)", () => {
   assert.deepEqual(
     parseAddresses(
-      'Imran Ibarra <imran@northwind.example>, "Lindahl, Andrea" <andrea@northwind.example>, sam@northwind.example',
+      'Ilian Ibarra <ilian@northwind.example>, "Lindahl, Andrea" <andrea@northwind.example>, sam@northwind.example',
     ),
     [
-      { address: "imran@northwind.example", name: "Imran Ibarra" },
+      { address: "ilian@northwind.example", name: "Ilian Ibarra" },
       { address: "andrea@northwind.example", name: "Lindahl, Andrea" },
       { address: "sam@northwind.example" },
     ],
@@ -146,7 +150,7 @@ test("email builder: hostile HTML and merge tokens (compile.ts cleanHtml, htmlTo
     htmlToText('<p>See <a href="https://northwind.example">the site</a></p>'),
     "See the site (https://northwind.example)",
   );
-  assert.equal(fillTokens("Hi {{ first_name | there }}", { first_name: "Imran" }), "Hi Imran");
+  assert.equal(fillTokens("Hi {{ first_name | there }}", { first_name: "Ilian" }), "Hi Ilian");
   assert.equal(safeUrl("{{unsubscribe_url}}"), "{{unsubscribe_url}}");
   assert.equal(safeUrl("javascript:x"), "#");
   fast("<a spaces x", () => cleanHtml("<a" + " ".repeat(N) + "x"));
@@ -369,7 +373,7 @@ test("script URLs are neutralised however the scheme is spelled, quoted or not (
   // ordinary links and data images are left alone
   for (const ok of [
     "https://northwind.example/a?b=1&amp;c=2",
-    "mailto:imran@northwind.example",
+    "mailto:ilian@northwind.example",
     "/relative",
     "#top",
     "tel:+15550100",
@@ -461,6 +465,20 @@ test("asked: an address pattern reads a long word once (lib/asked.ts)", () => {
   fast("a N", () => askedIn("email " + "a".repeat(N)));
   fast("a. N", () => askedIn("send to " + "a.".repeat(N / 2)));
   fast("a@ N", () => askedIn("send to " + "a@".repeat(N / 2)));
+  fast("says N", () => askedIn("says please ".repeat(N / 12) + "send"));
+});
+
+test("named: a long message is not read, and the longest one it reads is quick (lib/named.ts)", () => {
+  assert.deepEqual(namedIn("Email lee@acme.test the offer"), ["lee@acme.test"]);
+  fast("long", () => namedIn("Email " + "a".repeat(N)));
+  for (const part of ["a", "a ", "the a ", "A ", "+1 ", "a@b.c, ", "a@b.c and ", "and email ", "please "])
+    fast(part, () => namedIn("Email " + part.repeat(Math.floor(590 / part.length))));
+});
+
+test("filing asked: long runs are read once (lib/filing-asked.ts)", () => {
+  assert.equal(filingAsked("put it in Garden").length > 0, true);
+  for (const unit of ["put it in ", "put the a ", "please ", "put ", " ", "a", "put the " + "a".repeat(500) + " "])
+    fast(`${unit.slice(0, 12)} N`, () => filingMeant(filingAsked(unit.repeat(Math.ceil(N / unit.length))), { tasks: [{ id: "t", title: "a".repeat(200) }], projects: [{ id: "r", title: "a".repeat(200) }], here: "t" }));
 });
 
 test("transcript sanitizer: a password pattern reads a long name once (agent transcript/sanitize.ts)", () => {
@@ -494,7 +512,7 @@ test("one shared tag stripper (lib/html-text.ts), used by agent tools, held mail
   assert.equal(stripTags("a<b>c</b>d", " "), "a c d");
   assert.equal(stripTags("1 < 2 and 3 > 2"), "1  2");
   assert.equal(stripTags("x < y"), "x < y");
-  assert.equal(plainOf("<p>Hi&nbsp;Imran</p><p>Bye</p>").trim(), "Hi Imran\nBye");
+  assert.equal(plainOf("<p>Hi&nbsp;Ilian</p><p>Bye</p>").trim(), "Hi Ilian\nBye");
   fast("< N", () => stripTags("<".repeat(N)));
   fast("<a N", () => stripTags("<a ".repeat(N / 3)));
   fast("plainOf < N", () => plainOf("<".repeat(N)));

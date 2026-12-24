@@ -2,6 +2,7 @@
 // A field named like a secret, and a text that starts like a bearer token or a key, is replaced by [hidden] and counted. A very large value is cut.
 import { allSteps, raise, seeRun } from "../projections.ts";
 import type { RunsCtx } from "../projections.ts";
+import { mayReadWhatItRead } from "./step-records.ts";
 
 const SECRET_NAME = /(secret|password|passwd|authorization|cookie|token|api[-_]?key|credential|private[-_]?key)/i;
 const SECRET_TEXT = /^(bearer\s+\S|sk-[A-Za-z0-9]|key_[A-Za-z0-9]|ya29\.|ghp_|xox[bp]-)/i;
@@ -56,6 +57,8 @@ export async function stepIo(ctx: RunsCtx, input: { runId: string; step: string;
   );
   const row = rows[rows.length - 1];
   if (!row) raise(ctx, "validation.not_found", "That step has no log in this run.");
+  if (!(await mayReadWhatItRead(ctx, input.runId)))
+    raise(ctx, "permission.no_grant", "This run read records you cannot see, so what it read is not shown to you.");
   const i = shown(row.inputJson);
   const o = shown(row.outputJson);
   return {

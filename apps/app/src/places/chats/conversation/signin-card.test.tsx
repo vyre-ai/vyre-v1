@@ -32,13 +32,15 @@ test("a question carries a sign-in card only when it says where and whose comput
   assert.equal(signinAskOf({ prompt: "Which?" }), null);
 });
 
-const rig = (o: { access?: string; owner?: string; fail?: boolean }) => {
+const rig = (o: { access?: string; owner?: string; fail?: boolean; elsewhere?: boolean }) => {
   const calls: string[] = [];
   const call = async (cap: string): Promise<unknown> => {
     calls.push(cap);
     if (o.fail) throw new Error("down");
     if (cap === "computers.browser.profiles")
       return { profiles: o.access ? [{ agentId: "agt_1", access: o.access }] : [] };
+    if (cap === "terminal.get")
+      return { terminal: { terminalId: "trm_1", ...(o.elsewhere ? { elsewhere: true } : {}) } };
     if (cap === "agents.share_class") return { class: "shared", ownerId: o.owner ?? "usr_owner", people: [] };
     return {};
   };
@@ -59,6 +61,14 @@ test("who may take over: the profile says owner or admin; otherwise the agent's 
   });
 });
 
+test("a terminal is offered to the person the server lets into that very terminal, whatever they manage: an admin with a space of their own waits, the person whose space it is may", async () => {
+  const ask = (o: Parameters<typeof rig>[0]) => whoMayTakeOver(rig(o).call, "agt_1", "usr_me", nameOf, "trm_1");
+  assert.deepEqual(await ask({ access: "admin", elsewhere: true }), { s: "wait", for: "Dana" });
+  assert.deepEqual(await ask({ access: "viewer" }), { s: "may" }, "their own space on a shared agent's computer");
+  assert.deepEqual(await ask({ owner: "usr_me", elsewhere: true }), { s: "wait", for: "someone else" });
+  assert.deepEqual(await ask({ access: "owner", fail: true }), { s: "wait", for: "the owner" });
+});
+
 function card(r: ReturnType<typeof rig>, extra: Partial<Parameters<typeof SigninCard>[0]> = {}) {
   const answers: unknown[] = [];
   const opened: string[] = [];
@@ -74,7 +84,10 @@ function card(r: ReturnType<typeof rig>, extra: Partial<Parameters<typeof Signin
       me="usr_me"
       nameOf={nameOf}
       openComputer={(id) => void opened.push(`computer ${id}`)}
-      answer={(id, a) => void answers.push([id, a])}
+      answer={async (id, a) => {
+        answers.push([id, a]);
+        return true;
+      }}
       {...extra}
     />
   );
@@ -113,7 +126,7 @@ test("the browser card opens the agent's computer, and I can't answers cannot", 
 });
 
 test("someone who may not take over sees who the agent waits for and no button at all", async () => {
-  const r = rig({ access: "viewer" });
+  const r = rig({ access: "viewer", elsewhere: true });
   const c = card(r);
   const root = await mount(createRoot, c.el);
   await flush();
@@ -175,4 +188,85 @@ test("the collapsed card says who signed in and when, plainly; the line sent to 
   const { SIGNIN_OPTIONS } = await import("../../../../../../lib/signin-card.ts");
   for (const o of SIGNIN_OPTIONS)
     assert.equal(isSigninAnswerLine({ body: `Answered: ${o.label} (${o.key})`, author: person }), true, o.key);
+});
+
+test("the card's terminal says who has the keyboard from the agent's live terminal list: yours while the list says so, gone back only when the list says it ended", async () => {
+  let say: (v: unknown) => void = () => undefined;
+  const row = { name: "agent", terminalId: "trm_1", state: "idle", owner: { kind: "agent" } };
+  const view = (rows: unknown[]) => ({ state: "running", canAttach: true, sessions: rows });
+  let stopped = 0;
+  const r = rig({ access: "owner" });
+  const c = card(r, {
+    terminal: {
+      // the screen draws, as in the product: Take over is offered only once there is a screen to type into
+      call: async (cap: string) =>
+        cap === "terminal.capture"
+          ? { text: "$ ", cols: 80, rows: 24, cursor: { x: 2, y: 0 }, history: 0, hidden: false }
+          : {},
+      connection: { get: () => "online", subscribe: () => () => undefined },
+      nav: { openTerminal() {}, closeTab() {} },
+    } as never,
+    workspace: {
+      watch: (_agentId: string, on: (v: never) => void) => {
+        say = on as never;
+        return () => void stopped++;
+      },
+    },
+  });
+  const root = await mount(createRoot, c.el);
+  await flush();
+  await press(find(root, "signin-card-open-blk_1"));
+  assert.deepEqual(c.opened, [], "that terminal opens, not the Computer tab");
+  const bar = (): string => textOf(find(root, "terminal-popup-bar"));
+  assert.equal(find(root, "terminal-take"), null, "no Take over before the first answer");
+  // the first answer can come before the list has the terminal: it is not drawn as ended
+  say(view([]));
+  await flush();
+  assert.ok(find(root, "terminal-take"), "Take over is there");
+  say(view([{ ...row, heldBy: "usr_me" }]));
+  await flush();
+  assert.match(bar(), /You have the keyboard/);
+  assert.ok(find(root, "terminal-give"));
+  say(view([row]));
+  await flush();
+  assert.match(bar(), /went back to Dex after 15 quiet minutes/);
+  await press(find(root, "terminal-popup-close"));
+  assert.equal(stopped, 1, "closing the terminal ends the read");
+});
+
+test("a sign-in in a person's own space is theirs alone, terminal and browser: they get the buttons, the agent's owner and an admin wait for them by name", async () => {
+  for (const terminalId of ["trm_1", undefined]) {
+    const ask = (me: string, o: Parameters<typeof rig>[0] = {}) =>
+      whoMayTakeOver(rig(o).call, "agt_1", me, nameOf, terminalId, "usr_bea");
+    assert.deepEqual(await ask("usr_bea"), { s: "may" });
+    assert.deepEqual(await ask("usr_owner", { access: "owner" }), { s: "wait", for: "usr_bea" });
+    assert.deepEqual(await ask("usr_me", { access: "admin" }), { s: "wait", for: "usr_bea" });
+  }
+  const asked = { kind: "signin", surface: "browser", agentId: "agt_1", signer: "usr_forged" };
+  assert.equal(signinAskOf({ card: asked })?.signer, undefined, "never from the agent's own card");
+  assert.equal(signinAskOf({ card: asked, signer: "usr_bea" })?.signer, "usr_bea");
+});
+
+test("the card says signed in only once the answer was accepted; a refused one says so and keeps the buttons", async () => {
+  let settle: (ok: boolean) => void = () => undefined;
+  const sent: unknown[] = [];
+  const c = card(rig({}), {
+    answer: (_id, a) => {
+      sent.push(a);
+      return new Promise<boolean>((r) => (settle = r));
+    },
+  });
+  const root = await mount(createRoot, c.el);
+  await flush();
+  await press(find(root, "signin-card-done-btn-blk_1"));
+  assert.equal(find(root, "signin-card-done-blk_1"), null, "not before the server answered");
+  settle(false);
+  await flush();
+  assert.equal(find(root, "signin-card-done-blk_1"), null);
+  assert.match(textOf(find(root, "signin-card-failed-blk_1")), /not saved/);
+  await press(find(root, "signin-card-done-btn-blk_1"));
+  settle(true);
+  await flush();
+  assert.deepEqual(sent, ["done", "done"]);
+  assert.match(textOf(find(root, "signin-card-done-blk_1")), /signed in, \d/);
 });

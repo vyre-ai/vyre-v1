@@ -28,7 +28,7 @@ const line = (over: Partial<GoalLine> = {}): GoalLine => ({
   id: "gol_lab8",
   title: "300 registrations for Lab 8",
   status: "active",
-  owner: "usr_imran",
+  owner: "usr_ilian",
   leadAgentId: "agt_desk",
   threadId: "thr_g",
   deadline: NOW + 4 * DAY,
@@ -48,27 +48,27 @@ test("a goal whose check-ins cannot run says so first, in a few words, whoever l
     missed: 1,
   };
   const held = line({ status: "waiting", blocked });
-  assert.deepEqual(rowNote(held, NOW, PKT, "usr_imran"), {
+  assert.deepEqual(rowNote(held, NOW, PKT, "usr_ilian"), {
     lead: "Not being worked",
     tone: "need",
     text: "Vault locked",
   });
-  assert.deepEqual(rowNote(held, NOW, PKT, "usr_aliza"), {
+  assert.deepEqual(rowNote(held, NOW, PKT, "usr_alina"), {
     lead: "Not being worked",
     tone: "need",
     text: "Vault locked",
   });
-  assert.equal(statusOf(held, "usr_imran").word, "Not being worked");
+  assert.equal(statusOf(held, "usr_ilian").word, "Not being worked");
 });
 
 test("a goal's row says what changes what you do first, else the number and the next check-in", () => {
-  assert.deepEqual(rowNote(line(), NOW, PKT, "usr_imran"), { text: "212 / 300 · Check-in Tomorrow 9:00 AM" });
-  assert.deepEqual(rowNote(line({ status: "waiting" }), NOW, PKT, "usr_imran"), {
+  assert.deepEqual(rowNote(line(), NOW, PKT, "usr_ilian"), { text: "212 / 300 · Check-in Tomorrow 9:00 AM" });
+  assert.deepEqual(rowNote(line({ status: "waiting" }), NOW, PKT, "usr_ilian"), {
     lead: "Waiting on you",
     tone: "need",
     text: "212 / 300",
   });
-  assert.deepEqual(rowNote(line({ status: "waiting" }), NOW, PKT, "usr_aliza"), {
+  assert.deepEqual(rowNote(line({ status: "waiting" }), NOW, PKT, "usr_alina"), {
     lead: "Waiting",
     tone: "need",
     text: "212 / 300",
@@ -266,8 +266,8 @@ test("editing helpers: the finish line loses a closing date, the date field roun
   assert.deepEqual(moved(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
   assert.deepEqual(moved(["a", "b", "c"], 2, 0), ["c", "a", "b"]);
   assert.deepEqual(moved(["a", "b"], 0, 5), ["a", "b"]);
-  assert.equal(nameList(["Aliza", "Rubab"]), "Aliza and Rubab");
-  assert.equal(nameList(["Aliza", "Rubab", "Content"]), "Aliza, Rubab and Content");
+  assert.equal(nameList(["Alina", "Rhoda"]), "Alina and Rhoda");
+  assert.equal(nameList(["Alina", "Rhoda", "Content"]), "Alina, Rhoda and Content");
   assert.equal(canEdit({ owner: "usr_a", status: "draft" }, "usr_a"), true);
   assert.equal(canEdit({ owner: "usr_a", status: "done" }, "usr_a"), false);
   assert.equal(canEdit({ owner: "usr_a", status: "active" }, "usr_b"), false);

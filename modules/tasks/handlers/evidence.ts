@@ -5,7 +5,7 @@ import { findTask, isOpen, raise, saveTask, visibleTo, whoIs } from "../projecti
 import type { DoneWhenKind, Task, TasksCtx } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { mayLetGo } from "./state.ts";
-import { checkProof, heldOrApproval } from "./proof.ts";
+import { checkProof, heldOrApproval, waitsForAWord } from "./proof.ts";
 import { out } from "../projections.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -60,7 +60,7 @@ export async function onEvidence(ctx: TasksCtx, event: Ev & { actor?: string }):
   const closed: string[] = [];
   for (const r of rows) {
     const t = findTask(ctx.db, r.task_id);
-    if (!t || !isOpen(t.state) || t.archived !== undefined || heldOrApproval(t)) continue;
+    if (!t || !isOpen(t.state) || t.archived !== undefined || heldOrApproval(t) || waitsForAWord(t)) continue;
     const spaceWide = p.kind === "connection_on" && event.payload["ownerKind"] === "space";
     if (p.kind !== "meeting_ended" && !spaceWide && !onTheTask(t, event.actor)) continue;
     try {

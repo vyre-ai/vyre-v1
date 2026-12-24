@@ -88,6 +88,12 @@ export function keepSpaceKey(ctx: VaultCtx, providerId: string, models: readonly
   );
 }
 
+/** An account that is its owner's alone again has no Space uses. */
+export function dropUses(ctx: VaultCtx, providerId: string): void {
+  ensureUses(ctx);
+  ctx.db.run(`DELETE FROM vault_provider_uses WHERE "providerId" = ?`, providerId);
+}
+
 /** The models a provider's test listed, kept for a Space account so the engine can tell whether it serves a turn's model. */
 export function keepModels(ctx: VaultCtx, providerId: string, models: readonly string[]): void {
   ensureUses(ctx);

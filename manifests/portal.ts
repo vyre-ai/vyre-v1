@@ -35,6 +35,7 @@ export default defineManifest({
   ],
   capabilities: [
     create("portal.account_create", "Create an outside account for a site (magic link or password, per site)", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { siteId: id.site, email: t.str(), method: t.enm("magic_link", "password") },
       out: { account },
       make: ["site", "/siteId"],
@@ -52,6 +53,7 @@ export default defineManifest({
       errors: ["auth.bad_credentials", "rate_limit.exceeded"],
     }),
     write("portal.link_record", "Link an outside account to a contact or client record with a row rule", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { accountId, recordId: id.record, rowRule: t.json() },
       out: { ok: t.bool() },
       perm: "sites.deploy",
@@ -65,6 +67,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("portal.account_disable", "Disable an outside account", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { accountId },
       out: { ok: t.bool() },
       perm: "sites.deploy",
@@ -79,10 +82,20 @@ export default defineManifest({
       tool: "sites",
       team: true,
     }),
+    read(
+      "portal.file_open",
+      "System: the file behind a file link, checked again when it is opened. Only the host calls it, for /portal/files/<token>",
+      {
+        in: { token: t.str() },
+        out: { name: t.str(), mime: t.str(), base64: t.str() },
+        errors: ["validation.not_found", "auth.invalid_code"],
+      },
+    ),
     create(
       "portal.post",
       "Post into a record conversation or channel as the outside account; lands in the Inbox like any message",
       {
+        gate: { act: "post" },
         in: { accountId, recordId: id.record, body: t.str() },
         out: { messageId: id.message },
         make: ["record", "/recordId"],

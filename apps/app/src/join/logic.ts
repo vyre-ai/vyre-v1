@@ -22,6 +22,8 @@ export interface JoinInvite {
   starting?: { agents: string[]; projects: string[] };
   sso: string[];
   github: boolean;
+  /** nobody owns this Space yet: its one-time claim link has not been used (the sign-in page says how to claim it) */
+  unclaimed?: boolean;
   /** an admin has provided a shared AI key */
   adminKey: boolean;
 }
@@ -363,3 +365,7 @@ export const groupFingerprint = (raw: string): string =>
 export const ADMIN_CODE_LINE = "Check this code matches the one your admin sees:";
 export const adminCode = (invite: { fingerprint?: string }, _state?: { spaceAddress: string }): string | null =>
   invite.fingerprint ? groupFingerprint(invite.fingerprint) : null;
+
+/** What the sign-in page says for a Space nobody has claimed: where the one-time link is and what to do with it. */
+export const UNCLAIMED_LINE =
+  "The person who set this server up claims it with a one-time link. The server wrote it to logs/claim-link.txt in its data folder and printed it when it started. The link lasts 24 hours; restarting the server writes a new one. Open it, choose a username and password, then come back here.";

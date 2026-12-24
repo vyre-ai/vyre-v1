@@ -9,7 +9,7 @@ import {
   WIRE,
   authorize,
   chunked,
-  ctx,
+  quiet,
   fakeClock,
   fakeFetch,
   fixture,
@@ -23,14 +23,13 @@ import type { DriverEvent, ToolResult } from "../src/turn-engine/types.ts";
 const PROVIDERS: ProviderId[] = ["anthropic", "openai", "openrouter", "google", "xai"];
 const sse = (name: string, provider: ProviderId): string => fixture(name, { crlf: provider === "google" });
 
-function open(provider: ProviderId, handler: Parameters<typeof fakeFetch>[0], extra: { maxSteps?: number } = {}) {
+function open(provider: ProviderId, handler: Parameters<typeof fakeFetch>[0]) {
   const f = fakeFetch(handler);
   const driver = createApiDriver(ADAPTERS[provider], {
     authorize,
-    context: () => ctx(),
+    context: () => quiet(),
     fetch: f.fetch,
     clock: fakeClock(),
-    ...extra,
   });
   return { f, session: driver.open(spec(MODELS[provider])) };
 }
@@ -317,20 +316,18 @@ test("cancel while waiting for a tool result ends the send without an error and 
   assert.equal(f.requests.length, 1);
 });
 
-test("a model that keeps calling tools is stopped at the step limit with a named error", async () => {
-  const { f, session: opened } = open("openai", () => ({ chunks: chunked(fixture("openai-tool"), 128) }), {
-    maxSteps: 3,
-  });
+test("a model that keeps making the same call is stopped by the stuck rule, not by a step limit", async () => {
+  const { f, session: opened } = open("openai", () => ({ chunks: chunked(fixture("openai-tool"), 128) }));
   const session = await opened;
   const events = await drive(
     session.send(turnInput(MODELS.openai))[Symbol.asyncIterator](),
     () => LEADS,
     (id, r) => session.sendToolResult(id, r),
   );
-  assert.equal(f.requests.length, 3);
+  assert.equal(f.requests.length, 4, "the same step four times in a row");
   const last = events.at(-1);
   assert.ok(last && last.type === "error");
-  assert.equal(last.code, "engine.step_limit");
+  assert.equal(last.code, "engine.stuck");
 });
 
 test("the thread is the prompt: own replies are assistant turns, other voices are named user turns, the conversation opens and ends with the user", async () => {

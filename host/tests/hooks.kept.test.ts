@@ -26,6 +26,15 @@ const ev = (seq: number, type: string) => ({
   device: null,
 });
 
+/** Until the event is with the consumer. A fixed wait is too short on a busy machine: the stop then comes before the event. */
+async function reached(there: () => boolean) {
+  const end = performance.now() + 30_000;
+  while (!there()) {
+    assert.ok(performance.now() < end, "the event never reached the consumer");
+    await new Promise((done) => setImmediate(done));
+  }
+}
+
 function runner(
   db: Map<string, number>,
   events: ReturnType<typeof ev>[],
@@ -148,7 +157,7 @@ test("a kept event during a stop is not a warning: the runner is closing, so it 
     warns,
   );
   const pass = r.pump();
-  await new Promise((done) => setTimeout(done, 10));
+  await reached(() => !first);
   const closed = r.close();
   release();
   await closed;
@@ -176,7 +185,7 @@ test("close with a bound lets a hanging consumer go: close answers at the bound,
     warns,
   );
   const pass = r.pump();
-  await new Promise((done) => setTimeout(done, 10));
+  await reached(() => got.includes(2));
   const t0 = Date.now();
   await r.close(50);
   assert.ok(Date.now() - t0 < 1_000, "close answered at its bound");
@@ -208,7 +217,7 @@ test("a stop: the pass in flight ends after the event it is on, nothing is hande
     if (seq === 1) await held;
   });
   const pass = r.pump();
-  await new Promise((done) => setTimeout(done, 10));
+  await reached(() => got.includes(1));
   const closed = r.close();
   release();
   await closed;

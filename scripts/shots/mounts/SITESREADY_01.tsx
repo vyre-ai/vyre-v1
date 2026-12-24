@@ -83,7 +83,7 @@ function sites(view: string) {
         state: "ready",
         at: SAMPLE_NOW - 26 * 60 * M,
         finishedAt: SAMPLE_NOW - 26 * 60 * M,
-        by: "usr_rubab",
+        by: "usr_rhoda",
         current: true,
       },
     },
@@ -113,7 +113,7 @@ function sites(view: string) {
       siteId: "sit_north",
       name: "Northwind site",
       kind: "site",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       state: "stopped",
       live: false,
       access: "public",
@@ -168,8 +168,8 @@ export default function Mount(): ReactNode {
     const s = createSampleApps({ deferred: [], sites: rows as never });
     const names: Record<string, string> = {
       usr_anem: "Anem Fatima",
-      usr_rubab: "Rubab Ali",
-      usr_imran: "Imran Ibarra",
+      usr_rhoda: "Rhoda Ali",
+      usr_ilian: "Ilian Ibarra",
     };
     const call = s.data.call;
     const deps =
@@ -200,7 +200,7 @@ export default function Mount(): ReactNode {
               state: "ready",
               at: SAMPLE_NOW - 26 * 60 * M,
               finishedAt: SAMPLE_NOW - 26 * 60 * M,
-              by: "usr_rubab",
+              by: "usr_rhoda",
               commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
             }),
           ];

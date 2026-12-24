@@ -145,3 +145,34 @@ test("a recording the provider or Files no longer has does not stop the erase; a
   );
   assert.ok(rows(u, "telephony_call").includes("cal_pat00001"), "nothing local is removed before the provider copy is");
 });
+
+test("a call on legal hold, by itself, by its contact or by its recording, stays whole: nothing is asked of Twilio or Files first", async () => {
+  const ways: [string, (t: Harness) => void][] = [
+    ["the call", (t) => t.script("host.hook.call.governance.on_hold", () => ({ held: ["cal_pat00001"], overridden: false }))],
+    ["its recording", (t) => t.script("host.hook.call.files.held", () => ({ held: true }))],
+    ["an answer about the recording that cannot be read", (t) => t.script("host.hook.call.files.held", () => ({}))],
+  ];
+  for (const [why, held] of ways) {
+    const t = harness();
+    seed(t);
+    held(t);
+    await assert.rejects(h.callErase(t.ctx, { callId: "cal_pat00001", idempotencyKey: "k1" }), (e) => (e as { error?: { code?: string } }).error?.code === "permission.on_hold", why);
+    for (const cap of ["twilio.recording.delete", "files.delete", "files.purge", "inbox.item.erase"]) assert.equal(t.calls(cap).length, 0, `${why}: ${cap}`);
+    assert.deepEqual(rows(t, "telephony_call"), ["cal_other001", "cal_pat00001"], why);
+    assert.equal(t.named("call.erased").length, 0, why);
+  }
+});
+
+test("a text or a call on legal hold stays, also when only the conversation is held", async () => {
+  const t = harness();
+  seed(t);
+  t.script("inbox.item.erase", () => ({ erased: true }));
+  t.script("host.hook.call.inbox.held", () => ({ held: true }));
+  await assert.rejects(() => h.smsErase(t.ctx, { smsId: "sms_pat00001", idempotencyKey: "k1" }), /on legal hold/);
+  await assert.rejects(() => h.callErase(t.ctx, { callId: "cal_other001", idempotencyKey: "k1" }), /on legal hold/);
+  t.script("host.hook.call.inbox.held", () => ({ held: false }));
+  t.script("host.hook.call.governance.on_hold", () => ({ held: ["sms_pat00001"], overridden: false }));
+  await assert.rejects(() => h.smsErase(t.ctx, { smsId: "sms_pat00001", idempotencyKey: "k2" }), /on legal hold/);
+  assert.deepEqual(rows(t, "telephony_sms"), ["sms_other001", "sms_pat00001"]);
+  assert.equal(t.calls("inbox.item.erase").length, 0, "nothing went before the question");
+});

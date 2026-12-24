@@ -11,7 +11,7 @@ Add a skill shared with you, so it applies to you and your agents, or say Not no
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

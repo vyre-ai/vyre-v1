@@ -971,3 +971,80 @@ test("end to end: an event reaches a webhook through the consumer, the dispatche
     [[e.id, "delivered", 1]],
   );
 });
+
+test("webhooks: only the maker may change where it goes, what it carries or its key; anyone who manages webhooks may still switch it off or delete it", async () => {
+  const h = harness();
+  const { webhook } = await create(h);
+  const other = h.as("usr_member");
+  for (const change of [
+    { url: "https://elsewhere.example.com/in" },
+    { eventTypes: ["*"] },
+    { filter: { "/type": "contact" } },
+    { name: "Mine now" },
+  ])
+    await rejects(H["webhooks.update"](other, { webhookId: webhook.id, ...change }), "permission.role_lacks_permission");
+  await rejects(H["webhooks.rotate_secret"](other, { webhookId: webhook.id }), "permission.role_lacks_permission");
+  assert.equal(hook(h, webhook.id).url, "https://hooks.example.com/orders");
+  const off = await H["webhooks.update"](other, { webhookId: webhook.id, active: false });
+  assert.equal(off.webhook.active, false);
+  await rejects(H["webhooks.update"](other, { webhookId: webhook.id, active: true }), "permission.role_lacks_permission");
+  await H["webhooks.delete"](other, { webhookId: webhook.id });
+});
+
+test("webhooks.send_delivery: only the server starts a delivery", async () => {
+  const h = harness();
+  seedExampleWorld(h);
+  const { webhook } = await hooked(h);
+  const e = addEvent(h, { type: "record.updated", entity: "record", entity_id: "rec_9", payload: {} });
+  for (const who of [h.as("usr_a1b2c3"), h.as("usr_member")])
+    await rejects(
+      H["webhooks.send_delivery"](who, { webhookId: webhook.id, eventId: e.id, attempt: 1, idempotencyKey: "x" } as never),
+      "permission.role_lacks_permission",
+    );
+  assert.equal(h.sent.length, 0);
+});
+
+test("webhooks.send_delivery: a retry reads again what the maker may see, and sends nothing they no longer may", async () => {
+  const h = harness();
+  seedExampleWorld(h);
+  const { webhook } = await hooked(h);
+  const e = addEvent(h, { type: "task.completed", payload: {} });
+  h.replies.push({ status: 503 });
+  assert.equal((await sendDelivery(h, webhook.id, e.id, 1)).delivery.state, "retrying");
+  h.raw.run(`UPDATE events_webhook SET created_by = ? WHERE id = ?`, "usr_stranger", webhook.id);
+  h.advance(30_000);
+  const out = await sendDelivery(h, webhook.id, e.id, 2);
+  assert.equal(out.delivery.state, "failed");
+  assert.equal(h.sent.length, 1, "only the first try went out");
+  assert.equal(deliveries(h, webhook.id)[0]!.state, "failed", "the try that happened stays in the log");
+});
+
+test("webhooks.replay_delivery: sends only what the maker may still see; a sample event can still be sent again", async () => {
+  const h = harness();
+  seedExampleWorld(h);
+  const { webhook } = await hooked(h);
+  const e = addEvent(h, { type: "task.completed", payload: {} });
+  const first = await sendDelivery(h, webhook.id, e.id);
+  const sample = await H["webhooks.test"](admin(h), { webhookId: webhook.id, idempotencyKey: "t1" } as never);
+  h.raw.run(`UPDATE events_webhook SET created_by = ? WHERE id = ?`, "usr_stranger", webhook.id);
+  await rejects(
+    H["webhooks.replay_delivery"](admin(h), { deliveryId: first.delivery.id, idempotencyKey: "r1" } as never),
+    "validation.not_found",
+    /no longer be read/,
+  );
+  assert.equal(h.sent.length, 2, "nothing more was sent");
+  const again = await H["webhooks.replay_delivery"](admin(h), { deliveryId: sample.delivery.id, idempotencyKey: "r2" } as never);
+  assert.equal(again.delivery.state, "delivered");
+});
+
+test("webhooks.send_delivery: a call passed on for someone else is not the server's own", async () => {
+  const h = harness();
+  seedExampleWorld(h);
+  const { webhook } = await hooked(h);
+  const e = addEvent(h, { type: "task.completed", payload: {} });
+  await rejects(
+    H["webhooks.send_delivery"]({ ...h.system(), forwarded: true } as never, { webhookId: webhook.id, eventId: e.id, attempt: 1, idempotencyKey: "f" } as never),
+    "permission.role_lacks_permission",
+  );
+  assert.equal(h.sent.length, 0);
+});

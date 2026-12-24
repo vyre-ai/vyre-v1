@@ -4940,13 +4940,6 @@ export const screens: ScreenIndexEntry[] = [
           "page": "/state/page",
           "strokes": "/draft/strokes"
         }
-      },
-      "shareExternal": {
-        "cap": "files.share_external",
-        "input": {
-          "fileId": "/state/fileId",
-          "expiresAt": "/draft/expiresAt"
-        }
       }
     },
     "needs": [],

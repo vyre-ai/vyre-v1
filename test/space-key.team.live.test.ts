@@ -59,7 +59,9 @@ async function vendor(seen: Seen[], out: Set<string> = new Set()): Promise<{ bas
           res.end('{"error":{"message":"usage limit reached for this model"}}');
           return;
         }
-        const last = [...(body.messages ?? [])].reverse().find((m) => m.role === "user");
+        // the last thing a person said: Vyre's own notes for the turn (the operator message) ride after it as a user message of their own and are not what was said
+        const textOf = (c: unknown): string => (typeof c === "string" ? c : JSON.stringify(c ?? ""));
+        const last = [...(body.messages ?? [])].reverse().find((m) => m.role === "user" && !textOf(m.content).startsWith("<vyre-operator"));
         const said = typeof last?.content === "string" ? last.content : JSON.stringify(last?.content ?? "");
         const who = /from (\w+)/.exec(said)?.[1] ?? "someone";
         const chunk = (d: unknown, finish: string | null = null) =>

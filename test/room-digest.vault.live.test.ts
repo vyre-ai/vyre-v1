@@ -50,10 +50,12 @@ test(
         scope: "mine",
       });
       assert.equal(prov.status, 200, JSON.stringify(prov.data));
-      assert.equal(
-        (await as(maya.token, "providers.set_space_use", { providerId: prov.data.provider.id, allow: true })).status,
-        200,
-      );
+      // a plain member may not share a folder with everyone, so she cannot give her key to the Space: she is told why, also the second time, and the key stays hers alone
+      for (const press of ["first", "second"]) {
+        const no = await as(maya.token, "providers.set_space_use", { providerId: prov.data.provider.id, allow: true });
+        assert.equal(no.status, 422, `${press} press: ${JSON.stringify(no.data)}`);
+        assert.match(JSON.stringify(no.data), /could not be shared with everyone in the Space/, press);
+      }
       assert.equal((await api(d, d.token, "engine.pool.status", {})).status, 200, "the engine runtime is built");
       const agent = (await as(maya.token, "agents.create", { name: "Intake", role: "You answer briefly." })).data.agent
         .agentId as string;

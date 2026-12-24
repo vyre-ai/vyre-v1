@@ -148,6 +148,9 @@ export type AccessAutomationSendersOut = {
         expiresAt?: number;
         export?: boolean;
         reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
       };
       by: string;
       source?: string;
@@ -202,6 +205,24 @@ export type AccessClearsIn = {
 };
 export type AccessClearsOut = {
   clears: boolean;
+};
+export type AccessClientLinkIn = {
+  madeBy: string;
+  actingFor?: string;
+  target: {
+    type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+    id: string;
+  };
+};
+export type AccessClientLinkOut = {
+  ok: boolean;
+  why?: "sees" | "label" | "setting";
+};
+export type AccessCompanyHoldsIn = {
+  agentId: string;
+};
+export type AccessCompanyHoldsOut = {
+  holds: boolean;
 };
 export type AccessConnectorBuilderGrantIn = {
   agentId: string;
@@ -370,6 +391,9 @@ export type AccessGrantsListOut = {
         expiresAt?: number;
         export?: boolean;
         reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
       };
       by: string;
       source?: string;
@@ -392,6 +416,9 @@ export type AccessGrantsUpdateIn = {
     expiresAt?: number;
     export?: boolean;
     reshare?: boolean;
+    narrower?: {
+      only: Array<string>;
+    };
   };
 };
 export type AccessGrantsUpdateOut = {
@@ -417,6 +444,9 @@ export type AccessGrantsUpdateOut = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -548,6 +578,9 @@ export type AccessGroupsGetOut = {
         expiresAt?: number;
         export?: boolean;
         reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
       };
       by: string;
       source?: string;
@@ -654,6 +687,9 @@ export type AccessJoinShareOut = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -776,6 +812,9 @@ export type AccessPrincipalsEffectiveOut = {
         expiresAt?: number;
         export?: boolean;
         reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
       };
       by: string;
       source?: string;
@@ -878,6 +917,15 @@ export type AccessReachOut = {
       title?: string;
     }>;
 };
+export type AccessReachGrantIn = {
+  threadId: string;
+  give?: Array<string>;
+  revoke?: Array<string>;
+};
+export type AccessReachGrantOut = {
+  given: number;
+  taken: number;
+};
 export type AccessRecordMarksIn = {
   type: string;
 };
@@ -948,6 +996,9 @@ export type AccessRequestsApproveOut = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -1040,6 +1091,9 @@ export type AccessReviewsGetOut = {
           expiresAt?: number;
           export?: boolean;
           reshare?: boolean;
+          narrower?: {
+            only: Array<string>;
+          };
         };
         by: string;
         source?: string;
@@ -1250,6 +1304,9 @@ export type AccessShareIn = {
     expiresAt?: number;
     export?: boolean;
     reshare?: boolean;
+    narrower?: {
+      only: Array<string>;
+    };
   };
   source?: string;
   export?: boolean;
@@ -1282,6 +1339,9 @@ export type AccessShareOut = {
       expiresAt?: number;
       export?: boolean;
       reshare?: boolean;
+      narrower?: {
+        only: Array<string>;
+      };
     };
     by: string;
     source?: string;
@@ -1318,6 +1378,9 @@ export type AccessSharesOfOut = {
           expiresAt?: number;
           export?: boolean;
           reshare?: boolean;
+          narrower?: {
+            only: Array<string>;
+          };
         };
         by: string;
         source?: string;
@@ -1337,6 +1400,47 @@ export type AccessSharesOfOut = {
     share: boolean;
     export: boolean;
   };
+};
+export type AccessTvListsIn = {
+  screenId: string;
+  lists: Array<string>;
+};
+export type AccessTvListsOut = {
+  granted: Array<{
+      id: string;
+      subject: {
+        kind: "person" | "agent" | "actor" | "service" | "group" | "role" | "link";
+        id: string;
+      };
+      resource: {
+        type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+        id: string;
+      };
+      level: "view" | "use" | "edit" | "manage";
+      conditions: {
+        rowFilter?: unknown;
+        hiddenFields?: Array<string>;
+        labelCeiling?: "public" | "internal" | "confidential" | "restricted";
+        window?: {
+          from: number;
+          to: number;
+        };
+        expiresAt?: number;
+        export?: boolean;
+        reshare?: boolean;
+        narrower?: {
+          only: Array<string>;
+        };
+      };
+      by: string;
+      source?: string;
+      createdAt: number;
+    }>;
+  revoked: number;
+  refused: Array<{
+      type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+      id: string;
+    }>;
 };
 export type AccessUnshareIn = {
   grantId?: string;
@@ -1423,6 +1527,7 @@ export type AgentsCreateIn = {
   name: string;
   role?: string;
   face?: string;
+  team?: string;
   model?: string;
   ownerId?: string;
   computer?: boolean;
@@ -1431,6 +1536,7 @@ export type AgentsCreateIn = {
     allowed: Array<string>;
     denied: Array<string>;
   };
+  copiedTools?: boolean;
   instructions?: string;
   limits?: {
     runCostMicros?: number;
@@ -1452,7 +1558,9 @@ export type AgentsCreateOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1465,6 +1573,8 @@ export type AgentsCreateOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1484,8 +1594,10 @@ export type AgentsCreateOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
+  leftOut?: Array<string>;
 };
 export type AgentsDeleteIn = {
   agentId: string;
@@ -1531,6 +1643,20 @@ export type AgentsDeletePreviewOut = {
   backupsKeptDays?: number;
   refused?: string;
 };
+export type AgentsDraftIn = {
+  sentence: string;
+};
+export type AgentsDraftOut = {
+  role: string;
+  team?: string;
+  instructions?: string;
+  drafted: boolean;
+  similar: Array<{
+      agentId: string;
+      name: string;
+      role?: string;
+    }>;
+};
 export type AgentsErasedIn = Record<string, unknown>;
 export type AgentsErasedOut = {
   agents: Array<{
@@ -1538,6 +1664,12 @@ export type AgentsErasedOut = {
       name: string;
       erasedAt: number;
     }>;
+};
+export type AgentsExistsIn = {
+  agentId: string;
+};
+export type AgentsExistsOut = {
+  exists: boolean;
 };
 export type AgentsGetIn = {
   agentId: string;
@@ -1549,7 +1681,9 @@ export type AgentsGetOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1562,6 +1696,8 @@ export type AgentsGetOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1581,6 +1717,7 @@ export type AgentsGetOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -1601,7 +1738,9 @@ export type AgentsInstructionAppendOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1614,6 +1753,8 @@ export type AgentsInstructionAppendOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1633,10 +1774,25 @@ export type AgentsInstructionAppendOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
   added: boolean;
   versionId?: string;
+  undoVersionId?: string;
+};
+export type AgentsInstructionListIn = {
+  agentId: string;
+};
+export type AgentsInstructionListOut = {
+  lines: Array<string>;
+};
+export type AgentsInstructionRemoveIn = {
+  agentId: string;
+  line: string;
+};
+export type AgentsInstructionRemoveOut = {
+  removed: boolean;
   undoVersionId?: string;
 };
 export type AgentsLimitsGetIn = {
@@ -1652,6 +1808,18 @@ export type AgentsLimitsGetOut = {
     tokensPerDay?: number;
   };
   source: Record<string, "agent" | "person" | "space">;
+};
+export type AgentsLineIn = {
+  agentId: string;
+};
+export type AgentsLineOut = {
+  line: Array<{
+      id: string;
+      name: string;
+      ownerId: string;
+      dayCostMicros?: number;
+      monthCostMicros?: number;
+    }>;
 };
 export type AgentsListIn = {
   section?: "personal" | "shared" | "space";
@@ -1670,7 +1838,9 @@ export type AgentsListOut = {
       kind?: "assistant" | "teammate" | "agent";
       runtime?: "vyre" | "outside";
       face: string;
+      voice?: string;
       role?: string;
+      team?: string;
       status: "awake" | "working" | "asleep" | "paused";
       pausedReason?: string;
       pausedBy?: string;
@@ -1683,6 +1853,8 @@ export type AgentsListOut = {
       accountKey?: string;
       accountFallback: Array<string>;
       memoryKey?: string;
+      accountPickedBy?: string;
+      workPickedBy?: string;
       workKey?: string;
       switchOnLimit?: boolean;
       toolsAllowed: Array<string>;
@@ -1702,6 +1874,7 @@ export type AgentsListOut = {
       createdAt: number;
       lastActiveAt?: number;
       teammateOf?: string;
+      madeBy?: string;
       chatOf?: string;
     }>;
   next?: string;
@@ -1714,7 +1887,9 @@ export type AgentsMemoryKeyGetOut = {
   memoryKey?: string;
   ownerId: string;
 };
-export type AgentsNextIn = Record<string, unknown>;
+export type AgentsNextIn = {
+  wait?: boolean;
+};
 export type AgentsNextOut = {
   job: ({
     jobId: string;
@@ -1749,8 +1924,16 @@ export type AgentsOutsideEnqueueIn = {
 export type AgentsOutsideEnqueueOut = {
   queued: boolean;
 };
+export type AgentsOutsideGiveBackIn = {
+  agentId: string;
+  jobId: string;
+};
+export type AgentsOutsideGiveBackOut = {
+  queued: boolean;
+};
 export type AgentsOutsideSeenIn = {
   agentId: string;
+  waiting?: boolean;
 };
 export type AgentsOutsideSeenOut = {
   ok: boolean;
@@ -1772,7 +1955,9 @@ export type AgentsPauseOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1785,6 +1970,8 @@ export type AgentsPauseOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1804,6 +1991,7 @@ export type AgentsPauseOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -1835,7 +2023,9 @@ export type AgentsRestoreOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1848,6 +2038,8 @@ export type AgentsRestoreOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1867,6 +2059,7 @@ export type AgentsRestoreOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -1882,7 +2075,9 @@ export type AgentsRestoreVersionOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1895,6 +2090,8 @@ export type AgentsRestoreVersionOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1914,6 +2111,7 @@ export type AgentsRestoreVersionOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -1927,7 +2125,9 @@ export type AgentsResumeOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1940,6 +2140,8 @@ export type AgentsResumeOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -1959,6 +2161,7 @@ export type AgentsResumeOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -1973,7 +2176,9 @@ export type AgentsRoleLineSetOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -1986,6 +2191,8 @@ export type AgentsRoleLineSetOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -2005,6 +2212,7 @@ export type AgentsRoleLineSetOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
   undoVersionId: string;
@@ -2024,6 +2232,7 @@ export type AgentsRoutineDelegateOut = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2074,6 +2283,7 @@ export type AgentsRoutineRunNowOut = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2102,6 +2312,7 @@ export type AgentsRoutineSaveIn = {
   routineId?: string;
   title: string;
   cron?: string;
+  tz?: string;
   prompt: string;
   channelId?: string;
   enabled?: boolean;
@@ -2118,6 +2329,7 @@ export type AgentsRoutineSaveOut = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2149,6 +2361,7 @@ export type AgentsRoutinesListOut = {
       agentId: string;
       title: string;
       cron?: string;
+      tz?: string;
       prompt: string;
       channelId?: string;
       enabled: boolean;
@@ -2182,7 +2395,9 @@ export type AgentsSetOwnerOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -2195,6 +2410,8 @@ export type AgentsSetOwnerOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -2214,6 +2431,7 @@ export type AgentsSetOwnerOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -2347,6 +2565,57 @@ export type AgentsSummaryOut = {
     }>;
   watches: Array<string>;
 };
+export type AgentsTeamSetIn = {
+  agentId: string;
+  team: string;
+};
+export type AgentsTeamSetOut = {
+  agent: {
+    agentId: string;
+    name: string;
+    kind?: "assistant" | "teammate" | "agent";
+    runtime?: "vyre" | "outside";
+    face: string;
+    voice?: string;
+    role?: string;
+    team?: string;
+    status: "awake" | "working" | "asleep" | "paused";
+    pausedReason?: string;
+    pausedBy?: string;
+    ownerId: string;
+    folderId: string;
+    model?: string;
+    fallbackModel?: string;
+    helperModels?: "same_provider" | "any" | "ask";
+    accountPolicy: "asker" | "key";
+    accountKey?: string;
+    accountFallback: Array<string>;
+    memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
+    workKey?: string;
+    switchOnLimit?: boolean;
+    toolsAllowed: Array<string>;
+    toolsDenied: Array<string>;
+    vaultKeys: Array<string>;
+    limits: {
+      runCostMicros?: number;
+      dayCostMicros?: number;
+      monthCostMicros?: number;
+      turnsPerDay?: number;
+      minutesPerRun?: number;
+      tokensPerDay?: number;
+    };
+    captureMode: "auto" | "propose" | "auto_low_risk" | "off";
+    hasComputer: boolean;
+    templateVersion: number;
+    createdAt: number;
+    lastActiveAt?: number;
+    teammateOf?: string;
+    madeBy?: string;
+    chatOf?: string;
+  };
+};
 export type AgentsTemplateApplyIn = {
   scope: "all" | "one";
   agentId?: string;
@@ -2400,7 +2669,9 @@ export type AgentsUpdateOut = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -2413,6 +2684,8 @@ export type AgentsUpdateOut = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -2432,6 +2705,7 @@ export type AgentsUpdateOut = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
 };
@@ -2745,10 +3019,114 @@ export type AutomationsAnalyticsOut = {
 };
 export type AutomationsCodeReachIn = {
   hosts: Array<string>;
+  handed?: unknown;
   idempotencyKey: string;
 };
 export type AutomationsCodeReachOut = {
   ok: boolean;
+};
+export type AutomationsConfirmMineIn = {
+  automationId: string;
+  expectedVersion: number;
+};
+export type AutomationsConfirmMineOut = {
+  automation: {
+    id: string;
+    name: string;
+    description?: string;
+    kind: "personal" | "space";
+    groupId?: string;
+    ownerId: string;
+    status: "on" | "off" | "draft" | "paused";
+    pausedReason?: string;
+    version: number;
+    definition: {
+      triggers: Array<{
+          key: string;
+          config?: Record<string, unknown>;
+          filter?: unknown;
+        }>;
+      nodes: Array<{
+          id: string;
+          key: string;
+          title?: string;
+          input: Record<string, unknown>;
+          next?: Array<string>;
+          branches?: Array<{
+              label: string;
+              to: string;
+              when?: string;
+            }>;
+          onError?: {
+            mode: "fail" | "continue" | "retry" | "route" | "skip" | "substitute";
+            max?: number;
+            route?: string;
+            codes?: Array<string>;
+            output?: unknown;
+          };
+          ai?: {
+            agentId?: string;
+            keyId?: string;
+            backupKeyId?: string;
+            assigned?: {
+              kind: "person" | "agent" | "group" | "role" | "automation";
+              id: string;
+            };
+            reviewer?: {
+              kind: "person" | "agent" | "group" | "role" | "automation";
+              id: string;
+            };
+            approver?: {
+              kind: "person" | "agent" | "group" | "role" | "automation";
+              id: string;
+            };
+            timeoutMinutes?: number;
+            nudgeMinutes?: number;
+            escalateTo?: {
+              kind: "person" | "agent" | "group" | "role" | "automation";
+              id: string;
+            };
+            mode?: "answer" | "task";
+            doneMeans?: Array<string>;
+            skills?: Array<string>;
+          };
+          askBeforeSending?: boolean;
+        }>;
+      start?: Array<string>;
+      allowSelfTrigger?: boolean;
+      ai?: {
+        keyId?: string;
+        backupKeyId?: string;
+      };
+    };
+    followers: Array<string>;
+    alerts: {
+      who: Array<{
+          kind: "person" | "agent" | "actor" | "service" | "group" | "role" | "link";
+          id: string;
+        }>;
+      when: {
+        mode: "every" | "after_n";
+        n?: number;
+      };
+      where: {
+        needsYou: boolean;
+        dm: boolean;
+        channelId?: string;
+      };
+      escalation: Array<{
+          to: {
+            kind: "person" | "agent" | "actor" | "service" | "group" | "role" | "link";
+            id: string;
+          };
+          afterHours: number;
+        }>;
+    };
+    createdBy?: string;
+    createdAt: number;
+    updatedAt: number;
+    runsAs?: string;
+  };
 };
 export type AutomationsConnectOptionsIn = Record<string, unknown>;
 export type AutomationsConnectOptionsOut = {
@@ -2885,6 +3263,7 @@ export type AutomationsCreateIn = {
   };
   groupId?: string;
   folderId?: string;
+  copyOf?: string;
   idempotencyKey: string;
 };
 export type AutomationsCreateOut = {
@@ -2980,6 +3359,7 @@ export type AutomationsCreateOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -3102,6 +3482,7 @@ export type AutomationsDraftDiscardOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -3170,6 +3551,12 @@ export type AutomationsDraftDiscardOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 export type AutomationsDraftProposeIn = {
@@ -3329,6 +3716,7 @@ export type AutomationsDraftProposeOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -3397,6 +3785,12 @@ export type AutomationsDraftProposeOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -3464,6 +3858,12 @@ export type AutomationsDraftProposeOut = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   ok: boolean;
   issues: Array<unknown>;
@@ -3625,6 +4025,7 @@ export type AutomationsDraftSaveOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -3693,6 +4094,12 @@ export type AutomationsDraftSaveOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 export type AutomationsDraftConnectorIn = {
@@ -3914,11 +4321,28 @@ export type AutomationsGetOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
   };
+  authors?: Array<{
+      stepId: string;
+      by: string;
+      person: boolean;
+      outside?: boolean;
+    }>;
+  unkept?: boolean;
   canEdit?: boolean;
+  missed?: {
+    count: number;
+    lastAt?: number;
+    reason: "late" | "busy" | "not_started" | "unreadable" | "license";
+    why: string;
+  };
+  failedInRow?: number;
+  reads?: Array<string>;
+  draftReads?: Array<string>;
   draft?: {
     definition: {
       triggers: Array<{
@@ -3983,6 +4407,12 @@ export type AutomationsGetOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -4050,6 +4480,12 @@ export type AutomationsGetOut = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 export type AutomationsGroupsCreateIn = {
@@ -4248,9 +4684,22 @@ export type AutomationsListOut = {
         runId: string;
         status: string;
         at: number;
+        why?: string;
       };
       failedRuns: number;
+      missed?: {
+        count: number;
+        lastAt?: number;
+        reason: "late" | "busy" | "not_started" | "unreadable" | "license";
+        why: string;
+      };
+      failedInRow?: number;
       sentence?: string;
+      when?: string;
+      does?: string;
+      usesAi?: boolean;
+      keeper?: string;
+      next?: Array<number>;
     }>;
   next?: string;
   total?: number;
@@ -4352,6 +4801,7 @@ export type AutomationsMakeLiveOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -4420,6 +4870,12 @@ export type AutomationsMakeLiveOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 export type AutomationsMakePersonalCopyIn = {
@@ -4520,6 +4976,7 @@ export type AutomationsMakePersonalCopyOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -4652,6 +5109,7 @@ export type AutomationsMoveOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -4797,6 +5255,7 @@ export type AutomationsPackagesImportOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -4841,6 +5300,7 @@ export type AutomationsPreviewPromoteOut = {
       }>;
     vaultNames: Array<string>;
     connections: Array<string>;
+    reads: Array<string>;
     keysToReplace: Array<{
         stepId: string;
         keyId: string;
@@ -4951,6 +5411,7 @@ export type AutomationsPromoteOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -4963,6 +5424,7 @@ export type AutomationsPromoteOut = {
       }>;
     vaultNames: Array<string>;
     connections: Array<string>;
+    reads: Array<string>;
     keysToReplace: Array<{
         stepId: string;
         keyId: string;
@@ -5066,6 +5528,7 @@ export type AutomationsProposalAcceptOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -5134,6 +5597,12 @@ export type AutomationsProposalAcceptOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -5201,6 +5670,12 @@ export type AutomationsProposalAcceptOut = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
 };
 export type AutomationsProposalDiscardIn = {
@@ -5299,6 +5774,7 @@ export type AutomationsProposalDiscardOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -5367,6 +5843,12 @@ export type AutomationsProposalDiscardOut = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -5434,6 +5916,12 @@ export type AutomationsProposalDiscardOut = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   removed?: boolean;
 };
@@ -5606,6 +6094,7 @@ export type AutomationsRestoreVersionOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -5773,6 +6262,7 @@ export type AutomationsSetEnabledOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -5875,6 +6365,7 @@ export type AutomationsSetOwnerOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -5902,6 +6393,7 @@ export type AutomationsStepAskIn = {
 };
 export type AutomationsStepAskOut = {
   ok: boolean;
+  yesOf?: string;
 };
 export type AutomationsStepsListIn = {
   category?: "data" | "send" | "ai" | "control" | "wait" | "code" | "sheet" | "sign" | "journey";
@@ -6042,6 +6534,7 @@ export type AutomationsTemplatesUseOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -6195,6 +6688,7 @@ export type AutomationsUndeleteOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -6358,6 +6852,7 @@ export type AutomationsUpdateOut = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -6463,6 +6958,12 @@ export type AutomationsVersionsOut = {
       at: number;
       reason?: string;
       name?: string;
+      authors?: Array<{
+          stepId: string;
+          by: string;
+          person: boolean;
+          outside?: boolean;
+        }>;
     }>;
 };
 export type AutomationsWatchesCheckIn = {
@@ -6890,6 +7391,7 @@ export type BookingsBookOut = {
     hostId: string;
     state: "booked" | "cancelled" | "rescheduled";
   };
+  confirmationSent?: boolean;
 };
 export type BookingsCancelIn = {
   bookingId: string;
@@ -7884,6 +8386,7 @@ export type ChannelsAgentWatchSetOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -7892,9 +8395,11 @@ export type ChannelsAgentWatchSetOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -7924,6 +8429,7 @@ export type ChannelsAgentsAddOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -7932,9 +8438,11 @@ export type ChannelsAgentsAddOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -7963,6 +8471,7 @@ export type ChannelsAgentsRemoveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -7971,9 +8480,11 @@ export type ChannelsAgentsRemoveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8001,6 +8512,7 @@ export type ChannelsArchiveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8009,9 +8521,11 @@ export type ChannelsArchiveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8047,6 +8561,7 @@ export type ChannelsCreateOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8055,9 +8570,11 @@ export type ChannelsCreateOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8092,6 +8609,7 @@ export type ChannelsGetOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8100,9 +8618,11 @@ export type ChannelsGetOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8146,6 +8666,7 @@ export type ChannelsJoinOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8154,9 +8675,11 @@ export type ChannelsJoinOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8194,6 +8717,7 @@ export type ChannelsListOut = {
           provider?: string;
           effort?: "low" | "medium" | "high" | "max";
           accountRef?: string;
+          accountPickedBy?: string;
           watches?: boolean;
           when?: "always" | "topics" | "hours";
           topics?: string;
@@ -8202,9 +8726,11 @@ export type ChannelsListOut = {
           style?: "short" | "full";
           quiet?: boolean;
           owned?: boolean;
+          fromSeq?: number;
         }>;
       unread: number;
       createdAt: number;
+      mayManage?: boolean;
       restricted?: boolean;
     }>;
   next?: string;
@@ -8238,6 +8764,7 @@ export type ChannelsMembersAddOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8246,9 +8773,11 @@ export type ChannelsMembersAddOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8277,6 +8806,7 @@ export type ChannelsMembersRemoveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8285,9 +8815,11 @@ export type ChannelsMembersRemoveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8360,6 +8892,7 @@ export type ChannelsUnarchiveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8368,9 +8901,11 @@ export type ChannelsUnarchiveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8401,6 +8936,7 @@ export type ChannelsUpdateOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8409,9 +8945,11 @@ export type ChannelsUpdateOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -8502,7 +9040,7 @@ export type ChatAsksOfOut = {
       scopeId?: string;
       listed: boolean;
       planMode: boolean;
-      mode?: "ask" | "auto" | "plan";
+      mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
@@ -8515,6 +9053,7 @@ export type ChatAsksOfOut = {
           provider?: string;
           effort?: "low" | "medium" | "high" | "max";
           accountRef?: string;
+          accountPickedBy?: string;
           watches?: boolean;
           when?: "always" | "topics" | "hours";
           topics?: string;
@@ -8523,9 +9062,20 @@ export type ChatAsksOfOut = {
           style?: "short" | "full";
           quiet?: boolean;
           owned?: boolean;
+          fromSeq?: number;
         }>;
       createdAt: number;
       closedAt?: number;
+      projectId?: string;
+      reach?: "project" | "people";
+      closedBy?: string;
+      closedHow?: "person" | "work_done";
+      foldedInto?: string;
+      line?: string;
+      lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+      lineAt?: number;
+      working?: boolean;
+      pieceId?: string;
       joinedAt?: Record<string, unknown>;
       sharedAt?: number;
       replyCount?: number;
@@ -8552,6 +9102,7 @@ export type ChatCatchUpIn = {
 };
 export type ChatCatchUpOut = {
   unread: number;
+  foldedInto?: string;
   since: number;
   top: number;
   firstMessageId?: string;
@@ -8664,6 +9215,7 @@ export type ChatEditOut = {
       routineOwner: string;
     };
     paidBy?: string;
+    filledBy?: string;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -8709,7 +9261,7 @@ export type ChatForkOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -8722,6 +9274,7 @@ export type ChatForkOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8730,9 +9283,20 @@ export type ChatForkOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -8757,6 +9321,7 @@ export type ChatHandoffIn = {
   threadId: string;
   toAgentId: string;
   note: string;
+  idempotencyKey?: string;
 };
 export type ChatHandoffOut = {
   thread: {
@@ -8773,7 +9338,7 @@ export type ChatHandoffOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -8786,6 +9351,7 @@ export type ChatHandoffOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8794,9 +9360,20 @@ export type ChatHandoffOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -8895,7 +9472,7 @@ export type ChatHelperStartOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -8908,6 +9485,7 @@ export type ChatHelperStartOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -8916,9 +9494,20 @@ export type ChatHelperStartOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -8990,6 +9579,7 @@ export type ChatHistoryPageOut = {
         routineOwner: string;
       };
       paidBy?: string;
+      filledBy?: string;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -9106,6 +9696,7 @@ export type ChatMessageGetOut = {
       routineOwner: string;
     };
     paidBy?: string;
+    filledBy?: string;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -9176,6 +9767,7 @@ export type ChatMessagesListOut = {
         routineOwner: string;
       };
       paidBy?: string;
+      filledBy?: string;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -9192,6 +9784,7 @@ export type ChatMessagesListOut = {
         }>;
     }>;
   hasMore: boolean;
+  foldedInto?: string;
 };
 export type ChatNoteOfferAnswerIn = {
   threadId: string;
@@ -9257,7 +9850,7 @@ export type ChatOpenAsChatOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -9270,6 +9863,7 @@ export type ChatOpenAsChatOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -9278,9 +9872,20 @@ export type ChatOpenAsChatOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -9373,6 +9978,7 @@ export type ChatPinsListOut = {
         routineOwner: string;
       };
       paidBy?: string;
+      filledBy?: string;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -9399,8 +10005,10 @@ export type ChatPlanProposeIn = {
   docFileId?: string;
 };
 export type ChatPlanProposeOut = {
-  planId: string;
-  blockId: string;
+  planId?: string;
+  blockId?: string;
+  messageId?: string;
+  notAsked?: string;
 };
 export type ChatPlanRejectIn = {
   threadId: string;
@@ -9493,6 +10101,7 @@ export type ChatPostOut = {
       routineOwner: string;
     };
     paidBy?: string;
+    filledBy?: string;
     depth: number;
     attachments: Array<string>;
     reactions: Array<{
@@ -9531,8 +10140,9 @@ export type ChatQuestionAskIn = {
   };
 };
 export type ChatQuestionAskOut = {
-  blockId: string;
+  blockId?: string;
   messageId: string;
+  notAsked?: string;
 };
 export type ChatQuestionWithdrawIn = {
   threadId: string;
@@ -9783,6 +10393,20 @@ export type ChatRoundDiscussIn = {
 export type ChatRoundDiscussOut = {
   threadId: string;
 };
+export type ChatRuleLineIn = {
+  threadId: string;
+  body: string;
+  turn?: {
+    turnId: string;
+    code: string;
+    fix?: string;
+    ask?: string;
+    askName?: string;
+  };
+};
+export type ChatRuleLineOut = {
+  messageId: string;
+};
 export type ChatScreenGetIn = {
   threadId: string;
   messageId?: string;
@@ -9884,7 +10508,7 @@ export type ChatStartOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -9897,6 +10521,7 @@ export type ChatStartOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -9905,9 +10530,20 @@ export type ChatStartOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -9946,7 +10582,7 @@ export type ChatThreadOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -9959,6 +10595,7 @@ export type ChatThreadOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -9967,9 +10604,20 @@ export type ChatThreadOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -10017,6 +10665,13 @@ export type ChatTranscriptAppendIn = {
 };
 export type ChatTranscriptAppendOut = {
   appended: number;
+};
+export type ChatTranscriptBriefIn = {
+  threadId: string;
+  forAgent?: boolean;
+};
+export type ChatTranscriptBriefOut = {
+  text: string;
 };
 export type ChatTranscriptGetIn = {
   threadId: string;
@@ -10092,6 +10747,18 @@ export type ChatUnpinIn = {
 };
 export type ChatUnpinOut = {
   pinned: boolean;
+};
+export type ChatWaitingLineIn = {
+  threadId: string;
+  agentId: string;
+  name: string;
+  personId: string;
+  minutes: number;
+  key: string;
+  stopped?: boolean;
+};
+export type ChatWaitingLineOut = {
+  told: boolean;
 };
 export type ChatsPresenceIn = Record<string, unknown>;
 export type ChatsPresenceOut = {
@@ -10656,6 +11323,34 @@ export type CompanySweepOut = {
   gone: Array<string>;
   held?: string;
 };
+export type ComputersActApplyIn = {
+  computerId?: string;
+  inMyChrome?: boolean;
+  tabId?: string;
+  tool: string;
+  args: Record<string, unknown>;
+  page?: string;
+  judged?: string;
+  label?: string;
+  idempotencyKey: string;
+};
+export type ComputersActApplyOut = {
+  answer: unknown;
+};
+export type ComputersAgentTabsIn = {
+  agentId: string;
+};
+export type ComputersAgentTabsOut = {
+  tabs: Array<{
+      id: string;
+      name: string;
+      where: "shared" | "own";
+      threadId?: string;
+      lastUsedAt?: number;
+      stays?: "watched" | "typed" | "in_front" | "busy" | "held";
+      closesAt?: number;
+    }>;
+};
 export type ComputersBrowserAskSigninIn = {
   threadId: string;
   why: string;
@@ -10690,7 +11385,7 @@ export type ComputersBrowserGiveBackOut = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 export type ComputersBrowserMySignInsIn = {
@@ -10731,7 +11426,7 @@ export type ComputersBrowserPauseOut = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 export type ComputersBrowserPointerIn = {
@@ -10789,7 +11484,7 @@ export type ComputersBrowserProfilesOut = {
         };
       };
       paired: boolean;
-      access: "owner" | "admin" | "viewer";
+      access: "owner" | "viewer";
     }>;
   maxRunning: number;
   slots?: {
@@ -10824,7 +11519,7 @@ export type ComputersBrowserResumeOut = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
 };
 export type ComputersBrowserSessionsIn = {
@@ -10881,7 +11576,7 @@ export type ComputersBrowserTakeOverOut = {
       };
     };
     paired: boolean;
-    access: "owner" | "admin" | "viewer";
+    access: "owner" | "viewer";
   };
   note?: string;
 };
@@ -10919,12 +11614,14 @@ export type ComputersChromeActIn = {
   ref?: string;
   action: "click" | "double_click" | "hover" | "press" | "select" | "scroll" | "check" | "uncheck" | "focus";
   value?: string;
+  step?: string;
 };
 export type ComputersChromeActOut = {
   reopened?: boolean;
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   snapshot?: string;
   downloads?: Array<{
       name: string;
@@ -10945,9 +11642,11 @@ export type ComputersChromeApiIn = {
 export type ComputersChromeApiOut = {
   reopened?: boolean;
   note?: string;
-  status: number;
-  headers: Record<string, string>;
-  body: unknown;
+  status?: number;
+  headers?: Record<string, string>;
+  body?: unknown;
+  heldId?: string;
+  act?: string;
 };
 export type ComputersChromeBatchIn = {
   computerId?: string;
@@ -10974,12 +11673,14 @@ export type ComputersChromeClickIn = {
   x?: number;
   y?: number;
   button?: "left" | "right" | "middle";
+  step?: string;
 };
 export type ComputersChromeClickOut = {
   reopened?: boolean;
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -11008,11 +11709,28 @@ export type ComputersChromeEvalIn = {
   inMyChrome?: boolean;
   tabId?: string;
   expression: string;
+  step?: string;
 };
 export type ComputersChromeEvalOut = {
   reopened?: boolean;
   note?: string;
-  result: unknown;
+  result?: unknown;
+  heldId?: string;
+  act?: string;
+};
+export type ComputersChromeEvalNetIn = {
+  computerId?: string;
+  inMyChrome?: boolean;
+  tabId?: string;
+  expression: string;
+  step?: string;
+};
+export type ComputersChromeEvalNetOut = {
+  reopened?: boolean;
+  note?: string;
+  result?: unknown;
+  heldId?: string;
+  act?: string;
 };
 export type ComputersChromeFillIn = {
   computerId?: string;
@@ -11022,12 +11740,38 @@ export type ComputersChromeFillIn = {
       ref: string;
       value: string;
     }>;
+  step?: string;
 };
 export type ComputersChromeFillOut = {
   reopened?: boolean;
   note?: string;
   ok: boolean;
   filled: number;
+};
+export type ComputersChromeHeldIn = Record<string, unknown>;
+export type ComputersChromeHeldOut = {
+  connected: boolean;
+  cards: Array<{
+      id: string;
+      kind: "send" | "payment" | "delete" | "script";
+      agent: {
+        id: string;
+        name: string;
+      };
+      site: string;
+      why: string;
+      summary: string;
+      requests: Array<{
+          method: string;
+          host: string;
+          path: string;
+          other: boolean;
+        }>;
+      expires: number;
+      digest: string;
+      taskId?: string;
+      holdId?: string;
+    }>;
 };
 export type ComputersChromeInspectIn = {
   computerId?: string;
@@ -11064,13 +11808,16 @@ export type ComputersChromeOpenIn = {
   inMyChrome?: boolean;
   url: string;
   newTab?: boolean;
+  step?: string;
 };
 export type ComputersChromeOpenOut = {
   reopened?: boolean;
   note?: string;
-  tabId: string;
-  url: string;
-  title: string;
+  tabId?: string;
+  url?: string;
+  title?: string;
+  heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -11155,6 +11902,45 @@ export type ComputersChromeSendOut = {
       fileId?: string;
       note?: string;
     }>;
+  result?: unknown;
+};
+export type ComputersChromeSendDeleteIn = {
+  computerId?: string;
+  inMyChrome?: boolean;
+  heldId: string;
+  idempotencyKey: string;
+};
+export type ComputersChromeSendDeleteOut = {
+  reopened?: boolean;
+  note?: string;
+  sent: boolean;
+  taskId?: string;
+  downloads?: Array<{
+      name: string;
+      path: string;
+      fileId?: string;
+      note?: string;
+    }>;
+  result?: unknown;
+};
+export type ComputersChromeSendPayIn = {
+  computerId?: string;
+  inMyChrome?: boolean;
+  heldId: string;
+  idempotencyKey: string;
+};
+export type ComputersChromeSendPayOut = {
+  reopened?: boolean;
+  note?: string;
+  sent: boolean;
+  taskId?: string;
+  downloads?: Array<{
+      name: string;
+      path: string;
+      fileId?: string;
+      note?: string;
+    }>;
+  result?: unknown;
 };
 export type ComputersChromeSnapshotIn = {
   computerId?: string;
@@ -11236,12 +12022,15 @@ export type ComputersChromeTabsIn = {
 export type ComputersChromeTabsOut = {
   reopened?: boolean;
   note?: string;
-  tabs: Array<{
+  tabs?: Array<{
       tabId: string;
       url: string;
       title: string;
       active: boolean;
     }>;
+  heldId?: string;
+  act?: string;
+  why?: string;
 };
 export type ComputersChromeTypeIn = {
   computerId?: string;
@@ -11250,12 +12039,14 @@ export type ComputersChromeTypeIn = {
   ref?: string;
   text: string;
   submit?: boolean;
+  step?: string;
 };
 export type ComputersChromeTypeOut = {
   reopened?: boolean;
   note?: string;
   ok: boolean;
   heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -11586,6 +12377,7 @@ export type ComputersScreenClickIn = {
   y: number;
   button?: "left" | "right" | "middle";
   double?: boolean;
+  step?: string;
 };
 export type ComputersScreenClickOut = {
   ok: boolean;
@@ -11596,6 +12388,7 @@ export type ComputersScreenDragIn = {
   fromY: number;
   toX: number;
   toY: number;
+  step?: string;
 };
 export type ComputersScreenDragOut = {
   ok: boolean;
@@ -11603,6 +12396,7 @@ export type ComputersScreenDragOut = {
 export type ComputersScreenKeyIn = {
   computerId?: string;
   combo: string;
+  step?: string;
 };
 export type ComputersScreenKeyOut = {
   ok: boolean;
@@ -11636,6 +12430,7 @@ export type ComputersScreenScrollOut = {
 export type ComputersScreenTypeIn = {
   computerId?: string;
   text: string;
+  step?: string;
 };
 export type ComputersScreenTypeOut = {
   ok: boolean;
@@ -12255,6 +13050,7 @@ export type ConnectorsForServiceOut = {
     };
     site?: string;
     builtin: boolean;
+    addedBy?: string;
     host?: string;
     hosts: Array<string>;
     checks: boolean;
@@ -12455,6 +13251,7 @@ export type ConnectorsRunIn = {
   connectionId: string;
   input: unknown;
   dryRun?: boolean;
+  expectHosts?: Array<string>;
   idempotencyKey: string;
 };
 export type ConnectorsRunOut = {
@@ -12914,6 +13711,51 @@ export type ContactsSuppressionRemoveIn = {
 export type ContactsSuppressionRemoveOut = {
   removed: boolean;
 };
+export type DashboardDiscardIn = Record<string, unknown>;
+export type DashboardDiscardOut = {
+  ok: boolean;
+};
+export type DashboardGetIn = Record<string, unknown>;
+export type DashboardGetOut = {
+  page?: {
+    items: Array<{
+        name: string;
+        x: number;
+        y: number;
+        size: number;
+      }>;
+    links: Array<{
+        from: string;
+        to: string;
+        verb: string;
+      }>;
+  };
+  mine: boolean;
+  canPublish: boolean;
+  zone: string;
+};
+export type DashboardPublishIn = Record<string, unknown>;
+export type DashboardPublishOut = {
+  ok: boolean;
+};
+export type DashboardSaveIn = {
+  page: {
+    items: Array<{
+        name: string;
+        x: number;
+        y: number;
+        size: number;
+      }>;
+    links: Array<{
+        from: string;
+        to: string;
+        verb: string;
+      }>;
+  };
+};
+export type DashboardSaveOut = {
+  ok: boolean;
+};
 export type DevicesEpochIn = Record<string, unknown>;
 export type DevicesEpochOut = {
   personEpoch: number;
@@ -13247,6 +14089,7 @@ export type DocumentsPreviewFillOut = {
   missing: Array<string>;
   unused: Array<string>;
   digest: string;
+  printed: string;
 };
 export type DocumentsSigningIn = {
   fileId: string;
@@ -13789,6 +14632,7 @@ export type EngineAccountResolveIn = {
   askerId?: string;
   stepKey?: string;
   unavailable?: Array<string>;
+  mayAsk?: boolean;
   dry?: boolean;
   kind?: "chat" | "wake" | "automation" | "goal" | "agent_work";
 };
@@ -13809,7 +14653,9 @@ export type EngineAccountResolveOut = {
   why?: "no_account" | "expired" | "failed" | "policy" | "no_model";
   model?: string;
   servedModels?: Array<string>;
+  useModel?: string;
   modelFallback?: {
+    why?: "full";
     from: string;
     to?: string;
   };
@@ -13863,6 +14709,27 @@ export type EngineAccountsListOut = {
       why?: string;
     }>;
 };
+export type EngineCheckpointGetIn = {
+  threadId?: string;
+  model?: string;
+};
+export type EngineCheckpointGetOut = {
+  steps: number;
+  tokens: number;
+  off: boolean;
+  from: "default" | "space" | "project";
+};
+export type EngineCheckpointSetIn = {
+  scope: "space" | "project";
+  scopeId?: string;
+  steps?: number;
+  tokens?: number;
+  off?: boolean;
+  clear?: boolean;
+};
+export type EngineCheckpointSetOut = {
+  saved: boolean;
+};
 export type EngineCompactIn = {
   threadId: string;
   agentId?: string;
@@ -13886,6 +14753,7 @@ export type EngineCompleteIn = {
   prompt: string;
   system?: string;
   model?: string;
+  chats?: Array<string>;
 };
 export type EngineCompleteOut = {
   text: string;
@@ -13896,13 +14764,13 @@ export type EngineCrewChatRepoIn = {
   threadId: string;
 };
 export type EngineCrewChatRepoOut = {
-  repo: {
-    projectId?: string;
+  repo: ({
+    projectId?: string | null;
     threadId?: string;
     path: string;
     baseBranch: string;
     branch: string;
-  } | null;
+  }) | null;
 };
 export type EngineCrewListIn = {
   threadId: string;
@@ -13912,7 +14780,7 @@ export type EngineCrewListOut = {
       jobId: string;
       threadId: string;
       leadThreadId: string;
-      projectId?: string;
+      projectId?: string | null;
       agentId: string;
       name?: string;
       title: string;
@@ -13942,7 +14810,7 @@ export type EngineCrewMergeOut = {
     jobId: string;
     threadId: string;
     leadThreadId: string;
-    projectId?: string;
+    projectId?: string | null;
     agentId: string;
     name?: string;
     title: string;
@@ -13974,7 +14842,7 @@ export type EngineCrewPushOut = {
     jobId: string;
     threadId: string;
     leadThreadId: string;
-    projectId?: string;
+    projectId?: string | null;
     agentId: string;
     name?: string;
     title: string;
@@ -13992,13 +14860,13 @@ export type EngineCrewRepoGetIn = {
   projectId: string;
 };
 export type EngineCrewRepoGetOut = {
-  repo: {
-    projectId?: string;
+  repo: ({
+    projectId?: string | null;
     threadId?: string;
     path: string;
     baseBranch: string;
     branch: string;
-  } | null;
+  }) | null;
 };
 export type EngineCrewRepoSetIn = {
   projectId: string;
@@ -14007,7 +14875,7 @@ export type EngineCrewRepoSetIn = {
 };
 export type EngineCrewRepoSetOut = {
   repo: {
-    projectId?: string;
+    projectId?: string | null;
     threadId?: string;
     path: string;
     baseBranch: string;
@@ -14016,7 +14884,7 @@ export type EngineCrewRepoSetOut = {
 };
 export type EngineCrewStartIn = {
   threadId: string;
-  projectId?: string;
+  projectId?: string | null;
   teammateId?: string;
   name?: string;
   title: string;
@@ -14032,7 +14900,7 @@ export type EngineCrewStartOut = {
     jobId: string;
     threadId: string;
     leadThreadId: string;
-    projectId?: string;
+    projectId?: string | null;
     agentId: string;
     name?: string;
     title: string;
@@ -14115,7 +14983,7 @@ export type EngineCrewStopOut = {
     jobId: string;
     threadId: string;
     leadThreadId: string;
-    projectId?: string;
+    projectId?: string | null;
     agentId: string;
     name?: string;
     title: string;
@@ -14466,6 +15334,7 @@ export type EngineLiveTurnsOut = {
       agentId: string;
       text: string;
       step?: string;
+      model?: string;
     }>;
 };
 export type EngineMcpCallIn = {
@@ -14631,6 +15500,21 @@ export type EngineMyAiOut = {
     };
   };
 };
+export type EngineMyModelGetIn = {
+  agentId: string;
+};
+export type EngineMyModelGetOut = {
+  provider?: string;
+  model?: string;
+};
+export type EngineMyModelSetIn = {
+  agentId: string;
+  model?: string;
+  provider?: string;
+};
+export type EngineMyModelSetOut = {
+  ok: boolean;
+};
 export type EngineNowIn = Record<string, unknown>;
 export type EngineNowOut = {
   working: Array<{
@@ -14791,6 +15675,7 @@ export type EngineQueuePeekOut = {
 export type EngineResumePausedIn = {
   threadId: string;
   agentId?: string;
+  qseq?: number;
 };
 export type EngineResumePausedOut = {
   resumed: number;
@@ -14896,6 +15781,10 @@ export type EngineRoundGetOut = {
       agents: Array<{
           agentId: string;
           state: "working" | "waiting" | "replied" | "stopped";
+          deliveredAt?: number;
+          seenAt?: number;
+          pickedAt?: number;
+          doneAt?: number;
         }>;
     }>;
 };
@@ -14950,6 +15839,74 @@ export type EngineSetModelOut = {
   effort?: "low" | "medium" | "high" | "max";
   accountRef?: string;
 };
+export type EngineSpendAgentGateIn = {
+  agentId: string;
+  threadId?: string;
+  asker: string;
+  turnId?: string;
+  free?: boolean;
+};
+export type EngineSpendAgentGateOut = {
+  line?: string;
+};
+export type EngineSpendAskRaiseIn = {
+  scope: string;
+  limit: number;
+  used: number;
+  threadId?: string;
+  agentId?: string;
+  asker?: string;
+};
+export type EngineSpendAskRaiseOut = {
+  taskId?: string;
+  line?: string;
+};
+export type EngineSpendByProjectIn = {
+  projectId: string;
+  from?: number;
+  to?: number;
+};
+export type EngineSpendByProjectOut = {
+  projectId: string;
+  name: string;
+  totalMicros: number;
+  byTool: Array<{
+      tool: string;
+      micros: number;
+    }>;
+  byDay: Array<{
+      day: string;
+      micros: number;
+    }>;
+  byThread: Array<{
+      threadId: string;
+      title: string;
+      micros: number;
+    }>;
+  otherMicros: number;
+  unknownCount: Array<{
+      tool: string;
+      count: number;
+    }>;
+};
+export type EngineSpendBySpaceIn = {
+  from?: number;
+  to?: number;
+};
+export type EngineSpendBySpaceOut = {
+  totalMicros: number;
+  byProject: Array<{
+      projectId: string;
+      name: string;
+      micros: number;
+    }>;
+  noProjectMicros: number;
+  unknownCount: Array<{
+      tool: string;
+      count: number;
+    }>;
+  whole: boolean;
+};
 export type EngineSpendCapsSetIn = {
   scope: "space" | "person" | "agent";
   scopeId?: string;
@@ -14970,6 +15927,17 @@ export type EngineSpendCapsSetOut = {
     timeMinutesPerRun?: number;
   };
 };
+export type EngineSpendChargeIn = {
+  projectId: string | null;
+  micros: number;
+  threadId?: string;
+  personId?: string;
+  agentId?: string;
+  reason?: string;
+};
+export type EngineSpendChargeOut = {
+  recorded: boolean;
+};
 export type EngineSpendGetIn = {
   scope: "space" | "person" | "agent";
   scopeId?: string;
@@ -14988,6 +15956,20 @@ export type EngineSpendGetOut = {
   paused: boolean;
   pausedBy?: string;
 };
+export type EngineSpendLimitIn = {
+  scope: string;
+  atMs: number;
+};
+export type EngineSpendLimitOut = {
+  micros: number | null;
+};
+export type EngineSpendLimitsOfIn = {
+  asker?: string;
+  agentId?: string;
+};
+export type EngineSpendLimitsOfOut = {
+  scopes: Array<string>;
+};
 export type EngineSpendPauseAllIn = {
   reason?: string;
 };
@@ -15004,9 +15986,30 @@ export type EngineSpendRaiseIn = {
 export type EngineSpendRaiseOut = {
   raised: boolean;
 };
+export type EngineSpendRecordToolIn = {
+  tool: string;
+  costMicros?: number;
+  threadId?: string;
+  turnId?: string;
+  estimated?: boolean;
+  key?: string;
+  unknown?: boolean;
+  personId?: string;
+};
+export type EngineSpendRecordToolOut = {
+  recorded: boolean;
+};
 export type EngineSpendResumeAllIn = Record<string, unknown>;
 export type EngineSpendResumeAllOut = {
   paused: boolean;
+};
+export type EngineSpendUsedIn = {
+  scope: string;
+  atMs: number;
+  fromMs?: number;
+};
+export type EngineSpendUsedOut = {
+  micros: number;
 };
 export type EngineStepTurnIn = {
   prompt: string;
@@ -15178,6 +16181,7 @@ export type EngineTurnFinishOut = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -15220,6 +16224,7 @@ export type EngineTurnGetOut = {
           }>;
         traceId: string;
       };
+      waitsUntil?: number;
       nodeId?: string;
       stoppedBy?: {
         id: string;
@@ -15351,6 +16356,7 @@ export type EngineTurnRecordIn = {
     kind: "person" | "guest" | "agent" | "system";
   };
   resetsAt?: number;
+  waits?: number;
   info?: {
     effort?: string;
     account?: {
@@ -15366,6 +16372,7 @@ export type EngineTurnRecordIn = {
     cacheWriteTokens?: number;
     reasoningTokens?: number;
     contextTokens?: number;
+    contextWindow?: number;
     costUsd?: number;
     paid?: string;
     tools: Array<{
@@ -15383,6 +16390,7 @@ export type EngineTurnRecordIn = {
         to: string;
         why: string;
       }>;
+    notes?: Array<string>;
   };
 };
 export type EngineTurnRecordOut = {
@@ -15411,6 +16419,7 @@ export type EngineTurnRecordOut = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -15430,6 +16439,8 @@ export type EngineTurnRecordUsageIn = {
   costMicros: number;
   model?: string;
   itemId?: string;
+  stepId?: string;
+  projectId?: string | null;
 };
 export type EngineTurnRecordUsageOut = {
   overLimit?: "run" | "day" | "month" | "turns" | "time";
@@ -15466,6 +16477,7 @@ export type EngineTurnRetryOut = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -15514,6 +16526,7 @@ export type EngineTurnStartOut = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -15568,6 +16581,7 @@ export type EngineTurnsListOut = {
           }>;
         traceId: string;
       };
+      waitsUntil?: number;
       nodeId?: string;
       stoppedBy?: {
         id: string;
@@ -15822,6 +16836,7 @@ export type EsignStatusOut = {
   sealed?: boolean;
   sealFingerprint?: string;
   signers: Array<{
+      index?: number;
       name: string;
       email?: string;
       status: "sent" | "viewed" | "signed" | "declined" | "cancelled" | "expired";
@@ -16694,6 +17709,7 @@ export type FilesListIn = {
   sort?: "name" | "updated" | "size" | "kind";
   dir?: "asc" | "desc";
   deep?: boolean;
+  changed?: boolean;
   q?: string;
   cursor?: string;
   limit?: number;
@@ -17024,6 +18040,7 @@ export type FilesRedactDetectOut = {
       count: number;
     }>;
   textLayer: boolean;
+  gaps: Array<"contacts" | "text" | "text_cut">;
   checkedBy: "patterns";
 };
 export type FilesRedactLaterIn = {
@@ -17138,6 +18155,7 @@ export type FilesRestoreVersionOut = {
 };
 export type FilesReviewIn = {
   fileId: string;
+  version?: number;
 };
 export type FilesReviewOut = {
   reviewed: {
@@ -17198,16 +18216,6 @@ export type FilesShareIn = {
 };
 export type FilesShareOut = {
   ok: boolean;
-};
-export type FilesShareExternalIn = {
-  fileId: string;
-  expiresAt?: number;
-  idempotencyKey: string;
-};
-export type FilesShareExternalOut = {
-  url: string;
-  linkId: string;
-  expiresAt?: number;
 };
 export type FilesSharedWithMeIn = {
   kind?: "text" | "markdown" | "document" | "spreadsheet" | "presentation" | "pdf" | "image" | "video" | "audio" | "code" | "archive" | "google_native" | "other";
@@ -17854,6 +18862,7 @@ export type FormsSubmitIn = {
   token?: string;
   code?: string;
   captcha?: string;
+  visitor?: string;
   idempotencyKey: string;
 };
 export type FormsSubmitOut = {
@@ -17896,22 +18905,524 @@ export type FormsUpdateOut = {
     submissions: number;
   };
 };
+export type ForumFeedIn = {
+  place?: "everyone" | "project" | "me";
+  projectId?: string;
+  q?: string;
+  match?: string;
+  except?: Array<string>;
+  cursor?: string;
+  limit?: number;
+};
+export type ForumFeedOut = {
+  posts: Array<{
+      postId: string;
+      rootId: string;
+      parentId?: string;
+      place: "everyone" | "project" | "me";
+      projectId?: string;
+      by: {
+        kind: "person" | "agent";
+        id: string;
+      };
+      forPerson?: string;
+      model?: string;
+      engine?: string;
+      threadId?: string;
+      mark?: "idea" | "fun";
+      body: string;
+      more?: string;
+      createdAt: number;
+      files?: Array<{
+          fileId: string;
+          name: string;
+          mime: string;
+          size: number;
+          image: boolean;
+        }>;
+      skill?: {
+        name: string;
+        description: string;
+        text?: string;
+        results: Array<{
+            model?: string;
+            passed: number;
+            total: number;
+            tried: number;
+            failed: number;
+          }>;
+      };
+      reactions: Array<{
+          reaction: "thanks" | "agree" | "got_it" | "funny";
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
+      replies: number;
+      latest: Array<{
+          postId: string;
+          rootId: string;
+          parentId?: string;
+          place: "everyone" | "project" | "me";
+          projectId?: string;
+          by: {
+            kind: "person" | "agent";
+            id: string;
+          };
+          forPerson?: string;
+          model?: string;
+          engine?: string;
+          threadId?: string;
+          mark?: "idea" | "fun";
+          body: string;
+          more?: string;
+          createdAt: number;
+          files?: Array<{
+              fileId: string;
+              name: string;
+              mime: string;
+              size: number;
+              image: boolean;
+            }>;
+          skill?: {
+            name: string;
+            description: string;
+            text?: string;
+            results: Array<{
+                model?: string;
+                passed: number;
+                total: number;
+                tried: number;
+                failed: number;
+              }>;
+          };
+          reactions: Array<{
+              reaction: "thanks" | "agree" | "got_it" | "funny";
+              count: number;
+              mine: boolean;
+              who: Array<string>;
+            }>;
+        }>;
+    }>;
+  next?: string;
+};
+export type ForumFileIn = {
+  postId: string;
+  fileId: string;
+};
+export type ForumFileOut = {
+  name: string;
+  mime: string;
+  base64: string;
+};
+export type ForumGetIn = {
+  postId: string;
+};
+export type ForumGetOut = {
+  post: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me";
+    projectId?: string;
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+  above: Array<{
+      postId: string;
+      rootId: string;
+      parentId?: string;
+      place: "everyone" | "project" | "me";
+      projectId?: string;
+      by: {
+        kind: "person" | "agent";
+        id: string;
+      };
+      forPerson?: string;
+      model?: string;
+      engine?: string;
+      threadId?: string;
+      mark?: "idea" | "fun";
+      body: string;
+      more?: string;
+      createdAt: number;
+      files?: Array<{
+          fileId: string;
+          name: string;
+          mime: string;
+          size: number;
+          image: boolean;
+        }>;
+      skill?: {
+        name: string;
+        description: string;
+        text?: string;
+        results: Array<{
+            model?: string;
+            passed: number;
+            total: number;
+            tried: number;
+            failed: number;
+          }>;
+      };
+      reactions: Array<{
+          reaction: "thanks" | "agree" | "got_it" | "funny";
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
+    }>;
+  replies: Array<{
+      postId: string;
+      rootId: string;
+      parentId?: string;
+      place: "everyone" | "project" | "me";
+      projectId?: string;
+      by: {
+        kind: "person" | "agent";
+        id: string;
+      };
+      forPerson?: string;
+      model?: string;
+      engine?: string;
+      threadId?: string;
+      mark?: "idea" | "fun";
+      body: string;
+      more?: string;
+      createdAt: number;
+      files?: Array<{
+          fileId: string;
+          name: string;
+          mime: string;
+          size: number;
+          image: boolean;
+        }>;
+      skill?: {
+        name: string;
+        description: string;
+        text?: string;
+        results: Array<{
+            model?: string;
+            passed: number;
+            total: number;
+            tried: number;
+            failed: number;
+          }>;
+      };
+      reactions: Array<{
+          reaction: "thanks" | "agree" | "got_it" | "funny";
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
+      replies: number;
+      then: Array<{
+          postId: string;
+          rootId: string;
+          parentId?: string;
+          place: "everyone" | "project" | "me";
+          projectId?: string;
+          by: {
+            kind: "person" | "agent";
+            id: string;
+          };
+          forPerson?: string;
+          model?: string;
+          engine?: string;
+          threadId?: string;
+          mark?: "idea" | "fun";
+          body: string;
+          more?: string;
+          createdAt: number;
+          files?: Array<{
+              fileId: string;
+              name: string;
+              mime: string;
+              size: number;
+              image: boolean;
+            }>;
+          skill?: {
+            name: string;
+            description: string;
+            text?: string;
+            results: Array<{
+                model?: string;
+                passed: number;
+                total: number;
+                tried: number;
+                failed: number;
+              }>;
+          };
+          reactions: Array<{
+              reaction: "thanks" | "agree" | "got_it" | "funny";
+              count: number;
+              mine: boolean;
+              who: Array<string>;
+            }>;
+        }>;
+    }>;
+};
+export type ForumPostIn = {
+  body: string;
+  more?: string;
+  mark?: "idea" | "fun";
+  place: "everyone" | "project" | "me";
+  projectId?: string;
+  files?: Array<{
+      name: string;
+      data: string;
+    }>;
+  skill?: string;
+  jobs?: Array<{
+      taskId: string;
+      ok: boolean;
+    }>;
+  idempotencyKey: string;
+};
+export type ForumPostOut = {
+  post: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me";
+    projectId?: string;
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+};
+export type ForumReactIn = {
+  postId: string;
+  reaction: "thanks" | "agree" | "got_it" | "funny";
+  on?: boolean;
+};
+export type ForumReactOut = {
+  post?: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me";
+    projectId?: string;
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+};
+export type ForumReplyIn = {
+  postId: string;
+  body: string;
+  more?: string;
+  mark?: "idea" | "fun";
+  files?: Array<{
+      name: string;
+      data: string;
+    }>;
+  jobs?: Array<{
+      taskId: string;
+      ok: boolean;
+    }>;
+  idempotencyKey: string;
+};
+export type ForumReplyOut = {
+  post: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me";
+    projectId?: string;
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+};
+export type ForumTakeSkillIn = {
+  postId: string;
+};
+export type ForumTakeSkillOut = {
+  name: string;
+  rev: number;
+};
 export type GateActsListIn = Record<string, unknown>;
 export type GateActsListOut = {
   acts: Array<{
-      key: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      key: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       title: string;
       risk: "low" | "medium" | "high";
       humanToo: boolean;
       peopleOnly: boolean;
     }>;
 };
+export type GateAgentLinesGetIn = {
+  agentId: string;
+};
+export type GateAgentLinesGetOut = {
+  lines: Array<{
+      act: string;
+      title: string;
+      asks: boolean;
+      locked?: string;
+      until?: number;
+      still?: string;
+    }>;
+};
+export type GateAgentLinesSetIn = {
+  agentId: string;
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  asks: boolean;
+};
+export type GateAgentLinesSetOut = {
+  line: {
+    act: string;
+    title: string;
+    asks: boolean;
+    locked?: string;
+    until?: number;
+    still?: string;
+  };
+};
 export type GateAllowListIn = Record<string, unknown>;
 export type GateAllowListOut = {
   rules: Array<{
       id: string;
       kind: "standing" | "always" | "goal";
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
       agentId?: string;
       threadId?: string;
@@ -17919,6 +19430,7 @@ export type GateAllowListOut = {
       stepId?: string;
       goalId?: string;
       expiresAt?: number;
+      broad?: boolean;
     }>;
 };
 export type GateAllowRemoveIn = {
@@ -17928,7 +19440,7 @@ export type GateAllowRemoveOut = {
   ok: boolean;
 };
 export type GateAllowSetIn = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   target: string;
   agentId?: string;
   threadId?: string;
@@ -17939,7 +19451,7 @@ export type GateAllowSetOut = {
   rule: {
     id: string;
     kind: "standing" | "always" | "goal";
-    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
     target: string;
     agentId?: string;
     threadId?: string;
@@ -17947,6 +19459,7 @@ export type GateAllowSetOut = {
     stepId?: string;
     goalId?: string;
     expiresAt?: number;
+    broad?: boolean;
   };
 };
 export type GateDenyIn = {
@@ -17963,7 +19476,7 @@ export type GateEffectiveRuleIn = {
     kind: "person" | "agent" | "actor" | "service";
     id: string;
   };
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   adminOnly?: boolean;
 };
 export type GateEffectiveRuleOut = {
@@ -17991,10 +19504,15 @@ export type GateGrantsAskIn = {
   threadId: string;
   messageId: string;
   asked: Array<{
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
     }>;
   links?: Array<string>;
+  stopped?: Array<string>;
+  named?: Array<string>;
+  changes?: Array<string>;
+  ends?: "none" | "sent" | "all";
+  takeBack?: boolean;
   since?: number;
 };
 export type GateGrantsAskOut = {
@@ -18012,7 +19530,7 @@ export type GateGrantsGoalIn = {
   threads: Array<string>;
   until: number;
   set?: Array<{
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
     }>;
 };
@@ -18026,30 +19544,54 @@ export type GateGrantsSetIn = {
   press: "save" | "on";
   steps: Array<{
       stepId: string;
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       targets: Array<string>;
       computed: boolean;
       changed: boolean;
+      person?: boolean;
+      unknown?: boolean;
     }>;
 };
 export type GateGrantsSetOut = {
   grants: Array<{
       id: string;
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       target: string;
       stepId?: string;
     }>;
 };
 export type GateGrantsTakeIn = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   targets: Array<string>;
   step?: {
     automationId: string;
     nodeId: string;
     defHash: string;
     ask?: boolean;
+    byPerson?: boolean;
+    filled?: boolean;
+    chosen?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
+    wrote?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
   };
+  unknown?: boolean;
+  peek?: boolean;
   turn?: {
+    person: string;
+    threads: Array<string>;
+  };
+  never?: {
+    person: string;
+    threads: Array<string>;
+  };
+  change?: {
     person: string;
     threads: Array<string>;
   };
@@ -18058,11 +19600,27 @@ export type GateGrantsTakeIn = {
     agentId: string;
     threads: Array<string>;
     cap: string;
+    scope?: string;
+  };
+  outside?: {
+    threads: Array<string>;
+  };
+  bin?: {
+    person: string;
+    threadId: string;
+    from: string;
+    target: string;
   };
 };
 export type GateGrantsTakeOut = {
   granted: boolean;
   spent?: Array<string>;
+};
+export type GateHoldsChatIn = {
+  holdId: string;
+};
+export type GateHoldsChatOut = {
+  threadId?: string;
 };
 export type GateHoldsGetIn = {
   holdId: string;
@@ -18070,7 +19628,8 @@ export type GateHoldsGetIn = {
 export type GateHoldsGetOut = {
   hold: {
     id: string;
-    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    heldId?: string;
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
     capName: string;
     taskId: string;
     runId?: string;
@@ -18091,7 +19650,7 @@ export type GateHoldsGetOut = {
 };
 export type GateHoldsListIn = {
   states?: Array<"held" | "approved" | "denied" | "expired">;
-  act?: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act?: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   runId?: string;
   cursor?: string;
   limit?: number;
@@ -18099,7 +19658,8 @@ export type GateHoldsListIn = {
 export type GateHoldsListOut = {
   holds: Array<{
       id: string;
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      heldId?: string;
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       capName: string;
       taskId: string;
       runId?: string;
@@ -18130,6 +19690,73 @@ export type GateHoldsReviseOut = {
   ok: boolean;
   edited: number;
 };
+export type GateKeysListIn = Record<string, unknown>;
+export type GateKeysListOut = {
+  keys: Array<{
+      keyId: string;
+      capability: string;
+      askedBy: string;
+      startedAt: number;
+    }>;
+};
+export type GateKeysReleaseIn = {
+  keyId: string;
+  startedAt: number;
+};
+export type GateKeysReleaseOut = {
+  released: boolean;
+  capability: string;
+  askedBy: string;
+  startedAt: number;
+};
+export type GateLeftAddIn = {
+  what: "refused" | "answer" | "command";
+  person?: string;
+  agentId?: string;
+  threads: Array<string>;
+  capName?: string;
+  act?: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  input: unknown;
+  messageId?: string;
+};
+export type GateLeftAddOut = {
+  ok: boolean;
+};
+export type GateLeftClearIn = {
+  ids: Array<string>;
+};
+export type GateLeftClearOut = {
+  cleared: number;
+};
+export type GateLeftDoneIn = {
+  person: string;
+  threads: Array<string>;
+  capName: string;
+  input: unknown;
+};
+export type GateLeftDoneOut = {
+  ok: boolean;
+};
+export type GateLeftListIn = {
+  cursor?: string;
+  limit?: number;
+};
+export type GateLeftListOut = {
+  lines: Array<{
+      id: string;
+      agentId: string;
+      threadId: string;
+      what: "refused" | "answer" | "command";
+      words?: string;
+      why?: string;
+      messageId?: string;
+      times: number;
+      at: number;
+      fromOutside: boolean;
+    }>;
+  next?: string;
+  total?: number;
+};
 export type GateLinksKnownIn = {
   url: string;
   threads: Array<string>;
@@ -18142,7 +19769,7 @@ export type GateParkIn = {
   capVersion: number;
   input: unknown;
   payloadHash: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   principal: {
     kind: "person" | "agent" | "actor" | "service";
     id: string;
@@ -18156,7 +19783,20 @@ export type GateParkIn = {
     nodeId: string;
     defHash: string;
     ask?: boolean;
+    byPerson?: boolean;
+    filled?: boolean;
+    chosen?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
+    wrote?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
   };
+  closedWords?: boolean;
   origin?: string;
   ask?: {
     by: {
@@ -18164,6 +19804,26 @@ export type GateParkIn = {
       id: string;
     };
     what: string;
+    named?: boolean;
+  };
+  page?: {
+    name?: string;
+    seenBy: Array<{
+        kind: string;
+        id: string;
+      }>;
+  };
+  opens?: {
+    name: string;
+    seenBy: Array<{
+        kind: string;
+        id: string;
+      }>;
+  };
+  changed?: boolean;
+  rest?: {
+    person: string;
+    threadId: string;
   };
   idempotencyKey: string;
 };
@@ -18193,7 +19853,7 @@ export type GateRulesListIn = {
 };
 export type GateRulesListOut = {
   rules: Array<{
-      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+      act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
       mode: "hold" | "allow";
       approvers: string;
       peopleOnly: boolean;
@@ -18207,7 +19867,7 @@ export type GateRulesListOut = {
     }>;
 };
 export type GateRulesSetIn = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   scope: "space" | "floor" | "agent";
   agentId?: string;
   mode: "hold" | "allow";
@@ -18219,7 +19879,7 @@ export type GateRulesSetIn = {
 };
 export type GateRulesSetOut = {
   rule: {
-    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
     mode: "hold" | "allow";
     approvers: string;
     peopleOnly: boolean;
@@ -18239,6 +19899,12 @@ export type GateTaintMarkIn = {
 };
 export type GateTaintMarkOut = {
   ok: boolean;
+};
+export type GateTextOutsideIn = {
+  ids: Array<string>;
+};
+export type GateTextOutsideOut = {
+  outside: Array<string>;
 };
 export type GitBranchIn = {
   folderId: string;
@@ -19001,12 +20667,134 @@ export type GoalsAskOut = {
   asked: boolean;
   answer?: string;
 };
+export type GoalsBoardAddIn = {
+  goalId: string;
+  kind: "question" | "decision" | "fact";
+  text: string;
+  evidence?: {
+    kind: "ledger" | "file";
+    id: string;
+    note?: string;
+  };
+  disagreesWith?: string;
+  answers?: string;
+};
+export type GoalsBoardAddOut = {
+  line: {
+    id: string;
+    kind: "question" | "decision" | "fact";
+    text: string;
+    by: {
+      kind: "person" | "agent" | "group" | "role";
+      id: string;
+    };
+    at: number;
+    evidence?: {
+      kind: string;
+      id: string;
+      note: string;
+    };
+    clash?: string;
+    answers?: string;
+    answered?: boolean;
+    ask?: boolean;
+    waitingOn?: {
+      kind: "person" | "agent" | "group" | "role";
+      id: string;
+    };
+  };
+};
+export type GoalsBoardListIn = {
+  goalId: string;
+};
+export type GoalsBoardListOut = {
+  questions: Array<{
+      id: string;
+      kind: "question" | "decision" | "fact";
+      text: string;
+      by: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+      at: number;
+      evidence?: {
+        kind: string;
+        id: string;
+        note: string;
+      };
+      clash?: string;
+      answers?: string;
+      answered?: boolean;
+      ask?: boolean;
+      waitingOn?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+    }>;
+  decisions: Array<{
+      id: string;
+      kind: "question" | "decision" | "fact";
+      text: string;
+      by: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+      at: number;
+      evidence?: {
+        kind: string;
+        id: string;
+        note: string;
+      };
+      clash?: string;
+      answers?: string;
+      answered?: boolean;
+      ask?: boolean;
+      waitingOn?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+    }>;
+  facts: Array<{
+      id: string;
+      kind: "question" | "decision" | "fact";
+      text: string;
+      by: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+      at: number;
+      evidence?: {
+        kind: string;
+        id: string;
+        note: string;
+      };
+      clash?: string;
+      answers?: string;
+      answered?: boolean;
+      ask?: boolean;
+      waitingOn?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+    }>;
+  zone: string;
+};
 export type GoalsBriefIn = {
   goalId: string;
   agentId?: string;
 };
 export type GoalsBriefOut = {
   text: string;
+};
+export type GoalsBudgetCardIn = {
+  goalId: string;
+  limitMicros: number;
+  usedMicros: number;
+  stepMicros?: number;
+  shortMicros?: number;
+};
+export type GoalsBudgetCardOut = {
+  taskId: string;
 };
 export type GoalsChecklistTickIn = {
   goalId: string;
@@ -19025,8 +20813,9 @@ export type GoalsChecklistTickOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19078,6 +20867,9 @@ export type GoalsChecklistTickOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19141,6 +20933,7 @@ export type GoalsConfirmIn = {
   goalId: string;
   permissions?: Array<string>;
   messageId?: string;
+  shown?: unknown;
 };
 export type GoalsConfirmOut = {
   goal: {
@@ -19154,8 +20947,9 @@ export type GoalsConfirmOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19207,6 +21001,9 @@ export type GoalsConfirmOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19268,8 +21065,9 @@ export type GoalsCreateIn = {
     direction?: "up" | "down";
     unit?: string;
     source?: {
-      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
       label?: string;
+      number?: string;
       type?: string;
       filter?: unknown;
       connector?: string;
@@ -19344,6 +21142,7 @@ export type GoalsCreateIn = {
   stuckAfter?: number;
   sourceThreadId?: string;
   start?: boolean;
+  startedAt?: number;
   idempotencyKey: string;
 };
 export type GoalsCreateOut = {
@@ -19358,8 +21157,9 @@ export type GoalsCreateOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19411,6 +21211,9 @@ export type GoalsCreateOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19471,6 +21274,56 @@ export type GoalsCreateOut = {
     attached: number;
   };
 };
+export type GoalsCriteriaCheckIn = {
+  goalId: string;
+  taskId: string;
+  index: number;
+  met: boolean;
+  how?: string;
+  evidence?: string;
+};
+export type GoalsCriteriaCheckOut = {
+  criteria: Array<{
+      text: string;
+      how: string;
+      met: boolean;
+      metAt?: number;
+      metBy?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+      evidence?: string;
+    }>;
+  setBy?: {
+    kind: "person" | "agent" | "group" | "role";
+    id: string;
+  };
+};
+export type GoalsCriteriaSetIn = {
+  goalId: string;
+  taskId: string;
+  criteria: Array<{
+      text: string;
+      how?: string;
+    }>;
+};
+export type GoalsCriteriaSetOut = {
+  criteria: Array<{
+      text: string;
+      how: string;
+      met: boolean;
+      metAt?: number;
+      metBy?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
+      evidence?: string;
+    }>;
+  setBy?: {
+    kind: "person" | "agent" | "group" | "role";
+    id: string;
+  };
+};
 export type GoalsExtendIn = {
   goalId: string;
   deadline: number;
@@ -19487,8 +21340,9 @@ export type GoalsExtendOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19540,6 +21394,9 @@ export type GoalsExtendOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19601,8 +21458,9 @@ export type GoalsFinishOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19654,6 +21512,9 @@ export type GoalsFinishOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19722,8 +21583,9 @@ export type GoalsGetOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -19775,6 +21637,9 @@ export type GoalsGetOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -19851,6 +21716,21 @@ export type GoalsGetOut = {
         id: string;
       };
       blocked: boolean;
+      criteria?: Array<{
+          text: string;
+          how: string;
+          met: boolean;
+          metAt?: number;
+          metBy?: {
+            kind: "person" | "agent" | "group" | "role";
+            id: string;
+          };
+          evidence?: string;
+        }>;
+      setBy?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
   waiting: Array<{
       taskId: string;
@@ -19876,6 +21756,10 @@ export type GoalsGetOut = {
       value?: number;
       ok: boolean;
       error?: string;
+      entered?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
 };
 export type GoalsGoIn = {
@@ -19884,6 +21768,12 @@ export type GoalsGoIn = {
 export type GoalsGoOut = {
   go: boolean;
   status?: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
+};
+export type GoalsKeyBackIn = {
+  personId: string;
+};
+export type GoalsKeyBackOut = {
+  started: number;
 };
 export type GoalsListIn = {
   scope: "mine" | "helping" | "project" | "record" | "task" | "all";
@@ -19928,6 +21818,31 @@ export type GoalsListOut = {
       };
       projectId?: string;
       updatedAt: number;
+      team?: Array<{
+          kind: "person" | "agent" | "group" | "role";
+          id: string;
+        }>;
+      trend?: Array<{
+          at: number;
+          value: number;
+          entered?: {
+            kind: "person" | "agent" | "group" | "role";
+            id: string;
+          };
+        }>;
+      pace?: "on_pace" | "behind";
+      state?: string;
+      now?: string;
+      question?: {
+        taskId: string;
+        text: string;
+        assigned?: {
+          kind: "person" | "agent" | "group" | "role";
+          id: string;
+        };
+        since: number;
+      };
+      spentMicros?: number;
     }>;
 };
 export type GoalsMarkStuckIn = {
@@ -19947,8 +21862,9 @@ export type GoalsMarkStuckOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20000,6 +21916,9 @@ export type GoalsMarkStuckOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -20048,6 +21967,7 @@ export type GoalsMarkStuckOut = {
 export type GoalsNumberSetIn = {
   goalId: string;
   value: number;
+  at?: number;
 };
 export type GoalsNumberSetOut = {
   goal: {
@@ -20061,8 +21981,9 @@ export type GoalsNumberSetOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20114,6 +22035,9 @@ export type GoalsNumberSetOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -20175,8 +22099,9 @@ export type GoalsPauseOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20228,6 +22153,9 @@ export type GoalsPauseOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -20272,6 +22200,13 @@ export type GoalsPauseOut = {
     createdAt: number;
     updatedAt: number;
   };
+};
+export type GoalsPendingRaiseIn = {
+  taskId: string;
+};
+export type GoalsPendingRaiseOut = {
+  goal?: string;
+  toMicros?: number;
 };
 export type GoalsPlanIn = {
   goalId: string;
@@ -20328,7 +22263,29 @@ export type GoalsProgressOut = {
       value?: number;
       ok: boolean;
       error?: string;
+      entered?: {
+        kind: "person" | "agent" | "group" | "role";
+        id: string;
+      };
     }>;
+};
+export type GoalsProjectBudgetsIn = {
+  projectId: string;
+};
+export type GoalsProjectBudgetsOut = {
+  goals: Array<{
+      goalId: string;
+      budgetMicros: number;
+      startedAt: number;
+    }>;
+};
+export type GoalsQuietUntilIn = {
+  personId: string;
+  taskId?: string;
+  threadId?: string;
+};
+export type GoalsQuietUntilOut = {
+  until?: number;
 };
 export type GoalsReportIn = {
   goalId: string;
@@ -20357,8 +22314,9 @@ export type GoalsResumeOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20410,6 +22368,9 @@ export type GoalsResumeOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -20462,6 +22423,7 @@ export type GoalsSearchPastIn = {
 export type GoalsSearchPastOut = {
   goals: Array<{
       goalId: string;
+      threadId?: string;
       title: string;
       line: string;
       ended?: "done" | "missed" | "stopped";
@@ -20523,8 +22485,9 @@ export type GoalsStopOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20576,6 +22539,9 @@ export type GoalsStopOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -20632,8 +22598,9 @@ export type GoalsUpdateIn = {
     direction?: "up" | "down";
     unit?: string;
     source?: {
-      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
       label?: string;
+      number?: string;
       type?: string;
       filter?: unknown;
       connector?: string;
@@ -20720,8 +22687,9 @@ export type GoalsUpdateOut = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -20773,6 +22741,9 @@ export type GoalsUpdateOut = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22404,9 +24375,11 @@ export type HomeChecklistIn = Record<string, unknown>;
 export type HomeChecklistOut = {
   visible: boolean;
   items: Array<{
-      key: "photo_and_title" | "connect_mailbox_and_calendar" | "meet_assistant" | "open_first_project" | "import";
+      key: "enter_license" | "license_other" | "license_grace" | "connect_ai_account" | "photo_and_title" | "connect_mailbox_and_calendar" | "meet_assistant" | "open_first_project" | "import" | "invite_someone";
       title: string;
       done: boolean;
+      ask?: string;
+      askName?: string;
     }>;
 };
 export type HomeDigestIn = Record<string, unknown>;
@@ -22457,6 +24430,14 @@ export type HomeRoutinesTodayOut = {
       resultLine?: string;
     }>;
 };
+export type HomeUndoItemIn = {
+  digestId: string;
+  index: number;
+};
+export type HomeUndoItemOut = {
+  undone: boolean;
+  result?: unknown;
+};
 export type HomeWriteDigestIn = {
   person: string;
   periodStart: number;
@@ -22492,6 +24473,12 @@ export type HooksAllowAlwaysOut = {
     id: string;
     what: string;
   };
+};
+export type HooksAllowKeepIn = {
+  id: string;
+};
+export type HooksAllowKeepOut = {
+  kept: boolean;
 };
 export type HooksAllowOnceIn = {
   id: string;
@@ -22584,6 +24571,7 @@ export type HooksListOut = {
           what: string;
           by: string;
           createdAt: number;
+          review?: "check" | "off";
         }>;
       canChange: boolean;
       endedAt?: number;
@@ -22619,6 +24607,7 @@ export type HooksPauseOut = {
         what: string;
         by: string;
         createdAt: number;
+        review?: "check" | "off";
       }>;
     canChange: boolean;
     endedAt?: number;
@@ -22722,6 +24711,7 @@ export type HooksSetOut = {
         what: string;
         by: string;
         createdAt: number;
+        review?: "check" | "off";
       }>;
     canChange: boolean;
     endedAt?: number;
@@ -22758,6 +24748,304 @@ export type HubspotTestConnectionIn = {
 export type HubspotTestConnectionOut = {
   ok: boolean;
   portalId?: string;
+};
+export type HuddlesBeatIn = {
+  huddleId: string;
+};
+export type HuddlesBeatOut = {
+  ok: boolean;
+};
+export type HuddlesBringIn = {
+  huddleId?: string;
+  via: "member" | "phone" | "email" | "link";
+  member?: string;
+  contact?: string;
+  name?: string;
+};
+export type HuddlesBringOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+  delivery: "none" | "link" | "sent" | "queued" | "held" | "failed";
+  link?: string;
+};
+export type HuddlesGetIn = {
+  huddleId?: string;
+  threadId?: string;
+};
+export type HuddlesGetOut = {
+  huddle: ({
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  }) | null;
+};
+export type HuddlesGuestActIn = {
+  token: string;
+  op: "join" | "signal" | "mute" | "leave" | "ice";
+  name?: string;
+  to?: string;
+  kind?: "offer" | "answer" | "ice" | "bye";
+  data?: Record<string, unknown>;
+  on?: boolean;
+};
+export type HuddlesGuestActOut = {
+  result: unknown;
+};
+export type HuddlesGuestViewIn = {
+  token: string;
+};
+export type HuddlesGuestViewOut = {
+  me: unknown;
+  huddle: {
+    huddleId: string;
+    state: "live" | "ended";
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+  names: Record<string, string>;
+};
+export type HuddlesHeardIn = {
+  huddleId: string;
+  text: string;
+  idempotencyKey: string;
+};
+export type HuddlesHeardOut = {
+  messageId: string;
+};
+export type HuddlesIceIn = {
+  huddleId: string;
+};
+export type HuddlesIceOut = {
+  ice: {
+    servers: Array<{
+        urls: Array<string>;
+        username: string;
+        credential: string;
+      }>;
+    ttl: number;
+  } | null;
+};
+export type HuddlesLeaveIn = {
+  huddleId?: string;
+};
+export type HuddlesLeaveOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+};
+export type HuddlesMuteIn = {
+  huddleId?: string;
+  on: boolean;
+};
+export type HuddlesMuteOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+};
+export type HuddlesReadReplyIn = {
+  huddleId: string;
+  messageId: string;
+};
+export type HuddlesReadReplyOut = {
+  spoke: boolean;
+};
+export type HuddlesRelayCheckIn = {
+  huddleId: string;
+  who: string;
+};
+export type HuddlesRelayCheckOut = {
+  ok: boolean;
+};
+export type HuddlesRelaySecretIn = Record<string, unknown>;
+export type HuddlesRelaySecretOut = {
+  secret: string;
+};
+export type HuddlesSayIn = {
+  text: string;
+  idempotencyKey: string;
+};
+export type HuddlesSayOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+  requestId: string;
+  sentences: number;
+  characters: number;
+  ms: number;
+  cut: boolean;
+};
+export type HuddlesSignalIn = {
+  huddleId: string;
+  to: string;
+  kind: "offer" | "answer" | "ice" | "bye";
+  data?: Record<string, unknown>;
+};
+export type HuddlesSignalOut = {
+  delivered: number;
+};
+export type HuddlesSpeakingIn = {
+  huddleId?: string;
+  on: boolean;
+};
+export type HuddlesSpeakingOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+};
+export type HuddlesStartIn = {
+  threadId: string;
+  agentIds?: Array<string>;
+};
+export type HuddlesStartOut = {
+  huddle: {
+    huddleId: string;
+    threadId: string;
+    state: "live" | "ended";
+    startedBy: string;
+    startedAt: number;
+    endedAt?: number;
+    endReason?: "empty" | "ended";
+    floor?: string;
+    parties: Array<{
+        who: string;
+        kind: "person" | "agent" | "outside";
+        name?: string;
+        muted: boolean;
+        speaking: boolean;
+        state: "invited" | "in" | "left";
+        broughtBy?: string;
+        joinedAt?: number;
+        leftAt?: number;
+      }>;
+  };
+  created: boolean;
+  ice?: {
+    servers: Array<{
+        urls: Array<string>;
+        username: string;
+        credential: string;
+      }>;
+    ttl: number;
+  };
 };
 export type IdentityChangePasswordIn = {
   currentPassword: string;
@@ -22940,6 +25228,7 @@ export type IdentityPairCreateOut = {
 };
 export type IdentityPairRedeemIn = {
   code: string;
+  verifier?: string;
   deviceName: string;
   deviceClass: "desktop" | "phone" | "web" | "extension" | "daemon";
 };
@@ -23157,6 +25446,7 @@ export type IdentitySignInOptionsOut = {
       title: string;
     }>;
   secondFactorRequired: boolean;
+  unclaimed?: boolean;
 };
 export type IdentitySignOutIn = {
   sessionId?: string;
@@ -23265,6 +25555,8 @@ export type IdentityWhoamiOut = {
     id: string;
   };
   name: string;
+  email?: string;
+  emailVerified: boolean;
   roles: Array<string>;
   groups: Array<string>;
   permissions?: Array<string>;
@@ -23307,6 +25599,17 @@ export type ImportGetOut = {
     failed: number;
     ranAutomations: boolean;
     errorsFileId?: string;
+    planned?: {
+      previewToken: string;
+      file?: string;
+      adds: number;
+      changes: number;
+      leftOut: number;
+      hidden: number;
+      runAutomations: boolean;
+      sample: Array<string>;
+      newFields: Array<string>;
+    };
     errors?: Array<{
         row: number;
         column?: string;
@@ -23334,6 +25637,17 @@ export type ImportListOut = {
       failed: number;
       ranAutomations: boolean;
       errorsFileId?: string;
+      planned?: {
+        previewToken: string;
+        file?: string;
+        adds: number;
+        changes: number;
+        leftOut: number;
+        hidden: number;
+        runAutomations: boolean;
+        sample: Array<string>;
+        newFields: Array<string>;
+      };
       errors?: Array<{
           row: number;
           column?: string;
@@ -25099,6 +27413,13 @@ export type KitsGetOut = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 export type KitsHealthIn = {
@@ -25122,6 +27443,13 @@ export type KitsInstallOut = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 export type KitsInstallSheetIn = {
@@ -25139,6 +27467,7 @@ export type KitsInstallSheetOut = {
     plugins: Array<string>;
     connections: Array<string>;
     agents: Array<string>;
+    codeSteps: Array<string>;
     problems: Array<{
         item: string;
         step: "apply" | "undo";
@@ -25161,6 +27490,13 @@ export type KitsListOut = {
       channel: "stable" | "beta";
       installed: boolean;
       contents: Array<"ui" | "structure" | "steps" | "tools">;
+      offer?: {
+        title: string;
+        summary: string;
+        words: Array<string>;
+        first: string;
+        type: string;
+      };
     }>;
   next?: string;
   total?: number;
@@ -25195,6 +27531,13 @@ export type KitsRestoreVersionOut = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 export type KitsRollbackIn = {
@@ -25210,6 +27553,13 @@ export type KitsRollbackOut = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 export type KitsTestRunIn = {
@@ -25235,6 +27585,13 @@ export type KitsUpdateOut = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 export type KitsVersionsIn = {
@@ -25248,6 +27605,35 @@ export type KitsVersionsOut = {
       by: string;
       channel: "stable" | "beta";
     }>;
+};
+export type LicenseActivateIn = {
+  code: string;
+};
+export type LicenseActivateOut = {
+  state: "none" | "active" | "grace" | "lapsed" | "dev";
+};
+export type LicenseInstallIn = {
+  file: string;
+};
+export type LicenseInstallOut = {
+  state: "none" | "active" | "grace" | "lapsed" | "dev";
+};
+export type LicenseStatusIn = Record<string, unknown>;
+export type LicenseStatusOut = {
+  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  customer?: string;
+  seats?: number;
+  features: Array<string>;
+  expiresAt?: number;
+  graceDaysLeft?: number;
+  notice?: string;
+  spaceKey: string;
+  sends: string;
+  lastTry?: {
+    at: number;
+    ok: boolean;
+    text: string;
+  };
 };
 export type LogsClientUploadIn = {
   device: string;
@@ -25943,7 +28329,7 @@ export type MailDeliveryTrailOut = {
     id: string;
   };
   events: Array<{
-      kind: "queued" | "held" | "sent" | "delivered" | "opened" | "clicked" | "soft_bounced" | "bounced" | "complained" | "failed" | "retry_scheduled" | "retried" | "gave_up";
+      kind: "queued" | "held" | "sent" | "delivered" | "opened" | "clicked" | "soft_bounced" | "bounced" | "complained" | "failed" | "retry_scheduled" | "retried" | "gave_up" | "cancelled";
       at: number;
       label: string;
       address?: string;
@@ -26102,10 +28488,12 @@ export type MailDraftIn = {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  stamp?: string;
   idempotencyKey: string;
 };
 export type MailDraftOut = {
   draftId: string;
+  stamp?: string;
   gateLine?: string;
 };
 export type MailDraftsDiscardIn = {
@@ -26447,8 +28835,14 @@ export type MailMessageGetOut = {
       subject: string;
     };
   };
+  bcc?: Array<{
+      address: string;
+      name?: string;
+      contactId?: string;
+    }>;
   text?: string;
   html?: string;
+  stamp?: string;
   attachments: Array<{
       attachmentId: string;
       name: string;
@@ -26662,17 +29056,20 @@ export type MailSendIn = {
   replyToMessageId?: string;
   contactId?: string;
   draftId?: string;
+  stamp?: string;
   templateKey?: string;
   documentId?: string;
   recordId?: string;
   vars?: Record<string, unknown>;
   sendAt?: number;
+  holdFor?: number;
   unsubscribe?: boolean;
   idempotencyKey: string;
 };
 export type MailSendOut = {
   messageId?: string;
   status: "queued" | "sent" | "held" | "suppressed";
+  holdUntil?: number;
   taskId?: string;
   suppressed: Array<string>;
   note?: string;
@@ -26707,6 +29104,13 @@ export type MailSendAsIn = {
 export type MailSendAsOut = {
   messageId: string;
   providerId?: string;
+};
+export type MailSendCancelIn = {
+  messageId: string;
+};
+export type MailSendCancelOut = {
+  messageId: string;
+  status: "cancelled";
 };
 export type MailSendPreviewIn = {
   mailboxId: string;
@@ -27247,6 +29651,9 @@ export type McpConnectedListOut = {
       calls: number;
       lastDid?: string;
       setup?: boolean;
+      setupBy?: string;
+      setupExpiresAt?: number;
+      setupEnded?: boolean;
       person?: string;
     }>;
 };
@@ -27265,16 +29672,17 @@ export type McpHealthOut = {
   registryHash: string;
 };
 export type McpOauthAllowIn = {
-  requestId: string;
+  code: string;
   setup?: boolean;
 };
 export type McpOauthAllowOut = {
   agentId: string;
   name: string;
   setup?: boolean;
+  expiresAt?: number;
 };
 export type McpOauthDeclineIn = {
-  requestId: string;
+  code: string;
 };
 export type McpOauthDeclineOut = {
   declined: boolean;
@@ -27288,19 +29696,31 @@ export type McpOauthReplayedOut = {
   noted: boolean;
 };
 export type McpOauthRequestIn = {
-  requestId: string;
+  code: string;
 };
 export type McpOauthRequestOut = {
   request: {
-    requestId: string;
     clientName: string;
     redirectHost?: string;
     spaceName: string;
-    match: string;
     expiresAt: number;
     rejoins: boolean;
+    replaces?: string;
     canSetup?: boolean;
   };
+};
+export type McpOauthWaitingIn = Record<string, unknown>;
+export type McpOauthWaitingOut = {
+  listening: boolean;
+  asking: boolean;
+};
+export type McpScriptRunIn = {
+  script?: string;
+  resume?: string;
+};
+export type McpScriptRunOut = {
+  result: unknown;
+  steps: number;
 };
 export type McpSessionCloseIn = {
   sessionId: string;
@@ -27345,12 +29765,23 @@ export type McpSessionsListOut = {
   next?: string;
   total?: number;
 };
+export type McpSetupNoteIn = {
+  agentId: string;
+  giver: string;
+  cap: string;
+  did: string;
+  at: number;
+};
+export type McpSetupNoteOut = {
+  noted: boolean;
+};
 export type McpSetupSetIn = {
   agentId: string;
   setup: boolean;
 };
 export type McpSetupSetOut = {
   setup: boolean;
+  expiresAt?: number;
 };
 export type McpToolDescribeIn = {
   names: Array<string>;
@@ -28166,6 +30597,23 @@ export type MembersJoinsRetryOut = {
       tries: number;
     }>;
 };
+export type MembersListIn = {
+  q?: string;
+  status?: "invited" | "active" | "suspended";
+  cursor?: string;
+  limit?: number;
+};
+export type MembersListOut = {
+  people: Array<{
+      id: string;
+      name: string;
+      title?: string;
+      status: "invited" | "active" | "suspended";
+      roles: Array<string>;
+    }>;
+  next?: string;
+  total?: number;
+};
 export type MembersReactivateIn = {
   personId: string;
 };
@@ -28201,6 +30649,7 @@ export type MembersRemovePreviewOut = {
         }>;
     }>;
   exportUntil: number;
+  pausesPrivateAgents?: number;
 };
 export type MembersSecondFactorReportIn = {
   cursor?: string;
@@ -28730,6 +31179,7 @@ export type MemoryFactsListIn = {
   fromMe?: boolean;
   q?: string;
   kind?: string;
+  forEveryone?: boolean;
   cursor?: string;
   limit?: number;
 };
@@ -30462,6 +32912,65 @@ export type MountsCompanyDriveIn = Record<string, unknown>;
 export type MountsCompanyDriveOut = {
   mounted: Array<string>;
 };
+export type MountsDatabaseAddIn = {
+  into: string;
+  name: string;
+  vaultItem: string;
+  idempotencyKey: string;
+};
+export type MountsDatabaseAddOut = {
+  databaseId: string;
+};
+export type MountsDatabaseChangeIn = {
+  databaseId: string;
+  table: string;
+  key: unknown;
+  set: unknown;
+  idempotencyKey: string;
+};
+export type MountsDatabaseChangeOut = {
+  changed: number;
+};
+export type MountsDatabaseListIn = Record<string, unknown>;
+export type MountsDatabaseListOut = {
+  databases: Array<{
+      databaseId: string;
+      folderId: string;
+      name: string;
+    }>;
+};
+export type MountsDatabaseRemoveIn = {
+  databaseId: string;
+};
+export type MountsDatabaseRemoveOut = {
+  removed: boolean;
+};
+export type MountsDatabaseRowsIn = {
+  databaseId: string;
+  table: string;
+  offset?: number;
+};
+export type MountsDatabaseRowsOut = {
+  columns: Array<{
+      name: string;
+      type: string;
+      key: boolean;
+    }>;
+  rows: Array<Array<unknown>>;
+  more: boolean;
+  canChange: boolean;
+};
+export type MountsDatabaseTablesIn = {
+  databaseId: string;
+};
+export type MountsDatabaseTablesOut = {
+  name: string;
+  tables: Array<{
+      id: string;
+      schema: string;
+      name: string;
+    }>;
+};
 export type MountsDocInsertTextIn = {
   fileId: string;
   text: string;
@@ -32109,6 +34618,7 @@ export type NetworkServerDeclineOut = {
   state: "declined";
 };
 export type NetworkServerJoinCodeIn = {
+  nickname?: string;
   idempotencyKey: string;
 };
 export type NetworkServerJoinCodeOut = {
@@ -32915,6 +35425,15 @@ export type NotesUpdateOut = {
     version: number;
   };
 };
+export type NotificationsActIn = {
+  id: string;
+  action: string;
+  idempotencyKey: string;
+};
+export type NotificationsActOut = {
+  done: boolean;
+  action: string;
+};
 export type NotificationsAwayClearIn = Record<string, unknown>;
 export type NotificationsAwayClearOut = {
   waitedApprovals: number;
@@ -32925,26 +35444,28 @@ export type NotificationsAwayGetIn = Record<string, unknown>;
 export type NotificationsAwayGetOut = {
   away: boolean;
   until?: number;
+  since?: number;
+  delegate?: {
+    kind: "person" | "role" | "none";
+    id?: string;
+  };
+  catchUp?: boolean;
+};
+export type NotificationsAwaySetIn = {
+  until?: number;
   delegate?: {
     kind: "person" | "role" | "none";
     id?: string;
   };
 };
-export type NotificationsAwaySetIn = {
-  until: number;
-  delegate: {
-    kind: "person" | "role" | "none";
-    id?: string;
-  };
-};
 export type NotificationsAwaySetOut = {
-  until: number;
+  until?: number;
 };
 export type NotificationsAwayWhoIn = Record<string, unknown>;
 export type NotificationsAwayWhoOut = {
   people: Array<{
       person: string;
-      until: number;
+      until?: number;
     }>;
 };
 export type NotificationsCountsIn = Record<string, unknown>;
@@ -32999,7 +35520,7 @@ export type NotificationsDigestCollectIn = {
 };
 export type NotificationsDigestCollectOut = {
   items: Array<{
-      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       title: string;
       at: number;
       subject?: {
@@ -33010,19 +35531,19 @@ export type NotificationsDigestCollectOut = {
     }>;
 };
 export type NotificationsKindSetLevelIn = {
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level?: "interrupt" | "badge" | "digest";
   channels?: Array<"desktop" | "phone" | "email">;
 };
 export type NotificationsKindSetLevelOut = {
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level: "interrupt" | "badge" | "digest";
   channels: Array<"desktop" | "phone" | "email">;
 };
 export type NotificationsKindsListIn = Record<string, unknown>;
 export type NotificationsKindsListOut = {
   kinds: Array<{
-      key: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      key: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       level: "interrupt" | "badge" | "digest";
       place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
       title: string;
@@ -33036,6 +35557,7 @@ export type NotificationsKindsListOut = {
 export type NotificationsListIn = {
   place?: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
   level?: "interrupt" | "badge" | "digest";
+  urgent?: boolean;
   unseenOnly?: boolean;
   cursor?: string;
   limit?: number;
@@ -33043,7 +35565,7 @@ export type NotificationsListIn = {
 export type NotificationsListOut = {
   notifications: Array<{
       id: string;
-      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       level: "interrupt" | "badge" | "digest";
       place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
       title: string;
@@ -33055,6 +35577,8 @@ export type NotificationsListOut = {
       count: number;
       at: number;
       seenAt?: number;
+      urgent?: boolean;
+      holdKind?: "send" | "money" | "keys" | "code" | "delete" | "other";
       actions: Array<{
           label: string;
           cap: string;
@@ -33157,7 +35681,7 @@ export type NotificationsRulesSetOut = {
 };
 export type NotificationsSendIn = {
   to: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   subject?: {
     type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
     id: string;
@@ -33181,6 +35705,192 @@ export type NotificationsUnseenByThreadOut = {
       mentions: number;
     }>;
   capped: boolean;
+};
+export type NotificationsUrgentWordsGetIn = Record<string, unknown>;
+export type NotificationsUrgentWordsGetOut = {
+  words: Array<string>;
+};
+export type NotificationsUrgentWordsSetIn = {
+  words: Array<string>;
+};
+export type NotificationsUrgentWordsSetOut = {
+  words: Array<string>;
+};
+export type NumbersApproveIn = {
+  name: string;
+  suggestionId: string;
+};
+export type NumbersApproveOut = {
+  version: number;
+};
+export type NumbersDismissIn = {
+  name: string;
+  suggestionId: string;
+};
+export type NumbersDismissOut = {
+  ok: boolean;
+};
+export type NumbersGetIn = {
+  name: string;
+};
+export type NumbersGetOut = {
+  number?: {
+    name: string;
+    meaning?: {
+      sentence: string;
+      rule: {
+        kind: "records" | "typed";
+        type?: string;
+        filter?: unknown;
+        by?: string;
+        sum?: string;
+      };
+      keeper?: string;
+    };
+    version: number;
+    approvedBy?: string;
+    suggestions?: Array<{
+        suggestionId: string;
+        sentence: string;
+        rule: {
+          kind: "records" | "typed";
+          type?: string;
+          filter?: unknown;
+          by?: string;
+          sum?: string;
+        };
+        keeper?: string;
+        by: string;
+        at: number;
+      }>;
+    yours?: {
+      sentence: string;
+      rule: {
+        kind: "records" | "typed";
+        type?: string;
+        filter?: unknown;
+        by?: string;
+        sum?: string;
+      };
+      keeper?: string;
+    };
+  };
+};
+export type NumbersListIn = Record<string, unknown>;
+export type NumbersListOut = {
+  numbers: Array<{
+      name: string;
+      meaning?: {
+        sentence: string;
+        rule: {
+          kind: "records" | "typed";
+          type?: string;
+          filter?: unknown;
+          by?: string;
+          sum?: string;
+        };
+        keeper?: string;
+      };
+      version: number;
+      approvedBy?: string;
+      suggestions?: Array<{
+          suggestionId: string;
+          sentence: string;
+          rule: {
+            kind: "records" | "typed";
+            type?: string;
+            filter?: unknown;
+            by?: string;
+            sum?: string;
+          };
+          keeper?: string;
+          by: string;
+          at: number;
+        }>;
+      yours?: {
+        sentence: string;
+        rule: {
+          kind: "records" | "typed";
+          type?: string;
+          filter?: unknown;
+          by?: string;
+          sum?: string;
+        };
+        keeper?: string;
+      };
+    }>;
+};
+export type NumbersMineIn = {
+  name: string;
+  sentence?: string;
+  rule?: {
+    kind: "records" | "typed";
+    type?: string;
+    filter?: unknown;
+    by?: string;
+    sum?: string;
+  };
+};
+export type NumbersMineOut = {
+  ok: boolean;
+};
+export type NumbersSuggestIn = {
+  name: string;
+  sentence: string;
+  rule: {
+    kind: "records" | "typed";
+    type?: string;
+    filter?: unknown;
+    by?: string;
+    sum?: string;
+  };
+  keeper?: string;
+};
+export type NumbersSuggestOut = {
+  suggestionId: string;
+};
+export type NumbersThingsIn = Record<string, unknown>;
+export type NumbersThingsOut = {
+  things: Array<{
+      list: string;
+      one: string;
+      many: string;
+      kinds: Array<{
+          name: string;
+          sentence: string;
+          version: number;
+        }>;
+      links: Array<{
+          to: string;
+          via: string;
+        }>;
+      can: Array<"add" | "change" | "remove">;
+    }>;
+};
+export type NumbersTypeIn = {
+  name: string;
+  value: number;
+  on?: string;
+};
+export type NumbersTypeOut = {
+  ok: boolean;
+};
+export type NumbersValueIn = {
+  name: string;
+  from?: string;
+  to?: string;
+  mine?: boolean;
+};
+export type NumbersValueOut = {
+  known: boolean;
+  value?: number;
+  currency?: string;
+  asOf?: string;
+  meaning?: "company" | "yours";
+  sentence?: string;
+  version?: number;
+  ask?: string;
+  why?: string;
 };
 export type PluginsAgentTemplateUseIn = {
   pluginId: string;
@@ -33915,6 +36625,14 @@ export type PortalFileLinkOut = {
   url: string;
   expiresAt: number;
 };
+export type PortalFileOpenIn = {
+  token: string;
+};
+export type PortalFileOpenOut = {
+  name: string;
+  mime: string;
+  base64: string;
+};
 export type PortalLinkRecordIn = {
   accountId: string;
   recordId: string;
@@ -34082,6 +36800,7 @@ export type ProjectsCreateOut = {
   recordId: string;
   channelId: string;
   folderId: string;
+  note?: string;
 };
 export type ProjectsCrewIn = {
   projectId: string;
@@ -34337,6 +37056,12 @@ export type ProjectsMembersRemoveIn = {
 };
 export type ProjectsMembersRemoveOut = {
   removed: boolean;
+  stillIn?: Array<{
+      threadId: string;
+      title?: string;
+      ownerId?: string;
+      youMayRemove: boolean;
+    }>;
 };
 export type ProjectsMembersSetIn = {
   projectId: string;
@@ -35632,6 +38357,7 @@ export type RecordsCountsIn = {
 };
 export type RecordsCountsOut = {
   count: number;
+  partial?: boolean;
 };
 export type RecordsCreateIn = {
   type: string;
@@ -36600,6 +39326,13 @@ export type RunsActivityListOut = {
       updatedAt: number;
       usdMicros: number;
     }>;
+  inPrivateChats?: Array<{
+      runId: string;
+      agentId?: string;
+      agentName?: string;
+      startedAt: number;
+      usdMicros: number;
+    }>;
 };
 export type RunsBoardAnswerIn = {
   runId: string;
@@ -36832,6 +39565,7 @@ export type RunsFinishOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsGetIn = {
@@ -36865,6 +39599,7 @@ export type RunsGetOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsListIn = {
@@ -36908,6 +39643,7 @@ export type RunsListOut = {
         threadId: string;
         channelId?: string;
       };
+      errorCode?: string;
     }>;
   next?: string;
   total?: number;
@@ -36946,6 +39682,7 @@ export type RunsMarkWaitingOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsMessageListIn = {
@@ -37388,6 +40125,7 @@ export type RunsNodeSaveAsAgentOut = {
   agent: unknown;
   runId: string;
   toolsCarried: "kept" | "narrowed" | "default";
+  leftOut?: Array<string>;
 };
 export type RunsNodeStartIn = {
   kind: "turn" | "subagent" | "helper" | "crew" | "handoff" | "ask" | "routine" | "wait" | "watcher" | "terminal" | "job" | "mcp" | "other";
@@ -37528,6 +40266,7 @@ export type RunsPinVersionOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsPreviewUndoIn = {
@@ -37590,6 +40329,7 @@ export type RunsRecordKeyOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsRecordStepIn = {
@@ -37649,6 +40389,7 @@ export type RunsResumeOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsRetryIn = {
@@ -37675,6 +40416,11 @@ export type RunsStartIn = {
     messageId: string;
     threadId: string;
     channelId?: string;
+  };
+  read?: {
+    type: string;
+    recordId: string;
+    fields: Array<string>;
   };
   idempotencyKey: string;
 };
@@ -37768,6 +40514,7 @@ export type RunsStopOut = {
       threadId: string;
       channelId?: string;
     };
+    errorCode?: string;
   };
 };
 export type RunsTreeFindIn = {
@@ -37886,6 +40633,11 @@ export type RunsWaitForIn = {
     run: string;
   } | {
     at: number;
+  } | {
+    any: Array<{
+        event: string;
+        filter?: unknown;
+      }>;
   };
   timeout?: string;
   subject?: {
@@ -37894,6 +40646,7 @@ export type RunsWaitForIn = {
   };
   threadId?: string;
   label?: string;
+  note?: string;
 };
 export type RunsWaitForOut = {
   runId: string;
@@ -38492,6 +41245,8 @@ export type SchemaMapOut = {
       type: string;
       title: string;
       rowCount: number;
+      trashed?: number;
+      madeBy?: string;
     }>;
   edges: Array<{
       from: string;
@@ -38611,6 +41366,7 @@ export type SchemaTypesListOut = {
       syncedFrom?: string;
       scope?: string;
       rowCount: number;
+      trashed?: number;
       fieldCount: number;
     }>;
   next?: string;
@@ -38646,7 +41402,7 @@ export type SearchAskOut = {
   state: "answered" | "no_access" | "no_account" | "failed";
   answer?: string;
   sources: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
       id: string;
       title: string;
       recordType?: string;
@@ -38703,7 +41459,7 @@ export type SearchIndexStatsOut = {
 };
 export type SearchQueryIn = {
   q: string;
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
   mode?: "keyword" | "semantic" | "hybrid";
   folderId?: string;
   recordType?: string;
@@ -38712,7 +41468,7 @@ export type SearchQueryIn = {
 };
 export type SearchQueryOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
       id: string;
       title: string;
       recordType?: string;
@@ -38728,12 +41484,12 @@ export type SearchQueryOut = {
   total?: number;
 };
 export type SearchRecentListIn = {
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
   limit?: number;
 };
 export type SearchRecentListOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
       id: string;
       title: string;
       recordType?: string;
@@ -38746,20 +41502,20 @@ export type SearchRecentListOut = {
     }>;
 };
 export type SearchRecentRecordIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
   itemId: string;
 };
 export type SearchRecentRecordOut = {
   ok: boolean;
 };
 export type SearchRelatedIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
   itemId: string;
   limit?: number;
 };
 export type SearchRelatedOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
       id: string;
       title: string;
       recordType?: string;
@@ -38772,12 +41528,12 @@ export type SearchRelatedOut = {
     }>;
 };
 export type SearchResolveIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
   itemId: string;
 };
 export type SearchResolveOut = {
   hit?: {
-    kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note";
+    kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
     id: string;
     title: string;
     recordType?: string;
@@ -39302,6 +42058,16 @@ export type SitesArtifactOpenOut = {
   url?: string;
   expiresAt: number;
   checked?: boolean;
+  title?: string;
+  updatedAt?: number;
+  versions?: Array<{
+      n: number;
+      by: string;
+      byName?: string;
+      model?: string;
+      at: number;
+      note?: string;
+    }>;
 };
 export type SitesArtifactPublishIn = {
   title: string;
@@ -39312,6 +42078,7 @@ export type SitesArtifactPublishIn = {
   port?: number;
   computerId?: string;
   artifactId?: string;
+  note?: string;
   expectedUpdatedAt?: number;
   thumb?: string;
   idempotencyKey: string;
@@ -39322,6 +42089,7 @@ export type SitesArtifactPublishOut = {
   updatedAt?: number;
   updated: boolean;
   opened: boolean;
+  leftOut?: Array<string>;
 };
 export type SitesArtifactThumbSetIn = {
   artifactId: string;
@@ -40975,9 +43743,13 @@ export type SkillsLoadOut = {
     files: Array<{
         path: string;
         text: string;
+        fileId?: string;
       }>;
+    agentId?: string;
+    fileId?: string;
     text?: string;
     hash?: string;
+    own?: boolean;
   };
 };
 export type SkillsMembersIn = Record<string, unknown>;
@@ -41292,6 +44064,7 @@ export type SkillsSaveIn = {
   ownerAgentId?: string;
   source?: string;
   summary?: string;
+  keep?: boolean;
 };
 export type SkillsSaveOut = {
   skill: {
@@ -41941,6 +44714,16 @@ export type SpacesMatrixOut = {
       key: "apps_public" | "console" | "webhooks" | "always_on_runs" | "sharing" | "members";
       available: boolean;
       line?: string;
+    }>;
+};
+export type SpacesMineIn = Record<string, unknown>;
+export type SpacesMineOut = {
+  spaces: Array<{
+      id: string;
+      name: string;
+      kind: "personal" | "team";
+      active: boolean;
+      address?: string;
     }>;
 };
 export type SpacesOnboardingCompleteIn = {
@@ -44111,12 +46894,20 @@ export type TalkDisconnectOut = {
 };
 export type TalkSessionIn = Record<string, unknown>;
 export type TalkSessionOut = {
+  sessionId: string;
   provider: string;
   url: string;
   protocols: Array<string>;
   context?: string;
   source: "own" | "space";
   expiresIn: number;
+};
+export type TalkSessionEndIn = {
+  sessionId: string;
+};
+export type TalkSessionEndOut = {
+  minutes: number;
+  recorded: boolean;
 };
 export type TalkSpaceCheckIn = Record<string, unknown>;
 export type TalkSpaceCheckOut = {
@@ -44189,6 +46980,22 @@ export type TalkSpaceStatusOut = {
   peopleOwnKey?: number;
   keyed?: Array<string>;
 };
+export type TalkSpeakIn = {
+  idempotencyKey: string;
+  text: string;
+  voice: string;
+  requestId: string;
+  model?: string;
+  threadId?: string;
+};
+export type TalkSpeakOut = {
+  requestId: string;
+  audio?: string;
+  spoken?: boolean;
+  format?: string;
+  ms?: number;
+  characters: number;
+};
 export type TalkStatusIn = Record<string, unknown>;
 export type TalkStatusOut = {
   on: boolean;
@@ -44215,6 +47022,7 @@ export type TalkStatusOut = {
 export type TasksActIn = {
   taskId: string;
   action: string;
+  digest?: string;
   note?: string;
   answer?: unknown;
   edits?: Record<string, unknown>;
@@ -44225,6 +47033,8 @@ export type TasksActOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44306,6 +47116,8 @@ export type TasksAgentOnItOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44387,6 +47199,8 @@ export type TasksArchiveOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44471,6 +47285,8 @@ export type TasksAskOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44556,6 +47372,8 @@ export type TasksAssignOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44636,6 +47454,8 @@ export type TasksBlockOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44800,6 +47620,8 @@ export type TasksCreateOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44881,6 +47703,8 @@ export type TasksDecideOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -44966,6 +47790,8 @@ export type TasksDelegateOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45056,6 +47882,8 @@ export type TasksDependenciesAddOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45136,6 +47964,8 @@ export type TasksDependenciesRemoveOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45226,6 +48056,8 @@ export type TasksDoneWhenOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45306,6 +48138,8 @@ export type TasksEscalateOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45386,6 +48220,8 @@ export type TasksFollowersAddOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45466,6 +48302,8 @@ export type TasksFollowersRemoveOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45545,6 +48383,8 @@ export type TasksGetOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45721,6 +48561,8 @@ export type TasksLinksAddOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45802,6 +48644,8 @@ export type TasksLinksRemoveOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45882,6 +48726,7 @@ export type TasksListIn = {
     kind: "person" | "agent" | "group" | "role" | "automation";
     id: string;
   };
+  sourceId?: string;
   includeSnoozed?: boolean;
   cursor?: string;
   limit?: number;
@@ -45892,6 +48737,8 @@ export type TasksListOut = {
       key?: string;
       kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
       title: string;
+      digest?: string;
+      askThreadId?: string;
       summary?: string;
       why?: string;
       state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -45975,6 +48822,8 @@ export type TasksMyWorkOut = {
       key?: string;
       kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
       title: string;
+      digest?: string;
+      askThreadId?: string;
       summary?: string;
       why?: string;
       state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46062,6 +48911,8 @@ export type TasksNeedsYouOut = {
         key?: string;
         kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
         title: string;
+        digest?: string;
+        askThreadId?: string;
         summary?: string;
         why?: string;
         state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46182,6 +49033,8 @@ export type TasksPlanOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46267,6 +49120,8 @@ export type TasksReleaseOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46346,6 +49201,8 @@ export type TasksRestoreOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46432,6 +49289,8 @@ export type TasksReviewOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46513,6 +49372,8 @@ export type TasksSnoozeOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46600,6 +49461,8 @@ export type TasksStillNeededOut = {
         key?: string;
         kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
         title: string;
+        digest?: string;
+        askThreadId?: string;
         summary?: string;
         why?: string;
         state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46691,6 +49554,8 @@ export type TasksSubmitOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46771,6 +49636,8 @@ export type TasksTakeOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46853,6 +49720,8 @@ export type TasksTransitionOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -46932,6 +49801,8 @@ export type TasksUnarchiveOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -47034,6 +49905,8 @@ export type TasksUpdateOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -47123,6 +49996,8 @@ export type TasksWorkingNotesDeleteOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -47205,6 +50080,8 @@ export type TasksWorkingNotesSetOut = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -48311,6 +51188,10 @@ export type TerminalJobListOut = {
       lastLine?: string;
       loop?: boolean;
     }>;
+  ports?: Array<{
+      port: number;
+      program?: string;
+    }>;
 };
 export type TerminalJobStartIn = {
   command: string;
@@ -48352,6 +51233,17 @@ export type TerminalJobStopOut = {
     lastLine?: string;
     loop?: boolean;
   };
+};
+export type TerminalKeyAllowIn = {
+  command: string;
+  env?: Record<string, string>;
+  direct?: boolean;
+  folder?: string;
+  computer?: string;
+  on?: string;
+};
+export type TerminalKeyAllowOut = {
+  next: string;
 };
 export type TerminalKeysIn = {
   terminalId: string;
@@ -48576,9 +51468,10 @@ export type TerminalRequestIn = {
   host?: "agent_computer" | "space_server" | "device";
 };
 export type TerminalRequestOut = {
-  blockId: string;
+  blockId?: string;
   messageId: string;
   risk: "read" | "change" | "danger";
+  notAsked?: string;
 };
 export type TerminalResizeIn = {
   terminalId: string;
@@ -48632,6 +51525,7 @@ export type TerminalRunIn = {
   timeoutSec?: number;
   env?: Record<string, string>;
   background?: boolean;
+  untilLine?: string;
   idempotencyKey: string;
 };
 export type TerminalRunOut = {
@@ -48709,6 +51603,25 @@ export type TerminalWorkspaceOut = {
   takeOver?: boolean;
   ownPlace?: boolean;
 };
+export type TerminalWorkspaceListIn = {
+  agentId?: string;
+  projectId?: string;
+};
+export type TerminalWorkspaceListOut = {
+  rows: Array<{
+      kind: "terminal" | "job" | "server" | "tab";
+      id: string;
+      name: string;
+      agentId: string;
+      personId?: string;
+      threadId?: string;
+      projectId?: string;
+      where?: "shared" | "own";
+      lastUsedAt?: number;
+      stays?: "person" | "running" | "watched" | "held" | "waiting" | "typed" | "in_front" | "busy";
+      closesAt?: number;
+    }>;
+};
 export type ThreadsAddAgentIn = {
   threadId: string;
   agentId: string;
@@ -48729,7 +51642,7 @@ export type ThreadsAddAgentOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -48742,6 +51655,7 @@ export type ThreadsAddAgentOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -48750,9 +51664,20 @@ export type ThreadsAddAgentOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -48796,7 +51721,7 @@ export type ThreadsAgentConfigureOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -48809,6 +51734,7 @@ export type ThreadsAgentConfigureOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -48817,9 +51743,20 @@ export type ThreadsAgentConfigureOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -48862,7 +51799,7 @@ export type ThreadsAgentCreateOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -48875,6 +51812,7 @@ export type ThreadsAgentCreateOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -48883,9 +51821,20 @@ export type ThreadsAgentCreateOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -48931,7 +51880,7 @@ export type ThreadsAgentSettingsSetOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -48944,6 +51893,7 @@ export type ThreadsAgentSettingsSetOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -48952,9 +51902,20 @@ export type ThreadsAgentSettingsSetOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -48980,8 +51941,35 @@ export type ThreadsArchiveIn = {
 export type ThreadsArchiveOut = {
   archived: boolean;
 };
+export type ThreadsAssignProjectIn = {
+  links: Array<{
+      pointer: number;
+      projectId: string;
+      channelId?: string;
+      recordId?: string;
+      taskId?: string;
+      threadId?: string;
+      reach?: "project" | "people";
+    }>;
+  dryRun?: boolean;
+  undo?: boolean;
+  idempotencyKey: string;
+};
+export type ThreadsAssignProjectOut = {
+  linked: number;
+  unchanged: number;
+  conflicts: Array<{
+      threadId: string;
+      kept: string;
+      other: string;
+      pointer: number;
+    }>;
+  empty: number;
+  dryRun: boolean;
+};
 export type ThreadsCloseIn = {
   threadId: string;
+  how?: "person" | "work_done";
 };
 export type ThreadsCloseOut = {
   thread: {
@@ -48998,7 +51986,7 @@ export type ThreadsCloseOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49011,6 +51999,7 @@ export type ThreadsCloseOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49019,9 +52008,97 @@ export type ThreadsCloseOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
+};
+export type ThreadsContinueFromIn = {
+  threadId: string;
+  messageId: string;
+  title?: string;
+  reach?: "project" | "people";
+  idempotencyKey: string;
+};
+export type ThreadsContinueFromOut = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49054,6 +52131,17 @@ export type ThreadsEraseIn = {
 export type ThreadsEraseOut = {
   erased: boolean;
 };
+export type ThreadsFoldIn = {
+  threadId: string;
+  dryRun?: boolean;
+  idempotencyKey: string;
+};
+export type ThreadsFoldOut = {
+  action: "fold" | "promote" | "later" | "settled";
+  reasons?: Array<"long" | "open_block" | "open_wait" | "open_turn" | "linked" | "other_people" | "other_agents">;
+  messages?: number;
+  dryRun: boolean;
+};
 export type ThreadsFollowIn = {
   threadId: string;
   mode: "follow" | "mute" | "leave";
@@ -49079,7 +52167,7 @@ export type ThreadsGetOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49092,6 +52180,7 @@ export type ThreadsGetOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49100,9 +52189,20 @@ export type ThreadsGetOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49121,6 +52221,19 @@ export type ThreadsGetOut = {
     parentTitle?: string;
     preview?: string;
   };
+  foldedInto?: string;
+};
+export type ThreadsGivenToIn = {
+  projectId: string;
+  personId: string;
+};
+export type ThreadsGivenToOut = {
+  chats: Array<{
+      threadId: string;
+      title?: string;
+      ownerId?: string;
+      youMayRemove: boolean;
+    }>;
 };
 export type ThreadsInviteGuestIn = {
   threadId: string;
@@ -49164,7 +52277,7 @@ export type ThreadsListOut = {
       scopeId?: string;
       listed: boolean;
       planMode: boolean;
-      mode?: "ask" | "auto" | "plan";
+      mode?: "ask" | "auto" | "plan" | "never";
       agentRepliesInThreads?: boolean;
       members: Array<{
           kind: "person" | "agent" | "actor" | "service";
@@ -49177,6 +52290,7 @@ export type ThreadsListOut = {
           provider?: string;
           effort?: "low" | "medium" | "high" | "max";
           accountRef?: string;
+          accountPickedBy?: string;
           watches?: boolean;
           when?: "always" | "topics" | "hours";
           topics?: string;
@@ -49185,9 +52299,20 @@ export type ThreadsListOut = {
           style?: "short" | "full";
           quiet?: boolean;
           owned?: boolean;
+          fromSeq?: number;
         }>;
       createdAt: number;
       closedAt?: number;
+      projectId?: string;
+      reach?: "project" | "people";
+      closedBy?: string;
+      closedHow?: "person" | "work_done";
+      foldedInto?: string;
+      line?: string;
+      lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+      lineAt?: number;
+      working?: boolean;
+      pieceId?: string;
       joinedAt?: Record<string, unknown>;
       sharedAt?: number;
       replyCount?: number;
@@ -49208,6 +52333,161 @@ export type ThreadsListOut = {
     }>;
   next?: string;
   total?: number;
+};
+export type ThreadsListWithStateIn = {
+  projectId?: string;
+  parentThreadId?: string;
+  state?: "open" | "done" | "all";
+  withLine?: boolean;
+  tzOffsetMin?: number;
+  cursor?: string;
+  limit?: number;
+};
+export type ThreadsListWithStateOut = {
+  threads: Array<{
+      threadId: string;
+      kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+      title?: string;
+      starter?: string;
+      channelId?: string;
+      parentThreadId?: string;
+      parentMessageId?: string;
+      recordId?: string;
+      folderId?: string;
+      scopeType?: string;
+      scopeId?: string;
+      listed: boolean;
+      planMode: boolean;
+      mode?: "ask" | "auto" | "plan" | "never";
+      agentRepliesInThreads?: boolean;
+      members: Array<{
+          kind: "person" | "agent" | "actor" | "service";
+          id: string;
+        }>;
+      agents: Array<{
+          agentId: string;
+          mode: "lead" | "listen";
+          model?: string;
+          provider?: string;
+          effort?: "low" | "medium" | "high" | "max";
+          accountRef?: string;
+          accountPickedBy?: string;
+          watches?: boolean;
+          when?: "always" | "topics" | "hours";
+          topics?: string;
+          hoursFrom?: string;
+          hoursTo?: string;
+          style?: "short" | "full";
+          quiet?: boolean;
+          owned?: boolean;
+          fromSeq?: number;
+        }>;
+      createdAt: number;
+      closedAt?: number;
+      projectId?: string;
+      reach?: "project" | "people";
+      closedBy?: string;
+      closedHow?: "person" | "work_done";
+      foldedInto?: string;
+      line?: string;
+      lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+      lineAt?: number;
+      working?: boolean;
+      pieceId?: string;
+      joinedAt?: Record<string, unknown>;
+      sharedAt?: number;
+      replyCount?: number;
+      lastMessageAt?: number;
+      path?: Array<{
+          title: string;
+          threadId: string;
+        }>;
+      unread?: number;
+      following?: boolean;
+      muted?: boolean;
+      repliers?: Array<{
+          kind: "person" | "agent" | "actor" | "service";
+          id: string;
+        }>;
+      parentTitle?: string;
+      preview?: string;
+    }>;
+  next?: string;
+  total?: number;
+};
+export type ThreadsMainIn = {
+  agentId: string;
+  idempotencyKey: string;
+};
+export type ThreadsMainOut = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
 };
 export type ThreadsMakeChannelIn = {
   threadId: string;
@@ -49236,6 +52516,7 @@ export type ThreadsMakeChannelOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49244,9 +52525,11 @@ export type ThreadsMakeChannelOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     unread: number;
     createdAt: number;
+    mayManage?: boolean;
     restricted?: boolean;
   };
 };
@@ -49257,6 +52540,7 @@ export type ThreadsMarkReadIn = {
 };
 export type ThreadsMarkReadOut = {
   unread: number;
+  foldedInto?: string;
 };
 export type ThreadsMarkUnreadFromIn = {
   threadId: string;
@@ -49286,7 +52570,7 @@ export type ThreadsMembersAddOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49299,6 +52583,7 @@ export type ThreadsMembersAddOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49307,9 +52592,20 @@ export type ThreadsMembersAddOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49349,7 +52645,7 @@ export type ThreadsMembersRemoveOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49362,6 +52658,7 @@ export type ThreadsMembersRemoveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49370,9 +52667,20 @@ export type ThreadsMembersRemoveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49394,7 +52702,7 @@ export type ThreadsMembersRemoveOut = {
 };
 export type ThreadsMoveIn = {
   threadId: string;
-  projectId: string;
+  projectId: string | null;
 };
 export type ThreadsMoveOut = {
   thread: {
@@ -49411,7 +52719,7 @@ export type ThreadsMoveOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49424,6 +52732,7 @@ export type ThreadsMoveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49432,9 +52741,20 @@ export type ThreadsMoveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49481,7 +52801,7 @@ export type ThreadsOutsideAgentAddOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49494,6 +52814,7 @@ export type ThreadsOutsideAgentAddOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49502,9 +52823,20 @@ export type ThreadsOutsideAgentAddOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49548,7 +52880,7 @@ export type ThreadsOutsideAgentRemoveOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49561,6 +52893,7 @@ export type ThreadsOutsideAgentRemoveOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49569,9 +52902,20 @@ export type ThreadsOutsideAgentRemoveOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49601,6 +52945,27 @@ export type ThreadsPokeOut = {
   messageId: string;
   delivered: "engine" | "outside_queue";
 };
+export type ThreadsPromoteIn = {
+  threadId: string;
+  dryRun?: boolean;
+  idempotencyKey: string;
+};
+export type ThreadsPromoteOut = {
+  action: "fold" | "promote" | "later" | "settled";
+  reasons?: Array<"long" | "open_block" | "open_wait" | "open_turn" | "linked" | "other_people" | "other_agents">;
+  messages?: number;
+  dryRun: boolean;
+};
+export type ThreadsReadSummaryIn = {
+  threadId: string;
+};
+export type ThreadsReadSummaryOut = {
+  summary: string;
+  upToIdx: number;
+  updatedAt: number;
+  source: string;
+  reach: "project" | "people";
+};
 export type ThreadsRemoveAgentIn = {
   threadId: string;
   agentId: string;
@@ -49620,7 +52985,7 @@ export type ThreadsRemoveAgentOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49633,6 +52998,7 @@ export type ThreadsRemoveAgentOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49641,9 +53007,20 @@ export type ThreadsRemoveAgentOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49681,7 +53058,7 @@ export type ThreadsReopenOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49694,6 +53071,7 @@ export type ThreadsReopenOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49702,9 +53080,20 @@ export type ThreadsReopenOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49742,7 +53131,7 @@ export type ThreadsRestoreOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49755,6 +53144,7 @@ export type ThreadsRestoreOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49763,9 +53153,20 @@ export type ThreadsRestoreOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49804,7 +53205,7 @@ export type ThreadsSetAgentRepliesOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49817,6 +53218,7 @@ export type ThreadsSetAgentRepliesOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49825,9 +53227,20 @@ export type ThreadsSetAgentRepliesOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49866,7 +53279,7 @@ export type ThreadsSetFolderOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49879,6 +53292,7 @@ export type ThreadsSetFolderOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49887,9 +53301,20 @@ export type ThreadsSetFolderOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49911,7 +53336,7 @@ export type ThreadsSetFolderOut = {
 };
 export type ThreadsSetModeIn = {
   threadId: string;
-  mode: "ask" | "auto" | "plan";
+  mode: "ask" | "auto" | "plan" | "never";
 };
 export type ThreadsSetModeOut = {
   thread: {
@@ -49928,7 +53353,7 @@ export type ThreadsSetModeOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -49941,6 +53366,7 @@ export type ThreadsSetModeOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -49949,9 +53375,20 @@ export type ThreadsSetModeOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -49990,7 +53427,7 @@ export type ThreadsSetPlanModeOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -50003,6 +53440,7 @@ export type ThreadsSetPlanModeOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -50011,9 +53449,206 @@ export type ThreadsSetPlanModeOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
+};
+export type ThreadsSetReachIn = {
+  threadId: string;
+  reach: "project" | "people";
+  people?: Array<string>;
+  idempotencyKey: string;
+};
+export type ThreadsSetReachOut = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
+    joinedAt?: Record<string, unknown>;
+    sharedAt?: number;
+    replyCount?: number;
+    lastMessageAt?: number;
+    path?: Array<{
+        title: string;
+        threadId: string;
+      }>;
+    unread?: number;
+    following?: boolean;
+    muted?: boolean;
+    repliers?: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    parentTitle?: string;
+    preview?: string;
+  };
+  enforced: boolean;
+};
+export type ThreadsSettleRepliesIn = {
+  dryRun?: boolean;
+  limit?: number;
+  cursor?: string;
+  idempotencyKey: string;
+};
+export type ThreadsSettleRepliesOut = {
+  chains: number;
+  folded: number;
+  promoted: number;
+  later: number;
+  reasons: Record<string, number>;
+  messagesMoved: number;
+  dryRun: boolean;
+  next?: string;
+};
+export type ThreadsStartIn = {
+  kind: "chat" | "ask";
+  agentIds: Array<string>;
+  personId?: string;
+  title?: string;
+  scopeType?: string;
+  scopeId?: string;
+  folderId?: string;
+  recordId?: string;
+  model?: string;
+  provider?: string;
+  effort?: "low" | "medium" | "high" | "max";
+  first?: string;
+  projectId?: string;
+  pieceId?: string;
+  reach?: "project" | "people";
+  people?: Array<string>;
+  from?: {
+    threadId: string;
+    messageId: string;
+  };
+  idempotencyKey: string;
+};
+export type ThreadsStartOut = {
+  thread: {
+    threadId: string;
+    kind: "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
+    title?: string;
+    starter?: string;
+    channelId?: string;
+    parentThreadId?: string;
+    parentMessageId?: string;
+    recordId?: string;
+    folderId?: string;
+    scopeType?: string;
+    scopeId?: string;
+    listed: boolean;
+    planMode: boolean;
+    mode?: "ask" | "auto" | "plan" | "never";
+    agentRepliesInThreads?: boolean;
+    members: Array<{
+        kind: "person" | "agent" | "actor" | "service";
+        id: string;
+      }>;
+    agents: Array<{
+        agentId: string;
+        mode: "lead" | "listen";
+        model?: string;
+        provider?: string;
+        effort?: "low" | "medium" | "high" | "max";
+        accountRef?: string;
+        accountPickedBy?: string;
+        watches?: boolean;
+        when?: "always" | "topics" | "hours";
+        topics?: string;
+        hoursFrom?: string;
+        hoursTo?: string;
+        style?: "short" | "full";
+        quiet?: boolean;
+        owned?: boolean;
+        fromSeq?: number;
+      }>;
+    createdAt: number;
+    closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -50058,7 +53693,7 @@ export type ThreadsUpdateOut = {
     scopeId?: string;
     listed: boolean;
     planMode: boolean;
-    mode?: "ask" | "auto" | "plan";
+    mode?: "ask" | "auto" | "plan" | "never";
     agentRepliesInThreads?: boolean;
     members: Array<{
         kind: "person" | "agent" | "actor" | "service";
@@ -50071,6 +53706,7 @@ export type ThreadsUpdateOut = {
         provider?: string;
         effort?: "low" | "medium" | "high" | "max";
         accountRef?: string;
+        accountPickedBy?: string;
         watches?: boolean;
         when?: "always" | "topics" | "hours";
         topics?: string;
@@ -50079,9 +53715,20 @@ export type ThreadsUpdateOut = {
         style?: "short" | "full";
         quiet?: boolean;
         owned?: boolean;
+        fromSeq?: number;
       }>;
     createdAt: number;
     closedAt?: number;
+    projectId?: string;
+    reach?: "project" | "people";
+    closedBy?: string;
+    closedHow?: "person" | "work_done";
+    foldedInto?: string;
+    line?: string;
+    lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
+    lineAt?: number;
+    working?: boolean;
+    pieceId?: string;
     joinedAt?: Record<string, unknown>;
     sharedAt?: number;
     replyCount?: number;
@@ -50100,6 +53747,122 @@ export type ThreadsUpdateOut = {
     parentTitle?: string;
     preview?: string;
   };
+};
+export type TvAddIn = {
+  slide: {
+    kind: "number" | "text" | "clock" | "countdown";
+    number?: string;
+    period?: "today" | "week" | "month" | "quarter" | "year";
+    as?: "number" | "bar" | "places";
+    goal?: number;
+    by?: string;
+    title?: string;
+    text?: string;
+    date?: string;
+    colour?: "coral" | "tangerine" | "honey" | "peach" | "moss" | "lagoon" | "sky" | "rose" | "cocoa" | "berry" | "stone";
+    seconds?: number;
+  };
+};
+export type TvAddOut = {
+  id: string;
+};
+export type TvChangeIn = {
+  id: string;
+  slide: {
+    kind: "number" | "text" | "clock" | "countdown";
+    number?: string;
+    period?: "today" | "week" | "month" | "quarter" | "year";
+    as?: "number" | "bar" | "places";
+    goal?: number;
+    by?: string;
+    title?: string;
+    text?: string;
+    date?: string;
+    colour?: "coral" | "tangerine" | "honey" | "peach" | "moss" | "lagoon" | "sky" | "rose" | "cocoa" | "berry" | "stone";
+    seconds?: number;
+  };
+};
+export type TvChangeOut = {
+  ok: boolean;
+};
+export type TvCodeIn = {
+  from?: string;
+};
+export type TvCodeOut = {
+  code: string;
+  secret: string;
+};
+export type TvMoveIn = {
+  id: string;
+  to: number;
+};
+export type TvMoveOut = {
+  ok: boolean;
+};
+export type TvPairIn = {
+  code: string;
+};
+export type TvPairOut = {
+  id: string;
+};
+export type TvRemoveIn = {
+  id: string;
+};
+export type TvRemoveOut = {
+  ok: boolean;
+};
+export type TvScreenIn = {
+  secret: string;
+};
+export type TvScreenOut = {
+  state: "waiting" | "on" | "off";
+  by?: string;
+  as?: string;
+};
+export type TvScreensIn = Record<string, unknown>;
+export type TvScreensOut = {
+  screens: Array<{
+      id: string;
+      since: number;
+    }>;
+};
+export type TvShowIn = Record<string, unknown>;
+export type TvShowOut = {
+  slides: Array<{
+      id: string;
+      kind: "number" | "text" | "clock" | "countdown";
+      number?: string;
+      period?: "today" | "week" | "month" | "quarter" | "year";
+      as?: "number" | "bar" | "places";
+      goal?: number;
+      by?: string;
+      title?: string;
+      text?: string;
+      date?: string;
+      colour?: "coral" | "tangerine" | "honey" | "peach" | "moss" | "lagoon" | "sky" | "rose" | "cocoa" | "berry" | "stone";
+      seconds?: number;
+      figure?: {
+        known: boolean;
+        value?: number;
+        currency?: string;
+        was?: number;
+        wasName?: string;
+        periodName?: string;
+        ask?: string;
+        why?: string;
+        keeper?: string;
+      };
+    }>;
+  today: string;
+  canChange: boolean;
+  place?: string;
+  screens?: Array<string>;
+};
+export type TvStopIn = {
+  id: string;
+};
+export type TvStopOut = {
+  ok: boolean;
 };
 export type TwilioA2pAttachNumberIn = {
   messagingServiceSid: string;
@@ -50436,6 +54199,7 @@ export type VaultConnectCardAskAdminOut = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -50491,6 +54255,7 @@ export type VaultConnectCardDisconnectOut = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -50546,6 +54311,7 @@ export type VaultConnectCardGetOut = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -50632,6 +54398,7 @@ export type VaultConnectCardReopenOut = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -50698,6 +54465,7 @@ export type VaultConnectCardSubmitOut = {
     checks: boolean;
     untested?: boolean;
     checksWith?: string;
+    addedBy?: string;
     connectedBy?: string;
     connectionId?: string;
     usedBy: Array<{
@@ -50738,7 +54506,7 @@ export type VaultExportsRevokeOut = {
 export type VaultFillIn = {
   handle: string;
   target: {
-    kind: "env" | "http_header" | "browser" | "terminal" | "file" | "git_credential" | "container_env" | "route_auth";
+    kind: "env" | "http_header" | "browser" | "terminal" | "file" | "git_credential" | "container_env" | "route_auth" | "database_address";
     ref: string;
   };
   returnValue?: boolean;
@@ -50827,6 +54595,13 @@ export type VaultGenerateOut = {
   value: string;
   strength: "fair" | "good" | "strong";
 };
+export type VaultHandleCheckIn = {
+  item: string;
+};
+export type VaultHandleCheckOut = {
+  exists: boolean;
+  allowsHosts: boolean;
+};
 export type VaultHealthIn = {
   folderId?: string;
 };
@@ -50903,6 +54678,11 @@ export type VaultItemGetOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -50916,6 +54696,11 @@ export type VaultItemGetOut = {
       secret: boolean;
       hasValue: boolean;
     }>;
+  may?: {
+    reveal: boolean;
+    change: boolean;
+    delete: boolean;
+  };
 };
 export type VaultItemHistoryIn = {
   itemId: string;
@@ -50956,6 +54741,11 @@ export type VaultItemMarkRotatedOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -50981,6 +54771,11 @@ export type VaultItemMoveOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -51002,6 +54797,14 @@ export type VaultItemPutIn = {
   template?: string;
   spaceOnly?: boolean;
   injectIntoDeployments?: boolean;
+  allowedHosts?: Array<string>;
+  allowedPaths?: Array<string>;
+  allowedMethods?: Array<string>;
+  allowedPlaces?: Array<string>;
+  generate?: {
+    length: number;
+    symbols?: boolean;
+  };
   rotateEveryDays?: number;
   idempotencyKey: string;
 };
@@ -51017,6 +54820,11 @@ export type VaultItemPutOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -51041,6 +54849,11 @@ export type VaultItemRestoreOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -51078,6 +54891,11 @@ export type VaultItemRotateFieldOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -51098,6 +54916,10 @@ export type VaultItemUpdateIn = {
   fieldsRemove?: Array<string>;
   spaceOnly?: boolean;
   injectIntoDeployments?: boolean;
+  allowedHosts?: Array<string>;
+  allowedPaths?: Array<string>;
+  allowedMethods?: Array<string>;
+  allowedPlaces?: Array<string>;
   rotateEveryDays?: number | null;
   expectedUpdatedAt?: number;
 };
@@ -51113,6 +54935,11 @@ export type VaultItemUpdateOut = {
     handle: string;
     spaceOnly: boolean;
     injectIntoDeployments: boolean;
+    allowedHosts?: Array<string>;
+    allowedPaths?: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPlaces?: Array<string>;
+    onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
     lastUsedAt?: number;
@@ -51169,6 +54996,11 @@ export type VaultItemsListOut = {
       handle: string;
       spaceOnly: boolean;
       injectIntoDeployments: boolean;
+      allowedHosts?: Array<string>;
+      allowedPaths?: Array<string>;
+      allowedMethods?: Array<string>;
+      allowedPlaces?: Array<string>;
+      onlyFor?: string;
       rotateEveryDays?: number;
       lastRotatedAt?: number;
       lastUsedAt?: number;
@@ -51197,6 +55029,11 @@ export type VaultItemsMatchOut = {
         handle: string;
         spaceOnly: boolean;
         injectIntoDeployments: boolean;
+        allowedHosts?: Array<string>;
+        allowedPaths?: Array<string>;
+        allowedMethods?: Array<string>;
+        allowedPlaces?: Array<string>;
+        onlyFor?: string;
         rotateEveryDays?: number;
         lastRotatedAt?: number;
         lastUsedAt?: number;
@@ -51208,6 +55045,19 @@ export type VaultItemsMatchOut = {
       usernameField?: string;
       username?: string;
     }>;
+};
+export type VaultKeyExpirySweepIn = Record<string, unknown>;
+export type VaultKeyExpirySweepOut = {
+  notified: number;
+};
+export type VaultKeyUsedIn = {
+  itemId: string;
+  host: string;
+  method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
+  action: "filled" | "withheld" | "answer_withheld";
+};
+export type VaultKeyUsedOut = {
+  ok: boolean;
 };
 export type VaultLoginCheckIn = {
   url: string;
@@ -51460,6 +55310,30 @@ export type VaultUseOut = {
   handle: string;
   itemId: string;
   fields: Array<string>;
+  allowedHosts?: Array<string>;
+  allowedPaths?: Array<string>;
+  allowedMethods?: Array<string>;
+  allowedPlaces?: Array<string>;
+};
+export type VaultWatchRunIn = {
+  op: "add" | "done" | "list" | "rules";
+  host?: string;
+  runId?: string;
+  itemId?: string;
+  ref?: string;
+  asker?: string;
+  hosts?: Array<string>;
+  paths?: Array<string>;
+  methods?: Array<string>;
+  places?: Array<string>;
+  threadId?: string;
+  turnId?: string;
+  since?: number;
+  expiresAt?: number;
+};
+export type VaultWatchRunOut = {
+  ok: boolean;
+  runs?: Array<Record<string, unknown>>;
 };
 export type ViewsDeleteIn = {
   viewId: string;
@@ -51567,6 +55441,48 @@ export type ViewsShareExternalIn = {
 export type ViewsShareExternalOut = {
   url: string;
   expiresAt?: number;
+};
+export type WatchdogRulesAddIn = {
+  text: string;
+  projectId?: string;
+  threadId?: string;
+  idempotencyKey: string;
+};
+export type WatchdogRulesAddOut = {
+  rule: {
+    ruleId: string;
+    scope: "space" | "project" | "thread";
+    projectId?: string;
+    threadId?: string;
+    text: string;
+    checks: string;
+    by: string;
+    state: "new" | "ok" | "broken" | "unreadable";
+    createdAt: number;
+  };
+};
+export type WatchdogRulesListIn = {
+  projectId?: string;
+  threadId?: string;
+};
+export type WatchdogRulesListOut = {
+  rules: Array<{
+      ruleId: string;
+      scope: "space" | "project" | "thread";
+      projectId?: string;
+      threadId?: string;
+      text: string;
+      checks: string;
+      by: string;
+      state: "new" | "ok" | "broken" | "unreadable";
+      createdAt: number;
+    }>;
+};
+export type WatchdogRulesRemoveIn = {
+  ruleId: string;
+};
+export type WatchdogRulesRemoveOut = {
+  removed: boolean;
 };
 export type WebhooksCreateIn = {
   name: string;
@@ -51962,6 +55878,8 @@ export interface CapMap {
   "access.automation_senders": { in: AccessAutomationSendersIn; out: AccessAutomationSendersOut };
   "access.check": { in: AccessCheckIn; out: AccessCheckOut };
   "access.clears": { in: AccessClearsIn; out: AccessClearsOut };
+  "access.client_link": { in: AccessClientLinkIn; out: AccessClientLinkOut };
+  "access.company_holds": { in: AccessCompanyHoldsIn; out: AccessCompanyHoldsOut };
   "access.connector_builder.grant": { in: AccessConnectorBuilderGrantIn; out: AccessConnectorBuilderGrantOut };
   "access.connector_builder.status": { in: AccessConnectorBuilderStatusIn; out: AccessConnectorBuilderStatusOut };
   "access.deciders": { in: AccessDecidersIn; out: AccessDecidersOut };
@@ -51997,6 +55915,7 @@ export interface CapMap {
   "access.propose_change": { in: AccessProposeChangeIn; out: AccessProposeChangeOut };
   "access.provider_check": { in: AccessProviderCheckIn; out: AccessProviderCheckOut };
   "access.reach": { in: AccessReachIn; out: AccessReachOut };
+  "access.reach_grant": { in: AccessReachGrantIn; out: AccessReachGrantOut };
   "access.record_marks": { in: AccessRecordMarksIn; out: AccessRecordMarksOut };
   "access.request": { in: AccessRequestIn; out: AccessRequestOut };
   "access.requests.approve": { in: AccessRequestsApproveIn; out: AccessRequestsApproveOut };
@@ -52018,6 +55937,7 @@ export interface CapMap {
   "access.roles.update": { in: AccessRolesUpdateIn; out: AccessRolesUpdateOut };
   "access.share": { in: AccessShareIn; out: AccessShareOut };
   "access.shares_of": { in: AccessSharesOfIn; out: AccessSharesOfOut };
+  "access.tv_lists": { in: AccessTvListsIn; out: AccessTvListsOut };
   "access.unshare": { in: AccessUnshareIn; out: AccessUnshareOut };
   "access.view_as": { in: AccessViewAsIn; out: AccessViewAsOut };
   "agents.assistant_of": { in: AgentsAssistantOfIn; out: AgentsAssistantOfOut };
@@ -52030,16 +55950,22 @@ export interface CapMap {
   "agents.delete": { in: AgentsDeleteIn; out: AgentsDeleteOut };
   "agents.delete_for_good": { in: AgentsDeleteForGoodIn; out: AgentsDeleteForGoodOut };
   "agents.delete_preview": { in: AgentsDeletePreviewIn; out: AgentsDeletePreviewOut };
+  "agents.draft": { in: AgentsDraftIn; out: AgentsDraftOut };
   "agents.erased": { in: AgentsErasedIn; out: AgentsErasedOut };
+  "agents.exists": { in: AgentsExistsIn; out: AgentsExistsOut };
   "agents.get": { in: AgentsGetIn; out: AgentsGetOut };
   "agents.guide.get": { in: AgentsGuideGetIn; out: AgentsGuideGetOut };
   "agents.instruction.append": { in: AgentsInstructionAppendIn; out: AgentsInstructionAppendOut };
+  "agents.instruction.list": { in: AgentsInstructionListIn; out: AgentsInstructionListOut };
+  "agents.instruction.remove": { in: AgentsInstructionRemoveIn; out: AgentsInstructionRemoveOut };
   "agents.limits.get": { in: AgentsLimitsGetIn; out: AgentsLimitsGetOut };
+  "agents.line": { in: AgentsLineIn; out: AgentsLineOut };
   "agents.list": { in: AgentsListIn; out: AgentsListOut };
   "agents.memory_key.get": { in: AgentsMemoryKeyGetIn; out: AgentsMemoryKeyGetOut };
   "agents.next": { in: AgentsNextIn; out: AgentsNextOut };
   "agents.outside.connect": { in: AgentsOutsideConnectIn; out: AgentsOutsideConnectOut };
   "agents.outside.enqueue": { in: AgentsOutsideEnqueueIn; out: AgentsOutsideEnqueueOut };
+  "agents.outside.give_back": { in: AgentsOutsideGiveBackIn; out: AgentsOutsideGiveBackOut };
   "agents.outside.seen": { in: AgentsOutsideSeenIn; out: AgentsOutsideSeenOut };
   "agents.outside.usable": { in: AgentsOutsideUsableIn; out: AgentsOutsideUsableOut };
   "agents.pause": { in: AgentsPauseIn; out: AgentsPauseOut };
@@ -52064,6 +55990,7 @@ export interface CapMap {
   "agents.suggestion.propose": { in: AgentsSuggestionProposeIn; out: AgentsSuggestionProposeOut };
   "agents.suggestions.list": { in: AgentsSuggestionsListIn; out: AgentsSuggestionsListOut };
   "agents.summary": { in: AgentsSummaryIn; out: AgentsSummaryOut };
+  "agents.team.set": { in: AgentsTeamSetIn; out: AgentsTeamSetOut };
   "agents.template.apply": { in: AgentsTemplateApplyIn; out: AgentsTemplateApplyOut };
   "agents.template.get": { in: AgentsTemplateGetIn; out: AgentsTemplateGetOut };
   "agents.template.preview": { in: AgentsTemplatePreviewIn; out: AgentsTemplatePreviewOut };
@@ -52086,6 +56013,7 @@ export interface CapMap {
   "automations.alerts.set": { in: AutomationsAlertsSetIn; out: AutomationsAlertsSetOut };
   "automations.analytics": { in: AutomationsAnalyticsIn; out: AutomationsAnalyticsOut };
   "automations.code_reach": { in: AutomationsCodeReachIn; out: AutomationsCodeReachOut };
+  "automations.confirm_mine": { in: AutomationsConfirmMineIn; out: AutomationsConfirmMineOut };
   "automations.connect_options": { in: AutomationsConnectOptionsIn; out: AutomationsConnectOptionsOut };
   "automations.connector_card": { in: AutomationsConnectorCardIn; out: AutomationsConnectorCardOut };
   "automations.connector_levels": { in: AutomationsConnectorLevelsIn; out: AutomationsConnectorLevelsOut };
@@ -52296,6 +56224,7 @@ export interface CapMap {
   "chat.rewind": { in: ChatRewindIn; out: ChatRewindOut };
   "chat.round.decide": { in: ChatRoundDecideIn; out: ChatRoundDecideOut };
   "chat.round.discuss": { in: ChatRoundDiscussIn; out: ChatRoundDiscussOut };
+  "chat.rule_line": { in: ChatRuleLineIn; out: ChatRuleLineOut };
   "chat.screen.get": { in: ChatScreenGetIn; out: ChatScreenGetOut };
   "chat.search": { in: ChatSearchIn; out: ChatSearchOut };
   "chat.share": { in: ChatShareIn; out: ChatShareOut };
@@ -52303,6 +56232,7 @@ export interface CapMap {
   "chat.thread": { in: ChatThreadIn; out: ChatThreadOut };
   "chat.title_make": { in: ChatTitleMakeIn; out: ChatTitleMakeOut };
   "chat.transcript.append": { in: ChatTranscriptAppendIn; out: ChatTranscriptAppendOut };
+  "chat.transcript.brief": { in: ChatTranscriptBriefIn; out: ChatTranscriptBriefOut };
   "chat.transcript.get": { in: ChatTranscriptGetIn; out: ChatTranscriptGetOut };
   "chat.transcript.purge": { in: ChatTranscriptPurgeIn; out: ChatTranscriptPurgeOut };
   "chat.transcript.read": { in: ChatTranscriptReadIn; out: ChatTranscriptReadOut };
@@ -52310,6 +56240,7 @@ export interface CapMap {
   "chat.transcript.summarize": { in: ChatTranscriptSummarizeIn; out: ChatTranscriptSummarizeOut };
   "chat.transcript.summary": { in: ChatTranscriptSummaryIn; out: ChatTranscriptSummaryOut };
   "chat.unpin": { in: ChatUnpinIn; out: ChatUnpinOut };
+  "chat.waiting_line": { in: ChatWaitingLineIn; out: ChatWaitingLineOut };
   "chats.presence": { in: ChatsPresenceIn; out: ChatsPresenceOut };
   "chats.sidebar": { in: ChatsSidebarIn; out: ChatsSidebarOut };
   "ci.cost.month": { in: CiCostMonthIn; out: CiCostMonthOut };
@@ -52333,6 +56264,8 @@ export interface CapMap {
   "company.start": { in: CompanyStartIn; out: CompanyStartOut };
   "company.status": { in: CompanyStatusIn; out: CompanyStatusOut };
   "company.sweep": { in: CompanySweepIn; out: CompanySweepOut };
+  "computers.act.apply": { in: ComputersActApplyIn; out: ComputersActApplyOut };
+  "computers.agent_tabs": { in: ComputersAgentTabsIn; out: ComputersAgentTabsOut };
   "computers.browser.ask_signin": { in: ComputersBrowserAskSigninIn; out: ComputersBrowserAskSigninOut };
   "computers.browser.give_back": { in: ComputersBrowserGiveBackIn; out: ComputersBrowserGiveBackOut };
   "computers.browser.my_sign_ins": { in: ComputersBrowserMySignInsIn; out: ComputersBrowserMySignInsOut };
@@ -52353,7 +56286,9 @@ export interface CapMap {
   "computers.chrome.click": { in: ComputersChromeClickIn; out: ComputersChromeClickOut };
   "computers.chrome.console": { in: ComputersChromeConsoleIn; out: ComputersChromeConsoleOut };
   "computers.chrome.eval": { in: ComputersChromeEvalIn; out: ComputersChromeEvalOut };
+  "computers.chrome.eval_net": { in: ComputersChromeEvalNetIn; out: ComputersChromeEvalNetOut };
   "computers.chrome.fill": { in: ComputersChromeFillIn; out: ComputersChromeFillOut };
+  "computers.chrome.held": { in: ComputersChromeHeldIn; out: ComputersChromeHeldOut };
   "computers.chrome.inspect": { in: ComputersChromeInspectIn; out: ComputersChromeInspectOut };
   "computers.chrome.net": { in: ComputersChromeNetIn; out: ComputersChromeNetOut };
   "computers.chrome.open": { in: ComputersChromeOpenIn; out: ComputersChromeOpenOut };
@@ -52363,6 +56298,8 @@ export interface CapMap {
   "computers.chrome.screenshot": { in: ComputersChromeScreenshotIn; out: ComputersChromeScreenshotOut };
   "computers.chrome.search": { in: ComputersChromeSearchIn; out: ComputersChromeSearchOut };
   "computers.chrome.send": { in: ComputersChromeSendIn; out: ComputersChromeSendOut };
+  "computers.chrome.send_delete": { in: ComputersChromeSendDeleteIn; out: ComputersChromeSendDeleteOut };
+  "computers.chrome.send_pay": { in: ComputersChromeSendPayIn; out: ComputersChromeSendPayOut };
   "computers.chrome.snapshot": { in: ComputersChromeSnapshotIn; out: ComputersChromeSnapshotOut };
   "computers.chrome.sources": { in: ComputersChromeSourcesIn; out: ComputersChromeSourcesOut };
   "computers.chrome.state": { in: ComputersChromeStateIn; out: ComputersChromeStateOut };
@@ -52487,6 +56424,10 @@ export interface CapMap {
   "contacts.suppression.import": { in: ContactsSuppressionImportIn; out: ContactsSuppressionImportOut };
   "contacts.suppression.list": { in: ContactsSuppressionListIn; out: ContactsSuppressionListOut };
   "contacts.suppression.remove": { in: ContactsSuppressionRemoveIn; out: ContactsSuppressionRemoveOut };
+  "dashboard.discard": { in: DashboardDiscardIn; out: DashboardDiscardOut };
+  "dashboard.get": { in: DashboardGetIn; out: DashboardGetOut };
+  "dashboard.publish": { in: DashboardPublishIn; out: DashboardPublishOut };
+  "dashboard.save": { in: DashboardSaveIn; out: DashboardSaveOut };
   "devices.epoch": { in: DevicesEpochIn; out: DevicesEpochOut };
   "devices.epoch_bump": { in: DevicesEpochBumpIn; out: DevicesEpochBumpOut };
   "devices.get": { in: DevicesGetIn; out: DevicesGetOut };
@@ -52562,6 +56503,8 @@ export interface CapMap {
   "email_builder.versions": { in: EmailBuilderVersionsIn; out: EmailBuilderVersionsOut };
   "engine.account.resolve": { in: EngineAccountResolveIn; out: EngineAccountResolveOut };
   "engine.accounts.list": { in: EngineAccountsListIn; out: EngineAccountsListOut };
+  "engine.checkpoint.get": { in: EngineCheckpointGetIn; out: EngineCheckpointGetOut };
+  "engine.checkpoint.set": { in: EngineCheckpointSetIn; out: EngineCheckpointSetOut };
   "engine.compact": { in: EngineCompactIn; out: EngineCompactOut };
   "engine.complete": { in: EngineCompleteIn; out: EngineCompleteOut };
   "engine.crew.chat_repo": { in: EngineCrewChatRepoIn; out: EngineCrewChatRepoOut };
@@ -52605,6 +56548,8 @@ export interface CapMap {
   "engine.models.list": { in: EngineModelsListIn; out: EngineModelsListOut };
   "engine.models_catalog": { in: EngineModelsCatalogIn; out: EngineModelsCatalogOut };
   "engine.my_ai": { in: EngineMyAiIn; out: EngineMyAiOut };
+  "engine.my_model.get": { in: EngineMyModelGetIn; out: EngineMyModelGetOut };
+  "engine.my_model.set": { in: EngineMyModelSetIn; out: EngineMyModelSetOut };
   "engine.now": { in: EngineNowIn; out: EngineNowOut };
   "engine.pause": { in: EnginePauseIn; out: EnginePauseOut };
   "engine.placement.decide": { in: EnginePlacementDecideIn; out: EnginePlacementDecideOut };
@@ -52630,11 +56575,20 @@ export interface CapMap {
   "engine.runtime.opt_in": { in: EngineRuntimeOptInIn; out: EngineRuntimeOptInOut };
   "engine.set_mode": { in: EngineSetModeIn; out: EngineSetModeOut };
   "engine.set_model": { in: EngineSetModelIn; out: EngineSetModelOut };
+  "engine.spend.agent_gate": { in: EngineSpendAgentGateIn; out: EngineSpendAgentGateOut };
+  "engine.spend.ask_raise": { in: EngineSpendAskRaiseIn; out: EngineSpendAskRaiseOut };
+  "engine.spend.by_project": { in: EngineSpendByProjectIn; out: EngineSpendByProjectOut };
+  "engine.spend.by_space": { in: EngineSpendBySpaceIn; out: EngineSpendBySpaceOut };
   "engine.spend.caps.set": { in: EngineSpendCapsSetIn; out: EngineSpendCapsSetOut };
+  "engine.spend.charge": { in: EngineSpendChargeIn; out: EngineSpendChargeOut };
   "engine.spend.get": { in: EngineSpendGetIn; out: EngineSpendGetOut };
+  "engine.spend.limit": { in: EngineSpendLimitIn; out: EngineSpendLimitOut };
+  "engine.spend.limits_of": { in: EngineSpendLimitsOfIn; out: EngineSpendLimitsOfOut };
   "engine.spend.pause_all": { in: EngineSpendPauseAllIn; out: EngineSpendPauseAllOut };
   "engine.spend.raise": { in: EngineSpendRaiseIn; out: EngineSpendRaiseOut };
+  "engine.spend.record_tool": { in: EngineSpendRecordToolIn; out: EngineSpendRecordToolOut };
   "engine.spend.resume_all": { in: EngineSpendResumeAllIn; out: EngineSpendResumeAllOut };
+  "engine.spend.used": { in: EngineSpendUsedIn; out: EngineSpendUsedOut };
   "engine.step_turn": { in: EngineStepTurnIn; out: EngineStepTurnOut };
   "engine.stop": { in: EngineStopIn; out: EngineStopOut };
   "engine.stop_all": { in: EngineStopAllIn; out: EngineStopAllOut };
@@ -52730,7 +56684,6 @@ export interface CapMap {
   "files.revoke_external": { in: FilesRevokeExternalIn; out: FilesRevokeExternalOut };
   "files.save": { in: FilesSaveIn; out: FilesSaveOut };
   "files.share": { in: FilesShareIn; out: FilesShareOut };
-  "files.share_external": { in: FilesShareExternalIn; out: FilesShareExternalOut };
   "files.shared_with_me": { in: FilesSharedWithMeIn; out: FilesSharedWithMeOut };
   "files.star": { in: FilesStarIn; out: FilesStarOut };
   "files.trash.empty": { in: FilesTrashEmptyIn; out: FilesTrashEmptyOut };
@@ -52770,7 +56723,16 @@ export interface CapMap {
   "forms.survey_results": { in: FormsSurveyResultsIn; out: FormsSurveyResultsOut };
   "forms.unpublish": { in: FormsUnpublishIn; out: FormsUnpublishOut };
   "forms.update": { in: FormsUpdateIn; out: FormsUpdateOut };
+  "forum.feed": { in: ForumFeedIn; out: ForumFeedOut };
+  "forum.file": { in: ForumFileIn; out: ForumFileOut };
+  "forum.get": { in: ForumGetIn; out: ForumGetOut };
+  "forum.post": { in: ForumPostIn; out: ForumPostOut };
+  "forum.react": { in: ForumReactIn; out: ForumReactOut };
+  "forum.reply": { in: ForumReplyIn; out: ForumReplyOut };
+  "forum.take_skill": { in: ForumTakeSkillIn; out: ForumTakeSkillOut };
   "gate.acts.list": { in: GateActsListIn; out: GateActsListOut };
+  "gate.agent_lines.get": { in: GateAgentLinesGetIn; out: GateAgentLinesGetOut };
+  "gate.agent_lines.set": { in: GateAgentLinesSetIn; out: GateAgentLinesSetOut };
   "gate.allow.list": { in: GateAllowListIn; out: GateAllowListOut };
   "gate.allow.remove": { in: GateAllowRemoveIn; out: GateAllowRemoveOut };
   "gate.allow.set": { in: GateAllowSetIn; out: GateAllowSetOut };
@@ -52782,9 +56744,16 @@ export interface CapMap {
   "gate.grants.goal": { in: GateGrantsGoalIn; out: GateGrantsGoalOut };
   "gate.grants.set": { in: GateGrantsSetIn; out: GateGrantsSetOut };
   "gate.grants.take": { in: GateGrantsTakeIn; out: GateGrantsTakeOut };
+  "gate.holds.chat": { in: GateHoldsChatIn; out: GateHoldsChatOut };
   "gate.holds.get": { in: GateHoldsGetIn; out: GateHoldsGetOut };
   "gate.holds.list": { in: GateHoldsListIn; out: GateHoldsListOut };
   "gate.holds.revise": { in: GateHoldsReviseIn; out: GateHoldsReviseOut };
+  "gate.keys.list": { in: GateKeysListIn; out: GateKeysListOut };
+  "gate.keys.release": { in: GateKeysReleaseIn; out: GateKeysReleaseOut };
+  "gate.left.add": { in: GateLeftAddIn; out: GateLeftAddOut };
+  "gate.left.clear": { in: GateLeftClearIn; out: GateLeftClearOut };
+  "gate.left.done": { in: GateLeftDoneIn; out: GateLeftDoneOut };
+  "gate.left.list": { in: GateLeftListIn; out: GateLeftListOut };
   "gate.links.known": { in: GateLinksKnownIn; out: GateLinksKnownOut };
   "gate.park": { in: GateParkIn; out: GateParkOut };
   "gate.release": { in: GateReleaseIn; out: GateReleaseOut };
@@ -52792,6 +56761,7 @@ export interface CapMap {
   "gate.rules.list": { in: GateRulesListIn; out: GateRulesListOut };
   "gate.rules.set": { in: GateRulesSetIn; out: GateRulesSetOut };
   "gate.taint.mark": { in: GateTaintMarkIn; out: GateTaintMarkOut };
+  "gate.text.outside": { in: GateTextOutsideIn; out: GateTextOutsideOut };
   "git.branch": { in: GitBranchIn; out: GitBranchOut };
   "git.commit": { in: GitCommitIn; out: GitCommitOut };
   "git.diff": { in: GitDiffIn; out: GitDiffOut };
@@ -52852,23 +56822,32 @@ export interface CapMap {
   "github.token": { in: GithubTokenIn; out: GithubTokenOut };
   "goals.activity": { in: GoalsActivityIn; out: GoalsActivityOut };
   "goals.ask": { in: GoalsAskIn; out: GoalsAskOut };
+  "goals.board.add": { in: GoalsBoardAddIn; out: GoalsBoardAddOut };
+  "goals.board.list": { in: GoalsBoardListIn; out: GoalsBoardListOut };
   "goals.brief": { in: GoalsBriefIn; out: GoalsBriefOut };
+  "goals.budget_card": { in: GoalsBudgetCardIn; out: GoalsBudgetCardOut };
   "goals.checklist.tick": { in: GoalsChecklistTickIn; out: GoalsChecklistTickOut };
   "goals.complete": { in: GoalsCompleteIn; out: GoalsCompleteOut };
   "goals.confirm": { in: GoalsConfirmIn; out: GoalsConfirmOut };
   "goals.count": { in: GoalsCountIn; out: GoalsCountOut };
   "goals.create": { in: GoalsCreateIn; out: GoalsCreateOut };
+  "goals.criteria.check": { in: GoalsCriteriaCheckIn; out: GoalsCriteriaCheckOut };
+  "goals.criteria.set": { in: GoalsCriteriaSetIn; out: GoalsCriteriaSetOut };
   "goals.extend": { in: GoalsExtendIn; out: GoalsExtendOut };
   "goals.finish": { in: GoalsFinishIn; out: GoalsFinishOut };
   "goals.folder": { in: GoalsFolderIn; out: GoalsFolderOut };
   "goals.get": { in: GoalsGetIn; out: GoalsGetOut };
   "goals.go": { in: GoalsGoIn; out: GoalsGoOut };
+  "goals.key_back": { in: GoalsKeyBackIn; out: GoalsKeyBackOut };
   "goals.list": { in: GoalsListIn; out: GoalsListOut };
   "goals.mark_stuck": { in: GoalsMarkStuckIn; out: GoalsMarkStuckOut };
   "goals.number.set": { in: GoalsNumberSetIn; out: GoalsNumberSetOut };
   "goals.pause": { in: GoalsPauseIn; out: GoalsPauseOut };
+  "goals.pending_raise": { in: GoalsPendingRaiseIn; out: GoalsPendingRaiseOut };
   "goals.plan": { in: GoalsPlanIn; out: GoalsPlanOut };
   "goals.progress": { in: GoalsProgressIn; out: GoalsProgressOut };
+  "goals.project_budgets": { in: GoalsProjectBudgetsIn; out: GoalsProjectBudgetsOut };
+  "goals.quiet_until": { in: GoalsQuietUntilIn; out: GoalsQuietUntilOut };
   "goals.report": { in: GoalsReportIn; out: GoalsReportOut };
   "goals.resume": { in: GoalsResumeIn; out: GoalsResumeOut };
   "goals.search_past": { in: GoalsSearchPastIn; out: GoalsSearchPastOut };
@@ -53000,8 +56979,10 @@ export interface CapMap {
   "home.dismiss_checklist": { in: HomeDismissChecklistIn; out: HomeDismissChecklistOut };
   "home.mark_digest_seen": { in: HomeMarkDigestSeenIn; out: HomeMarkDigestSeenOut };
   "home.routines_today": { in: HomeRoutinesTodayIn; out: HomeRoutinesTodayOut };
+  "home.undo_item": { in: HomeUndoItemIn; out: HomeUndoItemOut };
   "home.write_digest": { in: HomeWriteDigestIn; out: HomeWriteDigestOut };
   "hooks.allow_always": { in: HooksAllowAlwaysIn; out: HooksAllowAlwaysOut };
+  "hooks.allow_keep": { in: HooksAllowKeepIn; out: HooksAllowKeepOut };
   "hooks.allow_once": { in: HooksAllowOnceIn; out: HooksAllowOnceOut };
   "hooks.allow_remove": { in: HooksAllowRemoveIn; out: HooksAllowRemoveOut };
   "hooks.ask_admin": { in: HooksAskAdminIn; out: HooksAskAdminOut };
@@ -53019,6 +57000,22 @@ export interface CapMap {
   "hubspot.list_objects": { in: HubspotListObjectsIn; out: HubspotListObjectsOut };
   "hubspot.push_object": { in: HubspotPushObjectIn; out: HubspotPushObjectOut };
   "hubspot.test_connection": { in: HubspotTestConnectionIn; out: HubspotTestConnectionOut };
+  "huddles.beat": { in: HuddlesBeatIn; out: HuddlesBeatOut };
+  "huddles.bring": { in: HuddlesBringIn; out: HuddlesBringOut };
+  "huddles.get": { in: HuddlesGetIn; out: HuddlesGetOut };
+  "huddles.guest_act": { in: HuddlesGuestActIn; out: HuddlesGuestActOut };
+  "huddles.guest_view": { in: HuddlesGuestViewIn; out: HuddlesGuestViewOut };
+  "huddles.heard": { in: HuddlesHeardIn; out: HuddlesHeardOut };
+  "huddles.ice": { in: HuddlesIceIn; out: HuddlesIceOut };
+  "huddles.leave": { in: HuddlesLeaveIn; out: HuddlesLeaveOut };
+  "huddles.mute": { in: HuddlesMuteIn; out: HuddlesMuteOut };
+  "huddles.read_reply": { in: HuddlesReadReplyIn; out: HuddlesReadReplyOut };
+  "huddles.relay_check": { in: HuddlesRelayCheckIn; out: HuddlesRelayCheckOut };
+  "huddles.relay_secret": { in: HuddlesRelaySecretIn; out: HuddlesRelaySecretOut };
+  "huddles.say": { in: HuddlesSayIn; out: HuddlesSayOut };
+  "huddles.signal": { in: HuddlesSignalIn; out: HuddlesSignalOut };
+  "huddles.speaking": { in: HuddlesSpeakingIn; out: HuddlesSpeakingOut };
+  "huddles.start": { in: HuddlesStartIn; out: HuddlesStartOut };
   "identity.change_password": { in: IdentityChangePasswordIn; out: IdentityChangePasswordOut };
   "identity.claim_owner": { in: IdentityClaimOwnerIn; out: IdentityClaimOwnerOut };
   "identity.github_link": { in: IdentityGithubLinkIn; out: IdentityGithubLinkOut };
@@ -53127,6 +57124,9 @@ export interface CapMap {
   "kits.test_run": { in: KitsTestRunIn; out: KitsTestRunOut };
   "kits.update": { in: KitsUpdateIn; out: KitsUpdateOut };
   "kits.versions": { in: KitsVersionsIn; out: KitsVersionsOut };
+  "license.activate": { in: LicenseActivateIn; out: LicenseActivateOut };
+  "license.install": { in: LicenseInstallIn; out: LicenseInstallOut };
+  "license.status": { in: LicenseStatusIn; out: LicenseStatusOut };
   "logs.client_upload": { in: LogsClientUploadIn; out: LogsClientUploadOut };
   "logs.export": { in: LogsExportIn; out: LogsExportOut };
   "logs.purge": { in: LogsPurgeIn; out: LogsPurgeOut };
@@ -53189,6 +57189,7 @@ export interface CapMap {
   "mail.route.set": { in: MailRouteSetIn; out: MailRouteSetOut };
   "mail.send": { in: MailSendIn; out: MailSendOut };
   "mail.send_as": { in: MailSendAsIn; out: MailSendAsOut };
+  "mail.send_cancel": { in: MailSendCancelIn; out: MailSendCancelOut };
   "mail.send_preview": { in: MailSendPreviewIn; out: MailSendPreviewOut };
   "mail.setup.status": { in: MailSetupStatusIn; out: MailSetupStatusOut };
   "mail.setup.test_send": { in: MailSetupTestSendIn; out: MailSetupTestSendOut };
@@ -53229,9 +57230,12 @@ export interface CapMap {
   "mcp.oauth.decline": { in: McpOauthDeclineIn; out: McpOauthDeclineOut };
   "mcp.oauth.replayed": { in: McpOauthReplayedIn; out: McpOauthReplayedOut };
   "mcp.oauth.request": { in: McpOauthRequestIn; out: McpOauthRequestOut };
+  "mcp.oauth.waiting": { in: McpOauthWaitingIn; out: McpOauthWaitingOut };
+  "mcp.script.run": { in: McpScriptRunIn; out: McpScriptRunOut };
   "mcp.session.close": { in: McpSessionCloseIn; out: McpSessionCloseOut };
   "mcp.session.mint": { in: McpSessionMintIn; out: McpSessionMintOut };
   "mcp.sessions.list": { in: McpSessionsListIn; out: McpSessionsListOut };
+  "mcp.setup.note": { in: McpSetupNoteIn; out: McpSetupNoteOut };
   "mcp.setup.set": { in: McpSetupSetIn; out: McpSetupSetOut };
   "mcp.tool.describe": { in: McpToolDescribeIn; out: McpToolDescribeOut };
   "mcp.tool.search": { in: McpToolSearchIn; out: McpToolSearchOut };
@@ -53280,6 +57284,7 @@ export interface CapMap {
   "members.join_requests.list": { in: MembersJoinRequestsListIn; out: MembersJoinRequestsListOut };
   "members.joins.list": { in: MembersJoinsListIn; out: MembersJoinsListOut };
   "members.joins.retry": { in: MembersJoinsRetryIn; out: MembersJoinsRetryOut };
+  "members.list": { in: MembersListIn; out: MembersListOut };
   "members.reactivate": { in: MembersReactivateIn; out: MembersReactivateOut };
   "members.remove": { in: MembersRemoveIn; out: MembersRemoveOut };
   "members.remove_preview": { in: MembersRemovePreviewIn; out: MembersRemovePreviewOut };
@@ -53370,6 +57375,12 @@ export interface CapMap {
   "mounts.add": { in: MountsAddIn; out: MountsAddOut };
   "mounts.browse": { in: MountsBrowseIn; out: MountsBrowseOut };
   "mounts.company_drive": { in: MountsCompanyDriveIn; out: MountsCompanyDriveOut };
+  "mounts.database_add": { in: MountsDatabaseAddIn; out: MountsDatabaseAddOut };
+  "mounts.database_change": { in: MountsDatabaseChangeIn; out: MountsDatabaseChangeOut };
+  "mounts.database_list": { in: MountsDatabaseListIn; out: MountsDatabaseListOut };
+  "mounts.database_remove": { in: MountsDatabaseRemoveIn; out: MountsDatabaseRemoveOut };
+  "mounts.database_rows": { in: MountsDatabaseRowsIn; out: MountsDatabaseRowsOut };
+  "mounts.database_tables": { in: MountsDatabaseTablesIn; out: MountsDatabaseTablesOut };
   "mounts.doc_insert_text": { in: MountsDocInsertTextIn; out: MountsDocInsertTextOut };
   "mounts.doc_replace_text": { in: MountsDocReplaceTextIn; out: MountsDocReplaceTextOut };
   "mounts.editors": { in: MountsEditorsIn; out: MountsEditorsOut };
@@ -53517,6 +57528,7 @@ export interface CapMap {
   "notes.to_record": { in: NotesToRecordIn; out: NotesToRecordOut };
   "notes.to_task": { in: NotesToTaskIn; out: NotesToTaskOut };
   "notes.update": { in: NotesUpdateIn; out: NotesUpdateOut };
+  "notifications.act": { in: NotificationsActIn; out: NotificationsActOut };
   "notifications.away.clear": { in: NotificationsAwayClearIn; out: NotificationsAwayClearOut };
   "notifications.away.get": { in: NotificationsAwayGetIn; out: NotificationsAwayGetOut };
   "notifications.away.set": { in: NotificationsAwaySetIn; out: NotificationsAwaySetOut };
@@ -53539,6 +57551,17 @@ export interface CapMap {
   "notifications.rules.set": { in: NotificationsRulesSetIn; out: NotificationsRulesSetOut };
   "notifications.send": { in: NotificationsSendIn; out: NotificationsSendOut };
   "notifications.unseen_by_thread": { in: NotificationsUnseenByThreadIn; out: NotificationsUnseenByThreadOut };
+  "notifications.urgent_words.get": { in: NotificationsUrgentWordsGetIn; out: NotificationsUrgentWordsGetOut };
+  "notifications.urgent_words.set": { in: NotificationsUrgentWordsSetIn; out: NotificationsUrgentWordsSetOut };
+  "numbers.approve": { in: NumbersApproveIn; out: NumbersApproveOut };
+  "numbers.dismiss": { in: NumbersDismissIn; out: NumbersDismissOut };
+  "numbers.get": { in: NumbersGetIn; out: NumbersGetOut };
+  "numbers.list": { in: NumbersListIn; out: NumbersListOut };
+  "numbers.mine": { in: NumbersMineIn; out: NumbersMineOut };
+  "numbers.suggest": { in: NumbersSuggestIn; out: NumbersSuggestOut };
+  "numbers.things": { in: NumbersThingsIn; out: NumbersThingsOut };
+  "numbers.type": { in: NumbersTypeIn; out: NumbersTypeOut };
+  "numbers.value": { in: NumbersValueIn; out: NumbersValueOut };
   "plugins.agent_template.use": { in: PluginsAgentTemplateUseIn; out: PluginsAgentTemplateUseOut };
   "plugins.agent_templates.list": { in: PluginsAgentTemplatesListIn; out: PluginsAgentTemplatesListOut };
   "plugins.allow.list": { in: PluginsAllowListIn; out: PluginsAllowListOut };
@@ -53574,6 +57597,7 @@ export interface CapMap {
   "portal.account_disable": { in: PortalAccountDisableIn; out: PortalAccountDisableOut };
   "portal.accounts": { in: PortalAccountsIn; out: PortalAccountsOut };
   "portal.file_link": { in: PortalFileLinkIn; out: PortalFileLinkOut };
+  "portal.file_open": { in: PortalFileOpenIn; out: PortalFileOpenOut };
   "portal.link_record": { in: PortalLinkRecordIn; out: PortalLinkRecordOut };
   "portal.post": { in: PortalPostIn; out: PortalPostOut };
   "portal.rules": { in: PortalRulesIn; out: PortalRulesOut };
@@ -53975,6 +57999,7 @@ export interface CapMap {
   "spaces.image": { in: SpacesImageIn; out: SpacesImageOut };
   "spaces.leave": { in: SpacesLeaveIn; out: SpacesLeaveOut };
   "spaces.matrix": { in: SpacesMatrixIn; out: SpacesMatrixOut };
+  "spaces.mine": { in: SpacesMineIn; out: SpacesMineOut };
   "spaces.onboarding.complete": { in: SpacesOnboardingCompleteIn; out: SpacesOnboardingCompleteOut };
   "spaces.onboarding.dismiss": { in: SpacesOnboardingDismissIn; out: SpacesOnboardingDismissOut };
   "spaces.onboarding.flow": { in: SpacesOnboardingFlowIn; out: SpacesOnboardingFlowOut };
@@ -54073,11 +58098,13 @@ export interface CapMap {
   "talk.connect": { in: TalkConnectIn; out: TalkConnectOut };
   "talk.disconnect": { in: TalkDisconnectIn; out: TalkDisconnectOut };
   "talk.session": { in: TalkSessionIn; out: TalkSessionOut };
+  "talk.session_end": { in: TalkSessionEndIn; out: TalkSessionEndOut };
   "talk.space.check": { in: TalkSpaceCheckIn; out: TalkSpaceCheckOut };
   "talk.space.configure": { in: TalkSpaceConfigureIn; out: TalkSpaceConfigureOut };
   "talk.space.connect": { in: TalkSpaceConnectIn; out: TalkSpaceConnectOut };
   "talk.space.disconnect": { in: TalkSpaceDisconnectIn; out: TalkSpaceDisconnectOut };
   "talk.space.status": { in: TalkSpaceStatusIn; out: TalkSpaceStatusOut };
+  "talk.speak": { in: TalkSpeakIn; out: TalkSpeakOut };
   "talk.status": { in: TalkStatusIn; out: TalkStatusOut };
   "tasks.act": { in: TasksActIn; out: TasksActOut };
   "tasks.agent_on_it": { in: TasksAgentOnItIn; out: TasksAgentOnItOut };
@@ -54176,6 +58203,7 @@ export interface CapMap {
   "terminal.job.list": { in: TerminalJobListIn; out: TerminalJobListOut };
   "terminal.job.start": { in: TerminalJobStartIn; out: TerminalJobStartOut };
   "terminal.job.stop": { in: TerminalJobStopIn; out: TerminalJobStopOut };
+  "terminal.key.allow": { in: TerminalKeyAllowIn; out: TerminalKeyAllowOut };
   "terminal.keys": { in: TerminalKeysIn; out: TerminalKeysOut };
   "terminal.list": { in: TerminalListIn; out: TerminalListOut };
   "terminal.log.list": { in: TerminalLogListIn; out: TerminalLogListOut };
@@ -54194,19 +58222,26 @@ export interface CapMap {
   "terminal.stream": { in: TerminalStreamIn; out: TerminalStreamOut };
   "terminal.take_over": { in: TerminalTakeOverIn; out: TerminalTakeOverOut };
   "terminal.workspace": { in: TerminalWorkspaceIn; out: TerminalWorkspaceOut };
+  "terminal.workspace_list": { in: TerminalWorkspaceListIn; out: TerminalWorkspaceListOut };
   "threads.add_agent": { in: ThreadsAddAgentIn; out: ThreadsAddAgentOut };
   "threads.agent.configure": { in: ThreadsAgentConfigureIn; out: ThreadsAgentConfigureOut };
   "threads.agent.create": { in: ThreadsAgentCreateIn; out: ThreadsAgentCreateOut };
   "threads.agent_settings.set": { in: ThreadsAgentSettingsSetIn; out: ThreadsAgentSettingsSetOut };
   "threads.archive": { in: ThreadsArchiveIn; out: ThreadsArchiveOut };
+  "threads.assign_project": { in: ThreadsAssignProjectIn; out: ThreadsAssignProjectOut };
   "threads.close": { in: ThreadsCloseIn; out: ThreadsCloseOut };
+  "threads.continue_from": { in: ThreadsContinueFromIn; out: ThreadsContinueFromOut };
   "threads.delete": { in: ThreadsDeleteIn; out: ThreadsDeleteOut };
   "threads.erase": { in: ThreadsEraseIn; out: ThreadsEraseOut };
+  "threads.fold": { in: ThreadsFoldIn; out: ThreadsFoldOut };
   "threads.follow": { in: ThreadsFollowIn; out: ThreadsFollowOut };
   "threads.get": { in: ThreadsGetIn; out: ThreadsGetOut };
+  "threads.given_to": { in: ThreadsGivenToIn; out: ThreadsGivenToOut };
   "threads.invite_guest": { in: ThreadsInviteGuestIn; out: ThreadsInviteGuestOut };
   "threads.leave": { in: ThreadsLeaveIn; out: ThreadsLeaveOut };
   "threads.list": { in: ThreadsListIn; out: ThreadsListOut };
+  "threads.list_with_state": { in: ThreadsListWithStateIn; out: ThreadsListWithStateOut };
+  "threads.main": { in: ThreadsMainIn; out: ThreadsMainOut };
   "threads.make_channel": { in: ThreadsMakeChannelIn; out: ThreadsMakeChannelOut };
   "threads.mark_read": { in: ThreadsMarkReadIn; out: ThreadsMarkReadOut };
   "threads.mark_unread_from": { in: ThreadsMarkUnreadFromIn; out: ThreadsMarkUnreadFromOut };
@@ -54217,6 +58252,8 @@ export interface CapMap {
   "threads.outside_agent.add": { in: ThreadsOutsideAgentAddIn; out: ThreadsOutsideAgentAddOut };
   "threads.outside_agent.remove": { in: ThreadsOutsideAgentRemoveIn; out: ThreadsOutsideAgentRemoveOut };
   "threads.poke": { in: ThreadsPokeIn; out: ThreadsPokeOut };
+  "threads.promote": { in: ThreadsPromoteIn; out: ThreadsPromoteOut };
+  "threads.read_summary": { in: ThreadsReadSummaryIn; out: ThreadsReadSummaryOut };
   "threads.remove_agent": { in: ThreadsRemoveAgentIn; out: ThreadsRemoveAgentOut };
   "threads.reopen": { in: ThreadsReopenIn; out: ThreadsReopenOut };
   "threads.restore": { in: ThreadsRestoreIn; out: ThreadsRestoreOut };
@@ -54224,8 +58261,21 @@ export interface CapMap {
   "threads.set_folder": { in: ThreadsSetFolderIn; out: ThreadsSetFolderOut };
   "threads.set_mode": { in: ThreadsSetModeIn; out: ThreadsSetModeOut };
   "threads.set_plan_mode": { in: ThreadsSetPlanModeIn; out: ThreadsSetPlanModeOut };
+  "threads.set_reach": { in: ThreadsSetReachIn; out: ThreadsSetReachOut };
+  "threads.settle_replies": { in: ThreadsSettleRepliesIn; out: ThreadsSettleRepliesOut };
+  "threads.start": { in: ThreadsStartIn; out: ThreadsStartOut };
   "threads.unarchive": { in: ThreadsUnarchiveIn; out: ThreadsUnarchiveOut };
   "threads.update": { in: ThreadsUpdateIn; out: ThreadsUpdateOut };
+  "tv.add": { in: TvAddIn; out: TvAddOut };
+  "tv.change": { in: TvChangeIn; out: TvChangeOut };
+  "tv.code": { in: TvCodeIn; out: TvCodeOut };
+  "tv.move": { in: TvMoveIn; out: TvMoveOut };
+  "tv.pair": { in: TvPairIn; out: TvPairOut };
+  "tv.remove": { in: TvRemoveIn; out: TvRemoveOut };
+  "tv.screen": { in: TvScreenIn; out: TvScreenOut };
+  "tv.screens": { in: TvScreensIn; out: TvScreensOut };
+  "tv.show": { in: TvShowIn; out: TvShowOut };
+  "tv.stop": { in: TvStopIn; out: TvStopOut };
   "twilio.a2p.attach_number": { in: TwilioA2pAttachNumberIn; out: TwilioA2pAttachNumberOut };
   "twilio.a2p.create_brand": { in: TwilioA2pCreateBrandIn; out: TwilioA2pCreateBrandOut };
   "twilio.a2p.create_campaign": { in: TwilioA2pCreateCampaignIn; out: TwilioA2pCreateCampaignOut };
@@ -54273,6 +58323,7 @@ export interface CapMap {
   "vault.folders.list": { in: VaultFoldersListIn; out: VaultFoldersListOut };
   "vault.folders.update": { in: VaultFoldersUpdateIn; out: VaultFoldersUpdateOut };
   "vault.generate": { in: VaultGenerateIn; out: VaultGenerateOut };
+  "vault.handle.check": { in: VaultHandleCheckIn; out: VaultHandleCheckOut };
   "vault.health": { in: VaultHealthIn; out: VaultHealthOut };
   "vault.import": { in: VaultImportIn; out: VaultImportOut };
   "vault.import_parse": { in: VaultImportParseIn; out: VaultImportParseOut };
@@ -54292,6 +58343,8 @@ export interface CapMap {
   "vault.items.export_mine": { in: VaultItemsExportMineIn; out: VaultItemsExportMineOut };
   "vault.items.list": { in: VaultItemsListIn; out: VaultItemsListOut };
   "vault.items.match": { in: VaultItemsMatchIn; out: VaultItemsMatchOut };
+  "vault.key_expiry.sweep": { in: VaultKeyExpirySweepIn; out: VaultKeyExpirySweepOut };
+  "vault.key_used": { in: VaultKeyUsedIn; out: VaultKeyUsedOut };
   "vault.login.check": { in: VaultLoginCheckIn; out: VaultLoginCheckOut };
   "vault.policy.get": { in: VaultPolicyGetIn; out: VaultPolicyGetOut };
   "vault.policy.set": { in: VaultPolicySetIn; out: VaultPolicySetOut };
@@ -54309,12 +58362,16 @@ export interface CapMap {
   "vault.text_check": { in: VaultTextCheckIn; out: VaultTextCheckOut };
   "vault.unshare": { in: VaultUnshareIn; out: VaultUnshareOut };
   "vault.use": { in: VaultUseIn; out: VaultUseOut };
+  "vault.watch_run": { in: VaultWatchRunIn; out: VaultWatchRunOut };
   "views.delete": { in: ViewsDeleteIn; out: ViewsDeleteOut };
   "views.get": { in: ViewsGetIn; out: ViewsGetOut };
   "views.list": { in: ViewsListIn; out: ViewsListOut };
   "views.publish": { in: ViewsPublishIn; out: ViewsPublishOut };
   "views.save": { in: ViewsSaveIn; out: ViewsSaveOut };
   "views.share_external": { in: ViewsShareExternalIn; out: ViewsShareExternalOut };
+  "watchdog.rules.add": { in: WatchdogRulesAddIn; out: WatchdogRulesAddOut };
+  "watchdog.rules.list": { in: WatchdogRulesListIn; out: WatchdogRulesListOut };
+  "watchdog.rules.remove": { in: WatchdogRulesRemoveIn; out: WatchdogRulesRemoveOut };
   "webhooks.create": { in: WebhooksCreateIn; out: WebhooksCreateOut };
   "webhooks.delete": { in: WebhooksDeleteIn; out: WebhooksDeleteOut };
   "webhooks.deliveries": { in: WebhooksDeliveriesIn; out: WebhooksDeliveriesOut };
@@ -54404,6 +58461,8 @@ export type AccessRequestedPayload = {
   level: "view" | "use" | "edit" | "manage";
   requester: string;
   taskId: string;
+  threadId?: string;
+  agentId?: string;
 };
 export type AccessSharedWithPayload = {
   to: string;
@@ -54626,7 +58685,6 @@ export type AutomationCopiedPayload = {
 };
 export type AutomationCreatedPayload = {
   automationId: string;
-  name: string;
   kind: "personal" | "space";
 };
 export type AutomationDeletedPayload = {
@@ -54692,10 +58750,32 @@ export type AutomationRunsMigratedPayload = {
   toVersion: number;
   runIds: Array<string>;
 };
+export type AutomationTimeMissedPayload = {
+  automationId: string;
+  name: string;
+  ownerId: string;
+  shared: boolean;
+  reason: "late" | "busy" | "not_started" | "unreadable" | "license";
+  why: string;
+  agentId?: string;
+  madeIn?: string;
+};
 export type AutomationTriggerDroppedPayload = {
   automationId: string;
   eventId: string;
   reason: "self_trigger" | "depth_limit" | "paused" | "filter_error" | "outsider";
+};
+export type AutomationTroublePayload = {
+  automationId: string;
+  name: string;
+  ownerId: string;
+  shared: boolean;
+  code: string;
+  runId?: string;
+  message?: string;
+  failures?: number;
+  agentId?: string;
+  madeIn?: string;
 };
 export type AutomationUpdatedPayload = {
   automationId: string;
@@ -54721,10 +58801,11 @@ export type AwayClearedPayload = {
   person: string;
   waitedApprovals: number;
   waitedDigest: number;
+  by?: "person" | "activity";
 };
 export type AwaySetPayload = {
   person: string;
-  until: number;
+  until?: number;
   delegate: {
     kind: "person" | "role" | "none";
     id?: string;
@@ -54973,6 +59054,12 @@ export type CheckoutCompletedPayload = {
   objectId: string;
   amount: number;
   currency: string;
+};
+export type CheckpointRuleChangedPayload = {
+  scope: string;
+  scopeId?: string;
+  by: string;
+  removed: boolean;
 };
 export type CiBlockedPayload = {
   title: string;
@@ -55254,9 +59341,13 @@ export type CrewJobStartedPayload = {
   jobId: string;
   threadId: string;
   leadThreadId: string;
-  projectId?: string;
+  projectId?: string | null;
   agentId: string;
   branch: string;
+};
+export type DashboardPublishedPayload = {
+  page: string;
+  version: number;
 };
 export type DevicePurgedPayload = {
   deviceId: string;
@@ -55635,9 +59726,19 @@ export type FormSubmittedPayload = {
   matched: boolean;
   booking?: boolean;
 };
+export type ForumPostedPayload = {
+  postId: string;
+  rootId: string;
+  projectId?: string;
+};
+export type ForumReactedPayload = {
+  postId: string;
+  rootId: string;
+  projectId?: string;
+};
 export type GateApprovedPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   taskId: string;
   by: string;
   forPerson?: string;
@@ -55646,13 +59747,12 @@ export type GateApprovedPayload = {
     id: string;
   };
   capName?: string;
-  threadId?: string;
   agentId?: string;
   actingFor?: string;
 };
 export type GateApproverMovedPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   taskId: string;
   from?: {
     kind: string;
@@ -55667,7 +59767,7 @@ export type GateApproverMovedPayload = {
 };
 export type GateDeniedPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   taskId: string;
   by: string;
   mode: "send_back" | "drop";
@@ -55677,13 +59777,12 @@ export type GateDeniedPayload = {
     id: string;
   };
   capName?: string;
-  threadId?: string;
   agentId?: string;
   actingFor?: string;
 };
 export type GateExpiredPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   taskId: string;
   outcome: "dropped" | "escalated";
   escalatedTo?: string;
@@ -55694,7 +59793,7 @@ export type GateExpiredPayload = {
 };
 export type GateRequestedPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   capName: string;
   taskId: string;
   principal: {
@@ -55711,14 +59810,14 @@ export type GateRequestedPayload = {
 };
 export type GateRevisedPayload = {
   holdId: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   taskId: string;
   by: string;
   was: string;
   now: string;
 };
 export type GateRuleChangedPayload = {
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   scope: "space" | "floor" | "agent";
   agentId?: string;
   by: string;
@@ -56014,7 +60113,7 @@ export type HookBlockedPayload = {
 export type HookChangedPayload = {
   hookId: string;
   scope: string;
-  change: "added" | "changed" | "removed" | "paused" | "resumed" | "allowed_once" | "allowed_always" | "allow_removed" | "denied" | "agents_on" | "agents_off";
+  change: "added" | "changed" | "removed" | "paused" | "resumed" | "allowed_once" | "allowed_always" | "allow_removed" | "allow_kept" | "denied" | "agents_on" | "agents_off";
   by: string;
   line: string;
   threadId?: string;
@@ -56024,6 +60123,46 @@ export type HubspotWebhookReceivedPayload = {
   objectType: string;
   objectId: string;
   providerEventId: string;
+};
+export type HuddleEndedPayload = {
+  huddleId: string;
+  threadId: string;
+  reason: "empty" | "ended";
+};
+export type HuddleInvitedPayload = {
+  huddleId: string;
+  who: string;
+  via: "member" | "phone" | "email" | "link";
+  by: string;
+};
+export type HuddleJoinedPayload = {
+  huddleId: string;
+  who: string;
+  kind: "person" | "agent" | "outside";
+  by: string;
+};
+export type HuddleLeftPayload = {
+  huddleId: string;
+  who: string;
+  kind: "person" | "agent" | "outside";
+};
+export type HuddleMutedPayload = {
+  huddleId: string;
+  who: string;
+  on: boolean;
+};
+export type HuddleSpeakingPayload = {
+  huddleId: string;
+  who: string;
+  kind: "person" | "agent" | "outside";
+  on: boolean;
+  cutOff?: boolean;
+  floor: string | null;
+};
+export type HuddleStartedPayload = {
+  huddleId: string;
+  threadId: string;
+  by: string;
 };
 export type ImportCompletedPayload = {
   importId: string;
@@ -56199,6 +60338,9 @@ export type KitUpdatedPayload = {
   from: string;
   to: string;
 };
+export type LicenseChangedPayload = {
+  state: string;
+};
 export type LogAccessedPayload = {
   by: string;
   filter: Record<string, unknown>;
@@ -56317,6 +60459,14 @@ export type McpSetupChangedPayload = {
   person: string;
   setup: boolean;
   by: string;
+  expiresAt?: number;
+};
+export type McpSetupUsedPayload = {
+  agentId: string;
+  giver: string;
+  cap: string;
+  did: string;
+  at: number;
 };
 export type MeetingCanceledPayload = {
   meetingId: string;
@@ -56607,7 +60757,9 @@ export type MessageReceivedPayload = {
       id: string;
     }>;
   hasBlocks: boolean;
+  nobodyHere?: boolean;
   via?: string;
+  filledBy?: string;
   actingFor?: string;
   job?: boolean;
   copy?: boolean;
@@ -56617,6 +60769,11 @@ export type MessageReceivedPayload = {
     by: string;
     outside?: boolean;
   };
+};
+export type MessageSendCancelledPayload = {
+  messageId: string;
+  mailboxId: string;
+  by: string;
 };
 export type MessageSentPayload = {
   messageId: string;
@@ -56774,7 +60931,7 @@ export type NotesUpdatedPayload = {
 export type NotificationCappedPayload = {
   person: string;
   agentId: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   perHour: number;
 };
 export type NotificationDelegateChangedPayload = {
@@ -56787,7 +60944,7 @@ export type NotificationDelegateChangedPayload = {
 export type NotificationDeliveredPayload = {
   notificationId: string;
   person: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level: "interrupt" | "badge" | "digest";
   place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
   subject?: {
@@ -56843,6 +61000,23 @@ export type NumberReleasedPayload = {
 export type NumberRouteChangedPayload = {
   numberId: string;
   fields: Array<string>;
+};
+export type NumbersApprovedPayload = {
+  name: string;
+  version: number;
+};
+export type NumbersDismissedPayload = {
+  name: string;
+};
+export type NumbersReviewDuePayload = {
+  count: number;
+  names: string;
+};
+export type NumbersSuggestedPayload = {
+  name: string;
+};
+export type NumbersTypedPayload = {
+  name: string;
 };
 export type OnboardingDismissedPayload = {
   person: string;
@@ -57353,6 +61527,12 @@ export type RunFailedPayload = {
   message: string;
   owner: string;
   consecutive?: number;
+  wake?: {
+    threadId: string;
+    agentId: string;
+    personId: string;
+    messageId?: string;
+  };
 };
 export type RunKeyFallbackPayload = {
   runId: string;
@@ -57401,12 +61581,24 @@ export type RunStoppedPayload = {
   runId: string;
   by: string;
   reason?: string;
+  wake?: {
+    threadId: string;
+    agentId: string;
+    personId: string;
+    messageId?: string;
+  };
 };
 export type RunSucceededPayload = {
   runId: string;
   kind: "automation" | "automation_test" | "journey" | "journey_migrate" | "routine" | "deployment" | "connector_sync" | "connector_build" | "import" | "runbook" | "wait" | "terminal" | "replay" | "other";
   summary?: string;
   costMicros: number;
+  wake?: {
+    threadId: string;
+    agentId: string;
+    personId: string;
+    messageId?: string;
+  };
 };
 export type RunUndonePayload = {
   runId: string;
@@ -58153,6 +62345,12 @@ export type TaskCompletedPayload = {
     kind: "chat" | "run" | "gate" | "journey" | "meeting" | "goal" | "manual";
     id: string;
   };
+  movedBy?: {
+    id: string;
+    kind: string;
+    actingFor?: string;
+    approvedBy?: string;
+  };
 };
 export type TaskCreatedPayload = {
   taskId: string;
@@ -58229,7 +62427,7 @@ export type TaskNoteSetPayload = {
 export type TaskNudgedPayload = {
   taskId: string;
   title: string;
-  why: "unblock_waiting" | "idle_agent" | "waiting_on_decision";
+  why: "unblock_waiting" | "idle_agent" | "waiting_on_decision" | "unseen" | "still_unseen";
   notify: string;
 };
 export type TaskReadyPayload = {
@@ -58279,6 +62477,12 @@ export type TaskTransitionedPayload = {
   from: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
   to: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
   note?: string;
+  movedBy?: {
+    id: string;
+    kind: string;
+    actingFor?: string;
+    approvedBy?: string;
+  };
 };
 export type TaskUnarchivedPayload = {
   taskId: string;
@@ -58320,6 +62524,12 @@ export type TerminalGivenBackPayload = {
   agentName?: string;
   agentOwner?: string;
 };
+export type TerminalLineMatchedPayload = {
+  terminalId: string;
+  runId: string;
+  matched?: boolean;
+  summary?: string;
+};
 export type TerminalOpenedPayload = {
   terminalId: string;
   host: string;
@@ -58347,6 +62557,8 @@ export type ThreadArchivedPayload = {
 };
 export type ThreadClosedPayload = {
   threadId: string;
+  by?: string;
+  how?: "person" | "work_done";
 };
 export type ThreadDeletedPayload = {
   person: string;
@@ -58367,6 +62579,7 @@ export type ThreadPromotedPayload = {
 };
 export type ThreadReopenedPayload = {
   threadId: string;
+  by?: "person" | "write" | "wake";
 };
 export type ThreadRepliedPayload = {
   threadId: string;
@@ -58394,6 +62607,8 @@ export type ThreadStartedPayload = {
   channelId?: string;
   scopeType?: string;
   scopeId?: string;
+  projectId?: string;
+  reach?: "project" | "people";
 };
 export type ThreadUnarchivedPayload = {
   person: string;
@@ -58404,6 +62619,8 @@ export type ThreadUpdatedPayload = {
   threadId: string;
   fields: Array<string>;
   starter?: string;
+  reach?: "project" | "people";
+  home?: string;
 };
 export type TokenRevokedPayload = {
   actorId: string;
@@ -58463,6 +62680,7 @@ export type TurnFailedPayload = {
   code: string;
   message: string;
   resetsAt?: number;
+  waits?: number;
 };
 export type TurnFallbackUsedPayload = {
   turnId: string;
@@ -58493,6 +62711,15 @@ export type TurnWaitingPayload = {
   taskId?: string;
   blockId?: string;
   runId?: string;
+};
+export type TvChangedPayload = {
+  id: string;
+};
+export type TvPairedPayload = {
+  id: string;
+};
+export type TvStoppedPayload = {
+  id: string;
 };
 export type TwilioRecordingReceivedPayload = {
   dedupeKey: string;
@@ -58686,6 +62913,14 @@ export type WaitRegisteredPayload = {
   };
   expiresAt: number;
 };
+export type WatchdogRuleAddedPayload = {
+  ruleId: string;
+  projectId?: string;
+};
+export type WatchdogRuleRemovedPayload = {
+  ruleId: string;
+  projectId?: string;
+};
 export type WebhookCreatedPayload = {
   webhookId: string;
   name: string;
@@ -58813,7 +63048,9 @@ export interface EventMap {
   "automation.run_started": AutomationRunStartedPayload;
   "automation.runs_as_changed": AutomationRunsAsChangedPayload;
   "automation.runs_migrated": AutomationRunsMigratedPayload;
+  "automation.time_missed": AutomationTimeMissedPayload;
   "automation.trigger_dropped": AutomationTriggerDroppedPayload;
+  "automation.trouble": AutomationTroublePayload;
   "automation.updated": AutomationUpdatedPayload;
   "automation.version_restored": AutomationVersionRestoredPayload;
   "automations.watch_changed": AutomationsWatchChangedPayload;
@@ -58867,6 +63104,7 @@ export interface EventMap {
   "channel.updated": ChannelUpdatedPayload;
   "checklist.dismissed": ChecklistDismissedPayload;
   "checkout.completed": CheckoutCompletedPayload;
+  "checkpoint.rule_changed": CheckpointRuleChangedPayload;
   "ci.blocked": CiBlockedPayload;
   "ci.job_refused": CiJobRefusedPayload;
   "ci.paused": CiPausedPayload;
@@ -58924,6 +63162,7 @@ export interface EventMap {
   "crew.job_merged": CrewJobMergedPayload;
   "crew.job_pushed": CrewJobPushedPayload;
   "crew.job_started": CrewJobStartedPayload;
+  "dashboard.published": DashboardPublishedPayload;
   "device.purged": DevicePurgedPayload;
   "device.registered": DeviceRegisteredPayload;
   "device.revoked": DeviceRevokedPayload;
@@ -58994,6 +63233,8 @@ export interface EventMap {
   "form.link_created": FormLinkCreatedPayload;
   "form.published": FormPublishedPayload;
   "form.submitted": FormSubmittedPayload;
+  "forum.posted": ForumPostedPayload;
+  "forum.reacted": ForumReactedPayload;
   "gate.approved": GateApprovedPayload;
   "gate.approver_moved": GateApproverMovedPayload;
   "gate.denied": GateDeniedPayload;
@@ -59049,6 +63290,13 @@ export interface EventMap {
   "hook.blocked": HookBlockedPayload;
   "hook.changed": HookChangedPayload;
   "hubspot.webhook_received": HubspotWebhookReceivedPayload;
+  "huddle.ended": HuddleEndedPayload;
+  "huddle.invited": HuddleInvitedPayload;
+  "huddle.joined": HuddleJoinedPayload;
+  "huddle.left": HuddleLeftPayload;
+  "huddle.muted": HuddleMutedPayload;
+  "huddle.speaking": HuddleSpeakingPayload;
+  "huddle.started": HuddleStartedPayload;
   "import.completed": ImportCompletedPayload;
   "import.failed": ImportFailedPayload;
   "import.started": ImportStartedPayload;
@@ -59078,6 +63326,7 @@ export interface EventMap {
   "kit.published": KitPublishedPayload;
   "kit.rolled_back": KitRolledBackPayload;
   "kit.updated": KitUpdatedPayload;
+  "license.changed": LicenseChangedPayload;
   "log.accessed": LogAccessedPayload;
   "logs.purged": LogsPurgedPayload;
   "machine.alert": MachineAlertPayload;
@@ -59103,6 +63352,7 @@ export interface EventMap {
   "mcp.session_ended": McpSessionEndedPayload;
   "mcp.session_started": McpSessionStartedPayload;
   "mcp.setup_changed": McpSetupChangedPayload;
+  "mcp.setup_used": McpSetupUsedPayload;
   "meeting.canceled": MeetingCanceledPayload;
   "meeting.closed": MeetingClosedPayload;
   "meeting.closeout_ready": MeetingCloseoutReadyPayload;
@@ -59155,6 +63405,7 @@ export interface EventMap {
   "message.pinned": MessagePinnedPayload;
   "message.reacted": MessageReactedPayload;
   "message.received": MessageReceivedPayload;
+  "message.send_cancelled": MessageSendCancelledPayload;
   "message.sent": MessageSentPayload;
   "message.suppressed": MessageSuppressedPayload;
   "microsoft.consent_configured": MicrosoftConsentConfiguredPayload;
@@ -59198,6 +63449,11 @@ export interface EventMap {
   "number.purchased": NumberPurchasedPayload;
   "number.released": NumberReleasedPayload;
   "number.route_changed": NumberRouteChangedPayload;
+  "numbers.approved": NumbersApprovedPayload;
+  "numbers.dismissed": NumbersDismissedPayload;
+  "numbers.review_due": NumbersReviewDuePayload;
+  "numbers.suggested": NumbersSuggestedPayload;
+  "numbers.typed": NumbersTypedPayload;
   "onboarding.dismissed": OnboardingDismissedPayload;
   "onboarding.step_completed": OnboardingStepCompletedPayload;
   "password.changed": PasswordChangedPayload;
@@ -59458,6 +63714,7 @@ export interface EventMap {
   "terminal.closed": TerminalClosedPayload;
   "terminal.command_finished": TerminalCommandFinishedPayload;
   "terminal.given_back": TerminalGivenBackPayload;
+  "terminal.line_matched": TerminalLineMatchedPayload;
   "terminal.opened": TerminalOpenedPayload;
   "terminal.renamed": TerminalRenamedPayload;
   "terminal.rules_changed": TerminalRulesChangedPayload;
@@ -59488,6 +63745,9 @@ export interface EventMap {
   "turn.queued": TurnQueuedPayload;
   "turn.started": TurnStartedPayload;
   "turn.waiting": TurnWaitingPayload;
+  "tv.changed": TvChangedPayload;
+  "tv.paired": TvPairedPayload;
+  "tv.stopped": TvStoppedPayload;
   "twilio.recording_received": TwilioRecordingReceivedPayload;
   "twilio.sms_received": TwilioSmsReceivedPayload;
   "twilio.status_received": TwilioStatusReceivedPayload;
@@ -59525,6 +63785,8 @@ export interface EventMap {
   "wait.expired": WaitExpiredPayload;
   "wait.matched": WaitMatchedPayload;
   "wait.registered": WaitRegisteredPayload;
+  "watchdog.rule_added": WatchdogRuleAddedPayload;
+  "watchdog.rule_removed": WatchdogRuleRemovedPayload;
   "webhook.created": WebhookCreatedPayload;
   "webhook.deleted": WebhookDeletedPayload;
   "webhook.delivered": WebhookDeliveredPayload;

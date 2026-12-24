@@ -9,9 +9,10 @@ import {
   threadBy,
   raise,
 } from "../projections.ts";
+import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
-import { canSpeak } from "./post.ts";
+import { canSpeak } from "./may-read.ts";
 
 export interface HookLineInput {
   threadId: string;
@@ -28,7 +29,14 @@ export interface HookLineInput {
   next?: Array<{ label: string; ask: string }>;
 }
 
+/** A hook line says who allowed or stopped what, so only Vyre writes or answers one: its own services, or the hooks module from inside its own capability (by module id: an installed app may pick the name "hooks.x"). */
+function onlyHooks(ctx: ChatCtx): void {
+  const fromHooks = !isForwarded(ctx) && (ctx.depth ?? 0) > 0 && ctx.callerModule === "hooks";
+  if (!fromHooks && !isHostOwnService(ctx.principal)) raise(ctx, "permission.no_grant", "Only Vyre writes this line.");
+}
+
 export function hookLine(ctx: ChatCtx, input: HookLineInput): { messageId: string } {
+  onlyHooks(ctx);
   const t = threadBy(ctx.db, input.threadId);
   if (!t || !canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
   const body = input.body.replace(/\s+/g, " ").trim().slice(0, 400);
@@ -59,6 +67,7 @@ export function hookLineResolve(
     what?: string;
   },
 ): { ok: boolean } {
+  onlyHooks(ctx);
   const t = threadBy(ctx.db, input.threadId);
   if (!t || !canSpeak(ctx, t)) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
   const m = messageAsMe(ctx, input.messageId);
@@ -133,4 +142,37 @@ export async function crewLine(ctx: ChatCtx, input: CrewLineInput): Promise<{ me
   });
   return { messageId: m.id };
 }
-export const crewLineHandlers = { "chat.crew_line": (ctx: ChatCtx, input: CrewLineInput) => crewLine(ctx, input) };
+/** When the Space's AI rule stops a reply in a chat the agent may not write in, Vyre itself says why, so nobody waits in silence. Vyre's own services only: a person, an agent, or an automation, form or site somebody made cannot speak as Vyre. */
+export function ruleLine(
+  ctx: ChatCtx,
+  input: { threadId: string; body: string; turn?: { turnId: string; code: string; fix?: string; ask?: string; askName?: string } },
+): { messageId: string } {
+  if (!isHostOwnService(ctx.principal)) raise(ctx, "permission.no_grant", "Only Vyre writes this line.");
+  const t = threadBy(ctx.db, input.threadId);
+  if (!t) raise(ctx, "validation.not_found", "That chat does not exist or is not yours.");
+  const body = input.body.slice(0, 400);
+  const said = input.turn ? saidAlready(ctx, t.id, body) : undefined;
+  if (said && input.turn) {
+    // the same reason again with no answer in between: one line, and its Try again stands for the newest message
+    patchBlockInMessage(ctx.db, said.messageId, said.blockId, (b) => ({ ...b, data: { state: "failed", ...input.turn, detail: body } }));
+    return { messageId: said.messageId };
+  }
+  // the turn it stands for, so a screen can offer the way out: `fix` is the one person who can (a button for the license), `ask` is who everybody else can ask
+  const blocks = input.turn
+    ? [{ type: "turn_status", v: 1, id: mintId("blk", ctx.now()), data: { state: "failed", ...input.turn, detail: body }, state: "done" as const, traceId: ctx.trace.traceId }]
+    : undefined;
+  const m = insertMessage(ctx, t.id, { author: ctx.principal.id, kind: "system", body, ...(blocks ? { blocks } : {}) });
+  return { messageId: m.id };
+}
+/** Vyre's last line in the chat when it says exactly this and no agent has answered since. */
+function saidAlready(ctx: ChatCtx, threadId: string, body: string): { messageId: string; blockId: string } | undefined {
+  for (const m of lastMessages(ctx.db, threadId, 50).reverse()) {
+    if (m.author.startsWith("agt_")) return undefined;
+    if (m.kind !== "system") continue;
+    const b = m.body === body ? m.blocks.find((x) => x["type"] === "turn_status") : undefined;
+    return b ? { messageId: m.id, blockId: String(b["id"]) } : undefined;
+  }
+  return undefined;
+}
+export const crewLineHandlers = {
+  "chat.rule_line": (ctx: ChatCtx, input: Parameters<typeof ruleLine>[1]) => ruleLine(ctx, input), "chat.crew_line": (ctx: ChatCtx, input: CrewLineInput) => crewLine(ctx, input) };

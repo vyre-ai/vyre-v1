@@ -27,6 +27,7 @@ export const handlers = {
   "spaces.get": later,
   "spaces.leave": later,
   "spaces.matrix": later,
+  "spaces.mine": later,
   "spaces.onboarding.complete": onboardingComplete,
   "spaces.onboarding.dismiss": onboardingDismiss,
   "spaces.onboarding.flow": onboardingFlow,

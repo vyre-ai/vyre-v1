@@ -131,11 +131,8 @@ test("agents.routine.fire starts the Run under the owner with the routine's key,
   const after = routineBy(hn.db, r.routineId)!;
   assert.equal(after.lastRunAt, NOW + MIN, "last run is when it ran");
   assert.ok(after.nextRunAt! > r.nextRunAt, "the mirror moved on");
-  // the same fire asked again (a retry, a lost answer): the routine no longer agrees, so nothing starts
-  assert.deepEqual(await fire(hn, r.routineId, key), {
-    started: false,
-    why: "The routine and its schedule do not agree on the time.",
-  });
+  // the same fire asked again (a retry, a lost answer): it is told of the run that was started, and nothing starts
+  assert.deepEqual(await fire(hn, r.routineId, key), { started: true, runId: "run_1" });
   assert.equal(keys.length, 1);
 });
 
@@ -163,7 +160,7 @@ test("agents.routine.fire starts nothing for a routine that is gone, off, paused
   assert.equal(keys.length, 0, "no Run was started by any of them");
 });
 
-test("after a hand-over the Run starts under the new owner, read from the routine row", async () => {
+test("after a hand-over nothing runs until the new owner switches it on; then the Run starts under them", async () => {
   const hn = harness();
   const started: Array<{ owner: string }> = [];
   hn.world.answer("runs.start", (i: any) => (started.push(i), { runId: "run_x" }));
@@ -173,6 +170,20 @@ test("after a hand-over the Run starts under the new owner, read from the routin
     agentId,
     routineId: r.routineId,
     to: { kind: "person", id: "usr_maya" },
+  });
+  // 23 Dec 2026, stricter: it used to go on running, on the account of somebody who had not read it
+  hn.advance(MIN);
+  await fire(hn, r.routineId, String(hn.ctx.now()));
+  assert.equal(started.length, 0, "it arrived switched off");
+  assert.equal(wakes(hn)[0]!.active, false);
+  await h["agents.routine.save"]!(hn.as({ kind: "person", id: "usr_maya" }), {
+    agentId,
+    routineId: r.routineId,
+    title: r.title,
+    cron: r.cron,
+    prompt: r.prompt,
+    enabled: true,
+    idempotencyKey: "maya-on",
   });
   hn.advance(MIN);
   await fire(hn, r.routineId, String(routineBy(hn.db, r.routineId)!.nextRunAt));

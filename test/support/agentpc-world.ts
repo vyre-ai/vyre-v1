@@ -57,7 +57,8 @@ export interface World {
 let keys = 0;
 export async function world(): Promise<World> {
   const saved = process.env["VYRE_WORKSPACE_IMAGE"];
-  process.env["VYRE_WORKSPACE_IMAGE"] = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
+  const testImage = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
+  if (testImage) process.env["VYRE_WORKSPACE_IMAGE"] = testImage; // unset stays unset, never the word "undefined"
   const before = new Set(await workspaceNames());
   const results = new Map<string, Got[]>();
   const model = scriptedModel(async function* (input, run) {

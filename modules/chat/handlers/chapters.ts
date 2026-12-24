@@ -4,10 +4,11 @@
 import { cheapestModel } from "../../../lib/cheap-model.ts";
 import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { titleFromRequest } from "../../../lib/chat-name.ts";
+import { aiPaused } from "../../../packages/contracts/src/errors.ts";
 import { askerOf, raise } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { readFloor } from "./floor.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 
 type Row = Record<string, unknown>;
 
@@ -325,8 +326,9 @@ const SYSTEM =
 async function askModel(
   ctx: ChatCtx,
   account: Account,
+  threadId: string,
   part: readonly Msg[],
-): Promise<{ r: "ok"; title: string; summary: string } | { r: "nomodel" | "fail" }> {
+): Promise<{ r: "ok"; title: string; summary: string } | { r: "nomodel" | "fail" | "paused" }> {
   if (!ctx.call) return { r: "nomodel" };
   try {
     let listed: ListedModel[] = [];
@@ -348,6 +350,7 @@ async function askModel(
     const sample = [...lines.slice(0, 6), ...(lines.length > 12 ? ["..."] : []), ...lines.slice(-6)].join("\n");
     const out = (await ctx.call("engine.complete", {
       accountRef: account.ref,
+      chats: [threadId],
       model,
       system: SYSTEM,
       prompt: sample.slice(0, 3_000),
@@ -361,6 +364,7 @@ async function askModel(
     const summary = cut(one(b ?? "").replace(/^["']|["']$/g, ""), CHAPTERS.summaryChars);
     return title && summary ? { r: "ok", title, summary } : { r: "fail" };
   } catch (e) {
+    if (aiPaused(e)) return { r: "paused" };
     ctx.log.warn("a chapter was not written by a model", { reason: e instanceof Error ? e.name : "error" });
     return { r: "fail" };
   }
@@ -398,7 +402,12 @@ export async function chaptersWrite(ctx: ChatCtx, input: { threadId: string; acc
       t.id,
       e.startSeq,
     );
-    const made = await askModel(ctx, input.account, part);
+    const made = await askModel(ctx, input.account, t.id, part);
+    if (made.r === "paused") {
+      // all AI is paused: nothing was asked, so it is no try
+      ctx.db.run('UPDATE chat_chapter_edge SET "tries" = ?, "triedAt" = ? WHERE "thread" = ? AND "startSeq" = ?', e.tries, e.triedAt, t.id, e.startSeq);
+      break;
+    }
     if (made.r === "nomodel") {
       ctx.db.run('UPDATE chat_chapter_edge SET "tries" = 2 WHERE "thread" = ? AND "startSeq" = ?', t.id, e.startSeq);
       continue;

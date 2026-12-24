@@ -42,6 +42,7 @@ const agent = (id: string, name: string, role: string, o: Partial<AgentRow> = {}
   ownerId: "usr_omar",
   folderId: `fld_${id}`,
   accountPolicy: "asker",
+  accountFallback: [],
   toolsAllowed: [],
   toolsDenied: [],
   vaultKeys: [],
@@ -65,7 +66,7 @@ const thread = (
   title,
   listed: true,
   planMode: false,
-  members: [{ kind: "person", id: "usr_imran" }],
+  members: [{ kind: "person", id: "usr_ilian" }],
   agents: [{ agentId: INTAKE, mode: "lead" }],
   createdAt,
   ...o,
@@ -570,7 +571,7 @@ export function createSample(
           true,
         ),
         allowed: [
-          { id: "alw_1", what: "sending an email to sara@acme.com", by: "usr_imran", createdAt: SAMPLE_NOW - 30 * MIN },
+          { id: "alw_1", what: "sending an email to sara@acme.com", by: "usr_ilian", createdAt: SAMPLE_NOW - 30 * MIN },
         ],
       },
       hk(
@@ -602,7 +603,7 @@ export function createSample(
         "check",
         { instruction: "No client names in prompts" },
         "before each message is read, no client names",
-        "usr_imran",
+        "usr_ilian",
         "admin",
         o.admin === true,
       ),
@@ -784,7 +785,7 @@ export function createSample(
     },
     "computers.wake": () => ({ computer: patchComputer({ state: "working", caption: "Waking up" }) }),
     "computers.sleep": () => ({ computer: patchComputer({ state: "asleep" }) }),
-    "computers.take_over": () => ({ computer: patchComputer({ state: "takeover", takeoverBy: "usr_imran" }) }),
+    "computers.take_over": () => ({ computer: patchComputer({ state: "takeover", takeoverBy: "usr_ilian" }) }),
     "computers.give_back": () => ({ computer: patchComputer({ state: "working" }) }),
     "computers.provision": () => ({ computer }),
     "computers.session.sign_out": (i: { site: string }) => {
@@ -800,7 +801,7 @@ export function createSample(
         validFrom: SAMPLE_NOW,
         learnedAt: SAMPLE_NOW,
         sourceKind: "manual",
-        sourceRef: "usr_imran",
+        sourceRef: "usr_ilian",
         fromMe: true,
       });
       replica.put("facts", [{ id, ...next }]);
@@ -815,6 +816,7 @@ export function createSample(
       agentId: string;
       title: string;
       cron?: string;
+      tz?: string;
       kind?: "schedule" | "watch";
       watch?: { on: "message"; channelId: string };
       prompt: string;
@@ -824,11 +826,12 @@ export function createSample(
       const id = i.routineId ?? `r_new${++seq}`;
       const cur = rowsOf<Routine & Row>("routines").find((x) => x.routineId === id);
       const next: Routine = {
-        ...(cur ? strip(cur, []) : { ownerId: "usr_imran" }),
+        ...(cur ? strip(cur, []) : { ownerId: "usr_ilian" }),
         routineId: id,
         agentId: i.agentId,
         title: i.title,
         ...(i.cron !== undefined ? { cron: i.cron } : {}),
+        ...(i.tz !== undefined ? { tz: i.tz } : {}),
         ...(i.kind !== undefined ? { kind: i.kind } : {}),
         ...(i.watch !== undefined ? { watch: i.watch } : {}),
         prompt: i.prompt,
@@ -851,7 +854,7 @@ export function createSample(
       // the server keeps who had it before, so `undo: true` gives it back
       const owner = i.undo === true ? (delegatedFrom.get(i.routineId) ?? cur.ownerId) : (i.to?.id ?? cur.ownerId);
       if (i.undo !== true) delegatedFrom.set(i.routineId, cur.ownerId);
-      const next = { ...cur, ownerId: owner } as Routine & Row;
+      const next = { ...cur, ownerId: owner, ...(i.undo === true ? {} : { enabled: false }) } as Routine & Row;
       replica.put("routines", [next]);
       return { routine: strip(next, []) };
     },
@@ -868,7 +871,7 @@ export function createSample(
         listed: true,
         planMode: false,
         members: [
-          { kind: "person", id: "usr_imran" },
+          { kind: "person", id: "usr_ilian" },
           { kind: "agent", id: agentId },
         ],
         agents: [{ agentId, mode: "lead" }],
@@ -878,9 +881,9 @@ export function createSample(
     "access.principals.list": () => ({
       principals: [
         {
-          id: "usr_imran",
+          id: "usr_ilian",
           kind: "person",
-          name: "Imran Ibarra",
+          name: "Ilian Ibarra",
           status: "active",
           roles: [],
           groups: [],
@@ -940,7 +943,7 @@ export function createSample(
     clock: () => ({ now: SAMPLE_NOW, offsetMin: 0 }),
     people: [
       { id: "usr_omar", name: "Omar Haddad", sub: "Owner" },
-      { id: "usr_imran", name: "Imran Ibarra", sub: "Admin" },
+      { id: "usr_ilian", name: "Ilian Ibarra", sub: "Admin" },
       { id: "usr_maya", name: "Maya Chen", sub: "Intake lead" },
     ],
   };

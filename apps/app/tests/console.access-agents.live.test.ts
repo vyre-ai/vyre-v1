@@ -286,7 +286,11 @@ test("production Console Access: outside agents and the agent lifecycle", async 
         await page.getByRole("button", { name: "Account", exact: true }).click();
         await page.getByRole("menuitem", { name: "A shared key from the Vault", exact: true }).click();
         await page.getByTestId("agent-edit-key").fill("#Team_Anthropic_Key");
-        await page.getByLabel("Tools allowed (comma separated)", { exact: true }).fill("records.read, files.read");
+        await page.getByLabel("Tools allowed (comma separated)", { exact: true }).fill("records_query, files_read");
+        // a save Vyre refuses says why in the sheet itself, not on the page behind it
+        await page.getByLabel("Tools denied (comma separated)", { exact: true }).fill("Bash");
+        await page.getByTestId("agent-save").click();
+        await page.getByTestId("agent-edit-sheet").getByText(/has no tool called "Bash"/).waitFor({ timeout: 8000 });
         await page.getByLabel("Tools denied (comma separated)", { exact: true }).fill("terminal");
         await page.getByTestId("agent-save").click();
         await page.getByText("Agent updated").first().waitFor();
@@ -295,14 +299,20 @@ test("production Console Access: outside agents and the agent lifecycle", async 
         assert.equal(saved.fallbackModel, "model-c");
         assert.deepEqual(
           [saved.accountPolicy, saved.accountKey, saved.toolsAllowed, saved.toolsDenied],
-          ["key", "#Team_Anthropic_Key", ["records.read", "files.read"], ["terminal"]],
+          ["key", "#Team_Anthropic_Key", ["records_query", "files_read"], ["terminal"]],
         );
         await page.getByRole("tab", { name: /^Configuration/ }).click();
         await page.getByTestId("agent-configuration").waitFor();
+        // the page reads the agent again after its save: the new values follow the note by a moment
+        await page
+          .getByTestId("agent-configuration")
+          .getByText(/#Team_Anthropic_Key/)
+          .first()
+          .waitFor({ timeout: 5000 });
         const config = await page.getByTestId("agent-configuration").innerText();
         assert.ok(config.includes(saved.model));
         assert.match(config, /#Team_Anthropic_Key/);
-        assert.match(config, /records\.read, files\.read/);
+        assert.match(config, /records_query, files_read/);
         assert.match(config, /terminal/);
         await matrix("agent-configuration", async (p) => {
           await goPage(p, "agents");
@@ -319,7 +329,8 @@ test("production Console Access: outside agents and the agent lifecycle", async 
         await page.getByText("Agent paused").first().waitFor();
         assert.equal((await read()).status, "paused");
         assert.equal((await read()).pausedReason, "Cost review");
-        await page.getByTestId("object-action-pause").click();
+        // the button turns into Resume when the page has read the agent again; before that it still means Pause
+        await page.getByTestId("object-action-pause").filter({ hasText: "Resume agent" }).click();
         await page.getByText("Agent resumed").first().waitFor();
         assert.notEqual((await read()).status, "paused");
         await page.getByTestId("object-action-edit").click();

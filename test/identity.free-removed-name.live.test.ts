@@ -1,4 +1,4 @@
-// A removed member's username is free again, also when the member was removed by an older build (#933, Meier 1 Dec 2026: "The username irfad is taken in Meier Law Firm", after the account was removed). A real
+// A removed member's username is free again, also when the member was removed by an older build (#933, Larkin 1 Dec 2026: "The username ivan is taken in Larkin Law Firm", after the account was removed). A real
 // server-role daemon: Aina joins and is removed (the consumer frees "aina"), then the daemon is stopped, her account row is put back as an older build left it (a removed person under the name she had), and
 // the start frees it from access's own list of removed people, so the next invite can take the name.
 import { after, before, test } from "node:test";

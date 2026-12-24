@@ -1,42 +1,11 @@
-// Tasks on a booted daemon (l-tasks): the baton between people, a team task one member takes, an agent that does a Review it was given, and a due reminder at midnight in Karachi.
+// Tasks on a booted daemon (l-tasks): the baton between people, a team task one member takes, and a due reminder at midnight in Karachi.
 // Each step reads what each person would see: their Needs you, their count and their notifications, through their own token.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { boot, call, connect, makeAgent, scriptedModel, seededDir, waitFor } from "./support/live.ts";
-import { as, join } from "./support/people.ts";
-import type { Caller } from "./support/people.ts";
-
-type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-type D = Awaited<ReturnType<typeof boot>>;
-const ok = (r: { status: number; data: Json }, what: string): Json => {
-  assert.equal(r.status, 200, `${what}: ${JSON.stringify(r.data)}`);
-  return r.data;
-};
-const pump = async (d: D): Promise<void> => {
-  await d.hooks?.pump?.();
-  await d.hooks?.pump?.();
-};
-const needs = async (P: Caller): Promise<Json[]> =>
-  ok(await P("tasks.needs_you", {}), "needs_you").items.filter((i: Json) => i.yourTurn === true);
-const count = async (P: Caller): Promise<number> => ok(await P("tasks.count_needs_you", {}), "count").count;
-const titles = async (P: Caller): Promise<string[]> =>
-  ok(await P("notifications.list", { limit: 50 }), "notifications.list").notifications.map((n: Json) => n.title);
-
-async function people(d: D): Promise<{ O: Caller; B: Caller; C: Caller; o: string; b: string; c: string }> {
-  await connect(d);
-  const O = as(d, d.token!);
-  // the person behind the daemon's token: whoever a task they make says made it
-  const probe = ok(
-    await O("tasks.create", { title: "Who am I", assigned: { kind: "group", id: "grp_nobody" } }),
-    "probe",
-  ).task;
-  const o = probe.createdBy as string;
-  ok(await O("tasks.delete", { taskId: probe.id }), "delete probe");
-  const bea = await join(d, O, "Member", "bea", "Bea Baker");
-  const cal = await join(d, O, "Member", "cal", "Cal Cruz");
-  return { O, B: as(d, bea.token), C: as(d, cal.token), o, b: bea.id, c: cal.id };
-}
+import { boot, call, seededDir, waitFor } from "./support/live.ts";
+import { count, needs, ok, people, pump, titles } from "./support/baton.ts";
+import type { Json } from "./support/baton.ts";
 
 test("the baton between people: given, handed in, reviewed, approved; each person's Needs you and notifications follow it", async () => {
   const dir = seededDir();
@@ -161,42 +130,6 @@ test("a team task: everyone on the team is offered it, one takes it, joins its t
     assert.notEqual(refused.status, 200, "the second take is refused");
     const members = ok(await call(d, "threads.get", { threadId: seen.threadId }), "thread").thread;
     assert.ok(JSON.stringify(members).includes(b), "Bea joined the task's thread");
-  } finally {
-    await d.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("an agent given a Review task does it: woken, it approves with tasks_act, and the request closes", async () => {
-  const dir = seededDir();
-  const d = await boot(
-    dir,
-    scriptedModel(async function* (input: Json, run) {
-      const text = JSON.stringify(input);
-      const id = /taskId (tsk_[A-Za-z0-9]+)/.exec(text)?.[1];
-      if (!id || !/request of kind review/.test(text)) return;
-      yield* run("tasks_act", { taskId: id, action: "approve", note: "Checked the dates; they match." });
-      yield { type: "text", text: "Reviewed." };
-    }),
-  );
-  try {
-    await connect(d);
-    const checker = await makeAgent(d, "Checker", "You review drafts.");
-    const req = ok(
-      await call(d, "tasks.create", {
-        kind: "review",
-        title: "Check the dates in the letter",
-        assigned: { kind: "agent", id: checker },
-        idempotencyKey: "live-review-1",
-      }),
-      "create",
-    ).task;
-    const done = await waitFor(async () => {
-      await pump(d);
-      const t = ok(await call(d, "tasks.get", { taskId: req.id }), "get").task;
-      return t.state === "done" ? t : null;
-    });
-    assert.equal(done.state, "done", "the agent reviewed it");
   } finally {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });

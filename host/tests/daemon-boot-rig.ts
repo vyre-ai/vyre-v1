@@ -113,13 +113,13 @@ export function recordingNetwork() {
   return { port, calls };
 }
 
-export async function boot(dir: string, extra: { network?: NetworkPort } = {}): Promise<Daemon> {
+export async function boot(dir: string, extra: { network?: NetworkPort; echo?: (ctx: never, input: unknown) => unknown } = {}): Promise<Daemon> {
   return startDaemon({
     config: loadConfig(["--data-dir", dir, "--port", "0", "--address", "space.example.com"], {}, "1.2.3"),
     platform: machine(dir),
     fetch: caddyFetch,
     ...(extra.network ? { network: extra.network } : {}),
-    extra: { caps: [echoCap], routes: [echoRoute], handlers: { "example.echo": echoHandler as never } },
+    extra: { caps: [echoCap], routes: [echoRoute], handlers: { "example.echo": (extra.echo ?? echoHandler) as never } },
     services: [{ name: "sidecar", start: processUnit(process.execPath, ["-e", "setInterval(() => {}, 1000)"]) }],
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000 },
   });

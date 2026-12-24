@@ -4,10 +4,12 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (101)
+## Capabilities (114)
 
 - [engine.account.resolve](../capabilities/engine.account.resolve.md): Resolve the account that pays for a turn: a pin (the chat's account, the agent's key, the step's key), the person's own, the Space AI accounts whose uses cover the turn (cheapest that fits, not capped), the backups, else an Unblock
 - [engine.accounts.list](../capabilities/engine.accounts.list.md): Accounts the caller can run on: API keys by handle and subscription sign-ins (Mine), with status. With a place (chat, automation, agent, space) each says if it can run there and why not
+- [engine.checkpoint.get](../capabilities/engine.checkpoint.get.md): The ceiling on one turn that applies to a chat: its project's rule, else the Space's, else the default of 200 steps or 2,000,000 tokens. At it the turn stops and asks the person whether to go on
+- [engine.checkpoint.set](../capabilities/engine.checkpoint.set.md): A person sets how long one turn may run before it stops to ask, for the Space or one project, or removes the ceiling. Never an agent's: its call is held for a person
 - [engine.compact](../capabilities/engine.compact.md): Compact a chat: free the context of the agent's engine, keeping what the person names, and say so in one line with the context left. With always, the words are kept for every compaction of this chat
 - [engine.complete](../capabilities/engine.complete.md): One request and one answer on an account the caller can run on, for work that is not a chat (memory upkeep); returns the text and the token counts and posts nothing
 - [engine.crew.chat_repo](../capabilities/engine.crew.chat_repo.md): The repository of a chat that has its own work folder for the crew, or nothing yet
@@ -37,7 +39,7 @@ Requires: nothing.
 - [engine.incident.resolve](../capabilities/engine.incident.resolve.md): Resolve an incident with a note
 - [engine.incidents.list](../capabilities/engine.incidents.list.md): AI incidents for review
 - [engine.interrupt](../capabilities/engine.interrupt.md): Interrupt now: cancel the current turn and queue the message at top priority ("stop and send")
-- [engine.last_pick.get](../capabilities/engine.last_pick.get.md): The model the caller last picked in a chat (any agent): a new chat starts on it. Empty when they have not picked one yet
+- [engine.last_pick.get](../capabilities/engine.last_pick.get.md): The model the caller last picked in a chat (any agent). New chats ignore it. Empty when they have not picked one yet
 - [engine.lease.acquire](../capabilities/engine.lease.acquire.md): Take the lease on a thread (compare and set; heartbeat every 5 s, expires after 20 s)
 - [engine.lease.heartbeat](../capabilities/engine.lease.heartbeat.md): Extend the lease on a thread
 - [engine.lease.release](../capabilities/engine.lease.release.md): Release the lease on a thread
@@ -51,6 +53,8 @@ Requires: nothing.
 - [engine.models.list](../capabilities/engine.models.list.md): Models the account can reach; models that the open labels or policy forbid are listed greyed with the reason
 - [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use with its models, what each can do (tools, images, context), a cost tier (cheap, standard or strong) and whether the probe found it available; for helpers that pick a model across accounts. Reads saved lists and the probe's marks only
 - [engine.my_ai](../capabilities/engine.my_ai.md): What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
+- [engine.my_model.get](../capabilities/engine.my_model.get.md): The caller's own choice of model for one agent. Empty when they use what the agent starts with
+- [engine.my_model.set](../capabilities/engine.my_model.set.md): Choose the model the caller's own turns with one agent run on, in any chat that keeps none of its own. No model goes back to what the agent starts with
 - [engine.now](../capabilities/engine.now.md): Which agents are working now: the agent, the person it works for, where it runs and since when; the chat is named only to someone who may read it
 - [engine.pause](../capabilities/engine.pause.md): Pause one agent's turn in a thread at its next safe point, keeping everything it did (a limit was reached)
 - [engine.placement.decide](../capabilities/engine.placement.decide.md): Decide where a turn runs: host or the asker device (private chat rules, computers, routines, phone and web askers)
@@ -76,11 +80,20 @@ Requires: nothing.
 - [engine.runtime.opt_in](../capabilities/engine.runtime.opt_in.md): Let the Space continue my chats when my computer is off, by wrapping my runtime key for the Space; revocable
 - [engine.set_mode](../capabilities/engine.set_mode.md): Set an agent to Leading or Listening in a thread; exactly one lead per thread
 - [engine.set_model](../capabilities/engine.set_model.md): Set the model, provider, effort and paying account of an agent in a thread
+- [engine.spend.agent_gate](../capabilities/engine.spend.agent_gate.md): Before an answer: is a limit of the Space, the person, or the agent and its makers used up (the engine's call)
+- [engine.spend.ask_raise](../capabilities/engine.spend.ask_raise.md): Ask once for a limit that is used up (the budget door's call)
+- [engine.spend.by_project](../capabilities/engine.spend.by_project.md): One project's real money for a period (this calendar month when no dates are given), by tool, by day and by chat (chats the asker cannot read are one other total): what keys and paid tools cost, never a plan
+- [engine.spend.by_space](../capabilities/engine.spend.by_space.md): All the real money the asker may see for a period (this calendar month when no dates are given): one line per project they can see, what no project holds, and tools whose cost was not reported (zero rows are dropped)
 - [engine.spend.caps.set](../capabilities/engine.spend.caps.set.md): Set spend and usage caps for the Space, a person or an agent; agent.toml can never exceed them
+- [engine.spend.charge](../capabilities/engine.spend.charge.md): Charge a hold that ran out at its ceiling, on its project or the Space (the budget door's call)
 - [engine.spend.get](../capabilities/engine.spend.get.md): Spend against caps for the Space, a person or an agent (today, this month, pause state)
+- [engine.spend.limit](../capabilities/engine.spend.limit.md): What the Space may spend in a month (its budget setting, or the Space monthly cap if that is more, plus what was raised this month), or none. An existing Space monthly cap therefore also limits the door (the budget door's call)
+- [engine.spend.limits_of](../capabilities/engine.spend.limits_of.md): Which limits a step of an answer counts against besides its project and the Space's month: the day and month of the person, the agent and its makers, and the Space's day, only those that are set (the budget door's call)
 - [engine.spend.pause_all](../capabilities/engine.spend.pause_all.md): Pause all AI spend in the Space
 - [engine.spend.raise](../capabilities/engine.spend.raise.md): Raise a limit once or for good (the Needs you card "Raise once or Stop"); an agent asking passes the Gate
+- [engine.spend.record_tool](../capabilities/engine.spend.record_tool.md): Record the money a paid tool cost, in the chat and project it was spent in (the server's call for a connector's charge)
 - [engine.spend.resume_all](../capabilities/engine.spend.resume_all.md): Resume AI spend after a pause
+- [engine.spend.used](../capabilities/engine.spend.used.md): What a scope has really spent in the Space's month a time falls in, or since fromMs when given, keys and paid tools together (the budget door's call)
 - [engine.step_turn](../capabilities/engine.step_turn.md): Run one AI turn for an automation step: on the owner's own account (Personal) or a Space-shared key (Space), optionally as an agent, with no tools. A repeat of the same key returns the first answer.
 - [engine.stop](../capabilities/engine.stop.md): Stop one agent working in a thread (per-agent Stop)
 - [engine.stop_all](../capabilities/engine.stop_all.md): Stop every agent working in a thread (Stop all in the conversation header)
@@ -108,13 +121,14 @@ Requires: nothing.
 - [engine.use_policy.export](../capabilities/engine.use_policy.export.md): Export the AI use policy (models, providers, label rules, limits, accounts) as a file
 - [engine.warm](../capabilities/engine.warm.md): Hint that a thread was opened or the composer got focus: warm the engine session (drivers pool, prefix cache)
 
-## Events (30)
+## Events (31)
 
 - [agent.blocked](../events/agent.blocked.md): An agent is blocked (login, key, site down) and asks for what would unblock it
 - [agent.limit_hit](../events/agent.limit_hit.md): An agent hit a limit from agent.toml or a Space cap; the turn stopped
 - [agent.mode_changed](../events/agent.mode_changed.md): An agent switched between Leading and Listening in a thread
 - [agent.model_changed](../events/agent.model_changed.md): The model, provider, effort or account of an agent in a thread changed
 - [agent.task_finished](../events/agent.task_finished.md): A long agent task finished
+- [checkpoint.rule_changed](../events/checkpoint.rule_changed.md): A person changed how long one turn may run before it stops to ask
 - [crew.job_merged](../events/crew.job_merged.md): A teammate's branch was landed in the project repository
 - [crew.job_pushed](../events/crew.job_pushed.md): A crew's merged work was pushed to the project's remote
 - [crew.job_started](../events/crew.job_started.md): A teammate started on a brief in its own thread and its own branch

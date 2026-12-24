@@ -1,0 +1,1 @@
+- With no license, or after it ran out, a person can still send Report a problem; its review card and its sending go through. Agents and automations stay stopped.

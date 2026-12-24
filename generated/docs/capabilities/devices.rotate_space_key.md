@@ -11,7 +11,7 @@ Rotate the Space data key epoch (wrapped anew for each remaining member; old dat
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

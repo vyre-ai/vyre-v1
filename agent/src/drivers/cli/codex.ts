@@ -228,7 +228,7 @@ export function codexSandbox(
   o: Pick<CommandOptions, "mode" | "planMode" | "workFolder" | "noTools">,
 ): "workspace-write" | "read-only" {
   const mode = o.mode ?? (o.planMode ? "plan" : "auto"); // no mode: the older rule, writable inside a granted folder unless plan mode
-  return o.workFolder !== null && mode === "auto" && o.noTools !== true ? "workspace-write" : "read-only";
+  return o.workFolder !== null && (mode === "auto" || mode === "never") && o.noTools !== true ? "workspace-write" : "read-only";
 }
 /**
  * The leanest Codex call (a memory learning pass): ephemeral, no user config, rules, AGENTS.md, environment, permission, app, collaboration or skill text, no shell, web search, agents, goals,
@@ -387,7 +387,10 @@ export const codex: CliAdapter = {
       "--skip-git-repo-check",
       // Codex's own sandbox stays on inside ours: read-only unless a work folder was granted and the chat is not in plan mode.
       "-c",
-      `sandbox_mode=${toml(codexSandbox(o))}`,
+      `sandbox_mode=${toml(o.builtinsOff?.includes("write") ? "read-only" : codexSandbox(o))}`,
+      // the agent's own lists: no shell, no web search. Codex reads files only through its shell, and has no web fetch of its own.
+      ...(o.builtinsOff?.includes("shell") ? ["--disable", "shell_tool", "--disable", "unified_exec"] : []),
+      ...(o.builtinsOff?.includes("web_search") ? ["-c", `web_search=${toml("disabled")}`] : []),
       // Codex's workspace-write sandbox cuts its commands off the network unless told otherwise; Vyre's wall around it applies the Space's internet setting, so the commands may use the network
       // the wall allows (npm install, git clone, curl). The key is from Codex's config reference ([sandbox_workspace_write] network_access); not yet seen on a live run.
       "-c",

@@ -34,6 +34,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "vault.folders.list": Handler<"vault.folders.list", X>;
   "vault.folders.update": Handler<"vault.folders.update", X>;
   "vault.generate": Handler<"vault.generate", X>;
+  "vault.handle.check": Handler<"vault.handle.check", X>;
   "vault.health": Handler<"vault.health", X>;
   "vault.import": Handler<"vault.import", X>;
   "vault.import_parse": Handler<"vault.import_parse", X>;
@@ -53,6 +54,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "vault.items.export_mine": Handler<"vault.items.export_mine", X>;
   "vault.items.list": Handler<"vault.items.list", X>;
   "vault.items.match": Handler<"vault.items.match", X>;
+  "vault.key_expiry.sweep": Handler<"vault.key_expiry.sweep", X>;
+  "vault.key_used": Handler<"vault.key_used", X>;
   "vault.login.check": Handler<"vault.login.check", X>;
   "vault.policy.get": Handler<"vault.policy.get", X>;
   "vault.policy.set": Handler<"vault.policy.set", X>;
@@ -64,4 +67,5 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "vault.text_check": Handler<"vault.text_check", X>;
   "vault.unshare": Handler<"vault.unshare", X>;
   "vault.use": Handler<"vault.use", X>;
+  "vault.watch_run": Handler<"vault.watch_run", X>;
 }

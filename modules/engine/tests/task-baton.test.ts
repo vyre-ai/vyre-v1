@@ -34,6 +34,8 @@ function scene(
       {
         threadId: "thr_t1",
         kind: "thread",
+        scopeType: "task",
+        scopeId: "tsk_t1",
         starter: "svc_host",
         agents: [
           { agentId: DOER, mode: "listen" },
@@ -292,6 +294,7 @@ test("a Space automation's task runs for the person who turned it on while they 
       "automations.runs_as.get": () => ({ kind: "space", runsAs: BOSS, name: "Bo Boss", trigger: "webhook", ok: true }),
       "agents.outside.usable": () => ({ usable: true }),
       "audit.append": () => ({ auditId: "aud_1" }),
+      "gate.taint.mark": () => ({ ok: true }),
     },
   );
   assert.deepEqual(await a.run("task.created", "tsk_t1"), [DOER]);
@@ -388,6 +391,38 @@ test("a task a record change started is marked as holding outside content; one a
     timed.h.called.some((c) => c.cap === "gate.taint.mark"),
     false,
   );
+});
+
+test("a task with outside words does not wake its agent until its chat is marked; the event is tried again", async () => {
+  const auto = "aut_0123456789abcdef0123456789abcdef";
+  let down = true;
+  const s = scene(
+    {
+      tsk_t1: task({
+        createdBy: `svc_${auto.slice(4)}`,
+        source: { kind: "run", id: "run_1" },
+        workingNotes: { "automation.id": auto, "automation.trigger": "email_received" },
+      }),
+    },
+    {
+      "automations.runs_as.get": () => ({ kind: "space", runsAs: BOSS, name: "Bo Boss", ok: true }),
+      "agents.outside.usable": () => ({ usable: true }),
+      "audit.append": () => ({}),
+      "gate.taint.mark": () => {
+        if (down) throw new Error("the disk is full");
+        return { ok: true };
+      },
+    },
+  );
+  await assert.rejects(s.run("task.created", "tsk_t1"), /disk is full/);
+  assert.equal(s.provider.specs.length, 0, "no turn on unmarked words");
+  assert.equal(
+    s.h.called.some((c) => c.cap === "audit.append"),
+    false,
+    "a retry does not write the audit line twice",
+  );
+  down = false;
+  assert.deepEqual(await s.run("task.created", "tsk_t1"), [DOER]);
 });
 
 test("a task the person cancels stops the turn its agent is working on it, through the durable Stop (the row says stopping before the Stop answers)", async () => {

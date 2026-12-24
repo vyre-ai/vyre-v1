@@ -17,6 +17,7 @@ import type {
   ShareItemType,
   ShareLevel,
   ShareResourceType,
+  ShareRow,
   ShareSubjectKind,
   UnshareInput,
 } from "./props.ts";

@@ -56,6 +56,7 @@ import { ReplyMemory } from "../memory/Used.tsx";
 import { AgentFileProposal, PlanFileCard, isPlanFile, isProposal } from "./proposal.tsx";
 import { Fold, Glyph, IconButton, TextButton, anchorOf } from "./parts.tsx";
 import { ApprovalCard } from "./approval.tsx";
+import { TurnOnCard } from "./turn-on-card.tsx";
 import { useFollow } from "./use-follow.ts";
 import { CrewResultCard, CrewStartLine, isCrewResult, isCrewStart } from "./crew-card.tsx";
 import { GoalCard, goalBlockOf } from "../goals/GoalCard.tsx";
@@ -90,6 +91,7 @@ import {
   hookLineText,
   pokeLine,
   discussionLine,
+  filledLine,
   pokedBy,
   reportLabel,
   bodyBlocks,
@@ -166,7 +168,8 @@ export interface MessageActions {
   openBeside(kind: string, id: string): void;
   /** A goal's page, from a goal card in the chat. Left out where the shell has no such page. */
   openGoal?(goalId: string): void;
-  answer(blockId: string, answer: unknown): void;
+  /** True once the answer was accepted; a refusal has been said to the person. */
+  answer(blockId: string, answer: unknown): Promise<boolean>;
   /** Send words as the person's own reply: what a choice an agent offered in its message sends. Left out where the chat cannot (the choices are then plain pills). */
   reply?(text: string): void;
   approvePlan(planId: string): void;
@@ -255,6 +258,7 @@ export interface MessageActions {
     nameOf(id: string): string;
     openComputer(agentId: string): void;
     terminal?: import("../terminal/data.ts").TerminalData;
+    workspace?: ConversationData["workspace"];
   };
   terminalCard?: {
     deps: { call(cap: string, input: unknown): Promise<unknown>; newKey(): string };
@@ -1058,6 +1062,11 @@ function Mine({
           />
         </View>
       ) : null}
+      {filledLine(m, meId, actions.nameOf ?? unnamed) ? (
+        <Text testID={`filled-${m.messageId}`} style={st.filled}>
+          {filledLine(m, meId, actions.nameOf ?? unnamed)}
+        </Text>
+      ) : null}
       {m.editedAt !== undefined ? <Text style={st.edited}>edited</Text> : null}
       {m.pinned ? (
         <Text testID={`pinned-${m.messageId}`} style={st.edited}>
@@ -1450,6 +1459,11 @@ function Theirs({
           menu={(items, x, y, label) => actions.showMenu(items, x, y, label)}
         />
       ) : null}
+      {filledLine(m, meId, actions.nameOf ?? unnamed) ? (
+        <Text testID={`filled-${m.messageId}`} style={st.filled}>
+          {filledLine(m, meId, actions.nameOf ?? unnamed)}
+        </Text>
+      ) : null}
       {collect(cards, (b) => {
         const goal = goalBlockOf(b);
         if (goal && actions.files)
@@ -1735,12 +1749,14 @@ function Theirs({
                 agentId={sign.agentId}
                 terminalId={sign.terminalId}
                 site={sign.site}
+                signer={sign.signer}
                 name={actions.signinCard.nameOf(sign.agentId)}
                 call={actions.signinCard.call}
                 me={actions.signinCard.me}
                 nameOf={actions.signinCard.nameOf}
                 openComputer={actions.signinCard.openComputer}
                 terminal={actions.signinCard.terminal}
+                workspace={actions.signinCard.workspace}
                 answer={actions.answer}
               />
             );
@@ -1801,6 +1817,8 @@ function Theirs({
               onPress={() => actions.errorNext(x.action.key)}
             />
           </View>
+        ) : x.kind === "turnon" && actions.files ? (
+          <TurnOnCard key={x.id} taskId={x.taskId} data={actions.files} />
         ) : x.kind === "approval" && actions.files ? (
           <ApprovalCard
             key={x.id}
@@ -2154,6 +2172,7 @@ function Card({ line, actions }: { line: CardLine; actions: MessageActions }): R
           agentId={signinAsk.agentId}
           terminalId={signinAsk.terminalId}
           site={signinAsk.site}
+          signer={signinAsk.signer}
           name={actions.signinCard.nameOf(signinAsk.agentId)}
           call={actions.signinCard.call}
           me={actions.signinCard.me}
@@ -2453,6 +2472,8 @@ export const st = StyleSheet.create({
   /** the lesson mark of a reply that continues a run of the same agent's lines: no byline, so the mark has a row of its own */
   markIn: { alignSelf: "flex-start", height: 22 },
   via: { fontSize: META_PX, color: "var(--ink-3)" as string },
+  /** under the words an agent filled in, so it is never read as part of the message before */
+  filled: { marginTop: 2, fontSize: META_PX, color: "var(--ink-3)" as string },
   /** under an agent's message for its person, read by the teammate it went to (lane l-agentdm) */
   muteLine: { marginTop: 4 },
   body: { paddingRight: 8, marginBottom: -BLOCK_GAP },

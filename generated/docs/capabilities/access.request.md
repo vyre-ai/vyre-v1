@@ -64,7 +64,6 @@ type Out = {
 - permission.no_grant
 - rate_limit.exceeded
 - validation.bad_input
-- validation.duplicate
 
 ## Example
 

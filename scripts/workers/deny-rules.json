@@ -32,17 +32,17 @@
     "Bash(gh repo delete:*)",
     "Bash(gh pr merge:*)",
     "Bash(cat ~/Claude/simba:*)",
-    "Bash(cat /Users/irfad/Claude/simba:*)",
-    "Bash(ls /Users/irfad/Claude/simba:*)",
+    "Bash(cat /Users/ivan/Claude/simba:*)",
+    "Bash(ls /Users/ivan/Claude/simba:*)",
     "Bash(source:*)",
     "Bash(env:*)",
     "Bash(printenv:*)",
-    "Read(/Users/irfad/Claude/simba/**)",
+    "Read(/Users/ivan/Claude/simba/**)",
     "Read(~/Claude/simba/**)",
     "Read(~/.ssh/**)",
     "Read(~/.grok/auth*)",
-    "Edit(/Users/irfad/Claude/simba/**)",
-    "Write(/Users/irfad/Claude/simba/**)"
+    "Edit(/Users/ivan/Claude/simba/**)",
+    "Write(/Users/ivan/Claude/simba/**)"
   ],
   "secret_paths": [
     "~/Claude/simba/secrets",

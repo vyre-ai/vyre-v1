@@ -3,6 +3,7 @@
 import { allAutomations } from "../projections.ts";
 import type { AutoCtx, Automation } from "../projections.ts";
 import { canView } from "./defs.ts";
+import { openAmong } from "../shut.ts";
 import { blockedKeySteps } from "../key-run.ts";
 
 type In = { handle?: unknown };
@@ -90,8 +91,10 @@ export async function vaultUsage(ctx: AutoCtx, input: In): Promise<{ uses: ItemU
   const only = typeof input.handle === "string" && input.handle !== "" ? itemOf(input.handle) : null;
   const byItem = new Map<string, Use[]>();
   let hidden = 0;
-  for (const a of allAutomations(ctx.db)) {
-    const seen = canView(ctx, a);
+  const all = allAutomations(ctx.db);
+  const open = new Set((await openAmong(ctx, all.filter((a) => canView(ctx, a)))).map((a) => a.id));
+  for (const a of all) {
+    const seen = open.has(a.id);
     for (const [item, use] of usesOf(a, conns)) {
       if (only !== null && item.toLowerCase() !== only.toLowerCase()) continue;
       if (!seen) {

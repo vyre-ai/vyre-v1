@@ -1,0 +1,55 @@
+// The chat menu's reads and actions, mapped to what the product answers (threads.*, channels.*). A surface merges these into its own maps.
+import type { LiveClient, LiveMap, LiveMaps } from '../provider/types.ts';
+
+const rec = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+const does = (cap: string): LiveMap => ({ cap, out: () => ({ ok: true }) });
+
+/** The project this chat belongs to, with who is in it and whether this person may add to it. A side chat kept to named people is not the project's to add to. */
+async function projectOf(t: Record<string, unknown>, client: LiveClient): Promise<{ id: string; members: string[]; mayAdd: boolean } | undefined> {
+  let id = t['reach'] === 'project' ? String(t['projectId'] ?? '') : '';
+  // someone who may not ask (a guest) is offered what any channel offers; the server still decides what happens
+  if (!id && t['kind'] === 'channel') id = await client.call('projects.for_channel', { channelId: String(t['channelId']) }).then((r) => String(rec(r)['projectId'] ?? ''), () => '');
+  if (!id) return undefined;
+  const reach = rec(await client.call('access.reach', { items: [{ type: 'project', id }] }))['items'] as { level?: string }[] | undefined;
+  if (reach?.[0]?.level !== 'manage') return { id, members: [], mayAdd: false };
+  const list = rec(await client.call('projects.members.list', { projectId: id }))['members'] as { principal: string }[];
+  return { id, members: list.map((x) => x.principal), mayAdd: true };
+}
+
+export const chatMenuMaps: LiveMaps = {
+  get: {
+    'chatmenu.chat': {
+      cap: 'threads.get',
+      input: (i) => ({ threadId: rec(i)['threadId'] }),
+      // a channel is asked whether this person may manage it; a channel that does not say so is one they may not
+      out: async (raw, _input, _also, _call, client) => {
+        const thread = rec(raw)['thread'];
+        const t = rec(thread);
+        if (!client || !thread) return thread ?? null;
+        const project = await projectOf(t, client);
+        if (t['kind'] !== 'channel' || !t['channelId']) return { ...t, ...(project ? { project } : {}) };
+        const channel = rec(rec(await client.call('channels.get', { channelId: t['channelId'] }))['channel']);
+        return { ...t, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
+      },
+    },
+  },
+  act: {
+    'chatmenu.rename': does('threads.update'),
+    'chatmenu.renameChannel': does('channels.update'),
+    'chatmenu.add': does('threads.members.add'),
+    'chatmenu.addChannel': does('channels.members.add'),
+    'chatmenu.addProject': { ...does('projects.members.set'), input: (i) => ({ ...rec(i), idempotencyKey: crypto.randomUUID() }) },
+    'chatmenu.remove': does('threads.members.remove'),
+    'chatmenu.removeChannel': does('channels.members.remove'),
+    'chatmenu.makeChannel': does('threads.make_channel'),
+    'chatmenu.archive': does('threads.archive'),
+    'chatmenu.unarchive': does('threads.unarchive'),
+    'chatmenu.delete': does('threads.delete'),
+    'chatmenu.restore': does('threads.restore'),
+    'chatmenu.leave': does('threads.leave'),
+    'chatmenu.join': does('channels.join'),
+    'chatmenu.leaveChannel': does('channels.leave'),
+    'chatmenu.archiveChannel': does('channels.archive'),
+    'chatmenu.unarchiveChannel': does('channels.unarchive'),
+  },
+};

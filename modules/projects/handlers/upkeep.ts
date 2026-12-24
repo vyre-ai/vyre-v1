@@ -26,6 +26,7 @@ import {
   projectRow,
   allows,
 } from "../projections.ts";
+import { aiPaused } from "../../../packages/contracts/src/errors.ts";
 import type { Health, In, ProjectsCtx } from "../projections.ts";
 import { teammatesList } from "./teammates.ts";
 
@@ -106,10 +107,12 @@ export async function updateDraft(ctx: ProjectsCtx, input: In): Promise<unknown>
     const out = await call<{ text?: string }>(ctx, "engine.complete", {
       accountRef,
       system: FACTS_SYSTEM,
+      chats: [], // counts and task titles, no chat's words
       prompt: `Write this week's status update.\n\n${facts}`,
     });
     text = (out.text ?? "").trim();
   } catch (e) {
+    if (aiPaused(e)) throw e; // it says that AI is paused, and why
     raise(ctx, "provider.unavailable" as never, "Your AI account could not draft the update just now. Try again.", {
       cause: codeOf(e),
     });

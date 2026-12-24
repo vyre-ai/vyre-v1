@@ -73,6 +73,8 @@ export async function joinGuest(
   origin: string,
   link: string,
   who = { first: "Gus", last: "Guest", user: "gus" },
+  // the screen the join ends on: the old screens put onboarding over the shell; Vyre 2.0 passes its own wait
+  landed: (page: Page) => Promise<unknown> = dismissOnboarding,
 ): Promise<{ page: Page; call: Call; raw: Raw; personId: string }> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const guest = await ctx.newPage();
@@ -89,7 +91,7 @@ export async function joinGuest(
   await guest.getByTestId("next").click();
   // prototype scenes member-1-join and member-4-ai: no device name and no AI question in the join; the optional recovery code step is passed with Continue
   await guest.getByTestId("next").click();
-  await dismissOnboarding(guest);
+  await landed(guest);
   const sess = await guest.evaluate(
     () =>
       JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions[location.origin] as {

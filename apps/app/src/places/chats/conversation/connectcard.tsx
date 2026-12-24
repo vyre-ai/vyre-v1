@@ -246,6 +246,7 @@ export function ConnectCardLive({
         askedAt={card.admin?.askedAt ? whenText(card.admin.askedAt, Date.now()) : undefined}
         tested={card.tested}
         checksWith={hostsNow.length > 0 ? hostsNow.join(", ") : undefined}
+        addedBy={card.addedBy ? (card.addedBy === card.agentId ? agent : named(card.addedBy) || "Someone") : undefined}
         untested={card.untested === true}
         choice={
           card.choice && option

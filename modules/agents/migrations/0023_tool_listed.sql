@@ -1,0 +1,2 @@
+-- What each "Turn on your agents tools?" question listed: a yes opens those names and no others, and an agent is asked about again when its list has something no open or refused question had.
+CREATE TABLE IF NOT EXISTS agents_tool_listed (taskId TEXT NOT NULL, ownerId TEXT NOT NULL, agentId TEXT NOT NULL, names TEXT NOT NULL, answered INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (taskId, agentId));

@@ -90,3 +90,8 @@ export function bwrapCommand(
     enforcement: { files: "kernel", network: o.proxyPort === undefined ? "kernel" : "proxy-env" },
   };
 }
+
+/** A program that needs no network at all: every namespace unshared and none shared back, so there is no path out of any kind. Safe without the wall for that reason. */
+export function bwrapOfflineCommand(spec: SandboxSpec, roots: Roots, argv: readonly string[], o: Pick<BwrapOptions, "programRead"> = {}): WrappedCommand {
+  return bwrapCommand(spec, roots, argv, o.programRead ? { programRead: o.programRead } : {});
+}

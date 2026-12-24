@@ -16,7 +16,7 @@ import type { ShellRuntime, ShellTarget } from "../../../shell/providers/runtime
 import { Landing } from "./Landing.tsx";
 import { runAfterStart } from "../addsheet/index.ts";
 
-const ME: Principal = { id: "usr_imran", name: "Imran Ibarra", kind: "person" };
+const ME: Principal = { id: "usr_ilian", name: "Ilian Ibarra", kind: "person" };
 const ready = (data: unknown): LiveQuery<unknown> => {
   const snap = { status: "ready" as const, data };
   return { subscribe: () => () => undefined, getSnapshot: () => snap };

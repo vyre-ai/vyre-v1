@@ -24,6 +24,7 @@ interface Row {
   blocks: unknown[];
   mentions: unknown[];
   depth: number;
+  actingFor?: string;
 }
 const reply = (text: string): DriverEvent[] => [
   { type: "text", text },
@@ -97,6 +98,7 @@ function setup(o: {
       blocks: p.blocks,
       mentions: p.mentions,
       depth: 1,
+      ...(p.actingFor ? { actingFor: p.actingFor } : {}),
     };
     chat.push(row);
     await bridge.onEvent(ctx, {
@@ -182,6 +184,7 @@ test("a helper's held call shows its approval card in the chat the person asked 
   const up = s.chat.filter((r) => r.threadId === MAIN && r.author.kind === "agent");
   assert.equal(up.length, 1, "one card in the lead chat");
   assert.equal(up[0]!.author.id, LEAD, "from the helper");
+  assert.equal(up[0]!.actingFor, "usr_dana", "posted for the person who asked, or the door refuses it");
   const blocks = up[0]!.blocks as Array<{ type: string; data: Record<string, unknown> }>;
   const card = blocks.find((b) => b.type === "turn_status");
   assert.equal(card?.data["state"], "waiting");

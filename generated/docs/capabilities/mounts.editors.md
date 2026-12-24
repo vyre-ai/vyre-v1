@@ -1,6 +1,6 @@
 # mounts.editors
 
-Who last edited each file at the provider, for the rows of a file list (files outside a mount are left out)
+Who last edited each mounted file
 
 | | |
 |---|---|

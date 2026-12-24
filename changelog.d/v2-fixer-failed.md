@@ -1,0 +1,1 @@
+- A failed automation now leaves one task for its owner that stays open, counts repeats, and closes itself when the automation runs through again.

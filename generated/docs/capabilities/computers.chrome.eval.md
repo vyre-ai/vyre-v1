@@ -1,6 +1,6 @@
 # computers.chrome.eval
 
-Run a JavaScript expression in the page and return the result
+Run a JavaScript expression in the page and return the result, with no network and no navigation (a script that needs the network is chrome_eval_net). In your own Chrome the person approves it first
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ Run a JavaScript expression in the page and return the result
 | Risk | high |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |
 | Team Space only | no |
@@ -29,6 +29,7 @@ type In = {
   inMyChrome?: boolean;
   tabId?: string;
   expression: string;
+  step?: string;
 };
 ```
 
@@ -38,7 +39,9 @@ type In = {
 type Out = {
   reopened?: boolean;
   note?: string;
-  result: unknown;
+  result?: unknown;
+  heldId?: string;
+  act?: string;
 };
 ```
 
@@ -62,9 +65,12 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "expression": "example",
     "inMyChrome": true,
+    "step": "example",
     "tabId": "example"
   },
   "output": {
+    "act": "example",
+    "heldId": "example",
     "note": "example",
     "reopened": true,
     "result": {}

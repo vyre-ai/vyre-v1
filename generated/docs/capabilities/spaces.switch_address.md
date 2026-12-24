@@ -11,7 +11,7 @@ Move the Space between the relay and an own domain; devices pin the Space key, s
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (system) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

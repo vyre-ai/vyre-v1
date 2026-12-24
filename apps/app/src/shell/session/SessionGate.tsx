@@ -4,6 +4,8 @@ import { activationUrl, isPackagedOrigin, storedPlace } from "./space-catalog.ts
 import { holdOpen } from "../reach/open-link.ts";
 import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { lazyPart } from "../../../../../ui/src/Lazy/index.tsx";
+import { currentPathname, isV2Path, onV2Entry } from "../../v2/path.ts";
+import { fromAnotherSpace, homeOf } from "./space-address.ts";
 import type { ReactElement, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { loadCryptoKeys, loadRecoveryCrypto } from "../../../../../client/src/crypto/load.ts";
@@ -17,7 +19,7 @@ import { handKeyAfterSignIn } from "./key-unlock.ts";
 import type { HandoverResult } from "./key-unlock.ts";
 import { JoinFlow } from "../../join/JoinFlow.tsx";
 import type { JoinValues } from "../../join/JoinFlow.tsx";
-import { deviceFor } from "../../join/logic.ts";
+import { adminCode, deviceFor } from "../../join/logic.ts";
 import type { JoinInvite } from "../../join/logic.ts";
 import { aiHomeOf } from "../../ai-signin/own-ai.ts";
 import { spaceLabel } from "../spaces/space-label.ts";
@@ -54,6 +56,7 @@ import type { SpaceRow } from "./known-spaces.ts";
 import { spaceHost } from "../spaces/space-label.ts";
 import { Welcome } from "../../join/Welcome.tsx";
 import { completeReset } from "../../join/reset.ts";
+import { joinDraft, keepDraft } from "./join-draft.ts";
 import { completeRecovery } from "../../join/recover.ts";
 import { SpaceEntry } from "../../join/SpaceEntry.tsx";
 import { OtherComputer } from "../../join/OtherComputer.tsx";
@@ -112,7 +115,7 @@ import type { Carried, KnownIdentity } from "../../join/identity.ts";
 import { carried, checkKnownCode, haveAccountDeps, knownProof, rememberAccount } from "../../join/carry-wiring.ts";
 import { retryPendingRevokes } from "./revoke-token.ts";
 import type { SignInOptions, StoredSession } from "./stored.ts";
-import { SSO_FAILED_LINE, SSO_SECOND_FACTOR_LINE, ssoStartUrl, takeSsoReturn } from "./sso.ts";
+import { failedLine, SSO_FAILED_LINE, SSO_SECOND_FACTOR_LINE, ssoStartUrl, takeSsoReturn } from "./sso.ts";
 import { GITHUB_FAILED_LINE, GITHUB_SECOND_FACTOR_LINE, githubStartUrl, takeGithubReturn } from "./github.ts";
 
 const RecoveryAccount = lazyPart(() =>
@@ -120,6 +123,7 @@ const RecoveryAccount = lazyPart(() =>
 );
 const ResetAccount = lazyPart(() => import("../../join/ResetAccount.tsx").then((m) => ({ default: m.ResetAccount })));
 const LocalClaim = lazyPart(() => import("../../claim/ClaimRoute.tsx").then((m) => ({ default: m.ClaimRoute })));
+const V2Door = lazyPart(() => import("../../v2/door/V2Door.tsx").then((m) => ({ default: m.V2Door })));
 const JoinProviderSetup = lazyPart(() =>
   import("./JoinProviderSetup.tsx").then((m) => ({ default: m.JoinProviderSetup })),
 );
@@ -215,6 +219,7 @@ export function signInInvite(
     ...(options?.fingerprint ? { fingerprint: options.fingerprint } : {}),
     sso: sso ? (options?.sso ?? []).map((p) => p.title) : [],
     github: github && options?.github === true,
+    ...(options?.unclaimed === true ? { unclaimed: true } : {}),
     adminKey: false, // a provider is offered only to a caller that wires its button, and only when the Space has it on
   };
 }
@@ -554,16 +559,37 @@ function SignInScreen({
         onSignedIn={onSignedIn}
       />
     );
+  // on /v2 the door is the start surface, over the same sign-in: it waits for the Space's options so it offers only the ways in the Space has
+  if (isV2Path(currentPathname()))
+    return options ? (
+      <Suspense fallback={<Opening />}>
+        <V2Door
+          key={`${baseUrl}|${username ?? ""}|${githubLine ?? ""}|${ssoLine ?? ""}|${String(notice ?? "")}`}
+          options={options}
+          signIn={signIn}
+          startGithub={startGithub}
+          startSso={startSso}
+          onRecover={() => setRecoveryHelp(true)}
+          onBack={onBack}
+          sso={invite.sso}
+          user={username}
+          line={failedLine(githubLine ?? ssoLine, options) ?? (notice ? (typeof notice === "string" ? notice : SIGNED_OUT_LINE) : undefined)}
+          check={adminCode(invite)}
+        />
+      </Suspense>
+    ) : (
+      <Opening {...(reconnecting ? { title: invite.space, line: RECONNECTING } : {})} />
+    );
   return (
     <JoinFlow
-      key={`${baseUrl}|${githubLine ?? ""}|${ssoLine ?? ""}`}
+      key={`${baseUrl}|${failedLine(githubLine ?? ssoLine, options) ?? ""}`}
       invite={invite}
       {...(reconnecting ? { status: RECONNECTING } : {})}
       initial={{
         stage: "signin",
         ...(username ? { siUser: username } : {}),
         ...((githubLine ?? ssoLine)
-          ? { error: (githubLine ?? ssoLine) as string }
+          ? { error: failedLine(githubLine ?? ssoLine, options) as string }
           : notice
             ? { error: typeof notice === "string" ? notice : SIGNED_OUT_LINE }
             : {}),
@@ -974,13 +1000,16 @@ function DesktopJoinScreen({
     deviceName: deviceFor(deviceClass).deviceName,
   };
   const appLink = deviceClass === "web" ? inviteAppLink(route, relay) : null;
+  const draftKey = `${route.address}|${route.code}`;
   return (
     <JoinFlow
       invite={invite}
       onJoin={onJoin}
       onHaveAccount={() => setHave(true)}
+      initial={{ ...(deviceClass === "desktop" ? { stage: "steps" as const, step: 0 as const } : {}), ...joinDraft(draftKey) }}
+      onState={(s) => keepDraft(draftKey, s)}
       {...(deviceClass === "desktop"
-        ? { initial: { stage: "steps" as const, step: 0 } }
+        ? {}
         : {
             onDownload: () => {
               (globalThis as { open?: (url: string, target: string, features: string) => unknown }).open?.(
@@ -1313,6 +1342,27 @@ export function SessionGate(props: SessionGateProps): ReactElement {
 
   const phaseNow = useRef(phase);
   phaseNow.current = phase;
+  // the Space last on screen, and whether this window has changed Space: a switch starts at Home, and Back never leads into the one left
+  const shownSpace = useRef<string | null>(null);
+  const switched = useRef(false);
+  if (phase.kind === "shell") shownSpace.current = phase.stored.baseUrl;
+  useEffect(() => {
+    const w = globalThis as {
+      location?: { origin: string; pathname: string; search: string };
+      history?: History;
+      addEventListener?(type: "popstate", listener: () => void, capture: boolean): void;
+      removeEventListener?(type: "popstate", listener: () => void, capture: boolean): void;
+    };
+    if (!w.location || !isPackagedOrigin(w.location.origin)) return;
+    // capture: this runs before the screens read the entry
+    const pop = (): void => {
+      const current = shownSpace.current;
+      if (!current || !w.location || !isV2Path(w.location.pathname)) return;
+      if (fromAnotherSpace(w.location.search, current, switched.current)) w.history?.replaceState(null, "", homeOf(current));
+    };
+    w.addEventListener?.("popstate", pop, true);
+    return () => w.removeEventListener?.("popstate", pop, true);
+  }, []);
   // a Space the person is in is remembered for Your Spaces, with the newest use first
   useEffect(() => {
     if (phase.kind !== "shell") return;
@@ -1363,8 +1413,19 @@ export function SessionGate(props: SessionGateProps): ReactElement {
         loc.assign(destination.url);
         return false;
       }
-      globalThis.history?.replaceState(globalThis.history.state, "", destination.url);
-    } else if (isPackagedOrigin(loc.origin)) {
+      // someone who came in by /v2 keeps a 2.0 address: the saved place is an old-screens one, and /join becomes /v2 when the invite is consumed
+      if (!onV2Entry()) {
+        globalThis.history?.replaceState(globalThis.history.state, "", destination.url);
+        return true;
+      }
+    }
+    // the app's own address names the Space you are in, so a reload stays there
+    if (isPackagedOrigin(loc.origin)) {
+      if (shownSpace.current && shownSpace.current !== stored.baseUrl && isV2Path(loc.pathname)) {
+        switched.current = true;
+        globalThis.history?.replaceState(null, "", homeOf(stored.baseUrl));
+        return true;
+      }
       const query = new URLSearchParams(loc.search);
       query.set("space", stored.baseUrl);
       globalThis.history?.replaceState(globalThis.history.state, "", loc.pathname + "?" + query + loc.hash);
@@ -1374,7 +1435,12 @@ export function SessionGate(props: SessionGateProps): ReactElement {
   const switchSpace = async (spaceId: string): Promise<void> => {
     if (phase.kind !== "shell" || phase.stored.def.spaceId === spaceId) return;
     const target = readStoredSpace(spaceId);
-    if (!target) return;
+    if (!target) {
+      // a Space this device has been in but is signed out of: the same press as on Your Spaces
+      const row = yourSpaces().find((r) => (r.spaceId ?? r.address) === spaceId);
+      if (row) await openRow(row);
+      return;
+    }
     const previous = phase.stored;
     setReturnSession(previous);
     setNotice(false);
@@ -1912,7 +1978,6 @@ export function SessionGate(props: SessionGateProps): ReactElement {
         <Suspense fallback={<Opening />}>
           <AllowScreen
             call={createCapCaller({ baseUrl: allow.address, token: () => present.token })}
-            requestId={allow.request}
             me={present.username ?? "you"}
             onDone={() => setAllow(null)}
           />

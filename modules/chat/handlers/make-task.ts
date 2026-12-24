@@ -4,7 +4,7 @@
 import { askerOf, ensure, isMember, messageBy, raise } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
 
 const MAX_TITLE = 120;

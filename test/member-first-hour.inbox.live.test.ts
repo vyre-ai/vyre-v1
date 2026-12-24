@@ -29,7 +29,7 @@ const people = (): Person[] => [a, b];
 before(async () => {
   h = await bootHour("inbox");
   // what each of them has at Google before they arrive
-  for (const who of ["aina", "bilal"]) {
+  for (const who of ["aina", "boris"]) {
     const email = `${who}@${DOMAIN}`;
     h.g.mail[email] = [
       { id: `m-${who}`, subject: `Intake for ${who}`, from: "Pat Lee <pat@client.test>", at: NOW - 2 * DAY },
@@ -77,7 +77,7 @@ before(async () => {
   );
   await run(
     "google.dwd.setup",
-    { vaultItem: "#Google_DWD", adminEmail: `imran@${DOMAIN}`, hold: true, idempotencyKey: "" },
+    { vaultItem: "#Google_DWD", adminEmail: `ilian@${DOMAIN}`, hold: true, idempotencyKey: "" },
     "Google accepted it.",
   );
   ({ a, b } = await twoMembers(h));

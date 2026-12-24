@@ -1,0 +1,82 @@
+// A plugin's MCP server is a process under the engine wall. A key whose item allows hosts, named alone as an environment value, reaches it as a key at the edge (a placeholder in its environment, the value
+// handed to the wall's proxy); a key with no hosts, or one inside a longer value, keeps the old way. The start itself is replaced here: the wall is tested with spawnCli (test/k4.secrets.test.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createPluginRuntime } from "../plugin-runtime.ts";
+import type { ServerSpec } from "../plugin-runtime.ts";
+import type { CliProcess, EdgeKey } from "../../../agent/src/drivers/cli/types.ts";
+
+const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-plugin-edge-")));
+const KEY = `tok-${Math.random().toString(36).slice(2)}0123456789`;
+const dead = (): CliProcess => ({
+  pid: undefined,
+  stdout: (async function* () {})(),
+  write: async () => undefined,
+  endInput: () => undefined,
+  exited: Promise.resolve({ code: 0, signal: null }),
+  stderrTail: () => "",
+  kill: () => undefined,
+});
+const spec = (env: Record<string, string>): ServerSpec => ({
+  key: "p/s",
+  name: "s",
+  from: "plugin",
+  pluginId: "plg_p",
+  transport: "stdio",
+  command: "node",
+  args: ["server.mjs"],
+  env,
+  headers: {},
+  needs: [],
+});
+const who = { agentId: "agt_p", asker: "usr_dana" };
+
+function rig(hosts: string[] | undefined) {
+  const edges: Array<{ env: Record<string, string>; edge: readonly EdgeKey[] }> = [];
+  const plain: Array<Record<string, string>> = [];
+  const rt = createPluginRuntime({
+    dataDir: data,
+    call: async () => ({}),
+    plan: async () => ({}) as never,
+    source: {
+      lookup: async (h) =>
+        h === "#Dana_Echo.token"
+          ? {
+              kind: "value",
+              itemId: "vit_1",
+              value: KEY,
+              spaceOnly: false,
+              injectIntoDeployments: false,
+              ...(hosts ? { allowedHosts: hosts } : {}),
+            }
+          : { kind: "unknown" },
+    },
+    reportMiss: () => undefined,
+    launch: async (_a, s) => (plain.push(s.env), dead()),
+    launchEdge: async (_a, s) => (edges.push({ env: s.env, edge: s.edge }), dead()),
+  });
+  return { rt, edges, plain };
+}
+
+test("a key that is alone in an environment value and whose item allows hosts goes to the edge, and is not in the server's environment", async () => {
+  const g = rig(["api.example.com"]);
+  await g.rt.tools(spec({ ECHO_TOKEN: "#Dana_Echo.token" }), who).catch(() => undefined); // standard-ok: a test that only needs the call made, the failure is expected
+  assert.equal(g.edges.length, 1);
+  assert.equal(g.edges[0]!.edge[0]!.value, KEY);
+  assert.deepEqual(g.edges[0]!.edge[0]!.hosts, ["api.example.com"]);
+  assert.equal("ECHO_TOKEN" in g.edges[0]!.env, false, "the value is not in the environment it is started with");
+  assert.equal(g.plain.length, 0);
+});
+
+test("a key with no hosts, or inside a longer value, is started the old way", async () => {
+  const a = rig(undefined);
+  await a.rt.tools(spec({ ECHO_TOKEN: "#Dana_Echo.token" }), who).catch(() => undefined); // standard-ok: a test that only needs the call made, the failure is expected
+  assert.equal(a.edges.length, 0);
+  assert.equal(a.plain[0]!["ECHO_TOKEN"], KEY);
+  const b = rig(["api.example.com"]);
+  await b.rt.tools(spec({ AUTH: "Bearer #Dana_Echo.token" }), who).catch(() => undefined); // standard-ok: a test that only needs the call made, the failure is expected
+  assert.equal(b.edges.length, 0);
+});

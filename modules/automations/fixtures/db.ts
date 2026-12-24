@@ -72,6 +72,10 @@ export interface HarnessOptions {
   now?: number;
   /** the kernel's answer for view/manage on automations held through a role or grant; the default denies */
   authorize?: Authorize;
+  /** a thing the door closes to this person; without it everybody may open everything, except an automation, which authorize answers for */
+  closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
+  /** everybody in the company; a function that throws while that is not known */
+  everyone?: () => readonly string[];
   calls?: Record<string, Callee>;
   /** the host's field rule for a person and a record (ctx.recordFieldGate); the default ctx has none, as a hand-built one */
   recordFieldGate?: (
@@ -181,7 +185,11 @@ export function harness(o: HarnessOptions = {}) {
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
+      ...(who.thread ? { thread: who.thread } : {}),
+      ...(who.callerCap ? { callerCap: who.callerCap } : {}),
+      ...(who.run ? { run: who.run } : {}),
       origin: (who as { origin?: string }).origin ?? "user", // a call as from the app, as the gateway makes it
+      ...((({ depth, forwarded }) => ({ ...(depth ? { depth } : {}), ...(forwarded ? { forwarded } : {}) }))(who as { depth?: number; forwarded?: boolean })), // a call another module makes or passes on
       trace: { traceId: TRACE },
       now: () => clock,
       db: scopedDb("automations", raw, TRACE),
@@ -196,14 +204,14 @@ export function harness(o: HarnessOptions = {}) {
       },
       async call(c, input) {
         calls.push({ cap: c, input });
-        // the Vault, unless a test brings its own: the people of a unit test may use the keys that test names (a test about refusing a key passes its own vault.items.list)
+        // the Vault, unless a test brings its own: the people of a unit test may change the keys that test names; one who may only use a key is test/member-key-aim.live.test.ts (a test about refusing a key passes its own vault.items.list)
         if (c === "vault.items.list" && !calleeMap[c]) {
           const kind = (input as { kind?: unknown } | null)?.kind;
           return {
             items:
               kind !== undefined && kind !== "api_key"
                 ? []
-                : [...named].map((h, i) => ({ id: `vit_named${i}`, handle: h, kind: "api_key", yourLevel: "use" })),
+                : [...named].map((h, i) => ({ id: `vit_named${i}`, handle: h, kind: "api_key", yourLevel: "edit" })),
           };
         }
         if (c === "connections.get" && !calleeMap[c]) {
@@ -212,11 +220,18 @@ export function harness(o: HarnessOptions = {}) {
             return { connection: {} };
           throw Object.assign(new Error("There is no such connection."), { error: { code: "validation.not_found" } });
         }
+        // a follower of a Personal automation is given view by name (the real decision is held in test/automations.private.live.test.ts)
+        if ((c === "access.share" || c === "access.unshare" || c === "access.grants.list") && !calleeMap[c])
+          return { grants: [] };
         const f = calleeMap[c] ?? fakeRuns[c];
         if (!f) throw new Error(`unexpected call to ${c}`);
         return f(input, who);
       },
       authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
+      readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      mayAll: (people, action, resource) =>
+        people.every((id) => !o.closed?.(id, resource) && (resource.type !== "automation" || authorize({ id }, action, resource))),
+      everyone: o.everyone ?? (() => ["usr_alice", "usr_bob", "usr_admin"]),
       ...(o.recordFieldGate ? { recordFieldGate: o.recordFieldGate } : {}),
     };
   }

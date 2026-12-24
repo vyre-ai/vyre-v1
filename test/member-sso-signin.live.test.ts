@@ -12,7 +12,7 @@ const ISSUER = "https://accounts.google.com";
 const CLIENT = "firm-app-client";
 const SECRET = "client-secret-value-123";
 const DOMAIN = "firm.test";
-const EMAIL = `rubab@${DOMAIN}`;
+const EMAIL = `rhoda@${DOMAIN}`;
 
 test("Team server: a member who signs in with Google types nothing; the Space opens their key for that session, their own Claude answers, and the open is audited as Google", async () => {
   const idp = createIdp({ issuer: ISSUER, clientId: CLIENT, secret: SECRET });
@@ -58,11 +58,11 @@ test("Team server: a member who signs in with Google types nothing; the Space op
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
 
-    // Rubab is invited at her work address and joins with her password (the one time she types it); her client hands the key over at the Space's door
-    const rubab = await join(d, "rubab", EMAIL);
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-    const ref = await connectClaude(d, rubab.token, "Rubab_Claude");
-    await ok(d, rubab.token, "identity.sign_out", {});
+    // Rhoda is invited at her work address and joins with her password (the one time she types it); her client hands the key over at the Space's door
+    const rhoda = await join(d, "rhoda", EMAIL);
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+    const ref = await connectClaude(d, rhoda.token, "Rhoda_Claude");
+    await ok(d, rhoda.token, "identity.sign_out", {});
 
     // later she signs in with Google
     const start = await fetch(`${d.url}/auth/sso/google/start?return=${encodeURIComponent(`${d.url}/app`)}`, {
@@ -72,7 +72,7 @@ test("Team server: a member who signs in with Google types nothing; the Space op
     const to = new URL(start.headers.get("location")!);
     const cookie = start.headers.get("set-cookie")!.split(";")[0]!;
     const back = await fetch(
-      `${d.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rubab-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
+      `${d.url}/auth/sso/google/callback?state=${encodeURIComponent(to.searchParams.get("state")!)}&code=${encodeURIComponent(idp.approve(to.toString(), { sub: "rhoda-google-id", email: EMAIL, email_verified: true, hd: DOMAIN }))}`,
       { redirect: "manual", headers: { cookie } },
     );
     assert.equal(back.status, 302);
@@ -90,8 +90,8 @@ test("Team server: a member who signs in with Google types nothing; the Space op
     // nothing typed: her key is open for this session, and her own Claude answers
     assert.deepEqual(await (await door(d, token, "status")).json(), { held: true, remembered: true, forgotten: false });
     assert.equal(
-      (await ask(d, agentId, { token }, "hello from rubab")).reply,
-      `ran for ${rubab.personId} on subscription ${ref}`,
+      (await ask(d, agentId, { token }, "hello from rhoda")).reply,
+      `ran for ${rhoda.personId} on subscription ${ref}`,
     );
     const opened = (
       (await ok(d, d.token, "audit.list", { limit: 50 })).rows as Array<{
@@ -101,7 +101,7 @@ test("Team server: a member who signs in with Google types nothing; the Space op
       }>
     ).filter((r) => r.action === "vault.key_opened_after_sign_in");
     assert.equal(opened.length, 1);
-    assert.equal(opened[0]!.onBehalfOf?.id, rubab.personId);
+    assert.equal(opened[0]!.onBehalfOf?.id, rhoda.personId);
     assert.match(JSON.stringify(opened[0]!.after), /"provider":"google"/);
   } finally {
     await d.stop();

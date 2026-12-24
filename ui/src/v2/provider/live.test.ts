@@ -1,0 +1,302 @@
+// The live provider: one capability call per name, watches, the no-sample rule, failures, streams (reconnect, ping, pinned address), session reads, no kept input, session.turns.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DataError, NotAvailableError, createLiveProvider, gapsReport } from "./index.ts";
+import { clock, fakeClient, tick } from "./fake-client.ts";
+import type { LiveClient } from "./index.ts";
+
+test("live get maps the name to one capability call, input in and answer out", async () => {
+  const c = fakeClient();
+  const p = createLiveProvider(
+    c,
+    {
+      get: {
+        "threads.list": {
+          cap: "chats.list",
+          input: (i) => ({ q: (i as { q: string }).q }),
+          out: (a) => (a as { id: number }[]).map((x) => x.id),
+        },
+      },
+    },
+    clock(),
+  );
+  assert.deepEqual(await p.get("threads.list", { q: "x", extra: 1 }), [1]);
+  assert.deepEqual(c.calls, [["chats.list", { q: "x" }]]);
+  assert.deepEqual(p.gaps(), []);
+});
+
+test("live watch reads once, reads again on a change, and says nothing when the answer is the same", async () => {
+  const c = fakeClient();
+  const p = createLiveProvider(c, { get: { "threads.list": { cap: "chats.list" } } }, clock());
+  const seen: unknown[] = [];
+  const off = p.watch("threads.list", {}, (v) => seen.push(v));
+  await tick();
+  c.fire();
+  await tick();
+  assert.equal(seen.length, 1);
+  c.answers["chats.list"] = [{ id: 1 }, { id: 2 }];
+  c.fire();
+  await tick();
+  assert.equal(seen.length, 2);
+  off();
+  c.answers["chats.list"] = [];
+  c.fire();
+  await tick();
+  assert.equal(seen.length, 2);
+});
+
+test("live watch keeps the last answer when a read fails, and records the failure in plain words", async () => {
+  const c = fakeClient();
+  c.sentence = () => "Couldn’t load your chats.";
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, clock());
+  const seen: unknown[] = [];
+  p.watch("q", {}, (v) => seen.push(v));
+  await tick();
+  delete c.answers["chats.list"];
+  c.fire();
+  await tick();
+  assert.equal(seen.length, 1);
+  assert.deepEqual(p.errors(), [{ name: "q", sentence: "Couldn’t load your chats." }]);
+});
+
+test("live watch hands over a map\x27s gone answer when the thing is no longer there", async () => {
+  const c = fakeClient();
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list", gone: { gone: true } } } }, clock());
+  const seen: unknown[] = [];
+  p.watch("q", {}, (v) => seen.push(v));
+  await tick();
+  c.call = () => Promise.reject(Object.assign(new Error("no"), { code: "validation.not_found" }));
+  c.fire();
+  await tick();
+  assert.deepEqual(seen.at(-1), { gone: true });
+});
+
+test("the live provider never answers from a sample: an unmapped read is null, an unmapped action is refused, both are gaps", async () => {
+  const c = fakeClient();
+  const p = createLiveProvider(c, { get: {} }, clock());
+  assert.equal(await p.get("who.am"), null);
+  await p.get("who.am");
+  await assert.rejects(() => p.act("who.rename", { n: "x" }), NotAvailableError);
+  const seen: unknown[] = [];
+  p.watch("todos.list", {}, (v) => seen.push(v));
+  await tick();
+  assert.deepEqual(seen, [null]);
+  assert.deepEqual(c.calls, []);
+  assert.deepEqual(p.gaps(), [
+    { name: "who.am", kind: "get", count: 2 },
+    { name: "who.rename", kind: "act", count: 1 },
+    { name: "todos.list", kind: "get", count: 1 },
+  ]);
+  assert.match(gapsReport(p), /get who\.am \(asked 2x, no answer\)/);
+});
+
+test("the live provider has no way to take a sample set at all", () => {
+  assert.equal(createLiveProvider.length, 3);
+});
+
+test("live act is one call through the client; a failure reaches the surface as a DataError with a sentence", async () => {
+  const c = fakeClient();
+  c.sentence = () => "That chat is gone.";
+  const p = createLiveProvider(
+    c,
+    { act: { "thread.send": { cap: "chats.send" }, "thread.bad": { cap: "chats.nope" } } },
+    clock(),
+  );
+  c.answers["chats.send"] = { ok: true };
+  assert.deepEqual(await p.act("thread.send", { text: "hi" }), { ok: true });
+  assert.deepEqual(c.calls, [["chats.send", { text: "hi" }]]);
+  await assert.rejects(
+    () => p.act("thread.bad"),
+    (e: unknown) =>
+      e instanceof DataError && e.sentence === "That chat is gone." && e.code === "not_found" && e.traceId === "t1",
+  );
+});
+
+test("session.me, session.space and session.principals answer from the client and follow its changes", async () => {
+  const listeners = new Set<() => void>();
+  let people = [{ id: "p1", name: "Mira" }];
+  const c: LiveClient = {
+    ...fakeClient(),
+    session: {
+      read: (k) => (k === "me" ? { id: "p1", name: "Mira" } : k === "space" ? { id: "s1", name: "Northwind" } : people),
+      subscribe: (l) => (listeners.add(l), () => listeners.delete(l)),
+    },
+  };
+  const p = createLiveProvider(c, {}, clock());
+  assert.deepEqual(await p.get("session.me"), { id: "p1", name: "Mira" });
+  assert.deepEqual(await p.get("session.space"), { id: "s1", name: "Northwind" });
+  const seen: unknown[] = [];
+  p.watch("session.principals", {}, (v) => seen.push(v));
+  await tick();
+  people = [...people, { id: "p2", name: "Sam" }];
+  for (const l of listeners) l();
+  assert.equal(seen.length, 2);
+  assert.deepEqual(p.gaps(), [], "built-in names are not gaps");
+});
+
+test("without a session in the client the session names are a gap, not invented", async () => {
+  const p = createLiveProvider(fakeClient(), {}, clock());
+  assert.equal(await p.get("session.me"), null);
+  assert.deepEqual(p.gaps(), [{ name: "session.me", kind: "get", count: 1 }]);
+});
+
+test("session.turns gives a chat's turns as start, text with its new words, steps and end, from the app's registry; nothing else is read", async () => {
+  const subs = new Set<() => void>();
+  const store = (() => {
+    let blocks: unknown[] = [];
+    const ls = new Set<() => void>();
+    return {
+      set: (text: string) => {
+        blocks = [{ kind: "p", key: "k", inline: [{ t: "text", v: text }] }];
+        for (const l of ls) l();
+      },
+      s: {
+        getSnapshot: () => ({ blocks, done: false }),
+        subscribe: (l: () => void) => (ls.add(l), () => ls.delete(l)),
+      },
+    };
+  })();
+  const actLs = new Set<() => void>();
+  let ver = 0;
+  let stepsNow: { id: string; name: string; state: "live" | "done" | "failed" }[] = [];
+  const turn = {
+    turnId: "t1",
+    agentId: "mira",
+    state: "writing" as "writing" | "ended",
+    messageId: null as string | null,
+    store: store.s,
+  };
+  let list: (typeof turn)[] = [];
+  const turns = {
+    turnsOf: (thread: string) => (thread === "chat1" ? list : []),
+    activityOf: () => ({
+      get: () => ({ steps: stepsNow, version: ver }),
+      subscribe: (l: () => void) => (actLs.add(l), () => actLs.delete(l)),
+    }),
+    subscribe: (l: () => void) => (subs.add(l), () => subs.delete(l)),
+  };
+  const p = createLiveProvider({ ...fakeClient(), turns }, {}, clock());
+  const frames: { type: string; delta?: string; text?: string }[] = [];
+  const states: string[] = [];
+  const h = p.stream(
+    "session.turns",
+    { thread: "chat1" },
+    { frame: (f) => frames.push(f), state: (s) => states.push(s) },
+  );
+  assert.deepEqual(frames, []);
+  list = [turn];
+  for (const l of subs) l();
+  store.set("Version 3");
+  store.set("Version 3 is");
+  store.set("Version 3 is ready");
+  stepsNow = [{ id: "s", name: "Reading", state: "live" }];
+  ver = 1;
+  for (const l of actLs) l();
+  turn.state = "ended";
+  turn.messageId = "m9";
+  for (const l of subs) l();
+  assert.deepEqual(
+    frames.map((f) => (f.type === "text" ? `text:${f.delta}` : f.type)),
+    ["start", "text:Version 3", "text: is", "text: ready", "step", "end"],
+  );
+  assert.deepEqual(frames.at(-1), { type: "end", turnId: "t1", messageId: "m9" });
+  assert.equal(frames.at(-3).text, "Version 3 is ready");
+  assert.equal(JSON.stringify(frames).includes("thinking"), false);
+  h.close();
+  assert.equal(states.at(0), "open");
+  assert.equal(states.at(-1), "closed");
+  assert.equal(subs.size, 0);
+});
+
+test("session.turns is unavailable and a gap when the client has no turns", () => {
+  const live = createLiveProvider(fakeClient(), {}, clock());
+  const states: string[] = [];
+  live.stream("session.turns", { thread: "c" }, { frame: () => undefined, state: (s) => states.push(s) });
+  assert.deepEqual(states, ["unavailable"]);
+  assert.deepEqual(live.gaps(), [{ name: "session.turns", kind: "stream", count: 1 }]);
+});
+
+test("when the server cannot be reached the person reads a sentence, not the browser's words", async () => {
+  const c = fakeClient();
+  c.call = async () => { throw new TypeError("Failed to fetch"); };
+  const p = createLiveProvider(c, { act: { a: { cap: "chat.post" } } }, clock());
+  await assert.rejects(p.act("a", {}), (e: unknown) => e instanceof DataError && e.sentence === "Couldn’t reach Vyre. Check your connection and try again.");
+});
+
+test("a watch on what the person set up stays quiet when only work moved, after it has an answer", async () => {
+  const c = fakeClient();
+  c.answers["connections.list"] = [];
+  const p = createLiveProvider(c, { get: { a: { cap: "connections.list" }, b: { cap: "chats.list" } } }, clock());
+  p.watch("a", {}, () => undefined);
+  p.watch("b", {}, () => undefined);
+  await tick();
+  c.calls.length = 0;
+  c.fire(true);
+  await tick();
+  assert.deepEqual(c.calls.map((x) => x[0]), ["chats.list"]);
+  c.calls.length = 0;
+  c.fire();
+  await tick();
+  assert.deepEqual(c.calls.map((x) => x[0]).sort(), ["chats.list", "connections.list"]);
+});
+
+test("a change from others re-reads a list at most once in its quiet time, and a person\x27s own action at once", async () => {
+  const c = fakeClient();
+  const t = clock();
+  c.changes.quietMs = { "chats.list": 5000 };
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, t);
+  const off = p.watch("q", {}, () => undefined);
+  await tick();
+  t.advance(1000);
+  c.fire();
+  c.fire();
+  c.fire();
+  await tick();
+  assert.equal(c.calls.length, 1, "inside the quiet time nothing is asked");
+  t.advance(4000);
+  await tick();
+  assert.equal(c.calls.length, 2, "one read when the time is up, for all three changes");
+  t.advance(100);
+  c.fire(false, true);
+  await tick();
+  assert.equal(c.calls.length, 3, "the person\x27s own action does not wait");
+  c.fire();
+  off();
+  t.advance(10_000);
+  await tick();
+  assert.equal(c.calls.length, 3, "nothing is asked after the watch ended");
+});
+
+test("a watch shows what this device saved at once, then what the Space says", async () => {
+  const c = fakeClient();
+  c.recall = (cap: string) => (cap === "chats.list" ? [{ id: "saved" }] : undefined);
+  const seen: unknown[] = [];
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, clock());
+  p.watch("q", {}, (v) => seen.push(v));
+  await tick();
+  assert.deepEqual(seen, [[{ id: "saved" }], [{ id: 1 }]]);
+});
+
+test("a saved answer the Space refuses is taken off the screen", async () => {
+  const c = fakeClient();
+  c.recall = () => ({ secret: true });
+  c.refused = () => true;
+  delete c.answers["chats.list"];
+  const seen: unknown[] = [];
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, clock());
+  p.watch("q", {}, (v) => seen.push(v));
+  await tick();
+  assert.deepEqual(seen, [{ secret: true }, null]);
+});
+
+test("a saved answer stays when the Space only could not be reached", async () => {
+  const c = fakeClient();
+  c.recall = () => ["saved"];
+  c.refused = () => false;
+  delete c.answers["chats.list"];
+  const seen: unknown[] = [];
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, clock());
+  p.watch("q", {}, (v) => seen.push(v));
+  await tick();
+  assert.deepEqual(seen, [["saved"]]);
+});

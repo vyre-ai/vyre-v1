@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { harness } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
 import { roundGet } from "../handlers/round.ts";
-import { ensure } from "../projections.ts";
+import { ensure, sqlQueue } from "../projections.ts";
 
 const T = "thr_round";
 const AGENTS: Record<string, { kind?: string; ownerId?: string }> = {
@@ -13,6 +13,9 @@ const AGENTS: Record<string, { kind?: string; ownerId?: string }> = {
   agt_sol: {},
   agt_assist_dana: { kind: "assistant", ownerId: "usr_dana" },
 };
+/** The state alone: when each step happened has a test of its own. */
+const states = (r: Awaited<ReturnType<typeof roundGet>>) =>
+  r.rounds.map((x) => ({ messageId: x.messageId, agents: x.agents.map((a) => ({ agentId: a.agentId, state: a.state })) }));
 /** The harness's ctx, reading agents.get from the table above and acting as `who`. */
 const as = (h: ReturnType<typeof harness>, who: string): EngineCtx => ({
   ...h.ctx,
@@ -52,7 +55,7 @@ test("a message that asked two agents reads working for both; a later row of the
   put(h, 2, "msg_a", "agt_nova", "running");
   put(h, 3, "msg_c", "agt_nova", "queued");
   const r = await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_a"] });
-  assert.deepEqual(r.rounds, [
+  assert.deepEqual(states(r), [
     {
       messageId: "msg_a",
       agents: [
@@ -62,7 +65,7 @@ test("a message that asked two agents reads working for both; a later row of the
     },
   ]);
   const later = await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_c"] });
-  assert.deepEqual(later.rounds, [{ messageId: "msg_c", agents: [{ agentId: "agt_nova", state: "waiting" }] }]);
+  assert.deepEqual(states(later), [{ messageId: "msg_c", agents: [{ agentId: "agt_nova", state: "waiting" }] }]);
 });
 
 test("replied, stopped, and a row dropped unrun (no reason) is left out; a message nobody was asked by is absent", async () => {
@@ -72,7 +75,7 @@ test("replied, stopped, and a row dropped unrun (no reason) is left out; a messa
   put(h, 2, "msg_b", "agt_nova", "cancelled", "stop");
   put(h, 3, "msg_b", "agt_sol", "cancelled");
   const r = await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_b", "msg_none"] });
-  assert.deepEqual(r.rounds, [
+  assert.deepEqual(states(r), [
     {
       messageId: "msg_b",
       agents: [
@@ -108,4 +111,72 @@ test("a person's private Assistant is shown to its owner only: another member an
   // an agent that cannot be read is left out, never named
   put(h, 4, "msg_f", "agt_unknown", "running");
   assert.deepEqual((await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_f"] })).rounds, []);
+});
+
+test("each message says when it was delivered, seen, picked up and done, also one read in the middle of a turn", async () => {
+  const h = harness();
+  ensure(h.ctx.db);
+  let t = 1_000;
+  const q = sqlQueue(h.ctx.db, () => t);
+  const send = (messageId: string, steer: boolean) =>
+    q.enqueue({ threadId: T, kind: "message", messageId, agentId: "agt_dex", from: "usr_dana", priority: 0, enqueuedAt: t, routine: false, steer }).qseq;
+  const seen = async (messageId: string) =>
+    (await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: [messageId] })).rounds[0]?.agents[0];
+  const first = send("msg_first", false);
+  assert.deepEqual(await seen("msg_first"), { agentId: "agt_dex", state: "waiting", deliveredAt: 1_000 });
+  t = 2_000;
+  q.dequeue(T);
+  t = 3_000;
+  q.touch(T, first);
+  t = 4_000;
+  const extra = send("msg_extra", true);
+  t = 5_000;
+  q.fold(T, first, [extra]);
+  assert.deepEqual(await seen("msg_extra"), {
+    agentId: "agt_dex",
+    state: "working",
+    deliveredAt: 4_000,
+    seenAt: 5_000,
+    pickedAt: 5_000,
+  });
+  t = 6_000;
+  q.setState(T, first, "done");
+  assert.deepEqual(await seen("msg_first"), {
+    agentId: "agt_dex",
+    state: "replied",
+    deliveredAt: 1_000,
+    seenAt: 2_000,
+    pickedAt: 3_000,
+    doneAt: 6_000,
+  });
+  assert.equal((await seen("msg_extra"))?.doneAt, 6_000, "done with the work it was read in");
+});
+
+test("a message read into a turn that is then stopped is shown as stopped, with its times", async () => {
+  const h = harness();
+  ensure(h.ctx.db);
+  const q = sqlQueue(h.ctx.db, () => 7);
+  const add = (messageId: string) =>
+    q.enqueue({ threadId: T, kind: "message", messageId, agentId: "agt_dex", from: "usr_dana", priority: 0, enqueuedAt: 1, routine: false, steer: false }).qseq;
+  const a = add("msg_1");
+  const b = add("msg_2");
+  q.dequeue(T, (r) => r.qseq === b);
+  q.fold(T, b, [a]);
+  q.touch(T, b);
+  q.setState(T, b, "stopping", "stop");
+  q.setState(T, b, "cancelled");
+  const agent = (await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_1"] })).rounds[0]?.agents[0];
+  assert.deepEqual([agent?.state, agent?.deliveredAt, agent?.seenAt, agent?.pickedAt], ["stopped", 1, 7, 7]);
+});
+
+test("a message that is tried again was delivered when it first came, not when it was tried again", async () => {
+  const h = harness();
+  ensure(h.ctx.db);
+  put(h, 1, "msg_r", "agt_dex", "done");
+  put(h, 2, "msg_r", "agt_dex", "running");
+  h.ctx.db.run("UPDATE engine_thread_queue SET enqueued_at = 500 WHERE thread_id = ? AND qseq = 1", T);
+  h.ctx.db.run("UPDATE engine_thread_queue SET enqueued_at = 900 WHERE thread_id = ? AND qseq = 2", T);
+  const r = await roundGet(as(h, "usr_dana"), { threadId: T, messageIds: ["msg_r"] });
+  assert.equal(r.rounds[0]?.agents[0]?.state, "working");
+  assert.equal(r.rounds[0]?.agents[0]?.deliveredAt, 500);
 });

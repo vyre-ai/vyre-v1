@@ -61,6 +61,7 @@ type Out = {
         }>;
       traceId: string;
     };
+    waitsUntil?: number;
     nodeId?: string;
     stoppedBy?: {
       id: string;
@@ -134,7 +135,8 @@ type Out = {
       "tokensIn": 1,
       "tokensOut": 1,
       "traceId": "0123456789abcdef0123456789abcdef",
-      "turnId": "trn_a1b2c3"
+      "turnId": "trn_a1b2c3",
+      "waitsUntil": 1760000000000
     }
   }
 }

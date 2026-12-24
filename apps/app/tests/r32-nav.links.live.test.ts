@@ -70,7 +70,8 @@ test("links: a file link in a chat opens as a tab on Cmd-click and on a middle c
     say(`Ctrl-click: tabs ${n0} -> ${names.length} (${names.join(" | ")})`);
     assert.equal(names.length, n0 + 1, "Ctrl-click on a file link opens a tab");
     await shot("file-link-ctrl-click");
-    await page.locator(`[data-testid="tab-strip"] [role="tab"][aria-label="${chatName}"]`).first().click();
+    // by place, not by name: the chat's own name can arrive a moment after the tab does
+    await page.locator(`[data-testid="tab-strip"] [role="tab"]`).first().click();
     await page.waitForTimeout(1200);
     await link(two).waitFor({ timeout: 20_000 });
     await link(two).click({ button: "middle" });
@@ -78,7 +79,8 @@ test("links: a file link in a chat opens as a tab on Cmd-click and on a middle c
     names = await tabNames(page);
     say(`middle click: tabs -> ${names.length}`);
     assert.equal(names.length, n0 + 2, "a middle click on a file link opens a tab");
-    await page.locator(`[data-testid="tab-strip"] [role="tab"][aria-label="${chatName}"]`).first().click();
+    // by place, not by name: the chat's own name can arrive a moment after the tab does
+    await page.locator(`[data-testid="tab-strip"] [role="tab"]`).first().click();
     await page.waitForTimeout(1200);
     await link(one).waitFor({ timeout: 20_000 });
     await link(one).click();

@@ -16,7 +16,8 @@ import type { MenuEntry } from "../Menu/index.tsx";
 import { TERMINAL_HOSTS, terminalLabel } from "./props.ts";
 import type { TerminalHost, TerminalProps, TerminalSessionState } from "./props.ts";
 
-export type { Density, TerminalHost, TerminalProps, TerminalSessionState } from "./props.ts";
+export type { Density } from "../kit/types.ts";
+export type { TerminalHost, TerminalProps, TerminalSessionState } from "./props.ts";
 export { TERMINAL_HOSTS, terminalLabel } from "./props.ts";
 
 /* ---------- contract mapping ---------- */

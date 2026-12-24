@@ -1,7 +1,8 @@
 import { assertNewMemberPolicy, assertSignInPolicy } from "../policy.ts";
 // Wrapped key storage, password change, recovery and admin reset (spec 3.13, 2.25). The server holds ciphertext only: it checks that a bundle is base64 and stores it,
 // it never receives a personKey and never returns a key to anyone but the signed-in person.
-import type { Device, IdentityCtx, KeyBundle, SignInOut } from "../projections.ts";
+import type { Device, IdentityCtx, Invite, KeyBundle, SignInOut } from "../projections.ts";
+import { placesTurn } from "../../../lib/places-turn.ts";
 import { spendRecoveryProof } from "./recovery.ts";
 import {
   MIN_SECRET,
@@ -336,6 +337,14 @@ export async function acceptCreateAccount(
   if (accountByName(ctx, username)) raise(tid, "validation.duplicate", "that username is taken");
   checkNewSecret(ctx, input.password);
   if (!validBundle(input.keys)) raise(tid, "validation.bad_input", "keys must be base64 ciphertext");
+  // one newcomer at a time, so that two who accept together cannot both take the last place
+  return await placesTurn(ctx.space, () => join(ctx, input, invite, username));
+}
+
+async function join(ctx: IdentityCtx, input: Parameters<typeof acceptCreateAccount>[1], invite: Invite, username: string): Promise<SignInOut> {
+  const tid = ctx.trace.traceId;
+  const covered = ctx.places?.full(invite.role) ?? null;
+  if (covered !== null) raise(tid, "permission.limit", `There is no free place for you. This company's license covers ${covered} ${covered === 1 ? "person" : "people"}, and all are taken. Ask the person who invited you to add a place.`);
   const personId = nid("usr");
   // when everyone must use single sign-on, the invitation's address is proved at the provider; the password only wraps the person's keys and never signs them in
   const proved = input.ssoProvider ? (ctx.sso?.prove?.(input.ssoProvider, joinOffer(input.code.trim())) ?? null) : null;
@@ -347,6 +356,9 @@ export async function acceptCreateAccount(
     username,
     name: input.displayName?.trim() || username,
     secret: input.password,
+    ...(invite.email
+      ? { email: invite.email, emailVerified: proved !== null && proved.email.toLowerCase() === invite.email.toLowerCase() }
+      : {}),
   });
   setKeys(ctx, personId, input.keys, "first_device");
   proved?.bind(personId);

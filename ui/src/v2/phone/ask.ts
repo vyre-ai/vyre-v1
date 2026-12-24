@@ -1,0 +1,88 @@
+// The ask: one decision at a time, with what it would do, the choices, and why it reached the person. Pure functions of the data; every value from data goes through esc().
+import { esc } from '../esc.ts';
+import { face } from './home.ts';
+import { I } from './icons.ts';
+import { nameOf } from './threads.ts';
+import type { AskFull, Asks } from './types.ts';
+
+const E = esc;
+
+/** What the person has opened or chosen on the ask in view. Kept inside one mount. */
+export interface AskUi {
+  /** Which ask is in view; empty means the first waiting. */
+  id: string;
+  pick: Record<string, number>;
+  ev: boolean;
+  more: boolean;
+  how: boolean;
+  say: boolean;
+  /** The words written for each question, so one never shows under another. */
+  notes: Record<string, string>;
+  /** An answer is on its way, or has only just landed: the next press waits. */
+  hold?: boolean;
+  /** The question whose answer is on its way; its box takes no more words. */
+  sent?: string;
+  /** Said after an approval: the line, until the next ask. */
+  done: string;
+  /** The server's sentence when it refused; cleared by the next try. */
+  err?: string;
+}
+
+const reach = (a: AskFull): string => {
+  const r = a.reach;
+  const rows: Array<[string, string, string]> = [];
+  if (r.self) rows.push([face(a.by, 24), `${nameOf(a.by)} could not settle it${a.by === 'mira' ? ' herself' : ''}`, r.self]);
+  for (const x of r.asked ?? []) rows.push([face(x.who, 24), 'Asked ' + nameOf(x.who), x.t]);
+  if (r.wait) rows.push([I.chev, 'Held it', r.wait]);
+  if (r.cost) rows.push([I.chev, 'Waiting costs', r.cost]);
+  if (r.rule) rows.push([I.check, 'Always reaches you', r.rule]);
+  return `<div class="how">${rows.map(([ic, t, s]) => `<div class="hw"><span class="ico">${ic}</span><div><b>${E(t)}</b><span class="s">${E(s)}</span></div></div>`).join('')}</div>`;
+};
+
+export function viewAsk(d: Asks, u: AskUi): string {
+  const list = d.asks;
+  const top = (count: string): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.back}</button><span class="ak-cnt">${E(count)}</span><span class="rbtn"></span></div>`;
+  if (!list.length)
+    return `<div class="sc"><div class="ak">${top('')}<div class="ak-done"><span class="ck-big">${I.check}</span><b>Nothing else needs you.</b><span>${E(u.done || 'Your agents carry on.')}</span></div><button class="ak-fin" data-a="back">Done</button></div></div>`;
+  const found = list.find((x) => x.id === u.id);
+  // the question on screen stays until it is answered or left, whatever arrives meanwhile
+  if (!found && u.id && !u.hold)
+    return `<div class="sc"><div class="ak">${top('')}<div class="ak-done"><span class="ck-big">${I.check}</span><b>This one was already answered.</b></div><button class="ak-fin" data-a="nextask">Next question</button></div></div>`;
+  const a = found ?? list[0]!;
+  if (!u.hold) u.id = a.id;
+  const note = u.notes[a.id] ?? '';
+  const off = u.hold ? ' disabled' : '';
+  // the box says which question it belongs to: it can be on screen before u.id has caught up
+  const box = `data-in="note" data-id="${E(a.id)}"${u.hold && u.sent === a.id ? ' readonly' : ''}`;
+  const pos = d.total - list.length + 1;
+  const pk = u.pick[a.id] ?? Math.max(0, a.ch.findIndex((c) => c[2]));
+  const ev = a.ev
+    ? `<button class="ak-ev${u.ev ? ' on' : ''}" data-a="ui" data-f="ev" aria-expanded="${u.ev}"><span><b>${E(a.evT)}</b><small>${E(a.evS)}</small></span>${I.chev}</button>${u.ev ? `<div class="ak-mail">${E(a.ev)}</div>` : ''}`
+    : a.evS
+      ? `<div class="ak-ev" style="min-height:0;padding:14px 16px"><span><b>${E(a.evS)}</b></span></div>`
+      : '';
+  const words = `<div class="ak-say"><input ${box} type="text" placeholder="Say it in your words" value="${E(note)}" autocomplete="off" aria-label="Say it in your words"><button class="snd" data-a="saysend" data-id="${E(a.id)}"${off} aria-label="Send" title="Send">${I.send}</button></div>`;
+  const no = pk === a.no;
+  const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="Why not? (optional)" value="${E(note)}" autocomplete="off" aria-label="Why not?"></div>` : '';
+  const bar = a.start
+    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
+    : a.open
+    ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>`
+    : a.reply === 'only'
+    ? words
+    : u.say
+      ? `${words}<button class="ak-else" data-a="sayno">Back to the choices</button>`
+      : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>'}`;
+  return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`)}
+    <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
+      <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}</h2>
+      ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
+      ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}
+      ${a.plan ? `<ol class="ak-plan">${a.plan.map((t) => `<li>${E(t)}</li>`).join('')}</ol>` : ''}
+      ${ev}
+      <div class="ak-ch">${a.ch.map((c, i) => `<button class="ck${i === pk ? ' on' : ''}" data-a="pick" data-id="${E(a.id)}" data-i="${i}" aria-pressed="${i === pk}"><span class="rd"></span><span><b>${E(c[0])}${c[2] ? `<em>${E(nameOf(a.by))} suggests</em>` : ''}</b><span class="s">${E(c[1])}</span></span></button>`).join('')}</div>
+      ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}
+      ${u.more ? `<ul class="ak-more">${a.more.map((t) => `<li>${E(t)}</li>`).join('')}</ul>` : ''}
+      ${u.how ? reach(a) : ''}
+    </div><div class="ak-bar">${bar}</div></div></div>`;
+}

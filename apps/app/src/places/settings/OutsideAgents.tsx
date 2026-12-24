@@ -119,7 +119,7 @@ export function OutsideAgents(): ReactElement {
           key={`${a.agentId}-setup`}
           id={`outside.${a.agentId}.setup`}
           label="Act for me, including setup"
-          {...(a.redirectHost ? { sub: `Connected from ${a.redirectHost}` } : {})}
+          sub={["It may then invite people and share without asking you.", a.redirectHost ? `Connected from ${a.redirectHost}.` : ""].join(" ").trim()}
           indent
           control={
             <Switch

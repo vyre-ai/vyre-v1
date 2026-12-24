@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { fakePlatform } from "../src/platform/index.ts";
 import type { FetchFn } from "../src/platform/probes.ts";
@@ -38,6 +39,7 @@ type Json = { status: number; data?: any; error?: { code?: string } }; // eslint
 
 interface World {
   d: Daemon;
+  dir: string;
   owner: string;
   guest: string;
   guestId: string;
@@ -125,7 +127,7 @@ async function world(): Promise<World> {
   });
   assert.equal(joined.status, 200, JSON.stringify(joined.data));
   return {
-    d,
+    d, dir,
     owner: owner.token,
     ownerDevice: owner.deviceId,
     guest: joined.data.token as string,
@@ -397,11 +399,39 @@ test("a sync session is told that something changed when the event is not a sync
       w.owner,
     );
     assert.equal(made.status, 200, JSON.stringify(made.data));
-    await guest.until("a changed tick", () => guest.frames.some((f) => f["t"] === "changed"));
-    const tick = guest.frames.find((f) => f["t"] === "changed")!;
-    assert.deepEqual(Object.keys(tick).sort(), ["seq", "t"], "the tick carries only the event number");
+    const ticks = () => guest.frames.filter((f) => f["t"] === "changed");
+    // a tick that is only work moving says so and leaves what a person set up unread, so a new agent needs one that does not
+    await guest.until("a changed tick that is not only work", () => ticks().some((f) => f["work"] === undefined));
+    for (const tick of ticks()) {
+      const { work, ...rest } = tick;
+      assert.deepEqual(Object.keys(rest).sort(), ["seq", "t"], "the tick carries only the event number");
+      assert.ok(work === undefined || work === true, "and whether it is only work, never what work");
+    }
     assert.ok(!guest.text().includes("Tick agent"), "and nothing of the event itself");
     assert.ok(!guest.frames.some((f) => f["t"] === "ev"), "no raw event frame reaches a sync session");
+  } finally {
+    for (const s of open) s.close();
+    await w.d.stop();
+  }
+});
+
+test("a screen sending its own log tells no screen that something changed, or every screen would read everything again each time", async () => {
+  const w = await world();
+  const open: Array<{ close(): void }> = [];
+  try {
+    const guest = await socket(w.d, w.guest, "guest-quiet");
+    open.push(guest);
+    await guest.until("hello_ok", () => guest.hello() !== undefined);
+    const sent = await w.post("logs.client_upload", { device: "dev_a1b2c3", entries: [], samples: [] }, w.owner);
+    assert.equal(sent.status, 200, JSON.stringify(sent));
+    const events = new DatabaseSync(path.join(w.dir, "events.db"), { readOnly: true });
+    const uploaded = (events.prepare("SELECT seq FROM events WHERE type = 'client_log.uploaded' ORDER BY seq DESC LIMIT 1").get() as { seq: number }).seq;
+    events.close();
+    // a real change after it: its tick arrives on the same socket, so a tick for the upload would be here by then
+    const made = await w.post("agents.create", { name: "Loud agent", role: "Watches", idempotencyKey: "hub-quiet" }, w.owner);
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    await guest.until("a tick for the real change", () => guest.frames.some((f) => f["t"] === "changed" && Number(f["seq"]) > uploaded));
+    assert.ok(!guest.frames.some((f) => f["t"] === "changed" && f["seq"] === uploaded), "nothing was said about the upload");
   } finally {
     for (const s of open) s.close();
     await w.d.stop();

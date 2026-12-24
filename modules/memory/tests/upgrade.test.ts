@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { capture, pointer, search, proposeFact } from "../handlers/facts.ts";
 import { harness, openRaw } from "../fixtures/harness.ts";
 import type { RawDb } from "../../../host/src/ctx/db.ts";
-import type { RawDb } from "../fixtures/harness.ts";
 
 const TRAIL_COLUMNS = ["audience"];
 const LATER = [

@@ -233,6 +233,7 @@ export default defineManifest({
         emits: ["record.purged"],
         audit: "always",
         risk: "high",
+        errors: ["permission.on_hold"],
       },
     ),
     write("records.purge_trashed", "Hard-delete records that have been in Trash since before a time (retention)", {
@@ -415,6 +416,7 @@ export default defineManifest({
       cli: "vyre records create",
     }),
     write("records.update", "Update fields of a record (per-field merge for sync, base version for API callers)", {
+      gate: { act: "authority", scope: "data", when: "records.changes_address(input)" },
       in: { ...target, patch: t.rec(), baseVersion: t.opt(t.int()), quiet: t.opt(t.bool()) },
       out: { record: recordRow },
       on: ["record", "/recordId"],
@@ -429,6 +431,7 @@ export default defineManifest({
       "records.update_many",
       "Update a group of records of one type in one commit (the sync engine's sealed write-back)",
       {
+        gate: { act: "authority", scope: "data", when: "records.changes_address(input)" },
         in: {
           type: id.recordType,
           items: t.arr(t.obj({ recordId: id.record, patch: t.rec(), baseVersion: t.opt(t.int()) }), {
@@ -450,6 +453,7 @@ export default defineManifest({
       },
     ),
     create("records.bulk_upsert", "Create or update many records by match key, quietly (no automations unless asked)", {
+      gate: { act: "authority", scope: "data", when: "records.changes_address(input)" },
       in: {
         type: id.recordType,
         rows: t.arr(t.rec()),
@@ -537,6 +541,7 @@ export default defineManifest({
       tool: "records",
     }),
     write("records.release_hold", "Release a hold on a record", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: target,
       out: { released: t.bool() },
       on: ["record", "/recordId"],
@@ -590,7 +595,8 @@ export default defineManifest({
     }),
     read("records.counts", "Cached row count for a view", {
       in: { type: id.recordType, filter: t.opt(t.json()) },
-      out: { count: t.int() },
+      // partial: some of this list is hidden from the caller, so the count is of the part they see
+      out: { count: t.int(), partial: t.opt(t.bool()) },
       on: ["record_type", "/type"],
     }),
     read(

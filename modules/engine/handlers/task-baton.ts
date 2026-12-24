@@ -11,11 +11,13 @@
 //                   after nudgeMinutes (the step's, default 30), a person gets a task in Needs you: the one the task escalates to, else the person who asked.
 //   no secret  nothing here reads or writes a Vault value; the turn's context names tools and ids only.
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
-import type { EngineAgent } from "../../../agent/src/turn-engine/types.ts";
 import { ensure, sqlMessages, withMessageId } from "../projections.ts";
 import { automationMark, isOutsideTrigger } from "../../../lib/automation-content.ts";
 import type { EngineCtx } from "../projections.ts";
 import { failureWhy } from "../../../lib/words/failure.ts";
+import { engineThreadOf } from "../thread-open.ts";
+import type { ThreadGet } from "../thread-open.ts";
+import { stateOf } from "./control.ts";
 
 type Obj = Record<string, unknown>;
 export interface Who {
@@ -81,6 +83,7 @@ export interface BatonRow {
   turnEndedAt?: number;
   nudgedAt?: number;
   escalatedAt?: number;
+  leadToldAt?: number;
 }
 const arr = (v: unknown): string[] => {
   try {
@@ -106,12 +109,13 @@ export function batonRow(db: EngineCtx["db"], taskId: string): BatonRow | undefi
     ...(n(r["turn_ended_at"]) !== undefined ? { turnEndedAt: n(r["turn_ended_at"])! } : {}),
     ...(n(r["nudged_at"]) !== undefined ? { nudgedAt: n(r["nudged_at"])! } : {}),
     ...(n(r["escalated_at"]) !== undefined ? { escalatedAt: n(r["escalated_at"])! } : {}),
+    ...(n(r["lead_told_at"]) !== undefined ? { leadToldAt: n(r["lead_told_at"])! } : {}),
   };
 }
 export function saveBaton(db: EngineCtx["db"], b: BatonRow): void {
   ensureBaton(db);
   db.run(
-    "INSERT OR REPLACE INTO engine_task_baton (task_id, sig, woken, answered, thread_id, asker, woke_at, turn_ended_at, nudged_at, escalated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO engine_task_baton (task_id, sig, woken, answered, thread_id, asker, woke_at, turn_ended_at, nudged_at, escalated_at, lead_told_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     b.taskId,
     b.sig,
     JSON.stringify(b.woken),
@@ -122,7 +126,13 @@ export function saveBaton(db: EngineCtx["db"], b: BatonRow): void {
     b.turnEndedAt ?? null,
     b.nudgedAt ?? null,
     b.escalatedAt ?? null,
+    b.leadToldAt ?? null,
   );
+}
+/** One fact written after something was awaited. Only while the same holder still has the work: a row read earlier must never be written over one that has moved on. */
+function note(db: Db, row: BatonRow, column: "lead_told_at" | "escalated_at" | "reminded", at: number): void {
+  const set = column === "reminded" ? "nudged_at = ?1, turn_ended_at = ?1" : `${column} = ?1`;
+  db.run(`UPDATE engine_task_baton SET ${set} WHERE task_id = ?2 AND sig = ?3`, at, row.taskId, row.sig);
 }
 export function dropBaton(db: EngineCtx["db"], taskId: string): void {
   ensureBaton(db);
@@ -140,6 +150,10 @@ export function holderOf(
 }
 export const signatureOf = (t: BatonTask, h: { role: string; who: Who }): string =>
   `${h.role}|${t.reviewLoops}|${h.who.kind}:${h.who.id}`;
+
+/** What a wake for a task is about: the same step with the same holder is the same thing, an answer that came in is a new one. */
+const aboutTask = (taskId: string, sig: string, answered?: string): string =>
+  `task:${taskId}:${sig}${answered ? `:${answered}` : ""}`;
 
 const runsOutside = (host: BatonHost, agentId: string): Promise<boolean> =>
   host.call("agents.get", { agentId }).then(
@@ -342,14 +356,27 @@ async function readTask(host: BatonHost, id: string): Promise<BatonTask | undefi
 interface ThreadOut {
   thread: {
     kind?: string;
+    scopeType?: string;
+    scopeId?: string;
     agents: Array<{ agentId: string; mode: "lead" | "listen"; model?: string; accountRef?: string; watches?: unknown }>;
   };
 }
 type Reader = (cap: string, input: unknown) => Promise<unknown>;
 
+/** A task can sit in somebody else's chat. An agent that is not in that chat is never added to it for the task: it works in the task's own chat. */
+async function mayWorkIn(host: BatonHost, t: BatonTask, threadId: string, agentIds: string[]): Promise<boolean> {
+  try {
+    const { thread } = (await host.call("threads.get", { threadId })) as ThreadOut;
+    if (thread.scopeType === "task" && thread.scopeId === t.id) return true;
+    return agentIds.every((id) => thread.agents.some((a) => a.agentId === id));
+  } catch {
+    return true; // a chat that cannot be read cannot be joined either: the wake says so where it opens it
+  }
+}
+
 /** The thread of a task, made when the task has none. chat.start is one thread per task, so asking again returns the same one. */
 async function threadOf(host: BatonHost, t: BatonTask, agentIds: string[], asker: string): Promise<string | undefined> {
-  if (t.threadId) return t.threadId;
+  if (t.threadId && (await mayWorkIn(host, t, t.threadId, agentIds))) return t.threadId;
   try {
     const made = (await host.call(
       "chat.start",
@@ -365,7 +392,7 @@ async function threadOf(host: BatonHost, t: BatonTask, agentIds: string[], asker
     )) as { thread?: { threadId?: string } };
     const id = made.thread?.threadId;
     // the thread chat could not make with the task is linked now, in one write, so the task page and the run page find it
-    if (id)
+    if (id && !t.threadId)
       await host.call("tasks.update", { taskId: t.id, threadId: id }).catch((e: unknown) =>
         host.log?.("a task could not be linked to its thread", {
           taskId: t.id,
@@ -427,26 +454,22 @@ export async function openThread(
       return false;
     }
   }
-  const agents: EngineAgent[] = [];
-  for (const a of got.thread.agents) {
-    let model = a.model;
-    if (!model) {
-      try {
-        model = ((await read("agents.get", { agentId: a.agentId })) as { agent?: { model?: string } } | null)?.agent
-          ?.model;
-      } catch {
-        /* the agent's account default */
-      }
-    }
-    agents.push({
-      id: a.agentId,
-      mode: "listen",
-      ...(model ? { model } : {}),
-      ...(a.accountRef ? { accountRef: a.accountRef } : {}),
-    });
-  }
+  // the same thread a new message opens (thread-open.ts), so whoever leads the chat still answers in it after a wake
+  const built = await engineThreadOf({
+    threadId,
+    got: got as unknown as ThreadGet,
+    read,
+    agentInfo: (id) =>
+      read("agents.get", { agentId: id }).then(
+        (r) => (r as { agent?: { model?: string; runtime?: string } } | null)?.agent ?? null,
+      ),
+    saved: (id) => {
+      ensure(db);
+      return stateOf({ db } as EngineCtx, threadId, id);
+    },
+  });
   if (open) {
-    for (const a of agents) engine.engage(threadId, a);
+    for (const a of built.agents) engine.engage(threadId, a);
     engine.setStarter(threadId, asker);
     return true;
   }
@@ -481,7 +504,7 @@ export async function openThread(
     }
   }
   try {
-    engine.openThread({ id: threadId, kind: "thread", starter: asker, agents });
+    engine.openThread({ ...built, starter: asker });
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
   }
@@ -619,6 +642,15 @@ export async function onTaskEvent(
   }
   const threadId = await threadOf(host, task, targets, asker);
   if (!threadId) return [];
+  // a task an Automation's Run made from outside (an email, a form, a webhook) carries a stranger's words in its brief: its thread is marked as holding outside content for the person the turn
+  // acts for (only they clear it by speaking, gate grants.ts), whoever that person is: the runs-as person, or someone who started or was handed the task (pass 2, 2). It keeps the mode it has
+  // (Auto by default), like a chat where the agent read a page. No mark, no wake: this throws, and the event is delivered again.
+  const made = automationMade(task);
+  if (made !== null && isOutsideTrigger(made.trigger))
+    await host.call("gate.taint.mark", {
+      threads: [threadId],
+      source: automationMark(made.automationId, made.trigger, asker),
+    });
   // an automation's work acting for the person who turned it on: the audit says which automation, what set it off and for whom, so an admin sees why their name is on an act they did not press
   if (who.automation && fresh) {
     await host
@@ -650,20 +682,6 @@ export async function onTaskEvent(
         })
         .catch(() => undefined);
   }
-  // a task an Automation's Run made from outside (an email, a form, a webhook) carries a stranger's words in its brief: its thread is marked as holding outside content for the person the turn
-  // acts for (only they clear it by speaking, gate grants.ts), whoever that person is: the runs-as person, or someone who started or was handed the task (pass 2, 2). It keeps the mode it has
-  // (Auto by default), like a chat where the agent read a page: the Gate's own rules stop the dangerous acts, and the mark means no earlier typed ask lets one through (lead 12 Nov)
-  const made = automationMade(task);
-  if (made !== null && isOutsideTrigger(made.trigger)) {
-    await host
-      .call("gate.taint.mark", { threads: [threadId], source: automationMark(made.automationId, made.trigger, asker) })
-      .catch((e: unknown) =>
-        host.log?.("an automation's thread could not be marked as outside content", {
-          taskId: task.id,
-          error: e instanceof Error ? e.message : String(e),
-        }),
-      );
-  }
   const woken: string[] = [];
   let outside = false;
   for (const agentId of targets) {
@@ -688,7 +706,7 @@ export async function onTaskEvent(
       }
       continue;
     }
-    engine.wake(threadId, agentId);
+    engine.wake(threadId, agentId, { about: aboutTask(task.id, sig, answeredChild) });
     woken.push(agentId);
   }
   // an outside agent has no turn this host sees end: its clock starts when the task is queued, and the sweep nudges it, then hands it to a person
@@ -783,7 +801,14 @@ export async function resumeTasks(ctx: Pick<EngineCtx, "db">, host: BatonHost, e
       if (!holder || holder.who.kind !== "agent" || t.blocked === true) continue;
       const row = batonRow(ctx.db, t.id);
       if (!row) {
-        out.push(...(await onTaskEvent(ctx, host, engine, { name: "task.ready", payload: { taskId: t.id } })));
+        try {
+          out.push(...(await onTaskEvent(ctx, host, engine, { name: "task.ready", payload: { taskId: t.id } })));
+        } catch (e) {
+          host.log?.("a waiting task could not be picked up after a restart", {
+            taskId: t.id,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
         continue;
       }
       if (row.sig !== signatureOf(t, holder) || row.turnEndedAt !== undefined || !row.threadId) continue;
@@ -793,12 +818,19 @@ export async function resumeTasks(ctx: Pick<EngineCtx, "db">, host: BatonHost, e
       } catch {
         /* not open on this host yet */
       }
+      // its wake waits for a full AI plan and goes on by itself: a second wake would do the work twice
+      busy ||=
+        ctx.db.all(
+          "SELECT 1 FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND state = 'queued' AND held_until IS NOT NULL LIMIT 1",
+          row.threadId,
+          holder.who.id,
+        ).length > 0;
       if (busy || (await runsOutside(host, holder.who.id))) continue;
       // a row with no asker was never woken for a person: it is picked up only when one starts it (askerOf), never as its creator when that is a service
       const resumeAs = await stillAsker(host, t, row.asker);
       if (resumeAs === undefined) continue;
       if (await openThread(ctx.db, host, engine, row.threadId, holder.who.id, resumeAs)) {
-        engine.wake(row.threadId, holder.who.id);
+        engine.wake(row.threadId, holder.who.id, { about: aboutTask(t.id, row.sig) });
         out.push(holder.who.id);
       }
     }
@@ -830,6 +862,8 @@ export interface TurnEnd {
   agentId: string;
   /** why a failed turn failed (the engine's code) */
   code?: string;
+  /** why a cancelled turn was stopped: "closing" (the server stops) and "paused" (the agent) are not a person's Stop */
+  reason?: string;
 }
 /** Why the last turn of a task's holder failed, so the person it goes to is told the cause in words: kept while this server runs (after a restart the item says only that the agent stopped). */
 const lastFailure = new Map<string, string>();
@@ -873,7 +907,7 @@ export async function onTurnEnded(
   for (const row of rowsOfThread(ctx.db, ev.threadId)) {
     if (!row.woken.includes(ev.agentId) || row.escalatedAt !== undefined) continue;
     const now = clockOf(host);
-    if (ev.type === "turn.cancelled") {
+    if (ev.type === "turn.cancelled" && ev.reason !== "closing" && ev.reason !== "paused") {
       saveBaton(ctx.db, { ...row, nudgedAt: row.nudgedAt ?? now, escalatedAt: now });
       result = "stopped";
       continue;
@@ -883,7 +917,9 @@ export async function onTurnEnded(
       result = "moved";
       continue;
     }
+    // only the newest turn says why the work stands
     if (ev.type === "turn.failed" && ev.code) lastFailure.set(on.task.id, ev.code);
+    else lastFailure.delete(on.task.id);
     // a helper's answer is its hand-in: it runs one turn and the chat that started it has the result. A turn that failed handed in nothing: it is not "finished" (it goes the way of any stopped agent, to a person, with the cause)
     if (on.task.workingNotes["worker.kind"] === "helper" && ev.type === "turn.completed") {
       await host.call("tasks.submit", { taskId: on.task.id, summary: "The helper finished." }).catch((e: unknown) =>
@@ -895,7 +931,8 @@ export async function onTurnEnded(
       result = "moved";
       continue;
     }
-    const next: BatonRow = { ...row, turnEndedAt: row.turnEndedAt ?? now };
+    // after the lead was told, a new turn is a new start: it gets the whole wait again, up to LEAD_LIMIT_MS after the lead heard
+    const next: BatonRow = { ...row, turnEndedAt: row.leadToldAt === undefined ? (row.turnEndedAt ?? now) : now };
     if (ev.type === "turn.failed" || row.nudgedAt !== undefined) {
       saveBaton(ctx.db, { ...next, nudgedAt: next.nudgedAt ?? now });
       result = "waiting";
@@ -912,9 +949,9 @@ export async function onTurnEnded(
       await host.call("chat.post", {
         threadId: ev.threadId,
         body: `Your turn ended without handing the task on. Finish with exactly one baton call: ${finishOf(on.task, on.role)}.`,
-        idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}`,
+        idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
       });
-      engine.wake(ev.threadId, ev.agentId);
+      engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig) });
       result = "nudged";
     } catch (e) {
       host.log?.("the nudge on a task could not be sent", {
@@ -925,6 +962,9 @@ export async function onTurnEnded(
   }
   return result;
 }
+
+/** How long after the lead heard of a stopped task a person hears of it at the latest, however often the agent was started again. */
+const LEAD_LIMIT_MS = 24 * 60 * MINUTE;
 
 /** The clock: a baton that has sat with an agent that stopped for nudgeMinutes goes to a person. Returns the tasks it escalated. */
 export async function sweepBaton(
@@ -951,19 +991,22 @@ export async function sweepBaton(
       if (!task || !holder) dropBaton(ctx.db, row.taskId);
       continue;
     }
-    if (now - row.turnEndedAt < nudgeMinutesOf(task) * MINUTE) continue;
+    // each step gets the same wait: the agent, then the lead. New turns start the wait again, but not for ever
+    const since = Math.max(row.turnEndedAt, row.leadToldAt ?? 0);
+    const tooLong = row.leadToldAt !== undefined && now - row.leadToldAt >= LEAD_LIMIT_MS;
+    if (!tooLong && now - since < nudgeMinutesOf(task) * MINUTE) continue;
     // an outside agent never ends a turn here: the first time its clock runs out it is reminded and its queue gets the task again; the second time a person gets it
     if (row.nudgedAt === undefined && row.woken.length > 0 && (await runsOutside(host, row.woken[0]!))) {
       // the person it was queued for must still hold, as at any other wake (pass 2)
       if ((await stillAsker(host, task, row.asker)) === undefined) {
-        saveBaton(ctx.db, { ...row, nudgedAt: now, turnEndedAt: now });
+        note(ctx.db, row, "reminded", now);
         continue;
       }
       try {
         await host.call("chat.post", {
           threadId: row.threadId,
           body: `Still waiting on this. Finish with exactly one call: ${finishOf(task, holder.role)}.`,
-          idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}`,
+          idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
         });
         for (const agentId of row.woken)
           await host
@@ -983,7 +1026,7 @@ export async function sweepBaton(
           error: e instanceof Error ? e.message : String(e),
         });
       }
-      saveBaton(ctx.db, { ...row, nudgedAt: now, turnEndedAt: now });
+      note(ctx.db, row, "reminded", now);
       continue;
     }
     // an agent still working on it, or parked on an approval, is not stopped
@@ -999,9 +1042,61 @@ export async function sweepBaton(
     } catch {
       /* a thread this host does not hold */
     }
+    if (row.leadToldAt === undefined && !onlyAPerson(task.id) && (await tellLead(host, task, row, now))) {
+      note(ctx.db, row, "lead_told_at", now);
+      continue;
+    }
     if (await escalate(ctx, host, task, holder.role, row)) out.push(task.id);
   }
   return out;
+}
+
+/** True when the last turn failed for something no lead can repair: a sign-in, an account, a license. */
+function onlyAPerson(taskId: string): boolean {
+  const code = lastFailure.get(taskId);
+  return code !== undefined && failureWhy(code)?.cause === "person";
+}
+
+/** Work held by an agent goes to the chat's lead before any person (DESIGN-AGENTS-2.0 part 5). False when nobody else leads, or the step names who to tell: then the person hears now. */
+async function tellLead(host: BatonHost, t: BatonTask, row: BatonRow, now: number): Promise<boolean> {
+  const agentId = t.takenBy ?? row.woken[0];
+  if (!row.threadId || !agentId || t.workingNotes["baton.escalate_to"] !== undefined) return false;
+  const personId = await stillAsker(host, t, row.asker);
+  if (personId === undefined) return false;
+  try {
+    const name = ((await host.call("agents.get", { agentId }, personId).catch(() => null)) as { agent?: { name?: string } } | null)
+      ?.agent?.name;
+    // the chat the task came from first: that is where its lead is. The task's own chat after it
+    const origin = t.source?.kind === "chat" ? t.source.id : t.workingNotes["thread.origin"];
+    for (const threadId of new Set([origin, row.threadId])) {
+      if (!threadId) continue;
+      try {
+        const r = (await host.call("chat.waiting_line", {
+          threadId,
+          agentId,
+          // in another chat than the task own, "this task" would not say which: it is named with the agent
+          name: (name ?? "An agent") + (threadId === row.threadId ? "" : `, working on "${t.title.slice(0, 80)}",`),
+          personId,
+          minutes: Math.max(1, Math.round((now - row.turnEndedAt!) / MINUTE)),
+          key: `baton:${t.id}:${row.sig}:${row.wokeAt}`,
+          stopped: true,
+        })) as { told?: boolean } | null;
+        if (r?.told === true) return true;
+      } catch (e) {
+        host.log?.("the lead could not be told of a stopped task in this chat", {
+          taskId: t.id,
+          threadId,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
+  } catch (e) {
+    host.log?.("the lead could not be told of a stopped task, so a person hears of it", {
+      taskId: t.id,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+  return false;
 }
 
 /** What the Needs you item says: when the agent's last turn failed for a cause Vyre has words for, that cause and what to do; else that it stopped. */
@@ -1010,7 +1105,7 @@ function stoppedWords(taskId: string, role: string, minutes: number): string {
   const why = code ? failureWhy(code) : undefined;
   const who = role === "assigned" ? "The agent doing it" : `The ${role}`;
   if (why && why.cause !== "other")
-    return `${who} could not work on it: ${why.what[0]!.toLowerCase()}${why.what.slice(1)}${why.fix ? ` ${why.fix}` : ""} Then press "Done, continue" to start it again.`;
+    return `${who} could not work on it: ${why.what[0]!.toLowerCase()}${why.what.slice(1)}${why.fix ? ` ${why.fix} Then press` : " Press"} "Done, continue" to start it again.`;
   return `The ${role === "assigned" ? "agent doing it" : role} stopped ${minutes} minutes ago without passing the task on. Read the chat to see why, then press "Done, continue" to start it again.`;
 }
 
@@ -1042,7 +1137,7 @@ async function escalate(
       );
     return false;
   }
-  const minutes = nudgeMinutesOf(task);
+  const minutes = Math.max(nudgeMinutesOf(task), Math.round((clockOf(host) - (row.turnEndedAt ?? clockOf(host))) / MINUTE));
   try {
     await host.call("tasks.create", {
       kind: "unblock",
@@ -1051,7 +1146,7 @@ async function escalate(
       assigned: to,
       parentTaskId: task.id,
       ...(task.recordId ? { recordId: task.recordId } : {}),
-      idempotencyKey: `baton-escalate:${task.id}:${row.sig}`,
+      idempotencyKey: `baton-escalate:${task.id}:${row.sig}:${row.wokeAt}`,
     });
   } catch (e) {
     host.log?.("a stopped agent task could not be escalated", {
@@ -1060,13 +1155,13 @@ async function escalate(
     });
     return false;
   }
-  saveBaton(ctx.db, { ...row, escalatedAt: clockOf(host) });
+  note(ctx.db, row, "escalated_at", clockOf(host));
   if (row.threadId)
     await host
       .call("chat.post", {
         threadId: row.threadId,
         body: `No hand-over after ${minutes} minutes, so this went to a person.`,
-        idempotencyKey: `baton-escalated:${task.id}:${row.sig}`,
+        idempotencyKey: `baton-escalated:${task.id}:${row.sig}:${row.wokeAt}`,
       })
       .catch(() => undefined);
   return true;

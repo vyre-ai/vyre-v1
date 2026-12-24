@@ -145,6 +145,15 @@ test("returnValue is for a person at View level; an agent at Use fills but never
     "permission.no_grant",
   );
   h.grant(ROB, id, "view");
+  // the same rule as Show: someone else's shared value also needs the Reveal vault values permission
+  assert.equal(
+    await refusedWith(
+      u.fill(h.ctx, { handle: "#Dana_Lawmatics.api_key", target: { kind: "env", ref: "p" }, returnValue: true }),
+    ),
+    "permission.no_grant",
+    "view alone is not enough for someone else's shared value",
+  );
+  h.allow(ROB, "vault.reveal");
   assert.equal(
     out(
       await u.fill(h.ctx, { handle: "#Dana_Lawmatics.api_key", target: { kind: "env", ref: "p" }, returnValue: true }),

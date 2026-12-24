@@ -32,7 +32,7 @@ import { isItem } from "../../../../../../ui/src/Menu/props.ts";
 
 installComposerForTests(Composer);
 
-const ME = new Set(["imran@northwind.example"]);
+const ME = new Set(["ilian@northwind.example"]);
 const CHROME = "gm_18c2a1f04e9b",
   SCOUT = "gm_18c39f7b2d10";
 const wrap = (s: ContactTabSample, child: ReactElement): string =>
@@ -256,7 +256,7 @@ test("send: the reply goes to the selected thread, answering the newest message 
   const inbox: InboxChoice = {
     id: "mbx_work",
     kind: "mailbox",
-    address: "imran@northwind.example",
+    address: "ilian@northwind.example",
     label: "Work Gmail",
     isDefault: true,
   };

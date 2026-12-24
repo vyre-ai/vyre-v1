@@ -536,7 +536,7 @@ test(
         await ctl("configure", { tabLimit: 4, fillUrl: `http://${gateway}:${port}/fill`, fillToken: TOKEN }),
         {},
       );
-      await tool("chrome_eval", {
+      await tool("chrome_eval_net", {
         tabId: opened["tabId"],
         expression: `document.body.innerHTML = '<input id="pw" type="password" aria-label="Password">'; "ok"`,
       });
@@ -608,23 +608,29 @@ test(
     } finally {
       stub.close();
     }
-    await tool("chrome_eval", {
+    await tool("chrome_eval_net", {
       tabId: opened["tabId"],
-      expression: `document.body.innerHTML = '<button id="b" onclick="document.title=\\'sent\\'">Send message</button><button id="c" onclick="document.title=\\'saved\\'">Save draft</button>'; "ok"`,
+      expression: `document.body.innerHTML = '<button id="b" onclick="document.title=\\'sent\\'">Send message</button><input id="c" type="checkbox" aria-label="Keep a copy">'; "ok"`,
     });
     const snap = await tool("chrome_snapshot", { tabId: opened["tabId"] });
     const tree = String(snap["tree"]);
-    const refOf = (label: string): string => new RegExp(`button "${label}" \\[ref=(e\\d+)\\]`).exec(tree)?.[1] ?? "";
-    assert.ok(refOf("Send message") && refOf("Save draft"), tree);
+    const refOf = (label: string): string => new RegExp(`(?:button|checkbox) "${label}" \\[ref=(e\\d+)\\]`).exec(tree)?.[1] ?? "";
+    assert.ok(refOf("Send message") && refOf("Keep a copy"), tree);
 
-    const save = await tool("chrome_click", { tabId: opened["tabId"], ref: refOf("Save draft") });
+    const save = await tool("chrome_click", { tabId: opened["tabId"], ref: refOf("Keep a copy") });
     assert.equal(save["ok"], true);
     assert.equal(save["heldId"], undefined, "a harmless click is done");
-    assert.equal((await tool("chrome_state", { tabId: opened["tabId"] }))["title"], "saved");
+    const ticked = await tool("chrome_eval", {
+      tabId: opened["tabId"],
+      expression: "document.querySelector('#c').checked",
+    });
+    assert.equal(ticked["result"], true, `the click was really made: ${JSON.stringify(ticked)}`);
+    const before = (await tool("chrome_state", { tabId: opened["tabId"] }))["title"];
+    assert.notEqual(before, "sent");
 
     const send = await tool("chrome_click", { tabId: opened["tabId"], ref: refOf("Send message") });
     assert.equal(typeof send["heldId"], "string", "a click that sends is held");
-    assert.equal((await tool("chrome_state", { tabId: opened["tabId"] }))["title"], "saved", "nothing was sent");
+    assert.equal((await tool("chrome_state", { tabId: opened["tabId"] }))["title"], before, "nothing was sent");
     assert.deepEqual((await tool("chrome_status"))["held"], [send["heldId"]]);
     const sent = await tool("chrome_send", { heldId: send["heldId"] });
     assert.deepEqual(bare(sent), { sent: true });

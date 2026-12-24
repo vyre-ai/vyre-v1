@@ -36,7 +36,9 @@ export function raise(
   throw fail(code, ctx.trace.traceId, { ...(message ? { message } : {}), ...(details ? { details } : {}) });
 }
 
-const SCHEMA = readFileSync(new URL("./migrations/0001_hooks.sql", import.meta.url), "utf8")
+const SCHEMA = ["0001_hooks", "0002_stops"]
+  .map((f) => readFileSync(new URL(`./migrations/${f}.sql`, import.meta.url), "utf8"))
+  .join("\n")
   .split(/;\s*\n/)
   .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
   .filter((s) => s.length > 0);
@@ -52,6 +54,8 @@ export function ensure(db: Db): void {
       "SELECT id FROM hooks_pass WHERE id = ?",
       "SELECT id FROM hooks_allow WHERE id = ?",
       "SELECT id FROM hooks_note WHERE id = ?",
+      "SELECT id FROM hooks_stop WHERE id = ?",
+      "SELECT allow_id FROM hooks_allow_seen WHERE allow_id = ?",
     ])
       db.all(q, "probe");
   } catch {
@@ -234,7 +238,6 @@ export function logRun(
     threadId: string;
     agentId: string;
     tool?: string;
-    targets?: string[];
     outcome: string;
     detail?: string;
     ms: number;
@@ -242,13 +245,12 @@ export function logRun(
 ): void {
   ensure(ctx.db);
   ctx.db.run(
-    "INSERT INTO hooks_run (hook_id, event, thread_id, agent_id, tool, targets, outcome, detail, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO hooks_run (hook_id, event, thread_id, agent_id, tool, outcome, detail, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     r.hookId,
     r.event,
     r.threadId,
     r.agentId,
     r.tool ?? null,
-    r.targets && r.targets.length > 0 ? JSON.stringify(r.targets) : null,
     r.outcome,
     r.detail ?? null,
     r.ms,
@@ -256,32 +258,6 @@ export function logRun(
   );
   // a short log: the newest 500
   ctx.db.run("DELETE FROM hooks_run WHERE id <= (SELECT MAX(id) FROM hooks_run) - 500");
-}
-
-// ---- "run once anyway" ----
-export const PASS_MS = 10 * 60_000;
-export function addPass(ctx: HooksCtx, hookId: string, threadId: string, by: string): void {
-  ensure(ctx.db);
-  ctx.db.run(
-    "INSERT INTO hooks_pass (hook_id, thread_id, by, expires_at) VALUES (?, ?, ?, ?)",
-    hookId,
-    threadId,
-    by,
-    ctx.now() + PASS_MS,
-  );
-}
-/** Uses up a live pass for this hook in this chat: true when there was one (the hook is let go by this once). */
-export function takePass(ctx: HooksCtx, hookId: string, threadId: string): boolean {
-  ensure(ctx.db);
-  const r = ctx.db.all(
-    "SELECT id FROM hooks_pass WHERE hook_id = ? AND thread_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY id LIMIT 1",
-    hookId,
-    threadId,
-    ctx.now(),
-  )[0] as Row | undefined;
-  if (!r) return false;
-  ctx.db.run("UPDATE hooks_pass SET used_at = ? WHERE id = ? AND used_at IS NULL", ctx.now(), r["id"]);
-  return true;
 }
 
 // ---- "Always allow" ----
@@ -292,7 +268,9 @@ export interface AllowRec {
   target: string;
   by: string;
   createdAt: number;
+  /** A person saw the act in full: made from a stop line, or kept after a look */ seen: boolean;
 }
+const SEEN = "EXISTS (SELECT 1 FROM hooks_allow_seen WHERE allow_id = hooks_allow.id) AS seen";
 const allowOf = (r: Row): AllowRec => ({
   id: r["id"] as string,
   hookId: r["hook_id"] as string,
@@ -300,20 +278,26 @@ const allowOf = (r: Row): AllowRec => ({
   target: (r["target"] as string) ?? "",
   by: r["by"] as string,
   createdAt: r["created_at"] as number,
+  seen: r["seen"] === 1,
 });
-/** Rules for an act and its targets: one per target, or one for the whole tool when the act has none. */
+export function seeAllow(ctx: HooksCtx, id: string, by: string): void {
+  ensure(ctx.db);
+  ctx.db.run("INSERT OR IGNORE INTO hooks_allow_seen (allow_id, by, at) VALUES (?, ?, ?)", id, by, ctx.now());
+}
+/** Rules for an act: one for each thing it reaches. */
 export function addAllows(ctx: HooksCtx, hookId: string, tool: string, targets: string[], by: string): AllowRec[] {
   ensure(ctx.db);
   const out: AllowRec[] = [];
-  for (const target of targets.length > 0 ? targets : [""]) {
+  for (const target of targets) {
     const have = ctx.db.all(
-      "SELECT * FROM hooks_allow WHERE hook_id = ? AND tool = ? AND target = ? AND removed_at IS NULL",
+      `SELECT *, ${SEEN} FROM hooks_allow WHERE hook_id = ? AND tool = ? AND target = ? AND removed_at IS NULL`,
       hookId,
       tool,
       target,
     )[0] as Row | undefined;
     if (have) {
-      out.push(allowOf(have));
+      seeAllow(ctx, have["id"] as string, by);
+      out.push({ ...allowOf(have), seen: true });
       continue;
     }
     const id = `alw_${ctx.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -326,7 +310,8 @@ export function addAllows(ctx: HooksCtx, hookId: string, tool: string, targets: 
       by,
       ctx.now(),
     );
-    out.push({ id, hookId, tool, target, by, createdAt: ctx.now() });
+    seeAllow(ctx, id, by);
+    out.push({ id, hookId, tool, target, by, createdAt: ctx.now(), seen: true });
   }
   return out;
 }
@@ -334,52 +319,21 @@ export function allowsOf(ctx: HooksCtx, hookId: string): AllowRec[] {
   ensure(ctx.db);
   return (
     ctx.db.all(
-      "SELECT * FROM hooks_allow WHERE hook_id = ? AND removed_at IS NULL ORDER BY created_at, id",
+      `SELECT *, ${SEEN} FROM hooks_allow WHERE hook_id = ? AND removed_at IS NULL ORDER BY created_at, id`,
       hookId,
     ) as Row[]
   ).map(allowOf);
 }
 export function allowById(ctx: HooksCtx, id: string): AllowRec | null {
   ensure(ctx.db);
-  const r = ctx.db.all("SELECT * FROM hooks_allow WHERE id = ? AND removed_at IS NULL", id)[0] as Row | undefined;
+  const r = ctx.db.all(`SELECT *, ${SEEN} FROM hooks_allow WHERE id = ? AND removed_at IS NULL`, id)[0] as
+    | Row
+    | undefined;
   return r ? allowOf(r) : null;
 }
 export function removeAllow(ctx: HooksCtx, id: string): void {
   ensure(ctx.db);
   ctx.db.run("UPDATE hooks_allow SET removed_at = ? WHERE id = ?", ctx.now(), id);
-}
-/**
- * Is this act let go by this hook for good? An act with targets passes only when every target has a rule for this tool (the same act to the same target); one with no target passes on a rule for the whole tool.
- * A rule for the whole tool never covers an act that has a target, and a rule for one target never covers another.
- */
-export function isAllowed(ctx: HooksCtx, hookId: string, tool: string | undefined, targets: string[]): boolean {
-  if (!tool) return false;
-  const rules = allowsOf(ctx, hookId).filter((r) => r.tool === tool);
-  if (rules.length === 0) return false;
-  if (targets.length === 0) return rules.some((r) => r.target === "");
-  return targets.every((t) => rules.some((r) => r.target === t));
-}
-/** The act the newest stop of this hook in this chat was about: its tool and what it was aimed at. */
-export function lastStopped(
-  ctx: HooksCtx,
-  hookId: string,
-  threadId: string,
-): { tool: string; targets: string[] } | null {
-  ensure(ctx.db);
-  const r = ctx.db.all(
-    "SELECT tool, targets FROM hooks_run WHERE hook_id = ? AND thread_id = ? AND outcome = 'blocked' AND tool IS NOT NULL ORDER BY id DESC LIMIT 1",
-    hookId,
-    threadId,
-  )[0] as Row | undefined;
-  if (!r) return null;
-  let targets: string[] = [];
-  try {
-    const v = JSON.parse(String(r["targets"] ?? "[]")) as unknown;
-    if (Array.isArray(v)) targets = v.filter((x): x is string => typeof x === "string");
-  } catch {
-    /* none */
-  }
-  return { tool: r["tool"] as string, targets };
 }
 // ---- a note for the agent ----
 export function addNote(ctx: HooksCtx, threadId: string, text: string): void {

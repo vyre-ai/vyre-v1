@@ -22,6 +22,7 @@ function sbrowser(o: { running?: () => string[] } = {}) {
       return true;
     },
     async tool(a) {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
       calls.push(`${a.profileId} ${a.tool}`);
       return {
         ok: true,
@@ -795,6 +796,7 @@ test("after a reopen (make room or idle stop): the next answer carries the line 
     maxRunning: 6,
   });
   sb.tool = async (a) => {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
     if (a.tool === "chrome_tabs" && a.args["action"] === "list") return { tabs: [] };
     if (a.tool === "chrome_click" || a.tool === "chrome_act") sent.push(a.refsFrom);
     if (a.refsFrom && a.refsFrom !== start) throw new ToolError("bad_input", REOPENED_LINE, "browser_reopened");
@@ -927,6 +929,7 @@ test("after a reopen every kind of act is refused with the line before it touche
     maxRunning: 6,
   });
   sb.tool = async (a) => {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
     if (a.tool === "chrome_tabs" && a.args["action"] === "list") return { tabs: [], browserStart: start };
     // browserd: the act is refused before anything else (the Vault, the page) when the start it names is not the one running
     if (a.seenFrom !== undefined && a.seenFrom !== start) {
@@ -1108,6 +1111,7 @@ test("a call that waits for room holds no Vault authority while it waits, and se
   const seen: Array<{ issued: number; revoked: number; token?: string }> = [];
   const send = sb.tool.bind(sb);
   sb.tool = async (a) => {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
     seen.push({ issued, revoked, ...(a.fill ? { token: a.fill.token } : {}) });
     return send(a);
   };

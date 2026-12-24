@@ -16,6 +16,7 @@ import { turns } from "../../../lib/yield-loop.ts";
 import { mayReadComputed } from "../../../lib/computed-fields.ts";
 import { createUnique } from "../../../lib/unique-file-name.ts";
 import type { ComputedSide } from "../../../lib/computed-fields.ts";
+import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
 import { canonical } from "../../../lib/canonical.ts";
 import { formatHlc } from "../../../lib/hlc.ts";
 import { mintUuid } from "../../../lib/ids.ts";
@@ -101,8 +102,11 @@ export interface MergeDeps {
   tx: Tx;
   now?: () => number;
   /** Stores the export bytes as a file and returns its id (files module). */
-  putFile?: (f: { name: string; mime: string; bytes: Uint8Array }) => Promise<string>;
+  putFile?: (f: ExportFile) => Promise<string>;
 }
+
+/** `madeFrom` is the rows in the file: a stranger's words in one of them make the file theirs too (kernel law 6). */
+type ExportFile = { name: string; mime: string; bytes: Uint8Array; madeFrom?: readonly string[] };
 
 export interface MergeHandlers {
   "records.merge"(
@@ -694,7 +698,7 @@ async function upsert(
     values: Record<string, unknown>;
     index: number;
     folded: number[];
-    blocked?: "hold" | "deny" | "blind";
+    blocked?: "hold" | "deny" | "blind" | "archived";
     hold?: string;
     skip?: boolean;
   }
@@ -746,7 +750,7 @@ async function upsert(
         values: { ...row! },
         index: i,
         folded: [],
-        blocked: blocked.v as "hold" | "deny" | "blind",
+        blocked: blocked.v as "hold" | "deny" | "blind" | "archived",
         ...(blocked.note.approval ? { hold: blocked.note.approval } : {}),
       });
       continue;
@@ -830,6 +834,7 @@ async function upsert(
             "needs_approval",
             `A change to this record needs approval${plan.hold ? ` from ${plan.hold}` : ""}, so this row was not written.`,
           );
+        else if (plan.blocked === "archived") refuse(plan, ARCHIVED_REASON, ARCHIVED_LINE);
         else
           refuse(
             plan,
@@ -907,7 +912,7 @@ function judge(
   id: string,
   matchFields: readonly string[],
   note: { approval?: string } = {},
-): "allow" | "hold" | "deny" | "blind" | "hidden" {
+): "allow" | "hold" | "deny" | "blind" | "archived" | "hidden" {
   if (isHostService(ctx.principal)) return "allow"; // pre-authorized by the pipeline, as for every capability
   if (!ctx.authorize) return "blind";
   const at = { type: "record", id };
@@ -917,6 +922,7 @@ function judge(
     const who = /^needs_approval: (.+)$/.exec(d.reason ?? "")?.[1];
     if (who) note.approval = who;
   }
+  if (d.reason === ARCHIVED_REASON) return "archived";
   return d.effect === "allow" ? "allow" : d.effect === "hold" ? "hold" : "deny";
 }
 
@@ -1146,9 +1152,9 @@ export async function toXlsx(
 
 /** An export is a file in the caller's own Exports folder (Personal), made through the Files module as the caller, so what they cannot read was never in it and the file is theirs to share. */
 export function filesPort(
-  call: (cap: string, input: unknown) => Promise<unknown>,
+  call: (cap: string, input: unknown, opts?: { madeFrom?: readonly string[] }) => Promise<unknown>,
   trace: string,
-): (f: { name: string; mime: string; bytes: Uint8Array }) => Promise<string> {
+): (f: ExportFile) => Promise<string> {
   return async (f) => {
     const root = ((await call("files.tree", {})) as { roots: { key: string; folderId?: string }[] }).roots.find(
       (r) => r.key === "personal",
@@ -1195,7 +1201,7 @@ export function filesPort(
             content: { base64: Buffer.from(f.bytes).toString("base64") },
             // the key names the file asked for: the same name replays the same file (an outer layer that runs the call again with the same trace), a different name is a new key
             idempotencyKey: `export:${trace}:${name}`,
-          })) as { file: { fileId: string } }
+          }, { madeFrom: f.madeFrom ?? [] })) as { file: { fileId: string } }
         ).file.fileId,
     );
   };
@@ -1227,6 +1233,7 @@ async function exportRows(
   // a hand-picked selection: only these ids, taken from what the view returns, so an id the caller may not read (or that is gone) simply is not there
   const picked = input.recordIds === undefined ? null : new Set(input.recordIds);
   const rows: Record<string, unknown>[] = [];
+  const written: string[] = [];
   // the loop gives the event loop a turn every few milliseconds: a big export (tens of thousands of rows, a column asked for each when a grant hides one) never holds it
   const turn = turns();
   const first: ViewSpec = {
@@ -1306,6 +1313,7 @@ async function exportRows(
         toSkip--;
         continue;
       }
+      written.push(r.id);
       const fieldsOf: Record<string, unknown> = { ...r.fields };
       for (const c of side)
         if (computedNames.has(c.field) && readable(c))
@@ -1332,11 +1340,13 @@ async function exportRows(
           name: `${base}.csv`,
           mime: "text/csv; charset=utf-8",
           bytes: await toCsv(columns, rows, turn),
+          madeFrom: written,
         })
       : await putFile({
           name: `${base}.xlsx`,
           mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           bytes: await toXlsx(def.label ?? def.name, columns, rows, turn),
+          madeFrom: written,
         });
   return { fileId };
 }

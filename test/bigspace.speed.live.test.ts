@@ -193,11 +193,26 @@ test("a big Space: first usable, the table, a record, search and Report a proble
       `opening a record ${opens.join(", ")} ms over ${BUDGET.recordMs}`,
     );
 
+    // the import reaches the search index a while after the rows are saved: wait until both names can be found, so step 5 times the search and not the indexing (the wait is reported)
+    const personName = person.rows[0]!.fields.name;
+    const indexing = Date.now();
+    const missing = new Set([firstName, personName]);
+    for (;;) {
+      for (const q of [...missing]) {
+        const out = (await api("search.query", { q, limit: 20 })) as { hits: { title: string }[] };
+        if (out.hits.some((h) => h.title === q)) missing.delete(q);
+      }
+      if (missing.size === 0 || Date.now() - indexing > 120_000) break;
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+    seen["searchableMs"] = Date.now() - indexing;
+    assert.deepEqual([...missing], [], `not in search ${seen["searchableMs"]} ms after the table was used`);
+
     // 5. search: a matter and a person, from the last key to the answer
     const searches: number[] = [];
     for (const [name, label] of [
       [firstName, "matter"],
-      [person.rows[0]!.fields.name, "person"],
+      [personName, "person"],
     ] as const) {
       await page.keyboard.press("Control+k");
       await page.getByTestId("cmdk-input").waitFor();

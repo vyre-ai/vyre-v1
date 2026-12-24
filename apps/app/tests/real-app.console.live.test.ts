@@ -679,7 +679,7 @@ test("the real app on a booted daemon: the Console uses real backup, device and 
         await page.getByText("Nobody", { exact: true }).waitFor();
         await page.screenshot({ path: "shots-evidence/console/policies-links.png" });
         await page.getByRole("tab", { name: "Activity", exact: true }).click();
-        await page.getByText("Changed the policy in access settings", { exact: true }).waitFor();
+        await page.getByText("Changed an access policy", { exact: true }).waitFor();
         await openConsole("access.policies");
         await page.getByText("Sign-in", { exact: true }).last().click();
         await page.getByText("The Space owner must set up an authenticator first.", { exact: true }).waitFor();

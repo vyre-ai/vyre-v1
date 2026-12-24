@@ -1,4 +1,6 @@
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
+import { watchRun } from "./handlers/watch.ts";
+import { keyExpirySweep } from "./handlers/expiry.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // vault (lane L7a): items, sharing, folders, use by name, fill, env injection and .env exports. AI providers (list, add, remove, test, sign-in) are real. Import is deferred (ruling 60, docs/deferred.md): its handlers refuse.
 // The host registers its half once at boot: setFiller (the vault service's own key) and setKeyPort (the signed-in owner's person key, for Mine items), see handlers/crypto.ts.
@@ -54,12 +56,16 @@ export const handlers: Record<string, Handler> = {
   "vault.folders.create": (ctx, i) => h.foldersCreate(ctx, i),
   "vault.service_health": (ctx) => h.serviceHealth(ctx),
   "vault.use": (ctx, i) => u.use(ctx, i),
+  "vault.handle.check": (ctx, i) => u.handleCheck(ctx, i),
   "vault.fill": (ctx, i) => u.fill(ctx, i),
   "vault.inject_env": (ctx, i) => u.injectEnv(ctx, i),
   "vault.export_env": (ctx, i) => u.exportEnv(ctx, i),
   "vault.exports.list": (ctx, i) => u.exportsList(ctx, i),
   "vault.exports.revoke": (ctx, i) => u.exportsRevoke(ctx, i),
   "vault.report_scrub_miss": (ctx, i) => u.reportScrubMiss(ctx, i),
+  "vault.key_used": (ctx, i) => u.keyUsed(ctx, i),
+  "vault.watch_run": (ctx, i) => watchRun(ctx, i),
+  "vault.key_expiry.sweep": (ctx) => keyExpirySweep(ctx),
   "vault.text_check": (ctx, i) => textCheck(ctx, i),
   "providers.catalog": (ctx, i) => pr.catalog(ctx, i),
   "providers.list": (ctx, i) => pr.list(ctx, i),
@@ -118,13 +124,7 @@ export const hostSeams: SeamSetters = {
  * `owned_by` answers { <kind>: { count, sample } }; `reassign_owned` applies one wizard action to one kind and answers how many things it touched.
  */
 type Row = Record<string, unknown>;
-const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => {
-  try {
-    return ctx.db.all(sql, ...a) as Row[];
-  } catch {
-    return [];
-  }
-};
+const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => tryAll(ctx.db, sql, ...a);
 const kept = (r: Row[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
@@ -136,7 +136,14 @@ export const hostCalls = {
     const ids = tryAll(ctx.db, `SELECT id FROM vault_meta WHERE owner = ?`, i.agentId).map((r) => String(r["id"]));
     if (i.dry === true) return {};
     for (const id of ids)
-      for (const t of ["vault_secret", "vault_item_x", "vault_history"])
+      for (const t of [
+        "vault_secret",
+        "vault_item_x",
+        "vault_item_hosts",
+        "vault_item_shape",
+        "vault_history",
+        "vault_watched_run",
+      ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE itemId = ?`, id);
     tryRun(ctx.db, `DELETE FROM vault_meta WHERE owner = ?`, i.agentId);
     tryRun(ctx.db, `DELETE FROM vault_folder WHERE owner = ?`, i.agentId);
@@ -164,15 +171,30 @@ export const hostCalls = {
     mh.mineRemove(ctx as unknown as Parameters<typeof mh.mineRemove>[0], i),
   "vault.reassign_owned": (ctx: Ctx, i: { person: string; kind: string; action: string }): number => {
     if (i.kind !== "vault_mine" || i.action !== "delete") return 0;
-    try {
-      return ctx.db.run(
-        `UPDATE vault_meta SET "deleted_at" = ?, "updated_at" = ? WHERE "owner" = ? AND "scope" = 'mine' AND "deleted_at" IS NULL`,
-        ctx.now(),
-        ctx.now(),
-        i.person,
-      ).changes;
-    } catch {
-      return 0;
-    }
+    // erasing a person also ends the paid runs kept for them and for their items
+    tryRun(ctx.db, `DELETE FROM vault_watched_run WHERE "asker" = ?`, i.person);
+    for (const r of tryAll(ctx.db, `SELECT * FROM vault_meta WHERE "owner" = ?`, i.person))
+      if (r["scope"] === "mine") tryRun(ctx.db, `DELETE FROM vault_watched_run WHERE "itemId" = ?`, String(r["id"]));
+    return tryRun(
+      ctx.db,
+      `UPDATE vault_meta SET "deleted_at" = ?, "updated_at" = ? WHERE "owner" = ? AND "scope" = ? AND "deleted_at" IS NULL`,
+      ctx.now(),
+      ctx.now(),
+      i.person,
+      "mine",
+    );
+  },
+};
+
+/** Run before anybody is asked for a yes (host askable.ts). */
+export const askChecks = {
+  // both go on to the access capability, whose own checks (who it is for, who may give to everyone) are named for the host to run too
+  "vault.share": (ctx: Parameters<typeof h.mayShare>[0], i: Parameters<typeof h.mayShare>[1] & { level: string }) => {
+    const t = h.mayShare(ctx, i);
+    return { also: "access.share", input: { resource: { type: t.kind, id: String(t.row["id"]) }, subject: i.subject, level: i.level } };
+  },
+  "vault.unshare": (ctx: Parameters<typeof h.mayUnshare>[0], i: Parameters<typeof h.mayUnshare>[1] & { subject: unknown }) => {
+    const t = h.mayUnshare(ctx, i);
+    return { also: "access.unshare", input: { resource: { type: t.kind, id: String(t.row["id"]) }, subject: i.subject } };
   },
 };

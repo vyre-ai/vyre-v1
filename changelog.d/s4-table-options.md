@@ -1,0 +1,1 @@
+The shared table now has options for cell marks, detail blocks of their own height, groups, selection blocks, drag-fill, paste, copy and undo, so one grid can serve the tables, the Leads list and the phone. It is not on a screen yet; no change for people until a surface uses it.

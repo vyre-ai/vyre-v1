@@ -10,6 +10,7 @@ import { registry } from "../../../generated/registry.ts";
 import { validateInput } from "../../../generated/validators.ts";
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { sendGateApplies, send, sendAs, sendPreview, TRACE_HEADER } from "../handlers/send.ts";
+import { sendCancel } from "../handlers/undo.ts";
 import { codeOf, contractErrors, NOW } from "../fixtures/harness.ts";
 import { rig, row, sendIn } from "./send.rig.test.ts";
 import type { RigOptions } from "./send.rig.test.ts";
@@ -22,8 +23,8 @@ const ALLOW = {
   obligations: [],
   decisionId: "dec_gatetest01",
 } as const;
-const PERSON: CtxSeed["principal"] = { kind: "person", id: "usr_maya01" };
-const AGENT: CtxSeed["principal"] = { kind: "agent", id: "agt_scout01" };
+export const PERSON: CtxSeed["principal"] = { kind: "person", id: "usr_maya01" };
+export const AGENT: CtxSeed["principal"] = { kind: "agent", id: "agt_scout01" };
 const SERVICE: CtxSeed["principal"] = { kind: "service", id: "svc_engine01" };
 const APPROVED = "approval-token-for-this-payload";
 
@@ -39,7 +40,7 @@ const NESTED = [
   "files.get",
 ];
 
-function stack(o: RigOptions = {}) {
+export function stack(o: RigOptions = {}, authorize: (req: { action: { level: string } }) => unknown = () => ALLOW) {
   const r = rig(o);
   const parked: { cap: string; act: string; principal: string }[] = [];
   const commits: CommitBatch[] = [];
@@ -47,6 +48,7 @@ function stack(o: RigOptions = {}) {
     "mail.send": (ctx, input) => send(ctx, input),
     "mail.send_as": (ctx, input) => sendAs(ctx, input),
     "mail.send_preview": (ctx, input) => sendPreview(ctx, input),
+    "mail.send_cancel": (ctx, input) => sendCancel(ctx, input),
   };
   for (const name of NESTED) handlers[name] = (_ctx, input) => r.ctx.call(name, input);
   const gate: GateHook = {
@@ -64,14 +66,14 @@ function stack(o: RigOptions = {}) {
   const invoke = createInvoke({
     caps: indexCapabilities(registry.capabilities as unknown as CapabilityDef[]),
     validateInput,
-    authorize: () => ALLOW,
+    authorize: authorize as never,
     handler: (name) => handlers[name],
     commit: async (b) => {
       commits.push(b);
       return b.events.map((e, i) => ({ ...e, seq: commits.length * 10 + i + 1 }));
     },
     gate,
-    services: () => ({ db: r.h.ctx.db }),
+    services: () => ({ db: r.h.ctx.db, schedule: r.ctx.schedule }),
     now: () => r.ctx.now(),
   });
   const as = (principal: CtxSeed["principal"], more: Partial<CtxSeed> = {}): CtxSeed => ({
@@ -115,7 +117,7 @@ test("the Gate rule: a person at a screen skips it; an agent, an automation and 
 
 test("a person's own send skips the Gate and goes out, with the trace id in the header and on the row", async () => {
   const s = stack();
-  const input = sendIn();
+  const input = sendIn({ holdFor: 0 });
   const { output, traceId } = done(await s.invoke("mail.send", input, s.as(PERSON)));
   assert.equal(output.status, "sent");
   assert.deepEqual(s.parked, []);
@@ -163,7 +165,7 @@ test("automations are held like agents; the same call from a person at a screen 
   assert.deepEqual([auto.status, asPerson.status], ["held", "held"]);
   assert.equal(s.parked.length, 2);
   assert.equal(s.r.sent().length, 0);
-  const screen = await s.invoke("mail.send", sendIn(), s.as(PERSON, { origin: "user" }));
+  const screen = await s.invoke("mail.send", sendIn({ holdFor: 0 }), s.as(PERSON, { origin: "user" }));
   assert.equal(screen.status, "ok");
   assert.equal(s.r.sent().length, 1);
 });
@@ -218,6 +220,6 @@ test("a suppressed recipient through the pipeline: the call succeeds as suppress
 
 test("the clock the pipeline gives the handler is the Space's", async () => {
   const s = stack();
-  const { output } = done(await s.invoke("mail.send", sendIn(), s.as(PERSON)));
+  const { output } = done(await s.invoke("mail.send", sendIn({ holdFor: 0 }), s.as(PERSON)));
   assert.equal(row(s.r, String(output.messageId))!.sentAt, NOW);
 });

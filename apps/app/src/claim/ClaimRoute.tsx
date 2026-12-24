@@ -2,20 +2,11 @@
 // There is no preflight: the first call tells (auth.invalid_code, auth.expired), and a refused call does not spend the link. The one thing known without asking: a session on this very Space means it has its owner, so nobody is sent through a form that cannot work. The claim itself is ./claim.ts.
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
-import { holdKeyOnOwnNode } from "../../../../client/src/gateway/local-key.ts";
-import { keepKey } from "../../../../client/src/gateway/key-keeper.ts";
-
-/** The key goes to this computer's node and is kept sealed on this device, so the next launch opens with no password. */
-const holdAndKeep = async (baseUrl: string, token: string, key: Uint8Array): Promise<boolean> => {
-  const held = await holdKeyOnOwnNode(baseUrl, token, key);
-  if (held) await keepKey(key, token);
-  return held;
-};
+import { claimWithPassword, finishClaim, holdAndKeep } from "./claim-web.ts";
 import { loadCryptoKeys } from "../../../../client/src/crypto/load.ts";
 import { makeRecoveryCode } from "../join/JoinFlow.tsx";
 import { createCapCaller } from "../shell/session/caps.ts";
-import { openRealSession } from "../shell/session/session.ts";
-import { readStoredSessions, readStoredSpace, spaceAddress, writeStored } from "../shell/session/stored.ts";
+import { readStoredSessions, readStoredSpace, spaceAddress } from "../shell/session/stored.ts";
 import { claimAppLink } from "../shell/session/entry.ts";
 import { useRelayAddress } from "../shell/session/use-relay-address.ts";
 import { knownIdentity } from "../join/identity.ts";
@@ -24,10 +15,9 @@ import { carried, checkKnownCode, haveAccountDeps, knownProof, rememberAccount }
 import { HaveAccount } from "../join/HaveAccount.tsx";
 import { claimOwner } from "./claim.ts";
 import { fingerprintOf, spaceIdOf, spaceNameOf } from "./logic.ts";
-import { storeClaimedOwnerSession } from "./session.ts";
 import { ClaimOwner } from "./ClaimOwner.tsx";
 import { deviceFor } from "../join/logic.ts";
-import { prefillFor, rememberClaimed } from "../onboarding/doors.ts";
+import { prefillFor } from "../onboarding/doors.ts";
 
 /** A browser on a computer (not a phone) can hand a claim link to the desktop app, where the person's account already is. */
 function onComputer(): boolean {
@@ -96,21 +86,7 @@ export function ClaimRoute({
         signInLabel="Open"
       />
     );
-  const finish = async (claimed: { token: string }, username: string): Promise<void> => {
-    const authenticated = createCapCaller({ baseUrl, token: () => claimed.token });
-    await storeClaimedOwnerSession(
-      { baseUrl, token: claimed.token, spaceId, username: username.trim().toLowerCase() },
-      {
-        open: () => openRealSession({ baseUrl, token: claimed.token }),
-        getSpace: async () => {
-          const current = ((await authenticated("spaces.get", {})) as { space: { id: string; fingerprint: string } })
-            .space;
-          return { id: current.id, marker: current.fingerprint };
-        },
-        persist: writeStored,
-      },
-    );
-  };
+  const finish = (claimed: { token: string }, username: string): Promise<void> => finishClaim(baseUrl, spaceId, claimed, username);
   const claim = async (v: {
     name: string;
     username: string;
@@ -118,32 +94,16 @@ export function ClaimRoute({
     recoveryCode: string;
     spaceName?: string;
   }): Promise<void> => {
-    const { makeBundle, wipe } = await loadCryptoKeys();
-    const claimed = await claimOwner(
-      {
-        call,
-        makeBundle: (password, recoveryCode, id) => makeBundle(password, recoveryCode, { spaceId: id }),
-        holdKey: (t, key) => holdAndKeep(baseUrl, t, key),
-        wipe,
-      },
-      {
-        token,
-        spaceId,
-        name: v.name,
-        username: v.username,
-        password: v.password,
-        recoveryCode: v.recoveryCode,
-        ...deviceFor(deviceClass),
-      },
-    );
-    await finish(claimed, v.username);
-    // a Space name typed on the owner's card is saved with the claim (prototype scene team-1-account); a refusal does not undo the claim
-    if (v.spaceName)
-      await createCapCaller({ baseUrl, token: () => claimed.token })("spaces.update", {
-        name: v.spaceName,
-        logoFileId: null,
-      }).catch(() => undefined);
-    rememberClaimed({ name: v.name, username: v.username, address: baseUrl });
+    await claimWithPassword(baseUrl, {
+      token,
+      spaceId,
+      name: v.name,
+      username: v.username,
+      password: v.password,
+      recoveryCode: v.recoveryCode,
+      ...(v.spaceName ? { spaceName: v.spaceName } : {}),
+      deviceClass,
+    });
     onDone();
   };
   // An account the person already has: the same keys, opened on this device, and a new Space key for this Space. No new recovery code; a new password only when the recovery code proved it.

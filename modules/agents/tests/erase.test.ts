@@ -308,3 +308,123 @@ test("the people who chat privately with the agent are named to its owner; an ad
   const seen = await h["agents.delete_preview"]!(admin, { agentId: a.agentId });
   assert.deepEqual([seen.chatPeopleCount, seen.chatPeople], [2, []], "the count, no names");
 });
+
+// A person pressed Allow on the question: the Gate runs the parked call again in the agent's name, with the person who said yes beside it (host/src/invoke.ts, gate.release).
+const released = (hn: Harness, approvedBy: string, managers: string[] = []): Harness["ctx"] =>
+  ({
+    ...hn.ctx,
+    principal: { kind: "agent", id: "agt_other" },
+    actingFor: approvedBy,
+    approvedBy,
+    callerCap: "gate.release",
+    mayAll: (people: readonly string[]) => people.every((p) => managers.includes(p)),
+  }) as unknown as Harness["ctx"];
+
+test("after a person who may delete the agent pressed Allow, the parked delete runs and records who said yes", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  assert.deepEqual(await h["agents.delete_for_good"]!(released(hn, DANA), { agentId: a.agentId }), { erasing: true });
+  const row = hn.ctx.db.all("SELECT requestedBy FROM agents_erase WHERE agentId = ?", a.agentId)[0] as Record<
+    string,
+    unknown
+  >;
+  assert.equal(row["requestedBy"], DANA);
+});
+
+test("a yes from somebody who may not delete the agent deletes nothing", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  assert.equal(
+    await failure(() => h["agents.delete_for_good"]!(released(hn, "usr_stranger"), { agentId: a.agentId })),
+    "validation.not_found",
+  );
+  assert.deepEqual(hn.named("agent.erasing"), []);
+  // somebody who manages agents in the Space may, though it is not theirs
+  assert.deepEqual(
+    await h["agents.delete_for_good"]!(released(hn, "usr_admin", ["usr_admin"]), { agentId: a.agentId }),
+    { erasing: true },
+  );
+});
+
+test("a yes that was given for something else does not carry over to deleting an agent", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  const inherited = { ...released(hn, DANA), callerCap: "kits.install" } as unknown as Harness["ctx"];
+  assert.equal(
+    await failure(() => h["agents.delete_for_good"]!(inherited, { agentId: a.agentId })),
+    "validation.precondition_failed",
+  );
+  assert.deepEqual(hn.named("agent.erasing"), []);
+});
+
+test("an agent can not delete itself, even after a person pressed Allow", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  const itself = { ...released(hn, DANA), principal: { kind: "agent", id: a.agentId } } as Harness["ctx"];
+  assert.equal(await failure(() => h["agents.delete_for_good"]!(itself, { agentId: a.agentId })), "validation.precondition_failed");
+  assert.deepEqual(hn.named("agent.erasing"), []);
+});
+
+test("who pressed Allow decides it, not the person the agent works for", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  const stranger = { ...released(hn, "usr_stranger"), actingFor: DANA } as Harness["ctx"];
+  assert.equal(await failure(() => h["agents.delete_for_good"]!(stranger, { agentId: a.agentId })), "validation.not_found");
+  const owner = { ...released(hn, DANA), actingFor: "usr_stranger" } as Harness["ctx"];
+  assert.deepEqual(await h["agents.delete_for_good"]!(owner, { agentId: a.agentId }), { erasing: true });
+});
+
+/** What governance and chat say about holds: `on` holds the agent's own person, `chat` a chat with it. */
+const holds = (hn: Harness, now: { on: boolean; chat?: boolean }): void => {
+  hn.world.answer("host.hook.call.governance.on_hold", ((i: { input: { items: { id: string }[] } }) => ({
+    held: now.on ? i.input.items.map((x) => x.id) : [],
+    overridden: false,
+  })) as never);
+  hn.world.answer("host.hook.call.chat.erase_agent", (() => ({ held: now.chat === true })) as never);
+};
+
+test("legal hold: an agent whose Trash time ran out stays while it is held, and goes once the hold is released", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  hn.advance(TRASH_KEEP_MS + 86_400_000);
+  hn.world.answer("governance.retention.get", () => ({ kinds: [{ key: "trash", value: "30d" }] }));
+  const now = { on: true, chat: false };
+  holds(hn, now);
+  assert.deepEqual(await sweepExpired(hn.ctx as never), []);
+  Object.assign(now, { on: false, chat: true });
+  assert.deepEqual(await sweepExpired(hn.ctx as never), [], "a held chat with it counts too");
+  assert.deepEqual(hn.named("agent.erasing"), []);
+  now.chat = false;
+  assert.deepEqual(await sweepExpired(hn.ctx as never), [a.agentId]);
+});
+
+test("legal hold: a hold that lands after the press stops the job before its first store, and it goes on once released", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  assert.deepEqual(await h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId }), { erasing: true });
+  const now = { on: true };
+  holds(hn, now);
+  assert.deepEqual(await runErase(hn.ctx as never), []);
+  assert.deepEqual(stepsCalled(hn), [], "no store was cleared");
+  assert.equal(hn.ctx.db.all("SELECT id FROM agents_agent WHERE id = ?", a.agentId).length, 1);
+  now.on = false;
+  hn.advance(3_600_000);
+  assert.deepEqual(await runErase(hn.ctx as never), [a.agentId]);
+});
+
+test("legal hold: an answer that cannot be read starts nothing", async () => {
+  const hn = world();
+  const a = await make(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  hn.world.answer("host.hook.call.governance.on_hold", (() => ({})) as never);
+  await assert.rejects(h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId }));
+  assert.deepEqual(hn.named("agent.erasing"), []);
+  assert.deepEqual(stepsCalled(hn), []);
+});

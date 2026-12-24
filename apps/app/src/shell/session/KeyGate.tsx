@@ -169,12 +169,13 @@ export function KeyGate({
 export async function gateState(d: {
   own: boolean;
   restored: boolean;
-  status(): Promise<"held" | "locked" | "unreachable">;
+  status(): Promise<"held" | "locked" | "unreachable" | "signedout">;
   rehand(): Promise<boolean>;
   passwordKey(): Promise<"yes" | "no" | "unknown">;
 }): Promise<"open" | "nopassword" | "wait" | "ask"> {
   const st = await d.status();
-  if (st === "held") return "open";
+  // signed out: go on, the shell reads the session and shows signing in
+  if (st === "held" || st === "signedout") return "open";
   if (st === "unreachable") return d.own ? "wait" : "open";
   if (d.restored && (await d.rehand())) return "open";
   const pw = await d.passwordKey();

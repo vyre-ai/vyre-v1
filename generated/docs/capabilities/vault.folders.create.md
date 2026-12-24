@@ -11,7 +11,7 @@ Make a vault folder (Mine, or Shared when the person may create shared items)
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

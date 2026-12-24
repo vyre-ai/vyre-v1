@@ -39,6 +39,10 @@ type Out = {
       agents: Array<{
           agentId: string;
           state: "working" | "waiting" | "replied" | "stopped";
+          deliveredAt?: number;
+          seenAt?: number;
+          pickedAt?: number;
+          doneAt?: number;
         }>;
     }>;
 };
@@ -69,6 +73,10 @@ type Out = {
         "agents": [
           {
             "agentId": "agt_a1b2c3",
+            "deliveredAt": 1760000000000,
+            "doneAt": 1760000000000,
+            "pickedAt": 1760000000000,
+            "seenAt": 1760000000000,
             "state": "working"
           }
         ],

@@ -2,6 +2,7 @@
 // a crew job's is `crew`. The node is made at the turn's first phase (idempotent by `turn:<turnId>`, so a missing "started" is made up by whichever phase comes first), moved at each phase, and the turn's tokens are
 // written once as a usage event. Nothing here can stop or slow a turn: a call that fails is logged and the next phase repairs the node.
 // DECISION: the mirror reads nothing the engine does not already hold (the turn row) except the thread's kind, title and parent, asked once per thread from threads.get and kept.
+import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../lib/words/failure.ts";
 import { stepWords } from "../../lib/plain-words.ts";
 import { costOf } from "./turn-cost.ts";
 import type { TurnRow } from "../../agent/src/turn-engine/types.ts";
@@ -16,13 +17,21 @@ interface Extra {
   runId?: string | undefined;
   /** the tool the held call was for, to say what it asks to do */
   tool?: string | undefined;
+  /** a failed try whose work goes on by itself at this time (a full AI plan, or a goal's budget) */
+  waits?: number | undefined;
 }
+/** What sleeping work waits for, when it is not the AI plan. */
+const WAITS_FOR: Readonly<Record<string, string>> = { [GOAL_BUDGET]: "more budget", [GOAL_BUDGET_BUSY]: "other work to finish", [AI_PAUSED]: "AI to be resumed" };
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
 export interface MirrorHost {
   call: Call;
   /** an agent's name in words, for the row */
   nameOf?: ((agentId: string) => Promise<string | undefined>) | undefined;
+  /** the turn whose node this turn goes on under: itself, or the first try of work that waited for a full AI plan */
+  firstTry?: ((turnId: string) => string) | undefined;
   log?: ((msg: string, attrs?: Record<string, unknown>) => void) | undefined;
+  /** the routine's run that woke this turn, if one did: the two are one piece of work, and whoever counts work must be able to tell */
+  runOf?: ((threadId: string, qseq: number) => string | undefined) | undefined;
 }
 interface ThreadFacts {
   kind: string;
@@ -40,7 +49,7 @@ export function nodeKindOf(threadKind: string): "turn" | "helper" | "crew" {
 
 /** What the mirror needs of a turn: a lost turn (a host that died under it) is not in the engine's rows, so it is known by these alone. */
 export type TurnFacts = Pick<TurnRow, "id" | "threadId" | "agentId"> &
-  Partial<Pick<TurnRow, "asker" | "model" | "tokensIn" | "tokensOut" | "info">>;
+  Partial<Pick<TurnRow, "asker" | "model" | "tokensIn" | "tokensOut" | "info" | "qseq">>;
 
 /** What a held call asks to do, in words: the plain line for a file, command or web step, else the tool's own name made readable ("Mail send"). */
 function askWhat(tool: string): string {
@@ -122,7 +131,7 @@ export function createNodeMirror(h: MirrorHost) {
     });
   }
 
-  /** Read as the person the helper works for: a private agent answers its own person, and a read as the server is refused (rc.43), which dropped the limits from the record and let what was made of the work start without them. */
+  /** Read as the person the work is for: a private agent answers its own person, and a read as the server is refused (rc.43), which dropped the limits from the record and let what was made of the work start without them. */
   async function toolLimits(
     agentId: string,
     asker: string,
@@ -138,12 +147,35 @@ export function createNodeMirror(h: MirrorHost) {
       const denied = list(a?.agent?.toolsDenied);
       return allowed.length + denied.length > 0 ? { tools: { allowed, denied } } : undefined;
     } catch (err) {
-      h.log?.("a helper's tool limits could not be read, so the node says they are unknown", {
+      h.log?.("an agent's tool limits could not be read, so the node says they are unknown", {
         agentId,
         error: err instanceof Error ? err.message : String(err),
       });
       return { toolsUnknown: true }; // the node is made all the same, saying the limits are unknown (nothing recorded would mean "no limits"): a save or a re-run reads them again and refuses if it still cannot
     }
+  }
+
+  /** The next try of work that waited: its node runs again. False when a pause or a limit above it holds the node. */
+  async function wakeNode(id: string, attempt: number, status: string): Promise<boolean> {
+    let at = status;
+    if (at === "waiting")
+      at = (
+        (await h.call("runs.node.move", { runId: id, attempt, to: "queued", why: "woke" })) as {
+          node: { status: string };
+        }
+      ).node.status;
+    if (at === "queued") {
+      try {
+        await h.call("runs.node.move", { runId: id, attempt, to: "running", why: "claimed" });
+        return true;
+      } catch (err) {
+        h.log?.("work that waited could not be shown as running again", {
+          runId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return at === "running";
   }
 
   async function one(turn: TurnFacts, phase: Phase, extra: Extra): Promise<void> {
@@ -154,8 +186,11 @@ export function createNodeMirror(h: MirrorHost) {
     if (!agentNames.has(turn.agentId))
       agentNames.set(turn.agentId, await h.nameOf?.(turn.agentId).catch(() => undefined));
     const who = agentNames.get(turn.agentId);
-    // what the helper's tools were limited to when it began, so what is made of the work later (saved as an agent, started again) has the same limits and says so truthfully; an agent with no limits has none to record
-    const policy = kind === "helper" && phase === "started" ? await toolLimits(turn.agentId, asker) : undefined;
+    // what the agent's tools were limited to when the work began, so what is made of it later (saved as an agent, started again) has the same limits and says so truthfully; an agent with no limits has none to record
+    const policy = phase === "started" ? await toolLimits(turn.agentId, asker) : undefined;
+    // asked here, after a wait, because a routine writes down which turn it woke only after the turn has begun
+    const forRun = turn.qseq === undefined ? undefined : h.runOf?.(turn.threadId, turn.qseq);
+    const first = h.firstTry?.(turn.id) ?? turn.id;
     const started = (await h.call("runs.node.start", {
       kind,
       owner: asker,
@@ -167,7 +202,8 @@ export function createNodeMirror(h: MirrorHost) {
       ...(who ? { whoName: who } : {}),
       ...(f?.title && kind !== "turn" ? { name: f.title } : {}),
       ...(kind !== "turn" && f?.parentThreadId ? { parentThread: f.parentThreadId } : {}),
-      idemKey: `turn:${turn.id}`,
+      ...(forRun ? { origin: { forRun } } : {}),
+      idemKey: `turn:${first}`,
       // a helper that was told to wait for others has its node already, queued: its first turn is that node
       ...(kind === "helper" ? { adoptKey: `helper:${turn.threadId}` } : {}),
       running: true,
@@ -175,7 +211,25 @@ export function createNodeMirror(h: MirrorHost) {
     const id = started.node.id;
     const attempt = started.node.attempt;
     nodeOf.set(turn.id, id);
+    const goesOn = first !== turn.id && phase !== "cancelled" ? await wakeNode(id, attempt, started.node.status) : true;
     if (phase === "started") return;
+    if (phase === "failed" && extra.waits !== undefined) {
+      if (goesOn)
+        await h.call("runs.node.move", {
+          runId: id,
+          attempt,
+          to: "waiting",
+          why: "slept",
+          wake: { kind: "time", label: WAITS_FOR[extra.code ?? ""] ?? "the AI plan to be free", dueAt: extra.waits },
+        });
+      return;
+    }
+    // a limit above it kept the node from running again though its turn ran: it is closed, never left open for ever
+    if (!goesOn && phase === "completed") {
+      await usage(id, turn);
+      await h.call("runs.node.move", { runId: id, attempt, to: "stopped", why: "stopped", stopReason: "limit" });
+      return;
+    }
     if (phase === "waiting") {
       const wake = extra.runId
         ? { kind: "child", label: "what it is waiting for", on: { run: extra.runId } }

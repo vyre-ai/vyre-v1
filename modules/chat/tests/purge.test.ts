@@ -2,6 +2,7 @@
 // older than a cutoff, oldest first in batches, leaving threads listed in skipThreadIds untouched. Other chats are never touched; erasing twice is `erased: false`.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { eraseAgent } from "../handlers/erase-agent.ts";
 import { handlers } from "../impl.ts";
 import { DANA, DRAFTER, INTAKE, MAYA, assertEventsConform, harness as baseHarness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -163,6 +164,7 @@ test("a transcript file at chats/<id>/transcript.md goes with its chat: deleted 
   assert.deepEqual(
     hn.callLog.map((c) => [c.cap, c.input["fileId"] ?? c.input["path"]]),
     [
+      ["host.hook.call.governance.on_hold", undefined],
       ["files.resolve", `chats/${gone}/transcript.md`],
       ["files.delete", "fil_trans0001"],
       ["files.purge", "fil_trans0001"],
@@ -184,4 +186,35 @@ test("a purge names the messages it removed, and the chats it erased each get th
   const purged = hn.emitted.find((e) => e.name === "transcripts.purged")!;
   assert.deepEqual([...(purged.payload["messageIds"] as string[])].sort(), [...ids].sort());
   assert.deepEqual(assertEventsConform(hn), []);
+});
+
+test("an agent's chats on legal hold: chat itself refuses and clears nothing, whoever asks: one held chat keeps the others too", async () => {
+  let held = "";
+  const hn = baseHarness({
+    calls: {
+      "files.resolve": () => {
+        throw notFound();
+      },
+      "host.hook.call.governance.on_hold": (i) => ({
+        held: (i as { input: { items: { id: string }[] } }).input.items.map((x) => x.id).filter((x) => x === held),
+        overridden: false,
+      }),
+    },
+  });
+  const ids = [await chat(hn, "free words"), await chat(hn, "words to keep")];
+  // the one that is erased last: asking per chat would have erased the other by then
+  held = String(hn.rows("SELECT id FROM chat_thread").at(-1)!["id"]);
+  const before = count(hn, "chat_message");
+  assert.equal((await eraseAgent(hn.ctx, { agentId: INTAKE, dry: true })).held, true);
+  await assert.rejects(eraseAgent(hn.ctx, { agentId: INTAKE }), (e) =>
+    /on legal hold/.test(JSON.stringify((e as { error?: unknown }).error)),
+  );
+  assert.equal(count(hn, "chat_message"), before);
+  assert.deepEqual(
+    hn.rows("SELECT id FROM chat_thread").map((r) => r["id"]).sort(),
+    [...ids].sort(),
+  );
+  held = "";
+  await eraseAgent(hn.ctx, { agentId: INTAKE });
+  assert.equal(count(hn, "chat_thread"), 0);
 });

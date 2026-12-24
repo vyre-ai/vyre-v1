@@ -14,7 +14,15 @@ import type { Caller } from "./seed.ts";
 // Boundary B2 keeps the node:sqlite module out of the import lines of modules: only the host builds a ctx and opens databases. A test still needs a real SQL engine behind the host's
 // table guard, so the fixture asks the runtime for the built-in. Swap this for the testkit's in-memory database when it exports one.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-const migration = ["0001_gate_holds.sql", "0002_hold_result.sql", "0003_grants.sql", "0005_hold_asked_by.sql"]
+const migration = [
+  "0001_gate_holds.sql",
+  "0002_hold_result.sql",
+  "0003_grants.sql",
+  "0005_hold_asked_by.sql",
+  "0006_text_source.sql",
+  "0007_hold_stands.sql",
+  "0007_left.sql",
+]
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"))
   .join("\n");
 export const TRACE = "0123456789abcdef0123456789abcdef";
@@ -40,6 +48,9 @@ type Callee = (input: any, who: Caller, opts?: CallOpts) => unknown; // eslint-d
 
 export interface HarnessOptions {
   now?: number;
+  /** give the Gate a way to read as a person; off, it has none */
+  readAs?: boolean;
+  wordsAlong?: GateCtx["wordsAlong"];
   authorize?: (
     who: { id: string },
     action: { perm: string | null; level: string },
@@ -47,16 +58,16 @@ export interface HarnessOptions {
   ) => boolean;
   /** make ctx.schedule fail, as it does while the host has no scheduler */
   noScheduler?: boolean;
+  /** ctx.keys, the repeat store's started keys */
+  keys?: GateCtx["keys"];
 }
-
-const norm = (a: unknown): unknown => (a === undefined ? null : a);
 
 export function harness(o: HarnessOptions = {}) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
   const raw: Db = {
-    all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
-    run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
+    all: (sql, ...args) => sqlite.prepare(sql).all(...(args as never[])),
+    run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args as never[])).changes) }),
   };
   let clock = o.now ?? NOW;
   let events: Ev[] = [];
@@ -76,9 +87,11 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
       trace: { traceId: TRACE },
       depth: who.depth ?? (cap === "gate.park" ? 0 : 1),
+      ...(who.forwarded ? { forwarded: true } : {}),
       ...((who.origin ?? (cap === "gate.park" ? "gate" : undefined)) ? { origin: who.origin ?? "gate" } : {}),
       ...(who.device ? { device: who.device } : {}),
       ...(who.run ? { run: who.run } : {}),
+      ...(who.callerCap ? { callerCap: who.callerCap } : {}),
       now: () => clock,
       db: scopedDb("gate", raw, TRACE),
       emit(name, subject, payload) {
@@ -98,6 +111,13 @@ export function harness(o: HarnessOptions = {}) {
       authorize: (action, resource) => ({
         effect: (o.authorize ?? (() => false))(who, action, resource) ? "allow" : "deny",
       }),
+      ...(o.readAs ? { readAs: async (_who, c, input) => {
+        const fn = callees[c];
+        if (!fn) throw Object.assign(new Error(c), { code: "permission.not_found" });
+        return fn(input);
+      } } satisfies Partial<GateCtx> : {}),
+      ...(o.wordsAlong ? { wordsAlong: o.wordsAlong } : {}),
+      mayAll: (people, action, resource) => people.every((p) => (o.authorize ?? (() => false))({ id: p, kind: "person" }, action, resource)),
       schedule: async (at, c, input) => {
         if (o.noScheduler) throw new Error("no scheduler");
         const id = `sch_${++schSeq}`;
@@ -117,6 +137,7 @@ export function harness(o: HarnessOptions = {}) {
           return new Uint8Array(Buffer.from(body, "base64"));
         },
       },
+      ...(o.keys ? { keys: o.keys } : {}),
       log: { warn: () => undefined },
     };
   }
@@ -195,3 +216,10 @@ export function reasonOf(e: unknown): unknown {
   return ((e as { error?: { details?: { reason?: unknown } } } | null)?.error?.details ?? {}).reason;
 }
 export { NOW };
+
+/** Everybody here is in the chat they write in; a test about somebody who is not takes that away. */
+export const inChatHarness = (o: NonNullable<Parameters<typeof harness>[0]> = {}): Harness => {
+  const h = harness({ ...o, authorize: (who, action, r) => r.type === "thread" || (o.authorize?.(who, action, r) ?? false) });
+  h.callee("threads.get", (i: { threadId: string }) => ({ thread: { threadId: i.threadId } }));
+  return h;
+};

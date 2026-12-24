@@ -11,7 +11,7 @@ Raise a person sync epoch (device revoked, person suspended or removed, password
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

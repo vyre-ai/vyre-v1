@@ -16,8 +16,11 @@ import { speed } from "../../speed/recorder.ts";
 import { PressProbe } from "../../../../../ui/src/theme/pending.ts";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { lazyPart } from "../../../../../ui/src/Lazy/index.tsx";
+import { currentPathname, isV2Path } from "../../v2/path.ts";
 import type { ReactElement } from "react";
 import { View, useWindowDimensions } from "react-native";
+import { mark } from "../../startup/marks.ts";
+import { createAppClock } from "../../v2/clock.ts";
 import { States } from "../../../../../ui/src/States/index.tsx";
 import { forgetKey } from "../../../../../client/src/gateway/key-keeper.ts";
 import { dropKeyOnOwnNode } from "../../../../../client/src/gateway/local-key.ts";
@@ -54,6 +57,8 @@ import { readStored, rewriteStored, verifyStoredSession, writeStored } from "./s
 import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
 import { VaultUnlockHost } from "./VaultUnlockHost.tsx";
+import { BackToNew } from "../../v2/BackToNew.tsx";
+import { keepsOld, leaveOld, toFront } from "../../v2/front.ts";
 import { SignHost } from "./SignHost.tsx";
 import { teamActions } from "./team-actions.ts";
 import { ReportHost } from "../report/ReportHost.tsx";
@@ -66,6 +71,8 @@ import { anyUnread } from "../../places/chats/sidebar/model.ts";
 import type { RecentOut } from "../../places/chats/sidebar/model.ts";
 
 const PhoneHost = lazyPart(() => import("./PhoneHost.tsx").then((m) => ({ default: m.PhoneHost })));
+// /v2: the Vyre 2.0 surfaces over this Space (apps/app/src/v2), loaded only at that address
+const V2Host = lazyPart(() => import("../../v2/V2Host.tsx").then((m) => ({ default: m.V2Host })));
 
 const tabsStorage = () => {
   const ls = (
@@ -212,6 +219,35 @@ export function ShellHost({
     offline: false,
   });
 
+  // a 2.0 page that could not reach the company asks again quietly, and opens once it gets an answer; the page stays still meanwhile.
+  // It says so only after a few seconds: a company that has just moved fails once and repairs itself
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    if (failed === null || session || !isV2Path(currentPathname())) return undefined;
+    const clock = createAppClock(null);
+    let over = false;
+    let stopAsk = (): void => undefined;
+    const tell = clock.later(4000, () => {
+      setTold(true);
+      mark("app.usable"); // the launch screen leaves: this page is what there is to see
+    });
+    const ask = (): void => {
+      stopAsk = clock.later(3000, () => {
+        // the real question, not a health check: a server can be healthy and still answer this with an error. A refusal only means ask again
+        void Promise.allSettled([createCapCaller({ baseUrl: stored.baseUrl, token: () => null })("identity.sign_in_options", {})]).then(([r]) => {
+          if (over) return;
+          if (r.status === "fulfilled") setAttempt((n) => n + 1);
+          else ask();
+        });
+      });
+    };
+    ask();
+    return () => {
+      over = true;
+      tell();
+      stopAsk();
+    };
+  }, [failed, session, stored.baseUrl]);
   useEffect(() => {
     onHub(hub);
     return () => onHub(null);
@@ -800,6 +836,12 @@ export function ShellHost({
   useEffect(() => {
     if (consoleDoor && location.place !== "console") hub.go("console");
   }, [consoleDoor, location.place, hub]);
+  // Nor is there one for a guest: its address opens what was shared with them, on 2.0. Not at the door above, which would open the Console again,
+  // and not on 2.0 itself: the tab still remembers the Console there, and would load the front without end
+  const guestConsole = !consoleDoor && !isV2Path(currentPathname()) && location.place === "console" && session?.runtime.me.guest === true;
+  useEffect(() => {
+    if (guestConsole) toFront();
+  }, [guestConsole]);
   const renderPlace = (ctx: PlaceContext): ReactElement =>
     failed !== null && session === null ? (
       <States
@@ -843,6 +885,8 @@ export function ShellHost({
   const signOutRef = useRef<() => void>(() => undefined);
   const signOut = (): void => {
     forgetKey(stored.token);
+    // the next person to sign in on this tab gets 2.0, whoever this was
+    leaveOld();
     void dropKeyOnOwnNode(stored.baseUrl, stored.token).catch(() => undefined);
     void unlinkComputer(stored);
     // always through the revoke queue (revoke-token.ts): sent now with the stored token, whether or not the session has opened; if it gets no answer (offline, the Space down, the page closed) it is sent again at the next start
@@ -853,8 +897,9 @@ export function ShellHost({
   const selectSpace = (id: string): void => {
     if (id === stored.def.spaceId) return;
     const target = catalogue.find((item) => item.def.spaceId === id);
-    if (!target || !onSwitchSpace) return;
-    sessionTheme(target, false);
+    if (!onSwitchSpace) return;
+    // not signed in there any more: the gate leads to its sign-in
+    if (target) sessionTheme(target, false);
     onSwitchSpace(id);
   };
   const renderNewTab = (): ReactElement => (
@@ -997,6 +1042,7 @@ export function ShellHost({
         call={session?.call ?? null}
         space={{ kind: stored.def.kind === "personal" ? "personal" : "team", name: stored.def.name }}
         mac={isMacShell()}
+        firstRun={keepsOld("")}
         runtime={session?.runtime ?? null}
         person={session?.me.id ?? null}
         personName={session?.me.name ?? null}
@@ -1006,7 +1052,10 @@ export function ShellHost({
         {...(onAddSpace ? { onAddSpace } : {})}
       >
         <>
-          {el}
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <BackToNew />
+            <View style={{ flex: 1, minHeight: 0 }}>{el}</View>
+          </View>
           <VaultUnlockHost />
           <SignHost rt={session?.runtime ?? null} />
           <ReportHost
@@ -1018,7 +1067,36 @@ export function ShellHost({
       </OnboardingHost>
     </>
   );
-  if (deadConsole)
+  // without a session a 2.0 address never shows the old screens: an empty page while the company loads, and "Try again" when it does not answer
+  if (isV2Path(currentPathname()) && !session)
+    return (
+      <View
+        testID={failed === null || !told ? "v2-wait" : "v2-unreachable"}
+        style={{ flex: 1, justifyContent: "center", backgroundColor: "var(--win)" as string }}
+      >
+        {failed === null || !told ? null : (
+          <States
+            kind="error"
+            message={`${stored.def.name} is not answering`}
+            cause="It may be restarting. This page opens by itself when it is back."
+            retryable
+            retryLabel="Try again"
+            onRetry={() => setAttempt((n) => n + 1)}
+            {...(onYourSpaces ? { second: { label: "Your Spaces", onPress: onYourSpaces } } : {})}
+          />
+        )}
+      </View>
+    );
+  if (session && isV2Path(currentPathname()))
+    return (
+      <Suspense fallback={<View style={{ flex: 1, backgroundColor: "var(--win)" as string }} />}>
+        <V2Host runtime={session.runtime} onSignOut={signOut} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace: selectSpace } : {})} />
+        {/* 2.0 asks for the vault password and for a signature the same way the old screens did */}
+        <VaultUnlockHost />
+        <SignHost rt={session.runtime} />
+      </Suspense>
+    );
+  if (deadConsole || guestConsole)
     return <View testID="console-redirect" style={{ flex: 1, backgroundColor: "var(--win)" as string }} />;
   // on a computer the Console is a place in the shell; at its own address nothing surrounds it. In the app on a phone it is not there (owner ruling, 3 Nov): PhoneHost draws the Chat-about-it line
   if (consoleDoor && location.place !== "console")

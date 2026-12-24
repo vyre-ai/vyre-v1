@@ -172,8 +172,13 @@ test(
     // the screen and the live view
     const shot = await screenshot(h.ctx, { computerId: id });
     assert.deepEqual([shot.width, shot.height], [800, 600]);
-    const live = await stream(h.ctx, { computerId: id });
-    assert.equal(live.transport, "mjpeg");
+    // its own address goes past Vyre, which could not end such a view when somebody takes the controls: it is given to nobody (record.ts stream)
+    await assert.rejects(stream(h.ctx, { computerId: id }), (e: unknown) => {
+      const said = JSON.stringify(e);
+      assert.match(said, /no_live_view/);
+      assert.doesNotMatch(said, /https?:/, "the refusal does not give the address away");
+      return true;
+    });
 
     // take over: agentd was told who, and the state says so
     const taken = await takeOver(h.ctx, { computerId: id });

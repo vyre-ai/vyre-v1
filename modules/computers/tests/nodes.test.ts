@@ -8,7 +8,7 @@ import { nodeHomeCheck, nodeJobs, nodeResult, nodeStreamInput, nodeStreamOpen } 
 import { mintTicket } from "../projections.ts";
 import { claimJobs, enqueueJob, LEASE_MS, submitJob, sweepJobs } from "../jobs.ts";
 import { nodeRun } from "../remote.ts";
-import { codeOf, harness, INTAKE, NOW, OMAR } from "../fixtures/harness.ts";
+import { asPerson, codeOf, harness, INTAKE, NOW, OMAR } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { fakeHost } from "../fixtures/fake-host.ts";
 
@@ -370,10 +370,11 @@ test("a viewer's ticket opens the view of its own computer once, and input only 
     null,
     "the Space's own computers are not served by a node socket",
   );
-  assert.equal(await nodeStreamInput(h.ctx, { computerId: "cmt_t", personId: "usr_dana" }), true);
-  assert.equal(await nodeStreamInput(h.ctx, { computerId: "cmt_t", personId: "usr_omar" }), false);
+  const by = (id: string) => asPerson(h, { kind: "person", id }).ctx;
+  assert.equal(await nodeStreamInput(by("usr_dana"), { computerId: "cmt_t" }), true);
+  assert.equal(await nodeStreamInput(by("usr_omar"), { computerId: "cmt_t" }), false);
   assert.equal(
-    await nodeStreamInput(h.ctx, { computerId: "cmt_w", personId: "usr_dana" }),
+    await nodeStreamInput(by("usr_dana"), { computerId: "cmt_w" }),
     false,
     "not at the controls once given back",
   );

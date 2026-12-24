@@ -27,6 +27,7 @@ Go on with the turns paused in a thread: each starts again as a turn of its own,
 type In = {
   threadId: string;
   agentId?: string;
+  qseq?: number;
 };
 ```
 
@@ -55,6 +56,7 @@ type Out = {
   "name": "example",
   "input": {
     "agentId": "agt_a1b2c3",
+    "qseq": 1,
     "threadId": "thr_a1b2c3"
   },
   "output": {

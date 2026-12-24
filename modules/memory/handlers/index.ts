@@ -39,6 +39,7 @@ import {
   pageSetVisibility,
   pageVersions,
 } from "./pages.ts";
+import { sourcesNoted } from "../read-words.ts";
 import { noteErase } from "./purge.ts";
 import { meaningRank, meaningStatusRead } from "./meaning.ts";
 import { maintain, questionResolve, questionsList, upkeepStatus } from "./upkeep.ts";
@@ -51,7 +52,7 @@ import { recordCorrection } from "./corrections.ts";
 import { chatLearningGet, chatLearningSet, learningToday } from "./learn.ts";
 import { profileAdd, profileContext, profileGet, profileMove, profileSuggest } from "./profile.ts";
 
-export const handlers = {
+export const handlers = sourcesNoted({
   "memory.search": search,
   "memory.read_note": readNote,
   "memory.facts_as_of": factsAsOf,
@@ -124,4 +125,4 @@ export const handlers = {
   "memory.profile.move": profileMove,
   "memory.profile.suggest": profileSuggest,
   "memory.profile.add": profileAdd,
-};
+});

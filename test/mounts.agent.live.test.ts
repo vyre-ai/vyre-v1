@@ -82,7 +82,8 @@ test("mounts live: a chat agent lists a mounted folder and reads its file throug
         | undefined;
       return holds?.find((h) => h.capName === "files.write") ?? null;
     });
-    assert.equal(hold.act, "approve", "the step waits for the person to allow it");
+    // held as an authority act since the door: a write to a mounted file by an agent is something a person decides, and Ask mode holds it too
+    assert.equal(hold.act, "authority", "the step waits for the person to allow it");
     assert.equal(
       (await ok(d, "files.read", { fileId: nda!.fileId, as: "text" })).text,
       "NDA v1",

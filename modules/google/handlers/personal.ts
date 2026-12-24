@@ -278,6 +278,7 @@ export async function userSigninLost(ctx: GoogleCtx, a: UserAccount): Promise<vo
         summary: "Google stopped accepting the saved sign-in.",
         why: "The mailbox does not sync until you sign in again. Mail already here stays.",
         assigned: { kind: "person", id: a.ownerId },
+        notes: { "person.only": "1" },
         source: { kind: "manual", id: a.accountId },
         blocks: [{ type: "mail_signin", v: 1, data: { provider: "google", address: a.email, accountId: a.accountId } }],
         actions: [{ key: "resolved", label: "Sign in again" }], // unblock tasks take resolved or cannot (modules/tasks/handlers/state.ts)

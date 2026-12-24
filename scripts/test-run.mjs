@@ -1,22 +1,27 @@
 #!/usr/bin/env node
-// Runs one `node --test` process per test file, in parallel, each under a hard cap (30 s, or capSec from test/slow.json, max 120).
+// Runs one `node --test` process per test file, in parallel, each under a hard cap (30 s, or capSec from test/slow.json, max 120, or 300 s for LONG in lib/slow-list.mjs).
 // Files listed in test/slow.json run only with --slow. A pass is cached on the runner by import-closure hash; failures never are.
-//   node scripts/test-run.mjs --all | --affected [base] | --files a b c   [--shard i/n] [--slow] [--no-cache] [--jobs N]
+//   node scripts/test-run.mjs --all | --affected [base] | --files a b c [--rest-ok]   [--shard i/n] [--slow] [--no-cache] [--no-skip] [--jobs N]
+// A file that skipped a test is never "ok": it reads skip (nothing ran) or part (some did not run), and --no-skip makes either a failure.
 import fs from "node:fs";
 import os from "node:os";
+import { leftOut } from "./lib/left-out.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { TEST, imports, cacheKey, noCache } from "./lib/graph.mjs";
+import { takeSlot } from "./lib/box-slots.mjs";
+import { TEST, importsAndNamed, cacheKey, noCache, startsServer, opensScreen } from "./lib/graph.mjs";
 import { splitPerf } from "./lib/perf-skip.mjs";
 import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
-import { withPatternSlow } from "./lib/slow-list.mjs";
+import { greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
+import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
+import { testEnv } from "./lib/test-env.mjs";
 import { ensureDeps } from "./shots/ensure-deps.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RUNNER_VERSION = "2";
-const MAX_SLOW = 73; // keep equal to MAX_ENTRIES in slow-check.ts (scripts/slow-check.test.ts fails when they differ)
+const RUNNER_VERSION = "3"; // 3: a pass kept before 23 Dec 2026 may have skipped tests in it
+const MAX_SLOW = 76; // keep equal to MAX_ENTRIES in slow-check.ts (scripts/slow-check.test.ts fails when they differ)
 const arg = (n) => process.argv.includes(n);
 const val = (n) => {
   const i = process.argv.indexOf(n);
@@ -33,6 +38,8 @@ if (counted > MAX_SLOW) {
   console.error(`test/slow.json has ${counted} entries, cap is ${MAX_SLOW}`);
   process.exit(1);
 }
+// a join shares its machine with other work, so a file that is fine alone can pass its limit there. It gives more time, and only it does
+const capTimes = Math.min(4, Math.max(1, Number(process.env.VYRE_TEST_CAP_TIMES) || 1));
 const slowBy = new Map(slow.map((s) => [s.file, s]));
 for (const s of slow)
   if (!(s.capSec <= 120) || !s.owner || !s.reason) {
@@ -58,12 +65,25 @@ else if (arg("--affected")) {
 files = files.filter((f) => TEST.test(f) && tracked.has(f)).sort();
 for (const e of withPatternSlow(files, slow, read)) slowBy.set(e.file, e); // slow by pattern (golden steps) as well as by list
 files = files.filter((f) => (arg("--slow") ? slowBy.has(f) : !slowBy.has(f)));
+// Files somebody named and this run leaves out are said, and the run fails: "0 failed" over fewer files than were asked for reads as if all of them passed (22 Dec). --rest-ok is for a list a program made.
+const left = arg("--files")
+  ? leftOut(process.argv.slice(process.argv.indexOf("--files") + 1), files, {
+      tracked,
+      slow: slowBy,
+      isTest: (f) => TEST.test(f),
+      slowRun: arg("--slow"),
+    })
+  : [];
+for (const l of left) console.log(`NOT RUN ${l.file} (${l.why})`);
+const leftFails = left.length > 0 && !arg("--rest-ok");
 
+let perfOnly = false; // every file asked for is a speed test this machine leaves out, each said on its own line
 // Perf files (test/slow.json "perf": true) run only where speed is measured: skipped in every other shard, one line each.
 {
   const sp = splitPerf(files, slow, process.env);
   for (const f of sp.skipped) console.log(`skip (perf) ${f}`);
   files = sp.run;
+  perfOnly = files.length === 0 && sp.skipped.length > 0;
 }
 
 const shard = (val("--shard") || "1/1").split("/").map(Number);
@@ -87,33 +107,37 @@ const cacheDir = (() => {
   return null;
 })();
 const useCache = !arg("--no-cache") && cacheDir;
-const fwd = imports(tracked, read);
+const fwd = importsAndNamed(tracked, read);
 const env = { node: process.version, runner: RUNNER_VERSION, tag: process.env.VYRE_ENV_TAG || "ci" };
 // Ruling 21: .tsx tests (and .ts tests that opt in with `// @tsx`) run through the tsx loader, with react-native mapped to react-native-web.
 const needsTsx = (f) => f.endsWith(".tsx") || /^\s*\/\/\s*@tsx\b/m.test(read(f));
 const tsxArgs = ["--import", "tsx", "--import", path.join(REPO, "scripts/shots/rn-alias.mjs")];
 if (files.some(needsTsx)) await ensureDeps(REPO);
-const nocache = (f) => noCache(read(f)); // @nocache, or a test that lists a directory (scripts/lib/graph.mjs)
+const nocache = (f) => startsServer(f) || slowBy.has(f) || noCache(read(f)) || opensScreen(f, fwd, read); // @nocache, a test that lists a directory, or one that builds a screen (scripts/lib/graph.mjs)
 
-/** A file whose every test was skipped (it ran nothing): the first skip's reason. Null when any test ran. A skip is not a pass (same rule as test-run.ts allSkipped). */
-const allSkipped = (out) => {
-  const n = Number(/^ℹ skipped (\d+)/m.exec(out)?.[1] ?? 0);
-  if (n === 0 || Number(/^ℹ pass (\d+)/m.exec(out)?.[1] ?? 0) > 0 || Number(/^ℹ fail (\d+)/m.exec(out)?.[1] ?? 0) > 0)
-    return null;
-  return /^\s*﹣ .*? # (.+)$/m.exec(out)?.[1]?.trim() ?? "no reason given";
+const run = async (f) => {
+  const key = useCache && !nocache(f) ? cacheKey(f, fwd, read, env) : null;
+  const marker = key && path.join(cacheDir, key);
+  if (marker && fs.existsSync(marker)) return { f, ok: true, cached: true, ms: 0 };
+  const free = await takeSlot(); // on the shared box test files take turns; the time limit starts after the wait
+  try {
+    return await runNow(f, key, marker);
+  } finally {
+    free();
+  }
 };
-
-const run = (f) =>
+const runNow = (f, key, marker) =>
   new Promise((resolve) => {
-    const cap = (slowBy.get(f)?.capSec ?? 30) * 1000 /* ruling 52: 30 s fast cap, was 20 */,
+    const cap = (slowBy.get(f)?.capSec ?? 30) * 1000 * capTimes /* ruling 52: 30 s fast cap, was 20 */,
       t0 = Date.now();
-    const key = useCache && !nocache(f) ? cacheKey(f, fwd, read, env) : null;
-    const marker = key && path.join(cacheDir, key);
-    if (marker && fs.existsSync(marker)) return resolve({ f, ok: true, cached: true, ms: 0 });
     endGroupsOnExit();
     const p = spawnGroup(process.execPath, [...(needsTsx(f) ? tsxArgs : []), "--test", `--test-timeout=${cap}`, f], {
       cwd: REPO,
-      env: needsTsx(f) ? { ...process.env, TSX_TSCONFIG_PATH: path.join(REPO, "tsconfig.base.json") } : process.env,
+      env: testEnv({
+        ...process.env,
+        ...(needsTsx(f) ? { TSX_TSCONFIG_PATH: path.join(REPO, "tsconfig.base.json") } : {}),
+        VYRE_TEST_CAP_TIMES: capTimesFor(cap),
+      }),
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -127,17 +151,18 @@ const run = (f) =>
     p.on("close", async (code) => {
       clearTimeout(dog);
       if (!(await killGroup(p))) out += `\n${f}: some of its processes were still there 5 s after the file ended\n`;
-      const ms = Date.now() - t0,
-        ok = code === 0;
-      const skip = ok ? allSkipped(out) : null;
-      if (ok && !skip && marker) {
+      const ms = Date.now() - t0;
+      const why = code === 0 && arg("--no-skip") ? skipFailure(f, out) : null;
+      const ok = code === 0 && why === null;
+      const skipped = ok && skippedOf(out).n > 0;
+      if (ok && !skipped && marker) {
         try {
           fs.writeFileSync(marker, JSON.stringify({ key, durationMs: ms, file: f }));
         } catch {
           /* cache is best effort */
         }
       }
-      resolve({ f, ok, cached: false, ms, out, skip });
+      resolve({ f, ok, cached: false, ms, out: why ?? out, skipped });
     });
   });
 
@@ -151,17 +176,13 @@ await Promise.all(
   }),
 );
 for (const r of results.sort((a, b) => a.f.localeCompare(b.f))) {
-  if (r.skip) {
-    console.log(`skip ${r.f} (${r.skip})`);
-    continue;
-  }
-  console.log(`${r.ok ? "ok  " : "FAIL"} ${r.f} ${r.cached ? "(cached)" : r.ms + " ms"}`);
-  if (!r.ok) console.log(r.out);
+  if (r.ok) console.log(greenLine(r.f, r.out ?? "", r.cached ? "(cached)" : `${r.ms} ms`));
+  else console.log(`FAIL ${r.f} ${r.ms} ms\n${r.out}`);
 }
 const failed = results.filter((r) => !r.ok);
 const cachedN = results.filter((r) => r.cached).length;
 console.log(
-  `${results.length} files, ${cachedN} cached, ${failed.length} failed, ${results.filter((r) => r.skip).length} skipped, ${Date.now() - t0} ms, shard ${shard.join("/")}`,
+  `${results.length} files, ${cachedN} cached, ${failed.length} failed, ${results.filter((r) => r.skipped).length} with skipped tests, ${Date.now() - t0} ms, shard ${shard.join("/")}`,
 );
 // a cached pass did not run this time: say how many, on the run page too, so a green shard of replayed passes is visible
 console.log(
@@ -171,4 +192,7 @@ if (process.env.GITHUB_ACTIONS === "true")
   console.log(
     `::notice title=pass cache::${cachedN} of ${results.length} files in this job were served from a cached pass and did not run`,
   );
-process.exit(failed.length ? 1 : 0);
+// files were asked for and none ran: that is not a pass. Only a list a program made (--rest-ok) may come out empty
+const nothing = arg("--files") && !arg("--rest-ok") && results.length === 0 && !perfOnly;
+if (nothing) console.log("NOTHING RAN: files were asked for and no test ran, so this is a failure");
+process.exit(failed.length || leftFails || nothing ? 1 : 0);

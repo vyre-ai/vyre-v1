@@ -1,0 +1,2 @@
+- In Never ask, everything an agent left undone is kept on one list for you: steps it was not allowed to take, and questions and commands it saved for later. The same thing counts up on one line, and a line leaves when the thing was done after all, when you clear it, or after 30 days. You find it last in Needs you, under Not done.
+- An agent can no longer approve the work of the agent that made it, nor can a helper of that helper.

@@ -1,3 +1,4 @@
+import { myModelGet, myModelSet } from "./my-model.ts";
 import { liveTurns } from "./bridge.ts";
 import { helpersChangeModel, helpersStatus, helpersStopAll } from "./helpers.ts";
 import { helperModels } from "./helper-models.ts";
@@ -30,6 +31,7 @@ import {
   switchEngine,
 } from "./control.ts";
 import { extraHandlers } from "./extra/index.ts";
+import { inTheChat, inTheChatOrInside, inTheJobsChat } from "./in-the-chat.ts";
 import { mcpCall, mcpRead, mcpTools, mcpOauthComplete, mcpOauthStart, mcpOauthStatus } from "./mcp.ts";
 import { stepTurn } from "../step-turn.ts";
 import { usageGet } from "./usage.ts";
@@ -47,7 +49,12 @@ import {
   wait as crewWait,
   workspace as crewWorkspace,
 } from "./crew.ts";
-import { capsSet, pauseAll, raiseLimit, recordUsage, resumeAll, spendGet, usageQuery } from "./spend.ts";
+import { checkpointGet, checkpointSet } from "./checkpoint.ts";
+import { byProject, bySpace, recordToolCost } from "./cost.ts";
+import { spendAskRaiseCap, spendChargeCap, spendLimitCap, spendUsedCap } from "./budget.ts";
+import { pauseAll, raiseLimit, recordUsage, resumeAll, setLimits, spendGet, usageQuery } from "./spend.ts";
+import { agentGate } from "./spend-gate.ts";
+import { limitsOf } from "./spend-scopes.ts";
 import { timeConvert } from "./time-convert.ts";
 
 export const handlers = {
@@ -56,29 +63,31 @@ export const handlers = {
   "engine.step_turn": stepTurn as never,
   "engine.account.resolve": accountResolve,
   "engine.probe_account": accountProbe,
-  "engine.interrupt": interrupt,
-  "engine.drop_queued": dropQueued,
-  "engine.stop": stop,
+  "engine.interrupt": inTheChat("use", interrupt),
+  "engine.drop_queued": inTheChat("use", dropQueued),
+  "engine.stop": inTheChatOrInside(stop),
   "engine.pause": pause,
   "engine.subagent.stop": subagentStop,
   "engine.resume_paused": resumePaused,
-  "engine.stop_all": stopAll,
+  "engine.stop_all": inTheChatOrInside(stopAll),
   "engine.live_turns": liveTurns,
-  "engine.helpers.status": helpersStatus,
-  "engine.crew.status": crewStatus,
-  "engine.round.get": roundGet,
-  "engine.rewind.points": rewindPoints,
-  "engine.rewind.to": rewind,
+  "engine.helpers.status": inTheChat("view", helpersStatus),
+  "engine.crew.status": inTheChat("view", crewStatus),
+  "engine.round.get": inTheChat("view", roundGet),
+  "engine.rewind.points": inTheChat("view", rewindPoints),
+  "engine.rewind.to": inTheChat("use", rewind),
   "engine.helper_models": helperModels,
-  "engine.helpers.stop_all": helpersStopAll,
-  "engine.helpers.change_model": helpersChangeModel,
+  "engine.helpers.stop_all": inTheChat("use", helpersStopAll),
+  "engine.helpers.change_model": inTheChat("use", helpersChangeModel),
   "engine.now": engineNow,
   "engine.running_here": runningHere,
-  "engine.set_mode": setMode,
+  "engine.set_mode": inTheChatOrInside(setMode),
   "engine.last_pick.get": lastPickGet,
-  "engine.set_model": setModel,
-  "engine.switch": switchEngine,
-  "engine.compact": compact as never,
+  "engine.my_model.get": myModelGet,
+  "engine.my_model.set": myModelSet,
+  "engine.set_model": inTheChat("use", setModel),
+  "engine.switch": inTheChat("use", switchEngine),
+  "engine.compact": inTheChat("use", compact) as never,
   "engine.incidents.list": incidentsList,
   "engine.incident.get": incidentGet,
   "engine.incident.open": incidentOpen,
@@ -86,26 +95,37 @@ export const handlers = {
   "engine.incident.resolve": incidentResolve,
   "engine.incident.note": incidentNote,
   "engine.spend.get": spendGet,
-  "engine.spend.caps.set": capsSet,
+  "engine.checkpoint.get": checkpointGet,
+  "engine.checkpoint.set": checkpointSet,
+  "engine.spend.caps.set": setLimits,
   "engine.spend.pause_all": pauseAll,
   "engine.spend.resume_all": resumeAll,
   "engine.spend.raise": raiseLimit,
   "engine.usage.query": usageQuery,
-  "engine.usage.get": usageGet as never,
+  "engine.spend.by_project": byProject,
+  "engine.spend.by_space": bySpace,
+  "engine.spend.used": spendUsedCap,
+  "engine.spend.limit": spendLimitCap,
+  "engine.spend.charge": spendChargeCap,
+  "engine.spend.ask_raise": spendAskRaiseCap,
+  "engine.spend.agent_gate": agentGate,
+  "engine.spend.limits_of": limitsOf,
+  "engine.spend.record_tool": recordToolCost,
+  "engine.usage.get": inTheChat("view", usageGet) as never,
   "engine.my_ai": selfAi as never,
   "engine.time_convert": timeConvert as never,
   "engine.turn.record_usage": recordUsage,
   "engine.crew.repo.set": crewRepoSet,
   "engine.crew.repo.get": crewRepoGet,
-  "engine.crew.chat_repo": crewChatRepo,
-  "engine.crew.start": crewStart,
-  "engine.crew.list": crewList,
-  "engine.crew.workspace": crewWorkspace,
-  "engine.crew.wait": crewWait,
-  "engine.crew.message": crewMessage,
-  "engine.crew.stop": crewStop,
-  "engine.crew.merge": crewMerge,
-  "engine.crew.push": crewPush,
+  "engine.crew.chat_repo": inTheChat("view", crewChatRepo),
+  "engine.crew.start": inTheChat("use", crewStart),
+  "engine.crew.list": inTheChat("view", crewList),
+  "engine.crew.workspace": inTheChat("view", crewWorkspace),
+  "engine.crew.wait": inTheChat("use", crewWait),
+  "engine.crew.message": inTheJobsChat(crewMessage),
+  "engine.crew.stop": inTheJobsChat(crewStop),
+  "engine.crew.merge": inTheJobsChat(crewMerge),
+  "engine.crew.push": inTheJobsChat(crewPush),
   "engine.mcp.tools": mcpTools,
   "engine.mcp.read": mcpRead,
   "engine.mcp.call": mcpCall,

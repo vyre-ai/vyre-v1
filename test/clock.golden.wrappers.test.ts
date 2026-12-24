@@ -45,7 +45,7 @@ test("scheduler-api: parseCron and nextCron answer as recorded, except the gap a
   assert.deepEqual(unused(CRON_ZONE), [], "every listed gap and repeat case was exercised");
 });
 
-test("routines (agents): nextRun answers as recorded: numbers only, a year ahead, UTC", () => {
+test("routines (agents): nextRun answers as recorded: numbers only, UTC, a leap day found years ahead", () => {
   used.clear();
   for (const r of golden["cron_zone"]!.filter((x) => "agents" in x)) {
     replay(CRON_AGENTS_WRAPPED, `${r["cron"]} | ${iso(r["after"])}`, r["agents"], nextRun(r["cron"], r["after"]));
@@ -135,9 +135,10 @@ test("goals: the end of quiet hours (except one that ends in a gap) and the next
       afterQuiet(r["at"], goal({ zone: r["zone"], quiet: r["quiet"] })),
     );
   assert.deepEqual(unused(GOAL_AFTER_QUIET), []);
+  // the recorded times are from when a check-in waited for the morning; it no longer does, so the wait is put back here
   for (const r of golden["goal_next_checkin"]!)
     assert.equal(
-      nextCheckin(goal({ zone: r["zone"], rhythm: r["rhythm"], quiet: r["quiet"] }), r["after"]),
+      afterQuiet(nextCheckin(goal({ zone: r["zone"], rhythm: r["rhythm"] }), r["after"]), goal({ zone: r["zone"], quiet: r["quiet"] })),
       r["got"],
       `${r["zone"]} ${JSON.stringify(r["rhythm"])} after ${iso(r["after"])}`,
     );

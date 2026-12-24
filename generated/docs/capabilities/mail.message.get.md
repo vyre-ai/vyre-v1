@@ -67,8 +67,14 @@ type Out = {
       subject: string;
     };
   };
+  bcc?: Array<{
+      address: string;
+      name?: string;
+      contactId?: string;
+    }>;
   text?: string;
   html?: string;
+  stamp?: string;
   attachments: Array<{
       attachmentId: string;
       name: string;
@@ -111,6 +117,13 @@ type Out = {
         "mime": "example",
         "name": "example",
         "size": 1
+      }
+    ],
+    "bcc": [
+      {
+        "address": "maya@example.com",
+        "contactId": "rec_a1b2c3",
+        "name": "example"
       }
     ],
     "html": "example",
@@ -163,6 +176,7 @@ type Out = {
       "providerId": "example",
       "traceId": "0123456789abcdef0123456789abcdef"
     },
+    "stamp": "example",
     "text": "example"
   }
 }

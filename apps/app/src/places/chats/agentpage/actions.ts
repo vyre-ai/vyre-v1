@@ -59,6 +59,27 @@ export function saveFace(d: PageDeps, agentId: string, face: string, previous: s
   });
 }
 
+/** A voice picked on the agent's page, saved on the agent with Undo. "" is automatic. A voice another agent has is refused in the server's own words. */
+export async function saveVoice(d: PageDeps, agentId: string, voice: string, previous: string): Promise<boolean> {
+  const set = (v: string) => d.call("agents.update", { agentId, patch: { voice: v } } satisfies CapMap["agents.update"]["in"]);
+  try {
+    await set(voice);
+  } catch (e) {
+    const why = (e as { error?: { message?: string } } | null)?.error?.message ?? (e as { message?: string } | null)?.message ?? "";
+    d.note(why.includes("already has that voice") ? why : "Could not save the voice. Try again.");
+    return false;
+  }
+  d.note("Voice changed.", async () => {
+    try {
+      await set(previous);
+      d.note("Voice is back.");
+    } catch {
+      d.note("Could not undo the voice. Try again.");
+    }
+  });
+  return true;
+}
+
 /** The Chat button: a new chat with this agent, opened in place. */
 export async function startChat(d: PageDeps, agentId: string, name: string): Promise<string | null> {
   try {
@@ -107,6 +128,7 @@ export function setRoutine(
     routineId: string;
     title: string;
     cron?: string;
+    tz?: string;
     kind?: "schedule" | "watch";
     watch?: { on: "message"; channelId: string };
     prompt: string;
@@ -121,6 +143,7 @@ export function setRoutine(
       idempotencyKey: key("routine", r.routineId),
       title: r.title,
       ...(r.cron !== undefined ? { cron: r.cron } : {}),
+      ...(r.tz !== undefined ? { tz: r.tz } : {}),
       ...(r.kind !== undefined ? { kind: r.kind } : {}),
       ...(r.watch !== undefined ? { watch: r.watch } : {}),
       prompt: r.prompt,
@@ -134,6 +157,7 @@ export function setRoutine(
         idempotencyKey: key("routine", r.routineId),
         title: r.title,
         ...(r.cron !== undefined ? { cron: r.cron } : {}),
+        ...(r.tz !== undefined ? { tz: r.tz } : {}),
         ...(r.kind !== undefined ? { kind: r.kind } : {}),
         ...(r.watch !== undefined ? { watch: r.watch } : {}),
         prompt: r.prompt,

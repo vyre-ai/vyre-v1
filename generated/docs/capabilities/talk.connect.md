@@ -11,7 +11,7 @@ A person adds or replaces their own Talk key: it is checked with the provider at
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |

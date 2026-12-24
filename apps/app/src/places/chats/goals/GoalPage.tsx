@@ -20,6 +20,11 @@ import { Conversation } from "../conversation/Conversation.tsx";
 import type { ConversationData } from "../conversation/data.tsx";
 import type { Changes } from "../conversation/use-follow.ts";
 import { goalTimeline } from "../../../../../../lib/words/timeline.ts";
+import { aiReady } from "../conversation/ai-ready.ts";
+import type { AiReady } from "../conversation/ai-ready.ts";
+import { useFollow } from "../conversation/use-follow.ts";
+import { useOpenConnect } from "../../../shell/connect/context.ts";
+import { TextButton } from "../conversation/parts.tsx";
 import { useGoal } from "./data.ts";
 import type { Call } from "./data.ts";
 import { Bar, TONE } from "./GoalRow.tsx";
@@ -251,6 +256,8 @@ export function GoalPage({
       />
       <Plan
         data={data}
+        call={call}
+        changes={changes}
         nameOf={nameOf}
         openTask={openTask}
         edit={edit}
@@ -576,17 +583,20 @@ function Head({
         textStyle={[st.h1, phone && st.h1Phone]}
         onSave={(title) => void run("goals.update", { title }, "Renamed.", { title: g.title })}
       />
-      <EditText
-        value={bareLine(g.finish.line)}
-        canEdit={edit}
-        label="the finish line"
-        testID="goal-finish"
-        textStyle={st.finish}
-        multiline
-        onSave={(line) =>
-          void run("goals.update", { finish: { ...g.finish, line } }, "Finish line changed.", { finish: g.finish })
-        }
-      />
+      {/* the finish line said again under a title that says the same is one line too many: it shows when it adds something (it stays editable from the menu and the Details pane) */}
+      {bareLine(g.finish.line).trim().toLowerCase() === g.title.trim().toLowerCase() ? null : (
+        <EditText
+          value={bareLine(g.finish.line)}
+          canEdit={edit}
+          label="the finish line"
+          testID="goal-finish"
+          textStyle={st.finish}
+          multiline
+          onSave={(line) =>
+            void run("goals.update", { finish: { ...g.finish, line } }, "Finish line changed.", { finish: g.finish })
+          }
+        />
+      )}
       <View style={st.meta}>
         <Text
           testID="goal-status"
@@ -717,7 +727,7 @@ function Notice({
     const resets = k.until !== undefined ? whenWords(k.until - 60_000, now, zones) : undefined;
     const body =
       k.cause === "limit"
-        ? `${k.what} ${resets ? `It resets ${resets}.` : "It has not said when it resets."} The check-in runs then. To go on sooner, let the agent use another AI account.`
+        ? `${k.what} ${resets ? `It resets ${resets}. The check-in runs then.` : "The next check-in tries again."} To go on sooner, let the agent use another AI account.`
         : `${k.what} ${k.fix}`;
     return (
       <Card testID="goal-blocked" tone="need" icon="warn" title={`Not being worked: ${k.short}`}>
@@ -1187,6 +1197,8 @@ function WaitRow({
 
 function Plan({
   data,
+  call,
+  changes,
   nameOf,
   openTask,
   edit,
@@ -1196,6 +1208,8 @@ function Plan({
   onRename,
 }: {
   data: GoalPageData;
+  call: Call;
+  changes: Changes | undefined;
   nameOf(id: string): string;
   openTask(id: string): void;
   edit: boolean;
@@ -1206,6 +1220,22 @@ function Plan({
 }): ReactElement {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState("");
+  // with no AI account that could pay for the lead's turns, "researches first, then plans here" would wait for ever: say what is missing and offer the way to add it (the same check the composer makes)
+  const [ai, setAi] = useState<AiReady>({ ready: true, admin: false });
+  const openConnect = useOpenConnect();
+  const leadId = data.goal.leadAgentId;
+  const threadId = data.goal.threadId ?? "";
+  useEffect(() => {
+    if (!threadId) return undefined;
+    let live = true;
+    void aiReady(call, threadId, leadId).then((r) => {
+      if (live) setAi(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [call, threadId, leadId]);
+  useFollow(changes, () => aiReady(call, threadId, leadId).then((r) => setAi(r)), !ai.ready && threadId !== "");
   const finish = (t: TaskLine, save: boolean): void => {
     setRenaming(null);
     const next = name.trim();
@@ -1229,11 +1259,18 @@ function Plan({
     <View testID="goal-plan" style={st.section}>
       <Text style={st.label}>{tasks.length ? `Plan · ${done} of ${tasks.length} done` : "Plan"}</Text>
       {tasks.length === 0 ? (
-        <Text style={st.small}>
-          {edit
-            ? `No steps yet. ${nameOf(g.leadAgentId)} researches first, then plans here. You can add a step now.`
-            : `${nameOf(g.leadAgentId)} researches first, then plans here.`}
-        </Text>
+        <View>
+          <Text style={st.small}>
+            {!ai.ready
+              ? `${nameOf(g.leadAgentId)} needs an AI account to research and plan.${edit ? " You can add a step now." : ""}`
+              : edit
+                ? `No steps yet. ${nameOf(g.leadAgentId)} researches first, then plans here. You can add a step now.`
+                : `${nameOf(g.leadAgentId)} researches first, then plans here.`}
+          </Text>
+          {!ai.ready && openConnect ? (
+            <TextButton link label="Connect an AI account" testID="goal-plan-connect" onPress={() => void openConnect({ kind: "ai" })} />
+          ) : null}
+        </View>
       ) : null}
       {tasks.map((t) => {
         const s = taskWord(t.state, t.blocked);

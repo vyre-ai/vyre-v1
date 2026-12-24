@@ -11,6 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { LogClient } from "../../../kernel/src/log/client.ts";
 import { openDb } from "../daemon/sqlite.ts";
+import { truncateWal } from "../../../lib/wal.ts";
+import { listPreUpgradeCopies, removePreUpgradeCopy } from "../daemon/upgrade-backup.ts";
 import type { SeamFetch, VaultPort } from "./ports.ts";
 
 export interface Tombstone {
@@ -62,6 +64,8 @@ export interface BackupHostSeam {
   credentials(vaultName: string): Promise<{ key: string; secret: string; endpoint?: string }>;
   /** where backup.run writes when the admin chose no target: the host's backups folder, mounted into the server (vyre-server's own backups are in the same folder). Absent when the server was not given one. */
   defaultTarget?: { kind: "local"; path: string };
+  /** The copy of the data a newer release made before it first opened an older Space (host/src/daemon/upgrade-backup.ts): listed beside the backups, and removable by an admin. */
+  preUpgrade?: { list(): { name: string; at: number; sizeBytes: number }[]; remove(name: string): boolean };
 }
 
 /** Files that make up a Space on disk, relative to the data directory. */
@@ -176,6 +180,7 @@ export function createBackupHost(deps: BackupHostDeps): BackupHostSeam {
   const dir = deps.backupDir;
   const inside = dir !== undefined && (dir === deps.root || dir.startsWith(deps.root.replace(/\/+$/, "") + "/"));
   return {
+    preUpgrade: { list: () => listPreUpgradeCopies(deps.root), remove: (name) => removePreUpgradeCopy(deps.root, name) },
     ...(dir && path.isAbsolute(dir) && !inside ? { defaultTarget: { kind: "local" as const, path: dir } } : {}),
     source: {
       head: () => deps.log.currentHead(),
@@ -282,6 +287,25 @@ function currentTombstones(root: string, _listed: unknown): TombstoneRow[] {
     return [];
   } finally {
     db.close();
+  }
+}
+
+/** Rewrite the restored databases, so words that were deleted or erased are not left in their unused space (a backup copy carries it, and deleting rows does not reach it). Before the Space serves. */
+export function scrubRestoredDatabases(root: string): void {
+  for (const name of DB_FILES) {
+    const file = path.join(root, name);
+    if (!fs.existsSync(file)) continue;
+    const db = openDb(file);
+    try {
+      db.exec("PRAGMA secure_delete = ON; VACUUM");
+      // another program reading the database keeps the old pages in its log: stop the start, so the list of who to erase is kept for the next one.
+      // Our own checkpoint worker holds the log only for a moment, so it is asked many times, each with a short wait (about ten seconds in all when a program really reads)
+      db.exec("PRAGMA busy_timeout = 100");
+      if (!truncateWal(db))
+        throw new Error(`Erased words could not be cleared from ${name}: another program is reading it. Close it and start again.`);
+    } finally {
+      db.close();
+    }
   }
 }
 

@@ -17,6 +17,8 @@ export const OLD =
 /** Places where one of these words is not an approval. Each needs a reason; the list may only shrink. */
 export const NOT_APPROVALS: Readonly<Record<string, string>> = {
   "ui/src/Softphone/index.tsx": "a ringing phone call is answered or declined, the phone's own words",
+  "ui/src/v2/phone/huddle.ts":
+    "answering a call is not approving an action: Answer and Decline are the words for a ringing huddle (WORDS.md), and nothing waits on the person for an agent",
   "apps/app/src/console/pages/GithubApp.tsx":
     "the button opens GitHub, where the owner accepts GitHub's new permission request in GitHub's words",
   "apps/app/src/console/pages/CiRunners.tsx": "Accept on GitHub opens GitHub's own page for the app's new permissions",
@@ -63,6 +65,7 @@ function valueAt(rest: string): string {
 export const REVIEWER_LINES: ReadonlyArray<readonly [file: string, has: string]> = [
   ["modules/tasks/handlers/state.ts", '{ key: "send_back", label: "Send back", note: "required" }'],
   ["manifests/tasks.ts", '{ key: "send_back", label: "Send back"'],
+  ["ui/src/v2/shell/live.ts", 'no: { key: "send_back", label: "Send back" }'],
   ["apps/app/src/places/chats/tasks/moves.ts", 'label: "Send back",'],
   ["apps/app/src/places/chats/tasks/TaskDetail.tsx", '<Btn label="Send back" testID="task-send-back"'],
   ["apps/app/src/places/chats/needsyou/sample.ts", '{ key: "send_back", label: "Send back"'],

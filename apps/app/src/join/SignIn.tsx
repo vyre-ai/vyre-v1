@@ -18,11 +18,11 @@ import {
   TextButton,
   Title,
 } from "./kit.tsx";
-import { ADMIN_CODE_LINE, adminCode, cleanUsername, signInValid } from "./logic.ts";
+import { ADMIN_CODE_LINE, UNCLAIMED_LINE, adminCode, cleanUsername, signInValid } from "./logic.ts";
 import type { Action, FlowState, JoinInvite } from "./logic.ts";
 
 export interface SignInProps {
-  invite: Pick<JoinInvite, "space" | "host" | "sso" | "github"> & { fingerprint?: string };
+  invite: Pick<JoinInvite, "space" | "host" | "sso" | "github"> & { fingerprint?: string; unclaimed?: boolean };
   state: FlowState;
   dispatch: Dispatch<Action>;
   busy?: boolean;
@@ -110,7 +110,12 @@ export function SignIn({
         </>
       }
     >
-      {totp ? (
+      {invite.unclaimed && !totp ? (
+        <Step id="unclaimed">
+          <Title title={`Nobody owns ${invite.space} yet`} sub="Claim it first" />
+          <Foot testID="unclaimed-how" top={8} centre={false}>{UNCLAIMED_LINE}</Foot>
+        </Step>
+      ) : totp ? (
         <Step id="totp">
           <Title title="Enter the code" />
           <Group>

@@ -1,4 +1,4 @@
-// records.export makes its file on the server, so it is held to the 25 MB upload limit and not the 256 KB direct-write one (an export of Meier's 28,000 contacts is about 6 MB): 10,000 rows export as csv and as xlsx, and an export
+// records.export makes its file on the server, so it is held to the 25 MB upload limit and not the 256 KB direct-write one (an export of Larkin's 28,000 contacts is about 6 MB): 10,000 rows export as csv and as xlsx, and an export
 // over 25 MB still fails, saying what the limit is and what to do. Real server-role daemon.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";

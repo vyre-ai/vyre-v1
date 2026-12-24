@@ -234,6 +234,43 @@ test("a Personal AI step answers on its owner's own key, with no tools, and the 
   }
 });
 
+test("a Personal AI step pays with the main key, and with the key its owner named as backup only after it, in either order", async () => {
+  const w = await world();
+  try {
+    await unlock(w.d);
+    const second = "sk-test-aistep-second-0123456789"; // secret-scan: fake
+    for (const [n, apiKey] of [KEY, second].entries())
+      await ok(w.d, "providers.add", {
+        idempotencyKey: `ai-two-${n}`,
+        providerKey: "openai",
+        connection: "api_key",
+        apiKey,
+        scope: "mine",
+      });
+    const refs = ((await ok(w.d, "providers.list", {})).providers as Array<{ handle: string }>).map((p) => p.handle);
+    assert.equal(refs.length, 2);
+    const agentId = await writer(w.d, "two");
+    const made = await ok(w.d, "automations.create", {
+      idempotencyKey: "ai-two",
+      name: "Two keys",
+      definition: { triggers: [{ key: "manual" }], nodes: [{ id: "ask", key: "ai", input: { agentId, prompt: "Hi" } }] },
+    });
+    const id = String(made.automation.id);
+    await ok(w.d, "automations.set_enabled", { automationId: id, enabled: true });
+    for (const [n, backup] of refs.entries()) {
+      const fallback = [{ provider: "openai", model: "gpt-4o-mini", accountRef: backup }];
+      await ok(w.d, "engine.defaults.set", { idempotencyKey: `ai-two-named-${n}`, fallback });
+      w.v.script.push({ text: "Hello." });
+      const run = await ok(w.d, "automations.run", { automationId: id, idempotencyKey: `ai-two-run-${n}` });
+      await finished(w.d, String(run.runId), "succeeded");
+      assert.equal(outputOf(w.d, String(run.runId), "ask").keyUsed, refs[1 - n], `the backup is ${backup}`);
+    }
+    assert.equal(new Set(w.v.auth).size, 2, "each run was paid by the other key");
+  } finally {
+    await w.stop();
+  }
+});
+
 test("an output schema is enforced: a wrong answer fails the step by name and a right one comes back as data", async () => {
   const w = await world();
   try {
@@ -659,7 +696,7 @@ test("an agent-less AI step on an API key that lists no chat model fails its Run
   }
 });
 
-test("a Space AI step that names an agent with a model starts its Run: a step row within 10 seconds", async () => {
+test("a Space AI step that names an agent with a model gets an answer", async () => {
   const w = await world();
   try {
     await unlock(w.d);
@@ -690,9 +727,8 @@ test("a Space AI step that names an agent with a model starts its Run: a step ro
     const runId = String(
       (await ok(w.d, "automations.run", { automationId: id, idempotencyKey: "ai-space-agent-run" })).runId,
     );
-    await until("a step row", 10_000, async () =>
-      ((await ok(w.d, "runs.steps", { runId })).steps as unknown[]).length > 0 ? true : undefined,
-    );
+    await finished(w.d, runId, "succeeded");
+    assert.ok(w.v.requests.length > 0, "the provider was asked");
   } finally {
     await w.stop();
   }

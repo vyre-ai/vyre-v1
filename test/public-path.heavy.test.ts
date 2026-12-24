@@ -239,3 +239,65 @@ test("a hostile artifact in the app's frame reads nothing, and its parent cannot
   >;
   assert.deepEqual(out, { origin: "null", ls: "blocked", parent: "blocked", cookie: "blocked" });
 });
+
+test("on a server with its own address, with no relay in front, a form, a file and a booking are all sent", async (t) => {
+  const launch = browserOr(t);
+  if (!launch) return;
+  const sent: string[] = [];
+  const stored: string[] = [];
+  const name = { field: "name", hidden: false, step: 0, title: "Your name", type: "text", required: true };
+  const doc = { field: "doc", hidden: false, step: 0, title: "Your file", type: "file", required: true };
+  const views: Record<string, unknown> = {
+    quote: { slug: "quote", kind: "public", name: "Quote", captcha: false, fields: [name] },
+    paper: { slug: "paper", kind: "public", name: "Paper", captcha: false, fields: [doc], upload: { fields: ["doc"], folderId: "fld_1", types: [] } },
+    meet: { slug: "meet", kind: "booking", name: "Meet", captcha: false, fields: [name], lengthMinutes: 30 },
+  };
+  const forms = createFormsPageRoute({
+    read: async (slug) => (views[slug] ?? null) as never,
+    upload: async (_slug, file) => (stored.push(file.name), "file_1"),
+    call: async (cap) => {
+      sent.push(cap);
+      if (cap === "bookings.availability") return { available: true, slots: [{ startsAt: Date.now() + 86_400_000 }] };
+      return { recordId: "rec_1" };
+    },
+  } as never);
+  let origin = "";
+  const route = createPublicPathRoute({ forms: () => forms, origin: () => origin });
+  const gateway = http.createServer((req, res) => {
+    if (!route.handle(req, res)) {
+      res.writeHead(599);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => gateway.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`;
+  const browser = await launch([]);
+  t.after(async () => {
+    await browser.close();
+    gateway.closeAllConnections();
+    gateway.close();
+  });
+  const page = await (await browser.newContext()).newPage();
+  const thanked = () =>
+    page.waitForFunction(() => document.getElementById("vf-thanks")?.hidden === false, undefined, { timeout: 15_000 });
+
+  await page.goto(`${origin}/p/forms/quote`);
+  await page.fill("input[data-field=name]", "Ada");
+  await page.click("button[type=submit]");
+  await thanked();
+
+  await page.goto(`${origin}/p/forms/paper`);
+  await page.setInputFiles("input[type=file]", { name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.waitForFunction(() => document.body.innerText.includes("brief.txt"), undefined, { timeout: 15_000 });
+  assert.deepEqual(stored, ["brief.txt"]);
+  await page.click("button[type=submit]");
+  await thanked();
+
+  await page.goto(`${origin}/p/forms/book/meet`);
+  await page.locator("#vf-times button").first().click({ timeout: 15_000 });
+  await page.fill("input[data-field=name]", "Ada");
+  await page.click("button[type=submit]");
+  await thanked();
+
+  assert.deepEqual(sent, ["forms.submit", "forms.submit", "bookings.availability", "bookings.book"]);
+});

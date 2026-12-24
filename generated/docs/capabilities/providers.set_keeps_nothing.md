@@ -11,7 +11,7 @@ An owner or admin says an AI account shared with the Space keeps nothing of what
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

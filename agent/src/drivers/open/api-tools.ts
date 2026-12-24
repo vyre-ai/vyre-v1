@@ -8,7 +8,7 @@ import type { ToolOutcomeLike } from "../../turn-engine/tools.ts";
 import type { ToolRunner } from "../../turn-engine/engine.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { SessionContext } from "../api/session.ts";
-import type { ApiTool, SystemBlock } from "../api/types.ts";
+import type { ApiTool, ImagePart, SystemBlock } from "../api/types.ts";
 
 export interface ApiToolsDeps {
   session: ToolSession;
@@ -17,6 +17,8 @@ export interface ApiToolsDeps {
   system(spec: SessionSpec, input: TurnInput): SystemBlock[] | Promise<SystemBlock[]>;
   /** The agent's allow and deny lists. */
   rules?(agentId: string): AgentRules | undefined;
+  /** The lists as they are now, for a script that is already running. */
+  rulesNow?(agentId: string, asker: string): Promise<AgentRules>;
   /** Read what decides a turn's tool set (the agent's lists, the thread, the asker's level on an Ask pane's object) before the set is built or a tool runs. Called once per turn. */
   prepare?(turn: { threadId: string; agentId: string; asker: string; turnId: string }): Promise<void>;
   /** Tools this turn has besides the catalog (an agent's plugin MCP tools). Listed to the model after the catalog's own; the tool session finds them again by name. */
@@ -25,6 +27,10 @@ export interface ApiToolsDeps {
   used?(agentId: string, tool: string): void;
   /** Is this tool an independent read? tool_batch runs only those. */
   isRead?(name: string): boolean;
+  /** A file attached to the asker's own message, read as the asker for the model: the picture, or null when it is none (modules/engine/images.ts). Absent: pictures stay attachment lines. */
+  image?(who: { asker: string; agentId: string; threadId: string }, fileId: string): Promise<ImagePart | null>;
+  /** Whether a model can be shown pictures (the models catalog): false keeps them as lines, undefined (a model it does not know) sends them. */
+  sees?(model: string, provider: string): boolean | undefined;
   /** What the thread is (kind, Ask scope, plan mode). Default: a plain chat. */
   thread?(threadId: string): Omit<ThreadFacts, "threadId">;
 }
@@ -101,6 +107,7 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
       asker,
       thread: { threadId, kind: "chat", planMode: false, ...d.thread?.(threadId) },
       ...(rules ? { rules } : {}),
+      ...(d.rulesNow ? { rulesNow: () => d.rulesNow!(agentId, asker) } : {}),
       ...(provider ? { provider } : {}),
       ...(turnId ? { turnId, repeatSafe: true as const } : {}),
       ...(callId ? { callId } : {}),
@@ -176,7 +183,25 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
         const have = d.session.loaded(input.threadId);
         return [...now.listed, ...now.searchable.filter((t) => have.has(t.name)), ...extra].map(view).concat(batch);
       };
-      return { system, tools, reload };
+      // a result another person's turn read is shown in this turn only when this person may read it too (engine/loop.ts screenFor): the access question only, asked as them now
+      // (tools/call.ts mayRead). The read is never made again, so nothing reaches an outside service and no audit row says this person read what they never asked for.
+      const mayRead = (name: string, callInput: unknown): Promise<boolean> =>
+        d.session.mayRead(ctxFor(input.threadId, input.agent.id, input.asker, input.turnId), name, callInput);
+      const image = d.image;
+      const sees = d.sees;
+      return {
+        system,
+        tools,
+        reload,
+        mayRead,
+        ...(image
+          ? {
+              readImage: (fileId: string) =>
+                image({ asker: input.asker, agentId: input.agent.id, threadId: input.threadId }, fileId),
+            }
+          : {}),
+        ...(sees ? { sees } : {}),
+      };
     },
     runner: toolRunnerFrom(async (call, ctx) => {
       await d.prepare?.(ctx);

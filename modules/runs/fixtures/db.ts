@@ -22,6 +22,9 @@ const migration = [
   "0007_board.sql",
   "0008_node_rows.sql",
   "0009_spend_scope.sql",
+  "0010_wait_note.sql",
+  "0011_run_reads.sql",
+  "0012_wait_cursor.sql",
 ]
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"))
   .join("\n");
@@ -50,6 +53,10 @@ export interface HarnessOptions {
   now?: number;
   /** the kernel's answer for manage and view on runs held through a role or grant; the default denies */
   authorize?: Authorize;
+  /** the host half of "may this caller open the chat this run is about"; the default is none, so no chat keeps anybody out */
+  runChats?: RunsCtx["runChats"];
+  /** the event log a wait reads; the default is none */
+  runEvents?: RunsCtx["runEvents"];
   /** capabilities a handler may call, by name */
   calls?: Record<string, Callee>;
 }
@@ -60,9 +67,21 @@ export function harness(o: HarnessOptions = {}) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(schema);
   sqlite.exec(migration);
-  const raw: Db = {
+  const raw: Db & { tx<T>(fn: () => T): T } = {
     all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
     run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
+    // the host's transaction (daemon/sqlite.ts): scopedDb makes ctx.db.batch from it
+    tx<T>(fn: () => T): T {
+      sqlite.exec("BEGIN");
+      try {
+        const r = fn();
+        sqlite.exec("COMMIT");
+        return r;
+      } catch (e) {
+        sqlite.exec("ROLLBACK");
+        throw e;
+      }
+    },
   };
   let clock = o.now ?? NOW;
   let events: Ev[] = [];
@@ -84,6 +103,7 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
       trace: { traceId: TRACE },
       depth: who.depth ?? 1,
+      ...(who.callerModule ? { callerModule: who.callerModule } : {}),
       ...(who.device ? { device: who.device } : {}),
       now: () => clock,
       db: scopedDb("runs", raw, TRACE),
@@ -108,6 +128,8 @@ export function harness(o: HarnessOptions = {}) {
         if (!f) throw new Error(`unexpected call to ${c}`);
         return f(input, who);
       },
+      ...(o.runChats ? { runChats: o.runChats } : {}),
+      ...(o.runEvents ? { runEvents: o.runEvents } : {}),
       authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
     };
   }

@@ -11,11 +11,16 @@
 //   sleep       a workspace is idle when nothing used it for `idleMs` and no tmux pane runs anything but a shell; `sweep` (a timer) stops it. tmux dies with the container, so a session that had
 //               been open is made again, empty, the next time something uses it.
 // The module never opens a socket of its own: the DockerApi and DockerHttp come from the host's seam (the Docker socket, or the runner on a Team server), like agent computers.
+import { openPorts, PORTS_CMD } from "./ports.ts";
+import type { OpenPort } from "./ports.ts";
+import type { UseClock } from "./use-clock.ts";
 import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { NOT_FETCHED_REASON, createDockerApi, fetchableImage } from "../../sandbox/src/docker.ts";
 import { tarFiles } from "../../sandbox/src/tar.ts";
 import type { ContainerConfig, DockerApi, DockerHttp, DockerResponse } from "../../sandbox/src/docker.ts";
 import { createTmuxHost, HISTORY_ENV } from "./impl.ts";
+import { createEdgeProvider } from "./edge.ts";
+import type { EdgeProvider } from "./edge.ts";
 import { START_SCRIPT, READ_SCRIPT, STOP_SCRIPT, SWEEP_SCRIPT, parseRead, streamFile } from "./stream-log.ts";
 import { ensureCommand, grantCommand, SQUATTED } from "./asker.ts";
 import type { AskerPlace } from "./asker.ts";
@@ -24,6 +29,24 @@ import type { VolumeUse } from "./volumes.ts";
 import type { TmuxHost } from "./impl.ts";
 import type { ExecResult } from "./impl.ts";
 import type { AdoptArgs, TerminalHost } from "./projections.ts";
+
+/**
+ * The base blocks of the address pools Docker's `/info` names (`DefaultAddressPools`): a list, empty when Docker answered and has none configured (it says null there), and null when the answer is not that
+ * shape (so the read did not answer).
+ */
+export function poolsOf(body: string): string[] | null {
+  try {
+    const j = JSON.parse(body) as { DefaultAddressPools?: unknown } | null;
+    if (j === null || typeof j !== "object" || Array.isArray(j)) return null;
+    const list = j.DefaultAddressPools;
+    if (list === undefined || list === null) return "ServerVersion" in j || "ID" in j ? [] : null;
+    if (!Array.isArray(list)) return null;
+    const bases = list.map((p) => (p as { Base?: unknown } | null)?.Base);
+    return bases.every((b) => typeof b === "string") ? (bases as string[]) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const DEFAULT_WORKSPACE_IMAGE = "vyre/agent-workspace:1";
 /** The program a workspace container runs: the job supervisor of its image (images/agent-workspace/supervisor.mjs). */
@@ -64,6 +87,8 @@ export const DEFAULT_IDLE_MS = 10 * 60_000;
  * server) would otherwise hold it and its room forever. Then it sleeps anyway, and the next command says so once.
  */
 export const MAX_BUSY_AWAKE_MS = 12 * 60 * 60_000;
+/** A background job keeps its computer awake this long after the last command or keystroke; each of those starts it again. */
+export const JOB_LEASE_MS = 7 * 24 * 60 * 60_000;
 /** The longest a wake waits for the first pass of the Files mirrors before it hands the shell over (the passes go on in the background). */
 export const FIRST_MIRROR_MS = 1500;
 /** The longest a look at a container (inspect, running or not) may take before it fails with a plain error. */
@@ -160,6 +185,8 @@ export interface WorkspaceOptions {
   ownsAgent?: (agentId: string) => boolean;
   /** Running work keeps it awake at most this long after the last command or keystroke. Default MAX_BUSY_AWAKE_MS (12 hours). */
   maxBusyMs?: number;
+  /** When each computer was last used, kept by the caller so a restart does not start the two limits again (use-clock.ts). Omitted: this process's own. */
+  uses?: UseClock;
   /** The agent's folder in Files mirrored onto ~/Vyre (the computers module's home sync, handed over by the daemon). Omitted: ~/Vyre is an ordinary folder that Files does not see. */
   home?: WorkspaceHome;
   /** The projects the agent is on, read when the workspace wakes: a change recreates the container (volumes stay), so the new project's folder is there. */
@@ -171,6 +198,8 @@ export interface WorkspaceOptions {
   ) => Promise<ReadonlyArray<{ id: string; write: boolean }>> | ReadonlyArray<{ id: string; write: boolean }>;
   /** Behind the runner (a Team server) each workspace gets a network of its own, so one cannot reach another. */
   runner?: boolean;
+  /** The key helper's socket on a Vyre server: saved keys are held there while a command uses them (sandbox/src/key-helper). */
+  keyHelper?: string;
   /**
    * Room on the host (modules/computers/capacity.ts, reached by the daemon as host calls, since this module cannot import that one). `claim` is asked before a container starts: running means start,
    * waiting means do not, and the line is shown as the reason. `release` is told when one stops or is removed. A waiting workspace is started by the daemon when room opens (`ensure`).
@@ -274,12 +303,24 @@ export interface WorkspaceManager {
   networkNote(): string | null;
   /** The subnets of every network on this host's Docker (behind the runner: subnets only), for the count of networks it has left; null when Docker does not answer. */
   hostSubnets(): Promise<string[] | null>;
+  /** The address of this machine on the network a workspace is on (the network's gateway), where a proxy for its commands can listen; null when Docker is not on this machine (a runner) or the workspace is not on a network. */
+  edgeAddress(agentId: string): Promise<string | null>;
+  /** The address of the workspace's container on that network: the only client its command's proxy serves. Null when unknown. */
+  edgeClient?(agentId: string): Promise<string | null>;
+  /** The key helper's socket, when this server has one (WorkspaceOptions.keyHelper). */
+  keyHelper?: string;
+  /** With more than one machine (fleet.ts): the key helper of the machine this agent's workspace is on. */
+  keyHelperOf?(agentId: string): Promise<string | undefined>;
+  /** The base blocks of the address pools Docker was configured with (`default-address-pools`): empty when Docker answered with none, null when it did not answer. */
+  edgePools?(): Promise<string[] | null>;
   /** The sizes of Vyre's volumes on this host (workspace homes, Files mirrors, project folders, browser profiles), biggest first, read at most every few minutes; null when Docker does not answer. */
   hostVolumes(): Promise<VolumeUse[] | null>;
   /** Is its container running now: one look at that container only (a tab's 400 ms read asks this, so it must not list every workspace). */
   awake(agentId: string): Promise<boolean>;
   /** The agent's background jobs. A look: it never wakes the workspace (asleep, there is nothing running to show). */
   jobList(agentId: string): Promise<JobRow[]>;
+  /** What is listening on an agent's computer (ports.ts). */
+  openPorts(agentId: string): Promise<OpenPort[]>;
   /** Keep a command running in the workspace (woken if asleep): the supervisor starts it, starts it again when it dies, and keeps the workspace awake until it ends. */
   jobStart(agentId: string, spec: JobSpec): Promise<JobRow>;
   /** Ask a job to stop; the row as it stands after a moment. Null when the workspace has no such job. */
@@ -751,7 +792,10 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
   /** Workspaces a newcomer is putting to sleep for room right now: other newcomers pass them over. */
   const forRoom = new Set<string>();
   /** The last command or keystroke in each workspace (a run, typed keys, any exec that counts as use): what the 12-hour ceiling counts from. */
-  const lastTouch = new Map<string, number>();
+  const lastTouch = o.uses?.touched ?? new Map<string, number>();
+  const firstSeen = o.uses?.seen ?? new Map<string, number>();
+  /** A workspace whose job lease ran out: the status line that says so while it sleeps. */
+  const lapsedLine = new Map<string, string>();
   /** What keeps each workspace awake, for its status line. */
   const busyNote = new Map<string, string>();
   /** A workspace put to sleep at the ceiling: the line its next command says, once. */
@@ -1531,11 +1575,22 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       return [];
     }
   }
-  /** How many jobs are running or waiting to start again: while one is, the workspace does not sleep and the 12 hour ceiling for other work does not apply. */
-  async function jobsAlive(agentId: string): Promise<number> {
-    return (await listJobs(agentId)).filter(
-      (j) => j.state === "running" || j.state === "restarting" || j.state === "starting",
-    ).length;
+  /** What is listening in a workspace; empty when it is asleep or cannot be asked. Like the jobs, it never wakes it and never counts as use. */
+  async function listPorts(agentId: string): Promise<OpenPort[]> {
+    if (!AGENT_ID.test(agentId)) return [];
+    try {
+      if (!(await api.containerRunning(workspaceName(agentId)))) return [];
+      const r = await execIn(agentId, [...PORTS_CMD], undefined);
+      return r.code === 0 ? openPorts(r.stdout) : [];
+    } catch {
+      return [];
+    }
+  }
+  /** The jobs running or waiting to start again, by name: while there is one and its lease lasts, the workspace does not sleep. */
+  async function jobsAlive(agentId: string): Promise<string[]> {
+    return (await listJobs(agentId))
+      .filter((j) => j.state === "running" || j.state === "restarting" || j.state === "starting")
+      .map((j) => j.name);
   }
   async function busy(agentId: string): Promise<boolean> {
     return (await work(agentId)) !== null;
@@ -1780,7 +1835,9 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         : { code: 1, stdout: "", stderr: "the workspace is asleep" };
     await ensure(agentId);
     lastUsed.set(agentId, now());
+    if (now() - (lastTouch.get(agentId) ?? 0) >= 60_000) o.uses?.save?.(agentId, now());
     lastTouch.set(agentId, now());
+    lapsedLine.delete(agentId);
     // someone works in it: its mirrors go back to their quick pace
     nudge(homes.get(agentId), mirrorBase());
     for (const pid of agentProjects.get(agentId) ?? []) nudge(projects.get(pid), mirrorBase());
@@ -1854,15 +1911,21 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
         const at = lastUsed.get(agentId);
         if (at !== undefined && now() - at < idleMs) return false;
         const doing = await work(agentId);
-        if ((await jobsAlive(agentId)) > 0) {
+        const jobs = await jobsAlive(agentId);
+        if ((jobs.length > 0 && !leaseOver(agentId)) || (doing !== null && !overCeiling(agentId))) {
           lastUsed.set(agentId, now() - idleMs + 60_000);
           return false;
         }
-        if (doing !== null) {
-          if (!overCeiling(agentId)) {
-            lastUsed.set(agentId, now() - idleMs + 60_000);
-            return false;
-          }
+        if (jobs.length > 0) {
+          const why = `no command or keystroke for ${JOB_LEASE_MS / 86_400_000} days`;
+          const which = `its background jobs (${jobs.join(", ").slice(0, 120)}) stopped keeping it awake`;
+          lapsedLine.set(agentId, `Asleep: ${why}, so ${which}. The next command wakes it and they start again.`);
+          sleptNote.set(
+            agentId,
+            `The workspace went to sleep after ${why}: ${which}. It woke for this command, and the jobs start again.`,
+          );
+          log("info", "workspace.job_lease_over", { agent: agentId });
+        } else if (doing !== null) {
           sleptNote.set(
             agentId,
             `The workspace went to sleep after 12 hours with no command or keystroke, though it was still running ${doing}. It woke for this command; what ran then was stopped.`,
@@ -1966,11 +2029,14 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
     }
   }
 
-  /** No command or keystroke for MAX_BUSY_AWAKE_MS (counted from when this process first saw the workspace, if it never saw one). */
-  function overCeiling(agentId: string): boolean {
-    if (!lastTouch.has(agentId)) lastTouch.set(agentId, now());
-    return now() - (lastTouch.get(agentId) as number) >= (o.maxBusyMs ?? MAX_BUSY_AWAKE_MS);
+  /** How long since the last command or keystroke; counted from when this workspace was first seen if it never had one. */
+  function quietFor(agentId: string): number {
+    let since = lastTouch.get(agentId) ?? firstSeen.get(agentId);
+    if (since === undefined) firstSeen.set(agentId, (since = now()));
+    return now() - since;
   }
+  const overCeiling = (agentId: string): boolean => quietFor(agentId) >= (o.maxBusyMs ?? MAX_BUSY_AWAKE_MS);
+  const leaseOver = (agentId: string): boolean => quietFor(agentId) >= JOB_LEASE_MS;
 
   async function sweep(): Promise<string[]> {
     const slept: string[] = [];
@@ -1998,8 +2064,8 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       if (now() - at < idleMs) continue;
       // never sleeps mid-task: a run Vyre holds, a pane that runs something other than a shell, or any process of the agent's (a script, a job in the background) is work
       // ...but for at most MAX_BUSY_AWAKE_MS after the last command or keystroke: then it sleeps anyway (sleepNow says why to the next command)
-      // a background job the agent asked for keeps its computer awake until it ends: no ceiling (rc.44)
-      if ((await jobsAlive(id)) > 0) {
+      // a background job the agent asked for keeps its computer awake until it ends or its lease runs out: the 12 hour ceiling is not for it (rc.44)
+      if (!leaseOver(id) && (await jobsAlive(id)).length > 0) {
         lastUsed.set(id, now() - idleMs + 60_000);
         continue;
       }
@@ -2064,6 +2130,56 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       sharedFailure !== null && !o.runner
         ? `Agent workspaces are on Docker's default network because the shared one could not be made: ${sharedFailure}. They work, but can reach each other.`
         : null,
+    edgePools: async () => {
+      if (o.runner) return null;
+      const r = await http({ method: "GET", path: "/info", timeoutMs: READ_MS }).catch(() => null);
+      if (!r || r.status !== 200) return null;
+      return poolsOf(dec.decode(r.body));
+    },
+    ...(o.keyHelper ? { keyHelper: o.keyHelper } : {}),
+    edgeClient: async (agentId) => {
+      // behind the runner this process cannot listen on the agent's network; the helper, on the server's own, can
+      if (o.runner && !o.keyHelper) return null;
+      const r = await http({
+        method: "GET",
+        path: `/containers/${workspaceName(agentId)}/json`,
+        timeoutMs: READ_MS,
+      }).catch(() => null);
+      if (!r || r.status !== 200) return null;
+      try {
+        const j = JSON.parse(dec.decode(r.body)) as {
+          NetworkSettings?: { Networks?: Record<string, { IPAddress?: string }> };
+        };
+        return (
+          Object.values(j.NetworkSettings?.Networks ?? {})
+            .map((n) => n.IPAddress)
+            .find((a) => a) ?? null
+        );
+      } catch {
+        return null;
+      }
+    },
+    edgeAddress: async (agentId) => {
+      if (o.runner && !o.keyHelper) return null;
+      const r = await http({
+        method: "GET",
+        path: `/containers/${workspaceName(agentId)}/json`,
+        timeoutMs: READ_MS,
+      }).catch(() => null);
+      if (!r || r.status !== 200) return null;
+      try {
+        const j = JSON.parse(dec.decode(r.body)) as {
+          NetworkSettings?: { Networks?: Record<string, { Gateway?: string }> };
+        };
+        return (
+          Object.values(j.NetworkSettings?.Networks ?? {})
+            .map((n) => n.Gateway)
+            .find((g) => g) ?? null
+        );
+      } catch {
+        return null;
+      }
+    },
     hostSubnets: async () => {
       const r = await http({ method: "GET", path: "/networks" }).catch(() => null);
       if (!r || r.status !== 200) return null;
@@ -2090,6 +2206,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       }
     },
     jobList: (agentId) => listJobs(agentId),
+    openPorts: (agentId) => listPorts(agentId),
     async jobStart(agentId, spec) {
       const id = `job_${Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
       const doc = {
@@ -2137,8 +2254,14 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       }
       return row;
     },
-    awake: (agentId) =>
-      AGENT_ID.test(agentId) ? api.containerRunning(workspaceName(agentId)).catch(() => false) : Promise.resolve(false),
+    // the engine is asked itself: api.containerRunning reads a failed look as "not running", and a tab there must not be taken for idle on that
+    async awake(agentId) {
+      if (!AGENT_ID.test(agentId)) return false;
+      const r = await http({ method: "GET", path: `/containers/${workspaceName(agentId)}/json`, timeoutMs: 10_000 });
+      if (r.status === 404) return false;
+      if (r.status !== 200) throw new Error(`could not look at the computer (${r.status})`);
+      return (JSON.parse(new TextDecoder().decode(r.body)) as { State?: { Running?: boolean } }).State?.Running === true;
+    },
     takeNotes(agentId) {
       const n = notes.get(agentId) ?? [];
       notes.delete(agentId);
@@ -2206,9 +2329,11 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       if (row?.state === "asleep" && waits !== undefined) return { state: "waiting", line: waits };
       // awake past its idle time because something runs: the line says what, so a person sees why in the Computer tab
       const doing = row?.state === "running" ? busyNote.get(agentId) : undefined;
+      const lapsed = row?.state === "asleep" ? lapsedLine.get(agentId) : undefined;
       if (row)
         return {
           state: row.state,
+          ...(lapsed !== undefined ? { line: lapsed } : {}),
           ...(projects && projects.length > 0 ? { projects } : {}),
           ...(doing !== undefined ? { line: `running: ${doing}` } : {}),
         };
@@ -2491,6 +2616,24 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
       throw wsError(`What this person may reach could not be set (${g.stderr.trim().slice(0, 120)}).`, "unavailable");
   }
 
+  /** The provider of keys at the edge for one workspace's commands (edge.ts): its proxy listens on the address its network reaches this machine at. Which machine, so which key helper, is asked at each use. */
+  function edgeOf(agentId: string): EdgeProvider {
+    const made = async (): Promise<EdgeProvider> => {
+      const helper = m.keyHelperOf ? await m.keyHelperOf(agentId) : m.keyHelper;
+      return createEdgeProvider({
+        address: () => m.edgeAddress(agentId),
+        client: () => (m.edgeClient ? m.edgeClient(agentId) : Promise.resolve(null)),
+        networks: async () => (await m.hostSubnets()) ?? [],
+        pools: async () => (m.edgePools ? await m.edgePools() : []),
+        ...(helper ? { helper } : {}),
+      });
+    };
+    return {
+      available: async () => (await made()).available(),
+      open: async (...args) => (await made()).open(...args),
+    };
+  }
+
   /** The tmux host of a workspace, or of one person's tmux server in it (a person who uses the shared agent without owning it, asker.ts). */
   function tmuxFor(agentId: string, place?: AskerPlace): TmuxHost {
     const key = place === undefined ? agentId : `${agentId}\u0000${place.person}`;
@@ -2514,8 +2657,10 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
         shell: SESSION_SHELL,
         // a container exec: a run is one script in the container, not a round trip per look (impl.ts RUN_SCRIPT)
         oneExec: true,
+        ...(place === undefined ? {} : { home: place.home }),
         control: control(agentId, place),
         prefix,
+        edge: () => edgeOf(agentId),
       });
       tmuxHosts.set(key, h);
       // the first use of this workspace in this process: what a run left before a restart is removed before anyone reads (review 12 Nov, 3b); every use waits for it (third look)
@@ -2681,6 +2826,10 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
         return { text: "", next: r.since };
       }
     },
+    async canEdge(id) {
+      const t = await at(id);
+      return edgeOf(t.agentId).available();
+    },
     async run(id, r) {
       let t = await at(id);
       // held from the typed line to its end: the workspace neither sleeps nor is made again for a project change while it runs
@@ -2724,7 +2873,12 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
       for (const id of ids) {
         // a status read never wakes a sleeping workspace: asleep, its sessions are idle in the list until something uses them; one tmux does not hold (yet) is made again on its next use
         const x = where.get(id);
-        const live = x ? await m.awake(x.agentId) : false;
+        // a machine that cannot say whether the computer is up may still be running something in it
+        const live = x ? await m.awake(x.agentId).catch(() => null) : false;
+        if (x && live === null) {
+          out.push({ terminalId: id, state: "running", exitCode: null });
+          continue;
+        }
         if (!x || !live) {
           out.push({ terminalId: id, state: x ? "idle" : "exited", exitCode: null });
           continue;
@@ -2745,7 +2899,7 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
     async close(id) {
       const x = where.get(id);
       if (x) {
-        const live = await m.awake(x.agentId);
+        const live = await m.awake(x.agentId).catch(() => false);
         if (live) await tmuxFor(x.agentId, x.place).close(id);
         where.delete(id);
         return;

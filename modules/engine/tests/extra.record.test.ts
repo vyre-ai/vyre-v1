@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { extraHandlers } from "../handlers/extra/index.ts";
-import { assertEventsConform, contractErrors, harness } from "../fixtures/harness.ts";
+import { assertEventsConform, contractErrors, asServer, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
 
@@ -18,9 +18,9 @@ const withReview = (h: Harness, percent: number): EngineCtx => ({
 });
 
 test("a started turn is one running row and one turn.started; a repeat changes nothing", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
   const ctx = withReview(h, 100);
-  const a = await H["engine.turn.record"](ctx, {
+  const a = await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: TURN,
     agentId: A,
@@ -34,11 +34,11 @@ test("a started turn is one running row and one turn.started; a repeat changes n
     [TURN, "running", "usr_dana", "claude-sonnet-5-5"],
   );
   assert.deepEqual(contractErrors("engine.turn.record", "out", a), []);
-  await H["engine.turn.record"](ctx, { threadId: T, turnId: TURN, agentId: A, phase: "started", qseq: 1 });
+  await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: TURN, agentId: A, phase: "started", qseq: 1 });
   assert.equal(h.named("turn.started").length, 1);
   assert.equal(h.rows("SELECT * FROM engine_turns").length, 1);
   assert.deepEqual(
-    H["engine.turns.list"](ctx, { threadId: T }).turns.map((t) => [t.turnId, t.state]),
+    (await H["engine.turns.list"](ctx, { threadId: T })).turns.map((t) => [t.turnId, t.state]),
     [[TURN, "running"]],
     "it is in the turn list under the engine's id",
   );
@@ -46,9 +46,9 @@ test("a started turn is one running row and one turn.started; a repeat changes n
 });
 
 test("a completed turn holds its tokens, is sampled for review, ends once and leaves the engine's queue and lease alone", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
   const ctx = withReview(h, 100);
-  await H["engine.turn.record"](ctx, {
+  await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: TURN,
     agentId: A,
@@ -64,7 +64,7 @@ test("a completed turn holds its tokens, is sampled for review, ends once and le
     TURN,
   );
   h.advance(40);
-  const done = await H["engine.turn.record"](ctx, {
+  const done = await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: TURN,
     agentId: A,
@@ -78,12 +78,12 @@ test("a completed turn holds its tokens, is sampled for review, ends once and le
   assert.deepEqual(h.named("turn.completed")[0]?.payload["tokensIn"], 120);
   assert.equal(h.rows("SELECT * FROM engine_review").length, 1, "sampling at 100 percent puts it in review");
   assert.equal(
-    (await H["engine.turn.record"](ctx, { threadId: T, turnId: TURN, agentId: A, phase: "completed", qseq: 1 })).turn
+    (await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: TURN, agentId: A, phase: "completed", qseq: 1 })).turn
       .state,
     "completed",
   );
   assert.equal(
-    (await H["engine.turn.record"](ctx, { threadId: T, turnId: TURN, agentId: A, phase: "failed", qseq: 1, code: "x" }))
+    (await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: TURN, agentId: A, phase: "failed", qseq: 1, code: "x" }))
       .turn.state,
     "completed",
     "an ended turn is never ended twice",
@@ -98,10 +98,10 @@ test("a completed turn holds its tokens, is sampled for review, ends once and le
 });
 
 test("a failed turn and a cancelled turn end with their own event, and the error is only a code", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
   const ctx = withReview(h, 0);
-  await H["engine.turn.record"](ctx, { threadId: T, turnId: "trn_f", agentId: A, phase: "started", qseq: 1 });
-  const failed = await H["engine.turn.record"](ctx, {
+  await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: "trn_f", agentId: A, phase: "started", qseq: 1 });
+  const failed = await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: "trn_f",
     agentId: A,
@@ -112,9 +112,9 @@ test("a failed turn and a cancelled turn end with their own event, and the error
   assert.equal(failed.turn.state, "failed");
   assert.equal(failed.turn.error?.code, "provider.auth_failed");
   assert.equal(failed.turn.error?.message, "The turn failed.", "what the engine knows of the failure is never stored");
-  await H["engine.turn.record"](ctx, { threadId: T, turnId: "trn_c", agentId: A, phase: "started", qseq: 2 });
+  await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: "trn_c", agentId: A, phase: "started", qseq: 2 });
   assert.equal(
-    (await H["engine.turn.record"](ctx, { threadId: T, turnId: "trn_c", agentId: A, phase: "cancelled", qseq: 2 })).turn
+    (await H["engine.turn.record"](asServer(ctx), { threadId: T, turnId: "trn_c", agentId: A, phase: "cancelled", qseq: 2 })).turn
       .state,
     "cancelled",
   );
@@ -127,8 +127,8 @@ test("a failed turn and a cancelled turn end with their own event, and the error
 });
 
 test("a finish that comes without a recorded start records the start first, so the start and the end are each heard once", async () => {
-  const h = harness();
-  const out = await H["engine.turn.record"](withReview(h, 0), {
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
+  const out = await H["engine.turn.record"](asServer(withReview(h, 0)), {
     threadId: T,
     turnId: "trn_late",
     agentId: A,
@@ -144,12 +144,12 @@ test("a finish that comes without a recorded start records the start first, so t
 });
 
 test("turns that start together with the same queue number each get a row: the number is allocated in the one INSERT, never a UNIQUE clash", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
   const ctx = withReview(h, 0);
   // A fresh boot of the engine counts from 1 again, and several turns start in the same tick.
   const ids = ["trn_a", "trn_b", "trn_c", "trn_d"];
   const out = await Promise.all(
-    ids.map((turnId) => H["engine.turn.record"](ctx, { threadId: T, turnId, agentId: A, phase: "started", qseq: 1 })),
+    ids.map((turnId) => H["engine.turn.record"](asServer(ctx), { threadId: T, turnId, agentId: A, phase: "started", qseq: 1 })),
   );
   assert.deepEqual(
     out.map((o) => o.turn.state),
@@ -159,7 +159,7 @@ test("turns that start together with the same queue number each get a row: the n
   assert.equal(new Set(q).size, 4, "four rows, four distinct numbers");
   assert.equal(h.named("turn.started").length, 4);
   // An earlier run's row at the same number does not block a new turn either.
-  const late = await H["engine.turn.record"](ctx, {
+  const late = await H["engine.turn.record"](asServer(ctx), {
     threadId: T,
     turnId: "trn_e",
     agentId: A,

@@ -11,7 +11,7 @@ Rename a vault folder or set Who can export for it
 | Grant level | manage |
 | Risk | medium |
 | Resource | vault_folder (/folderId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -207,23 +207,27 @@ test("take over while paused: the pause ends, the waiting call is refused with t
   }
 });
 
-test("pausing twice changes nothing; another person's pause is theirs to resume (an admin may); a stranger and an agent are refused", async () => {
+test("pausing twice changes nothing; only the owner resumes, an admin does not; a new owner resumes what the owner before them paused; an agent is refused", async () => {
   const r = rig();
   try {
     await tool["computers.browser.pause"]!(r.dana.ctx, { agentId: "agt_dex" });
     const again = await tool["computers.browser.pause"]!(r.dana.ctx, { agentId: "agt_dex" });
     assert.equal(again.profile.pausedBy, DANA);
-    const omar = asPerson(r.dana, { kind: "person", id: OMAR }, { manager: false, respond });
-    await assert.rejects(
-      () => tool["computers.browser.resume"]!(omar.ctx, { agentId: "agt_dex" }),
-      (e) => ["permission.no_grant", "validation.not_found"].includes(codeOf(e)),
-    );
+    for (const manager of [false, true])
+      await assert.rejects(
+        () => tool["computers.browser.resume"]!(asPerson(r.dana, { kind: "person", id: OMAR }, { manager, respond }).ctx, { agentId: "agt_dex" }),
+        (e) => codeOf(e) === "permission.no_grant",
+        manager ? "an admin" : "a member",
+      );
+    assert.equal(pausedBy(r.dana.ctx, "agt_dex"), DANA, "still paused");
     await assert.rejects(
       () => tool["computers.browser.pause"]!(r.agent.ctx, { agentId: "agt_dex" }),
       (e) => codeOf(e) === "permission.no_grant",
     );
-    const admin = asPerson(r.dana, { kind: "person", id: OMAR }, { manager: true, respond });
-    const out = await tool["computers.browser.resume"]!(admin.ctx, { agentId: "agt_dex" });
+    // the agent is handed to Omar while it is paused
+    const handed = { ...respond, "agents.share_class": () => ({ ownerId: OMAR, class: "space", people: [] }) };
+    const omar = asPerson(r.dana, { kind: "person", id: OMAR }, { manager: false, respond: handed });
+    const out = await tool["computers.browser.resume"]!(omar.ctx, { agentId: "agt_dex" });
     assert.equal(out.profile.pausedBy, undefined);
     // resuming what is not paused changes nothing and does not fail
     await tool["computers.browser.resume"]!(r.dana.ctx, { agentId: "agt_dex" });

@@ -36,6 +36,9 @@ export async function startXvfb(screen: Screen, log: (m: string) => void): Promi
 }
 
 export interface Pointer {
+  /** Only for the `app` op: the class and title of the program (empty when there is none). */
+  app?: string;
+  title?: string;
   x: number;
   y: number;
 }
@@ -60,7 +63,7 @@ export function createInjector(screen: Screen, log: (m: string) => void): Inject
     });
     p.stderr!.on("data", (c: Buffer) => log(`input.py: ${c.toString("utf8").trim().slice(0, 300)}`));
     createInterface({ input: p.stdout! }).on("line", (line) => {
-      let r: { id?: number; ok?: boolean; x?: number; y?: number; error?: string };
+      let r: { id?: number; ok?: boolean; x?: number; y?: number; app?: string; title?: string; error?: string };
       try {
         r = JSON.parse(line);
       } catch {
@@ -70,7 +73,7 @@ export function createInjector(screen: Screen, log: (m: string) => void): Inject
       if (!w || r.id === undefined) return;
       pending.delete(r.id);
       clearTimeout(w.timer);
-      if (r.ok) w.ok({ x: Number(r.x), y: Number(r.y) });
+      if (r.ok) w.ok({ x: Number(r.x), y: Number(r.y), ...(r.app !== undefined ? { app: String(r.app), title: String(r.title ?? "") } : {}) });
       else w.fail(new Error(r.error ?? "the input was refused"));
     });
     p.on("exit", () => {

@@ -9,7 +9,11 @@
 // @reads ../migrations/0001_sites_core.sql
 // @reads ../migrations/0003_routes.sql
 
+import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
 import { isViewing, noteViewing } from "./viewing.ts";
+import { addVersion, historyOf, writerModel } from "./artifact-history.ts";
+import type { PageVersion } from "./artifact-history.ts";
+import { onePage } from "./artifact-inline.ts";
 import { isServiceSlug, parseService, slugOfName } from "../../../lib/service-host.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
@@ -34,6 +38,7 @@ import {
 import {
   cleanLimits,
   cleanSource,
+  mayAimSource,
   deployedLogs,
   deployNeed,
   depRow,
@@ -401,6 +406,7 @@ async function sitesCreate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
   const kind = optStr(ctx, o, "kind") ?? "site";
   if (!KINDS.includes(kind)) fail(ctx, "validation.bad_input", "That kind of site is not known.", { field: "kind" });
   const source = o.source !== undefined && o.source !== null && kind !== "artifact" ? cleanSource(ctx, o.source) : null;
+  await mayAimSource(ctx, source);
   const limits = o.limits !== undefined && o.limits !== null ? cleanLimits(ctx, o.limits) : null;
   const rawService = optStr(ctx, o, "service");
   if (
@@ -594,7 +600,9 @@ async function sitesUpdate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
   }
   const access = accessOf(ctx, optStr(ctx, o, "access"), str(site.access) as Access, deployed);
   // every refusal comes before the first write (ruling 90): the checks, then the source, limits and auto-deploy, then the rest
-  const source = o.source !== undefined && o.source !== null ? JSON.stringify(cleanSource(ctx, o.source)) : null;
+  const given = o.source !== undefined && o.source !== null ? cleanSource(ctx, o.source) : null;
+  await mayAimSource(ctx, given);
+  const source = given ? JSON.stringify(given) : null;
   const limits = o.limits !== undefined && o.limits !== null ? JSON.stringify(cleanLimits(ctx, o.limits)) : null;
   const auto = optBool(ctx, o, "autoDeploy");
   if (access === "password" && isNull(site.password_hash))
@@ -849,7 +857,7 @@ async function sitesLogs(ctx: Ctx, input: unknown): Promise<{ lines: string[]; s
 /** The largest thumbnail kept (a data URL, about 120 by 80 pixels). */
 const THUMB_MAX = 60_000;
 
-type Published = { artifactId: string; url?: string; updatedAt: number; updated: boolean; opened: boolean };
+type Published = { artifactId: string; url?: string; updatedAt: number; updated: boolean; opened: boolean; leftOut?: string[] };
 /** Pages being republished right now by a caller that named the version it read: the check and the write are separated by awaits (the page's files), so a second such republish of the same page meanwhile is refused (F50). */
 const republishing = new Set<string>();
 
@@ -880,6 +888,7 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
   const localPath = optStr(ctx, o, "path");
   const port = cleanPort(ctx, optInt(ctx, o, "port"));
   const thumb = optStr(ctx, o, "thumb");
+  const note = optStr(ctx, o, "note");
   if (
     thumb !== undefined &&
     (thumb.length > THUMB_MAX || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(thumb))
@@ -934,6 +943,13 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
     ctx.authorize({ perm: null, level: "edit" }, { type: "site", id: str(row.id) }).effect !== "allow"
   )
     fail(ctx, "permission.no_grant", "You can see that artifact but cannot change it.");
+  // the page may have been found by its title, which the door did not see
+  if (
+    row &&
+    ctx.authorize({ perm: null, level: "edit", cap: "sites.artifact_publish" }, { type: "site", id: str(row.id) })
+      .reason === ARCHIVED_REASON
+  )
+    fail(ctx, "validation.precondition_failed", ARCHIVED_LINE);
   if (row) unchangedSince(ctx, row, o); // before anything is written to the page
   // a server with no artifact store refuses before the first write, so a refused call leaves nothing behind
   if ((html !== undefined || fileId !== undefined || localPath !== undefined) && !host?.artifacts)
@@ -990,6 +1006,7 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
     row = mustSite(ctx, id);
   }
   let folderId: string | null = folderIn ?? null;
+  let leftOut: string[] = [];
   // set when the server itself makes the artifact's folder: only such a folder may be moved under the artifact in the access tree (never one a caller named)
   let madeFolder = false;
   if (html !== undefined || fileId !== undefined || localPath !== undefined) {
@@ -1003,7 +1020,14 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
     else if (fromPath !== undefined) {
       if (fromPath.length === 1)
         await put("index.html", (fromPath[0] as LocalFile).base64, (fromPath[0] as LocalFile).mime);
-      else for (const f of fromPath) await put(f.path.replaceAll("/", "__"), f.base64, f.mime);
+      else {
+        for (const f of fromPath) await put(f.path.replaceAll("/", "__"), f.base64, f.mime);
+        const whole = onePage(fromPath); // written last, so what is served is the folded page
+        if (whole !== null) {
+          await put("index.html", Buffer.from(whole.page, "utf8").toString("base64"), "text/html");
+          leftOut = whole.leftOut;
+        }
+      }
     }
   }
   ctx.db.run(
@@ -1016,20 +1040,24 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
     now,
     id,
   );
+  const model = await writerModel(ctx); // read before the settings, so nothing runs between reading them and writing them
   // the picture and the chat that made it are kept with the artifact; the first chat stays its source
   let kept: Record<string, unknown> = {};
   try {
-    const v: unknown = JSON.parse(isNull(row.settings) ? "{}" : str(row.settings));
+    const at = mustSite(ctx, id);
+    const v: unknown = JSON.parse(isNull(at.settings) ? "{}" : str(at.settings));
     if (v !== null && typeof v === "object") kept = v as Record<string, unknown>;
   } catch {
     /* an old row */
   }
+  addVersion(kept, { by: ctx.principal.id, at: now, model, note });
   if (thumb !== undefined) {
     kept["thumb"] = thumb;
     kept["thumbAt"] = now;
   }
   if (ctx.thread && kept["chatId"] === undefined) kept["chatId"] = ctx.thread;
   if (madeFolder && folderId !== null) kept["serverFolder"] = folderId;
+  if (fileId !== undefined) kept["fromFile"] = fileId; // a page made from a project's file belongs to that project
   ctx.db.run("UPDATE sites_site SET settings = ? WHERE id = ?", JSON.stringify(kept), id);
   touchActivity(ctx.db, id, "site.published", now);
   const fresh = mustSite(ctx, id);
@@ -1046,6 +1074,7 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
     updatedAt: num(fresh.updated_at),
     updated,
     opened: openFor !== undefined && posted,
+    ...(leftOut.length > 0 ? { leftOut } : {}),
   };
 }
 
@@ -1114,7 +1143,7 @@ async function artifactThumbSet(ctx: Ctx, input: unknown): Promise<{ set: boolea
 async function artifactOpen(
   ctx: Ctx,
   input: unknown,
-): Promise<{ path: string; url?: string; expiresAt: number; checked?: boolean }> {
+): Promise<{ path: string; url?: string; expiresAt: number; checked?: boolean; title: string; updatedAt: number; versions: PageVersion[] }> {
   const id = reqStr(ctx, rec(ctx, input), "artifactId");
   const site = mustSite(ctx, id);
   if (!flag(site.live)) fail(ctx, "validation.precondition_failed", "It is stopped. Publish it again to open it.");
@@ -1155,7 +1184,19 @@ async function artifactOpen(
     expiresAt,
     // this server checked its own artifact host before giving the address (an older server says nothing here): the app then checks the address answers for it too, and only then
     checked: true,
+    title: str(site.name),
+    updatedAt: num(site.updated_at),
+    versions: await historyOf(ctx, settingsOf(site)),
   };
+}
+
+function settingsOf(site: Row): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(isNull(site.settings) ? "{}" : str(site.settings));
+    return v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {}; // an old row: no versions to show
+  }
 }
 
 // ---- what the gateway asks

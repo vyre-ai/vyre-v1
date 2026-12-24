@@ -1,4 +1,4 @@
-// The files viewer (spec 2.16, 2.4; ARCH 7.5): viewer_data for each kind of file, comments and numbered pins, freehand markup, and outside links with their expiry, revoke and limits.
+// The files viewer (spec 2.16, 2.4; ARCH 7.5): viewer_data for each kind of file, comments and numbered pins, freehand markup, and the outside links made before 2.0, which can be listed and revoked.
 // neighbours (previews, sheets) answer through a scripted ctx.call; files.* calls go to the real handlers. Refusals: a caller without access, restricted files, someone else's comment.
 // @reads /modules/files/migrations/0001_files_tree.sql
 // @reads /modules/files/migrations/0004_viewer.sql
@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { handlers } from "../impl.ts";
-import { configureViewer, MAX_LINKS_PER_FILE } from "../handlers/viewer.ts";
 import { open } from "../fixtures/lists-world.ts";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -463,92 +462,39 @@ test("markup: bad strokes, a page below 1, a file that is not an image or a page
 
 // ---- outside links -----------------------------------------------------------------------------------------------------
 
-test("share_external: makes a view-only link with a 30 day default expiry, stores only the token's hash, lists it, and the list never shows the token", async () => {
-  configureViewer({ publicBase: "https://harbor.example/" });
-  const { ctx, events, db } = world();
+/** A link made before 2.0, when files still had outside links: its row is still in the Space. */
+function oldLink(ctx: Ctx, fileId: string, linkId: string): string {
+  ctx.db.run(
+    "INSERT INTO files_external_link (id, file_id, token_hash, created_by, created_at, expires_at, revoked_at, opens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    linkId,
+    fileId,
+    `hash-of-${linkId}`,
+    "per_maya",
+    ctx.now(),
+    ctx.now() + 30 * DAY,
+    null,
+    0,
+  );
+  return linkId;
+}
+
+test("nobody can make an outside link for a file: nothing opens one, so the action is gone", () => {
+  assert.equal("files.share_external" in handlers, false);
+});
+
+test("external_links: a link made earlier is still listed, and the list never shows its token", async () => {
+  const { ctx } = world();
   const f = await make(ctx, "letter.pdf", "pdf", { base64: "JVBERi0=" });
-  const now = ctx.now();
-  const out = await call(ctx, "files.share_external", { fileId: f, idempotencyKey: "s1" });
-  assert.match(out.url, /^https:\/\/harbor\.example\/x\/[0-9a-f]{64}$/);
-  assert.match(out.linkId, /^lnk_[0-9a-f]+$/);
-  assert.ok(Math.abs(out.expiresAt - (now + 30 * DAY)) < 1000);
-  assert.deepEqual(events.at(-1), {
-    name: "file.shared_external",
-    payload: { fileId: f, linkId: out.linkId, expiresAt: out.expiresAt },
-  });
-  const token = out.url.split("/x/")[1];
-  const row = db.rows("files_external_link")[0]!;
-  assert.notEqual(row["token_hash"], token, "the token itself is not stored");
-  assert.match(String(row["token_hash"]), /^[0-9a-f]{64}$/);
-  assert.equal(JSON.stringify(db.rows("files_external_link")).includes(token), false);
+  const link = oldLink(ctx, f, "lnk_old");
   const list = await call(ctx, "files.external_links", { fileId: f });
   assert.deepEqual(
     list.links.map((l: Obj) => [l.linkId, l.createdBy, l.opens]),
-    [[out.linkId, "per_maya", 0]],
+    [[link, "per_maya", 0]],
   );
-  assert.equal(JSON.stringify(list).includes(token), false);
-  configureViewer(null);
-  assert.match(
-    (await call(ctx, "files.share_external", { fileId: f, idempotencyKey: "s2" })).url,
-    /^\/x\/[0-9a-f]{64}$/,
-    "with no public base the url is a path",
-  );
+  assert.equal(JSON.stringify(list).includes("hash-of-"), false);
 });
 
-test("share_external: an expiry must be in the future and within a year; restricted files are refused; at most 20 live links per file; trashed and missing files are refused", async () => {
-  const { ctx, db } = world();
-  const f = await make(ctx, "letter.pdf", "pdf", { base64: "JVBERi0=" });
-  const t = ctx.now();
-  assert.equal(
-    (await call(ctx, "files.share_external", { fileId: f, expiresAt: t + 2 * DAY, idempotencyKey: "a" })).expiresAt,
-    t + 2 * DAY,
-  );
-  for (const bad of [t - 1, t, t + 366 * DAY, "soon", Infinity])
-    assert.equal(
-      await code(call(ctx, "files.share_external", { fileId: f, expiresAt: bad, idempotencyKey: "b" })),
-      "validation.bad_input",
-      String(bad),
-    );
-  assert.equal(
-    await code(call(ctx, "files.share_external", { fileId: "fil_nope", idempotencyKey: "c" })),
-    "validation.not_found",
-  );
-
-  const personalId = await personal(ctx);
-  ctx.db.run("UPDATE files_folder SET label = ? WHERE id = ?", 3, personalId);
-  assert.equal(
-    await code(call(ctx, "files.share_external", { fileId: f, idempotencyKey: "d" })),
-    "permission.above_clearance",
-  );
-  ctx.db.run("UPDATE files_folder SET label = ? WHERE id = ?", 2, personalId);
-  assert.equal(
-    (await call(ctx, "files.share_external", { fileId: f, idempotencyKey: "e" })).linkId.startsWith("lnk_"),
-    true,
-    "confidential files may be shared with a client",
-  );
-
-  for (let i = 0; i < MAX_LINKS_PER_FILE - 2; i++)
-    await call(ctx, "files.share_external", { fileId: f, idempotencyKey: `n${i}` });
-  assert.equal(db.rows("files_external_link").length, MAX_LINKS_PER_FILE);
-  assert.equal(
-    await code(call(ctx, "files.share_external", { fileId: f, idempotencyKey: "over" })),
-    "validation.precondition_failed",
-  );
-  const first = db.rows("files_external_link")[0]!["id"] as string;
-  await call(ctx, "files.revoke_external", { fileId: f, linkId: first });
-  assert.equal(
-    (await call(ctx, "files.share_external", { fileId: f, idempotencyKey: "again" })).linkId.startsWith("lnk_"),
-    true,
-    "a revoked link frees a place",
-  );
-  await call(ctx, "files.delete", { fileId: f });
-  assert.equal(
-    await code(call(ctx, "files.share_external", { fileId: f, idempotencyKey: "gone" })),
-    "validation.precondition_failed",
-  );
-});
-
-test("share_external: a file anywhere below a Restricted folder is Restricted; files.get says so, and no outside link is made (lead ruling 3 Nov)", async () => {
+test("files.get: a file anywhere below a Restricted folder is Restricted (lead ruling 3 Nov)", async () => {
   const { ctx } = world();
   const top = (
     await call(ctx, "files.folder.create", { parentId: await personal(ctx), name: "HR", idempotencyKey: "hr" })
@@ -564,18 +510,14 @@ test("share_external: a file anywhere below a Restricted folder is Restricted; f
     3,
     "the file reports the label it inherits from two folders up",
   );
-  assert.equal(
-    await code(call(next, "files.share_external", { fileId: f, idempotencyKey: "deep" })),
-    "permission.above_clearance",
-  );
 });
 
 test("revoke_external: revokes one link of that file once, says so once, drops it from the list, is repeatable, and refuses another file's link", async () => {
   const { ctx, events } = world();
   const a = await make(ctx, "a.pdf", "pdf", { base64: "JVBERi0=" });
   const b = await make(ctx, "b.pdf", "pdf", { base64: "JVBERi0=" });
-  const l1 = (await call(ctx, "files.share_external", { fileId: a, idempotencyKey: "1" })).linkId;
-  const l2 = (await call(ctx, "files.share_external", { fileId: a, idempotencyKey: "2" })).linkId;
+  const l1 = oldLink(ctx, a, "lnk_one");
+  const l2 = oldLink(ctx, a, "lnk_two");
   assert.equal(
     await code(call(ctx, "files.revoke_external", { fileId: b, linkId: l1 })),
     "validation.not_found",

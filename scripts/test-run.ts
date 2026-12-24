@@ -1,15 +1,18 @@
 // Per-file runner (ARCH 10.2): one `node --test` process per file with --test-timeout and a watchdog at the file cap.
-// A file over its cap fails with the slowest-test breakdown. The cap is 30 s unless test/slow.json lists the file (capSec <= 120).
+// A file over its cap fails with the slowest-test breakdown. The cap is 30 s unless test/slow.json lists the file (capSec <= 120) or LONG in lib/slow-list.mjs does (300 s).
 // Selection (ci-select) and the pass cache live in scripts/test-run.mjs; this module is the watchdog, breakdown and timings.
-//   node scripts/test-run.ts --files a.test.ts b.test.ts [--slow] [--jobs N] [--timings] [--no-skip]
+//   node scripts/test-run.ts --files a.test.ts b.test.ts [--slow] [--jobs N] [--timings] [--no-skip] [--rest-ok]
 // --no-skip: a file that skipped any test fails, with the reasons (release evidence: a skipped test is not a pass).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { leftOut } from "./lib/left-out.mjs";
 import { splitPerf } from "./lib/perf-skip.mjs";
 import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
-import { withPatternSlow } from "./lib/slow-list.mjs";
+import { allSkipped, greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
+import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
+import { testEnv } from "./lib/test-env.mjs";
 import type { SlowEntry } from "./slow-check.ts";
 
 // Ruling 52 (P-CI_31): 30 s, was 20 s. Cold pass caches on the new hosts and hosted runners made real 20-22 s UI files hit the old cap; CI hygiene only, speed budgets stay on v1-perf (ruling 46).
@@ -43,20 +46,8 @@ export function breakdown(out: string, top = 5): { name: string; ms: number }[] 
 
 /** Runs one test file in its own node process. Fails (overCap) if it runs past capMs, even when every test passed. */
 export function runFile(file: string, opts: { cwd?: string; capMs?: number } = {}): Promise<RunResult> {
-  // A runner started from inside `node --test` must not inherit its test context, or the child file runs as a subtest.
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
-  // a key is checked with its provider before it is saved; a test that adds a fixture key has no real provider to ask, so the host probe accepts keys unless the test asks for the real answer (host/src/seams/vault.ts)
-  env.VYRE_TEST_KEY_CHECK ??= "accept";
-  // the marker product code reads to know it runs in the test runner: the accept mode above is honoured only with it (host/src/test-mode.ts); NODE_OPTIONS so a daemon a test starts as its own process carries it
-  env.NODE_OPTIONS =
-    `${env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "lib/test-marker.mjs")).href}`.trim();
-  // A test daemon uses the images built on this computer and never asks a registry (no test reaches an outside service). Without a setting, a daemon whose version looks like a release
-  // asks ghcr.io/vyre-ai for that version's image (host/src/seams/release-images.ts): test/crew.local.live.test.ts boots version 1.2.3 and its agent computer could not start.
-  // The local build names are never fetched (sandbox/src/docker.ts fetchableImage), so a runner without the image fails with a plain line instead of pulling anything.
-  env.VYRE_AGENT_COMPUTER_IMAGE ??= "vyre/agent-computer:1";
-  env.VYRE_SPACE_BROWSER_IMAGE ??= "vyre/space-browser:1";
-  env.VYRE_WORKSPACE_IMAGE ??= "vyre/agent-workspace:1";
+  // the environment of a test file is built in scripts/lib/test-env.mjs, shared with test-run.mjs so the two runners cannot drift
+  const env: NodeJS.ProcessEnv = testEnv(process.env);
   // Ruling 21 (same rule as test-run.mjs): .tsx files, and .ts files that opt in with `// @tsx`, run through the tsx loader with react-native mapped to react-native-web.
   const cwd0 = opts.cwd ?? process.cwd();
   const tsx =
@@ -73,6 +64,7 @@ export function runFile(file: string, opts: { cwd?: string; capMs?: number } = {
   const capMs = opts.capMs ?? DEFAULT_CAP_MS,
     cwd = opts.cwd ?? process.cwd(),
     t0 = Date.now();
+  env.VYRE_TEST_CAP_TIMES = capTimesFor(capMs);
   return new Promise((resolve) => {
     endGroupsOnExit();
     const p = spawnGroup(
@@ -117,25 +109,7 @@ export function runFile(file: string, opts: { cwd?: string; capMs?: number } = {
   });
 }
 
-/** Tests a file skipped, from the spec reporter: the count and each skipped test's line with its reason. */
-export function skippedOf(out: string): { n: number; lines: string[] } {
-  const n = Number(/^ℹ skipped (\d+)/m.exec(out)?.[1] ?? 0);
-  return {
-    n,
-    lines: out
-      .split("\n")
-      .filter((l) => /^\s*﹣ .* # /.test(l))
-      .map((l) => l.trim()),
-  };
-}
-
-/** A file whose every test was skipped (it ran nothing): the reason of the first skip, or "no reason given". Null when any test ran or the file skipped nothing. A skip is not a pass. */
-export function allSkipped(out: string): string | null {
-  const n = Number(/^ℹ skipped (\d+)/m.exec(out)?.[1] ?? 0);
-  if (n === 0 || Number(/^ℹ pass (\d+)/m.exec(out)?.[1] ?? 0) > 0 || Number(/^ℹ fail (\d+)/m.exec(out)?.[1] ?? 0) > 0)
-    return null;
-  return /^\s*﹣ .*? # (.+)$/m.exec(out)?.[1]?.trim() ?? "no reason given";
-}
+export { allSkipped, skippedOf };
 
 /** Merges this run's durations into a timings table: { file: { ms, at } }. */
 export function mergeTimings(
@@ -167,7 +141,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     process.env,
   );
   for (const f of sp.skipped) console.log(`skip (perf) ${f}`); // speed numbers count only on the perf host (ruling 46)
-  const picked = sp.run;
+  const picked = sp.run.filter((f) => fs.existsSync(path.join(repo, f)));
+  // A named file this run leaves out is said and fails the run, as in test-run.mjs. --rest-ok is for a list a program made.
+  const restOk = arg("--rest-ok");
+  const left = restOk
+    ? []
+    : leftOut(files, [...picked, ...sp.skipped], {
+        tracked: new Set(files.filter((f) => fs.existsSync(path.join(repo, f)))),
+        slow: new Map(slowAll.map((e) => [e.file, e])),
+        isTest: (f: string) => /\.test\.[cm]?[jt]sx?$/.test(f),
+        slowRun: arg("--slow"),
+      });
+  for (const l of left) console.log(`NOT RUN ${l.file} (${l.why})`);
+  const nothing = !restOk && picked.length === 0 && sp.skipped.length === 0;
+  if (nothing) console.log("NOTHING RAN: files were asked for and no test ran, so this is a failure");
   if (picked.some((f) => f.endsWith(".tsx") || /^\s*\/\/\s*@tsx\b/m.test(fs.readFileSync(path.join(repo, f), "utf8"))))
     await (await import("./shots/ensure-deps.mjs")).ensureDeps(repo);
   const jobs = Number(val("--jobs")) || Math.max(2, Math.floor(os.cpus().length / 2));
@@ -183,25 +170,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   );
   if (arg("--no-skip"))
     for (const r of results) {
-      const sk = skippedOf(r.out);
-      if (r.ok && sk.n > 0) {
-        r.ok = false;
-        r.out = `${r.file} skipped ${sk.n} test(s), and with --no-skip a skip is a failure:\n${sk.lines.join("\n")}\n`;
-      }
+      const why = r.ok ? skipFailure(r.file, r.out) : null;
+      if (why === null) continue;
+      r.ok = false;
+      r.out = why;
     }
   let skipped = 0;
   for (const r of results.sort((a, b) => a.file.localeCompare(b.file))) {
-    const why = r.ok ? allSkipped(r.out) : null;
-    if (why !== null) {
-      skipped += 1;
-      console.log(`skip ${r.file} (${why})`);
-      continue;
-    }
-    console.log(`${r.ok ? "ok  " : "FAIL"} ${r.file} ${r.ms} ms`);
-    if (!r.ok) console.log(r.out);
+    if (r.ok) {
+      if (skippedOf(r.out).n > 0) skipped += 1;
+      console.log(greenLine(r.file, r.out, `${r.ms} ms`));
+    } else console.log(`FAIL ${r.file} ${r.ms} ms\n${r.out}`);
   }
   console.log(
-    `${results.length} files, ${results.filter((r) => !r.ok).length} failed, ${skipped} skipped (a skipped file did not run and is not a pass)`,
+    `${results.length} files, ${results.filter((r) => !r.ok).length} failed, ${skipped} with skipped tests (a skipped test did not run and is not a pass)`,
   );
   if (arg("--timings")) {
     const tf = path.join(repo, "test/timings.json");
@@ -210,5 +192,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
       JSON.stringify(mergeTimings(JSON.parse(fs.readFileSync(tf, "utf8")), results), null, 2) + "\n",
     );
   }
-  process.exit(results.some((r) => !r.ok) ? 1 : 0);
+  process.exit(results.some((r) => !r.ok) || left.length > 0 || nothing ? 1 : 0);
 }

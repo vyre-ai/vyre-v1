@@ -2,7 +2,7 @@
 // Space's people. A runtime whose hooks cannot answer a capability query (a replica without per-capability readers) gives a query that stays loading, so a place draws its loading frame.
 import type { LiveQuery, QueryState } from "../../../../../client/src/index.ts";
 import type { Principal } from "../session/runtime-data.ts";
-import { unnamed } from "../../places/chats/names.ts";
+import { nameOr } from "../../places/chats/names.ts";
 import type { ShellRuntime } from "./runtime.tsx";
 
 type CapQuery = <T>(cap: string, input?: Record<string, unknown>) => LiveQuery<T>;
@@ -35,6 +35,6 @@ export function nameLookup(rt: ShellRuntime): (id: string) => string {
     if (s.status !== "ready") return (s as { error?: unknown }).error ? NAME_UNAVAILABLE : NAME_LOADING;
     const p: Principal | undefined = s.data.find((x) => x.id === id);
     // never a raw id: a service (svc_host) is Vyre, and anyone not known is a plain word
-    return p ? p.name : (rt.erased?.(id) ?? unnamed(id));
+    return nameOr(p?.name ?? rt.erased?.(id), id);
   };
 }

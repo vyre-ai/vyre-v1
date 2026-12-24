@@ -45,9 +45,9 @@ test("owned_by lists the channels the person made and the chats only they are in
 
 test("reassigning channels makes the other person its owner; deleting private chats removes them and their messages; retain touches nothing", async () => {
   const { hn, channel, solo } = await world();
-  assert.equal(hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "channels", action: "retain" }), 0);
+  assert.equal(await hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "channels", action: "retain" }), 0);
   assert.equal(
-    hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "channels", action: "reassign", to: MAYA }),
+    await hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "channels", action: "reassign", to: MAYA }),
     1,
   );
   assert.deepEqual(hostCalls["chat.owned_by"](hn.ctx, { person: DANA }).channels.ids, []);
@@ -60,10 +60,27 @@ test("reassigning channels makes the other person its owner; deleting private ch
   assert.equal(roles.find((r) => r["principal"] === DANA)!["role"], "member");
 
   await h["chat.post"]!(hn.ctx, { threadId: solo, body: "a private thought", idempotencyKey: key() });
-  assert.equal(hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "private_chats", action: "retain" }), 0);
-  assert.equal(hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "private_chats", action: "delete" }), 1);
+  assert.equal(await hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "private_chats", action: "retain" }), 0);
+  assert.equal(await hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "private_chats", action: "delete" }), 1);
   assert.deepEqual(hostCalls["chat.owned_by"](hn.ctx, { person: DANA }).private_chats.ids, []);
   assert.equal(hn.rows(`SELECT * FROM chat_message WHERE thread = ? AND deleted_at IS NULL`, solo).length, 0);
+});
+
+test("a closed channel goes to somebody who is in it: the one picked, else the first in line, else the owner of the company", async () => {
+  const { hn } = await world();
+  const closed = async (name: string, memberIds: string[]): Promise<{ channelId: string; mainThreadId: string }> =>
+    (await h["channels.create"]!(hn.ctx, { name, visibility: "invite", memberIds, idempotencyKey: key() })).channel;
+  const [a, b, c] = [await closed("a", [MAYA]), await closed("b", [MAYA, LEO]), await closed("c", [])];
+  const ask = (owner: string | null) => hostCalls["chat.owned_by"](hn.ctx, { person: DANA, heirs: { to: LEO, owner } }).heirs;
+  const heirs = ask("usr_boss");
+  assert.deepEqual(heirs, { [a.channelId]: MAYA, [b.channelId]: LEO, [c.channelId]: "usr_boss" });
+  assert.ok(!(c.channelId in ask(null)), "with nobody to take it, it stays as it is");
+  const move = () => hostCalls["chat.reassign_owned"](hn.ctx, { person: DANA, kind: "channels", action: "reassign", to: LEO, heirs });
+  await move();
+  assert.equal(await move(), 0, "a second yes finds nothing left");
+  const inA = hn.rows(`SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL`, a.mainThreadId).map((r) => r["principal"]);
+  assert.ok(!inA.includes(LEO), "the one picked is not let in to a channel they were not in");
+  assert.deepEqual(hostCalls["chat.owned_by"](hn.ctx, { person: MAYA }).channels.ids, [a.channelId]);
 });
 
 test("chat.attention is the person's unread across their chats", async () => {

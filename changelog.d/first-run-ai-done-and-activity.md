@@ -1,0 +1,1 @@
+Setup: when the Space AI is saved the step is marked done, the card says so and names where Continue goes. The Console's recent activity reads the approval gate and AI provider acts as plain sentences ("held an action until someone approves it", "set the Space AI key").

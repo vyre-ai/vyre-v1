@@ -188,6 +188,7 @@ export function world(over: Partial<Script> = {}) {
             ...(c.site ? { site: c.site } : {}),
             hosts: script.thirdParty ? ["api.example.test", "files.example.test"] : (c.hosts ?? ["api.fathom.ai"]),
             builtin: script.thirdParty !== true,
+            ...(script.thirdParty ? { addedBy: "usr_olivia" } : {}),
             checks: script.noProbe !== true,
             ...(script.thirdParty ? { host: "api.example.test" } : {}),
           },

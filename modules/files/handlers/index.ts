@@ -37,8 +37,6 @@ export const handlers = withReversals(base, REVERSALS);
 export { putUploadedBytes, MAX_INLINE, MAX_UPLOAD, TRASH_MS, TREE_ROOTS, KNOWLEDGE_CHILDREN } from "./tree.ts";
 export { configureSheets, sheetsHooks } from "./sheets.ts";
 export type { SheetsDrivers } from "./sheets.ts";
-export { configureViewer } from "./viewer.ts";
-export type { ViewerConfig } from "./viewer.ts";
 export { configureFilesHost, registerRoots } from "./roots.ts";
 export type { FilesHost } from "./roots.ts";
 export { agentGate, stateOf, accessOf, agentText } from "./redact.ts";

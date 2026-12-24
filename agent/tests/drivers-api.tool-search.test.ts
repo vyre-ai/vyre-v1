@@ -169,7 +169,6 @@ async function replay(o: { reloads: boolean; preloaded: boolean }): Promise<numb
     context,
     fetch: f.fetch,
     clock: fakeClock(),
-    maxSteps: 19,
   });
   const opened = await driver.open(spec(MODELS.anthropic));
   const it = opened.send(turnInput(MODELS.anthropic))[Symbol.asyncIterator]();
@@ -193,7 +192,7 @@ test("replay of the Inbox question: model calls before the fix, after it, and wi
   const after = await replay({ reloads: true, preloaded: false });
   const listed = await replay({ reloads: true, preloaded: true });
   console.log(`tool_search replay, model calls: before ${before}, after ${after}, listed up front ${listed}`);
-  assert.equal(before, 19, "the found tool is never callable in the turn: the model searches until the step limit");
+  assert.equal(before, 4, "the found tool is never callable in the turn: the model repeats the same search and the stuck rule stops it at the fourth");
   assert.equal(after, 3, "search, call, answer");
   assert.equal(listed, 2, "call, answer");
 });

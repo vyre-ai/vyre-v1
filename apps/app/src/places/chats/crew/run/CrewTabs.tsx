@@ -46,9 +46,18 @@ export function CrewTabs({
       else setNote("It has no chat to open.");
     });
   };
+  const [ended, setEnded] = useState<readonly string[]>([]);
+  const stop = (runId: string): void => {
+    setNote(null);
+    void call("runs.node.control", { runId, action: "stop" }).then(
+      () => setEnded((e) => [...e, runId]),
+      () => setNote("It could not be stopped. Try again."),
+    );
+  };
   const has = run.status === "ready";
   const showing: Tab = has ? tab : "helpers";
-  const rows = act.absent ? undefined : act.rows;
+  // what was just stopped goes at once, not with the next read
+  const rows = act.absent ? undefined : act.rows?.filter((r) => !ended.includes(r.runId));
   return (
     <View testID="crew-tabs" style={st.wrap}>
       {has ? (
@@ -71,7 +80,7 @@ export function CrewTabs({
       {showing === "helpers" ? (
         <View testID="crew-tab-panel-helpers">
           {helpers}
-          {rows && rows.length > 0 ? <ActivityList rows={rows} when={when} onOpen={press} /> : null}
+          {rows && rows.length > 0 ? <ActivityList rows={rows} when={when} onOpen={press} onStop={stop} /> : null}
           {note ? (
             <Text testID="crew-activity-note" style={st.note}>
               {note}

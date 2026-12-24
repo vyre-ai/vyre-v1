@@ -21,5 +21,7 @@ type Payload = {
   threadId: string;
   fields: Array<string>;
   starter?: string;
+  reach?: "project" | "people";
+  home?: string;
 };
 ```

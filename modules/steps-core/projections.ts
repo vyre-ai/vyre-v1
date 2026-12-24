@@ -16,7 +16,7 @@ export interface StepsCtx {
     input: unknown,
     opts?: {
       gate?: "admin_only";
-      step?: { automationId: string; nodeId: string; defHash: string; ask?: boolean };
+      step?: { automationId: string; nodeId: string; defHash: string; ask?: boolean; byPerson?: boolean; unkept?: boolean; chosen?: { agentId?: string; person?: string; threadId?: string }; wrote?: { agentId?: string; person?: string; threadId?: string }; read?: { person: string; reads: { type: string; id: string | null }[] }[] };
     },
   ): Promise<unknown>;
 }

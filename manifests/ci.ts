@@ -123,6 +123,7 @@ export default defineManifest({
       "ci.settings.set",
       "Turn runners on or off and change their settings. Admin only, audited. Turning them on needs a key (a Vault item) and a monthly cap",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         ...V,
         perm: "connectors.manage",
         level: "manage",

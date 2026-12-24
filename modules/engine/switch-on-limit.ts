@@ -73,10 +73,12 @@ export function createLimitSwitch(d: LimitSwitchDeps): {
   /**
    * Falling back to a paid key is a person's call (hole 7): the turn stops and they get one Need. It only applies to a fallback: an API key that is the person's first choice is simply what they use, and a key
    * on the agent's fallback list or in their own fallback order (reason backup_key) was already chosen for this.
+   * A person's own key that somebody else chose (needsYes) asks its owner first, also when nothing ran out.
    */
   async function mustAsk(q: AccountQuery, to: ResolvedAccount): Promise<boolean> {
     const fellBack = to.fellBack === true || (q.unavailable ?? []).length > 0;
-    return isPaid(to) && fellBack && to.reason !== "backup_key" && d.paidOk?.(q, to.ref) !== true;
+    const asks = to.needsYes === true || (fellBack && to.reason !== "backup_key");
+    return isPaid(to) && asks && d.paidOk?.(q, to.ref) !== true;
   }
   async function stopFor(q: AccountQuery, to: ResolvedAccount): Promise<never> {
     try {

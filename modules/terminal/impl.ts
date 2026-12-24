@@ -1,6 +1,9 @@
+import path from "node:path";
+import { EdgeUnavailable } from "./edge.ts";
+import type { EdgeProvider, EdgeRun } from "./edge.ts";
 import { eraseCmdLogsOfAgent, eraseCmdLogsOfPerson, expireCmdLogs } from "./cmdlog.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
-import { ensure as ensureTerminalTables, forgetAgentSecrets } from "./projections.ts";
+import { ensure as ensureTerminalTables, forgetAgentSecrets, sessionBy } from "./projections.ts";
 type Row = Record<string, unknown>;
 // terminal module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: the tmux adapter every host shares. An agent computer, the Space server and a person's computer each run `tmux` their own way (agentd, a local process, the device daemon), so
@@ -22,6 +25,7 @@ import {
 } from "./handlers/sessions.ts";
 import { screenOf } from "./handlers/sessions.ts";
 import { createWatcher } from "./watch.ts";
+import { dropWatchesOf, sweepLineWatches, WATCH_EVERY_MS, WATCH_READ_LINES } from "./line-watch.ts";
 import type { Watcher } from "./watch.ts";
 import type { AccessDeps } from "./handlers/sessions.ts";
 import { chatFolderCommand, chatLinkCommand, grantCommand, removeCommand } from "./asker.ts";
@@ -51,8 +55,13 @@ import {
 } from "./projections.ts";
 import { unixSocketHttp } from "../../sandbox/src/docker.ts";
 import { buildWorkspaceManager, createWorkspaceTerminalHost } from "./workspace.ts";
+import { runApproved } from "./yes-run.ts";
 import type { WorkspaceManager, WorkspaceOptions, WorkspaceTerminalHost } from "./workspace.ts";
 import { createWorkspaceFleet, remoteDockerHttp } from "./fleet.ts";
+import { closeTerminal, terminalBusy } from "./handlers/sessions.ts";
+import { jobEnded, jobResumed, tidyTabs } from "./tab-tidy.ts";
+import { workspaceList } from "./open-list.ts";
+import { forgetUse, newUseClock, syncUseClock } from "./use-clock.ts";
 import type { WorkspaceFleet } from "./fleet.ts";
 import type { AdoptArgs, Db, PlaceOf, Target, TermCtx, TermState, TerminalHost, ValueSource } from "./projections.ts";
 import { networkRoom, networkRoomFinding, siteRoom } from "./netroom.ts";
@@ -81,8 +90,11 @@ export { STOPPED_LINE };
 /** The reasons a turn's end record carries when work was stopped on purpose: these interrupt the turn's terminal command (closing, lease and anything else never do). */
 const STOP_REASONS = new Set(["stop", "interrupt", "limit", "left", "moved"]);
 
-export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
-export { fetchesOutside, isDangerCall, outwardOf } from "./handlers/index.ts";
+export const handlers: Record<string, Handler> = {
+  ...(table as unknown as Record<string, Handler>),
+  "terminal.workspace_list": ((ctx: TermCtx, input: { agentId?: string; projectId?: string }) => workspaceList(ctx, input, watchedNow)) as unknown as Handler,
+};
+export { isDangerCall, outwardOf } from "./handlers/index.ts";
 export { mayEnterWorkspace } from "./handlers/sessions.ts";
 
 // ---- tmux ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -92,8 +104,9 @@ export interface ExecResult {
   stdout: string;
   stderr: string;
 }
-/** Run `argv` (argv[0] is "tmux") on the machine the session lives on, without a shell. `stdin`: what the program reads on its standard input (the values of a command, for `tmux load-buffer -`). */
-export type Exec = (argv: readonly string[], o?: { stdin?: string }) => Promise<ExecResult>;
+/** Run `argv` (argv[0] is "tmux") on the machine the session lives on, without a shell. `stdin`: what the program reads on its standard input (the values of a command, for `tmux load-buffer -`).
+ *  `timeoutMs` and `tail` are for a program that is a whole command (yes-run.ts): how long it may run, and that of a long output the last `tail` bytes are kept rather than the run failing. */
+export type Exec = (argv: readonly string[], o?: { stdin?: string; timeoutMs?: number; tail?: number }) => Promise<ExecResult>;
 
 export interface TmuxOptions {
   exec: Exec;
@@ -111,6 +124,8 @@ export interface TmuxOptions {
   oneExec?: boolean;
   /** The command a new session runs instead of the default shell (a workspace: a bash with a private umask). */
   shell?: readonly string[];
+  /** The home folder a command with a yes starts in, when the user it runs as has another one (asker.ts). */
+  home?: string;
   /** tmux session names are `<prefix><terminalId>`. Default "vyre-". */
   prefix?: string;
   /** How a tab's live read (read with `since`) runs tmux: an exec that neither wakes the machine nor counts as use (a workspace). Default `exec`. */
@@ -122,6 +137,8 @@ export interface TmuxOptions {
    * person's default tmux server): each sweeps only buffers with its own mark. It must stay the same across restarts (the daemon derives it from its data folder). Default "0".
    */
   mark?: string;
+  /** The provider of keys at the network edge for this host's commands (edge.ts), or null when this host cannot give them. Read at each run. */
+  edge?: () => EdgeProvider | null;
 }
 
 /**
@@ -141,6 +158,8 @@ const KEY_NAME =
   /^(Enter|Tab|BTab|BSpace|Escape|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|DC|IC|F([1-9]|1[0-2])|[CM]-[A-Za-z0-9]|C-M-[A-Za-z0-9])$/;
 
 const SHELLS: ReadonlySet<string> = new Set(["bash", "zsh", "sh", "dash", "fish", "ksh", "ash", "tmux"]);
+/** The shells that leave line mode while they wait at their prompt, so line mode says one is at work. */
+const LINE_EDITORS: ReadonlySet<string> = new Set(["bash", "zsh", "fish"]);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** What a session's shell starts with so that a line typed with a leading space (every agent command) is kept out of its history, in memory and on disk. */
 export const HISTORY_ENV: readonly string[] = ["-e", "HISTCONTROL=ignorespace"];
@@ -299,6 +318,47 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
   const prefix = o.prefix ?? "vyre-";
   const nameOf = (terminalId: string): string => `${prefix}${terminalId}`;
 
+  /** A command a person said yes to (yes-run.ts): in no terminal, with a key proxy of its own when it needs one. */
+  async function approved(r: Parameters<TmuxHost["run"]>[1]): ReturnType<TmuxHost["run"]> {
+    const t0 = now();
+    const edgeRun = await openEdge(r);
+    try {
+      const done = await runApproved(o.exec, { ...r, env: { ...r.env, ...(edgeRun?.env ?? {}) }, ...(edgeRun ? { setup: edgeRun.setup } : {}) }, o.home);
+      if (done.late) throw Object.assign(new Error("the command did not finish in time"), { code: "timeout" });
+      const truncated = done.output.length > maxOutput;
+      return {
+        exitCode: done.exitCode,
+        output: truncated ? done.output.slice(done.output.length - maxOutput) : done.output,
+        truncated,
+        durationMs: now() - t0,
+        full: done.output.slice(-FULL_MAX),
+      };
+    } finally {
+      await closeEdge(edgeRun);
+    }
+  }
+  /** Keys at the edge: the command's own proxy is made now and ends with it; its environment holds placeholders and no value. */
+  async function openEdge(r: Parameters<TmuxHost["run"]>[1]): Promise<EdgeRun | null> {
+    const keys = r.edge ?? [];
+    if (keys.length === 0) return null;
+    const provider = o.edge?.() ?? null;
+    if (provider === null) throw Object.assign(new EdgeUnavailable(), {});
+    try {
+      return await provider.open(
+        keys,
+        undefined,
+        // a held key lasts no longer than its command: the time the command may run, and a little to read its last answer
+        { ...(r.threadId ? { threadId: r.threadId } : {}), ...(r.asker ? { asker: r.asker } : {}), ttlMs: r.timeoutMs + 30_000 },
+      );
+    } catch (e) {
+      throw e instanceof EdgeUnavailable ? e : Object.assign(new Error("The saved key could not be used safely right now, so the command did not run."), { code: "edge_unavailable" });
+    }
+  }
+  async function closeEdge(run: EdgeRun | null): Promise<void> {
+    if (run === null) return;
+    await run.close().catch(() => undefined); // standard-ok: best-effort removal of the command's own files; the command has ended
+    await o.exec(["rm", "-rf", run.dir]).catch(() => undefined); // standard-ok: best-effort removal of the command's own files; the command has ended
+  }
   async function tmux(args: readonly string[]): Promise<string> {
     const r = await o.exec(["tmux", ...args]);
     if (r.code !== 0) throw new Error(`tmux ${args[0] ?? ""} failed: ${r.stderr.trim().slice(0, 200)}`);
@@ -746,6 +806,8 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
       return { text: all.slice(-r.lines).join("\n"), next: (await locate(o.exec, session, undefined)).cursor };
     },
     async run(terminalId, r) {
+      // a command a person said yes to is not typed into any terminal (yes-run.ts)
+      if (r.clean) return approved(r);
       const session = nameOf(terminalId);
       const nonce = rnd(6);
       const beg = `__VYRE_BEG_${nonce}__`;
@@ -755,7 +817,9 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
       // Values are never typed (W6): they go into a tmux buffer through the standard input of `tmux load-buffer`, in the tmux server's memory only, never on disk and never in a program's arguments.
       // The typed line reads the buffer inside a subshell, deletes it before the command starts and exports the values there, so they are the environment of this one command and gone after it.
       // Without variables the command runs in braces so `cd` and exports persist like typing it.
-      const withValues = Object.keys(r.env).length > 0;
+      const edgeKeys = r.edge ?? [];
+      if (edgeKeys.length > 0 && (o.edge?.() ?? null) === null) throw Object.assign(new EdgeUnavailable(), {});
+      const withValues = Object.keys(r.env).length > 0 || edgeKeys.length > 0;
       // Every run waits for the tab's shell to own its terminal (shellAtPrompt) before anything is typed (review 12 Nov, 3): after a restart this process knows nothing of what runs there, and a
       // person's own program (npm run dev) in the tab would take the line as its input. It waits within the command's own time, then answers what runs there and what to do instead.
       const t0 = now();
@@ -787,13 +851,17 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         if (running.has(session)) throw Object.assign(new Error(BUSY), { code: "busy" });
         if (!(await shellAtPrompt(o.exec, session))) throw Object.assign(new Error(BUSY), { code: "busy" });
       }
+      const edgeRun = await openEdge(r);
+      const runEnv: Record<string, string> = { ...r.env, ...(edgeRun?.env ?? {}) };
       running.add(session);
       const buffer = withValues ? `${own}${rnd(16)}` : null;
       try {
         if (buffer !== null) {
-          const script = Object.entries(r.env)
-            .map(([k, v]) => `export ${k}=${shQuote(v)}\n`)
-            .join("");
+          const script =
+            (edgeRun ? `${edgeRun.setup}\n` : "") +
+            Object.entries(runEnv)
+              .map(([k, v]) => `export ${k}=${shQuote(v)}\n`)
+              .join("");
           mine.add(buffer);
           const loaded = await o.exec(["tmux", "load-buffer", "-b", buffer, "-"], { stdin: script });
           if (loaded.code !== 0) throw new Error(`tmux load-buffer failed: ${loaded.stderr.trim().slice(0, 200)}`);
@@ -812,6 +880,7 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         return await runLine(session, line, beg, end, leftMs, rcOption, r.signal);
       } finally {
         running.delete(session);
+        await closeEdge(edgeRun);
         if (buffer !== null) {
           await o.exec(["tmux", "delete-buffer", "-b", buffer]).catch(() => undefined);
           mine.delete(buffer);
@@ -828,21 +897,44 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         if (r.code !== 0) throw new Error(`tmux ${args[0] ?? ""} failed: ${r.stderr.trim().slice(0, 200)}`);
         return r.stdout;
       };
+      // a tab is idle only when every shell in it is alone and waiting at its prompt: a script or a background program is under it (tmux calls a script "bash" too), a server whose script has ended
+      // is no child of it but is still on its terminal, and a loop of the shell's own has nothing under it but keeps the terminal in line mode. What cannot be told counts as running
+      let processes: Promise<string[][] | null> | undefined;
+      const listProcesses = async (): Promise<string[][] | null> => {
+        const r = await q(["ps", "-A", "-o", "pid=,ppid=,tty=,sess="]);
+        return r.code === 0 ? r.stdout.split("\n").map((l) => l.trim().split(/\s+/)) : null;
+      };
+      const paneIdle = async (pane: string): Promise<boolean> => {
+        const [pid = "", tty = "", cmd = ""] = pane.split(" ");
+        if (!SHELLS.has(cmd)) return false;
+        const list = await (processes ??= listProcesses());
+        if (list === null) return false;
+        // a container on the same machine has a pts/0 of its own, and ps shows it like ours: only what shares the shell's session is on this terminal (a Mac gives every process the same session here, and has no such containers)
+        const session = list.find(([own]) => own === pid)?.[3];
+        if (list.some(([other, parent, on, of]) => parent === pid || (on === tty.replace("/dev/", "") && of === session && other !== pid))) return false;
+        if (!LINE_EDITORS.has(cmd)) return true;
+        const mode = await q(["sh", "-c", 'stty -a < "$1"', "sh", tty]);
+        return mode.code === 0 && /(^|\s)-icanon(\s|;|$)/.test(mode.stdout);
+      };
       for (const terminalId of ids) {
         const session = nameOf(terminalId);
         const has = await q(["tmux", "has-session", "-t", session]);
         if (has.code !== 0) {
-          out.push({ terminalId, state: "exited", exitCode: null });
+          // only tmux saying there is no such session means it ended: a machine that does not answer may still be running it
+          const gone = /can't find session|no server running|no such session|error connecting to .*No such file/i.test(has.stderr);
+          out.push({ terminalId, state: gone ? "exited" : "running", exitCode: null });
           continue;
         }
-        const cmd = tidy(await qt(["display-message", "-p", "-t", session, "#{pane_current_command}"]));
+        const panes = tidy(await qt(["list-panes", "-s", "-t", session, "-F", "#{pane_pid} #{pane_tty} #{pane_current_command}"])).split("\n");
+        let idle = true;
+        for (const pane of panes) if (idle) idle = await paneIdle(pane);
         const last = tidy(await qt(["capture-pane", "-p", "-J", "-t", session, "-S", "-5"]))
           .split("\n")
           .filter((l) => l.trim() !== "")
           .pop();
         out.push({
           terminalId,
-          state: SHELLS.has(cmd) ? "idle" : "running",
+          state: idle ? "idle" : "running",
           ...(last === undefined ? {} : { lastLine: last.slice(0, 300) }),
           exitCode: null,
         });
@@ -851,7 +943,8 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
     },
     async close(terminalId) {
       marks.delete(nameOf(terminalId));
-      const r = await o.exec(["tmux", "kill-session", "-t", nameOf(terminalId)]);
+      // quiet: closing a tab is not the agent at work, so it keeps no computer awake
+      const r = await (o.quietExec ?? o.exec)(["tmux", "kill-session", "-t", nameOf(terminalId)]);
       // A session that is already gone is closed.
       if (r.code !== 0 && !/can't find session|no server running|no such session/i.test(r.stderr))
         throw new Error(`tmux kill-session failed: ${r.stderr.trim().slice(0, 200)}`);
@@ -999,6 +1092,8 @@ export type ShellRun = (a: {
   command: string;
   cwd: string;
   env: Readonly<Record<string, string>>;
+  /** Read no start-up file of the shell. */
+  clean?: boolean;
   onData(text: string): void;
   signal: AbortSignal;
 }) => Promise<{ exitCode: number | null }>;
@@ -1029,6 +1124,10 @@ interface ShellSession {
  * A session on a computer that has no tmux (a Mac does not ship it): each command runs in its own shell in the session's folder, and the session keeps a screen of what ran and what it printed, so
  * "Open terminal" shows the agent's commands and a person can type a line and press Enter. It is not a full terminal: a program that needs a keyboard of its own (an editor, a pager) cannot run here.
  */
+/** The folder of a command a person said yes to, read as the card said it (and as yes-run.ts reads it): none or "~" is the home folder, anything not from the root is from the home folder. */
+const yesFolder = (home: string, cwd: string | undefined): string =>
+  path.resolve(home, cwd === undefined || cwd === "~" ? "." : cwd.replace(/^~\//, ""));
+
 export function createShellHost(o: ShellOptions): TerminalHost {
   const now = o.now ?? Date.now;
   const maxOutput = o.maxOutput ?? 100_000;
@@ -1058,7 +1157,7 @@ export function createShellHost(o: ShellOptions): TerminalHost {
   /** `typed`: the person typed the line, so it is on the screen already. */
   async function exec(
     s: ShellSession,
-    r: { command: string; cwd?: string; env: Readonly<Record<string, string>>; timeoutMs: number },
+    r: { command: string; cwd?: string; env: Readonly<Record<string, string>>; timeoutMs: number; clean?: boolean; signal?: AbortSignal },
     typed = false,
   ): Promise<{ exitCode: number | null; output: string; truncated: boolean; durationMs: number }> {
     if (s.running) throw new Error("a command is still running in this session");
@@ -1089,8 +1188,10 @@ export function createShellHost(o: ShellOptions): TerminalHost {
     try {
       res = await o.run({
         command: r.command,
-        cwd: r.cwd ?? s.cwd,
+        // a command with a yes runs where its card said: no folder is the home folder, not the folder this session happens to be in
+        cwd: r.clean ? yesFolder(o.home, r.cwd) : r.cwd ?? s.cwd,
         env: r.env,
+        ...(r.clean ? { clean: true } : {}),
         signal: ac.signal,
         onData: (t) => {
           out += t;
@@ -1298,13 +1399,16 @@ export interface WorkspaceConfig
   };
 }
 
+/** One for the process: every manager reads and writes it, and "terminal.use_clock" keeps it on disk. */
+const useClock = newUseClock();
+
 /** The manager of one machine's Docker engine, not yet used: the first terminal command or attach makes the workspace. */
 export function buildWorkspaces(c: WorkspaceConfig): WorkspaceManager {
   const http = c.runner
     ? unixSocketHttp(c.runner.socket, undefined, () => ({ authorization: `Bearer ${c.runner!.token()}` }))
     : unixSocketHttp(c.socketPath);
   const { socketPath: _s, runner, nodes: _n, ...rest } = c;
-  return buildWorkspaceManager({ ...rest, http, ...(runner ? { runner: true } : {}) } as Omit<WorkspaceOptions, "api">);
+  return buildWorkspaceManager({ ...rest, uses: useClock, http, ...(runner ? { runner: true } : {}) } as Omit<WorkspaceOptions, "api">);
 }
 
 /** The managers of every machine an agent's workspace may live on, as the one the terminal sees: the Space's own runtime and each server that joined. */
@@ -1316,10 +1420,12 @@ export function buildWorkspaceFleet(c: WorkspaceConfig): WorkspaceFleet {
     space: hasRuntime ? buildWorkspaces(own) : null,
     node: (nodeId) => {
       if (!nodes) throw new Error("This Space has no servers to run workspaces on.");
-      const { socketPath: _s, runner: _r, nodes: _x, capacity, ...rest } = c;
+      // the key helper is this machine's own: a server that joined has none here, and its keys are not held at its network
+      const { socketPath: _s, runner: _r, nodes: _x, keyHelper: _k, capacity, ...rest } = c;
       const http = remoteDockerHttp((input, timeoutMs) => nodes.ask(nodeId, "docker", input, timeoutMs));
       return buildWorkspaceManager({
         ...rest,
+        uses: useClock,
         valuesAllowed: () => nodes.secure?.(nodeId) === true,
         ...(capacity
           ? {
@@ -1453,6 +1559,11 @@ export function createLocalHost(
       await ready(id);
       return (await of(id)).run(id, r);
     },
+    canEdge: async (id) => {
+      await ready(id);
+      const h = await of(id);
+      return h.canEdge ? h.canEdge(id) : false;
+    },
     async status(ids) {
       const out: Awaited<ReturnType<TerminalHost["status"]>> = [];
       for (const id of ids) out.push(...(await (await of(id)).status([id])));
@@ -1514,6 +1625,7 @@ export function setTerminalHost(seam: TerminalHostSeam | null): void {
     fleet
       ? {
           list: (agentId) => fleet.jobList(agentId),
+          ports: (agentId) => fleet.openPorts(agentId),
           start: (agentId, spec) => fleet.jobStart(agentId, spec),
           stop: (agentId, jobId) => fleet.jobStop(agentId, jobId),
         }
@@ -1673,7 +1785,22 @@ export async function jobLoopsWatch(ctx: TermCtx): Promise<string[]> {
   return told.map((id) => `${id} told`);
 }
 
+const watchedNow = (terminalId: string): boolean => (watchers.get(terminalId)?.w.viewers() ?? 0) > 0;
+
 export const periodic = {
+  ...lineWatchJobs(),
+  /** Every minute: agent tabs whose job is over, or that nobody used for a day, are closed (tab-tidy.ts). */
+  "terminal.tab_tidy": {
+    everyMs: 60_000,
+    run: (ctx: TermCtx): Promise<string[]> =>
+      tidyTabs(ctx, {
+        busy: (x) => terminalBusy(ctx, x),
+        watched: watchedNow,
+        close: (x) => closeTerminal(ctx, x, ctx.principal.id),
+      }),
+  },
+  /** Every minute: when each computer was last used is saved, and read back after a restart (use-clock.ts). */
+  "terminal.use_clock": { everyMs: 60_000, run: (ctx: TermCtx): void => syncUseClock(ctx.db, useClock) },
   /** Every minute: a background job that was stopped for crash looping is told to its agent's owner, once. */
   "terminal.jobs_watch": { everyMs: 60_000, run: (ctx: TermCtx): Promise<string[]> => jobLoopsWatch(ctx) },
   /** Hourly: the kept output of commands that ended a week ago or more is deleted (cmdlog.ts). */
@@ -1767,12 +1894,15 @@ export const hostCalls = {
         "terminal_key_batch",
         "terminal_tickets",
         "terminal_cmd_log",
+        "terminal_tab_use",
       ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE terminal_id = ?`, id);
       tryRun(ctx.db, "DELETE FROM terminal_sessions WHERE terminal_id = ?", id);
     }
     tryRun(ctx.db, "DELETE FROM terminal_workspace_gone WHERE agent_id = ?", i.agentId);
     tryRun(ctx.db, "DELETE FROM terminal_person_places WHERE agent_id = ?", i.agentId);
+    forgetUse(ctx.db, useClock, i.agentId);
+    tryRun(ctx.db, "DELETE FROM terminal_job_thread WHERE agent_id = ?", i.agentId);
     return {};
   },
   /** terminal_run's new tab, opened and committed before its command runs (only terminal.run may call it: host/src/daemon/consumers.ts MODULE_PATH_CALL). */
@@ -1789,8 +1919,76 @@ export const hostCalls = {
   },
 };
 
+/**
+ * Every few seconds: look for the lines agents wait for in running commands (line-watch.ts). The scrollback is read as the module (the terminal is named by its id), scrubbed like every other read of it, and
+ * only the fact that the line came leaves: one event naming the terminal and the Run.
+ */
+function lineWatchJobs() {
+  return {
+    "terminal.line_watch": {
+      everyMs: WATCH_EVERY_MS,
+      run: async (ctx: TermCtx): Promise<string[]> => {
+        const host = boundHost();
+        if (!host) return [];
+        const out: string[] = [];
+        await sweepLineWatches(
+          ctx.db,
+          ctx.now(),
+          async (terminalId, after) => {
+            const r = await host.read(terminalId, { lines: WATCH_READ_LINES, since: after });
+            return { text: clean(scopeOfId(ctx.db, terminalId), r.text), next: r.next };
+          },
+          (w) => {
+            ctx.emit(
+              "terminal.line_matched",
+              w.terminalId,
+              {
+                terminalId: w.terminalId,
+                runId: w.runId,
+                matched: w.matched,
+                summary: w.matched
+                  ? "A line with the words you waited for appeared. Read it with terminal_read."
+                  : "The line watch ended without a match: the terminal is closed, so it can no longer be watched.",
+              },
+              { vis: "participants" },
+            );
+            out.push(w.watchId);
+          },
+          // a terminal that is closed (the access sweep closes the sessions of a person who lost the use of them) or gone cannot be watched
+          (terminalId) => {
+            const row = sessionBy(ctx.db, terminalId);
+            return row !== null && row.closedAt === undefined;
+          },
+        );
+        return out;
+      },
+    },
+  };
+}
+
 /** What the module reads from the event log (host/src/daemon/consumers.ts runs each after commit, at least once). */
 export const consumers = {
+  /** A chat was closed: the tabs its agent opened there close in 5 minutes. */
+  "terminal.tab_thread_closed": {
+    on: ["thread.closed"],
+    run: (ctx: TermCtx, event: { payload: { threadId?: unknown } }): number => jobEnded(ctx, event.payload.threadId, false),
+  },
+  /** A helper finished or was stopped: its tab closes in 5 minutes (a later command in it keeps it). */
+  "terminal.tab_helper_ended": {
+    on: ["turn.completed", "turn.cancelled"],
+    run: (ctx: TermCtx, event: { payload: { threadId?: unknown } }): number => jobEnded(ctx, event.payload.threadId, true),
+  },
+  /** The chat or helper started again before its tab closed: the tab stays. */
+  "terminal.tab_thread_resumed": {
+    on: ["thread.reopened", "turn.started"],
+    run: (ctx: TermCtx, event: { payload: { threadId?: unknown } }): void => jobResumed(ctx, event.payload.threadId),
+  },
+  /** A person left the Space: the line watches they armed end (line-watch.ts). */
+  "terminal.line_watch_person_left": {
+    on: ["member.removed"],
+    run: (ctx: TermCtx, event: { payload: { personId?: unknown } }): number =>
+      typeof event.payload.personId === "string" ? dropWatchesOf(ctx.db, event.payload.personId) : 0,
+  },
   /** A person left the Space: what their commands printed (run by them, or by an agent for them) is erased with them (cmdlog.ts). */
   "terminal.cmdlog_person_left": {
     on: ["member.removed"],

@@ -8,10 +8,10 @@ Hand a routine to another person or agent (a person becomes its owner, an agent 
 | Version | 1 (since 1.0.0) |
 | Effects | write |
 | Permission | agents.schedule |
-| Grant level | edit |
+| Grant level | view |
 | Risk | medium |
 | Resource | agent (/agentId) |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -44,6 +44,7 @@ type Out = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -116,6 +117,7 @@ type Out = {
         "kind": "person"
       },
       "title": "example",
+      "tz": "America/New_York",
       "watch": {
         "channelId": "chn_a1b2c3",
         "on": "message"

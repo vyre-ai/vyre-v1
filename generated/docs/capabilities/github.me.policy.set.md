@@ -11,7 +11,7 @@ Change what I let a kind of use do: read, push a branch, open a pull request, co
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

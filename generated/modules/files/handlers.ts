@@ -66,7 +66,6 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "files.revoke_external": Handler<"files.revoke_external", X>;
   "files.save": Handler<"files.save", X>;
   "files.share": Handler<"files.share", X>;
-  "files.share_external": Handler<"files.share_external", X>;
   "files.shared_with_me": Handler<"files.shared_with_me", X>;
   "files.star": Handler<"files.star", X>;
   "files.trash.empty": Handler<"files.trash.empty", X>;

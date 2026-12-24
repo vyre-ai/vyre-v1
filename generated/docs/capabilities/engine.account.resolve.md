@@ -30,6 +30,7 @@ type In = {
   askerId?: string;
   stepKey?: string;
   unavailable?: Array<string>;
+  mayAsk?: boolean;
   dry?: boolean;
   kind?: "chat" | "wake" | "automation" | "goal" | "agent_work";
 };
@@ -55,7 +56,9 @@ type Out = {
   why?: "no_account" | "expired" | "failed" | "policy" | "no_model";
   model?: string;
   servedModels?: Array<string>;
+  useModel?: string;
   modelFallback?: {
+    why?: "full";
     from: string;
     to?: string;
   };
@@ -80,6 +83,7 @@ type Out = {
     "askerId": "usr_a1b2c3",
     "dry": true,
     "kind": "chat",
+    "mayAsk": true,
     "stepKey": "example",
     "threadId": "thr_a1b2c3",
     "unavailable": [
@@ -95,7 +99,8 @@ type Out = {
     "model": "example",
     "modelFallback": {
       "from": "example",
-      "to": "example"
+      "to": "example",
+      "why": "full"
     },
     "payer": "usr_a1b2c3",
     "pin": {
@@ -107,6 +112,7 @@ type Out = {
     "servedModels": [
       "example"
     ],
+    "useModel": "example",
     "via": "thread",
     "why": "no_account"
   }

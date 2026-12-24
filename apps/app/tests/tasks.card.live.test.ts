@@ -67,7 +67,7 @@ test("the card shows what is asked with why, in light and dark and on a phone; K
     const ids: string[] = [];
     for (const [n, title] of titles.entries()) ids.push(await make(title));
     // a request whose chat is gone: the card can say it looks done but no one can read the words (a request lives in the chat that asked it)
-    const goneId = await make("Which budget?", { kind: "answer", source: { kind: "chat", id: "thr_gone" } });
+    const goneId = await make("Which budget?", { kind: "answer" });
     const open = await make("A task that stays on the list");
     const why = [
       "Nothing has happened for 14 days.",
@@ -84,6 +84,8 @@ test("the card shows what is asked with why, in light and dark and on a phone; K
         db.close();
       }
     };
+    // Vyre now refuses a task that names a chat its maker cannot see, and gives a new task a chat of its own, so the chat that is gone is written into both places the task keeps a chat
+    withDb((db) => db.prepare("UPDATE tasks_meta SET source_kind = 'chat', source_id = 'thr_gone', thread_id = 'thr_gone' WHERE id = ?").run(goneId));
     withDb((db) => {
       for (const [n, id] of ids.entries())
         db.prepare(

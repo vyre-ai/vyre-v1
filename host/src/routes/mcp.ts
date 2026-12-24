@@ -6,7 +6,13 @@ import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
 import { clientOf } from "../daemon/proxy-trust.ts";
 
 export interface McpRuntime {
-  handle(req: { method: string; headers: Record<string, string | undefined>; body: string; origin?: string }): Promise<{
+  handle(req: {
+    method: string;
+    headers: Record<string, string | undefined>;
+    body: string;
+    origin?: string;
+    closed?: Promise<void>;
+  }): Promise<{
     status: number;
     headers: Record<string, string>;
     body: string;
@@ -29,6 +35,8 @@ const MAX_BODY = 1024 * 1024;
 /** The most a stream may have written and not yet delivered before it is cut. */
 const MAX_BUFFERED = 256 * 1024;
 const SIGN_IN = /^\/(oauth\/|\.well-known\/oauth-)/;
+/** The app's own pages under /oauth (where an outside app sends a person to allow it, and back from a connection): a browser's page request, not the sign-in server's, so the app files route answers them. */
+const APP_PAGES = /^\/oauth\/(allow|callback)\/?$/;
 
 export interface McpRouteDeps {
   runtime(): McpRuntime | null;
@@ -44,6 +52,7 @@ export function createMcpRoute(deps: McpRouteDeps): {
       const url = safeUrl(req.url, "http://localhost");
       const signIn = SIGN_IN.test(url.pathname);
       if (url.pathname !== "/mcp" && !signIn) return false;
+      if (signIn && APP_PAGES.test(url.pathname) && (req.method === "GET" || req.method === "HEAD")) return false;
       void (async () => {
         const chunks: Buffer[] = [];
         let size = 0;
@@ -88,21 +97,22 @@ export function createMcpRoute(deps: McpRouteDeps): {
           res.end(out.body);
           return;
         }
+        // the response's own close: a request's close fires once its body is read, which is not the app going away.
+        // An app that already went away has closed it: that settles at once.
+        const closed = new Promise<void>((resolve) => {
+          if (res.destroyed || res.writableEnded) resolve();
+          else res.once("close", resolve);
+        });
         const out = await live.handle({
           method: req.method ?? "GET",
           headers,
           body,
+          closed,
           ...(origin === null ? {} : { origin }),
         });
         res.writeHead(out.status, { ...out.headers, "cache-control": "no-store" });
         if (out.stream) {
           // an open stream: every write goes out at once; it ends when the app goes away or the server ends it
-          const closed = new Promise<void>((resolve) => {
-            // the response's own close: a request's close fires once its body is read, which is not the app going away.
-            // An app that went away while the runtime was answering has already closed it: that settles at once.
-            if (res.destroyed || res.writableEnded) resolve();
-            else res.once("close", resolve);
-          });
           res.flushHeaders();
           try {
             await out.stream({

@@ -1,6 +1,7 @@
 // The Chats right pane's logic, with no renderer: the five tabs, what a computer's state says, how a routine's schedule reads, which facts a filter keeps, how the
 // agent's folder is walked. The pane follows the agent of the open chat (spec 3.2); nothing here reads the replica, so the tests drive every rule directly.
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { offsetMinAt, validZone } from "../../../../../../lib/zones.ts";
 
 export type TabKey =
   | "overview"
@@ -206,9 +207,12 @@ const DAY = 86_400_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const local = (ts: number, c: Clock): Date => new Date(ts + c.offsetMin * 60_000);
+/** The person's offset at a moment: `offsetMin` is today's, and their clock may change between now and then. */
+const offsetAt = (ts: number, c: Clock): number =>
+  c.offsetMin + new Date(c.now).getTimezoneOffset() - new Date(ts).getTimezoneOffset();
+const local = (ts: number, c: Clock): Date => new Date(ts + offsetAt(ts, c) * 60_000);
 const two = (n: number): string => String(n).padStart(2, "0");
-const dayNo = (ts: number, c: Clock): number => Math.floor((ts + c.offsetMin * 60_000) / DAY);
+const dayNo = (ts: number, c: Clock): number => Math.floor((ts + offsetAt(ts, c) * 60_000) / DAY);
 
 /** "17:00" in the person's offset. */
 export function clock24(ts: number, c: Clock): string {
@@ -501,9 +505,13 @@ export function splitFacts(facts: readonly Fact[]): { proposed: Fact[]; known: F
 
 /* ---------- routines ---------- */
 
-/** A cron string in words for the common shapes; anything else shows as written. */
+/** How far the viewer's clock is from the clock the routine runs on: none when both are in New York, in summer and in winter. An old routine with no zone runs in UTC. */
+export function routineShift(r: Routine, c: Clock): { offsetMin: number } {
+  return { offsetMin: c.offsetMin - (validZone(r.tz) ? offsetMinAt(c.now, r.tz) : 0) };
+}
+
 /**
- * A cron in plain words, in the viewer's time zone (`c.offsetMin`; the server keeps every cron in UTC): "Every minute", "Every 5 minutes", "Every hour at :30", "Weekdays at 09:00",
+ * A cron in plain words, moved by `c.offsetMin` (routineShift: from the routine's clock to the viewer's): "Every minute", "Every 5 minutes", "Every hour at :30", "Weekdays at 09:00",
  * "Every Friday at 17:00", "Mon, Wed and Fri at 08:00", "On day 1 of each month at 08:00". A shape the words cannot say is "On a custom schedule"; the raw cron is only ever in Details.
  */
 export function cronWords(cron: string, c: { offsetMin: number } = { offsetMin: 0 }): string {
@@ -552,7 +560,7 @@ function dowSet(f: string): number[] | null {
   }
   return [...out].sort((x, y) => x - y);
 }
-/** What a UTC cron means where the viewer is: the time moved by their offset, and the days moved with it when the time crosses midnight. Null for a shape the words do not cover. */
+/** What a cron means where the viewer is: the time moved by the offset, and the days moved with it when the time crosses midnight. Null for a shape the words do not cover. */
 export function cronShape(cron: string, offsetMin: number): CronShape | null {
   const p = cron.trim().split(/\s+/);
   if (p.length !== 5) return null;
@@ -560,7 +568,8 @@ export function cronShape(cron: string, offsetMin: number): CronShape | null {
   if (mon !== "*") return null;
   if (min === "*" && hour === "*" && dom === "*" && dow === "*") return { t: "minute" };
   const every = /^\*\/(\d+)$/.exec(min);
-  if (every && hour === "*" && dom === "*" && dow === "*")
+  // "every N minutes" only when N divides the hour: "*/45" runs at :00 and :45, not every 45 minutes
+  if (every && hour === "*" && dom === "*" && dow === "*" && 60 % Number(every[1]) === 0)
     return Number(every[1]) === 1 ? { t: "minute" } : { t: "minutes", n: Number(every[1]) };
   if (!/^\d+$/.test(min)) return null;
   if (hour === "*" && dom === "*" && dow === "*")
@@ -585,7 +594,8 @@ export function cronShape(cron: string, offsetMin: number): CronShape | null {
     };
   }
   // a day of the month moved across midnight would be a different day each month: only the plain case is put in words
-  if (/^\d+$/.test(dom) && dow === "*" && shift === 0) return { t: "monthly", at, day: Number(dom) };
+  // not every month has a 29th
+  if (/^\d+$/.test(dom) && Number(dom) <= 28 && dow === "*" && shift === 0) return { t: "monthly", at, day: Number(dom) };
   return null;
 }
 
@@ -616,12 +626,13 @@ export function nextDay(ts: number, c: Clock): string {
 
 export function routineNote(r: Routine, c: Clock): string {
   const cron = r.cron ?? "";
+  const shift = routineShift(r, c);
   if (!r.enabled && r.pausedReason) return r.pausedReason; // paused by itself after failed runs: the row says why
-  if (!r.enabled) return `Paused · ${isWatcher(r) ? "on new messages" : cronWords(cron, c)}`;
+  if (!r.enabled) return `Paused · ${isWatcher(r) ? "on new messages" : cronWords(cron, shift)}`;
   if (isWatcher(r)) return "on new messages";
   return r.nextRunAt !== undefined
-    ? `${shortSchedule(cron, c)} · next ${nextDay(r.nextRunAt, c)}`
-    : shortSchedule(cron, c);
+    ? `${shortSchedule(cron, shift)} · next ${nextDay(r.nextRunAt, c)}`
+    : shortSchedule(cron, shift);
 }
 
 /** The one Next line under an open routine's title: "Next: today 09:12", "Next: tomorrow 08:00", "Next: Mon 10:00"; Paused, or nothing scheduled, says so. */

@@ -22,8 +22,6 @@ test(
             tool: "artifact_publish",
             input: () => ({ title: "Olivia page", html: "<!doctype html><h1>o</h1>" }),
           },
-          // her agent asks to archive it: the call parks for her yes
-          { k: "archive", tool: "channels_archive", input: (o) => ({ channelId: o["chan"]!.json.channel.channelId }) },
         ],
         undefined,
         shared,
@@ -31,7 +29,18 @@ test(
       const channelId = made["chan"]?.json?.channel?.channelId as string;
       const pageId = made["page"]?.json?.artifactId as string;
       assert.ok(channelId && pageId, "the agent made both for Olivia");
-      assert.match(made["archive"]?.text ?? "", /NO ANSWER/, "the archive waits for Olivia's yes");
+      // in a chat that asks first, her agent wants to archive it: the call parks for her yes
+      const asks = (await r.must("owner", "chat.start", { kind: "chat", agentIds: [shared] })).thread
+        .threadId as string;
+      await r.must("owner", "threads.set_mode", { threadId: asks, mode: "ask" });
+      const held = await r.chain(
+        "owner",
+        [{ k: "archive", tool: "channels_archive", input: () => ({ channelId }) }],
+        undefined,
+        shared,
+        asks,
+      );
+      assert.match(held["archive"]?.text ?? "", /NO ANSWER/, "the archive waits for Olivia's yes");
       // Noah asks the same agent for the same things, while that hold is waiting
       const theirs = await r.chain(
         "member",

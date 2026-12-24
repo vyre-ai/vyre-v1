@@ -34,6 +34,7 @@ type In = {
   timeoutSec?: number;
   env?: Record<string, string>;
   background?: boolean;
+  untilLine?: string;
   idempotencyKey: string;
 };
 ```
@@ -79,7 +80,8 @@ type Out = {
     "idempotencyKey": "idem_1",
     "session": "example",
     "terminalId": "trm_a1b2c3",
-    "timeoutSec": 1
+    "timeoutSec": 1,
+    "untilLine": "example"
   },
   "output": {
     "commandId": 1,

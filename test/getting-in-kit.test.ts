@@ -23,7 +23,12 @@ const TYPES: Record<string, string> = {
 };
 
 /** The production export as the packaged app's files. */
-export async function servePackaged(page: Page, dist: string): Promise<void> {
+export async function servePackaged(
+  page: Page,
+  dist: string,
+  /** As `edge()`: the pages carry the mark `?old` sets, so a walk of the old screens stays on them. `front: true` is the app as a customer gets it, where it opens Vyre 2.0. */
+  o: { front?: boolean } = {},
+): Promise<void> {
   const base = path.resolve(dist);
   await page.route(`${APP}/**`, async (route) => {
     const pathname = decodeURIComponent(new URL(route.request().url()).pathname);
@@ -34,7 +39,10 @@ export async function servePackaged(page: Page, dist: string): Promise<void> {
     await route.fulfill({
       status: 200,
       contentType: TYPES[path.extname(file)] ?? "application/octet-stream",
-      body: fs.readFileSync(file),
+      body:
+        !o.front && file.endsWith(".html")
+          ? fs.readFileSync(file, "utf8").replace("<head>", `<head><script>try{sessionStorage.setItem("vyre.old","1")}catch{}</script>`)
+          : fs.readFileSync(file),
     });
   });
 }

@@ -9,7 +9,8 @@ export interface HeldMail {
   cc: string[];
   subject: string;
   body: string;
-  attachments: number;
+  bcc?: string[];
+  attachments: string[];
   recordId?: string;
 }
 
@@ -40,6 +41,9 @@ export function heldMail(t: Pick<Task, "kind" | "blocks">): HeldMail | null {
     const i = d["input"];
     const to = (Array.isArray(i["to"]) ? i["to"] : []).map(who).filter((x) => x !== "");
     const cc = (Array.isArray(i["cc"]) ? i["cc"] : []).map(who).filter((x) => x !== "");
+    const bcc = (Array.isArray(i["bcc"]) ? i["bcc"] : []).map(who).filter((x) => x !== "");
+    const outward = isRec(d["outward"]) ? d["outward"] : {};
+    const files = Array.isArray(outward["attachments"]) ? outward["attachments"] : Array.isArray(i["attachments"]) ? i["attachments"] : [];
     const contact =
       text(i["contactId"]) ||
       (Array.isArray(i["to"])
@@ -50,7 +54,8 @@ export function heldMail(t: Pick<Task, "kind" | "blocks">): HeldMail | null {
       cc,
       subject: text(i["subject"]),
       body: text(i["text"]) || plainOf(text(i["html"])),
-      attachments: Array.isArray(i["attachments"]) ? i["attachments"].length : 0,
+      ...(bcc.length ? { bcc } : {}),
+      attachments: files.map((x) => text(x)),
       ...(contact ? { recordId: contact } : {}),
     };
   }

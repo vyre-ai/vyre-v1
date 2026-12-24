@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { makeId } from "../../packages/contracts/src/ids.ts";
 import { cronAt, instantOfWall, nextCron, zoneNamed } from "../../lib/clock.ts";
-import { isHostService, isPersonPress, isTrustedService } from "../../lib/trust.ts";
+import { isHostService, isOwnPress, isTrustedService } from "../../lib/trust.ts";
 import { whoToken } from "../../lib/words/time.ts";
 import { offsetMinAt, partsIn } from "../../lib/zones.ts";
 import { ownerAsked, type AskedBy } from "../../lib/owner-asked.ts";
@@ -16,7 +16,8 @@ export interface Who {
   id: string;
 }
 export interface Source {
-  kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+  kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
+  number?: string;
   label?: string;
   type?: string;
   filter?: unknown;
@@ -90,6 +91,8 @@ export interface Goal {
   permissions: Permission[];
   status: Status;
   statusReason?: string;
+  pausedBy?: string;
+  pausedAt?: number;
   threadId?: string;
   rootTaskId?: string;
   sourceThreadId?: string;
@@ -110,6 +113,12 @@ export interface Goal {
   budgetWarned: boolean;
   stuckTaskId?: string;
   budgetTaskId?: string;
+  /** The raise the budget door's card offers: the card's task, the budget the goal had when it was made, and the budget a press raises it to. The press reads this, never the task's notes. */
+  pendingRaise?: { cardTaskId: string; fromMicros: number; toMicros: number; /** the owner said No to it: nothing asks again while the budget is fromMicros */ no?: true };
+  /** Who agreed to what the goal counts: the owner, or the agent that started it for them (then read with what both may). Without it nothing is read. */
+  sourceBy?: string;
+  /** For a shared number: the version of its meaning the owner agreed to. */
+  sourceVersion?: number;
   pollAt?: number;
   createdBy: string;
   createdAt: number;
@@ -124,6 +133,8 @@ export interface Goal {
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all the writes of fn, or none (absent on a database without transactions) */
+  batch?<T>(fn: () => T): T;
 }
 export interface GoalsCtx {
   space: string;
@@ -131,6 +142,9 @@ export interface GoalsCtx {
   actingFor?: string;
   origin?: string;
   depth?: number;
+  /** "gate.release" when this call was held and a person said yes; that person is approvedBy (host/src/invoke.ts) */
+  callerCap?: string;
+  approvedBy?: string;
   trace: { traceId: string };
   thread?: string;
   now(): number;
@@ -174,7 +188,17 @@ const rand = (): string =>
 
 // ---- schema ----
 
-const SCHEMA = ["0001_goals.sql", "0002_activity_data.sql", "0003_block.sql"]
+const SCHEMA = [
+  "0001_goals.sql",
+  "0002_activity_data.sql",
+  "0003_block.sql",
+  "0004_criteria_board.sql",
+  "0005_reading_entered.sql",
+  "0006_pending_raise.sql",
+  "0007_source_by.sql",
+  "0008_source_version.sql",
+  "0009_paused_by.sql",
+]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
   .split(/;\s*\n/)
@@ -188,6 +212,9 @@ export function ensure(db: Db): void {
     db.all("SELECT goal_id FROM goals_activity WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_activity_data WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_block WHERE goal_id = ?", "probe");
+    db.all("SELECT goal_id FROM goals_criterion WHERE goal_id = ?", "probe");
+    db.all("SELECT goal_id FROM goals_board WHERE goal_id = ?", "probe");
+    db.all("SELECT goal_id FROM goals_reading_entered WHERE goal_id = ?", "probe");
   } catch {
     for (const s of SCHEMA) db.run(s);
   }
@@ -242,6 +269,8 @@ function rowToGoal(r: Raw): Goal {
   set("outcome", str(r["outcome"]));
   set("projectId", str(r["project_id"]));
   set("statusReason", str(r["status_reason"]));
+  set("pausedBy", str(r["paused_by"]));
+  set("pausedAt", num(r["paused_at"]));
   set("threadId", str(r["thread_id"]));
   set("rootTaskId", str(r["root_task_id"]));
   set("folderId", str(r["folder_id"]));
@@ -255,6 +284,9 @@ function rowToGoal(r: Raw): Goal {
   set("lastSignal", num(r["last_signal"]));
   set("stuckTaskId", str(r["stuck_task_id"]));
   set("budgetTaskId", str(r["budget_task_id"]));
+  set("pendingRaise", pendingOf(r["pending_raise"]));
+  set("sourceBy", str(r["source_by"]));
+  set("sourceVersion", num(r["source_version"]));
   set("pollAt", num(r["poll_at"]));
   set("endedAt", num(r["ended_at"]));
   set("ended", str(r["ended"]) as Ended | undefined);
@@ -268,6 +300,19 @@ export function getGoal(db: Db, id: string): Goal | undefined {
   const r = db.all("SELECT * FROM goals_goal WHERE id = ?", id)[0] as Raw | undefined;
   return r ? rowToGoal(r) : undefined;
 }
+/** The stored raise: only a card, a budget it was made against and a budget it raises to, all of the right kind, else none. */
+function pendingOf(v: unknown): Goal["pendingRaise"] {
+  if (typeof v !== "string") return undefined;
+  try {
+    const p = JSON.parse(v) as { cardTaskId?: unknown; fromMicros?: unknown; toMicros?: unknown; no?: unknown };
+    return typeof p.cardTaskId === "string" && Number.isFinite(p.fromMicros) && Number.isFinite(p.toMicros)
+      ? { cardTaskId: p.cardTaskId, fromMicros: p.fromMicros as number, toMicros: p.toMicros as number, ...(p.no === true ? { no: true as const } : {}) }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function allGoals(db: Db, where = "1 = 1", ...args: unknown[]): Goal[] {
   ensure(db);
   return (db.all(`SELECT * FROM goals_goal WHERE ${where} ORDER BY updated_at DESC, id`, ...args) as Raw[]).map(
@@ -313,6 +358,9 @@ const COLS = [
   "budget_warned",
   "stuck_task_id",
   "budget_task_id",
+  "pending_raise",
+  "source_by",
+  "source_version",
   "poll_at",
   "created_by",
   "created_at",
@@ -322,6 +370,8 @@ const COLS = [
   "summary",
   "retro",
   "version",
+  "paused_by",
+  "paused_at",
 ] as const;
 function values(g: Goal): unknown[] {
   return [
@@ -362,6 +412,9 @@ function values(g: Goal): unknown[] {
     g.budgetWarned ? 1 : 0,
     g.stuckTaskId ?? null,
     g.budgetTaskId ?? null,
+    g.pendingRaise ? JSON.stringify(g.pendingRaise) : null,
+    g.sourceBy ?? null,
+    g.sourceVersion ?? null,
     g.pollAt ?? null,
     g.createdBy,
     g.createdAt,
@@ -371,6 +424,8 @@ function values(g: Goal): unknown[] {
     g.summary ?? null,
     g.retro ? JSON.stringify(g.retro) : null,
     g.version,
+    g.pausedBy ?? null,
+    g.pausedAt ?? null,
   ];
 }
 /** Columns the server's own accounting moves (a turn counted against the budget). A save that changes only these is not a change to the goal: it leaves `updatedAt` alone. */
@@ -404,9 +459,9 @@ export const isSystem = (ctx: Pick<GoalsCtx, "principal" | "depth">): boolean =>
 /** The owner, in person or through the outside agent their setup grant lets act as them. An agent acting for the owner (the lead) is not the owner. */
 export const isOwner = (ctx: Pick<GoalsCtx, "principal">, g: Goal): boolean =>
   ctx.principal.kind === "person" && ctx.principal.id === g.owner;
-/** The owner's own press in the app: what may grant a permission or set the number (never an agent, never the MCP door). */
-export const isOwnerPress = (ctx: Pick<GoalsCtx, "principal" | "origin">, g: Goal): boolean =>
-  isOwner(ctx, g) && isPersonPress(ctx as never);
+/** The owner's own press in the app, or one saved while offline: what may grant a permission or set the number (never an agent, the MCP door, or a call the server makes in the owner's name). */
+export const isOwnerPress = (ctx: Pick<GoalsCtx, "principal" | "origin" | "actingFor">, g: Goal): boolean =>
+  isOwner(ctx, g) && isOwnPress(ctx);
 export const isLead = (ctx: Pick<GoalsCtx, "principal">, g: Goal): boolean =>
   ctx.principal.kind === "agent" && ctx.principal.id === g.leadAgentId;
 export const isHelper = (ctx: Pick<GoalsCtx, "principal" | "actingFor">, g: Goal): boolean =>
@@ -510,13 +565,13 @@ export function inQuiet(at: number, g: Pick<Goal, "quiet" | "zone">): boolean {
 export function afterQuiet(at: number, g: Pick<Goal, "quiet" | "zone">): number {
   return g.quiet && inQuiet(at, g) ? nextAt(at, g.zone, g.quiet.to) : at;
 }
-export function nextCheckin(g: Pick<Goal, "rhythm" | "zone" | "quiet">, after: number): number {
+export function nextCheckin(g: Pick<Goal, "rhythm" | "zone">, after: number): number {
   const r = g.rhythm;
-  const t =
+  return (
     r.every === "hours"
       ? after + (r.hours ?? 24) * HOUR
-      : nextAt(after, g.zone, r.at ?? "09:00", r.every === "week" ? (r.day ?? 1) : undefined);
-  return afterQuiet(t, g);
+      : nextAt(after, g.zone, r.at ?? "09:00", r.every === "week" ? (r.day ?? 1) : undefined)
+  );
 }
 /** "Fri 7 Nov, 17:00" in the goal's zone. */
 export function when(at: number, zone: string): string {
@@ -647,11 +702,17 @@ export function setStatus(ctx: GoalsCtx, g: Goal, to: Status, reason?: string): 
   const from = g.status;
   const changed = from !== to || (reason !== undefined && reason !== g.statusReason);
   g.status = to;
+  if (from !== to) {
+    delete g.pausedBy;
+    if (to === "paused") g.pausedAt = ctx.now();
+    else delete g.pausedAt;
+  }
   if (reason !== undefined) g.statusReason = reason;
   else if (from !== to) delete g.statusReason;
   if (from !== to) {
+    const why = reason?.replace(/\.$/, "");
     emit(ctx, g, "goal.status_changed", clean({ from, to, reason }));
-    note(ctx, g.id, "status", `Moved from ${label(from)} to ${label(to)}${reason ? `: ${reason}` : ""}.`);
+    note(ctx, g.id, "status", `Moved from ${label(from)} to ${label(to)}${why && why !== label(to) ? `: ${why}` : ""}.`);
   }
   return changed;
 }
@@ -834,6 +895,9 @@ export const checkinsRan = (db: Db, goalId: string): number => {
   );
 };
 
+/** A wake-up that is out this long with no answer is asked again. */
+export const UNANSWERED_MS = 45 * 60_000;
+
 /**
  * Ask for a wake-up. Wakes that arrive while one is pending fold into it (one turn hears every reason), and a wake in the owner's quiet hours waits for them to end. `key` makes a request idempotent:
  * the same key never queues twice, however many times the event that asked is read.
@@ -849,7 +913,7 @@ export function queueWake(
   const now = ctx.now();
   const id = `gwk_${key.replace(/[^A-Za-z0-9_:.-]/g, "_").slice(0, 120)}`;
   if (wakeById(ctx.db, id)) return undefined;
-  const due = afterQuiet(now, g);
+  const due = now; // agents work day and night: the goal's quiet hours are for people (handlers/quiet.ts)
   // a wake-up held back by a block takes the new reason in and counts the check-in it did not run: nothing is replayed one by one, the next run is told how many went by
   const held = heldWake(ctx.db, g.id);
   if (held) {
@@ -867,6 +931,29 @@ export function queueWake(
       now,
     );
     return wakeById(ctx.db, held.id);
+  }
+  // a check-in that falls due while one is out with the lead (a sign-in just started a held one) is that one: the owner gets one report. One that got no answer for long enough is retried, not covered here
+  const out =
+    reason === "checkin"
+      ? (ctx.db.all(
+          "SELECT * FROM goals_wake WHERE goal_id = ? AND state IN ('sent', 'claimed') AND sent_at >= ? ORDER BY sent_at LIMIT 1",
+          g.id,
+          now - UNANSWERED_MS,
+        )[0] as Raw | undefined)
+      : undefined;
+  if (out) {
+    const w = wakeOf(out);
+    ctx.db.run("UPDATE goals_wake SET reason = ? WHERE id = ?", [...new Set([...w.reason.split(","), reason])].join(","), w.id);
+    ctx.db.run(
+      "INSERT OR IGNORE INTO goals_wake (id, goal_id, reason, detail, due_at, state, attempt, created_at) VALUES (?, ?, ?, ?, ?, 'dropped', 0, ?)",
+      id,
+      g.id,
+      reason,
+      null,
+      due,
+      now,
+    );
+    return wakeById(ctx.db, w.id);
   }
   const pending = ctx.db.all(
     "SELECT * FROM goals_wake WHERE goal_id = ? AND state = 'pending' ORDER BY created_at LIMIT 1",
@@ -918,7 +1005,6 @@ export function dispatch(ctx: GoalsCtx, g: Goal): number {
   const ended = ENDED.has(g.status);
   if (!LIVE.has(g.status) && !ended) return 0;
   const now = ctx.now();
-  if (inQuiet(now, g)) return 0;
   let sent = 0;
   for (const r of ctx.db.all(
     "SELECT * FROM goals_wake WHERE goal_id = ? AND state = 'pending' AND due_at <= ? ORDER BY due_at",
@@ -1049,6 +1135,8 @@ export function goalOut(g: Goal, tasks: { done: number; total: number }, x?: Out
     permissions: g.permissions,
     status: g.status,
     statusReason: g.statusReason,
+    pausedBy: g.pausedBy,
+    pausedAt: g.pausedAt,
     threadId: g.threadId,
     rootTaskId: g.rootTaskId,
     folderId: g.folderId,
@@ -1110,17 +1198,25 @@ export function readings(
   db: Db,
   goalId: string,
   limit = 200,
-): Array<{ at: number; value?: number; ok: boolean; error?: string }> {
+): Array<{ at: number; value?: number; ok: boolean; error?: string; entered?: { kind: string; id: string } }> {
   ensure(db);
+  const entered = new Map(
+    (db.all('SELECT at, "by" FROM goals_reading_entered WHERE goal_id = ?', goalId) as Raw[]).map((r) => [
+      Number(r["at"]),
+      String(r["by"]),
+    ]),
+  );
   return (db.all("SELECT * FROM goals_reading WHERE goal_id = ? ORDER BY at DESC LIMIT ?", goalId, limit) as Raw[])
     .reverse()
-    .map(
-      (r) =>
-        clean({ at: Number(r["at"]), value: num(r["value"]), ok: r["ok"] === 1, error: str(r["error"]) }) as {
-          at: number;
-          value?: number;
-          ok: boolean;
-          error?: string;
-        },
-    );
+    .map((r) => {
+      const by = entered.get(Number(r["at"]));
+      const i = by === undefined ? -1 : by.indexOf(":");
+      return clean({
+        at: Number(r["at"]),
+        value: num(r["value"]),
+        ok: r["ok"] === 1,
+        error: str(r["error"]),
+        entered: by === undefined ? undefined : { kind: by.slice(0, i), id: by.slice(i + 1) },
+      }) as { at: number; value?: number; ok: boolean; error?: string; entered?: { kind: string; id: string } };
+    });
 }

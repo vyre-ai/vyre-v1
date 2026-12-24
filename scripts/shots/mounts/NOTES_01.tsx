@@ -22,7 +22,7 @@ import type { CapMap } from "../../../generated/types.ts";
 
 export const title = "Notes";
 
-const ME = "usr_imran";
+const ME = "usr_ilian";
 const NOW = Date.UTC(2026, 10, 3, 4, 30);
 const at = (d: number, h: number, m: number): number => Date.UTC(2026, 10, d, h - 5, m);
 const F = 'font-family="-apple-system,Helvetica,Arial,sans-serif"';
@@ -45,7 +45,7 @@ const SVG: Record<string, string> = {
   })(),
   skool: `<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="120" fill="#1D1B22"/><rect x="232" y="18" width="70" height="84" rx="10" fill="#2B2833"/><circle cx="267" cy="50" r="16" fill="#F3B33D"/><text x="259" y="56" font-size="16" font-weight="800" fill="#1D1B22">M</text><text x="250" y="86" font-size="8" fill="#A9A4B6">AI Labs</text><text x="16" y="30" font-size="9" font-weight="600" fill="#F3B33D">Northwind AI LABS</text><text x="16" y="56" font-size="17" font-weight="700" fill="#fff">Lab 8: Claude reads</text><text x="16" y="76" font-size="17" font-weight="700" fill="#fff">your intake calls</text><text x="16" y="98" font-size="9" fill="#A9A4B6">Thu 6 Nov · 6:00 PM ET · Zoom</text></svg>`,
   lawm: `<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="120" fill="#22304F"/><rect x="200" y="22" width="104" height="10" rx="3" fill="#33446B"/><rect x="200" y="40" width="80" height="10" rx="3" fill="#33446B"/><rect x="200" y="58" width="96" height="10" rx="3" fill="#33446B"/><rect x="200" y="76" width="64" height="10" rx="3" fill="#4C64A0"/><text x="16" y="34" font-size="9" fill="#9FB0D6">Help Center</text><text x="16" y="62" font-size="20" font-weight="700" fill="#fff">Custom fields</text><text x="16" y="84" font-size="9.5" fill="#C9D3EA">Create, map to forms, use in the API</text></svg>`,
-  reel: `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" ${F}><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A1F5C"/><stop offset="1" stop-color="#0F0E14"/></linearGradient></defs><rect width="320" height="180" fill="url(#rg)"/><text x="18" y="34" font-size="9" font-weight="600" fill="#B9AEFF">LAB 8 · REEL 1</text><text x="18" y="70" font-size="18" font-weight="700" fill="#fff">3 questions Claude asks</text><text x="18" y="92" font-size="18" font-weight="700" fill="#fff">on every intake call</text><circle cx="276" cy="134" r="20" fill="rgba(255,255,255,.16)"/><path d="M270 124v20l16-10z" fill="#fff"/><text x="18" y="160" font-size="9" fill="#A9A4B6">0:42 · cut by Aliza</text></svg>`,
+  reel: `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" ${F}><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A1F5C"/><stop offset="1" stop-color="#0F0E14"/></linearGradient></defs><rect width="320" height="180" fill="url(#rg)"/><text x="18" y="34" font-size="9" font-weight="600" fill="#B9AEFF">LAB 8 · REEL 1</text><text x="18" y="70" font-size="18" font-weight="700" fill="#fff">3 questions Claude asks</text><text x="18" y="92" font-size="18" font-weight="700" fill="#fff">on every intake call</text><circle cx="276" cy="134" r="20" fill="rgba(255,255,255,.16)"/><path d="M270 124v20l16-10z" fill="#fff"/><text x="18" y="160" font-size="9" fill="#A9A4B6">0:42 · cut by Alina</text></svg>`,
   board: (() => {
     const H = 'font-family="Marker Felt,Chalkboard SE,Comic Sans MS,cursive"';
     const b = (x: number, t: string): string =>
@@ -76,12 +76,12 @@ const n = (id: string, o: Partial<Note>): Note => ({
 });
 /** A note saved from a chat (the offer card's Save): private, linked back to the message. */
 const SAVED = n("n11", {
-  title: "Weinberger form link",
-  body: "weinbergerlaw.com/intake-form\nSend it with the field list on Wednesday.",
+  title: "Halloway form link",
+  body: "halloway.example/intake-form\nSend it with the field list on Wednesday.",
   link: {
-    url: "https://weinbergerlaw.com/intake-form",
+    url: "https://halloway.example/intake-form",
     title: "Start your free case review",
-    siteName: "Weinberger Law",
+    siteName: "Halloway Law",
     preview: "image",
     description: "Tell us what happened. A lawyer calls you back the same day.",
   },
@@ -91,7 +91,7 @@ const SAVED = n("n11", {
   from: {
     threadId: "thr_prep",
     messageId: "msg_prep1",
-    title: "Weinberger Law prep",
+    title: "Halloway Law prep",
     at: at(3, 9, 12),
     readable: true,
   },
@@ -122,7 +122,7 @@ function notes(clipFresh: boolean, part = ""): Note[] {
       hasShot: true,
       at: clipFresh ? NOW - 40_000 : at(3, 10, 42),
     },
-    body: "Three questions before the phone number. Try this order on the Weinberger form.",
+    body: "Three questions before the phone number. Try this order on the Halloway form.",
     labels: ["Clients", "Reading"],
     createdAt: clipFresh ? NOW - 40_000 : at(3, 10, 42),
     updatedAt: clipFresh ? NOW - 40_000 : at(3, 10, 42),
@@ -130,13 +130,13 @@ function notes(clipFresh: boolean, part = ""): Note[] {
   const rest = [
     n("n1", {
       title: "Lab 8 run of show",
-      body: "6:00 doors open, Zoom waiting room\n6:05 Andrea welcome, two minutes\n6:08 Claude reads a PI intake call live\n6:30 Build the intake triage skill together\n6:50 Poll: which practice area next\n6:55 Q&A, Aliza runs the chat",
+      body: "6:00 doors open, Zoom waiting room\n6:05 Andrea welcome, two minutes\n6:08 Claude reads a PI intake call live\n6:30 Build the intake triage skill together\n6:50 Poll: which practice area next\n6:55 Q&A, Alina runs the chat",
       labels: ["Lab 8"],
       color: "lilac",
       pinned: true,
       share: {
         people: [
-          { personId: "usr_aliza", role: "edit" },
+          { personId: "usr_alina", role: "edit" },
           { personId: "usr_andrea", role: "view" },
         ],
         space: "off",
@@ -144,7 +144,7 @@ function notes(clipFresh: boolean, part = ""): Note[] {
       updatedAt: at(3, 9, 14),
     }),
     n("n2", {
-      title: "Weinberger intake call, 31 Oct",
+      title: "Halloway intake call, 31 Oct",
       body: "Joe wants PI leads routed by county: Kings and Queens to Sarah, everything else to the front desk.\nSend him the Lawmatics custom field list by Wed.\nHe pays the DFY balance after the first live week.\nAsked if the form can flag Spanish speakers.",
       labels: ["Clients"],
       pinned: true,
@@ -164,7 +164,7 @@ function notes(clipFresh: boolean, part = ""): Note[] {
       body: "1. Three questions Claude asks on every intake call\n2. Before and after: a 40 minute intake note in 2 minutes\n3. Andrea reacts to a live demo",
       labels: ["Lab 8"],
       color: "sand",
-      owner: "usr_aliza",
+      owner: "usr_alina",
       mine: false,
       share: { people: [{ personId: ME, role: "edit" }], space: "off" },
       updatedAt: at(1, 16, 0),
@@ -177,7 +177,7 @@ function notes(clipFresh: boolean, part = ""): Note[] {
         preview: "image",
         description: "Field types, API names, and how intake forms fill matters.",
       },
-      body: "For the Weinberger field list",
+      body: "For the Halloway field list",
       labels: ["Clients"],
       updatedAt: at(1, 11, 0),
     }),
@@ -261,7 +261,7 @@ const TYPES = [
 ];
 const PEOPLE_NORTHWIND = [
   ...PEOPLE.filter((p) => p.id === ME || p.kind === "agent"),
-  { id: "usr_aliza", name: "Aliza", kind: "person" as const },
+  { id: "usr_alina", name: "Alina", kind: "person" as const },
   { id: "usr_andrea", name: "Andrea", kind: "person" as const },
   { id: "usr_jason", name: "Jason", kind: "person" as const },
 ];
@@ -275,7 +275,7 @@ function askScreens(): ScreenHooks {
   const thread: Thr = {
     threadId: ASK,
     kind: "ask",
-    title: "Weinberger intake call, 31 Oct",
+    title: "Halloway intake call, 31 Oct",
     listed: false,
     planMode: false,
     members: [
@@ -320,7 +320,7 @@ function askScreens(): ScreenHooks {
             type: "step",
             v: 1,
             id: "s1",
-            data: { title: "Read your note Weinberger intake call, 31 Oct", sub: "notes_get", secs: 1 },
+            data: { title: "Read your note Halloway intake call, 31 Oct", sub: "notes_get", secs: 1 },
             state: "done",
             traceId: "tr_s1",
           },
@@ -339,7 +339,7 @@ function askScreens(): ScreenHooks {
   return createScreenHooks(replica, screensById);
 }
 
-/** The sample runtime with the notes capabilities answered from memory, as the notes module would for Imran. */
+/** The sample runtime with the notes capabilities answered from memory, as the notes module would for Ilian. */
 function notesRuntime(part: string): ShellRuntime {
   const sample = createMountSample({ who: "member" });
   let rows = part === "empty" ? [] : notes(part === "clip", part);
@@ -446,7 +446,7 @@ function notesRuntime(part: string): ShellRuntime {
           x.noteId === i.noteId
             ? {
                 ...x,
-                linked: [...x.linked, { kind: "record" as const, id: "rec_77", title: "Weinberger Law", at: NOW }],
+                linked: [...x.linked, { kind: "record" as const, id: "rec_77", title: "Halloway Law", at: NOW }],
               }
             : x,
         );
@@ -475,7 +475,7 @@ function notesRuntime(part: string): ShellRuntime {
             thread: {
               threadId: "t_note_ask",
               kind: "ask",
-              title: "Weinberger intake call, 31 Oct",
+              title: "Halloway intake call, 31 Oct",
               listed: false,
               planMode: false,
               members: [{ kind: "person", id: ME }],
@@ -504,7 +504,7 @@ function notesRuntime(part: string): ShellRuntime {
     ...base,
     screens,
     call: call as ShellRuntime["call"],
-    me: { ...base.me, id: ME, name: "Imran Ibarra" },
+    me: { ...base.me, id: ME, name: "Ilian Ibarra" },
     space: { id: "northwind", kind: "team", name: "Northwind Academy" },
     principals: { subscribe: () => () => undefined, getSnapshot: () => people },
     clock: () => ({ now: NOW, offsetMin: 300 }),

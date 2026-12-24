@@ -119,6 +119,7 @@ export default defineManifest({
       "scheduler.schedule",
       "Schedule a capability call at a time or on a cron as a principal, with an if-missed rule",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: {
           owner,
           cap: t.str({ examples: ["automations.fire"] }),

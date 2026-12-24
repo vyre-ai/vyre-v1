@@ -348,6 +348,7 @@ test("set_mode makes one lead, demotes the old lead, saves it, and a reopened th
   const other = harness({ raw: h.raw, threads: [THREAD_SPEC] });
   const engine2 = createEngineRuntime({
     db: other.db,
+    dev: true,
     holder: "host:b",
     openSession: p.openSession,
     schedule: NO_BEAT,

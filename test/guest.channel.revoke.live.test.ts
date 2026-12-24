@@ -55,7 +55,7 @@ for (const kind of ["public", "invite"] as const) {
         const r = await g.call(cap, input);
         assert.equal(
           r.status,
-          403,
+          "threadId" in input || "channelId" in input ? 404 : 403, // a chat or channel closed to them reads as one that is not there
           `${cap} after the access was removed: ${r.status} ${JSON.stringify(r.data).slice(0, 160)}`,
         );
         assert.ok(!JSON.stringify(r.data).includes("AFTERWARDS-SECRET"), `${cap} leaks nothing`);
@@ -74,7 +74,7 @@ for (const kind of ["public", "invite"] as const) {
   });
 }
 
-test("the paths that make a guest: an admin's Guest-role invite that names a channel gives the chat AND the access, from the moment they come; chat membership alone gives neither", async () => {
+test("the paths that make a guest: an admin's Guest-role invite that names a channel gives the chat AND the access, from the moment they come; so does adding a guest to a channel by hand", async () => {
   const w = await world();
   try {
     const roles = (await w.o("access.roles.list")).roles as Array<{ id: string; name: string }>;
@@ -107,21 +107,20 @@ test("the paths that make a guest: an admin's Guest-role invite that names a cha
       403,
       "at view level: a guest-role invite names no level",
     );
-    // a person made a guest and added to a chat by membership alone (the way a guest could be made before): listed nothing, opens nothing, no error line
+    // a person made a guest first and added to a channel later: whoever adds them gives the access with it, in that channel only (24 Dec 2026; before that the add answered yes and they saw nothing)
     const bare = await joinGuest(
       w.d,
       (await w.o("members.invites.create", { role: guestRole, email: "bare@example.com" })).link as string,
       "bareguest",
     );
-    await w.o("channels.members.add", { channelId: w.priv.channelId, personIds: [bare.personId] });
     const callBare = (cap: string, input: Record<string, unknown> = {}) =>
       api(w.d, bare.token, cap, { idempotencyKey: `bg-${Math.random()}`, ...input });
-    assert.deepEqual(
-      ((await callBare("channels.list")).data.channels as unknown[]).length,
-      0,
-      "membership alone lists nothing",
-    );
-    assert.equal((await callBare("threads.get", { threadId: w.priv.mainThreadId })).status, 403, "and opens nothing");
+    const listed = async () => ((await callBare("channels.list")).data.channels as { channelId: string }[]).map((c) => c.channelId);
+    assert.deepEqual(await listed(), [], "nothing before they are added");
+    assert.equal((await callBare("threads.get", { threadId: w.priv.mainThreadId })).status, 404);
+    await w.o("channels.members.add", { channelId: w.priv.channelId, personIds: [bare.personId] });
+    assert.deepEqual(await listed(), [w.priv.channelId], "the channel they were added to, and no other");
+    assert.equal((await callBare("threads.get", { threadId: w.priv.mainThreadId })).status, 200, "and it opens");
   } finally {
     await w.stop();
   }

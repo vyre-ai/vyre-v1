@@ -8,7 +8,7 @@ A short-lived link that signs the person asking in to a Space-only site at its o
 | Version | 1 (since 1.0.0) |
 | Effects | write |
 | Permission | grant only |
-| Grant level | edit |
+| Grant level | view |
 | Risk | medium |
 | Resource | site (/siteId) |
 | Gate | none |

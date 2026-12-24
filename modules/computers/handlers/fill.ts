@@ -14,7 +14,7 @@ import { deniedLine } from "../../../lib/vault-use/index.ts";
 
 /** The result of asking the Vault for one handle, as host/src/seams/engine-session.ts answers it (structural, so the module imports nothing from the host). */
 export type FillLookup =
-  | { kind: "value"; itemId: string; value: string }
+  | { kind: "value"; itemId: string; value: string; allowedHosts?: readonly string[] }
   | { kind: "unknown" }
   | { kind: "denied"; reason: string };
 
@@ -264,7 +264,15 @@ export function createFillService(d: FillServiceDeps): FillService {
       }
       // every value handed to a computer is taken out of all it answers from now on, whoever fills it (a tool, or Vyre for Chrome on its own): agentd and browserd report only what a tool typed
       rememberSecrets(holder.computerId, [{ handle, itemId: found.itemId, value: found.value }]);
-      return { status: 200, body: { value: found.value, itemId: found.itemId } };
+      // where the item says its value may go: agentd types it only into a page on one of these
+      return {
+        status: 200,
+        body: {
+          value: found.value,
+          itemId: found.itemId,
+          ...((found.allowedHosts?.length ?? 0) > 0 ? { hosts: [...(found.allowedHosts ?? [])] } : {}),
+        },
+      };
     },
 
     live: () => byHash.size,

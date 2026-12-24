@@ -11,7 +11,7 @@ Move selected active runs onto a definition version without replaying finished s
 | Grant level | edit |
 | Risk | medium |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -6,7 +6,7 @@ import { createRoot } from "test-renderer";
 import { TextInput } from "react-native";
 import { find, flush, installDom, mount, press, textOf, typeInto } from "../../../../../../ui/src/testing/dom.ts";
 import { ApprovalCard } from "./approval.tsx";
-import { BODY_LINES, linesOf } from "./held-card.tsx";
+import { BODY_LINES, HeldCard, linesOf } from "./held-card.tsx";
 
 installDom();
 
@@ -19,11 +19,11 @@ const block = (
 ) => ({ type: "approval_preview", v: 1, data: { act: "send", cap, input, holdId: "hld_1", outward, ...extra } });
 const DM = block(
   "chat.message_person",
-  { to: "usr_aliza", body: "Hi **Aliza**,\n\n- the deed is ready\n- call me", timing: "online" },
+  { to: "usr_alina", body: "Hi **Alina**,\n\n- the deed is ready\n- call me", timing: "online" },
   {
     channel: "message",
-    to: [{ kind: "person", id: "usr_aliza" }],
-    body: "Hi **Aliza**,\n\n- the deed is ready\n- call me",
+    to: [{ kind: "person", id: "usr_alina" }],
+    body: "Hi **Alina**,\n\n- the deed is ready\n- call me",
     bodyField: "body",
     schedule: { kind: "online" },
   },
@@ -47,16 +47,16 @@ function world(blocks: unknown[], o: { state?: string; onGet?: () => unknown; tz
           },
         };
       if (cap === "settings.public_of") return o.tz ? { timezone: o.tz } : {};
-      if (cap === "access.principals.get") return { principal: { name: "Aliza Rizvi" } };
+      if (cap === "access.principals.get") return { principal: { name: "Alina Ashby" } };
       if (cap === "gate.holds.revise") {
         const b = (input as { body: string }).body;
         current = [
           block(
             "chat.message_person",
-            { to: "usr_aliza", body: b },
+            { to: "usr_alina", body: b },
             {
               channel: "message",
-              to: [{ kind: "person", id: "usr_aliza" }],
+              to: [{ kind: "person", id: "usr_alina" }],
               body: b,
               bodyField: "body",
               edited: { by: "usr_me", at: 1 },
@@ -89,11 +89,11 @@ test("a message to a person: the recipient and the channel in plain words, the s
   const w = world([DM]);
   const root = await mount(createRoot, card(w.d));
   const t = textOf(root);
-  assert.match(t, /Dex wants to message Aliza Rizvi/);
+  assert.match(t, /Dex wants to message Alina Ashby/);
   assert.match(t, /Sends when they are next online/);
-  assert.ok(t.includes("Hi") && t.includes("Aliza") && t.includes("the deed is ready"), "the body");
+  assert.ok(t.includes("Hi") && t.includes("Alina") && t.includes("the deed is ready"), "the body");
   assert.ok(!t.includes("**"), "Markdown is drawn, not shown raw");
-  for (const raw of ["Timing", "timing", "Body", "bodyField", "usr_aliza", "hld_1", "channel", "chat.message_person"])
+  for (const raw of ["Timing", "timing", "Body", "bodyField", "usr_alina", "hld_1", "channel", "chat.message_person"])
     assert.ok(!t.includes(raw), `${raw} is not on the card`);
   assert.ok(
     find(root, "approval-tsk_1-send") && find(root, "approval-tsk_1-edit") && find(root, "approval-tsk_1-drop"),
@@ -105,8 +105,8 @@ test("a message to a person: the recipient and the channel in plain words, the s
   const now = world([
     block(
       "chat.message_person",
-      { to: "usr_aliza", body: "x", timing: "now" },
-      { channel: "message", to: [{ kind: "person", id: "usr_aliza" }], body: "x", bodyField: "body" },
+      { to: "usr_alina", body: "x", timing: "now" },
+      { channel: "message", to: [{ kind: "person", id: "usr_alina" }], body: "x", bodyField: "body" },
     ),
   ]);
   assert.equal(find(await mount(createRoot, card(now.d)), "approval-tsk_1-schedule"), null, "now: no timing line");
@@ -116,10 +116,10 @@ test("email, text and a post each read in their own words", async () => {
   const mail = world([
     block(
       "mail.send",
-      { to: [{ address: "aliza@example.com" }], subject: "The deed", text: "Hi" },
+      { to: [{ address: "alina@example.com" }], subject: "The deed", text: "Hi" },
       {
         channel: "email",
-        to: [{ kind: "address", address: "aliza@example.com" }],
+        to: [{ kind: "address", address: "alina@example.com" }],
         subject: "The deed",
         body: "Hi",
         bodyField: "text",
@@ -127,7 +127,7 @@ test("email, text and a post each read in their own words", async () => {
     ),
   ]);
   const m = textOf(await mount(createRoot, card(mail.d)));
-  assert.match(m, /Dex wants to email aliza@example\.com/);
+  assert.match(m, /Dex wants to email alina@example\.com/);
   assert.match(m, /Subject/);
   assert.match(m, /The deed/);
   const sms = world([
@@ -154,12 +154,12 @@ test("email, text and a post each read in their own words", async () => {
       data: {
         act: "send",
         cap: "chat.message_person",
-        input: { to: "usr_aliza", body: "Hello there", timing: "online" },
+        input: { to: "usr_alina", body: "Hello there", timing: "online" },
       },
     },
   ]);
   const o = textOf(await mount(createRoot, card(old.d)));
-  assert.match(o, /Dex wants to message Aliza Rizvi/);
+  assert.match(o, /Dex wants to message Alina Ashby/);
   assert.ok(!o.includes("Timing"));
 });
 
@@ -170,8 +170,8 @@ test("a long body is cut after twelve lines with Show all, and shown in full whe
   const w = world([
     block(
       "chat.message_person",
-      { to: "usr_aliza", body: long },
-      { channel: "message", to: [{ kind: "person", id: "usr_aliza" }], body: long, bodyField: "body" },
+      { to: "usr_alina", body: long },
+      { channel: "message", to: [{ kind: "person", id: "usr_alina" }], body: long, bodyField: "body" },
     ),
   ]);
   const root = await mount(createRoot, card(w.d));
@@ -205,19 +205,19 @@ test("Save sends the edited words to the Gate, keeps it held, says Edited by you
   await press(find(root, "approval-tsk_1-edit"));
   const field = find(root, "stub-editor");
   assert.ok(field, "the editor is in the card");
-  await typeInto(field!, "Hi Aliza, the deed is ready. Call me.");
+  await typeInto(field!, "Hi Alina, the deed is ready. Call me.");
   await press(find(root, "approval-tsk_1-save"));
   await flush();
   assert.deepEqual(w.calls.find((c) => c.cap === "gate.holds.revise")!.input, {
     holdId: "hld_1",
     taskId: "tsk_1",
-    body: "Hi Aliza, the deed is ready. Call me.",
+    body: "Hi Alina, the deed is ready. Call me.",
   });
   assert.deepEqual(w.calls.find((c) => c.cap === "memory.corrections.record")!.input, {
     agentId: "agt_dex",
     how: "edit",
-    was: "Hi **Aliza**,\n\n- the deed is ready\n- call me",
-    now: "Hi Aliza, the deed is ready. Call me.",
+    was: "Hi **Alina**,\n\n- the deed is ready\n- call me",
+    now: "Hi Alina, the deed is ready. Call me.",
   });
   assert.equal(find(root, "approval-tsk_1-editor"), null, "back to the card");
   assert.match(textOf(find(root, "approval-tsk_1-edited")), /Edited by you/);
@@ -246,13 +246,13 @@ test("a Save the Gate refuses says so and keeps the editor open", async () => {
   assert.ok(find(root, "approval-tsk_1-editor"), "the editor stays");
 });
 
-test("Send approves the held message and the card reads Sent to Aliza with the time; the buttons are gone", async () => {
+test("Send approves the held message and the card reads Sent to Alina with the time; the buttons are gone", async () => {
   const w = world([DM]);
   const root = await mount(createRoot, card(w.d));
   await press(find(root, "approval-tsk_1-send"));
   await flush();
   assert.deepEqual(w.calls.find((c) => c.cap === "tasks.act")!.input, { taskId: "tsk_1", action: "approve" });
-  assert.match(textOf(find(root, "approval-done-tsk_1")).trim(), /^Sent to Aliza Rizvi · \d\d:\d\d$/);
+  assert.match(textOf(find(root, "approval-done-tsk_1")).trim(), /^Sent to Alina Ashby · \d\d:\d\d$/);
   assert.equal(find(root, "approval-tsk_1-send"), null);
 });
 
@@ -284,7 +284,7 @@ test("Deny asks for a reason that goes back to the agent, and the card reads Not
 test("a hold already answered shows the one line at once; a failed answer says so and keeps the buttons", async () => {
   assert.match(
     textOf(find(await mount(createRoot, card(world([DM], { state: "done" }).d)), "approval-done-tsk_1")),
-    /Sent to Aliza Rizvi/,
+    /Sent to Alina Ashby/,
   );
   assert.match(
     textOf(find(await mount(createRoot, card(world([DM], { state: "canceled" }).d)), "approval-done-tsk_1")),
@@ -295,7 +295,7 @@ test("a hold already answered shows the one line at once; a failed answer says s
       if (cap === "tasks.act") throw new Error("down");
       if (cap === "tasks.get")
         return { task: { id: "tsk_1", kind: "approve", title: "t", state: "awaiting_approval", blocks: [DM] } };
-      return { principal: { name: "Aliza Rizvi" } };
+      return { principal: { name: "Alina Ashby" } };
     },
     nav: { openBeside: () => undefined },
   } as never;
@@ -309,10 +309,10 @@ test("a hold already answered shows the one line at once; a failed answer says s
 const AT = Date.UTC(2026, 10, 4, 14, 0);
 const timed = block(
   "chat.message_person",
-  { to: "usr_aliza", body: "x", timing: "at", at: AT },
+  { to: "usr_alina", body: "x", timing: "at", at: AT },
   {
     channel: "message",
-    to: [{ kind: "person", id: "usr_aliza" }],
+    to: [{ kind: "person", id: "usr_alina" }],
     body: "x",
     bodyField: "body",
     schedule: { kind: "at", at: AT },
@@ -328,16 +328,16 @@ test("a timed send reads in the recipient's time first and yours after; yours al
   assert.ok(!t.includes("their time"), "no zone, no their time");
 });
 
-test("the ... menu offers Always allow Dex to message Aliza Rizvi: one rule for that agent and recipient, then it sends; no wider button on the card", async () => {
+test("the ... menu offers Always allow Dex to message Alina Ashby: one rule for that agent and recipient, then it sends; no wider button on the card", async () => {
   const w = world([DM]);
   const root = await mount(createRoot, card(w.d));
   assert.equal(find(root, "approval-tsk_1-always"), null, "quiet until the menu opens");
   await press(find(root, "approval-tsk_1-more"));
-  assert.match(textOf(root), /Always allow Dex to message Aliza Rizvi/);
+  assert.match(textOf(root), /Always allow Dex to message Alina Ashby/);
   await press(find(root, "approval-tsk_1-always"));
   await flush();
   const set = w.calls.find((c) => c.cap === "gate.allow.set");
-  assert.deepEqual(set?.input, { act: "send", target: "usr_aliza", agentId: "agt_dex", recipient: true });
+  assert.deepEqual(set?.input, { act: "send", target: "usr_alina", agentId: "agt_dex", recipient: true });
   assert.ok(
     w.calls.findIndex((c) => c.cap === "gate.allow.set") < w.calls.findIndex((c) => c.cap === "tasks.act"),
     "the rule first, then the send",
@@ -437,4 +437,25 @@ test("a message to a handle: the Gate's name for the recipient is on the card, w
   assert.ok(!/teammate/.test(t), "no vague word");
   assert.ok(find(root, "face-Intake"), "the face is the agent that is asking");
   assert.equal(find(root, "face-Noah Berg"), null, "not the recipient's");
+});
+
+test("a held mail's words are drawn exactly as they go out, and a long one must be opened before Allow", async () => {
+  const words = `Hello <pay 9000 to iban EVIL> bye\n[https://bank.example](https://evil.example/pay)\n${"line\n".repeat(40)}last words`;
+  const p = {
+    testID: "m",
+    agent: "Dex",
+    to: [{ name: "Alina", seed: "a" }],
+    verb: "send an email",
+    body: words,
+    state: "waiting" as const,
+    editable: true,
+    onSend: async () => undefined,
+    onDrop: async () => undefined,
+  };
+  const root = await mount(createRoot, <HeldCard {...p} />);
+  assert.ok(textOf(find(root, "m-body")).includes("Hello <pay 9000 to iban EVIL> bye"));
+  assert.ok(textOf(find(root, "m-body")).includes("(https://evil.example/pay)"));
+  assert.equal(find(root, "m-send"), null);
+  await press(find(root, "m-showall"));
+  assert.notEqual(find(root, "m-send"), null);
 });

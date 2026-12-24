@@ -177,7 +177,7 @@ test("the title bar says what changed and Undo undoes it: Records board, Notes, 
 
     await t.test("Notes, desktop: a delete is said in the title bar and Undo brings the note back", async () => {
       await api("notes.create", {
-        title: "Weinberger intake call",
+        title: "Halloway intake call",
         body: "Route leads by county",
         idempotencyKey: "notices-note",
       });

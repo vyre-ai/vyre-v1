@@ -1,0 +1,3 @@
+- When an agent waits for a long command, it is now woken once with how the command ended (the exit and how long it took), instead of checking on it again and again. The agent can also leave itself a short note with the wait (what it was doing, what it expects, what to do next), and gets it back with the result.
+- An agent can ask to be woken at a line a running command prints (`untilLine`), or at whichever comes first of the command ending and that line. The server looks for the line every few seconds; the agent does nothing and costs nothing in the meantime.
+- The messages that tell an agent how to wait now say exactly what happens: nothing tells it when a command ends unless it waits for it.

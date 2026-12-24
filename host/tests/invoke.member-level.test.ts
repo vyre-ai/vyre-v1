@@ -72,8 +72,7 @@ function world() {
   s.putPrincipal({ id: "usr_rex", kind: "person", status: "active", name: "Rex" });
   return s;
 }
-function rig(withMembership = true) {
-  const snap = world();
+function rig(withMembership = true, snap = world(), gate?: InvokeDeps["gate"], spent?: Record<string, number>) {
   const store = new Map<string, { hash: string; result: unknown }>();
   const deps: InvokeDeps = {
     caps: indexCapabilities([pull, viewOnly]),
@@ -86,6 +85,8 @@ function rig(withMembership = true) {
         }
       : {}),
     handler: () => async () => ({ ok: true }),
+    ...(gate ? { gate } : {}),
+    ...(spent ? { spend: () => spent } : {}),
     commit: async (b) => b.events.map((e, i) => ({ ...e, seq: i + 1 })),
     idem: (() => {
       const i = createIdempotency({
@@ -149,4 +150,83 @@ test("without a membership check, level 'member' falls back to view on the Space
   const invoke = rig(false);
   assert.equal((await invoke("sync.pull", {}, seed("usr_noah"))).status, "ok");
   assert.match(await refused(invoke("sync.pull", {}, seed("usr_tess"))), /^(permission|auth)\./);
+});
+
+// An owner's rule that names the capability, and a suspension, are asked apart from access: an agent with less access must not get more freedom.
+const memberCases: [string, { grant?: boolean; suspended?: "agt_1" | "usr_noah"; person?: string }, "held" | "refused"][] = [
+  ["an agent with its own Space access is held", { grant: true }, "held"],
+  ["an agent whose Space access was taken away is held", {}, "held"],
+  ["an agent working for a person with one folder is held", { grant: true, person: "usr_tess" }, "held"],
+  ["a suspended agent is refused", { grant: true, suspended: "agt_1" }, "refused"],
+  ["an agent working for a suspended person is refused", { grant: true, suspended: "usr_noah" }, "refused"],
+];
+for (const [name, set, want] of memberCases)
+  test(`level 'member' under an owner's Gate rule: ${name}`, async () => {
+    const snap = world();
+    snap.putPrincipal({ id: "agt_1", kind: "agent", status: "active", name: "Spark" });
+    snap.addPrincipalRole({ holder: "agt_1", role: "member" });
+    if (set.grant)
+      snap.putGrant({ id: "g_agent", subject_kind: "actor", subject_id: "agt_1", resource_type: "space", resource_id: "spc_1", level: "view" });
+    if (set.suspended)
+      snap.putPrincipal({ id: set.suspended, kind: set.suspended === "agt_1" ? "agent" : "person", status: "suspended", name: "Off" });
+    snap.setPolicies([{ key: "gate.sync", kind: "gate", act: "approve", approver: "owner", caps: ["sync.pull"] }]);
+    const parked: string[] = [];
+    const invoke = rig(true, snap, {
+      park: async (p: { cap: CapabilityDef }) => {
+        parked.push(p.cap.name);
+        return { taskId: "tsk_1", runId: "run_1" };
+      },
+    } as never);
+    const agent: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_1" }, actingFor: set.person ?? "usr_noah" };
+    if (want === "held") {
+      assert.equal((await invoke("sync.pull", {}, agent)).status, "held");
+      assert.deepEqual(parked, ["sync.pull"]);
+    } else assert.match(await refused(invoke("sync.pull", {}, agent)), /^(permission|auth)\./);
+    if (!set.suspended) assert.equal((await invoke("sync.pull", {}, seed("usr_noah"))).status, "ok", "a person's own call skips the Gate");
+  });
+
+test("level 'member' lets an agent working for a company's automation through, and an owner's rule still holds it", async () => {
+  const snap = world();
+  snap.putPrincipal({ id: "agt_1", kind: "agent", status: "active", name: "Spark" });
+  snap.addPrincipalRole({ holder: "agt_1", role: "member" });
+  snap.putPrincipal({ id: "svc_1", kind: "svc", status: "active", name: "Weekly", owner: "usr_olivia" });
+  snap.addPrincipalRole({ holder: "svc_1", role: "member" });
+  const agent: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_1" }, actingFor: "svc_1" };
+  const park = { park: async () => ({ taskId: "tsk_1", runId: "run_1" }) } as never;
+  assert.equal((await rig(true, snap, park)("sync.pull", {}, agent)).status, "ok");
+  snap.setPolicies([{ key: "gate.sync", kind: "gate", act: "approve", approver: "owner", caps: ["sync.pull"] }]);
+  assert.equal((await rig(true, snap, park)("sync.pull", {}, agent)).status, "held");
+});
+
+test("level 'member' refuses a label closed to the AI provider in use", async () => {
+  const snap = world();
+  snap.putResource({ id: "spc_1", type: "space", parent_id: null, label: 2, owner_id: null, holds: 0 });
+  snap.setPolicies([{ key: "labels", kind: "provider_label", allow: { cloud: 1 } }]);
+  const invoke = rig(true, snap);
+  assert.match(await refused(invoke("sync.pull", {}, { ...seed("usr_noah"), provider: "cloud" })), /^(permission|auth)\./);
+});
+
+test("level 'member' stops at a spend limit like any other call", async () => {
+  const snap = world();
+  snap.setPolicies([{ key: "spend.day", kind: "spend", meter: "day", limitMicros: 5 } as never]);
+  const invoke = rig(true, snap, undefined, { day: 5 });
+  assert.match(await refused(invoke("sync.pull", {}, seed("usr_noah"))), /^(permission|auth|limit|rate|spend)\b/);
+});
+
+test("level 'member' refuses an agent in a company's automation when the automation's owner is suspended", async () => {
+  const snap = world();
+  snap.putPrincipal({ id: "agt_1", kind: "agent", status: "active", name: "Spark" });
+  snap.addPrincipalRole({ holder: "agt_1", role: "member" });
+  snap.putPrincipal({ id: "svc_1", kind: "svc", status: "active", name: "Weekly", owner: "usr_noah" });
+  snap.addPrincipalRole({ holder: "svc_1", role: "member" });
+  const agent: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_1" }, actingFor: "svc_1" };
+  assert.equal((await rig(true, snap)("sync.pull", {}, agent)).status, "ok");
+  snap.putPrincipal({ id: "usr_noah", kind: "person", status: "suspended", name: "Noah" });
+  assert.match(await refused(rig(true, snap)("sync.pull", {}, agent)), /^(permission|auth)\./);
+  // an unknown owner, and no owner at all
+  for (const [id, owner] of [["svc_2", "usr_gone"], ["svc_3", undefined]] as const) {
+    snap.putPrincipal({ id, kind: "svc", status: "active", name: "Orphan", ...(owner ? { owner } : {}) });
+    snap.addPrincipalRole({ holder: id, role: "member" });
+    assert.match(await refused(rig(true, snap)("sync.pull", {}, { ...agent, actingFor: id })), /^(permission|auth)\./, id);
+  }
 });

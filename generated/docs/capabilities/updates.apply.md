@@ -11,7 +11,7 @@ Update the server: backup first, apply, health check, roll back on failure
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

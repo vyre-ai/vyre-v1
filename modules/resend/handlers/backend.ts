@@ -4,6 +4,9 @@
 // Nothing here decides whether to send: mail.send applies the caps, windows, throttling, suppression and the Gate before it calls resend.send_email.
 // The raw webhook payloads are verified by the host (the connector source says `verify: 'hmac'`; Resend signs with Svix); `parseWebhook` and
 // `parseInbound` turn a verified payload into the input of resend.receive_webhook and resend.receive_inbound for the host's webhook route.
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { saidNo } from "../../../lib/provider-no.ts";
+import { chargeTool, priceMicros } from "../../../lib/tool-prices.ts";
 import { HostError, fail } from "../../../host/src/routes/errors.ts";
 import { api, bad, ensure, first, list, needHost, obj, parseAddress, raw, strOrUndef, text } from "../projections.ts";
 import type { Json, ResendCtx } from "../projections.ts";
@@ -89,9 +92,13 @@ export async function sendEmail(ctx: ResendCtx, input: SendIn): Promise<{ provid
     ctx,
     { method: "POST", path: "/emails", body, headers: { "idempotency-key": input.idempotencyKey } },
     { send: true },
-  );
+  ).catch((e: unknown) => { throw saidNo(e) ? noEffect(e as object) : e; });
   const id = strOrUndef(out.id);
   if (!id) throw fail("provider.bad_response", ctx.trace.traceId, { message: "Resend did not return an email id." });
+  // what the send cost, by Resend's price per email (lib/tool-prices.ts: Resend's answer carries no price), in the chat it came from; a bill that cannot be recorded never fails the send
+  // one email is counted once per distinct address, whatever the case it was typed in
+  const recipients = new Set([...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])].map((a) => a.trim().toLowerCase())).size;
+  await chargeTool({ call: (cap, i) => ctx.call(cap, i), thread: (ctx as { thread?: string }).thread, log: ctx.log }, "resend", priceMicros("resend", recipients), true, id);
   return { providerId: id };
 }
 

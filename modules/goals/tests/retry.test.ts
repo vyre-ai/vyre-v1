@@ -166,3 +166,29 @@ test("the activity line says only what is true for the event: an AI account was 
     }
   }
 });
+
+test("a lead that answers and forgets to check in is asked once when its trouble is over, not again because of its own answer", async () => {
+  const w = world({ count: 10 });
+  const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
+  await claim(w, w.woken()[0]!);
+  // both readers of the event run, in the order that let the answer clear its own hold
+  const ends = async (name: string, turnId: string, code?: string): Promise<string[]> => {
+    const payload = { turnId, threadId: goal.threadId, agentId: LEAD, ...(code ? { code } : {}) };
+    await w.turn(name, payload);
+    return onCleared(w.ctx(host), { name, payload });
+  };
+  await w.turn("turn.failed", { turnId: "trn_a", threadId: goal.threadId, agentId: LEAD, code: "no_account" });
+  const first = w.woken().length;
+  assert.deepEqual(await ends("turn.completed", "trn_b"), [goal.id], "the lead can answer again: asked to check in");
+  assert.equal(w.woken().length, first + 1);
+  await claim(w, w.woken().at(-1)!);
+
+  assert.deepEqual(await ends("turn.completed", "trn_c"), [], "it answered and did not check in");
+  assert.deepEqual(await ends("turn.completed", "trn_d"), [], "nor does its next answer ask again");
+  assert.equal(w.woken().length, first + 1, "each ask costs money");
+
+  // it is not forgotten: the next day's check-in asks once more
+  w.tick(26 * 3_600_000);
+  await w.sweep();
+  assert.ok(w.woken().length > first + 1, "the next check-in asks");
+});

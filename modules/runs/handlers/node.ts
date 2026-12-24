@@ -1,7 +1,7 @@
 // Run node capabilities (r42-runtime): the tree of agent work. The writes that make and move nodes are system calls (the engine, chat, terminal and the host's sweep); a person's own handle on a node is
 // runs.node.control (pause, resume, stop) and the three reads. Who may see a tree: whoever may see its root (its owner, who started it, a Manage holder).
 import { isSystemCall } from "../../../lib/trust.ts";
-import { stop } from "./engine.ts";
+import { stopRun } from "./engine.ts";
 import { budgetOf, enforceBudgets, isRaise, limited, reached, setBudget, spendsSpace } from "../budget.ts";
 import {
   boardAnswer,
@@ -11,10 +11,14 @@ import {
   messageSend,
   messagesInTree,
   messagesOf,
+  notInWork,
   takeMessages,
 } from "../board.ts";
-import { canSee, mayManage, raise } from "../projections.ts";
+import { askChats, threadShut } from "../chat-door.ts";
+import { findRun, getRun, holdsAll, mayManage, raise, seesWork, workShut } from "../projections.ts";
+import { privateWork, shutNodes, sightOf, stopsFromOutside } from "../private-work.ts";
 import type { RunsCtx } from "../projections.ts";
+import { agentStanding } from "../../../lib/agent-asker.ts";
 import {
   addDeps,
   beatNode,
@@ -58,19 +62,29 @@ export function nodeOut(n: Node): Record<string, unknown> {
 
 /** Nodes an agent turn of the engine stands behind: a stop reaches the engine. */
 const ENGINE_KINDS = new Set(["turn", "helper", "crew"]);
-/** The node as the contract says it, with what it starts after. */
+/** The node as the contract says it, with what it starts after. What was made from it stays out: it names chats the caller may not open (compare, in rerun.ts, shows the ones they may). */
 const out = (ctx: RunsCtx, n: Node): Record<string, unknown> => {
   const deps = dependsOnOf(ctx.db, n.id);
-  return deps.length > 0 ? { ...nodeOut(n), dependsOn: deps } : nodeOut(n);
+  const { reruns: _r, saves: _s, ...origin } = (n.origin ?? {}) as Record<string, unknown>;
+  void _r;
+  void _s;
+  const said = nodeOut(n.origin === undefined ? n : { ...n, origin });
+  return deps.length > 0 ? { ...said, dependsOn: deps } : said;
 };
 const systemOnly = (ctx: RunsCtx): void => {
   if (!isSystemCall(ctx as Parameters<typeof isSystemCall>[0]))
     raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
 };
+/** Ask the chats a node is judged by: the ones its run and the run at the top of its tree are filed under, and the ones they work in. */
+export async function askAboutNode(ctx: RunsCtx, id: string): Promise<void> {
+  const n = findNode(ctx.db, id);
+  const root = n && (findNode(ctx.db, n.rootRun) ?? n);
+  await askChats(ctx, root ? [id, root.id] : [id], [n?.threadId, root?.threadId].filter((t) => t !== undefined));
+}
 const seeNode = (ctx: RunsCtx, id: string): Node => {
   const n = getNode(ctx, id);
   const root = n.id === n.rootRun ? n : (findNode(ctx.db, n.rootRun) ?? n);
-  if (!canSee(ctx, { id: root.id, owner: root.owner, startedBy: root.startedBy }))
+  if (!seesWork(ctx, root, n))
     raise(ctx, "permission.not_found", "That run is not available.");
   return n;
 };
@@ -173,14 +187,23 @@ export async function nodeReclaim(ctx: RunsCtx): Promise<unknown> {
 }
 
 export async function nodeControl(ctx: RunsCtx, input: In): Promise<unknown> {
-  const n = manageNode(ctx, input.runId);
+  // work in a private chat they are not in: who manages runs may stop it from its short line, and is told nothing more
+  if (input.action === "stop" && stopsFromOutside(ctx, input.runId)) {
+    const run = findRun(ctx.db, input.runId);
+    if (run) await stopRun(ctx, run, input.reason);
+    else await control(ctx, getNode(ctx, input.runId), { ...input, subtree: true });
+    return { nodes: [] };
+  }
+  return control(ctx, manageNode(ctx, input.runId), input);
+}
+async function control(ctx: RunsCtx, n: Node, input: In): Promise<unknown> {
   // a node that mirrors a flow Run (a routine, a wait, a terminal Run) belongs to the Run engine: stop goes through it, and it cannot be paused
   if ((n.origin as { mirror?: string } | undefined)?.mirror === "run") {
     if (input.action !== "stop")
       raise(ctx, "validation.precondition_failed", "That one cannot be paused. Stop it instead.", {
         reason: "not_pausable",
       });
-    await stop(ctx, { runId: n.id, reason: input.reason });
+    await stopRun(ctx, getRun(ctx, n.id), input.reason);
     return { nodes: [out(ctx, getNode(ctx, n.id))] };
   }
   const by = ctx.principal.id;
@@ -281,20 +304,15 @@ export async function nodeControl(ctx: RunsCtx, input: In): Promise<unknown> {
 }
 
 /**
- * Who sees what of a tree. The owner, the starter and anyone who manages runs see all of it. Another person in the chat the tree works in (they may view that chat) sees that work is going on and how far, and nothing of
+ * Who sees what of a tree. The owner, the starter and anyone who manages runs see all of it, unless it is in a chat that keeps them out. Another person in the chat the tree works in (they may view that chat) sees that work is going on and how far, and nothing of
  * what it was asked or found: no brief, words, result, evidence, names of who works, model or cost, and the helpers are "Helper 1", "Helper 2" (the F51 rule). Anyone else sees nothing. The server cuts it; no client does.
  */
 function look(ctx: RunsCtx, id: string): { node: Node; full: boolean } {
   const n = getNode(ctx, id);
   const root = n.id === n.rootRun ? n : (findNode(ctx.db, n.rootRun) ?? n);
-  if (canSee(ctx, { id: root.id, owner: root.owner, startedBy: root.startedBy })) return { node: n, full: true };
-  const thread = root.threadId ?? n.threadId;
-  if (
-    thread !== undefined &&
-    ctx.authorize?.({ perm: null, level: "view" }, { type: "thread", id: thread }).effect === "allow"
-  )
-    return { node: n, full: false };
-  return raise(ctx, "permission.not_found", "That run is not available.");
+  const sight = sightOf(ctx, n, root);
+  if (sight === "none") raise(ctx, "permission.not_found", "That run is not available.");
+  return { node: n, full: sight === "all" };
 }
 
 const WORKERS = new Set(["helper", "crew", "subagent"]);
@@ -351,13 +369,22 @@ export async function treeGet(ctx: RunsCtx, input: In): Promise<unknown> {
   const all = treeNodes(ctx.db, n.rootRun);
   const nodes = n.id === n.rootRun ? all : subtreeOf(ctx.db, n.id);
   const last = lastSeq(ctx, n.rootRun);
-  if (full) return { nodes: nodes.map((x) => out(ctx, x)), spent: subtreeSpent(ctx.db, n.id), lastSeq: last };
+  if (full) {
+    const shut = await shutNodes(ctx, n.rootRun);
+    return {
+      nodes: nodes.filter((x) => !shut.has(x.id)).map((x) => out(ctx, x)),
+      spent: subtreeSpent(ctx.db, n.id),
+      lastSeq: last,
+    };
+  }
   const labels = labelsOf(all);
+  await askChats(ctx, [], all.flatMap((x) => x.threadId ?? []));
   // work in another chat (a handoff, a helper's own thread) that this person cannot open is not shown to them at all
   const mayOpen = (x: Node): boolean =>
     x.threadId === undefined ||
     x.threadId === (findNode(ctx.db, n.rootRun)?.threadId ?? n.threadId) ||
-    ctx.authorize?.({ perm: null, level: "view" }, { type: "thread", id: x.threadId }).effect === "allow";
+    (!threadShut(ctx, x.threadId) &&
+      ctx.authorize?.({ perm: null, level: "view" }, { type: "thread", id: x.threadId }).effect === "allow");
   return {
     nodes: nodes.filter(mayOpen).map((x) => redactedOut(x, labels.get(x.id) ?? "Work")),
     spent: { tokensIn: 0, tokensOut: 0, cacheRead: 0, usdMicros: 0, calls: 0 },
@@ -383,10 +410,16 @@ export async function eventsList(ctx: RunsCtx, input: In): Promise<unknown> {
       payload: { ...rest, error: { code: error.code, reason: readableReason(error.code, error.message) } },
     };
   });
-  if (full) return { events: readable, lastSeq: cursor };
+  if (full) {
+    const shut = await shutNodes(ctx, n.rootRun);
+    // a message to a private helper names it, so its line goes too
+    const toShut = (p: unknown): boolean => shut.has(String((p as { toRun?: unknown } | null | undefined)?.toRun));
+    return { events: readable.filter((e) => !shut.has(e.runId) && !toShut(e.payload)), lastSeq: cursor };
+  }
   // a person who may only see that work goes on gets the state changes and when, nothing a node said, used or found
+  const shut = await shutNodes(ctx, n.rootRun);
   const events = raw
-    .filter((e) => e.type === "state")
+    .filter((e) => e.type === "state" && !shut.has(e.runId))
     .map((e) => {
       const p = (e.payload ?? {}) as { from?: unknown; to?: unknown; why?: unknown };
       return {
@@ -404,16 +437,16 @@ export async function eventsList(ctx: RunsCtx, input: In): Promise<unknown> {
 /** Everything running or asleep in the Space that the viewer may see in full, newest first: what the "Running and asleep" list reads. Managers may ask for all of it. */
 export async function activityList(ctx: RunsCtx, input: In): Promise<unknown> {
   const all = input.scope === "all";
-  if (all && !isSystemCall(ctx as Parameters<typeof isSystemCall>[0]) && !mayManage(ctx, { id: "runs", owner: "" }))
+  if (all && !isSystemCall(ctx as Parameters<typeof isSystemCall>[0]) && !holdsAll(ctx))
     raise(ctx, "permission.role_lacks_permission", "Only someone who manages runs can see everyone's.", {
       reason: "manage_required",
     });
-  const rows = liveNodes(
-    ctx.db,
-    all ? undefined : (ctx.actingFor ?? ctx.principal.id),
-    Math.min(200, input.limit ?? 100),
-  );
+  const whose = all ? undefined : (ctx.actingFor ?? ctx.principal.id);
+  // all of it is looked at and the rows are cut after: work in a private chat never drops off for newer work, because its line is where it is stopped (-1: no limit)
+  const { rows: seen, lines } = await privateWork(ctx, liveNodes(ctx.db, whose, -1), whose);
+  const rows = seen.slice(0, Math.min(200, input.limit ?? 100));
   return {
+    ...(lines.length === 0 ? {} : { inPrivateChats: lines }),
     rows: rows.map((n) => ({
       runId: n.id,
       rootRun: n.rootRun,
@@ -444,11 +477,16 @@ export async function nodeSweep(ctx: RunsCtx): Promise<void> {
 
 // ---- the board and the messages of a tree (board.ts) ----
 
+/** May the caller put words into this work? Not when its chat keeps them out, nor through an agent that is in the chat and works for them. An agent working for nobody does its own job. The chats were asked before. */
+const mayWriteTo = (ctx: RunsCtx, n: Node): boolean => {
+  const open = (): boolean => !workShut(ctx, n, findNode(ctx.db, n.rootRun) ?? n);
+  return ctx.principal.kind === "agent" ? agentStanding(ctx, open) : open();
+};
 /** Who may speak as a node: the server, the node's own agent, and the owner or a manager of the work. */
 function speaksFor(ctx: RunsCtx, n: Node): void {
   if (isSystemCall(ctx as Parameters<typeof isSystemCall>[0])) return;
-  if (n.whoKind === "agent" && n.whoId !== undefined && n.whoId === ctx.principal.id) return;
-  if (mayManage(ctx, { id: n.id, owner: n.owner })) return;
+  const own = n.whoKind === "agent" && n.whoId !== undefined && n.whoId === ctx.principal.id;
+  if ((own || mayManage(ctx, { id: n.id, owner: n.owner })) && mayWriteTo(ctx, n)) return;
   raise(ctx, "permission.not_found", "That run is not available.");
 }
 const fullOnly = (ctx: RunsCtx, id: string): Node => {
@@ -478,6 +516,7 @@ export async function boardAnswerCap(ctx: RunsCtx, input: In): Promise<unknown> 
   )[0];
   if (!entry) raise(ctx, "permission.not_found", "That run is not available.");
   const asker = findNode(ctx.db, String(entry.by_run)) ?? n;
+  await askAboutNode(ctx, asker.id); // the question may come from a helper in another chat than the run that was named
   // the node that asked may not answer itself, even when its parent runs as the same agent: its parent's agent (another agent), the owner, a manager, or the server
   const parent = asker.parentRun ? findNode(ctx.db, asker.parentRun) : undefined;
   const parentAgent =
@@ -487,8 +526,7 @@ export async function boardAnswerCap(ctx: RunsCtx, input: In): Promise<unknown> 
     asker.whoId !== ctx.principal.id;
   if (
     !isSystemCall(ctx as Parameters<typeof isSystemCall>[0]) &&
-    !parentAgent &&
-    !mayManage(ctx, { id: root.id, owner: root.owner })
+    ((!parentAgent && !mayManage(ctx, { id: root.id, owner: root.owner })) || !mayWriteTo(ctx, asker))
   )
     raise(ctx, "permission.not_found", "That run is not available.");
   return { entry: boardAnswer(ctx, input.entryId, ctx.actingFor ?? ctx.principal.id, input.text, n.rootRun) };
@@ -496,11 +534,20 @@ export async function boardAnswerCap(ctx: RunsCtx, input: In): Promise<unknown> 
 export async function boardListCap(ctx: RunsCtx, input: In): Promise<unknown> {
   const n = look(ctx, input.runId);
   // another person in the chat is not told what the nodes know
-  return { entries: n.full ? boardList(ctx.db, n.node.rootRun, input.all === true) : [] };
+  if (!n.full) return { entries: [] };
+  const shut = await shutNodes(ctx, n.node.rootRun);
+  return { entries: boardList(ctx.db, n.node.rootRun, input.all === true).filter((e) => !shut.has(e.byRun)) };
 }
 export async function messageSendCap(ctx: RunsCtx, input: In): Promise<unknown> {
   const from = getNode(ctx, input.runId);
   speaksFor(ctx, from);
+  const to = input.to === "parent" ? from.parentRun : (input.to as string);
+  const receiver = to === undefined ? undefined : findNode(ctx.db, to);
+  if (receiver && !isSystemCall(ctx as Parameters<typeof isSystemCall>[0])) {
+    await askAboutNode(ctx, receiver.id);
+    // the same words as for one that is not there: who is kept out learns nothing
+    if (!mayWriteTo(ctx, receiver)) notInWork(ctx);
+  }
   return messageSend(ctx, from, input.to, input.body, input.key);
 }
 export async function messageTakeCap(ctx: RunsCtx, input: In): Promise<unknown> {
@@ -523,7 +570,9 @@ export async function messageSeenCap(ctx: RunsCtx, input: In): Promise<unknown> 
 }
 export async function messageListCap(ctx: RunsCtx, input: In): Promise<unknown> {
   const n = fullOnly(ctx, input.runId);
-  return { messages: input.tree === true ? messagesInTree(ctx.db, n.rootRun) : messagesOf(ctx.db, n.id) };
+  const shut = await shutNodes(ctx, n.rootRun);
+  const messages = input.tree === true ? messagesInTree(ctx.db, n.rootRun) : messagesOf(ctx.db, n.id);
+  return { messages: messages.filter((m) => !shut.has(m.fromRun) && !shut.has(m.toRun)) };
 }
 
 /** The trees of work that ran in a chat (or a helper's thread), newest first, each with the node that ran there and the root to read the tree from. Only trees the person may see, in full or as a watcher. */
@@ -533,6 +582,7 @@ export async function treeFind(ctx: RunsCtx, input: In): Promise<unknown> {
   for (const n of nodesOfThread(ctx.db, input.threadId, input.active === true, Math.min(100, input.limit ?? 30) * 3)) {
     if (seen.has(n.rootRun)) continue; // one line per tree: the newest node of it that ran here
     seen.add(n.rootRun);
+    await askAboutNode(ctx, n.id);
     try {
       const { full } = look(ctx, n.id);
       out.push({
@@ -614,6 +664,7 @@ export async function nodeFind(ctx: RunsCtx, input: In): Promise<unknown> {
   for (const t of (input.threadIds as string[] | undefined)?.slice(0, 50) ?? []) {
     const n = nodesOfThread(ctx.db, t, false, 1)[0];
     if (!n) continue;
+    await askAboutNode(ctx, n.id);
     try {
       look(ctx, n.id);
       byThread[t] = n.id;
@@ -624,6 +675,7 @@ export async function nodeFind(ctx: RunsCtx, input: In): Promise<unknown> {
   for (const k of (input.keys as string[] | undefined)?.slice(0, 50) ?? []) {
     const r = ctx.db.all("SELECT run_id FROM runs_node WHERE idem_key = ?", k) as Array<{ run_id: string }>;
     if (!r[0]) continue;
+    await askAboutNode(ctx, String(r[0].run_id));
     try {
       look(ctx, String(r[0].run_id));
       byKey[k] = String(r[0].run_id);

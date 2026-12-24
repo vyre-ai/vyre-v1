@@ -161,7 +161,8 @@ export async function runJoining(live: readonly string[]): Promise<{ events: Obs
       async () => {
         const c = expectStatus(await s.call("home.checklist", maya!.token, {}), 200, "home.checklist");
         assert.equal(c.visible, true);
-        assert.equal(c.items.length, 5);
+        // the Space's five setup steps, then Connect an AI account and Invite someone
+        assert.equal(c.items.length, 7);
       },
       ["the invited person accepts and gets a session"],
     );

@@ -64,10 +64,10 @@ function desktopShell(): { fire(payload: unknown): Promise<void> } {
 const PERSONAL = {
   baseUrl: "http://127.0.0.1:7801",
   token: "tok_personal",
-  personId: "usr_imran",
+  personId: "usr_ilian",
   marker: "m",
-  username: "imran",
-  displayName: "Imran Ibarra",
+  username: "ilian",
+  displayName: "Ilian Ibarra",
   def: {
     spaceId: "spc_personal",
     name: "Personal",
@@ -133,7 +133,7 @@ test("join in the desktop app with the Personal Space signed in: Continue as, th
     await shell.fire(JOIN);
     await flush();
     assert.ok(find(root, "join-as-password"), "only the password is asked");
-    assert.match(textOf(root), /Continue as imran/);
+    assert.match(textOf(root), /Continue as ilian/);
     assert.match(textOf(root), /join Acme/);
     await press(find(root, "join-as-other"));
     await flush();
@@ -156,7 +156,7 @@ test("an owner claim link handed to the desktop app opens Continue as for the Sp
     await shell.fire(CLAIM);
     await flush();
     assert.ok(find(root, "claim-as-password"), "the claim asks only for the password");
-    assert.match(textOf(root), /Continue as imran/);
+    assert.match(textOf(root), /Continue as ilian/);
     assert.match(textOf(root), /set up Northwind/);
     await press(find(root, "claim-as-other"));
     await flush();

@@ -99,6 +99,8 @@ export const risk = t.enm("low", "medium", "high");
 export const ok = { ok: t.bool() };
 export const resourceType = t.enm(...RESOURCE_TYPES);
 export const resourceRef = t.obj({ type: resourceType, id: t.str({ examples: ["rec_a1b2c3"] }) });
+/** Whoever acts, by id alone: a person, an agent, an outside actor or a service. */
+export const principalId = t.str({ pattern: "^(usr|agt|act|svc)_[a-z0-9]+$", examples: ["usr_a1b2c3"] });
 export const principalRef = t.obj({
   kind: t.enm("person", "agent", "actor", "service"),
   id: t.str({ examples: ["usr_a1b2c3"] }),
@@ -144,14 +146,15 @@ export const heldResult: JsonSchema = t.obj({ status: t.lit("held"), taskId: id.
 export const runStarted = { runId: id.run };
 
 /** Version list row (One History, 4.5). */
-export const versionRow: JsonSchema = t.obj({
+export const versionFields = {
   versionId: id.version,
   n: t.int(),
   by: t.str(),
   at: t.ts(),
   reason: t.opt(t.str()),
   name: t.opt(t.str()),
-});
+};
+export const versionRow: JsonSchema = t.obj(versionFields);
 
 export const expr = t.str({
   description: "Expression over the call input or payload",

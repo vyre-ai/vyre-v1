@@ -613,7 +613,7 @@ test("a Space's own network may carry one /28 block of Vyre's range and no other
   assert.ok("body" in net("vyre-sbrowsernet"), "and still works without one");
 });
 
-// Every name the product builds, as the real ids make them, through the runner's first look (judge). A Space id is `spc_` and 24 hex: the underscore and the length once got a Space browser's network refused (rc.44, MLA, 30 Nov).
+// Every name the product builds, as the real ids make them, through the runner's first look (judge). A Space id is `spc_` and 24 hex: the underscore and the length once got a Space browser's network refused (rc.44, Larkin, 30 Nov).
 test("the names the product builds pass the runner's path and name checks with real-shaped ids", async () => {
   const { judge } = await import("./policy.ts");
   const { createHash } = await import("node:crypto");

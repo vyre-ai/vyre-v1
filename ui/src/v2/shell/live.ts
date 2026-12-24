@@ -1,0 +1,372 @@
+// The shell's queries and actions mapped to capabilities of the product (the shared live provider calls them). A name with no map is a gap: a read answers null, an action
+// rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
+import { called } from "../room/called.ts";
+import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
+import { knowFaces } from "../faces/shapes.ts";
+import type { LiveCall, LiveMaps } from "../provider/types.ts";
+import type { Answer, Ask, CatchUp, Hit, LockItem, Project } from "./types.ts";
+import { pauseOf } from "../pause.ts";
+import { undoOf } from "./undo.ts";
+import { personOf } from "./util.ts";
+import { dateIn, deviceZone } from "../../../../lib/zones.ts";
+import { measureOf } from "./measure.ts";
+import { isKeyAsk } from "../../../../lib/key-command.ts";
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
+const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
+const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+const WORDS: Record<string, string> = { active: "On the way", waiting: "Waiting", stuck: "Stuck", paused: "Paused", done: "Done", missed: "Missed", stopped: "Stopped", draft: "Draft", planning: "Planning" };
+
+/** The card's headline: the goal's number, else its tasks. One task alone is said as what is happening, not counted. */
+function headOf(g: Rec, p: Rec, hasNumber: boolean, tasks: number): Pick<Project, "num" | "of" | "word"> {
+  if (hasNumber) {
+    const f = rec(g.finish);
+    const start = typeof p.start === "number" ? { start: p.start } : {};
+    return measureOf({ value: p.value as number, target: p.target as number, ...start, direction: str(f.direction), unit: str(f.unit), words: `${str(f.line)}\n${str(g.title)}` });
+  }
+  if (str(g.status) === "draft" && tasks <= 1) return { num: "", of: "", word: "Draft" };
+  if (tasks === 1) return { num: "", of: "", word: num(p.tasksDone) ? "Finished" : str(rec(g.question).taskId) ? "Waiting for you" : str(g.status) === "paused" ? "Paused" : "In progress" };
+  return { num: String(num(p.tasksDone)), of: tasks ? `of ${tasks} tasks` : "" };
+}
+
+/** A goal is a project of the wall until projects carry their own card facts (GAPS.md: project card). */
+export function projectOf(g: Rec): Project {
+  const p = rec(g.progress);
+  const tasks = num(p.tasks);
+  const hasNumber = typeof p.value === "number" && typeof p.target === "number";
+  const status = str(g.status);
+  const id = str(g.id);
+  /* the card's own fields from goals.list (s3-goal): faces, the readings, the state word, the latest sentence, the open ask, real money; any that is empty is left out */
+  const team = list(g.team)
+    .map(rec)
+    .filter((m) => m.kind === "agent" && str(m.id))
+    .map((m) => ({ id: str(m.id), name: str(m.id) }));
+  const readings = list(g.trend).map((r) => rec(r).value).filter((v): v is number => typeof v === "number");
+  const expected = list(g.expected).filter((v): v is number => typeof v === "number");
+  const q = rec(g.question);
+  const micros = num(g.spentMicros);
+  const budget = num(g.budgetMicros);
+  return {
+    id,
+    ...(str(g.projectId) ? { projectId: str(g.projectId) } : {}),
+    short: str(g.title).split(/\s+/).slice(0, 2).join(" "),
+    title: str(g.title),
+    team,
+    ...headOf(g, p, hasNumber, tasks),
+    trend: status === "draft" && tasks <= 1 && !hasNumber ? "" : str(g.state) || WORDS[status] || "",
+    ...(status === "draft" ? { draft: true } : {}),
+    line: str(g.now) || str(rec(g.blocked).short) || str(g.statusReason),
+    paused: status === "paused",
+    spent: micros > 0 ? micros / 1_000_000 : 0,
+    ...(budget > 0 ? { budget: budget / 1_000_000 } : {}),
+    running: 0,
+    ...(readings.length > 1 ? { traj: readings } : {}),
+    ...(hasNumber ? { target: p.target as number } : {}),
+    ...(expected.length === 2 ? { pace: [expected[0]!, expected[1]!] as [number, number] } : {}),
+    ...(str(q.taskId) ? { ask: { id: str(q.taskId), project: id, text: str(q.text), action: "Approve" } } : {}),
+  };
+}
+
+/** The server's reason for an ordinary held act (modules/gate): it says nothing a person needs. */
+const PLAIN_RULE = "Acts of this kind wait for approval.";
+
+/** A project no goal of the person covers, as a card: the work that is open is its number; with none, the word it stands at. */
+export function recordCard(r: Rec): Project {
+  const id = str(r.projectId);
+  const open = num(r.openTasks);
+  const title = str(r.title);
+  const word = WORDS[str(r.status)] ?? "On the way";
+  return {
+    id, projectId: id, short: title.split(/\s+/).slice(0, 2).join(" "), title, team: [], line: str(r.summary), spent: 0, running: 0,
+    ...(open ? { num: String(open), of: open === 1 ? "open task" : "open tasks", trend: word } : { num: "", of: "", trend: "", word }),
+  };
+}
+
+/** Home's cards: the person's goals, then their projects that none of those goals belongs to. */
+export function cardsOf(goals: unknown, projects: unknown): Project[] {
+  const cards = list(rec(goals).goals).map((g) => projectOf(rec(g)));
+  const covered = new Set(cards.map((c) => c.projectId));
+  return [...cards, ...list(rec(projects).projects).map(rec).filter((r) => str(r.projectId) && !covered.has(str(r.projectId))).map(recordCard)];
+}
+
+/** The hold's own sentence, once: the longest of its why, summary and title (a title may be cut short by the server and a summary may only repeat it). */
+export function sentenceOf(t: Rec): string {
+  // a held act says what is asked in its title and summary; its why is the rule that held it
+  const asked = rec(t.source).kind === "gate" ? [t.summary, t.title] : [t.why, t.summary, t.title];
+  const all = asked.map((x) => str(x).trim()).filter(Boolean);
+  return all.reduce((best, x) => (x.length > best.length ? x : best), "");
+}
+
+/** The kinds that refuse approve and reject: the words the server takes for yes and no (modules/tasks ACT_KEYS). The task's own labels win over these. */
+const OWN: Record<string, { yes: Answer; no: Answer }> = {
+  unblock: { yes: { key: "resolved", label: "Done, continue" }, no: { key: "cannot", label: "Can't do this" } },
+  review: { yes: { key: "approve", label: "Looks good" }, no: { key: "send_back", label: "Send back" } },
+};
+
+/** What the two buttons of a question say and send; nothing for a plain yes or no. */
+function answersOf(t: Rec): { yes: Answer; no: Answer } | undefined {
+  const own = OWN[str(t.kind)];
+  if (!own) return undefined;
+  const named = (a: Answer): Answer => ({ key: a.key, label: str(list(t.actions).map(rec).find((x) => x.key === a.key)?.label) || a.label });
+  return { yes: named(own.yes), no: named(own.no) };
+}
+
+/** An app asking to join, as a question in Needs you. Vyre does not say which app or what its number is: the person types, on the Allow page, the number their own app shows. */
+export function waitingOf(answer: unknown): { listening: boolean; asks: Ask[] } {
+  const a = rec(answer);
+  return {
+    listening: a.listening === true,
+    asks: a.asking === true ? [{ id: "app-joining", project: "", text: "An app wants to join", detail: "Type the number it shows you.", action: "Type the number", link: "/oauth/allow" }] : [],
+  };
+}
+
+/** The chat a request is read in: the one that asked, where its card is. Its own thread only when the server names no asking chat. */
+const askedIn = (t: Record<string, unknown>): string => str(t.askThreadId) || str(t.threadId);
+
+/** The person has nothing to say yes to on an agent's question: they pick one of its choices, or answer in its chat. */
+function choicesOf(t: Rec): Ask["choices"] {
+  const q = rec(rec(list(t.blocks)[0]).data);
+  if (str(t.kind) !== "answer" || q.mode !== "single") return undefined;
+  const all = list(q.options).map(rec).filter((o) => str(o.key) && str(o.label)).map((o) => ({ key: str(o.key), label: str(o.label), ...(str(o.detail) ? { detail: str(o.detail) } : {}) }));
+  return all.length ? all : undefined;
+}
+
+/** What would go out if the person said yes, read from the held call. Nothing for a request that sends nothing. */
+function goesOf(t: Rec): Ask["goes"] {
+  const o = rec(rec(rec(list(t.blocks)[0]).data).outward);
+  const names = list(o.to).map(rec).map((r) => str(r.name) || str(r.address)).filter(Boolean);
+  const body = str(o.body);
+  if (!body && !str(o.subject)) return undefined;
+  const what = o.channel === "email" ? "email" : "message";
+  const who = names.length > 1 ? `, to ${names.length} people` : names.length ? `, to ${names[0]}` : "";
+  return { line: `The ${what} that would go out${who}`, to: names.join(", "), subject: str(o.subject), body };
+}
+
+/** The agent that waits on the person: the one that asked, or the one whose hand-in is to be checked. */
+function waiter(t: Rec): { by?: string; since: number | undefined } {
+  const own = str(t.kind) === "work" ? str(rec(t.assigned).id) : str(t.createdBy);
+  const since = str(t.kind) === "work" ? t.updatedAt : t.createdAt;
+  return { ...(own.startsWith("agt_") ? { by: own } : {}), since: typeof since === "number" ? since : undefined };
+}
+
+
+function askOf(t: Rec): Ask {
+  const project = str(t.goalId) || str(rec(t.workingNotes)["goal.id"]) || str(t.projectId);
+  const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
+  const choices = choicesOf(t);
+  const goes = goesOf(t);
+  const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}) };
+  if (str(t.kind) === "answer") {
+    const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Not now" } } : {};
+    return { ...base, text: sentenceOf(t), action: "Open", ...read, ...(choices ? { choices } : {}), ...no };
+  }
+  // a plan is named by its title, and its steps stand under it, one a line
+  if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Approve" };
+  const own = isKeyAsk(t) ? undefined : answersOf(t);
+  /* a key request, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
+  /* a request with its own answers is named by its title (who is stuck); the reason stands under it */
+  if (own && str(t.title)) return { ...base, text: str(t.title), ...(str(t.why) || str(t.summary) ? { detail: str(t.why) || str(t.summary) } : {}), action: own.yes.label, ...own };
+  const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE ? str(t.why) : "";
+  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
+}
+
+/** What waits on the person: the most urgent first, then what has waited longest. A fact nobody recorded leaves its line out. */
+export function asksOf(answer: unknown): Ask[] {
+  const rank = (t: Rec): number => (t.priority === "urgent" ? 0 : t.priority === "high" ? 1 : 2);
+  return list(rec(answer).items)
+    .map((it) => rec(rec(it).task))
+    .map((t) => ({ t, w: waiter(t) }))
+    .sort((a, b) => rank(a.t) - rank(b.t) || (a.w.since ?? Number.MAX_SAFE_INTEGER) - (b.w.since ?? Number.MAX_SAFE_INTEGER))
+    .map(({ t, w }): Ask => ({ ...askOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
+}
+
+/** What opens a search hit that is not a person, an agent or a chat: the window kind of its place in the app. */
+const OPENS: Record<string, string> = { file: "file", folder: "files", setting: "settings", automation: "loop", inbox: "mail", app: "library", memory: "library", note: "library" };
+const ICON: Record<string, string> = { file: "folder", folder: "folder", setting: "gear", automation: "reload", inbox: "envelope", record: "table", app: "apps", memory: "mem", note: "doc", task: "check", channel: "room", chat: "room" };
+
+/** What stands under a hit whose own words add nothing to its title. */
+const KIND: Record<string, string> = { file: "File", folder: "Folder", setting: "Setting", automation: "Automation", inbox: "Mail", record: "Record", app: "App", memory: "Memory", note: "Note", task: "Task", channel: "Channel" };
+
+/** The words around a match as a person reads them: without the marks around the word, and with a day where the text holds a machine's time. */
+const readable = (s: string): string =>
+  s
+    .replace(/\[([^\]]*)\]/g, "$1")
+    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g, (t) => dateIn(Date.parse(t), deviceZone(), 0));
+
+/** search.query hits to the shell's: a person and an agent get their face, a chat opens as a chat, the rest open the place they live in. */
+export function hitsOf(answer: unknown): Hit[] {
+  const all = list(rec(answer).hits).map(rec);
+  const tasks = new Set(all.filter((h) => h.kind === "task").map((h) => `vyre://task/${str(h.id)}`));
+  // a task's own chat is the task: beside it, it would be the same line twice
+  return all.filter((h) => !(h.kind === "chat" && tasks.has(str(h.link)))).map((h): Hit => {
+    const kind = str(h.kind);
+    const id = str(h.id);
+    const title = str(h.title);
+    if (kind === "person") return { kind: "person", id, title, sub: "Person", person: personOf(id, title) };
+    if (kind === "goal") return { kind: "project", id, title, sub: "Project", icon: "proj" };
+    if (kind === "project") return { kind: "place", id, title, sub: "Project", icon: "proj", open: { kind: "project", id } };
+    if (kind === "agent") return { kind: "agent", id, title, sub: "Agent", agent: { id, name: title } };
+    if (kind === "chat") return { kind: "place", id, title, sub: "Chat", icon: "room", open: { kind: "chat", id } };
+    const words = readable(str(h.snippet));
+    const sub = str(h.path) || (words === title ? "" : words) || (KIND[kind] ?? "");
+    // a record is one row of its table, so the Data window needs both; a channel and a task are opened by foundOf
+    const open = kind === "record" ? { kind: "data", id: `${str(h.recordType)}~${id}` } : { kind: OPENS[kind] ?? (READ[kind] ? kind : "library"), id };
+    return { kind: "place", id, title, sub, icon: ICON[kind] ?? "proj", open };
+  });
+}
+
+type Open = NonNullable<Hit["open"]>;
+/** The hits that are opened in a chat only the Space knows: a channel in its main one; a task where it is worked on, else where it was asked, else in its own, else in the project it belongs to. */
+const READ: Record<string, (id: string, call: LiveCall) => Promise<Open | null>> = {
+  channel: async (channelId, call) => {
+    const chat = str(rec(rec(await call("channels.get", { channelId })).channel).mainThreadId);
+    return chat ? { kind: "chat", id: chat } : null;
+  },
+  task: async (taskId, call) => {
+    const t = rec(rec(await call("tasks.get", { taskId })).task);
+    const chat = str(t.workerThread) || askedIn(t);
+    const goal = str(rec(t.workingNotes)["goal.id"]);
+    return chat ? { kind: "chat", id: chat } : goal ? { kind: "goal", id: goal } : null;
+  },
+};
+
+/** What one channel or task opens, for a link that names only the thing. Null when it is worked on nowhere. */
+export const openOf = async (kind: string, id: string, call: LiveCall): Promise<Open | null> => (await READ[kind]?.(id, call)) ?? null;
+
+/** The hits, each with what it opens. One this person may not open is left out; when the Space cannot be reached the search fails, so nothing goes missing in silence. */
+export async function foundOf(answer: unknown, _input: unknown, _also: unknown, call?: LiveCall): Promise<Hit[]> {
+  const opened = await Promise.all(
+    hitsOf(answer).map(async (h): Promise<Hit | null> => {
+      const read = h.open && READ[h.open.kind];
+      if (!read || !call) return h;
+      try {
+        const open = await read(h.id, call);
+        return open ? { ...h, open } : null;
+      } catch (e) {
+        if (/^(permission|validation)\./.test(str(rec(e).code))) return null;
+        throw e;
+      }
+    }),
+  );
+  return opened.filter((h): h is Hit => h !== null);
+}
+
+/** home.digest to the catch-up: what agents decided for the person (each can be undone) first, then what else changed. What still waits is the asks, which the shell already has. */
+export function catchupOf(answer: unknown): CatchUp | null {
+  const d = rec(rec(answer).digest);
+  const items = list(d.items).map(rec);
+  if (!str(d.id) || items.length === 0) return null;
+  const row = (it: Rec, i: number) => ({ id: `${str(d.id)}:${i}`, text: str(it.line) || str(it.title) });
+  return {
+    id: str(d.id),
+    asks: [],
+    did: items.flatMap((it, i) => (it.kind === "decision" ? [row(it, i)] : [])),
+    changed: items.flatMap((it, i) => (it.kind !== "decision" && it.kind !== "waiting" ? [row(it, i)] : [])),
+  };
+}
+
+export const maps: LiveMaps = {
+  get: {
+    "shell.projects": { cap: "goals.list", input: () => ({ scope: "mine" }), also: { cap: "projects.list", input: () => ({ mine: true, limit: 200 }) }, out: (a, _i, p) => cardsOf(a, p) },
+    "shell.pause": { cap: "goals.get", input: (i) => ({ goalId: str(rec(i).project) }), out: (a) => pauseOf(rec(a).goal) },
+    "shell.asks": { cap: "tasks.needs_you", input: () => ({ limit: 50 }), out: asksOf },
+    "shell.waiting": { cap: "mcp.oauth.waiting", input: () => ({}), out: waitingOf },
+    "shell.count.needs": { cap: "tasks.count_needs_you", out: (a) => ({ count: num(rec(a).count) }) },
+    "shell.count.running": { cap: "runs.count", input: () => ({ scope: "mine", statuses: ["running"] }), out: (a) => ({ count: num(rec(a).count) }) },
+    "shell.spend": { cap: "engine.spend.by_project", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ totalMicros: num(rec(a).totalMicros) }) },
+    "shell.count.messages": { cap: "spaces.switcher", out: (a) => ({ count: num(rec(a).unread) }) },
+    "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
+    "shell.dashboard": { cap: "dashboard.get", input: () => ({}), out: (a) => ({ has: rec(a).page !== undefined }) },
+    "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
+    "shell.catchup": { cap: "home.digest", out: catchupOf },
+    "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: unreadOf },
+    "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },
+    "shell.faces": {
+      cap: "agents.list",
+      input: () => ({ limit: 500 }),
+      out: (a) => {
+        const all = list(rec(a).agents).map(rec);
+        const rows = all.map((g) => ({ agentId: str(g.agentId), face: str(g.face), name: str(g.name) }));
+        knowFaces(rows);
+        /* the Assistant comes with every company; the others are the ones somebody made */
+        const made = all.filter((g) => (g.kind === undefined ? g.role !== "assistant" : g.kind !== "assistant"))
+          .map((g) => ({ id: str(g.agentId), name: str(g.name), status: str(g.status) }));
+        return { count: rows.length, made };
+      },
+    },
+    "shell.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf },
+    "shell.accounts": { cap: "engine.accounts.list", out: (a) => ({ count: list(rec(a).accounts).map(rec).filter((x) => x.status === "ok" || x.status === "untested").length }) },
+    "shell.account": { cap: "spaces.switcher", out: (a) => ({ role: str(rec(a).role), kind: str(rec(a).kind) }) },
+    "shell.away.state": { cap: "notifications.away.get", input: () => ({}), out: (a) => ({ away: rec(a).away === true, ...(typeof rec(a).since === "number" ? { since: rec(a).since as number } : {}), ...(typeof rec(a).until === "number" ? { until: rec(a).until as number } : {}), ...(rec(a).catchUp === true ? { catchUp: true } : {}) }) },
+    "shell.email": { cap: "identity.whoami", out: (a) => ({ ...(str(rec(a).email) && rec(a).emailVerified !== false ? { email: str(rec(a).email) } : {}) }) }, // only a verified email is shown
+    "shell.spaces": { cap: "spaces.mine", out: (a) => list(rec(a).spaces).map(rec).map((s) => ({ id: str(s.id), name: str(s.name), active: s.active === true, ...(str(s.address) ? { address: str(s.address) } : {}) })) },
+    "shell.lock": { cap: "notifications.list", input: () => ({ urgent: true, unseenOnly: true, limit: 20 }), out: lockOf },
+    // no map yet (GAPS.md): shell.screens
+  },
+  act: {
+    "shell.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(rec(i).id) }) },
+    "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...(str(rec(i).pick) ? { answer: { keys: [str(rec(i).pick)] } } : {}) }) },
+    "shell.decide": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "approve" }) },
+    "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), note: str(rec(i).note) }) },
+    "shell.decide.reject": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "reject", reason: str(rec(i).note) }) },
+    "shell.signout": { cap: "identity.sign_out", input: () => ({}) },
+    "shell.away": { cap: "notifications.away.set", input: () => ({}) }, // open-ended Away, no delegate (L58)
+    "shell.undo": { cap: "home.undo_item", input: (i) => undoOf(str(rec(i).id)) },
+    "shell.lock.act": { cap: "notifications.act", input: (i) => ({ id: str(rec(i).id), action: str(rec(i).action) }) },
+    "shell.checklist.dismiss": { cap: "home.dismiss_checklist", input: () => ({}) },
+    "shell.away.clear": { cap: "notifications.away.clear", input: () => ({}) },
+    "shell.chat.main": { cap: "threads.main", input: (i) => ({ agentId: str(rec(i).agentId) }), out: threadIdOf },
+    "shell.chat.ask_license": { cap: "chat.post", input: (i) => ({ threadId: str(rec(i).thread), body: ASK_FOR_LICENSE, idempotencyKey: globalThis.crypto.randomUUID() }), out: () => ({ ok: true }) },
+    "shell.chat.start": { cap: "chat.start", input: (i) => ({ kind: "chat", agentIds: [], personId: str(rec(i).personId), idempotencyKey: str(rec(i).key) }), out: threadIdOf },
+    "shell.project.start": { cap: "projects.create", input: (i) => ({ type: "project", title: str(rec(i).name), idempotencyKey: str(rec(i).key) }), out: (a) => ({ projectId: str(rec(a).projectId) }) },
+    "shell.chat.post": { cap: "chat.post", input: (i, _call, client) => ({ threadId: str(rec(i).threadId), body: str(rec(i).text), idempotencyKey: str(rec(i).key), ...called(str(rec(i).text), client) }), out: (a) => ({ ok: !!rec(a).message }) },
+    "shell.catchup.seen": { cap: "home.mark_digest_seen", input: (i) => ({ digestId: str(rec(i).id) }) },
+    // no map yet (GAPS.md): shell.space.switch, shell.say, shell.screens.save
+  },
+};
+
+/** notifications.list (urgent, unseen) to what the lock screen shows. */
+export function lockOf(answer: unknown): { items: LockItem[] } {
+  return { items: list(rec(answer).notifications).map(rec).map((n): LockItem => lockItem(n)) };
+}
+
+/** Fail safe: only a send or a delete is decided from the lock screen. Money, keys, code, other, a missing kind and any kind this code has not heard of open the card (notifications.act refuses most of them with "Open it to decide"). */
+const DIRECT_HOLDS = new Set(["send", "delete"]);
+function lockItem(n: Rec): LockItem {
+  const subject = rec(n.subject);
+  const buttons = list(n.actions).map((a) => str(rec(a).word) || str(rec(a).label) || str(a));
+  /* the server names the kind of hold (holdKind); a row with no Allow button cannot be allowed from here either */
+  const open = !DIRECT_HOLDS.has(str(n.holdKind)) || !buttons.includes("Allow");
+  return {
+    id: str(n.id),
+    title: str(n.title),
+    ...(str(n.body) ? { body: str(n.body) } : {}),
+    count: num(n.count, 1),
+    decide: open ? "open" : "here",
+    ...(str(subject.type) && str(subject.id) ? { subject: { type: str(subject.type), id: str(subject.id) } } : {}),
+  };
+}
+
+/** The person's own assistant among their personal agents: the row whose kind is assistant (an old server says it in the role line). */
+export function assistantOf(answer: unknown): { agentId: string; name: string } | null {
+  const row = list(rec(answer).agents)
+    .map(rec)
+    .find((a) => (a.kind === undefined ? a.role === "assistant" : a.kind === "assistant"));
+  return row && str(row.agentId) ? { agentId: str(row.agentId), name: str(row.name) || "Assistant" } : null;
+}
+
+function threadIdOf(answer: unknown): { threadId: string } {
+  return { threadId: str(rec(rec(answer).thread).threadId) };
+}
+
+/** chat.recent (the unread filter) to the chat the person should open: the one it names as next unread, else the first with something unread. threads.list has no unread count for a chat. */
+export function unreadOf(answer: unknown): { threadId: string; title: string } | null {
+  const a = rec(answer);
+  const rows = ["starred", "today", "yesterday", "earlier"].flatMap((s) => list(a[s]).map(rec)).filter((r) => str(r.threadId));
+  const unread = (r: Rec): boolean => num(r.unread) > 0 || num(r.repliesUnread) > 0;
+  const row = rows.find((r) => str(r.threadId) === str(a.nextUnread) && unread(r)) ?? rows.find(unread);
+  return row ? { threadId: str(row.threadId), title: str(row.title) || "Chat" } : null;
+}

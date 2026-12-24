@@ -6,7 +6,9 @@
 import { mintId } from "../../../lib/ids.ts";
 import { evalExpr } from "./expr.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
+import { makersOf } from "./makers.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
+import { FOR_AUTOMATION, ON_TASK } from "../../../lib/trust.ts";
 import { GUEST_TYPES, guestMay } from "./guest-caps.ts";
 import { LEVEL_BY_RANK, LEVEL_RANK, rankOf } from "./types.ts";
 import type { Decision, Expr, Obligation, ReasonCode, Req, ResourceRow, Scope, Step } from "./types.ts";
@@ -70,6 +72,11 @@ function denied(snap: AccessSnapshot, reason: ReasonCode, name: string, steps: S
 const scratch: GrantRec[] = [];
 let sawExpired = false,
   max = 0;
+/** Held through a role: the role's own grant over the company, or the copy of it made for one person. A grant that names a role on one thing is somebody's share, not this. */
+const fromRole = (g: GrantRec): boolean =>
+  (g.key.startsWith("role:") && g.row.resource_type === "space") || g.row.source?.startsWith("role:") === true;
+/** What an Automation's grant on a channel is good for: the post, and channels.get, which finds the main chat of a step that names only the channel (its name, topic and people, no message). */
+const POSTS: ReadonlySet<string> = new Set(["chat.post", "channels.get"]);
 /** Grants in `list` that name this subject, reach the needed level, are live, and whose conditions hold for this request (module state, not a closure: the hot path allocates nothing here). */
 function collect(
   list: readonly GrantRec[],
@@ -79,19 +86,27 @@ function collect(
   res: ResourceRow,
   label: number,
   roleBelow = 0,
-  noEveryone = false,
+  notNamed = false,
 ): void {
   const now = req.now,
     fields = req.fields;
   for (let j = 0; j < list.length; j++) {
     const g = list[j]!;
     if (g.rank < need || !s.keys.has(g.key)) continue;
+    // a role is held for being in the company: in the Vault it lets a person use what is shared, never change it (a changed address sends the company key elsewhere). Changing takes Manage from a role,
+    // being the maker, or Edit given by name
+    if (need >= LEVEL_RANK.edit && g.rank < LEVEL_RANK.manage && (res.type === "vault_item" || res.type === "vault_folder") && fromRole(g))
+      continue;
     // NOTE: kernel/src/authorize/scope.ts (scopeFor, aclIds) has no matching skip; it is not called in production (reviewer's note, 15 Nov 2026), so keep this rule in step if it ever is.
     // an agent's reach across the whole Space is its own Space grant (made with the agent, and taken away by unsharing it), never its role's: a Member agent whose own grant is gone holds only what is shared with it
-    // a role's Space-wide grant below Manage does not reach an agent, nor anything inside one: an agent is reached by its owner, by a grant naming it (a person, a group, Everyone, a role) and by the Space's managers
+    // a role's Space-wide grant below Manage does not reach an agent, nor anything inside one: an agent is reached by its owner, by a grant naming it (a person, a group, Everyone, a role) and, only when everybody may use it, by the Space's managers
     if (g.rank < roleBelow && g.key.startsWith("role:")) continue;
-    // Everyone is the team: a guest is in that group to be addressed, and still reaches an agent only by a grant that names them (or the chat door, in a chat the agent is in)
-    if (noEveryone && g.key === "group:grp_everyone") continue;
+    // the roles an audience choice (Only people added) leaves on a thing so it stays governed: never on an agent, which is then for the people it was given to and nobody else
+    if (g.row.source === "audience" && g.row.resource_type === "agent" && g.key.startsWith("role:")) continue;
+    // somebody a person put on the task of a private agent sees the task and its chat, not the agent's runs on it; a guest is not let in this way
+    if (notNamed && g.row.source === ON_TASK) continue;
+    // a company Automation posts in the channel its step names and never reads there. A check that names no capability gets nothing from this grant
+    if (g.row.resource_type === "channel" && g.row.source?.startsWith(FOR_AUTOMATION) && !POSTS.has(req.cap ?? "")) continue;
     if (g.exp <= now) {
       sawExpired = true;
       continue;
@@ -150,6 +165,22 @@ const ownerScope = (clearance: number): Scope => ({
   hiddenFields: NO_FIELDS,
   labelCeiling: clearance,
 });
+
+/**
+ * A task made from a chat lives under it, and is for whoever the chat lets in. Where that chat is closed to this subject, nothing they hold on it or above it counts for the task: the place of the nearest such chat in
+ * the chain, or its length when there is none. A guest was let into the chat, not into the work that came from it. The chat may ask authorize again, so this runs before the grants are gathered.
+ */
+function closedChatAt(snap: AccessSnapshot, s: SubjectInfo, req: Req, chain: readonly ResourceRow[]): number {
+  let task: string | null = null;
+  for (let i = 0; i < chain.length; i++) {
+    const { type, id } = chain[i]!;
+    if (type === "task") task = id;
+    if (task === null || type !== "thread") continue;
+    const who = { id: s.p.id, kind: s.p.kind, actingFor: s.p.kind === "agent" ? req.actingFor : undefined, now: req.now };
+    if (s.guest || snap.chatOpenTo?.(id, who, task) !== true) return i;
+  }
+  return chain.length;
+}
 
 /** A subject's verdict: a Scope, or the ReasonCode it was denied with. */
 function evalSubject(
@@ -210,12 +241,14 @@ function evalSubject(
     req.actingFor !== undefined &&
     privateRoot !== undefined &&
     privateRoot.parent_id === null &&
-    (privateRoot.type === "folder" || privateRoot.type === "calendar") &&
+    (privateRoot.type === "folder" || privateRoot.type === "calendar" || privateRoot.type === "automation") &&
     privateRoot.owner_id === req.actingFor &&
     // a calendar connected to Google or Outlook is not a private root for this rule: writing to it reaches an outside service, an outward act with its own gate
     privateRoot.outside !== true &&
     // inside the root only: making things in it and editing them, never the root itself (its name, where it sits, its settings)
     (res.id !== privateRoot.id ||
+      // a Personal automation is itself the root: its person's agent turns it on, changes it and runs it
+      privateRoot.type === "automation" ||
       rankOf(req.action.level) <= rankOf("use") ||
       (req.cap !== undefined && PRIVATE_ROOT_CAPS.has(req.cap))) &&
     rankOf(req.action.level) <= rankOf("edit");
@@ -238,23 +271,47 @@ function evalSubject(
     req.actingFor !== undefined &&
     res.owner_id === req.actingFor &&
     !(req.cap !== undefined && PERSON_ONLY.test(req.cap));
+  // an agent that lives under something other than the Space (a project's teammate) inherits exactly what that place gives: only an agent directly under the Space is cut off from the role
+  const agentAt = chain.findIndex((r, i) => r.type === "agent" && chain[i + 1]?.type === "space");
+  // a task given to an agent lives under it, with its chat and runs: it is the agent's work, not the agent. The agent's own person works on it up to Edit, whoever gave it; nothing else kept under an agent opens this way
+  const inTask = agentAt > 0 && chain[agentAt - 1]!.type === "task";
+  const viaAgentsPerson =
+    inTask && res.id !== "" && chain[agentAt]!.owner_id === p.id && rankOf(req.action.level) <= rankOf("edit");
+  // a task made by a run of a Personal automation is Vyre's own doing and nobody's by name: the person whose private place it is in works on it, and on its chat, up to Edit
+  const viaRunsPerson =
+    (root?.type === "automation" || root?.type === "run") &&
+    root.parent_id === null &&
+    root.owner_id === p.id &&
+    chain.some((r, i) => r.type === "task" && chain[i + 1]?.type === "run") &&
+    rankOf(req.action.level) <= rankOf("edit");
   const isOwner =
     res.id === ""
       ? chain.some((r) => r.owner_id === p.id) || viaPrivateRoot
-      : res.owner_id === p.id || viaOwner || viaHands || madeForPerson || viaPrivateRoot;
+      : res.owner_id === p.id || viaOwner || viaHands || madeForPerson || viaPrivateRoot || viaAgentsPerson || viaRunsPerson;
   // rule 2: grants on the resource, an ancestor, or the whole type
   const need = rankOf(req.action.level);
+  const closedAt = closedChatAt(snap, s, req, chain);
   scratch.length = 0;
   sawExpired = false;
   max = 0;
-  const reach = req.action.direct === true ? Math.min(1, chain.length) : chain.length;
+  const reach = Math.min(closedAt, req.action.direct === true ? 1 : chain.length);
   // at a Space node: an agent asking holds only its own Space grant (every role grant skipped); anyone asking about an agent (or what is inside one) holds no role grant below Manage
-  // an agent that lives under something other than the Space (a project's teammate) inherits exactly what that place gives: only an agent directly under the Space is cut off from the role
-  const aboutAgent = chain.some((r, i) => r.type === "agent" && chain[i + 1]?.type === "space");
+  const aboutAgent = agentAt >= 0;
+  // managing the Space is managing the agents everybody may use. One a person keeps to themselves, or gave to some people, is not there for an admin or the Space's owner either, whether they hold
+  // the Space through a role or in their own name (the first owner does). An agent asking for a person is held to that person as well; one asking for nobody reaches only itself this way.
+  // An automation, a form or a site that may see the Space does not see them either. (The server's own calls never come through here)
+  const closedAtSpace =
+    aboutAgent &&
+    !(p.kind === "agent" && (req.actingFor !== undefined || chain[agentAt]!.id === p.id)) &&
+    !snap.openToEveryone(chain[agentAt]!.id, req.now);
+  // the tasks of an agent everybody may use are as open as any other task: there the role's Space grant counts at every level
+  let inRun = false;
   for (let i = 0; i < reach; i++) {
     const l = snap.grantsOn(chain[i]!.id);
+    inRun ||= chain[i]!.type === "run";
     if (!l) continue;
     const atSpace = chain[i]!.type === "space";
+    if (atSpace && closedAtSpace) continue;
     collect(
       l,
       s,
@@ -262,11 +319,11 @@ function evalSubject(
       req,
       res,
       label,
-      atSpace && p.kind === "agent" ? LEVEL_RANK.manage + 1 : atSpace && aboutAgent ? LEVEL_RANK.manage : 0,
-      s.guest && chain.some((r) => r.type === "agent"),
+      atSpace && p.kind === "agent" ? LEVEL_RANK.manage + 1 : atSpace && aboutAgent && !inTask ? LEVEL_RANK.manage : 0,
+      s.guest || (p.kind !== "agent" && inRun),
     );
   }
-  const tw = req.action.direct === true ? undefined : snap.typeWide(res.type);
+  const tw = req.action.direct === true || closedAt < chain.length ? undefined : snap.typeWide(res.type);
   if (tw) collect(tw, s, need, req, res, label);
   const matched = scratch.length;
   // a permission the role lacks may come with the grant (export), or with a setting on the thing itself (anyone who can view may export)
@@ -282,6 +339,9 @@ function evalSubject(
     if (matched === 0) return sawExpired ? "expired" : "no_grant";
     if (!guestMay(req.cap)) return "role_lacks_permission";
   }
+  // a run about a chat lives under it, and a guest was let into the chat, not into the work of the agents there: only a run of their own is theirs
+  if (s.guest && res.type === "run" && res.owner_id !== p.id && chain.some((r) => GUEST_TYPES.has(r.type)))
+    return "no_grant";
   const ownerOk = isOwner && label <= clearance;
   if (matched === 0 && !ownerOk) return sawExpired ? "expired" : "no_grant";
   if (steps)
@@ -435,6 +495,49 @@ export function providerMax(
 export const mayShareWithEveryone = (snap: AccessSnapshot, who: string): boolean =>
   snap.info(who)?.perms.has("access.manage") === true;
 
+/** Rule 4: the policies, asked after access (or after membership alone, which stands in for access and for nothing here). */
+function byPolicies(
+  snap: AccessSnapshot,
+  req: Req,
+  kind: SubjectInfo["p"]["kind"],
+  name: string,
+  label: number,
+  scope: Scope | undefined,
+  steps: Step[] | null,
+): Decision {
+  // rule 4: policies, after access
+  const pol = snap.policies();
+  let obligations: Obligation[] | null = null;
+  for (let i = 0; i < pol.length; i++) {
+    const p = pol[i]!;
+    if (p.kind === "provider_label") {
+      if (req.provider && label > providerMax(p, req.provider)) return denied(snap, "provider_label", name, steps);
+    } else if (p.kind === "spend") {
+      if (p.principalKinds && !p.principalKinds.includes(kind)) continue;
+      const used = req.spendMicros?.[p.meter];
+      if (used !== undefined && used >= p.limitMicros) return denied(snap, "limit", name, steps);
+      (obligations ??= []).push({ type: "spend", meter: p.meter });
+    } else if (p.kind === "gate") {
+      if (kind === "person" && !p.humanToo) continue; // ordinary human sends skip the Gate
+      if (req.approved || !req.cap || !(p.caps.includes(req.cap) || p.caps.includes("*"))) continue;
+      (obligations ??= []).push({
+        type: "gate",
+        act: p.act,
+        approver: p.approver,
+        checker_must_be_person: p.checker_must_be_person ?? true,
+      });
+    }
+  }
+  const held = obligations !== null && obligations.some((o) => o.type === "gate");
+  return new DecisionImpl(
+    held ? "hold" : "allow",
+    held ? "needs_approval" : "ok",
+    steps ?? EMPTY_STEPS,
+    scope,
+    obligations ?? EMPTY_OBL,
+  );
+}
+
 export function authorize(snap: AccessSnapshot, req: Req): Decision {
   const steps: Step[] | null = req.explain ? [] : null;
   const me = snap.info(req.principal);
@@ -445,8 +548,12 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
   const kind = me.p.kind;
   if (kind === "agent") {
     const a = req.actingFor && req.actingFor !== req.principal ? snap.info(req.actingFor) : null;
-    if (!a || a.p.kind !== "person") return denied(snap, "agent_needs_actor", name, steps);
-    others = [a];
+    // a company's automation can run an agent with no person behind it: enough for a level 'member' action, never for access
+    if (!req.memberOnly && a?.p.kind !== "person") return denied(snap, "agent_needs_actor", name, steps);
+    // what a company's automation may do stops with its owner, as when it calls for itself
+    const o = a?.p.owner ? snap.info(a.p.owner) : null;
+    if (!o && (a?.p.owner || a?.p.kind === "svc")) return denied(snap, "not_a_member", name, steps);
+    others = a ? (o ? [a, o] : [a]) : null;
   } else {
     if (kind === "svc" || (kind === "actor" && me.p.owner)) {
       // a Service's grants, and an outside actor's, are capped by its owner's, re-checked on every call. A visitor (act_anon) has no owner and no grants to cap.
@@ -460,6 +567,12 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
       if (!others) others = [a];
       else if (!others.includes(a)) others.push(a);
     }
+  }
+  if (req.memberOnly) {
+    const off = [me, ...(others ?? [])].find((o) => o.p.status !== "active");
+    if (off) return denied(snap, "suspended", off.p.name ?? off.p.id, steps);
+    const at = req.resource.id ?? req.resource.parent ?? "";
+    return byPolicies(snap, req, kind, name, snap.effectiveLabel(at), undefined, steps);
   }
   // the resource
   const ref = req.resource;
@@ -475,6 +588,12 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
     if (!c) return denied(snap, "not_found", name, steps);
     chain = c;
     res = { id: "", type: ref.type, parent_id: ref.parent, label: c[0]!.label, owner_id: null, holds: 0 };
+  }
+  // Narrowing (H1): every principal involved, the caller and whoever it acts for, must be through any narrowing on the thing or above it (snap.narrowedOutSubject). An agent is judged by its asker.
+  if (snap.hasNarrowers()) {
+    const at = ref.id ?? ref.parent!;
+    for (const s of [me, ...(others ?? [])])
+      if (snap.narrowedOutSubject(at, s.p)) return denied(snap, "no_grant", s.p.name ?? s.p.id, steps);
   }
   // the effective label: the highest of the resource's own and every folder above it (a new child takes its container's), so a Restricted folder covers what is in it
   let label = snap.effectiveLabel(ref.id ?? ref.parent!);
@@ -512,37 +631,19 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
     }
     scope = intersect(all);
   }
-  // rule 4: policies, after access
-  const pol = snap.policies();
-  let obligations: Obligation[] | null = null;
-  for (let i = 0; i < pol.length; i++) {
-    const p = pol[i]!;
-    if (p.kind === "provider_label") {
-      if (req.provider && label > providerMax(p, req.provider)) return denied(snap, "provider_label", name, steps);
-    } else if (p.kind === "spend") {
-      if (p.principalKinds && !p.principalKinds.includes(kind)) continue;
-      const used = req.spendMicros?.[p.meter];
-      if (used !== undefined && used >= p.limitMicros) return denied(snap, "limit", name, steps);
-      (obligations ??= []).push({ type: "spend", meter: p.meter });
-    } else if (p.kind === "gate") {
-      if (kind === "person" && !p.humanToo) continue; // ordinary human sends skip the Gate
-      if (req.approved || !req.cap || !(p.caps.includes(req.cap) || p.caps.includes("*"))) continue;
-      (obligations ??= []).push({
-        type: "gate",
-        act: p.act,
-        approver: p.approver,
-        checker_must_be_person: p.checker_must_be_person ?? true,
-      });
+  // what is kept under the helper itself (its own folder) is its own; everything else its makers must reach too
+  if (kind === "agent" && !chain.some((r) => r.type === "agent" && r.id === me.p.id)) {
+    const makers = makersOf(snap, me.p.id);
+    if (!makers) return denied(snap, "no_grant", name, steps);
+    for (const m of makers) {
+      // what the helper made for a person counts as its maker's own making, so the maker is asked about the same thing
+      const theirs = res.made_by === me.p.id ? { ...res, made_by: m.p.id } : res;
+      const r = evalSubject(snap, m, req, theirs, chain, label, steps);
+      if (typeof r === "string" && !(sendsAs && r === "no_grant")) return denied(snap, r, m.p.name ?? m.p.id, steps);
+      if (typeof r !== "string") scope = intersect([scope, r]);
     }
   }
-  const held = obligations !== null && obligations.some((o) => o.type === "gate");
-  return new DecisionImpl(
-    held ? "hold" : "allow",
-    held ? "needs_approval" : "ok",
-    steps ?? EMPTY_STEPS,
-    scope,
-    obligations ?? EMPTY_OBL,
-  );
+  return byPolicies(snap, req, kind, name, label, scope, steps);
 }
 
 /** View as: an admin checks what another person (or agent acting for someone) would get. The viewer needs `access.view_as` and may not look through a higher clearance than their own. Always audited. */

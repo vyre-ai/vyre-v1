@@ -6,6 +6,7 @@
 import { recallPick, rememberPick } from "../last-pick.ts";
 import { stopBackground } from "../background.ts";
 import { probePick } from "./extra/models.ts";
+import { ensureExtra } from "./extra/schema.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineAgent, StoppedBy, ThreadKind } from "../../../agent/src/turn-engine/types.ts";
 import { isHostService, isSystemCall } from "../../../lib/trust.ts";
@@ -99,6 +100,12 @@ function saveState(ctx: EngineCtx, threadId: string, agentId: string, patch: Par
     ctx.now(),
   );
   return next;
+}
+
+/** Who leads this chat was picked in the chat: what was kept here about it no longer counts. Models and accounts stay. */
+export function forgetModes(ctx: EngineCtx, threadId: string): void {
+  ensure(ctx.db);
+  ctx.db.run("UPDATE engine_agent_state SET mode = NULL WHERE thread_id = ?", threadId);
 }
 
 /**
@@ -381,7 +388,7 @@ export async function setModel(
     provider,
     by: actorOf(ctx),
   });
-  // a person's own pick is what their next new chat starts on (last-pick.ts)
+  // a person's own pick is remembered, for Settings and for the walk back when a model is gone (last-pick.ts)
   // a model picked now is checked now, within the background check's cap or not (model-health.ts)
   if (input.model !== undefined) void probePick(ctx, model);
   if (input.model !== undefined && ctx.principal.kind === "person")
@@ -394,34 +401,7 @@ export async function setModel(
   };
 }
 
-/**
- * A new chat starts on the model its person last picked: when the chat has no pick of its own and the person has one remembered, it becomes this chat's pick (as if they had chosen it in the composer), so the
- * resolver honours it and the composer shows it. Answers the model, or undefined when there is nothing to apply.
- */
-export async function applyRememberedPick(
-  ctx: EngineCtx,
-  threadId: string,
-  agentId: string,
-  person: string,
-): Promise<string | undefined> {
-  if (stateOf(ctx, threadId, agentId)?.model) return undefined;
-  const pick = recallPick(ctx.db, person, agentId);
-  if (!pick) return undefined;
-  try {
-    const set = await setModel(ctx, {
-      threadId,
-      agentId,
-      model: pick.model,
-      ...(pick.provider ? { provider: pick.provider } : {}),
-      ...(pick.effort ? { effort: pick.effort as "low" | "medium" | "high" | "max" } : {}),
-    });
-    return set.model;
-  } catch {
-    return undefined;
-  }
-}
-
-/** What this person last picked in a chat, for Settings > Your AI: the same store a new chat starts from (any agent). Nothing when they have not picked yet. */
+/** What this person last picked in a chat, any agent, for Settings > Your AI. It does not move a new chat: each agent answers with its own model. Nothing when they have not picked yet. */
 export async function lastPickGet(ctx: EngineCtx): Promise<{ provider?: string; model?: string; effort?: string }> {
   const pick = recallPick(ctx.db, actorOf(ctx), "*");
   return pick
@@ -655,6 +635,10 @@ export function incidentOpen(
   input: { kind: IncidentKind; title: string; agentId?: string; turnId?: string; note?: string },
 ): { incident: Incident } {
   if (input.title.trim() === "") raise(ctx, "validation.bad_input", "Give the incident a title.");
+  // an incident about a reply nobody has would be about nothing
+  ensureExtra(ctx.db);
+  if (input.turnId !== undefined && rows(ctx, "SELECT 1 FROM engine_turns WHERE turn_id = ?", input.turnId).length === 0)
+    raise(ctx, "validation.not_found", "There is no such turn.", { turnId: input.turnId });
   return { incident: openIncident(ctx, input) };
 }
 
@@ -746,7 +730,7 @@ export async function pause(
 /** Go on with the turns paused in a thread: each starts again as a turn of its own, told what it had done. */
 export async function resumePaused(
   ctx: EngineCtx,
-  input: { threadId: string; agentId?: string },
+  input: { threadId: string; agentId?: string; qseq?: number },
 ): Promise<{ resumed: number; lost: number; released: number }> {
   // for the server only: the person's own handle is runs.node.control (owner or manager of the run), which asks this after checking who is pressing
   if (!isSystemCall(ctx as Parameters<typeof isSystemCall>[0]))
@@ -758,9 +742,14 @@ export async function resumePaused(
   const { none, ...reach } = stopReach(ctx, input.agentId, false, input.agentId === undefined, own);
   if (none) return { resumed: 0, lost: 0, released: 0 };
   // the limit is raised: what it held at the hook goes on, and what it paused starts again
-  const released = holdOff(input.threadId, reach.agentId);
+  // one named turn goes on without lifting any spend hold: that is what a question about a parked turn does, never a limit raised
+  const released = input.qseq === undefined ? holdOff(input.threadId, reach.agentId) : 0;
+  const only = {
+    ...(reach.agentId === undefined ? {} : { agentId: reach.agentId }),
+    ...(input.qseq === undefined ? {} : { qseq: input.qseq }),
+  };
   return {
-    ...engine.resumePaused(input.threadId, reach.agentId === undefined ? undefined : { agentId: reach.agentId }),
+    ...engine.resumePaused(input.threadId, Object.keys(only).length === 0 ? undefined : only),
     released,
   };
 }

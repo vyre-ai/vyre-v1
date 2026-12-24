@@ -8,14 +8,14 @@ import type { Hour, Person } from "./support/member-hour.ts";
 import { outsideAgent, tool } from "./support/vault-matrix.ts";
 
 let h: Hour;
-let aliza: Person;
-let rubab: Person;
+let alina: Person;
+let rhoda: Person;
 before(async () => {
   h = await bootHour("gh");
-  aliza = h.person("Aliza", "aliza", "aliza@firm.test", "aliza horse battery staple 9");
-  rubab = h.person("Rubab", "rubab", "rubab@firm.test", "rubab horse battery staple 9");
-  await join(h, aliza, await invite(h, aliza.email), { device: "web" });
-  await join(h, rubab, await invite(h, rubab.email), { device: "web" });
+  alina = h.person("Alina", "alina", "alina@firm.test", "alina horse battery staple 9");
+  rhoda = h.person("Rhoda", "rhoda", "rhoda@firm.test", "rhoda horse battery staple 9");
+  await join(h, alina, await invite(h, alina.email), { device: "web" });
+  await join(h, rhoda, await invite(h, rhoda.email), { device: "web" });
 });
 after(async () => {
   await h?.stop();
@@ -37,8 +37,8 @@ test("an agent asked to make a goal with two named people: they are helpers and 
     deadline,
     leadAgentId: h.agentId,
     helpers: [
-      { kind: "person", id: aliza.personId },
-      { kind: "person", id: rubab.personId },
+      { kind: "person", id: alina.personId },
+      { kind: "person", id: rhoda.personId },
     ],
     start: false,
     idempotencyKey: "gh-1",
@@ -58,12 +58,12 @@ test("an agent asked to make a goal with two named people: they are helpers and 
     plan: { drafted: number };
   };
   assert.equal(data.goal.status, "draft");
-  assert.deepEqual(data.goal.helpers.map((x) => x.id).sort(), [aliza.personId, rubab.personId].sort());
+  assert.deepEqual(data.goal.helpers.map((x) => x.id).sort(), [alina.personId, rhoda.personId].sort());
   assert.deepEqual(
     data.seated.map((s) => [s.id, s.inChat]).sort(),
     [
-      [aliza.personId, true],
-      [rubab.personId, true],
+      [alina.personId, true],
+      [rhoda.personId, true],
     ].sort(),
     `each person's real result: ${JSON.stringify(data.seated)}`,
   );
@@ -72,7 +72,7 @@ test("an agent asked to make a goal with two named people: they are helpers and 
   const thread = (await h.owner.call("threads.get", { threadId: data.goal.threadId })).thread as {
     members: Array<{ id: string }>;
   };
-  for (const id of [aliza.personId, rubab.personId])
+  for (const id of [alina.personId, rhoda.personId])
     assert.ok(
       thread.members.some((m) => m.id === id),
       `${id} is in the goal chat`,
@@ -99,20 +99,20 @@ test("an agent asked to make a goal with two named people: they are helpers and 
   );
   // a helper sees the goal; the owner edits it in place and the answer says what happened to a removed helper
   assert.ok(
-    ((await aliza.call("goals.list", { scope: "helping" })).goals as Array<{ id: string }>).some(
+    ((await alina.call("goals.list", { scope: "helping" })).goals as Array<{ id: string }>).some(
       (g) => g.id === data.goal.id,
     ),
-    "Aliza sees the goal she helps with",
+    "Alina sees the goal she helps with",
   );
   const edited = await h.owner.call("goals.update", {
     goalId: data.goal.id,
     title: "Fill Lab 9 and 10",
-    helpers: [{ kind: "person", id: aliza.personId }],
+    helpers: [{ kind: "person", id: alina.personId }],
   });
   assert.equal(edited.goal.title, "Fill Lab 9 and 10");
   assert.deepEqual(
     edited.seated.map((s: { id: string; inChat: boolean }) => [s.id, s.inChat]),
-    [[aliza.personId, true]],
+    [[alina.personId, true]],
   );
   const activity = (await h.owner.call("goals.activity", { goalId: data.goal.id })).activity as Array<{ kind: string }>;
   assert.ok(

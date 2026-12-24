@@ -114,6 +114,8 @@ for (const [label, size, scheme] of [
       assert.equal(copied, 1, "Keep a copy puts a copy in the folder");
       assert.equal(await where(s, a), s.folderId, "and the original stays");
     } finally {
+      // the stand-in may still be answering the screen's last reads: let those go quietly, or closing turns them into errors
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       await s.close();
     }
   });
@@ -149,6 +151,8 @@ test("in the tree, a drop onto a connected folder, or from one onto a local fold
     for (let i = 0; i < 40 && (await where(s, a)) !== inner; i++) await page.waitForTimeout(150);
     assert.equal(await where(s, a), inner, "Move it takes the file out of the connected folder");
   } finally {
+    // the stand-in may still be answering the screen's last reads: let those go quietly, or closing turns them into errors
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await s.close();
   }
 });

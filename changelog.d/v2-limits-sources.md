@@ -1,0 +1,2 @@
+- Goals that count from an automation or from a connected app now get their number. Before, they always showed an error.
+- Only the owner of a goal, in Vyre itself, chooses a connected app or an outside tool as what the goal counts. An agent can still propose a list, an automation or a watched page, and Vyre writes the name the owner sees.

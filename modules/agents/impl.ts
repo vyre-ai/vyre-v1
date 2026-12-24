@@ -1,13 +1,16 @@
 // agents module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: what the module reads from the event log. `consumers` lists, by name, the events each one reads and what it does with one; the host runs them after commit, at least once, so each is safe to repeat.
+import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onTrashed, runErase, sweepExpired } from "./handlers/erase.ts";
 import { followGrant } from "./handlers/install.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
+import { askToTurnOn, readOldNames, turnOnFromCard } from "./handlers/old-names.ts";
+import { OWNER_LEFT } from "../../lib/agent-home.ts";
 import {
-  OWNER_LEFT,
   announceNames,
   announcePrivacy,
+  onClientRemoved,
   onFileVersion,
   onDisplayNameChanged,
   onPersonCreated,
@@ -19,7 +22,9 @@ import {
   retire,
   upgradeStarterAgentMd,
 } from "./handlers/crud.ts";
-import { onMessageReceived } from "./handlers/routines.ts";
+import { onMessageReceived, removeRoutine } from "./handlers/routines.ts";
+import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want } from "./routine-handed.ts";
+import { followLeft, onLeftPressed } from "./left-behind.ts";
 import { memoryGuideConsumers } from "./memory-guide.ts";
 import type {
   FileVersionEvent,
@@ -79,6 +84,12 @@ export const periodic = {
     immediate: true,
     run: (ctx: AgentsCtx): Promise<string[]> => announceNames(ctx),
   },
+  /** At boot and every 15 minutes: tool names written the 1.0 way are read as the tools they meant, and what needs the owner's yes is asked once. */
+  "agents.old_tool_names": {
+    everyMs: 15 * 60_000,
+    immediate: true,
+    run: (ctx: AgentsCtx): Promise<string[]> => readOldNames(ctx),
+  },
   "agents.agent_md_upgrade": {
     everyMs: 15 * 60_000,
     immediate: true,
@@ -89,6 +100,18 @@ export const periodic = {
     everyMs: 30_000,
     immediate: true,
     run: (ctx: AgentsCtx): Promise<string[]> => reconcileWakes(ctx),
+  },
+  /** Every minute, for what an event did not say: a routine whose owner may no longer use its agent is switched off, and items that are owed are made (routine-handed.ts). */
+  "agents.routines_lost": {
+    everyMs: 60_000,
+    immediate: true,
+    run: (ctx: AgentsCtx): Promise<string[]> => stopEveryLost(ctx),
+  },
+  /** Every minute: the questions about agents that lost their person follow who is here now, and what could not be done is tried again (left-behind.ts). */
+  "agents.left_behind": {
+    everyMs: 60_000,
+    immediate: true,
+    run: (ctx: AgentsCtx): Promise<void> => followLeft(ctx),
   },
 };
 
@@ -124,6 +147,37 @@ export const consumers = {
     },
   },
   ...memoryGuideConsumers,
+  /** A new agent or owner, or a changed or restored settings file, may list 1.0 names: the owner is asked then, not at the next quarter hour. */
+  "agents.tools_ask": {
+    on: ["agent.created", "agent.config_changed", "agent.owner_changed"],
+    run: (ctx: AgentsCtx): Promise<void> => askToTurnOn(ctx),
+  },
+  /** The owner's Done on "Turn on your agents' tools?". */
+  "agents.tools_turned_on": {
+    on: ["task.transitioned", "task.completed"],
+    run: (ctx: AgentsCtx, event: { name: string; payload: Record<string, unknown> }): Promise<string[]> => turnOnFromCard(ctx, event),
+  },
+  /** A routine was handed on, handed back or saved: its owner's item is made, or taken back when it is no longer true. */
+  "agents.routine_items": {
+    on: ["agent.routine_delegated", "agent.routine_changed"],
+    run: (ctx: AgentsCtx): Promise<void> => makeItems(ctx),
+  },
+  /** The owner's press on that item: switch it on, or delete it. */
+  "agents.routine_ask": {
+    on: ["task.transitioned", "task.completed"],
+    run: (ctx: AgentsCtx, event: { name: string; payload: Record<string, unknown> }): Promise<string[]> =>
+      onAskPressed(ctx, event, (r) => removeRoutine(ctx, r)),
+  },
+  /** Who takes over an agent that lost its person: the press of the Space's owner, then of the person they chose. */
+  "agents.left_ask": {
+    on: ["task.transitioned", "task.completed"],
+    run: (ctx: AgentsCtx, event: { name: string; payload: Record<string, unknown> }): Promise<string[]> => onLeftPressed(ctx, event),
+  },
+  /** Rights moved: whoever lost an agent has no running routine on it. */
+  "agents.routines_access": {
+    on: ["access.changed", "agent.owner_changed", "agent.privacy_set"],
+    run: (ctx: AgentsCtx): Promise<string[]> => stopEveryLost(ctx),
+  },
   /** A routine's run ended (the engine finishes it when the agent's turn ends): the routine's Last run says how it went. */
   "agents.routine_outcome": {
     on: ["run.succeeded", "run.failed", "run.stopped"],
@@ -194,6 +248,11 @@ export const consumers = {
     on: ["member.removed"],
     run: (ctx: AgentsCtx, event: PersonLeftEvent): Promise<string[]> => onPersonLeft(ctx, event),
   },
+  /** Somebody's outside app was removed in Console, by them or by an admin: its agent ends with it. */
+  "agents.client_removed": {
+    on: ["mcp.client_removed"],
+    run: (ctx: AgentsCtx, event: Parameters<typeof onClientRemoved>[1]): Promise<string[]> => onClientRemoved(ctx, event),
+  },
   /** A person changed their display name: an assistant still wearing the default for the old name follows to the new one. */
   "agents.assistant_rename": {
     on: ["settings.changed"],
@@ -241,98 +300,127 @@ export { readTemplate, templateVersion } from "./handlers/routines.ts";
  * `owned_by` answers { <kind>: { count, sample } }; `reassign_owned` applies one wizard action to one kind and answers how many things it touched.
  */
 type Row = Record<string, unknown>;
-const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => {
-  try {
-    return ctx.db.all(sql, ...a) as Row[];
-  } catch {
-    return [];
-  }
-};
+const rows = (ctx: Ctx, sql: string, ...a: unknown[]): Row[] => tryAll(ctx.db, sql, ...a);
 const kept = (r: Row[], type: string, title: string) => ({
   count: r.length,
   sample: r.slice(0, 5).map((x) => ({ type, id: String(x["id"]), title: String(x[title] ?? x["id"]) })),
   ids: r.slice(0, 500).map((x) => String(x["id"])),
 });
+/** A private assistant and an app's agent end with their person (agents.person_left): neither is ever listed or handed on. Takes the person. */
+const HANDED_ON = `"ownerId" = ? AND "deletedAt" IS NULL AND "kind" <> 'assistant' AND "runtime" <> 'outside'`;
+export interface HandedAgent {
+  agentId: string;
+  folderId: string;
+  name: string;
+  kind: string;
+  runtime: string;
+  paused: boolean;
+  madeFor?: string;
+  /** the chat it was made in, when a chat made it */
+  chatId?: string;
+}
+/** what says whose an agent is, from its row */
+const homeOf = (r: Row): Omit<HandedAgent, "name" | "paused"> => {
+  const madeFor = r["projectId"] ?? r["threadId"];
+  return {
+    agentId: String(r["id"]),
+    folderId: String(r["folderId"]),
+    kind: String(r["kind"]),
+    runtime: String(r["runtime"]),
+    ...(typeof madeFor === "string" ? { madeFor } : {}),
+    ...(typeof r["threadId"] === "string" ? { chatId: r["threadId"] } : {}),
+  };
+};
 export const hostCalls = {
-  /** the folders of the agents a person owns, for the removal wizard to move their ownership with the agents (ruling 88) */
-  "agents.folders_of": (ctx: Ctx, i: { person: string }): { agentId: string; folderId: string }[] =>
-    rows(ctx, `SELECT "id", "folderId" FROM agents_agent WHERE "ownerId" = ? AND "deletedAt" IS NULL`, i.person).map(
-      (r) => ({ agentId: String(r["id"]), folderId: String(r["folderId"]) }),
-    ),
+  /** every agent's name and chosen voice, for a huddle's room: an agent has one voice whoever asks, so this is not the caller's list */
+  "agents.voices": (ctx: Ctx): { id: string; name: string; voice?: string }[] =>
+    rows(ctx, `SELECT "id", "name", "voice" FROM agents_agent WHERE "deletedAt" IS NULL ORDER BY "createdAt", "id"`).map((r) => ({ id: String(r["id"]), name: String(r["name"]), ...(r["voice"] ? { voice: String(r["voice"]) } : {}) })),
+  /** the agents a person could hand on, each with its folder and what says whose it is; the host leaves out the ones that are theirs alone (host/src/seams/people.ts) */
+  "agents.folders_of": (ctx: Ctx, i: { person: string }): HandedAgent[] =>
+    rows(
+      ctx,
+      `SELECT "id", "folderId", "name", "kind", "runtime", "projectId", "threadId", "paused" FROM agents_agent WHERE ${HANDED_ON}`,
+      i.person,
+    ).map((r) => ({ ...homeOf(r), name: String(r["name"]), paused: Number(r["paused"]) !== 0 })),
   "agents.owned_by": (ctx: Ctx, i: { person: string }) => ({
     // the person's private assistant is theirs alone: it is not something to hand on, so the wizard does not list it (it goes with the person, below)
-    agents: kept(
-      rows(
+    agents: kept(rows(ctx, `SELECT "id", "name" FROM agents_agent WHERE ${HANDED_ON}`, i.person), "agent", "name"),
+    routines: {
+      ...kept(rows(ctx, `SELECT "id", "title" FROM agents_routine WHERE "ownerId" = ?`, i.person), "routine", "title"),
+      // the agent each one runs on: the host decides by it who may be given the routine (host/src/seams/left-routines.ts)
+      on: rows(
         ctx,
-        `SELECT "id", "name" FROM agents_agent WHERE "ownerId" = ? AND "deletedAt" IS NULL AND "kind" <> 'assistant' AND "runtime" <> 'outside'`,
+        `SELECT r."id" AS "routineId", a.* FROM agents_routine r LEFT JOIN agents_agent a ON a."id" = r."agentId" WHERE r."ownerId" = ?`,
         i.person,
-      ),
-      "agent",
-      "name",
-    ),
-    routines: kept(
-      rows(ctx, `SELECT "id", "title" FROM agents_routine WHERE "ownerId" = ?`, i.person),
-      "routine",
-      "title",
-    ),
+      ).map((r) => ({ routineId: String(r["routineId"]), ownerId: String(r["ownerId"]), ...homeOf(r) })),
+    },
   }),
   "agents.reassign_owned": async (
     ctx: Ctx,
-    i: { person: string; kind: string; action: string; to?: string },
+    i: { person: string; kind: string; action: string; to?: string; keep?: string[] },
   ): Promise<number> => {
     const now = ctx.now();
-    try {
-      if (i.kind === "agents") {
-        // a private assistant is never handed on: it ends with its person (agents.person_left), whatever is done with their other agents
-        // and an outside agent runs on its person's machine, so it ends with them too
-        const OTHERS = `"ownerId" = ? AND "deletedAt" IS NULL AND "kind" <> 'assistant' AND "runtime" <> 'outside'`;
-        if (i.action === "reassign" && i.to)
-          return ctx.db.run(
-            `UPDATE agents_agent SET "ownerId" = ?, "updatedAt" = ? WHERE ${OTHERS}`,
-            i.to,
+    if (i.kind === "agents") {
+      // `keep`: agents that are this person's alone. They stay as they are here and pause when their person is gone
+      const keep = JSON.stringify(i.keep ?? []);
+      const OTHERS = `${HANDED_ON} AND "id" NOT IN (SELECT value FROM json_each(?))`;
+      if (i.action === "reassign" && i.to)
+        return tryRun(
+          ctx.db,
+          `UPDATE agents_agent SET "ownerId" = ?, "updatedAt" = ? WHERE ${OTHERS}`,
+          i.to,
+          now,
+          i.person,
+          keep,
+        );
+      const mine = rows(ctx, `SELECT * FROM agents_agent WHERE ${OTHERS}`, i.person, keep);
+      if (i.action === "pause") {
+        const live = mine.filter((r) => Number(r["paused"]) === 0);
+        for (const r of live) {
+          tryRun(
+            ctx.db,
+            `UPDATE agents_agent SET "paused" = 1, "pausedReason" = ?, "pausedAt" = ?, "updatedAt" = ? WHERE "id" = ?`,
+            OWNER_LEFT,
             now,
-            i.person,
-          ).changes;
-        const mine = rows(ctx, `SELECT * FROM agents_agent WHERE ${OTHERS}`, i.person);
-        if (i.action === "pause") {
-          const live = mine.filter((r) => Number(r["paused"]) === 0);
-          for (const r of live) {
-            ctx.db.run(
-              `UPDATE agents_agent SET "paused" = 1, "pausedReason" = ?, "pausedAt" = ?, "updatedAt" = ? WHERE "id" = ?`,
-              OWNER_LEFT,
-              now,
-              now,
-              String(r["id"]),
-            );
-            ctx.emit("agent.paused", String(r["id"]), { agentId: String(r["id"]), reason: OWNER_LEFT, by: i.person });
-          }
-          return live.length;
+            now,
+            String(r["id"]),
+          );
+          ctx.emit("agent.paused", String(r["id"]), { agentId: String(r["id"]), reason: OWNER_LEFT, by: i.person });
         }
-        if (i.action === "delete") {
-          // through the one path, so what the agents were doing stops with them
-          for (const r of mine) await retire(ctx as unknown as AgentsCtx, agentOf(r), i.person);
-          return mine.length;
+        return live.length;
+      }
+      if (i.action === "delete") {
+        // through the one path, so what the agents were doing stops with them
+        for (const r of mine) await retire(ctx as unknown as AgentsCtx, agentOf(r), i.person);
+        return mine.length;
+      }
+    }
+    if (i.kind === "routines") {
+      // `keep`: routines nobody else may be given. They stay as they are here and stop when their person is gone
+      const keep = JSON.stringify(i.keep ?? []);
+      const OTHERS = `"ownerId" = ? AND "id" NOT IN (SELECT value FROM json_each(?))`;
+      if (i.action === "pause")
+        return tryRun(
+          ctx.db,
+          `UPDATE agents_routine SET "enabled" = 0, "updatedAt" = ? WHERE ${OTHERS} AND "enabled" = 1`,
+          now,
+          i.person,
+          keep,
+        );
+      if (i.action === "reassign" && i.to) {
+        // like any routine handed on: the new owner has not read it, so it waits, off, for their own press
+        const c = ctx as unknown as AgentsCtx;
+        const moved = rows(ctx, `SELECT "id", "agentId" FROM agents_routine WHERE ${OTHERS}`, i.person, keep);
+        for (const { id, agentId } of moved.map((r) => ({ id: String(r["id"]), agentId: String(r["agentId"]) }))) {
+          tryRun(ctx.db, `UPDATE agents_routine SET "ownerId" = ?, "updatedAt" = ? WHERE "id" = ?`, i.to, now, id);
+          passedOn(c.db, id);
+          want(c, id, i.to, i.person);
+          await setRunning(c, id, false);
+          ctx.emit("agent.routine_delegated", agentId, { agentId, routineId: id, from: i.person, to: i.to, undo: false });
         }
+        return moved.length;
       }
-      if (i.kind === "routines") {
-        if (i.action === "pause")
-          return ctx.db.run(
-            `UPDATE agents_routine SET "enabled" = 0, "updatedAt" = ? WHERE "ownerId" = ? AND "enabled" = 1`,
-            now,
-            i.person,
-          ).changes;
-        if (i.action === "reassign" && i.to)
-          return ctx.db.run(
-            `UPDATE agents_routine SET "ownerId" = ?, "updatedAt" = ? WHERE "ownerId" = ?`,
-            i.to,
-            now,
-            i.person,
-          ).changes;
-        if (i.action === "delete")
-          return ctx.db.run(`DELETE FROM agents_routine WHERE "ownerId" = ?`, i.person).changes;
-      }
-    } catch {
-      /* no table yet: nothing to move */
+      if (i.action === "delete") return tryRun(ctx.db, `DELETE FROM agents_routine WHERE ${OTHERS}`, i.person, keep);
     }
     return 0;
   },

@@ -36,8 +36,8 @@ const OURS = [
   "computers.skill_from_step",
 ];
 
-test("the handler table holds the lifecycle capabilities, the 37 tools and the fourteen of the Space browser (list, live view, a still picture, the agent's pointer, warm, pause, resume, take over, give back, timeline, sites, sign out, my sign-ins, ask sign-in): all 73 computers capabilities, nothing else", () => {
-  assert.equal(mine.length, 75); // 73 from the desk lane (one is the sign-in hand-off), plus chrome_read and chrome_search from the chrome lane
+test("the handler table holds the lifecycle capabilities, the 37 tools and the fourteen of the Space browser (list, live view, a still picture, the agent's pointer, warm, pause, resume, take over, give back, timeline, sites, sign out, my sign-ins, ask sign-in): every computers capability, nothing else", () => {
+  assert.equal(mine.length, 81); // 73 from the desk lane (one is the sign-in hand-off), plus chrome_read and chrome_search from the chrome lane, plus chrome_eval_net, chrome_send_pay and chrome_send_delete, and the one capability that does an act on an agent's computer (computers.act.apply) and the list of an agent's open tabs (computers.agent_tabs)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const name of OURS) assert.ok(h[name], name);
   // the eighth of the Space browser: the still picture is a read that never writes and never wakes the browser (its handler answers "asleep" for a sleeping one), at the watch permission

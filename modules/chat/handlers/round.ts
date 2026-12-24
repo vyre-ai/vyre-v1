@@ -1,6 +1,7 @@
 // chat.round.decide (chat gap G57): after a message asked several agents and each answered, the person goes with one answer. One quiet line is left in the chat ("Decided: going with Nova's answer"),
 // authored by the person, and no agent is woken by it. The round table card folds because a message of theirs now follows the answers. Only the person who asked decides, only for an agent that answered
 // after their message, and a replay with the same key is the same line.
+import { broughtBack } from "./channel-agent-out.ts";
 import { messageAsMe } from "./floor.ts";
 import {
   addAgent,
@@ -12,11 +13,12 @@ import {
   mintId,
   raise,
   threadBy,
+  together,
 } from "../projections.ts";
 import { recordMentions } from "./pace.ts";
 import { deliver } from "./post.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
 
 function personOnly(ctx: ChatCtx): void {
@@ -174,8 +176,10 @@ export async function discussRound(
   const here = new Set(agentsOf(ctx.db, threadId).map((a) => a.agentId));
   for (const a of answers) {
     if (here.has(a.agentId)) continue;
-    addAgent(ctx, threadId, { agentId: a.agentId, mode: "listen", addedBy: askerOf(ctx) });
+    const back = addAgent(ctx, threadId, { agentId: a.agentId, mode: "listen", addedBy: askerOf(ctx) });
     ctx.emit("agent.engaged", threadId, { threadId, agentId: a.agentId, mode: "listen", by: askerOf(ctx) });
+    const inner = back ? threadBy(ctx.db, threadId) : null;
+    if (inner) await broughtBack(ctx, inner, a.agentId);
   }
   // one discussion per message: when its seed is already in the thread, this press opens it and starts nothing (no more paid turns)
   const seeded = (
@@ -196,23 +200,25 @@ export async function discussRound(
   // first agent like a mention, runs on the asker's account, and asks for nothing outward (it is not typed).
   const dthread = threadBy(ctx.db, threadId);
   if (!dthread) raise(ctx, "internal.unexpected", "The discussion could not be opened.");
-  const seed = insertMessage(ctx, threadId, {
-    author: askerOf(ctx),
-    kind: "quiet",
-    body,
-    blocks: [
-      {
-        type: "discussion_seed",
-        v: 1,
-        id: mintId("blk", ctx.now()),
-        data: { agentIds: named.map((a) => a.agentId) },
-        state: "done",
-        traceId: ctx.trace.traceId,
-      },
-    ],
+  together(ctx, () => {
+    const seed = insertMessage(ctx, threadId, {
+      author: askerOf(ctx),
+      kind: "quiet",
+      body,
+      blocks: [
+        {
+          type: "discussion_seed",
+          v: 1,
+          id: mintId("blk", ctx.now()),
+          data: { agentIds: named.map((a) => a.agentId) },
+          state: "done",
+          traceId: ctx.trace.traceId,
+        },
+      ],
+    });
+    recordMentions(ctx, seed.id, threadId, [{ kind: "agent", id: first.agentId }]);
+    deliver(ctx, dthread!, seed, [{ kind: "agent", id: first.agentId }], { kind: "person", id: askerOf(ctx) });
   });
-  recordMentions(ctx, seed.id, threadId, [{ kind: "agent", id: first.agentId }]);
-  deliver(ctx, dthread!, seed, [{ kind: "agent", id: first.agentId }], { kind: "person", id: askerOf(ctx) });
   // one quiet line in the chat, authored by the person: it says where the talk is, opens it, and folds the round table (the person has written since the answers)
   postLinkCard(
     ctx,

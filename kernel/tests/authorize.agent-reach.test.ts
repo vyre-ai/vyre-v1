@@ -79,13 +79,14 @@ test("the agent's owner reaches it and what is inside it", () => {
   assert.equal(ask(s, "usr_ada", "folder", "fld_in", "view", "records.read"), "allow");
 });
 
-test("an admin reaches every agent through the role's Manage grant on the Space", () => {
+test("an admin manages an agent shared with Everyone through the role's Manage grant on the Space, and does not reach one kept to its owner", () => {
   const s = world();
-  assert.equal(ask(s, "usr_adm", "agent", "agt_priv", "manage"), "allow");
-  assert.equal(ask(s, "usr_adm", "folder", "fld_in", "view", "records.read"), "allow");
+  assert.equal(ask(s, "usr_adm", "agent", "agt_all", "manage"), "allow");
+  assert.equal(ask(s, "usr_adm", "agent", "agt_priv"), "deny");
+  assert.equal(ask(s, "usr_adm", "folder", "fld_in", "view", "records.read"), "deny");
 });
 
-test("the Space's owner reaches every agent through their own Manage grant on the Space", () => {
+test("the Space's owner manages an agent shared with Everyone through their own Manage grant on the Space, and does not reach one kept to its owner", () => {
   const s = world();
   s.putGrant({
     id: "g_boss",
@@ -95,7 +96,8 @@ test("the Space's owner reaches every agent through their own Manage grant on th
     resource_id: "spc",
     level: "manage",
   });
-  assert.equal(ask(s, "usr_boss", "agent", "agt_priv", "manage"), "allow");
+  assert.equal(ask(s, "usr_boss", "agent", "agt_all", "manage"), "allow");
+  assert.equal(ask(s, "usr_boss", "agent", "agt_priv"), "deny");
 });
 
 test("a guest reaches nothing of an agent, not even one shared with Everyone", () => {
@@ -140,4 +142,27 @@ test("a guest holds no agent through the Everyone group, with no permission aske
     }).effect;
   assert.equal(effect("usr_bea"), "allow", "a member holds it through Everyone");
   assert.equal(effect("usr_gst"), "deny", "a guest does not");
+});
+
+test("what is shared with Everyone opens to a member and not to a guest, nor to an agent working for the guest; a small group the guest is in still opens", () => {
+  const s = world();
+  s.putResource({ id: "prj", type: "project", parent_id: "spc", label: 0, owner_id: "usr_ada", holds: 0 });
+  s.putPrincipal({ id: "agt_gst", kind: "agent", status: "active", name: "helper", owner: "usr_gst" } as never);
+  const give = (id: string, kind: "group" | "actor", subject: string) =>
+    s.putGrant({ id, subject_kind: kind, subject_id: subject, resource_type: "project", resource_id: "prj", level: "use" });
+  const reach = (principal: string, onBehalfOf?: string) =>
+    authorize(s, {
+      principal,
+      ...(onBehalfOf ? { actingFor: onBehalfOf } : {}),
+      action: { perm: null, level: "view" },
+      resource: { type: "project", id: "prj" },
+      now: NOW,
+    } as never).effect;
+  give("g_agent", "actor", "agt_gst");
+  give("g_team", "group", "grp_everyone");
+  assert.deepEqual([reach("usr_bea"), reach("agt_gst", "usr_bea")], ["allow", "allow"]);
+  assert.deepEqual([reach("usr_gst"), reach("agt_gst", "usr_gst")], ["deny", "deny"]);
+  s.addMember({ group: "grp_clients", member: "usr_gst" });
+  give("g_clients", "group", "grp_clients");
+  assert.deepEqual([reach("usr_gst"), reach("agt_gst", "usr_gst")], ["allow", "allow"]);
 });

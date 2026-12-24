@@ -47,7 +47,6 @@ test("live connector fills only authorized selected slots and scrubs values; del
   for (const [id, kind] of [
     ["usr_cvlimited", "person"],
     ["agt_cvweak", "agent"],
-    ["agt_cvstrong", "agent"],
   ] as const)
     seed.push(
       {
@@ -66,7 +65,7 @@ test("live connector fills only authorized selected slots and scrubs values; del
         trace_id: "1".repeat(32),
         actor: "usr_olivia",
         vis: "space",
-        payload: { holder: id, role: id === "agt_cvstrong" ? "rol_cvstrong" : "rol_cv" },
+        payload: { holder: id, role: "rol_cv" },
       },
       {
         id: `evt_cv_grant_${id}`,
@@ -112,6 +111,7 @@ test("live connector fills only authorized selected slots and scrubs values; del
     mineSecret = `fixture-mine-${crypto.randomUUID()}`;
   let sent = 0,
     globalReads = 0,
+    strongAgent = "",
     mode = "echo";
   let pauseDuringDNS: () => Promise<void> = async () => undefined;
   const d = await startDaemon({
@@ -156,7 +156,7 @@ test("live connector fills only authorized selected slots and scrubs values; del
           id: agent
             ? token.startsWith("weak")
               ? "agt_cvweak"
-              : "agt_cvstrong"
+              : strongAgent
             : token === "owner"
               ? "usr_olivia"
               : "usr_cvlimited",
@@ -271,9 +271,34 @@ test("live connector fills only authorized selected slots and scrubs values; del
     assert.equal(weak.status, 200, JSON.stringify(weak.body));
     assert.equal(weak.body.data.state, "down");
     assert.equal(sent, 1);
+    // a real agent: nothing can be shared with one that was never made
+    const agent = await call("owner", "agents.create", {
+      name: "Strong connector fixture",
+      sharing: "everyone",
+      idempotencyKey: "cv-agent",
+    });
+    assert.equal(agent.status, 200, JSON.stringify(agent.body));
+    strongAgent = agent.body.data.agent.agentId;
+    const role = await call("owner", "access.roles.assign", {
+      subject: { kind: "agent", id: strongAgent },
+      roleId: "rol_cvstrong",
+    });
+    assert.equal(role.status, 200, JSON.stringify(role.body));
+    for (const [type, id, level] of [
+      ["connector", "fixture_api", "manage"],
+      ["space", CORE_SPACE, "view"],
+    ]) {
+      const given = await call("owner", "access.share", {
+        resource: { type, id },
+        subject: { kind: "agent", id: strongAgent },
+        level,
+        idempotencyKey: `cv-agent-${type}`,
+      });
+      assert.equal(given.status, 200, JSON.stringify(given.body));
+    }
     const shared = await call("owner", "access.share", {
       resource: { type: "vault_item", id: itemId },
-      subject: { kind: "agent", id: "agt_cvstrong" },
+      subject: { kind: "agent", id: strongAgent },
       level: "use",
       idempotencyKey: "cv-share-agent",
     });

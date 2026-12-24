@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createBlobs, createFiles, createMembers } from "../src/seams/space-ports.ts";
+import { pinFiles } from "../../lib/pinned-files.ts";
 
 function invites(rows: { email: string | null; by: string | null; state?: string; at?: number }[]) {
   const db = new DatabaseSync(":memory:");
@@ -82,4 +83,24 @@ test("downloaded bytes go into Files through an upload slot and come back as the
       createBlobs({ call: async () => ({}), putToSlot: async () => undefined }).put("spc", new Uint8Array(1), "x/y"),
     /no upload slot/,
   );
+});
+
+test("while a held send goes out, only the version the person read is loaded", async () => {
+  let version = 1;
+  let after = 1;
+  const f = createFiles({
+    call: async (cap) => {
+      if (cap === "files.get") return { file: { name: "prices.txt", size: 3, version } };
+      version = after; // a write lands while the bytes are read
+      return { base64: Buffer.from("abc").toString("base64") };
+    },
+  });
+  const unpin = pinFiles([{ fileId: "fil_1", version: 1, name: "prices.txt" }]);
+  assert.equal((await f.read("spc", "fil_1")).name, "prices.txt");
+  after = 2;
+  await assert.rejects(() => f.read("spc", "fil_1"), /changed while the request waited/, "changed during the read");
+  after = 2;
+  await assert.rejects(() => f.read("spc", "fil_1"), /changed while the request waited/, "changed before it");
+  unpin();
+  assert.equal((await f.read("spc", "fil_1")).name, "prices.txt", "nothing is pinned once the send is over");
 });

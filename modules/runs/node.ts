@@ -4,6 +4,7 @@
 // A flow Run (automation, journey, routine) keeps its row there and gets a mirror node later; the tree is read from runs_node alone.
 // DECISION: every transition goes through moveNode, which compares the version it read (compare and set), checks the edge table, writes the state event and refuses anything else with a stable reason.
 // DECISION: events carry a key. The same key twice for one node is one event: a duplicate delivery, a replay after a restart and a retried call cannot count twice.
+import { SAME_STEP_TIMES, sameStepRepeats } from "../../lib/stuck-rule.ts";
 import { appendEvent } from "./node-log.ts";
 import { acceptResult, checkBrief } from "./brief.ts";
 import { clean, newRunId, nul, raise } from "./projections.ts";
@@ -564,9 +565,21 @@ function announce(ctx: RunsCtx, n: Node, from: NodeStatus | null, to: NodeStatus
   );
   // one event that says "this node is over", whichever way: what a parent that sleeps until it ends waits on (a wait on event run.node_ended with the node's runId)
   if (isTerminal(to))
-    ctx.emit("run.node_ended", `run/${n.id}`, clean({ runId: n.id, rootRun: n.rootRun, kind: n.kind, to }), {
-      vis: "participants",
-    });
+    // a terminal node's summary is words Vyre wrote ("Finished, exit 0 after 2 minutes."), so a waiter learns how the command ended; no other kind of node puts words on this event
+    ctx.emit(
+      "run.node_ended",
+      `run/${n.id}`,
+      clean({
+        runId: n.id,
+        rootRun: n.rootRun,
+        kind: n.kind,
+        to,
+        summary: n.kind === "terminal" ? n.summary : undefined,
+      }),
+      {
+        vis: "participants",
+      },
+    );
 }
 
 // ---- move ----
@@ -953,7 +966,6 @@ export const STEP_ICONS = ["read", "web", "term", "edit", "find", "think", "send
 const STUCK_IDLE_MS = 10 * 60_000;
 /** A call that is still in flight (a build, a big read) is given as long as the longest a call may run before it is called stuck: the terminal allows an hour. */
 const STUCK_INFLIGHT_MS = 60 * 60_000;
-const SAME_STEP_TIMES = 4;
 
 /**
  * Nodes that look stuck: running with no news for a while, or the same step (the same touched thing, not just the same tool) again and again. A node that is on a long step, or whose helpers are working, is not stuck.
@@ -1041,8 +1053,7 @@ export async function detectStuck(ctx: RunsCtx): Promise<Node[]> {
         .map((x) => parse<{ detail?: string }>(x["payload_json"])?.detail)
         .filter((d): d is string => typeof d === "string" && d !== "")
         .slice(0, SAME_STEP_TIMES);
-      if (touched.length === SAME_STEP_TIMES && new Set(touched).size === 1)
-        reason = `The same step ${SAME_STEP_TIMES} times in a row.`;
+      if (sameStepRepeats(touched)) reason = `The same step ${SAME_STEP_TIMES} times in a row.`;
     }
     if (!reason) continue;
     ctx.db.run(

@@ -46,7 +46,7 @@ test(
         "people.list": () => ({
           people: [
             { id: "usr_me", name: "Me" },
-            { id: "usr_aliza", name: "Aliza" },
+            { id: "usr_alina", name: "Alina" },
           ],
           channels: [{ id: "chn_mkt", threadId: "thr_mkt", name: "marketing" }],
           me: "usr_me",
@@ -146,10 +146,10 @@ test(
       await panel.click("#menu .mi:has-text('Every 15 minutes')");
       await shootAll(r, panel, "chrome2b-watch-sheet-picked");
       await panel.click('[data-a="wTell"]');
-      await panel.click('[data-a="wTellPerson"][data-k="usr_aliza"]');
+      await panel.click('[data-a="wTellPerson"][data-k="usr_alina"]');
       await panel.click('[data-a="wTellThread"][data-k="thr_mkt"]');
       assert.equal(await panel.$('[data-a="wTellPerson"][data-k="usr_me"]'), null);
-      assert.match((await panel.textContent('[data-a="wTell"]')) ?? "", /Also Aliza and #marketing/);
+      assert.match((await panel.textContent('[data-a="wTell"]')) ?? "", /Also Alina and #marketing/);
       await panel.click('[data-a="wGoal"]');
       assert.equal(
         await panel.getAttribute('[data-a="wGoalPick"][data-k="gol_lab8"]', "aria-checked"),
@@ -160,7 +160,7 @@ test(
       await shootAll(r, panel, "chrome2b-watch-sheet-tell-goal");
       await panel.click('[data-a="wStart"]');
       await panel.waitForSelector(".rowh");
-      assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tell, ["usr_aliza"]);
+      assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tell, ["usr_alina"]);
       assert.deepEqual(r.callsTo("automations.watches.save")[0]!.input.tellThreads, ["thr_mkt"]);
       assert.equal(r.callsTo("automations.watches.save")[0]!.input.goalId, "gol_lab8");
       const w = store[0];

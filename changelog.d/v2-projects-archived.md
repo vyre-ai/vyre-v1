@@ -1,0 +1,2 @@
+- An archived project can only be read. Everybody who had access still reads its chats, tasks and files, and nobody can write in them, also no agent and no automation. Archiving gives and takes no access.
+- When one change made while offline is refused, only that change comes back, with the reason. The rest of the offline work is saved. Before, one refusal kept all of it on the device.

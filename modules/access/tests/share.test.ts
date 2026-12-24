@@ -22,8 +22,11 @@ import {
   levelFor,
   lists,
   automationSenders,
+  audienceSet,
+  tvLists,
   deciders,
   myAccess,
+  notTheirsToShare,
   share,
   shareOf,
   sharesOf,
@@ -439,7 +442,16 @@ test("unshare by grant, by resource and subject, and by source (a project member
   });
   assert.equal(myAccess(r.ctx, "usr_b").filter((x) => x.type === "project").length, 3);
   assert.equal(await code(unshare(r.ctx, {})), "validation.bad_input");
-  assert.equal(await code(unshare(r.as("usr_a"), { source: src })), "permission.no_grant");
+  // who can not see the projects hears what they hear about one that is not there, and nothing is taken away
+  assert.deepEqual(await unshare(r.as("usr_a"), { source: src }), { revoked: 0 });
+  assert.equal(myAccess(r.ctx, "usr_b").filter((x) => x.type === "project").length, 3);
+  // who sees one of them is told why not
+  assert.equal(await code(unshare(r.as("usr_b"), { source: src })), "permission.no_grant");
+  // an Automation or a public form hears what a stranger hears; the server's own service is told no
+  const service = (id: string): ShareCtx => ({ ...r.ctx, principal: { kind: "service", id } });
+  for (const id of [`svc_${"a".repeat(32)}`, "svc_form_1"])
+    assert.deepEqual(await unshare(service(id), { source: src }), { revoked: 0 }, id);
+  assert.equal(await code(unshare(service("svc_engine"), { source: src })), "permission.no_grant");
   r.events.length = 0;
   assert.deepEqual(await unshare(r.ctx, { source: src }), { revoked: 2 });
   assert.deepEqual(
@@ -559,8 +571,9 @@ test("sharing a folder emits grant.created, access.changed and folder.shared in 
     subject: { kind: "person", id: "usr_b" },
     level: "use",
   });
-  assert.deepEqual(r.names(), ["grant.created", "access.changed", "folder.shared"]);
-  assert.deepEqual(r.events[2]?.payload, {
+  // the second grant.created is the folder owner's own row (share.ts keepOwnerRow)
+  assert.deepEqual(r.names(), ["grant.created", "grant.created", "access.changed", "folder.shared"]);
+  assert.deepEqual(r.events[3]?.payload, {
     folderId: f.id,
     subject: { kind: "person", id: "usr_b" },
     level: "use",
@@ -615,19 +628,19 @@ test("shares_of never lists the item itself or another person's private agent, b
   r.item("agt_dex", "usr_a", "agent");
   const store = r.store;
   putPrincipal(store, { id: "agt_dex", kind: "agent", name: "Dex" });
-  putPrincipal(store, { id: "agt_aliza", kind: "agent", name: "Assistant", owner: "usr_b" });
+  putPrincipal(store, { id: "agt_alina", kind: "agent", name: "Assistant", owner: "usr_b" });
   putPrincipal(store, { id: "agt_docs", kind: "agent", name: "Docs" });
-  setPrivate(store, "agt_aliza", true);
+  setPrivate(store, "agt_alina", true);
   store.bump();
   const a = r.as("usr_a");
   const res = { type: "agent" as const, id: "agt_dex" };
-  for (const id of ["agt_dex", "agt_aliza", "agt_docs"])
+  for (const id of ["agt_dex", "agt_alina", "agt_docs"])
     await share(a, { resource: res, subject: { kind: "agent", id }, level: "edit" });
   const seen = async (who: string): Promise<string[]> =>
     (await sharesOf(r.as(who), { resource: res })).shares.map((s) => s.grant.subject.id).sort();
-  assert.deepEqual(await seen("usr_a"), ["agt_docs", "usr_a"], "not itself, not Aliza's private agent");
+  assert.deepEqual(await seen("usr_a"), ["agt_docs", "usr_a"], "not itself, not Alina's private agent");
   await share(a, { resource: res, subject: { kind: "person", id: "usr_b" }, level: "view" });
-  assert.deepEqual(await seen("usr_b"), ["agt_aliza", "agt_docs", "usr_a", "usr_b"], "its own person still sees it");
+  assert.deepEqual(await seen("usr_b"), ["agt_alina", "agt_docs", "usr_a", "usr_b"], "its own person still sees it");
 });
 
 test("deciders names the people who hold Manage, and shows a caller who cannot see the resource nothing but those ids", async () => {
@@ -652,6 +665,16 @@ test("deciders names the people who hold Manage, and shows a caller who cannot s
     await code(deciders(r.as("usr_a"), { resource: { type: "site", id: "sit_none" } })),
     "validation.not_found",
   );
+});
+
+test("deciders of the Space are its owner and its admins; an admin is not added to the managers of a single thing", async () => {
+  const r = rig();
+  r.item("spc_test", null, "space");
+  r.store.resources.set("sit_x", { id: "sit_x", type: "site", parentId: "spc_test", label: "public", ownerId: "usr_a", holds: 0, row: { title: "sit_x" } });
+  r.store.setRoles("usr_b", ["rol_admin"]);
+  r.store.bump();
+  assert.deepEqual(await deciders(r.as("usr_c"), { resource: { type: "space", id: "spc_test" } }), { people: ["usr_admin", "usr_b"] });
+  assert.deepEqual(await deciders(r.as("usr_c"), { resource: { type: "site", id: "sit_x" } }), { people: ["usr_a"] });
 });
 
 test("folders: names are unique among siblings, a folder cannot move into itself or across scopes, counts follow the items", async () => {
@@ -859,6 +882,25 @@ test("a person's press gives the Automation's service use of what its steps name
   const again = await automationSenders(press, { automationId: "aut_flow", give: [], keep: [] });
   assert.ok(again.revoked >= 1, "a sender no step names loses its row");
   assert.equal([...store.grants.values()].filter((g) => g.source === "automation:aut_flow").length, 0);
+});
+
+test("an Automation whose step needs sight of the company gets view on it and nothing else, only when it is given", async () => {
+  const r = rig();
+  const press = { ...r.as("usr_b"), depth: 1 } as ShareCtx;
+  const company = { type: "space" as const, id: press.space };
+  r.item(press.space, null, "space");
+  storeOf(press).grants.set("gnt_b_co", { id: "gnt_b_co", subject: { kind: "person", id: "usr_b" }, resource: company, level: "view", conditions: {}, by: "usr_a", createdAt: NOW } as never);
+  storeOf(press).bump();
+  const store = storeOf(press);
+  const held = () => [...store.grants.values()].filter((g) => g.source === "automation:aut_web").map((g) => [g.resource.type, g.level]);
+  await automationSenders(press, { automationId: "aut_web", give: [], keep: [company] });
+  assert.deepEqual(held(), [], "kept is not given: a step this person did not write brings nothing");
+  await automationSenders(press, { automationId: "aut_web", give: [company], keep: [company] });
+  assert.deepEqual(held(), [["space", "view"]]);
+  await automationSenders(press, { automationId: "aut_web", give: [], keep: [company] });
+  assert.deepEqual(held(), [["space", "view"]], "it stays while a step needs it");
+  await automationSenders(press, { automationId: "aut_web", give: [], keep: [] });
+  assert.deepEqual(held(), [], "and goes when none does");
 });
 
 test("only a person's press reaches it: not a direct call, not an agent, not a service", async () => {
@@ -1080,4 +1122,107 @@ test("make owner: only the owner, only to an active person; the previous owner k
     "the previous owner keeps Manage",
   );
   assert.equal((await sharesOf(a, { resource: res })).mine, "manage");
+});
+
+test("the host mirrors a record's shares onto its folder by projfolder sources; a person or any other source gets no such cover", async () => {
+  const r = rig();
+  const folder = (await foldersCreate(r.ctx, { type: "site", name: "Record files" })).folder.id;
+  const host = { ...r.ctx, principal: { kind: "service", id: "svc_host" } } as typeof r.ctx;
+  const put = (who: typeof r.ctx, source: string, to: string) =>
+    share(who, { resource: { type: "folder", id: folder }, subject: { kind: "person", id: to }, level: "manage", source });
+  await put(host, "projfolder-maker:rec_1", "usr_a");
+  await put(host, "projfolder:rec_1", "usr_b");
+  assert.equal(myAccess(r.ctx as never, "usr_a").filter((x) => x.type === "folder" && x.id === folder).length, 1);
+  assert.equal(myAccess(r.ctx as never, "usr_b").filter((x) => x.type === "folder" && x.id === folder).length, 1);
+  assert.notEqual(await code(put(r.as("usr_c"), "projfolder:rec_1", "usr_c")), "no error", "a person with no level on the folder is refused");
+  const other = (await foldersCreate(r.ctx, { type: "site", name: "Other" })).folder.id;
+  assert.notEqual(
+    await code(share(host, { resource: { type: "folder", id: other }, subject: { kind: "person", id: "usr_c" }, level: "manage", source: "something:else" })),
+    "no error",
+    "a source that is not a project folder source goes through the delegation check",
+  );
+});
+
+test("a private agent's folder is shared by its person only: a tenant's service is refused like anyone else, the server's own is not", () => {
+  const r = rig();
+  r.item("fld_p", "usr_a", "folder", { agentHome: "agt_p" });
+  const res = r.store.resources.get("fld_p")!;
+  const refused = (kind: string, id: string): boolean =>
+    notTheirsToShare({ ...r.ctx, principal: { kind, id } as ShareCtx["principal"] }, r.store, res);
+  for (const id of ["svc_form_a1b2c3", "svc_site_shop", "svc_0123456789abcdef0123456789abcdef"])
+    assert.equal(refused("service", id), true, id);
+  assert.equal(refused("person", "usr_admin"), true);
+  assert.equal(refused("person", "usr_a"), false);
+  assert.equal(refused("service", "svc_host"), false);
+});
+
+test("a TV is given only lists the person pressing can open, never a closed one, and closing a list takes it off every TV", async () => {
+  const r = rig();
+  r.item("booking", null, "record_type");
+  r.item("salary", null, "record_type");
+  r.store.grants.set("gnt_keep", {
+    id: "gnt_keep",
+    subject: { kind: "person", id: "usr_admin" },
+    resource: { type: "record_type", id: "salary" },
+    level: "manage",
+    conditions: {},
+    by: "usr_admin",
+    createdAt: NOW,
+  } as never);
+  const onTv = () => [...r.store.grants.values()].filter((g) => g.source === "tv:tvp_1").map((g) => g.resource.id).sort();
+  const press = (may: boolean, who = "usr_admin") => ({ ...r.as(who), depth: 1, mayAll: () => may }) as ShareCtx;
+  const none = await tvLists(press(false, "usr_b"), { screenId: "tvp_1", lists: ["salary"] });
+  assert.deepEqual([onTv(), none.refused.map((x) => x.id)], [[], ["salary"]], "their own access is the ceiling");
+  await tvLists(press(true), { screenId: "tvp_1", lists: ["booking", "salary"] });
+  assert.deepEqual(onTv(), ["booking", "salary"]);
+  await audienceSet(r.as("usr_admin"), { resource: { type: "record_type", id: "salary" }, audience: "added" });
+  assert.deepEqual(onTv(), ["booking"], "closing the list takes it off the TV");
+  await tvLists(press(true), { screenId: "tvp_1", lists: ["booking", "salary"] });
+  assert.deepEqual(onTv(), ["booking"], "and it is not given again");
+});
+
+test("only a person's press gives a TV its lists: not a direct call, not an agent, not a service", async () => {
+  const r = rig();
+  r.item("booking", null, "record_type");
+  const input = { screenId: "tvp_1", lists: ["booking"] };
+  const press = { ...r.as("usr_admin"), depth: 1, mayAll: () => true } as ShareCtx;
+  for (const [who, ctx] of [
+    ["a direct call", { ...press, depth: 0 }],
+    ["an agent", { ...press, principal: { kind: "agent", id: "agt_a" } }],
+    ["a service", { ...press, principal: { kind: "service", id: "svc_x" } }],
+  ] as const)
+    await assert.rejects(tvLists(ctx as ShareCtx, input), /letting it in/, who);
+  assert.equal([...r.store.grants.values()].filter((g) => g.source === "tv:tvp_1").length, 0);
+  await tvLists(press, input);
+});
+
+test("a channel gives an Automation use of that channel and no sight of the company, never above the person's own access", async () => {
+  const r = rig();
+  const press = { ...r.as("usr_b"), depth: 1 } as ShareCtx;
+  const company = { type: "space" as const, id: press.space };
+  r.item(press.space, null, "space");
+  r.item("chn_open", null, "channel");
+  r.item("chn_other", null, "channel");
+  const store = storeOf(press);
+  for (const resource of [company, { type: "channel", id: "chn_open" }])
+    store.grants.set(`gnt_${resource.id}`, { id: `gnt_${resource.id}`, subject: { kind: "person", id: "usr_b" }, resource, level: "use", conditions: {}, by: "usr_a", createdAt: NOW } as never);
+  store.bump();
+  const held = () => [...storeOf(press).grants.values()].filter((g) => g.source === "automation:aut_post").map((g) => [g.resource.id, g.level]);
+  const open = { type: "channel" as const, id: "chn_open" };
+  const other = { type: "channel" as const, id: "chn_other" };
+  const said = await automationSenders(press, { automationId: "aut_post", give: [open, other], keep: [open, other] });
+  assert.deepEqual(held(), [["chn_open", "use"]]);
+  assert.deepEqual(said.refused, [other], "the person cannot give what they do not have");
+  // an open channel stores no level for somebody who may simply post there: the door is asked, for this channel and for posting
+  const asked: unknown[] = [];
+  const poster = { ...press, mayAll: (...q: unknown[]) => (asked.push(q), true) } as ShareCtx;
+  assert.deepEqual((await automationSenders(poster, { automationId: "aut_member", give: [other], keep: [other] })).refused, []);
+  assert.deepEqual(asked, [[["usr_b"], { perm: null, level: "use" }, other]]);
+  // and only for a channel: a mailbox still needs a level the person holds
+  r.item("mbx_other", null, "mailbox");
+  const box = { type: "mailbox" as const, id: "mbx_other" };
+  assert.deepEqual((await automationSenders(poster, { automationId: "aut_box", give: [box], keep: [box] })).refused.map((x) => x.id), ["mbx_other"]);
+  await automationSenders(press, { automationId: "aut_post", give: [company], keep: [open, company] });
+  await automationSenders(press, { automationId: "aut_post", give: [], keep: [open] });
+  assert.deepEqual(held(), [["chn_open", "use"]], "a channel alone does not hold on to sight of the company");
 });

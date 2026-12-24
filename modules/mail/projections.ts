@@ -16,7 +16,15 @@ export interface MailDb {
 export interface MailCtx {
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
+  /** set by the pipeline on a nested call, never by a caller */
+  callerCap?: string;
+  /** set by the pipeline, never by a caller: how deep the call is nested, the module that made it, and whether it was passed on for somebody else */
+  depth?: number;
+  callerModule?: string;
+  forwarded?: boolean;
   actingFor?: string;
+  /** The person who approved this call on a card. Not set when a person presses Send. */
+  approvedBy?: string;
   trace: { traceId: string };
   run?: string;
   now(): number;

@@ -2,8 +2,10 @@
 // owner floor and the agent's own rule), the fixed summary line of a hold, and the exact preview blocks.
 // Durable tables: migrations/0001_gate_holds.sql. Every statement names only gate_* tables (ctx.db refuses anything else, ARCH B2).
 // The act kinds below mirror manifests/gate.ts gateActs (frozen, ruling 9); the contract test of this module compares them.
+import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { holdTitle } from "../../lib/hold-words.ts";
+import { KEY_CAP, keyCardNote } from "../../lib/key-command.ts";
 import { outwardOf } from "../../lib/outward.ts";
 import { isTrustedService } from "../../lib/trust.ts";
 import { fail } from "../../host/src/routes/errors.ts";
@@ -25,6 +27,7 @@ export type ActKey =
   | "spend_raise"
   | "signin_change"
   | "admit"
+  | "authority"
   | "access"
   | "github_approval"
   | "agent_erase"
@@ -101,6 +104,7 @@ export const ACTS: readonly ActDef[] = [
     alwaysStops: true,
   }),
   act("admit", "Let someone in or change who can reach what", "medium", "record_card", "asker"),
+  act("authority", "Change who may do what or how much", "high", "record_card", "asker"),
   act("access", "Change the rules of access", "high", "record_card", "asker", { alwaysStops: true }),
   act("agent_erase", "Delete an agent for good", "high", "record_card", "asker", {
     alwaysStops: true,
@@ -144,11 +148,20 @@ export interface GateCtx {
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): { id: string };
   call?(cap: string, input: unknown, opts?: CallOpts): Promise<unknown>;
+  readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
+  /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
+  wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
   ): { effect: string };
+  /** May every one of these people do this, each on their own grants */
+  mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: { type: string; id: string | null }): boolean;
   schedule?(at: number | string, cap: string, input: unknown): Promise<string>;
+  keys?: {
+    started(): Promise<Array<{ key: string; principal: string; cap: string; at: number }>>;
+    release(key: string): Promise<boolean>;
+  };
   seal?: {
     seal(v: Uint8Array, scope: string): { keyId: string; nonce: string; bytes: string };
     unseal(s: { keyId: string; nonce: string; bytes: string }): Uint8Array;
@@ -301,6 +314,8 @@ const minRisk = (a: Risk | undefined, b: Risk | undefined): Risk | undefined =>
   a === undefined ? b : b === undefined ? a : RISK_RANK[a] <= RISK_RANK[b] ? a : b;
 
 export interface Effective {
+  /** Only the person it was asked of decides this one hold. */
+  personOnly?: boolean;
   hold: boolean;
   reason: string;
   approvers: string;
@@ -423,14 +438,24 @@ export interface Hold {
   step?: StepRef;
   /** Ask the person: the agent that asked the person this hold runs as (principal). Only that person approves it, and it runs as them. */
   askedBy?: PrincipalRef;
+  /** the mark over what the call points at, as the card showed it (stands.ts) */
+  stands?: string;
 }
 export interface StepRef {
   automationId: string;
   nodeId: string;
   defHash: string;
   ask?: boolean;
+  /** a person wrote every step and no agent started the Run; absent means no */
+  byPerson?: boolean;
+  /** nobody kept who wrote it, and a person can say on its page that it is theirs */
+  unkept?: boolean;
+  /** the Run filled in part of where this call goes, or what the code was given: only a yes for everybody covers it, and a press adds none */
+  filled?: boolean;
+  /** an agent filled in what this step sends: it goes by that agent's own rules */
+  chosen?: { agentId?: string; person?: string; threadId?: string };
 }
-const HOLD_SELECT_EXTRA = ", result, step, asked_by";
+const HOLD_SELECT_EXTRA = ", result, step, asked_by, stands";
 const HOLD_COLS = `id, act, cap_name, cap_version, input, input_hash, payload_hash, principal_kind, principal_id, acting_for, decision_id, run_id, thread_id, task_id, state, summary, approver, rule,
   created_at, expires_at, backstop_at, backstop_schedule, expire_schedule, escalated_at, sending_at, decided_at, decided_by, possibly_sent, error`;
 
@@ -470,6 +495,8 @@ function holdFrom(r: Raw): Hold {
   if (stp) h.step = JSON.parse(stp) as StepRef;
   const ab = str(r.asked_by);
   if (ab) h.askedBy = parse<PrincipalRef>(ab, { kind: "agent", id: "" });
+  const st = str(r.stands);
+  if (st) h.stands = st;
   const af = str(r.acting_for);
   if (af) h.actingFor = af;
   const run = str(r.run_id);
@@ -585,9 +612,16 @@ export function saveHold(db: Db, h: Hold): void {
   );
 }
 
+/** The id of the held item a call releases (a Chrome send names the page action it lets go): only that id, never the call's other words, so the panel can tie a hold to its card. */
+function heldIdOf(input: unknown): string | undefined {
+  const v = typeof input === "object" && input !== null ? (input as Record<string, unknown>)["heldId"] : undefined;
+  return typeof v === "string" && v.length > 0 && v.length <= 80 ? v : undefined;
+}
+
 export function holdOut(h: Hold): Record<string, unknown> {
   return clean({
     id: h.id,
+    heldId: heldIdOf(h.input),
     act: h.act,
     capName: h.capName,
     taskId: h.taskId,
@@ -654,6 +688,9 @@ export function summaryLine(a: ActDef, capName: string, input: unknown): string 
   return cut(parts.join(" "), 120);
 }
 
+/** What the card of a held act says when the server stopped while the act was running. */
+export const INTERRUPTED = "Vyre stopped while this was being done. It may already have happened, in part or whole. Check before you approve it again.";
+
 /** The sentence the card of a held signature send carries when the sender chose a preview copy: built by the server, with no word from the caller in it, so the person pressing Allow is told what it is. */
 export function plainCopyNote(a: ActDef, input: unknown): string | undefined {
   if (a.key !== "signature_send" || !isObj(input) || input.plainOk !== true) return undefined;
@@ -681,6 +718,16 @@ export function plainCopySigners(a: ActDef, input: unknown): string[] {
     .slice(0, 6);
 }
 
+/** What standsFor found, on the card (stands.ts): in the card's quiet note, which the chat and Needs you already show. A sentence that was there stays. */
+export const withAbout = <T extends { data: unknown }>(blocks: T[], about: string[], changed?: string): T[] =>
+  blocks.map((b, i) => {
+    if (i !== 0 || (about.length === 0 && !changed)) return b;
+    const d = b.data as { note?: string; noteBase?: string; about?: string[] };
+    const base = d.noteBase ?? (d.about ? "" : (d.note ?? ""));
+    const note = [changed ?? "", base, ...about].filter((x) => x !== "").join("\n");
+    return { ...b, data: { ...d, about, noteBase: base, note } };
+  });
+
 /** The exact preview (spec 2.14): the whole input, as the act kind's block, so the approver sees what will go out. */
 export function previewBlocks(
   a: ActDef,
@@ -688,7 +735,9 @@ export function previewBlocks(
   input: unknown,
   edited?: { by: string; at: number },
   holdId?: string,
-  names?: { people?: Record<string, string> },
+  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace },
+  possiblySent = false,
+  unnamed?: { note: string; noteSigners: string[] },
 ): { type: string; v: number; data: unknown }[] {
   // a held message in a person's words: who, by which channel, when, and what it says as Markdown (lib/outward.ts). The raw input stays beside it, because it is the exact act that was held.
   const outward = outwardOf(capName, input);
@@ -697,6 +746,10 @@ export function previewBlocks(
     outward.to = outward.to.map((r) =>
       r.kind === "person" && r.id && names.people![r.id] ? { ...r, name: names.people![r.id]! } : r,
     );
+  if (outward && names?.attachments) outward.attachments = names.attachments;
+  // an earlier try was cut off: the card says so above everything else, because approving it again may do it twice
+  const own = capName === KEY_CAP ? keyCardNote(input) : plainCopyNote(a, input);
+  const note = [possiblySent ? INTERRUPTED : "", own || unnamed?.note || names?.note || ""].filter((x) => x !== "").join(" ");
   return [
     {
       type: a.block,
@@ -705,8 +758,10 @@ export function previewBlocks(
         act: a.key,
         cap: capName,
         input,
+        // a change of members, in words that name who and where (a surface has only ids)
+        ...(names?.place ? { wants: placeShort(capName, input, names.place) } : {}),
         ...(holdId ? { holdId } : {}),
-        ...(plainCopyNote(a, input) ? { note: plainCopyNote(a, input), noteSigners: plainCopySigners(a, input) } : {}),
+        ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),
       },
     },
@@ -718,9 +773,10 @@ export { bindPayloadHash, payloadHasher } from "../../lib/payload-hasher.ts";
 export type { PayloadHasher } from "../../lib/payload-hasher.ts";
 
 /** Replace a held call's input and the two hashes made from it (the edit of a held message). */
-export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string): void {
+export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false): void {
   db.run(
-    "UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ? WHERE id = ? AND state = 'held' AND sending_at IS NULL",
+    // inRelease: the release itself writes the call out again, so it is the one that holds sending_at
+    `UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ? WHERE id = ? AND state = 'held'${inRelease ? "" : " AND sending_at IS NULL"}`,
     JSON.stringify(input ?? null),
     inputHash,
     payloadHash,

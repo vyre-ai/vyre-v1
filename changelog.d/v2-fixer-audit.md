@@ -1,0 +1,1 @@
+- Mail: the packages that read and send mail are updated. Four serious security findings, all from the part that turns HTML mail into text, are gone.

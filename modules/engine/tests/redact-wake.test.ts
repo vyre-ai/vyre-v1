@@ -14,7 +14,7 @@ import type { EngineHostSeam } from "../runtime.ts";
 const THREAD = "thr_redact";
 const logs: string[] = [];
 const THREADS = [
-  { threadId: THREAD, kind: "chat", starter: "usr_imran", agents: [{ agentId: "agt_intake", mode: "lead" as const }] },
+  { threadId: THREAD, kind: "chat", starter: "usr_ilian", agents: [{ agentId: "agt_intake", mode: "lead" as const }] },
 ];
 const say: DriverEvent[] = [
   { type: "text", text: "Reading it now." },
@@ -33,15 +33,15 @@ function hostFor(
     async call(cap) {
       if (cap === "engine.account.resolve")
         return {
-          accountRef: "#Imran_Anthropic",
-          payer: "usr_imran",
+          accountRef: "#Ilian_Anthropic",
+          payer: "usr_ilian",
           reason: "starter",
           allowed: true,
           itemId: "vit_aaaaaaaaaaaa",
         };
       if (cap === "engine.accounts.list")
-        return { accounts: [{ ref: "#Imran_Anthropic", driver: "claude_code", kind: "subscription", status: "ok" }] };
-      if (cap === "access.principals.get") return { principal: { name: "Imran Ibarra" } };
+        return { accounts: [{ ref: "#Ilian_Anthropic", driver: "claude_code", kind: "subscription", status: "ok" }] };
+      if (cap === "access.principals.get") return { principal: { name: "Ilian Ibarra" } };
       if (cap === "engine.turn.record_usage") return {};
       if (cap === "threads.get") return { thread: THREADS[0] };
       return {};
@@ -68,7 +68,7 @@ test("the request card goes into the chat it was asked in, as the agent, with th
         fileId: "fil_ret",
         name: "Rivera retainer.pdf",
         agentId: "agt_intake",
-        actingFor: "usr_imran",
+        actingFor: "usr_ilian",
         threadId: THREAD,
       },
     } as never,
@@ -93,7 +93,7 @@ test("the request card goes into the chat it was asked in, as the agent, with th
     await consumers["engine.redact_requested"].run(
       h.ctx as never,
       {
-        payload: { requestId: "rrq_2", fileId: "fil_ret", name: "x", agentId: "agt_intake", actingFor: "usr_imran" },
+        payload: { requestId: "rrq_2", fileId: "fil_ret", name: "x", agentId: "agt_intake", actingFor: "usr_ilian" },
       } as never,
     ),
     [],
@@ -110,10 +110,10 @@ test("Done wakes the agent in that chat with a note to read the redacted version
   const engine = (await ensureRuntime(h.ctx))!;
   const woke: string[] = [];
   const wake = engine.wake.bind(engine);
-  engine.wake = ((threadId: string, agentId: string) => {
+  engine.wake = ((threadId: string, agentId: string, o: Parameters<typeof wake>[2]) => {
     woke.push(`${threadId}:${agentId}`);
     takeHeldNotes(threadId, agentId).forEach((n) => notes.push(n));
-    return wake(threadId, agentId);
+    return wake(threadId, agentId, o);
   }) as typeof engine.wake;
   const notes: string[] = [];
   const done = await consumers["engine.redact_ready"].run(
@@ -123,9 +123,9 @@ test("Done wakes the agent in that chat with a note to read the redacted version
         requestId: "rrq_1",
         fileId: "fil_ret",
         name: "Rivera retainer.pdf",
-        by: "usr_imran",
+        by: "usr_ilian",
         agentId: "agt_intake",
-        actingFor: "usr_imran",
+        actingFor: "usr_ilian",
         threadId: THREAD,
       },
     } as never,
@@ -133,11 +133,11 @@ test("Done wakes the agent in that chat with a note to read the redacted version
   assert.deepEqual(done, ["rrq_1"], logs.join("\n"));
   assert.deepEqual(woke, [`${THREAD}:agt_intake`]);
   assert.equal(notes.length, 1);
-  assert.match(notes[0]!, /Imran Ibarra reviewed Rivera retainer\.pdf/);
+  assert.match(notes[0]!, /Ilian Ibarra reviewed Rivera retainer\.pdf/);
   assert.match(notes[0]!, /\[REDACTED\]/);
   assert.match(notes[0]!, /Do not guess/);
   assert.deepEqual(posts.at(-1)!.post.blocks, [
-    { type: "turn_status", v: 1, data: { state: "note", text: "Reviewed by Imran Ibarra" } },
+    { type: "turn_status", v: 1, data: { state: "note", text: "Reviewed by Ilian Ibarra" } },
   ]);
   hostSeams.setEngineHost(null);
 });

@@ -1,6 +1,6 @@
 # files.share_external
 
-Share files outside the Space
+Take back outside links to files
 
 Area: files. Risk: medium. Applies to: file, folder.
 
@@ -15,4 +15,3 @@ Area: files. Risk: medium. Applies to: file, folder.
 ## Capabilities that need it
 
 - files.revoke_external
-- files.share_external

@@ -8,6 +8,7 @@ import { seamFor, stateKinds } from "./state.ts";
 import type { InboxCtx } from "./projections.ts";
 import { matchClosingTask, matchNewClosingTask, recipientsSearchWithMembers } from "./handlers/recipients-members.ts";
 import { nameOldConversations } from "./handlers/match.ts";
+import { itemHeld } from "./handlers/purge.ts";
 
 /** A capability on one conversation: the access rules know no row for a conversation (an unmatched sender has no record above it), so the manifest binds these to the Space and the Inbox's own rule decides who may touch it. */
 const guarded =
@@ -79,6 +80,8 @@ export const periodic = {
 export const hostCalls = {
   "inbox.state_backfill": (ctx: InboxCtx, input: { dryRun?: boolean }) =>
     backfill(ctx, { dryRun: input?.dryRun !== false }),
+  /** Is this message, text or call on legal hold? See handlers/purge.ts. */
+  "inbox.held": (ctx: InboxCtx, i: { refId: string }) => itemHeld(ctx, i),
 };
 
 /**

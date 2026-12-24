@@ -1,0 +1,1 @@
+- Who was added to a private channel or taken out of it, and that it was archived, can now be read only by the people in that channel. Before, every member could find it in the event log, by the channel's id.

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS "notifications_items" (
   "count" REAL,
   "at" INTEGER,
   "seen_at" INTEGER,
+  "urgent" INTEGER,
   "actions" TEXT,
   "run_id" TEXT,
   "trace_id" TEXT,

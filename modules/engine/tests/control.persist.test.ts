@@ -138,7 +138,7 @@ test("a turn parked on a held tool call on one host is continued by the host tha
 
 test("the SQL queue orders and cancels like the memory queue", () => {
   const raw = openRaw();
-  const sql = sqlQueue(scopedDb("engine", raw, "t".repeat(32)));
+  const sql = sqlQueue(scopedDb("engine", raw, "t".repeat(32)), Date.now);
   const mem = createMemoryQueue();
   const row = (agentId: string, kind: "message" | "interrupt" | "wake", priority: number, steer = false) => ({
     threadId: THREAD,

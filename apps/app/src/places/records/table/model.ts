@@ -66,10 +66,13 @@ export interface Column {
   primary: boolean;
 }
 
+/** A text field only the system writes holds the id of another thing (a project's channel and folder): nobody reads it, so no list, card or table shows it. */
+export const isInnerId = (f: Pick<FieldDef, "type" | "writeOnlyBy">): boolean => f.type === "text" && (f.writeOnlyBy?.length ?? 0) > 0;
+
 /** The columns in order with their left edges. The primary (title) field comes first and stays; hidden fields drop out. */
 export function columnsOf(def: TypeDef, hidden: readonly string[]): Column[] {
   const primary = def.fields.find((f) => f.key === def.titleField) ?? def.fields[0];
-  const rest = def.fields.filter((f) => f !== primary && !hidden.includes(f.key));
+  const rest = def.fields.filter((f) => f !== primary && !hidden.includes(f.key) && !isInnerId(f));
   const ordered = primary ? [primary, ...rest] : rest;
   let left = 0;
   return ordered.map((field) => {

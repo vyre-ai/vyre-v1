@@ -1,4 +1,4 @@
-// Mount for TASKS_01 (lane l-tasks): the real Tasks page and task page over a runtime that answers the tasks capabilities with one Space's rows. Imran is the reader.
+// Mount for TASKS_01 (lane l-tasks): the real Tasks page and task page over a runtime that answers the tasks capabilities with one Space's rows. Ilian is the reader.
 //   ?view=list     Tasks, Mine: While you were away on top, Needs you with a review handed to him, work sent back by Omar's private agent ("Omar Reyes (Agent)"), a team task to Take and a
 //                  question, then Now, Next and Waiting on others (a team task Sara took).
 //   ?view=review   the task page of the review: the baton path by name, Approve and Send back.
@@ -21,9 +21,9 @@ export const title = "Tasks: your turn, teams, moves from your seat";
 
 const NOW = Date.UTC(2026, 10, 3, 9, 30);
 const DAY = 86_400_000;
-const ME = "usr_imran";
+const ME = "usr_ilian";
 const PEOPLE = [
-  { id: ME, name: "Imran Ibarra", kind: "person" },
+  { id: ME, name: "Ilian Ibarra", kind: "person" },
   { id: "usr_maya", name: "Maya Lin", kind: "person" },
   { id: "usr_sara", name: "Sara Khan", kind: "person" },
   { id: "usr_omar", name: "Omar Reyes", kind: "person" },
@@ -277,7 +277,7 @@ function runtime(paused: string | null): unknown {
     screens,
     call: async (cap: string, input: Row) => answer(cap, input),
     principals: live(PEOPLE),
-    me: { id: ME, name: "Imran Ibarra" },
+    me: { id: ME, name: "Ilian Ibarra" },
     assistant: { id: "agt_assistant", name: "Assistant" },
     clock: () => ({ now: NOW, offsetMin: 300 }),
     recordTitle: () => undefined,
@@ -342,7 +342,7 @@ function Page({ view, skin }: { view: string; skin: string }): ReactNode {
       },
     };
     return createThemeController({
-      personId: "imran",
+      personId: "ilian",
       spaceId: "nw",
       spaceSkin: { nw: skin },
       prefersDark: skin === "graphite",

@@ -131,7 +131,7 @@ test("a cron is said in words when it has a common shape", () => {
   assert.equal(cronWords("0 * * * *"), "Every hour");
   assert.equal(cronWords("*/15 * * * *"), "Every 15 minutes");
   assert.equal(cronWords("0 7 1 * *"), "On day 1 of every month at 7 am");
-  assert.equal(cronWords("5 4 * 2 *"), "On a schedule");
+  assert.equal(cronWords("5 4 * 2 *"), "On a schedule, at most once a day");
 });
 
 test("a step title is shortened in linear time, whatever hostile text it holds, and keeps its old reading", async () => {

@@ -20,13 +20,15 @@ import {
   raise,
   readPolicy,
   touch,
+  touchAndTell,
   visibleTo,
   whoIs,
   whoOn,
 } from "../projections.ts";
 import type { Assignee, Task, TaskState, TasksCtx } from "../projections.ts";
-import { afterReview, checkMove, commitMove, create, dependenciesAdd, label, submitTarget } from "./state.ts";
+import { afterReview, checkMaker, checkMove, commitMove, create, dependenciesAdd, label, submitTarget } from "./state.ts";
 import { postLine, syncThread } from "./thread.ts";
+import { reportToForum } from "./report.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -146,7 +148,7 @@ async function line(ctx: TasksCtx, t: Task, kind: string, body: string): Promise
   await postLine(ctx, t, cut(`${await didForLine(ctx, t)}${body}`, LINE_CHARS), `${kind}:${t.version}`);
 }
 
-/** An agent finishing a seat that belongs to the person it acts for says so, by name: "Assistant did this for Imran." Empty for anyone else. */
+/** An agent finishing a seat that belongs to the person it acts for says so, by name: "Assistant did this for Ilian." Empty for anyone else. */
 async function didForLine(ctx: TasksCtx, t: Task): Promise<string> {
   const person = ctx.actingFor;
   if (ctx.principal.kind !== "agent" || !person || !ctx.call) return "";
@@ -182,6 +184,7 @@ export async function submit(ctx: TasksCtx, input: In): Promise<unknown> {
   if (applied.took) await syncThread(ctx, t);
   const shown = Object.keys(outputs).length > 0 ? `\n\nDeliverable:\n${JSON.stringify(outputs, null, 2)}` : "";
   await line(ctx, t, "submit", `Submitted: ${summary}${shown}`);
+  await reportToForum(ctx, t, summary, to !== "done");
   return {
     task: out(ctx, t),
     next: to === "in_review" ? "review" : to === "awaiting_approval" ? "approval" : "done",
@@ -220,8 +223,7 @@ export async function agentOnIt(ctx: TasksCtx, input: In): Promise<unknown> {
     const applied = commitMove(ctx, t, "doing", checkMove(ctx, t, "doing"));
     if (applied.took) await syncThread(ctx, t);
   } else {
-    touch(ctx, ctx.db, t);
-    emitTask(ctx, ctx.db, "task.updated", t, { fields: ["workingNotes"] }, { type: "updated", by: ctx.principal.id });
+    touchAndTell(ctx, ctx.db, "task.updated", t, { fields: ["workingNotes"] }, { type: "updated", by: ctx.principal.id });
   }
   return { task: out(ctx, t) };
 }
@@ -253,7 +255,7 @@ export async function ask(ctx: TasksCtx, input: In): Promise<unknown> {
   const question = text(input.question);
   if (!question) raise(ctx, "validation.bad_input", "Write the question.", { errors: ["/question: required"] });
   if (t.state !== "todo" && t.state !== "doing") notYourTurn(ctx, t, "asking");
-  if (!holds(t, "assigned", whoOn(ctx, t, "act")))
+  if (!holds(ctx, t, "assigned", whoOn(ctx, t, "act")))
     raise(ctx, "validation.precondition_failed", "Only the person this step belongs to can do that.", {
       reason: "wrong_actor",
       action: "ask",
@@ -290,7 +292,7 @@ export async function block(ctx: TasksCtx, input: In): Promise<unknown> {
   const reason = text(input.reason);
   if (!reason) raise(ctx, "validation.bad_input", "Say what is in the way.", { errors: ["/reason: required"] });
   if (t.state !== "todo" && t.state !== "doing") notYourTurn(ctx, t, "reporting a block");
-  if (!holds(t, "assigned", whoOn(ctx, t, "act")))
+  if (!holds(ctx, t, "assigned", whoOn(ctx, t, "act")))
     raise(ctx, "validation.precondition_failed", "Only the person this step belongs to can do that.", {
       reason: "wrong_actor",
       action: "block",
@@ -323,6 +325,7 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
   const verdict = input.verdict;
   if (verdict === "approve") {
     const to = afterReview(t);
+    await checkMaker(ctx, t, to);
     const checked = checkMove(ctx, t, to, { note: text(input.note) || undefined });
     delete t.workingNotes[NOTE.fixes];
     commitMove(ctx, t, to, checked);
@@ -348,7 +351,7 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
   if (
     ctx.principal.kind !== "person" &&
     t.reviewLoops >= policy.reviewLoopLimit &&
-    holds(t, "reviewer", whoOn(ctx, t, "act"))
+    holds(ctx, t, "reviewer", whoOn(ctx, t, "act"))
   ) {
     const person = fallbackPerson(t);
     if (!person)
@@ -361,8 +364,7 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
     const from = t.reviewer ?? null;
     t.reviewer = person;
     t.workingNotes = { ...t.workingNotes, [NOTE.fixes]: JSON.stringify(fixes) };
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.assigned",
@@ -404,6 +406,7 @@ export async function decide(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "reason_required",
     });
   const to: TaskState = verdict === "approve" ? "done" : "doing";
+  await checkMaker(ctx, t, to);
   const checked = checkMove(ctx, t, to, { note: reason || undefined });
   if (verdict === "reject") t.workingNotes = { ...t.workingNotes, [NOTE.fixes]: JSON.stringify([reason]) };
   else delete t.workingNotes[NOTE.fixes];

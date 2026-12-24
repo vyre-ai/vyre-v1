@@ -1,0 +1,228 @@
+// Drawing the windows: each window's element and surface are made once and reused; a draw changes only the head, the classes and the order.
+// A window's body is another surface, mounted by name through ctx.mountSurface; when that name is not registered yet it shows its name, quietly.
+import type { App, Live } from "./app.ts";
+import { boxWords, followWords, giveBack, tellOwnBox } from "./box.ts";
+import { addHtml, setHtml, swapHtml } from "./dom.ts";
+import { backToFiles, roomPane } from "./stage.ts";
+import type { Pane } from "./stage.ts";
+import type { SurfaceCtx } from "./types.ts";
+import { esc, ic } from "./util.ts";
+import { hasMore } from "../more.ts";
+import { moreWindow } from "./stage.ts";
+import { capHtml, chatCapHtml, headHtml, overlayHtml } from "./windows.ts";
+
+/** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice, never a second one. */
+const GROUP_MS = 10_000;
+export function noticeFor(app: App, p: Pane, a: Record<string, unknown>): void {
+  const what = String(a["what"] ?? "");
+  const now = app.ctx.now();
+  const had = app.notices.get(p.key);
+  const sentence = typeof a["sentence"] === "string" && a["sentence"] ? a["sentence"] : "Couldn't load this. Try again.";
+  const retry = typeof a["retry"] === "function" ? (a["retry"] as () => void) : null;
+  if (had && had.what === what && now - had.at < GROUP_MS) {
+    had.at = now;
+    had.retry = retry ?? had.retry; // Try again means what failed last; a report without one keeps the button working
+    return;
+  }
+  app.notices.set(p.key, { what, at: now, sentence, retry });
+  const art = app.live.get(p.key)?.article;
+  if (art) drawNotice(app, p.key, art);
+}
+/** What failed has since gone through, so its notice and its Try again are gone. */
+function dropNotice(app: App, key: string, what: string): void {
+  if (app.notices.get(key)?.what !== what) return;
+  app.notices.delete(key);
+  app.live.get(key)?.article.querySelector(".x7-notice")?.remove();
+}
+function drawNotice(app: App, key: string, art: HTMLElement): void {
+  art.querySelector(".x7-notice")?.remove();
+  const n = app.notices.get(key);
+  if (!n) return;
+  const retry = n.retry ? `<button class="ib" data-act="notice-retry" data-key="${esc(key)}" aria-label="Try again" title="Try again">${ic("reload")}</button>` : "";
+  const html = `<div class="x7-notice" role="status"><span>${esc(n.sentence)}</span><span class="sp"></span>${retry}<button class="ib" data-act="notice-x" data-key="${esc(key)}" aria-label="Dismiss" title="Dismiss">${ic("close")}</button></div>`;
+  const head = art.querySelector(".sg-ph");
+  if (head) addHtml(head, "afterend", html);
+}
+
+/** The room says which thread it shows and what it is called (onAction type "thread"): a chat window takes that name, never the raw id. A project's window keeps the project's own name. */
+export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
+  const title = typeof a["title"] === "string" ? a["title"].trim() : "";
+  if (!title || p.target.kind !== "chat" || p.title === title) return;
+  const st = app.S.stage;
+  const mine = [...st.panes, ...st.shelf].find((x) => x.key === p.key);
+  if (!mine) return;
+  mine.title = title;
+  mine.target = { ...mine.target, title };
+  app.renderStage();
+}
+
+/** A screen that shows one thing by name (an agent\x27s page) calls its window after it. */
+export function nameWindow(app: App, key: string, title: string): void {
+  const st = app.S.stage;
+  const mine = [...st.panes, ...st.shelf].find((x) => x.key === key);
+  if (!mine || !title || mine.title === title) return;
+  mine.title = title;
+  app.renderStage();
+}
+
+/** A window moved to something inside itself (the Forum to a post, or back to its list with ""): the address follows, and the window stays. */
+export function moveWithin(app: App, key: string, id: string): void {
+  const st = app.S.stage;
+  const p = [...st.panes, ...st.shelf].find((x) => x.key === key);
+  if (!p) return;
+  p.at = id && id !== p.id ? id : undefined;
+  p.target = { ...p.target, at: p.at };
+  app.attach.sync();
+  app.syncNav();
+}
+
+export function installStage(app: App): void {
+  const { S, ctx } = app;
+  const projectOf = (id?: string) => S.projects.find((p) => p.id === id);
+  // the part of Settings the address asked for: the first Settings window opens there, once
+  const asked = (ctx.start ?? []).filter((t) => t.startsWith("page="));
+  const surfCtx = (p: Pane): SurfaceCtx => ({
+    view: p.view ?? "home",
+    ...(p.id ? { id: p.id } : {}),
+    theme: S.theme,
+    start: p.surface === "settings" ? asked.splice(0) : [],
+    data: ctx.data,
+    now: () => ctx.now(),
+    later: (ms, fn) => ctx.later(ms, fn),
+    speechSocket: ctx.speechSocket,
+    onAction: (a) => {
+      if (a.type === "away") return app.setAway(Boolean(a["on"]));
+      if (a.type === "failed") return noticeFor(app, p, a);
+      if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
+      if (a.type === "thread") return nameChat(app, p, a);
+      if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
+      if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
+      if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""));
+      ctx.onAction(a);
+    },
+    onOpen: (t) => {
+      if (p.surface === "data" && t.kind === "files") backToFiles(S.stage, p.key);
+      app.go(t);
+    },
+  });
+  const ensureLive = (p: Pane): Live => {
+    const have = app.live.get(p.key);
+    if (have) {
+      have.pane = p;
+      return have;
+    }
+    const article = document.createElement("article");
+    article.className = "sg-pane";
+    setHtml(article, '<div class="sg-main"><div class="sg-ph"></div><div class="sg-pb"></div></div>');
+    const body = article.querySelector(".sg-pb") as HTMLElement;
+    let mountEl = body;
+    if (p.conv) {
+      setHtml(body, '<div class="x7-roomv"><div class="sg-talkwork scroll x7-roomchat"></div></div>');
+      mountEl = body.querySelector(".x7-roomchat") as HTMLElement;
+    }
+    const surface = ctx.mountSurface ? ctx.mountSurface(p.surface, mountEl, surfCtx(p)) : null;
+    /* the guard every shell rule carries: the frame styles its own parts, never what a surface draws inside a window */
+    if (surface) mountEl.classList.add("v2-sf");
+    if (!surface) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
+    /* mounted on the whole of it first, so that Back inside the window has somewhere to go */
+    if (p.at) surface?.update({ id: p.at });
+    const l: Live = { pane: p, article, mount: mountEl, surface };
+    app.live.set(p.key, l);
+    followWords(app, l);
+    return l;
+  };
+  app.renderStage = () => {
+    const { stage: st } = S;
+    const keep = new Set([...st.panes, ...st.shelf].map((p) => p.key));
+    for (const [k, l] of app.live) {
+      if (keep.has(k)) continue;
+      l.surface?.unmount();
+      l.article.remove();
+      app.live.delete(k);
+      app.notices.delete(k);
+    }
+    const whole = st.panes.length === 0 || st.wallOver;
+    const over = st.panes.length > 0 && st.wallOver;
+    const { sg, stageEl, floor, home, panesEl, dock } = app;
+    sg.classList.toggle("whole", whole);
+    sg.classList.toggle("staged", !whole);
+    sg.classList.toggle("x7-over", over);
+    sg.dataset["focus"] = String(st.focus ?? -1);
+    /* a conversation on stage carries its own composer, so the stage runs to the bottom edge */
+    sg.classList.toggle("x7-inroom", !!roomPane(st));
+    stageEl.hidden = st.panes.length === 0 || over; // over the wall the windows are only their outlines (the .x7-under ghosts); their surfaces stay alive
+    stageEl.className = `sg-stage n${Math.max(1, st.panes.length)}`;
+    floor.hidden = !whole;
+    home.classList.toggle("vn-alone", st.panes.length === 0);
+    home.classList.toggle("on", over);
+    /* the mark lives in the stage while windows show (the stage's top edge is its anchor), and on the frame on the wall and over the windows */
+    const homeAt = st.panes.length > 0 && !over ? stageEl : sg;
+    if (home.parentElement !== homeAt) {
+      if (homeAt === stageEl) stageEl.prepend(home);
+      else sg.append(home);
+    }
+    const children: Node[] = [panesEl.querySelector(".x7-nback") as Node];
+    const handles = Array.from(panesEl.querySelectorAll(":scope > .x7-div"));
+    st.panes.forEach((p, i) => {
+      const a = ensureLive(p).article;
+      a.className = `sg-pane${i === st.focus ? " focus" : ""}${a.classList.contains("x7-notched") ? " x7-notched" : ""}${a.classList.contains("vn-cut") ? " vn-cut" : ""}`;
+      a.dataset["i"] = String(i);
+      a.dataset["kind"] = p.kind;
+      a.dataset["col"] = p.col;
+      a.dataset["key"] = p.key;
+      const g = st.grow[p.key];
+      a.style.flexGrow = g ? String(g) : "";
+      swapHtml(a.querySelector(".sg-ph") as HTMLElement, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p, S.projects), app.ctx.older) }));
+      drawNotice(app, p.key, a);
+      if (p.conv) {
+        const proj = projectOf(p.project);
+        const rv = a.querySelector(".x7-roomv") as HTMLElement;
+        rv.querySelector(".x7-capslot")?.remove();
+        addHtml(rv, "afterbegin", proj ? capHtml(proj) : chatCapHtml(p));
+        /* the pill stops short of the head's icons (40 px each); on the first window its left edge clears the notch (see footer.css) */
+        const icons = a.querySelectorAll(".sg-ph button").length;
+        /* the thread picker and the chat's own buttons sit between the pill and the icons, so the pill stops short of them too (footer.css) */
+        const clear = icons * 40 + 12;
+        a.style.setProperty("--x7-head-r", `${clear}px`);
+        (rv.querySelector(".x7-capslot") as HTMLElement).style.right = `calc(${clear}px + var(${proj ? "--x7-pick" : "--x7-btns"}))`;
+      }
+      children.push(a);
+      if (i < st.panes.length - 1) {
+        const d = (handles.shift() as HTMLElement | undefined) ?? document.createElement("div");
+        d.className = "x7-div";
+        d.title = "Drag to resize";
+        d.setAttribute("role", "separator");
+        d.setAttribute("aria-orientation", "vertical");
+        children.push(d);
+      }
+    });
+    /* a window that stays is not taken out and put back: that drops the keyboard's place and its scroll */
+    for (const c of Array.from(panesEl.childNodes)) if (!children.includes(c)) c.remove();
+    children.forEach((c, i) => {
+      if (panesEl.childNodes[i] !== c) panesEl.insertBefore(c, panesEl.childNodes[i] ?? null);
+    });
+    panesEl.classList.toggle("x7-divs", st.panes.length > 1);
+    panesEl.classList.toggle("x7-foc0", st.focus === 0);
+    const arts = st.panes.map((p) => (app.live.get(p.key) as Live).article);
+    arts.forEach((a) => a.classList.remove("x7-chatside", "x7-chatdef", "x7-resside"));
+    if (st.panes.length === 2 && st.panes[0]?.conv && !st.panes[1]?.conv) {
+      (arts[0] as HTMLElement).classList.add("x7-chatside");
+      (arts[1] as HTMLElement).classList.add("x7-resside");
+      if (!st.grow[(st.panes[0] as Pane).key]) (arts[0] as HTMLElement).classList.add("x7-chatdef");
+    }
+    /* the under-layer the notch draws behind the wall */
+    app.root.querySelector(".x7-under")?.remove();
+    if (over) addHtml(sg, "afterbegin", `<div class="x7-under" aria-hidden="true">${st.panes.map((_, i) => `<div class="x7-ghost7${i === 0 ? " x7-notched" : ""}"></div>`).join("")}</div>`);
+    /* the floating composer is for the wall and for a window with no conversation beside it; a conversation has its own inside its window */
+    dock.hidden = !!roomPane(st) && !st.wallOver;
+    tellOwnBox(app);
+    boxWords(app);
+    app.root.querySelector(".x7-ovl")?.remove();
+    if (S.ov) addHtml(sg, "beforeend", overlayHtml(st));
+    app.attach.sync();
+    app.syncNav();
+    app.renderTop();
+    app.renderLayers();
+    app.notch.fit();
+  };
+}

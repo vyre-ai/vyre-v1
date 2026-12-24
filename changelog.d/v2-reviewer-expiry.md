@@ -1,0 +1,2 @@
+- A page that was shared until a certain time is closed when that time comes. Before, somebody who had opened it could go on.
+- Somebody a private page is shared with for viewing can now open it at its own web address. Before, only people who could edit it got in there.

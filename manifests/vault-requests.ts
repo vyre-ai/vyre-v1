@@ -63,6 +63,8 @@ const connectCard = t.obj({
   untested: t.opt(t.bool()),
   /** the host a typed key is tried against, said on Ask when the connector is not built in */
   checksWith: t.opt(t.str()),
+  /** set with checksWith when the app is not on Vyre's list: who added it, said on the card */
+  addedBy: t.opt(t.str()),
   connectedBy: t.opt(id.user),
   connectionId: t.opt(id.connection),
   usedBy: t.arr(principalRef),
@@ -176,6 +178,7 @@ export default defineManifest({
       "Supply the key: attach an existing item, or save new fields as an item in the requested folder; say who may use it through the agent that asked",
       {
         ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           requestId: reqId,
           itemId: t.opt(id.vaultItem),
@@ -206,6 +209,8 @@ export default defineManifest({
       {
         ...V,
         idem: "key",
+        // an app on Vyre's own list is not held: the card only asks, and nothing is connected until a person types the key. An app somebody added can carry any address: in Auto its card still comes at once when a person published that address (the card names them and the address), and one an agent published is
+        gate: { act: "authority", scope: "keys", when: "connect.own_address(input)" },
         in: {
           service: t.str({ examples: ["Fathom"] }),
           reason: t.opt(t.str()),
@@ -252,6 +257,7 @@ export default defineManifest({
       "Try the key, connect the service and keep the key; nothing is kept unless the key works. The values are in this call only",
       {
         ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           requestId: reqId,
           fields: t.opt(t.arr(t.obj({ key: fieldKey, value: t.str() }))),

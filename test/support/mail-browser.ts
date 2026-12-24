@@ -150,6 +150,8 @@ export async function seat(
   const ctx = await s.browser.newContext(
     o.touch ? { viewport: o.touch, hasTouch: true, isMobile: false } : { viewport: SIZES.desktop },
   );
+  // The test loader wraps named functions in __name(...). A function sent to the page needs that helper there, or the whole script throws and what it stands in for is silently missing.
+  await ctx.addInitScript("window.__name = window.__name || ((f) => f);");
   await ctx.addInitScript((v: string) => {
     try {
       if (!localStorage.getItem("vyre.session.v1")) localStorage.setItem("vyre.session.v1", v);

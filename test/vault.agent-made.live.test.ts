@@ -3,14 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, listAll, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { KEY, boot, connect, hostLog, listAll, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { giveYes, goesOn } from "./support/give-yes.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
-import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 
 const WHO = ["usr_olivia", "usr_mia"];
 interface Seen {
   asker: string;
-  account: string;
   tool: string;
   ok: boolean;
   text: string;
@@ -21,47 +20,16 @@ test(
   { timeout: 180_000 },
   async () => {
     const seen: Seen[] = [];
-    const model: OpenSession = async (spec) => {
-      const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
-      let n = 0;
-      return {
-        warm: true,
-        async *send(input: TurnInput): AsyncGenerator<DriverEvent> {
-          const body = String(input.trigger?.body ?? "");
-          const m = /^(vault_item_put|vault_item_get|vault_items_list) (\{.*\})$/.exec(body);
-          if (!m) {
-            yield { type: "done" };
-            return;
-          }
-          const run = async function* (
-            tool: string,
-            args: unknown,
-          ): AsyncGenerator<DriverEvent, { ok: boolean; content: unknown }> {
-            const id = `c${++n}`;
-            const p = new Promise<{ ok: boolean; content: unknown }>((r) => waiting.set(id, r));
-            yield { type: "tool_call", id, name: tool, input: args };
-            return p;
-          };
-          yield* run("tool_search", { query: m[1] });
-          const r = yield* run(m[1]!, JSON.parse(m[2]!));
-          seen.push({
-            asker: spec.asker,
-            account: spec.account?.ref ?? "",
-            tool: m[1]!,
-            ok: r.ok,
-            text: JSON.stringify(r.content),
-          });
-          yield { type: "text", text: `${m[1]} done` };
-          yield { type: "done" };
-        },
-        sendToolResult(id: string, r: { ok: boolean; content: unknown }) {
-          waiting.get(id)?.(r);
-        },
-        inject() {},
-        async cancel() {},
-        async close() {},
-      } as EngineSession;
-    };
+    const model = scriptedModel(
+      goesOn(async function* (input, run) {
+        const m = /^(vault_item_put|vault_item_get|vault_items_list) (\{.*\})$/.exec(String(input.trigger?.body ?? ""));
+        if (!m) return;
+        yield* run("tool_search", { query: m[1] });
+        const r = yield* run(m[1]!, JSON.parse(m[2]!));
+        seen.push({ asker: input.asker, tool: m[1]!, ok: r.ok, text: JSON.stringify(r.content) });
+        yield { type: "text", text: `${m[1]} done` };
+      }),
+    );
     // providers.add asks the provider whether it accepts the key, with the process's own fetch. Box A has the real internet, which refuses a made-up key (the existing team live tests fail there for this reason);
     // a stand-in answers only that one address.
     const realFetch = globalThis.fetch;
@@ -140,16 +108,21 @@ test(
           () => hostLog(d),
         );
       };
-      const made = await turn("usr_olivia", "vault_item_put", {
+      const putting = turn("usr_olivia", "vault_item_put", {
         folderId: folder.folder.id,
         name: "Key made for Olivia",
         kind: "api_key",
         fields: [{ key: "api_key", value: "fake-live-value" }],
         idempotencyKey: "live-vault-1",
       });
+      // a key others can use too is put there with her yes
+      await giveYes((cap, input) => ok("usr_olivia", cap, input as Record<string, unknown>), "vault.item.put");
+      const made = await putting;
       assert.equal(made.ok, true, `the agent puts the key for Olivia: ${made.text.slice(0, 300)}`);
-      const itemId = /"id":"(vit_[A-Za-z0-9]+)"/.exec(made.text)?.[1];
-      assert.ok(itemId, `the item id is in the answer: ${made.text.slice(0, 300)}`);
+      // after a yes the agent hears "approved" and never the answer of a Vault call, so the key is looked up by its name
+      assert.equal(made.text, '{"approved":true}');
+      const itemId = (await ok("usr_olivia", "vault.items.list", { q: "Key made for Olivia" })).items[0]?.id as string;
+      assert.ok(itemId, "Olivia sees the key");
       const rows: Seen[] = [];
       for (const who of ["usr_olivia", "usr_mia", "usr_olivia", "usr_mia"]) {
         rows.push(await turn(who, "vault_item_get", { itemId }));

@@ -3,6 +3,11 @@
 export const SSO_FAILED_LINE = "Single sign-on did not finish. Try again or use your password.";
 export const SSO_SECOND_FACTOR_LINE = "This Space asks for a second factor. Sign in with your password and code.";
 
+/** A company that allows no password is never told to use one. */
+export function failedLine(line: string | null, options: { password?: boolean } | null): string | null {
+  return options?.password === false ? (line?.replace(" or use your password", "") ?? null) : line;
+}
+
 export function ssoStartUrl(baseUrl: string, provider: string, returnTo: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/auth/sso/${encodeURIComponent(provider)}/start?return=${encodeURIComponent(returnTo)}`;
 }

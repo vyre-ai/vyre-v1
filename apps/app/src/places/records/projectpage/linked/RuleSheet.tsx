@@ -99,8 +99,8 @@ export function RuleSheet({
       {f.kind === "record_filter" ? (
         <>
           {field("type", "Record type", "recordType", "invoice")}
-          {field("field", "Field", "field", "client")}
-          {field("equals", "Equals", "equals", "Harbor")}
+          {field("field", "Field", "field", "status")}
+          {field("equals", "Equals", "equals", "Paid")}
         </>
       ) : null}
       {problem !== "" ? (

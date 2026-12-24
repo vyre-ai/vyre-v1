@@ -1,0 +1,1 @@
+- The new file page can send a PDF for signature: choose who signs, add a message, set how long the link lasts. Afterwards the page says who was emailed and gives a link to copy, and shows who has signed.

@@ -1,13 +1,13 @@
 // Prefix cache and request shape (ARCH 6.6): the stable system blocks and the sorted tool list are hashed and marked so a resumed chat's first token reads the provider's cache;
-// compaction at 80% of the window keeps the prompt inside it.
+// compaction past the model's token trigger starts again from one summary.
 import { readsEpoch } from "../src/tools/reads-epoch.ts";
 import { reportWindow } from "../src/transcript/windows.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ADAPTERS,
-  COMPACT_AT,
   compact,
+  compactTrigger,
   createApiDriver,
   createPrefixTracker,
   geminiSchema,
@@ -87,18 +87,22 @@ test("prefixHash: same for any tool order and any volatile text, different when 
   );
 });
 
-test("anthropic: the cache marker sits on the last stable block and on the last tool; volatile text comes after it", async () => {
+test("anthropic: the cache marker sits on the last stable block and on the last tool; the clock block is not in the system text but the last message", async () => {
   const { f, run } = await once("anthropic");
   await run();
   const body = f.requests[0]?.body as any;
   assert.deepEqual(
-    body.system.map((b: any) => b.text),
-    ["You are Intake, an agent in this Space.", "VYRE.md: the guide.", "Today is Saturday."],
+    body.system.map((b: any) => b.text).slice(0, 2), // standard-ok: a test reads the untyped JSON of a request body
+    ["You are Intake, an agent in this Space.", "VYRE.md: the guide."],
   );
+  assert.match(body.system[2].text, /^Vyre sends its own notes for each turn after the conversation, as a system message or inside <vyre-operator-[0-9a-f]{12}> and <\/vyre-operator-[0-9a-f]{12}>\./, "the session's tag is named once, in the fixed text");
+  assert.equal(body.system.length, 3);
   assert.deepEqual(
     body.system.map((b: any) => Boolean(b.cache_control)),
-    [false, true, false],
+    [false, false, true],
   );
+  assert.equal(body.messages.at(-1).role, "system", "what changes each turn rides at the end");
+  assert.match(body.messages.at(-1).content, /Today is Saturday\.$/);
   assert.deepEqual(
     body.tools.map((t: any) => t.name),
     ["chat_post", "records_list"],
@@ -119,15 +123,16 @@ test("openai: the prefix hash is the prompt cache key; xai and openrouter do not
   const o = await once("openai");
   await o.run();
   const ob = o.f.requests[0]?.body as any;
-  assert.equal(ob.prompt_cache_key, prefixHash(sys, tools, "gpt-5"));
+  const paras = String(ob.messages[0].content).split("\n\n");
+  assert.equal(ob.prompt_cache_key, prefixHash([...sys.filter((b) => b.stable), { text: paras[2]!, stable: true }], tools, "gpt-5"));
   assert.equal(ob.max_completion_tokens, 16_384);
   assert.equal(ob.max_tokens, undefined);
   assert.deepEqual(ob.stream_options, { include_usage: true });
   assert.equal(ob.messages[0].role, "system");
-  assert.equal(
-    ob.messages[0].content,
-    "You are Intake, an agent in this Space.\n\nVYRE.md: the guide.\n\nToday is Saturday.",
-  );
+  assert.deepEqual(paras.slice(0, 2), ["You are Intake, an agent in this Space.", "VYRE.md: the guide."]);
+  assert.match(paras[2]!, /^Vyre sends its own notes for each turn after the conversation, as a system message or inside <vyre-operator-[0-9a-f]{12}> and <\/vyre-operator-[0-9a-f]{12}>\./);
+  assert.match(ob.messages.at(-1).content, /^<vyre-operator-[0-9a-f]{12}>\n[\s\S]*Today is Saturday\.\n<\/vyre-operator-[0-9a-f]{12}>$/);
+  assert.equal(ob.messages.at(-1).role, "user");
   assert.deepEqual(
     ob.tools.map((t: any) => t.function.name),
     ["chat_post", "records_list"],
@@ -149,7 +154,7 @@ test("openrouter: an Anthropic model gets the cache marker on the stable prefix,
   assert.equal(b.model, "anthropic/claude-sonnet-5-5");
   assert.deepEqual(
     b.messages[0].content.map((p: any) => Boolean(p.cache_control)),
-    [false, true, false],
+    [false, false, true],
   );
   assert.deepEqual(b.usage, { include: true });
   assert.deepEqual(b.provider, { data_collection: "deny" });
@@ -166,10 +171,8 @@ test("google: system instruction, sorted function declarations without keywords 
   );
   assert.equal(req?.headers["x-goog-api-key"], "sk-test-0123456789abcdef");
   const b = req?.body as any;
-  assert.equal(
-    b.systemInstruction.parts[0].text,
-    "You are Intake, an agent in this Space.\n\nVYRE.md: the guide.\n\nToday is Saturday.",
-  );
+  assert.deepEqual(String(b.systemInstruction.parts[0].text).split("\n\n").slice(0, 2), ["You are Intake, an agent in this Space.", "VYRE.md: the guide."]);
+  assert.match(String(b.contents.at(-1).parts.at(-1).text), /^<vyre-operator-[0-9a-f]{12}>\n[\s\S]*Today is Saturday\.\n<\/vyre-operator-[0-9a-f]{12}>$/);
   assert.deepEqual(
     b.tools[0].functionDeclarations.map((d: any) => d.name),
     ["chat_post", "records_list"],
@@ -196,7 +199,9 @@ test("a session notes whether each call's prefix matched the last, and counts th
   assert.equal(s.prefix.expectedMisses, 1, "the first call writes the prefix");
   assert.equal(s.prefix.expectedHits, 1, "the resumed chat's second call reads it");
   assert.equal(s.prefix.cacheReadTokens, 2000, "1000 tokens read from cache per call, as the provider reported");
-  assert.equal(s.prefix.lastHash, prefixHash(sys, tools, "claude-sonnet-5-5"));
+  // the stable system text carries the session's random tag line, so the hash is this session's own
+  assert.match(String(s.prefix.lastHash), /^[0-9a-f]{16}$/);
+  assert.notEqual(s.prefix.lastHash, prefixHash(sys, tools, "claude-sonnet-5-5"));
 
   // The same chat after an edit to the guide: a miss, and the hash moves.
   const t = createPrefixTracker();
@@ -232,14 +237,14 @@ test("the wire request is identical across sends when only the thread grows: the
 const big = (n: number, role: "user" | "assistant" = "user"): Msg =>
   role === "user" ? { role: "user", text: "x".repeat(n) } : { role: "assistant", text: "y".repeat(n), calls: [] };
 
-test("compaction: under 80% of the window nothing changes", async () => {
+test("compaction: under the model's token trigger nothing changes", async () => {
   const messages: Msg[] = [big(4_000), big(4_000, "assistant"), big(4_000)];
   const out = await compact(fixedTokens(sys, tools), messages, 100_000);
   assert.equal(out.dropped, 0);
   assert.deepEqual(out.messages, messages);
 });
 
-test("compaction: over 80% the oldest messages become one summary, the newest stay, the cut falls on a user message", async () => {
+test("compaction: over the trigger everything becomes one summary; nothing is kept word for word", async () => {
   const window = 10_000;
   const messages: Msg[] = [];
   for (let i = 0; i < 12; i++) {
@@ -248,21 +253,35 @@ test("compaction: over 80% the oldest messages become one summary, the newest st
   }
   messages.push(big(400));
   let given: readonly Msg[] = [];
-  const out = await compact(fixedTokens(sys, tools), messages, window, async (dropped) => {
-    given = dropped;
-    return "SUMMARY OF EARLIER";
-  });
-  assert.ok(out.dropped > 0 && out.dropped < messages.length);
-  assert.equal(given.length, out.dropped);
+  const out = await compact(
+    fixedTokens(sys, tools),
+    messages,
+    window,
+    async (dropped) => {
+      given = dropped;
+      return "SUMMARY OF EARLIER";
+    },
+    undefined,
+    false,
+    compactTrigger("", window),
+  );
+  assert.equal(out.dropped, messages.length);
+  assert.equal(given.length, messages.length, "the summarizer is given the whole conversation");
+  assert.equal(out.messages.length, 1, "the next request starts from the summary alone");
   assert.equal(out.messages[0]?.role, "user");
-  assert.match((out.messages[0] as { text: string }).text, /^Earlier in this conversation .*\nSUMMARY OF EARLIER$/s);
-  assert.deepEqual(out.messages.at(-1), messages.at(-1), "the newest message is untouched");
+  assert.match((out.messages[0] as { text: string }).text, /^Earlier in this conversation .*\nSUMMARY OF EARLIER\n\nThe newest message, not answered yet:\nx{400}$/s);
   const total = fixedTokens(sys, tools) + out.messages.reduce((n, m) => n + msgTokens(m), 0);
-  assert.ok(total <= window * COMPACT_AT, `compacted prompt is ${total} tokens, over ${window * COMPACT_AT}`);
+  assert.ok(total <= window * 0.85, `compacted prompt is ${total} tokens`);
 });
 
-test("compaction never separates a tool call from its results and falls back to a plain extract when the summarizer fails", async () => {
-  const call = { id: "c1", name: "records_list", input: {} };
+test("the trigger is a token count per model, 150,000 by default, and never past what the window holds", () => {
+  assert.equal(compactTrigger("claude-sonnet-5-5", 1_000_000), 150_000);
+  assert.equal(compactTrigger("gpt-5", 200_000), 150_000);
+  assert.equal(compactTrigger("small-local-model", 32_000), Math.floor(32_000 * 0.85));
+});
+
+test("compaction in the middle of a turn: the summary alone, with each call and result in the fallback extract when the summarizer fails", async () => {
+  const call = { id: "c1", name: "records_list", input: { type: "lead" } };
   const messages: Msg[] = [
     big(24_000),
     { role: "assistant", text: "", calls: [call] },
@@ -275,17 +294,15 @@ test("compaction never separates a tool call from its results and falls back to 
   const out = await compact(fixedTokens(sys, tools), messages, 20_000, async () => {
     throw new Error("no model");
   });
-  assert.ok(out.dropped > 0);
-  const first = out.messages[1];
-  assert.ok(first, "something follows the summary");
-  assert.notEqual(first.role, "tool", "a result is never left without its call");
-  assert.match((out.messages[0] as { text: string }).text, /Asked: x+/);
-  for (const [i, m] of out.messages.entries())
-    if (m.role === "tool")
-      assert.equal(out.messages[i - 1]?.role === "assistant" || out.messages[i - 1]?.role === "tool", true);
+  assert.equal(out.dropped, messages.length);
+  assert.equal(out.messages.length, 1, "no tool message and no earlier assistant message is left to be separated from its call");
+  const text = (out.messages[0] as { text: string }).text;
+  assert.match(text, /Asked: x+/);
+  assert.match(text, /Called records_list with \{"type":"lead"\}/);
+  assert.match(text, /Result of records_list \(data\): "ok"/);
 });
 
-test("a long thread is compacted inside a send, and the request that goes out fits the window", async () => {
+test("a long thread is compacted inside a send, and the request that goes out starts from the summary", async () => {
   reportWindow(MODELS.anthropic, 200_000, "anthropic"); // the provider's own list said 200k for this model
   const history = Array.from({ length: 40 }, (_, i) =>
     msg(i + 1, i % 2 === 0 ? "dana" : "intake", "w".repeat(20_000), i % 2 === 0 ? "person" : "agent"),
@@ -304,9 +321,9 @@ test("a long thread is compacted inside a send, and the request that goes out fi
   for await (const e of session.send(turnInput(MODELS.anthropic, history))) events.push(e);
   assert.equal(session.stats().compactions, 1);
   assert.equal(readsEpoch("turn1") > 0, true, "a compaction forgets what the turn read, so a repeat read is whole");
-  const msgs = (f.requests[0]?.body as any).messages as any[];
-  assert.ok(msgs.length < 41);
+  const msgs = ((f.requests[0]?.body as any).messages as any[]).filter((m) => m.role !== "system"); // standard-ok: a test reads the untyped JSON of a request body
+  assert.equal(msgs.length, 1, "the request is the summary alone");
   assert.match(msgs[0].content[0].text, /short summary/);
-  assert.equal(msgs.at(-1).content[0].text.endsWith("Now what?"), true);
+  assert.equal(msgs.at(-1).content[0].text.endsWith("Now what?"), true, "the newest message closes the summary");
   assert.equal(events.at(-1)?.type, "done");
 });

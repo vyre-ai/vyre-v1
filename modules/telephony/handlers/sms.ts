@@ -10,6 +10,7 @@
 // (rate_limit.exceeded): waiting a day silently is worse than telling the sender. Outside the window the text is queued and sent by a scheduled call.
 // DECISION: pictures (mediaFileIds) need a public address for each file, which the Space does not give Twilio yet, so a text with pictures is refused with a plain message rather than sent without them.
 import { HostError, fail } from "../../../host/src/routes/errors.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
 import {
   actorOf,
   bad,
@@ -242,16 +243,16 @@ function capCheck(ctx: TelCtx, numberId: string, caps: Caps, now: number): void 
     }
   }
   if (hour + 1 > caps.perHour) {
-    throw fail("rate_limit.exceeded", ctx.trace.traceId, {
+    throw noEffect(fail("rate_limit.exceeded", ctx.trace.traceId, {
       message: "This number reached its hourly text limit.",
       details: { limit: "perHour", max: caps.perHour, resetAt: (oldestHour || now) + HOUR },
-    });
+    }));
   }
   if (day + 1 > caps.perDay) {
-    throw fail("rate_limit.exceeded", ctx.trace.traceId, {
+    throw noEffect(fail("rate_limit.exceeded", ctx.trace.traceId, {
       message: "This number reached its daily text limit.",
       details: { limit: "perDay", max: caps.perDay, resetAt: (oldestDay || now) + DAY },
-    });
+    }));
   }
 }
 

@@ -14,7 +14,8 @@ test("PWA manifest declares an installable standalone Vyre app", () => {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
   assert.equal(manifest.name, "Vyre");
   assert.equal(manifest.short_name, "Vyre");
-  assert.equal(manifest.start_url, "/chat");
+  // the installed app opens the plain address, which opens the new screens
+  assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.theme_color, "#ffffff");
@@ -72,7 +73,8 @@ test("production export keeps the install contract in the files a browser receiv
     icons?: { src: string }[];
   };
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.start_url, "/chat");
+  // the installed app opens the plain address, which opens the new screens
+  assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
   assert.ok(manifest.icons?.length);
   for (const icon of manifest.icons ?? [])

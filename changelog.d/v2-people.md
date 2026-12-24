@@ -1,0 +1,4 @@
+- Team, profiles and New agent have their data and actions: teams with a colour, a face no two agents share, what an agent does by itself and what it asks first (one press moves a line), lines you taught it with remove, and a first draft of a new agent from one sentence.
+- A real company no longer sees made-up names such as Mira or Otto. Where nothing says who did something, the screen says "your agent".
+- The Team button opens the new Team screen: agents and people, a profile for each, making a new agent, and agents from other programs joining. Inviting people and changing their access stay in Settings.
+- On an agent page, the keyboard now reaches Pause and Move to Trash in Settings.

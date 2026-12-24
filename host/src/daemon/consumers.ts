@@ -18,6 +18,7 @@ import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import type { CtxSeed, Handler, Invoke } from "../invoke.ts";
 import { fail, isKeptForRestart } from "../routes/errors.ts";
 import type { RawDb } from "../ctx/db.ts";
+import { NoHostCall } from "../../../lib/host-call.ts";
 import { ERASE_CALL, ERASE_CALLERS } from "../../../lib/erase-agent.ts";
 
 export const MAX_TRIES = 5;
@@ -31,19 +32,20 @@ export const RUNS_ESCALATION_EVERY_MS = 60_000;
 export const SYSTEM_PRINCIPAL = { kind: "service", id: "svc_host" } as const;
 
 /**
- * The host calls that read or move what a person owns (the removal wizard: `<module>.owned_by`, `<module>.reassign_owned`). They are guarded twice (P-L7_21):
+ * The host calls that read or move what a person owns (the removal wizard: `<module>.owned_by`, `<module>.owned_held`, `files.owned_things`, `<module>.reassign_owned`). They are guarded twice (P-L7_21):
  *   by permission  the capability that carries them needs `members.remove`, the permission of members.remove itself, so only an admin who may remove people passes the pipeline;
  *   by path        the handler refuses unless the call is the host's own top-level hook call (origin "hook", depth 0): not a call from another module's ctx.call (depth 1 or more), not a gateway
- *                  or MCP call (origin user or mcp). The host reaches them only through people.ts, from members.remove and members.remove_preview, as the admin doing the removal.
+ *                  or MCP call (origin user or mcp). The host reaches them only through people.ts, from members.remove and members.remove_preview, as the admin doing the removal,
+ *                  and from spaces.leave, as the host, for the agents and automations of the signed-in person who leaves and nobody else's.
  * They are also not in the generated registry, so no route or MCP tool names them.
  */
-export const GUARDED_CALL = /\.(owned_by|reassign_owned)$/;
+export const GUARDED_CALL = /\.(owned_by|owned_held|owned_things|reassign_owned)$/;
 export const GUARDED_CALL_PERMISSION = "members.remove";
 /**
  * Host calls the host makes as itself and nobody else may: the save of a sign-in a CLI refreshed during a turn (`vault.signin_refreshed`, host/src/seams/signin-refresh.ts). The handler refuses unless the
  * call is the host's own top-level hook call as the host service: not a person's or an agent's call, not another module's ctx.call, not a gateway, session or MCP call.
  */
-export const HOST_ONLY_CALL = /^(vault\.signin_refreshed|vault\.mine_(set|remove)|identity\.carry_(sign_in|use))$/;
+export const HOST_ONLY_CALL = /^(vault\.signin_refreshed|vault\.mine_(set|remove)|identity\.carry_(sign_in|use)|chat\.next_in|gate\.recover)$/;
 /**
  * Host calls only one module's own path may make: the capability whose handler calls it (ctx.callerCap, set by the pipeline on every nested call) must be one of these. `terminal.workspace_revoke` cuts
  * an agent's workspace from a project at once, so only the projects module's removals may ask it (third look, 12 Nov): any other module's ctx.call could otherwise cut a member agent's workspace.
@@ -52,6 +54,61 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // terminal_run's new tab, opened in a call of its own so it is committed (and its access resource registered) before the command runs
   "terminal.open_tab": ["terminal.run"],
+  // locking a person out, in a call of its own so it is saved before anything that can fail
+  "members.lock_out": ["members.suspend", "members.remove"],
+  // what is on legal hold is told only to the calls that delete for good (packages/contracts/src/legal-hold.ts), so nobody can use it to find out what is held
+  "governance.on_hold": [
+    "files.purge",
+    "files.folder.purge",
+    "files.trash.empty",
+    "files.versions_purge",
+    "host.hook.call.files.held",
+    "host.hook.call.chat.held",
+    "host.hook.call.telephony.held",
+    "host.hook.call.files.erase_agent",
+    "threads.erase",
+    "channels.erase",
+    "chat.transcript.purge",
+    "chat.edit",
+    "host.hook.call.chat.erase_agent",
+    "records.purge",
+    "records.purge_trashed",
+    "host.hook.call.records.held",
+    "schema.apply",
+    "host.hook.periodic.schema.trash_purge",
+    "files.move",
+    "files.folder.move",
+    "files.restore",
+    "telephony.call.erase",
+    "telephony.sms.erase",
+    "host.hook.call.telephony.sms_held",
+    "mail.message.erase",
+    "host.hook.call.mail.held",
+    "inbox.item.erase",
+    "host.hook.call.inbox.held",
+    "memory.erase",
+    "memory.notes.erase",
+    "memory.place.archive",
+    "host.hook.call.memory.held",
+    "host.hook.call.memory.erase_agent",
+    "host.hook.call.memory.owned_held",
+    ...ERASE_CALLERS,
+  ],
+  "files.held": ["governance.erase.find", "governance.erase.apply", "telephony.call.erase", "host.hook.call.telephony.held", "memory.notes.erase", "host.hook.call.memory.held"],
+  "records.held": ["governance.erase.find", "governance.erase.apply"],
+  "inbox.held": [
+    "telephony.call.erase",
+    "host.hook.call.telephony.held",
+    "telephony.sms.erase",
+    "host.hook.call.telephony.sms_held",
+    "mail.message.erase",
+    "host.hook.call.mail.held",
+  ],
+  "mail.held": ["governance.erase.find", "governance.erase.apply"],
+  "telephony.sms_held": ["governance.erase.find", "governance.erase.apply"],
+  "memory.held": ["governance.erase.find", "governance.erase.apply"],
+  "chat.held": ["governance.erase.find", "governance.erase.apply"],
+  "telephony.held": ["governance.erase.find", "governance.erase.apply"],
 };
 export function guardCall(
   name: string,
@@ -109,6 +166,10 @@ export interface HookEvent {
   device?: string;
   /** the person who caused it has no standing in the Space (a guest): decided by the kernel's snapshot when the event is handed over, never by a call the consumer makes */
   outsider?: boolean;
+  /** the agent that made the change (none is named for an app from outside that acts as its person), whom it works for and in which chat; no chat when that is not known any more */
+  byAgent?: { agentId?: string; person?: string; threadId?: string };
+  /** For such a change: may a file it named in a record open with that record (record-file-lock.ts)? Not there: no. */
+  mayOpen?: (fileId: string, folderId?: string) => Promise<boolean>;
   /** True once the server is stopping: a long consumer looks at it between its slices and throws the kept error (routes/errors.ts keptForRestart), so the stop does not wait for the whole job and the next start hands it the same event again. */
   stopping?: () => boolean;
 }
@@ -230,6 +291,15 @@ export function toHookEvent(e: StoredEvent): HookEvent {
   };
 }
 
+/** Who chose what a change holds, when that was an agent. An automation the change starts is then held to what that agent may do. */
+function agentBehind(e: StoredEvent, chatOf?: (eventId: string) => string | undefined): HookEvent["byAgent"] {
+  const agent = e.actor.startsWith("agt_");
+  if (!agent && e.origin !== "mcp") return undefined;
+  const person = agent ? e.on_behalf : e.actor;
+  const threadId = chatOf?.(e.id);
+  return { ...(agent ? { agentId: e.actor } : {}), ...(person ? { person } : {}), ...(threadId ? { threadId } : {}) };
+}
+
 export interface LogReader {
   read(q: { after?: number; limit?: number; types?: readonly string[] }): Promise<StoredEvent[]>;
   currentHead(): Promise<{ seq: number }>;
@@ -250,6 +320,10 @@ export interface HookRunnerDeps {
   warn(msg: string, attrs?: Record<string, unknown>): void;
   /** does this actor, a person, stand outside the Space? Answered from the access snapshot. Omitted: nobody does. */
   outsiderOf?(actor: string): boolean;
+  /** the chat an agent made this change in (event-chats.ts). Omitted, or not known: no chat is named. */
+  chatOfEvent?(eventId: string): string | undefined;
+  /** may the file this change of an agent named in a record open with it (record-file-lock.ts)? Omitted: no. */
+  mayOpenFile?(eventId: string, fileId: string, folderId?: string): Promise<boolean>;
   /** a line that is not a problem (an event kept for the next start); omitted, it is not logged */
   info?(msg: string, attrs?: Record<string, unknown>): void;
 }
@@ -283,10 +357,12 @@ export interface HookRunner {
   call(
     name: string,
     input: unknown,
-    as?: { principal: { kind: "person" | "agent" | "service"; id: string }; run?: string },
+    as?: { principal: { kind: "person" | "agent" | "service"; id: string }; run?: string; madeFrom?: readonly string[] },
   ): Promise<unknown>;
 }
 
+/** What the door asks of everybody who calls, a guest too (invoke.ts): may they know of this chat, run or task? A guest has no view on the Space, so asked for that they would be shut out of the one chat they were let into. */
+const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
 const capName = (kind: "consumer" | "periodic" | "call", name: string): string => `host.hook.${kind}.${name}`;
 
 export function createHookRunner(d: HookRunnerDeps): HookRunner {
@@ -298,14 +374,14 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
   const caps: CapabilityDef[] = [];
   const handlers: Record<string, Handler> = {};
   const moduleOf = new Map<string, string>();
-  const base = (name: string, module: string, permission: string | null = null): CapabilityDef =>
+  const base = (name: string, module: string, permission: string | null = null, level = "view"): CapabilityDef =>
     ({
       name,
       v: 1,
       module,
       summary: "A module hook the host runs",
       permission,
-      level: "view",
+      level,
       resource: { type: "space" },
       idempotency: "natural",
       effects: "write",
@@ -358,7 +434,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
     }
     byCall.set(c.name, c);
     const n = capName("call", c.name);
-    caps.push(base(n, c.module, GUARDED_CALL.test(c.name) ? GUARDED_CALL_PERMISSION : null));
+    caps.push(base(n, c.module, GUARDED_CALL.test(c.name) ? GUARDED_CALL_PERMISSION : null, ASKED_OF_ALL.has(c.name) ? "member" : "view"));
     moduleOf.set(n, c.module);
     handlers[n] = (ctx, input: { input: unknown }) => {
       guardCall(c.name, ctx);
@@ -454,6 +530,12 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
   async function deliver(c: ConsumerDef, e: StoredEvent): Promise<boolean> {
     const ev = toHookEvent(e);
     if (d.outsiderOf?.(e.actor) === true) ev.outsider = true;
+    const byAgent = agentBehind(e, d.chatOfEvent);
+    if (byAgent) {
+      ev.byAgent = byAgent;
+      const { mayOpenFile } = d;
+      if (mayOpenFile) ev.mayOpen = (fileId, folderId) => mayOpenFile(e.id, fileId, folderId);
+    }
     // an announcement a repair made for a record an old build never announced is for the access view, the search index and the replicas (they fold it as a projection) and for a consumer that asked for it: nobody else is told
     if (ev.payload["repair"] === true && c.takesRepair !== true) return true;
     inFlight = { consumer: c.name, event: e.type, seq: e.seq };
@@ -629,12 +711,12 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
       });
     },
     async call(name, input, as) {
-      if (!byCall.has(name)) throw new Error(`no host call named ${name}`);
+      if (!byCall.has(name)) throw new NoHostCall(name);
       const run = typeof as?.run === "string" && as.run !== "" ? as.run : undefined;
       const r = await d.invoke(
         capName("call", name),
         { input },
-        as ? seed({ principal: { ...as.principal }, preAuth: false, ...(run ? { run } : {}) }) : seed(),
+        as ? seed({ principal: { ...as.principal }, preAuth: false, ...(run ? { run } : {}), ...(as.madeFrom ? { madeFrom: as.madeFrom } : {}) }) : seed(),
       );
       if (r.status !== "ok") throw new Error(`${name} was held`);
       return r.output;

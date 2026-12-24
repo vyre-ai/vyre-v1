@@ -27,6 +27,7 @@ import {
   valuesOf,
 } from "./fill.ts";
 import type { Excerpt } from "./fill.ts";
+import { templatesNamed } from "../../../lib/template-name.ts";
 import { TypesetError, typeset } from "./typeset.ts";
 import type { Place } from "./typeset.ts";
 import { mdExcerpt, mdPlaceholders, mdRender, parse, textOf } from "./vdoc.ts";
@@ -113,7 +114,7 @@ async function fields(ctx: Ctx, input: unknown): Promise<Fields> {
 async function preview(
   ctx: Ctx,
   input: unknown,
-): Promise<{ excerpt: Excerpt[]; missing: string[]; unused: string[]; digest: string }> {
+): Promise<{ excerpt: Excerpt[]; missing: string[]; unused: string[]; digest: string; printed: string }> {
   const o = rec(ctx, input);
   const fileId = reqStr(ctx, o, "templateFileId");
   if (!isVyreDoc(await fileName(ctx, fileId))) return previewFill(ctx, input);
@@ -121,7 +122,8 @@ async function preview(
   const { values, given } = await valuesOf(ctx, o, asked);
   try {
     const got = mdExcerpt(text, values);
-    return { ...got, unused: unusedFor(asked, given), ...(await askDigest(new TextEncoder().encode(text), values)) };
+    const printed = await askKey([mdRender(text, values).markdown, got.missing]);
+    return { ...got, unused: unusedFor(asked, given), ...(await askDigest(new TextEncoder().encode(text), values)), printed };
   } catch (e) {
     return refuse(ctx, e);
   }
@@ -178,7 +180,7 @@ async function fill(ctx: Ctx, input: unknown): Promise<Filled> {
       { field: "format" },
     );
   const { text, asked } = await read(ctx, templateFileId);
-  const { values, given } = await valuesOf(ctx, o, asked);
+  const { values, given, madeFrom } = await valuesOf(ctx, o, asked);
   let made: ReturnType<typeof mdRender>;
   try {
     made = mdRender(text, values);
@@ -208,6 +210,7 @@ async function fill(ctx: Ctx, input: unknown): Promise<Filled> {
       mime: "application/pdf",
       kind: "pdf",
       key,
+      madeFrom: [templateFileId, ...madeFrom],
     });
     remember(ctx, saved, set.roles, set.places, { templateFileId, recordId });
     signers = set.roles;
@@ -220,6 +223,7 @@ async function fill(ctx: Ctx, input: unknown): Promise<Filled> {
       mime: "text/markdown",
       kind: "markdown",
       key,
+      madeFrom: [templateFileId, ...madeFrom],
     });
     signers = made.roles;
   }
@@ -266,6 +270,7 @@ async function makePdf(ctx: Ctx, input: unknown): Promise<{ file: Saved; pages: 
     bytes: set.pdf,
     mime: "application/pdf",
     kind: "pdf",
+    madeFrom: [fileId],
     key: `docpdf:${optStr(ctx, o, "idempotencyKey") ?? `${fileId}:${await askKey([o.name, text, intoFolderId, ctx.actingFor ?? ctx.principal.id])}`}`,
   });
   remember(ctx, saved, set.roles, set.places, {});
@@ -386,16 +391,13 @@ async function templateNamed(ctx: Ctx, wanted: string): Promise<string> {
         templates?: { fileId: string; name: string }[];
       }
     ).templates ?? [];
-  const exact = await list(text);
-  if (exact.length === 1) return exact[0]!.fileId;
-  const all = exact.length > 1 ? exact : await list();
-  const near = exact.length > 1 ? all : all.filter((t) => t.name.toLowerCase().includes(text.toLowerCase()));
+  const { near, all, exact } = await templatesNamed(text, list);
   if (near.length === 1) return near[0]!.fileId;
   const names = (near.length > 0 ? near : all).slice(0, 6).map((t) => `"${baseName(t.name)}"`);
   return fail(
     ctx,
-    near.length > 1 || exact.length > 1 ? "validation.bad_input" : "validation.not_found",
-    near.length > 1 || exact.length > 1
+    near.length > 1 || exact ? "validation.bad_input" : "validation.not_found",
+    near.length > 1 || exact
       ? `More than one template is called like that: ${names.join(", ")}. Say which.`
       : all.length === 0
         ? "There are no templates in this Space yet. Mark a Word file or a Vyre document as a template first."

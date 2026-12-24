@@ -273,12 +273,22 @@
   "agents_delete_preview": {
     "agentId": "agt_a1b2c3"
   },
+  "agents_draft": {
+    "sentence": "Quarterly planning"
+  },
   "agents_erased": {},
   "agents_get": {
     "agentId": "agt_a1b2c3"
   },
   "agents_guide_get": {},
   "agents_instruction_append": {
+    "agentId": "agt_a1b2c3",
+    "line": "Quarterly planning"
+  },
+  "agents_instruction_list": {
+    "agentId": "agt_a1b2c3"
+  },
+  "agents_instruction_remove": {
     "agentId": "agt_a1b2c3",
     "line": "Quarterly planning"
   },
@@ -350,6 +360,10 @@
   "agents_summary": {
     "agentId": "agt_a1b2c3"
   },
+  "agents_team_set": {
+    "agentId": "agt_a1b2c3",
+    "team": "Quarterly planning"
+  },
   "agents_template_apply": {
     "scope": "all"
   },
@@ -416,6 +430,10 @@
     }
   },
   "automations_analytics": {},
+  "automations_confirm_mine": {
+    "automationId": "aut_a1b2c3",
+    "expectedVersion": 1
+  },
   "automations_connect_options": {},
   "automations_connector_card": {
     "threadId": "thr_a1b2c3",
@@ -1104,6 +1122,9 @@
   "chrome_eval": {
     "expression": "Quarterly planning"
   },
+  "chrome_eval_net": {
+    "expression": "Quarterly planning"
+  },
   "chrome_fill": {
     "fields": [
       {
@@ -1131,6 +1152,12 @@
     "query": "how to authenticate API calls"
   },
   "chrome_send": {
+    "heldId": "Quarterly planning"
+  },
+  "chrome_send_delete": {
+    "heldId": "Quarterly planning"
+  },
+  "chrome_send_pay": {
     "heldId": "Quarterly planning"
   },
   "chrome_snapshot": {},
@@ -2020,9 +2047,6 @@
     },
     "level": "view"
   },
-  "files_share_external": {
-    "fileId": "fil_a1b2c3"
-  },
   "files_shared_with_me": {},
   "files_star": {
     "fileId": "fil_a1b2c3",
@@ -2157,7 +2181,29 @@
   "forms_update": {
     "formId": "frm_a1b2c3"
   },
+  "forum_feed": {},
+  "forum_get": {
+    "postId": "pst_a1b2c3"
+  },
+  "forum_post": {
+    "body": "The intake page is fixed. It works on small phones now.",
+    "place": "everyone"
+  },
+  "forum_react": {
+    "postId": "pst_a1b2c3",
+    "reaction": "thanks"
+  },
+  "forum_reply": {
+    "postId": "pst_a1b2c3",
+    "body": "The intake page is fixed. It works on small phones now."
+  },
+  "forum_take_skill": {
+    "postId": "pst_a1b2c3"
+  },
   "gate_acts_list": {},
+  "gate_agent_lines_get": {
+    "agentId": "agt_a1b2c3"
+  },
   "gate_allow_list": {},
   "gate_effective_rule": {
     "principal": {
@@ -2331,6 +2377,14 @@
     "decision": "Quarterly planning",
     "question": "Here is the summary you asked for."
   },
+  "goals_board_add": {
+    "goalId": "gol_a1b2c3",
+    "kind": "question",
+    "text": "Here is the summary you asked for."
+  },
+  "goals_board_list": {
+    "goalId": "gol_a1b2c3"
+  },
   "goals_brief": {
     "goalId": "gol_a1b2c3"
   },
@@ -2369,6 +2423,21 @@
     },
     "deadline": 1,
     "leadAgentId": "agt_a1b2c3"
+  },
+  "goals_criteria_check": {
+    "goalId": "gol_a1b2c3",
+    "taskId": "tsk_a1b2c3",
+    "index": 1,
+    "met": false
+  },
+  "goals_criteria_set": {
+    "goalId": "gol_a1b2c3",
+    "taskId": "tsk_a1b2c3",
+    "criteria": [
+      {
+        "text": "Here is the summary you asked for."
+      }
+    ]
   },
   "goals_extend": {
     "goalId": "gol_a1b2c3",
@@ -2785,6 +2854,21 @@
   "hubspot_test_connection": {
     "connectionId": "con_a1b2c3"
   },
+  "huddles_bring": {
+    "via": "member"
+  },
+  "huddles_get": {},
+  "huddles_leave": {},
+  "huddles_mute": {
+    "on": false
+  },
+  "huddles_say": {
+    "text": "Here is the summary you asked for."
+  },
+  "huddles_speaking": {
+    "on": false
+  },
+  "huddles_start": {},
   "identity_github_link": {
     "code": "Quarterly planning"
   },
@@ -3574,6 +3658,20 @@
   "mounts_browse": {
     "kind": "google_drive"
   },
+  "mounts_database_change": {
+    "databaseId": "Quarterly planning",
+    "table": "Quarterly planning",
+    "key": "Plan_Key",
+    "set": "Quarterly planning"
+  },
+  "mounts_database_list": {},
+  "mounts_database_rows": {
+    "databaseId": "Quarterly planning",
+    "table": "Quarterly planning"
+  },
+  "mounts_database_tables": {
+    "databaseId": "Quarterly planning"
+  },
   "mounts_doc_insert_text": {
     "fileId": "fil_a1b2c3",
     "text": "Here is the summary you asked for."
@@ -3980,6 +4078,21 @@
     "kind": "dm"
   },
   "notifications_unseen_by_thread": {},
+  "numbers_get": {
+    "name": "booked call"
+  },
+  "numbers_list": {},
+  "numbers_suggest": {
+    "name": "booked call",
+    "sentence": "A call the client agreed to, counted on the day of the call",
+    "rule": {
+      "kind": "records"
+    }
+  },
+  "numbers_things": {},
+  "numbers_value": {
+    "name": "booked call"
+  },
   "offer_note": {
     "threadId": "thr_a1b2c3",
     "title": "Quarterly planning",
@@ -4538,6 +4651,7 @@
       }
     }
   },
+  "run_script": {},
   "runbooks_list": {},
   "runbooks_parse": {
     "fileId": "fil_a1b2c3"

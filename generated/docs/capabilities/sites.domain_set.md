@@ -11,7 +11,7 @@ Add or remove a site domain
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (/siteId) |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

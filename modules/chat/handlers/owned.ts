@@ -3,7 +3,7 @@
 //             back with threads.restore. A person who may not delete it cannot move it: the call is tolerated, never swallowed (a warning says so).
 //   grants    chat_thread_agent.grants: the resources threads.outside_agent.add shared with the agent, each with the source tag chat:<threadId>. Removing the agent takes them back at once.
 import { channelBy, ensure, isMember, membersOf, threadBy } from "../projections.ts";
-import { canSpeak, rootOf, startsAlone } from "./post.ts";
+import { asPerson, canSpeak, rootOf, startsAlone } from "./may-read.ts";
 import type { ChatCtx } from "../projections.ts";
 import { oneAtATime } from "../../../lib/one-at-a-time.ts";
 
@@ -117,8 +117,7 @@ type Subject = { kind: "person" | "group"; id: string };
 function readsChat(ctx: ChatCtx, threadId: string, person: string): boolean {
   const t = threadBy(ctx.db, threadId);
   if (!t) return false;
-  const reader: ChatCtx = { ...ctx, principal: { kind: "person", id: person } };
-  delete (reader as { actingFor?: string }).actingFor;
+  const reader = asPerson(ctx, person);
   return canSpeak(reader, t);
 }
 
@@ -446,8 +445,7 @@ export async function joinThreads(ctx: ChatCtx, joined: string, person: string):
   await oneAtATime(
     queueOf(ctx, person),
     async () => {
-      const reader: ChatCtx = { ...ctx, principal: { kind: "person", id: person } };
-      delete (reader as { actingFor?: string }).actingFor;
+      const reader = asPerson(ctx, person);
       for (const threadId of familyOf(ctx, joined)) {
         const t = threadBy(ctx.db, threadId);
         if (!t || !canSpeak(reader, t) || !homeIsClosed(ctx, threadId)) continue;
@@ -495,8 +493,7 @@ export async function leaveThreads(ctx: ChatCtx, left: string, person: string, d
       )[0]?.["id"];
       const dropped = drop();
       try {
-        const reader: ChatCtx = { ...ctx, principal: { kind: "person", id: person } };
-        delete (reader as { actingFor?: string }).actingFor;
+        const reader = asPerson(ctx, person);
         const gone = familyOf(ctx, left).filter((id) => {
           const t = threadBy(ctx.db, id);
           return t === null || !canSpeak(reader, t);

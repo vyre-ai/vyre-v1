@@ -1,0 +1,1 @@
+Files: right click a file or folder and choose Share. The window first says who can see it, then lets you keep it to yourself, pick people and agents, or open it to everyone. Stopping works at once and each change can be undone.

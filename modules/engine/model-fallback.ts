@@ -35,8 +35,9 @@ export function noModelWords(model: string | null, served: readonly string[]): s
 }
 
 /** The chat's line for a swap. */
-export function fallbackLine(f: { from: string; to?: string }): string {
+export function fallbackLine(f: { from: string; to?: string; why?: "full" }): string {
   const asked = modelName(f.from);
+  if (f.why === "full" && f.to) return `${asked} is full, ran ${modelName(f.to)}.`;
   return f.to
     ? `${asked} isn't available here, ran ${modelName(f.to)}.`
     : `${asked} isn't available here, ran the key's own model.`;
@@ -45,7 +46,10 @@ export function fallbackLine(f: { from: string; to?: string }): string {
 export function noteModelFallback(d: {
   postAs?: PostAs;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
-}): (q: { threadId: string; agentId: string; askerId: string }, f: { from: string; to?: string }) => Promise<void> {
+}): (
+  q: { threadId: string; agentId: string; askerId: string },
+  f: { from: string; to?: string; why?: "full" },
+) => Promise<void> {
   const said = new Set<string>();
   return async (q, f) => {
     const key = `${q.threadId}|${q.agentId}|${f.from}|${f.to ?? ""}`;

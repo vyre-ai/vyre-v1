@@ -1,0 +1,1 @@
+License places: an empty role now takes a place, giving a guest the Space or an allowance asks for one, changes made at the same moment cannot share the last one, and an ended license keeps ageing across restarts.

@@ -88,6 +88,23 @@ test("the result reports a lost field and the value is not applied", async () =>
   );
 });
 
+test("an action that takes its changes as `patch` gets the winning fields there, and not the queue's own list", async () => {
+  const r = pushRig();
+  const s0 = r.seed("contact", "c1", { name: "A", stage: "lead" });
+  await r.push("usr_bo", "dev_b", [
+    patchOp({ id: "w", fields: { name: "newer" }, base: { name: s0 }, hlc: hl(NOW - 1000, 0, "dev_b") }),
+  ]);
+  const late = patchOp({
+    id: "l",
+    fields: { name: "older", stage: "won" },
+    base: { name: s0, stage: s0 },
+    hlc: hl(NOW - 3000, 0, "dev_a"),
+  });
+  late.input = { recordId: "c1", patch: { name: "older", stage: "won" }, fields: { name: "older", stage: "won" } };
+  await r.push("usr_ada", "dev_a", [late]);
+  assert.deepEqual(r.calls.at(-1)!.input, { recordId: "c1", patch: { stage: "won" } }, "the name that lost is not written");
+});
+
 // ---- the clamp ----
 
 test("skewed clocks: an hlc more than 5 minutes ahead is clamped to now, so it cannot win for ever", async () => {

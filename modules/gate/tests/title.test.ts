@@ -101,12 +101,12 @@ test("a held email names the addresses and a held file share names the file", as
   const mail = await parkAs(
     {
       capName: "mail.send",
-      input: { to: [{ address: "aliza@example.com" }], subject: "Retainer", text: "Dear Aliza" },
+      input: { to: [{ address: "alina@example.com" }], subject: "Retainer", text: "Dear Alina" },
       act: "send",
     },
     "s_mail",
   );
-  assert.equal(mail.title, "Intake wants to email aliza@example.com");
+  assert.equal(mail.title, "Intake wants to email alina@example.com");
   const share = await parkAs({ capName: "files.share_external", input: { fileId: "fil_1" }, act: "send" }, "s_share");
   assert.equal(share.title, "Intake wants to share Q4 pricing.docx with a link for someone outside the Space");
   assert.ok(!/Approve:/.test(share.title));

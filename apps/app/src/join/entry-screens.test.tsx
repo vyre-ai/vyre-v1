@@ -70,3 +70,24 @@ test("on the desktop app for a Mac the Team Space choice offers to run this Mac 
   assert.equal(isMacShell({ platform: "Win32", userAgent: "Mozilla/5.0 (Windows NT 10.0)" }), false);
   assert.equal(isMacShell({}), false);
 });
+
+test("a Space nobody owns yet says so, and where its claim link is, instead of a sign-in form", () => {
+  const html = renderToStaticMarkup(
+    <JoinFrame>
+      <SignIn
+        invite={{ ...invite, space: "Walk Law", unclaimed: true }}
+        state={initialState(invite, { stage: "signin" })}
+        dispatch={() => undefined}
+      />
+    </JoinFrame>,
+  );
+  assert.ok(html.includes("Nobody owns Walk Law yet"));
+  assert.ok(html.includes("logs/claim-link.txt"));
+  assert.ok(!html.includes('data-testid="si-user"') && !html.includes('data-testid="si-password"'), "no username and password fields");
+  const owned = renderToStaticMarkup(
+    <JoinFrame>
+      <SignIn invite={{ ...invite, space: "Walk Law" }} state={initialState(invite, { stage: "signin" })} dispatch={() => undefined} />
+    </JoinFrame>,
+  );
+  assert.ok(owned.includes("Sign in to Walk Law") && !owned.includes("Nobody owns"));
+});

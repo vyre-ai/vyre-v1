@@ -2,7 +2,8 @@
 // Vyre's own text are in routines.ts.
 import { deleteForGood, deletePreview, erasedList, trashList } from "./erase.ts";
 import {
-  assistantOf,
+  assistantOf, line,
+  exists,
   shareClass,
   configGet,
   configMaySave,
@@ -30,6 +31,7 @@ import {
   peopleSummary,
   pausePerson,
 } from "./crud.ts";
+import { draft, instructionList, instructionRemove, teamSet } from "./team.ts";
 import {
   builtinSkillGet,
   builtinSkillsList,
@@ -84,7 +86,7 @@ import {
   policySet as connectionsPolicySet,
   registrySearch,
 } from "./connections.ts";
-import { enqueue, next, seen, usable } from "./outside.ts";
+import { enqueue, giveBack, next, seen, usable } from "./outside.ts";
 import {
   mineAddShared,
   apply,
@@ -134,6 +136,7 @@ export const handlers = {
   "skills.undo": skillsUndo,
   "agents.outside.connect": connectOutside,
   "agents.outside.enqueue": enqueue,
+  "agents.outside.give_back": giveBack,
   "agents.outside.seen": seen,
   "agents.outside.usable": usable,
   "agents.next": next,
@@ -194,6 +197,8 @@ export const handlers = {
   "agents.get": get,
   "agents.memory_key.get": memoryKeyGet,
   "agents.assistant_of": assistantOf,
+  "agents.exists": exists,
+  "agents.line": line,
   "agents.share_class": shareClass,
   "agents.status": status,
   "agents.summary": summary,
@@ -201,6 +206,10 @@ export const handlers = {
   "agents.update": update,
   "agents.role_line.set": roleLineSet,
   "agents.instruction.append": instructionAppend,
+  "agents.instruction.list": instructionList,
+  "agents.instruction.remove": instructionRemove,
+  "agents.team.set": teamSet,
+  "agents.draft": draft,
   "agents.pause": pause,
   "agents.resume": resume,
   "agents.delete": remove,

@@ -13,13 +13,16 @@
 
 import { createStore } from "../worker/store.js";
 import { createPauseKeep } from "./pausekeep.js";
+import { createHoldKeep } from "./holdkeep.js";
 import { parseIncoming } from "../worker/protocol.js";
 import { createCdp } from "./cdp.js";
 import { createTraffic } from "./net.js";
 import { OVERLAY_PORT, errorOf, fail, parseCommand } from "./protocol.js";
 import { createRights } from "./rights.js";
 import { createSessions } from "./sessions.js";
-import { createTools } from "./tools.js";
+import { createTabList } from "./tablist.js";
+import { createTidy } from "./tidy.js";
+import { createTools, HOLD_ALARM } from "./tools.js";
 import { linkedExt } from "../worker/link.js";
 import { createTransport } from "./transport.js";
 
@@ -38,6 +41,14 @@ function randomRef(n) {
  * @param {{ transport?: ReturnType<typeof createTransport>, activeSpace?: () => Promise<string | null>, now?: () => number, sleep?: (ms: number) => Promise<void>, settleMs?: number, idleMs?: number, setTimer?: (f: () => void, ms: number) => any, clearTimer?: (t: any) => void, restoreWaitMs?: number, restoreRetryMs?: number, restore?: (s: any) => Promise<void> }} [o] restoreWaitMs and restore are for tests: how long a call waits for the saved pauses, and a restore of their own
  */
 const BAR_BUTTONS = new Set(["stop", "takeover", "giveback", "endtask", "openvyre"]);
+
+/** The agent's events as the rest of this worker sees them (the side panel's half), besides the Vyre app they are told to. @type {Set<(event: Record<string, any>) => void>} */
+const watchers = new Set();
+/** @param {(event: Record<string, any>) => void} h @returns {() => void} */
+export function onAgentEvent(h) {
+  watchers.add(h);
+  return () => watchers.delete(h);
+}
 
 export function createAgentControl(ext, o = {}) {
   const now = o.now ?? Date.now;
@@ -71,14 +82,24 @@ export function createAgentControl(ext, o = {}) {
   /** The chat each agent was last asked in, so what it does in the person's Chrome can be shown in that chat. @type {Map<string, string>} */
   const threads = new Map();
   /** @param {Record<string, any>} event */
-  const emit = (event) =>
-    transport.tell(
+  const emit = (event) => {
+    for (const w of watchers) {
+      try {
+        w(event);
+      } catch {
+        watchers.delete(w); // a watcher that fails is let go; it never stops the agent's own event reaching the app
+      }
+    }
+    return transport.tell(
       "agent.event",
       typeof event["agent"] === "string" && threads.has(event["agent"])
         ? { ...event, thread: threads.get(event["agent"]) }
         : event,
     );
+  };
+  const list = createTabList({ area: ext.storage.session, now });
   const sessions = createSessions({
+    list,
     ext,
     cdp,
     traffic,
@@ -169,12 +190,15 @@ export function createAgentControl(ext, o = {}) {
     now,
   });
 
+  const tidy = createTidy({ ext, list, busy: sessions.busy, why: sessions.why, grouping: () => mode === "personal", now });
+
   const tools = createTools({
     ext,
     cdp,
     traffic,
     sessions,
     restored,
+    holdKeep: createHoldKeep(ext.storage.session),
     restoring,
     authorize,
     vaultFill,
@@ -204,8 +228,16 @@ export function createAgentControl(ext, o = {}) {
       if (dropped.length) await sessions.releaseAll();
       return;
     }
+    if (cmd.type === "agent.hold") {
+      sessions.update(cmd.heldId, { taskId: cmd.taskId, holdId: cmd.holdId });
+      return;
+    }
     if (cmd.type === "agent.held.drop") {
       sessions.dropHeld(cmd.id);
+      return;
+    }
+    if (cmd.type === "agent.done") {
+      list.done(cmd.agent);
       return;
     }
     if (cmd.type === "agent.takeover") {
@@ -221,6 +253,17 @@ export function createAgentControl(ext, o = {}) {
         } catch {
           /* the tab is gone */
         }
+      }
+      return;
+    }
+    // the Space asking what an agent has open here (computers.agent_tabs): not a step of the agent's, so nothing is paused by it, logged or shown
+    if (cmd.tool === "chrome_agent_tabs") {
+      try {
+        await authorize(cmd);
+        if (!restoreOk) fail("paused"); // a tab the person took over is not known as held yet
+        transport.tell("agent.result", { callId: cmd.id, ok: true, output: { tabs: await tidy.list(cmd.agent.id) } });
+      } catch (e) {
+        transport.tell("agent.result", { callId: cmd.id, ok: false, error: errorOf(e) });
       }
       return;
     }
@@ -262,7 +305,10 @@ export function createAgentControl(ext, o = {}) {
       }
       if (m && (m.type === "giveback" || m.type === "endtask") && shownAgent) {
         void sessions.resume(shownAgent.id).then(() => {
-          if (m.type === "endtask") emit({ event: "ended", agent: shownAgent.id });
+          if (m.type === "endtask") {
+            list.done(shownAgent.id);
+            emit({ event: "ended", agent: shownAgent.id });
+          }
         });
         return;
       }
@@ -349,6 +395,13 @@ export function createAgentControl(ext, o = {}) {
     connect: () => transport.connect(),
     /** Release any debugger Chrome still holds for this extension that no agent is driving (see cdp.sweep). */
     sweepStray: () => cdp.sweep(sessions.driven),
+    /** Sleep and close the tabs agents opened, by rule (tidy.js). Not before the saved pauses are back: a tab the person took over must be known as theirs first. */
+    tidyTabs: async () => {
+      await restored;
+      if (restoreOk) await tidy.sweep();
+    },
+    /** Fail the page's own sends whose hold ran out (reqhold.js); the half-minute alarm calls it while a card is open. */
+    sweepHolds: () => tools.sweepHolds(),
     run: tools.run,
     onIncoming,
     get optedIn() {
@@ -374,13 +427,16 @@ function start() {
   boot();
   // A worker that slept while an agent drove a tab left the debugger attached with nothing to detach it: let go of those now and every minute.
   const sweep = () => {
-    if (control) void control.sweepStray();
+    if (!control) return;
+    void control.sweepStray();
+    void control.tidyTabs();
   };
   sweep();
   if (ext.alarms && ext.alarms.create && ext.alarms.onAlarm) {
     ext.alarms.create("vyre.agent.sweep", { periodInMinutes: 1 });
     ext.alarms.onAlarm.addListener((/** @type {{ name: string }} */ a) => {
       if (a.name === "vyre.agent.sweep") sweep();
+      if (a.name === HOLD_ALARM && control) control.sweepHolds();
     });
   }
   if (ext.permissions && ext.permissions.onAdded) ext.permissions.onAdded.addListener(boot);

@@ -277,6 +277,7 @@ test("the handler map covers exactly the capabilities this module has built, eac
     "mail.message.erase",
     "mail.send",
     "mail.send_as",
+    "mail.send_cancel",
     "mail.send_preview",
     "mail.configure",
     "mail.setup.status",

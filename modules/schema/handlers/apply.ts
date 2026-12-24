@@ -6,6 +6,7 @@ import { canonical } from "../../../lib/canonical.ts";
 import { parseExpr, exprNames } from "../../../lib/expr/expr.ts";
 import { computedCycle, isComputed } from "../../../lib/computed-fields.ts";
 import type { TypeShape } from "../../../lib/computed-fields.ts";
+import { typeHeld, withPeople } from "./holds.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import type { StoredRecord, TypeDef } from "../../../kernel/src/store/types.ts";
 import {
@@ -1184,11 +1185,9 @@ async function execute(
         unconfirmed: missing,
       });
   }
-  for (const e of plan.effects) {
-    const t = e.type;
-    if ((e.k === "dropType" || e.k === "drop") && heldRows(deps, t) > 0)
+  for (const t of new Set(plan.effects.filter((e) => e.k === "dropType" || e.k === "drop").map((e) => e.type)))
+    if (await typeHeld(deps, ctx, t))
       refuse(ctx, "permission.on_hold", `${t} has records on hold, so nothing can be dropped from it.`);
-  }
 
   const now = nowOf(deps);
   const changeId = mintShort("sch", now);
@@ -1203,6 +1202,7 @@ async function execute(
   // 1. bridge types, 2. move the data
   const prior = new Map((await store.types()).map((t) => [t.name, t]));
   if (moved.length) await store.define({ change_types: moved.map((k) => bridgeOf(deps, plan, k, prior)) });
+  const people = (type: string, ids: string[]) => Object.fromEntries(withPeople(deps, type, ids).map((r) => [r.id, r.under ?? []])); // a hold on one of them also keeps what is in Trash
   const trash: { type: string; field: string | null; rows: number; payload: unknown }[] = [];
   // sealing: the values go into the Vault now (the field is already sealed in the bridge type), and the job that cleans the old copies is owed once this commits
   const sealedBy = new Map<string, Map<string, Move[]>>();
@@ -1244,7 +1244,7 @@ async function execute(
           type: k,
           field: e.field,
           rows: Object.keys(values).length,
-          payload: { kind: e.k === "drop" ? "drop" : "retype", def: e.k === "drop" ? e.def : e.from, values },
+          payload: { kind: e.k === "drop" ? "drop" : "retype", def: e.k === "drop" ? e.def : e.from, values, people: people(k, Object.keys(values)) },
         });
       }
     });
@@ -1252,11 +1252,13 @@ async function execute(
   for (const e of plan.effects) {
     if (e.k !== "dropType") continue;
     const rows: { id: string; data: unknown }[] = [];
+    const by: Record<string, readonly string[]> = {};
     await eachRow(deps, e.type, async (r) => {
       rows.push({ id: r.id, data: r.data });
+      Object.assign(by, people(e.type, [r.id]));
       await store.remove(e.type, r.id, r.version);
     });
-    trash.push({ type: e.type, field: null, rows: rows.length, payload: { kind: "type", def: e.def, rows } });
+    trash.push({ type: e.type, field: null, rows: rows.length, payload: { kind: "type", def: e.def, rows, people: by } });
   }
   for (const t of trash) {
     tx.run(

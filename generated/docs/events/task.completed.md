@@ -25,5 +25,11 @@ type Payload = {
     kind: "chat" | "run" | "gate" | "journey" | "meeting" | "goal" | "manual";
     id: string;
   };
+  movedBy?: {
+    id: string;
+    kind: string;
+    actingFor?: string;
+    approvedBy?: string;
+  };
 };
 ```

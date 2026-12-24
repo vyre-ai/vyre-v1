@@ -1,0 +1,1 @@
+- A guest can sign out, and the key on that device stops working at once.

@@ -23,6 +23,7 @@ import { AgentPage, AgentPageLoading } from "../agentpage/AgentPage.tsx";
 import { ComputerPopup, ComputerPopupLoading } from "../computer/ComputerPopup.tsx";
 import { NO_CAPTURE } from "../computer/model.ts";
 import { Conversation, ConversationLoading } from "../conversation/Conversation.tsx";
+import { moveDraft } from "../conversation/EarlyComposer.tsx";
 import { createComposerFill } from "../conversation/data.tsx";
 import type { ComposerFill, ConversationNav } from "../conversation/data.tsx";
 import { HelperChat, HelperChatLoading } from "../helper/HelperChat.tsx";
@@ -127,6 +128,7 @@ import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import { viewing } from "../../../shell/noticeslot/viewing.ts";
 import { LoadFailed, onBackToStart } from "../../../../../../ui/src/States/Loads.tsx";
 import type { LoadFailure } from "../../../../../../ui/src/States/Loads.tsx";
+import { GoalsPage } from "../goals/GoalsPage.tsx";
 
 /** A channel id; the place shows a channel as its main thread. */
 
@@ -291,6 +293,7 @@ export function ChatsMounted({
         a.t === "chat" ||
         a.t === "new" ||
         a.t === "tasks" ||
+        a.t === "goals" ||
         a.t === "task" ||
         a.t === "artifacts" ||
         a.t === "artifact" ||
@@ -377,6 +380,7 @@ export function ChatsMounted({
     }
     if (routeKey === "new") report({});
     else if (routeKey === "tasks") report({ screen: "tasks.my-work" });
+    else if (routeKey === "goals") report({});
     else if (routeKey === "artifacts") report({ screen: "chats.artifacts" });
     else if (routeKey === "notes") report({ screen: "chats.notes" });
     else if (routeKey.startsWith("x:")) report({ subject: { type: "artifact", id: routeKey.slice(2) } });
@@ -578,12 +582,16 @@ export function ChatsMounted({
         void channelThread(rt.call as (cap: string, input: unknown) => Promise<unknown>, channelId).then(
           async (r) => {
             if (!("threadId" in r)) {
-              set("", "failure" in r && r.failure.code !== undefined ? r.failure.message : undefined);
+              // a closed chat answers "not found" to somebody outside it, an admin too: the project is open to them, so its chat is a place they are not in
+              const code = "failure" in r ? r.failure.code : undefined;
+              const outside = code === "permission.not_found" || code === "validation.not_found";
+              set("", code !== undefined && !outside ? r.failure.message : undefined, outside);
               return;
             }
             // the chat is invite-only: someone who may see the project but is not in its chat (a Space admin) cannot read the thread, which is not an error but a place they are not in yet
             try {
               await rt.call("threads.get", { threadId: r.threadId });
+              moveDraft(`pj:${projectView.projectId}`, r.threadId, rt.me.id);
               set(r.threadId);
             } catch {
               set("", undefined, true);
@@ -668,6 +676,7 @@ export function ChatsMounted({
         ...base.nav,
         ...(phone ? { callPerson } : {}),
         openTasks: () => act({ t: "tasks" }),
+        openGoals: () => act({ t: "goals" }),
         ...(base.nav.openArtifacts ? { openArtifacts: () => act({ t: "artifacts" }) } : {}),
         openNotes: () => act({ t: "notes" }),
         takeNote: () => act({ t: "notes", take: true }),
@@ -1048,6 +1057,19 @@ export function ChatsMounted({
         onTab={(tab) => act({ t: "project", projectId: route.projectId, tab })}
       />
     );
+  else if (route.view === "goals")
+    main = (
+      <GoalsPage
+        call={rt.call as (cap: string, input: unknown) => Promise<unknown>}
+        changes={rt.changes}
+        now={rt.clock().now}
+        me={rt.me.id}
+        nameOf={nameOf}
+        openGoal={(id) => act({ t: "goal", goalId: id })}
+        agents={list.filter((p) => p.kind === "agent").map((p) => ({ agentId: p.id, name: p.name }))}
+        assistantId={rt.assistant.id}
+      />
+    );
   else if (route.view === "goal")
     main = (
       <GoalPage
@@ -1247,7 +1269,13 @@ export function ChatsMounted({
       />
     );
   else
-    main = <ConversationLoading {...(route.view === "chat" && route.threadId ? { threadId: route.threadId } : {})} />;
+    main = (
+      <ConversationLoading
+        {...(route.view === "chat" && route.threadId
+          ? { threadId: route.threadId, early: { key: route.threadId, me: rt.me.id } }
+          : {})}
+      />
+    );
 
   /* ---------- the right ---------- */
   const rightTab = rightTabs.find((t) => t.key === rightOn);
@@ -1497,7 +1525,7 @@ export function ChatsMounted({
         projectId={projectView.projectId}
         tab={projectView.tab}
         onTab={(tab) => act({ t: "project", projectId: projectView.projectId, tab })}
-        chatSlot={<ConversationLoading />}
+        chatSlot={<ConversationLoading early={{ key: `pj:${projectView.projectId}`, me: rt.me.id }} />}
       />
     );
   else if (projectChat && projectView && (route.view === "chat" || route.view === "new"))
@@ -1513,7 +1541,7 @@ export function ChatsMounted({
             <ProjectChatGate
               projectId={projectView.projectId}
               me={rt.me.id}
-              admin={allows(rt, "console.access")}
+              owner={rt.companyOwner === true}
               call={rt.call as (cap: string, input: unknown) => Promise<unknown>}
               onJoined={() => setPjTick((n) => n + 1)}
             />

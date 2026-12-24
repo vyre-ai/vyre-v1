@@ -2,9 +2,11 @@
 // means changing the stored call and making the hash again; the card (a task) changes with it. Only a person who may handle the hold edits it, never the agent that made it, and only what can be said:
 // a message, an email, a text, a post. What is sent after Approve is the edited text, and the Gate's event says who edited it.
 import { outwardOf, withBody, withTitle } from "../../../lib/outward.ts";
+import { unnamedReceiver } from "../unnamed.ts";
 import { holdNamesOf } from "./hold.ts";
 import { linkedHold } from "./linked.ts";
-import { getHold, mayHandle, payloadHasher, previewBlocks, raise, reviseHoldInput, sha } from "../projections.ts";
+import { standsFor } from "../stands.ts";
+import { getHold, mayHandle, payloadHasher, previewBlocks, raise, reviseHoldInput, sha, withAbout } from "../projections.ts";
 import { actOf } from "../projections.ts";
 import type { GateCtx } from "../projections.ts";
 
@@ -47,21 +49,28 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
   const inputHash = await sha(next);
   const payloadHash = (hash as NonNullable<typeof hash>)(h.capName, h.capVersion, next, h.principal, h.actingFor);
   const at = ctx.now();
+  const stands = await standsFor(ctx, h.capName, next, h);
   const a = actOf(h.act);
   // the card first: if the task refuses, the hold is as it was
   await (ctx.call as NonNullable<typeof ctx.call>)("tasks.held_revise", {
     taskId: h.taskId,
-    blocks: previewBlocks(
-      a,
-      h.capName,
-      next,
-      { by: ctx.principal.id, at },
-      h.id,
-      h.principal.kind === "agent" ? await holdNamesOf(ctx, h.capName, next) : undefined,
+    blocks: withAbout(
+      previewBlocks(
+        a,
+        h.capName,
+        next,
+        { by: ctx.principal.id, at },
+        h.id,
+        h.principal.kind === "agent" ? await holdNamesOf(ctx, h.capName, next) : undefined,
+        h.possiblySent,
+        h.step ? unnamedReceiver(next, h.capName, h.step.filled === true) : undefined,
+      ),
+      stands.about,
     ),
     payloadHash,
   });
   reviseHoldInput(ctx.db, h, next, inputHash, payloadHash);
+  ctx.db.run("UPDATE gate_holds SET stands = ? WHERE id = ?", stands.mark, h.id);
   ctx.emit(
     "gate.revised",
     `task/${h.taskId}`,

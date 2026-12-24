@@ -1,6 +1,6 @@
 # mounts.doc_insert_text
 
-Insert text into a mounted Google Doc after or before some existing text, or at its start or end; refuses if the Doc changed meanwhile
+Insert text into a mounted Google Doc; refused if it changed meanwhile
 
 | | |
 |---|---|

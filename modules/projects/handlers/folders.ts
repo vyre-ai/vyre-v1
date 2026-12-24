@@ -3,12 +3,12 @@
 // other way (the Records page, an import, an agent, a Journey) gets its folder here, from the `record.created` event, and the boot sweep adopts any that still have none (adoptRecord).
 //   create    Files > Projects > <name>; a clash takes "<name> 2", "<name> 3". The create call carries a key built from the record id, so a retried event finds the same folder.
 //   rename    the folder follows the title. A folder that holds the title plus a clash number ("Plan 2") is already right and stays.
-//   trash     the record moved to Trash: its folder goes to Trash with its files. Restore brings both back. Nothing is purged.
+//   trash     a person moved the record to Trash: its folder goes to Trash with its files (onProjectDeleted); after an agent's delete the folder stays. Restore brings both back. Nothing is purged.
 //   access    for a record with no projects row, the folder gets the record's own grants (who may see or edit the project may see or edit the folder), plus the lead (and the maker, with a source of its own) at Manage.
 //             The grants carry the source `projfolder:<recordId>` so they are replaced as a set. A project with a projects row already has its roles written on the folder (applyRole).
 //             In a Personal Space the owner sees everything and no grant is written.
 import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
-import { call, codeOf, ensure, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
+import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
 import { makeProject, projectsRoot } from "./project.ts";
 import type { Role } from "../projections.ts";
@@ -22,6 +22,12 @@ export interface HookEvent {
   name: string;
   payload: Record<string, unknown>;
   actor?: string;
+  /** set by the host when a Run, somebody outside the Space, or an agent (also an outside app acting as its person) made the change (host/src/daemon/consumers.ts) */
+  runId?: string;
+  outsider?: boolean;
+  byAgent?: { agentId?: string; person?: string };
+  /** for a change an agent made: may this file open with the record, in that folder (host/src/daemon/record-file-lock.ts)? */
+  mayOpen?: (fileId: string, folderId?: string) => Promise<boolean>;
 }
 
 const MAX_CLASH = 200;
@@ -75,6 +81,41 @@ async function recordFields(
   }
 }
 
+/** The folder the server itself made for this record, remembered here because the record's field can be changed by whoever may edit the record. */
+function madeFolder(ctx: ProjectsCtx, recordId: string): string | undefined {
+  ctx.db.run(RECORD_FILES_TABLE);
+  const row = ctx.db.all("SELECT folder_id FROM projects_record_files WHERE record_id = ?", recordId)[0] as
+    | { folder_id?: string }
+    | undefined;
+  return row?.folder_id;
+}
+function keepMadeFolder(ctx: ProjectsCtx, recordId: string, folderId: string): void {
+  ctx.db.run(RECORD_FILES_TABLE);
+  ctx.db.run("INSERT OR REPLACE INTO projects_record_files (record_id, folder_id) VALUES (?, ?)", recordId, folderId);
+}
+
+/**
+ * The folder of a record, as far as the server may use it: the project's own row first, else the one the `folder` field names, if that is really this record's. The server may open, rename and share any
+ * folder, and whoever may edit the record can write any id into the field, so the field alone proves nothing. It counts when the server made that folder for this record, or when the folder follows the
+ * record, which only somebody who may manage the folder can set. In a Personal Space there is nobody to keep a folder from.
+ */
+async function folderOfRecord(ctx: ProjectsCtx, recordId: string, named: string | undefined): Promise<string | undefined> {
+  ensure(ctx.db);
+  const own = projectByRecord(ctx.db, recordId)?.folderId;
+  if (own) return own;
+  if (!named || madeFolder(ctx, recordId) === named) return named;
+  if ((await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {})).kind === "personal") return named;
+  try {
+    const at = await call<{ inherits?: string }>(ctx, "access.shares_of", { resource: { type: "folder", id: named } });
+    if (at.inherits === recordId) return named;
+  } catch (e) {
+    const code = codeOf(e);
+    if (code !== "validation.not_found" && !code.startsWith("permission.")) throw e;
+  }
+  ctx.log.warn("projects: a record names a folder that is not its own, so it is not used", { recordId, folderId: named });
+  return undefined;
+}
+
 /** Make Projects/<name> for a record whose folder field is empty and write its id into the field. A record that already has a folder is left alone. Returns the folder id, or undefined when none was made. */
 export async function ensureFolder(
   ctx: ProjectsCtx,
@@ -105,6 +146,7 @@ export async function ensureFolder(
     }
   }
   if (!folderId) throw new Error("No free folder name for this project.");
+  keepMadeFolder(ctx, recordId, folderId);
   await call(ctx, "records.update", { type, recordId, patch: { folder: folderId } });
   await followRecord(ctx, folderId, recordId);
   await syncAccess(ctx, type, recordId, folderId, by, fields);
@@ -122,9 +164,10 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
   if (projectByRecord(ctx.db, recordId)) return undefined;
   const fields = await recordFields(ctx, type, recordId);
   if (!fields) return undefined;
-  const folderId = fstr(fields["folder"]);
-  const lead = fstr(fields["lead"]);
+  const folderId = await folderOfRecord(ctx, recordId, fstr(fields["folder"]));
+  const named = fstr(fields["lead"]);
   const roles = new Map<string, Role>();
+  let manages = false;
   const shares = await tolerant<{
     shares?: Array<{ grant?: { subject?: { kind?: string; id?: string }; level?: string } }>;
   }>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } }, {});
@@ -133,7 +176,9 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
     if (!sub?.id || (sub.kind !== "person" && sub.kind !== "agent" && sub.kind !== "group")) continue;
     const role: Role = rank(s.grant?.level) >= rank("edit") ? "member" : "guest";
     if (roles.get(sub.id) !== "member") roles.set(sub.id, role);
+    if (sub.id === named && s.grant?.level === "manage") manages = true;
   }
+  const lead = named && (manages || (await leadByPerson(ctx, type, recordId))) ? named : undefined;
   const here = new Map<string, boolean>();
   for (const id of [...roles.keys(), ...(lead ? [lead] : [])]) here.set(id, await isHere(ctx, id));
   // a person who is gone from the Space (removed, or never in it) cannot hold a role: the record is still adopted, without them
@@ -214,8 +259,9 @@ function markUnadoptable(ctx: ProjectsCtx, recordId: string, code: string): void
 /** The folder follows the title of the record. */
 export async function followName(ctx: ProjectsCtx, type: string, recordId: string): Promise<void> {
   const fields = await recordFields(ctx, type, recordId);
-  const folderId = fstr(fields?.["folder"]);
-  if (!fields || !folderId) return;
+  if (!fields) return;
+  const folderId = await folderOfRecord(ctx, recordId, fstr(fields["folder"]));
+  if (!folderId) return;
   let cur: string;
   try {
     cur = (await call<{ folder: FolderOut }>(ctx, "files.folder.get", { folderId })).folder.name;
@@ -236,17 +282,50 @@ export async function followName(ctx: ProjectsCtx, type: string, recordId: strin
   }
 }
 
-/** Trash or restore the folder with its record. A folder that is gone, or a call the Gate holds for approval, is not an error here: the record is already in the state the person chose. */
+/**
+ * The folder that goes to the Trash with this record and comes back with it: the project's own, or none. After a person's delete the server moves it without asking anybody (onProjectDeleted), and the record's
+ * `folder` field can be changed by whoever may edit the record, so the field alone never decides: the project's own row comes first, and the folder has to lie directly under Projects, belong to no
+ * other project and not be the one that holds the files of all other records. Any other folder stays where it is.
+ */
+async function ownFolder(ctx: ProjectsCtx, recordId: string, linked: string | undefined): Promise<string | undefined> {
+  const folderId = await folderOfRecord(ctx, recordId, linked);
+  if (!folderId) return undefined;
+  let at: { name: string; parentId?: string };
+  try {
+    at = (await call<{ folder: { name: string; parentId?: string } }>(ctx, "files.folder.get", { folderId })).folder;
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return undefined;
+    throw e;
+  }
+  const others = ctx.db.all(
+    `SELECT 1 FROM projects_project WHERE "folderId" = ? AND "recordId" <> ? LIMIT 1`,
+    folderId,
+    recordId,
+  );
+  if (others.length === 0 && at.name !== RECORD_FILES && at.parentId === (await projectsRoot(ctx))) return folderId;
+  ctx.log.warn("projects: a folder that is not the project's own stayed where it is", { recordId, folderId });
+  return undefined;
+}
+
+/** Trash or restore the folder with its record. A folder that is gone, or a call that waits for a person's yes, is not an error here: tried again it would only ask once more. */
 async function moveWithRecord(
   ctx: ProjectsCtx,
   cap: "files.folder.delete" | "files.folder.restore",
-  folderId: string,
+  recordId: string,
+  linked: string | undefined,
 ): Promise<void> {
+  const folderId = await ownFolder(ctx, recordId, linked);
+  if (!folderId) return;
   try {
     await call(ctx, cap, { folderId });
   } catch (e) {
     const code = codeOf(e);
-    if (code === "validation.not_found" || code === "permission.on_hold" || code === "validation.precondition_failed") {
+    if (
+      code === "validation.not_found" ||
+      code === "permission.needs_approval" ||
+      code === "permission.on_hold" ||
+      code === "validation.precondition_failed"
+    ) {
       ctx.log.warn("projects: a project folder was not moved with its record", { cap, folderId, code });
       return;
     }
@@ -254,9 +333,16 @@ async function moveWithRecord(
   }
 }
 
-/** Who should hold the folder, from the record's shares as they are now, and the lead at Manage. */
+/** Whether a person wrote the lead of this record. A name written by an agent, an automation, a form or a sync lets nobody in: who gets access is for a person to say. */
+async function leadByPerson(ctx: ProjectsCtx, type: string, recordId: string): Promise<boolean> {
+  const { source } = await call<{ source?: { actor?: unknown } }>(ctx, "records.value_source", { type, recordId, field: "lead" });
+  return typeof source?.actor === "string" && source.actor.startsWith("usr_");
+}
+
+/** Who should hold the folder, from the record's shares as they are now, and the lead a person wrote at Manage. */
 async function wantedOn(
   ctx: ProjectsCtx,
+  type: string,
   recordId: string,
   fields: Record<string, unknown>,
 ): Promise<Map<string, { subject: { kind: string; id: string }; level: string }>> {
@@ -276,7 +362,7 @@ async function wantedOn(
       add({ kind: g.subject.kind, id: g.subject.id }, String(g.level));
   }
   const lead = fstr(fields["lead"]);
-  if (lead && lead.startsWith("usr_")) add({ kind: "person", id: lead }, "manage");
+  if (lead?.startsWith("usr_") && (await leadByPerson(ctx, type, recordId))) add({ kind: "person", id: lead }, "manage");
   return want;
 }
 
@@ -298,7 +384,7 @@ export async function syncAccess(
   const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
   if (matrix.kind === "personal") return;
   const fields = known ?? (await recordFields(ctx, type, recordId)) ?? {};
-  const want = await wantedOn(ctx, recordId, fields);
+  const want = await wantedOn(ctx, type, recordId, fields);
   const source = sourceTag(recordId);
   const resource = { type: "folder", id: folderId };
   const mine = await tolerant<{ grants?: Array<{ id: string; subject: { kind: string; id: string }; level: string }> }>(
@@ -332,7 +418,7 @@ export async function syncAccess(
     );
   }
   // read again: what was taken off the record while the writes above ran does not stay on the folder
-  const now = await wantedOn(ctx, recordId, fields);
+  const now = await wantedOn(ctx, type, recordId, fields);
   const after = await tolerant<{
     grants?: Array<{ id: string; subject: { kind: string; id: string }; level: string }>;
   }>(ctx, "access.grants.list", { resource, source }, {});
@@ -389,6 +475,27 @@ export async function followRecords(ctx: ProjectsCtx): Promise<void> {
   FOLLOWED.add(ctx.db);
 }
 
+const PROJECTS_FOLLOWED = new WeakSet<object>();
+const PROJECT_SWEEP = "follow-projects-v1";
+/** Once: every project made before projects followed their records follows its record now. Its own sweep name, so the folder sweep above is not run again. One that cannot follow yet is tried at the next start. */
+export async function followProjects(ctx: ProjectsCtx): Promise<void> {
+  if (PROJECTS_FOLLOWED.has(ctx.db)) return;
+  ensure(ctx.db);
+  ctx.db.run("CREATE TABLE IF NOT EXISTS projects_sweeps (name TEXT PRIMARY KEY, done_at INTEGER NOT NULL)");
+  if (ctx.db.all("SELECT 1 FROM projects_sweeps WHERE name = ?", PROJECT_SWEEP).length === 0) {
+    let all = true;
+    for (const r of ctx.db.all(`SELECT "projectId", "recordId" FROM projects_project`) as Array<{
+      projectId: string;
+      recordId: string;
+    }>) {
+      await loopYield(UNIT_MS);
+      if (!(await followProject(ctx, r.projectId, r.recordId))) all = false;
+    }
+    if (all) ctx.db.run("INSERT OR IGNORE INTO projects_sweeps (name, done_at) VALUES (?, ?)", PROJECT_SWEEP, ctx.now());
+  }
+  PROJECTS_FOLLOWED.add(ctx.db);
+}
+
 /** The consumer: record events for project types. */
 /** The Space file ids a value names: "fil_..", { fileId }, or a list of them. */
 export function fileIdsOf(v: unknown): string[] {
@@ -399,8 +506,36 @@ export function fileIdsOf(v: unknown): string[] {
 }
 
 /**
+ * May whoever wrote the file's id into the record move that file? The server moves it with its own rights, and in the record's folder everybody who sees the record can read it. A form is let through: it
+ * writes only files that were uploaded through it (modules/forms/handlers/submit.ts checkUploads).
+ */
+async function writerMayMove(ctx: ProjectsCtx, event: HookEvent, fileId: string): Promise<boolean> {
+  const id = event.actor;
+  if (!id) return false;
+  if (id.startsWith("svc_form_")) return true;
+  const kind = kindOfPrincipal(id) ?? "service";
+  const person = event.byAgent?.person;
+  const got = await call<{ decision?: { effect?: string } }>(ctx, "access.check", {
+    principal: { kind, id },
+    ...(person && person !== id ? { actingFor: { kind: "person", id: person } } : {}),
+    action: { perm: "files.write", level: "edit" },
+    resource: { type: "file", id: fileId },
+  });
+  return got.decision?.effect === "allow";
+}
+
+/** An agent named the file: may it open with this record, and in the very folder it would go to? Not known: no. */
+async function agentsFileOpens(ctx: ProjectsCtx, event: HookEvent, at: { type: string; recordId: string; fileId: string }): Promise<boolean> {
+  // the folder is made also when the file stays out: the agent is told to ask for the move there, and may not make that folder itself
+  const { folderId } = await recordFilesFolder(ctx, { type: at.type, recordId: at.recordId }, event.actor);
+  return (await event.mayOpen?.(at.fileId)) === true && folderId !== null && (await event.mayOpen?.(at.fileId, folderId)) === true;
+}
+
+/**
  * A file that lands in a files field of a record, whichever way it got there (the record page, a form that fills the record, an intake or portal upload, an agent, the API), is filed in the record's
- * files folder, so the Files tab shows it and the field still points at the same file: it is moved, never copied. A file that cannot be moved (gone, no access) is left where it is.
+ * files folder, so the Files tab shows it and the field still points at the same file: it is moved, never copied. A file that cannot be moved (gone, no access), or that the one who wrote it there may not
+ * move, is left where it is. Only the first time a file is named in any record counts, whatever came of it: a colleague who later adds another file to the field, puts back an earlier version, undoes a
+ * change or copies the record writes the same id again, and never chose to share that file.
  */
 export async function fileFieldUploads(ctx: ProjectsCtx, event: HookEvent, known?: TypeDefOf): Promise<void> {
   if (event.name !== "record.created" && event.name !== "record.updated") return;
@@ -425,14 +560,51 @@ export async function fileFieldUploads(ctx: ProjectsCtx, event: HookEvent, known
       .map((f) => f.key),
   );
   const ids = new Set<string>();
-  for (const k of keys) if (fileKeys.has(k)) for (const id of fileIdsOf(changed[k])) ids.add(id);
+  const prev = obj(p["prev"]);
+  for (const k of keys) {
+    if (!fileKeys.has(k)) continue;
+    const had = new Set(fileIdsOf(prev[k]));
+    for (const id of fileIdsOf(changed[k])) if (!had.has(id)) ids.add(id);
+  }
+  if (ids.size > 0) ctx.db.run(NAMED_FILES_TABLE);
   for (const fileId of ids) {
+    if (ctx.db.all("SELECT 1 FROM projects_named_files WHERE file_id = ?", fileId).length > 0) continue;
     try {
+      if (!(await writerMayMove(ctx, event, fileId))) {
+        ctx.log.warn("projects: a file on a record stayed where it is: whoever put it there may not move it", { recordId, fileId });
+        continue;
+      }
+      if (event.byAgent && !(await agentsFileOpens(ctx, event, { type, recordId, fileId }))) {
+        ctx.log.info("projects: a file an agent named in a record stayed where it was", { recordId, fileId });
+        continue;
+      }
       await fileIntoRecord(ctx, { type, recordId, fileId }, event.actor);
     } catch (e) {
       ctx.log.warn("projects: a file on a record was not filed in its folder", { recordId, fileId, error: codeOf(e) });
+    } finally {
+      // also when it was refused: that is the case that matters
+      ctx.db.run("INSERT OR IGNORE INTO projects_named_files (file_id) VALUES (?)", fileId);
     }
   }
+}
+
+/** A person deleted it with their own hand: no agent, no outside app acting for them, no Automation or other Run, no guest. */
+const byPersonsHand = (e: HookEvent): boolean =>
+  e.actor?.startsWith("usr_") === true && e.byAgent === undefined && e.runId === undefined && e.outsider !== true;
+
+/**
+ * A person deleted a project: its own folder goes to the Trash with it and nobody is asked, for that person said yes to it (host/src/daemon/gate-nesting.ts lets only this consumer through).
+ * After a delete by anybody else the folder stays where it is: an agent may put a record in the Trash without asking, but not a folder full of files, and a question the server asks in its own name cannot be
+ * answered with a yes (the call then runs without the server's rights, invoke.ts `resume`). A person can delete the folder in Files, and a project that comes back finds it.
+ */
+export async function onProjectDeleted(ctx: ProjectsCtx, event: HookEvent): Promise<void> {
+  if (event.name !== "record.deleted" || !byPersonsHand(event)) return;
+  const { type, recordId, prev } = event.payload;
+  if (typeof type !== "string" || typeof recordId !== "string") return;
+  if ((await typeDefOf(ctx, type))?.template !== "project") return;
+  // brought back before this ran: the folder stays
+  if (await recordFields(ctx, type, recordId)) return;
+  await moveWithRecord(ctx, "files.folder.delete", recordId, fstr(obj(prev)["folder"]));
 }
 
 export async function onRecordEvent(ctx: ProjectsCtx, event: HookEvent): Promise<void> {
@@ -450,15 +622,9 @@ export async function onRecordEvent(ctx: ProjectsCtx, event: HookEvent): Promise
     case "record.updated":
       await followName(ctx, type, recordId);
       return;
-    case "record.deleted": {
-      const f = fstr(obj(p["prev"])["folder"]);
-      if (f) await moveWithRecord(ctx, "files.folder.delete", f);
-      return;
-    }
     case "record.restored": {
       const fields = await recordFields(ctx, type, recordId);
-      const f = fstr(fields?.["folder"]);
-      if (f) await moveWithRecord(ctx, "files.folder.restore", f);
+      await moveWithRecord(ctx, "files.folder.restore", recordId, fstr(fields?.["folder"]));
       return;
     }
     default:
@@ -507,6 +673,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
         : (realCtx.emit as (n: string, ...r: unknown[]) => unknown)(name, ...rest)) as ProjectsCtx["emit"],
   };
   await followRecords(ctx);
+  await followProjects(ctx);
   const described = await tolerant<{ types?: Array<{ name?: string; key?: string; template?: string }> }>(
     ctx,
     "schema.describe",
@@ -555,6 +722,8 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
 // the record's own grants mirrored onto it (syncAccess), so whoever may see the record sees its files. One resolver for every path that puts a file on a record.
 const RECORD_FILES = "Record files";
 const TAIL = 8;
+/** Every file that was once named in a files field of a record. */
+const NAMED_FILES_TABLE = "CREATE TABLE IF NOT EXISTS projects_named_files (file_id TEXT PRIMARY KEY)";
 const RECORD_FILES_TABLE =
   "CREATE TABLE IF NOT EXISTS projects_record_files (record_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL)";
 
@@ -583,13 +752,8 @@ export async function recordFilesFolder(
     e.code = "validation.not_found";
     throw e;
   }
-  const own = fstr(fields["folder"]);
+  const own = (await folderOfRecord(ctx, input.recordId, fstr(fields["folder"]))) ?? madeFolder(ctx, input.recordId);
   if (own) return { folderId: own };
-  ctx.db.run(RECORD_FILES_TABLE);
-  const kept = ctx.db.all("SELECT folder_id FROM projects_record_files WHERE record_id = ?", input.recordId)[0] as
-    | { folder_id?: string }
-    | undefined;
-  if (kept?.folder_id) return { folderId: kept.folder_id };
   if (input.create === false) return { folderId: null };
   const root = await projectsRoot(ctx);
   const found = await call<{ folders?: Array<{ folderId: string; name: string; parentId?: string }> }>(
@@ -617,7 +781,7 @@ export async function recordFilesFolder(
       { idempotencyKey: key },
     )
   ).folder.folderId;
-  ctx.db.run("INSERT OR REPLACE INTO projects_record_files (record_id, folder_id) VALUES (?, ?)", input.recordId, made);
+  keepMadeFolder(ctx, input.recordId, made);
   // the folder follows the record's access, so a deal set apart takes its files with it
   await followRecord(ctx, made, input.recordId);
   await syncAccess(ctx, input.type, input.recordId, made, by, fields);

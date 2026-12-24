@@ -48,6 +48,8 @@ const hookRow = t.obj({
       what: t.str({ description: "The kind of act it lets go by, in plain words: sending an email" }),
       by: t.str(),
       createdAt: t.ts(),
+      // An older rule a person should look at: check still works, off was too wide and lets nothing by.
+      review: t.opt(t.enm("check", "off")),
     }),
     { description: "Always-allow rules: the acts this hook lets go by for good, each removable" },
   ),
@@ -145,6 +147,7 @@ export default defineManifest({
             "allowed_once",
             "allowed_always",
             "allow_removed",
+            "allow_kept",
             "denied",
             "agents_on",
             "agents_off",
@@ -207,6 +210,7 @@ export default defineManifest({
       "hooks.set",
       "Add or change a hook that runs at an event (before a tool, before anything leaves Vyre, a message, a turn end, a helper) as a command, a check or one action. For yourself: scope agent, chat or run. It can stop something, add a note or run its own action; never skip a rule",
       {
+        gate: { act: "authority", scope: "code", when: "hooks.agent_scope_held(input)" },
         in: setIn,
         out: { hook: hookRow },
         level: "member",
@@ -220,6 +224,7 @@ export default defineManifest({
       },
     ),
     write("hooks.remove", "Remove a hook you made", {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { id: t.str(), threadId: t.opt(id.thread) },
       out: { removed: t.bool() },
       level: "member",
@@ -292,21 +297,23 @@ export default defineManifest({
     ),
     write(
       "hooks.allow_once",
-      "Let a hook that stopped something go by, once, in this chat: the next time it would stop the same kind of call it lets it through. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes",
+      "Let a hook that stopped something go by, once, in this chat: the act on the stop line you name, by the same agent, goes through one time. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { id: t.str(), threadId: id.thread, messageId: t.opt(id.message) },
         out: { allowed: t.bool(), expiresAt: t.ts() },
         level: "member",
         emits: ["hook.changed"],
         audit: "always",
         idem: "none",
-        errors: ["permission.no_grant", "validation.not_found"],
+        errors: ["permission.no_grant", "validation.not_found", "validation.precondition_failed"],
       },
     ),
     write(
       "hooks.allow_always",
-      "Always allow: from now on this hook lets the same kind of act (the one its newest stop in this chat was about) go by, in its own scope, and keeps guarding the rest. A person presses it, where they may change the hook",
+      "Always allow: from now on this hook lets the act on the stop line you name go by, for everyone that line names, and keeps guarding the rest. Only for an email, a text, a link, a file or one exact command that the line shows in full. A person presses it, where they may change the hook",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { id: t.str(), threadId: id.thread, messageId: t.opt(id.message) },
         out: { allowed: t.obj({ id: t.str(), what: t.str() }) },
         level: "member",
@@ -317,6 +324,7 @@ export default defineManifest({
       },
     ),
     write("hooks.allow_remove", "Take an always-allow rule away: the hook guards that kind of act again", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { id: t.str() },
       out: { removed: t.bool() },
       level: "member",
@@ -325,17 +333,28 @@ export default defineManifest({
       idem: "natural",
       errors: ["permission.no_grant"],
     }),
+    write("hooks.allow_keep", "Keep an older always-allow rule after a look: it stays as it is and is no longer marked", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
+      in: { id: t.str() },
+      out: { kept: t.bool() },
+      level: "member",
+      emits: ["hook.changed"],
+      audit: "always",
+      idem: "natural",
+      errors: ["permission.no_grant", "validation.not_found", "validation.precondition_failed"],
+    }),
     write(
       "hooks.deny",
       "Deny: the stop stands. The stop line is marked for everyone in the chat and the agent is told on its next turn. A person presses it, where they may change the hook",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { id: t.str(), threadId: id.thread, messageId: t.opt(id.message) },
         out: { denied: t.bool() },
         level: "member",
         emits: ["hook.changed"],
         audit: "always",
         idem: "none",
-        errors: ["permission.no_grant", "validation.not_found"],
+        errors: ["permission.no_grant", "validation.not_found", "validation.precondition_failed"],
       },
     ),
     write(

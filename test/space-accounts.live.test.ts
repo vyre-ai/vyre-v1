@@ -1,5 +1,5 @@
 // Space AI accounts on a booted Team Space server (owner ruling 9). The owner keeps "Team credits" (a shared key) for automations with a monthly cap, and narrows the Space AI key to team chats.
-// Rubab signs in with Claude (a fake sign-in, the Space switch left off): her chat runs on her own sign-in, while an automation step of hers runs on Team credits. A cap the month has reached
+// Rhoda signs in with Claude (a fake sign-in, the Space switch left off): her chat runs on her own sign-in, while an automation step of hers runs on Team credits. A cap the month has reached
 // skips Team credits, and with nothing else kept for automations the step stops and says so. An agent pinned to Team credits runs Sara's chat there although it is not kept for team chats.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +36,8 @@ async function vendor(): Promise<{ base: string; close(): Promise<void> }> {
       }),
   };
 }
+
+type Ran = { run: { status: string; waitReason?: string }; io: { output?: { keyUsed?: string } } };
 
 test("Team server: an automation runs on the Space account kept for automations while her chat runs on her own; a capped account is skipped; an agent's pin is honoured", async () => {
   const stub = await vendor();
@@ -94,26 +96,36 @@ test("Team server: an automation runs on the Space account kept for automations 
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
 
-    const rubab = await join(d, "rubab");
+    const rhoda = await join(d, "rhoda");
     const sara = await join(d, "sara");
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-    const own = await connectClaude(d, rubab.token, "Rubab_Claude", { spaceUse: false });
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+    const own = await connectClaude(d, rhoda.token, "Rhoda_Claude", { spaceUse: false });
 
     // her chat: her own sign-in
-    assert.equal((await ask(d, agentId, rubab, "hello")).reply, `ran for ${rubab.personId} on subscription ${own}`);
-    // her automation step: Team credits, not her sign-in and not the team-chats key
-    const step = (n: number) =>
-      api(d, rubab.token, "engine.step_turn", {
-        prompt: "Sum up the week.",
-        runId: `run_vaultfix${n}`,
-        stepId: `step${n}`,
-        idempotencyKey: `step-${n}`,
-      });
-    const ran = await step(1);
-    assert.equal(ran.status, 200, JSON.stringify(ran.data));
-    assert.equal(ran.data.keyUsed, credits.handle);
-    // Rubab sees Team credits as a Space account, never its key
-    const seen = ((await ok(d, rubab.token, "providers.list")).providers as Array<{ id: string; uses?: unknown }>).find(
+    assert.equal((await ask(d, agentId, rhoda, "hello")).reply, `ran for ${rhoda.personId} on subscription ${own}`);
+    // her automation: Team credits, not her sign-in and not the team-chats key. A real run, started the way she starts it.
+    const made = await ok(d, rhoda.token, "automations.create", {
+      name: "Weekly sum",
+      definition: { triggers: [{ key: "manual" }], nodes: [{ id: "n1", key: "ai", input: { prompt: "Sum up the week." } }], start: ["n1"] },
+    });
+    const automationId = made.automation.id as string;
+    await ok(d, rhoda.token, "automations.set_enabled", { automationId, enabled: true });
+    const step = async (): Promise<Ran> => {
+      const { runId } = await ok(d, rhoda.token, "automations.run", { automationId });
+      for (let i = 0; i < 200; i++) {
+        await d.hooks?.pump?.();
+        const got = await ok(d, rhoda.token, "runs.get", { runId });
+        if (["succeeded", "failed", "cancelled", "waiting"].includes(got.run.status))
+          return { run: got.run, io: await ok(d, rhoda.token, "runs.step_io", { runId, step: "n1" }) } as Ran;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error("the run did not end");
+    };
+    const ran = await step();
+    assert.equal(ran.run.status, "succeeded", JSON.stringify(ran));
+    assert.equal(ran.io.output?.keyUsed, credits.handle, JSON.stringify(ran));
+    // Rhoda sees Team credits as a Space account, never its key
+    const seen = ((await ok(d, rhoda.token, "providers.list")).providers as Array<{ id: string; uses?: unknown }>).find(
       (p) => p.id === credits.id,
     );
     assert.deepEqual(seen?.uses, { automations: true });
@@ -121,9 +133,9 @@ test("Team server: an automation runs on the Space account kept for automations 
 
     // the month's cap reached (a cap of 0): Team credits is skipped; nothing else is kept for automations and her sign-in is not for them, so the step stops and says what is needed
     await ok(d, d.token, "providers.uses.set", { providerId: credits.id, uses: { automations: true }, capCents: 0 });
-    const stopped = await step(2);
-    assert.notEqual(stopped.status, 200, "the capped account did not run it");
-    assert.match(JSON.stringify(stopped.data), /AI account/);
+    const stopped = await step();
+    assert.deepEqual([stopped.run.status, stopped.run.waitReason], ["waiting", "key"], "the capped account did not run it: it waits for a key");
+    assert.equal(stopped.io.output, undefined, "nothing else paid for it");
 
     // "Runs on: Team credits" on the agent: Sara's chat runs there (the pin wins over uses), once the cap is lifted
     await ok(d, d.token, "providers.uses.set", { providerId: credits.id, uses: { automations: true }, capCents: null });
@@ -132,7 +144,7 @@ test("Team server: an automation runs on the Space account kept for automations 
       (await ask(d, agentId, sara, "hello from sara")).reply,
       `ran for ${sara.personId} on api_key ${credits.handle}`,
     );
-    wipe(rubab.personKey);
+    wipe(rhoda.personKey);
     wipe(sara.personKey);
   } finally {
     await d.stop();

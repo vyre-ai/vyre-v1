@@ -40,6 +40,7 @@ type Out = {
   agent: unknown;
   runId: string;
   toolsCarried: "kept" | "narrowed" | "default";
+  leftOut?: Array<string>;
 };
 ```
 
@@ -67,6 +68,9 @@ type Out = {
   },
   "output": {
     "agent": {},
+    "leftOut": [
+      "example"
+    ],
     "runId": "run_a1b2c3",
     "toolsCarried": "kept"
   }

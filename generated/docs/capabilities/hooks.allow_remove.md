@@ -11,7 +11,7 @@ Take an always-allow rule away: the hook guards that kind of act again
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

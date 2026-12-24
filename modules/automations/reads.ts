@@ -152,3 +152,12 @@ export function variableIssues(def: Definition): ReadIssue[] {
 export function readIssues(def: Definition): ReadIssue[] {
   return [...filterIssues(def), ...variableIssues(def)];
 }
+
+/** The lists a definition's steps name to read, once each. A list given by a variable is not named, so nothing may read it on behalf of a person. */
+export function listsNamed(definition: Definition): string[] {
+  const named = definition.nodes.flatMap((n) => {
+    const type = (n.input as { type?: unknown } | undefined)?.type;
+    return n.key === "records.find" && typeof type === "string" && !type.includes("{{") ? [type] : [];
+  });
+  return [...new Set(named)].sort();
+}

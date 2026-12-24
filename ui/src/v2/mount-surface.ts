@@ -1,0 +1,108 @@
+// How a surface mounts another by name (the shell's windows): ctx.mountSurface(name, el, ctx). It answers at once with a handle, because the shell draws the window before the code arrives;
+// the child's code, stylesheet, sample and live maps load behind it. The child gets ITS OWN data (a provider built from its own maps), the host's clock, and only the part to open from start on a live Space.
+// A name that is not registered answers null, so the shell shows the name quietly.
+import type { Clock } from "./clock.ts";
+import { keepLoading, showLoadLine } from "./keep-loading.ts";
+import type { PickFile } from "./pick-file.ts";
+import type { DataProvider } from "./provider/types.ts";
+import type { Registry, ResolvedSurface } from "./registry.ts";
+import type { Surface, SurfaceCtx } from "./surface.ts";
+
+export interface MountDeps {
+  registry: Registry;
+  clock: Clock;
+  /** The data one surface gets (live over the runtime, or its sample). Called once per child mount. */
+  providerFor(resolved: ResolvedSurface, clock: Clock): DataProvider;
+  /** The host's one file picker, given to every child. */
+  pickFile: PickFile;
+  /** The host's picture fetcher, given to every child. */
+  blobUrl?: SurfaceCtx["blobUrl"];
+  /** The host's one way to send a file's bytes, given to every child. */
+  putBlob?: SurfaceCtx["putBlob"];
+  /** The host's one way to copy, given to every child. */
+  copy?: SurfaceCtx["copy"];
+  /** The host's way into the old screens, given to every child. */
+  older?: SurfaceCtx["older"];
+  /** Start tokens reach a child only on sample data, all but the one that says which part to open (startFor). */
+  allowStart: boolean;
+}
+
+/** What of a start reaches a surface: everything on sample data, else only page=<part>, which opens a part and invents nothing. */
+export const startFor = (all: boolean, start: SurfaceCtx["start"] | null): SurfaceCtx["start"] => {
+  if (all || !start) return start ?? undefined;
+  const pages = start.filter((t) => /^page=[a-z-]+$/.test(t));
+  return pages.length ? pages : undefined;
+};
+
+export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mountSurface"]> {
+  const mountSurface = (name: string, el: HTMLElement, childCtx: SurfaceCtx): Surface | null => {
+    if (!deps.registry.has(name)) return null;
+    let inner: Surface | null = null;
+    let latest: SurfaceCtx = childCtx;
+    const pending: Partial<SurfaceCtx>[] = [];
+    const ctxFor = (r: ResolvedSurface, from: SurfaceCtx): SurfaceCtx => {
+      const c: SurfaceCtx = {
+        ...from,
+        data: deps.providerFor(r, deps.clock),
+        now: () => deps.clock.now(),
+        later: (ms, fn) => deps.clock.later(ms, fn),
+        pickFile: deps.pickFile,
+        blobUrl: deps.blobUrl,
+        putBlob: deps.putBlob,
+        copy: deps.copy,
+        older: deps.older,
+        mountSurface,
+      };
+      const opening = startFor(deps.allowStart, from.start);
+      if (opening === undefined) delete c.start;
+      else c.start = opening;
+      return c;
+    };
+    let clear = (): void => undefined;
+    const stop = keepLoading(
+      deps.registry,
+      name,
+      (ms, fn) => deps.clock.later(ms, fn),
+      (r) => {
+        clear();
+        inner = r.module.mount(el, ctxFor(r, latest));
+        for (const p of pending.splice(0)) inner.update(p);
+      },
+      () => (clear = showLoadLine(el)),
+    );
+    return {
+      update(next) {
+        const patch = { ...next };
+        // a child's data, clock and door are the host's, whatever the parent hands over
+        delete patch.data;
+        delete patch.now;
+        delete patch.later;
+        delete patch.pickFile;
+        delete patch.blobUrl;
+        delete patch.putBlob;
+        delete patch.copy;
+        delete patch.older;
+        delete patch.mountSurface;
+        const opening = startFor(deps.allowStart, patch.start);
+        if (opening === undefined) delete patch.start;
+        else patch.start = opening;
+        latest = { ...latest, ...patch };
+        if (inner) inner.update(patch);
+        else pending.push(patch);
+      },
+      say: (text, files) => inner?.say?.(text, files) ?? false,
+      files: () => inner?.files?.() ?? null,
+      addFiles: () => inner?.addFiles?.() ?? false,
+      hint: () => inner?.hint?.() ?? "",
+      unmount() {
+        stop();
+        clear();
+        pending.length = 0;
+        const s = inner;
+        inner = null;
+        s?.unmount();
+      },
+    };
+  };
+  return mountSurface;
+}

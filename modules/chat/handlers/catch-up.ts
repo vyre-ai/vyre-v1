@@ -3,7 +3,7 @@
 import { readFloor } from "./floor.ts";
 import { askerOf } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
-import { load } from "./g24a.ts";
+import { load } from "./load.ts";
 
 const MAX_LOOK = 400;
 const MAX_AT = 20;

@@ -125,6 +125,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -193,6 +194,12 @@ type Out = {
     baseVersion: number;
     by: string;
     at: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   proposal?: {
     definition: {
@@ -260,6 +267,12 @@ type Out = {
     baseVersion: number;
     at: number;
     steps: number;
+    authors?: Array<{
+        stepId: string;
+        by: string;
+        person: boolean;
+        outside?: boolean;
+      }>;
   };
   removed?: boolean;
 };
@@ -310,6 +323,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",
@@ -402,6 +416,14 @@ type Out = {
     },
     "draft": {
       "at": 1,
+      "authors": [
+        {
+          "by": "example",
+          "outside": true,
+          "person": true,
+          "stepId": "example"
+        }
+      ],
       "baseVersion": 1,
       "by": "example",
       "definition": {
@@ -483,6 +505,14 @@ type Out = {
     },
     "proposal": {
       "at": 1,
+      "authors": [
+        {
+          "by": "example",
+          "outside": true,
+          "person": true,
+          "stepId": "example"
+        }
+      ],
       "baseVersion": 1,
       "by": "example",
       "definition": {

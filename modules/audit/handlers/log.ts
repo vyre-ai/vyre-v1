@@ -48,6 +48,35 @@ function noteView(ctx: AuditCtx, action: string, resource: ResRef | undefined, d
   });
 }
 
+/**
+ * K5: a send that leaves the Space is written as begun before it goes and as done after, two rows of the chain that share a decision id (the chain is append-only, so they stay two).
+ * A person sees one: the begun row is dropped when its done row exists, and kept, marked "started, not confirmed", when only it exists (the home stopped in between).
+ */
+export function foldBegun(ctx: AuditCtx, rows: RowRec[]): RowRec[] {
+  const out: RowRec[] = [];
+  for (const r of rows) {
+    const text = r.after_json ?? "";
+    if (!text.includes('"reason":"begun"')) {
+      out.push(r);
+      continue;
+    }
+    let after: Record<string, unknown> = {};
+    try {
+      after = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      out.push(r);
+      continue;
+    }
+    const decision = typeof after["decisionId"] === "string" ? after["decisionId"] : "";
+    // the done row follows its begun row within moments; read the next few rows of the same action and match the decision id
+    const later = decision === "" ? [] : (ctx.db.all(`SELECT * FROM audit_row WHERE action = ? AND seq > ? ORDER BY seq ASC LIMIT 200`, r.action, r.seq) as RowRec[]);
+    const done = later.some((x) => (x.after_json ?? "").includes(`"decisionId":${JSON.stringify(decision)}`) && !(x.after_json ?? "").includes('"reason":"begun"'));
+    if (done) continue;
+    out.push({ ...r, after_json: JSON.stringify({ ...after, state: "started, not confirmed" }) });
+  }
+  return out;
+}
+
 export async function list(ctx: AuditCtx, input: Filter & Page) {
   const { cursor, limit, ...filter } = input;
   const size = limitOf(limit);
@@ -60,7 +89,7 @@ export async function list(ctx: AuditCtx, input: Filter & Page) {
     { rows: found.rows.length, filters: Object.keys(filter).sort() },
   );
   const last = found.rows[found.rows.length - 1];
-  return { rows: found.rows.map(rowOut), ...(found.more && last ? { next: String(last.seq) } : {}) };
+  return { rows: foldBegun(ctx, found.rows).map(rowOut), ...(found.more && last ? { next: String(last.seq) } : {}) };
 }
 
 export async function get(ctx: AuditCtx, input: { auditId: string }) {

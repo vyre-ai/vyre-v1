@@ -1,0 +1,1 @@
+- In a project without an AI teammate, everybody is answered by their own Assistant. Before, only the person who made the project got an answer, and everybody else read that their AI account could not be reached.

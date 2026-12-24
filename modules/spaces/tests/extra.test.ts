@@ -6,7 +6,7 @@ import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import { NOW, world } from "../handlers/extra/memdb.ts";
 import type { World } from "../handlers/extra/memdb.ts";
 import { configureSpaceAdmin, extraHandlers } from "../handlers/extra/index.ts";
-import { TEAM_LINE, TEAM_ONLY } from "../handlers/extra/core.ts";
+import { TEAM_LINE, TEAM_ONLY, failWith } from "../handlers/extra/core.ts";
 import type { ExtraCtx } from "../handlers/extra/core.ts";
 
 type Fn = (ctx: ExtraCtx, input: never) => Promise<unknown>;
@@ -33,7 +33,7 @@ function ready(o: Parameters<typeof world>[0] = {}): World {
 
 afterEach(() => configureSpaceAdmin(null));
 
-test("exactly the thirteen capabilities that had no packet are handled", () => {
+test("exactly the fourteen capabilities that had no packet are handled", () => {
   assert.deepEqual(Object.keys(extraHandlers).sort(), [
     "spaces.delete",
     "spaces.delete_cancel",
@@ -44,6 +44,7 @@ test("exactly the thirteen capabilities that had no packet are handled", () => {
     "spaces.image",
     "spaces.leave",
     "spaces.matrix",
+    "spaces.mine",
     "spaces.switch_address",
     "spaces.timezone.set",
     "spaces.transfer_ownership",
@@ -176,10 +177,67 @@ test("a member can leave: devices purge and the person stops being served", asyn
   assert.deepEqual(
     w.events.map((e) => [e.name, e.payload]),
     [
-      ["member.removed", { personId: "usr_ines", by: "usr_ines", reason: "left" }],
       ["principal.suspended", { principalId: "usr_ines", reason: "left" }],
+      ["member.removed", { personId: "usr_ines", by: "usr_ines", reason: "left" }],
     ],
   );
+});
+
+test("who leaves hands their team agents to the Space's owner, who gets one line; an owner who may not leave hands on nothing", async () => {
+  const w = ready();
+  const to: string[] = [];
+  const asked: { cap: string; input: { assigned?: { id: string }; title?: string } }[] = [];
+  const ctx = (count: number, names: string[], stayed: string[] = [], unknown?: true): ExtraCtx =>
+    ({
+      ...w.ctx,
+      handMyAgentsTo: async (id: string) => (to.push(id), { count, names, stayed, ...(unknown ? { unknown } : {}) }),
+      call: async (cap: string, input: unknown) => {
+        asked.push({ cap, input: input as { assigned?: { id: string }; title?: string } });
+        return cap === "access.principals.get" ? { principal: { name: "Ines" } } : {};
+      },
+    }) as unknown as ExtraCtx;
+  await failed(call("spaces.leave", ctx(1, ["Scout"]), { confirm: true }));
+  assert.deepEqual(to, []);
+  w.asPerson("usr_ines");
+  const lines = () => asked.filter((c) => c.cap === "tasks.create").map((c) => [c.input.assigned?.id, c.input.title]);
+  for (const [n, names] of [
+    [0, []],
+    [1, ["Scout"]],
+    [2, ["Scout", "Bookkeeper"]],
+    [7, ["E", "D", "C", "B", "A", "G", "F"]],
+  ] as [number, string[]][])
+    await call("spaces.leave", ctx(n, names), { confirm: true });
+  await call("spaces.leave", ctx(1, ["Scout"], ["C", "A", "B"]), { confirm: true });
+  await call("spaces.leave", ctx(0, [], ["Scout"]), { confirm: true });
+  await call("spaces.leave", ctx(0, [], [], true), { confirm: true });
+  await call("spaces.leave", ctx(1, ["Scout"], [], true), { confirm: true });
+  assert.deepEqual(to, Array(8).fill("usr_owner"));
+  assert.deepEqual(lines(), [
+    ["usr_owner", "Ines left, so Scout is yours for now. Choose who gets it next."],
+    ["usr_owner", "Ines left, so Bookkeeper and Scout are yours for now. Choose who gets them next."],
+    ["usr_owner", "Ines left, so A, B and 5 more are yours for now. Choose who gets them next."],
+    ["usr_owner", "Ines left, so Scout is yours for now. Choose who gets it next. A, B and 1 more could not be handed to you. They are paused."],
+    ["usr_owner", "Ines left, but Scout could not be handed to you. It is paused."],
+    ["usr_owner", "Ines left, but Vyre could not look up their agents. Any they had are paused."],
+    ["usr_owner", "Ines left, so Scout is yours for now. Choose who gets it next. Vyre could not look up all their agents. Any others are paused."],
+  ]);
+});
+
+test("a line that could not be written is in the log, and the person still leaves", async () => {
+  const w = ready();
+  w.asPerson("usr_ines");
+  const said: unknown[] = [];
+  const ctx = {
+    ...w.ctx,
+    handMyAgentsTo: async () => ({ count: 1, names: ["Scout"], stayed: [] }),
+    log: { warn: (_m: string, f: unknown) => said.push(f) },
+    call: async (cap: string) => {
+      if (cap === "tasks.create") failWith("trc_1", "permission.license_required");
+      return {};
+    },
+  } as unknown as ExtraCtx;
+  assert.deepEqual(await call("spaces.leave", ctx, { confirm: true }), { ok: true });
+  assert.deepEqual(said, [{ person: "usr_ines", code: "permission.license_required" }]);
 });
 
 test("the owner cannot leave before handing the Space over; without confirmation nothing happens", async () => {
@@ -470,6 +528,12 @@ test("a Space settles on its owner's own time zone the first time it is read, an
     ((await call("spaces.get", bare.ctx, {})) as { space: { timezone?: string } }).space.timezone,
     "UTC",
     "no owner zone: UTC",
+  );
+  bare.zones.owner = "America/Los_Angeles";
+  assert.equal(
+    ((await call("spaces.get", bare.ctx, {})) as { space: { timezone?: string } }).space.timezone,
+    "America/Los_Angeles",
+    "UTC was only an answer, not kept: the owner's zone counts as soon as there is one",
   );
   const bad = ready();
   bad.zones.owner = "Mars/Olympus";

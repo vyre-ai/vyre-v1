@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NOT_SET_UP, SET_UP, agentFor, agentsRows, nameKey } from "../recordpage/agentlink.ts";
-import { madeKind, makeRecord } from "../table/make.ts";
+import { StillOpen, closeProject, madeKind, makeRecord } from "../table/make.ts";
 
 const AGENTS = [
   { agentId: "agt_1", name: "Intake" },
@@ -87,4 +87,30 @@ test("New project makes a real project (projects.create) and opens its record; N
     c.calls.map((x) => x[0]),
     ["records.create"],
   );
+});
+
+const PROJECT = { key: "project", template: "project", titleField: "name" };
+const CLOSE = ["access.audience_set", { resource: { type: "record", id: "rec_p" }, audience: "added" }];
+
+test("a project made for the people added is closed on its record; left alone it is not touched", async () => {
+  const open = recorder();
+  await makeRecord(open.call, PROJECT, "Move", "k2");
+  assert.deepEqual(open.calls.map((c) => c[0]), ["projects.create"]);
+  const shut = recorder();
+  assert.equal(await makeRecord(shut.call, PROJECT, "Dispute", "k3", "added"), "rec_p");
+  assert.deepEqual(shut.calls.slice(1), [CLOSE]);
+});
+
+test("a project that could not be closed says it is still open, and trying again only closes it", async () => {
+  const r = recorder();
+  const refusing = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "access.audience_set") throw new Error("no");
+    return r.call(cap, input);
+  };
+  const failed = await makeRecord(refusing, PROJECT, "Dispute", "k4", "added").then(() => null, (e: unknown) => e);
+  assert.ok(failed instanceof StillOpen);
+  assert.equal(failed.id, "rec_p");
+  assert.match(failed.message, /everybody in the company can still open it/);
+  await closeProject(r.call, failed.id);
+  assert.deepEqual(r.calls.map((c) => c[0]), ["projects.create", "access.audience_set"]);
 });

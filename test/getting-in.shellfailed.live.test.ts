@@ -44,7 +44,7 @@ test("a Space that answers its health check but fails its calls: Try again, Your
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await claimOwner(page, claimOnEdge(space.claim!, web.origin), "Imran Ibarra", "imran");
+    await claimOwner(page, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
     await dismissOnboarding(page);
     broken = true;
     await page.reload();

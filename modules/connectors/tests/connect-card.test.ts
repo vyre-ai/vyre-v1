@@ -917,3 +917,27 @@ test("H: a connector republished between the card and the press is refused for t
   );
   assert.equal(JSON.stringify(k.tx.all("SELECT * FROM cn_connection_hosts")), before, "nothing was recorded");
 });
+
+test("the card's app says who published the address: the person, or the agent even when it works for that person; a built-in one says nobody", async () => {
+  const k = kit();
+  await k.hs["connectors.init"](k.ctx, { key: "whoapp", title: "Who", mode: "api", source: false } as never);
+  const def = () =>
+    k.hs["connectors.define"](k.ctx, {
+      key: "whoapp",
+      domains: ["api.who.test"],
+      auth: { type: "bearer", secret: "Who_Key" },
+      secrets: [{ name: "Who_Key", description: "k" }],
+      actions: [{ name: "ping", url: "https://api.who.test/ping" }],
+    } as never);
+  const addedBy = async () =>
+    (await k.hs["connectors.for_service"](k.ctx, { service: "whoapp" })).connector!.addedBy;
+  await def();
+  await k.hs["connectors.publish"](k.ctx, { key: "whoapp" });
+  const person = await addedBy();
+  assert.match(person!, /^usr_/);
+  await def();
+  // the host gives both: whom the work is for, and who really makes the call
+  await k.hs["connectors.publish"]({ ...k.ctx, callerKind: "agent", author: "agt_scout" }, { key: "whoapp" });
+  assert.equal(await addedBy(), "agt_scout");
+  assert.equal((await k.hs["connectors.for_service"](k.ctx, { service: "Fathom" })).connector!.addedBy, undefined);
+});

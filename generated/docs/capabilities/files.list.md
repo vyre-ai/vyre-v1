@@ -1,6 +1,6 @@
 # files.list
 
-List files and folders in a folder or a section (Personal, Shared with me, Space). deep with section space lists every file in every Space folder the caller may see; q keeps names that contain it
+List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter
 
 | | |
 |---|---|
@@ -31,6 +31,7 @@ type In = {
   sort?: "name" | "updated" | "size" | "kind";
   dir?: "asc" | "desc";
   deep?: boolean;
+  changed?: boolean;
   q?: string;
   cursor?: string;
   limit?: number;
@@ -105,6 +106,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "changed": true,
     "cursor": "example",
     "deep": true,
     "dir": "asc",

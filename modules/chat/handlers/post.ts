@@ -1,8 +1,8 @@
 // chat.post and the delivery every message shares (spec 2.5, 3.2, 4.6; ARCH 6.1, 7.2).
 //   One message in a thread or channel, numbered by the thread (gap-free), with its hop depth, its blocks and its mentions. The turn engine reads message.received (ids and counts only, never the
 //   text) and routes to the lead agent or the @mentioned agents; this module does not start turns. People get message.mentioned, message.direct and thread.replied.
+import { broughtBack } from "./channel-agent-out.ts";
 import { sealCards } from "./record-cards.ts";
-import { agentStanding } from "../../../lib/agent-asker.ts";
 import {
   MAX_BLOCKS,
   MAX_BODY,
@@ -11,14 +11,11 @@ import {
   agentsOf,
   askerOf,
   blockBy,
-  channelBy,
   encOf,
   ensure,
   hopLimit,
   insertMessage,
-  isMember,
   lastMessage,
-  membersOf,
   messageBy,
   messageOut,
   mintId,
@@ -26,15 +23,21 @@ import {
   refOf,
   refuseUnseenAgents,
   threadBy,
+  together,
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
-import { isTrustedService } from "../../../lib/trust.ts";
+import { callKey } from "../call-key.ts";
+import { HOST_SERVICE, isTrustedService } from "../../../lib/trust.ts";
+import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { unarchiveForMention } from "./archive-state.ts";
+import { writersAssistantWhenNobodyLeads } from "./no-lead.ts";
 import { saveScreen } from "./screen.ts";
 import { approveInChat } from "./agent-dm.ts";
 import { followersOf, joinThread } from "./follow.ts";
 import { recordMentions } from "./pace.ts";
+import { reopenThread } from "./done.ts";
+import { isMainChat } from "./agent-main.ts";
 
 export interface Mention {
   kind: "person" | "agent";
@@ -60,137 +63,9 @@ const BLOCK_TYPE = /^[a-z][a-z0-9_]*$/;
 /** Blocks that wait for an answer have their own tools (they need a row to answer against); a plain post cannot carry them. */
 const OWN_TOOL = new Set(["question", "plan"]);
 /** Blocks only the server writes: who an agent's message to a teammate speaks for, a line that carries a teammate's reply back, the state of a message that waits (handlers/agent-dm.ts). */
-const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer"]);
-
-/** The top of a thread chain: the chat, Ask pane or channel an inline thread hangs under. */
-export function rootOf(ctx: Pick<ChatCtx, "db">, t: ThreadRec): ThreadRec {
-  let cur = t;
-  for (let i = 0; i < 8 && cur.parentThreadId; i++) {
-    const up = threadBy(ctx.db, cur.parentThreadId);
-    if (!up) break;
-    cur = up;
-  }
-  return cur;
-}
-
-/**
- * The door rule of a chat (owner, 15 Nov 2026): an agent that belongs to this chat (the channel's agents, a chat's participants, the agents of the thread a reply hangs under) is reachable there by whoever may post
- * there, guests at their level included; the turn runs for the asker. Outside the chat nothing changes: the agent is not theirs to start a chat with, open or list. One helper for every door in the chat module.
- */
-export function mayAskInChat(ctx: Pick<ChatCtx, "db">, agentId: string, threadId: string): boolean {
-  const t = threadBy(ctx.db, threadId);
-  if (!t) return false;
-  const root = rootOf(ctx, t);
-  return [t.id, root.id].some((th) => agentsOf(ctx.db, th).some((a) => a.agentId === agentId));
-}
-
-const isPrivateRoot = (root: ThreadRec): boolean => root.kind === "chat" || root.kind === "ask";
-
-/**
- * Governance of an invite-only channel: a person with manage on the channel (an admin) can see that it exists, archive it and change who is in it, and never reads or writes in it unless they are added.
- * The host's own authorize decides; a hand-built test context without it grants no one.
- */
-/** Does the caller see the Space as a whole (View on the Space)? A guest does not: they list only the channels they are in (l-perms). No authorize (module tests): yes. */
-export function seesSpace(ctx: ChatCtx): boolean {
-  const host = ctx as ChatCtx & {
-    authorize?: (
-      action: { perm: string | null; level: string },
-      resource: { type: string; id: string | null },
-    ) => { effect?: string };
-  };
-  return (
-    typeof host.authorize !== "function" ||
-    host.authorize({ perm: null, level: "view" }, { type: "space", id: ctx.space }).effect === "allow"
-  );
-}
-/** May the caller see this thread or channel through a grant (a guest's access is exactly such a grant)? No authorize (module tests): yes. */
-export function mayView(ctx: ChatCtx, type: "thread" | "channel", id: string): boolean {
-  const host = ctx as ChatCtx & {
-    authorize?: (
-      action: { perm: string | null; level: string },
-      resource: { type: string; id: string | null },
-    ) => { effect?: string };
-  };
-  return (
-    typeof host.authorize !== "function" ||
-    host.authorize({ perm: null, level: "view" }, { type, id }).effect === "allow"
-  );
-}
-export const mayViewChannel = (ctx: ChatCtx, channelId: string): boolean => mayView(ctx, "channel", channelId);
-
-export function mayGovernChannel(ctx: ChatCtx, channelId: string): boolean {
-  const host = ctx as ChatCtx & {
-    authorize?: (
-      action: { perm: string | null; level: string },
-      resource: { type: string; id: string | null },
-    ) => { effect?: string };
-  };
-  return (
-    typeof host.authorize === "function" &&
-    host.authorize({ perm: null, level: "manage" }, { type: "channel", id: channelId }).effect === "allow"
-  );
-}
-
-/** The Manage check on a channel says NO to this caller. In a module test with no authorize at all nothing is denied (the pipeline's own check is not there); a real daemon always has it. */
-export function channelManageDenied(ctx: ChatCtx, channelId: string): boolean {
-  const host = ctx as ChatCtx & { authorize?: unknown };
-  return typeof host.authorize === "function" && !mayGovernChannel(ctx, channelId);
-}
-
-/**
- * Who a chat answers to by being its starter alone: an Ask pane has no member list and is its starter's. Every other chat answers to its live member rows: a creator who left reads and posts nothing, and a
- * starter is no access by itself (r-keyreach, 14 Nov 2026).
- */
-export const startsAlone = (root: ThreadRec): boolean => root.kind === "ask";
-
-/**
- * An invite-only channel is for the people in it, for reading and writing alike (its threads, messages, reactions and pins follow). The pipeline's grants are role wide, so the channel's own member
- * list is the check: its members, the person who started it, the agents added to it, and the Space's trusted services (a tenant service such as a public form is not one). A public channel is open to the Space.
- */
-function mayEnterChannel(ctx: ChatCtx, root: ThreadRec, thread: ThreadRec, asker: string): boolean {
-  const channel = root.channelId === undefined ? null : channelBy(ctx.db, root.channelId);
-  if (!channel || channel.visibility !== "invite") return true;
-  if (isTrustedService(ctx.principal)) return true;
-  // an agent is in when it was added to the channel or its thread and it acts for nobody; asked by a person, the person's own place in the channel decides (lib/agent-asker.ts)
-  if (
-    ctx.principal.kind === "agent" &&
-    agentStanding(ctx, () => false) &&
-    (agentsOf(ctx.db, root.id).some((a) => a.agentId === ctx.principal.id) ||
-      agentsOf(ctx.db, thread.id).some((a) => a.agentId === ctx.principal.id))
-  )
-    return true;
-  return isMember(ctx.db, root.id, asker);
-}
-
-/** Who may speak in a thread. Channels and their threads answer to grants (the pipeline already checked them); a private chat answers to its members and the agents in it. */
-export function canSpeak(ctx: ChatCtx, thread: ThreadRec): boolean {
-  const root = rootOf(ctx, thread);
-  const asker = askerOf(ctx);
-  if (root.channelId !== undefined && !mayEnterChannel(ctx, root, thread, asker)) return false;
-  if (!isPrivateRoot(root)) return true;
-  if (isMember(ctx.db, root.id, asker) || (startsAlone(root) && root.starter === asker)) return true;
-  // an agent sitting in the chat works in it for the people in it and for nobody; asked by someone who is not in the chat it brings nothing out of it (lib/agent-asker.ts)
-  if (ctx.principal.kind === "agent" && agentStanding(ctx, () => false))
-    return (
-      agentsOf(ctx.db, root.id).some((a) => a.agentId === ctx.principal.id) ||
-      agentsOf(ctx.db, thread.id).some((a) => a.agentId === ctx.principal.id)
-    );
-  return false;
-}
-
-/** The people in a chat (its members that are not agents). */
-function peopleIn(ctx: Pick<ChatCtx, "db">, t: ThreadRec): string[] {
-  return membersOf(ctx.db, t.id).filter((p) => !p.startsWith("agt_"));
-}
-
-/**
- * A direct message: a chat, no channel, exactly two people and no agent. A chat of two people with agents in it ("Billing review" with Dev, Ledger and Nova) is a group chat: pressing Dev must open
- * the direct message with Dev, never that chat (lane l-polish, L0). Agents sit in chat_thread_agent, not in the members, so they are counted there.
- */
-export function isDirect(ctx: Pick<ChatCtx, "db">, t: ThreadRec): boolean {
-  if (t.kind !== "chat" || t.channelId !== undefined) return false;
-  return peopleIn(ctx, t).length === 2 && agentsOf(ctx.db, t.id).length === 0;
-}
+const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer", "hook"]);
+/** The quiet status line reads as Vyre speaking ("Reviewed by Dana"), so only the engine's own post of an agent's turn carries one. */
+const ENGINE_ONLY = new Set(["turn_status"]);
 
 /**
  * The one other person in a chat of exactly two people, with or without agents: a person's message there reaches them as message.direct, so a two-person chat with an agent notifies as it did before
@@ -239,6 +114,8 @@ function cleanBlocks(ctx: ChatCtx, raw: PostInput["blocks"]): Array<Record<strin
         "That card is written by Vyre itself. Use message_person to write to a teammate for your person.",
         { type: b.type },
       );
+    if (ENGINE_ONLY.has(b.type) && !ctx.enginePost)
+      raise(ctx, "validation.bad_input", "That line is written by Vyre itself.", { type: b.type });
     return {
       type: b.type,
       v: b.v,
@@ -303,15 +180,19 @@ export function deliver(
   opts: {
     notify?: boolean;
     job?: boolean;
-    /** A copy of a thread message in the chat it hangs in: not a new message of the person. */
+    /** For reading, not for answering, so no agent is woken: a copy of a thread message in the chat it hangs in, or a line that says where a thread went. */
     copy?: boolean;
     poke?: { agentId: string; by: string; outside?: boolean };
     /** The line tells an agent what its person answered on a card of theirs: the person's own act, so it counts as typed (see answeredCard). */
     answered?: boolean;
+    /** No agent was in the chat when this was sent: one added later leaves it alone, however late the message is delivered. */
+    nobodyHere?: boolean;
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
   } = {},
 ): void {
+  // a line Vyre writes itself wakes an agent only when it was made to: it names one, or it is a job's
+  const forReading = opts.copy === true || (m.kind === "system" && mentions.length === 0 && opts.job !== true && opts.poke === undefined);
   ctx.emit("message.received", thread.id, {
     messageId: m.id,
     threadId: thread.id,
@@ -322,15 +203,22 @@ export function deliver(
     mentions,
     hasBlocks: m.blocks.length > 0,
     ...(m.via ? { via: m.via.routineOwner } : {}),
+    ...(m.filledBy !== undefined ? { filledBy: m.filledBy } : {}),
     ...(opts.job === true ? { job: true } : {}),
-    ...(opts.copy === true ? { copy: true } : {}),
+    ...(forReading ? { copy: true } : {}),
+    ...(opts.nobodyHere === true ? { nobodyHere: true } : {}),
     // an agent speaks for the person it works for: the engine reads a private thread as that person when nobody has spoken in it yet
-    ...(author.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? { actingFor: ctx.actingFor } : {}),
-    // a person typed this: not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
+    // (and so does a line of the server's own that wakes an agent for someone, waiting-line.ts)
+    ...((author.kind === "agent" || author.id === HOST_SERVICE) && ctx.actingFor?.startsWith("usr_")
+      ? { actingFor: ctx.actingFor }
+      : {}),
+    // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
     ...(author.kind === "person" &&
     (ctx.origin === "user" || ctx.origin === "sync") &&
     opts.poke === undefined &&
     opts.quiet !== true &&
+    m.kind !== "system" &&
+    m.kind !== "quiet" &&
     (ctx.depth === 0 || opts.answered === true)
       ? { typed: true }
       : {}),
@@ -377,10 +265,8 @@ export function deliver(
 }
 
 /** Can this person read this thread: the read gate (canSpeak), asked as them. */
-function readableBy(ctx: ChatCtx, thread: ThreadRec, person: string): boolean {
-  const as: ChatCtx = { ...ctx, principal: { kind: "person", id: person } };
-  delete (as as { actingFor?: string }).actingFor;
-  return canSpeak(as, thread);
+export function readableBy(ctx: ChatCtx, thread: ThreadRec, person: string): boolean {
+  return canSpeak(asPerson(ctx, person), thread);
 }
 
 /** A crew teammate's thread: a helper thread whose line in the chat that started it says `crew`. People and the lead steer it directly; a plain helper thread takes no messages. */
@@ -428,8 +314,16 @@ function isJobResult(
 export async function post(ctx: ChatCtx, input: PostInput) {
   ensure(ctx.db);
   const thread = threadBy(ctx.db, input.threadId);
-  if (!thread || !canSpeak(ctx, thread))
+  if (!thread || !(canSpeak(ctx, thread) || carriesAnswer(ctx)))
     raise(ctx, "validation.not_found", "That chat does not exist or is not yours to write in.");
+  const once = callKey<{ messageId: string }>(ctx, "chat.post", input);
+  const answer = (made: { messageId: string }) => {
+    const m = messageBy(ctx.db, made.messageId);
+    if (!m) raise(ctx, "validation.not_found", "That message is gone.");
+    return { message: messageOut(m, encOf(ctx.db, thread), askerOf(ctx)) };
+  };
+  const before = once.made();
+  if (before) return answer(before);
   const author = ctx.principal;
   if (
     thread.kind === "helper" &&
@@ -442,8 +336,12 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       "A helper chat takes no messages. Steer the helper from the chat that started it.",
     );
   }
-  if (thread.closedAt !== undefined)
-    raise(ctx, "validation.bad_input", "This chat is closed. Reopen it to write in it.");
+  if (thread.closedAt !== undefined) {
+    // a thread of a project, and a person's main chat with an agent, open again when anyone writes in them; any other chat still asks to be reopened first
+    if (thread.projectId === undefined && !isMainChat(ctx.db, thread))
+      raise(ctx, "validation.bad_input", "This chat is closed. Reopen it to write in it.");
+    reopenThread(ctx, thread, "write");
+  }
 
   const body = input.body;
   const blocks = await sealCards(ctx, cleanBlocks(ctx, input.blocks));
@@ -514,41 +412,62 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     const here = new Set(agentsOf(ctx.db, thread.id).map((a) => a.agentId));
     for (const mention of mentions) {
       if (mention.kind !== "agent" || here.has(mention.id)) continue;
-      addAgent(ctx, thread.id, { agentId: mention.id, mode: "listen", addedBy: author.id });
+      const back = addAgent(ctx, thread.id, { agentId: mention.id, mode: "listen", addedBy: author.id });
       ctx.emit("agent.engaged", thread.id, { threadId: thread.id, agentId: mention.id, mode: "listen", by: author.id });
+      if (back) await broughtBack(ctx, thread, mention.id);
       here.add(mention.id);
     }
   }
 
-  const m = insertMessage(ctx, thread.id, {
-    ...(input.clientId !== undefined ? { id: input.clientId } : {}),
-    author: author.id,
-    kind: author.kind === "agent" ? "agent" : "text",
-    body,
-    blocks,
-    ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
-    ...(input.via ? { via: { routineOwner: input.via.routineOwner } } : {}),
-    ...(author.kind === "agent" && ctx.actingFor !== undefined && !ctx.sharedKey ? { paidBy: ctx.actingFor } : {}),
-    // whose turn it was, whoever paid: the saved steps of the reply are theirs to read whole (F51)
-    ...(author.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? { askedBy: ctx.actingFor } : {}),
-    depth,
-    attachments,
-  });
-  recordMentions(ctx, m.id, thread.id, mentions);
-  // a person who replies in a thread is in it: its later replies reach them and it counts on their Threads row
-  if (author.kind === "person") joinThread(ctx, thread, author.id);
-  saveScreen(ctx, thread.id, m.id, input.screen);
-  deliver(
-    ctx,
-    thread,
-    m,
-    mentions,
-    { kind: author.kind, id: author.id },
-    { job, answered: answeredCard(ctx, thread, author, input.idempotencyKey) },
-  );
-  // "Also post to the chat" from a thread: the same words in the chat the thread hangs in, marked as coming from the thread, so the main chat reads the outcome and not the work. It is a copy, not a message to answer.
-  if (input.alsoToChat === true && thread.kind === "thread" && thread.parentThreadId !== undefined) {
-    const root = threadBy(ctx.db, thread.parentThreadId);
+  // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere
+  if (!outsider) {
+    const replyToPerson = replyTo && refOf(replyTo.author).kind === "person" ? replyTo.author : undefined;
+    const stand = await writersAssistantWhenNobodyLeads(ctx, thread, { text: body, mentions, replyToPerson });
+    if (stand) mentions.push(stand);
+  }
+
+  // an agent filled this in through an automation: the message says so, because its author line names somebody else
+  const filled = author.kind !== "agent" && ctx.byAgent !== undefined ? { filledBy: ctx.byAgent } : {};
+
+  const posted = together(ctx, () => {
+    const already = once.made();
+    if (already) return { made: already, again: true };
+    const m = insertMessage(ctx, thread.id, {
+      ...(input.clientId !== undefined ? { id: input.clientId } : {}),
+      author: author.id,
+      kind: author.kind === "agent" ? "agent" : "text",
+      body,
+      blocks,
+      ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
+      ...(input.via ? { via: { routineOwner: input.via.routineOwner } } : {}),
+      ...(author.kind === "agent" && ctx.actingFor !== undefined && !ctx.sharedKey ? { paidBy: ctx.actingFor } : {}),
+      // whose turn it was, whoever paid: the saved steps of the reply are theirs to read whole (F51)
+      ...(author.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? { askedBy: ctx.actingFor } : {}),
+      ...filled,
+      depth,
+      attachments,
+    });
+    recordMentions(ctx, m.id, thread.id, mentions);
+    // a person who replies in a thread is in it: its later replies reach them and it counts on their Threads row
+    if (author.kind === "person") joinThread(ctx, thread, author.id);
+    saveScreen(ctx, thread.id, m.id, input.screen);
+    deliver(
+      ctx,
+      thread,
+      m,
+      mentions,
+      { kind: author.kind, id: author.id },
+      {
+        job,
+        answered: answeredCard(ctx, thread, author, input.idempotencyKey),
+        nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
+      },
+    );
+    // "Also post to the chat" from a thread: the same words in the chat the thread hangs in, marked as coming from the thread, so the main chat reads the outcome and not the work. It is a copy, not a message to answer.
+    const root =
+      input.alsoToChat === true && thread.kind === "thread" && thread.parentThreadId !== undefined
+        ? threadBy(ctx.db, thread.parentThreadId)
+        : null;
     if (root && canSpeak(ctx, root) && root.kind !== "helper") {
       const copy = insertMessage(ctx, root.id, {
         author: author.id,
@@ -564,11 +483,15 @@ export async function post(ctx: ChatCtx, input: PostInput) {
             traceId: ctx.trace.traceId,
           },
         ],
+        ...filled,
         depth: 0,
       });
       deliver(ctx, root, copy, [], { kind: author.kind, id: author.id }, { notify: false, copy: true });
     }
-  }
+    once.keep({ messageId: m.id });
+    return { made: { messageId: m.id }, again: false };
+  });
+  if (posted.again) return answer(posted.made);
   // a person's own typed "send it" presses the "Send this to <name>?" card it answers (lane l-agentdm)
   if (
     author.kind === "person" &&
@@ -576,6 +499,9 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     (ctx.origin === "user" || ctx.origin === "sync") &&
     body.trim() !== ""
   )
-    await approveInChat(ctx, thread.id, body);
-  return { message: messageOut(m, encOf(ctx.db, thread), askerOf(ctx)) };
+    await approveInChat(ctx, thread.id, body, {
+      seq: messageBy(ctx.db, posted.made.messageId)?.seq,
+      more: attachments.length > 0 || input.replyTo !== undefined,
+    });
+  return answer(posted.made);
 }

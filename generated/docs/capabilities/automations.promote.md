@@ -11,7 +11,7 @@ Promote a Personal Automation to the Space: keeps history and versions, runs on 
 | Grant level | manage |
 | Risk | high |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -131,6 +131,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -143,6 +144,7 @@ type Out = {
       }>;
     vaultNames: Array<string>;
     connections: Array<string>;
+    reads: Array<string>;
     keysToReplace: Array<{
         stepId: string;
         keyId: string;
@@ -207,6 +209,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",
@@ -314,6 +317,9 @@ type Out = {
           "reason": "example",
           "stepId": "example"
         }
+      ],
+      "reads": [
+        "example"
       ],
       "vaultNames": [
         "example"

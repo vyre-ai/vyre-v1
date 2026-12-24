@@ -18,7 +18,7 @@ export const title = "A long running session";
 // the night ended 14 minutes ago, so every time in it is relative to now and nothing reads years
 const START = Date.now() - (285 + 14) * 60_000;
 const at = (h: number, m: number, day = 0): number => START + (h * 60 + m + day * 1440 - 1200) * 60_000;
-const ME = { kind: "person" as const, id: "usr_imran" };
+const ME = { kind: "person" as const, id: "usr_ilian" };
 const MAYA = { kind: "person" as const, id: "usr_maya" };
 const AGENTS = ["agt_intake", "agt_docs", "agt_research", "agt_scout"].map((id) => ({ kind: "agent" as const, id }));
 const INTAKE = AGENTS[0]!;
@@ -364,7 +364,7 @@ export default function Mount(): ReactNode {
               title:
                 "Ship rc.22.1: server fixes, Chrome extension, composer and context windows, then update Northwind.",
               status: "active",
-              owner: "usr_imran",
+              owner: "usr_ilian",
               leadAgentId: "agt_intake",
               threadId: pane.threadId,
               deadline: 0,
@@ -386,7 +386,7 @@ export default function Mount(): ReactNode {
     return {
       sidebar: createSampleSidebar(northwind).data,
       conversation: conv.data,
-      pane: { ...pane, call: paneCall, me: { id: "usr_imran" }, nameOf: (id: string) => NAMES[id] ?? id },
+      pane: { ...pane, call: paneCall, me: { id: "usr_ilian" }, nameOf: (id: string) => NAMES[id] ?? id },
     };
   }, []);
   return (

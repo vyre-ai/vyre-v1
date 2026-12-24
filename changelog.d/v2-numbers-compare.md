@@ -1,0 +1,1 @@
+- The upgrade check no longer calls an overdue daily clean-up or merged server-load readings lost data.

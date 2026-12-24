@@ -1,6 +1,6 @@
 # terminal.job.list
 
-The background jobs of a computer, newest first: running, restarting or ended, how often each restarted, and the last line it printed. Never wakes the computer
+The background jobs of a computer, newest first: running, restarting or ended, restarts and last line; also open ports. Never wakes the computer
 
 | | |
 |---|---|
@@ -45,6 +45,10 @@ type Out = {
       lastLine?: string;
       loop?: boolean;
     }>;
+  ports?: Array<{
+      port: number;
+      program?: string;
+    }>;
 };
 ```
 
@@ -79,6 +83,12 @@ type Out = {
         "restarts": 1,
         "startedAt": 1760000000000,
         "state": "starting"
+      }
+    ],
+    "ports": [
+      {
+        "port": 1,
+        "program": "example"
       }
     ]
   }

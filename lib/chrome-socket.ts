@@ -18,6 +18,7 @@
 
 import { createChromeApp } from "./chrome-app.ts";
 import { createChromeBridge, type AgentEvent, type ChromeBridge } from "./chrome-bridge.ts";
+import { cardDigest } from "./chrome-card-digest.ts";
 
 export const HELLO_MS = 10_000;
 export const PING_MS = 20_000;
@@ -104,10 +105,80 @@ export function createChromeSocket(deps: ChromeSocketDeps) {
       },
       ...(deps.appVersion ? { appVersion: deps.appVersion } : {}),
     });
+    /**
+     * The one decision this extension may make: to let go, or to refuse, a send that ITS OWN Chrome holds. The extension already pauses those sends, so deciding them adds no power it did not have;
+     * anything wider stays refused (chrome-app.ts allowlist). Every check is made here, on the Space's side, from the Gate's own record and from what this very extension reports it holds:
+     *  - the call is tasks.act approve, or gate.deny that drops, and nothing else rides on it;
+     *  - the task is a Gate hold, still held, for THIS person (the call is made with their session, so the Gate shows no one else's);
+     *  - the held call is a computers.chrome send, send_pay or send_delete: a mail or any other send is never decided here;
+     *  - the card it names is held in this extension right now (chrome_held, asked of this socket): another computer's Chrome, or a card that is gone, is refused.
+     * Then the call goes to the gateway with this device session: the device comes from the session row, as for any signed-in device.
+     */
+    async function decideOwn(cap: "tasks.act" | "gate.deny", input: Record<string, unknown>): Promise<unknown> {
+      const refuse = (why: string): never => {
+        throw Object.assign(new Error(`The extension may not do that: ${why}.`), { code: "not_allowed" });
+      };
+      const only = (keys: string[]): void => {
+        for (const k of Object.keys(input)) if (!keys.includes(k)) refuse(`${k} is not part of it`);
+      };
+      const text = (v: unknown): string => (typeof v === "string" && v.length > 0 && v.length <= 120 ? v : "");
+      const taskId = text(input["taskId"]);
+      if (!taskId) refuse("it names no task");
+      let holdId = "";
+      if (cap === "tasks.act") {
+        only(["taskId", "action", "digest", "idempotencyKey"]);
+        if (input["action"] !== "approve") refuse("only a send is let go from here");
+      } else {
+        only(["taskId", "holdId", "mode", "idempotencyKey"]);
+        holdId = text(input["holdId"]);
+        if (!holdId) refuse("it names no hold");
+        if (input["mode"] !== "drop") refuse("only Don't send is done from here");
+      }
+      // the person's held holds, all pages: more than one page of them must never read as "not yours"
+      let hold: Record<string, unknown> | undefined;
+      let cursor: string | undefined;
+      for (let page = 0; page < 20 && !hold; page++) {
+        const listed = (await deps.call(token, "gate.holds.list", { states: ["held"], limit: 200, ...(cursor ? { cursor } : {}) })) as { holds?: unknown[]; next?: unknown } | null;
+        hold = (Array.isArray(listed?.holds) ? listed!.holds : []).find(
+          (h): h is Record<string, unknown> => isObject(h) && h["taskId"] === taskId && (cap === "tasks.act" || h["id"] === holdId),
+        );
+        cursor = typeof listed?.next === "string" && listed.next ? listed.next : undefined;
+        if (!cursor) break;
+      }
+      if (!hold) return refuse("that is not a hold of yours");
+      const heldId = typeof hold["heldId"] === "string" ? hold["heldId"] : "";
+      if (!heldId || typeof hold["capName"] !== "string" || !/^computers\.chrome\.send(_pay|_delete)?$/.test(hold["capName"]))
+        refuse("it is not a send from your Chrome");
+      if (hold["actingFor"] !== session.person) refuse("it is not for you");
+      let cards: unknown[] = [];
+      try {
+        const out = (await bridge.callTool({
+          tool: "chrome_held",
+          // an Allow also seals the card in the extension: nothing the page sends after this joins it, so what is released is what the digest below was made from
+          input: cap === "tasks.act" ? { all: true, seal: heldId } : { all: true },
+          agent: { id: session.person, name: session.person },
+          space: session.space,
+          timeoutMs: 10_000,
+        })) as { cards?: unknown };
+        cards = Array.isArray(out?.cards) ? out.cards : [];
+      } catch {
+        refuse("this Chrome did not say what it holds");
+      }
+      const card = cards.find((k) => isObject(k) && k["id"] === heldId);
+      if (!card) refuse("this Chrome does not hold it");
+      // Allow lets go of what the person was shown: the digest of that card, against the card as it is now (sealed above). A card that grew since is not allowed unseen.
+      if (cap === "tasks.act" && input["digest"] !== (await cardDigest(card as Record<string, unknown>)))
+        refuse("It changed. Look again");
+      const key = text(input["idempotencyKey"]) || `chr-${cap}-${String(hold["id"])}`;
+      return cap === "tasks.act"
+        ? deps.call(token, cap, { taskId, action: "approve", idempotencyKey: key })
+        : deps.call(token, cap, { holdId, taskId, mode: "drop", idempotencyKey: key });
+    }
     const bridge = createChromeBridge({
       // the HTTP routes of the bridge are never mounted for a socket; a value nobody can present
       token: `unused-${session.sessionId}-${now()}`,
       invoke: async (cap, input) => {
+        if (cap === "tasks.act" || cap === "gate.deny") return decideOwn(cap, input);
         const target = isObject(input["target"]) ? input["target"] : null;
         const ref = cap === "vault.fill" && target && target["kind"] === "browser" ? target["ref"] : null;
         if (typeof ref !== "string") return app.invoke(cap, input);
@@ -125,7 +196,20 @@ export function createChromeSocket(deps: ChromeSocketDeps) {
           refs.delete(ref);
         }
       },
-      op: (op, input) => app.op(op, input),
+      op: async (op, input) => {
+        // the person opens their own Chrome to their agents, or closes it again, from the extension (the Space's side of "let my agents use my Chrome"): this Space only, this socket only, and
+        // nothing is kept: a closed socket or a restart closes it (lib/personal-chrome-socket.ts serves only while it is open)
+        if (op === "agents.open" || op === "agents.close") {
+          bridge.optIn(op === "agents.open" ? [session.space] : [], "personal");
+          return { spaces: bridge.opened?.spaces ?? [] };
+        }
+        // whether agents are open for this socket's Space right now: what the extension's switch shows on start (a new socket, after a worker restart, starts closed)
+        if (op === "agents.state") {
+          const spaces = bridge.opened?.spaces ?? [];
+          return { open: spaces.includes(session.space), spaces };
+        }
+        return app.op(op, input);
+      },
       onEvent: (e) => deps.onEvent?.(session, e),
     });
     const c: Conn = { peer, session, token, bridge, heard: now(), tick: null, detach: () => undefined };
@@ -210,6 +294,13 @@ export function createChromeSocket(deps: ChromeSocketDeps) {
       let found: Conn | null = null;
       for (const c of conns.values()) if (c.session.person === person && c.peer.open) found = c;
       return found ? found.bridge : null;
+    },
+
+    /** Whom the extension a person is connected with is signed in as, and in which Space (the newest when they have several). */
+    sessionOf(person: string): { person: string; space: string } | null {
+      let found: Conn | null = null;
+      for (const c of conns.values()) if (c.session.person === person && c.peer.open) found = c;
+      return found ? { person: found.session.person, space: found.session.space } : null;
     },
 
     /** Sockets open now. */

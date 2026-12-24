@@ -11,7 +11,7 @@ Make a teammate for this project: an agent with no computer and a project role (
 | Grant level | manage |
 | Risk | medium |
 | Resource | project (/projectId) |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

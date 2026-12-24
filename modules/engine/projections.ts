@@ -4,6 +4,7 @@
 // @reads /modules/engine/migrations/0004_capture_state.sql
 // @reads /modules/engine/migrations/0005_step_turns.sql
 // @reads /modules/engine/migrations/0007_mcp_oauth.sql
+// @reads /modules/engine/migrations/0033_baton_lead.sql
 // Durable rows of the engine module: the SQL behind the turn engine's ports (messages, thread queue, thread lease, parked tool calls),
 // plus the id minting and the period keys the handlers share. Every statement names an engine_* table, which is all ctx.db lets a module touch.
 // The migration file is the one source of the schema: ensure() runs it statement by statement (all IF NOT EXISTS), so a handler call on a fresh database works.
@@ -15,6 +16,7 @@ import { LEASE_TTL_MS } from "../../agent/src/turn-engine/lease.ts";
 import type { LeaseRow, LeaseStore } from "../../agent/src/turn-engine/lease.ts";
 import type { NewItem, QueueStore } from "../../agent/src/turn-engine/queue.ts";
 import type { MessageStore, WaitRow, WaitStore } from "../../agent/src/turn-engine/stores.ts";
+import { UNTOLD_LIKE } from "../../agent/src/turn-engine/journal.ts";
 import type { JournalEntry, JournalStore } from "../../agent/src/turn-engine/journal.ts";
 import type {
   Author,
@@ -31,6 +33,8 @@ import type { RouteMention } from "../../lib/route.ts";
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** all the writes of fn, or none (absent on a database without transactions) */
+  batch?<T>(fn: () => T): T;
 }
 
 type ErrorCode = Parameters<typeof fail>[0];
@@ -44,11 +48,15 @@ export interface EngineCtx {
   thread?: string | undefined;
   depth?: number | undefined;
   forwarded?: boolean | undefined;
+  /** Which door the call came through, set by the host ("engine" for the turn engine's own calls). */
+  origin?: string | undefined;
+  /** On a nested call: the capability whose handler made it (set by the pipeline). */
+  callerCap?: string | undefined;
   trace: { traceId: string };
   now(): number;
   db: Db;
   emit(name: `${string}.${string}`, subject: string, payload: unknown): unknown;
-  call(cap: string, input: unknown): Promise<unknown>;
+  call(cap: string, input: unknown, as?: string): Promise<unknown>;
   authorize(
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
@@ -81,7 +89,7 @@ export function bindEngine(engine: TurnEngine | null): void {
 // Holds a parked turn waited on, kept after its wait row is gone (lane f-wire, 12 Nov): the wake that continues the turn removes the row when it starts, and engine.hold_answered, which hears the same
 // gate.approved, must still know the hold was a parked turn's, or it wakes the agent a second time with the person's newest message as its trigger, before that message's ask is read.
 const parkedHolds = new Set<string>();
-const noteParked = (taskId: string): void => {
+export const noteParked = (taskId: string): void => {
   parkedHolds.add(taskId);
   if (parkedHolds.size > 2_000) parkedHolds.delete(parkedHolds.values().next().value as string);
 };
@@ -168,6 +176,17 @@ const SCHEMA = [
   "0022_turn_journal_key.sql",
   "0023_journal_scrubbed.sql",
   "0024_wait_cause.sql",
+  "0026_cost_tags.sql",
+  "0027_tool_cost_key.sql",
+  "0028_step_usage.sql",
+  "0029_handoff.sql",
+  "0030_reply_outbox.sql",
+  "0031_one_wake.sql",
+  "0032_held_until.sql",
+  "0033_baton_lead.sql",
+  "0034_wait_wakes.sql",
+  "0035_wait_held.sql",
+  "0036_wake_about.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -189,7 +208,7 @@ export function ensure(db: Db): void {
     db.all("SELECT task_id FROM engine_unblock WHERE task_id = ?", "probe");
     db.all("SELECT person FROM engine_capture_state WHERE thread_id = ?", "probe");
     db.all("SELECT key FROM engine_step_turns WHERE key = ?", "probe");
-    db.all("SELECT task_id FROM engine_task_baton WHERE task_id = ?", "probe");
+    db.all("SELECT lead_told_at FROM engine_task_baton WHERE task_id = ?", "probe");
     db.all("SELECT job_id FROM engine_crew_job WHERE job_id = ?", "probe");
     db.all("SELECT scrubbed FROM engine_turn_journal WHERE turn_id = ?", "probe");
     db.all("SELECT wait_id FROM engine_crew_wait WHERE wait_id = ?", "probe");
@@ -204,6 +223,15 @@ export function ensure(db: Db): void {
     db.all("SELECT state FROM engine_rewind WHERE thread_id = ?", "probe");
     db.all("SELECT background FROM engine_own_subagent WHERE thread_id = ?", "probe");
     db.all("SELECT cause FROM engine_waits WHERE task_id = ?", "probe");
+    db.all("SELECT project_id, tool FROM engine_usage WHERE turn_id = ?", "probe");
+    db.all("SELECT tool FROM engine_tool_cost WHERE id = ?", "probe");
+    db.all("SELECT provider_key FROM engine_tool_cost WHERE id = ?", "probe");
+    db.all("SELECT unknown_cost FROM engine_tool_cost WHERE id = ?", "probe");
+    db.all("SELECT step_id FROM engine_step_usage WHERE turn_id = ?", "probe");
+    db.all("SELECT person_told_at FROM engine_thread_queue WHERE thread_id = ?", "probe");
+    db.all("SELECT message_id FROM engine_reply_outbox WHERE message_id = ?", "probe");
+    db.all("SELECT folded_into FROM engine_thread_queue WHERE thread_id = ?", "probe");
+    db.all("SELECT held_until, told_until, turn_id, own_clock, about FROM engine_thread_queue WHERE thread_id = ?", "probe");
   } catch {
     // a database that has most of the tables (an older build) runs the whole list again: an ALTER that was already applied says "duplicate column" and is not a failure
     for (const stmt of SCHEMA) {
@@ -332,6 +360,12 @@ function itemOf(r: Row): QueueItem {
     routine: num(r["routine"]) === 1,
     steer: num(r["steer"]) === 1,
     ...(num(r["touched"]) === 1 ? { touched: true } : {}),
+    ...(r["folded_into"] == null ? {} : { into: num(r["folded_into"]) }),
+    ...(r["held_until"] == null ? {} : { heldUntil: num(r["held_until"]) }),
+    ...(r["told_until"] == null ? {} : { toldUntil: num(r["told_until"]) }),
+    ...(r["turn_id"] == null ? {} : { turnId: str(r["turn_id"]) }),
+    ...(num(r["own_clock"]) === 1 ? { ownClock: true } : {}),
+    ...(r["about"] == null ? {} : { about: str(r["about"]) }),
     ...(typeof r["stop_reason"] === "string" && r["stop_reason"] !== ""
       ? { stopReason: r["stop_reason"] as string }
       : {}),
@@ -340,8 +374,42 @@ function itemOf(r: Row): QueueItem {
 
 const ORDER = "ORDER BY priority DESC, qseq ASC";
 
-export function sqlQueue(db: Db): QueueStore {
+/** Which times a row gets when it reaches a state. The first time stands, so a turn that runs again after a restart does not make its message look newer (0029_handoff.sql). */
+const TIMES: Partial<Record<QueueState, readonly string[]>> = {
+  running: ["seen_at"],
+  consumed: ["seen_at", "picked_at"],
+  done: ["done_at"],
+};
+
+/** The turn of this row ended: so did the messages that were read in it. */
+export function foldedDone(db: Db, threadId: string, qseq: number, at: number): void {
+  db.run(
+    "UPDATE engine_thread_queue SET done_at = COALESCE(done_at, ?) WHERE thread_id = ? AND folded_into = ? AND state = 'consumed'",
+    at,
+    threadId,
+    qseq,
+  );
+}
+
+export function sqlQueue(db: Db, now: () => number): QueueStore {
   ensure(db);
+  const relink = (threadId: string, from: number, to: number): void => {
+    db.run("UPDATE engine_thread_queue SET folded_into = ? WHERE thread_id = ? AND folded_into = ?", to, threadId, from);
+  };
+  const reach = (threadId: string, qseq: number, state: QueueState): void => {
+    const cols = TIMES[state] ?? [];
+    db.run(
+      `UPDATE engine_thread_queue SET ${["state = ?", ...cols.map((c) => `${c} = COALESCE(${c}, ?)`)].join(", ")} WHERE thread_id = ? AND qseq = ?`,
+      state,
+      ...cols.map(() => now()),
+      threadId,
+      qseq,
+    );
+    // back in the queue it stands on its own again
+    if (state === "queued")
+      db.run("UPDATE engine_thread_queue SET folded_into = NULL WHERE thread_id = ? AND qseq = ?", threadId, qseq);
+    if (state === "done") foldedDone(db, threadId, qseq, now());
+  };
   const queued = (threadId: string): QueueItem[] =>
     rows(db, `SELECT * FROM engine_thread_queue WHERE thread_id = ? AND state = 'queued' ${ORDER}`, threadId).map(
       itemOf,
@@ -358,8 +426,8 @@ export function sqlQueue(db: Db): QueueStore {
         );
         try {
           db.run(
-            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
+            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer, own_clock, about)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)`,
             item.threadId,
             next,
             item.kind,
@@ -370,6 +438,8 @@ export function sqlQueue(db: Db): QueueStore {
             item.enqueuedAt,
             item.routine ? 1 : 0,
             item.steer ? 1 : 0,
+            item.ownClock ? 1 : 0,
+            item.about ?? null,
           );
           return { ...item, qseq: next, state: "queued" };
         } catch (e) {
@@ -381,7 +451,7 @@ export function sqlQueue(db: Db): QueueStore {
     dequeue(threadId, accept) {
       const next = queued(threadId).find((r) => !accept || accept(r));
       if (!next) return null;
-      db.run("UPDATE engine_thread_queue SET state = 'running' WHERE thread_id = ? AND qseq = ?", threadId, next.qseq);
+      reach(threadId, next.qseq, "running");
       return { ...next, state: "running" };
     },
     steerable: (threadId, agentId) =>
@@ -389,8 +459,7 @@ export function sqlQueue(db: Db): QueueStore {
         .filter((r) => r.steer && r.kind === "message" && r.agentId === agentId)
         .sort((a, b) => a.qseq - b.qseq),
     setState(threadId, qseq, state, stopReason) {
-      if (stopReason === undefined)
-        db.run("UPDATE engine_thread_queue SET state = ? WHERE thread_id = ? AND qseq = ?", state, threadId, qseq);
+      if (stopReason === undefined) reach(threadId, qseq, state);
       else
         db.run(
           "UPDATE engine_thread_queue SET state = ?, stop_reason = ? WHERE thread_id = ? AND qseq = ?",
@@ -400,8 +469,54 @@ export function sqlQueue(db: Db): QueueStore {
           qseq,
         );
     },
+    fold(threadId, into, qseqs) {
+      for (const q of qseqs) {
+        relink(threadId, q, into);
+        db.run(
+          "UPDATE engine_thread_queue SET state = 'consumed', folded_into = ?, seen_at = COALESCE(seen_at, ?) WHERE thread_id = ? AND qseq = ?",
+          into,
+          now(),
+          threadId,
+          q,
+        );
+        // read in a turn that works already: picked up at once
+        db.run(
+          "UPDATE engine_thread_queue SET picked_at = COALESCE(picked_at, ?) WHERE thread_id = ? AND qseq = ? AND EXISTS (SELECT 1 FROM engine_thread_queue c WHERE c.thread_id = ? AND c.qseq = ? AND c.picked_at IS NOT NULL)",
+          now(),
+          threadId,
+          q,
+          threadId,
+          into,
+        );
+      }
+    },
+    relink,
     touch(threadId, qseq) {
-      db.run("UPDATE engine_thread_queue SET touched = 1 WHERE thread_id = ? AND qseq = ?", threadId, qseq);
+      const at = now();
+      db.run(
+        "UPDATE engine_thread_queue SET touched = 1, picked_at = COALESCE(picked_at, ?) WHERE thread_id = ? AND qseq = ?",
+        at,
+        threadId,
+        qseq,
+      );
+      db.run(
+        "UPDATE engine_thread_queue SET picked_at = COALESCE(picked_at, ?) WHERE thread_id = ? AND folded_into = ? AND state = 'consumed'",
+        at,
+        threadId,
+        qseq,
+      );
+    },
+    began(threadId, qseq, turnId) {
+      db.run("UPDATE engine_thread_queue SET turn_id = ? WHERE thread_id = ? AND qseq = ?", turnId, threadId, qseq);
+    },
+    hold(threadId, qseq, until, tell) {
+      db.run(
+        "UPDATE engine_thread_queue SET state = 'queued', folded_into = NULL, held_until = ?, told_until = COALESCE(?, told_until) WHERE thread_id = ? AND qseq = ?",
+        until,
+        tell ? until : null,
+        threadId,
+        qseq,
+      );
     },
     cancelQueued(threadId, agentId) {
       const out = queued(threadId).filter((r) => agentId === undefined || r.agentId === agentId);
@@ -482,11 +597,10 @@ function sqlLeaseStore(db: Db, ttlMs: number): LeaseStore {
     },
     renew: (threadId, holder, now) =>
       db.run(
-        "UPDATE engine_thread_lease SET expires_at = ? WHERE thread_id = ? AND holder = ? AND expires_at > ?",
+        "UPDATE engine_thread_lease SET expires_at = ? WHERE thread_id = ? AND holder = ?",
         now + ttlMs,
         threadId,
         holder,
-        now,
       ).changes > 0,
     setTurn(threadId, holder, turnId) {
       db.run("UPDATE engine_thread_lease SET turn_id = ? WHERE thread_id = ? AND holder = ?", turnId, threadId, holder);
@@ -604,7 +718,14 @@ export function sqlJournal(db: Db, now: () => number): JournalStore {
         e.callKey ?? null,
         e.scrubbed ? 1 : 0,
       );
-      if (e.state === "started") db.run("DELETE FROM engine_turn_journal WHERE at < ?", now() - KEEP);
+      // What an agent did is kept a day, and as long as work in its chat waits for a full account. Asked by the chat and not by the turn: a new try copies the list before the queue names it.
+      if (e.state === "started")
+        db.run(
+          `DELETE FROM engine_turn_journal WHERE at < ? AND turn_id NOT LIKE ? AND NOT EXISTS (
+             SELECT 1 FROM engine_thread_queue q WHERE q.thread_id = engine_turn_journal.thread_id AND q.held_until IS NOT NULL AND q.state IN ('queued', 'running'))`,
+          now() - KEEP,
+          UNTOLD_LIKE,
+        );
     },
     list(turnId) {
       return (

@@ -43,3 +43,18 @@ export async function mustUse(
     refuse(CANNOT_USE);
   }
 }
+
+export const CANNOT_SEND =
+  "Sending this key to a server you type needs edit access to it. Choose a key of your own, or ask whoever shares it.";
+
+/**
+ * For an address the caller typed themselves: using a key is not enough to choose where it is sent, they must also be able to change the item. Call after `mustUse`.
+ */
+export async function mustChange(call: Call, handle: string, refuse: (message: string) => never): Promise<void> {
+  const want = itemOfHandle(handle).slice(1).toLowerCase();
+  const listed = (await call("vault.items.list", { limit: 500 })) as {
+    items?: { handle?: string; yourLevel?: string }[];
+  } | null;
+  const item = (listed?.items ?? []).find((i) => String(i.handle).replace(/^#/, "").toLowerCase() === want);
+  if (item?.yourLevel !== "edit" && item?.yourLevel !== "manage") refuse(CANNOT_SEND);
+}

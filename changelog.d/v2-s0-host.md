@@ -1,0 +1,2 @@
+- The address /v2 opens the Vyre 2.0 screens one at a time over your Space, each on its real data or on its sample with ?data=sample. For now it lists what is ready.
+- Surfaces get a clock and live streams from the host, and the live data never shows sample numbers in a real Space.

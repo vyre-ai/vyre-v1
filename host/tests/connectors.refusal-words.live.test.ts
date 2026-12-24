@@ -206,7 +206,17 @@ test("a refused connector or connection call says which thing was missing and wh
     assert.match(errOf(noKey).message, /^There is no Vault item #Nope that you can use\./);
 
     // person only: Mel's agent is allowed to build connectors, Mel (a member) is not, and an agent never does more than its person
-    assert.equal((await post(ada.token, "access.connector_builder.grant", { agentId: melAgent })).status, 200);
+    // Mel's assistant is private to Mel, so an admin can not give it anything; Mel gave it the role while an admin, and is a member again
+    const notHers = await post(ada.token, "access.connector_builder.grant", { agentId: melAgent });
+    assert.equal(notHers.status, 404, notHers.text);
+    assert.equal(errOf(notHers).message, "That agent does not exist.");
+    const admin = { subject: { kind: "person", id: mel.id }, roleId: "rol_admin" };
+    const up = await post(d.token, "access.roles.assign", admin);
+    assert.equal(up.status, 200, up.text);
+    const given = await post(mel.token, "access.connector_builder.grant", { agentId: melAgent });
+    assert.equal(given.status, 200, given.text);
+    const down = await post(d.token, "access.roles.unassign", admin);
+    assert.equal(down.status, 200, down.text);
     agentFor = { id: melAgent, person: mel.id };
     const personOnly = await post("tok-agent", "connectors.list", {});
     assert.equal(personOnly.status, 403, personOnly.text);

@@ -111,6 +111,9 @@ function pageBody(dir: string, file: string, st: fs.Stats): Buffer {
 const NOT_PAGES =
   /^\/(v1|sync|live|local|compute|auth|oauth|mcp|p|a|u|f|book|share|portal|hooks|spaces|webhooks?|blobs?|export|fill|healthz)(\/|$)|^\/\.well-known\//;
 
+/** The two pages of the app that sit under a server prefix: where an outside app sends a person to allow it, and back from a connection. Everything else under /oauth is the server's. */
+const OAUTH_APP_PAGES = /^\/oauth\/(allow|callback)\/?$/;
+
 /** The export this checkout or image carries: VYRE_APP_DIR, else apps/app/dist beside the host. Null when there is none (a dev tree that never exported). */
 export function defaultAppDir(env: NodeJS.ProcessEnv = process.env): string | null {
   const dir =
@@ -160,7 +163,7 @@ export function createAppFilesRoute(o: { dir: () => string | null }): {
       } catch {
         return false;
       }
-      if (NOT_PAGES.test(url.pathname)) return false;
+      if (NOT_PAGES.test(url.pathname) && !OAUTH_APP_PAGES.test(url.pathname)) return false;
       const page = /\btext\/html\b/.test(String(req.headers.accept ?? ""));
       const file = appFileFor(dir, url.pathname, page);
       if (!file) return false;

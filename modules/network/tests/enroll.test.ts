@@ -262,6 +262,21 @@ test("a lost approval reply heals itself: a fresh signed request after approval 
   );
 });
 
+test("a team server: the name the admin types is one the capability takes, and the server arrives under it", async () => {
+  const h = harness();
+  const n = await node();
+  const cap = registry.capabilities.find((x) => x.name === "network.server_join_code") as unknown as { input: JsonSchema };
+  // what is not declared is dropped at the door before the handler sees it
+  assert.deepEqual(validate(cap.input, { nickname: "office-box", idempotencyKey: "0123456789abcdef" }, "", registry.$defs), []);
+  assert.ok("nickname" in ((cap.input as { properties?: object }).properties ?? {}), "nickname is declared");
+  const made = await call("network.server_join_code", h.ctx, { nickname: "office-box" });
+  await call("network.enroll", h.ctx, { code: made.code, publicKey: n.publicKey, name: "ubuntu-8gb-fsn1", facts });
+  assert.deepEqual(
+    servers(h.ctx).map((x) => x.name).filter((x) => x === "office-box" || x === "ubuntu-8gb-fsn1"),
+    ["office-box"],
+  );
+});
+
 test("your own server: a nickname on the code names it, it is listed for you with what it runs on, and you can take it out", async () => {
   const h = harness();
   const n = await node();

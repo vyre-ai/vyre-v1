@@ -46,6 +46,7 @@ type Out = {
     hostId: string;
     state: "booked" | "cancelled" | "rescheduled";
   };
+  confirmationSent?: boolean;
 };
 ```
 
@@ -78,7 +79,8 @@ type Out = {
       "recordId": "rec_a1b2c3",
       "startsAt": 1760000000000,
       "state": "booked"
-    }
+    },
+    "confirmationSent": true
   }
 }
 ```

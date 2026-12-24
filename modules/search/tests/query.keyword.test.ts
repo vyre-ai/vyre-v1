@@ -307,3 +307,15 @@ test('hybrid: a document that only weakly resembles the typed word is not listed
   const got = (await query(h.ctx, { q: "quarterly", mode: "hybrid" })).hits.map((x) => x.id);
   assert.deepEqual(got, ["rec_q"], `got ${got.join(", ")}`);
 });
+
+test("a title typed exactly is first, however many longer titles start the same way", async () => {
+  const h = harness();
+  // seeded so that the exact one is the last row: the longer titles tie with it and fill the candidates first
+  for (let i = 299; i >= 1; i--) seed(h, { id: `rec_p${i}`, title: `Northwind Person ${i}` });
+  for (const q of ["Northwind Person 1", "  northwind person 1 "]) {
+    assert.equal((await ids(h, { q, limit: 20 }))[0], "rec_p1", q);
+    assert.equal((await ids(h, { q, limit: 20, mode: "keyword" }))[0], "rec_p1", q);
+  }
+  assert.ok((await ids(h, { q: "Northwind Person 1", limit: 20 })).length === 20, "the longer titles still follow");
+  assert.deepEqual(await ids(h, { q: "Northwind Person 1", types: ["chat"] }), [], "the filters hold for it too");
+});

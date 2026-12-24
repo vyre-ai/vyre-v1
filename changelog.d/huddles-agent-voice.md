@@ -1,0 +1,1 @@
+An agent in a huddle can now speak. It says a few sentences in its own voice from the Space's ElevenLabs key, a sentence at a time, and the people in the room hear it on their own devices. A person who talks over it cuts it off at once. The key stays on the server, and the characters spoken are metered under the request.

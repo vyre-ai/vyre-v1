@@ -1,4 +1,4 @@
-// /open/site/<slug>: a service site's own short address (meier-docs.vyre.run) sent a visit without a session of its own here. Not signed in: the normal sign-in, then this same page. Signed in: the
+// /open/site/<slug>: a service site's own short address (larkin-docs.vyre.run) sent a visit without a session of its own here. Not signed in: the normal sign-in, then this same page. Signed in: the
 // one-time code that opens the service for this person is asked for (sites.artifact_open) and the browser goes back to the service with it. A site that is not there, or one the person may not open, says so
 // and goes nowhere.
 import { useEffect, useMemo, useState } from "react";

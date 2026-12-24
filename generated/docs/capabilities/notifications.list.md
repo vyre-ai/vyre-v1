@@ -1,6 +1,6 @@
 # notifications.list
 
-My notifications by place and level, newest first
+My notifications
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ My notifications by place and level, newest first
 type In = {
   place?: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
   level?: "interrupt" | "badge" | "digest";
+  urgent?: boolean;
   unseenOnly?: boolean;
   cursor?: string;
   limit?: number;
@@ -39,7 +40,7 @@ type In = {
 type Out = {
   notifications: Array<{
       id: string;
-      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.due" | "machine.alert" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       level: "interrupt" | "badge" | "digest";
       place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
       title: string;
@@ -51,6 +52,8 @@ type Out = {
       count: number;
       at: number;
       seenAt?: number;
+      urgent?: boolean;
+      holdKind?: "send" | "money" | "keys" | "code" | "delete" | "other";
       actions: Array<{
           label: string;
           cap: string;
@@ -79,7 +82,8 @@ type Out = {
     "level": "interrupt",
     "limit": 1,
     "place": "home",
-    "unseenOnly": true
+    "unseenOnly": true,
+    "urgent": true
   },
   "output": {
     "next": "example",
@@ -94,6 +98,7 @@ type Out = {
         "at": 1760000000000,
         "body": "example",
         "count": 1,
+        "holdKind": "send",
         "id": "ntf_a1b2c3",
         "kind": "approval.requested",
         "level": "interrupt",
@@ -104,7 +109,8 @@ type Out = {
           "id": "rec_a1b2c3",
           "type": "space"
         },
-        "title": "example"
+        "title": "example",
+        "urgent": true
       }
     ],
     "total": 1

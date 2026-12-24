@@ -11,7 +11,7 @@ Share a saved view with everyone who can read the type, or make it personal agai
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | post |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -15,6 +15,17 @@ async function refused(p: Promise<unknown>, code: string, reason?: string): Prom
 
 // ---- create ----
 
+test("create with a start and a due date stores ISO dates in the record and reads them back as milliseconds", async () => {
+  const h = harness();
+  const out = await run(h, "projects.create", { type: "project", title: "Dated", start: NOW, due: NOW + 30 * DAY });
+  const rec = h.world.records.get(out.recordId)!;
+  assert.equal(rec.fields["start"], new Date(NOW).toISOString());
+  assert.equal(rec.fields["due"], new Date(NOW + 30 * DAY).toISOString());
+  const got = await run(h, "projects.get", { projectId: out.projectId });
+  assert.equal(got.project.due, NOW + 30 * DAY);
+  assert.equal(got.project.start, NOW);
+});
+
 test("create makes the record, exactly one channel and one folder under Projects, and an empty plan", async () => {
   const h = harness();
   const out = await run(h, "projects.create", {
@@ -103,6 +114,15 @@ test("members given at the start get their roles as grants, and the channel star
   const made = h.only("channels.create")[0]!.input;
   assert.deepEqual([...made.memberIds].sort(), [DANA, LEO, MAYA]);
   assert.deepEqual(made.agentIds, [BOT]);
+});
+
+test("a project made without an AI teammate starts with no agent in its chat, so nobody's own Assistant leads it", async () => {
+  const h = harness();
+  h.world.handlers["agents.assistant_of"] = () => ({ agentId: "agt_01J00000000000000000000007" });
+  await run(h, "projects.create", { type: "project", title: "New website" });
+  const made = h.only("channels.create")[0]!.input;
+  assert.deepEqual(made.agentIds, []);
+  assert.equal(made.leadAgentId, undefined);
 });
 
 test("every neighbour call create makes passes the frozen contract, with a key derived from the create's own", async () => {
@@ -867,6 +887,18 @@ test("teammates: one yes makes an agent for the project with a role, the lead co
     }),
     "permission.no_grant",
   );
+});
+
+test("a teammate is only ever an agent made for this project: one that was there already gets no share", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  const before = h.rows("SELECT principal FROM projects_member").length;
+  h.world.handlers["agents.create"] = () => ({ agent: { agentId: BOT, name: "Helper" } });
+  await refused(
+    run(h, "projects.teammates.create", { projectId: p.projectId, name: "Ember", role: "member", idempotencyKey: key() }),
+    "validation.precondition_failed",
+  );
+  assert.equal(h.rows("SELECT principal FROM projects_member").length, before);
 });
 
 test("share_out fails closed: a link outside the Space is made only when the type positively says outside is on", async () => {

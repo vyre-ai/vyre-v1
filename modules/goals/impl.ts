@@ -2,10 +2,13 @@ import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.t
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Goals module (lane L6). The handlers, what it reads from the event log, and its clock.
 import { handlers } from "./handlers/index.ts";
-import { onCleared, onMention, onMessage, onTask, onTurn, onWaiting, sweep } from "./handlers/events.ts";
+import { onMessage } from "./handlers/drop.ts";
+import { onAiResumed, onBudget, onCleared, onMention, onTask, onTurn, onWaiting, sweep } from "./handlers/events.ts";
+import { setGoalsHost } from "./host.ts";
 import type { GoalsCtx } from "./projections.ts";
 
 export { handlers };
+export const hostSeams = { setGoalsHost };
 export { briefText, paceOf } from "./handlers/caps.ts";
 
 type Ev = Parameters<typeof onTask>[1];
@@ -47,6 +50,16 @@ export const consumers = {
       "engine.subscription_share_changed",
     ],
     run: (ctx: GoalsCtx, event: Ev): Promise<string[]> => onCleared(ctx, event),
+  },
+  /** A budget was changed or its goal ended: check-ins a budget stopped are asked again. */
+  "goals.budget": {
+    on: ["goal.updated", "goal.ended"],
+    run: (ctx: GoalsCtx, event: Ev): Promise<string[]> => onBudget(ctx, event),
+  },
+  /** The pause of all AI was lifted: check-ins it stopped are asked again. */
+  "goals.ai_resumed": {
+    on: ["spend.resumed"],
+    run: (ctx: GoalsCtx): Promise<string[]> => onAiResumed(ctx),
   },
   /** A turn in a goal's chat parked on a person: the goal waits on them. */
   "goals.waiting": {

@@ -1,13 +1,15 @@
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Tasks module (lane L6). The host loads these handlers once the manifest status is live (ARCH 12.4).
+import { wordsAlong, wordsShut } from "./handlers/read-words.ts";
 import { handlers } from "./handlers/index.ts";
 
 export { handlers };
-import { countNeedsYou } from "./handlers/state.ts";
+import { askableAway } from "./handlers/away.ts";
+import { askableTask, countNeedsYou } from "./handlers/state.ts";
 import { resumeRunOf, settleFromSource } from "./handlers/resume.ts";
-import { syncPolicy, syncTz } from "./projections.ts";
-import { tick } from "./handlers/clock.ts";
+import { findAnyTask, syncPolicy, syncTz, visibleTo } from "./projections.ts";
+import { beat } from "./handlers/clock.ts";
 import { onAgentDeleted, onPersonLeft } from "./handlers/departures.ts";
 import { onChatGone, onGoalEnded, onParentFinished } from "./handlers/orphans.ts";
 import { onEvidence } from "./handlers/evidence.ts";
@@ -16,6 +18,13 @@ import { onCrewMerged, onRunStopped, onTaskChanged } from "./handlers/schedule.t
 import type { TasksCtx } from "./projections.ts";
 export { findStuck, mintApprovalToken, readApprovalToken, ACT_KEYS } from "./handlers/act.ts";
 export { applyMove, checkMove, commitMove, planMove, submitTarget, afterReview } from "./handlers/state.ts";
+
+/** Before anybody is asked for a yes (host askable.ts): a question only a person's own press answers is refused there. */
+export const askChecks: Record<string, typeof askableAway> = {
+  ...Object.fromEntries(["act", "transition", "update", "snooze", "assign", "delegate", "dependencies.add"].map((name) => [`tasks.${name}`, askableTask])),
+  "tasks.delete": askableAway,
+  "tasks.archive": askableAway,
+};
 
 /** What the Space switcher shows as Needs you on this person's tile (spaces.attention, P-L7_21): the same count as tasks.count_needs_you, asked for the person the host call runs as. */
 export const hostCalls = {
@@ -67,6 +76,14 @@ export const hostCalls = {
     }
     return { named };
   },
+  /** Is this task there, and may this person know of it? The door asks it of every task a call names (invoke.ts). A deleted one can still be put back, so it is there for whoever could see it. */
+  "tasks.sight": (ctx: TasksCtx, i: { taskId: string }): "open" | "shut" | "gone" => {
+    const t = findAnyTask(ctx.db, i.taskId);
+    return t === undefined ? "gone" : visibleTo(ctx, t) ? "open" : "shut";
+  },
+  /** Would an agent that shares this task show somebody words made from what they may not open? The door asks (host/src/gateway/task-shared.ts). */
+  "tasks.words_shut": (ctx: TasksCtx, i: Parameters<typeof wordsShut>[1]): ReturnType<typeof wordsShut> => wordsShut(ctx, i),
+  "tasks.words_along": (ctx: TasksCtx, i: Parameters<typeof wordsAlong>[1]): ReturnType<typeof wordsAlong> => wordsAlong(ctx, i),
   "tasks.attention": async (ctx: Parameters<typeof countNeedsYou>[0]): Promise<number> => {
     try {
       return Number(((await countNeedsYou(ctx, {} as never)) as { count?: number }).count ?? 0);
@@ -80,7 +97,7 @@ export const hostCalls = {
 export const periodic = {
   /** The daily look at the unclear few (handlers/look.ts): one batched model call, proposals only. Checked hourly, runs at most once a day. */
   "tasks.look": { everyMs: 3_600_000, run: async (ctx: TasksCtx): Promise<unknown> => lookDaily(ctx) },
-  "tasks.clock": { everyMs: 60_000, run: async (ctx: TasksCtx): Promise<unknown> => tick(ctx) },
+  "tasks.clock": { everyMs: 60_000, run: async (ctx: TasksCtx): Promise<unknown> => beat(ctx) },
 };
 
 /** A Run waiting on a task goes on when the task is Done or Canceled, whichever way it got there (handlers/resume.ts). */

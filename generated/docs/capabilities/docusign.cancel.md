@@ -11,7 +11,7 @@ Cancel an envelope at DocuSign
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | send |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

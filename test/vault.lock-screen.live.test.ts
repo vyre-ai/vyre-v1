@@ -107,7 +107,7 @@ test("real password: relaunch shows the lock; wrong password opens nothing; the 
       fetch(`${d.url}/v1/vault/item/reveal`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${session}` },
-        body: JSON.stringify({ itemId, field: "api_key" }),
+        body: JSON.stringify({ itemId, fields: ["api_key"] }),
       });
     assert.equal((await reveal()).status, 401, "locked: nothing opens");
 
@@ -129,7 +129,7 @@ test("real password: relaunch shows the lock; wrong password opens nothing; the 
     const r = await fetch(`${d.url}/v1/vault/item/reveal`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${session}` },
-      body: JSON.stringify({ itemId, field: "api_key" }),
+      body: JSON.stringify({ itemId, fields: ["api_key"] }),
     });
     assert.equal(r.status, 200, "no prompt, and the item still opens");
   } finally {

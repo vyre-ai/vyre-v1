@@ -120,3 +120,128 @@ test(
     }
   },
 );
+
+test(
+  "somebody who manages the task takes an approval back from the person it waits on: the hold follows, and that person can no longer answer it",
+  { timeout: 90_000 },
+  async () => {
+    const s = await bootSpace();
+    try {
+      const agentId = await makeAgent(s.d, "Careful");
+      const threadId = await startChat(s, agentId, "rs-back");
+      assert.equal(
+        (await s.as(null, "threads.set_mode", { threadId, mode: "ask", idempotencyKey: "rs-back-mode" })).status,
+        200,
+      );
+      await send(
+        s,
+        threadId,
+        agentId,
+        `tool tasks_create ${JSON.stringify({ title: "Call the client", assigned: { kind: "person", id: "usr_olivia" }, idempotencyKey: "rs-back-1" })}`,
+        "rs-back-send",
+      );
+      const hold = await waitFor(
+        async () => {
+          await s.d.hooks?.pump?.();
+          const h = (await s.as(null, "gate.holds.list", { states: ["held"] })).data.holds as
+            | Array<{ id: string; taskId: string; capName: string }>
+            | undefined;
+          return h?.find((x) => x.capName === "tasks.create") ?? null;
+        },
+        20_000,
+        () => hostLog(s.d),
+      );
+      const giveTo = async (id: string, moves: number) => {
+        const r = await s.as(MAC, "tasks.assign", { taskId: hold.taskId, slot: "approver", to: { kind: "person", id } });
+        assert.equal(r.status, 200, JSON.stringify(r.data));
+        return waitFor(
+          async () => {
+            await s.d.hooks?.pump?.();
+            const ev = (await s.d.log!.read({ type: "gate.approver_moved", limit: 20 }))
+              .map((e) => JSON.parse(new TextDecoder().decode(e.payload)) as { holdId: string; from: { id: string }; to: { id: string }; by?: string })
+              .filter((p) => p.holdId === hold.id);
+            return ev.length >= moves ? ev : null;
+          },
+          15_000,
+          () => hostLog(s.d),
+        );
+      };
+      await giveTo("usr_noah", 1);
+      // it waits on Noah now, so Olivia is not its approver any more: she may move it because she manages the task
+      const all = await giveTo("usr_olivia", 2);
+      const back = all.find((p) => p.to.id === "usr_olivia");
+      assert.deepEqual([back?.from.id, back?.by], ["usr_noah", "usr_olivia"]);
+      const old = await s.as(NOAH, "tasks.act", { taskId: hold.taskId, action: "approve" });
+      assert.notEqual(old.status, 200, "Noah can no longer answer it");
+      const now = await s.as(MAC, "tasks.act", { taskId: hold.taskId, action: "approve" });
+      assert.equal(now.status, 200, JSON.stringify(now.data));
+    } finally {
+      await s.stop();
+    }
+  },
+);
+
+test(
+  "somebody who says no for a private chat they are not in keeps their own note as a lesson, and it never says which chat it was",
+  { timeout: 90_000 },
+  async () => {
+    const s = await bootSpace();
+    try {
+      const agentId = await makeAgent(s.d, "Careful");
+      const threadId = await startChat(s, agentId, "rs-lesson");
+      assert.equal(
+        (await s.as(null, "threads.set_mode", { threadId, mode: "ask", idempotencyKey: "rs-lesson-mode" })).status,
+        200,
+      );
+      assert.notEqual((await s.as(NOAH, "threads.get", { threadId })).status, 200, "Noah is not in Olivia's chat");
+      await send(
+        s,
+        threadId,
+        agentId,
+        `tool tasks_create ${JSON.stringify({ title: "Call the client", assigned: { kind: "person", id: "usr_olivia" }, idempotencyKey: "rs-lesson-1" })}`,
+        "rs-lesson-send",
+      );
+      const hold = await waitFor(
+        async () => {
+          await s.d.hooks?.pump?.();
+          const h = (await s.as(null, "gate.holds.list", { states: ["held"] })).data.holds as
+            | Array<{ id: string; taskId: string; capName: string }>
+            | undefined;
+          return h?.find((x) => x.capName === "tasks.create") ?? null;
+        },
+        20_000,
+        () => hostLog(s.d),
+      );
+      const moved = await s.as(MAC, "tasks.assign", {
+        taskId: hold.taskId,
+        slot: "approver",
+        to: { kind: "person", id: "usr_noah" },
+      });
+      assert.equal(moved.status, 200, JSON.stringify(moved.data));
+      await s.d.hooks?.pump?.();
+      const no = await s.as(NOAH, "tasks.act", {
+        taskId: hold.taskId,
+        action: "reject",
+        note: "Never call clients on a Friday",
+      });
+      assert.equal(no.status, 200, JSON.stringify(no.data));
+      const facts = await waitFor(
+        async () => {
+          await s.d.hooks?.pump?.();
+          const r = await s.as(NOAH, "memory.facts.list", { kind: "lesson" });
+          assert.equal(r.status, 200, JSON.stringify(r.data));
+          return r.data.facts.length > 0 ? (r.data.facts as Array<{ text: string }>) : null;
+        },
+        20_000,
+        () => hostLog(s.d),
+      );
+      assert.deepEqual(
+        facts.map((f) => f.text),
+        ["Never call clients on a Friday"],
+      );
+      assert.equal(JSON.stringify(facts).includes(threadId), false, JSON.stringify(facts));
+    } finally {
+      await s.stop();
+    }
+  },
+);

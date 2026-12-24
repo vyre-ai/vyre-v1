@@ -1,0 +1,1 @@
+- Security: the older desktop of an agent now follows who may see the agent. Someone who may not see it no longer finds its desktop, screen, files, history or recordings, and can not type on it.

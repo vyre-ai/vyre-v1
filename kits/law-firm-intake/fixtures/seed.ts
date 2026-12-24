@@ -38,7 +38,7 @@ export const seed: SeedStep[] = [
     cap: "records.create",
     input: {
       type: "lead",
-      fields: { name: "Ola Bakare", email: "ola@example.com", stage: "retained", practice_area: "Immigration" },
+      fields: { name: "Ola Bakare", email: "ola@example.com", stage: "retained", practice_area: "immigration" },
       idempotencyKey: "seed.law-firm-intake.lead.ola",
     },
   },

@@ -52,6 +52,7 @@ export const ID_PREFIXES = [
   "dec",
   "spc",
   "gol",
+  "hud",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

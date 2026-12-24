@@ -1,5 +1,7 @@
 // One handler per gate capability (10). Parking, rules and reads live in hold.ts; release, deny, expire and the sweep in approve.ts.
 import { deny, expire, release } from "./approve.ts";
+import { leftAdd, leftClear, leftDone, leftList } from "./left.ts";
+import { keysList, keysRelease } from "./keys.ts";
 import { holdsRevise } from "./revise.ts";
 import {
   allowList,
@@ -12,14 +14,18 @@ import {
   grantsTake,
   linksKnown,
   taintMark,
+  textOutside,
 } from "./grants.ts";
-import { actsList, effectiveRuleOf, holdsGet, holdsList, park, resultTake, rulesList, rulesSet } from "./hold.ts";
+import { linesGet, linesSet } from "./lines.ts";
+import { actsList, effectiveRuleOf, holdsChat, holdsGet, holdsList, park, resultTake, rulesList, rulesSet } from "./hold.ts";
 
 export const handlers = {
   "gate.acts.list": actsList,
   "gate.allow.list": allowList,
   "gate.allow.remove": allowRemove,
   "gate.allow.set": allowSet,
+  "gate.agent_lines.get": linesGet,
+  "gate.agent_lines.set": linesSet,
   "gate.deny": deny,
   "gate.effective_rule": effectiveRuleOf,
   "gate.expire": expire,
@@ -28,9 +34,17 @@ export const handlers = {
   "gate.grants.take": grantsTake,
   "gate.grants.goal": grantsGoal,
   "gate.grants.give_back": grantsGiveBack,
+  "gate.holds.chat": holdsChat,
   "gate.holds.get": holdsGet,
+  "gate.keys.list": keysList,
+  "gate.keys.release": keysRelease,
+  "gate.left.add": leftAdd,
+  "gate.left.clear": leftClear,
+  "gate.left.done": leftDone,
+  "gate.left.list": leftList,
   "gate.links.known": linksKnown,
   "gate.taint.mark": taintMark,
+  "gate.text.outside": textOutside,
   "gate.holds.list": holdsList,
   "gate.holds.revise": holdsRevise,
   "gate.park": park,

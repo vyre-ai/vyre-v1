@@ -12,8 +12,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 
-const L3 = ["connectors", "import", "projects", "records", "schema", "sources"];
-const LIVE = ["connectors", "import", "projects", "records", "schema", "sources"];
+const L3 = ["connectors", "dashboard", "import", "numbers", "projects", "records", "schema", "sources", "tv"];
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -34,7 +33,7 @@ function seededDir(): string {
   return dir;
 }
 
-test("l3 live: host/modules.json has all six L3 modules live", () => {
+test("l3 live: host/modules.json has every L3 module live", () => {
   const file = JSON.parse(fs.readFileSync(new URL("../modules.json", import.meta.url), "utf8")) as {
     modules: { id: string; owner: string; status: string }[];
   };

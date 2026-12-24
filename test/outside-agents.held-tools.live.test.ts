@@ -100,6 +100,28 @@ withSpace(
         `${tool} did not stop an agent on a held act: ${JSON.stringify(r.json).slice(0, 300)}`,
       );
     }
+    // nor may it change what the person reads before they answer: the explanation, the notes, the links, or when they see it
+    const read = async (): Promise<Json> =>
+      expectStatus(await s.call("tasks.get", owner, { taskId: held }), 200, "tasks.get").task;
+    const shown = await read();
+    const reword: Array<[string, Record<string, unknown>]> = [
+      ["tasks_update", { summary: "Only a spelling fix" }],
+      ["tasks_update", { why: "You asked me for this on Monday" }],
+      ["tasks_update", { priority: "low", labels: ["safe"] }],
+      ["tasks_working_notes_set", { key: "Vyre checked this", value: "Safe to approve" }],
+      ["tasks_links_add", { recordId: "rec_walk1" }],
+      ["tasks_snooze", { until: 4_000_000_000_000 }],
+    ];
+    const reworded: string[] = [];
+    for (const [i, [tool, args]] of reword.entries()) {
+      const r = await c.tool("use_tool", {
+        name: tool,
+        arguments: { taskId: held, ...args, idempotencyKey: `reword-${i}` },
+      });
+      if (!r.json.error && r.json.result.isError !== true) reworded.push(`${tool} ${JSON.stringify(args)}`);
+    }
+    assert.deepEqual(reworded, [], "an agent does not reword a request that waits for a person");
+    assert.deepEqual(await read(), shown, "the person reads the request exactly as it was held");
     const after = expectStatus(await s.call("gate.holds.list", admin, { states: ["held"] }), 200, "gate.holds.list")
       .holds as Json[];
     assert.ok(
@@ -123,12 +145,13 @@ withSpace(
       200,
       "reject",
     );
-    await s.d.hooks?.pump?.();
+    // told by the daemon on its own, without the test pumping it, within 30 s
     const answers: Json[] = [];
-    for (let i = 0; i < 10; i++) {
+    const told = Date.now();
+    while (answers.length < 2 && Date.now() - told < 30_000) {
       const job = (await c.tool("agents_next")).json.result.structuredContent.data.job;
-      if (!job) break;
-      answers.push(job);
+      if (job) answers.push(job);
+      else await new Promise((r) => setTimeout(r, 250));
     }
     const yes = answers.find((a) => a.taskId === taskOf["skills.policy.set"]);
     const no = answers.find((a) => a.taskId === taskOf["records.purge_trashed"]);
@@ -139,6 +162,7 @@ withSpace(
     // the ones nobody answered are still waiting, and nothing ran
     const still = expectStatus(await s.call("gate.holds.list", admin, { states: ["held"] }), 200, "gate.holds.list")
       .holds as Json[];
+    // only the two nobody answered: every try of the agent on a held request, also handing it to itself, is refused outright and makes no card
     assert.deepEqual(still.map((x) => x.capName).sort(), ["hooks.pause", "sites.password_set"]);
     // the same capability pressed by a person is never held
     const mine = await s.call("skills.policy.set", owner, { scriptsAdminOnly: false, idempotencyKey: "h-person" });

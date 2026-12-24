@@ -37,6 +37,8 @@ interface Service {
     options: { value: string; label: string; connector: string; hosts: string[]; revision: string }[];
   };
   builtin: boolean;
+  /** not on Vyre's list: who published it */
+  addedBy?: string;
   checks: boolean;
   /** published, but no call to the app has ever succeeded */
   untested?: boolean;
@@ -71,6 +73,7 @@ async function serviceOf(ctx: VaultReqCtx, said: string): Promise<Service | null
     }),
     ...(strOf(c["site"]) ? { site: strOf(c["site"])! } : {}),
     ...(strOf(c["host"]) ? { host: strOf(c["host"])! } : {}),
+    ...(strOf(c["addedBy"]) ? { addedBy: strOf(c["addedBy"])! } : {}),
     hosts: Array.isArray(c["hosts"]) ? (c["hosts"] as unknown[]).map(String) : [],
     ...(asRow(c["choice"])
       ? {
@@ -268,7 +271,7 @@ export async function cardOf(ctx: VaultReqCtx, requestId: string) {
     // said before a key is typed or after a try went wrong: a connector no call has ever answered may need a fix, and the person is told so
     ...(svc.untested && ["ask", "wrong", "offline"].includes(state) ? { untested: true } : {}),
     ...(svc.hosts.length > 0 && mayFill && ["ask", "wrong", "offline", "have"].includes(state)
-      ? { checksWith: svc.hosts.join(", ") }
+      ? { checksWith: svc.hosts.join(", "), ...(svc.addedBy ? { addedBy: svc.addedBy } : {}) }
       : {}),
     ...(row.decided_by && row.decided_by !== row.asker_id ? { connectedBy: row.decided_by } : {}),
     ...(row.connection_id ? { connectionId: row.connection_id } : {}),
@@ -711,6 +714,18 @@ export async function connectSubmit(
     // the key passed its check but the service could not be connected: it is erased; if that failed too, the card says it is saved
     stay(erased ? "offline" : "kept");
     return done("offline");
+  }
+
+  // The same hosts go on the key itself: that is what keeps it to them when an agent runs a command with it. A saved key keeps the hosts it already had.
+  try {
+    const it = asRow(asRow(await ctx.call("vault.item.get", { itemId: stored.itemId }))?.["item"]);
+    const had = Array.isArray(it?.["allowedHosts"]) ? (it["allowedHosts"] as unknown[]).map(String) : [];
+    await ctx.call("vault.item.update", { itemId: stored.itemId, allowedHosts: [...new Set([...had, ...svc.hosts])] });
+  } catch (e) {
+    ctx.log.warn("connect card: the address was not saved with the key", {
+      requestId: row.id,
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 
   // The person pressed Connect with the hosts in front of them, so those exact hosts (and no other) are the ones this key is approved for: without it a run on the connection would wait for a person on the key's page

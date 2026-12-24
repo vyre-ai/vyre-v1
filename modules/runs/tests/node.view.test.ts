@@ -68,7 +68,7 @@ async function built(h: Harness) {
       runId: b.id,
       to: "waiting",
       why: "slept",
-      wake: { kind: "person", label: "Rubab's answer on Pine" },
+      wake: { kind: "person", label: "Rhoda's answer on Pine" },
     },
     engine,
   );
@@ -112,7 +112,7 @@ test("a person in the chat sees helpers by number with state and clock, and none
     "3,820",
     "Numbers",
     "no_column",
-    "Rubab",
+    "Rhoda",
     "4000",
     "brief",
     "result",
@@ -171,7 +171,7 @@ test("activity: a person sees their own live work, not finished work and not ano
   assert.equal(ids.includes(other.id), false);
   assert.deepEqual(mine.rows.find((r: any) => r.runId === b.id).wake, {
     kind: "person",
-    label: "Rubab's answer on Pine",
+    label: "Rhoda's answer on Pine",
   }); // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal(
     codeOf(await h.call("runs.activity.list", { scope: "all" }, at0(alice)).catch((e) => e)),

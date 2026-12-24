@@ -162,6 +162,62 @@ test("plain work is let go one task at a time, by someone on it; a source that s
   assert.equal((await get(h, work)).state, "canceled");
 });
 
+test("a request is withdrawn by someone on it, by the part of Vyre that made it, or by the server; not by an agent for somebody else", async () => {
+  const h = harness();
+  const svc = { id: "svc_host", kind: "service" as const };
+  const agent = { id: bot.id, kind: "agent" as const, actingFor: alice.id };
+  const ask = (over: Record<string, unknown> = {}, who: { id: string; kind?: "service" | "person" | "agent" } = me): Promise<string> =>
+    mk(h, { kind: "answer", assigned: alice, ...over }, who);
+  const no = async (id: string, who: { id: string; kind?: "service" | "person" | "agent" }, why = "wrong_actor"): Promise<void> => {
+    await refused(h.call("tasks.withdraw", { taskId: id, note: "Not needed" }, who), why);
+    assert.notEqual((await get(h, id)).state, "canceled");
+  };
+  const yes = async (id: string, who: { id: string; kind?: "service" | "person" | "agent" }): Promise<void> =>
+    assert.equal((await h.call("tasks.withdraw", { taskId: id, note: "Not needed" }, who)).withdrawn, 1);
+  await no(await ask(), { id: "usr_stranger" });
+  await no(await ask(), agent);
+  await yes(await ask(), me);
+  await yes(await ask({ assigned: bot }), agent);
+  await yes(await ask({}, agent), agent);
+  await yes(await ask(), svc);
+  await yes(await ask(), { ...agent, callerModule: "goals", callerCap: "goals.stop" } as never);
+  await no(await ask(), { ...agent, callerModule: "goals", callerCap: "goals.stop", forwarded: true } as never);
+  await no(await ask(), { ...agent, callerModule: "templates", callerCap: "templates.install" } as never);
+  // by its source: only the rows the caller may let go
+  const theirs = await ask({ source: { kind: "chat", id: "thr_9" } });
+  const own = await ask({ source: { kind: "chat", id: "thr_9" }, assigned: bot });
+  assert.equal((await h.call("tasks.withdraw", { sourceKind: "chat", sourceId: "thr_9", note: "Stopped" }, agent)).withdrawn, 1);
+  assert.deepEqual([(await get(h, theirs)).state, (await get(h, own)).state], ["todo", "canceled"]);
+});
+
+test("a request for a whole role is taken by a person; an agent that takes it is refused and it stays on the list, plain work it may take", async () => {
+  const h = harness({ authorize: () => true }); // whoever this harness lets use a task holds its role
+  const agent = { id: bot.id, kind: "agent" as const, actingFor: alice.id };
+  const role = { kind: "role" as const, id: "rol_member" };
+  for (const kind of ["answer", "review", "approve"]) {
+    const id = await mk(h, { kind, assigned: role }, me);
+    await refused(h.call("tasks.take", { taskId: id }, agent), "person_takes");
+    assert.equal((await get(h, id)).takenBy, undefined, kind);
+    await h.call("tasks.take", { taskId: id }, me);
+    assert.equal((await get(h, id)).takenBy, me.id, kind);
+  }
+  const work = await mk(h, { kind: "work", assigned: role }, me);
+  await h.call("tasks.take", { taskId: work }, agent);
+  assert.equal((await get(h, work)).takenBy, bot.id);
+});
+
+test("a held act is withdrawn by the person who asked for it, never by an agent", async () => {
+  const h = harness();
+  const svc = { id: "svc_host", kind: "service" as const };
+  const held = (): Promise<string> =>
+    mk(h, { kind: "approve", source: { kind: "gate", id: "dec_1" }, assigned: alice, approver: alice }, svc);
+  const agent = { id: bot.id, kind: "agent" as const, actingFor: alice.id };
+  const id = await held();
+  await refused(h.call("tasks.withdraw", { taskId: id, note: "Skip it" }, agent), "held_act");
+  await refused(h.call("tasks.transition", { taskId: id, to: "canceled" }, agent), "held_act");
+  assert.equal((await h.call("tasks.withdraw", { taskId: id, note: "Skip it" }, me)).withdrawn, 1);
+});
+
 test("a child moves between parents and never under itself", async () => {
   const h = harness();
   const a = await mk(h),
@@ -227,6 +283,34 @@ test("the same plan twice adds nothing, and a new key adds only that child", asy
   );
   assert.equal(three.children[0].created, true);
   assert.equal((await h.call("tasks.index", { scope: "everyone", parentTaskId: one.parent.id }, who)).rows.length, 3);
+});
+
+test("the same words for another record or another crew project are another plan", async () => {
+  const h = harness();
+  const who = { id: bot.id, kind: "agent" as const };
+  const make = (idempotencyKey: string, recordId: string, projectId: string) =>
+    h.call(
+      "tasks.plan",
+      {
+        idempotencyKey,
+        parent: { title: "Same title", recordId },
+        children: [{ key: "k", title: "Same child", assigned: bot, worker: "crew", projectId }],
+      },
+      who,
+    );
+  const one = await make("s1", "rec_a", "prj_a");
+  assert.notEqual((await make("s2", "rec_b", "prj_a")).parent.id, one.parent.id);
+  assert.notEqual((await make("s3", "rec_a", "prj_b")).parent.id, one.parent.id);
+  assert.equal((await make("s4", "rec_a", "prj_a")).parent.id, one.parent.id);
+});
+
+test("a project named for a worker that takes none is refused, not dropped", async () => {
+  const h = harness();
+  const who = { id: bot.id, kind: "agent" as const };
+  await refused(
+    h.call("tasks.plan", plan({ children: [{ key: "a", title: "A", assigned: bot, projectId: "prj_a" }] }), who),
+    "project_not_taken",
+  );
 });
 
 test("a plan that waits in a circle, repeats a key or names nothing is refused whole", async () => {

@@ -1,14 +1,14 @@
 // Who holds a task when the person or agent holding it is gone (hole 10). A task never points at someone who cannot act: what a removed person held moves to whoever made the task, else the owner of the
 // Space; what a deleted agent held moves to the person responsible for it; and a request a deleted agent raised ends, because nobody is waiting on the answer. One line of history says why. At least once:
 // a second delivery finds nothing to move.
-import { allTasks, emitTask, isRequest, sameAssignee, touch } from "../projections.ts";
+import { allTasks, isRequest, sameAssignee, touchAndTell } from "../projections.ts";
 import type { Assignee, Slot, Task, TasksCtx } from "../projections.ts";
 import { syncThread } from "./thread.ts";
 
 const OPEN = "c.state NOT IN ('done', 'canceled')";
 const SLOTS: readonly Slot[] = ["assigned", "reviewer", "approver"];
 
-async function spaceOwner(ctx: TasksCtx): Promise<string | undefined> {
+export async function spaceOwner(ctx: TasksCtx): Promise<string | undefined> {
   try {
     return ((await ctx.call?.("spaces.get", {})) as { space?: { owner?: string } } | null)?.space?.owner;
   } catch {
@@ -38,8 +38,7 @@ async function moveSlots(ctx: TasksCtx, t: Task, gone: Assignee, heir: Assignee,
       delete t.takenAt;
       delete t.responsible;
     }
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.assigned",
@@ -88,8 +87,7 @@ export async function onAgentDeleted(ctx: TasksCtx, event: { payload: { agentId?
       t.state = "canceled";
       t.workingNotes = { ...t.workingNotes, withdrawn: note };
       delete t.snoozedUntil;
-      touch(ctx, ctx.db, t);
-      emitTask(
+      touchAndTell(
         ctx,
         ctx.db,
         "task.withdrawn",

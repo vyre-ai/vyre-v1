@@ -1,7 +1,7 @@
 // Comments on a record: threads, replies, edit own, resolve and reopen, the Resolved filter, and what a mention sets in motion (a person's Answer request, an agent's headless reply).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openRecords } from "../impl.ts";
+import { consumers, hostSeams, openRecords } from "../impl.ts";
 import { createCommentsHandlers, settleTurn } from "../handlers/comments.ts";
 import type { CommentsCtx } from "../handlers/comments.ts";
 import { ITEM } from "../fixtures/seed.ts";
@@ -281,4 +281,48 @@ test("a record you cannot read has no comments you can read", async () => {
   };
   await assert.rejects(() => s.h["records.comments.list"](blind, { type: "item", recordId: s.id }));
   await assert.rejects(() => s.h["records.comments.add"](blind, { type: "item", recordId: s.id, text: "hi" }));
+});
+
+test("an agent whose AI plan is full still answers the comment later, so the comment goes on saying that the reply comes", async () => {
+  const s = await setup();
+  const pending = async () => ((await s.h["records.comments.list"](s.ana, { type: "item", recordId: s.id })) as { comments: { replying?: unknown }[] }).comments[0];
+  await s.h["records.comments.add"](s.ana, { type: "item", recordId: s.id, text: "@Intake is this complete?", mentions: [{ id: "agt_intake", kind: "agent" }] } as never);
+  const before = await pending();
+  const threadId = s.rec.host.tx.all("SELECT thread_id FROM records_comment_agent")[0]?.["thread_id"];
+  hostSeams.setRecordsSpaceStore({ declare: () => {}, open: () => ({ host: s.rec.host, store: s.rec.store }) } as never);
+  const failed = (payload: object) =>
+    consumers["records.comment_turns"].run({}, { name: "turn.failed", payload: { threadId, agentId: "agt_intake", ...payload } });
+  try {
+    await failed({ waits: 9_000 });
+    assert.deepEqual(await pending(), before);
+    await failed({});
+    assert.notDeepEqual(await pending(), before);
+  } finally {
+    hostSeams.setRecordsSpaceStore(null);
+  }
+});
+
+test("when the check of who may open the record breaks or cannot answer yet, the note is not sent", async () => {
+  const s = await setup();
+  const gates: NonNullable<CommentsCtx["recordFieldGate"]>[] = [
+    async () => {
+      throw new Error("the access snapshot broke");
+    },
+    async () => "later",
+  ];
+  for (const recordFieldGate of gates) {
+    const ctx: CommentsCtx = { ...s.ana, recordFieldGate };
+    await assert.rejects(
+      () =>
+        s.h["records.comments.add"](ctx, {
+          type: "item",
+          recordId: s.id,
+          text: "Private words",
+          mentions: [{ kind: "person", id: "usr_ben" }],
+        }),
+      vcode("internal.unavailable"),
+    );
+  }
+  assert.deepEqual((await s.h["records.comments.list"](s.ana, { type: "item", recordId: s.id })).comments, []);
+  assert.equal(s.calls.filter((x) => x.cap === "tasks.create").length, 0);
 });

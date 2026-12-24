@@ -337,8 +337,8 @@ test("Team: a member is sent to an admin by name, the admin connects it from her
     });
     const block = await cardBlock(d, mia, threadId);
     const requestId = block.data.requestId as string;
-    await agentSaid(d, mia, threadId, /Not yet\./);
-    assert.equal(BANNED.test(told[0] ?? ""), false, `what the model was told: ${told[0]}`);
+    // the held call runs when she says yes, outside the model's turn: anything it was told so far carries no banned word
+    assert.equal(BANNED.test(told.join(" ")), false, `what the model was told: ${told.join(" ")}`);
 
     // Mia may not connect services here: the card says so and offers the admin by name; she cannot type a key
     const hers = (await mia("vault.connect_card.get", { requestId })).data.card;

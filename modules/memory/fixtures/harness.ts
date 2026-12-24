@@ -41,6 +41,8 @@ export interface HarnessOptions {
   respond?: Record<string, Responder>;
   /** Space settings by key. */
   settings?: Record<string, unknown>;
+  /** Ids of what came from outside (gate.text.outside); everything else is the Space's own. */
+  outside?: string[];
 }
 
 /** A real in-memory SQLite, opened through the kernel's projection host (modules never import node:sqlite, boundary B2). */
@@ -91,6 +93,8 @@ export function harness(o: HarnessOptions = {}) {
         const got = (await ctx.call("files.read", { fileId: body["fileId"], as: "text" })) as { text?: string };
         return { state: "clear", name: "", path: "", text: got.text ?? "" };
       }
+      if (cap === "gate.text.outside")
+        return { outside: (body["ids"] as string[]).filter((i) => (o.outside ?? []).includes(i)) };
       if (cap === "agents.get")
         return { agent: { folderId: `fld_${String(body["agentId"]).replace(/^agt_/, "")}`, ownerId: "usr_boss" } };
       // the folder's own shares: by default the asker holds a direct grant, so a test that is not about inheritance keeps editing; a test that is sets respond["access.shares_of"]
@@ -108,6 +112,9 @@ export function harness(o: HarnessOptions = {}) {
         };
       if (cap === "tasks.create") return { task: { id: `tsk_prom${++tasks}` } };
       if (cap === "tasks.transition") return { task: { id: String(body["taskId"]) } };
+      // nothing is on legal hold unless a test says so
+      if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false };
+      if (cap === "host.hook.call.files.held") return { held: false };
       throw new Error(`unexpected capability ${cap}`);
     },
     authorize(action, resource) {

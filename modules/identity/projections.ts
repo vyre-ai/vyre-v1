@@ -59,6 +59,8 @@ export interface IdentityCtx {
    * while the host cannot vouch for its access snapshot. `joining` is the call that creates the person (invite accept, owner claim), the one place a person is not known yet.
    */
   membership?: { check(personId: string, o?: { joining?: boolean }): "ok" | "refused" | "unavailable" };
+  /** The license's places: how many it covers when a person with this role would find none free, else null. Supplied by the host; absent, nothing is limited. */
+  places?: { full(role: string): number | null };
   /** Invites, supplied by the members module through the host: peek never spends, accept marks the invite accepted and puts the person in the Space with its role and groups. */
   invites?: {
     peek(code: string): Invite | "invalid" | "expired" | Promise<Invite | "invalid" | "expired">;
@@ -543,7 +545,7 @@ export function newChallenge(ctx: IdentityCtx, personId: string, method: Method)
 /** Create an account. The members module's invite accept reaches this through the host (identity.pair_redeem on an invite) and tests seed through it. */
 export async function provisionAccount(
   ctx: IdentityCtx,
-  p: { personId: string; username: string; name: string; secret: string },
+  p: { personId: string; username: string; name: string; secret: string; email?: string; emailVerified?: boolean },
 ): Promise<Account> {
   if (!USERNAME.test(p.username))
     raise(ctx.trace.traceId, "validation.bad_input", "username is 2 to 32 letters, digits, dot, dash or underscore");
@@ -567,5 +569,12 @@ export async function provisionAccount(
     0,
     ctx.now(),
   );
+  if (p.email)
+    ctx.db.run(
+      "INSERT OR REPLACE INTO identity_emails (person_id, email, verified) VALUES (?, ?, ?)",
+      p.personId,
+      p.email.trim().toLowerCase(),
+      p.emailVerified === true ? 1 : 0,
+    );
   return mustAccount(ctx, p.personId);
 }

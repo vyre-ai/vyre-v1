@@ -11,7 +11,7 @@ Create an agent (the create-agent skill ends in one Approve card): record, Agent
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | queue |
 | Audit | none |
@@ -28,6 +28,7 @@ type In = {
   name: string;
   role?: string;
   face?: string;
+  team?: string;
   model?: string;
   ownerId?: string;
   computer?: boolean;
@@ -36,6 +37,7 @@ type In = {
     allowed: Array<string>;
     denied: Array<string>;
   };
+  copiedTools?: boolean;
   instructions?: string;
   limits?: {
     runCostMicros?: number;
@@ -62,7 +64,9 @@ type Out = {
     kind?: "assistant" | "teammate" | "agent";
     runtime?: "vyre" | "outside";
     face: string;
+    voice?: string;
     role?: string;
+    team?: string;
     status: "awake" | "working" | "asleep" | "paused";
     pausedReason?: string;
     pausedBy?: string;
@@ -75,6 +79,8 @@ type Out = {
     accountKey?: string;
     accountFallback: Array<string>;
     memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
     workKey?: string;
     switchOnLimit?: boolean;
     toolsAllowed: Array<string>;
@@ -94,8 +100,10 @@ type Out = {
     createdAt: number;
     lastActiveAt?: number;
     teammateOf?: string;
+    madeBy?: string;
     chatOf?: string;
   };
+  leftOut?: Array<string>;
 };
 ```
 
@@ -115,6 +123,7 @@ type Out = {
   "name": "example",
   "input": {
     "computer": true,
+    "copiedTools": true,
     "face": "example",
     "idempotencyKey": "idem_1",
     "instructions": "example",
@@ -132,6 +141,7 @@ type Out = {
     "projectId": "example",
     "role": "example",
     "sharing": "me",
+    "team": "example",
     "templateKey": "example",
     "threadId": "thr_a1b2c3",
     "tools": {
@@ -149,6 +159,7 @@ type Out = {
         "example"
       ],
       "accountKey": "#Team_Anthropic_Key",
+      "accountPickedBy": "example",
       "accountPolicy": "asker",
       "agentId": "agt_a1b2c3",
       "captureMode": "auto",
@@ -169,6 +180,7 @@ type Out = {
         "tokensPerDay": 1,
         "turnsPerDay": 1
       },
+      "madeBy": "agt_a1b2c3",
       "memoryKey": "#Team_Anthropic_Key",
       "model": "example",
       "name": "example",
@@ -179,6 +191,7 @@ type Out = {
       "runtime": "vyre",
       "status": "awake",
       "switchOnLimit": true,
+      "team": "example",
       "teammateOf": "example",
       "templateVersion": 1,
       "toolsAllowed": [
@@ -190,8 +203,13 @@ type Out = {
       "vaultKeys": [
         "example"
       ],
-      "workKey": "#Team_Anthropic_Key"
-    }
+      "voice": "example",
+      "workKey": "#Team_Anthropic_Key",
+      "workPickedBy": "example"
+    },
+    "leftOut": [
+      "example"
+    ]
   }
 }
 ```

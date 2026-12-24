@@ -6,6 +6,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { bootCore } from "../../fixtures/seed/core/index.ts";
 import { fakePlatform } from "../src/platform/index.ts";
 import { loadConfig } from "../src/daemon/config.ts";
@@ -42,7 +43,11 @@ test("the artifact host answers an outsider, a member and the owner by the site'
   fs.copyFileSync(core.file, path.join(dir, "events.db"));
   core.close();
   let url = "";
+  let ahead = 0;
+  const domainBefore = process.env["VYRE_SITES_DOMAIN"];
+  process.env["VYRE_SITES_DOMAIN"] = "sites.example.com";
   const d = await startDaemon({
+    now: () => Date.now() + ahead,
     config: loadConfig(["--data-dir", dir, "--port", "0", "--address", "team.example.com"], {}, "1.2.3"),
     platform: fakePlatform({
       os: "linux",
@@ -60,6 +65,7 @@ test("the artifact host answers an outsider, a member and the owner by the site'
       if (t === "olivia")
         return { space: "spc_core", principal: { kind: "person", id: "usr_olivia" }, device: "dev_x" };
       if (t === "noah") return { space: "spc_core", principal: { kind: "person", id: "usr_noah" }, device: "dev_y" };
+      if (t === "agent") return { space: "spc_core", principal: { kind: "agent", id: "agt_scout" }, actingFor: "usr_olivia" };
       return null;
     },
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
@@ -145,6 +151,69 @@ test("the artifact host answers an outsider, a member and the owner by the site'
       /SECRET-BODY/,
       `an old member session still opens a private site: ${lines.join("\n")}`,
     );
+    // given to a member for one minute: the page opens, and when the minute is over the same session is refused, and so is a new one
+    const given = await call("olivia", "/v1/access/share", {
+      idempotencyKey: "v-minute",
+      resource: { type: "site", id },
+      subject: { kind: "person", id: "usr_noah" },
+      level: "view",
+      conditions: { expiresAt: Date.now() + 60_000 },
+    });
+    assert.equal(given.status, 200, JSON.stringify(given.json));
+    assert.match((await ask(d.url, where, { cookie }, host)).body, /SECRET-BODY/, "shared for a minute, it opens");
+    // the same page at a web address of its own, as a deployed one has: no container runs here, so the page is asked the way Caddy asks before it lets a visitor through
+    const file = new DatabaseSync(path.join(dir, "modules.db"));
+    file.exec("PRAGMA busy_timeout = 5000");
+    file
+      .prepare("UPDATE sites_site SET slug = 'minute', source = '{}', live = 1, container_id = 'c1', port = 80 WHERE id = ?")
+      .run(id);
+    file.close();
+    const own = "minute.sites.example.com";
+    const link = async (): Promise<{ status: number; json: { data: { url: string } } }> =>
+      call("noah", "/v1/sites/signin_link", { siteId: id });
+    const mine = await link();
+    assert.equal(mine.status, 200, JSON.stringify(mine.json));
+    const signin = new URL(mine.json.data.url);
+    assert.equal(signin.host, own);
+    const traded = await ask(d.url, signin.pathname + signin.search, {}, own);
+    const pass = /(__vyre_site=[^;]+)/.exec(String(traded.headers["set-cookie"]?.[0] ?? ""))?.[1] ?? "";
+    assert.ok(pass, `the link is not traded for a session (${traded.status})`);
+    const atOwn = async (cookie: string): Promise<number> =>
+      (await ask(d.url, "/__vyre/auth", { cookie, "x-forwarded-uri": "/", "x-forwarded-method": "GET" }, own)).status;
+    const inTime = await ask(d.url, "/__vyre/auth", { cookie: pass, "x-forwarded-uri": "/" }, own);
+    assert.equal(inTime.status, 204, "shared for a minute, its own address opens");
+    assert.equal(inTime.headers["x-vyre-user"], "usr_noah");
+    const unused = new URL((await link()).json.data.url as string);
+    ahead = 61_000;
+    assert.equal(await atOwn(pass), 403, "the share has run out at the page's own address too");
+    assert.equal(
+      (await ask(d.url, unused.pathname + unused.search, {}, own)).status,
+      403,
+      "nor does a sign-in link from before open it",
+    );
+    assert.notEqual((await link()).status, 200, "nor is a new link given");
+    assert.doesNotMatch((await ask(d.url, where, { cookie }, host)).body, /SECRET-BODY/, "the share has run out");
+    assert.doesNotMatch(await through("noah"), / BODY/, "nor with a new session");
+    ahead = 0;
+    // an agent asks to put it on the web: while the question waits for its owner a stranger gets nothing. The owner does it: the same stranger gets in
+    // (a private site the agent has no reach on is refused to it at once, so this starts from one the Space may open)
+    assert.equal((await call("olivia", "/v1/sites/update", { siteId: id, access: "space" })).status, 200);
+    const door = await atOwn("");
+    assert.notEqual(door, 204, "a stranger is refused a Space site at its own address");
+    for (const access of ["public", "password"]) {
+      const wish = await call("agent", "/v1/sites/update", { siteId: id, access });
+      assert.equal(wish.status, 202, JSON.stringify(wish.json));
+      assert.equal(await atOwn(""), door, `an agent asked for ${access}, and a stranger is still refused`);
+      assert.equal((await call("olivia", "/v1/sites/get", { siteId: id })).json.data.site.access, "space");
+    }
+    const opened = await call("olivia", "/v1/sites/update", { siteId: id, access: "public" });
+    assert.equal(opened.status, 200, JSON.stringify(opened.json));
+    // going public takes it down until it is published again (sites.promote); no container runs here, so the row says so
+    const again = new DatabaseSync(path.join(dir, "modules.db"));
+    again.exec("PRAGMA busy_timeout = 5000");
+    again.prepare("UPDATE sites_site SET live = 1 WHERE id = ?").run(id);
+    again.close();
+    assert.equal(await atOwn(""), 204, "the owner opened it, so a stranger gets in");
     // the rules
     assert.match(seen["private"]!["owner"]!, /^200 BODY/, lines.join("\n"));
     assert.doesNotMatch(seen["private"]!["member"]!, /BODY/, `a member got a private site: ${lines.join("\n")}`);
@@ -154,6 +223,8 @@ test("the artifact host answers an outsider, a member and the owner by the site'
     assert.ok(lines.length > 0);
     if (process.env["VISITOR_LINES"]) fs.writeFileSync(process.env["VISITOR_LINES"], lines.join("\n"));
   } finally {
+    if (domainBefore === undefined) delete process.env["VYRE_SITES_DOMAIN"];
+    else process.env["VYRE_SITES_DOMAIN"] = domainBefore;
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }

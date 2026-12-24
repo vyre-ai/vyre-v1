@@ -19,7 +19,7 @@ test("engage adds an agent once, as a listener beside a lead, and a wake then ru
     ],
     "one lead per thread, and joining twice changes nothing",
   );
-  engine.wake("T", "checker");
+  engine.wake("T", "checker", { about: "test" });
   await engine.idle("T");
   assert.equal(
     p.specs[0]!.agent.id,
@@ -33,7 +33,7 @@ test("a wake runs for the starter, and setStarter changes whose that is", async 
   const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
   engine.openThread({ id: "T", kind: "thread", starter: "svc_host", agents: [{ id: "doer", mode: "listen" }] });
   engine.setStarter("T", "usr_owner");
-  engine.wake("T", "doer");
+  engine.wake("T", "doer", { about: "test" });
   await engine.idle("T");
   assert.equal(p.specs[0]!.asker, "usr_owner");
   assert.throws(() => engine.setStarter("nope", "x"), RangeError);

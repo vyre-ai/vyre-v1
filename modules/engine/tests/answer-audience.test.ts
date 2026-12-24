@@ -2,7 +2,7 @@
 // open goes to the asker privately and the chat gets one line; an answer everyone may see is posted as it is. A check that cannot be made shares nothing.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PRIVATELY, screenAnswer } from "../answer-audience.ts";
+import { PRIVATELY, screenAnswer, NOT_FOR_YOU } from "../answer-audience.ts";
 import type { AnswerAudienceDeps } from "../answer-audience.ts";
 import { hasReads, noteRead, takeReads } from "../../../host/src/seams/answer-reads.ts";
 
@@ -15,13 +15,17 @@ const person = (id: string) => ({ kind: "person", id });
 function deps(o: {
   members: string[];
   channel?: "invite" | "public";
+  /** a chat open to everybody who sees project prj_1 */
+  project?: boolean;
   closedTo?: Record<string, string[]>;
   space?: string[];
+  /** the door's list of the whole company; null: it has none */
+  everyone?: (() => string[]) | null;
   noMayAll?: boolean;
   postFails?: boolean;
   agentClass?: string;
 }) {
-  const posts: Array<{ agentId: string; threadId: string; body: string; actingFor?: string }> = [];
+  const posts: Array<{ agentId: string; threadId: string; from?: string; body: string; actingFor?: string }> = [];
   const asked: string[] = [];
   let n = 0;
   const d: AnswerAudienceDeps = {
@@ -31,10 +35,14 @@ function deps(o: {
         return {
           thread: o.channel
             ? { kind: "channel", channelId: "chn_1", members: [] }
-            : { kind: "chat", starter: o.members[0], members: o.members.map(person) },
+            : {
+                kind: "chat",
+                starter: o.members[0],
+                members: o.members.map(person),
+                ...(o.project ? { projectId: "prj_1", reach: "project" } : {}),
+              },
         };
       if (cap === "channels.get") return { channel: { visibility: o.channel, members: o.members.map(person) } };
-      if (cap === "access.principals.list") return { principals: (o.space ?? o.members).map((id) => ({ id })) };
       if (cap === "chat.start") return { thread: { threadId: "thr_private" } };
       if (cap === "agents.share_class") {
         if (!o.agentClass) throw new Error("no such agent");
@@ -45,11 +53,14 @@ function deps(o: {
     ...(o.noMayAll
       ? {}
       : { mayAll: (people, _a, r) => people.every((p) => !(o.closedTo?.[p] ?? []).includes(`${r.type}:${r.id}`)) }),
+    readsChat: () => true,
+    ...(o.everyone === null ? {} : { everyone: o.everyone ?? (() => o.space ?? o.members) }),
     postAs: async (agentId, post) => {
       if (o.postFails) throw new Error("down");
       posts.push({
         agentId,
         threadId: post.threadId,
+        ...(post.from ? { from: post.from } : {}),
         body: post.body,
         ...(post.actingFor ? { actingFor: post.actingFor } : {}),
       });
@@ -73,11 +84,11 @@ test("an answer built on a record Gus may not open goes to Dana privately; the c
   assert.deepEqual(s.closed, [{ type: "record", id: "rec_h" }]);
   assert.deepEqual(
     w.posts,
-    [{ agentId: AGENT, threadId: "thr_private", body: reply, actingFor: DANA }],
+    [{ agentId: AGENT, threadId: "thr_private", from: "thr_a", body: reply, actingFor: DANA }],
     "the whole answer, in Dana's own chat with the agent",
   );
   assert.ok(w.asked.includes(`chat.start:${DANA}`), "the private chat is Dana's");
-  assert.equal(hasReads("thr_a", AGENT, DANA), false, "the turn's reads were taken");
+  assert.equal(hasReads("thr_a", AGENT, DANA), true, "the chat still holds what was read");
 });
 
 test("when everyone in the chat may open what was read, the answer is posted as it is", async () => {
@@ -109,7 +120,23 @@ test("a public channel is read by the whole Space: everyone in it is checked, no
   read("thr_e", "file", "fil_1");
   const s = await screenAnswer(w.d, { threadId: "thr_e", agentId: AGENT, asker: DANA, reply });
   assert.equal(s.withheld, true);
-  assert.ok(w.asked.includes(`access.principals.list:${DANA}`));
+  assert.ok(!w.asked.some((x) => x.startsWith("access.principals.list")), "a list the caller asks for holds only whom the caller may see");
+});
+
+test("when nobody can say who reads the chat, it counts as closed; a company of one is not that", async () => {
+  const ask = async (thread: string, o: Parameters<typeof deps>[0]) => {
+    read(thread, "record", "rec_h");
+    return (await screenAnswer(deps(o).d, { threadId: thread, agentId: AGENT, asker: DANA, reply })).withheld;
+  };
+  const down = () => {
+    throw new Error("access is being read again");
+  };
+  for (const [i, everyone] of [null, down, () => []].entries()) {
+    assert.equal(await ask(`thr_u${i}`, { members: [DANA, MAYA], channel: "public", everyone }), true, `public channel ${i}`);
+    assert.equal(await ask(`thr_v${i}`, { members: [DANA], project: true, everyone }), true, `chat of a project ${i}`);
+  }
+  assert.equal(await ask("thr_w", { members: [], channel: "invite" }), true, "an invited channel whose people did not come back");
+  assert.equal(await ask("thr_x", { members: [DANA], channel: "public", everyone: () => [DANA] }), false, "Dana is the whole company");
 });
 
 test("a check that cannot be made shares nothing: no per-person answer, or no private chat to send it to", async () => {
@@ -122,7 +149,27 @@ test("a check that cannot be made shares nothing: no per-person answer, or no pr
     screenAnswer(down.d, { threadId: "thr_g", agentId: AGENT, asker: DANA, reply }),
     "the engine then posts ANSWER_HELD, never the answer",
   );
-  assert.deepEqual(takeReads("thr_g", AGENT, DANA), []);
+  assert.deepEqual(takeReads("thr_g", AGENT, DANA), [{ type: "record", id: "rec_h" }], "a failed answer forgets nothing");
+});
+
+test("a later answer in the same chat still rests on what was read before", async () => {
+  const w = deps({ members: [DANA, MAYA], closedTo: { [MAYA]: ["record:rec_h"] } });
+  read("thr_later", "record", "rec_h");
+  await screenAnswer(w.d, { threadId: "thr_later", agentId: AGENT, asker: DANA, reply });
+  const s = await screenAnswer(w.d, { threadId: "thr_later", agentId: AGENT, asker: DANA, reply: "As I said, 310k." });
+  assert.equal(s.withheld, true);
+  assert.equal(s.body, PRIVATELY);
+});
+
+test("someone else asking next, who may not open it, gets nothing of it, not even privately", async () => {
+  const w = deps({ members: [DANA, MAYA], closedTo: { [MAYA]: ["record:rec_h"] } });
+  read("thr_next", "record", "rec_h");
+  await screenAnswer(w.d, { threadId: "thr_next", agentId: AGENT, asker: DANA, reply });
+  const before = w.posts.length;
+  const s = await screenAnswer(w.d, { threadId: "thr_next", agentId: AGENT, asker: MAYA, reply: "310k." });
+  assert.equal(s.withheld, true);
+  assert.equal(s.body, NOT_FOR_YOU);
+  assert.equal(w.posts.length, before, "no private copy to someone who may not open it");
 });
 
 // ---- review S1 (12 Nov): what an agent read with no computer named is judged by what it really was
@@ -177,4 +224,24 @@ test("nothing built on a read the gateway could not place (the agent's own compu
   const w = deps({ members: [DANA, MAYA], channel: "invite" });
   read("thr_s4", "*", "");
   assert.equal((await screenAnswer(w.d, { threadId: "thr_s4", agentId: AGENT, asker: DANA, reply })).withheld, true);
+});
+
+test("a chat open to its project is checked against everybody who sees the project, and nobody else", async () => {
+  const base = { members: [DANA], project: true, space: [DANA, MAYA, GUS] };
+  // Gus does not see the project, so what is closed to him does not matter; Maya does
+  const fine = deps({ ...base, closedTo: { [GUS]: ["project:prj_1", "record:rec_h"] } });
+  read("thr_p1", "record", "rec_h");
+  assert.equal((await screenAnswer(fine.d, { threadId: "thr_p1", agentId: AGENT, asker: DANA, reply })).withheld, false);
+  const shut = deps({ ...base, closedTo: { [GUS]: ["project:prj_1"], [MAYA]: ["record:rec_h"] } });
+  read("thr_p2", "record", "rec_h");
+  const s = await screenAnswer(shut.d, { threadId: "thr_p2", agentId: AGENT, asker: DANA, reply });
+  assert.equal(s.withheld, true, "Maya reads the chat through the project and may not open the record");
+  assert.equal(s.body, PRIVATELY);
+});
+
+test("words that are not finished are checked without using up the turn's reads: the finished answer is still checked", async () => {
+  const w = deps({ members: [DANA, GUS], channel: "invite", closedTo: { [GUS]: ["record:rec_h"] } });
+  read("thr_keep", "record", "rec_h");
+  assert.equal((await screenAnswer(w.d, { threadId: "thr_keep", agentId: AGENT, asker: DANA, reply, keep: true })).withheld, true);
+  assert.equal((await screenAnswer(w.d, { threadId: "thr_keep", agentId: AGENT, asker: DANA, reply })).withheld, true);
 });

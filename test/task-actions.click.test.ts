@@ -15,7 +15,10 @@ const walk = (dir: string): string[] =>
 const REVIEWED: Record<string, string> = {
   "modules/google/handlers/personal.ts": "Sign in again: Needs you shows its own Sign in again button (mailFix)",
   "modules/microsoft/handlers/personal.ts": "Sign in again: Needs you shows its own Sign in again button (mailFix)",
-  "modules/engine/handlers/spend.ts": "Raise once: handled by the spend flow when the task resolves",
+  "modules/agents/routine-handed.ts": "Switch it on / Delete it: onAskPressed does it on the owner's press (test/routine.handed.live.test.ts)",
+  "modules/agents/left-behind.ts": "Take it over: onLeftPressed does it on the asked person's press (host/tests/agent.left.behind.live.test.ts)",
+  "modules/engine/handlers/spend-card.ts": "Raise once: the engine raises the limit when the task resolves (engine.limit_raised, spend-card.ts)",
+  "modules/goals/handlers/budget.ts": "Raise to $X: raiseFromCard raises the goal's budget on the owner's press (modules/goals/tests/budget-card.test.ts)",
 };
 
 test("only reviewed tasks offer a bare resolved action", () => {

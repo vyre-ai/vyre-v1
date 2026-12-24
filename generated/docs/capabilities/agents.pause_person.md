@@ -11,7 +11,7 @@ Pause every agent of one person, or let them run again. Audited, and the person 
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -451,3 +451,25 @@ test("a rollback that itself fails is logged at error level with the agent and r
   assert.equal(hn.errored[0]!.attrs!["agentId"], a.agentId);
   assert.equal((hn.errored[0]!.attrs!["resource"] as { type: string }).type, "agent");
 });
+
+test("an agent made by an agent says which one made it, one made by a person does not, and nobody can claim or change it", async () => {
+  const hn = harness();
+  const lead = await make(hn);
+  assert.equal(lead.agent.madeBy, undefined);
+  const asLead = hn.as({ kind: "agent", id: lead.agent.agentId }, MAYA);
+  const made = await call(
+    hn,
+    "agents.create",
+    { name: "Helper", role: "Use me for the letters.", idempotencyKey: key() },
+    asLead,
+  );
+  assert.equal(made.agent.madeBy, lead.agent.agentId);
+  const read = async (): Promise<unknown> => (await call(hn, "agents.get", { agentId: made.agent.agentId })).agent.madeBy;
+  assert.equal(await read(), lead.agent.agentId, "it stays with the agent");
+  const claimed = await makeRaw(hn, { name: "Claims", madeBy: lead.agent.agentId });
+  assert.equal(claimed.agent.madeBy, undefined, "the caller does not say it");
+  await h["agents.update"]!(hn.ctx, { agentId: made.agent.agentId, madeBy: claimed.agent.agentId, voice: "alloy" }).catch(
+    () => undefined, // refused is as good
+  );
+  assert.equal(await read(), lead.agent.agentId, "and does not change it");
+});

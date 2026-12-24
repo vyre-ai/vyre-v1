@@ -6,6 +6,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { boot, seededDir } from "./memory-live-kit.ts";
 import { api, join, ok, standIn } from "./member-key-kit.ts";
+import { closedPage } from "../host/src/routes/artifact-page.ts";
 
 function ask(
   d: { url: string },
@@ -44,7 +45,7 @@ test(
     try {
       const port = new URL(d.url).port;
       const HOST = `a.localhost:${port}`;
-      const rubab = await join(d, "rubab");
+      const rhoda = await join(d, "rhoda");
       const sara = await join(d, "sara");
       const made = await ok(d, d.token, "sites.artifact_publish", {
         title: "Local test",
@@ -54,7 +55,7 @@ test(
       const id = made.artifactId as string;
       await ok(d, d.token, "access.share", {
         resource: { type: "site", id },
-        subject: { kind: "person", id: rubab.personId },
+        subject: { kind: "person", id: rhoda.personId },
         level: "view",
         idempotencyKey: "al-share",
       });
@@ -66,13 +67,13 @@ test(
         "not shared: no code",
       );
 
-      const open = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "al-open" });
+      const open = await ok(d, rhoda.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "al-open" });
       const code = /\/x\/([0-9a-f]{48})/.exec(open.path)?.[1] as string;
       assert.equal(open.url, `http://${HOST}/x/${code}`, "the one-time code on a.localhost, never a keyed address");
       assert.ok(!/\/k\//.test(open.url) && !/\/k\//.test(open.path));
 
       // the keyed address of old serves nothing on the app's own origin
-      assert.notEqual((await ask(d, `/a/${id}/k/${"0".repeat(48)}/`)).body, "<p>local page</p>");
+      assert.notEqual((await ask(d, `/a/${id}/k/${"0".repeat(48)}/`)).body, closedPage("<p>local page</p>"));
       // the code is traded once for a cookie of that host; plain http, so no Secure flag; the address it lands on is clean
       const first = await ask(d, open.path, {}, HOST);
       assert.equal(first.status, 302);
@@ -86,16 +87,16 @@ test(
       assert.equal((await ask(d, `/${id}/`, {}, HOST)).status, 403);
       const page = await ask(d, `/${id}/`, { cookie }, HOST);
       assert.equal(page.status, 200);
-      assert.equal(page.body, "<p>local page</p>");
+      assert.equal(page.body, closedPage("<p>local page</p>"));
       assert.match(String(page.headers["content-security-policy"]), /sandbox allow-scripts/);
       assert.notEqual(
         (await ask(d, `/${id}/`, { cookie })).body,
-        "<p>local page</p>",
+        closedPage("<p>local page</p>"),
         "the app's origin does not serve it",
       );
       assert.notEqual(
         (await ask(d, `/${id}/`, { cookie }, `a.localhost:${Number(port) + 1}`)).body,
-        "<p>local page</p>",
+        closedPage("<p>local page</p>"),
         "nor another port",
       );
     } finally {

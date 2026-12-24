@@ -1,0 +1,1 @@
+You can pause a project or a goal and start it again. Press Pause on the project chat or the goal page: the page says who paused it and since when, nothing new starts, and Carry on brings it back. When the budget is used up, the page says so and asks you to raise it.

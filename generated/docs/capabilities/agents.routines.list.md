@@ -38,6 +38,7 @@ type Out = {
       agentId: string;
       title: string;
       cron?: string;
+      tz?: string;
       prompt: string;
       channelId?: string;
       enabled: boolean;
@@ -101,6 +102,7 @@ type Out = {
           "kind": "person"
         },
         "title": "example",
+        "tz": "America/New_York",
         "watch": {
           "channelId": "chn_a1b2c3",
           "on": "message"

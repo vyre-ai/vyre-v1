@@ -11,6 +11,7 @@ export async function joinGuest(
   d: Daemon,
   link: string,
   username: string,
+  displayName: string = username,
 ): Promise<{ personId: string; token: string }> {
   const code = decodeURIComponent(new URL(link).pathname.split("/").pop()!);
   const made = await makeBundle(PASSWORD, "recovery-code-for-the-test", { spaceId: "spc_member_key" });
@@ -28,7 +29,7 @@ export async function joinGuest(
     body: JSON.stringify({
       code,
       username,
-      displayName: username,
+      displayName,
       password: PASSWORD,
       deviceName: `${username}'s Mac`,
       deviceClass: "desktop",

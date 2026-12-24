@@ -1,0 +1,1 @@
+The shared table gained the options the data grid needs: check boxes with a bulk bar, header menus, worked-out columns, group and grid totals, a new row line, a question before a fill or paste, a press held on a cell, a face in a cell and Show more paging. Nothing changes on screen until a surface uses them.

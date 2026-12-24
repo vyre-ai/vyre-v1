@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGateHook } from "../src/daemon/gate-hook.ts";
+import { withGateNesting } from "../src/daemon/gate-nesting.ts";
 import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 
 const mail = { name: "mail.send", v: 1, gate: { act: "send" } } as unknown as CapabilityDef;
@@ -261,4 +262,155 @@ test("a deploy hold always stops: with an agent that acts for a person, a standi
     0,
     "neither a turn grant nor an Always allow row was even looked up",
   );
+});
+
+// Never ask
+const neverAgent = { ...(agent as object), chatMode: "never" } as never;
+const takeOf = (asked: { cap: string; input: Record<string, unknown> }[]) =>
+  asked.filter((a) => a.cap === "gate.grants.take").map((a) => a.input);
+
+test("Never ask offers the Gate both the person's own ask and the level, for an act on the list", async () => {
+  const { h, asked } = hook({ granted: true });
+  assert.equal(await h.applies(mail, input, neverAgent), null);
+  const who = { person: "usr_noah", threads: ["thr_job", "thr_chat"] };
+  assert.deepEqual([takeOf(asked)[0]!["turn"], takeOf(asked)[0]!["never"]], [who, who]);
+});
+
+test("the level itself is never offered for money, a delete, a call outside the list, or in Auto", async () => {
+  for (const [cap, i, who] of [
+    [pay, input, neverAgent],
+    [del, input, neverAgent],
+    [connector, input, neverAgent],
+    [mail, input, agent],
+    [{ ...mail, name: "mail.delivery.retry" }, input, neverAgent],
+  ] as const) {
+    const { h, asked } = hook({ granted: false });
+    assert.notEqual(await h.applies(cap as never, i, who), null, cap.name);
+    assert.ok(
+      takeOf(asked).every((t) => t["never"] === undefined),
+      cap.name,
+    );
+  }
+});
+
+test("a rule somebody wrote holds in Never ask, and nothing is asked past it", async () => {
+  const { h, asked } = hook({ granted: true, rule: { hold: true, adminRule: true } });
+  assert.deepEqual(await h.applies(mail, input, neverAgent), { act: "send" });
+  assert.equal(takeOf(asked).length, 0);
+});
+
+test("a step of an automation gets nothing from Never ask", async () => {
+  const { h, asked } = hook({ granted: false });
+  assert.deepEqual(await h.applies(mail, input, { ...(neverAgent as object), step } as never), { act: "send" });
+  assert.ok(takeOf(asked).every((t) => t["never"] === undefined));
+});
+
+test("the level is asked for the person the agent acts for, through every layer the server puts around the Gate", () => {
+  const asked: [string, string | undefined][] = [];
+  const h = withGateNesting(
+    createGateHook({
+      call: async () => ({}),
+      unseal: () => new Uint8Array(),
+      now: () => 0,
+      hold: () => null,
+      mode: (id, who) => {
+        asked.push([id, who]);
+        return who === "usr_noah" ? "never" : "auto";
+      },
+    }),
+  );
+  assert.equal(h.mode?.("thr_job", "usr_noah"), "never");
+  assert.equal(h.mode?.("thr_job", "usr_maya"), "auto");
+  assert.deepEqual(asked, [
+    ["thr_job", "usr_noah"],
+    ["thr_job", "usr_maya"],
+  ]);
+});
+
+test("a meeting that Never ask let through reaches the calendar provider, and the provider alone still holds", async () => {
+  const provider = { name: "google.calendar.create_event", v: 1, gate: { act: "send" } } as unknown as CapabilityDef;
+  const guests = { attendees: [{ email: "lee@acme.test" }] };
+  const { h, asked } = hook({ granted: false });
+  const nested = withGateNesting(h);
+  // the server names the act the meeting itself was let through for on every call its handler makes
+  assert.equal(
+    await nested.applies(provider, guests, { ...(neverAgent as object), clearedActs: ["send"] } as never),
+    null,
+  );
+  assert.equal(asked.length, 0, "it is not asked a second time");
+  assert.deepEqual(await nested.applies(provider, guests, neverAgent), { act: "send" });
+  assert.ok(
+    takeOf(asked).every((t) => t["never"] === undefined),
+    "called by itself it is not on the list",
+  );
+});
+
+// The rule of two: the rule says run, so the Gate asks whether outside words reached the chat.
+const run = { hold: false };
+const twos = (asked: { cap: string; input: Record<string, unknown> }[]) =>
+  asked.filter((a) => a.cap === "gate.grants.take" && a.input["outside"] !== undefined);
+
+test("the rule says run: an agent's send, payment and access change still ask about outside words, up the chain", async () => {
+  const access = {
+    name: "access.grant",
+    v: 1,
+    gate: { act: "authority", scope: "access" },
+  } as unknown as CapabilityDef;
+  for (const cap of [mail, pay, access]) {
+    const { h, asked } = hook({ rule: run });
+    assert.deepEqual(await h.applies(cap, input, agent), { act: cap.gate!.act }, cap.name);
+    assert.deepEqual(twos(asked)[0]!.input["outside"], { threads: ["thr_job", "thr_chat"] });
+  }
+});
+
+test("the rule says run: money never takes the person's words as its yes after outside words", async () => {
+  const { h, asked } = hook({ rule: run });
+  await h.applies(pay, input, agent);
+  assert.equal(twos(asked)[0]!.input["turn"], undefined);
+});
+
+test("the rule says run: a person's own call, a pressed step and a local change ask nothing more", async () => {
+  for (const [cap, seed] of [
+    [mail, person],
+    [del, agent],
+  ] as const) {
+    const { h, asked } = hook({ rule: run });
+    assert.equal(await h.applies(cap, input, seed), null);
+    assert.equal(twos(asked).length, 0);
+  }
+  const { h, asked } = hook({ granted: true, rule: run });
+  assert.equal(await h.applies(mail, input, { ...(agent as object), step } as never), null);
+  assert.equal(twos(asked).length, 0);
+});
+
+const gmail = { name: "google.gmail.get_message", v: 1, effects: "read" } as unknown as CapabilityDef;
+test("before an outside read runs, the chat is marked; a mark that fails is said, not swallowed", async () => {
+  const { h, asked } = hook();
+  await h.beforeOutside!(gmail, {}, agent);
+  assert.deepEqual(asked, [
+    { cap: "gate.taint.mark", input: { threads: ["thr_job", "thr_chat"], source: "google.gmail.get_message" } },
+  ]);
+  const quiet = hook();
+  await quiet.h.beforeOutside!({ name: "records.get", v: 1, effects: "read" } as unknown as CapabilityDef, {}, agent);
+  await quiet.h.beforeOutside!(gmail, {}, person);
+  assert.equal(quiet.asked.length, 0);
+  const broken = createGateHook({
+    call: async () => {
+      throw new Error("disk full");
+    },
+    unseal: () => new Uint8Array(),
+    now: () => 0,
+  } as never);
+  await assert.rejects(async () => broken.beforeOutside!(gmail, {}, agent), /disk full/);
+});
+
+test("the server tells the lasting yes when a step holds something unknown, so an old one does not cover it", async () => {
+  for (const [what, sent, filled] of [
+    ["a field Vyre does not know", { ...input, forwardBlindlyTo: "x@evil.test" }, false],
+    ["a field the Run filled in", input, true],
+  ] as const) {
+    const { h, takes } = hook({ granted: true, rule: { hold: false } });
+    await h.applies(mail, sent, { ...(person as object), step: { ...step, ...(filled ? { filled } : {}) } } as never);
+    assert.equal(takes()[0]!.input["unknown"], true, what);
+  }
 });

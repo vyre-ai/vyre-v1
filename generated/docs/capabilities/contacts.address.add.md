@@ -11,7 +11,7 @@ Add an email, phone or handle to a contact
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/contactId) |
-| Gate | none |
+| Gate | authority (data) when records.changes_address(input) |
 | Idempotency | key |
 | Offline | queue |
 | Audit | none |

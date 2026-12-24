@@ -13,16 +13,26 @@ function memory(): TalkDb & { rows: Map<string, Map<string, Row>> } {
     ["talk_prefs", new Map()],
     ["talk_space", new Map()],
     ["talk_space_pick", new Map()],
+    ["talk_session", new Map()],
   ]);
   return {
     rows,
     all(sql, ...a) {
+      // the two scans of open Talk sessions: a person's own, and the ones older than a time
+      if (/^SELECT \* FROM talk_session WHERE "person" = \? AND "endedAt" IS NULL$/.test(sql))
+        return [...rows.get("talk_session")!.values()].filter((r) => r["person"] === a[0] && r["endedAt"] === null);
+      if (/^SELECT \* FROM talk_session WHERE "endedAt" IS NULL AND "startedAt" <= \?$/.test(sql))
+        return [...rows.get("talk_session")!.values()].filter((r) => r["endedAt"] === null && Number(r["startedAt"]) <= Number(a[0]));
       const m = /^SELECT \* FROM (\w+)(?: WHERE "\w+" = \?)?$/.exec(sql);
       if (!m) throw new Error(`unsupported sql: ${sql}`);
       const t = rows.get(m[1]!)!;
       return sql.includes("WHERE") ? (t.has(String(a[0])) ? [t.get(String(a[0]))] : []) : [...t.values()];
     },
     run(sql, ...a) {
+      if (sql.startsWith(`DELETE FROM talk_session WHERE "endedAt" IS NOT NULL`)) {
+        for (const [k, r] of rows.get("talk_session")!) if (r["endedAt"] !== null && Number(r["endedAt"]) < Number(a[0])) rows.get("talk_session")!.delete(k);
+        return { changes: 0 };
+      }
       const del = /^DELETE FROM (\w+) WHERE "\w+" = \?$/.exec(sql);
       if (del) return { changes: rows.get(del[1]!)!.delete(String(a[0])) ? 1 : 0 };
       const m = insert.exec(sql);
@@ -51,7 +61,8 @@ export function world(perms: { admins?: readonly string[] } = {}) {
   const logs: string[] = [];
   const minted: { provider: string; handle: string; asker?: string; own: boolean; ttl?: number }[] = [];
   const checked: string[] = [];
-  const answers = { check: null as Error | null, mint: null as Error | null };
+  const spoken: { provider: string; handle: string; voiceId: string; text: string; model?: string }[] = [];
+  const answers = { check: null as Error | null, mint: null as Error | null, speak: null as Error | null };
   let n = 0;
   const host: TalkHost = {
     async check(_c, p) {
@@ -63,11 +74,19 @@ export function world(perms: { admins?: readonly string[] } = {}) {
       if (answers.mint) throw answers.mint;
       return { token: "jwt.short.lived", expiresIn: 30 };
     },
+    async speak(_c, p) {
+      spoken.push(p);
+      if (answers.speak) throw answers.speak;
+      // one second of silence: 16,000 samples of 16 bits
+      return { pcm: new Uint8Array(32_000) };
+    },
   };
   setTalkHost(host);
-  const as = (principal: TalkCtx["principal"], o: { actingFor?: string; thread?: string } = {}): TalkCtx => ({
+  const as = (principal: TalkCtx["principal"], o: { actingFor?: string; thread?: string; depth?: number; callerCap?: string } = {}): TalkCtx => ({
     space: "spc_test",
     principal,
+    depth: o.depth ?? 0,
+    ...(o.callerCap ? { callerCap: o.callerCap } : {}),
     actingFor: o.actingFor,
     thread: o.thread,
     trace: { traceId: "0".repeat(32) },
@@ -125,14 +144,15 @@ export function world(perms: { admins?: readonly string[] } = {}) {
             { kind: "person", name: "Maya Chen" },
             { kind: "person", name: "Dana Wine" },
             { kind: "agent", name: "Intake" },
-            { kind: "agent", name: "Imran Ibarra (Agent)", private: true },
+            { kind: "agent", name: "Ilian Ibarra (Agent)", private: true },
           ],
         };
       if (cap === "chat.post") return { ok: true };
+      if (cap === "engine.spend.record_tool") return { recorded: true };
       throw new Error(`unexpected call ${cap}`);
     },
   });
-  return { db, items, calls, events, logs, minted, checked, answers, as };
+  return { db, items, calls, events, logs, minted, checked, spoken, answers, as };
 }
 export const person = (id: string): TalkCtx["principal"] => ({ kind: "person", id });
 export const agent = (id: string): TalkCtx["principal"] => ({ kind: "agent", id });

@@ -373,7 +373,7 @@ test(
   },
 );
 
-test("docker: the agent process cannot read outside its folders, however it asks", { skip }, async () => {
+test("docker: the agent process cannot read outside its folders, however it asks", { skip }, async (t) => {
   await dockerUp();
   await dockerUp();
   const mounts = (await sh(A, "ls /work")).stdout.split("\n").filter(Boolean).sort();
@@ -382,11 +382,16 @@ test("docker: the agent process cannot read outside its folders, however it asks
     const r = await sh(A, `cat ${JSON.stringify(p)} >/dev/null 2>&1; echo $?`);
     assert.notEqual(r.stdout.trim(), "0", `read ${p}: ${ok(r)}`);
   }
+  // A file of the test's own in the host's home. When the runner is root the home is /root, a folder every image has too, so what must be absent there is the host's content, not the name.
+  const homeCanary = path.join(os.homedir(), `.vyre-sbx-hv-${suffix}`);
+  fs.writeFileSync(homeCanary, `${TOKEN}-home\n`, { mode: 0o644 });
+  t.after(() => fs.rmSync(homeCanary, { force: true }));
   for (const p of [
     base,
     danaRoot,
     raviRoot,
-    os.homedir(),
+    homeCanary,
+    ...(os.homedir() === "/root" ? [] : [os.homedir()]),
     "/var/run/docker.sock",
     "/run/docker.sock",
     "/host",

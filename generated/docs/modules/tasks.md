@@ -9,7 +9,7 @@ Requires: nothing.
 - [tasks.act](../capabilities/tasks.act.md): Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once
 - [tasks.agent_on_it](../capabilities/tasks.agent_on_it.md): Say an agent is on a task for its assignee: it moves to Doing and reads "<Agent> is on it for you". Only they or the host
 - [tasks.archive](../capabilities/tasks.archive.md): Put away a task that no longer matters, with why; back: true puts it back. Not deleted
-- [tasks.ask](../capabilities/tasks.ask.md): Ask a question while you work: an Answer task opens for the requester or a named person, the work waits and the answer wakes you
+- [tasks.ask](../capabilities/tasks.ask.md): Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled
 - [tasks.assign](../capabilities/tasks.assign.md): Set or clear Assigned, Reviewer or Approver (person, agent, group, role or automation)
 - [tasks.block](../capabilities/tasks.block.md): Report what is in the way: an Unblock task opens for whoever the task escalates to, and the work waits
 - [tasks.by_key](../capabilities/tasks.by_key.md): Find a task by its short key, such as VY-123
@@ -31,7 +31,7 @@ Requires: nothing.
 - [tasks.held_revise](../capabilities/tasks.held_revise.md): Rewrite the card of a held act and the hash its approval is bound to (the Gate's edit of a held message; not for a person or an agent to call)
 - [tasks.history](../capabilities/tasks.history.md): Activity of a task: transitions, hand-overs, notes, sends back; newest first
 - [tasks.index](../capabilities/tasks.index.md): A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing
-- [tasks.links.add](../capabilities/tasks.links.add.md): Link a record or file to a task
+- [tasks.links.add](../capabilities/tasks.links.add.md): Link a record or file to a task. In a project, everybody who can open the project sees the task and its chat
 - [tasks.links.remove](../capabilities/tasks.links.remove.md): Remove a record or file link
 - [tasks.list](../capabilities/tasks.list.md): List tasks by scope (mine, given by me, following, a record, a run) and filters
 - [tasks.my_work](../capabilities/tasks.my_work.md): My work: the full list in sections Open, Assigned by me, Done

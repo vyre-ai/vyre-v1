@@ -1,0 +1,1 @@
+- Console: when saving an agent is refused, the edit sheet now says why.

@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/harness.ts";
-import { finishRoutineRun, onRoutineRun, runStatusOf } from "../handlers/routine-run.ts";
+import { finishRoutineRun, onRoutineRun, onRoutineRunStopped, runStatusOf, settleRoutineRuns } from "../handlers/routine-run.ts";
+import { ensure } from "../projections.ts";
+import { ensureExtra } from "../handlers/extra/schema.ts";
 import { takeHeldNotes } from "../held-notes.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 
@@ -86,7 +88,7 @@ test("a watcher's run wakes its agent in the thread the message came in, with th
   );
   assert.deepEqual(
     w.woken,
-    [{ threadId: "thr_intake", agentId: ROUTINE.agentId, o: { routine: true, from: OWNER } }],
+    [{ threadId: "thr_intake", agentId: ROUTINE.agentId, o: { about: "run:run_w1", routine: true, from: OWNER } }],
     "a routine's turn, for its owner",
   );
   const notes = takeHeldNotes("thr_intake", ROUTINE.agentId);
@@ -126,6 +128,7 @@ test("a schedule's run wakes the agent in the routine's own chat, made once and 
 
 test("the turn's end finishes the run the way the turn went, with the turn named on its step log; a turn no run woke is left alone", async () => {
   const h = harness();
+  ensure(h.ctx.db);
   const w = world(base);
   await onRoutineRun(h.ctx, w.host, w.engine, w.open, {
     payload: {
@@ -222,4 +225,199 @@ test("a routine's Run stopped by its owner stops the turn it woke (queued or run
   );
   assert.deepEqual(await onRoutineRunStopped(h.ctx, w.engine, w.open, "run_w1"), [], "once");
   assert.deepEqual(await onRoutineRunStopped(h.ctx, w.engine, w.open, "run_unknown"), []);
+});
+
+const due = {
+  payload: { agentId: ROUTINE.agentId, routineId: ROUTINE.routineId, runId: "run_w1", ownerId: OWNER, requestedBy: "watch:msg_lead1" },
+};
+
+test("a start that is cut off before the agent was woken is done again, whole, and the agent is told once", async () => {
+  const h = harness();
+  const w = world(base);
+  const wake = w.engine.wake;
+  let broken = true;
+  (w.engine as unknown as { wake: (...a: unknown[]) => number }).wake = (...a) => {
+    if (broken) throw new Error("the server stops here");
+    return (wake as (...x: unknown[]) => number)(...a);
+  };
+  await assert.rejects(onRoutineRun(h.ctx, w.host, w.engine, w.open, due), /stops here/);
+  broken = false;
+  assert.deepEqual(await onRoutineRun(h.ctx, w.host, w.engine, w.open, due), ["run_w1"], "the day's work is not lost");
+  assert.equal(w.woken.length, 1);
+  takeHeldNotes("thr_intake", ROUTINE.agentId);
+});
+
+test("a chat that can not be opened now leaves the run to be started at the next try", async () => {
+  const h = harness();
+  const w = world(base);
+  await assert.rejects(
+    onRoutineRun(h.ctx, w.host, w.engine, async () => { throw new Error("not now"); }, due),
+    /not now/,
+  );
+  assert.deepEqual(await onRoutineRun(h.ctx, w.host, w.engine, w.open, due), ["run_w1"]);
+  assert.equal(takeHeldNotes("thr_intake", ROUTINE.agentId).length, 1, "told once");
+});
+
+/** The queue row of the turn a run woke, and the turn itself, as a stopped server left them. */
+function leftOver(h: ReturnType<typeof harness>, row: string, turn?: string): void {
+  ensure(h.ctx.db);
+  ensureExtra(h.ctx.db);
+  h.ctx.db.run(
+    "INSERT INTO engine_thread_queue (thread_id, qseq, kind, agent_id, from_principal, priority, state, enqueued_at, routine, steer) VALUES (?, 1, 'wake', ?, ?, 0, ?, ?, 1, 0)",
+    "thr_intake", ROUTINE.agentId, OWNER, row, h.ctx.now(),
+  );
+  if (turn)
+    h.ctx.db.run(
+      "INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, engine, model, placement, state, trace_id, qseq, started_at, tokens_in, tokens_out, cost_micros) VALUES (?, ?, ?, ?, 'e', 'm', 'server', ?, 't', 1, ?, 0, 0, 0)",
+      "trn_1", "thr_intake", ROUTINE.agentId, OWNER, turn, h.ctx.now(),
+    );
+}
+const finishes = (w: ReturnType<typeof world>) =>
+  w.calls.filter((c) => c.cap === "runs.finish").map((c) => [c.input["runId"], c.input["status"]]);
+
+for (const [row, turn, status] of [
+  ["done", "completed", "succeeded"],
+  ["done", "failed", "failed"],
+  ["done", undefined, "failed"],
+  ["cancelled", undefined, "stopped"],
+] as const)
+  test(`a turn that was over (${row}, ${turn ?? "no turn"}) when the server stopped: its run ends as ${status} at the next start, once`, async () => {
+    const h = harness();
+    const w = world(base);
+    await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+    leftOver(h, row, turn);
+    assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), ["run_w1"]);
+    assert.deepEqual(finishes(w), [["run_w1", status]]);
+    assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), []);
+  });
+
+test("a run whose turn still waits or runs is left alone at the next start", async () => {
+  for (const row of ["queued", "running", "stopping", "paused"]) {
+    const h = harness();
+    const w = world(base);
+    await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+    leftOver(h, row);
+    assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), [], row);
+    assert.deepEqual(finishes(w), []);
+  }
+});
+
+test("a run that could not be ended is ended at the next start; one that is over already is not asked about again", async () => {
+  const h = harness();
+  let answer: () => unknown = () => { throw new Error("the disk is full"); };
+  const w = world({ ...base, "runs.finish": () => answer() });
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "done", "completed");
+  const ended = { type: "turn.completed", turnId: "trn_1", threadId: "thr_intake", qseq: 1 } as const;
+  assert.equal(await finishRoutineRun(h.ctx, w.host, ended, () => 1), null);
+  answer = () => { throw Object.assign(new Error("That run already stopped."), { details: { reason: "run_finished" } }); };
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), [], "somebody else ended it");
+  answer = () => ({ run: {} });
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), [], "and that was the last word");
+});
+
+test("a Stop that is cut off half way is carried out when it is read again", async () => {
+  const h = harness();
+  const w = world(base);
+  let broken = true;
+  const stopped: string[] = [];
+  (w.engine as unknown as { stopTurn: (t: string) => Promise<string> }).stopTurn = async (t) => {
+    if (broken) throw new Error("the server stops here");
+    stopped.push(t);
+    return "running";
+  };
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  await assert.rejects(onRoutineRunStopped(h.ctx, w.engine, w.open, "run_w1"), /stops here/);
+  broken = false;
+  assert.deepEqual(await onRoutineRunStopped(h.ctx, w.engine, w.open, "run_w1"), ["run_w1"]);
+  assert.deepEqual(stopped, ["thr_intake"]);
+  assert.deepEqual(await onRoutineRunStopped(h.ctx, w.engine, w.open, "run_w1"), [], "once");
+});
+
+const WENT_WELL = { type: "turn.completed", turnId: "trn_1", threadId: "thr_intake", qseq: 1 } as const;
+/** The engine notes on the work which try of it runs now. */
+const began = (h: ReturnType<typeof harness>, turnId: string): void =>
+  void h.ctx.db.run("UPDATE engine_thread_queue SET turn_id = ? WHERE thread_id = 'thr_intake' AND qseq = 1", turnId);
+const rowIs = (h: ReturnType<typeof harness>, state: string): void =>
+  void h.ctx.db.run("UPDATE engine_thread_queue SET state = ? WHERE thread_id = 'thr_intake'", state);
+
+test("work that is over and has not said how it went is not ended by a message in its chat", async () => {
+  const h = harness();
+  const w = world(base);
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "done", "running");
+  began(h, "trn_1");
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_intake"), []);
+  assert.equal(await finishRoutineRun(h.ctx, w.host, { ...WENT_WELL, type: "turn.failed" }, () => 1), "run_w1");
+  assert.deepEqual(finishes(w), [["run_w1", "failed"]]);
+});
+
+test("a first try that went well and was cut off before its answer was saved says nothing about the second try", async () => {
+  for (const next of ["a message in the chat", "a start of the server"]) {
+    const h = harness();
+    const w = world(base);
+    await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+    leftOver(h, "running", "running");
+    began(h, "trn_1");
+    assert.equal(await finishRoutineRun(h.ctx, w.host, WENT_WELL, () => 1), null);
+    began(h, "trn_2"); // the server stopped, and the work is done again
+    rowIs(h, "done"); // the second try failed, and has not said so yet
+    if (next === "a message in the chat") {
+      assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_intake"), []);
+      const failed = { ...WENT_WELL, type: "turn.failed", turnId: "trn_2" } as const;
+      assert.equal(await finishRoutineRun(h.ctx, w.host, failed, () => 1), "run_w1");
+    } else assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), ["run_w1"]);
+    assert.deepEqual(finishes(w), [["run_w1", "failed"]], next);
+  }
+});
+
+test("a server that stops right after the answer was saved, and before the turn was written down: the run ends well at the next start", async () => {
+  const h = harness();
+  const w = world(base);
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "running", "running");
+  began(h, "trn_1");
+  assert.equal(await finishRoutineRun(h.ctx, w.host, WENT_WELL, () => 1), null);
+  rowIs(h, "done");
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), ["run_w1"]);
+  assert.deepEqual(finishes(w), [["run_w1", "succeeded"]]);
+});
+
+test("a run can still be stopped while its answer is being saved", async () => {
+  const h = harness();
+  const w = world(base);
+  const stopped: string[] = [];
+  (w.engine as unknown as { stopTurn: (t: string) => Promise<string> }).stopTurn = async (t) => {
+    stopped.push(t);
+    return "running";
+  };
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "running", "running");
+  began(h, "trn_1");
+  assert.equal(await finishRoutineRun(h.ctx, w.host, WENT_WELL, () => 1), null);
+  assert.deepEqual(await onRoutineRunStopped(h.ctx, w.engine, w.open, "run_w1"), ["run_w1"]);
+  assert.deepEqual(stopped, ["thr_intake"]);
+});
+
+test("a run is over when its answer is saved, not before: a server that stops in between does the work again", async () => {
+  const h = harness();
+  const w = world(base);
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "running", "running");
+  began(h, "trn_1");
+  assert.equal(await finishRoutineRun(h.ctx, w.host, WENT_WELL, () => 1), null);
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_intake"), []);
+  assert.deepEqual(finishes(w), [], "the answer is not saved yet");
+  h.ctx.db.run("UPDATE engine_thread_queue SET state = 'done' WHERE thread_id = 'thr_intake'");
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_other"), [], "another chat's answer ends nothing here");
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_intake"), ["run_w1"]);
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host, "thr_intake"), [], "once");
+  assert.deepEqual(finishes(w), [["run_w1", "succeeded"]]);
+});
+
+test("the first start of a new Space, where no turn was ever saved: there is nothing to settle, and nothing fails", async () => {
+  const h = harness();
+  const w = world(base);
+  assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), []);
+  assert.deepEqual(finishes(w), []);
 });

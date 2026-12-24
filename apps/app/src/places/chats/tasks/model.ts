@@ -511,3 +511,17 @@ export function monthCells(
   }
   return cells;
 }
+
+/** The answer as the person chose it: the words of a picked option, or what they typed. */
+export function answeredWords(raw: string, options: ReadonlyArray<{ key?: string; label?: string }>): string {
+  let given: unknown;
+  try {
+    given = JSON.parse(raw);
+  } catch {
+    return raw; // kept as plain words by an older version
+  }
+  if (typeof given === "string") return given;
+  const keys = (given as { keys?: unknown } | null)?.keys;
+  if (!Array.isArray(keys)) return raw;
+  return keys.map((k) => options.find((o) => o.key === k)?.label ?? String(k)).join(", ");
+}

@@ -27,7 +27,7 @@ async function asDana(S) {
     token: d.token,
     personId: d.personId,
     username: "dana",
-    displayName: "Imran Ibarra",
+    displayName: "Ilian Ibarra",
     def: { ...mine.def, role: "Member", console: false, terminal: false, invite: false },
   };
   await seed.evaluate((v) => localStorage.setItem("vyre.session.v1", v), JSON.stringify(raw));
@@ -85,9 +85,9 @@ const baseSteps = [
         body: JSON.stringify({
           code,
           username: "dana",
-          displayName: "Imran Ibarra",
+          displayName: "Ilian Ibarra",
           password: S.PW,
-          deviceName: "Imran's PC",
+          deviceName: "Ilian's PC",
           deviceClass: "desktop",
           keys,
         }),
@@ -96,7 +96,7 @@ const baseSteps = [
       S.state.dana = (await acc.json()).data;
       S.state.owner = (await S.api("spaces.get")).person ?? null;
       await S.page.goto(`${S.web.origin}/chat`, { waitUntil: "load" });
-      await S.page.getByText("Imran Ibarra", { exact: false }).first().waitFor({ timeout: 20000 });
+      await S.page.getByText("Ilian Ibarra", { exact: false }).first().waitFor({ timeout: 20000 });
     },
   },
 
@@ -182,7 +182,7 @@ const baseSteps = [
     run: async (S) => {
       const made = await S.api("agents.create", {
         name: "Scout",
-        description: "Reads incoming mail and tells me what matters",
+        role: "Reads incoming mail and tells me what matters",
       }).catch((e) => {
         throw new Error(`could not make the agent: ${e.message}`);
       });
@@ -404,7 +404,7 @@ const baseSteps = [
     id: "wf-agent-share",
     owner: "w-first",
     run: async (S) => {
-      const made = await S.api("agents.create", { name: "Courier", description: "Carries the mail", sharing: "me" });
+      const made = await S.api("agents.create", { name: "Courier", role: "Carries the mail", sharing: "me" });
       const agentId = made.agent?.agentId ?? made.agentId;
       S.state.wfAgent = agentId;
       await S.page.goto(`${S.web.origin}/console#screen=console.page&page=agents&agentId=${agentId}`, {
@@ -466,7 +466,7 @@ const baseSteps = [
     run: async (S) => {
       // every agent tab: no id and no capability name on screen. The step makes its own agent, so the walk file stands alone.
       if (!S.state.wfAgent) {
-        const made = await S.api("agents.create", { name: "Courier", description: "Carries the mail", sharing: "me" });
+        const made = await S.api("agents.create", { name: "Courier", role: "Carries the mail", sharing: "me" });
         S.state.wfAgent = made.agent?.agentId ?? made.agentId;
       }
       const found = [];
@@ -586,7 +586,7 @@ const baseSteps = [
     id: "wf-pause-dialog",
     owner: "w-first",
     run: async (S) => {
-      const made = await S.api("agents.create", { name: "Pausable", description: "Pictured", sharing: "me" });
+      const made = await S.api("agents.create", { name: "Pausable", role: "Pictured", sharing: "me" });
       const agentId = made.agent?.agentId ?? made.agentId;
       await S.page.goto(`${S.web.origin}/console#screen=console.page&page=agents&agentId=${agentId}`, {
         waitUntil: "load",

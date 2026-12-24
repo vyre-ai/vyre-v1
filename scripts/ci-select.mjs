@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CODE, TEST, imports, dependents, testsReaching } from "./lib/graph.mjs";
+import { CODE, TEST, imports, dependents, testsReaching, readsCode, withPages, opensScreen, isScreenFile } from "./lib/graph.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EVERYTHING = [
@@ -22,7 +22,8 @@ const FAN_IN = 1 / 3;
 
 export function select({ changed, tracked, read }) {
   const fwd = imports(tracked, read),
-    rev = dependents(fwd);
+    rev = dependents(fwd),
+    pages = dependents(withPages(fwd, tracked, read)); // the same, and what a built page holds
   const tests = new Set([...tracked].filter((f) => TEST.test(f)));
   const why = [],
     uncovered = [],
@@ -30,18 +31,23 @@ export function select({ changed, tracked, read }) {
   const all = (r) => ({ all: true, files: [], why: [...why, r], uncovered: [] });
   for (const f of changed) {
     if (EVERYTHING.some((r) => r.test(f))) return all(`${f} reaches every test`);
-    if (!tracked.has(f)) continue;
+    if (!tracked.has(f)) {
+      if (isScreenFile(f)) for (const t of tests) if (opensScreen(t, fwd, read)) picked.add(t); // a screen file that was deleted
+      continue;
+    }
     if (tests.has(f)) picked.add(f);
     if (INERT.some((r) => r.test(f))) continue;
-    const reached = testsReaching(f, rev);
+    const reached = testsReaching(f, pages);
+    const imported = testsReaching(f, rev).length; // a page holding a file is not a test of it, so what is uncovered is told by the imports alone
     if (reached.length > tests.size * FAN_IN && tests.size >= 6)
       return all(`${f} is reached by ${reached.length} of ${tests.size} tests`);
     for (const t of reached) picked.add(t);
-    if (!reached.length) {
+    if (!imported) {
       if (CODE.test(f)) uncovered.push(f);
       else return all(`${f} is data nothing imports: a test may read it from disk`);
     }
   }
+  if (changed.some((f) => !INERT.some((r) => r.test(f)))) for (const t of tests) if (readsCode(read(t))) picked.add(t);
   return { all: false, files: [...picked].sort(), why, uncovered };
 }
 

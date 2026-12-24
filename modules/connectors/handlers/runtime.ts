@@ -156,7 +156,7 @@ export interface RuntimeHandlers {
   ): Promise<{ output: unknown }>;
   "connectors.run"(
     ctx: ConnectorsCtx,
-    input: { key: string; action: string; connectionId: string; input: unknown; dryRun?: boolean },
+    input: { key: string; action: string; connectionId: string; input: unknown; dryRun?: boolean; expectHosts?: string[] },
   ): Promise<{ output: unknown; dryRun: boolean }>;
   "connectors.diff"(
     ctx: ConnectorsCtx,
@@ -1552,6 +1552,16 @@ export function createRuntimeHandlers(deps: ConnectorsDeps): RuntimeHandlers {
 
     "connectors.run": async (ctx, input) => {
       const c = need(ctx, input.key);
+      // a person said yes to the hosts the card showed: if the connector now declares others (republished while the ask waited), nothing runs
+      if (input.expectHosts !== undefined) {
+        const now = ((JSON.parse(c.def) as ConnectorDef).domains ?? []).map(String).sort().join(",");
+        if (now !== [...input.expectHosts].map(String).sort().join(","))
+          refuse(
+            ctx,
+            "validation.precondition_failed",
+            `${c.key} now declares other hosts than the ones you were asked about. Nothing was sent; ask again.`,
+          );
+      }
       if (c.state === "draft")
         refuse(
           ctx,
@@ -1621,7 +1631,7 @@ export function createRuntimeHandlers(deps: ConnectorsDeps): RuntimeHandlers {
         version,
         JSON.stringify(next),
         now,
-        ctx.actor ?? "system",
+        ctx.author ?? ctx.actor ?? "system",
         input.note ?? null,
         result.passed,
       );

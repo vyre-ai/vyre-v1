@@ -1,0 +1,250 @@
+/* The shared table's smaller options: check boxes and the bulk bar, header menus, totals, the confirm question, faces in cells, Show more and the new row line. Tokens only. */
+.v2-table .tb-hc {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.v2-table .tb-hc.n {
+  justify-content: flex-end;
+}
+.v2-table .tb-ckc {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.v2-table .tb-ck {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--act);
+}
+.v2-table .tb-ck:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+.v2-table .tb-tr.checked {
+  background: var(--sel);
+}
+.v2-table .tb-hm {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  width: 20px;
+  height: 28px;
+  border-radius: var(--r-6);
+  color: var(--ink3);
+  background: var(--main);
+  opacity: 0;
+}
+.v2-table .tb-hm::before {
+  content: "";
+  display: block;
+  margin: 0 auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentcolor;
+  border-bottom: 1.6px solid currentcolor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.v2-table .tb-hc:hover .tb-hm,
+.v2-table .tb-hm:focus-visible,
+.v2-table .tb-hm.on {
+  opacity: 1;
+}
+.v2-table .tb-hm:focus-visible {
+  outline: 2px solid var(--act);
+}
+.v2-table .tb-menu {
+  position: absolute;
+  z-index: 6;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--r-12);
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  box-shadow: var(--pop);
+}
+.v2-table .tb-mi {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-8);
+  font-size: var(--fs-14);
+}
+.v2-table .tb-mi:hover,
+.v2-table .tb-mi:focus-visible {
+  background: var(--hover);
+}
+.v2-table .tb-mi:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table .tb-mn {
+  margin: 4px 10px 6px;
+  font-size: var(--fs-13);
+  color: var(--ink3);
+}
+.v2-table .tb-sum {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  height: 40px;
+  align-items: center;
+  background: var(--main);
+  border-top: 1px solid var(--line2);
+}
+.v2-table .tb-sum[hidden] {
+  display: none;
+}
+.v2-table .tb-tot {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink2);
+}
+.v2-table .tb-tot.n {
+  justify-content: flex-end;
+}
+.v2-table .tb-gtot {
+  background: var(--strip);
+}
+.v2-table .tb-bar:empty {
+  display: none;
+}
+.v2-table .tb-bulk,
+.v2-table .tb-conf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-10);
+  background: var(--hover);
+  font-size: var(--fs-14);
+}
+.v2-table .tb-bn,
+.v2-table .tb-cq {
+  margin-right: auto;
+  font-weight: 600;
+}
+.v2-table .tb-fc {
+  display: inline-flex;
+  flex: none;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.v2-table .tb-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+.v2-table .tb-more:empty {
+  display: none;
+}
+.v2-table .tb-add {
+  display: block;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.v2-table .tb-add-i {
+  width: 100%;
+  height: 32px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+}
+.v2-table .tb-add-i::placeholder {
+  color: var(--ink3);
+}
+.v2-table .tb-add:focus-within {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+.v2-table.auto {
+  height: auto;
+  min-height: 0;
+}
+.v2-table.auto .tb-scroll {
+  flex: none;
+  overflow: visible;
+}
+
+/* type-ahead for a choice cell, the note under the current cell, a change by someone else while a cell is open, and a group's Show more line */
+.v2-table .tb-opts {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  top: calc(100% - 4px);
+  min-width: 140px;
+  max-height: 220px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-10);
+  box-shadow: var(--pop);
+}
+.v2-table .tb-opt {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-6);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-14);
+  text-align: left;
+}
+.v2-table .tb-opt.on {
+  background: var(--sel);
+}
+.v2-table .tb-opt.none {
+  color: var(--ink3);
+}
+.v2-table .tb-note {
+  position: absolute;
+  z-index: 3;
+  left: 12px;
+  top: calc(100% - 2px);
+  max-width: 280px;
+  padding: 2px 8px;
+  border-radius: var(--r-6);
+  background: var(--raised);
+  color: var(--ink3);
+  font-size: var(--fs-11);
+  line-height: 1.4;
+  pointer-events: none;
+}
+.v2-table .tb-clash {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  top: calc(100% - 4px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 6px 8px;
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-10);
+  box-shadow: var(--pop);
+  color: var(--ink2);
+  font-size: var(--fs-12);
+}
+.v2-table .tb-gm {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}

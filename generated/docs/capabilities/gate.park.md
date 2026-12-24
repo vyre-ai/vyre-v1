@@ -29,7 +29,7 @@ type In = {
   capVersion: number;
   input: unknown;
   payloadHash: string;
-  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+  act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
   principal: {
     kind: "person" | "agent" | "actor" | "service";
     id: string;
@@ -43,7 +43,20 @@ type In = {
     nodeId: string;
     defHash: string;
     ask?: boolean;
+    byPerson?: boolean;
+    filled?: boolean;
+    chosen?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
+    wrote?: {
+      agentId?: string;
+      person?: string;
+      threadId?: string;
+    };
   };
+  closedWords?: boolean;
   origin?: string;
   ask?: {
     by: {
@@ -51,6 +64,26 @@ type In = {
       id: string;
     };
     what: string;
+    named?: boolean;
+  };
+  page?: {
+    name?: string;
+    seenBy: Array<{
+        kind: string;
+        id: string;
+      }>;
+  };
+  opens?: {
+    name: string;
+    seenBy: Array<{
+        kind: string;
+        id: string;
+      }>;
+  };
+  changed?: boolean;
+  rest?: {
+    person: string;
+    threadId: string;
   };
   idempotencyKey: string;
 };
@@ -86,25 +119,62 @@ type Out = {
         "id": "usr_a1b2c3",
         "kind": "person"
       },
+      "named": true,
       "what": "example"
     },
     "capName": "mail.send",
     "capVersion": 1,
+    "changed": true,
+    "closedWords": true,
     "decisionId": "example",
     "idempotencyKey": "idem_1",
     "input": {},
+    "opens": {
+      "name": "example",
+      "seenBy": [
+        {
+          "id": "example",
+          "kind": "example"
+        }
+      ]
+    },
     "origin": "example",
+    "page": {
+      "name": "example",
+      "seenBy": [
+        {
+          "id": "example",
+          "kind": "example"
+        }
+      ]
+    },
     "payloadHash": "example",
     "principal": {
       "id": "usr_a1b2c3",
       "kind": "person"
     },
+    "rest": {
+      "person": "example",
+      "threadId": "thr_a1b2c3"
+    },
     "runId": "run_a1b2c3",
     "step": {
       "ask": true,
       "automationId": "aut_a1b2c3",
+      "byPerson": true,
+      "chosen": {
+        "agentId": "example",
+        "person": "example",
+        "threadId": "example"
+      },
       "defHash": "example",
-      "nodeId": "example"
+      "filled": true,
+      "nodeId": "example",
+      "wrote": {
+        "agentId": "example",
+        "person": "example",
+        "threadId": "example"
+      }
     },
     "threadId": "thr_a1b2c3"
   },

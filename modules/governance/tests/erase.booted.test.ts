@@ -61,6 +61,7 @@ function seededDir(): string {
 }
 
 interface World {
+  agentId: string;
   chatIds: string[];
   hits: { id: string; kind: string; title: string }[];
   recordId: string;
@@ -128,7 +129,7 @@ async function boot(world: World): Promise<Daemon> {
             {
               factId: "fct_pat00001",
               layer: "agent",
-              ownerRef: "agt_intake01",
+              ownerRef: world.agentId,
               text: "(not shown)",
               validFrom: 1,
               learnedAt: 1,
@@ -217,6 +218,7 @@ function dumpOf(d: Daemon, prefixes: string[]): string {
 
 test("erase a person end to end: found in every store, erased, and nothing of theirs is left; another person's data stays", async () => {
   const world: World = {
+    agentId: "",
     chatIds: [],
     hits: [],
     recordId: "",
@@ -246,11 +248,18 @@ test("erase a person end to end: found in every store, erased, and nothing of th
     ).record.id;
     world.recordId = pat;
     // ---- chats and a channel
+    world.agentId = (
+      await ok<{ agent: { agentId: string } }>(d, "/v1/agents/create", {
+        idempotencyKey: "erase-agent",
+        name: "Intake",
+        role: "Takes new clients in.",
+      })
+    ).agent.agentId;
     const chat = (
       await ok<{ thread: { threadId: string } }>(d, "/v1/chat/start", {
         idempotencyKey: "erase-chat",
         kind: "chat",
-        agentIds: ["agt_intake01"],
+        agentIds: [world.agentId],
         first: "Pat Lee is going through a divorce",
       })
     ).thread.threadId;
@@ -258,7 +267,7 @@ test("erase a person end to end: found in every store, erased, and nothing of th
       await ok<{ thread: { threadId: string } }>(d, "/v1/chat/start", {
         idempotencyKey: "erase-chat2",
         kind: "chat",
-        agentIds: ["agt_intake01"],
+        agentIds: [world.agentId],
         first: "Lunch on Friday",
       })
     ).thread.threadId;
@@ -267,7 +276,7 @@ test("erase a person end to end: found in every store, erased, and nothing of th
         idempotencyKey: "erase-chn",
         name: "Pat Lee matter",
         visibility: "invite",
-        agentIds: ["agt_intake01"],
+        agentIds: [world.agentId],
       })
     ).channel.channelId;
     world.transcriptPath = `chats/${chat}/transcript.md`;
@@ -394,8 +403,8 @@ test("erase a person end to end: found in every store, erased, and nothing of th
         `Agents/Intake/memory/notes/${title}.md`,
         title,
         "agent",
-        "agt_intake01",
-        "agt_intake01",
+        world.agentId,
+        world.agentId,
         "notes",
         body,
         1,
@@ -409,8 +418,8 @@ test("erase a person end to end: found in every store, erased, and nothing of th
         `INSERT INTO memory_facts (id, layer, owner_ref, agent_id, text, enc, valid_from, learned_at, source_kind, source_ref, source_person, proposed_by, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         "agent",
-        "agt_intake01",
-        "agt_intake01",
+        world.agentId,
+        world.agentId,
         text,
         0,
         1,
@@ -506,6 +515,7 @@ test("erase a person end to end: found in every store, erased, and nothing of th
 
 test("retention removes aged Run logs through the purger and keeps the young and the unfinished", async () => {
   const world: World = {
+    agentId: "",
     chatIds: [],
     hits: [],
     recordId: "rec_none00001",

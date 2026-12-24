@@ -11,7 +11,7 @@ Create an outside account for a site (magic link or password, per site)
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (create under /siteId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

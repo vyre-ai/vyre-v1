@@ -66,13 +66,16 @@ export function touchHold(ctx: Pick<CompCtx, "db" | "now">, profileId: string, p
   );
 }
 
+/** The service lets go of whoever has the controls now. The time goes with it, so a take-over that begins later stays. */
+const letGo = (ctx: CompCtx, sb: SpaceBrowser, profileId: string): Promise<void> =>
+  sb.giveBack(profileId, { before: ctx.now() });
+
 /**
  * The hold on a profile as it stands now, or null. Asks the browser service once: someone watching, or input since `seen`, keeps it in use; a service that lost its copy (it restarted) is told again; a
  * hold unused for HOLD_IDLE_MS ends here (the agent gets the controls back and the service is told).
  */
 export async function currentHold(ctx: CompCtx, sb: SpaceBrowser, profileId: string): Promise<Hold | null> {
-  const h = holdRow(ctx, profileId);
-  if (!h) return null;
+  if (!holdRow(ctx, profileId)) return null;
   let row: ProfileRow | undefined;
   let answered = false;
   try {
@@ -81,6 +84,9 @@ export async function currentHold(ctx: CompCtx, sb: SpaceBrowser, profileId: str
   } catch {
     /* the service does not answer: the hold stands as it is */
   }
+  // read after the wait: the controls may have been given back or taken again meanwhile, and only the hold as it stands now is judged
+  const h = holdRow(ctx, profileId);
+  if (!h) return null;
   const now = ctx.now();
   if (row && row.takeoverBy === h.personId) {
     const input = row.personActiveAt ?? 0;
@@ -93,7 +99,7 @@ export async function currentHold(ctx: CompCtx, sb: SpaceBrowser, profileId: str
   if (now - h.seen >= HOLD_IDLE_MS) {
     dropHold(ctx, profileId);
     try {
-      await sb.giveBack(profileId, { before: Date.now() });
+      await letGo(ctx, sb, profileId);
     } catch {
       /* the periodic pass */
     }
@@ -101,17 +107,22 @@ export async function currentHold(ctx: CompCtx, sb: SpaceBrowser, profileId: str
       profileId,
       personId: h.personId,
     });
-    return null;
+    return holdRow(ctx, profileId);
   }
   // a service that restarted holds nothing: it is told again, so the person's input keeps reaching the page and the agent's own path through the service waits too
   if (answered && row?.takeoverBy === undefined) {
     try {
       await sb.takeover({ profileId, personId: h.personId, space: ctx.space });
+      // given back, or taken by somebody else, while the service was told: it hears how it stands now
+      const now = holdRow(ctx, profileId);
+      if (!now) await letGo(ctx, sb, profileId);
+      else if (now.personId !== h.personId)
+        await sb.takeover({ profileId, personId: now.personId, space: ctx.space });
     } catch {
       /* the module's hold still refuses the agent */
     }
   }
-  return h;
+  return holdRow(ctx, profileId);
 }
 
 /** Does this person hold this profile now (the module's word, not only the service's)? */

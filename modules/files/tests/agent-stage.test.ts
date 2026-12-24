@@ -189,6 +189,7 @@ function open(answers: Record<string, unknown> = {}): {
     },
     call: async (cap: string, input: unknown) => {
       calls.push({ cap, input });
+      if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false }; // nothing is on legal hold here
       const answer = answers[cap];
       if (answer === undefined) throw new Error(`no answer for ${cap}`);
       if (answer instanceof Error) throw answer;

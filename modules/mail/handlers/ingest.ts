@@ -5,7 +5,7 @@
 // connect creates the caller's own mailbox (Pending until the first sync); an IMAP connection proves LOGIN and NOOP first.
 // sync_now pulls an IMAP mailbox (UID watermark, peek only, then IDLE for a bounded window); Google and Microsoft mailboxes
 // are pulled by their connectors, which this handler asks and which call mail.ingest for each message.
-import { mustUse } from "../../../lib/vault-check.ts";
+import { mustChange, mustUse } from "../../../lib/vault-check.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import {
   bad,
@@ -24,6 +24,7 @@ import {
   strOrNull,
 } from "../projections.ts";
 import type { MailCtx, Party, Row } from "../projections.ts";
+import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
 import { htmlToText } from "../../../lib/mail-parse.ts";
 import { autoReason, noteAuto } from "./extra/inbound.ts";
 
@@ -175,10 +176,23 @@ interface Parsed {
   headers?: Record<string, string>;
 }
 
+/** Mail is what arrived: the providers hand it over. A person may also bring a message into a mailbox of their own, never into anybody else's. */
+const HAND_IN: readonly string[] = ["mail", "google", "microsoft", "resend", "mailgun"];
+function onlyArrived(ctx: MailCtx, box: Row): void {
+  if (isHostOwnService(ctx.principal)) return;
+  const direct = !isForwarded(ctx) && (ctx.depth ?? 0) === 0;
+  if (!isForwarded(ctx) && !direct && HAND_IN.includes(ctx.callerModule ?? "")) return;
+  // a shared mailbox records who made it as its owner, and that does not make it theirs
+  const own = str(box, "kind") === "personal" && ctx.principal.kind === "person" && !ctx.actingFor && strOrNull(box, "ownerId") === ctx.principal.id;
+  if (direct && own) return;
+  throw fail("permission.no_grant", ctx.trace.traceId, { message: "Mail arrives by itself. Nobody can type one into this mailbox." });
+}
+
 export async function ingest(ctx: MailCtx, input: IngestIn): Promise<IngestOut> {
   ensure(ctx);
   const parsed = parseIngest(ctx, input);
   const box = resolveMailbox(ctx, parsed);
+  onlyArrived(ctx, box);
   const mailboxId = str(box, "id");
 
   const known = knownMessage(ctx, parsed);
@@ -619,14 +633,15 @@ export async function connect(ctx: MailCtx, input: ConnectIn): Promise<{ mailbox
   }
   const imap = input.provider === "imap" ? requireImap(ctx, input.imap) : null;
   // the poll logs in later as the server: the person connecting must have Use on the password now (lib/vault-check.ts)
-  if (imap)
-    await mustUse(
-      (cap, i) => ctx.call(cap, i),
-      imap.passwordHandle,
-      (m) => {
-        throw fail("permission.no_grant", ctx.trace.traceId, { message: m });
-      },
-    );
+  if (imap) {
+    const refuse = (m: string): never => {
+      throw fail("permission.no_grant", ctx.trace.traceId, { message: m });
+    };
+    const call = (cap: string, i: unknown) => ctx.call(cap, i);
+    await mustUse(call, imap.passwordHandle, refuse);
+    // the server is one they typed, so they must be able to change the password, not only use it
+    await mustChange(call, imap.passwordHandle, refuse);
+  }
   if (imap) await probeImap(ctx, imap);
   const own = input.connectionId;
   if (!imap && own === undefined) await mustBeOwnAddress(ctx, input.provider as "google" | "microsoft", address);

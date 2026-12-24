@@ -11,7 +11,7 @@ Up to 200 files in one folder in one call, all or none; each as files.create tak
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (create under /folderId) |
-| Gate | none |
+| Gate | authority (agents) when files.policy_file(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

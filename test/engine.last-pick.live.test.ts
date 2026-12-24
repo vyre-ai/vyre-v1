@@ -1,6 +1,6 @@
-// A new chat starts on the model its person last picked (owner rule, 4 Nov): on a booted Team server with the member-key kit.
-//   she picks Sonnet in one chat; a new chat, on a second device too, starts on Sonnet as its own pick (the resolver and the thread agree)
-//   with Sonnet served by nothing here, the new chat still holds her pick and the turn says so in the refusal line: nothing runs in its place
+// A model picked in a chat stays in that chat (design part 26, 22 Dec: each agent answers with its own model): on a booted Team server with the member-key kit.
+//   a new chat, on a second device too, starts on the agent's own model; the last pick is kept on the server for Settings and follows the person
+//   with the picked model served by nothing here, that chat keeps the pick and the turn says so in the refusal line: nothing runs in its place
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ import { api, connectClaude, door, join, ok, standIn, PASSWORD } from "./member-
 import { fakeSpaceKey, setSpaceKey } from "./support/space-key-endpoint.ts";
 
 test(
-  "a new chat starts on the model the person last picked, on any of their devices; unavailable, it refuses and swaps nothing",
+  "a picked model stays in its chat and shows as the last pick on every device; unavailable, it refuses and swaps nothing",
   { timeout: 120_000 },
   async () => {
     const stub = await fakeSpaceKey();
@@ -26,9 +26,9 @@ test(
       await setSpaceKey(d, d.token, stub);
       const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
         .agentId as string;
-      const rubab = await join(d, "rubab");
-      assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-      const mine = await connectClaude(d, rubab.token, "Rubab_Claude");
+      const rhoda = await join(d, "rhoda");
+      assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+      const mine = await connectClaude(d, rhoda.token, "Rhoda_Claude");
 
       const start = async (token: string): Promise<string> =>
         (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agentId] })).thread.threadId as string;
@@ -38,81 +38,65 @@ test(
       };
 
       // a first chat: nothing picked, nothing remembered; she picks Sonnet there
-      const first = await start(rubab.token);
-      assert.equal(await modelOf(rubab.token, first), undefined);
-      await ok(d, rubab.token, "engine.set_model", {
+      const first = await start(rhoda.token);
+      assert.equal(await modelOf(rhoda.token, first), undefined);
+      await ok(d, rhoda.token, "engine.set_model", {
         threadId: first,
         agentId,
         model: "claude-sonnet-5-5",
         idempotencyKey: "lp-1",
       });
 
-      // a new chat starts on Sonnet, before any message; so does one from a second device (another session of hers)
-      const second = await start(rubab.token);
-      assert.equal(
-        await waitFor(
-          async () => (await modelOf(rubab.token, second)) ?? null,
-          20_000,
-          () => hostLog(d),
-        ),
-        "claude-sonnet-5-5",
-      );
+      // a new chat, from a second device too (another session of hers), is on the agent's own model; the pick is remembered for Settings
+      const second = await start(rhoda.token);
+      assert.equal(await modelOf(rhoda.token, second), undefined);
       const phone = (
         await api(d, null, "identity.sign_in", {
-          username: "rubab",
+          username: "rhoda",
           password: PASSWORD,
           deviceName: "Phone",
           deviceClass: "web",
         })
       ).data.session.token as string;
       const third = await start(phone);
-      assert.equal(
-        await waitFor(
-          async () => (await modelOf(phone, third)) ?? null,
-          20_000,
-          () => hostLog(d),
-        ),
-        "claude-sonnet-5-5",
-      );
+      assert.equal(await modelOf(phone, third), undefined);
+      const lastPick = async (token: string) => (await ok(d, token, "engine.last_pick.get", {})).model;
+      assert.equal(await lastPick(phone), "claude-sonnet-5-5");
+      assert.equal(await modelOf(phone, first), "claude-sonnet-5-5", "the chat she picked in keeps it, on her phone too");
 
-      // the new chat runs on her own Claude, the picked model, with no pick made in it
-      await ok(d, rubab.token, "chat.post", {
-        threadId: second,
+      // the chat she picked in runs on her own Claude
+      await ok(d, rhoda.token, "chat.post", {
+        threadId: first,
         body: "hello",
         mentions: [{ kind: "agent", id: agentId }],
       });
       const reply = await waitFor(
         async () => {
           await d.hooks?.pump?.();
-          const ms = ((await api(d, rubab.token, "chat.messages.list", { threadId: second })).data.messages ??
+          const ms = ((await api(d, rhoda.token, "chat.messages.list", { threadId: first })).data.messages ??
             []) as Array<{ author?: { kind?: string }; body?: string }>;
           return ms.find((m) => m.author?.kind === "agent" && (m.body ?? "") !== "")?.body ?? null;
         },
         40_000,
         () => hostLog(d),
       );
-      assert.equal(reply, `ran for ${rubab.personId} on subscription ${mine}`);
+      assert.equal(reply, `ran for ${rhoda.personId} on subscription ${mine}`);
 
-      // an explicit pick in a chat updates what a new chat starts on
-      await ok(d, rubab.token, "engine.set_model", {
+      // a pick in another chat moves the last pick, not the first chat and not a new one
+      await ok(d, rhoda.token, "engine.set_model", {
         threadId: second,
         agentId,
         model: "glm-test",
         provider: "custom",
         idempotencyKey: "lp-2",
       });
-      const fourth = await start(rubab.token);
-      assert.equal(
-        await waitFor(
-          async () => (await modelOf(rubab.token, fourth)) ?? null,
-          20_000,
-          () => hostLog(d),
-        ),
-        "glm-test",
-      );
+      assert.equal(await lastPick(rhoda.token), "glm-test");
+      assert.equal(await modelOf(rhoda.token, first), "claude-sonnet-5-5");
+      const fourth = await start(rhoda.token);
+      assert.equal(await modelOf(rhoda.token, fourth), undefined);
 
       // Sonnet is picked again and nothing here can run it (she signed out: the key is not held, the Space key serves only glm): the turn refuses and swaps nothing
-      await ok(d, rubab.token, "engine.set_model", {
+      await ok(d, rhoda.token, "engine.set_model", {
         threadId: fourth,
         agentId,
         model: "claude-sonnet-5-5",
@@ -120,32 +104,23 @@ test(
       });
       const browser = (
         await api(d, null, "identity.sign_in", {
-          username: "rubab",
+          username: "rhoda",
           password: PASSWORD,
           deviceName: "Chrome",
           deviceClass: "web",
         })
       ).data.session.token as string;
-      await ok(d, rubab.token, "identity.sign_out", {});
-      const fifth = await start(browser);
-      assert.equal(
-        await waitFor(
-          async () => (await modelOf(browser, fifth)) ?? null,
-          20_000,
-          () => hostLog(d),
-        ),
-        "claude-sonnet-5-5",
-        "the chat still shows her last pick",
-      );
+      await ok(d, rhoda.token, "identity.sign_out", {});
+      assert.equal(await modelOf(browser, fourth), "claude-sonnet-5-5", "the chat still shows her pick");
       await ok(d, browser, "chat.post", {
-        threadId: fifth,
+        threadId: fourth,
         body: "hello again",
         mentions: [{ kind: "agent", id: agentId }],
       });
       const refused = await waitFor(
         async () => {
           await d.hooks?.pump?.();
-          const ms = ((await api(d, browser, "chat.messages.list", { threadId: fifth })).data.messages ?? []) as Array<{
+          const ms = ((await api(d, browser, "chat.messages.list", { threadId: fourth })).data.messages ?? []) as Array<{
             author?: { kind?: string };
             body?: string;
             blocks?: Array<{ type?: string; data?: { code?: string; detail?: string } }>;

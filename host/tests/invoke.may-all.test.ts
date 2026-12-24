@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { AccessSnapshot, authorize } from "../../kernel/src/authorize/index.ts";
 import { createInvoke, createRateLimiter, indexCapabilities } from "../src/invoke.ts";
 import type { InvokeDeps } from "../src/invoke.ts";
-import type { CapabilityDef, Ctx } from "../../packages/contracts/src/types.ts";
+import type { Ctx } from "../../packages/contracts/src/ctx.ts";
+import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 
 const probe = {
   name: "example.probe",
@@ -148,5 +149,5 @@ test("what an agent reads for a person inside a chat is noted for the answer che
     { space: "spc_1", principal: { kind: "agent", id: "agt_x" }, actingFor: "usr_dana", thread: "thr_c" },
   );
   assert.deepEqual(takeReads("thr_c", "agt_x", "usr_dana"), [{ type: "folder", id: "fld_deal" }]);
-  assert.equal(hasReads("thr_c", "agt_x", "usr_dana"), false, "taken once");
+  assert.deepEqual(takeReads("thr_c", "agt_x", "usr_dana"), [{ type: "folder", id: "fld_deal" }], "the chat keeps it for later answers");
 });

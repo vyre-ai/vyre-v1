@@ -259,50 +259,6 @@ const NOUN: Record<string, string> = {
   link: "link",
   money: "payment",
 };
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const addrs = (v: unknown): string[] =>
-  Array.isArray(v)
-    ? v.flatMap(addrs)
-    : typeof v === "string"
-      ? [v]
-      : v && typeof v === "object"
-        ? [str((v as { address?: unknown }).address || (v as { email?: unknown }).email)]
-        : [];
-/** What an act is aimed at, from its input, when it has one: the recipients of an email or text (their addresses or numbers), the host of a link, the path of a file, the program of a command. Lower-cased, short, never a secret-shaped string. */
-export function targetsOf(tool: string | undefined, input: unknown): string[] {
-  const c = choiceOf(tool);
-  const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const clean = (xs: string[]): string[] =>
-    [
-      ...new Set(
-        xs.map((x) => x.trim().toLowerCase()).filter((x) => x !== "" && x.length <= 120 && redact(x, 200) === x),
-      ),
-    ]
-      .sort()
-      .slice(0, 12);
-  switch (c?.key) {
-    case "email":
-      return clean([i["to"], i["cc"], i["bcc"], i["recipients"], i["address"]].flatMap(addrs));
-    case "text":
-      return clean([i["to"], i["number"], i["phone"], i["recipients"]].flatMap(addrs));
-    case "link":
-      return clean(
-        [str(i["url"]), ...addrs(i["urls"])].flatMap((u) => {
-          try {
-            return [new URL(u).hostname.replace(/^www\./, "")];
-          } catch {
-            return [];
-          }
-        }),
-      );
-    case "file":
-      return clean([str(i["path"]), str(i["file_path"]), str(i["filePath"]), str(i["file"])]);
-    case "command":
-      return clean([str(i["command"]).trim().split(/\s+/)[0]!.split("/").pop() ?? ""]);
-    default:
-      return [];
-  }
-}
 /** The kind of act and its target in plain words: "sending an email to sara@acme.com". */
 export function actWithTarget(tool: string | undefined, target: string): string {
   const w = actionWords(tool);
@@ -342,3 +298,8 @@ export function capWords(cap: string | undefined): string {
   const w = actionWords(cap);
   return w === "an action" ? "an action" : w;
 }
+/** How an always-allow rule reads in a hook's row. An older rule says that somebody should look at it, or that it was too wide and lets nothing by. */
+export const allowedWords = (r: { what: string; review?: string }): string =>
+  r.review === "off"
+    ? `No longer allowed, it was too wide: ${r.what}`
+    : `Always allowed for ${r.what}${r.review === "check" ? ". Made before lines named everyone: is it right?" : ""}`;

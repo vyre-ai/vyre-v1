@@ -1,10 +1,10 @@
-// Meier, rc.42 (26 Nov 2026): dv_event had 4,267 records synced, and records.query as the owner showed 986. A type a sync filled with thousands of records is whole for the owner, in the total and in every page.
+// Larkin, rc.42 (26 Nov 2026): lk_event had 4,267 records synced, and records.query as the owner showed 986. A type a sync filled with thousands of records is whole for the owner, in the total and in every page.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { call, hostLog, waitFor } from "./support/eco-live.ts";
 import { pump, spec, world } from "./support/sync-live.ts";
 
-const BULK = 4265; // and the app's own two people: 4,267 as at Meier
+const BULK = 4265; // and the app's own two people: 4,267 as at Larkin
 
 test("a synced type of 4,267 records is whole for the owner: every page walked", { timeout: 600_000 }, async () => {
   const w = await world(true, { bulk: BULK });

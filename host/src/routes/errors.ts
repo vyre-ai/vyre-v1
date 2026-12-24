@@ -1,5 +1,6 @@
 // Building VyreError values for the gateway and the invoke pipeline (ARCH 4.8). One place maps a code to its HTTP status, retry flag and next steps, and a kernel decision to a permission.* code.
 import { ERROR_CODES, ERROR_CODE_SET, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { FolderNotShared } from "../../../lib/space-folder.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 
 export { VyreErr };
@@ -124,6 +125,7 @@ function runFailure(e: unknown, traceId: string): VyreError | undefined {
 export function toVyreError(e: unknown, traceId: string): { error: VyreError; unexpected: boolean } {
   if (e instanceof HostError) return { error: { ...e.error, traceId }, unexpected: false };
   if (e instanceof VyreErr) return { error: { ...e.error, traceId }, unexpected: false };
+  if (e instanceof FolderNotShared) return { error: makeError(e.code, traceId, { message: e.message }), unexpected: false };
   const named = runFailure(e, traceId);
   if (named) return { error: named, unexpected: false };
   return {

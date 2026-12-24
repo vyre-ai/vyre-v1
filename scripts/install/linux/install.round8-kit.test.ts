@@ -66,6 +66,7 @@ case "$1" in
     esac
     exit 0 ;;
   exec)
+    [ -f "$FAKE_DIR/running" ] || { echo "Error response from daemon: container is not running" >&2; exit 1; }
     shift; [ "$1" != -i ] || shift; shift
     if [ "$1" = cat ]; then [ -n "\${FAKE_BOOT:-}" ] || exit 1; printf '%s\\n' "$FAKE_BOOT"; exit 0; fi
     [ "$1" = node ] || exit 126; shift

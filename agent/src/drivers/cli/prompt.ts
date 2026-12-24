@@ -21,7 +21,10 @@ export function defaultPrompt(
 ): string {
   const self = input.agent.id;
   const trigger = input.trigger;
-  const rows = input.history.filter((m) => m.id !== trigger?.id && m.body.trim() !== "");
+  // what waited together with the trigger is said in full below, wherever it stands in the chat: the agent may have spoken after it was sent, without having read it
+  const waiting = input.waiting ?? [];
+  const now = new Set([...waiting, ...(trigger ? [trigger] : [])].map((m) => m.id));
+  const rows = input.history.filter((m) => !now.has(m.id) && m.body.trim() !== "");
   let last = -1;
   if (!fresh)
     rows.forEach((m, i) => {
@@ -62,7 +65,7 @@ export function defaultPrompt(
     );
   }
   if (input.notice) parts.push(`(Vyre: ${input.notice})`);
-  for (const m of steered) parts.push(say(m, input.context));
+  for (const m of [...waiting, ...steered]) parts.push(say(m, input.context));
   const recalled = input.recall ? recallText(input.recall) : "";
   if (recalled !== "") parts.push(recalled);
   if (trigger && trigger.body.trim() !== "")

@@ -8,7 +8,7 @@
     "twilio.access_token@1": "4716c2e6b20a6368cbaf39119b85dd010348ec8c16b0da5985fc1b137b234db3",
     "twilio.call.create@1": "6df25ea59d64433efcf5dec31bb4e547c69374d0106da858166f8bebd62b3267",
     "twilio.call.get@1": "925e4b8a903fc6fac58e205a9b2144c3734493ca5afed0e9038573f37f62458a",
-    "twilio.call.update@1": "989da96bdf316be105e0293eb9aeb19184ac123d772bab91bb30f8876ba2bf33",
+    "twilio.call.update@1": "99809f1018331301c910a8ad3c67a622570cc6b54dffc17fceed51c58bfa1fe0",
     "twilio.health@1": "fd2621f6483bce88cf13d9eae90b6a2877ed48efd17a961f05b5be2588732171",
     "twilio.number.buy@1": "17e8022708c3abf235cf818d3881de8cc4602c8697c935e1aa4cc18b3e502517",
     "twilio.number.configure@1": "f9f634ea2f75c30235d3c60bc65002f1c5b0147ceb1700613fe19b0627721a67",

@@ -1,6 +1,6 @@
 # hooks.allow_once
 
-Let a hook that stopped something go by, once, in this chat: the next time it would stop the same kind of call it lets it through. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes
+Let a hook that stopped something go by, once, in this chat: the act on the stop line you name, by the same agent, goes through one time. A person presses it, never an agent; a Space hook only an admin may let through. The pass ends after one use or ten minutes
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Let a hook that stopped something go by, once, in this chat: the next time it wo
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |
@@ -47,6 +47,7 @@ type Out = {
 - permission.no_grant
 - validation.bad_input
 - validation.not_found
+- validation.precondition_failed
 
 ## Example
 

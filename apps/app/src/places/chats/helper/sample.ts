@@ -13,7 +13,7 @@ const at = (h: number, min: number, sec = 0): number => Date.UTC(2025, 9, 24, h,
 
 export type Variant = "done" | "running" | "notes";
 
-export const NAMES: Record<string, string> = namesFor("northwind", { usr_imran: "You" });
+export const NAMES: Record<string, string> = namesFor("northwind", { usr_ilian: "You" });
 
 function build(variant: Variant): { thread: Thread; messages: Message[] } {
   const done = variant === "done";
@@ -34,7 +34,7 @@ function build(variant: Variant): { thread: Thread; messages: Message[] } {
     members: [{ kind: "agent", id: agent }],
     agents: [{ agentId: agent, mode: "lead", model: "haiku" }],
     createdAt: started,
-    ...(notes ? { starter: "usr_imran" } : {}),
+    ...(notes ? { starter: "usr_ilian" } : {}),
     path: [parent, { title, threadId: done ? "h1" : "h4" }],
     ...(done ? { closedAt: started + 31_000 } : {}),
   };
@@ -112,8 +112,8 @@ function build(variant: Variant): { thread: Thread; messages: Message[] } {
             },
           ]),
           {
-            ...msg(4, 4, "usr_imran", "Also tell me the filing date.", started + 14_000),
-            author: { kind: "person", id: "usr_imran" },
+            ...msg(4, 4, "usr_ilian", "Also tell me the filing date.", started + 14_000),
+            author: { kind: "person", id: "usr_ilian" },
             kind: "text",
           } as Message,
           msg(5, 5, agent, "Noted. I will include the filing date.", started + 16_000),
@@ -225,7 +225,7 @@ export function createSample(variant: Variant = "done", o: { online?: boolean; h
         "before a helper acts, keep to the Space rules",
         "command",
         { command: "rules.sh" },
-        "usr_imran",
+        "usr_ilian",
         "admin",
       ),
     ]);
@@ -270,7 +270,7 @@ export function createSample(variant: Variant = "done", o: { online?: boolean; h
     connection,
     threadId: thread.threadId,
     nameOf: (id) => NAMES[id] ?? nameOf("northwind", id),
-    me: { id: "usr_imran" },
+    me: { id: "usr_ilian" },
     nav,
     clock: () => ({ now: SAMPLE_NOW, offsetMin: 0 }),
   };

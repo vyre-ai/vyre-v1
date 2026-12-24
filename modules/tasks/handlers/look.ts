@@ -3,6 +3,7 @@
 // a task: a proposal puts the task on the Still need these card, where a person answers. No Space AI account, or tidy or the look switched off: the rules alone run and nothing is called.
 // Privacy: off by default; only chats every person on the task can read are read, never an Ask pane, helper, run or encrypted message, and a quote is shown only for such a chat.
 // Cost is never a guess: every run writes its model and tokens to tasks_look_log.
+import { refusedChats } from "../../../packages/contracts/src/errors.ts";
 import { cheapestModel } from "../../../lib/cheap-model.ts";
 import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { NOT_ARCHIVED, allTasks, readPolicy } from "../projections.ts";
@@ -23,6 +24,8 @@ export interface Seen {
   ageDays: number;
   source: string;
   lines: { id: string; at: number; text: string }[];
+  /** The chat the lines were read from, when there are any. */
+  chat?: string;
 }
 export interface Asked {
   text: string;
@@ -34,7 +37,7 @@ export interface Asked {
 export interface LookDeps {
   /** a Space AI account and a cheap model exist: checked first, so a Space without one costs no chat reads */
   ready(): Promise<boolean>;
-  ask(system: string, prompt: string): Promise<Asked | null>;
+  ask(system: string, prompt: string, chats: readonly string[]): Promise<Asked | null>;
   /** one message of a chat, with who wrote it; null when it is encrypted or cannot be read */
   message(threadId: string, messageId: string): Promise<{ body: string; at: number; by: string } | null>;
   recent(threadId: string): Promise<{ id: string; at: number; text: string }[]>;
@@ -90,6 +93,7 @@ async function describe(ctx: TasksCtx, deps: LookDeps, t: Task): Promise<Seen> {
     ageDays: Math.floor((ctx.now() - t.updatedAt) / DAY),
     source: t.source ? t.source.kind : "manual",
     lines: lines.map((l) => ({ id: l.id, at: l.at, text: cut(one(l.text), 120) })),
+    ...(thread && lines.length ? { chat: thread } : {}),
   };
 }
 
@@ -147,10 +151,27 @@ export async function lookOnce(
   if (!(await deps.ready().catch(() => false))) return none; // no account or model: not one chat read is made
   const last = ctx.db.all("SELECT MAX(at) AS at FROM tasks_look_log")[0] as { at?: number | null } | undefined;
   if (last?.at != null && now - last.at < LOOK_EVERY_MS) return none;
-  const tasks = candidates(ctx);
+  let tasks = candidates(ctx);
   if (tasks.length === 0) return none;
-  const seen = await Promise.all(tasks.map((t) => describe(ctx, deps, t)));
-  const answer = await deps.ask(SYSTEM, promptOf(seen)).catch(() => null);
+  let seen = await Promise.all(tasks.map((t) => describe(ctx, deps, t)));
+  const request = () =>
+    deps.ask(SYSTEM, promptOf(seen), [...new Set(seen.flatMap((s) => (s.chat ? [s.chat] : [])))]);
+  const answer = await request()
+    .catch((e: unknown) => {
+      // a chat the Space's AI rule keeps from this company costs only its own tasks their look
+      const no = new Set(refusedChats(e) ?? []);
+      const keep = seen.map((s, i) => !(s.chat && no.has(s.chat)));
+      if (!keep.includes(false)) throw e;
+      // set aside like any task already looked at, so the next pass takes others instead of the same ones again
+      tasks.forEach((t, i) => {
+        if (!keep[i]) ctx.db.run("INSERT OR REPLACE INTO tasks_look_seen (task_id, at) VALUES (?, ?)", t.id, now);
+      });
+      if (!keep.includes(true)) throw e;
+      seen = seen.filter((_, i) => keep[i]);
+      tasks = tasks.filter((_, i) => keep[i]);
+      return request();
+    })
+    .catch(() => null);
   if (!answer) return none; // no account, no model, or the call failed: nothing is logged as a run, the rules alone carry on, tried again next pass
   for (const t of tasks) ctx.db.run("INSERT OR REPLACE INTO tasks_look_seen (task_id, at) VALUES (?, ?)", t.id, now);
   const byId = new Map(tasks.map((t) => [t.id, t] as const));
@@ -222,11 +243,11 @@ export function realDeps(ctx: TasksCtx): LookDeps | null {
       const here = new Set(th.members.map((m) => m.id));
       return people.length > 0 && people.every((p) => here.has(p));
     },
-    async ask(system, prompt) {
+    async ask(system, prompt, chats) {
       const chosen = await pick();
       if (!chosen) return null;
       const { account, model } = chosen;
-      const r = (await call("engine.complete", { accountRef: account.ref, model, system, prompt })) as {
+      const r = (await call("engine.complete", { accountRef: account.ref, model, system, prompt, chats })) as {
         text?: string;
         tokensIn?: number;
         tokensOut?: number;

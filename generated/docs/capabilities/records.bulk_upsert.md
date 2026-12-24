@@ -11,7 +11,7 @@ Create or update many records by match key, quietly (no automations unless asked
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (create under /type) |
-| Gate | none |
+| Gate | authority (data) when records.changes_address(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

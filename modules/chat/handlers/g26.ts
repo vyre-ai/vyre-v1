@@ -11,7 +11,8 @@ import { composerSuggest, openTab, recent } from "./g24c.ts";
 import { unreadOf } from "./g24a.ts";
 import { mutedOf } from "./follow.ts";
 import { handoff, helperStart, planPropose, questionAsk } from "./g24d.ts";
-import { isDirect, mayView, rootOf, seesSpace } from "./post.ts";
+import { refuseClosedWords } from "./card-check.ts";
+import { canSpeak, isDirect, mayView, rootOf, seesSpace } from "./may-read.ts";
 import { ensurePrivate, sealedBy } from "./private.ts";
 
 type Row = Record<string, unknown>;
@@ -52,6 +53,8 @@ export async function recentWithUnread(
     if (muted.has(String(r["id"]))) continue;
     if (!whole && !mayView(ctx, "thread", String(r["id"]))) continue;
     const n = unreadOf(ctx, String(r["id"]), asker);
+    const t = n > 0 ? threadBy(ctx.db, String(r["id"])) : undefined;
+    if (!t || !canSpeak(ctx, t)) continue; // a reply in a chat that closed to them is not news for them
     threadsUnread += n;
     if (n > 0 && r["parentThreadId"])
       repliesIn.set(String(r["parentThreadId"]), (repliesIn.get(String(r["parentThreadId"])) ?? 0) + n);
@@ -170,8 +173,8 @@ export const g26Handlers = {
   "chat.recent": recentWithUnread,
   "chat.composer.suggest": composerWithCommands,
   "chat.open_tab": openTabChecked,
-  "chat.question.ask": refuseWhenSealed(questionAsk),
-  "chat.plan.propose": refuseWhenSealed(planPropose),
+  "chat.question.ask": refuseWhenSealed(refuseClosedWords(questionAsk)),
+  "chat.plan.propose": refuseWhenSealed(refuseClosedWords(planPropose)),
   "chat.helper.start": refuseWhenSealed(helperStart),
   "chat.handoff": refuseWhenSealed(handoff),
 };

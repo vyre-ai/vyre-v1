@@ -2,8 +2,6 @@ name: perf
 # Ruling 55: the whole perf set (test/slow.json "perf": true) runs here, hourly and on dispatch, one file per job on the pinned v1-perf host,
 # so it never sits on main's 10 minute path. Its own concurrency group and its own budget (ci-budget.ts --kind perf, 30 minutes).
 on:
-  schedule:
-    - cron: '47 * * * *'
   workflow_dispatch:
 concurrency:
   group: perf-full

@@ -11,7 +11,7 @@ Make a just-in-time runner for one job: GitHub answers a config the new machine 
 | Grant level | edit |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

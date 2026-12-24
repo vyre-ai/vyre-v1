@@ -45,6 +45,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.no_grant
 - permission.role_lacks_permission
 - validation.bad_input

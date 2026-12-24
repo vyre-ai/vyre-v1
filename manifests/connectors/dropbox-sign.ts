@@ -17,6 +17,7 @@ export default defineManifest({
   ],
   capabilities: [
     write("dropbox_sign.create", "Create an envelope at Dropbox Sign", {
+      gate: { act: "send" },
       in: { fileId: id.file, signers: t.arr(t.obj({ name: t.str(), email: t.str() })) },
       out: { remoteId: t.str() },
       perm: "connectors.manage",
@@ -27,6 +28,7 @@ export default defineManifest({
       out: { status: t.str() },
     }),
     write("dropbox_sign.cancel", "Cancel an envelope at Dropbox Sign", {
+      gate: { act: "send" },
       in: { remoteId: t.str() },
       out: { cancelled: t.bool() },
       perm: "connectors.manage",

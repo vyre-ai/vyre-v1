@@ -13,7 +13,10 @@ test(
   async () => {
     const s = await bootSpace();
     try {
-      const rule = { act: "approve", target: "files.write", agentId: "agt_nobody" };
+      // a real agent both may use: Vyre saves nothing about an agent that does not exist
+      const made = await s.as(MAC, "agents.create", { name: "Allowrule", sharing: "everyone", idempotencyKey: "allow-scout" });
+      assert.equal(made.status, 200, JSON.stringify(made.data));
+      const rule = { act: "approve", target: "files.write", agentId: made.data.agent.agentId };
       const olivia = await s.as(MAC, "gate.allow.set", { ...rule, target: "files.write" });
       const noah = await s.as(NOAH, "gate.allow.set", { ...rule, target: "files.delete" });
       assert.equal(olivia.status, 200, JSON.stringify(olivia.data));

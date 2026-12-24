@@ -1,5 +1,5 @@
 // Private agents on a booted daemon (l-outsidepriv): the owner, Olivia, connects Claude Code as "Simba (Claude Code)"; Noah and Adam are members. Simba and Olivia's assistant are hers alone:
-// what the members' shell offers (built from their real access.principals.list and agents.list answers) never holds them, and a chat or an @mention of Simba is refused in plain words.
+// what the members' shell offers (built from their real access.principals.list and agents.list answers) never holds them, and a chat or an @mention of Simba is answered like an id nobody made.
 // Owner ruling (3 Nov): what it does where others see it (a channel post, a record, an automation) is credited to Olivia, "Olivia ... (Agent)", never "Simba"; Olivia herself sees "Simba";
 // the audit row keeps the headline and adds which agent, its id, the setup grant and the trace. Owners and admins see every outside agent in Console and can remove one.
 import assert from "node:assert/strict";
@@ -7,7 +7,6 @@ import { expectStatus } from "../golden/steps/02-space.ts";
 import { Client, signIn, withOutsideSpace } from "./support/outside-client.ts";
 import { directoryOf, offered } from "../apps/app/src/shell/session/private-agents.ts";
 import { agentDetails } from "../apps/app/src/console/pages/audit/model.ts";
-import { PRIVATE_AGENT } from "../modules/agents/projections.ts";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const INIT = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude-code", version: "2.1" } };
@@ -110,17 +109,17 @@ withOutsideSpace(
       for (const p of principals)
         if (p.kind === "agent" && p.owner && p.owner !== id && !usable.has(p.id))
           assert.equal(shown.includes(p.id), false, `${id}: ${p.name} is not offered`);
-      // a direct reach by id is refused in plain words
+      // a direct reach by id is answered like an id nobody made
       const get = await s.call("agents.get", who, { agentId: simba });
       assert.equal(get.status, 404, JSON.stringify(get.body));
-      assert.equal(get.body.error.message, PRIVATE_AGENT);
+      assert.equal(get.body.error.message, "That agent does not exist.");
       const chat = await s.call("chat.start", who, {
         kind: "chat",
         agentIds: [simba],
         idempotencyKey: `${id}-chat-simba`,
       });
       assert.notEqual(chat.status, 200, `${id}: cannot open a chat with Simba`);
-      assert.equal(chat.body.error.message, PRIVATE_AGENT, JSON.stringify(chat.body));
+      assert.equal(chat.body.error.message, "That agent does not exist.", JSON.stringify(chat.body));
     }
 
     // Simba works in a public channel: everyone sees the post, named with its person
@@ -241,7 +240,7 @@ withOutsideSpace(
       idempotencyKey: "noah-at-simba",
     });
     assert.notEqual(mention.status, 200, "an @mention of Simba is refused");
-    assert.equal(mention.body.error.message, PRIVATE_AGENT, JSON.stringify(mention.body));
+    assert.equal(mention.body.error.message, "That agent does not exist.", JSON.stringify(mention.body));
 
     // Console: Noah connects his own; Olivia (owner) sees it with its person, does not get it in her agents list even with All in the Space, and removes it
     const n = new Client(mcp, {}, "Noah's Codex");
@@ -283,6 +282,9 @@ withOutsideSpace(
       false,
       "gone from Console",
     );
+    const left = async (): Promise<number> => (await s.call("agents.get", noah, { agentId: noahs })).status;
+    for (let i = 0; i < 100 && (await left()) === 200; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(await left(), 404, "and its agent ended, for Noah too");
   },
   ["records", "automations", "events"],
 );

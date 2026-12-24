@@ -1,6 +1,6 @@
 // A member's own Claude sign-in answers their own turns on a Team Space server with nothing else to turn on (owner ruling 3 Nov: members' Mine sign-ins live on the server, sealed, and pay for
-// their own turns). A booted server-role daemon, two members with real key bundles, a channel the owner made with both of them and an agent. Rubab signs in with Claude (a fake sign-in, saved as
-// the app saves it: "Let the Space run work on my subscription" off) and her message in the channel runs on it. Sara has no account and runs on the Space AI key; she never reaches Rubab's.
+// their own turns). A booted server-role daemon, two members with real key bundles, a channel the owner made with both of them and an agent. Rhoda signs in with Claude (a fake sign-in, saved as
+// the app saves it: "Let the Space run work on my subscription" off) and her message in the channel runs on it. Sara has no account and runs on the Space AI key; she never reaches Rhoda's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -35,14 +35,14 @@ test("Team server channel: a member's own Claude sign-in answers her message wit
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
 
-    const rubab = await join(d, "rubab");
+    const rhoda = await join(d, "rhoda");
     const sara = await join(d, "sara");
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
 
     // her sign-in, exactly as the app saves it: the switch is left off
-    const ref = await connectClaude(d, rubab.token, "Rubab_Claude", { spaceUse: false });
+    const ref = await connectClaude(d, rhoda.token, "Rhoda_Claude", { spaceUse: false });
     const listed = (
-      (await ok(d, rubab.token, "providers.list")).providers as Array<{ handle?: string; spaceMayUse: boolean }>
+      (await ok(d, rhoda.token, "providers.list")).providers as Array<{ handle?: string; spaceMayUse: boolean }>
     ).find((p) => p.handle === ref);
     assert.equal(listed?.spaceMayUse, false, "nothing turned the switch on");
 
@@ -50,7 +50,7 @@ test("Team server channel: a member's own Claude sign-in answers her message wit
       await ok(d, d.token, "channels.create", {
         name: "team",
         visibility: "invite",
-        memberIds: [rubab.personId, sara.personId],
+        memberIds: [rhoda.personId, sara.personId],
         agentIds: [agentId],
       })
     ).channel as { mainThreadId: string };
@@ -116,16 +116,16 @@ test("Team server channel: a member's own Claude sign-in answers her message wit
     };
 
     assert.equal(
-      await replyTo(rubab, "hello from rubab"),
-      `ran for ${rubab.personId} on subscription ${ref}`,
+      await replyTo(rhoda, "hello from rhoda"),
+      `ran for ${rhoda.personId} on subscription ${ref}`,
       "her own sign-in answered, with no extra switch",
     );
     assert.equal(
       await replyTo(sara, "hello from sara"),
       `ran for ${sara.personId} on the space key`,
-      "Sara never runs on Rubab's sign-in",
+      "Sara never runs on Rhoda's sign-in",
     );
-    wipe(rubab.personKey);
+    wipe(rhoda.personKey);
     wipe(sara.personKey);
   } finally {
     await d.stop();

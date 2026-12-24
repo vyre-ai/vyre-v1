@@ -12,7 +12,7 @@ Press a key or combination
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -27,6 +27,7 @@ Press a key or combination
 type In = {
   computerId?: string;
   combo: string;
+  step?: string;
 };
 ```
 
@@ -56,7 +57,8 @@ type Out = {
   "name": "example",
   "input": {
     "combo": "ctrl+l",
-    "computerId": "cmt_a1b2c3"
+    "computerId": "cmt_a1b2c3",
+    "step": "example"
   },
   "output": {
     "ok": true

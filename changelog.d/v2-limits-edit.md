@@ -1,0 +1,1 @@
+- Fixed: an agent that had read a closed channel, or a guest's words, could still bring them to another chat by changing its own old message there, or the title of a reply thread. Both now get the same check as a new message. A title can wait for a yes from the person. A changed message is refused, and the agent can post a new one instead.

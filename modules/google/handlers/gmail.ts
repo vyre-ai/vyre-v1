@@ -1,6 +1,8 @@
 // google.gmail.* and the mailbox pull (spec 2.18, ARCH 8): the Gmail REST calls as the member, and the history pull that lands each new
 // message through mail.ingest. Cursor polling runs 2 minutes while a mailbox is active, 15 when idle and an hour when dormant; a Pub/Sub
 // watch makes the hour a backstop. A message is never lost: when mail.ingest cannot take it the cursor stays where it was.
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { saidNo } from "../../../lib/provider-no.ts";
 import {
   api,
   apiRaw,
@@ -240,7 +242,7 @@ export async function sendMessage(ctx: GoogleCtx, a: Act & Compose & { attachmen
     method: "POST",
     url: `${GMAIL}/messages/send`,
     body: { raw, ...(a.threadId ? { threadId: a.threadId } : {}) },
-  });
+  }).catch((e: unknown) => { throw saidNo(e) ? noEffect(e as object) : e; });
   return { id: text(r.id) ?? "", threadId: text(r.threadId) ?? "" };
 }
 

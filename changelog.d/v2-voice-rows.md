@@ -1,0 +1,3 @@
+- A private agent\x27s folder now follows who may use the agent at every moment, so a time limit or taking the agent back closes it at once. Only the agent\x27s own person can share it, its folder or a file in it, and "Only people added" never adds the owner or the admins. If closing a folder cannot be saved, it stays closed.
+- Only a private agent\x27s own person says yes to a request for it, hands it to someone else, or takes a file or folder out of its folder. An Assistant is given to nobody, also not by saying yes to a request.
+- A private agent stays its person's while they are suspended and after they leave, and "bring back" cannot be used to move a file out of its folder.

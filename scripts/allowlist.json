@@ -10,6 +10,16 @@
   ],
   "deps": [
     {
+      "name": "turn-server",
+      "reason": "the Space's own TURN relay for huddles (host/src/seams/turn.ts, run in a process of its own with no file access); Apache-2.0, pinned",
+      "dev": false
+    },
+    {
+      "name": "esbuild",
+      "reason": "bundles a screen for its browser tests and pictures; MIT",
+      "dev": true
+    },
+    {
       "name": "tldts",
       "reason": "the registrable domain of an address (modules/mcp/client-doc.ts: which sites an outside app may name in its client document); MIT, a few small dependencies of its own (tldts-core)",
       "dev": false

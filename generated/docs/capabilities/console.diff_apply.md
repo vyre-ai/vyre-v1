@@ -11,7 +11,7 @@ Apply a proposed change as the person, with on-behalf-of audit; fixes target Spa
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

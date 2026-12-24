@@ -13,9 +13,18 @@ export interface QueueStore {
   dequeue(threadId: string, accept?: (item: QueueItem) => boolean): QueueItem | null;
   /** Queued steering rows for an agent, oldest first. */
   steerable(threadId: string, agentId: string): QueueItem[];
+  /** A row put back to `queued` stands on its own again: it is no longer part of another row's turn. */
   setState(threadId: string, qseq: number, state: QueueItem["state"], stopReason?: string): void;
+  /** These waiting messages are read in the turn of row `into`, together with whatever was to be read with them. */
+  fold(threadId: string, into: number, qseqs: readonly number[]): void;
+  /** What was to be read with row `from` is read with row `to` (the same message in the queue again). */
+  relink(threadId: string, from: number, to: number): void;
   /** The turn of this row called a tool. Written before the tool runs, so a crash in the middle of it still counts. */
   touch(threadId: string, qseq: number): void;
+  /** This turn is the one that runs the row now. Written before anything it does, so a restart finds what it did. */
+  began(threadId: string, qseq: number, turnId: string): void;
+  /** Back in the queue, and not started before `until`: what an account limit stopped. `tell`: the chat is told this time, so it is kept and not told again. */
+  hold(threadId: string, qseq: number, until: number, tell?: boolean): void;
   /** Cancel every queued row (stop all), or only one agent's rows. Returns the rows cancelled. */
   cancelQueued(threadId: string, agentId?: string): QueueItem[];
   /** Rows left in `running` state (their worker died). */
@@ -40,6 +49,10 @@ export function createMemoryQueue(): QueueStore {
       .filter((r) => r.state === "queued")
       .sort(order);
 
+  const relink = (t: string, from: number, to: number): void => {
+    for (const r of of(t)) if (r.into === from) r.into = to;
+  };
+
   return {
     enqueue(item) {
       const qseq = (seq.get(item.threadId) ?? 0) + 1;
@@ -63,12 +76,35 @@ export function createMemoryQueue(): QueueStore {
       const row = of(t).find((r) => r.qseq === qseq);
       if (row) {
         row.state = state;
+        if (state === "queued") delete row.into;
         if (stopReason !== undefined) row.stopReason = stopReason;
       }
     },
+    fold(t, into, qseqs) {
+      for (const q of qseqs) {
+        const row = of(t).find((r) => r.qseq === q);
+        if (!row) continue;
+        relink(t, q, into);
+        row.state = "consumed";
+        row.into = into;
+      }
+    },
+    relink,
     touch(t, qseq) {
       const row = of(t).find((r) => r.qseq === qseq);
       if (row) row.touched = true;
+    },
+    began(t, qseq, turnId) {
+      const row = of(t).find((r) => r.qseq === qseq);
+      if (row) row.turnId = turnId;
+    },
+    hold(t, qseq, until, tell) {
+      const row = of(t).find((r) => r.qseq === qseq);
+      if (!row) return;
+      row.state = "queued";
+      row.heldUntil = until;
+      if (tell) row.toldUntil = until;
+      delete row.into;
     },
     cancelQueued(t, agentId) {
       const out = queued(t).filter((r) => agentId === undefined || r.agentId === agentId);

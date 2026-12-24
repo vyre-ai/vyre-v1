@@ -36,7 +36,7 @@ type In = {
 ```ts
 type Out = {
   repo: {
-    projectId?: string;
+    projectId?: string | null;
     threadId?: string;
     path: string;
     baseBranch: string;

@@ -1,4 +1,5 @@
 // The writes of the memory screens: accept or reject a proposed fact, save where a node was dragged to, export the graph.
+import type { CapMap } from "../../../../../../generated/types.ts";
 import type { MemoryData } from "./data.tsx";
 import type { Fact, Positions } from "./model.ts";
 

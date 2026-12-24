@@ -26,6 +26,7 @@ export interface ConnectCardData {
   untested?: boolean;
   notice?: string;
   checksWith?: string;
+  addedBy?: string;
   connectedBy?: string;
   connectionId?: string;
   usedBy: { kind: string; id: string }[];

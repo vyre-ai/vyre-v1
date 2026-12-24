@@ -250,6 +250,7 @@ export default defineManifest({
       "Share a note with people or the Space, change a role, or take it back. Only the owner shares",
       {
         ...M,
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           ...target,
           people: t.opt(t.arr(t.obj({ personId: id.user, role: t.enm("edit", "view", "remove") }))),

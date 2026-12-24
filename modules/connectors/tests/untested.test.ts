@@ -1,5 +1,5 @@
 // A connector made in one call is checked against the app's docs, never against the app. It says so ("untested") until one call to the app comes back with a success, and define refuses what it does not name
-// (r43 meier-apps, 24 Nov 2026). Each test is red on the line before this change.
+// (r43 larkin-apps, 24 Nov 2026). Each test is red on the line before this change.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

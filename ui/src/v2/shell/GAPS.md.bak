@@ -1,0 +1,28 @@
+# Shell gaps: what the product cannot answer yet
+
+`live.ts` answers the queries below from real capabilities. These it cannot, so it answers the least that is true (an empty list, the current Space only) and does not use the sample. Each line says the query, the shape needed, and which module should own it.
+
+| Query or action | What is missing | Shape needed | Owner |
+|---|---|---|---|
+| `shell.projects` card facts | A goal has progress and a status, but not the card's trajectory, its team, its money, or "last moved". | `goals.list` rows carrying `readings: number[]` (the last 12 to 30 numbers of the finish measure), `pace` or `target`, `team: { kind, id }[]` (lead and helpers), `spent: number` and `budget?: number` in dollars (L59), `lastAt: number` | goals |
+| `shell.projects` as projects | The wall draws goals today. A project (`projects.list`) has no outcome sentence or number. | Either every project has one lead goal, or `projects.list` returns the same card facts as a goal | projects, goals |
+| `shell.asks` text and action | `tasks.needs_you` gives the task, not the button words ("Approve", "Send it") or what the answer costs. `shell.approve` calls `tasks.decide` with `verdict: approve`, which only fits a task awaiting approval; an ask that needs an answer goes through `chat.answer_block`. | `needs_you` items with `{ action, detail?, byAgent, waitedMs, urgent }` and one `tasks.answer_ask` that picks the right path | tasks |
+| Urgent (L58) | No capability decides "urgent" in code (the five cases). | `tasks.needs_you` items marked `urgent: true` by code | tasks, notifications |
+| `shell.screens`, `shell.screens.save` | The wall's screens (names, order, which project sits where) are kept only in the browser. | `home.layout_get` and `home.layout_set` per person and Space | home |
+| `shell.spaces` | Only the current Space is known (`spaces.switcher`). | `spaces.mine` returning `{ id, name, kind, active }[]` | spaces |
+| `shell.space.switch` | No call to change the Space the session is in. | `spaces.switch { id }` | spaces, identity |
+| `shell.search` agents and people | Search covers projects and the places only. | `agents.list`, `members.list`, and one `search.quick { q }` that ranks them | search |
+| `shell.away` | Away is local to the browser: it is not seen by Settings, the phone or other people, and the 15 minute and scheduled rules are not applied by the server. | `presence.set_away { on }` returning `{ since }`, plus the Away schedule and idle rule in `presence` | notifications, identity |
+| `shell.catchup` and `shell.undo` | Nothing records "what an agent did without asking" with an undo, or "what changed" since the person was last here. | `activity.since { at }` returning `{ did: { id, text, project, undoable }[], changed: [...] }` and `activity.undo { id }` | audit, runs |
+| `shell.count.running` | `runs.count` with `scope: mine` counts the person's Runs, not every automation running in the Space they can see. | `runs.count` with `scope: visible` | runs |
+| `shell.count.messages` | `spaces.switcher` returns `unread` for the Space; "messages waiting" in the top line should be the mail and chat the person has to answer. | one `inbox.waiting_count` | inbox, chat |
+| `shell.say` | Nothing takes a sentence typed in the one composer with no window to take it ("Ask anyone, or start anything"). | `chat.say_to_vyre { text }` returning `{ handled, threadId? }` | chat, engine |
+| Back and forward in the browser | The shell keeps its own history list and Cmd [ and Cmd ] and the mouse's buttons. The browser's own Back and Forward (the URL) belong to the host. | `s0-host` pushes and pops the URL from `onAction({ type: "history", ... })`, not done | s0-host |
+
+## Not done in the shell itself
+
+- Wall widgets (Next appointment, Mail, Time zones, Waiting for you, Facebook ads, Stripe, Chats) and the list and one-at-a-time views of the wall: not ported. The card wall is.
+- The minimised overlay shows each window as an icon and a title, not as a picture of the window.
+- Dragging a window by its head to reorder, drag of a card between screens, and "Say name this screen Money": not ported.
+- The phone layout of the host (`b8zz3-phone.js`, `b5-phone.js`) is not ported.
+- Seat views ("see it as Sam"), the Chrome host, and the first-run door: not ported.

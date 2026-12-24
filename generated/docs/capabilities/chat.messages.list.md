@@ -59,6 +59,7 @@ type Out = {
         routineOwner: string;
       };
       paidBy?: string;
+      filledBy?: string;
       depth: number;
       attachments: Array<string>;
       reactions: Array<{
@@ -75,6 +76,7 @@ type Out = {
         }>;
     }>;
   hasMore: boolean;
+  foldedInto?: string;
 };
 ```
 
@@ -98,6 +100,7 @@ type Out = {
     "threadId": "thr_a1b2c3"
   },
   "output": {
+    "foldedInto": "thr_a1b2c3",
     "hasMore": true,
     "messages": [
       {
@@ -123,6 +126,7 @@ type Out = {
         "depth": 1,
         "editedAt": 1760000000000,
         "enc": 1,
+        "filledBy": "agt_a1b2c3",
         "kind": "text",
         "mentions": [
           {

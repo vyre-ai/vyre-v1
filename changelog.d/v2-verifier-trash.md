@@ -1,0 +1,1 @@
+- An agent that brings a file or a folder back from the Trash asks first when a guest or somebody through a page can read it there, or when it was shared with somebody since it was deleted. A person bringing something back is never asked.

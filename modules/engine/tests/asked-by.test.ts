@@ -46,7 +46,7 @@ function run(
   h: ReturnType<typeof harness>,
   row: { kind: "message" | "interrupt" | "wake" | "handoff"; messageId?: string; from: string; routine?: boolean },
 ): number {
-  const { qseq } = H["engine.turn.enqueue"](h.ctx, {
+  const { qseq } = H["engine.turn.enqueue"](h.server, {
     threadId: T,
     agentId: A,
     kind: row.kind,
@@ -54,7 +54,7 @@ function run(
     from: row.from,
   });
   if (row.routine) h.ctx.db.run("UPDATE engine_thread_queue SET routine = 1 WHERE qseq = ?", qseq);
-  H["engine.turn.start"](h.ctx, { threadId: T, agentId: A, qseq, placement: "host", engine: "anthropic", model: "m" });
+  H["engine.turn.start"](h.server, { threadId: T, agentId: A, qseq, placement: "host", engine: "anthropic", model: "m" });
   return qseq;
 }
 
@@ -78,14 +78,14 @@ test("a person's message added while the turn runs counts; another person's does
   say(h, "msg_c", 3, "person", OTHER, 7000);
   const q = run(h, { kind: "message", messageId: "msg_a", from: PERSON });
   for (const m of ["msg_b", "msg_c"]) {
-    const { qseq } = H["engine.turn.enqueue"](h.ctx, {
+    const { qseq } = H["engine.turn.enqueue"](h.server, {
       threadId: T,
       agentId: A,
       kind: "message",
       messageId: m,
       from: m === "msg_c" ? OTHER : PERSON,
     });
-    h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed' WHERE qseq = ?", qseq);
+    h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", q, qseq);
     assert.ok(qseq > q);
   }
   assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, {
@@ -93,6 +93,21 @@ test("a person's message added while the turn runs counts; another person's does
     messageIds: ["msg_a", "msg_b"],
     at: 6000,
   });
+});
+
+test("a message taken into the turn before does not count for the turn after it, though it was sent later", () => {
+  const h = harness();
+  for (const [i, id] of ["msg_a", "msg_b", "msg_c"].entries()) say(h, id, i + 1, "person", PERSON, 5000 + i);
+  const first = run(h, { kind: "message", messageId: "msg_a", from: PERSON });
+  const line = (messageId: string): number =>
+    H["engine.turn.enqueue"](h.server, { threadId: T, agentId: A, kind: "message", messageId, from: PERSON }).qseq;
+  const next = line("msg_b");
+  const late = line("msg_c");
+  assert.ok(late > next);
+  h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", first, late);
+  h.ctx.db.run("UPDATE engine_thread_queue SET state = 'done' WHERE qseq = ?", first);
+  h.ctx.db.run("UPDATE engine_thread_queue SET state = 'running' WHERE qseq = ?", next);
+  assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, { person: PERSON, messageIds: ["msg_b"], at: 5001 });
 });
 
 test("a wake, a hand-off, a routine and a watcher turn are never asked for by a person", () => {
@@ -120,7 +135,7 @@ test("a turn an agent's message started is not asked for, even when it speaks fo
 test("no running turn for this agent in this chat: nobody asked", () => {
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON);
-  H["engine.turn.enqueue"](h.ctx, { threadId: T, agentId: A, kind: "message", messageId: "msg_a", from: PERSON }); // queued, not running
+  H["engine.turn.enqueue"](h.server, { threadId: T, agentId: A, kind: "message", messageId: "msg_a", from: PERSON }); // queued, not running
   assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}), { kind: "none", routine: false });
   run(h, { kind: "message", messageId: "msg_a", from: PERSON });
   assert.deepEqual(
@@ -173,15 +188,15 @@ test("a typed message that starts the turn counts, and a steering line that was 
   const h = harness();
   say(h, "msg_a", 1, "person", PERSON, 5000);
   say(h, "msg_b", 2, "person", PERSON, 6000, false);
-  run(h, { kind: "message", messageId: "msg_a", from: PERSON });
-  const { qseq } = H["engine.turn.enqueue"](h.ctx, {
+  const q = run(h, { kind: "message", messageId: "msg_a", from: PERSON });
+  const { qseq } = H["engine.turn.enqueue"](h.server, {
     threadId: T,
     agentId: A,
     kind: "message",
     messageId: "msg_b",
     from: PERSON,
   });
-  h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed' WHERE qseq = ?", qseq);
+  h.ctx.db.run("UPDATE engine_thread_queue SET steer = 1, state = 'consumed', folded_into = ? WHERE qseq = ?", q, qseq);
   assert.deepEqual(H["engine.turn.asked_by"](agentCtx(h), {}).askedBy, {
     person: PERSON,
     messageIds: ["msg_a"],
@@ -190,11 +205,11 @@ test("a typed message that starts the turn counts, and a steering line that was 
 });
 
 test("a failed watcher turn retried by the owner is still a routine turn, so it is not asked for", async () => {
-  const h = harness();
+  const h = harness({ threads: [{ threadId: T, agents: [] }] });
   say(h, "msg_a", 1, "person", PERSON);
   const q = run(h, { kind: "message", messageId: "msg_a", from: PERSON, routine: true });
   const turnId = String(h.rows("SELECT turn_id FROM engine_turns WHERE qseq = ?", q)[0]!["turn_id"]);
-  await H["engine.turn.finish"](h.ctx, {
+  await H["engine.turn.finish"](h.server, {
     turnId,
     outcome: "failed",
     error: { code: "provider.unavailable", message: "Down", next: [], traceId: "0123456789abcdef0123456789abcdef" },
@@ -213,7 +228,7 @@ test("known gap: a call from a cancelled wake turn reads the owner's interrupt t
   say(h, "msg_int", 1, "person", PERSON, 7000);
   const wake = run(h, { kind: "wake", from: PERSON });
   h.ctx.db.run("UPDATE engine_thread_queue SET state = 'stopping' WHERE qseq = ?", wake);
-  const { qseq } = H["engine.turn.enqueue"](h.ctx, {
+  const { qseq } = H["engine.turn.enqueue"](h.server, {
     threadId: T,
     agentId: A,
     kind: "interrupt",

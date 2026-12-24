@@ -10,6 +10,8 @@ export interface Used {
   handle: string;
   itemId: string;
   value: string;
+  /** Where the item allows the value to go: a page on one of these hosts takes it, no other (page-hosts.ts). Empty: the item names none. */
+  hosts?: string[];
 }
 export interface Filler {
   url: string;
@@ -110,7 +112,11 @@ export function createVault(): Vault {
 const own = createVault();
 export const setFiller = own.setFiller;
 
-async function ask(f: Filler, handle: string, field: string): Promise<{ value: string; itemId: string }> {
+async function ask(
+  f: Filler,
+  handle: string,
+  field: string,
+): Promise<{ value: string; itemId: string; hosts: string[] }> {
   let res: Response;
   try {
     res = await fetch(f.url, {
@@ -133,9 +139,10 @@ async function ask(f: Filler, handle: string, field: string): Promise<{ value: s
   }
   if (res.status === 404) throw notFound(`There is no value for #${handle}.${field}.`);
   if (!res.ok) throw unavailable(`The Vault refused (${res.status}). Nothing was typed.`);
-  const j = (await res.json().catch(() => null)) as { value?: unknown; itemId?: unknown } | null;
+  const j = (await res.json().catch(() => null)) as { value?: unknown; itemId?: unknown; hosts?: unknown } | null;
   if (!j || typeof j.value !== "string") throw unavailable("The Vault answered with something that is not a value.");
-  return { value: j.value, itemId: typeof j.itemId === "string" ? j.itemId : `#${handle}.${field}` };
+  const hosts = Array.isArray(j.hosts) ? j.hosts.filter((h): h is string => typeof h === "string") : [];
+  return { value: j.value, itemId: typeof j.itemId === "string" ? j.itemId : `#${handle}.${field}`, hosts };
 }
 
 export const fillArgs = own.fillArgs;
@@ -153,7 +160,7 @@ async function fillWith<T>(filler: Filler | null, args: T): Promise<{ args: T; u
     const all = m[0];
     if (got.has(all)) continue;
     const v = await ask(f, m[1]!, m[2]!);
-    got.set(all, { handle: all, itemId: v.itemId, value: v.value });
+    got.set(all, { handle: all, itemId: v.itemId, value: v.value, ...(v.hosts.length > 0 ? { hosts: v.hosts } : {}) });
   }
   const walk = (v: unknown): unknown => {
     if (typeof v === "string") return v.replace(GLOBAL, (all) => got.get(all)?.value ?? all);

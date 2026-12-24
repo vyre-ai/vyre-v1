@@ -11,7 +11,7 @@ Change field directions, transforms, match, create-at-source, deletes, conflict 
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

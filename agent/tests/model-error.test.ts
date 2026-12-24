@@ -186,3 +186,19 @@ test("an agent that asks for a desktop computer is told it has others, not to as
   assert.match(e.say, /terminal/);
   assert.equal(e.details?.reason, "no_new_desktop", "the reason word stays");
 });
+
+test("an agent that asks for a sign-in before its browser has a page is told to open the page and ask again itself, and to leave the person out of it", () => {
+  const said = modelError({
+    code: "validation.precondition_failed",
+    message: "The browser has no page open yet.",
+    retryable: false,
+    traceId: "t",
+    details: { reason: "no_page_yet" },
+  } as Parameters<typeof modelError>[0]);
+  assert.match(said.say, /^The browser has no page open yet\. Open the page .*chrome_open.*browser_ask_signin again/);
+  assert.doesNotMatch(said.reply, /Tell the person/);
+  assert.match(said.reply, /yourself/);
+  // at work in the person's own Chrome this browser stays empty, so the same advice again would never end: there the person is asked in the chat
+  assert.match(said.say, /person's own Chrome.*ask them in the chat to sign in there/);
+  assert.doesNotMatch(said.reply, /do not mention it/i, "it may speak to the person about signing in");
+});

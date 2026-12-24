@@ -15,6 +15,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "spaces.image": async () => ({"image":"example","logoFileId":"fil_a1b2c3"} as unknown) as never,
   "spaces.leave": async () => ({"ok":true} as unknown) as never,
   "spaces.matrix": async () => ({"features":[{"available":true,"key":"apps_public","line":"Needs a Team Space"}],"kind":"personal"} as unknown) as never,
+  "spaces.mine": async () => ({"spaces":[{"active":true,"address":"example","id":"spc_a1b2c3","kind":"personal","name":"example"}]} as unknown) as never,
   "spaces.onboarding.complete": async () => ({"ok":true} as unknown) as never,
   "spaces.onboarding.dismiss": async () => ({"ok":true} as unknown) as never,
   "spaces.onboarding.flow": async () => ({"fresh":true,"seen":true,"steps":[{"key":"ai","state":"done"}]} as unknown) as never,

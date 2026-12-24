@@ -28,6 +28,8 @@ export interface SidebarListProps {
   /** A press on a row, Enter on it, or Cmd-Enter (`tab`): open it. */
   open(x: Item, how: "here" | "tab"): void;
   openTasks(): void;
+  /** The Goals head with nothing under it opens the goals list; without this it does what its "+" does. */
+  openGoals?(): void;
   fold(section: SectionId): void;
   /** "N more" and "Show less" under a section: open or close it in place. */
   toggleMore(section: SectionId): void;
@@ -49,7 +51,7 @@ export interface SidebarListProps {
 /** The menu of an entry, or null where there is none: an error row has Retry on its face, a skeleton and the empty line have nothing. "N more" has its head's menu. */
 export function entryMenu(
   e: LayoutEntry,
-  p: Pick<SidebarListProps, "rowDo" | "can" | "headDo" | "tasksDo" | "open" | "openTasks" | "fold">,
+  p: Pick<SidebarListProps, "rowDo" | "can" | "headDo" | "tasksDo" | "open" | "openTasks" | "openGoals" | "fold">,
   pinned: ReadonlySet<string>,
 ): readonly MenuEntry[] | null {
   switch (e.type) {
@@ -131,6 +133,7 @@ export function SidebarList(p: SidebarListProps): ReactElement {
         return p.openTasks();
       case "head":
         // a bare head has nothing to fold: a press on it does what its "+" does
+        if (e.bare === true && e.section === "goals" && p.openGoals) return p.openGoals();
         return e.bare === true ? plus(e) : p.fold(e.section);
       case "more":
         return e.opens === "tasks" ? p.openTasks() : p.toggleMore(e.section);

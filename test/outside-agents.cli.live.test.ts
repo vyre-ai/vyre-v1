@@ -105,7 +105,7 @@ test(
       };
       console.log(`the tab says: ${data.name}`);
       // the person
-      expectStatus(await s.call("mcp.oauth.allow", owner, { requestId: data.request }), 200, "mcp.oauth.allow");
+      expectStatus(await s.call("mcp.oauth.allow", owner, { code: /id="code">([0-9]{6})</.exec(html)![1]! }), 200, "mcp.oauth.allow");
       // the tab collects and follows the redirect to the CLI's own callback
       const w = (await (
         await fetch(`${s.d.url}/oauth/wait`, {

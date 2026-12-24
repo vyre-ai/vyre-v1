@@ -81,3 +81,20 @@ test("aborting the signal ends a stream in progress", async () => {
   await assert.rejects(it.next());
   await s.close();
 });
+
+test("a server counted as free local is held to private addresses: a name that answered private to the cost lookup and answers public to the fetch is refused", async () => {
+  const guarded = (answer: string[], on: boolean) => createGuardedFetch({ own: true, resolve: async () => answer, requirePrivate: () => on });
+  const init = { method: "POST", headers: {}, body: "{}", signal: new AbortController().signal };
+  await assert.rejects(() => guarded(["93.184.216.34"], true)("http://ollama.lan:11434/v1/chat/completions", init), AddressRefused);
+  await assert.rejects(() => guarded(["192.168.1.9", "8.8.8.8"], true)("http://ollama.lan:11434/v1/chat/completions", init), AddressRefused, "any public address in the answer refuses the call");
+  // private answers pass the check and go on to connect (nothing listens there, so the failure is a connection error, not a refusal)
+  await assert.rejects(
+    () => guarded(["127.0.0.1"], true)("http://127.0.0.1:9/v1/chat/completions", init),
+    (e: unknown) => !(e instanceof AddressRefused),
+  );
+  // not counted as free: a public address is no concern of this guard
+  await assert.rejects(
+    () => guarded(["127.0.0.1"], false)("http://127.0.0.1:9/v1", init),
+    (e: unknown) => !(e instanceof AddressRefused),
+  );
+});

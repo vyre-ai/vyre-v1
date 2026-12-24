@@ -88,6 +88,20 @@ const importRow = t.obj({
   failed: t.int(),
   ranAutomations: t.bool(),
   errorsFileId: t.opt(id.file),
+  // what a staged import would do, for the question asked before it: only for whoever staged it
+  planned: t.opt(
+    t.obj({
+      previewToken: t.str(),
+      file: t.opt(t.str()),
+      adds: t.int(),
+      changes: t.int(),
+      leftOut: t.int(),
+      hidden: t.int(),
+      runAutomations: t.bool(),
+      sample: t.arr(t.str(), { maxItems: 3 }),
+      newFields: t.arr(t.str()),
+    }),
+  ),
   errors: t.opt(
     t.arr(
       t.obj({
@@ -288,6 +302,8 @@ export default defineManifest({
       "import.commit",
       "Write the previewed rows as an import Run; no automations fire unless runAutomations is true",
       {
+        // anything that is not a person asks once, before anything is written; the yes is for the rows of this previewToken only
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: { importId, previewToken: t.str(), runAutomations: t.opt(t.bool()) },
         out: { ...runStarted, importId },
         perm: "records.create",

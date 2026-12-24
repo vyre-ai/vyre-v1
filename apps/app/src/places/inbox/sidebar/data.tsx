@@ -39,10 +39,10 @@ export interface InboxNav {
   openExternal?(url: string): void;
 }
 
-/** What a line shows beyond the list capability's row: the person's organisation, do-not-disturb, a bounced email, an agent's draft. Read from the replica's record, deliverability and draft tables. */
+/** What a line shows beyond the list capability's row: the person's organization, do-not-disturb, a bounced email, an agent's draft. Read from the replica's record, deliverability and draft tables. */
 export interface RowExtras {
   org?: string;
-  /** The organisation is a guess the person has not confirmed (drawn in the warning colour). */
+  /** The organization is a guess the person has not confirmed (drawn in the warning colour). */
   orgUnsure?: boolean;
   /** Why the person is on do-not-disturb (the DND tag's tip). */
   dnd?: string;

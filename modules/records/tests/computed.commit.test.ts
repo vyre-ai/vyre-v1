@@ -1,5 +1,5 @@
 // A record's computed values are written in ONE transaction (modules/records/handlers/computed.ts recomputeRecord): every statement outside a transaction is a commit of its own (a disk sync) and a record
-// of a firm's size ended with four to seven of them in a row, with the loop not given back between them. computed.meier.test.ts measures the loop; this one counts the commits, so it needs no clock.
+// of a firm's size ended with four to seven of them in a row, with the loop not given back between them. computed.larkin.test.ts measures the loop; this one counts the commits, so it needs no clock.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

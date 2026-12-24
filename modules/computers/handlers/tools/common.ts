@@ -11,6 +11,7 @@
 import { retargetRead } from "../../../../host/src/seams/answer-reads.ts";
 import { HostError } from "../../../../host/src/routes/errors.ts";
 import { noteCallSecret } from "../../../../host/src/call-secrets.ts";
+import { isMarkedNoEffect, noEffect } from "../../../../kernel/src/idempotency/index.ts";
 import {
   actorOf,
   addStep,
@@ -36,6 +37,8 @@ import {
 import { personalChrome } from "../../projections.ts";
 import type { CompCtx, ComputerHost, ComputerRow, PersonalChrome, Secret } from "../../projections.ts";
 import { awaken } from "../lifecycle.ts";
+import { tellDesktop } from "../same-hold.ts";
+import { openComputer } from "../../access.ts";
 import { askedThisTurn } from "./my-chrome-ask.ts";
 import { spaceBrowser } from "../../sbrowser/port.ts";
 import { askerFolder, askerOfTurn, profileOfTurn } from "../../sbrowser/asker.ts";
@@ -78,6 +81,24 @@ import { faceSvg } from "../../sbrowser/face.ts";
 import { waitingNote } from "../../capacity.ts";
 import { moveOf, settleMove } from "../../migrate.ts";
 import { fitPngOffLoop, scaledNote } from "../../png-fit.ts";
+import { takeOverCount } from "../../live-views.ts";
+
+/** A step that was running when a person took the controls: its answer may show what they did, so it is dropped, and the agent is told that the step may have happened. */
+function cutOff(ctx: CompCtx, id: string, tool: string): never {
+  addStep(ctx.db, id, ctx.now(), {
+    by: ctx.principal.kind === "agent" ? "agent" : "person",
+    caption: "Stopped: a person took the controls",
+    tool,
+    ...(ctx.run ? { runId: ctx.run } : {}),
+    ...(ctx.thread ? { threadId: ctx.thread } : {}),
+  });
+  raise(
+    ctx,
+    "provider.unavailable",
+    "A person took the controls while this step was running, so its answer is not shown. The step may have been done. When they give the controls back, look first, then decide.",
+    { reason: "taken_over_meanwhile" },
+  );
+}
 
 export type ToolArgs = Record<string, unknown>;
 export type ToolAnswer = Record<string, unknown>;
@@ -164,8 +185,8 @@ export function movedDesktopLine(tool: string | undefined): string {
 }
 
 /** The computer a tool call is for: the one named, else the caller's own (an agent that still has an old desktop). */
-export function computerFor(ctx: CompCtx, computerId: string | undefined, tool?: string): ComputerRow {
-  if (computerId) return needComputer(ctx, computerId);
+export async function computerFor(ctx: CompCtx, computerId: string | undefined, tool?: string): Promise<ComputerRow> {
+  if (computerId) return openComputer(ctx, computerId);
   if (ctx.principal.kind !== "agent")
     raise(ctx, "validation.bad_input", "Say which computer. Only an agent can leave it out.");
   const r = rowsOf(ctx.db, "SELECT computer_id FROM computers_computers WHERE agent_id = ?", ctx.principal.id)[0];
@@ -192,11 +213,33 @@ const CODES = {
   unavailable: "provider.unavailable",
 } as const;
 
+/** The refusals made before the tool ran, by this module or by the browser service: nothing was done. A timeout or a browser that went away is not one of them. */
+const NEVER_RAN: ReadonlySet<ToolReason> = new Set(["profile_held", "browser_paused", "browser_stopped", "browser_full", "browser_reopened"]);
+const neverRan = (e: unknown): boolean =>
+  e instanceof ToolError && (e.code === "paused" || (e.reason !== undefined && NEVER_RAN.has(e.reason)));
+
+/** Raises the tool's refusal in words. One made before the tool ran is marked so (K8): the same approved send may be asked again. */
+function refuse(ctx: CompCtx, e: unknown, computerId: string, extra: Record<string, unknown> = {}): never {
+  // no room for the browser, already in its own words and marked
+  if (isMarkedNoEffect(e)) throw e;
+  if (!neverRan(e)) return say(ctx, e, computerId, extra);
+  try {
+    return say(ctx, e, computerId, extra);
+  } catch (said) {
+    return notRun(said);
+  }
+}
+
+/** For a failure that came before the tool was sent: nothing was done, and the error goes on as it is. */
+function notRun(e: unknown): never {
+  throw e instanceof HostError ? noEffect(e) : e;
+}
+
 /**
  * A refusal, in the words the computer gave, with every Vault value given to that computer or profile taken out first (review 12 Nov, finding 1: a page's own exception, or agentd's "the page
  * raised: ...", can quote a filled field). Every error of every tool goes through here, as every answer goes through scrubDeep.
  */
-function refuse(ctx: CompCtx, e: unknown, computerId: string, extra: Record<string, unknown> = {}): never {
+function say(ctx: CompCtx, e: unknown, computerId: string, extra: Record<string, unknown>): never {
   if (e instanceof ToolError) {
     // "paused" is two things: the person pressed Esc (the Chrome extension), or a person has taken over the browser and holds the controls (the Space browser says so in its own words, and those are the true reason)
     const text =
@@ -508,7 +551,7 @@ export async function prepare(
       browser: { profileId },
     };
   }
-  let c = computerFor(ctx, computerId, spec.name);
+  let c = await computerFor(ctx, computerId, spec.name);
   // a desktop whose sign-ins have moved is retired: the screen and file tools tell the agent what to use now (a person removes the desktop)
   if (
     computerId === undefined &&
@@ -744,25 +787,42 @@ export async function call(ctx: CompCtx, r: Resolved, spec: ToolSpec, args: Tool
     raise(ctx, "validation.bad_input", HOLDS_VALUE, { reason: "vault_value_on_page" });
   const given = givenCount(c.computerId);
   let raw: ToolAnswer;
+  let before = 0;
+  let byPerson = false;
+  const cut = (): boolean => !spec.duringTakeover && takeOverCount(c.computerId) !== before;
   const lease = await leaseFill(ctx, c, r.host);
-  try {
-    const byPerson =
-      c.state === "takeover" &&
-      ctx.principal.kind === "person" &&
-      c.takeoverBy !== undefined &&
-      actorOf(ctx) === c.takeoverBy;
-    raw = await r.host.tool({
+  const send = (): Promise<ToolAnswer> => {
+    // read again right before the send, in one step with it: somebody may have taken the controls while the call got ready
+    const now = needComputer(ctx, c.computerId);
+    byPerson = now.state === "takeover" && ctx.principal.kind === "person" && actorOf(ctx) === now.takeoverBy;
+    before = takeOverCount(c.computerId);
+    if (now.state === "takeover" && !byPerson && !spec.duringTakeover)
+      throw new ToolError("paused", HELD_LINE, "profile_held");
+    return r.host.tool({
       computerId: c.computerId,
       tool: spec.name,
       args,
       timeoutMs: Math.min(spec.timeoutMs ?? DEFAULT_TOOL_MS, MAX_TOOL_MS),
       ...(byPerson ? { by: "person" as const } : {}),
     });
+  };
+  try {
+    try {
+      raw = await send();
+    } catch (e) {
+      // the desktop waits for a person, and nobody has the controls: the word that they are free did not reach it. It is told again, and the step, refused before it ran, is sent once more
+      if (!(e instanceof ToolError && e.code === "paused" && /has the controls/i.test(e.message)) || needComputer(ctx, c.computerId).state !== "working")
+        throw e;
+      await tellDesktop(ctx, c.computerId);
+      raw = await send();
+    }
   } catch (e) {
+    if (cut() && !neverRan(e)) cutOff(ctx, c.computerId, spec.name);
     return refuse(ctx, e, c.computerId);
   } finally {
     lease?.done();
   }
+  const cutAtAnswer = cut();
   if (!isRecord(raw)) raise(ctx, "provider.unavailable", "The computer answered with something that is not an object.");
   const { used, frame, caption, ...rest } = raw;
   rememberSecrets(c.computerId, secretsOf(used), { handedOut: false });
@@ -775,6 +835,7 @@ export async function call(ctx: CompCtx, r: Resolved, spec: ToolSpec, args: Tool
       args["tabId"],
       secretsOf(used).map((x) => x.value),
     );
+  if (cutAtAnswer) cutOff(ctx, c.computerId, spec.name);
   if (spec.name === "chrome_tabs" && tabsIn(rest).length > 0)
     tabsOpen(
       c.computerId,
@@ -788,8 +849,9 @@ export async function call(ctx: CompCtx, r: Resolved, spec: ToolSpec, args: Tool
       typeof caption === "string" && caption.trim() !== ""
         ? clean(c.computerId, caption.trim()).slice(0, 200)
         : spec.caption(args, out);
+    // what the person at the controls does is theirs: no picture of it is kept where others look
     const frameFileId =
-      filledTabsOf(c.computerId).size > 0 && !(await pictureAllowed(c.computerId, list, undefined))
+      byPerson || (filledTabsOf(c.computerId).size > 0 && !(await pictureAllowed(c.computerId, list, undefined)))
         ? undefined
         : await keepFrame(ctx, c, frame, at);
     addStep(ctx.db, c.computerId, at, {
@@ -936,6 +998,8 @@ async function browserStep(
   let list!: TabLister;
   let given!: ReturnType<typeof givenCount>;
   let reopened = false;
+  let before = 0;
+  const cut = (): boolean => !DURING_HOLD.has(spec.name) && takeOverCount(profileId) !== before;
   try {
     if (
       spec.name !== "chrome_status" &&
@@ -943,7 +1007,7 @@ async function browserStep(
       spec.name !== "chrome_resume" &&
       spec.name !== "chrome_plan"
     )
-      await needRoom(ctx, sb, profileId);
+      await needRoom(ctx, sb, profileId).catch(notRun);
     // the call may have waited a long while for room: a pause or a take-over that came meanwhile is honoured right before the send, the same way as at the start (admitAfterPause)
     if (
       spec.name !== "chrome_status" &&
@@ -989,8 +1053,12 @@ async function browserStep(
     given = givenCount(profileId);
     // a step on refs says which start of the browser they came from: browserd refuses it, with the line, when the browser has started again since (its pages reloaded, the refs gone or moved)
     const from = spec.name !== "chrome_snapshot" && namesRef(args) ? refsStart(profileId) : undefined;
-    const sendWith = (fill?: { url: string; token: string }): Promise<ToolAnswer> =>
-      sb.tool({
+    const sendWith = async (fill?: { url: string; token: string }): Promise<ToolAnswer> => {
+      // read again right before the send, in one step with it: somebody may have taken the controls while the call got ready
+      before = takeOverCount(profileId);
+      if (heldBy(ctx, profileId) !== null && !DURING_HOLD.has(spec.name))
+        throw new ToolError("paused", HELD_LINE, "profile_held");
+      return sb.tool({
         profileId,
         ...(agent ? { agent } : {}),
         tool: spec.name,
@@ -998,10 +1066,12 @@ async function browserStep(
         timeoutMs: Math.min(spec.timeoutMs ?? DEFAULT_TOOL_MS, MAX_TOOL_MS),
         space: ctx.space,
         hold: h.hold,
+        ...(ctx.thread ? { thread: ctx.thread } : {}),
         ...(fill ? { fill } : {}),
         ...(from ? { refsFrom: from } : {}),
         ...(ACTS.has(spec.name) ? { seenFrom: lastSeenStart(profileId) } : {}),
       });
+    };
     const send = (): Promise<ToolAnswer> => (lease ? lease((f) => sendWith(f)) : sendWith());
     try {
       try {
@@ -1009,10 +1079,11 @@ async function browserStep(
       } catch (e) {
         // the browser service is full though this profile holds room (another Space filled it): wait for room like any start, then send once more (it was refused before it ran)
         if (!(e instanceof ToolError && e.reason === "browser_full")) throw e;
-        await needRoom(ctx, sb, profileId, { force: true });
+        await needRoom(ctx, sb, profileId, { force: true }).catch(notRun);
         raw = await send();
       }
     } catch (e) {
+      if (cut() && !neverRan(e)) cutOff(ctx, profileId, spec.name);
       // an act on a page the agent has not seen: refused with the line; the refusal is its notice (sbrowser/room.ts refusedAt)
       if (e instanceof ToolError && e.reason === "browser_reopened") {
         refusedAt(profileId, e.start);
@@ -1031,12 +1102,14 @@ async function browserStep(
       } catch (e2) {
         if (e2 instanceof ToolError && e2.code === "paused" && /has the controls/i.test(e2.message))
           return refuse(ctx, new ToolError("paused", HELD_LINE, "profile_held"), profileId);
+        if (cut() && !neverRan(e2)) cutOff(ctx, profileId, spec.name);
         return refuse(ctx, e2, profileId);
       }
     }
   } finally {
     callEnded(profileId);
   }
+  const cutAtAnswer = cut();
   if (!isRecord(raw)) raise(ctx, "provider.unavailable", "The browser answered with something that is not an object.");
   const { used, frame: _frame, caption: _caption, browserStart, ...rest } = raw;
   // which start of the browser answered: a different one than last time means it was reopened (closed to make room, or stopped when idle) and its pages reloaded. The agent's answer says so once
@@ -1059,6 +1132,7 @@ async function browserStep(
       reason: e instanceof Error ? e.message.slice(0, 160) : "unknown",
     });
   });
+  if (cutAtAnswer) cutOff(ctx, profileId, spec.name);
   if (spec.name === "chrome_tabs" && tabsIn(rest).length > 0)
     tabsOpen(
       profileId,
@@ -1081,8 +1155,9 @@ async function browserStep(
     // which needs that picture, was due and not posted
     if (await pictureAllowed(profileId, list, undefined)) {
       try {
-        const shot = await sb.screenshot(profileId);
-        frame = Buffer.from(shot.bytes).toString("base64");
+        // not a picture of what a person does who took the controls meanwhile
+        const shot = cut() ? null : await sb.screenshot(profileId);
+        if (shot && !cut()) frame = Buffer.from(shot.bytes).toString("base64");
       } catch {
         /* a step without a picture */
       }
@@ -1117,6 +1192,7 @@ async function personalCall(ctx: CompCtx, spec: ToolSpec, args: ToolArgs): Promi
       args,
       agent: { id: ctx.principal.id, name: ctx.principal.id },
       space: ctx.space,
+      ...(ctx.actingFor ? { person: ctx.actingFor } : {}),
       ...(ctx.thread ? { thread: ctx.thread } : {}),
       timeoutMs: Math.min(spec.timeoutMs ?? DEFAULT_TOOL_MS, MAX_TOOL_MS),
     });
@@ -1144,7 +1220,8 @@ async function chromeCards(ctx: CompCtx, port: PersonalChrome, out: ToolAnswer):
   const at = ctx.now();
   try {
     const heldId = typeof out["heldId"] === "string" ? out["heldId"] : "";
-    const held = heldId ? await port.held(heldId) : null;
+    const person = ctx.actingFor ?? "";
+    const held = heldId && person ? await port.held(heldId, person) : null;
     if (heldId && held) {
       await ctx.call("browser.cards.post", {
         threadId: thread,
@@ -1165,8 +1242,8 @@ async function chromeCards(ctx: CompCtx, port: PersonalChrome, out: ToolAnswer):
     }
     if (heldId && held) {
       // the step block above the held card: what the agent did, then what waits for the person
-      const plan = port.plan(agent);
-      const frameNow = port.frame(agent);
+      const plan = port.plan(agent, person);
+      const frameNow = port.frame(agent, person);
       if (plan && plan.steps.length > 0) {
         const steps = plan.steps.map((text, i) => ({ text, state: i < plan.done ? "done" : "todo" }));
         steps.push({
@@ -1190,7 +1267,7 @@ async function chromeCards(ctx: CompCtx, port: PersonalChrome, out: ToolAnswer):
         });
       }
     }
-    const f = port.frame(agent);
+    const f = person ? port.frame(agent, person) : null;
     const key = `${agent}|${thread}`;
     const prev = lastStep.get(key);
     if (f && (prev === undefined || at - prev >= LIVE_GAP_MS)) {
@@ -1213,7 +1290,7 @@ export async function run(
   spec: ToolSpec,
   args: ToolArgs,
 ): Promise<ToolAnswer> {
-  const r = await prepare(ctx, whereOf(input), spec);
+  const r = await prepare(ctx, whereOf(input), spec).catch(notRun);
   if (!r) return spec.asleep ?? {};
   return call(ctx, r, spec, args);
 }
@@ -1337,6 +1414,8 @@ export async function keepShot(
     content: { base64: png },
     idempotencyKey: `cmpshot:${c.computerId}:${mintId("shot", at)}`,
   })) as { file: { fileId: string } };
-  setComputer(ctx.db, c.computerId, { last_frame_at: at, last_frame_file: made.file.fileId });
+  // the last picture is shown to everybody who sees the computer: never one a person made while they had the controls
+  if (c.state !== "takeover")
+    setComputer(ctx.db, c.computerId, { last_frame_at: at, last_frame_file: made.file.fileId });
   return { fileId: made.file.fileId, width, height, ...(page ?? {}), ...(note ? { note } : {}) };
 }

@@ -29,11 +29,16 @@ const digestRow = t.obj({
 });
 const reason = t.enm("overdue", "blocked", "slipped");
 const checklistItem = t.enm(
+  "enter_license",
+  "license_other",
+  "license_grace",
+  "connect_ai_account",
   "photo_and_title",
   "connect_mailbox_and_calendar",
   "meet_assistant",
   "open_first_project",
   "import",
+  "invite_someone",
 );
 
 export default defineManifest({
@@ -123,6 +128,24 @@ export default defineManifest({
       tool: "meta",
       offline: "queue",
     }),
+    write(
+      "home.undo_item",
+      "Undo one item of my digest through the decision's own undo (the run it names): only the undos the digest may carry run, and the run's own rules decide whether I may",
+      {
+        in: { digestId, index: t.int({ minimum: 0, maximum: 6 }) },
+        out: { undone: t.bool(), result: t.opt(t.json()) },
+        level: "use",
+        idem: "natural",
+        risk: "high",
+        audit: "always",
+        gate: {
+          act: "none",
+          reason: "the person presses Undo on their own digest, and runs.undo, which checks Manage on the run and holds what needs holding, is what runs",
+        },
+        errors: ["validation.not_found", "validation.precondition_failed", "permission.on_hold"],
+        agent: false,
+      },
+    ),
     read(
       "home.activity",
       "See all: the full activity for the digest period on records I follow, my agents, and my routines",
@@ -175,9 +198,9 @@ export default defineManifest({
       tool: "meta",
       label: "filter",
     }),
-    read("home.checklist", "The first-run checklist: five items, hidden once all are done or dismissed", {
+    read("home.checklist", "The first-run checklist: seven items, hidden once all are done or dismissed", {
       in: {},
-      out: { visible: t.bool(), items: t.arr(t.obj({ key: checklistItem, title: t.str(), done: t.bool() })) },
+      out: { visible: t.bool(), items: t.arr(t.obj({ key: checklistItem, title: t.str(), done: t.bool(), ask: t.opt(t.str()), askName: t.opt(t.str()) })) },
       tool: "meta",
     }),
     write("home.dismiss_checklist", "Dismiss the first-run checklist", {

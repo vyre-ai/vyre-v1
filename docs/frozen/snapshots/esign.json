@@ -6,14 +6,14 @@
     "esign.health@1": "5359db46270b86464f1af1a337d2ca5f75b17b0f81d9ac1fbb22d0b61bdc972f",
     "esign.hook@1": "804b9b131af360d29181e97119f4f522d8e18b8549d16f5a2ffdfbd345d64b3e",
     "esign.list@1": "877b647443c64dc1bd46ca7632dcb75cde39184ba19112d5951a202d153218e0",
-    "esign.provider_set@1": "f02d3e42811b7054f970a67a54106d3c51f7781f6360860a7bc405ea7c59004d",
+    "esign.provider_set@1": "6723f31f11e0ffc5af6e9fe59c6e4930849ce821da7a361439f2157124ca8a22",
     "esign.providers@1": "dcec757cce0b5fff8b374b8d4d93f87e12b104e608a57e8a4fd1671f8c9a09b6",
     "esign.remind@1": "e4da51e63f4b0c9aa9c83c0f5d5913a4cc7eff6d5cc6f5620e298a75f24cdd76",
     "esign.send@1": "4267b020f43bbf9b957aee6b6831821c50b6f79e3dd6c631d1c5c56eead0733b",
     "esign.signer_act@1": "c7be9ffe8d82aa6507b44264df86b3cdd4158807bfc8d7b39dd8cc419ce31bd3",
     "esign.signer_doc@1": "480f29749173a4f2ba8110868eeebf55f5b6b42eec747661877bc61278210fc8",
     "esign.signer_view@1": "7f302f815870541d9e79edcf94c66e1ad8e40862543e3a9e519c781e27a86264",
-    "esign.status@1": "aa195b91ea8c0b8f31d0a2005bee6be61ecf9eabccec631cbe93056a1cbe85aa",
+    "esign.status@1": "dbe3c50cd4417fcf6240f86d5c09ab0368a7f089bac6cef0b1a5ac968495107e",
     "esign.verify@1": "b6f29c97e52d348bf712fce19ca31cbe7811a57418a8936678fb4c543b2deb8a"
   },
   "events": {

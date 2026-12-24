@@ -155,6 +155,7 @@ export default defineManifest({
       "audit.archive",
       "System: move audit rows older than the retention window into the encrypted archive file (called by the governance job)",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         ...V,
         in: { before: t.ts() },
         out: { archived: t.int({ minimum: 0 }) },

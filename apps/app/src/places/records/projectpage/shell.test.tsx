@@ -457,3 +457,62 @@ test("a Space owner or admin keeps role control when someone else is Lead; a pla
     off();
   }
 });
+
+test("taking somebody off a project asks about the chats they still have: take them out first, keep them second", async () => {
+  const { act } = await import("react");
+  for (const choice of ["still-in-out", "still-in-keep"]) {
+    const off = installDom();
+    widen(1280);
+    try {
+      const calls: Array<{ cap: string; input: Record<string, unknown> }> = [];
+      let refuse = true;
+      const t = setup({
+        "projects.members.remove": () => ({
+          removed: true,
+          stillIn: [
+            { threadId: "thr_1", title: "Just us", ownerId: "usr_maya", youMayRemove: true },
+            { threadId: "thr_2", title: "Numbers", ownerId: "usr_omar", youMayRemove: false },
+          ],
+        }),
+        "threads.members.remove": (input: Record<string, unknown>) => {
+          calls.push({ cap: "threads.members.remove", input });
+          if (refuse) {
+            refuse = false;
+            throw new Error("not now");
+          }
+          return {};
+        },
+      });
+      const root = await mount(createRoot, page(t));
+      await flush();
+      await press(find(root, "project-members"));
+      await flush();
+      const at = { pageX: 20, pageY: 20, clientX: 20, clientY: 20 };
+      await act(async () => {
+        (find(root, "people-row-usr_omar")?.props["onContextMenu"] as (e: unknown) => void)({ preventDefault() {}, nativeEvent: at, ...at });
+      });
+      await flush();
+      await press(find(root, "menu-item-Remove"));
+      await flush();
+      await flush();
+      assert.ok(find(root, "still-in"), "the question is asked");
+      assert.ok(find(root, "still-in:thr_1") && find(root, "still-in:thr_2"), "both chats are named");
+      await press(find(root, choice));
+      await flush();
+      if (choice === "still-in-keep") {
+        assert.equal(calls.length, 0);
+      } else {
+        assert.ok(find(root, "still-in-failed"), "a refusal is said and the question stays");
+        await press(find(root, choice));
+        await flush();
+        assert.deepEqual(calls.map((c) => c.input), [
+          { threadId: "thr_1", personId: "usr_omar" },
+          { threadId: "thr_1", personId: "usr_omar" },
+        ]);
+      }
+      assert.equal(find(root, "still-in"), null);
+    } finally {
+      off();
+    }
+  }
+});

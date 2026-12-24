@@ -9,6 +9,11 @@ export interface TalkDb {
 }
 export interface TalkCtx {
   space: string;
+  /** how deep in nested capability calls this is (0 = a caller outside), and whether another module only forwarded someone else call: what lib/trust.ts isSystemCall reads */
+  depth?: number | undefined;
+  forwarded?: boolean | undefined;
+  /** the capability whose handler made this nested call (set by the pipeline) */
+  callerCap?: string | undefined;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string | undefined;
   thread?: string | undefined;
@@ -47,6 +52,11 @@ export interface TalkHost {
       /** seconds the token should live; the check asks for 1 */ ttl?: number;
     },
   ): Promise<{ token: string; expiresIn: number }>;
+  /** Text to audio for one sentence, from the key at a handle (the Space key: no asker). 16 kHz mono 16-bit, whole. */
+  speak(
+    ctx: TalkCtx,
+    p: { provider: string; handle: string; asker?: string; voiceId: string; text: string; model?: string },
+  ): Promise<{ pcm: Uint8Array }>;
 }
 let host: TalkHost | null = null;
 export function setTalkHost(h: TalkHost | null): void {

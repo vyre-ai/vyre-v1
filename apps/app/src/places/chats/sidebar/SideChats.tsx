@@ -610,6 +610,14 @@ export function SideChats({
               data.nav.openTasks?.();
               leave();
             }}
+            {...(data.nav.openGoals
+              ? {
+                  openGoals: () => {
+                    data.nav.openGoals!();
+                    leave();
+                  },
+                }
+              : {})}
             fold={(s) => port.setFold(s, !port.folds().has(s))}
             toggleMore={(s) => {
               if (!more.has(s) && s !== "needs") loadRest(s as (typeof SECTIONS_PAGED)[number]);

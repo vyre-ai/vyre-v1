@@ -4,7 +4,7 @@
 // DECISION: the Run module does not know about holds (they are governance's); governance checks the Run's subject and thread before it calls runs.erase, and the age purge reports no skipped count.
 import type { RunsCtx } from "../projections.ts";
 
-const TABLES = ["runs_steps", "runs_step_notes", "runs_waits", "runs_extra", "runs_alerts", "runs_trigger"] as const;
+const TABLES = ["runs_steps", "runs_step_notes", "runs_waits", "runs_extra", "runs_alerts", "runs_trigger", "runs_reads"] as const;
 const DEFAULT_LIMIT = 500;
 
 function removeRun(ctx: RunsCtx, id: string): void {

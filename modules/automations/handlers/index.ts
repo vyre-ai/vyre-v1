@@ -70,8 +70,13 @@ import {
 import { connectOptions, home } from "./home.ts";
 import { fire, replay, retry, run, stop, test, testEvents } from "./triggers.ts";
 import { readiness, stageOffers, whyNot, wouldRun } from "./clear.ts";
+import { guarded } from "../shut.ts";
+import { canView } from "./defs.ts";
 
-export const handlers = {
+import { confirmMine } from "./confirm-mine.ts";
+
+const all = {
+  "automations.confirm_mine": confirmMine,
   "automations.watches.check": watchCheck,
   "automations.watches.list": watchesList,
   "automations.watches.remove": watchRemove,
@@ -150,12 +155,14 @@ export const handlers = {
   "automations.connector_card": connectorCard,
   "automations.code_reach": () => ({ ok: true }),
   "automations.step_ask": (ctx: AutoCtx) => {
-    // the step engine's marker (steps-core control.ts): only a call another capability made, or the host itself, may use it; a member's or an agent's own call is refused
-    if (!isSystemCall(ctx as Parameters<typeof isSystemCall>[0]))
+    // the step engine's marker (steps-core control.ts): only a call another capability made, or the host itself, may use it; a member's or an agent's own call is refused. After a person's yes the
+    // held call runs again as the asker's own, not as the server's; approvedBy is set only by that resume path, and this does nothing but answer ok, so it may pass
+    if (!isSystemCall(ctx as Parameters<typeof isSystemCall>[0]) && ctx.approvedBy === undefined)
       raise(ctx, "permission.no_grant", "That is for the server's steps, not for a person or an agent.", {
         reason: "system_call",
       });
-    return { ok: true };
+    // who said yes, kept with the answer: the step that goes on reads it back under the same key
+    return { ok: true, ...(ctx.approvedBy !== undefined ? { yesOf: ctx.approvedBy } : {}) };
   },
   "automations.readiness": readiness,
   "automations.would_run": wouldRun,
@@ -167,3 +174,6 @@ export const handlers = {
   "automations.runs_as.get": runsAsGet,
   "automations.webhook_url.rotate": webhookRotate,
 };
+
+/** Whoever may not open what an agent had read for an Automation does not get its words by any of these (shut.ts). */
+export const handlers = guarded(all, canView);

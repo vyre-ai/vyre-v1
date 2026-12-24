@@ -1,0 +1,1 @@
+- The release run on GitHub gives the 35 longest tests five minutes each instead of two, so a test that is only slow is no longer stopped as if it had failed. All other tests keep two minutes.

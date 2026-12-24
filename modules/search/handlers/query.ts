@@ -44,11 +44,19 @@ export interface Federated {
   cap: string;
   /** What to send the capability, when it is not `{ q, limit }`. */
   input?(q: string): Record<string, unknown>;
-  hits(out: unknown, q: string): Omit<Hit, "score">[];
+  hits(out: unknown, q: string, ctx?: SearchCtx): Omit<Hit, "score">[];
 }
 type AgentHit = { agentId?: string; name?: unknown; role?: unknown; updatedAt?: unknown };
+type FolderHit = { folderId?: string; name?: unknown; path?: unknown; updatedAt?: unknown };
 type ChatHit = { threadId?: string; snippet?: unknown; at?: unknown; thread?: { kind?: string; title?: unknown } };
 type NoteHit = { noteId?: unknown; title?: unknown; snippet?: unknown; updatedAt?: unknown };
+type TitledHit = { id?: string; projectId?: string; title?: unknown; summary?: unknown; outcome?: unknown; updatedAt?: unknown };
+/** Every typed word is in the title or the summary, as the agents provider matches. */
+function namedIn(x: TitledHit, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = `${typeof x.title === "string" ? x.title : ""} ${typeof x.summary === "string" ? x.summary : ""}`.toLowerCase();
+  return words.length > 0 && words.every((w) => hay.includes(w));
+}
 export const FEDERATED: readonly Federated[] = [
   {
     kind: "note",
@@ -63,6 +71,23 @@ export const FEDERATED: readonly Federated[] = [
           ...(typeof n.snippet === "string" && n.snippet ? { snippet: n.snippet } : {}),
           link: `vyre://note/${n.noteId as string}`,
           ...(typeof n.updatedAt === "number" ? { updatedAt: n.updatedAt } : {}),
+        })),
+  },
+  {
+    // a folder is found by its name, an empty one too: files.folder.search answers as the asker, so a folder they may not view is not found. An agents home is Vyres own working set, as for its files.
+    kind: "folder",
+    cap: "files.folder.search",
+    input: (q) => ({ q, limit: 50 }),
+    hits: (out, _q, ctx) =>
+      ((out as { folders?: FolderHit[] } | null)?.folders ?? [])
+        .filter((f) => typeof f.folderId === "string" && typeof f.name === "string" && (ctx?.principal.kind === "agent" || !String(f.path).startsWith("Agents/")))
+        .map((f) => ({
+          kind: "folder" as const,
+          id: f.folderId as string,
+          title: f.name as string,
+          ...(typeof f.path === "string" ? { path: f.path } : {}),
+          link: `vyre://folder/${f.folderId as string}`,
+          ...(typeof f.updatedAt === "number" ? { updatedAt: f.updatedAt } : {}),
         })),
   },
   {
@@ -91,9 +116,42 @@ export const FEDERATED: readonly Federated[] = [
     },
   },
   {
+    // goals and projects are found by their words in the asker's own lists (goals.list and projects.list answer as the asker, so exactly what they may open is what they find); their words are not in the shared index
+    kind: "goal",
+    cap: "goals.list",
+    input: () => ({ scope: "all" }),
+    hits: (out, q) =>
+      ((out as { goals?: TitledHit[] } | null)?.goals ?? [])
+        .filter((g) => typeof g.id === "string" && namedIn(g, q))
+        .map((g) => ({
+          kind: "goal" as const,
+          id: g.id as string,
+          title: typeof g.title === "string" && g.title ? g.title : "Goal",
+          link: `vyre://goal/${g.id as string}`,
+          ...(typeof g.updatedAt === "number" ? { updatedAt: g.updatedAt } : {}),
+        })),
+  },
+  {
+    kind: "project",
+    cap: "projects.list",
+    input: () => ({ limit: 200 }),
+    hits: (out, q) =>
+      ((out as { projects?: TitledHit[] } | null)?.projects ?? [])
+        .filter((p) => typeof p.projectId === "string" && namedIn(p, q))
+        .map((p) => ({
+          kind: "project" as const,
+          id: p.projectId as string,
+          title: typeof p.title === "string" && p.title ? p.title : "Project",
+          ...(typeof p.summary === "string" && p.summary ? { snippet: p.summary } : {}),
+          link: `vyre://project/${p.projectId as string}`,
+        })),
+  },
+  {
     // a private chat's words are never in the shared index (the service may not open it); its person finds them here, answered by chat.search as the asker, so exactly the people who can open it can find it
     kind: "chat",
     cap: "chat.search",
+    // by the words: comparing by meaning scores up to 200 messages and takes seconds, and this runs on every letter typed
+    input: (q) => ({ q, limit: FEDERATED_LIMIT, mode: "keyword" }),
     hits: (out) => {
       const seen = new Set<string>();
       const list: Omit<Hit, "score">[] = [];
@@ -125,7 +183,7 @@ async function federated(ctx: SearchCtx, input: QueryInput, have: ReadonlySet<st
     if (input.types && input.types.length > 0 && !input.types.includes(p.kind)) continue;
     try {
       const got = p
-        .hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: FEDERATED_LIMIT }), input.q)
+        .hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: FEDERATED_LIMIT }), input.q, ctx)
         .filter((h) => !have.has(`${h.kind}:${h.id}`))
         .slice(0, FEDERATED_LIMIT);
       got.forEach((h, i) => out.push({ ...h, score: 1 / (RRF + i) }));
@@ -400,6 +458,8 @@ export interface QueryInput {
 }
 export interface Candidate {
   n: number;
+  /** The title is exactly what was typed. */
+  exact?: boolean;
 }
 
 /** The filters that are part of the MATCH, so a rare kind, type or folder is found by its own posting list, not by scanning every match of a broad prefix. */
@@ -415,7 +475,20 @@ function filterMatch(input: QueryInput): string {
   return m;
 }
 
-/** Full text candidates, best first. Type-ahead is newest first (title matches before body matches); three characters and up are ranked by BM25 with the title worth eight bodies. */
+/** Items whose whole title was typed. Every longer title that starts the same way ties with them in the ranking below and can push them past the cap, so they are looked up on their own. */
+function exactTitles(ctx: SearchCtx, input: QueryInput, f: string): Candidate[] {
+  const typed = input.q.trim().toLowerCase();
+  const phrase = wordsOf(input.q).join(" ").replaceAll('"', "");
+  return rowsOf(
+    ctx.db,
+    "SELECT d.n, d.title FROM search_fts JOIN search_docs d ON d.n = search_fts.rowid WHERE search_fts MATCH ? ORDER BY length(d.title), d.n DESC LIMIT 50",
+    `title : ^"${phrase}"${f}`,
+  )
+    .filter((r) => str(r["title"]).trim().toLowerCase() === typed)
+    .map((r) => ({ n: Number(r["n"]), exact: true }));
+}
+
+/** Full text candidates, best first: exact titles, then the rest. Type-ahead is newest first (title matches before body matches); three characters and up are ranked by BM25 with the title worth eight bodies. */
 export function keywordCandidates(ctx: SearchCtx, input: QueryInput, cap: number): Candidate[] {
   const match = matchText(input.q);
   if (!match) return [];
@@ -425,20 +498,18 @@ export function keywordCandidates(ctx: SearchCtx, input: QueryInput, cap: number
     rowsOf(ctx.db, `SELECT rowid AS n FROM search_fts WHERE search_fts MATCH ? ORDER BY ${order} LIMIT ?`, m, cap).map(
       (r) => ({ n: Number(r["n"]) }),
     );
-  if (longest <= SHORT_QUERY) {
-    const seen = new Set<number>();
-    const out: Candidate[] = [];
-    for (const c of [
-      ...rows(`title : (${match})${f}`, "rowid DESC"),
-      ...rows(`{title body} : (${match})${f}`, "rowid DESC"),
-    ])
-      if (!seen.has(c.n)) {
-        seen.add(c.n);
-        out.push(c);
-      }
-    return out.slice(0, cap);
-  }
-  return rows(`{title body} : (${match})${f}`, "bm25(search_fts, 8.0, 1.0, 0.0, 0.0, 0.0)");
+  const ranked =
+    longest <= SHORT_QUERY
+      ? [...rows(`title : (${match})${f}`, "rowid DESC"), ...rows(`{title body} : (${match})${f}`, "rowid DESC")]
+      : rows(`{title body} : (${match})${f}`, "bm25(search_fts, 8.0, 1.0, 0.0, 0.0, 0.0)");
+  const seen = new Set<number>();
+  const out: Candidate[] = [];
+  for (const c of [...exactTitles(ctx, input, f), ...ranked])
+    if (!seen.has(c.n)) {
+      seen.add(c.n);
+      out.push(c);
+    }
+  return out.slice(0, cap);
 }
 
 export async function query(
@@ -483,6 +554,8 @@ export async function query(
         fused.get(n)!.score += 0.25 / (RRF + i);
       });
   }
+  // an exact title is first, whatever its age or meaning score
+  for (const c of kw) if (c.exact) fused.get(c.n)!.score += 1;
   const order = [...fused.entries()].sort((a, b) => b[1].score - a[1].score || b[0] - a[0]);
 
   const kinds = input.types && input.types.length > 0 ? new Set<string>(input.types) : null;

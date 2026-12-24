@@ -8,6 +8,8 @@ import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import { belowPhone } from "../../../../../../ui/src/SidePane/layout.ts";
 import { Overlay } from "../../../../../../ui/src/Overlay/index.tsx";
 import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
+import { returnFocus } from "../../../../../../ui/src/Dialog/sheet-keys.ts";
+import type { KeyDocument } from "../../../../../../ui/src/Dialog/sheet-keys.ts";
 import type { TerminalData } from "../terminal/data.ts";
 import { useOnline } from "../mounts/live.ts";
 import { TerminalTab } from "../mounts/lazy-pages.tsx";
@@ -19,6 +21,8 @@ import { folderWords, groupSessions, sessionTitle, sessionWords, terminalBar } f
 import type { WorkspaceSession } from "./work-model.ts";
 
 const RAIL = 208;
+/** How long a press on Take over stands on its own: two reads of the list (one every 5 seconds, workspace-data.ts) and their way here, because taking it again after a quiet end changes nothing in the list by itself. */
+const TOOK_MS = 12_000;
 
 export function TerminalSheet({
   data,
@@ -64,17 +68,12 @@ export function TerminalSheet({
     gave !== sel &&
     ((current0?.heldBy !== undefined && current0.heldBy === me) ||
       (took === sel && (current0?.heldBy === undefined || current0.heldBy === me)));
-  // the local "I took it" bridges only until the list agrees (or 4 seconds): after that the server's word is the only one, so a hold that expired is seen as lost
-  const heldByMe = current0?.heldBy !== undefined && current0.heldBy === me;
+  // the local "I took it" bridges TOOK_MS, also after the list agreed: a list asked before the take-over can still come in later, and keys typed under it were lost. After that the server's word is the only one, so a hold that expired is seen as lost
   useEffect(() => {
     if (took === null) return undefined;
-    if (heldByMe) {
-      setTook(null);
-      return undefined;
-    }
-    const t = setTimeout(() => setTook(null), 4000);
+    const t = setTimeout(() => setTook(null), TOOK_MS);
     return () => clearTimeout(t);
-  }, [took, heldByMe]);
+  }, [took]);
   const wasMine = useRef(false);
   useEffect(() => {
     if (wasMine.current && !mine && gave !== sel) setLost(sel);
@@ -88,7 +87,11 @@ export function TerminalSheet({
   const [lines, setLines] = useState<Record<string, true>>({});
   const [hiddenPrompt, setHiddenPrompt] = useState(false);
   // the first drawing of the screen ends a start; a connection that is down says Reconnecting and the lines stay
-  const [ready, setReady] = useState(false);
+  const [drawn, setDrawn] = useState<Record<string, true>>({});
+  const ready = drawn[sel] === true;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const setReady = (): void => setDrawn((m) => (m[sel] ? m : { ...m, [sel]: true }));
   const openedAt = useRef(Date.now());
   const drawnRef = useRef(onDrawn);
   drawnRef.current = onDrawn;
@@ -155,6 +158,8 @@ export function TerminalSheet({
     takingRef.current = true;
     setBusy(true);
     setAsking(false);
+    // the pressed button goes away: the cursor goes to the screen now, so what is typed before the answer is kept and sent
+    frame.current?.querySelector?.<HTMLElement>('[data-testid="terminal-screen"]')?.focus();
     void data
       .call("terminal.take_over", { terminalId: sel })
       .then((r) => {
@@ -198,6 +203,16 @@ export function TerminalSheet({
       .catch((e: unknown) => setSaid(e instanceof Error && e.message ? e.message : "That did not work. Try again."))
       .finally(() => setBusy(false));
   };
+  // the sheet takes the focus from what opened it: that button sits behind the sheet, and it would take the next Return for itself
+  const frame = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || embedded) return undefined;
+    const doc = (globalThis as { document?: KeyDocument }).document;
+    if (!doc) return undefined;
+    const back = returnFocus(doc);
+    frame.current?.focus?.(); // a drawn page without focus (the small tests) has nothing to move
+    return back;
+  }, [embedded]);
   // keys: Return takes the keyboard (deliberate, one key); a letter while you watch only nudges; Cmd+Shift+. closes while you hold
   useEffect(() => {
     if (Platform.OS !== "web") return undefined;
@@ -210,7 +225,7 @@ export function TerminalSheet({
         return;
       }
       if (mineRef.current || takingRef.current || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!watchOnly && e.key === "Enter" && current0?.heldBy === undefined && current0?.state !== "exited") {
+      if (!watchOnly && readyRef.current && e.key === "Enter" && current0?.heldBy === undefined && current0?.state !== "exited") {
         e.preventDefault();
         take();
       } else if (!watchOnly && e.key.length === 1) {
@@ -222,7 +237,7 @@ export function TerminalSheet({
     return () => doc.removeEventListener("keydown", onKey);
     // take and close read the latest state through refs and the selected terminal
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, current0?.heldBy, current0?.state]);
+  }, [sel, current0?.heldBy, current0?.state, watchOnly]);
   // inside the sheet a terminal opened from the tab replaces the one shown; closing the tab closes the sheet
   const inner = useMemo<TerminalData>(
     () => ({ ...data, nav: { ...data.nav, openTerminal: (t: string) => setSel(t), closeTab: onClose } }),
@@ -282,6 +297,8 @@ export function TerminalSheet({
     said,
     startedMs: Date.now() - openedAt.current,
   });
+  // a letter while you only watch: the way to type is said, also where the bar has no second line of its own (a narrow window, or a keyboard that went back)
+  const hint = nudge && (bar.action === "take" || bar.action === "ask");
   const content = (
     <>
       <View style={[st.head, narrow && st.headNarrow]}>
@@ -310,13 +327,13 @@ export function TerminalSheet({
             ]}
           >
             {bar.title ? (
-              <Text style={st.barBold} numberOfLines={1}>
+              <Text style={st.barBold} numberOfLines={narrow ? undefined : 1}>
                 {bar.title}
               </Text>
             ) : null}
-            {bar.note && (!narrow || bar.action === null) ? (
-              <Text style={[st.barNote, nudge && st.barNudge]} numberOfLines={1}>
-                {nudge ? "Press Take over to type." : bar.note}
+            {hint || (bar.note && (!narrow || bar.action === null)) ? (
+              <Text style={[st.barNote, hint && st.barNudge]} numberOfLines={narrow ? undefined : 1}>
+                {hint ? "Press Take over to type." : bar.note}
               </Text>
             ) : null}
             {bar.action === "take" ? (
@@ -396,7 +413,7 @@ export function TerminalSheet({
               key={sel}
               call={data.call}
               terminalId={sel}
-              keys={mine && !ended}
+              keys={mine && !ended && ready}
               taking={takingRef}
               seat={seat}
               newKey={data.newKey}
@@ -404,11 +421,11 @@ export function TerminalSheet({
               onSaid={setSaid}
               onHidden={(h) => {
                 setHiddenPrompt(h);
-                setReady(true);
+                setReady();
               }}
               onUnsupported={() => {
                 // the line terminal draws what the host has at once: the start is over, whatever the workspace read still says
-                setReady(true);
+                setReady();
                 setLines((m) => ({ ...m, [sel]: true }));
               }}
             />
@@ -427,6 +444,8 @@ export function TerminalSheet({
     <Overlay>
       <SheetScrim windowWidth={win.width} />
       <View
+        ref={frame as never}
+        tabIndex={-1}
         testID="terminal-popup"
         role="dialog"
         aria-modal
@@ -442,6 +461,7 @@ export function TerminalSheet({
 const st = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   veil: {
+    outlineWidth: 0,
     position: "fixed" as never,
     top: 0,
     left: 0,
@@ -475,11 +495,11 @@ const st = StyleSheet.create({
     borderRadius: 9,
     backgroundColor: "var(--sunk)" as string,
   },
-  barFull: { width: "100%" as unknown as number, flexShrink: 0 },
+  barFull: { width: "100%" as unknown as number, flexShrink: 0, paddingVertical: 6 },
   barWait: { backgroundColor: "var(--warn-soft, var(--sunk))" as string },
   barBad: { backgroundColor: "var(--danger-soft, var(--sunk))" as string },
   barMine: { backgroundColor: "var(--accent-soft, var(--sunk))" as string },
-  barBold: { fontSize: 13, fontWeight: "600", color: "var(--ink)" as string },
+  barBold: { fontSize: 13, fontWeight: "600", color: "var(--ink)" as string, flexShrink: 1 },
   barNote: { fontSize: 12.5, color: "var(--ink-3)" as string, flexShrink: 1 },
   barNudge: { color: "var(--ink)" as string },
   body: { flex: 1, minHeight: 0, flexDirection: "row" },

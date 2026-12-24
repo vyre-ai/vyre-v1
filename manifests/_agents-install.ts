@@ -73,6 +73,7 @@ export const installCapabilities: CapabilityDef[] = [
     "install.from_link",
     "Read a GitHub link (pinned to a commit) or an MCP server address and say what it is: a skill, a plugin, a local MCP server, a remote MCP server or a site, what it does, what it needs (network, Vault keys, files) and who can get it. Nothing is installed",
     {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { url: t.str({ examples: ["https://github.com/anthropics/skills/tree/main/pdf"] }) },
       out: { plan },
       perm: null,
@@ -182,6 +183,7 @@ export const installCapabilities: CapabilityDef[] = [
     },
   ),
   write("install.remove", "Take back an install: its skill, plugin or connection is removed", {
+    gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
     in: { installId: insId },
     out: { removed: t.bool() },
     perm: null,
@@ -218,8 +220,9 @@ export const installCapabilities: CapabilityDef[] = [
   }),
   write(
     "skills.save",
-    "Write a skill as its owner (the person, or an agent they own; an agent writes its own) or as an agent given edit: a new skill, or a new version of one. Every save is a version",
+    "Write a new skill or a new version, as its owner (a person or their agent; an agent writes its own) or an agent given edit. Every save is a version",
     {
+      gate: { act: "authority", scope: "code", when: "skills.brings_servers(input)" },
       in: {
         text: t.str(),
         files: t.opt(t.rec(t.str())),
@@ -227,6 +230,7 @@ export const installCapabilities: CapabilityDef[] = [
         ownerAgentId: t.opt(id.agent),
         source: t.opt(t.str()),
         summary: t.opt(t.str()),
+        keep: t.opt(t.bool()),
       },
       out: { skill: skillRef },
       perm: null,
@@ -241,6 +245,7 @@ export const installCapabilities: CapabilityDef[] = [
         "validation.bad_input",
         "validation.too_large",
         "validation.not_found",
+        "validation.precondition_failed",
         "permission.role_lacks_permission",
       ],
     },

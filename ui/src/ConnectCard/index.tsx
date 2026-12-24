@@ -56,6 +56,8 @@ export interface ConnectCardProps {
   problem?: "permission" | undefined;
   /** Ask: the hosts the key is sent to ("a, b"), said before the person saves, built in or not, so Connect is an informed yes. */
   checksWith?: string | undefined;
+  /** Ask, for an app that is not on Vyre's list: the name of who added it. The hosts line then says so. */
+  addedBy?: string | undefined;
   /** Ask, wrong or offline: the connector is published but no call to the app has ever succeeded, so the first one may need a fix. */
   untested?: boolean | undefined;
   /** One line when a typed key was kept but could not be connected ("Your key is saved in Mine. Couldn't connect."). */
@@ -351,6 +353,12 @@ export function ConnectCard(p: ConnectCardProps): ReactElement {
               ))}
             </View>
           ) : null}
+          {/* an app that is not on Vyre's list says who added it and where the key goes, above the field the key is typed in */}
+          {p.checksWith && p.addedBy && !working ? (
+            <Text style={st.sub} testID={`${id}-checks`}>
+              {`${p.addedBy} added this app. It isn't on Vyre's list. Your key goes to ${hostsSaid(p.checksWith)}.`}
+            </Text>
+          ) : null}
           {/* ui-rows-lint: not a list (one secure field for each thing the service needs) */}
           {p.fields.map((f, i) => (
             <SecretField
@@ -382,7 +390,7 @@ export function ConnectCard(p: ConnectCardProps): ReactElement {
               </Text>
             </View>
           ) : null}
-          {p.checksWith && !working ? (
+          {p.checksWith && !p.addedBy && !working ? (
             <Text style={st.sub} testID={`${id}-checks`}>{`Your key is sent only to ${hostsSaid(p.checksWith)}`}</Text>
           ) : null}
           {p.untested && !working ? (

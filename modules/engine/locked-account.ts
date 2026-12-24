@@ -13,6 +13,8 @@ export interface LockedDeps {
   held?: (person: string) => boolean;
   /** Will this turn run on the person's own computer (placement)? Their sign-in lives there, so the server not holding it does not matter. */
   onDevice?: (q: AccountQuery) => Promise<boolean>;
+  /** Is a question whether this paid key may answer here still open? Then a closed sign-in is no way round it: money waits for the yes. */
+  asked?: (q: AccountQuery, ref: string) => boolean;
   postAs?: PostAs;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
 }
@@ -59,6 +61,7 @@ export function skipLocked(d: LockedDeps): (q: AccountQuery) => Promise<Resolved
         skipped.push(next.ref);
         continue;
       }
+      if (d.asked?.(q, next.ref)) return { ...next, fellBack: true };
       const key = `${q.threadId}|${q.agentId}|${first.ref}|${next.ref}`;
       if (d.postAs && !said.has(key)) {
         said.add(key);

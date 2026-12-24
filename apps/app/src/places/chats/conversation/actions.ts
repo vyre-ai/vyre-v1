@@ -3,6 +3,7 @@
 import { isAssistantRow } from "../../../../../../lib/agent-kind.ts";
 import { KNOWN_CODES, installProgram, ranOnText, wordsFor } from "./status.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { INLINE_LIMIT, storeFiles, uploadAttachments, uploadFolder } from "../../../../../../ui/src/v2/chat-upload.ts";
 import type { ConversationData } from "./data.tsx";
 import { exportAs } from "./export.ts";
 import type { ExportFormat } from "./export.ts";
@@ -455,7 +456,7 @@ export async function addPerson(data: ConversationData, personId: string, fromSt
   } satisfies CapMap["threads.members.add"]["in"]);
 }
 
-/** Starts a channel with the person: a new channel linked back to the chat. */
+/** Starts a channel with the person: a new channel; the chat itself stays private. */
 export async function startChannel(data: ConversationData, personId: string, key: string): Promise<void> {
   await data.call("threads.make_channel", {
     threadId: data.threadId,
@@ -502,59 +503,9 @@ export async function setModel(data: ConversationData, agentId: string, choice: 
   } satisfies CapMap["engine.set_model"]["in"]);
 }
 
-/* ---------- files that go with a message ---------- */
+/* ---------- files that go with a message (ui/src/v2/chat-upload.ts, shared with the new chat) ---------- */
 
-/** Most bytes sent inline in one call; a bigger file goes through the one-time upload address. */
-export const INLINE_LIMIT = 3 * 1024 * 1024;
-
-export function toBase64(bytes: Uint8Array): string {
-  let out = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) out += String.fromCharCode(...bytes.subarray(i, i + step));
-  return (globalThis as { btoa?: (s: string) => string }).btoa?.(out) ?? Buffer.from(bytes).toString("base64");
-}
-
-interface BlobLike {
-  arrayBuffer(): Promise<ArrayBuffer>;
-  size?: number;
-  type?: string;
-}
-const isBlob = (v: unknown): v is BlobLike =>
-  typeof v === "object" && v !== null && typeof (v as BlobLike).arrayBuffer === "function";
-
-/** The folder chat uploads go to: "Chat uploads" in the person's Personal folder, made the first time. */
-export async function uploadFolder(data: Pick<ConversationData, "call">): Promise<string> {
-  const tree = (await data.call("files.tree", {})) as CapMap["files.tree"]["out"];
-  const root = tree.roots.find((r) => r.key === "personal" && r.folderId);
-  if (!root?.folderId) throw new Error("No place to keep the file");
-  const list = (await data.call("files.list", {
-    section: "personal",
-    folder: root.folderId,
-  })) as CapMap["files.list"]["out"];
-  const have = list.folders.find((f) => f.name === "Chat uploads");
-  if (have) return have.folderId;
-  const made = (await data.call("files.folder.create", {
-    parentId: root.folderId,
-    name: "Chat uploads",
-    idempotencyKey: `chat-uploads:${root.folderId}`,
-  })) as CapMap["files.folder.create"]["out"];
-  return made.folder.folderId;
-}
-
-const withSuffix = (name: string, n: number): string => {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
-};
-
-/** Store each file in Files and return their ids, in order. A name already taken in the folder gets (2), (3). Nothing is sent if one cannot be read. */
-export async function uploadAttachments(
-  data: Pick<ConversationData, "call" | "putBlob">,
-  files: readonly Upload[],
-  key: string,
-): Promise<string[]> {
-  if (files.length === 0) return [];
-  return storeFiles(data, await uploadFolder(data), files, key);
-}
+export { INLINE_LIMIT, uploadFolder, uploadAttachments, storeFiles };
 
 /** What a stored upload needs (the call and the one-time upload address), from the shell's runtime or a place's data. */
 export function uploadDeps(rt: {
@@ -589,55 +540,6 @@ export async function postWithFiles(
     ...(attachments.length > 0 ? { attachments } : {}),
     ...extra,
   });
-}
-
-/** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3)). */
-export async function storeFiles(
-  data: Pick<ConversationData, "call" | "putBlob">,
-  folderId: string,
-  files: readonly Upload[],
-  key: string,
-): Promise<string[]> {
-  const ids: string[] = [];
-  try {
-    for (const [i, f] of files.entries()) {
-      if (!isBlob(f.file)) throw new Error(`${f.name} cannot be read`);
-      const bytes = new Uint8Array(await f.file.arrayBuffer());
-      const mime = f.mime || f.file.type || "application/octet-stream";
-      let content: { base64: string } | { blobId: string };
-      if (bytes.length <= INLINE_LIMIT) content = { base64: toBase64(bytes) };
-      else {
-        if (!data.putBlob) throw new Error(`${f.name} is too large to send here`);
-        const slot = (await data.call("files.upload_url", {
-          size: bytes.length,
-          mime,
-        })) as CapMap["files.upload_url"]["out"];
-        await data.putBlob(slot.url, bytes);
-        content = { blobId: slot.blobId };
-      }
-      let made: CapMap["files.create"]["out"] | undefined;
-      for (let n = 1; n <= 20 && !made; n++) {
-        try {
-          made = (await data.call("files.create", {
-            folderId,
-            name: n === 1 ? f.name : withSuffix(f.name, n),
-            content,
-            mime,
-            idempotencyKey: `${key}:${i}:${n}`,
-          })) as CapMap["files.create"]["out"];
-        } catch (e) {
-          if (!/duplicate/.test(JSON.stringify(e) + String((e as { code?: unknown })?.code ?? ""))) throw e;
-        }
-      }
-      if (!made) throw new Error(`${f.name} could not be saved`);
-      ids.push(made.file.fileId);
-    }
-  } catch (e) {
-    // the files stored before the failure are handed back on the error, so the send keeps them and a retry does not upload them again
-    if (e !== null && typeof e === "object") (e as { stored?: string[] }).stored = [...ids];
-    throw e;
-  }
-  return ids;
 }
 
 /* ---------- commands and message actions that cross threads ---------- */
@@ -728,6 +630,7 @@ export async function handOff(
     threadId: thread.threadId,
     toAgentId,
     note,
+    idempotencyKey: data.newKey(),
   } as CapMap["chat.handoff"]["in"])) as CapMap["chat.handoff"]["out"];
   return out.thread.threadId;
 }

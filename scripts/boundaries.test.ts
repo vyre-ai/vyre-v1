@@ -287,6 +287,25 @@ test("tests are exempt from B2, B3 and B4; named files, dynamicOk and ignoreImpo
   ]);
 });
 
+test("test tools are judged as tests are, and product code may not import one", () => {
+  if (!existsSync("scripts/boundaries.json")) return;
+  const shipped = JSON.parse(readFileSync("scripts/boundaries.json", "utf8")) as BoundariesFile;
+  const crypto = 'import c from "node:crypto";\n';
+  const bad = checkSources(
+    {
+      "ui/src/v2/mail/harness/shoot.mjs": crypto,
+      "modules/computers/tests/support/kit.ts": crypto,
+      "modules/forum/fixtures/harness.ts": crypto,
+      // a file only named harness is product code
+      "agent/src/tools/harness.ts": crypto,
+      "modules/forum/handlers/a.ts": 'import "../fixtures/harness.ts";\n',
+    },
+    shipped,
+    { deps: [] },
+  ).map((v) => `${v.rule} ${v.file}`);
+  assert.deepEqual(bad.sort(), ["B3 agent/src/tools/harness.ts", "testTool modules/forum/handlers/a.ts"]);
+});
+
 test("parseImports reads minified imports with no space before the braces, in both quote styles", () => {
   const src = `import{a}from'./a.ts';import{b}from"./b.ts";import type{C}from"./c.ts";export{d}from'./d.ts';export*from"./e.ts";import*as f from'./f.ts';import g from"./g.ts";`;
   assert.deepEqual(

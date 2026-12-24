@@ -257,7 +257,7 @@ export async function modelsList(
           ref,
           unsure,
           async (r, m) => {
-            await ctx.call("engine.complete", { accountRef: r, prompt: PROBE_PROMPT, model: m });
+            await ctx.call("engine.complete", { accountRef: r, prompt: PROBE_PROMPT, model: m, chats: [] });
           },
           ctx.now,
           isCli ? { parallel: CLI_PROBE_PARALLEL, timeoutMs: CLI_PROBE_TIMEOUT_MS } : {},
@@ -472,7 +472,7 @@ export async function probePick(ctx: EngineCtx, model: string): Promise<void> {
         ref,
         [model],
         async (r, m) => {
-          await ctx.call("engine.complete", { accountRef: r, prompt: PROBE_PROMPT, model: m });
+          await ctx.call("engine.complete", { accountRef: r, prompt: PROBE_PROMPT, model: m, chats: [] });
         },
         ctx.now,
         isCli ? { parallel: CLI_PROBE_PARALLEL, timeoutMs: CLI_PROBE_TIMEOUT_MS } : {},
@@ -536,6 +536,18 @@ export function abilities(model: string, provider: string): { tools: boolean; vi
     tools: !/embed|whisper|tts|image-gen|dall-e/.test(m),
     vision: hosted && !/embed|whisper|tts|instruct-text|coder-only|haiku-3(\b|-)/.test(m),
   };
+}
+
+/**
+ * Whether the model can be shown pictures, as far as the catalog knows: the answer of `abilities` for a family it names (the hosted ones), and undefined for a model it does not know,
+ * which is sent its pictures and answers for itself (the key loop shows a refusal plainly).
+ */
+export function seesPictures(model: string, provider: string): boolean | undefined {
+  const m = model.toLowerCase();
+  const known =
+    /claude|gpt|^o\d|gemini|grok/.test(m) ||
+    ["anthropic", "openai", "google", "xai", "claude-code", "codex", "grok"].includes(provider);
+  return known ? abilities(model, provider).vision : undefined;
 }
 
 export async function modelsCatalog(

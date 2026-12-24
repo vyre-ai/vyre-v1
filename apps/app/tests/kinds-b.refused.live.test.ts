@@ -63,7 +63,7 @@ test("kinds-b: a member's refused links say so plainly with no Retry", async (t)
     await maya.goto(`${web.origin}/console`, { waitUntil: "load" });
     await maya.getByTestId("console-refused").waitFor({ timeout: 30_000 });
     await maya.screenshot({ path: path.join(shots, "11-member-console.png") });
-    assert.ok(await maya.getByText("Back to Vyre").isVisible(), "the way back is on the page");
+    assert.ok(await maya.getByText("Back to Vyre", { exact: true }).isVisible(), "the way back is on the page");
     assert.deepEqual(
       errs.filter((e) => !/^Loading module .* failed/.test(e)),
       [],

@@ -44,8 +44,8 @@ async function refuses(hn: Harness, name: string, code: string, run: () => Promi
   assert.ok((cap(name).errors as readonly string[]).includes(code), `${name} does not declare ${code}`);
 }
 
-test("the table holds the nineteen capabilities of this group, all frozen chat capabilities, each example input valid", () => {
-  assert.equal(NAMES.length, 19); // the 13, plus chat.question.withdraw (l-learn2), chat.helper.steer (l-crews: ask a running helper) and the three helper notes (chat.helper.note, chat.helper.note_seen, chat.helper.notes), plus chat.helper.restart (Change model)
+test("the table holds the twenty capabilities of this group, all frozen chat capabilities, each example input valid", () => {
+  assert.equal(NAMES.length, 20); // chat.transcript.brief (the one page of a chat), and the 13, plus chat.question.withdraw (l-learn2), chat.helper.steer (l-crews: ask a running helper) and the three helper notes (chat.helper.note, chat.helper.note_seen, chat.helper.notes), plus chat.helper.restart (Change model)
   for (const name of NAMES) {
     const c = cap(name);
     assert.equal(c.module, "chat", name);
@@ -213,9 +213,9 @@ test("chat.question.ask writes the block the answer capability expects", async (
   const out = await ok(hn, "chat.question.ask", input, () => g["chat.question.ask"](hn.agent(), input));
   assert.deepEqual(hn.names().sort(), ["block.waiting", "message.received"]);
   assert.equal(hn.rows("SELECT state FROM chat_block WHERE id = ?", out.blockId)[0]!["state"], "waiting");
-  assert.deepEqual(await answerBlock(hn.ctx, { threadId, blockId: out.blockId, answer: "b" }), { ok: true });
+  assert.deepEqual(await answerBlock(hn.ctx, { threadId, blockId: out.blockId!, answer: "b" }), { ok: true });
   const free = await g["chat.question.ask"](hn.agent(), { threadId, prompt: "Is there anything else?", mode: "free" });
-  assert.deepEqual(await answerBlock(hn.ctx, { threadId, blockId: free.blockId, answer: "No" }), { ok: true });
+  assert.deepEqual(await answerBlock(hn.ctx, { threadId, blockId: free.blockId!, answer: "No" }), { ok: true });
   await refuses(hn, "chat.question.ask", "validation.bad_input", () =>
     g["chat.question.ask"](hn.agent(), { threadId, prompt: "Pick", mode: "single" }),
   );
@@ -266,7 +266,7 @@ test("a question can carry a terminal card, and what the person ran comes back a
   assert.deepEqual(
     await answerBlock(hn.ctx, {
       threadId,
-      blockId: q.blockId,
+      blockId: q.blockId!,
       answer: { other: "Ran in my terminal (exit 0):\nffmpeg installed" },
     }),
     { ok: true },
@@ -293,7 +293,7 @@ test("a question made only of mount sources takes the words of what was mounted"
   assert.deepEqual(
     await answerBlock(hn.ctx, {
       threadId,
-      blockId: q.blockId,
+      blockId: q.blockId!,
       answer: 'Mounted "Sales" (folder fld_1). It is shared with you.',
     }),
     { ok: true },
@@ -304,7 +304,7 @@ test("a question made only of mount sources takes the words of what was mounted"
     mode: "single",
     options: [{ key: "a", label: "A" }],
   });
-  await assert.rejects(() => answerBlock(hn.ctx, { threadId, blockId: plain.blockId, answer: "free words" }));
+  await assert.rejects(() => answerBlock(hn.ctx, { threadId, blockId: plain.blockId!, answer: "free words" }));
 });
 
 test("plans: propose, approve, tick steps, reject", async () => {
@@ -324,11 +324,11 @@ test("plans: propose, approve, tick steps, reject", async () => {
 
   // ticking before approval is refused; after approval the steps tick and the plan finishes
   await refuses(hn, "chat.plan.step_done", "validation.bad_input", () =>
-    g["chat.plan.step_done"](hn.agent(), { threadId, planId: made.planId, stepId: steps[0]!.stepId }),
+    g["chat.plan.step_done"](hn.agent(), { threadId, planId: made.planId!, stepId: steps[0]!.stepId }),
   );
-  const approved = await approvePlan(hn.ctx, { threadId, planId: made.planId });
+  const approved = await approvePlan(hn.ctx, { threadId, planId: made.planId! });
   assert.equal(approved.plan.state, "approved");
-  const tick = { threadId, planId: made.planId, stepId: steps[0]!.stepId };
+  const tick = { threadId, planId: made.planId!, stepId: steps[0]!.stepId };
   const one = await ok(hn, "chat.plan.step_done", tick, () => g["chat.plan.step_done"](hn.agent(), tick));
   assert.deepEqual(
     one.plan.steps.map((s) => s.state),
@@ -353,7 +353,7 @@ test("plans: propose, approve, tick steps, reject", async () => {
   // reject: a person sends it back with a note and plan mode stays as it was
   const second = await g["chat.plan.propose"](hn.agent(), { threadId, title: "Again", steps: [{ text: "Try" }] });
   hn.raw.run("UPDATE chat_thread SET modePlan = 1 WHERE id = ?", threadId);
-  const rej = { threadId, planId: second.planId, note: "Too broad" };
+  const rej = { threadId, planId: second.planId!, note: "Too broad" };
   await refuses(hn, "chat.plan.reject", "validation.bad_input", () => g["chat.plan.reject"](hn.agent(), rej));
   assert.deepEqual(await ok(hn, "chat.plan.reject", rej, () => g["chat.plan.reject"](hn.ctx, rej)), { ok: true });
   assert.deepEqual(hn.names().sort(), ["block.answered", "plan.rejected"]);
@@ -365,7 +365,7 @@ test("plans: propose, approve, tick steps, reject", async () => {
   );
   assert.deepEqual(await g["chat.plan.reject"](hn.ctx, rej), { ok: true });
   await refuses(hn, "chat.plan.reject", "validation.bad_input", () =>
-    g["chat.plan.reject"](hn.ctx, { threadId, planId: made.planId }),
+    g["chat.plan.reject"](hn.ctx, { threadId, planId: made.planId! }),
   );
   await refuses(hn, "chat.plan.reject", "validation.not_found", () =>
     g["chat.plan.reject"](hn.ctx, { threadId, planId: "pln_none" }),

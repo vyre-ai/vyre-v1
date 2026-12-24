@@ -1,0 +1,137 @@
+// The prototype's sample data (next-b PROJ, the Northwind Space), answering every query and action of queries.ts. The shell renders fully from this alone.
+// What a person changes in the sample (an approved ask, a Space switch, an undo) is kept per provider, so two mounts never share it.
+import type { SampleHelpers, SampleSet } from "../provider/types.ts";
+import type { Agent, Ask, CatchUp, Hit, Project, Screen, SpaceRef } from "./types.ts";
+
+const mira: Agent = { id: "mira", name: "Mira" };
+const sage: Agent = { id: "sage", name: "Sage" };
+const otto: Agent = { id: "otto", name: "Otto" };
+const rook: Agent = { id: "rook", name: "Rook", state: "resting" };
+const AGENTS: Agent[] = [mira, otto, sage, rook];
+const ROLE: Record<string, string> = { mira: "Builder", otto: "Reviewer", sage: "Research", rook: "Operations" };
+const PEOPLE = [
+  { id: "sam", name: "Sam Ortiz", initials: "SO", color: "hsl(210 38% 46%)" },
+  { id: "priya", name: "Priya Nair", initials: "PN", color: "hsl(260 38% 46%)" },
+];
+
+const ASKS: Ask[] = [
+  { id: "a-calls-1", project: "calls", by: "mira", text: "Send version 3 to 120 clinics?", detail: "Sending costs about $3.", action: "Approve", waited: "40 min" },
+  { id: "a-calls-2", project: "calls", by: "mira", text: "Book Dr. Patel for Thursday 15:00?", action: "Approve", waited: "12 min" },
+  { id: "a-inv-1", project: "inv", by: "mira", text: "Send 12 invoices on Friday 09:00?", detail: "$18,420 in all.", action: "Approve", waited: "1 h" },
+  { id: "a-inv-2", project: "inv", by: "mira", text: "Write off the $140 Tidewater invoice?", action: "Approve", waited: "3 h" },
+];
+
+const PROJECTS: Project[] = [
+  { id: "calls", short: "Demo calls", title: "Book 10 demo calls", team: [mira, sage, otto, rook], num: "3", of: "of 10", traj: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3], pace: [0, 1.94], trend: "On pace", line: "Mira is waiting for your OK to send version 3", spent: 212, budget: 600, running: 7, last: "2 h ago" },
+  { id: "ads", short: "Meta ads", title: "Cost per lead under $40 on Meta", team: [otto, sage], num: "$52", of: "was $71", traj: [71, 70, 68, 66, 63, 60, 58, 55, 52], target: 40, trend: "Improving", line: "Testing 6 new creatives. Two are winning.", spent: 41, budget: 150, running: 3, last: "Yesterday" },
+  { id: "web", short: "New site", title: "New site live on 6 January", team: [mira, otto, sage], num: "4", of: "of 9 tasks", traj: [0, 1, 1, 2, 2, 3, 3, 4], pace: [0, 2.2], trend: "On pace", line: "Contact form: Mira is testing the send", spent: 64, budget: 200, running: 4, last: "3 h ago" },
+  { id: "ab", short: "Pricing test", title: "15% more trial starts from pricing", team: [mira, otto], num: "+9%", of: "day 5 of 14", traj: [2, 5, 4, 8, 9], target: 15, trend: "Too early to call", line: "Version B is ahead. Too early to call.", spent: 9, running: 2, last: "Yesterday" },
+  { id: "support", short: "Replies", title: "Customer replies in under 2 hours", team: [sage], num: "1 h 40", of: "this week", traj: [5, 4.2, 3.1, 2.4, 2.0, 1.8, 1.7], target: 2, trend: "Holding", line: "38 replies today. 3 passed to Sam.", spent: 27, running: 2, last: "Mon" },
+  { id: "inv", short: "Invoices", title: "December invoices", team: [mira], num: "12", of: "ready", trend: "Due Friday", line: "Ready to send on Friday 09:00", spent: 3, running: 1, last: "1 h ago" },
+  { id: "partner", short: "Tidewater", title: "Partnership with Tidewater Group", team: [otto, sage], num: "Step 3 of 5", of: "their review", steps: ["Intro call", "Proposal sent", "Their review", "Terms agreed", "Signed"], stepAt: 2, trend: "Waiting on them", line: "Proposal went out Tuesday. Otto follows up on Monday.", spent: 12, running: 1, last: "Tue" },
+  { id: "brand", short: "Brand refresh", title: "Brand refresh", team: [mira], num: "Exploring", of: "3 directions", word: "Exploring three directions", wordSub: "No measure yet", trend: "Moving", line: "Direction B board added. Priya is reacting to it.", spent: 18, running: 0, last: "2 h" },
+];
+const SCREENS: Screen[] = [
+  { name: "Work", items: ["calls", "ads", "web", "ab", "support", "inv"] },
+  { name: "Today", items: ["partner", "brand"] },
+];
+const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
+
+interface State {
+  asks: Ask[];
+  screens: Screen[];
+  own: boolean;
+  undone: Set<string>;
+}
+const states = new WeakMap<SampleHelpers, State>();
+const st = (h: SampleHelpers): State => {
+  let s = states.get(h);
+  if (!s) {
+    s = { asks: ASKS.map((a) => ({ ...a })), screens: SCREENS.map((x) => ({ name: x.name, items: x.items.slice() })), own: false, undone: new Set() };
+    states.set(h, s);
+  }
+  return s;
+};
+
+const hits = (q: string): Hit[] => {
+  const all: Hit[] = [
+    ...AGENTS.map((a): Hit => ({ kind: "agent", id: a.id, title: a.name, sub: ROLE[a.id] ?? "Agent", agent: a })),
+    ...PEOPLE.map((p): Hit => ({ kind: "person", id: p.id, title: p.name, sub: "Person", person: p })),
+    ...PROJECTS.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
+    ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
+  ];
+  const n = q.trim().toLowerCase();
+  return all.filter((x) => !n || (x.title + " " + x.sub).toLowerCase().includes(n)).slice(0, 8);
+};
+
+export const sample: SampleSet = {
+  "session.me": { id: "jordan", name: "Jordan Lee" },
+  "session.space": (_i, h) => ({ id: st(h).own ? "own" : "northwind", kind: st(h).own ? "personal" : "team", name: st(h).own ? "Personal" : "Northwind" }),
+  "shell.projects": (_i, h) => (st(h).own ? [] : PROJECTS.map((p) => ({ ...p, projectId: p.id }))),
+  "shell.screens": (_i, h) => (st(h).own ? [{ name: "Work", items: [] }] : st(h).screens),
+  "shell.asks": (_i, h) => (st(h).own ? [] : st(h).asks),
+  "shell.count.running": (_i, h) => ({ count: st(h).own ? 0 : 21 }),
+  "shell.count.needs": (_i, h) => ({ count: st(h).own ? 0 : st(h).asks.length }),
+  "shell.count.messages": (_i, h) => ({ count: st(h).own ? 0 : 7 }),
+  "session.spaces": [],
+  "shell.spaces": (_i, h): SpaceRef[] => [
+    { id: "", name: "Northwind", active: !st(h).own },
+    { id: "own", name: "Personal", active: st(h).own },
+  ],
+  "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
+  "shell.spend": (i) => {
+    const p = PROJECTS.find((x) => x.id === (i as { projectId: string }).projectId);
+    return p ? { totalMicros: p.spent * 1_000_000 } : null;
+  },
+  "shell.catchup": (_i, h): CatchUp => ({
+    asks: st(h).own ? [] : st(h).asks,
+    did: st(h).undone.has("u1") ? [] : [{ id: "u1", text: "Mira moved the Tuesday follow-up to 10:00", project: "calls" }],
+    changed: [{ id: "c1", text: "Otto read version 3 twice and found nothing to fix", project: "calls" }],
+  }),
+  "shell.pause": null,
+  "shell.start": () => undefined,
+  "shell.approve": (i, h) => {
+    st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
+  },
+  "shell.screens.save": (i, h) => {
+    st(h).screens = (i as Screen[]).map((x) => ({ name: x.name, items: x.items.slice() }));
+  },
+  "shell.account": { role: "Owner", kind: "team" },
+  "shell.away.state": { away: false },
+  "shell.email": { email: "jordan@northwind.example" },
+  "shell.lock.act": null,
+  "shell.lock": { items: [{ id: "n1", title: "Send version 3 to 120 clinics?", body: "Mira has waited 40 min", count: 1, decide: "here" }, { id: "n2", title: "Pay the $4,000 invoice?", count: 1, decide: "open", subject: { type: "task", id: "t7" } }] },
+  "shell.away": null,
+  "shell.away.clear": null,
+  "shell.dashboard": { has: true },
+  "shell.checklist": { visible: true, items: [{ key: "enter_license", title: "Enter your license code", done: true }, { key: "connect_ai_account", title: "Connect an AI account", done: false }, { key: "photo_and_title", title: "Add your photo and title", done: true }, { key: "connect_mailbox_and_calendar", title: "Connect your mailbox and calendar", done: false }, { key: "meet_assistant", title: "Meet your Assistant", done: false }, { key: "open_first_project", title: "Open your first project", done: false }, { key: "import", title: "Import what you already have", done: false }, { key: "invite_someone", title: "Invite someone", done: false }] },
+  "shell.checklist.dismiss": null,
+  "shell.project.start": { projectId: "prj_new" },
+  "shell.catchup.seen": null,
+  "shell.space.switch": (i, h) => {
+    st(h).own = (i as { id: string }).id === "own";
+  },
+  "shell.undo": (i, h) => {
+    st(h).undone.add((i as { id: string }).id);
+  },
+  "shell.signout": null,
+  "shell.say": { handled: false },
+  "shell.record": null,
+  "shell.faces": { count: 0 },
+  "shell.waiting": { listening: false, asks: [] },
+  "shell.assistant": { agentId: "mira", name: "Mira" },
+  "shell.accounts": { count: 1 },
+  "shell.unread": null,
+  "shell.decide": null,
+  "shell.reject": (i, h) => {
+    st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
+  },
+  "shell.decide.reject": null,
+  /* a chat with someone other than the Assistant is named for them, so the sample conversation knows who it is with */
+  "shell.chat.main": (i) => {
+    const id = (i as { agentId: string }).agentId;
+    return { threadId: id === "mira" ? "th_new" : "th_new_" + id };
+  },
+  "shell.chat.start": (i) => ({ threadId: "th_new_" + (i as { personId: string }).personId }),
+  "shell.chat.post": { ok: true },
+};

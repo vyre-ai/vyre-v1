@@ -1,4 +1,4 @@
-// The engine's scratch folder on a Mac (Meier, 1 Dec 2026): the data folder is the Mac's own folder shared into Docker's virtual machine, whose file system refuses chmod of a unix socket, so every agent
+// The engine's scratch folder on a Mac (Larkin, 1 Dec 2026): the data folder is the Mac's own folder shared into Docker's virtual machine, whose file system refuses chmod of a unix socket, so every agent
 // turn failed with engine.mcp_unavailable. The installer's server command puts scratch on a named volume inside the VM (compose.scratch.yml), gives it to the server's user from the VM before the server
 // starts on it, and doctor says when it is still on the shared folder. Fixtures: install.round8-kit.test.ts.
 import test from "node:test";

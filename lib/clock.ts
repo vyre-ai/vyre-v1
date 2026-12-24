@@ -3,13 +3,14 @@
 //
 // The rules a clock change needs, fixed by the P1 contract (CONTRACTS-2026-11-13/P1-clock-wake.md, "Time"):
 //   gap     a time that does not exist (spring forward) fires at the first moment after the gap, the same day.
-//   repeat  a time that happens twice (fall back) fires once, at its first pass.
+//   repeat  a time that happens twice (fall back) fires once, at its first pass. A cron for every hour names no hour, so it runs on through the second pass.
 //   every   an interval counts from the last due time, so a clock change cannot move it.
-import { instantOfWall, partsIn, validZone } from "./zones.ts";
+import { instantOfWall, offsetMinAt, partsIn, validZone } from "./zones.ts";
 
 export { instantOfWall };
 
 const SECOND = 1_000;
+const MINUTE = 60_000;
 const DAY = 86_400_000;
 
 // ---- a wall clock reading to an instant
@@ -123,6 +124,14 @@ export function cronAt(hour: number, minute: number, weekday?: number): CronSpec
 /** The days a cron looks ahead: nine years finds a leap day on a leap year, and a cron that never fires (30 February) ends the search. */
 const LOOK_AHEAD_DAYS = 366 * 9;
 
+/** Does the cron run on this calendar day? Both day fields restricted: either one matches (cron's rule); a star in one leaves the other in charge. */
+function runsOnDay(spec: CronSpec, day: Date): boolean {
+  if (!spec.mon.set.has(day.getUTCMonth() + 1)) return false;
+  const domOk = spec.dom.set.has(day.getUTCDate());
+  const dowOk = spec.dow.set.has(day.getUTCDay());
+  return spec.dom.star || spec.dow.star ? domOk && dowOk : domOk || dowOk;
+}
+
 /** The first fire strictly after `after`, on the wall clock of the zone. Undefined when the cron never fires. */
 export function nextCron(spec: CronSpec, zone: string, after: number): number | undefined {
   const start = partsIn(after, zone);
@@ -131,19 +140,29 @@ export function nextCron(spec: CronSpec, zone: string, after: number): number | 
   const day0 = Date.UTC(start.year, start.month - 1, start.day);
   for (let n = 0; n < LOOK_AHEAD_DAYS; n++) {
     const day = new Date(day0 + n * DAY);
-    if (!spec.mon.set.has(day.getUTCMonth() + 1)) continue;
-    const domOk = spec.dom.set.has(day.getUTCDate());
-    const dowOk = spec.dow.set.has(day.getUTCDay());
-    // both day fields restricted: either one matches (cron's rule); a star in one leaves the other in charge
-    if (!(spec.dom.star || spec.dow.star ? domOk && dowOk : domOk || dowOk)) continue;
+    if (!runsOnDay(spec, day)) continue;
     // wall clock order is instant order (a gap folds its times onto one instant, a repeat counts once), so the first one after `after` is the answer
     for (const h of hours)
       for (const m of mins) {
         // on the first day nothing before the wall time of `after` can be later than it (a repeated hour counts at its first pass, a gap ends at or after its start), so those are not worked out
         if (n === 0 && (h < start.hour || (h === start.hour && m < start.minute))) continue;
         const at = instantOfWall(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m), zone);
-        if (at > after) return at;
+        if (at > after) return (spec.hour.set.size === 24 ? inSecondPass(spec, zone, after, at) : undefined) ?? at;
       }
+  }
+  return undefined;
+}
+
+/** A clock goes back by an hour at most, so nothing further from the change than this lies in its second pass. */
+const SECOND_PASS = 120 * MINUTE;
+
+/** For a cron that runs every hour: its first minute after `after` and before `until` that the walk over the wall clock leaves out, because that wall time already came by once. */
+function inSecondPass(spec: CronSpec, zone: string, after: number, until: number): number | undefined {
+  if (offsetMinAt(after - SECOND_PASS, zone) <= offsetMinAt(after + SECOND_PASS, zone)) return undefined; // no clock goes back around here
+  const end = Math.min(until, after + SECOND_PASS);
+  for (let at = after - (after % MINUTE) + MINUTE; at < end; at += MINUTE) {
+    const p = partsIn(at, zone);
+    if (spec.min.set.has(p.minute) && runsOnDay(spec, new Date(Date.UTC(p.year, p.month - 1, p.day)))) return at;
   }
   return undefined;
 }

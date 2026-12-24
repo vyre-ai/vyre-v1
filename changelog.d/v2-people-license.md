@@ -1,0 +1,3 @@
+- A Space with no license now says so on Home, first in Getting started, to its owner and admins, with where the code goes.
+- A release stops at its first step when Vyre's license key or service address is missing. The server image and the desktop app are both stamped with them and read back.
+- The license service is ready to be set up (files and commands only, nothing is running).

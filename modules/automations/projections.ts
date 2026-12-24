@@ -5,6 +5,9 @@ import { agentStanding } from "../../lib/agent-asker.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
 import { isOwnPress } from "../../lib/trust.ts";
+import { namesOf } from "./name-marks.ts";
+import { keepGone, olderOf, onThePage, shownAuthors, writersOf } from "./authors.ts";
+import type { StepAuthor, Written } from "./authors.ts";
 
 export type Kind = "personal" | "space";
 export type Status = "on" | "off" | "draft" | "paused";
@@ -106,6 +109,7 @@ export interface VersionRow {
   at: number;
   reason?: string;
   name?: string;
+  authors?: StepAuthor[];
 }
 export interface GroupRow {
   id: string;
@@ -134,12 +138,20 @@ export interface AutoCtx {
   actingFor?: string;
   /** the thread a tool call came from, when an agent made it in one */
   thread?: string;
+  /** where what an agent from outside has read is kept (seams/answer-reads.ts readPlace) */
+  readIn?: string;
+  /** the Run whose step made this call */
+  run?: string;
   /** where the call came from; "mcp" for an outside agent's call, even one run as its person under the setup grant */
   origin?: string;
   /** how many capabilities deep this call is: 0 from the gateway */
   depth?: number;
   /** forwarded for its caller by another module (a stored schedule, a template or Kit step): the caller's own call, never module code (lib/trust.ts isForwarded) */
   forwarded?: boolean;
+  /** on a nested call: the capability whose handler made it (the server sets it, never a caller) */
+  callerCap?: string;
+  /** the person who said yes to a held call that now runs again (the server sets it, never a caller) */
+  approvedBy?: string;
   trace: { traceId: string };
   now(): number;
   db: Db;
@@ -153,6 +165,14 @@ export interface AutoCtx {
     action: { perm: string | null; level: string; direct?: boolean },
     resource: { type: string; id: string | null },
   ): { effect: string };
+  /** may every one of these people do this, each on their own grants? */
+  mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: { type: string; id: string | null }): boolean;
+  /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
+  readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** every active person of the company; throws while that is not known */
+  everyone?(): readonly string[];
+  /** those of them who are no guests */
+  members?(): readonly string[];
   /** which fields of one record a person may see (the host's rule for records.get), null when they may not see it; a hand-built test ctx may omit it */
   recordFieldGate?(
     person: string,
@@ -372,10 +392,17 @@ export function out(a: Automation): Record<string, unknown> {
     definition: a.definition,
     followers: a.followers,
     alerts: a.alerts,
+    createdBy: a.createdBy,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,
     runsAs: a.kind === "space" ? a.runsAs : undefined,
   });
+}
+
+/** A change to an automation that is on is published by whoever saved it. A change while it is not on ends the yes somebody else gave: turning it on gives a new one. */
+export function changedBy(ctx: AutoCtx, a: Automation): void {
+  if (a.status === "on") noteRunsAs(ctx, a);
+  else if (a.runsAs !== ctx.principal.id) delete a.runsAs;
 }
 
 /**
@@ -390,7 +417,18 @@ export function noteRunsAs(ctx: AutoCtx, a: Automation): void {
 
 // ---- versions ----
 
-export function saveVersion(ctx: AutoCtx, a: Automation, reason?: string): VersionRow {
+/** What a version was made from, when that is not the one before it: a restore, a copy, a package. Its steps keep the writers they have there. `id` is the Automation it stood in. */
+export interface MadeFrom {
+  written: Written[];
+  id?: string;
+  /** An agent made it: every step is its own, and only what was read for the one it was made from comes along. */
+  own?: true;
+}
+export function saveVersion(ctx: AutoCtx, a: Automation, reason?: string, from?: MadeFrom): VersionRow {
+  const source = from?.written ?? [];
+  const before = [...(from?.own ? [] : source), ...onThePage(ctx.db, a.id, a.version - 1)];
+  const steps = writersOf(ctx, a.definition, before, () => [...(from?.own ? source : []), ...olderOf(ctx.db, from?.id ?? a.id)]);
+  const authors = [...steps, ...namesOf(ctx, a, [...onThePage(ctx.db, a.id, a.version - 1), ...source], !from)];
   const row: VersionRow = clean({
     versionId: newId("ver", ctx.now()),
     n: a.version,
@@ -398,9 +436,10 @@ export function saveVersion(ctx: AutoCtx, a: Automation, reason?: string): Versi
     at: ctx.now(),
     reason,
     name: a.name,
+    authors: shownAuthors(authors),
   });
   ctx.db.run(
-    "INSERT INTO automations_versions (version_id, automation_id, n, by_who, at, reason, name, definition) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO automations_versions (version_id, automation_id, n, by_who, at, reason, name, definition, authors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     row.versionId,
     a.id,
     row.n,
@@ -409,6 +448,7 @@ export function saveVersion(ctx: AutoCtx, a: Automation, reason?: string): Versi
     nul(reason),
     a.name,
     js(a.definition),
+    js(authors),
   );
   return row;
 }
@@ -426,7 +466,7 @@ export function isChecked(db: Db, automationId: string, n: number): boolean {
 export function listVersions(db: Db, id: string): VersionRow[] {
   return (
     db.all(
-      "SELECT version_id, n, by_who, at, reason, name FROM automations_versions WHERE automation_id = ? ORDER BY n DESC",
+      "SELECT version_id, n, by_who, at, reason, name, authors FROM automations_versions WHERE automation_id = ? ORDER BY n DESC",
       id,
     ) as Raw[]
   ).map((r) =>
@@ -437,6 +477,7 @@ export function listVersions(db: Db, id: string): VersionRow[] {
       at: num(r.at) ?? 0,
       reason: str(r.reason),
       name: str(r.name),
+      authors: typeof r.authors === "string" ? shownAuthors(json<StepAuthor[]>(r.authors, [])) : undefined,
     }),
   );
 }
@@ -507,6 +548,15 @@ export interface RunLink {
   scope?: RunScope;
   /** A test of a draft ran this definition, not a saved version. */
   draftDefinition?: Definition;
+  chosenBy?: ChosenBy;
+}
+/** The agent that filled in what a Run was started with, whom it works for and in which chat. The Run may send no more than that agent may. */
+export interface ChosenBy {
+  agentId?: string | undefined;
+  person?: string | undefined;
+  threadId?: string | undefined;
+  /** what it had read in that chat by then. It can name private things, so it never leaves the server */
+  reads?: { type: string; id: string | null; person: string }[] | undefined;
 }
 function scopeOf(v: unknown): RunScope | undefined {
   const s = json<RunScope | undefined>(v, undefined);
@@ -529,12 +579,13 @@ function rowToRunLink(r: Raw): RunLink {
     startedAt: num(r.started_at) ?? 0,
     scope: scopeOf(r.scope),
     draftDefinition: json<Definition | undefined>(r.draft_definition, undefined),
+    chosenBy: json<ChosenBy | undefined>(r.chosen_by, undefined),
   }) as RunLink;
 }
 export function saveRunLink(db: Db, l: RunLink): void {
   db.run(
-    `INSERT OR REPLACE INTO automations_runs (run_id, automation_id, version, trigger_key, test, payload, depth, origin, event_id, principal_kind, principal_id, parent_run, started_at, scope, draft_definition)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO automations_runs (run_id, automation_id, version, trigger_key, test, payload, depth, origin, event_id, principal_kind, principal_id, parent_run, started_at, scope, draft_definition, chosen_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     l.runId,
     l.automationId,
     l.version,
@@ -550,6 +601,7 @@ export function saveRunLink(db: Db, l: RunLink): void {
     l.startedAt,
     l.scope === undefined ? null : js(l.scope),
     l.draftDefinition === undefined ? null : js(l.draftDefinition),
+    l.chosenBy === undefined ? null : js(l.chosenBy),
   );
 }
 
@@ -559,6 +611,8 @@ export interface DraftRow {
   rev: number;
   by: string;
   at: number;
+  /** who wrote each step; absent for a draft saved before that was kept */
+  authors?: StepAuthor[];
 }
 export function findDraft(db: Db, automationId: string): DraftRow | undefined {
   const r = (db.all("SELECT * FROM automations_drafts WHERE automation_id = ?", automationId) as Raw[])[0];
@@ -571,20 +625,29 @@ export function findDraft(db: Db, automationId: string): DraftRow | undefined {
     rev: num(r.rev) ?? 1,
     by: r.by_who as string,
     at: num(r.at) ?? 0,
+    ...(typeof r.authors === "string" ? { authors: json<StepAuthor[]>(r.authors, []) } : {}),
   };
 }
+/** What a read of an Automation carries about its draft. */
+export const draftShown = (d: DraftRow): Record<string, unknown> => ({
+  ...d,
+  ...(d.authors ? { authors: shownAuthors(d.authors) } : {}),
+});
 export function writeDraft(db: Db, automationId: string, d: DraftRow): void {
+  keepGone(db, automationId, d.definition);
   db.run(
-    "INSERT OR REPLACE INTO automations_drafts (automation_id, definition, base_version, rev, by_who, at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO automations_drafts (automation_id, definition, base_version, rev, by_who, at, authors) VALUES (?, ?, ?, ?, ?, ?, ?)",
     automationId,
     js(d.definition),
     d.baseVersion,
     d.rev,
     d.by,
     d.at,
+    d.authors ? js(d.authors) : null,
   );
 }
 export function dropDraft(db: Db, automationId: string): void {
+  keepGone(db, automationId);
   db.run("DELETE FROM automations_drafts WHERE automation_id = ?", automationId);
 }
 /** Real past starts of one trigger, newest first: what a test can be tried on. Tests and empty payloads are not events. */

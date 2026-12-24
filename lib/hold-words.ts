@@ -1,9 +1,15 @@
 // A held act in a person's words, in one place: the Gate titles the approval task with it and the card reads the same (lane l-chrome2a). "send message" is "send a message", "automations.read_link" is "open example.com",
 // and no module name or raw field name is shown. Nothing here decides anything.
+import { addressesIn } from "./asked.ts";
 import { visibleText } from "./visible-text.ts";
-import { HOLD_PHRASES } from "./hold-phrases.ts";
+import { HANDLE } from "./vault-use/handles.ts";
+import { isSkillFile, skillBringsServers } from "./policy-files.ts";
+import { GONE_PHRASES, HOLD_PHRASES } from "./hold-phrases.ts";
+import { routineWants } from "./hold-routine.ts";
+import { placeShort, type HoldPlace } from "./hold-places.ts";
 import { validZone, zoneName } from "./zones.ts";
-import { outwardOf } from "./outward.ts";
+import { outwardOf, posesAsAddress } from "./outward.ts";
+import { siteLiveWords, type SiteNames } from "./site-live-words.ts";
 import { KEY_HOST_CAPS, envHandles, keyReadHost, keySendOf } from "./key-target.ts";
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -164,7 +170,7 @@ const OLD_WANTS: Record<string, string> = {
   "engine.crew.push": "push a teammate's branch",
 };
 /** What a card says after "wants to": the older short words where a subject follows ("delete Q4 pricing.docx"), else the table of every held capability. */
-export const WANTS: Record<string, string> = { ...HOLD_PHRASES, ...OLD_WANTS };
+export const WANTS: Record<string, string> = { ...GONE_PHRASES, ...HOLD_PHRASES, ...OLD_WANTS };
 
 /** A step with no entry of its own, in plain words: "tasks.create" is "create a task", "calendar.add_guest" is "add a guest on calendar", never the capability's own name. */
 export function capPhrase(cap: string): string {
@@ -179,7 +185,28 @@ export function capPhrase(cap: string): string {
 }
 
 /** Steps whose words depend on what they carry: opening a link names the site. */
+/** An edit of a task waits because it puts the task where more people see it, because it changes the words of a request, or for both. Null: it moves nothing, so the words are the reason. */
+function taskMove(cap: string, input: Obj, task: string): string | null {
+  if (cap !== "tasks.update" || !(input["recordId"] || obj(input["fields"])["project"] || input["parentTaskId"])) return null;
+  const words = ["title", "summary", "why", "blocks"].some((k) => input[k] !== undefined);
+  return words ? `change the words of ${task} and put it where more people may see it` : `put ${task} where more people see it`;
+}
+
 export function wantsFromInput(cap: string, input: Obj | undefined): string | null {
+  const move = taskMove(cap, obj(input), "a private task");
+  if (move) return move;
+  // held for its words and not for a server: the card says a skill is added
+  if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
+  if (["files.create", "files.rename", "files.move"].includes(cap) && isSkillFile(input?.["name"])) return "add a skill";
+  if (cap === "contacts.address.set_primary") return "make another saved address the main one of a contact";
+  if (cap === "contacts.address.add")
+    return `add ${visibleAddress(String(input?.["value"] ?? "an address")).slice(0, 200)} to a saved contact${input?.["primary"] === true ? " as the main one" : ""}`;
+  // a new address on a saved record: the card shows where the next mail to that contact would go
+  if (["records.update", "records.update_many", "records.bulk_upsert"].includes(cap)) {
+    const put = [...new Set(addressesIn(JSON.stringify([input?.["patch"], input?.["items"], input?.["rows"]]).slice(0, 20_000)))];
+    if (put.length === 0) return null;
+    return `put ${put.slice(0, 3).map(visibleAddress).join(", ")}${put.length > 3 ? ` and ${put.length - 3} more` : ""} on a saved record`;
+  }
   // a test read sends a Vault key: the card names the key and the one host it would go to
   // the card names the key from the server's own reading (automations.key_hosts.pending); this fallback names only the host, never what the agent wrote for the key
   if (cap === "automations.try_read") {
@@ -187,6 +214,11 @@ export function wantsFromInput(cap: string, input: Obj | undefined): string | nu
     return host ? `send a key to ${host}` : "send a key to an app";
   }
   // raising the limit of some work: the card says how much more it may spend (the tool for agent work calls runs.budget.set for it, so this is the card for both doors); saving work as an agent says what it makes
+  // an app somebody added is held before its card: the ask names the app, so a person knows what they are saying yes to
+  if (cap === "vault.connect") {
+    const app = visibleAddress(str(obj(input)["service"]).trim()).slice(0, 60);
+    return app ? `connect a key to ${app}` : null;
+  }
   if (cap === "runs.ops" && obj(input)["action"] === "save_as_agent") return "make an agent from finished work";
   if (cap === "runs.budget.set") {
     const a = obj(input);
@@ -270,7 +302,16 @@ export function wantsFromInput(cap: string, input: Obj | undefined): string | nu
       return host ? `let a key be sent to ${host}` : "let a key be sent to another host";
     return host ? `stop a key being sent to ${host}` : "stop a key being sent to a host";
   }
+  // a saved key in a terminal command: the card names the key and shows the whole command, since what was cut could be where the key goes
+  if (cap === "terminal.key.allow") {
+    const a = obj(input);
+    const env = Object.entries(obj(a["env"])).map(([k, v]) => `${k}=${str(v)}`);
+    const line = [...env, str(a["command"])].join(" ");
+    const keys = [...new Set((line.match(HANDLE) ?? []).map((h) => h.slice(1).replace(/\..*$/, "")))];
+    return `use the saved key ${keys.join(" and ") || "it names"} once, in this command: ${visibleText(line, 2000)}`;
+  }
   if (cap === "automations.read_docs") return "read the documentation";
+  if (cap === "agents.routine.save") return routineWants(obj(input));
   // an agent read of a page it chose itself: the card names the host, then the WHOLE address, so what a person approves is exactly what would be opened (never cut: whatever was cut could be the payload).
   // Control and bidi characters are shown as codes, so they cannot change how the card reads. An address that is not a web address is refused by the read itself and never reaches a card.
   if (cap === "computers.chrome.read") {
@@ -313,20 +354,94 @@ export function holdTitle(cap: string, input: unknown, actTitle?: string): strin
 
 /** The names a held act can say instead of ids: a person by the id or handle the call carries, and the file by its id. Filled by whoever builds the hold; anything missing reads in a plain word. */
 export interface HoldNames {
+  /** The time of the question, for the next times a routine will run at. */
+  now?: number;
+  /** The time zone of the person who is asked, for those times. */
+  zone?: string;
   people?: Record<string, string>;
   file?: string;
+  /** The files an email carries, by name. */
+  attachments?: string[];
   /** The Vault key a share hands over, by its name (never a value), and who gets it. */
   key?: string;
   recipient?: string;
+  /** Who a removal or a suspension takes out, and who the plan hands their things to. */
+  leaver?: string;
+  heirs?: string[];
   /** The site a deploy is held for, read as the Space: its name, the branch it builds and the keys it holds (names, never values), and whether its files are uploaded. */
-  site?: { name: string; branch?: string; keys: string[]; upload?: boolean };
+  site?: SiteNames;
+  /** The budget card an agent pressed Done on: the goal, and the exact amount its budget would rise to (read from the goal's pending raise, never from the task). */
+  raise?: { goal: string; toMicros: number };
+  /** The request an agent wants to hand on or take off somebody's list, by its title. */
+  request?: string;
+  /** Who that request waits for, by name. */
+  holder?: string;
+  /** The outside app a connector action is held for, read as the Space: the connector's title, the action and the hosts it declares (never a value). */
+  connector?: { title: string; action: string; hosts: string[] };
+  /** The agent that would be deleted for good, by name. */
+  erase?: string;
+  /** The other agent whose routine this is, when the one asking saves it for someone else. */
+  routineFor?: string;
+  /** What an import would do, read from the import itself: how many, of which kind, and from which file. */
+  import?: { adds: number; changes: number; one: string; many: string; file?: string; starts?: boolean };
+  /** The chat a routine posts in or listens to, as the question may say it. */
+  routineChat?: string;
+  /** The Space budget a settings change would move, in dollars a month (null: none), read from the setting itself. */
+  budget?: { from: number | null; to: number | null };
+  /** The page a held write or share is about, and the names of those who can see it already. */
+  page?: { name: string; seenBy: string[] };
+  /** The file or folder a held move or copy opens to more people, and their names. */
+  opens?: { name: string; to: string[] };
+  /** A person's own setting an agent asks to change: its title, the value asked for, and the value it has now where others may read it. */
+  setting?: { label: string; from?: string; to: string };
+  /** Who a change of members is about, and the chat, channel, group or project it is in. */
+  place?: HoldPlace;
 }
 
 const listNames = (xs: string[]): string =>
   xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} more`;
 
-/** What a held act is after "<agent> wants to": from the real input, who and what. "message Noah Berg", "email aliza@example.com", "text +14155550123", "share Q4 pricing.docx with a link for someone outside the Space". */
+/** "remove Dana from the Space, delete their own keys and private chats and give their things to Noah": who goes, what is gone for good, and who gets the rest. What is lost comes before who gets, so a cut never hides it. */
+function removalShort(input: unknown, n: HoldNames): string {
+  const plan = Array.isArray(obj(input)["plan"]) ? (obj(input)["plan"] as unknown[]).map(obj) : [];
+  const lost = plan.filter((s) => s["action"] === "delete").map((s) => LOST[str(s["kind"])] ?? "some of their things");
+  const gone = lost.length > 0 ? `, delete their ${listNames([...new Set(lost)])}` : "";
+  const heirs = `give their things to ${n.heirs && n.heirs.length > 0 ? listNames(n.heirs) : "whoever approves"}`;
+  return `remove ${n.leaver ?? "a person"} from the Space${gone} and ${heirs}`;
+}
+const LOST: Readonly<Record<string, string>> = {
+  vault_mine: "own keys",
+  private_chats: "private chats",
+  memory_from_you: "memories",
+  agents: "agents",
+  automations: "automations",
+  routines: "routines",
+};
+
+const OFF_LIST: Readonly<Record<string, string>> = {
+  "tasks.delegate": "hand on",
+  "tasks.delete": "delete",
+  "tasks.archive": "put away",
+  "tasks.snooze": "put off",
+  "tasks.dependencies.add": "hold back",
+  "tasks.update": "reword",
+};
+
+/** What a held act is after "<agent> wants to": from the real input, who and what. "message Noah Berg", "email alina@example.com", "text +14155550123", "share Q4 pricing.docx with a link for someone outside the Space". */
 export function holdShort(cap: string, input: unknown, n: HoldNames = {}): string {
+  const moved = n.place ? placeShort(cap, input, n.place) : null;
+  if (moved) return moved;
+  if (cap === "import.commit" && n.import) {
+    const { adds, changes, one, many, file, starts } = n.import;
+    const some = (k: number): string => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
+    const what = [adds || !changes ? `add ${some(adds)}` : "", changes ? `change ${adds ? changes.toLocaleString("en-US") : some(changes)}` : ""];
+    return `${what.filter(Boolean).join(" and ")}${file ? ` from ${file}` : ""}${starts ? " and start automations" : ""}`;
+  }
+  if (cap === "tasks.transition" && n.raise) return `raise ${n.raise.goal}'s budget to $${(n.raise.toMicros / 1_000_000).toFixed(2)}`;
+  const move = n.request ? taskMove(cap, obj(input), `"${n.request}"`) : null;
+  if (move) return move;
+  const off = cap === "tasks.transition" ? (obj(input)["to"] === "canceled" ? "cancel" : "close") : OFF_LIST[cap];
+  if (off && (n.request || off === "cancel")) return `${off} ${n.request ? `"${n.request}"` : "a request"}, which waits for ${n.holder ?? "somebody else"}`;
   const o = outwardOf(cap, input);
   if (o) {
     const people = n.people ?? {};
@@ -338,6 +453,8 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
             ? "this chat"
             : r.kind === "phone"
               ? (r.address ?? "")
+              : posesAsAddress(r)
+              ? r.address!
               : (r.name ?? r.address ?? ""),
       )
       .filter((x) => x !== "");
@@ -348,6 +465,16 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
       return who[0] === "this chat" || who.length === 0 ? "post in this chat" : `post in ${who[0]}`;
     return "add a calendar event";
   }
+  if (n.opens) return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can open it`;
+  if (n.page) {
+    const { name, seenBy } = n.page;
+    const to = str(obj(input)["access"]);
+    if (cap === "sites.publish" || to === "public" || to === "password") return `put the page “${name}” on the web`;
+    if (to === "space") return `open the page “${name}” to everyone in the Space`;
+    if (seenBy.length > 0) return `change the page “${name}”, which ${listNames(seenBy)} can see`;
+  }
+  if (cap === "members.suspend" && n.leaver) return `suspend ${n.leaver}, so they can not get in`;
+  if (cap === "members.remove") return removalShort(input, n);
   if (cap === "vault.share" || cap === "access.share") {
     const sub = obj(obj(input)["subject"]);
     const kind = str(sub["kind"]);
@@ -358,7 +485,19 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
     if (res === "vault_item" || res === "vault_folder")
       return `share ${res === "vault_folder" ? "a Vault folder" : n.key ? `the key ${n.key}` : "a Vault key"} with ${who}`;
   }
+  // an agent asks to change the setting of the very person who is asked: what it is now and what it would be
+  if (cap === "settings.set" && n.setting) {
+    const v = n.setting;
+    return `change your ${v.label.charAt(0).toLowerCase()}${v.label.slice(1)}${v.from ? ` from ${v.from}` : ""} to ${v.to}`;
+  }
   // a production deploy held for a person: the reason for this hold, with the site's branch and the keys' names. Uploaded files are held for being other files; a repo for the branch that anyone who can push to can use.
+  // the Space's monthly budget: the old and the new figure, so nobody approves a change to the limit on agent spend blind
+  if ((cap === "settings.set_space" || cap === "settings.reset_space") && n.budget) {
+    const fig = (d: number | null): string => (d === null ? "no limit" : `$${Number.isInteger(d) ? d : d.toFixed(2)} a month`);
+    return `change the Space budget from ${fig(n.budget.from)} to ${fig(n.budget.to)}`;
+  }
+  const live = siteLiveWords(cap, input, n.site);
+  if (live) return live;
   if (cap === "sites.deploy" && n.site && !obj(obj(input)["source"])["repo"]) {
     const keys = n.site.keys.length > 0 ? listNames(n.site.keys) : "its keys";
     // a card made over a commit says which: the yes deploys that commit
@@ -366,10 +505,16 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
     const at = typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) ? ` at ${sha.slice(0, 7)}` : "";
     return n.site.upload
       ? `deploy the files now in ${n.site.name}, which holds ${keys}`
-      : `deploy ${n.site.name}${at}: anyone who can push to ${n.site.branch || "its branch"} can use ${keys}. Protect the branch to deploy without asking`;
+      : `deploy ${n.site.name}${at}: anyone who can push to ${n.site.branch || "its branch"} can use ${keys}${(n.site.access ?? "private") === "private" ? ". Protect the branch to deploy without asking" : ""}`;
   }
   if (cap === "sites.webhook_set" && n.site && obj(input)["rotate"] === true)
     return `rotate the webhook secret for ${n.site.name}; GitHub must be given the new one`;
+  if (cap === "connectors.run" && n.connector) {
+    const hosts = n.connector.hosts.length > 0 ? listNames(n.connector.hosts) : "its declared hosts";
+    return `run ${n.connector.action} in ${n.connector.title}, which sends to ${hosts}`;
+  }
+  if (cap === "agents.delete_for_good" && n.erase) return `delete ${n.erase} for good`;
+  if (cap === "agents.routine.save") return routineWants(obj(input), n.routineFor, n.now, n.zone, n.routineChat);
   if (cap === "files.share_external") return `share ${n.file ?? "a file"} with a link for someone outside the Space`;
   const w =
     wantsFromInput(cap, obj(input)) ?? HOLD_PHRASES[cap] ?? WANTS[cap] ?? (cap === "" ? "do a step" : capPhrase(cap));

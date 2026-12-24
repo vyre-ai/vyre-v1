@@ -957,7 +957,15 @@ test("a step that names a Vault key the saver cannot use is refused, and other s
       }),
     ],
   });
-  const made = await h.call("automations.create", seed.create({ name: "Fine", definition: fine }), seed.alice);
+  // may only use it: not to a host nobody approved. May change it: saving approves the host
+  await assert.rejects(
+    h.call("automations.create", seed.create({ name: "Fine", definition: fine }), seed.alice),
+    /nobody approved for this key/,
+  );
+  const mine = mkHarness({
+    calls: { "vault.items.list": () => ({ items: [{ id: "vit_other", handle: "#Other", yourLevel: "edit" }] }) },
+  });
+  const made = await mine.call("automations.create", seed.create({ name: "Fine", definition: fine }), seed.alice);
   assert.ok(made.automation.id);
 });
 
@@ -984,4 +992,84 @@ test("a step that names an agent deleted for good asks for another one: one erro
     nodes: [node("a", "ai", { prompt: "Summarise" }, { ai: { agentId: "agt_never" } })],
   });
   assert.equal(other.ok, true, "an agent that was never deleted for good is found where it matters, as before");
+});
+
+test("a Run says whether a person wrote every step and a person started it; one step of an agent, or an agent's start, is enough for no", async () => {
+  const h = harness();
+  const helper = { kind: "agent", id: "agt_helper", actingFor: alice.id } as never;
+  const byPerson = (runId: string): boolean => loadRunPlan({ db: h.db }, runId)!.byPerson;
+  const id = await makeLive(h);
+  assert.equal(byPerson((await h.call("automations.run", { automationId: id }, alice)).runId), true);
+  assert.equal(byPerson((await h.call("automations.run", { automationId: id }, helper)).runId), false, "started by an agent");
+  const draft = (await h.call("automations.run", { automationId: id }, alice)).runId;
+  h.db.run("UPDATE automations_runs SET draft_definition = ? WHERE run_id = ?", JSON.stringify(goodDefinition()), draft);
+  assert.equal(byPerson(draft), false, "steps that were never saved have no writer");
+  const first = h.db.all("SELECT authors FROM automations_versions WHERE automation_id = ?", id) as { authors: string }[];
+  const authors = JSON.parse(first[0]!.authors) as { stepId: string; by: string; person: boolean }[];
+  assert.ok(authors.length > 0);
+  authors[0] = { ...authors[0]!, by: "agt_helper", person: false };
+  h.db.run("UPDATE automations_versions SET authors = ? WHERE automation_id = ?", JSON.stringify(authors), id);
+  assert.equal(byPerson((await h.call("automations.run", { automationId: id }, alice)).runId), false, "one step by an agent");
+  h.db.run("UPDATE automations_versions SET authors = NULL WHERE automation_id = ?", id);
+  assert.equal(byPerson((await h.call("automations.run", { automationId: id }, alice)).runId), false, "nobody kept the writers");
+});
+
+test("an agent that changes what starts a person's automation, or the way through it, makes its Runs the agent's until a person sets that part again", async () => {
+  const h = harness();
+  const helper = { kind: "agent", id: "agt_helper", actingFor: alice.id } as never;
+  const put = (id: string, extra: object = {}) => node(id, "records.create", { type: "contact", fields: { name: id } }, extra);
+  const gone = { key: "record_change", filter: { type: "contact", op: "deleted" } };
+  const made = { key: "record_change", filter: { type: "contact", op: "created" } };
+  const tasks = { key: "record_change", filter: { type: "task", op: "created" } };
+  const base = { triggers: [gone], nodes: [put("a", { next: ["b"] }), put("b"), put("c")] };
+  const mine = async (definition: object): Promise<string> =>
+    (await h.call("automations.create", { name: `Way ${Math.random()}`, definition }, alice)).automation.id;
+  const save = (automationId: string, definition: object, who: unknown) => h.call("automations.update", { automationId, definition }, who as never);
+  const byPerson = async (automationId: string): Promise<boolean> =>
+    loadRunPlan({ db: h.db }, (await h.call("automations.run", { automationId }, alice)).runId)!.byPerson;
+
+  const id = await mine(base);
+  assert.equal(await byPerson(id), true);
+  await save(id, { ...base, triggers: [made] }, helper);
+  assert.equal(await byPerson(id), false, "only the filter of the start changed");
+  await save(id, { ...base, triggers: [made], nodes: [...base.nodes, put("d")] }, alice);
+  assert.equal(await byPerson(id), false, "a person adding a step does not make the start theirs");
+  await save(id, { ...base, triggers: [made, tasks] }, alice);
+  assert.equal(await byPerson(id), false, "nor does a second start beside it");
+  await save(id, { ...base, triggers: [tasks] }, alice);
+  assert.equal(await byPerson(id), true, "a person took the agent's start out");
+  await save(id, { ...base, triggers: [made] }, helper);
+  await h.call("automations.set_enabled", { automationId: id, enabled: true }, alice);
+  await save(id, { ...base, triggers: [made, tasks] }, alice);
+  assert.equal(await byPerson(id), false, "a person turned it on and then added a start: the agent's start still stands");
+
+  // with no next, a step is followed by the one after it in the list
+  const row = { ...base, nodes: [put("a"), put("b"), put("c")] };
+  const ways: [string, object, object?][] = [
+    ["another step comes next", { ...base, nodes: [put("a", { next: ["c"] }), put("b"), put("c")] }],
+    ["a step is taken out", { ...row, nodes: [put("a"), put("c")] }, row],
+    ["the first step is taken out", { ...row, nodes: [put("b"), put("c")] }, row],
+    ["another step comes first", { ...base, start: ["b"] }],
+    ["what happens after a failure", { ...base, nodes: [put("a", { next: ["b"] }), put("b", { onError: { mode: "continue" } }), put("c")] }],
+  ];
+  for (const [what, changed, before = base] of ways) {
+    const one = await mine(before);
+    await save(one, changed, helper);
+    assert.equal(await byPerson(one), false, what);
+    await save(one, before, alice);
+    assert.equal(await byPerson(one), true, `${what}, and a person puts it back`);
+  }
+
+  const words = await mine(base);
+  await save(words, { ...base, nodes: [put("a", { next: ["c"] }), put("b"), put("c")] }, helper);
+  await save(words, { ...base, nodes: [{ ...put("a", { next: ["c"] }), input: { type: "contact", fields: { name: "new" } } }, put("b"), put("c")] }, alice);
+  assert.equal(await byPerson(words), false, "new words in a step do not make the way after it theirs");
+
+  // the agent took her step out, brought the same one in itself and changed it: what a person puts back is the last one, the agent's
+  const again = await mine(row);
+  await save(again, { ...row, nodes: [put("a"), put("c")] }, helper);
+  await save(again, row, helper);
+  await save(again, { ...row, nodes: [put("a"), put("b", { onError: { mode: "continue" } }), put("c")] }, helper);
+  await save(again, row, alice);
+  assert.equal(await byPerson(again), false, "a step the agent brought in stays the agent's when a person puts it back");
 });

@@ -4,9 +4,9 @@
 //   people_status    who is in: online, away or offline and last seen (lib/presence.ts reads devices.presence), local time and working hours (settings.public_of), a mute, and when a message would go.
 //   message_person   one message in the person's own direct chat with the teammate (made when there is none), written by the agent with an `on_behalf` block naming the person: everyone reads it as
 //                    "<Person> (Agent)" with the person's face. Asking first is the Gate's: the capability holds a send for an agent, and the Auto rules let it through when the person asked this turn
-//                    ("tell Andrea ...") or a task or automation holds the permission; anything else is a "Send this to Rubab?" card in the person's chat.
+//                    ("tell Andrea ...") or a task or automation holds the permission; anything else is a "Send this to Rhoda?" card in the person's chat.
 //   when it goes     now, when they are next online, or at a set time; never during away or outside the teammate's working hours unless urgent; at most 3 an hour from one person's agents to one
-//                    teammate; nothing while the teammate muted that person for today. A message that waits is a row here, the person sees "Scheduled for Rubab" in their chat, and a periodic job
+//                    teammate; nothing while the teammate muted that person for today. A message that waits is a row here, the person sees "Scheduled for Rhoda" in their chat, and a periodic job
 //                    sends it when its time comes (checking everything again).
 //   back to the agent (a message sent as the person) the teammate's reply in that direct chat, and the answer to a card (Approve or Review task, key request), go back to the chat the person asked in as one line that @mentions the
 //                    agent, as the person: the agent carries on there. A message the agent sent as itself is different: the teammate's replies are theirs and the agent's. The chat the agent was asked
@@ -14,14 +14,13 @@
 //   privacy          the message is checked against the person's private profile facts and their Mine Vault values before it leaves (the direct chat's audience is two people, so nothing private of one
 //                    goes in unless that person said it themselves in the chat they asked in).
 import { readFileSync } from "node:fs";
-import { askedIn } from "../../../lib/asked.ts";
+import { isGoAhead } from "../../../lib/asked.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
-import { othersRead } from "../../../lib/audience.ts";
+import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import type { Audience } from "../../../lib/audience.ts";
 import { dueAt, dueWords, endOfDay, inHours, localTime, readPresence, readPublicTime } from "../../../lib/presence.ts";
 import type { Due, Presence, PublicTime, Timing } from "../../../lib/presence.ts";
 import {
-  addAgent,
   addMember,
   askerOf,
   ensure,
@@ -31,9 +30,12 @@ import {
   mintId,
   raise,
   threadBy,
+  together,
 } from "../projections.ts";
 import type { ChatCtx, Db, MessageRec, ThreadRec } from "../projections.ts";
-import { deliver, isDirect } from "./post.ts";
+import { mainWith } from "./agent-main.ts";
+import { deliver } from "./post.ts";
+import { isDirect } from "./may-read.ts";
 import { agentOfName } from "../../../lib/words/agent-name.ts";
 
 // ---- schema -----------------------------------------------------------------------------------------------------------------------------------------
@@ -440,29 +442,6 @@ function directChat(ctx: ChatCtx, a: string, b: string): ThreadRec {
   return t;
 }
 
-/**
- * The agent's own chat with a teammate, when it writes as itself: the teammate and the agent are in it and nobody else (the person who asked is not, unless the teammate adds them). Made the first time,
- * found after. The teammate's replies land here and the agent answers them under its own response rules.
- */
-function agentChat(ctx: ChatCtx, agent: string, teammate: string, agentName: string): ThreadRec {
-  const had = (
-    ctx.db.all(
-      "SELECT dm FROM chat_agent_dm WHERE agent = ? AND teammate = ? AND mode = 'self' ORDER BY created_at DESC LIMIT 5",
-      agent,
-      teammate,
-    ) as Row[]
-  )
-    .map((r) => threadBy(ctx.db, String(r["dm"])))
-    .find((t) => t !== null && t !== undefined);
-  if (had) return had;
-  // named after the agent, like any direct chat with an agent
-  const t = insertThread(ctx, { kind: "chat", title: agentName, starter: teammate, listed: true });
-  addMember(ctx, t.id, teammate, "owner");
-  addAgent(ctx, t.id, { agentId: agent, mode: "lead", addedBy: agent });
-  ctx.emit("thread.started", t.id, { threadId: t.id, kind: t.kind, starter: teammate });
-  return t;
-}
-
 /** A line in the chat the person asked in, from the agent, that starts no turn (an agent never answers its own mention). */
 function quietLine(
   ctx: ChatCtx,
@@ -473,34 +452,39 @@ function quietLine(
 ): void {
   const t = threadId ? threadBy(ctx.db, threadId) : null;
   if (!t) return;
-  const m = insertMessage(ctx, t.id, {
-    author: agent,
-    kind: "quiet",
-    body,
-    blocks: [{ type: "agent_dm", v: 1, id: mintId("blk", ctx.now()), state: "done", data }],
+  together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: agent,
+      kind: "quiet",
+      body,
+      blocks: [{ type: "agent_dm", v: 1, id: mintId("blk", ctx.now()), state: "done", data }],
+    });
+    deliver(ctx, t, m, [{ kind: "agent", id: agent }], { kind: "agent", id: agent }, { notify: false });
   });
-  deliver(ctx, t, m, [{ kind: "agent", id: agent }], { kind: "agent", id: agent }, { notify: false });
 }
 
 /** Back to the agent in the chat the person asked in: one line as the person, @mentioning the agent, so it carries on there. Never a typed message: it asks for nothing. */
 function relay(ctx: ChatCtx, row: DmRow, body: string, data: Record<string, unknown>): string | null {
   const t = row.origin ? threadBy(ctx.db, row.origin) : null;
   if (!t) return null;
-  const m = insertMessage(ctx, t.id, {
-    author: row.person,
-    kind: "quiet",
-    body,
-    blocks: [
-      {
-        type: "relay",
-        v: 1,
-        id: mintId("blk", ctx.now()),
-        state: "done",
-        data: { ...data, dmId: row.id, threadId: row.dm },
-      },
-    ],
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, t.id, {
+      author: row.person,
+      kind: "quiet",
+      body,
+      blocks: [
+        {
+          type: "relay",
+          v: 1,
+          id: mintId("blk", ctx.now()),
+          state: "done",
+          data: { ...data, dmId: row.id, threadId: row.dm },
+        },
+      ],
+    });
+    deliver(ctx, t, m, [{ kind: "agent", id: row.agent }], { kind: "person", id: row.person }, { notify: false });
+    return m;
   });
-  deliver(ctx, t, m, [{ kind: "agent", id: row.agent }], { kind: "person", id: row.person }, { notify: false });
   return m.id;
 }
 
@@ -517,25 +501,28 @@ export function sendNow(ctx: ChatCtx, row: DmRow): MessageRec {
     state: "done",
     data: { person: row.person, agentId: row.agent, teammate: row.teammate },
   };
-  const m = insertMessage(ctx, dm.id, {
-    author: row.agent,
-    kind: "agent",
-    body: row.body,
-    blocks: row.mode === "self" ? [...row.blocks] : [onBehalf, ...row.blocks],
+  const m = together(ctx, () => {
+    const m = insertMessage(ctx, dm.id, {
+      author: row.agent,
+      kind: "agent",
+      body: row.body,
+      blocks: row.mode === "self" ? [...row.blocks] : [onBehalf, ...row.blocks],
+    });
+    deliver(ctx, dm, m, [], { kind: "agent", id: row.agent }, { notify: false });
+    ctx.emit("message.direct", dm.id, {
+      messageId: m.id,
+      threadId: dm.id,
+      personId: row.teammate,
+      author: { kind: "agent", id: row.agent },
+    });
+    ctx.db.run(
+      "UPDATE chat_agent_dm SET state = 'sent', sent_at = ?, message = ?, due_at = NULL, reason = NULL WHERE id = ?",
+      now,
+      m.id,
+      row.id,
+    );
+    return m;
   });
-  deliver(ctx, dm, m, [], { kind: "agent", id: row.agent }, { notify: false });
-  ctx.emit("message.direct", dm.id, {
-    messageId: m.id,
-    threadId: dm.id,
-    personId: row.teammate,
-    author: { kind: "agent", id: row.agent },
-  });
-  ctx.db.run(
-    "UPDATE chat_agent_dm SET state = 'sent', sent_at = ?, message = ?, due_at = NULL, reason = NULL WHERE id = ?",
-    now,
-    m.id,
-    row.id,
-  );
   return m;
 }
 
@@ -799,7 +786,8 @@ export async function messagePerson(ctx: ChatCtx, rawInput: MessageIn) {
     ? (((await call("agents.get", { agentId: agent }).catch(() => null)) as { agent?: { name?: string } } | null)?.agent
         ?.name ?? "Agent")
     : "";
-  const dm = self ? agentChat(ctx, agent, input.to, agentName) : directChat(ctx, me, input.to);
+  // as itself it writes in the teammate's own main chat with it: the two of them and nobody else (the person who asked is not in it, unless the teammate adds them)
+  const dm = self ? mainWith(ctx, input.to, agent, agentName) : directChat(ctx, me, input.to);
   const id = mintId("adm", now);
   const key = input.idempotencyKey ?? id;
   // a card says it all: its title is the ask, its detail the reason (the agent's words when it gave none), so the message carries the card alone and nothing is said twice
@@ -1089,73 +1077,108 @@ export const dmRows = (db: Db, person: string): DmRow[] => {
 
 // ---- a plain "send it" approves the card --------------------------------------------------------------------------------------------------------------
 
-const YES = /^\s*(yes|yep|yeah|ok|okay|sure|go ahead|do it|send it|send that|please do|approved?)\b/i;
+type Block = { type?: string; data?: { icon?: string; target?: { type?: string; id?: string } } };
+interface Card {
+  taskId: string;
+  at: number;
+  author: string;
+}
+
+/** The approval cards of the chat that were there when the line was typed, newest first. */
+function cardsIn(db: Db, threadId: string, before: number): Card[] {
+  const found = db.all(
+    "SELECT blocks, threadSeq, author FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND threadSeq < ? AND blocks LIKE ? ORDER BY threadSeq DESC LIMIT 200",
+    threadId,
+    before,
+    "%link_card%",
+  ) as Row[];
+  return found.flatMap((r) =>
+    json<Block[]>(r["blocks"], []).flatMap((b) =>
+      b.type === "link_card" && b.data?.icon === "approval" && b.data.target?.type === "task" && b.data.target.id
+        ? [{ taskId: b.data.target.id, at: Number(r["threadSeq"]), author: String(r["author"]) }]
+        : [],
+    ),
+  );
+}
+
+// a question mark, or the usual ways of asking without one; a wrong hit only means the button is needed
+const ASKS = /[?？؟]|\b(?:tell me|let me know|shall i|should i|do you want|would you like|say the word|confirm)\b/i;
+
+/** Is the card no longer the last thing asked? The agent has since asked anything, in words or with a card of its own, or someone else has written. Then only the button answers it. */
+function movedOn(db: Db, threadId: string, card: Card, before: number, person: string): boolean {
+  const since = db.all(
+    "SELECT author, body, blocks FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND kind IN ('text', 'agent') AND author <> ? AND threadSeq > ? AND threadSeq < ?",
+    threadId,
+    person,
+    card.at,
+    before,
+  ) as Row[];
+  return since.some(
+    (r) =>
+      r["author"] !== card.author ||
+      ASKS.test(String(r["body"])) ||
+      json<Block[]>(r["blocks"], []).some((b) => b.type === "question" || b.type === "plan"),
+  );
+}
 
 /**
- * The person answered a "Send this to <name>?" card in words (owner rule, Auto mode: a plain instruction in the person's own message is the approval). Their own typed message in the chat the card is in,
- * that says yes or asks to send to that teammate, presses the card for them: the held message goes, the card shows it was sent and approved in chat, and the agent's parked turn carries on. Only a person's
- * own typed words, from their own signed-in device, count; the press is theirs (tasks.act as them), so nothing is approved that they could not approve with a tap.
+ * The person answered a "Send this to <name>?" card in words. Their own typed message in the chat the card is in presses it only when the whole line is nothing but a yes (isGoAhead) and one card waits
+ * for them there, in a chat of the person and their agents only: the held message goes, the card shows it was sent and approved in chat, and the agent's parked turn carries on. Anything else leaves the card waiting. Only a person's own typed words,
+ * from their own signed-in device, count; the press is theirs (tasks.act as them), so nothing is approved that they could not approve with a tap. `said` is the message itself: where it stands, and
+ * whether something came with it (a file, a quoted message).
  */
-export async function approveInChat(ctx: ChatCtx, threadId: string, body: string): Promise<string[]> {
-  if (!ctx.call || ctx.principal.kind !== "person" || !threadId) return [];
-  const asks = askedIn(body).filter((a) => a.act === "send");
-  if (asks.length === 0 && !YES.test(body)) return [];
-  const cards = (
-    ctx.db.all(
-      "SELECT blocks FROM chat_message WHERE thread = ? AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 40",
-      threadId,
-    ) as Row[]
-  )
-    .flatMap((r) =>
-      json<Array<{ type?: string; data?: { icon?: string; target?: { type?: string; id?: string } } }>>(
-        r["blocks"],
-        [],
-      ),
-    )
-    .filter(
-      (b) =>
-        b.type === "link_card" &&
-        b.data?.icon === "approval" &&
-        b.data.target?.type === "task" &&
-        typeof b.data.target.id === "string",
-    )
-    .map((b) => b.data!.target!.id!);
-  const done: string[] = [];
-  for (const taskId of [...new Set(cards)]) {
+export async function approveInChat(
+  ctx: ChatCtx,
+  threadId: string,
+  body: string,
+  said: { seq?: number; more?: boolean } = {},
+): Promise<string[]> {
+  if (!ctx.call || ctx.principal.kind !== "person" || !threadId || said.more) return [];
+  // most lines are no yes at all and need no card read; the whole line is checked below, with the agent's name
+  if (body.length > 120 || !/\b(?:yes|yep|yeah|yup|sure|ok|okay|go|do|send|sounds|approved?|confirmed?)\b/i.test(body))
+    return [];
+  // only where nobody is but the person and their agents (lead, 24 Dec): a channel, a group or a chat somebody else is in, or one that can not be read, takes the button
+  const readers = await chatAudience(callOf(ctx), threadId);
+  if (readers.invite || othersRead(readers, ctx.principal.id)) return [];
+  const before = said.seq ?? Number.MAX_SAFE_INTEGER;
+  const waiting: Array<Card & { cap: string | undefined }> = [];
+  const seen = new Set<string>();
+  for (const card of cardsIn(ctx.db, threadId, before)) {
+    if (seen.has(card.taskId)) continue;
+    seen.add(card.taskId);
     try {
       const t = (
-        (await ctx.call("tasks.get", { taskId })) as {
-          task?: {
-            state?: string;
-            approver?: { id?: string };
-            blocks?: Array<{ data?: { cap?: string; input?: { to?: string } } }>;
-          };
+        (await ctx.call("tasks.get", { taskId: card.taskId })) as {
+          task?: { state?: string; approver?: { id?: string }; blocks?: Array<{ data?: { cap?: string } }> };
         }
       ).task;
-      const held = t?.blocks?.[0]?.data;
-      if (
-        !t ||
-        held?.cap !== "chat.message_person" ||
-        t.state !== "awaiting_approval" ||
-        t.approver?.id !== ctx.principal.id ||
-        typeof held.input?.to !== "string"
-      )
-        continue;
-      const to = held.input.to;
-      const name = ((await person(callOf(ctx), to))?.name ?? "").toLowerCase();
-      const parts = name.split(/\s+/).filter(Boolean);
-      const covers =
-        asks.length === 0 ||
-        asks.some(
-          (a) => a.target === "" || a.target === to || parts.includes(a.target) || parts.join(" ") === a.target,
-        );
-      if (!covers) continue;
-      await ctx.call("tasks.working_notes.set", { taskId, key: "approved_in", value: "chat" });
-      await ctx.call("tasks.act", { taskId, action: "approve", note: "Approved in chat" });
-      done.push(taskId);
+      if (t?.state === "awaiting_approval" && t.approver?.id === ctx.principal.id)
+        waiting.push({ ...card, cap: t.blocks?.[0]?.data?.cap });
     } catch (e) {
-      ctx.log.warn("a plain yes did not press the card", { taskId, error: e instanceof Error ? e.message : String(e) });
+      // a card that can not be read might be a second one that waits, so the words press nothing
+      ctx.log.warn("a card could not be read, so a typed yes presses nothing", {
+        taskId: card.taskId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return [];
     }
   }
-  return done;
+  const [only] = waiting;
+  if (waiting.length !== 1 || !only || only.cap !== "chat.message_person") return [];
+  const agent = (await ctx.call("agents.get", { agentId: only.author }).catch(() => null)) as {
+    agent?: { name?: string };
+  } | null;
+  if (!isGoAhead(body, ["Assistant", ...(agent?.agent?.name ? [agent.agent.name] : [])])) return [];
+  if (movedOn(ctx.db, threadId, only, before, ctx.principal.id)) return [];
+  try {
+    await ctx.call("tasks.working_notes.set", { taskId: only.taskId, key: "approved_in", value: "chat" });
+    await ctx.call("tasks.act", { taskId: only.taskId, action: "approve", note: "Approved in chat" });
+    return [only.taskId];
+  } catch (e) {
+    ctx.log.warn("a plain yes did not press the card", {
+      taskId: only.taskId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return [];
+  }
 }

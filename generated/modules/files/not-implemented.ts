@@ -66,7 +66,6 @@ export const handlers: Handlers<HandlerCtx> = {
   "files.revoke_external": async (ctx) => { throw new VyreErr(notImplemented("files.revoke_external", ctx.trace)); },
   "files.save": async (ctx) => { throw new VyreErr(notImplemented("files.save", ctx.trace)); },
   "files.share": async (ctx) => { throw new VyreErr(notImplemented("files.share", ctx.trace)); },
-  "files.share_external": async (ctx) => { throw new VyreErr(notImplemented("files.share_external", ctx.trace)); },
   "files.shared_with_me": async (ctx) => { throw new VyreErr(notImplemented("files.shared_with_me", ctx.trace)); },
   "files.star": async (ctx) => { throw new VyreErr(notImplemented("files.star", ctx.trace)); },
   "files.trash.empty": async (ctx) => { throw new VyreErr(notImplemented("files.trash.empty", ctx.trace)); },

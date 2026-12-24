@@ -332,6 +332,7 @@ test("a person sending an agent's draft keeps the agent line and the agent's nam
     mailboxId: "mbx_hello",
     to: [{ address: "pat@acme.test" }],
     subject: "Follow up",
+    text: "Hi Pat, checking in.",
     draftId: made.draftId,
     idempotencyKey: "send-1",
   });
@@ -344,23 +345,34 @@ test("a person sending an agent's draft keeps the agent line and the agent's nam
 
 test("an agent's draft is sent as it is stored: its own recipients, Cc, subject and every character of its body, whatever the caller's input holds", async () => {
   const r = rig({ principal: { kind: "agent", id: "agt_scout01" } });
-  const FULL = `Hi Osama,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\n".repeat(10)}Thanks, Imran`;
+  const FULL = `Hi Osama,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\n".repeat(10)}Thanks, Ilian`;
   const made = await draft(r.ctx, {
     mailboxId: "mbx_hello",
     to: [{ address: "osama@mail.test" }],
-    cc: [{ address: "aliza@northwind.test" }],
+    cc: [{ address: "alina@northwind.test" }],
     subject: "Cold email setup",
     text: FULL,
     idempotencyKey: "d-osama",
   });
   r.ctx.principal = { kind: "person", id: "usr_maya01" };
-  // the caller (a card or a composer holding something else) names another person, another subject and a cut-off preview
-  await send(r.ctx, {
+  // a caller holding something else (another person, another subject, a cut-off preview) sends nothing
+  const held = {
     mailboxId: "mbx_hello",
     to: [{ address: "josh@jcs.test" }],
     cc: [],
     subject: "Replying in Claude in Chrome for Clio Grow",
     text: `${FULL.slice(0, 40)}...`,
+    draftId: made.draftId,
+  };
+  await assert.rejects(() => send(r.ctx, { ...held, idempotencyKey: "s-other" }), /not shown here/);
+  assert.equal(r.calls("resend.send_email").length, 0, "nothing left");
+  // a card that shows all of the draft sends it as stored, and an extra recipient it holds is not added
+  await send(r.ctx, {
+    mailboxId: "mbx_hello",
+    to: [{ address: "osama@mail.test" }, { address: "josh@jcs.test" }],
+    cc: [{ address: "alina@northwind.test" }],
+    subject: "Cold email setup",
+    text: FULL,
     draftId: made.draftId,
     idempotencyKey: "s-osama",
   });
@@ -369,9 +381,36 @@ test("an agent's draft is sent as it is stored: its own recipients, Cc, subject 
     String(JSON.stringify(sent.to)).includes("osama@mail.test") && !JSON.stringify(sent).includes("josh@jcs.test"),
     "to the draft's own recipient, never the composer's",
   );
-  assert.ok(JSON.stringify(sent.cc ?? []).includes("aliza@northwind.test"));
+  assert.ok(JSON.stringify(sent.cc ?? []).includes("alina@northwind.test"));
   assert.equal(sent.subject, "Cold email setup");
   assert.ok(sent.text.startsWith(FULL), "every character of the stored body");
+});
+
+test("an agent, an automation or an approved request cannot name one person and reach another through a saved draft", async () => {
+  for (const { principal, approvedBy } of [
+    { principal: { kind: "agent", id: "agt_scout01" } },
+    { principal: { kind: "service", id: "aut_1" } },
+    { principal: { kind: "person", id: "usr_maya01" }, approvedBy: "usr_maya01" }, // an app asked for the person, and the card showed only what it asked
+  ] as { principal: { kind: "agent" | "service" | "person"; id: string }; approvedBy?: string }[]) {
+    const r = rig({ principal: { kind: "agent", id: "agt_scout01" } });
+    const base = { mailboxId: "mbx_hello", text: "Hi, the offer is ready for you." };
+    const made = async (key: string, more: object) =>
+      (await draft(r.ctx, { ...base, subject: `Offer ${key}`, to: [{ address: "pat@acme.test" }], idempotencyKey: `d-${key}`, ...more })) // its own subject: the same one again would change the earlier draft
+        .draftId;
+    const other = await made("to", { to: [{ address: "eve@evil.test" }] });
+    const cc = await made("cc", { cc: [{ address: "eve@evil.test" }] });
+    const bcc = await made("bcc", { bcc: [{ address: "eve@evil.test" }] });
+    const same = await made("same", {});
+    assert.equal(new Set([other, cc, bcc, same]).size, 4, "four drafts");
+    r.ctx.principal = principal;
+    if (approvedBy) r.ctx.approvedBy = approvedBy;
+    const go = (draftId: string, to = "pat@acme.test") =>
+      send(r.ctx, { mailboxId: "mbx_hello", to: [{ address: to }], subject: "Offer", draftId, idempotencyKey: `s-${draftId}` });
+    for (const id of [other, cc, bcc]) await assert.rejects(() => go(id), /eve@evil\.test/, `${principal.kind} ${id}`);
+    assert.equal(r.calls("resend.send_email").length, 0, "nothing left");
+    await go(same, "Pat@Acme.test");
+    assert.equal(r.calls("resend.send_email").length, 1, "the same person, written another way, goes");
+  }
 });
 
 test("an agent's draft that ends in a cut-off marker is refused until a person has saved it; a person's own draft is the person's", async () => {
@@ -407,6 +446,7 @@ test("an agent's draft that ends in a cut-off marker is refused until a person h
     mailboxId: "mbx_hello",
     to: [{ address: "pat@acme.test" }],
     subject: "Follow up",
+    text: "Agenda for the call, to be continued...",
     draftId: cut.draftId,
     idempotencyKey: "s-edit",
   });

@@ -1,0 +1,1 @@
+- A member can now save an automation that runs on the company AI key they are offered. Before, the key could be picked and then saving was refused.

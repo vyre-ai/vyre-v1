@@ -11,7 +11,7 @@ Admin: start a password reset and get a one-time link for the person (valid 24 h
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

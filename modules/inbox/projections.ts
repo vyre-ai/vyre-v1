@@ -17,6 +17,10 @@ export interface InboxCtx {
   space: string;
   principal: { kind: "person" | "agent" | "actor" | "service"; id: string };
   actingFor?: string;
+  /** set by the pipeline, never by a caller: how deep the call is nested, the module that made it, and whether it was passed on for somebody else */
+  depth?: number;
+  callerModule?: string;
+  forwarded?: boolean;
   trace: { traceId: string };
   now(): number;
   db: InboxDb;

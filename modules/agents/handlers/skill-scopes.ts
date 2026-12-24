@@ -290,7 +290,7 @@ export function personalSkills(ctx: AgentsCtx, agentId: string | undefined, proj
         bytes: Buffer.byteLength(o.text, "utf8"),
         updatedAt: o.updatedAt,
         at: o.at,
-        ...(o.owner === agentId ? {} : { sharer: o.owner }),
+        ...(o.owner === agentId ? { own: true } : { sharer: o.owner }),
         text: o.text,
         body: bodyOf(o.text, o.name),
         files: fileList(o.files),

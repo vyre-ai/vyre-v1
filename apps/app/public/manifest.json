@@ -3,7 +3,7 @@
   "name": "Vyre",
   "short_name": "Vyre",
   "description": "The calm operating space for your work and the agents that help you run it.",
-  "start_url": "/chat",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone"],

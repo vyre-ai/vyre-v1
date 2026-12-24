@@ -102,7 +102,7 @@
       "route": "/m/CHROME2A_01?part=gate-sent",
       "proto": "chat,{skin}",
       "waitFor": "[data-testid^='approval-']",
-      "note": "After Send: Sent to Aliza Rizvi and the time."
+      "note": "After Send: Sent to Alina Ashby and the time."
     },
     {
       "id": "CHROME2A_01-gate-dropped",

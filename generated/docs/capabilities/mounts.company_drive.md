@@ -1,6 +1,6 @@
 # mounts.company_drive
 
-Bring the person's own Drive or OneDrive into their Personal folder, with nothing to sign in to, once the company connected Files. Runs as the person; nothing for anyone excluded
+Bring the person's own Drive or OneDrive into their Personal folder
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Bring the person's own Drive or OneDrive into their Personal folder, with nothin
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -477,7 +477,10 @@ export default defineManifest({
             }),
           ),
         },
-        out: createOut,
+        out: {
+          ...createOut,
+          note: t.opt(t.str({ description: "Who was asked for and is not in the project yet, and who can add them. Tell the person" })),
+        },
         make: ["record", "/type"],
         perm: "records.create",
         emits: ["project.created", "record.created", "project.folder_unfollowed"],
@@ -610,8 +613,20 @@ export default defineManifest({
       },
     ),
     write("projects.members.remove", "Remove a project role and revoke its grants by source", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { projectId: id.project, principal },
-      out: { removed: t.bool() },
+      out: {
+        removed: t.bool(),
+        stillIn: t.opt(
+          t.arr(
+            t.obj({ threadId: id.thread, title: t.opt(t.str()), ownerId: t.opt(id.user), youMayRemove: t.bool() }),
+            {
+              description:
+                "Chats of the project the person was given by name and is still in; only those the caller may read. Ask whether to take them out with threads.members.remove (youMayRemove), else its owner can",
+            },
+          ),
+        ),
+      },
       on: ["project", "/projectId"],
       level: "manage",
       audit: "always",
@@ -633,6 +648,7 @@ export default defineManifest({
       "projects.teammates.create",
       "Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           projectId: id.project,
           name: t.str({ examples: ["Security reviewer"] }),
@@ -863,6 +879,7 @@ export default defineManifest({
       "projects.links.rules.set",
       "Set the rules that link matching new items to the project: a repository, a record filter or an email domain",
       {
+        gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
         in: { projectId: id.project, rules: t.arr(t.obj({ ruleId: t.opt(t.str()), ...ruleBody })) },
         out: { rules: t.arr(ruleRow) },
         on: ["project", "/projectId"],

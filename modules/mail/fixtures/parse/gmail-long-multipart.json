@@ -6,7 +6,7 @@
   "UNREAD"
  ],
  "internalDate": "1792857600000",
- "snippet": "Hi Imran,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice.",
+ "snippet": "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice.",
  "payload": {
   "mimeType": "multipart/mixed",
   "headers": [
@@ -16,7 +16,7 @@
    },
    {
     "name": "To",
-    "value": "Imran Ibarra <imran@northwind.example>"
+    "value": "Ilian Ibarra <ilian@northwind.example>"
    },
    {
     "name": "Cc",

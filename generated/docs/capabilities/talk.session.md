@@ -31,6 +31,7 @@ type In = Record<string, unknown>;
 
 ```ts
 type Out = {
+  sessionId: string;
   provider: string;
   url: string;
   protocols: Array<string>;
@@ -65,6 +66,7 @@ type Out = {
       "example"
     ],
     "provider": "deepgram",
+    "sessionId": "example",
     "source": "own",
     "url": "example"
   }

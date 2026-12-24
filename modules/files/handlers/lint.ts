@@ -835,7 +835,7 @@ async function filesSave(
       ctx,
       "validation.precondition_failed",
       "files.save is for VYRE.md, AGENT.md, agent.toml and routine prompts; use files.write for other files.",
-      { name: t.name },
+      { name: t.name, use: "files.write" },
     );
   const base = o["baseVersion"];
   if (base !== undefined && base !== null && (typeof base !== "number" || !Number.isInteger(base) || base < 1))

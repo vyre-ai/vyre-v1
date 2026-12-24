@@ -32,8 +32,8 @@ function startSidecar(dataDir: string): Promise<Running> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`no listening line in 20 s: ${out}`));
-    }, 20_000);
+      reject(new Error(`no listening line in 90 s: ${out}`));
+    }, 90_000);
     const onData = (chunk: Buffer): void => {
       out += chunk.toString("utf8");
       for (const line of out.split("\n")) {

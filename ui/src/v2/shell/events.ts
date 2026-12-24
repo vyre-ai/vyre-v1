@@ -1,0 +1,219 @@
+// What the person does with the keyboard and the pointer: presses, keys, the drag handle between two windows, Away after 15 minutes. `attach` returns how to take it all off again.
+import { picksAWord } from '../keys.ts';
+import type { Actions } from "./actions.ts";
+import type { App } from "./app.ts";
+import { fill, toggleWall } from "./stage.ts";
+
+/** After this long without the person at the computer, Away turns on by itself (L58). */
+export const IDLE_AWAY_MS = 15 * 60 * 1000;
+
+export function attach(app: App, a: Actions): () => void {
+  const { S, root, field, ctx } = app;
+  const onClick = (e: Event): void => {
+    const t = e.target as HTMLElement;
+    /* a press anywhere else puts a menu away */
+    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add")) {
+      S.menu = null;
+      app.renderTop();
+      app.renderLayers();
+    }
+    const b = t.closest<HTMLElement>("[data-act]");
+    if (!b || !root.contains(b)) return;
+    const f = a.table[b.dataset["act"] ?? ""];
+    if (!f) return;
+    f(b);
+    e.stopPropagation();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement;
+    /* an Enter that only picks a word, as when typing Japanese or Chinese, sends nothing */
+    if (t === field && e.key === "Enter") return picksAWord(e) ? undefined : a.send();
+    if (t.classList.contains("x7-newname") && e.key === "Enter") return picksAWord(e) ? undefined : a.table["ck-start"]?.(t);
+    if (t.classList.contains("x7-palq") && S.pal) {
+      const n = S.pal.hits.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        S.pal.sel = Math.max(0, Math.min(n - 1, S.pal.sel + (e.key === "ArrowDown" ? 1 : -1)));
+        return app.drawPalette(true);
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const h = S.pal.hits[S.pal.sel];
+        if (h) return a.palPick(h);
+        return a.table["pal-ask"]?.(t);
+      }
+    }
+    /* arrow keys in the account menu */
+    const menu = t.closest(".x7-acct, .x7-more, .x7-addm");
+    if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const items = Array.from(menu.querySelectorAll<HTMLElement>("[role^=menuitem]"));
+      const at = items.indexOf(t);
+      (items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length] ?? items[0])?.focus();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && t.getAttribute("role") === "button") {
+      e.preventDefault();
+      t.click();
+    }
+  };
+  const onInput = (e: Event): void => {
+    const t = e.target as HTMLElement;
+    if (t.classList.contains("x7-newname") && S.naming) S.naming.name = (t as HTMLInputElement).value;
+    if (t.classList.contains("x7-palq")) void a.palQuery((t as HTMLInputElement).value);
+  };
+  const onContext = (e: MouseEvent): void => {
+    const n = (e.target as HTMLElement).closest<HTMLElement>(".x7-nav");
+    if (!n) return;
+    e.preventDefault();
+    const r = n.getBoundingClientRect();
+    const base = root.getBoundingClientRect();
+    app.closeLayers();
+    S.menu = { hist: { x: r.left - base.left, y: r.bottom - base.top + 6 } };
+    app.renderLayers();
+  };
+  /* the shell's keys work when the focus is in the shell or nowhere (a press redraws the head the focus was on) */
+  const onDoc = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement;
+    if (!(root.contains(t) || t === document.body)) return;
+    const typing = t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && !e.shiftKey && !e.altKey && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      return void (S.pal ? a.table["pal-close"]?.(t) : a.openPalette());
+    }
+    if (mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]")) {
+      e.preventDefault();
+      return void app.goNav(e.key === "[" ? -1 : 1);
+    }
+    if (e.key === "Escape") {
+      if (S.pal || S.menu || S.tray || S.ov) {
+        app.closeLayers();
+        const seen = S.catchup?.id;
+        S.catchup = null;
+        if (seen) void app.tell("shell.catchup.seen", { id: seen });
+        app.renderTop();
+        app.renderStage();
+        return;
+      }
+      if (S.stage.wallOver && !(t === field && field.value)) {
+        toggleWall(S.stage, false);
+        return app.renderStage();
+      }
+    }
+    if (!typing && !mod && !e.altKey) {
+      if (e.key === "/") {
+        e.preventDefault();
+        return void a.openPalette();
+      }
+      if ((e.key === "f" || e.key === "F") && S.stage.panes.length && !S.stage.wallOver) {
+        e.preventDefault();
+        fill(S.stage, S.stage.focus ?? 0);
+        return app.renderStage();
+      }
+      if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        S.ov = !S.ov;
+        return app.renderStage();
+      }
+    }
+    if (mod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) {
+      const id = S.screens.flatMap((s) => s.items)[Number(e.key) - 1];
+      if (id && S.projects.some((p) => p.id === id)) {
+        e.preventDefault();
+        app.go({ kind: "project", id });
+      }
+    }
+  };
+  /* the mouse's own back and forward buttons */
+  const onMouse = (e: MouseEvent): void => {
+    if ((e.button === 3 || e.button === 4) && root.contains(e.target as HTMLElement)) {
+      e.preventDefault();
+      app.goNav(e.button === 3 ? -1 : 1);
+    }
+  };
+  const onGround = (e: MouseEvent): void => {
+    if (!S.stage.wallOver || !S.stage.panes.length) return;
+    const t = e.target as HTMLElement;
+    if (t.closest(".x7-wg, .x7-sh, button, a, input, textarea, [data-act]") || !t.closest(".sg-floor")) return;
+    toggleWall(S.stage, false);
+    app.renderStage();
+  };
+  /* the drag handle between two windows: the widths are remembered per window */
+  let drag: { l: HTMLElement; r: HTMLElement; lw: number; rw: number; left: number } | null = null;
+  const onDown = (e: PointerEvent): void => {
+    const d = (e.target as HTMLElement).closest<HTMLElement>(".x7-div");
+    if (!d) return;
+    const l = d.previousElementSibling as HTMLElement | null, r = d.nextElementSibling as HTMLElement | null;
+    if (!l || !r) return;
+    e.preventDefault();
+    const lr = l.getBoundingClientRect(), rr = r.getBoundingClientRect();
+    drag = { l, r, lw: lr.width, rw: rr.width, left: lr.left };
+    l.style.transition = r.style.transition = "none";
+    l.classList.remove("x7-chatdef");
+    document.body.style.cursor = "col-resize";
+  };
+  const onMove = (e: PointerEvent): void => {
+    if (!drag) return;
+    const total = drag.lw + drag.rw, lw = Math.max(280, Math.min(total - 280, e.clientX - drag.left));
+    drag.l.style.flexGrow = ((lw / total) * 2).toFixed(3);
+    drag.r.style.flexGrow = (((total - lw) / total) * 2).toFixed(3);
+    app.notch.fit();
+  };
+  const onUp = (): void => {
+    if (!drag) return;
+    const { l, r } = drag;
+    S.stage.grow[l.dataset["key"] as string] = Number(l.style.flexGrow);
+    S.stage.grow[r.dataset["key"] as string] = Number(r.style.flexGrow);
+    l.style.transition = r.style.transition = "";
+    document.body.style.cursor = "";
+    drag = null;
+    app.renderStage();
+  };
+  /* Away turns on by itself after 15 minutes without the person on the computer, and ends when they are active again (L58). The timer is the app's (ctx.later). */
+  let stopIdle: (() => void) | undefined;
+  let autoAway = false;
+  const active = (): void => {
+    if (autoAway && S.awayOn) {
+      autoAway = false;
+      app.setAway(false);
+    }
+    stopIdle?.();
+    stopIdle = ctx.later(IDLE_AWAY_MS, () => {
+      if (S.awayOn) return;
+      autoAway = true;
+      app.setAway(true);
+    });
+  };
+  root.addEventListener("click", onClick);
+  root.addEventListener("click", onGround);
+  root.addEventListener("keydown", onKey);
+  root.addEventListener("input", onInput);
+  root.addEventListener("pointerdown", onDown);
+  root.addEventListener("contextmenu", onContext);
+  /* the connection came back and Home had nothing to show: read again without being asked */
+  const onOnline = (): void => void (S.read.failed && app.load());
+  window.addEventListener("online", onOnline);
+  document.addEventListener("keydown", onDoc);
+  document.addEventListener("mouseup", onMouse);
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp);
+  const activity = ["pointermove", "keydown", "pointerdown"];
+  for (const ev of activity) document.addEventListener(ev, active, { passive: true });
+  active();
+  return () => {
+    stopIdle?.();
+    root.removeEventListener("click", onClick);
+    root.removeEventListener("click", onGround);
+    root.removeEventListener("keydown", onKey);
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("pointerdown", onDown);
+    root.removeEventListener("contextmenu", onContext);
+    window.removeEventListener("online", onOnline);
+    document.removeEventListener("keydown", onDoc);
+    document.removeEventListener("mouseup", onMouse);
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    for (const ev of activity) document.removeEventListener(ev, active);
+  };
+}

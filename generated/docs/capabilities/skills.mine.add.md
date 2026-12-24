@@ -11,7 +11,7 @@ Add a skill for yourself and your agents (Mine), or replace one of yours. A name
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when skills.brings_servers(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

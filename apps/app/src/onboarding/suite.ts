@@ -2,6 +2,10 @@
 // never an error: the step stays on the rail and can be done later.
 import type { CapCall } from "../shell/session/caps.ts";
 import { reachedLink } from "../share/rows.ts";
+import { draftInvites } from "../../../../ui/src/invite-link.ts";
+import type { InviteDraft } from "../../../../ui/src/invite-link.ts";
+export { draftInvites };
+export type { InviteDraft };
 
 export type Probe<T> = { kind: "ready"; value: T } | { kind: "not_yet" } | { kind: "failed" };
 
@@ -234,33 +238,6 @@ export async function createInviteLink(
     idempotencyKey,
   })) as { link: string };
   return reachedLink(out.link);
-}
-
-// ---- email the invites
-
-export interface InviteDraft {
-  to: string;
-  name?: string;
-  subject: string;
-  text: string;
-}
-
-/** One email per invited person: their link, who invited them, and a line on what Vyre is. Nothing is sent by drafting. */
-export function draftInvites(
-  invited: readonly { email: string; link: string }[],
-  names: ReadonlyMap<string, string>,
-  by: string,
-  space: string,
-): InviteDraft[] {
-  return invited.map((i) => {
-    const name = names.get(i.email);
-    return {
-      to: i.email,
-      ...(name ? { name } : {}),
-      subject: `${by} invited you to ${space} on Vyre`,
-      text: `${name ? `Hi ${name.split(" ")[0]},` : "Hi,"}\n\n${by} invited you to join ${space} on Vyre, a shared workspace where your team and its AI assistants work together.\n\nOpen this link to set up your account:\n${i.link}\n\nThe link works once and expires. If you were not expecting this, you can ignore it.\n`,
-    };
-  });
 }
 
 export interface MailSender {

@@ -1,6 +1,7 @@
 // At run time a key-bearing request goes only to a host approved for its key: listed under "Sent to" on the key (a person approved it, or saved or turned on a step that sends it there), or the
 // exact host of the key's own saved address. Whoever saved the step. A host not on the list is not sent to: the step fails with the line a person can act on.
 import { hostOfUrl } from "../../lib/key-target.ts";
+import { keyHostLine as lineFor } from "../../lib/words/failure.ts";
 import { keyHostApproved } from "./key-hosts.ts";
 import type { KeyHostDb } from "./key-hosts.ts";
 import { keyRefResolver } from "./key-ref-port.ts";
@@ -48,7 +49,7 @@ async function approvedFor(
   return {
     handle,
     host,
-    line: `${handle} is not allowed to go to ${host}. Allow it on the key's page, or change this step.`,
+    line: lineFor(handle, host),
   };
 }
 

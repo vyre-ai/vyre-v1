@@ -12,6 +12,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** file (repo relative) -> why it may keep the pattern. */
 export const KEPT: Record<string, string> = {
+  "host/src/seams/turn.ts":
+    "the Space's own relay child is told its port at start and binds it at once (a port 0 request, used by tests and the first boot); the gap is one tick, and a lost race fails the start loudly",
   "apps/app/tests/support/fresh-space.ts":
     "bootFreshSpace(publishLocal): the daemon binds the port itself and must be told its own address before it starts; the boot is tried again on another port when the bind fails (and the failed try's daemon is killed)",
   "host/tests/compute.stream.live.test.ts":

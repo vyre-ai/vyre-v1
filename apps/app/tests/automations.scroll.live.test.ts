@@ -115,7 +115,6 @@ for (const look of LOOKS) {
         const r = await api("automations.update", {
           automationId: id,
           definition: { triggers: [{ key: "manual" }], nodes: bumped, start: ["n1"] },
-          reason: `edit ${v}`,
         });
         version = (r.automation ?? r.data?.automation ?? r.data ?? r).version ?? version + 1;
       }

@@ -500,7 +500,10 @@ export function remoteStore(
           action,
           connectionId: b.connectionId,
           input: sent,
-          idempotencyKey: `sync:${sha256Hex(`${b.connectionId}|${action}|${canon(sent)}|${passNonce}`).slice(0, 32)}`,
+          // a read changes nothing, so every try of it is a new call: under the old key a page that failed once was refused from then on as "may already have gone through", and the pull never finished
+          idempotencyKey: reading
+            ? `sync:${globalThis.crypto.randomUUID()}`
+            : `sync:${sha256Hex(`${b.connectionId}|${action}|${canon(sent)}|${passNonce}`).slice(0, 32)}`,
         })) as { output?: unknown };
         if (slowedDowns > 0) {
           slowedDowns = 0;
@@ -936,7 +939,7 @@ export async function applyLinks(o: {
   tx.exec(
     "CREATE TABLE IF NOT EXISTS sy_related (sync_type TEXT NOT NULL, lft TEXT NOT NULL, rgt TEXT NOT NULL, PRIMARY KEY (sync_type, lft, rgt))",
   );
-  // The pairs of a pass are written in slices: each statement on its own was a commit, thousands of them in one stretch (1.4 s of the Meier mini's loop for one pass of join rows), and the loop is given back between
+  // The pairs of a pass are written in slices: each statement on its own was a commit, thousands of them in one stretch (1.4 s of the Larkin mini's loop for one pass of join rows), and the loop is given back between
   // slices. A slice is one savepoint, released before the loop is given back, so nothing else's write lands inside it.
   const turn = turns(10);
   let sliceOpen = false;

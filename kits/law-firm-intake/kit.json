@@ -3,7 +3,8 @@
   "title": "Law firm intake",
   "version": "1.0.0",
   "channel": "stable",
-  "description": "Lead to client in one click: leads and matters, an intake Journey, a contact form, a follow-up Automation and an intake clerk.",
+  "description": "Lead to client in one click: leads and matters, an intake Journey that gets every new lead called, a contact form and an intake clerk.",
+  "offer": {"title": "Law firm intake", "summary": "Takes in new enquiries: a contact form, your leads and matters, and an assistant that sees each new lead gets a call.", "words": ["law", "legal", "attorney", "attorneys", "lawyer", "lawyers", "solicitor", "solicitors", "llp"], "first": "Add your first lead", "type": "lead"},
   "items": [
     {
       "key": "rt.lead",
@@ -73,7 +74,39 @@
                   {
                     "key": "practice_area",
                     "type": "choice",
-                    "title": "Practice area"
+                    "title": "Practice area",
+                    "options": {
+                      "choices": [
+                      {
+                        "key": "personal_injury",
+                        "title": "Personal injury"
+                      },
+                      {
+                        "key": "family",
+                        "title": "Family"
+                      },
+                      {
+                        "key": "estate_planning",
+                        "title": "Estate planning"
+                      },
+                      {
+                        "key": "criminal_defense",
+                        "title": "Criminal defense"
+                      },
+                      {
+                        "key": "immigration",
+                        "title": "Immigration"
+                      },
+                      {
+                        "key": "business",
+                        "title": "Business"
+                      },
+                      {
+                        "key": "other",
+                        "title": "Other"
+                      }
+                      ]
+                    }
                   },
                   {
                     "key": "owner",
@@ -137,7 +170,23 @@
                   {
                     "key": "status",
                     "type": "status",
-                    "title": "Status"
+                    "title": "Status",
+                    "options": {
+                      "stages": [
+                        {
+                          "key": "open",
+                          "title": "Open"
+                        },
+                        {
+                          "key": "on_hold",
+                          "title": "On hold"
+                        },
+                        {
+                          "key": "closed",
+                          "title": "Closed"
+                        }
+                      ]
+                    }
                   },
                   {
                     "key": "lead",
@@ -391,47 +440,6 @@
       }
     },
     {
-      "key": "auto.new_intake",
-      "content": "steps",
-      "type": "automation",
-      "title": "New intake: open a call-back task",
-      "apply": {
-        "cap": "automations.create",
-        "input": {
-          "name": "New intake",
-          "description": "When the contact form is submitted, asks an admin to call the lead back.",
-          "idempotencyKey": "kit.law-firm-intake.auto.new_intake",
-          "definition": {
-            "triggers": [
-              {
-                "key": "form_submit"
-              }
-            ],
-            "nodes": [
-              {
-                "id": "callback",
-                "key": "create_task",
-                "title": "Call the lead back",
-                "input": {
-                  "kind": "work",
-                  "title": "Call back the new lead",
-                  "recordId": "{{trigger.recordId}}",
-                  "due": "4h",
-                  "assigned": {
-                    "kind": "role",
-                    "id": "admin"
-                  }
-                }
-              }
-            ]
-          }
-        }
-      },
-      "tools": [
-        "tasks.create"
-      ]
-    },
-    {
       "key": "runbook.intake_check",
       "content": "steps",
       "type": "runbook",
@@ -445,7 +453,7 @@
         "cap": "file.put",
         "input": {
           "path": "Projects/Runbooks/Law firm intake/check-the-intake-pipeline.md",
-          "content": "# Check the intake pipeline\n\nRun this when a day looks quiet. It lists the Journeys and Automations so you can see that intake is switched on.\n\n```sh\nvyre journeys list\n```\n\nIf Client intake is missing or has no records in flight, open Apps and check the contact form is published.\n\n```sh\nvyre automations list\n```\n"
+          "content": "# Check the intake pipeline\n\nLook here when a day seems quiet.\n\n## Is the contact form open to visitors?\n\n1. Open **Apps**, then **Forms**, then **Contact us**.\n2. If it says Draft: set **Ask** on each question you want, press **Save changes**, then **Preview publishing**, then **Confirm publish**.\n\n## Is every new lead being called?\n\n1. Open **Needs you**. Each new lead brings the task \"Call the lead back\", due within four hours.\n2. No task for a new lead: open **Automations**, look under **Journeys** for **Client intake**, and check it is there.\n"
         }
       }
     },
@@ -458,8 +466,7 @@
         "records.query",
         "records.create",
         "records.update",
-        "forms.submissions",
-        "journeys.move_stage"
+        "forms.submissions"
       ],
       "apply": {
         "cap": "agents.create",
@@ -468,11 +475,10 @@
           "role": "Answers new leads, books consultations and keeps the pipeline current.",
           "tools": {
             "allowed": [
-              "records.query",
-              "records.create",
-              "records.update",
-              "forms.submissions",
-              "journeys.move_stage"
+              "records_query",
+              "records_create",
+              "records_update",
+              "forms_submissions"
             ],
             "denied": []
           },
@@ -512,15 +518,12 @@
       }
     },
     {
-      "name": "the intake Journey, the New intake Automation and the Intake clerk are created",
+      "name": "the intake Journey and the Intake clerk are created",
       "kind": "space",
       "expect": {
         "events": [
           {
             "name": "journey.created"
-          },
-          {
-            "name": "automation.created"
           },
           {
             "name": "agent.created"

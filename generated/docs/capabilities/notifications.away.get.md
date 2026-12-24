@@ -33,10 +33,12 @@ type In = Record<string, unknown>;
 type Out = {
   away: boolean;
   until?: number;
+  since?: number;
   delegate?: {
     kind: "person" | "role" | "none";
     id?: string;
   };
+  catchUp?: boolean;
 };
 ```
 
@@ -55,10 +57,12 @@ type Out = {
   "input": {},
   "output": {
     "away": true,
+    "catchUp": true,
     "delegate": {
       "id": "usr_a1b2c3",
       "kind": "person"
     },
+    "since": 1760000000000,
     "until": 1760000000000
   }
 }

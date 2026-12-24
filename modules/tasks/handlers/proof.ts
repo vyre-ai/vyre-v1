@@ -7,6 +7,11 @@ export function heldOrApproval(t: Task): boolean {
   return t.kind === "approve" || t.source?.kind === "gate" || t.source?.kind === "run" || t.payloadHash !== undefined;
 }
 
+/** A review, an approval, a signature, a question or a "may I go on" is somebody's word, and so is work that waits for its reviewer or approver: no event gives it for them. */
+export function waitsForAWord(t: Task): boolean {
+  return ["review", "approve", "signature", "answer", "unblock"].includes(t.kind) || t.state === "in_review" || t.state === "awaiting_approval";
+}
+
 /** A proof may be set only on a task an event may settle, naming a kind and a key, and (for a meeting) one its setter can open. Raises the refusal. */
 export async function checkProof(ctx: TasksCtx, t: Task, kind: unknown, key: unknown): Promise<void> {
   if (heldOrApproval(t))
@@ -16,6 +21,10 @@ export async function checkProof(ctx: TasksCtx, t: Task, kind: unknown, key: unk
       "A held act or an Approve task is decided by its own approval, not by an event.",
       { reason: "held_act" },
     );
+  if (waitsForAWord(t))
+    raise(ctx, "validation.precondition_failed", "This waits for somebody to answer, review or approve it. An event cannot do that for them.", {
+      reason: "waits_for_a_person",
+    });
   if (kind === "meeting_ended" && typeof key === "string" && ctx.call) {
     // a proof may only name what its setter may read: a meeting they cannot open is not theirs to wait for
     try {

@@ -6,6 +6,7 @@
 //   channels.stream                  the timeline: messages and Run items, repeated runs of one flow collapsed into one row
 //   channels.stream_prefs.*          what I hide (People, Agents, Runs) in one channel
 // The access level of each capability was checked on the channel before these run. Read cursors belong to threads.mark_read (table chat_thread_read, made here if it is not there yet).
+import { agentMayChange, setMode } from "./g24a.ts";
 import { readFloor } from "./floor.ts";
 import { refuseUnseenAgents } from "../projections.ts";
 import {
@@ -30,9 +31,12 @@ import {
 } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import type { ChannelRec, ChatCtx, Db, Mode } from "../projections.ts";
-import { mayGovernChannel, mayViewChannel, rootOf, seesSpace } from "./post.ts";
+import { channelManageDenied, isGuest, madeByMe, mayGovernChannel, mayLetSelfIn, mayViewChannel, rootOf, seesSpace } from "./may-read.ts";
 import { mentions } from "./pace.ts";
-import { convergeHome, grantsOf, joinThreads, leaveThreads, revokeGrants } from "./owned.ts";
+import { convergeHome, joinThreads, leaveThreads } from "./owned.ts";
+import { agentOutOfChannel } from "./channel-agent-out.ts";
+import { letGuestIn } from "./guest-in.ts";
+import { endManaging, noteLeft, sayLetIn } from "./taken-out.ts";
 
 type Row = Record<string, unknown>;
 const KINDS = ["people", "agents", "runs"] as const;
@@ -51,7 +55,7 @@ function prepare(ctx: ChatCtx): void {
   tables(ctx.db);
 }
 
-function load(ctx: ChatCtx, channelId: string, o: { anyone?: boolean; govern?: boolean } = {}): ChannelRec {
+function load(ctx: ChatCtx, channelId: string, o: { anyone?: boolean; govern?: boolean; lettingIn?: readonly string[] } = {}): ChannelRec {
   prepare(ctx);
   const ch = channelBy(ctx.db, channelId);
   if (!ch) raise(ctx, "validation.not_found", "That channel does not exist.");
@@ -61,16 +65,17 @@ function load(ctx: ChatCtx, channelId: string, o: { anyone?: boolean; govern?: b
     ch.visibility === "invite" &&
     !isTrustedService(ctx.principal) &&
     !isMember(ctx.db, ch.mainThread, askerOf(ctx)) &&
-    ch.createdBy !== askerOf(ctx) &&
+    !madeByMe(ctx, ch) &&
     !(ctx.principal.kind === "agent" && agentsOf(ctx.db, ch.mainThread).some((a) => a.agentId === ctx.principal.id)) &&
-    !(o.govern === true && mayGovernChannel(ctx, ch.id))
+    !(o.govern === true && mayGovernChannel(ctx, ch.id)) &&
+    !(o.lettingIn?.length === 1 && o.lettingIn[0] === ctx.principal.id && mayLetSelfIn(ctx))
   ) {
     raise(ctx, "validation.not_found", "That channel does not exist.");
   }
   return ch;
 }
 /** A channel that still takes changes. */
-function loadLive(ctx: ChatCtx, channelId: string, o: { anyone?: boolean } = {}): ChannelRec {
+function loadLive(ctx: ChatCtx, channelId: string, o: { anyone?: boolean; lettingIn?: readonly string[] } = {}): ChannelRec {
   const ch = load(ctx, channelId, o);
   if (ch.archived)
     raise(ctx, "validation.bad_input", "This channel is archived. Bring it back first.", { reason: "archived" });
@@ -117,7 +122,11 @@ function cleanName(ctx: ChatCtx, raw: string): string {
 /** Out of the channel: what being in it gave (the person's view of the agents the channel and its threads made) goes back first, then the membership (owned.ts). True when they were in it. */
 async function leaveWithGrants(ctx: ChatCtx, ch: ChannelRec, person: string): Promise<boolean> {
   if (!isMember(ctx.db, ch.mainThread, person)) return false;
-  return leaveThreads(ctx, ch.mainThread, person, () => dropMember(ctx, ch.mainThread, person));
+  return leaveThreads(ctx, ch.mainThread, person, () => {
+    const dropped = dropMember(ctx, ch.mainThread, person);
+    noteLeft(ctx, ch.mainThread, person);
+    return dropped;
+  });
 }
 
 function dropMember(ctx: ChatCtx, thread: string, person: string): boolean {
@@ -135,7 +144,8 @@ function dropMember(ctx: ChatCtx, thread: string, person: string): boolean {
 // ---- read ---------------------------------------------------------------------------------------------------------------------------------------------
 
 export async function channelsGet(ctx: ChatCtx, input: { channelId: string }) {
-  return view(ctx, load(ctx, input.channelId, { govern: true }));
+  const ch = load(ctx, input.channelId, { govern: true });
+  return { channel: { ...row(ctx, ch), mayManage: !channelManageDenied(ctx, ch.id) } };
 }
 
 export async function channelsList(
@@ -169,9 +179,9 @@ export async function channelsList(
     if (!mine && !whole) continue;
     // and only while that access lasts: a guest whose access was removed is still a member row of the chat, and sees the channel no more
     if (!whole && !mayViewChannel(ctx, ch.id)) continue;
-    // Console asks with `governance`: an admin sees that an invite-only channel exists (name, members, archived), marked restricted, and still cannot open it
+    // Console asks with `governance`: the owner of the company sees that an invite-only channel exists (name, members, archived), marked restricted, so they can let themselves in. An admin outside does not
     if (ch.visibility === "invite" && !mine) {
-      if (input.governance !== true || !mayGovernChannel(ctx, ch.id)) continue;
+      if (input.governance !== true || !(mayGovernChannel(ctx, ch.id) || mayLetSelfIn(ctx))) continue;
       restricted.add(ch.id);
     }
     const section =
@@ -195,6 +205,8 @@ export async function channelsJoin(ctx: ChatCtx, input: { channelId: string }) {
   const asker = askerOf(ctx);
   if (!asker.startsWith("usr_")) raise(ctx, "validation.bad_input", "Only a person joins a channel.");
   if (isMember(ctx.db, ch.mainThread, asker)) return view(ctx, ch);
+  // joining is for the Space: a guest is in the channels somebody put them in, and one they were taken out of is not there for them
+  if (isGuest(ctx, asker)) raise(ctx, "validation.not_found", "That channel does not exist.");
   if (ch.visibility !== "public")
     raise(ctx, "validation.bad_input", "This channel is invite-only. Ask a member to add you.");
   addMember(ctx, ch.mainThread, asker);
@@ -301,7 +313,7 @@ export async function channelsMembersAdd(
   ctx: ChatCtx,
   input: { channelId: string; personIds: string[]; level?: string; mentionedIn?: string; fromStart?: boolean },
 ) {
-  const ch = loadLive(ctx, input.channelId);
+  const ch = loadLive(ctx, input.channelId, { lettingIn: input.personIds });
   // added from "Maya is not in this chat. Add" under a message in this channel (or a reply thread under it): the message must be here and mention each of them (review M2, M3)
   const mentioned = input.mentionedIn !== undefined ? messageBy(ctx.db, input.mentionedIn) : null;
   const where = mentioned ? threadBy(ctx.db, mentioned.thread) : null;
@@ -322,16 +334,18 @@ export async function channelsMembersAdd(
         });
   const by = askerOf(ctx);
   for (const personId of ids) {
+    const guest = await letGuestIn(ctx, { channelId: ch.id, mainThread: ch.mainThread }, personId, input.level);
     if (isMember(ctx.db, ch.mainThread, personId)) continue;
     addMember(ctx, ch.mainThread, personId);
-    // fromStart false: they read from the moment they came in (the read floor: handlers/floor.ts), never what was said before
-    if (input.fromStart === false)
+    // fromStart false, and a guest unless it is said: they read from the moment they came in (the read floor: handlers/floor.ts), never what was said before
+    if (input.fromStart === false || (guest && input.fromStart === undefined))
       ctx.db.run(
         "UPDATE chat_thread_member SET fromAt = ? WHERE thread = ? AND principal = ? AND deleted_at IS NULL",
         ctx.now(),
         ch.mainThread,
         personId,
       );
+    if (personId === by && ch.visibility === "invite") await sayLetIn(ctx, ch.mainThread, by);
     await joinThreads(ctx, ch.mainThread, personId);
     ctx.emit("channel.member_added", ch.id, { channelId: ch.id, threadId: ch.mainThread, personId, by });
     // no second "mentioned you": a channel is not private, so chat.post already told everyone its chips name (post.ts deliver), member or not
@@ -343,6 +357,9 @@ export async function channelsMembersRemove(ctx: ChatCtx, input: { channelId: st
   const ch = loadForRemoval(ctx, input.channelId);
   if (!input.personId.startsWith("usr_"))
     raise(ctx, "validation.bad_input", "That is not a person.", { id: input.personId });
+  await endManaging(ctx, ch, input.personId);
+  // somebody who had left by themselves is taken out all the same
+  if (input.personId !== askerOf(ctx)) noteLeft(ctx, ch.mainThread, input.personId);
   if (await leaveWithGrants(ctx, ch, input.personId))
     ctx.emit("channel.member_removed", ch.id, {
       channelId: ch.id,
@@ -364,31 +381,29 @@ export async function channelsAgentsAdd(ctx: ChatCtx, input: { channelId: string
     !agentsOf(ctx.db, ch.mainThread).some((a) => a.agentId === input.agentId)
   )
     raise(ctx, "validation.bad_input", "A channel can have at most 20 agents.");
-  if (!agentsOf(ctx.db, ch.mainThread).some((a) => a.agentId === input.agentId)) {
-    const mode: Mode = input.mode ?? "listen";
-    const by = askerOf(ctx);
+  const now = agentsOf(ctx.db, ch.mainThread);
+  const have = now.find((a) => a.agentId === input.agentId);
+  const mode: Mode = input.mode ?? have?.mode ?? "listen";
+  if (have && have.mode === mode) return refreshed(ctx, ch.id);
+  // one lead at a time: the one before steps back to listening. Only a person or the lead itself may change who leads, as in a chat (threads.add_agent)
+  const others = mode === "lead" ? now.filter((a) => a.mode === "lead" && a.agentId !== input.agentId) : [];
+  const t = threadBy(ctx.db, ch.mainThread);
+  if ((have || others.length > 0) && (!t || !agentMayChange(ctx, t)))
+    raise(ctx, "permission.role_lacks_permission", "Only the lead agent of a chat changes who leads it.");
+  for (const a of others) setMode(ctx, ch.mainThread, a.agentId, "listen");
+  const by = askerOf(ctx);
+  if (have) setMode(ctx, ch.mainThread, input.agentId, mode);
+  else {
     addAgent(ctx, ch.mainThread, { agentId: input.agentId, mode, addedBy: by });
     ctx.emit("channel.agent_added", ch.id, { channelId: ch.id, agentId: input.agentId, mode });
-    ctx.emit("agent.engaged", ch.mainThread, { threadId: ch.mainThread, agentId: input.agentId, mode, by });
   }
+  ctx.emit("agent.engaged", ch.mainThread, { threadId: ch.mainThread, agentId: input.agentId, mode, by });
   return refreshed(ctx, ch.id);
 }
 
 export async function channelsAgentsRemove(ctx: ChatCtx, input: { channelId: string; agentId: string }) {
   const ch = loadForRemoval(ctx, input.channelId);
-  // what the channel gave the agent (threads.outside_agent.add, tagged chat:<thread>) goes back first, as threads.remove_agent does: if that cannot be done the agent stays, so nothing is left behind
-  await revokeGrants(ctx, ch.mainThread, input.agentId, grantsOf(ctx, ch.mainThread, input.agentId));
-  const changed = ctx.db.run(
-    "UPDATE chat_thread_agent SET deleted_at = ?, updated_at = ? WHERE thread = ? AND agentId = ? AND deleted_at IS NULL",
-    ctx.now(),
-    ctx.now(),
-    ch.mainThread,
-    input.agentId,
-  ).changes;
-  if (changed > 0) {
-    ctx.emit("channel.agent_removed", ch.id, { channelId: ch.id, agentId: input.agentId });
-    ctx.emit("agent.disengaged", ch.mainThread, { threadId: ch.mainThread, agentId: input.agentId, by: askerOf(ctx) });
-  }
+  await agentOutOfChannel(ctx, ch, input.agentId);
   return refreshed(ctx, ch.id);
 }
 

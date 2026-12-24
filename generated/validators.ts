@@ -17,6 +17,7 @@ import { validators as m_connectors, eventValidators as m_connectors_ev } from '
 import { validators as m_console_assistant, eventValidators as m_console_assistant_ev } from './validators/console-assistant.ts';
 import { validators as m_console_views, eventValidators as m_console_views_ev } from './validators/console-views.ts';
 import { validators as m_contacts_link, eventValidators as m_contacts_link_ev } from './validators/contacts-link.ts';
+import { validators as m_dashboard, eventValidators as m_dashboard_ev } from './validators/dashboard.ts';
 import { validators as m_devices, eventValidators as m_devices_ev } from './validators/devices.ts';
 import { validators as m_documenso, eventValidators as m_documenso_ev } from './validators/documenso.ts';
 import { validators as m_documents, eventValidators as m_documents_ev } from './validators/documents.ts';
@@ -29,6 +30,7 @@ import { validators as m_esign, eventValidators as m_esign_ev } from './validato
 import { validators as m_events, eventValidators as m_events_ev } from './validators/events.ts';
 import { validators as m_files, eventValidators as m_files_ev } from './validators/files.ts';
 import { validators as m_forms, eventValidators as m_forms_ev } from './validators/forms.ts';
+import { validators as m_forum, eventValidators as m_forum_ev } from './validators/forum.ts';
 import { validators as m_gate, eventValidators as m_gate_ev } from './validators/gate.ts';
 import { validators as m_git, eventValidators as m_git_ev } from './validators/git.ts';
 import { validators as m_github, eventValidators as m_github_ev } from './validators/github.ts';
@@ -39,6 +41,7 @@ import { validators as m_health, eventValidators as m_health_ev } from './valida
 import { validators as m_home, eventValidators as m_home_ev } from './validators/home.ts';
 import { validators as m_hooks, eventValidators as m_hooks_ev } from './validators/hooks.ts';
 import { validators as m_hubspot, eventValidators as m_hubspot_ev } from './validators/hubspot.ts';
+import { validators as m_huddles, eventValidators as m_huddles_ev } from './validators/huddles.ts';
 import { validators as m_identity, eventValidators as m_identity_ev } from './validators/identity.ts';
 import { validators as m_import, eventValidators as m_import_ev } from './validators/import.ts';
 import { validators as m_inbox, eventValidators as m_inbox_ev } from './validators/inbox.ts';
@@ -57,6 +60,7 @@ import { validators as m_mounts, eventValidators as m_mounts_ev } from './valida
 import { validators as m_network, eventValidators as m_network_ev } from './validators/network.ts';
 import { validators as m_notes, eventValidators as m_notes_ev } from './validators/notes.ts';
 import { validators as m_notifications, eventValidators as m_notifications_ev } from './validators/notifications.ts';
+import { validators as m_numbers, eventValidators as m_numbers_ev } from './validators/numbers.ts';
 import { validators as m_portal, eventValidators as m_portal_ev } from './validators/portal.ts';
 import { validators as m_previews, eventValidators as m_previews_ev } from './validators/previews.ts';
 import { validators as m_projects, eventValidators as m_projects_ev } from './validators/projects.ts';
@@ -81,10 +85,12 @@ import { validators as m_tasks, eventValidators as m_tasks_ev } from './validato
 import { validators as m_telephony, eventValidators as m_telephony_ev } from './validators/telephony.ts';
 import { validators as m_templates, eventValidators as m_templates_ev } from './validators/templates.ts';
 import { validators as m_terminal, eventValidators as m_terminal_ev } from './validators/terminal.ts';
+import { validators as m_tv, eventValidators as m_tv_ev } from './validators/tv.ts';
 import { validators as m_twilio, eventValidators as m_twilio_ev } from './validators/twilio.ts';
 import { validators as m_updates, eventValidators as m_updates_ev } from './validators/updates.ts';
 import { validators as m_vault, eventValidators as m_vault_ev } from './validators/vault.ts';
 import { validators as m_vault_requests, eventValidators as m_vault_requests_ev } from './validators/vault-requests.ts';
+import { validators as m_watchdog, eventValidators as m_watchdog_ev } from './validators/watchdog.ts';
 import { validators as m_zoom, eventValidators as m_zoom_ev } from './validators/zoom.ts';
 
 export type { Check };
@@ -105,6 +111,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   ...m_console_assistant,
   ...m_console_views,
   ...m_contacts_link,
+  ...m_dashboard,
   ...m_devices,
   ...m_documenso,
   ...m_documents,
@@ -117,6 +124,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   ...m_events,
   ...m_files,
   ...m_forms,
+  ...m_forum,
   ...m_gate,
   ...m_git,
   ...m_github,
@@ -127,6 +135,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   ...m_home,
   ...m_hooks,
   ...m_hubspot,
+  ...m_huddles,
   ...m_identity,
   ...m_import,
   ...m_inbox,
@@ -145,6 +154,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   ...m_network,
   ...m_notes,
   ...m_notifications,
+  ...m_numbers,
   ...m_portal,
   ...m_previews,
   ...m_projects,
@@ -169,10 +179,12 @@ export const validators: Record<string, { in: Check; out: Check }> = {
   ...m_telephony,
   ...m_templates,
   ...m_terminal,
+  ...m_tv,
   ...m_twilio,
   ...m_updates,
   ...m_vault,
   ...m_vault_requests,
+  ...m_watchdog,
   ...m_zoom,
 };
 
@@ -192,6 +204,7 @@ export const eventValidators: Record<string, Check> = {
   ...m_console_assistant_ev,
   ...m_console_views_ev,
   ...m_contacts_link_ev,
+  ...m_dashboard_ev,
   ...m_devices_ev,
   ...m_documenso_ev,
   ...m_documents_ev,
@@ -204,6 +217,7 @@ export const eventValidators: Record<string, Check> = {
   ...m_events_ev,
   ...m_files_ev,
   ...m_forms_ev,
+  ...m_forum_ev,
   ...m_gate_ev,
   ...m_git_ev,
   ...m_github_ev,
@@ -214,6 +228,7 @@ export const eventValidators: Record<string, Check> = {
   ...m_home_ev,
   ...m_hooks_ev,
   ...m_hubspot_ev,
+  ...m_huddles_ev,
   ...m_identity_ev,
   ...m_import_ev,
   ...m_inbox_ev,
@@ -232,6 +247,7 @@ export const eventValidators: Record<string, Check> = {
   ...m_network_ev,
   ...m_notes_ev,
   ...m_notifications_ev,
+  ...m_numbers_ev,
   ...m_portal_ev,
   ...m_previews_ev,
   ...m_projects_ev,
@@ -256,10 +272,12 @@ export const eventValidators: Record<string, Check> = {
   ...m_telephony_ev,
   ...m_templates_ev,
   ...m_terminal_ev,
+  ...m_tv_ev,
   ...m_twilio_ev,
   ...m_updates_ev,
   ...m_vault_ev,
   ...m_vault_requests_ev,
+  ...m_watchdog_ev,
   ...m_zoom_ev,
 };
 

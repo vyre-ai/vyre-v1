@@ -11,7 +11,7 @@ Accept or ignore remote schema changes; accepted ones go through schema.apply
 | Grant level | edit |
 | Risk | medium |
 | Resource | record_type (/type) |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

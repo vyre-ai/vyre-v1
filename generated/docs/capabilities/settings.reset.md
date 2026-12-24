@@ -11,7 +11,7 @@ Put one of my settings back to the Space default
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

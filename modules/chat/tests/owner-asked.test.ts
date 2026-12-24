@@ -44,16 +44,46 @@ test("an answer the person gave on a question card an agent asked counts as the 
 });
 
 test("it cannot be forged: not by the agent, not from an MCP client, not for a card nobody answered, not for a card another person answered, not for an invented id", async () => {
-  const w = await world();
-  const key = `answer_${w.answered}`;
-  assert.equal(await w.post(inner(w.hn.agent()), key), undefined, "an agent naming the card");
-  assert.equal(await w.post(inner(w.hn.ctx, { origin: "mcp" }), key), undefined, "an MCP client acting as the person");
-  assert.equal(await w.post(inner(w.hn.ctx, { origin: "module" }), key), undefined, "a module posting in their name");
-  assert.equal(await w.post(inner(w.hn.ctx), `answer_${w.open}`), undefined, "a card still waiting");
-  assert.equal(await w.post(inner(w.hn.ctx), "answer_blk_notacard"), undefined, "an invented card");
-  assert.equal(await w.post(inner(w.hn.ctx), "something_else"), undefined, "a key that is not an answer's");
-  w.hn.db.run("UPDATE chat_block SET answeredBy = ? WHERE id = ?", MAYA, w.answered);
-  assert.equal(await w.post(inner(w.hn.ctx), key), undefined, "a card another person answered");
+  // a card of its own for each try: one key with two different texts is refused before this rule is asked
+  const tried = async (
+    as: (w: Awaited<ReturnType<typeof world>>) => Harness["ctx"],
+    key?: (w: Awaited<ReturnType<typeof world>>) => string,
+  ) => {
+    const w = await world();
+    return w.post(as(w), key ? key(w) : `answer_${w.answered}`);
+  };
+  assert.equal(await tried((w) => inner(w.hn.agent())), undefined, "an agent naming the card");
+  assert.equal(await tried((w) => inner(w.hn.ctx, { origin: "mcp" })), undefined, "an MCP client acting as the person");
+  assert.equal(await tried((w) => inner(w.hn.ctx, { origin: "module" })), undefined, "a module posting in their name");
+  assert.equal(
+    await tried(
+      (w) => inner(w.hn.ctx),
+      (w) => `answer_${w.open}`,
+    ),
+    undefined,
+    "a card still waiting",
+  );
+  assert.equal(
+    await tried(
+      (w) => inner(w.hn.ctx),
+      () => "answer_blk_notacard",
+    ),
+    undefined,
+    "an invented card",
+  );
+  assert.equal(
+    await tried(
+      (w) => inner(w.hn.ctx),
+      () => "something_else",
+    ),
+    undefined,
+    "a key that is not an answer's",
+  );
+  const byAnother = (w: Awaited<ReturnType<typeof world>>) => {
+    w.hn.db.run("UPDATE chat_block SET answeredBy = ? WHERE id = ?", MAYA, w.answered);
+    return inner(w.hn.ctx);
+  };
+  assert.equal(await tried(byAnother), undefined, "a card another person answered");
 });
 
 test("a person's typed message at the top of a call counts, and an edit or an attachment-only post adds no new way in", async () => {

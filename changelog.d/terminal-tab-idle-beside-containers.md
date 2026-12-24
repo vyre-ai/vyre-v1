@@ -1,0 +1,1 @@
+- A terminal tab on a server that also runs containers no longer counts as running forever when a container has a terminal of the same number.

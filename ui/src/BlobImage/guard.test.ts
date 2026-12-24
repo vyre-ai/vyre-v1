@@ -13,6 +13,10 @@ const ALLOW: Record<string, string> = {
   "apps/app/src/places/automations/cards/Cards.tsx":
     "the pictures of the form choices an Assistant offers: static addresses the card is given, never a Space blob address",
   "ui/src/BlobImage/index.tsx": "the component itself",
+  "ui/src/v2/files/preview.ts":
+    "a small picture whose address is the host's own answer (ctx.blobUrl in extras.ts fetches the Space blob with the token), never a bare Space blob address",
+  "ui/src/v2/view/file-media.ts":
+    "a picture the host gives as its own bytes: only a data or blob address is drawn (checked in file-media.ts), never a Space blob address",
   "apps/app/src/join/kit.tsx": "the join screens' own static logos",
   "apps/app/src/shell/spaces/SpaceSwitcher.tsx":
     "the Space image is a data: address from spaces.image (shell/spaces/model.ts), never a Space blob address",
@@ -45,6 +49,8 @@ const ALLOW: Record<string, string> = {
     "a picture of a Word file: an object address made on this page from the file's own bytes (URL.createObjectURL in places/files/viewer/office.ts), never a Space blob address",
   "ui/src/Viewer/rich/SlideView.tsx":
     "a picture of a PowerPoint file: an object address made on this page from the file's own bytes (URL.createObjectURL in places/files/viewer/office.ts), never a Space blob address",
+  "ui/src/v2/forum/files.ts":
+    "a photo on a Forum post: a data address made from the bytes forum.file returns after asking who may read the post now, never a Space blob address",
 };
 const DRAWS = /<Image\b|<img\b|createElement\(\s*"img"/;
 

@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, consumers, hostSeams } from "../impl.ts";
-import { ensureRuntime, resolveOne, wakeAfterUnblock } from "../runtime.ts";
+import { closeNoAccountTasks, completerOf, ensureRuntime, resolveOne, wakeAfterUnblock } from "../runtime.ts";
+import { withSpaceRule } from "../space-rule.ts";
 import { boundEngine, bindEngine, sqlMessages, sqlQueue } from "../projections.ts";
 import { ensureExtra } from "../handlers/extra/schema.ts";
 import { createMcpOauth } from "../mcp-oauth.ts";
@@ -36,6 +37,7 @@ function hostFor(p: ReturnType<typeof scriptedProvider>, f: Fake): EngineHostSea
     openSession: p.openSession,
     now: () => 1_760_000_000_000,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       const body = input as Record<string, unknown>;
       f.calls.push({ cap, input: body, as });
       if (cap === "engine.account.resolve") {
@@ -54,6 +56,7 @@ function hostFor(p: ReturnType<typeof scriptedProvider>, f: Fake): EngineHostSea
         return { accounts: [{ ref: "#Dana_Anthropic", driver: "claude_code", kind: "subscription", status: "ok" }] };
       if (cap === "tasks.create") return { task: { id: "tsk_unblock1" } };
       if (cap === "engine.turn.record_usage") return {};
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)
       throw new Error(`unexpected ${cap}`);
     },
@@ -251,6 +254,7 @@ test("an open no-account task (either title) closes by itself once its person ha
   hostSeams.setEngineHost({
     ...base,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       if (cap === "tasks.list") {
         f.calls.push({ cap, input: input as Record<string, unknown>, as });
         return { tasks: open };
@@ -299,7 +303,7 @@ test("a thread a dead host left with queued work is opened and run when the runt
     body: "hello",
     at: a.clock.t,
   } as never);
-  sqlQueue(a.db).enqueue({
+  sqlQueue(a.db, Date.now).enqueue({
     threadId: THREAD,
     kind: "message",
     messageId: msg.id,
@@ -373,7 +377,7 @@ function deadTurn(h: ReturnType<typeof harness>, o: { touched: boolean }): { tur
     body: "send it",
     at: h.clock.t,
   } as never);
-  const q = sqlQueue(h.db);
+  const q = sqlQueue(h.db, Date.now);
   const item = q.enqueue({
     threadId: THREAD,
     kind: "message",
@@ -408,9 +412,10 @@ function recording(
   return {
     ...base,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       if (cap === "engine.turn.record") {
         f.calls.push({ cap, input: input as Record<string, unknown>, as });
-        return handlers[cap]!(h.ctx as never, input as never);
+        return handlers[cap]!(h.server as never, input as never);
       }
       if (cap === "threads.get") {
         f.calls.push({ cap, input: input as Record<string, unknown>, as });
@@ -514,7 +519,7 @@ test("Try again runs now, not whenever the next message arrives, and a second pr
 test("a parked turn still goes on after a restart: the Gate's answer opens the thread again, read as the person it was for", async () => {
   bindEngine(null);
   const h = harness({ threads: THREADS });
-  sqlQueue(h.db);
+  sqlQueue(h.db, Date.now);
   h.db.run(
     "INSERT INTO engine_waits (task_id, thread_id, turn_id, agent_id, call_id, tool_name, asker, run_id, at, resolution, wake_qseq) VALUES ('tsk_held', ?, 'trn_old', 'agt_intake', 'c1', 'send_email', 'usr_dana', NULL, 1, NULL, NULL)",
     THREAD,
@@ -553,6 +558,7 @@ test("a paused agent stops mid-turn and takes no new one; deleting it ends what 
   hostSeams.setEngineHost({
     ...host,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       return cap === "agents.status" ? { status, reason: "Audit" } : inner(cap, input, as);
     },
   });
@@ -563,7 +569,7 @@ test("a paused agent stops mid-turn and takes no new one; deleting it ends what 
     THREAD,
   );
   engine.receive({ threadId: THREAD, author: { kind: "person", id: "usr_dana" }, body: "go" });
-  await until(() => p.sessions.length === 1 && sqlQueue(h.db).running(THREAD).length === 1);
+  await until(() => p.sessions.length === 1 && sqlQueue(h.db, Date.now).running(THREAD).length === 1);
   status = "paused";
   await consumers["engine.agent_lifecycle"].run(
     h.ctx as never,
@@ -604,6 +610,44 @@ test("a paused agent stops mid-turn and takes no new one; deleting it ends what 
   hostSeams.setEngineHost(null);
 });
 
+test("an agent taken out of a thread while it is working there stops, and one that stepped out itself goes on", async () => {
+  bindEngine(null);
+  const h = harness({ threads: THREADS });
+  let release = (): void => undefined;
+  const hold = new Promise<void>((r) => {
+    release = r;
+  });
+  const p = scriptedProvider({
+    script: toolThenStop,
+    beforeEvent: async (i) => {
+      if (i === 1) await hold;
+    },
+  });
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  let status = "awake";
+  const host = recording(f, p, h);
+  const inner = host.call;
+  hostSeams.setEngineHost({
+    ...host,
+    async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
+      return cap === "agents.status" ? { status, reason: "Audit" } : inner(cap, input, as);
+    },
+  });
+  const engine = (await ensureRuntime(h.ctx))!;
+  await Promise.allSettled([handlers["engine.stop"]!(h.ctx as never, { threadId: THREAD } as never)]); // opens the thread in the engine
+  engine.receive({ threadId: THREAD, author: { kind: "person", id: "usr_dana" }, body: "go" });
+  await until(() => p.sessions.length === 1 && sqlQueue(h.db, Date.now).running(THREAD).length === 1);
+  const out = (by: string) => consumers["engine.agent_taken_out"].run(h.ctx as never, { payload: { threadId: THREAD, agentId: "agt_intake", by } } as never);
+  await out("agt_intake");
+  assert.equal(sqlQueue(h.db, Date.now).running(THREAD).length, 1, "it left by its own step: its turn goes on");
+  await out("usr_dana");
+  release();
+  await engine.idle(THREAD);
+  assert.equal(engine.turns(THREAD)[0]?.state, "cancelled");
+  hostSeams.setEngineHost(null);
+});
+
 test("a person leaving stops what ran for them, drops their parked turns and their Jobs, and a chat they owned runs for the new owner", async () => {
   bindEngine(null);
   const h = harness({ threads: THREADS });
@@ -629,7 +673,7 @@ test("a person leaving stops what ran for them, drops their parked turns and the
     { payload: { threadId: THREAD, starter: "usr_maya" } } as never,
   );
   await until(() => {
-    engine.wake(THREAD, "agt_intake");
+    engine.wake(THREAD, "agt_intake", { about: "test" });
     return true;
   });
   await until(() => p.specs.length > 0);
@@ -657,7 +701,7 @@ test("a Job with nothing running for it for a minute reads as lost, not as worki
       at,
     );
   };
-  sqlQueue(h.db);
+  sqlQueue(h.db, Date.now);
   job("crw_old", "thr_old", h.clock.t - LOST_AFTER_MS - 1);
   job("crw_new", "thr_new", h.clock.t);
   job("crw_parked", "thr_parked", h.clock.t - LOST_AFTER_MS - 1);
@@ -678,6 +722,7 @@ test("a paid key is offered once, and marking the Need done lets it answer in th
   hostSeams.setEngineHost({
     ...base,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       if (cap === "engine.account.resolve")
         return {
           accountRef: "#Dana_Key",
@@ -710,10 +755,11 @@ test("a paid key is offered once, and marking the Need done lets it answer in th
   assert.equal(engine.turns(THREAD)[0]?.error?.code, "paid_fallback");
   assert.equal(created.length, 1);
   assert.equal(created[0]!["title"], "Use Dana's key?");
-  await consumers["engine.unblock"].run(h.ctx as never, { payload: { taskId: "tsk_paid" } } as never);
+  await consumers["engine.unblock"].run(h.ctx as never, { payload: { taskId: "tsk_paid", movedBy: { id: "usr_dana", kind: "person" } } } as never);
   await until(() => p.sessions.length === 1);
   await engine.idle(THREAD);
   assert.equal(engine.turns(THREAD).at(-1)?.state, "completed");
+  assert.equal(p.sessions.length, 1, "what waited is answered once, not once more for the wake");
   hostSeams.setEngineHost(null);
 });
 
@@ -825,6 +871,7 @@ test("a turn the Space's AI policy refuses (no model named, on a provider that p
   hostSeams.setEngineHost({
     ...base,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no money limit here
       // the resolver refuses as the real one does: a HostError, the code under .error
       if (cap === "engine.account.resolve" && policyOn)
         throw Object.assign(new Error("refused"), {
@@ -851,5 +898,132 @@ test("a turn the Space's AI policy refuses (no model named, on a provider that p
   engine.receive({ threadId: "thr_pol", author: { kind: "person", id: "usr_dana" }, body: "now" });
   await engine.idle("thr_pol");
   assert.equal(engine.turns("thr_pol").at(-1)?.state, "completed", "the agent was never parked");
+  hostSeams.setEngineHost(null);
+});
+
+// The Space's AI rule at the last moment: whatever chose the account or the model, a turn the rule does not allow opens no engine session.
+for (const rule of [{ allowedProviders: ["openai"] }, { allowedModels: ["gpt-5"] }]) {
+  test(`a turn the Space's rule does not allow never reaches an engine (${Object.keys(rule)[0]})`, async () => {
+    bindEngine(null);
+    const h = harness({ threads: THREADS });
+    ensureExtra(h.ctx.db);
+    for (const [key, value] of Object.entries(rule))
+      h.ctx.db.run("INSERT INTO engine_policy (key, value, updated_at) VALUES (?, ?, 0)", key, JSON.stringify(value));
+    const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+    const provider = scriptedProvider({ script: say });
+    hostSeams.setEngineHost(hostFor(provider, f));
+    const engine = (await ensureRuntime(h.ctx))!;
+    await Promise.allSettled([handlers["engine.stop"]!(h.ctx as never, { threadId: THREAD } as never)]);
+    const failed: string[] = [];
+    engine.subscribe((e) => {
+      if (e.type === "turn.failed") failed.push(e.code);
+    });
+    engine.receive({ threadId: THREAD, author: { kind: "person", id: "usr_dana" }, body: "hello" });
+    await engine.idle(THREAD);
+    assert.equal(provider.specs.length, 0);
+    assert.deepEqual(failed, ["engine.policy_model"]);
+    hostSeams.setEngineHost(null);
+  });
+}
+
+// Background jobs (titles, memory, "ask the Space") open an engine without going through a chat: the rule holds there too.
+test("a background job the Space's rule does not allow never reaches an engine", async () => {
+  bindEngine(null);
+  const h = harness({ threads: THREADS });
+  ensureExtra(h.ctx.db);
+  h.ctx.db.run("INSERT INTO engine_policy (key, value, updated_at) VALUES ('allowedProviders', '[\"openai\"]', 0)");
+  const provider = scriptedProvider({ script: say });
+  hostSeams.setEngineHost(hostFor(provider, { calls: [], haveKey: true, accountsDown: false }));
+  await ensureRuntime(h.ctx);
+  const account = {
+    ref: "#Team_Key",
+    driver: "api_loop",
+    provider: "anthropic",
+    kind: "api_key",
+    payer: "usr_dana",
+    reason: "starter",
+  } as const;
+  await assert.rejects(
+    completerOf()!({ account, model: "claude-sonnet-5-5", prompt: "Name this chat." }),
+    /it only allows openai/,
+  );
+  assert.equal(provider.specs.length, 0);
+  hostSeams.setEngineHost(null);
+});
+
+test("when a chat's label cannot be read, and the rule depends on labels, nothing is sent; a job that is no chat still runs", async () => {
+  const provider = scriptedProvider({ script: say });
+  const open = withSpaceRule(provider.openSession, {
+    rule: () => ({ labelProviders: { restricted: ["openai"] } }),
+    labelOf: () => Promise.reject(new Error("not read")),
+  });
+  const spec = (threadId: string) =>
+    ({
+      threadId,
+      agent: { id: "a", mode: "lead" },
+      asker: "usr_dana",
+      turnId: "trn_1",
+      traceId: "0".repeat(32),
+      account: { provider: "anthropic" },
+    }) as never;
+  await assert.rejects(
+    open(spec("thr_0190aaaa")),
+    (e: Error & { code?: string }) => e.code === "engine.policy_model" && /could not check/.test(e.message),
+  );
+  assert.equal(provider.specs.length, 0);
+  await assert.rejects(
+    open(spec("oneshot_abc")),
+    (e: Error & { code?: string }) => e.code === "engine.policy_model",
+    "a job that does not say what it reads",
+  );
+  await open({ ...(spec("oneshot_abc") as object), chats: [] } as never);
+  await open(spec("thr_stepabc"));
+  assert.equal(provider.specs.length, 2);
+});
+
+test("a chat that runs on the person's own computer keeps their own sign-in, although this server does not hold their key", async () => {
+  const thread = "thr_owncomputer";
+  const h = harness({ threads: [{ ...THREADS[0]!, threadId: thread }] });
+  const p = scriptedProvider({ script: say });
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  const host = hostFor(p, f);
+  hostSeams.setEngineHost({
+    ...host,
+    keyHeld: () => false,
+    call: async (cap, input, as) =>
+      cap === "engine.placement.decide"
+        ? { placement: "device" }
+        : cap === "engine.accounts.list"
+          ? { accounts: [{ ref: "#Dana_Anthropic", driver: "claude_code", kind: "subscription", mine: true }] }
+          : host.call(cap, input, as),
+  });
+  const engine = (await ensureRuntime(h.ctx))!;
+  await handlers["engine.stop"]!(h.ctx as never, { threadId: thread } as never);
+  engine.receive({ threadId: thread, author: { kind: "person", id: "usr_dana" }, body: "hello" });
+  await engine.idle(thread);
+  // one question only: no other account is looked for
+  assert.equal(f.calls.filter((c) => c.cap === "engine.account.resolve").length, 1);
+  assert.equal(p.specs[0]?.account?.ref, "#Dana_Anthropic");
+  hostSeams.setEngineHost(null);
+});
+
+test("a connected AI account closes the old no-account item even when it is past the first page", async () => {
+  const canceled: string[] = [];
+  const base = hostFor(scriptedProvider({ script: say }), { calls: [], haveKey: true, accountsDown: false });
+  hostSeams.setEngineHost({
+    ...base,
+    async call(cap, input) {
+      const i = input as { cursor?: string; taskId?: string };
+      if (cap === "tasks.list")
+        return i.cursor
+          ? { tasks: [{ id: "tsk_old", title: "Add a key so your agent can answer", assigned: { kind: "person", id: "usr_dana" } }] }
+          : { tasks: [{ id: "tsk_other", title: "Something else" }], next: "200" };
+      if (cap === "engine.accounts.list") return { accounts: [{ status: "ok" }] };
+      if (cap === "tasks.transition") canceled.push(i.taskId!);
+      return {};
+    },
+  });
+  assert.deepEqual(await closeNoAccountTasks({ run: () => ({ changes: 0 }) } as never), ["tsk_old"]);
+  assert.deepEqual(canceled, ["tsk_old"]);
   hostSeams.setEngineHost(null);
 });

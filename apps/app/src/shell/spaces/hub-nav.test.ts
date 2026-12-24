@@ -7,7 +7,7 @@ const hub = () =>
   createShellHub({
     spaces: SEED_DEFS,
     openId: SEED_DEFS[0]!.spaceId,
-    personId: "imran",
+    personId: "ilian",
     deviceId: "web",
     storage: null,
     skeletonMs: 0,

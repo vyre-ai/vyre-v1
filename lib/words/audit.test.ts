@@ -28,7 +28,7 @@ test("known acts read as sentences", () => {
   assert.equal(auditSentence({ actor: "Mira", action: "vault.share" }), "Mira shared the Vault");
   assert.equal(
     auditSentence({ actor: "", action: "access.actors.create" }),
-    "Someone created an outside tool in access settings",
+    "Someone added an outside tool",
   );
 });
 
@@ -173,4 +173,17 @@ test("every identity act reads as a sentence: none is built from its parts into 
     assert.ok(!/sign-in settings|sign in sign-in|sign is out/.test(line), `${a}: ${line}`);
   }
   assert.equal(auditSentence({ actor: "Mia", action: "identity.sign_out" }), "Mia signed out");
+});
+
+test("the approval gate and the AI providers read as what happened, never as machine words", () => {
+  assert.equal(auditSentence({ actor: "You", action: "gate.release" }), "You carried out an action after it was approved");
+  assert.equal(auditSentence({ actor: "You", action: "gate.park" }), "You held an action until someone approves it");
+  assert.equal(auditSentence({ actor: "Vyre", action: "providers.mark_signin_needed" }), "Vyre found that an AI account needs signing in again");
+  assert.equal(auditSentence({ actor: "You", action: "providers.space_key.use" }), "You let an agent use the Space AI key");
+  assert.equal(auditSentence({ actor: "Walker Lee", action: "access.labels.set" }), "Walker Lee changed how sensitive a folder or channel is");
+  assert.equal(auditSentence({ actor: "Walker Lee", action: "vault.item.put" }), "Walker Lee saved something in the Vault");
+  for (const c of [...registry.capabilities, ...registry.events].filter((x) => /^(gate|providers|access)\./.test(x.name))) {
+    const said = auditPhrase(c.name);
+    assert.ok(!/ in (approval rules|AI providers|access settings)\b|\bthe (park|mark)\b|\bthe (access settings|with)\b/.test(said), `${c.name}: "${said}"`);
+  }
 });

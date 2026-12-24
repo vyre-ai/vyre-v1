@@ -14,10 +14,10 @@ import type { SampleState } from "./sample.ts";
 
 const NOW = Date.UTC(2026, 10, 3, 5, 0);
 const NAMES: Record<string, string> = {
-  usr_imran: "Imran Ibarra",
+  usr_ilian: "Ilian Ibarra",
   agt_labdesk: "Lab Desk",
   agt_content: "Content",
-  usr_aliza: "Aliza Khan",
+  usr_alina: "Alina Khan",
 };
 
 async function page(
@@ -48,7 +48,7 @@ async function page(
       goalId="gol_lab8"
       call={logged}
       changes={undefined}
-      me="usr_imran"
+      me="usr_ilian"
       nameOf={(id) => NAMES[id] ?? id}
       clock={() => ({ now: NOW, offsetMin: 300 })}
       conversationFor={() => ({}) as ConversationData}
@@ -162,7 +162,7 @@ test("a draft card starts the goal with one press, and a check-in card shows the
   };
   const root = await mount(
     createRoot as never,
-    <GoalCard block={block} call={call} changes={undefined} me="usr_imran" />,
+    <GoalCard block={block} call={call} changes={undefined} me="usr_ilian" />,
   );
   await flush();
   assert.match(textOf(root), /First plan.*Remind Lab 7/s);
@@ -197,7 +197,7 @@ test("the Activity pane names who did it as the reader sees it: a Space agent by
     createRoot as never,
     <Activity
       data={data}
-      me="usr_imran"
+      me="usr_ilian"
       nameOf={(id) => NAMES[id] ?? id}
       now={NOW}
       zones={{ space: "Asia/Karachi", viewer: "Asia/Karachi" }}
@@ -208,7 +208,7 @@ test("the Activity pane names who did it as the reader sees it: a Space agent by
   const text = textOf(find(root!, "goal-activity"));
   assert.match(text, /Lab Desk drafted this goal for you\./);
   assert.match(text, /Lab Desk/);
-  assert.doesNotMatch(text, /Imran Ibarra \(Agent\)|Made by|an agent|the owner|usr_|agt_|\{at:|\{who:/);
+  assert.doesNotMatch(text, /Ilian Ibarra \(Agent\)|Made by|an agent|the owner|usr_|agt_|\{at:|\{who:/);
   assert.doesNotMatch(text, /your time/, "a list of times shows only the Space zone; yours is on hover");
   assert.match(text, /started the goal\..*Due \w{3} \d{1,2} \w{3}, \d{1,2}:\d{2} [AP]M\./);
 });
@@ -236,7 +236,7 @@ test("a draft can be edited where it stands: title, finish line, helpers and the
     "the drafted plan shows, not the lead agent's promise to plan",
   );
   assert.doesNotMatch(textOf(find(p, "goal-finish")), / by /, "the deadline is said once, in its own place");
-  assert.match(textOf(find(p, "goal-helpers")), /Helpers.*Content.*Aliza Khan/s);
+  assert.match(textOf(find(p, "goal-helpers")), /Helpers.*Content.*Alina Khan/s);
   // the title: press it, type, leave the field
   await press(find(p, "goal-title-edit"));
   await typeInto(find(p, "goal-title-field"), "320 registrations for Lab 8");
@@ -254,7 +254,7 @@ test("a draft can be edited where it stands: title, finish line, helpers and the
     title: "300 registrations for Lab 8",
   });
   // a helper comes off with one press
-  await press(find(p, "goal-helper-remove-usr_aliza"));
+  await press(find(p, "goal-helper-remove-usr_alina"));
   assert.deepEqual(calls.filter((c) => c.cap === "goals.update").at(-1)?.input["helpers"], [
     { kind: "agent", id: "agt_content" },
   ]);
@@ -284,7 +284,7 @@ test("someone who does not own the goal sees it read-only", async () => {
       goalId="gol_lab8"
       call={call}
       changes={undefined}
-      me="usr_aliza"
+      me="usr_alina"
       nameOf={(id) => NAMES[id] ?? id}
       clock={() => ({ now: NOW, offsetMin: 300 })}
       conversationFor={() => ({}) as ConversationData}
@@ -374,7 +374,7 @@ test("the Activity tab reads earlier rows through goals.activity as it is scroll
     createRoot as never,
     <Activity
       data={data}
-      me="usr_imran"
+      me="usr_ilian"
       nameOf={(id) => id}
       now={NOW}
       zones={{ space: "Asia/Karachi", viewer: "Asia/Karachi" }}
@@ -435,7 +435,7 @@ test("the Activity tab keeps what it loaded when new rows arrive, fills in the r
     return (
       <Activity
         data={d as never}
-        me="usr_imran"
+        me="usr_ilian"
         nameOf={(id) => id}
         now={NOW}
         zones={{ space: "Asia/Karachi", viewer: "Asia/Karachi" }}
@@ -478,7 +478,7 @@ test("a goal the person cannot open says so in plain words and offers no Retry (
       goalId="gol_x"
       call={refuse}
       changes={undefined}
-      me="usr_imran"
+      me="usr_ilian"
       nameOf={(id) => id}
       clock={() => ({ now: NOW, offsetMin: 300 })}
       conversationFor={() => ({}) as ConversationData}

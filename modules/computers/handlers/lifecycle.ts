@@ -27,8 +27,11 @@ import {
   setComputer,
   setStepCaption,
 } from "../projections.ts";
+import { endOtherViews } from "../live-views.ts";
 import type { CompCtx, ComputerHost, ComputerRow, Probe, SessionInfo } from "../projections.ts";
 import { finishRecording } from "./record.ts";
+import { afterStop, isStopping, sameAsNow, tellDesktop, whileStopping } from "./same-hold.ts";
+import { openComputer, seesAgent } from "../access.ts";
 import { holdWhileMoving, migrateComputers, moveOf } from "../migrate.ts";
 import { isSignInSite } from "../sbrowser/sites.ts";
 import {
@@ -70,9 +73,12 @@ function personOf(ctx: CompCtx): string {
 async function refresh(ctx: CompCtx, c: ComputerRow): Promise<ComputerRow> {
   const host = hostFor(ctx, c.computerId);
   if (!host || (c.state !== "working" && c.state !== "takeover")) return c;
+  const same = sameAsNow(ctx, c);
   try {
     const p = await host.probe(c.computerId);
-    if (!p.running) {
+    if (!same()) {
+      // put to sleep, woken or taken over while it was asked: this answer is about before
+    } else if (!p.running) {
       setComputer(ctx.db, c.computerId, {
         state: "error",
         error: "The computer stopped on its own.",
@@ -98,7 +104,7 @@ async function refresh(ctx: CompCtx, c: ComputerRow): Promise<ComputerRow> {
 export async function get(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = await refresh(ctx, needComputer(ctx, input.computerId));
+  const c = await refresh(ctx, await openComputer(ctx, input.computerId));
   return { computer: { ...computerOut(c), ...withMove(ctx, c.computerId) } };
 }
 
@@ -112,7 +118,9 @@ export async function list(ctx: CompCtx, input: { state?: string[]; cursor?: str
   ensure(ctx.db);
   needTeam(ctx);
   const states = input.state && input.state.length > 0 ? input.state : null;
-  const rows = rowsOf(ctx.db, "SELECT * FROM computers_computers ORDER BY agent_id").map(computerOf);
+  const all = rowsOf(ctx.db, "SELECT * FROM computers_computers ORDER BY agent_id").map(computerOf);
+  const seen = await Promise.all(all.map((c) => seesAgent(ctx, c.agentId)));
+  const rows = all.filter((_, i) => seen[i]);
   const fresh = await Promise.all(rows.map((c) => refresh(ctx, c)));
   const kept = states ? fresh.filter((c) => states.includes(c.state)) : fresh;
   const p = pageOf(kept, input.cursor, input.limit);
@@ -126,12 +134,15 @@ export async function list(ctx: CompCtx, input: { state?: string[]; cursor?: str
 export async function health(ctx: CompCtx, _input: Record<string, never>) {
   ensure(ctx.db);
   needTeam(ctx);
-  const rows = rowsOf(ctx.db, "SELECT state FROM computers_computers").map((r) => String(r["state"]));
+  const all = rowsOf(ctx.db, "SELECT agent_id, state FROM computers_computers");
+  // the counts are of the computers the caller may see; whether the runtime is needed at all is asked of every computer
+  const seen = await Promise.all(all.map((r) => seesAgent(ctx, String(r["agent_id"]))));
+  const rows = all.filter((_, i) => seen[i]).map((r) => String(r["state"]));
   const awake = rows.filter((s) => AWAKE.has(s)).length;
   const asleep = rows.filter((s) => s === "asleep").length;
   const host = boundHost();
   // a Space that has no agent computer does not depend on the container runtime: its absence is a fact to show, not a failure to raise
-  const idle = rows.length === 0;
+  const idle = all.length === 0;
   const NO_RUNTIME = "No agent computers yet, and no container runtime on this host. Install Docker to start one.";
   if (!host)
     return idle
@@ -413,7 +424,7 @@ export async function configure(
 ) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   const fields: string[] = [];
   const cols: Record<string, number> = {};
   if (input.tabLimit !== undefined) {
@@ -441,26 +452,35 @@ export async function configure(
 export async function remove(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
+  await openComputer(ctx, input.computerId);
+  await afterStop(input.computerId);
   const c = needComputer(ctx, input.computerId);
   const host = hostOf(ctx, c.computerId);
   if (c.state === "takeover") raise(ctx, "validation.bad_input", "A person has the controls; they give it back first.");
   if (c.recordingId) raise(ctx, "validation.bad_input", "A recording is running; stop it first.");
-  if (AWAKE.has(c.state)) {
-    try {
-      await host.stop({ computerId: c.computerId, reason: "remove" });
-    } catch {
-      /* the container is removed next */
+  // until its row is gone: whoever asks for it meanwhile waits, and then hears that it is not there
+  await whileStopping(c.computerId, async () => {
+    if (AWAKE.has(c.state)) {
+      try {
+        await host.stop({ computerId: c.computerId, reason: "remove" });
+      } catch (e) {
+        // the container is removed next, running or not
+        ctx.log.warn("computer: it did not stop before it was removed", {
+          computerId: c.computerId,
+          reason: e instanceof Error ? e.message.slice(0, 200) : "unknown",
+        });
+      }
     }
-  }
-  dropFill(c.computerId);
-  try {
-    await host.remove(c.computerId);
-  } catch (e) {
-    // a computer whose node was removed from the Space has nothing left to answer: its row goes, and what was on that machine went with the machine's own wipe
-    if (c.nodeId === undefined || (await nodeIsListed(ctx, c.nodeId))) throw e;
-  }
-  for (const t of ["computers_sessions", "computers_tickets", "computers_timeline", "computers_computers"])
-    ctx.db.run(`DELETE FROM ${t} WHERE computer_id = ?`, c.computerId);
+    dropFill(c.computerId);
+    try {
+      await host.remove(c.computerId);
+    } catch (e) {
+      // a computer whose node was removed from the Space has nothing left to answer: its row goes, and what was on that machine went with the machine's own wipe
+      if (c.nodeId === undefined || (await nodeIsListed(ctx, c.nodeId))) throw e;
+    }
+    for (const t of ["computers_sessions", "computers_tickets", "computers_timeline", "computers_computers"])
+      ctx.db.run(`DELETE FROM ${t} WHERE computer_id = ?`, c.computerId);
+  });
   releaseRoom(ctx, c.computerId);
   ctx.emit("computer.removed", c.computerId, { computerId: c.computerId, agentId: c.agentId });
   await startWaiting(ctx);
@@ -487,6 +507,11 @@ function storeSessions(ctx: CompCtx, computerId: string, sessions: readonly Sess
 export async function awaken(ctx: CompCtx, c: ComputerRow, by: string): Promise<ComputerRow> {
   // an older desktop is never started while its Chrome folder is being copied
   await holdWhileMoving(ctx, c.computerId);
+  // one that is just going to sleep is woken after it has, never given out while it stops
+  if (isStopping(c.computerId)) {
+    await afterStop(c.computerId);
+    c = needComputer(ctx, c.computerId);
+  }
   if (c.state === "working" || c.state === "takeover") return c;
   if (c.state === "provisioning") raise(ctx, "validation.bad_input", "This computer is still being set up.");
   // a computer waiting for room is asked again each time something needs it; one that is really starting is left to finish
@@ -526,37 +551,48 @@ async function awakened(ctx: CompCtx, c: ComputerRow, by: string): Promise<Compu
 export async function wake(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = await awaken(ctx, needComputer(ctx, input.computerId), actorOf(ctx));
+  const c = await awaken(ctx, await openComputer(ctx, input.computerId), actorOf(ctx));
   return { computer: computerOut(c) };
 }
 
-async function putToSleep(ctx: CompCtx, c: ComputerRow, reason: "idle" | "requested"): Promise<void> {
+/** False: it was left alone, because somebody took the controls, started a recording or woke it since `c` was read. */
+async function putToSleep(
+  ctx: CompCtx,
+  c: ComputerRow,
+  same: () => boolean,
+  reason: "idle" | "requested",
+): Promise<boolean> {
+  if (isStopping(c.computerId) || !same() || needComputer(ctx, c.computerId).recordingId) return false;
   const host = hostOf(ctx, c.computerId);
-  let out: { sessions?: SessionInfo[]; diskBytes?: number };
-  try {
-    out = await host.stop({ computerId: c.computerId, reason, agentId: c.agentId });
-  } catch (e) {
+  // how it ended is written down before anybody who waits for the stop goes on: they wake it, and a late "asleep" or "error" would undo that
+  await whileStopping(c.computerId, async () => {
+    let out: { sessions?: SessionInfo[]; diskBytes?: number };
+    try {
+      out = await host.stop({ computerId: c.computerId, reason, agentId: c.agentId });
+    } catch (e) {
+      setComputer(ctx.db, c.computerId, {
+        state: "error",
+        error: e instanceof Error ? e.message.slice(0, 200) : "The computer did not stop.",
+      });
+      raise(
+        ctx,
+        "internal.unexpected",
+        `The computer did not go to sleep: ${e instanceof Error ? e.message.slice(0, 200) : "no reason given"}`,
+      );
+    }
+    dropFill(c.computerId);
+    if (out.sessions) storeSessions(ctx, c.computerId, out.sessions);
     setComputer(ctx.db, c.computerId, {
-      state: "error",
-      error: e instanceof Error ? e.message.slice(0, 200) : "The computer did not stop.",
+      state: "asleep",
+      caption: null,
+      tabs: 0,
+      error: null,
+      ...(out.diskBytes !== undefined ? { disk_bytes: out.diskBytes } : {}),
     });
-    raise(
-      ctx,
-      "internal.unexpected",
-      `The computer did not go to sleep: ${e instanceof Error ? e.message.slice(0, 200) : "no reason given"}`,
-    );
-  }
-  dropFill(c.computerId);
-  if (out.sessions) storeSessions(ctx, c.computerId, out.sessions);
-  setComputer(ctx.db, c.computerId, {
-    state: "asleep",
-    caption: null,
-    tabs: 0,
-    error: null,
-    ...(out.diskBytes !== undefined ? { disk_bytes: out.diskBytes } : {}),
   });
   ctx.emit("computer.slept", c.computerId, { computerId: c.computerId, agentId: c.agentId, reason });
   await startWaiting(ctx);
+  return true;
 }
 
 /** Room may have opened: start what waits, oldest first. A failure here never fails the call that freed the room. */
@@ -578,7 +614,7 @@ bindStarter("desktop", async (ctx, computerId) => {
 export async function sleep(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c0 = needComputer(ctx, input.computerId);
+  const c0 = await openComputer(ctx, input.computerId);
   if (c0.state === "asleep") return { computer: computerOut(c0) };
   if (c0.state === "takeover")
     raise(ctx, "validation.precondition_failed", "A person has the controls. They give it back first.", {
@@ -593,6 +629,7 @@ export async function sleep(ctx: CompCtx, input: { computerId: string }) {
   if (c0.state === "waking" || c0.state === "provisioning")
     raise(ctx, "validation.precondition_failed", "This computer is still starting.");
   if (c0.recordingId) raise(ctx, "validation.precondition_failed", "A recording is running.");
+  const same = sameAsNow(ctx, c0);
   const c = await refresh(ctx, c0);
   const probe = await hostOf(ctx, c.computerId)
     .probe(c.computerId)
@@ -601,7 +638,17 @@ export async function sleep(ctx: CompCtx, input: { computerId: string }) {
     raise(ctx, "validation.precondition_failed", "A task is running on this computer. It sleeps when the task ends.", {
       caption: probe.caption,
     });
-  await putToSleep(ctx, c, "requested");
+  if (!(await putToSleep(ctx, c, same, "requested"))) {
+    await afterStop(c.computerId);
+    const now = needComputer(ctx, c.computerId);
+    if (now.state === "takeover")
+      raise(ctx, "validation.precondition_failed", "A person has the controls. They give it back first.", {
+        takeoverBy: now.takeoverBy,
+      });
+    if (now.recordingId) raise(ctx, "validation.precondition_failed", "A recording is running.");
+    if (now.state !== "asleep")
+      raise(ctx, "validation.precondition_failed", "Somebody used this computer just now. Try again.");
+  }
   return { computer: computerOut(needComputer(ctx, c.computerId)) };
 }
 
@@ -620,12 +667,16 @@ export async function sleepIdle(ctx: CompCtx): Promise<number> {
   ).map(computerOf)) {
     const host = hostFor(ctx, c.computerId);
     if (!host) continue;
+    const same = sameAsNow(ctx, needComputer(ctx, c.computerId));
     let p: Probe;
     try {
       p = await host.probe(c.computerId);
     } catch {
       continue;
     }
+    // somebody took it over, or it slept, while it was asked
+    const now = computerBy(ctx.db, c.computerId);
+    if (!same() || now?.state !== "working" || now.lastActiveAt !== c.lastActiveAt) continue;
     if (!p.running) {
       setComputer(ctx.db, c.computerId, { state: "error", error: "The computer stopped on its own." });
       continue;
@@ -638,8 +689,7 @@ export async function sleepIdle(ctx: CompCtx): Promise<number> {
     // 0 keeps it awake: it serves a site
     if (c.idleSleepMinutes === 0 || ctx.now() - quietSince < c.idleSleepMinutes * 60_000) continue;
     try {
-      await putToSleep(ctx, c, "idle");
-      slept++;
+      if (await putToSleep(ctx, c, same, "idle")) slept++;
     } catch {
       /* marked as an error; the next pass leaves it alone */
     }
@@ -666,7 +716,7 @@ export async function takeOver(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
   const person = personOf(ctx);
-  let c = needComputer(ctx, input.computerId);
+  let c = await openComputer(ctx, input.computerId);
   if (c.state === "takeover") {
     // The same person asking again gets a fresh ticket for the connection, nothing else changes.
     if (c.takeoverBy !== person)
@@ -676,23 +726,41 @@ export async function takeOver(ctx: CompCtx, input: { computerId: string }) {
   }
   if (c.state === "provisioning" || c.state === "waking")
     raise(ctx, "validation.precondition_failed", "This computer is still starting.");
-  c = await awakened(ctx, c, person);
+  await awakened(ctx, c, person);
+  // it began to sleep in the last moment: wake it again
+  while (isStopping(c.computerId)) await awakened(ctx, needComputer(ctx, c.computerId), person);
+  // somebody else may have taken them while it woke
+  c = needComputer(ctx, c.computerId);
+  if (c.state === "takeover")
+    raise(ctx, "validation.precondition_failed", "Someone else has the controls.", { takeoverBy: c.takeoverBy });
+  if (c.state !== "working") raise(ctx, "validation.precondition_failed", "This computer is still starting.");
   const host = hostOf(ctx, c.computerId);
-  try {
-    await host.takeover({ computerId: c.computerId, personId: person });
-  } catch (e) {
-    const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
-    raise(ctx, "internal.unexpected", `The computer did not hand over the controls: ${reason}`, { reason });
-  }
-  const step = addStep(ctx.db, c.computerId, ctx.now(), { by: "person", caption: "You took over", tool: "take_over" });
+  // written down before the desktop is asked, in one step with the check above: the first of two people has them, and nobody else sees the screen from here on
   setComputer(ctx.db, c.computerId, {
     state: "takeover",
     takeover_by: person,
     takeover_at: ctx.now(),
-    takeover_step: step.stepId,
-    last_active_at: ctx.now(),
+    takeover_step: null,
     caption: null,
   });
+  endOtherViews(c.computerId, person);
+  const stillMine = sameAsNow(ctx, { computerId: c.computerId, state: "takeover" });
+  try {
+    await host.takeover({ computerId: c.computerId, personId: person });
+  } catch (e) {
+    if (stillMine())
+      setComputer(ctx.db, c.computerId, { state: "working", takeover_by: null, takeover_at: null });
+    // the desktop may have done it all the same, and only its answer got lost: then it would keep the agent out
+    await tellDesktop(ctx, c.computerId);
+    const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
+    raise(ctx, "internal.unexpected", `The computer did not hand over the controls: ${reason}`, { reason });
+  }
+  if (!stillMine()) {
+    await tellDesktop(ctx, c.computerId);
+    raise(ctx, "validation.precondition_failed", "The controls were given back meanwhile. Take over again.");
+  }
+  const step = addStep(ctx.db, c.computerId, ctx.now(), { by: "person", caption: "You took over", tool: "take_over" });
+  setComputer(ctx.db, c.computerId, { takeover_step: step.stepId, last_active_at: ctx.now() });
   const t = await mintTicket(ctx.db, "takeover", c.computerId, person, ctx.now());
   ctx.emit("computer.takeover", c.computerId, { computerId: c.computerId, agentId: c.agentId, personId: person });
   return { computer: computerOut(needComputer(ctx, c.computerId)), ticket: t.ticket };
@@ -701,6 +769,10 @@ export async function takeOver(ctx: CompCtx, input: { computerId: string }) {
 export async function giveBack(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
+  const held = needComputer(ctx, input.computerId);
+  // whoever holds the controls may always let go of them, also after their right to the agent ended: nobody else could, and the desktop would stay stuck
+  const holds = held.state === "takeover" && ctx.principal.kind === "person" && held.takeoverBy === actorOf(ctx);
+  if (!holds) await openComputer(ctx, input.computerId);
   const c = needComputer(ctx, input.computerId);
   if (c.state !== "takeover") return { computer: computerOut(c) };
   // a person has the controls and keeps them until they give them back: an agent never does it for them, not even one acting for that person
@@ -718,12 +790,20 @@ export async function giveBack(ctx: CompCtx, input: { computerId: string }) {
       "Only the person at the controls, or someone who manages computers, can give it back.",
     );
   }
+  // these are the controls that are given back. Somebody who takes them later keeps them
+  const same = sameAsNow(ctx, c);
   if (c.recordingId) await finishRecording(ctx, c);
+  if (!same()) return { computer: computerOut(needComputer(ctx, c.computerId)) };
   try {
     await hostOf(ctx, c.computerId).giveBack(c.computerId);
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : "no reason given";
     raise(ctx, "internal.unexpected", `The computer did not take the controls back: ${reason}`, { reason });
+  }
+  if (!same()) {
+    // given back already, by an earlier press. The desktop heard this one late, perhaps after the next person took over
+    await tellDesktop(ctx, c.computerId);
+    return { computer: computerOut(needComputer(ctx, c.computerId)) };
   }
   if (c.takeoverStep)
     setStepCaption(ctx.db, c.takeoverStep, `You took over for ${minutesOf(ctx.now() - (c.takeoverAt ?? ctx.now()))}`);
@@ -747,7 +827,7 @@ export async function giveBack(ctx: CompCtx, input: { computerId: string }) {
 export async function sessionsList(ctx: CompCtx, input: { computerId: string }) {
   ensure(ctx.db);
   needTeam(ctx);
-  const c = needComputer(ctx, input.computerId);
+  const c = await openComputer(ctx, input.computerId);
   const host = hostFor(ctx, c.computerId);
   if (host && (c.state === "working" || c.state === "takeover")) {
     try {
@@ -779,7 +859,7 @@ export async function sessionSignOut(ctx: CompCtx, input: { computerId: string; 
   needTeam(ctx);
   const site = input.site.trim();
   if (site === "") raise(ctx, "validation.bad_input", "Name the site to sign out of.");
-  const c = await awakened(ctx, needComputer(ctx, input.computerId), actorOf(ctx));
+  const c = await awakened(ctx, await openComputer(ctx, input.computerId), actorOf(ctx));
   let ok: boolean;
   try {
     ok = await hostOf(ctx, c.computerId).signOut({ computerId: c.computerId, site });

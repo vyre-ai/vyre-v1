@@ -8,6 +8,30 @@ export function sortTools(tools: readonly ApiTool[]): ApiTool[] {
   return [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+/** The text of an operator message sent as a user message, for a port with no system role in the conversation: marked so the model reads it as the harness's, not the person's. */
+export const operatorBlock = (text: string, tag = ""): string => {
+  const name = tag === "" ? "vyre-operator" : `vyre-operator-${tag}`;
+  return `<${name}>\n${text}\n</${name}>`;
+};
+
+/** Any opening or closing operator tag, with or without a session tag: what a person, a file, a page or a tool must never be able to send as the harness's own. */
+const OPERATOR_TAG = /<\s*(\/?)\s*vyre[\s\-_\u2010-\u2015\u2212]*operator/gi;
+/** Characters that read as nothing: dropped before the match, so a tag cannot hide behind them. */
+const INVISIBLE = /[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g;
+const fold = (s: string): string => s.normalize("NFKC").replace(INVISIBLE, "");
+
+/**
+ * The text with every operator tag made harmless (the opening angle bracket written as &lt;), so text from outside the harness can neither close an operator block nor open one. The tag is
+ * looked for after the text is folded (full-width forms, zero-width characters and look-alike hyphens and spaces become the plain ones); text with no tag in it is returned as it was.
+ */
+export const neutralise = (text: string): string => {
+  const folded = fold(text);
+  OPERATOR_TAG.lastIndex = 0;
+  if (!OPERATOR_TAG.test(folded)) return text;
+  OPERATOR_TAG.lastIndex = 0;
+  return folded.replace(OPERATOR_TAG, "&lt;$1vyre-operator");
+};
+
 /** Stable blocks first, volatile blocks after, each group in the order given. */
 export function orderSystem(system: readonly SystemBlock[]): SystemBlock[] {
   return [...system.filter((b) => b.stable), ...system.filter((b) => !b.stable)];

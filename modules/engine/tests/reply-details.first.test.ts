@@ -36,6 +36,7 @@ test("a new chat's first reply has its turn: of_message answers with the model a
       return {};
     },
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return {
           accountRef: "#Dana_Claude",
@@ -49,7 +50,7 @@ test("a new chat's first reply has its turn: of_message answers with the model a
           accounts: [{ ref: "#Dana_Claude", driver: "claude_code", kind: "subscription", status: "ok", mine: true }],
         };
       if (cap === "engine.turn.record" || cap === "engine.turn.record_usage" || cap === "engine.turn.of_message")
-        return (handlers as Record<string, (c: unknown, i: unknown) => unknown>)[cap]!(h.ctx, input);
+        return (handlers as Record<string, (c: unknown, i: unknown) => unknown>)[cap]!(h.server, input);
       if (cap === "threads.get") return { thread: THREADS[0] };
       if (cap === "chat.transcript.summarize" || cap === "chat.transcript.append") return {};
       if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)

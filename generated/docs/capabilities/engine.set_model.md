@@ -11,7 +11,7 @@ Set the model, provider, effort and paying account of an agent in a thread
 | Grant level | use |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | authority (money) when engine.account_changes(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

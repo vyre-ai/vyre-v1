@@ -360,7 +360,7 @@ async function makeMate(
         name,
         role,
         computer: false,
-        projectId: o.threadId,
+        threadId: o.threadId,
         idempotencyKey: `crew-mate:${o.threadId}:${name}`,
       })) as { agent: { agentId: string } };
       return { agentId: made.agent.agentId, name };

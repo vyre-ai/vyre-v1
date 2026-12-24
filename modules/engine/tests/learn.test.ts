@@ -33,6 +33,7 @@ function hostFor(p: ReturnType<typeof scriptedProvider>, seen: Seen, learnMs: nu
     openSession: p.openSession,
     now: () => 1_760_000_000_000,
     async call(cap, input, as) {
+      if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.account.resolve")
         return {
           accountRef: "#Dana_Claude",

@@ -20,7 +20,7 @@ A step sat with someone too long, so they (or the person behind it) were reminde
 type Payload = {
   taskId: string;
   title: string;
-  why: "unblock_waiting" | "idle_agent" | "waiting_on_decision";
+  why: "unblock_waiting" | "idle_agent" | "waiting_on_decision" | "unseen" | "still_unseen";
   notify: string;
 };
 ```

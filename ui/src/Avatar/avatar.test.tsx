@@ -65,6 +65,20 @@ test("an agent paints a tinted SVG fallback before its deferred Notionists face,
   assert.match(html, /border-top-left-radius:30%/);
 });
 
+test("in a browser, a face whose drawing is still loading shows its colour alone, never a stand-in figure", () => {
+  const g = globalThis as { document?: unknown };
+  const had = g.document;
+  g.document = { documentElement: { getAttribute: () => null } };
+  try {
+    const html = renderToStaticMarkup(<Avatar name="Still loading" kind="agent" size={20} />);
+    assert.match(html, /data-avatar="agent"/);
+    assert.match(html, /background-color:/, "the tint fills the ground");
+    assert.doesNotMatch(html, /<svg/, "nothing is drawn that the real face would then replace");
+  } finally {
+    g.document = had;
+  }
+});
+
 test("the prototype's hslHex turns hue, saturation and lightness into hex", () => {
   assert.equal(hslHex(0, 100, 50), "ff0000");
   assert.equal(hslHex(120, 100, 50), "00ff00");

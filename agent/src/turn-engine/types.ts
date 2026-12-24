@@ -7,7 +7,7 @@ import type { TurnContext } from "./context.ts";
 export type ThreadKind = "chat" | "channel" | "thread" | "ask" | "run" | "helper" | "console";
 export type AgentMode = "lead" | "listen";
 /** How much the agents of a chat may do alone (threads.set_mode): "ask" asks before it changes or sends anything, "auto" acts alone, "plan" only reads and plans. Anything that leaves Vyre is held for a yes in every mode. */
-export type ChatMode = "ask" | "auto" | "plan";
+export type ChatMode = "ask" | "auto" | "plan" | "never";
 export type Effort = "low" | "medium" | "high" | "max";
 export type QueueKind = "message" | "interrupt" | "wake" | "handoff";
 /** stopping: the person (or an interrupt) stopped this running or starting turn; written before the Stop answers, so a restart before the turn has ended closes it as cancelled instead of running it again */
@@ -115,6 +115,18 @@ export interface QueueItem {
   routine: boolean;
   /** Arrived while a turn of the same agent was running: eligible for injection at the next step boundary. */
   steer: boolean;
+  /** This message waited together with a newer one and is read in that row's turn: the qseq of that row. */
+  into?: number;
+  /** An account limit or a goal's budget stopped the turn of this row: it stays queued and does not start before this time (epoch ms). Kept once it starts, so the turn knows it goes on from an earlier try. */
+  heldUntil?: number;
+  /** The time the chat was last told it waits until. */
+  toldUntil?: number;
+  /** The turn that last started for this row. */
+  turnId?: string;
+  /** Whoever made this wake makes it again by its own clock, so it does not wait for a full account as well: it would run twice. */
+  ownClock?: boolean;
+  /** The one thing a wake is for (brake.ts). */
+  about?: string;
 }
 
 export interface TurnRow {
@@ -139,7 +151,9 @@ export interface TurnRow {
   endedAt: number | null;
   tokensIn: number;
   tokensOut: number;
-  error: { code: string; message: string } | null;
+  error: { code: string; message: string; taskId?: string } | null;
+  /** It failed on an account limit and its work goes on by itself at this time (epoch ms): not an end. */
+  waits?: number;
   /** Receive of the triggering message to first text, minus the provider's own latency. The send budget row. */
   firstTokenOverheadMs: number | null;
   injected: number;
@@ -184,6 +198,8 @@ export interface TurnInfo {
   costUsd?: number;
   tools: ToolTrace[];
   switches: TurnSwitch[];
+  /** Plain lines the engine kept for the Details, never shown in the chat (an engine's turn_note block): a saved conversation that could not be gone on from, say. */
+  notes?: string[];
 }
 
 export interface SpendRow {
@@ -213,6 +229,20 @@ export type EngineEvent =
       code: string;
       asker: string;
       message?: string;
+    }
+  /** A wake for a thing already asked for: what the brake does with it, or would do while it only counts. */
+  | {
+      type: "wake.braked";
+      threadId: string;
+      agentId: string;
+      qseq: number;
+      about: string;
+      from: string;
+      run: "after" | "stop";
+      ms?: number;
+      first?: boolean;
+      times?: number;
+      applied: boolean;
     }
   | {
       type: "turn.queued";
@@ -256,6 +286,8 @@ export type EngineEvent =
       asker?: string;
       /** what the engine knows of the failure, for the log only: never stored in an event, never shown to the person, scrubbed by the bridge before it is written */ message?: string;
       /** a usage-limit failure that said when the account is usable again (epoch ms) */ resetsAt?: number;
+      /** the work is not over: it goes on by itself at this time (epoch ms) */ waits?: number;
+      /** with waits: the chat was already told that this work waits */ quiet?: true;
     }
   | {
       type: "turn.cancelled";
@@ -298,7 +330,7 @@ export type DriverEvent =
   | { type: "limits"; window: "session" | "week"; pct: number; resetsAt?: number }
   | { type: "done"; mentions?: readonly RouteMention[] }
   /** resetsAt: a limit refusal that said when the account or model is usable again (epoch ms). */
-  | { type: "error"; code: string; message: string; resetsAt?: number };
+  | { type: "error"; code: string; message: string; resetsAt?: number; taskId?: string };
 
 export interface ToolResult {
   ok: boolean;
@@ -312,8 +344,8 @@ export interface RecallLine {
   trueSince?: number;
   path: string;
   sourceLink?: string;
-  /** "quote" is the exact words of a past chat message or run step (title = where it was said); anything else is a fact or note. */
-  kind?: "fact" | "quote";
+  /** "quote" is the exact words of a past chat message or run step (title = where it was said); "forum" is a post from the team's Forum (title = who wrote it); anything else is a fact or note. */
+  kind?: "fact" | "quote" | "forum";
   /** The source id: a fact id for a fact, a message id or <thread>#<index> for a quote. A model passes it to memory_quote or memory_forget. */
   ref?: string;
   /** Who said a quote, and when. */
@@ -326,8 +358,12 @@ export interface RecallLine {
 export interface TurnInput {
   threadId: string;
   turnId: string;
+  /** The queue row this turn runs. A turn that is started again after a server stopped is a new turn on the same row. */
+  qseq?: number;
   agent: EngineAgent;
   trigger: StoredMessage | null;
+  /** Messages that waited together with the trigger and are answered in this same turn, oldest first. */
+  waiting?: readonly StoredMessage[];
   /** Transcript window, oldest first. */
   history: readonly StoredMessage[];
   /** Listening agents, shown to the lead as context ("Docs is listening"). They run no inference. */
@@ -335,6 +371,8 @@ export interface TurnInput {
   asker: string;
   /** The turn is a wake (a held call answered, a background task finished), not a message: nothing a person wrote started it. */
   wake?: boolean;
+  /** How many times this agent's conversation in this chat had been erased when the history above was taken (an edit or a delete bumps it). The session's log refuses to be written to when it has moved since. */
+  generation?: number;
   /** Set on the wake that continues a turn parked on a held tool call: the answer to that call. */
   resumed?: ResumedCall;
   /** What memory recalled for the message that caused this turn (memory.pointer, as the asker). Absent when nothing matched or memory is not available. */
@@ -405,12 +443,16 @@ export interface ResolvedAccount {
   cappedFrom?: string;
   /** An account ahead of this one could not pay (signed out, failing, out of its limit): this is a fallback, not the person's first choice. */
   fellBack?: boolean;
+  /** The payer's own paid key that somebody else chose: asked before it pays. */
+  needsYes?: boolean;
   /** A key of the Space, not the person's own: `payer` is only whose turn it was. */
   shared?: boolean;
   /** The Space AI key everyone falls back to: the turn runs on one of the models it unlocks. */
   spaceKey?: boolean;
   /** No account serving the chat's model could pay: the turn runs on this account's default model (`to`, else the engine's default), and the chat says so (owner ruling 9). */
-  modelFallback?: { from: string; to?: string };
+  modelFallback?: { from: string; to?: string; why?: "full" };
+  /** The model this turn runs in place of the chat's standing one, with nothing to say about it: the person's own choice for this agent. */
+  useModel?: string;
   /** The model the resolver chose for this turn (the chat's pick, else the agent's own model): what an agent the thread names no model for runs on, so no opener's view can leave it empty. */
   model?: string;
   /** An OpenAI-compatible endpoint names its own address (custom, local); `keyless` is a local server with no key. */
@@ -429,6 +471,8 @@ export interface AccountQuery {
   why?: "overloaded";
   /** A look for another account while the first is set aside (a locked key): finding none is expected and is not said in the log. Only a turn that really has no account says so. */
   probe?: true;
+  /** This caller stops the turn and asks when the answer says needsYes. Without it, a key that needs a yes is passed over. */
+  mayAsk?: true;
 }
 /** A turn whose model the engine said is not available: who asked, on which account, and the engine's own words (Details only). */
 export interface ModelQuery {
@@ -445,10 +489,14 @@ export interface SessionSpec {
   turnId: string;
   traceId: string;
   account?: ResolvedAccount;
+  /** A one-off request only (threadId oneshot_): the chats whose words are in it, so the Space's label rule can be asked about each. Empty: none. */
+  chats?: readonly string[] | undefined;
   /** The chat's mode for this turn. Absent: the driver's older behaviour (a session of a step or a one-shot job has no chat mode). */
   mode?: ChatMode;
   /** "none": the session has no Vyre tools and no tools of its own (an automation's AI step answers in words and sends nothing). Absent: the agent's tools. */
   tools?: "none";
+  /** The CLI engine's own tools the agent's lists switch off (tools/builtins.ts). An API driver has none of its own and ignores it. */
+  builtinsOff?: readonly ("shell" | "read" | "write" | "web_search" | "web_fetch")[];
   /**
    * A one-shot model call (memory learning, upkeep): the agent's role is the whole system prompt, and nothing else goes with it. No tools, no MCP, no settings files, no CLAUDE.md or AGENTS.md,
    * no skills, no saved session. A CLI engine runs its leanest command (CommandOptions.lean); an API driver sends the role alone. Implies tools "none".

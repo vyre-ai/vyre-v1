@@ -208,8 +208,8 @@ test("instant feel: a press is answered inside 100 ms, the first screen shows th
       body: JSON.stringify({
         code,
         spaceId,
-        displayName: "Imran Ibarra",
-        username: "imran",
+        displayName: "Ilian Ibarra",
+        username: "ilian",
         password: PASSWORD,
         deviceName: "perf",
         deviceClass: "desktop",

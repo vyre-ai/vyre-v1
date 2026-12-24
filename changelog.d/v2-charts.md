@@ -1,0 +1,1 @@
+- A new dashboard module keeps the layout of the company's Dashboard page: each person has a private draft, and an admin publishes theirs for everyone.

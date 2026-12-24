@@ -9,6 +9,7 @@ import type {
   Level,
   Policy,
   PrincipalRoleRow,
+  ChatAsker,
   PrincipalRow,
   ResourceRow,
   RoleRow,
@@ -48,15 +49,26 @@ export interface GrantRec {
   readonly ceiling: number;
   /** The grant carries the export right. */
   readonly xport: boolean;
+  /** Not written anywhere: a grant on an agent, reaching that agent's folder. */
+  readonly derived?: boolean;
 }
 
 const NONE: readonly string[] = Object.freeze([]);
+/** The team, as a grant names it. */
+const EVERYONE_KEY = "group:grp_everyone";
+/** Given to the Member role by hand is given to everybody who works here, as with Everyone. */
+const TEAM_KEYS = new Set([EVERYONE_KEY, "role:rol_member"]);
 
 export class AccessSnapshot {
   epoch = 0;
   labelNames: string[] = ["Normal", "Sensitive", "Restricted", "Privileged"];
   /** Optional row source for the acl_index build: row values of a resource that has a row filter on an explicit grant. */
   rowSource: ((resourceId: string) => Readonly<Record<string, unknown>> | undefined) | null = null;
+
+  /** Which agent made this one; the host answers from the agent record. Absent for an agent a person made (makers.ts). */
+  makerOf: ((agentId: string) => string | undefined) | null = null;
+  /** May this one read this chat now, as far back as when this task was made from it? The host binds the chat's own rule here (host/src/daemon/chat-door.ts). With nobody to ask, the answer is no. */
+  chatOpenTo: ((threadId: string, who: ChatAsker, taskId: string) => boolean) | null = null;
 
   private principals = new Map<string, PrincipalRow>();
   private roles = new Map<string, RoleRow>();
@@ -79,6 +91,7 @@ export class AccessSnapshot {
   /** Time for exception ends; a test sets it. */
   clock: () => number = () => Date.now();
   private grantsOnCache: Map<string, GrantRec[]> | null = null;
+  private narrowerCache: Map<string, ReadonlySet<string>[]> | null = null;
   private typeWideCache: Map<string, GrantRec[]> | null = null;
   private chainCache = new Map<string, readonly ResourceRow[] | null>();
   private labelCache = new Map<string, number>();
@@ -101,6 +114,7 @@ export class AccessSnapshot {
     this.grantsOnCache = null;
     this.typeWideCache = null;
     this.cutCache = null;
+    this.narrowerCache = null;
   }
 
   private assistants = new Set<string>();
@@ -288,6 +302,8 @@ export class AccessSnapshot {
     }
     this.applyExceptions(id, groups, roleIds, perms);
     const guest = p.kind === "person" && perms.size === 0 && !this.viewsSpace(id, keys);
+    // Everyone is the team: a guest may be in that group (to be addressed), and it opens nothing to them. Only a grant that names them, or a smaller group or role they were put in, does
+    if (guest) keys.delete(EVERYONE_KEY);
     const info: SubjectInfo = { p, perms, clearance, keys, roleNames: names.join(", ") || "no role", guest };
     this.infoCache.set(id, info);
     return info;
@@ -379,6 +395,7 @@ export class AccessSnapshot {
       tw = new Map<string, GrantRec[]>();
     for (const row of this.grants.values()) {
       if (row.exception) continue; // a permission exception reaches no resource
+      if (row.conditions?.narrower) continue; // a narrowing adds no access (see narrowedOut)
       const c: Conditions = row.conditions ?? {};
       const hidden = c.hiddenFields ?? NONE;
       const rec: GrantRec = {
@@ -399,12 +416,85 @@ export class AccessSnapshot {
       if (l) l.push(rec);
       else map.set(k, [rec]);
     }
+    this.shareHomes(on);
     this.grantsOnCache = on;
     this.typeWideCache = tw;
+  }
+  /**
+   * A grant on an agent reaches the agent's own folder too, with its own time limits and conditions, as use of it: view, or edit for whoever may change the agent. Never Manage, so it cannot be
+   * passed on.
+   */
+  private shareHomes(on: Map<string, GrantRec[]>): void {
+    for (const r of this.resources.values()) {
+      if (!r.agent_home || r.agent_shut) continue;
+      const given = (on.get(r.agent_home) ?? []).filter(
+        (g) =>
+          g.row.resource_id === r.agent_home &&
+          g.row.subject_id !== r.owner_id &&
+          g.row.subject_id !== r.agent_home,
+      );
+      if (given.length === 0) continue;
+      const derived = given.map((g) => {
+        const level: Level = g.rank >= rankOf("edit") ? "edit" : "view";
+        return { ...g, row: { ...g.row, level, resource_type: r.type, resource_id: r.id }, rank: rankOf(level), derived: true };
+      });
+      on.set(r.id, [...(on.get(r.id) ?? []), ...derived]);
+    }
+  }
+  /** resource id -> one set of people per narrowing on it. A narrowing on a thing with no parent narrows nothing: there is nothing inherited to narrow. */
+  private narrowers(): Map<string, ReadonlySet<string>[]> {
+    if (!this.narrowerCache) {
+      const m = new Map<string, ReadonlySet<string>[]>();
+      for (const g of this.grants.values()) {
+        const n = g.conditions?.narrower;
+        if (!n || g.resource_id === null) continue;
+        const r = this.resources.get(g.resource_id);
+        if (!r || r.parent_id === null) continue;
+        const l = m.get(g.resource_id);
+        const set = new Set(n.only);
+        if (l) l.push(set);
+        else m.set(g.resource_id, [set]);
+      }
+      this.narrowerCache = m;
+    }
+    return this.narrowerCache;
+  }
+  /** Is there any narrowing at all: the fast path for every list and every check. */
+  hasNarrowers(): boolean {
+    return this.narrowers().size > 0;
+  }
+  /**
+   * Is this person cut out of the thing, or of anything inside it, by a narrowing on it or on a thing above it? The thing's owner passes their own narrowing. Nobody passes by Manage on the project:
+   * no silent override. Pass a resource id, or the parent of a thing about to be made.
+   */
+  narrowedOut(resourceId: string, personId: string): boolean {
+    const m = this.narrowers();
+    if (m.size === 0) return false;
+    const chain = this.chain(resourceId);
+    if (!chain) return false;
+    for (const r of chain) {
+      const ns = m.get(r.id);
+      if (!ns || r.owner_id === personId) continue;
+      for (const only of ns) if (!only.has(personId)) return true;
+    }
+    return false;
+  }
+  /**
+   * The one question every reader asks: is this principal kept out of this thing by a narrowing? A person is judged by the people named; a visitor with no owner is nobody's guest and is outside every
+   * narrowing (no `only` can name it); an agent, a service and an actor with an owner are judged by the person they act for, which the caller asks separately.
+   */
+  narrowedOutSubject(resourceId: string, p: { id: string; kind: string; owner?: string | null | undefined }): boolean {
+    if (p.kind === "person") return this.narrowedOut(resourceId, p.id);
+    if (p.kind === "actor" && !p.owner) return this.narrowedOut(resourceId, `\u0000${p.id}`);
+    return false;
   }
   grantsOn(resourceId: string): readonly GrantRec[] | undefined {
     if (!this.grantsOnCache) this.buildGrantIndex();
     return this.grantsOnCache!.get(resourceId);
+  }
+  /** May everybody in the Space use this agent now? The one answer for who else reaches it: the Space's managers (index.ts), and its folder (host/src/gateway/agent-homes.ts). */
+  openToEveryone(agentId: string, now: number): boolean {
+    return (this.grantsOn(agentId) ?? []).some((g) => TEAM_KEYS.has(g.key) && g.row.source !== "audience" && now < g.exp && now >= g.nb && now <= g.na);
   }
   typeWide(type: string): readonly GrantRec[] | undefined {
     if (!this.typeWideCache) this.buildGrantIndex();

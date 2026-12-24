@@ -1,0 +1,8 @@
+- An agent that a person gives a review can now finish it. Before, Vyre asked a person whether the agent may do the very thing it was asked to do.
+- An agent can no longer finish a review or an approval by moving the task. It decides from the request itself, where Vyre checks who the review was given to.
+- An agent asks first when it is told to review, approve or send back work that waits for somebody else, also for the person in the chat. Until now it could do that at once, on purpose. An agent that is itself named as the reviewer or approver still decides alone.
+- When the reviewer or approver says yes on that card, the yes counts as their own decision, also for work the agent did itself.
+- A saved key, a sent message or a finished meeting never closes a review, an approval or a signature, and never passes work that waits for its reviewer or approver.
+- An agent asks first before it hands on a review, an approval or a question that waits for somebody else. Before, it could hand one to itself and then decide it. One that waits for the agent itself it still hands on alone.
+- An agent can no longer put itself, or anybody else, on a question, an approval or a signature that somebody was asked. Handing it over asks first whoever it waits for.
+- An agent told to review work that waits for a third person is told so at once. Before, the person in the chat got a card, and pressing yes on it failed.

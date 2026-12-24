@@ -7,6 +7,7 @@
 //   - a token minted for another payload does not release anything
 // mail.send's body is a test handler (the mail module is not live here); everything else is the real pipeline, registry, Gate module, kernel authorize and Resend module.
 import test from "node:test";
+import { isSystemCall } from "../../lib/trust.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,7 +19,7 @@ import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import { registry } from "../../generated/registry.ts";
 import { resolveResource } from "../src/routes/resource.ts";
-import { createGateHook, whenHolds } from "../src/daemon/gate-hook.ts";
+import { createGateHook, moduleWhens, whenHolds } from "../src/daemon/gate-hook.ts";
 import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 import type { Daemon } from "../src/daemon/daemon.ts";
 import { fakePlatform } from "../src/platform/index.ts";
@@ -122,17 +123,19 @@ const SEND = (key: string) => ({
   idempotencyKey: key,
 });
 /** who the send body ran as, per call */
-const ranAs: { cap: string; principal: string; actingFor: string | undefined; run: string | undefined }[] = [];
+const ranAs: { cap: string; principal: string; actingFor: string | undefined; run: string | undefined; trusted: boolean }[] = [];
 const sendHandler = (async (
   ctx: {
     principal: { id: string };
     actingFor?: string;
     run?: string;
+    depth?: number;
+    forwarded?: boolean;
     call(cap: string, input: unknown): Promise<unknown>;
   },
   input: { subject: string; text: string; idempotencyKey: string },
 ) => {
-  ranAs.push({ cap: "mail.send", principal: ctx.principal.id, actingFor: ctx.actingFor, run: ctx.run });
+  ranAs.push({ cap: "mail.send", principal: ctx.principal.id, actingFor: ctx.actingFor, run: ctx.run, trusted: isSystemCall(ctx as never) });
   const out = (await ctx.call("resend.send_email", {
     mailboxId: MAILBOX,
     from: "maya@vyre.test",
@@ -168,6 +171,7 @@ async function boot(dir: string, net: ReturnType<typeof resend>): Promise<Daemon
     session: (h) => {
       if (h["authorization"] !== `Bearer ${token}`) return null;
       const asAgent = h["x-test-as"] === "agent";
+      if (h["x-test-as"] === "member") return { space: CORE_SPACE, principal: { kind: "person", id: SANA }, device: "test-device" };
       return asAgent
         ? {
             space: CORE_SPACE,
@@ -181,6 +185,13 @@ async function boot(dir: string, net: ReturnType<typeof resend>): Promise<Daemon
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, tick: 3_600_000 },
   });
   token = d.token;
+  // the sending mailbox is a real row: before Allow the Gate reads again what the send points at
+  d.db!.run(
+    `INSERT OR IGNORE INTO mail_mailbox (id, kind, address, title, provider, privacy, state, paused, version, updated_at)
+     VALUES (?, 'shared', 'hello@vyre.test', 'Hello', 'inbound_only', 'space', 'pending', 0, 1, ?)`,
+    MAILBOX,
+    Date.now(),
+  );
   return d;
 }
 const call = (d: Daemon, p: string, body: unknown, as: "agent" | "person" = "person", forPerson?: string) =>
@@ -319,8 +330,8 @@ test("daemon.gate: an agent acting for a member, approved by the owner, resumes 
     assert.equal(released.status, 200, JSON.stringify(await released.clone().json()));
     assert.deepEqual(
       ranAs,
-      [{ cap: "mail.send", principal: AGENT, actingFor: SANA, run: undefined }],
-      "the resumed send ran as the asker, not as the approver",
+      [{ cap: "mail.send", principal: AGENT, actingFor: SANA, run: undefined, trusted: false }],
+      "the resumed send ran as the asker: not as the approver, and not as Vyre itself",
     );
     assert.equal(net.emails.length, 1);
   } finally {
@@ -342,6 +353,33 @@ test("daemon.gate: a hold whose stored caller was changed after it was parked do
     });
     assert.notEqual(r.status, 200);
     assert.equal(net.emails.length, 0);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("daemon.gate: allowing an old request for something Vyre no longer does says so in plain words, does nothing, and it can be turned down", async () => {
+  const net = resend();
+  const d = await boot(seededDir(), net);
+  try {
+    const task = await heldTask(await call(d, "/v1/mail/send", SEND("idem-agent-gone"), "agent"));
+    const [hold] = holds(d);
+    // the request is from a version that still had it
+    d.db!.run("UPDATE gate_holds SET cap_name = ? WHERE id = ?", "files.share_external", hold!.id);
+    const r = await call(d, "/v1/gate/release", {
+      holdId: hold!.id,
+      taskId: task,
+      approvalToken: approvalFor(hold!, task),
+    });
+    const { error } = (await r.json()) as { error: { code: string; message: string; details?: { reason?: string } } };
+    assert.equal(r.status, 422, JSON.stringify(error));
+    assert.equal(error.details?.reason, "gone");
+    assert.match(error.message, /no longer makes links to files.*mail.*Deny/);
+    assert.equal(net.emails.length, 0, "nothing was sent");
+    assert.equal(holds(d)[0]!.state, "held");
+    const no = await call(d, "/v1/gate/deny", { holdId: hold!.id, taskId: task, mode: "drop" });
+    assert.equal(no.status, 200, JSON.stringify(await no.clone().json()));
+    assert.notEqual(holds(d)[0]!.state, "held");
   } finally {
     await d.stop();
   }
@@ -438,3 +476,42 @@ test("daemon.gate when: the Gate is asked only when the capability's when holds 
 });
 
 // P-H_04 final run: each named test above shows its own ok line in the run on the last commit.
+
+test("daemon.gate settings.agent_changes_held: an agent's change to the Space budget or the mail provider asks; a person's, or any other setting, does not", async () => {
+  const hook = createGateHook({ evaluators: moduleWhens(new Map(), () => null, async () => ({})), call: async () => ({ hold: true }), unseal: () => new Uint8Array(), now: () => 0, hold: () => null });
+  const cap = { name: "settings.set_space", v: 1, gate: { act: "authority", scope: "money", when: "settings.agent_changes_held(input)" } } as unknown as CapabilityDef;
+  const seed = (p: typeof AGT | typeof PER) => ({ space: CORE_SPACE, ...p });
+  assert.ok(await hook.applies(cap, { key: "engine.space_budget", value: 0 }, seed(AGT)), "an agent setting the budget to none asks");
+  assert.ok(await hook.applies(cap, { key: "engine.space_budget", value: 10_000_000 }, seed(AGT)), "so does a huge figure");
+  assert.ok(await hook.applies(cap, { key: "mail.provider", value: "resend" }, seed(AGT)));
+  assert.ok(await hook.applies(cap, { key: "gate.work_without_asking", value: true }, seed(AGT)), "letting agents work without asking is a person's choice");
+  assert.equal(await hook.applies(cap, { key: "engine.space_budget", value: 5 }, seed(PER)), null, "a person's own change does not");
+  assert.equal(await hook.applies(cap, { key: "profile.timezone", value: "UTC" }, seed(AGT)), null, "another setting is as before");
+});
+
+test("daemon.gate: the profile's one-press switch gives a member no more than the Gate rules do", async () => {
+  const d = await boot(seededDir(), resend());
+  try {
+    const asMember = (p: string, body: unknown) =>
+      fetch(`${d.url}${p}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${d.token}`, "x-test-as": "member" },
+        body: JSON.stringify(body),
+      });
+    const agentRule = () => d.db!.all("SELECT mode, approvers FROM gate_rules WHERE scope = 'agent' AND agent_id = ?", AGENT);
+    assert.equal((await call(d, "/v1/gate/rules/set", { act: "post", scope: "space", mode: "allow" })).status, 200);
+    const strict = { act: "post", scope: "agent", agentId: AGENT, mode: "hold", approvers: "owner" };
+    assert.equal((await call(d, "/v1/gate/rules/set", strict)).status, 200);
+    const written = agentRule();
+    assert.equal((await asMember("/v1/gate/agent_lines/get", { agentId: AGENT })).status, 200, "the lists are on every agent page");
+    assert.equal((await asMember("/v1/gate/agent_lines/get", { agentId: "agt_nothere" })).status, 404);
+    assert.equal((await asMember("/v1/gate/rules/set", { act: "post", scope: "agent", agentId: AGENT, mode: "allow" })).status, 403);
+    const pressed = await asMember("/v1/gate/agent_lines/set", { agentId: AGENT, act: "post", asks: false });
+    assert.equal(pressed.ok, false, `the switch answered ${pressed.status}`);
+    assert.deepEqual(agentRule(), written);
+    // an admin still moves a plain rule of their own from the profile
+    assert.equal((await call(d, "/v1/gate/agent_lines/set", { agentId: AGENT, act: "delete", asks: false })).status, 200);
+  } finally {
+    await d.stop();
+  }
+});

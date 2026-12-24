@@ -1,5 +1,6 @@
 // Files model: the pure part. Where the list is (a folder, Recent, Shared with me, Trash, Knowledge), what a line is, how a selection grows with click, Cmd-click and Shift-click,
 // what a drop does, and how long a dragged item rests on a folder before it opens (spring-load). No React and no clock; every rule is tested without a renderer.
+import { unnamed } from "../../chats/names.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { clockIn, currentZones, dayIn, partsIn } from "../../../../../../lib/zones.ts";
 
@@ -193,7 +194,7 @@ export function sortLines(
   lines: readonly Line[],
   key: SortKey,
   dir: "asc" | "desc",
-  nameOf: (id: string) => string = (id) => id,
+  nameOf: (id: string) => string = unnamed,
 ): Line[] {
   const sign = dir === "asc" ? 1 : -1;
   const cmp = (a: Line, b: Line): number => {

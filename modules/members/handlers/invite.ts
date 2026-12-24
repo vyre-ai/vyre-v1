@@ -4,6 +4,7 @@
 // then runs the join effects. The same effects run from the seam identity calls when a host drives identity directly, so they never depend on which door the person used.
 import { currentPolicy, enabledProviders } from "./policy.ts";
 import { companyConnected } from "./company.ts";
+import { checkChannels, checkOffer, inviterMayAddTo, inviterMayGive, plainRole, roleToGive } from "./inviter-rights.ts";
 import type { MembersCtx, InviteRow, SeamInvite } from "../projections.ts";
 import {
   DAY_MS,
@@ -98,6 +99,13 @@ export async function invitesList(
   return { invites: p.rows, total: p.total, ...(p.next ? { next: p.next } : {}) };
 }
 
+/** An open invite holds a place, so the one inviting is told now. A guest takes none, so a full license still lets one be invited. */
+function mustHavePlace(ctx: MembersCtx, role: string): void {
+  const covered = ctx.places?.toInvite(role) ?? null;
+  if (covered !== null)
+    raise(ctx.trace.traceId, "permission.limit", `${covered} of ${covered} places are taken, open invites included. Cancel an invite, remove someone, or ask Vyre to add more people.`);
+}
+
 export async function invitesCreate(
   ctx: MembersCtx,
   input: {
@@ -140,11 +148,14 @@ export async function invitesCreate(
   if (input.role === OWNER_ROLE)
     raise(tid, "validation.precondition_failed", "ownership is transferred, never invited");
   await roleName(ctx, input.role);
+  mustHavePlace(ctx, input.role);
   const groups = cleanIds(tid, "groups", input.groups, "grp").filter((g) => g !== EVERYONE);
+  await checkOffer(ctx, input.role, groups);
   for (const groupId of groups) await ctx.call("access.groups.get", { groupId });
   const agents = cleanIds(tid, "agents", input.agents, "agt");
   const projects = cleanIds(tid, "projects", input.projects, "prj");
   const channels = cleanIds(tid, "channels", input.channels, "chn");
+  await checkChannels(ctx, channels);
   const email = input.email?.trim().toLowerCase();
   if (email) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -242,6 +253,8 @@ export async function invitesExtend(ctx: MembersCtx, input: { inviteId: string; 
   if (r.state !== "open") raise(tid, "validation.precondition_failed", `a ${r.state} invite cannot be extended`);
   if (!Number.isInteger(input.expiresInDays) || input.expiresInDays < 1 || input.expiresInDays > 90)
     raise(tid, "validation.bad_input", "an invite lasts 1 to 90 days");
+  // one that ran out holds no place; bringing it back needs one
+  if (r.expires_at <= ctx.now()) mustHavePlace(ctx, r.role);
   const expires = ctx.now() + input.expiresInDays * DAY_MS;
   ctx.db.run(`UPDATE members_invites SET expires_at = ? WHERE id = ?`, expires, r.id);
   return { invite: inviteView({ ...r, expires_at: expires }, ctx.now()) };
@@ -315,6 +328,8 @@ export interface JoinStep {
   dropped?: string;
   /** when the step first failed: a retry undoes nothing done before it, so only changes after this count */
   failedAt?: number;
+  /** a role step: the role the person was given, decided at each try by what the inviter could give then (inviter-rights.ts) */
+  gave?: string;
 }
 
 function stepsFor(r: InviteRow, guest?: { level: "view" | "reply" }): JoinStep[] {
@@ -326,7 +341,9 @@ function stepsFor(r: InviteRow, guest?: { level: "view" | "reply" }): JoinStep[]
       "checklist",
     ].map((k) => ({ k, state: "pending" as const, tries: 0 }));
   // Everyone carries what the Space shares with everyone (agents, records, files, skills, Vault items: owner D22); the Space's first channel (#vyre) is a step of its own
-  const keys = [`role:${r.role}`, `group:${EVERYONE}`, "home"];
+  // a guest gets only what the invite names: no Everyone group, no first channel, no company mailbox
+  const outside = r.role === GUEST_ROLE;
+  const keys = [`role:${r.role}`, ...(outside ? [] : [`group:${EVERYONE}`, "home"])];
   for (const g of listOf(r.groups)) if (g !== EVERYONE) keys.push(`group:${g}`);
   for (const p of listOf(r.projects)) keys.push(`project:${p}`);
   // a guest-role invite that names channels gives the guest what a guest of one chat gets: the chat AND the access to it (a channel the guest is in but cannot open would be listed and lead to a refusal)
@@ -336,30 +353,43 @@ function stepsFor(r: InviteRow, guest?: { level: "view" | "reply" }): JoinStep[]
   }
   for (const a of listOf(r.agents)) keys.push(`agent:${a}`);
   // their own mail and calendar, when the company is connected (Google Workspace or Microsoft 365): matched by the address they were invited at
-  keys.push("company");
+  if (!outside) keys.push("company");
   // The first-run checklist is a function of the person's events (spaces.onboarding.get), so it exists the moment the person does; the step records that it was seen.
   keys.push("checklist");
   return keys.map((k) => ({ k, state: "pending" as const, tries: 0 }));
 }
 
-async function runStep(ctx: MembersCtx, personId: string, step: JoinStep, inviteId?: string): Promise<void> {
+async function runStep(ctx: MembersCtx, personId: string, step: JoinStep, inviteId?: string, madeGuest = false): Promise<void> {
   const who = { kind: "person", id: personId };
   const colon = step.k.indexOf(":");
   const kind = colon < 0 ? step.k : step.k.slice(0, colon);
   const arg = colon < 0 ? "" : step.k.slice(colon + 1);
-  if (kind === "role") await ctx.call("access.roles.assign", { subject: who, roleId: arg });
-  else if (kind === "group") await ctx.call("access.groups.add_member", { groupId: arg, member: who });
-  else if (kind === "project")
-    await ctx.call("projects.members.set", {
-      projectId: arg,
-      principal: personId,
-      role: "member",
-      idempotencyKey: `join:${personId}:project:${arg}`,
-    });
-  else if (kind === "channel") {
+  // a role or a group is given by the host, so the inviter's own right is asked for first, at every try
+  const inviter = (inviteId ? inviteById(ctx, inviteId)?.created_by : undefined) ?? "";
+  if (kind === "role") {
+    step.gave = await roleToGive(ctx, arg, inviter, step.gave);
+    await ctx.call("access.roles.assign", { subject: who, roleId: step.gave });
+    if (step.gave !== arg)
+      logWarn(ctx, "members: the inviter can no longer give the offered role", { personId, offered: arg, gave: step.gave });
+  } else if (kind === "group") {
+    if (arg !== EVERYONE && !(await inviterMayGive(ctx, inviter)))
+      raise(ctx.trace.traceId, "permission.role_lacks_permission");
+    await ctx.call("access.groups.add_member", { groupId: arg, member: who });
+  }
+  // the project is the inviter's to give: it is their act, checked as if they added the person by hand now. Only a person's: what an agent invited to is left to an admin
+  else if (kind === "project") {
+    const inv = inviteId ? inviteById(ctx, inviteId) : undefined;
+    if (!inv) throw new Error("the invite is gone");
+    if (!ctx.invitedProject) raise(ctx.trace.traceId, "internal.unavailable");
+    if (!inv.created_by.startsWith("usr_")) raise(ctx.trace.traceId, "permission.no_grant");
+    const role = madeGuest || inv.role === GUEST_ROLE ? "guest" : "member";
+    await ctx.invitedProject.give({ inviter: inv.created_by, projectId: arg, person: personId, role });
+  } else if (kind === "channel") {
+    if ((await inviterMayAddTo(ctx, inviter, arg)) !== "yes") raise(ctx.trace.traceId, "permission.no_grant");
     // a guest reads a channel from the moment they accept: what was said before they came was said to the people there (an "include earlier messages" choice for the inviter is a later option)
     const inv = inviteId ? inviteById(ctx, inviteId) : undefined;
-    const guest = inviteId !== undefined && (guestOf(ctx, inviteId) !== undefined || inv?.role === GUEST_ROLE);
+    const guest =
+      madeGuest || (inviteId !== undefined && (guestOf(ctx, inviteId) !== undefined || inv?.role === GUEST_ROLE));
     await ctx.call("channels.members.add", {
       channelId: arg,
       personIds: [personId],
@@ -383,6 +413,7 @@ async function runStep(ctx: MembersCtx, personId: string, step: JoinStep, invite
     const [type, id, level] = arg.split(":");
     const inv = inviteId ? inviteById(ctx, inviteId) : undefined;
     if (!inv || !type || !id) throw new Error("the invite is gone");
+    if (type === "channel" && (await inviterMayAddTo(ctx, inv.created_by, id)) !== "yes") raise(ctx.trace.traceId, "permission.no_grant");
     await ctx.call("access.join_share", {
       resource: { type, id },
       person: personId,
@@ -418,16 +449,11 @@ async function areaState(ctx: MembersCtx, personId: string, step: JoinStep): Pro
         principal: { roles?: string[]; groups?: string[] };
       }
     ).principal;
-    return String(((kind === "role" ? p.roles : p.groups) ?? []).includes(arg));
+    return String(((kind === "role" ? p.roles : p.groups) ?? []).includes(step.gave ?? arg));
   }
   if (kind === "project") {
-    const ms =
-      (
-        (await ctx.call("projects.members.list", { projectId: arg })) as {
-          members?: { principal: string; role: string }[];
-        }
-      ).members ?? [];
-    return ms.find((m) => m.principal === personId)?.role ?? "none";
+    if (!ctx.invitedProject) throw new Error("the project cannot be read");
+    return ctx.invitedProject.roleOf(arg, personId);
   }
   if (kind === "channel") {
     const ch = ((await ctx.call("channels.get", { channelId: arg })) as { channel: { members?: { id: string }[] } })
@@ -521,17 +547,27 @@ async function drainOne(
     }
   }
   if (status === "suspended") return "pending"; // nothing is given to a suspended person; the steps wait for a reactivation
+  const roleStep = steps.find((s) => s.k.startsWith("role:"));
   for (const s of steps) {
     if (s.state === "done") continue;
+    if (status === "removed") {
+      s.state = "done";
+      s.dropped = "the person was removed";
+      delete s.error;
+      logWarn(ctx, "members: a join step was not retried", { personId: j.person_id, step: s.k, why: s.dropped });
+      continue;
+    }
+    // what else they get depends on the role they come in with, so nothing is given before that is known
+    if (s !== roleStep && roleUnknown(roleStep)) continue;
+    const madeGuest = roleStep?.gave === GUEST_ROLE && roleStep.k !== `role:${GUEST_ROLE}`;
+    if (madeGuest && ["home", "company", `group:${EVERYONE}`].includes(s.k)) {
+      s.state = "done";
+      s.dropped = "they came in as a guest";
+      delete s.error;
+      continue;
+    }
     if (opts.periodic === true && s.tries >= JOIN_MAX_TRIES && s.dropped === undefined) continue; // a step waiting for an admin is still looked at, so it closes once given by hand
     if (s.state === "failed") {
-      if (status === "removed") {
-        s.state = "done";
-        s.dropped = "the person was removed";
-        delete s.error;
-        logWarn(ctx, "members: a join step was not retried", { personId: j.person_id, step: s.k, why: s.dropped });
-        continue;
-      }
       if (s.dropped !== undefined) {
         // waiting for an admin: it closes by itself once the person holds what it gives (an admin gave it by hand); it never runs again
         try {
@@ -557,7 +593,10 @@ async function drainOne(
       if (area) {
         let changed: boolean;
         try {
-          changed = await changedSince(ctx, j.person_id, area, s.k.slice(colon + 1), s.failedAt ?? j.joined_at);
+          changed = false;
+          // a role step may give a smaller role than the offered one: a change to either counts
+          for (const id of new Set([s.k.slice(colon + 1), s.gave ?? s.k.slice(colon + 1)]))
+            changed ||= await changedSince(ctx, j.person_id, area, id, s.failedAt ?? j.joined_at);
         } catch {
           drop(ctx, j.person_id, s, "whether someone changed it since could not be read", NEEDS_YOU_UNREAD);
           continue;
@@ -581,7 +620,11 @@ async function drainOne(
       }
     }
     try {
-      await runStep(ctx, j.person_id, s, j.invite_id);
+      await runStep(ctx, j.person_id, s, j.invite_id, madeGuest);
+      // a guest opens a channel only with the access to it, as in stepsFor
+      const grant = `grant:${s.k}:view`;
+      if (madeGuest && s.k.startsWith("channel:") && !steps.some((x) => x.k === grant))
+        steps.push({ k: grant, state: "pending", tries: 0 });
       s.state = "done";
       delete s.error;
       delete s.seen;
@@ -654,6 +697,10 @@ export async function supersedeJoinStep(ctx: MembersCtx, personId: string, key: 
     joinLimit(ctx),
   );
 }
+
+/** A role other than Member or Guest whose step could not yet be decided: the inviter's right, or the role, could not be read. */
+const roleUnknown = (s: JoinStep | undefined): boolean =>
+  s !== undefined && !plainRole(s.k.slice("role:".length)) && s.gave === undefined && s.state !== "done" && s.dropped === undefined;
 
 /** Does this state say the person holds what the step gives? */
 function holds(s: JoinStep, state: string | null): boolean {
@@ -769,6 +816,17 @@ const PLAIN_ERROR: Record<string, string> = {
   needs_you_unread: "Vyre could not check this, so it left it. Give it by hand if it is still wanted.",
 };
 
+const NOT_THEIRS =
+  "The person who sent the invite cannot add people to this project, or it is gone. Someone who manages the project can add them.";
+
+const NOT_THEIR_GROUP =
+  "The person who sent the invite can not add people to this group. An admin can add them.";
+
+const NOT_THEIR_CHANNEL =
+  "The person who sent the invite cannot add people to this channel, or it is gone. Someone who manages the channel can add them.";
+
+const NO_PLACE = "No place was free. Ask Vyre to add more people, or remove someone, then try again.";
+
 export async function joinsList(ctx: MembersCtx, input: { stuck?: boolean }) {
   const rows = ctx.db.all(`SELECT * FROM members_joins WHERE state = ? ORDER BY joined_at`, "pending") as {
     person_id: string;
@@ -802,7 +860,12 @@ export async function joinsList(ctx: MembersCtx, input: { stuck?: boolean }) {
       steps.push({
         key: st.k,
         title: await stepTitle(ctx, st.k),
-        error: PLAIN_ERROR[st.error ?? ""] ?? "It did not work.",
+        // only a role or a group takes a licensed place, so only there does a limit mean the company is full
+        error: st.k.startsWith("project:") && /^(permission|auth)\.|^validation\.not_found$/.test(st.error ?? "")
+          ? NOT_THEIRS
+          : /^(channel|grant:channel):/.test(st.k) && st.error === "permission.no_grant" ? NOT_THEIR_CHANNEL
+          : st.k.startsWith("group:") && st.error === "permission.role_lacks_permission" ? NOT_THEIR_GROUP
+          : st.error === "permission.limit" && /^(role|group):/.test(st.k) ? NO_PLACE : (PLAIN_ERROR[st.error ?? ""] ?? "It did not work."),
         tries: st.tries,
       });
     out.push({ personId: j.person_id, name, joinedAt: j.joined_at, steps, stuck });

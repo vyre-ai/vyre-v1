@@ -223,8 +223,8 @@ export function GithubPage(): ReactElement {
           <SettingsRow
             id="github.where.none"
             first
-            label="No organisations yet"
-            sub="Install Vyre on your account or an organisation on GitHub, then it shows here."
+            label="No organizations yet"
+            sub="Install Vyre on your account or an organization on GitHub, then it shows here."
           />
         ) : (
           // ui-rows-lint: not a list (each line is a SettingsRow, which draws a ui/Row itself)

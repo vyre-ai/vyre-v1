@@ -9,6 +9,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "portal.account_disable": async (ctx) => { throw new VyreErr(notImplemented("portal.account_disable", ctx.trace)); },
   "portal.accounts": async (ctx) => { throw new VyreErr(notImplemented("portal.accounts", ctx.trace)); },
   "portal.file_link": async (ctx) => { throw new VyreErr(notImplemented("portal.file_link", ctx.trace)); },
+  "portal.file_open": async (ctx) => { throw new VyreErr(notImplemented("portal.file_open", ctx.trace)); },
   "portal.link_record": async (ctx) => { throw new VyreErr(notImplemented("portal.link_record", ctx.trace)); },
   "portal.post": async (ctx) => { throw new VyreErr(notImplemented("portal.post", ctx.trace)); },
   "portal.rules": async (ctx) => { throw new VyreErr(notImplemented("portal.rules", ctx.trace)); },

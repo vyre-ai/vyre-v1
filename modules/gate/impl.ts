@@ -7,10 +7,13 @@ import { rejectAllOf, recover } from "./handlers/hold.ts";
 import { sweep } from "./handlers/approve.ts";
 import { dropPlaceholderHolds } from "./handlers/placeholders.ts";
 import { expireStaleHolds } from "./handlers/stale.ts";
+import { GOAL_EVENTS, dropGoalStarts } from "./handlers/goal-changed.ts";
+import { dropLeftOf, dropOldLeft } from "./handlers/left.ts";
 import { syncPolicy } from "./projections.ts";
 import type { GateCtx } from "./projections.ts";
 
 export { handlers, recover, rejectAllOf, sweep };
+export { standsFor } from "./stands.ts";
 import { syncApprover } from "./handlers/approve.ts";
 export { ACTS, effectiveRule, summaryLine } from "./projections.ts";
 
@@ -21,6 +24,7 @@ export const periodic = {
     everyMs: 3_600_000,
     immediate: true,
     run: async (ctx: GateCtx) => {
+      dropOldLeft(ctx.db, ctx.now());
       await expireStaleHolds(ctx);
     },
   },
@@ -59,9 +63,20 @@ export const consumers = {
       return rejectAllOf(ctx, event.payload.agentId, "The agent that asked was deleted.");
     },
   },
+  /** A goal changed, started or ended: an open question to start it is taken back. */
+  "gate.goal_changed": {
+    on: GOAL_EVENTS,
+    async run(
+      ctx: GateCtx,
+      event: { name: string; at: number; payload: Record<string, unknown> },
+    ): Promise<string[]> {
+      return dropGoalStarts(ctx, event);
+    },
+  },
   "gate.member_removed": {
     on: ["member.removed"],
     async run(ctx: GateCtx, event: { payload: { personId: string; reason?: string } }): Promise<string[]> {
+      dropLeftOf(ctx.db, event.payload.personId);
       return rejectAllOf(ctx, event.payload.personId, event.payload.reason ?? "The person who asked was removed.");
     },
   },
@@ -69,10 +84,13 @@ export const consumers = {
 
 /** Delete an agent for good (F77): what this module holds of it is cleared when the agents module asks (lib/erase-agent.ts). */
 export const hostCalls = {
+  /** At start, before anything can be approved again: what was running when the server stopped goes back to being a question, with a warning on its card. Only the host asks it (HOST_ONLY_CALL). */
+  "gate.recover": async (ctx: GateCtx): Promise<string[]> => recover(ctx),
   "gate.erase_agent": eraseTables([
     ["gate_rules", "agent_id"],
     ["gate_grants", "agent_id"],
     ["gate_grants", "subject_id"],
     ["gate_holds", "principal_id"],
+    ["gate_left", "agent_id"],
   ]),
 };

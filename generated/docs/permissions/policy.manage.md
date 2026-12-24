@@ -22,6 +22,8 @@ Area: space. Risk: high. Applies to: space.
 - chat.transcript.purge
 - engine.use_policy.export
 - files.versions_purge
+- gate.keys.list
+- gate.keys.release
 - gate.rules.set
 - git.protect
 - governance.erase.apply

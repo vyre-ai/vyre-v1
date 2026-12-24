@@ -43,9 +43,13 @@ type Out = {
     files: Array<{
         path: string;
         text: string;
+        fileId?: string;
       }>;
+    agentId?: string;
+    fileId?: string;
     text?: string;
     hash?: string;
+    own?: boolean;
   };
 };
 ```
@@ -69,16 +73,20 @@ type Out = {
   },
   "output": {
     "skill": {
+      "agentId": "agt_a1b2c3",
       "body": "example",
       "description": "example",
+      "fileId": "example",
       "files": [
         {
+          "fileId": "fil_a1b2c3",
           "path": "example",
           "text": "example"
         }
       ],
       "hash": "example",
       "name": "example",
+      "own": true,
       "source": "example",
       "text": "example",
       "tier": "builtin"

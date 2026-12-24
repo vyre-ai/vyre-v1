@@ -33,8 +33,8 @@ const firm = {
 };
 const call = async (): Promise<unknown> => ({});
 const sides = [
-  { name: "Personal", spaceId: "spc_personal", call, username: "imran", publicKey: "a2VwdA==" },
-  { name: "Northwind", spaceId: "spc_northwind", call, username: "imran.northwind", publicKey: "b3RoZXI=" },
+  { name: "Personal", spaceId: "spc_personal", call, username: "ilian", publicKey: "a2VwdA==" },
+  { name: "Northwind", spaceId: "spc_northwind", call, username: "ilian.northwind", publicKey: "b3RoZXI=" },
 ];
 
 export const title = "One Vyre account everywhere";
@@ -84,11 +84,11 @@ export default function Mount(): ReactNode {
         : view === "have-password"
           ? { stage: "password" as const, home: northwind, username: "dana" }
           : view === "have-newpass"
-            ? { stage: "newpass" as const, home: firm, username: "rubab" }
+            ? { stage: "newpass" as const, home: firm, username: "rhoda" }
             : {
                 stage: "code" as const,
                 home: firm,
-                username: "rubab",
+                username: "rhoda",
                 ...(view === "have-code-error" ? { error: "Check the username and recovery code." } : {}),
               };
     return (
@@ -110,7 +110,7 @@ export default function Mount(): ReactNode {
         key={view}
         prefix="join-as"
         space="Beacon"
-        username="Rubab Shah"
+        username="Rhoda Shah"
         sub="Your Vyre password (the one you set when you joined), or your recovery code, to join Beacon"
         working="Joining Beacon"
         onContinue={never}

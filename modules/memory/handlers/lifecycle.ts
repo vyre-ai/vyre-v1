@@ -132,14 +132,17 @@ export async function restore(ctx: MemCtx, input: { factId?: string; pageId?: st
   if (input.pageId !== undefined) {
     const p = loadPage(ctx, input.pageId);
     if (!p) raise(ctx, "validation.not_found", "There is no such page.", { pageId: input.pageId });
-    if (p.trashedAt === null) raise(ctx, "validation.precondition_failed", "This page is not in Trash.");
     const archived = p.archivedAt !== null;
     const mine = p.layer === "person" && p.ownerRef === actorOf(ctx);
-    if (archived) {
-      if (!mine && !access.isAdmin())
-        raise(ctx, "permission.role_lacks_permission", "An admin restores a page from Archive.");
-    } else if (!(p.layer === "person" ? mine : await access.can(p.layer, p.ownerRef, p.agentId, p.projectId, "view")))
+    // an admin brings back what is in Archive without seeing it; to anybody else a hidden page is not there, wherever it is
+    if (
+      !(archived && access.isAdmin()) &&
+      !(p.layer === "person" ? mine : await access.can(p.layer, p.ownerRef, p.agentId, p.projectId, "view"))
+    )
       raise(ctx, "validation.not_found", "There is no such page.", { pageId: input.pageId });
+    if (p.trashedAt === null) raise(ctx, "validation.precondition_failed", "This page is not in Trash.");
+    if (archived && !mine && !access.isAdmin())
+      raise(ctx, "permission.role_lacks_permission", "An admin restores a page from Archive.");
     const back = untrashPage(ctx, p, archived ? "archive" : "trash", { who: whoIs(ctx) });
     ctx.emit("memory.page_restored", p.id, { pageId: p.id, from: archived ? "archive" : "trash", by: actorOf(ctx) });
     return { page: pageRowOut(back), restoredFrom: archived ? ("archive" as const) : ("trash" as const) };
@@ -147,15 +150,15 @@ export async function restore(ctx: MemCtx, input: { factId?: string; pageId?: st
   const f = loadFact(ctx, input.factId as string);
   if (!f) raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
   const archived = f.archivedAt !== null;
+  const own = f.layer === "person" && f.ownerRef === actorOf(ctx);
+  // the same as for a page: hidden is not there, before anything is said about Trash or Archive
+  if (!(archived && (own || access.isAdmin())) && !(await canSee(ctx, access, f)))
+    raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
   if (f.trashedAt === null)
     raise(ctx, "validation.precondition_failed", "This fact is not in Trash.", { status: f.status });
-  if (archived) {
-    // Archive is out of all search; an admin brings a shared fact back, and a person brings back their own personal one.
-    const mine = f.layer === "person" && f.ownerRef === actorOf(ctx);
-    if (!mine && !access.isAdmin())
-      raise(ctx, "permission.role_lacks_permission", "An admin restores a fact from Archive.");
-  } else if (!(await canSee(ctx, access, f)))
-    raise(ctx, "validation.not_found", "There is no such fact.", { factId: input.factId });
+  // Archive is out of all search; an admin brings a shared fact back, and a person brings back their own personal one.
+  if (archived && !own && !access.isAdmin())
+    raise(ctx, "permission.role_lacks_permission", "An admin restores a fact from Archive.");
   const back = untrash(ctx, f, archived ? "archive" : "trash", whoIs(ctx));
   ctx.emit("memory.restored", f.id, { factId: f.id, from: archived ? "archive" : "trash", by: actorOf(ctx) });
   return { fact: factOut(back), restoredFrom: archived ? ("archive" as const) : ("trash" as const) };

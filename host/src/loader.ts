@@ -53,6 +53,8 @@ export interface LoaderOptions {
 
 export interface LoadedHost {
   handler: InvokeDeps["handler"];
+  /** the live module check of whether a call could be done (askable.ts) */
+  askCheck: NonNullable<InvokeDeps["askCheck"]>;
   services: NonNullable<InvokeDeps["services"]>;
   match: (method: string, path: string) => RouteRec | undefined;
   /** module id to what the host serves for it */
@@ -191,6 +193,13 @@ export async function loadHost(o: LoaderOptions): Promise<LoadedHost> {
 
   return {
     handler: (cap, v) => handlers.get(`${cap}@${v}`),
+    askCheck: (cap) => {
+      for (const ns of moduleExports.values()) {
+        const check = (ns["askChecks"] as HandlerMap | undefined)?.[cap];
+        if (check) return check;
+      }
+      return undefined;
+    },
     services: (seed, cap) => {
       const mod = capModule.get(`${cap.name}@${cap.v}`) ?? "";
       const traceId = seed.trace?.traceId ?? "0".repeat(32);

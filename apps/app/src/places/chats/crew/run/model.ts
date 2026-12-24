@@ -52,6 +52,8 @@ export interface ActivityRow {
   wake?: { kind: string; label?: string; dueAt?: number; wokeCount?: number };
   stuck?: { since: number; reason: string };
   need?: { requestId: string; what: string; why: string };
+  /** Their own work in a private chat they are no longer in: only the agent and the cost are known, it opens nothing, and it can be stopped. */
+  shut?: { usdMicros: number };
   startedAt: number;
 }
 
@@ -173,10 +175,11 @@ export function tokenReport(nodes: readonly RunNode[]): {
   };
 }
 
-/** Everything running or asleep in the Space, in three groups a person reads top down: what needs them (paused or stuck), what runs, what sleeps. */
+/** Everything running or asleep in the Space, in the groups a person reads top down: what needs them (paused or stuck), what runs, what sleeps, and work in private chats they are not in. */
 export function activityGroups(
-  rows: readonly ActivityRow[],
-): Array<{ key: "needs" | "running" | "asleep"; title: string; rows: ActivityRow[] }> {
+  all: readonly ActivityRow[],
+): Array<{ key: "needs" | "running" | "asleep" | "private"; title: string; rows: ActivityRow[] }> {
+  const rows = all.filter((r) => r.shut === undefined);
   const needs = rows.filter((r) => r.status === "paused" || r.stuck !== undefined || r.need !== undefined);
   const rest = rows.filter((r) => !needs.includes(r));
   const g = [
@@ -187,6 +190,7 @@ export function activityGroups(
       rows: rest.filter((r) => r.status === "running" || r.status === "queued"),
     },
     { key: "asleep" as const, title: "Asleep", rows: rest.filter((r) => r.status === "waiting") },
+    { key: "private" as const, title: "In private chats", rows: all.filter((r) => r.shut !== undefined) },
   ];
   return g.filter((x) => x.rows.length > 0);
 }

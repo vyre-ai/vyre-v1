@@ -32,6 +32,16 @@ test("an open invite's earlier code is offered beside its current one; a used or
   assert.deepEqual(openInviteHashes(of(space()), 100, 200), ["now-open", "first-open"]);
 });
 
+test("the Space's ask-to-join link is offered while it is on, first and inside the limit, and not once it is off", () => {
+  const db = space();
+  db.exec(`CREATE TABLE members_join_link (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL, state TEXT NOT NULL)`);
+  db.prepare("INSERT INTO members_join_link VALUES ('main', 'ask-link', 'on')").run();
+  assert.deepEqual(openInviteHashes(of(db), 100, 200), ["ask-link", "now-open", "first-open"]);
+  assert.deepEqual(openInviteHashes(of(db), 100, 2), ["ask-link", "now-open"]);
+  db.prepare("UPDATE members_join_link SET state = 'off'").run();
+  assert.deepEqual(openInviteHashes(of(db), 100, 200), ["now-open", "first-open"]);
+});
+
 test("the limit holds across both, and a Space without the earlier-codes table still offers its current codes", () => {
   assert.deepEqual(openInviteHashes(of(space()), 100, 1), ["now-open"]);
   assert.deepEqual(openInviteHashes(of(space(false)), 100, 200), ["now-open"]);

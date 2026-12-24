@@ -142,6 +142,7 @@ export const connectionCapabilities: CapabilityDef[] = [
     "plugins.connection.add_mine",
     "Connect an MCP server for you and your agents only (Mine): by https address, or by a command that runs in the sandbox (npx, uvx). A key is a Vault handle in env or a header.",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: addIn,
       out: { connection: t.obj({ connectionId: mcsId, name: t.str(), scope: t.enm("mine"), owner: t.str() }) },
       perm: null,
@@ -159,6 +160,7 @@ export const connectionCapabilities: CapabilityDef[] = [
     "plugins.connection.update",
     "Rename a connection, turn it off or on, switch it to OAuth sign-in, or (admins) choose who in the Space can use it: Everyone or groups",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: {
         connectionId: mcsId,
         title: t.opt(t.str()),
@@ -221,6 +223,7 @@ export const connectionCapabilities: CapabilityDef[] = [
     "plugins.connections.policy_set",
     "Set who may add Space connections (admins, or whoever manages agents) and the allow-list (registry names, https hosts, packages) for everyone who is not an admin",
     {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: {
         spaceAdders: t.opt(t.enm("admins", "managers")),
         allowListOn: t.opt(t.bool()),

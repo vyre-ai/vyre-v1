@@ -39,6 +39,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("templates.install", "Install a template (install sheet shown first)", {
+      gate: { act: "authority", scope: "code", when: "kits.brings_code(input)" },
       in: { templateId, into: t.opt(id.folder) },
       out: { installed: t.arr(t.obj({ kind: t.str(), id: t.str() })) },
       perm: "kits.install",

@@ -201,6 +201,8 @@ export async function holdsPlace(ctx: GovCtx, input: { target: unknown; reason: 
   if (t.kind === "file") await ctx.call("files.get", { fileId: t.id });
   else if (t.kind === "folder") await ctx.call("files.folder.get", { folderId: t.id });
   else if (t.kind === "channel") await ctx.call("channels.get", { channelId: t.id });
+  else if (t.id.startsWith("usr_"))
+    await ctx.call("access.principals.get", { principal: { kind: "person", id: t.id } }); // a hold on nobody would look like one that works
   if (holdRow(ctx, t.kind, t.id)) return { ok: true }; // already held: the first reason and name stand
   ctx.db.run(
     `INSERT INTO governance_hold ("kind", "targetId", "reason", "by", "at") VALUES (?, ?, ?, ?, ?)`,
@@ -307,7 +309,8 @@ async function purgeTrash(ctx: GovCtx, age: number): Promise<{ removed: number; 
         await ctx.call("files.purge", { fileId: text(f["fileId"]) });
         removed++;
       } catch (e) {
-        if (codeOf(e) !== "validation.not_found") throw e;
+        if (codeOf(e) === "permission.on_hold") skipped++;
+        else if (codeOf(e) !== "validation.not_found") throw e;
       }
     }
     // a folder in Trash expires on the same clock as a file (F77): it goes with everything under it; an agent's folder takes the agent with it
@@ -320,7 +323,9 @@ async function purgeTrash(ctx: GovCtx, age: number): Promise<{ removed: number; 
         await ctx.call("files.folder.purge", { folderId: text(f["folderId"]) });
         removed++;
       } catch (e) {
-        if (codeOf(e) !== "validation.not_found") throw e;
+        // the folder, one above it, or something in it is on legal hold: it stays in Trash, and the rest goes on
+        if (codeOf(e) === "permission.on_hold") skipped++;
+        else if (codeOf(e) !== "validation.not_found") throw e;
       }
     }
     cursor = typeof page["next"] === "string" ? page["next"] : undefined;

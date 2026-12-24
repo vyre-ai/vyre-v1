@@ -191,7 +191,7 @@ export function clientOf(
   return clientFrom(req.socket.remoteAddress, req.headers, req.socket.encrypted === true, t);
 }
 
-// ---- what the doctor reports: a hop that is not trusted but sends forwarded headers is a proxy nobody told the server about (Meier, 10 Dec 2026: every caller looked like the Docker bridge).
+// ---- what the doctor reports: a hop that is not trusted but sends forwarded headers is a proxy nobody told the server about (Larkin, 10 Dec 2026: every caller looked like the Docker bridge).
 /** Every header this file reads, or counts, to decide who is calling or how: the relay seam removes all of them from what a visitor writes (seams/relay.ts), so a header added here is removed there with it. */
 export const FORWARD_HEADERS = [
   "x-forwarded-for",

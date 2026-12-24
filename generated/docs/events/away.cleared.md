@@ -21,5 +21,6 @@ type Payload = {
   person: string;
   waitedApprovals: number;
   waitedDigest: number;
+  by?: "person" | "activity";
 };
 ```

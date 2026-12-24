@@ -1,6 +1,6 @@
 # files.redact.request
 
-Ask a person to review a file in a Redacted folder before you read it (Redact before I can read); you are woken when it is ready
+Ask a person to review a file in a Redacted folder before you read it. When they mark it reviewed, you are woken in the chat you asked from
 
 | | |
 |---|---|

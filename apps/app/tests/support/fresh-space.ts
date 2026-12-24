@@ -7,6 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeBundle } from "../../../../client/src/crypto/keys.ts";
 
 export const REPO = fileURLToPath(new URL("../../../..", import.meta.url));
 
@@ -73,8 +74,8 @@ export async function startDaemon(
     let settle: ReturnType<typeof setTimeout> | null = null;
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`the daemon did not start in 30 s: ${out}`));
-    }, 30_000); // a daemon that never came up must not outlive the failed boot
+      reject(new Error(`the daemon did not start in 90 s: ${out}`));
+    }, 90_000); // a busy GitHub machine needs more than 30 s; a daemon that never came up must not outlive the failed boot
     const done = (): void => {
       clearTimeout(timer);
       if (settle) clearTimeout(settle);
@@ -145,4 +146,33 @@ export async function bootFreshSpace(
       fs.mkdirSync(dir, { recursive: true });
     }
   }
+}
+
+/** Claims a fresh Space without a browser, for a walk about what comes after it: an unclaimed Space offers "Claim it first", not the sign-in. */
+export async function claimFreshSpace(space: Space, password: string): Promise<void> {
+  const code = /claim\/([^#]+)/.exec(space.claim ?? "")?.[1];
+  const spaceId = /s=([^&]+)/.exec(space.claim ?? "")?.[1];
+  if (!code || !spaceId) throw new Error("this Space printed no claim link");
+  const made = await makeBundle(password, "walk-recovery-code-1", { spaceId });
+  const res = await fetch(`${space.url}/v1/identity/claim_owner`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      code,
+      spaceId,
+      displayName: "Ilian Ibarra",
+      username: "ilian",
+      password,
+      deviceName: "walk",
+      deviceClass: "desktop",
+      keys: {
+        personKeyByPassword: made.personKeyByPassword,
+        personKeyByRecovery: made.personKeyByRecovery,
+        publicKey: made.publicKey,
+        privateKeyWrapped: made.privateKeyWrapped,
+        spaceKeys: made.spaceKeys ?? [],
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`claiming the Space failed: ${res.status} ${await res.text()}`);
 }

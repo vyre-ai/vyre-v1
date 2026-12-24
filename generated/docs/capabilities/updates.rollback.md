@@ -11,7 +11,7 @@ Roll back to the previous server version
 | Grant level | manage |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

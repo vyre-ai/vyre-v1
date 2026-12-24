@@ -11,7 +11,7 @@ Owner floor: set the least strict value anyone in the Space may choose for a flo
 | Grant level | view |
 | Risk | high |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

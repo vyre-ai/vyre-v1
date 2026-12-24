@@ -335,7 +335,14 @@ export async function connectClaude(w: MailWorld): Promise<string> {
 export async function makeAgent(who: Person, name: string, account: string, admin: Person = who): Promise<string> {
   const agentId = (await who.ok("agents.create", { name, role: `You help ${who.username} with their mail.` })).agent
     .agentId as string;
-  await admin.ok("agents.update", { agentId, patch: { accountPolicy: "key", accountKey: account } });
+  const pin = { agentId, patch: { accountPolicy: "key", accountKey: account } };
+  if (admin !== who) {
+    // an agent someone keeps to themselves does not exist for the admin until its person shares it
+    const refused = await admin.call("agents.update", { idempotencyKey: `${admin.username}-pin-unshared-${agentId}`, ...pin });
+    assert.equal(refused.status, 404, `the admin changed an unshared agent: ${JSON.stringify(refused.data)}`);
+    await who.ok("access.share", { resource: { type: "agent", id: agentId }, subject: { kind: "person", id: admin.id }, level: "edit" });
+  }
+  await admin.ok("agents.update", pin);
   return agentId;
 }
 

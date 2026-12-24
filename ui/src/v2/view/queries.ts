@@ -1,0 +1,28 @@
+// Every piece of data the view surface reads and every action it takes, as typed names.
+import type { Q } from "../library/queries.ts";
+import type { SignQueries } from "../sign/calls.ts";
+import type { CanvasKit, CanvasPage, LivePage, Version, ViewFile } from "./types.ts";
+
+export type Queries = SignQueries & {
+  // the file viewer
+  "file.get": Q<{ id: string }, ViewFile | null>;
+  "file.versions": Q<{ id: string }, Version[] | null>;
+  "file.accept": Q<{ file: string; n: number }, { ok: true }>;
+  "file.leave": Q<{ file: string; n: number }, { ok: true }>;
+  "file.undo": Q<{ file: string; n: number }, { ok: true }>;
+  "file.restore": Q<{ file: string; version: number; vid?: string }, { ok: true }>;
+  "file.say": Q<{ file: string; text: string }, { ok: true }>;
+  "file.rename": Q<{ file: string; name: string }, { ok: true }>;
+  "file.move": Q<{ file: string; to: string }, { ok: true }>;
+  // a page an agent published, running
+  "page.open": Q<{ id: string }, LivePage | null>;
+  "page.changed": Q<{ id: string }, { updatedAt?: number; gone?: boolean } | null>;
+  // the canvas: a project's page composed from a kit of blocks
+  "canvas.page": Q<{ id: string }, CanvasPage | null>;
+  "canvas.kit": Q<Record<string, never>, CanvasKit>;
+  "canvas.save": Q<{ id: string; who: string; blocks: { id: string; w: number }[]; did: string }, { ok: true }>;
+  "canvas.decision": Q<{ id: string; choice: string }, { ok: true }>;
+  "canvas.start": Q<{ id: string }, { ok: true }>;
+  "canvas.make": Q<{ id: string }, { ok: true }>;
+};
+export type QueryName = keyof Queries;

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ALIZA, ANDREA, failed, harness, ME, PNG } from "../fixtures/harness.ts";
+import { ALINA, ANDREA, failed, harness, ME, PNG } from "../fixtures/harness.ts";
 
 const LUMA = "https://lu.ma/lab-8";
 const ICON_SITE = "https://skool.com/northwind-ai-labs";
@@ -32,15 +32,15 @@ const pages = {
 const threads = {
   thr_mine: { starter: ME }, // my own chat with my Assistant
   thr_ask: { kind: "ask", starter: ME }, // the Ask pane, opened by me
-  thr_aliza: { starter: ALIZA }, // Aliza's own chat
-  thr_both: { starter: ME, members: [ALIZA] }, // a chat with Aliza in it
+  thr_alina: { starter: ALINA }, // Alina's own chat
+  thr_both: { starter: ME, members: [ALINA] }, // a chat with Alina in it
   thr_labs: { channelId: "chn_labs" }, // a public channel
-  thr_pair: { channelId: "chn_pair" }, // an invite-only channel of Imran and Aliza
+  thr_pair: { channelId: "chn_pair" }, // an invite-only channel of Ilian and Alina
   thr_help: { parentThreadId: "thr_labs" }, // a helper under the channel
 };
 const channels = {
-  chn_labs: { visibility: "public" as const, members: [ME, ALIZA, ANDREA] },
-  chn_pair: { visibility: "invite" as const, members: [ME, ALIZA] },
+  chn_labs: { visibility: "public" as const, members: [ME, ALINA, ANDREA] },
+  chn_pair: { visibility: "invite" as const, members: [ME, ALINA] },
 };
 const world = () => harness({ threads, channels, pages });
 
@@ -48,14 +48,14 @@ test("take a note, pin it, label it, and find it by label and text; the list put
   const w = world();
   const a = (
     await w.call("notes.create", {
-      title: "Weinberger intake call, 31 Oct",
+      title: "Halloway intake call, 31 Oct",
       body: "Joe wants PI leads routed by county.\nSend the Lawmatics field list by Wed.",
       labels: ["Clients", "clients", " "],
     })
   ).note;
   assert.deepEqual(
     [a.title, a.labels, a.pinned, a.mine, a.canEdit, a.share],
-    ["Weinberger intake call, 31 Oct", ["Clients"], false, true, true, { people: [], space: "off" }],
+    ["Halloway intake call, 31 Oct", ["Clients"], false, true, true, { people: [], space: "off" }],
     "private, one label, case kept once",
   );
   assert.deepEqual(
@@ -115,7 +115,7 @@ test("delete takes the note out everywhere; Undo brings it back as it was", asyn
   assert.equal(await failed(w.call("notes.get", { noteId: a.noteId })), "validation.not_found");
   assert.equal((await w.call("notes.search", { q: "wifi" })).notes.length, 0);
   assert.equal(
-    await failed(w.call("notes.restore", { noteId: a.noteId }, ALIZA)),
+    await failed(w.call("notes.restore", { noteId: a.noteId }, ALINA)),
     "validation.not_found",
     "only the owner undoes it",
   );
@@ -140,7 +140,7 @@ test("pasting an image stores a blob the blob route never serves; the note hands
   assert.equal(blob!.resource, undefined, "no access-layer resource: GET /blobs/<id> answers 403 for everyone");
   const img = await w.call("notes.image", { noteId: a.noteId });
   assert.deepEqual(img, { contentType: "image/png", data: PNG });
-  assert.equal(await failed(w.call("notes.image", { noteId: a.noteId }, ALIZA)), "validation.not_found");
+  assert.equal(await failed(w.call("notes.image", { noteId: a.noteId }, ALINA)), "validation.not_found");
   const gone = (await w.call("notes.update", { noteId: a.noteId, image: null })).note;
   assert.equal(gone.hasImage, false);
   assert.equal(
@@ -191,7 +191,7 @@ test("a link card's picture is a notes blob served by notes.image to readers onl
     contentType: "image/png",
     data: PNG,
   });
-  assert.equal(await failed(w.call("notes.image", { noteId: a.noteId, part: "link" }, ALIZA)), "validation.not_found");
+  assert.equal(await failed(w.call("notes.image", { noteId: a.noteId, part: "link" }, ALINA)), "validation.not_found");
   assert.equal(
     await failed(w.call("notes.image", { noteId: a.noteId })),
     "validation.not_found",
@@ -222,11 +222,11 @@ test("a private note exists for nobody else and for none of their agents", async
   const w = world();
   const a = (
     await w.call("notes.create", {
-      title: "Weinberger intake call",
+      title: "Halloway intake call",
       body: "He pays the DFY balance after the first live week.",
     })
   ).note;
-  for (const who of [ALIZA, ANDREA]) {
+  for (const who of [ALINA, ANDREA]) {
     assert.equal(await failed(w.call("notes.get", { noteId: a.noteId }, who)), "validation.not_found", who);
     assert.equal((await w.call("notes.list", {}, who)).total, 0, who);
     assert.equal((await w.call("notes.search", { q: "dfy" }, who)).notes.length, 0, who);
@@ -248,24 +248,24 @@ test("a private note exists for nobody else and for none of their agents", async
     assert.equal(await failed(w.call("notes.delete", { noteId: a.noteId }, who)), "validation.not_found", who);
     assert.equal(await failed(w.call("notes.to_task", { noteId: a.noteId }, who)), "validation.not_found", who);
   }
-  const aliza = w.agent(ALIZA, "thr_aliza");
+  const alina = w.agent(ALINA, "thr_alina");
   assert.equal(
-    await failed(w.call("notes.get", { noteId: a.noteId }, aliza)),
+    await failed(w.call("notes.get", { noteId: a.noteId }, alina)),
     "validation.not_found",
-    "Aliza's agent in her own chat",
+    "Alina's agent in her own chat",
   );
-  assert.equal((await w.call("notes.search", { q: "dfy" }, aliza)).notes.length, 0);
+  assert.equal((await w.call("notes.search", { q: "dfy" }, alina)).notes.length, 0);
   assert.equal(
-    await failed(w.call("notes.get", { noteId: a.noteId }, w.agent(ALIZA, "thr_both"))),
+    await failed(w.call("notes.get", { noteId: a.noteId }, w.agent(ALINA, "thr_both"))),
     "validation.not_found",
-    "even in a chat I am in, for Aliza's agent",
+    "even in a chat I am in, for Alina's agent",
   );
 });
 
 test("an agent reads your note in your own chat and Ask pane, never in a channel or a chat others read, unless the note is shared to them", async () => {
   const w = world();
   const a = (
-    await w.call("notes.create", { title: "Weinberger intake call", body: "Send the Lawmatics field list by Wed." })
+    await w.call("notes.create", { title: "Halloway intake call", body: "Send the Lawmatics field list by Wed." })
   ).note;
   const mine = w.agent(ME, "thr_mine");
   assert.equal(
@@ -295,8 +295,8 @@ test("an agent reads your note in your own chat and Ask pane, never in a channel
     "validation.not_found",
     "an agent in no chat (a run, an outside agent) reads only Space notes",
   );
-  // shared with Aliza: the chats she and I read, and the invite-only channel of us two
-  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALIZA, role: "view" }] });
+  // shared with Alina: the chats she and I read, and the invite-only channel of us two
+  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALINA, role: "view" }] });
   for (const t of ["thr_both", "thr_pair"])
     assert.equal((await w.call("notes.get", { noteId: a.noteId }, w.agent(ME, t))).note.noteId, a.noteId, t);
   assert.equal(
@@ -318,28 +318,28 @@ test("a shared note is read by the people it is shared with, edited by editors o
     await w.call("notes.share", {
       noteId: a.noteId,
       people: [
-        { personId: ALIZA, role: "edit" },
+        { personId: ALINA, role: "edit" },
         { personId: ANDREA, role: "view" },
       ],
     })
   ).note;
   assert.deepEqual(shared.share, {
     people: [
-      { personId: ALIZA, role: "edit" },
+      { personId: ALINA, role: "edit" },
       { personId: ANDREA, role: "view" },
     ],
     space: "off",
   });
   assert.deepEqual(
     w.events.map((e) => [e.name, e.payload["people"], e.payload["space"]]),
-    [["notes.shared", [ALIZA, ANDREA], "off"]],
+    [["notes.shared", [ALINA, ANDREA], "off"]],
   );
-  const seen = (await w.call("notes.get", { noteId: a.noteId }, ALIZA)).note;
+  const seen = (await w.call("notes.get", { noteId: a.noteId }, ALINA)).note;
   assert.deepEqual([seen.mine, seen.canEdit], [false, true]);
-  assert.equal((await w.call("notes.list", { from: "shared" }, ALIZA)).total, 1);
-  assert.equal((await w.call("notes.list", { from: "mine" }, ALIZA)).total, 0);
+  assert.equal((await w.call("notes.list", { from: "shared" }, ALINA)).total, 1);
+  assert.equal((await w.call("notes.list", { from: "mine" }, ALINA)).total, 0);
   assert.equal(
-    (await w.call("notes.update", { noteId: a.noteId, body: "6:05 Andrea welcome, two minutes" }, ALIZA)).note.body,
+    (await w.call("notes.update", { noteId: a.noteId, body: "6:05 Andrea welcome, two minutes" }, ALINA)).note.body,
     "6:05 Andrea welcome, two minutes",
   );
   assert.equal((await w.call("notes.get", { noteId: a.noteId }, ANDREA)).note.canEdit, false);
@@ -349,14 +349,14 @@ test("a shared note is read by the people it is shared with, edited by editors o
     "a viewer does not edit",
   );
   assert.equal(
-    await failed(w.call("notes.share", { noteId: a.noteId, space: "view" }, ALIZA)),
+    await failed(w.call("notes.share", { noteId: a.noteId, space: "view" }, ALINA)),
     "permission.no_grant",
     "an editor does not share",
   );
   assert.equal(
-    (await w.call("notes.get", { noteId: a.noteId }, w.agent(ALIZA, "thr_aliza"))).note.noteId,
+    (await w.call("notes.get", { noteId: a.noteId }, w.agent(ALINA, "thr_alina"))).note.noteId,
     a.noteId,
-    "Aliza's agent in her own chat",
+    "Alina's agent in her own chat",
   );
   // Andrea removes it from his notes; his Undo brings it back; my note is untouched
   await w.call("notes.delete", { noteId: a.noteId }, ANDREA);
@@ -365,12 +365,12 @@ test("a shared note is read by the people it is shared with, edited by editors o
   await w.call("notes.restore", { noteId: a.noteId }, ANDREA);
   assert.equal((await w.call("notes.get", { noteId: a.noteId }, ANDREA)).note.noteId, a.noteId);
   // taken back
-  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALIZA, role: "remove" }] });
-  assert.equal(await failed(w.call("notes.get", { noteId: a.noteId }, ALIZA)), "validation.not_found");
+  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALINA, role: "remove" }] });
+  assert.equal(await failed(w.call("notes.get", { noteId: a.noteId }, ALINA)), "validation.not_found");
   // the Space: everyone reads; a Space editor edits
   await w.call("notes.share", { noteId: a.noteId, space: "edit" });
   assert.equal(
-    (await w.call("notes.update", { noteId: a.noteId, title: "Lab 8 run of show, final" }, ALIZA)).note.title,
+    (await w.call("notes.update", { noteId: a.noteId, title: "Lab 8 run of show, final" }, ALINA)).note.title,
     "Lab 8 run of show, final",
   );
 });
@@ -379,7 +379,7 @@ test("turn into task and turn into record make linked items that point back at t
   const w = world();
   const a = (
     await w.call("notes.create", {
-      title: "Weinberger intake call, 31 Oct",
+      title: "Halloway intake call, 31 Oct",
       body: "Send Joe the Lawmatics field list by Wed.",
     })
   ).note;
@@ -401,7 +401,7 @@ test("turn into task and turn into record make linked items that point back at t
   );
   assert.match(
     String(sent["summary"]),
-    /Lawmatics field list by Wed\.[\s\S]*From the note "Weinberger intake call, 31 Oct"/,
+    /Lawmatics field list by Wed\.[\s\S]*From the note "Halloway intake call, 31 Oct"/,
   );
   assert.deepEqual(
     t.note.linked.map((l: { kind: string; id: string }) => [l.kind, l.id]),
@@ -416,14 +416,14 @@ test("turn into task and turn into record make linked items that point back at t
   const r = await w.call("notes.to_record", {
     noteId: a.noteId,
     type: "client",
-    fields: { name: "Weinberger Law", contact: "Joe Weinberger" },
+    fields: { name: "Halloway Law", contact: "Jon Halloway" },
     keep: false,
   });
   assert.deepEqual(
     w.calls.filter((c) => c.cap === "records.create").map((c) => [c.input["type"], c.input["fields"]]),
-    [["client", { name: "Weinberger Law", contact: "Joe Weinberger" }]],
+    [["client", { name: "Halloway Law", contact: "Jon Halloway" }]],
   );
-  assert.deepEqual(r.note.linked.at(-1).title, "Weinberger Law");
+  assert.deepEqual(r.note.linked.at(-1).title, "Halloway Law");
   assert.ok(w.allEvents.filter((e) => e.name === "notes.linked").every((e) => typeof e.payload["id"] === "string"));
   assert.equal((await w.call("notes.list", {})).total, 0, "keep false: the note leaves the grid");
   assert.equal(
@@ -465,7 +465,7 @@ test("a page clipped from Vyre for Chrome keeps its address, title, selection an
     ["notes.clipped"],
   );
   assert.equal((await w.call("notes.search", { q: "se habla" })).notes[0].noteId, out.noteId);
-  assert.equal(await failed(w.call("notes.get", { noteId: out.noteId }, ALIZA)), "validation.not_found");
+  assert.equal(await failed(w.call("notes.get", { noteId: out.noteId }, ALINA)), "validation.not_found");
   assert.equal(
     await failed(w.call("notes.clip", { url: "https://example.org" }, w.agent(ME, "thr_mine"))),
     "permission.no_grant",
@@ -501,14 +501,14 @@ test("an address in a note's words gets its link card, on create and when it is 
 
 // ---- saved from a chat (agents make notes natively; the person's own private note links back to the message)
 const chats = {
-  thr_dm: { starter: ME, title: "Weinberger Law prep" }, // my own chat with my Assistant
-  thr_team: { channelId: "chn_team", title: "intake" }, // a channel Aliza and I are in
-  thr_other: { starter: ALIZA, title: "Aliza's own chat" }, // a chat I cannot read
+  thr_dm: { starter: ME, title: "Halloway Law prep" }, // my own chat with my Assistant
+  thr_team: { channelId: "chn_team", title: "intake" }, // a channel Alina and I are in
+  thr_other: { starter: ALINA, title: "Alina's own chat" }, // a chat I cannot read
 };
 const sourceWorld = () =>
   harness({
     threads: chats,
-    channels: { chn_team: { visibility: "invite" as const, members: [ME, ALIZA] } },
+    channels: { chn_team: { visibility: "invite" as const, members: [ME, ALINA] } },
     messages: {
       thr_dm: [{ messageId: "msg_1", createdAt: NOW_MSG }],
       thr_team: [{ messageId: "msg_9", createdAt: NOW_MSG }],
@@ -521,15 +521,15 @@ test("a note saved from a chat is the person's own and private, and links back t
   const w = sourceWorld();
   const n = (
     await w.call("notes.create", {
-      title: "Weinberger form link",
-      body: "weinbergerlaw.com/intake-form",
+      title: "Halloway form link",
+      body: "halloway.example/intake-form",
       source: { threadId: "thr_dm", messageId: "msg_1" },
     })
   ).note;
   assert.deepEqual(n.from, {
     threadId: "thr_dm",
     messageId: "msg_1",
-    title: "Weinberger Law prep",
+    title: "Halloway Law prep",
     at: NOW_MSG,
     readable: true,
   });
@@ -538,7 +538,7 @@ test("a note saved from a chat is the person's own and private, and links back t
   assert.equal(got.from?.readable, true);
 });
 
-test("a note saved from a shared channel is still only the person's: Aliza, who is in the channel, does not read it, and the link is not handed to anyone a note is shared with", async () => {
+test("a note saved from a shared channel is still only the person's: Alina, who is in the channel, does not read it, and the link is not handed to anyone a note is shared with", async () => {
   const w = sourceWorld();
   const n = (
     await w.call("notes.create", {
@@ -548,12 +548,12 @@ test("a note saved from a shared channel is still only the person's: Aliza, who 
     })
   ).note;
   assert.equal(
-    await failed(w.call("notes.get", { noteId: n.noteId }, ALIZA)),
+    await failed(w.call("notes.get", { noteId: n.noteId }, ALINA)),
     "validation.not_found",
     "a channel member does not read the person's private note",
   );
-  await w.call("notes.share", { noteId: n.noteId, people: [{ personId: ALIZA, role: "view" }] });
-  const theirs = (await w.call("notes.get", { noteId: n.noteId }, ALIZA)).note;
+  await w.call("notes.share", { noteId: n.noteId, people: [{ personId: ALINA, role: "view" }] });
+  const theirs = (await w.call("notes.get", { noteId: n.noteId }, ALINA)).note;
   assert.equal(theirs.from, undefined, "a note shared with someone carries no link into the owner's chat");
 });
 
@@ -576,7 +576,7 @@ test("the link is refused to someone who cannot read the chat: no chat, no messa
   // the owner loses the chat (removed from the channel): the note keeps only when it was saved
   const own = { ...chats, thr_gone: { channelId: "chn_gone", title: "ops" } };
   const channels = {
-    chn_team: { visibility: "invite" as const, members: [ME, ALIZA] },
+    chn_team: { visibility: "invite" as const, members: [ME, ALINA] },
     chn_gone: { visibility: "invite" as const, members: [ME] },
   };
   const w2 = harness({ threads: own, channels, messages: { thr_gone: [{ messageId: "msg_7", createdAt: NOW_MSG }] } });
@@ -587,7 +587,7 @@ test("the link is refused to someone who cannot read the chat: no chat, no messa
       source: { threadId: "thr_gone", messageId: "msg_7" },
     })
   ).note;
-  channels.chn_gone.members = [ALIZA];
+  channels.chn_gone.members = [ALINA];
   const later = (await w2.call("notes.get", { noteId: made.noteId })).note;
   assert.deepEqual(later.from, { at: NOW_MSG, readable: false });
   const list = (await w2.call("notes.list", {})).notes;
@@ -611,28 +611,28 @@ test("an agent saving a note from the chat it is in: the note is the person's, p
 test("sharing with notify tells each person just added, once, with the line; without it nobody; and the owner hands the note over", async () => {
   const w = world();
   const a = (await w.call("notes.create", { title: "Lab 8 run of show", body: "6:05" })).note;
-  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALIZA, role: "view" }] });
+  await w.call("notes.share", { noteId: a.noteId, people: [{ personId: ALINA, role: "view" }] });
   assert.equal(w.calls.filter((c) => c.cap === "notifications.send").length, 0, "no notify, no word");
   await w.call("notes.share", {
     noteId: a.noteId,
     people: [
-      { personId: ALIZA, role: "edit" },
+      { personId: ALINA, role: "edit" },
       { personId: ANDREA, role: "view" },
     ],
     notify: { message: "Take a look" },
   });
   const sent = w.calls.filter((c) => c.cap === "notifications.send");
-  assert.equal(sent.length, 1, "Aliza already had it; only Andrea is told");
+  assert.equal(sent.length, 1, "Alina already had it; only Andrea is told");
   assert.deepEqual(sent[0]!.input, {
     to: ANDREA,
     kind: "item.shared",
     subject: { type: "note", id: a.noteId },
     title: "Lab 8 run of show",
-    data: { from: "Imran", message: "Take a look" },
+    data: { from: "Ilian", message: "Take a look" },
     collapseKey: `item.shared:${a.noteId}:${ANDREA}`,
   });
   assert.equal(
-    await failed(w.call("notes.set_owner", { noteId: a.noteId, personId: ANDREA }, ALIZA)),
+    await failed(w.call("notes.set_owner", { noteId: a.noteId, personId: ANDREA }, ALINA)),
     "permission.no_grant",
     "only the owner hands it over",
   );

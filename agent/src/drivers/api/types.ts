@@ -22,6 +22,8 @@ export interface ApiTool {
 export interface SystemBlock {
   text: string;
   stable: boolean;
+  /** The words quote what people, files, pages or tools said (a recalled fact, the chat so far, a screen title): in the operator message they are marked as data, one block at a time. */
+  data?: boolean;
 }
 
 export interface ToolCall {
@@ -32,15 +34,32 @@ export interface ToolCall {
 
 /** The conversation a provider call is built from. Rebuilt from the thread on every send; the only state kept between sends is the connection. */
 export type Msg =
-  | { role: "user"; text: string }
+  | {
+      role: "user";
+      text: string;
+      /** Files the person attached to their own message (attachment lines, agent/src/turn-engine/attached.ts): kept in the session's log as ids. */
+      files?: string[];
+      /** The pictures among them, read for this send only and never stored (agent/src/engine/loop.ts). Sent by a port whose caps say it takes images. */
+      images?: ImagePart[];
+    }
   | { role: "assistant"; text: string; calls: ToolCall[] }
   | { role: "tool"; callId: string; name: string; content: string; ok: boolean };
+
+/** A picture as a provider takes it inline: its type and its bytes in base64. */
+export interface ImagePart {
+  mediaType: string;
+  data: string;
+}
 
 export interface CallRequest {
   model: string;
   system: readonly SystemBlock[];
   tools: readonly ApiTool[];
   messages: readonly Msg[];
+  /** What changes from turn to turn, for the end of the conversation (engine/port.ts StepRequest.operator). */
+  operator?: string;
+  /** The session's random tag for the delimited form of the operator message (the system text names it). */
+  operatorTag?: string;
   maxOutputTokens: number;
   /** The agent's effort in this chat; a provider sends it only for models that take one (anthropic.ts, openai.ts). */
   effort?: Effort;
@@ -83,6 +102,7 @@ export type Decoded =
       code?: string;
       message: string;
       /** A refusal for a limit that said when to come back (Retry-After). */ retryAfterMs?: number;
+      /** The Gate task a held key use waits on (code engine.key_held). */ taskId?: string;
     };
 
 export interface SseEvent {
@@ -114,6 +134,8 @@ export interface ProviderAdapter {
   readonly chatModels?: RegExp;
   /** True when the provider's input token count already includes cached tokens (OpenAI style). Anthropic reports them apart, so the session adds them. */
   readonly inputIncludesCache: boolean;
+  /** The provider takes pictures inline in a user message. A local or custom OpenAI-compatible server is not assumed to. */
+  readonly images?: boolean;
   request(req: CallRequest): WireRequest;
   /** A request the provider refused and said how to fix (a 4xx before any output): the corrected request, which the session sends once. Undefined when the refusal is not one it knows. */
   amend?(req: CallRequest, wire: WireRequest, status: number, text: string): WireRequest | undefined;

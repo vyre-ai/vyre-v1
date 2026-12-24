@@ -41,6 +41,7 @@ type Out = {
       title: string;
     }>;
   secondFactorRequired: boolean;
+  unclaimed?: boolean;
 };
 ```
 
@@ -69,7 +70,8 @@ type Out = {
         "key": "example",
         "title": "example"
       }
-    ]
+    ],
+    "unclaimed": true
   }
 }
 ```

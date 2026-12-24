@@ -68,7 +68,7 @@ const cases: Case[] = [
   {
     cap: "memory.facts.remove",
     code: "permission.no_grant",
-    run: (hn) => h["memory.facts.remove"]!(hn.ctx, { factIds: ["fct_omar"] }),
+    run: (hn) => h["memory.facts.remove"]!(hn.ctx, { factIds: ["fct_space"] }),
   },
   { cap: "memory.erase", code: "validation.bad_input", run: (hn) => h["memory.erase"]!(hn.ctx, {}) },
   {
@@ -81,9 +81,10 @@ const cases: Case[] = [
     code: "validation.bad_input",
     run: (hn) => h["memory.promote"]!(hn.ctx, { factId: "fct_cur", toLayer: "project" }),
   },
+  // a fact the caller can not see is not there
   {
     cap: "memory.promote",
-    code: "permission.no_grant",
+    code: "validation.bad_input",
     run: (hn) =>
       h["memory.promote"]!(asPerson(hn, { kind: "person", id: "usr_omar" }, { respond }).ctx, {
         factId: "fct_cur",
@@ -140,7 +141,7 @@ const cases: Case[] = [
   {
     cap: "memory.profile.move",
     code: "permission.no_grant",
-    run: (hn) => h["memory.profile.move"]!(hn.ctx, { factId: "fct_omar", to: "public" }),
+    run: (hn) => h["memory.profile.move"]!(hn.ctx, { factId: "fct_space", to: "public" }),
   },
   {
     cap: "memory.profile.move",
@@ -179,7 +180,8 @@ const cases: Case[] = [
 
 test("every error a handler raises is one its capability declares", async () => {
   for (const c of cases) {
-    const hn = harness({ respond });
+    // the Space's own facts are there to read, not to change
+    const hn = harness({ respond, readOnly: ["space:spc_memorytest"] });
     seedFact(hn, { id: "fct_cur", layer: "person", owner: "usr_dana", agentId: "agt_intake", text: "Dana likes tea" });
     seedFact(hn, {
       id: "fct_omar",
@@ -188,6 +190,7 @@ test("every error a handler raises is one its capability declares", async () => 
       agentId: "agt_intake",
       text: "Omar likes coffee",
     });
+    seedFact(hn, { id: "fct_space", layer: "space", owner: "space", text: "We close at five" });
     const declared = mine.find((x) => x.name === c.cap)!.errors as readonly string[];
     await assert.rejects(
       () => c.run(hn),

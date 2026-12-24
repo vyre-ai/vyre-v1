@@ -11,7 +11,7 @@ System: the daily job for one kind; deletes or compacts what is past retention a
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

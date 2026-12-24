@@ -34,6 +34,7 @@ type In = {
 ```ts
 type Out = {
   unread: number;
+  foldedInto?: string;
   since: number;
   top: number;
   firstMessageId?: string;
@@ -88,6 +89,7 @@ type Out = {
       }
     ],
     "firstMessageId": "msg_a1b2c3",
+    "foldedInto": "thr_a1b2c3",
     "people": [
       {
         "count": 1,

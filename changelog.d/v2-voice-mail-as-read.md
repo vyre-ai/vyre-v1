@@ -1,0 +1,4 @@
+- What you read in a mail draft is what goes out. If the draft changed since you read it, nothing is sent and you read it again.
+- Changing a draft changes its formatted version too, so the old words never travel with the new ones. A draft that only had formatting shows its words and where its links go.
+- Undo puts a drafted mail back with all its words, and Send then really sends it. A draft an agent wrote now goes out with its files.
+- A drafted mail or text names the files that go with it, and both draft cards refuse to send a draft that changed after you read it.

@@ -11,7 +11,7 @@ Register an OpenAI-compatible endpoint (a gateway, vLLM, LiteLLM, a hosted model
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | sensitive |

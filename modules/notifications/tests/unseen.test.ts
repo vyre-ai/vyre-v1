@@ -92,3 +92,23 @@ test("an agent acting for me asks for my mentions, not its own", async () => {
   )) as { counts: unknown[] };
   assert.equal(out.counts.length, 1);
 });
+
+test("an agent finds no line about a task it may not open itself, in the rows or in the total; its person finds them all", async () => {
+  const h = harness({ opens: (who, r) => who.kind !== "agent" || r.id === "tsk_open" });
+  put(h, { person: alice.id, type: "task", thread: "tsk_shut", at: NOW + 3 });
+  put(h, { person: alice.id, type: "task", thread: "tsk_open", at: NOW + 2 });
+  put(h, { person: alice.id, thread: "thr_a", at: NOW + 1 });
+  h.sqlite.exec("UPDATE notifications_items SET actions = '[]', level = 'digest'");
+  const list = async (who: Parameters<Harness["call"]>[2], input = {}) => {
+    const r = await h.call("notifications.list", input, who);
+    return { ids: r.notifications.map((x: { subject: { id: string } }) => x.subject.id), total: r.total };
+  };
+  const bot = { id: "agt_bot", kind: "agent" as const, actingFor: alice.id };
+  assert.deepEqual(await list(bot), { ids: ["tsk_open", "thr_a"], total: 2 });
+  assert.deepEqual(await list(bot, { limit: 1 }), { ids: ["tsk_open"], total: 2 }, "a page is not cut short by what is left out");
+  const digest = async (who: Parameters<Harness["call"]>[2]) =>
+    (await h.call("notifications.digest.collect", { person: alice.id, since: 0, until: NOW + 100 }, who)).items.map((x: { subject: { id: string } }) => x.subject.id);
+  assert.deepEqual(await digest(bot), ["thr_a", "tsk_open"], "the digest leaves it out too");
+  assert.deepEqual(await digest(as(alice)), ["thr_a", "tsk_open", "tsk_shut"]);
+  assert.deepEqual(await list(as(alice)), { ids: ["tsk_shut", "tsk_open", "thr_a"], total: 3 });
+});

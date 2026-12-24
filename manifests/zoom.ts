@@ -110,6 +110,7 @@ const capabilities = [
     deferred: true,
   }),
   write("zoom.recordings.download", "Download a recording file into Files (a Run; large files)", {
+    gate: { act: "authority", scope: "access", when: "files.save_widens(input)" },
     in: { meetingId: t.str(), recordingFileId: t.str(), folderId: t.opt(id.folder) },
     out: { runId: id.run },
     run: { kind: "zoom_recording_download", stoppable: true },

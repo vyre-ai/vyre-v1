@@ -11,7 +11,7 @@ Say what the agent should do with a recording: make a skill, learn a routine, wo
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

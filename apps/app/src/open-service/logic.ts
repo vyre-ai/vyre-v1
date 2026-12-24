@@ -1,4 +1,4 @@
-// /open/site/<slug>: a service site's own short address (meier-docs.vyre.run) sends a visit with no session of its own here, and this page signs the person in to the Space (the normal sign-in, then this
+// /open/site/<slug>: a service site's own short address (larkin-docs.vyre.run) sends a visit with no session of its own here, and this page signs the person in to the Space (the normal sign-in, then this
 // same page), asks for the one-time code that opens the service for them (sites.artifact_open), and sends them back to the service. Pure parts: reading the address, and the one flow.
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

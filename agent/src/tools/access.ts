@@ -1,7 +1,8 @@
 // toolsFor (ARCH 6.7, 4.13): what a turn may be offered. Filters, in order: engineer toolset, the agent's allow and deny lists, plan mode, and in an Ask pane the asker's level on the scope.
 // This list is what the model sees; the invoke pipeline still intersects agent and asker access on every call, so a tool being listed never grants anything.
+import { builtinDenied } from "./builtins.ts";
 import { LEVEL_RANK } from "./types.ts";
-import type { Catalog, Level, Refusal, ThreadFacts, ToolCtx, ToolDef, ToolSet } from "./types.ts";
+import type { AgentRules, Catalog, Level, Refusal, ThreadFacts, ToolCtx, ToolDef, ToolSet } from "./types.ts";
 
 /** The one write an Ask pane offers a view-only person: it stores a drafted change for the editors and writes nothing else (ARCH 4.13). */
 export const ASK_VIEW_EXTRAS: ReadonlySet<string> = new Set(["access.propose_change"]);
@@ -27,8 +28,39 @@ export interface AccessDeps {
   canEngineer?(asker: string): boolean;
 }
 
-const listsTool = (list: readonly string[] | undefined, t: ToolDef): boolean =>
+/** An agent's allow and deny lists name a tool by its own name or by its group. */
+export const listsTool = (list: readonly string[] | undefined, t: Pick<ToolDef, "name" | "toolset">): boolean =>
   list !== undefined && (list.includes(t.name) || list.includes(t.toolset));
+
+/** "May not use" forgives how a name is written, because obeying it can only take away: the dotted spelling ("records.query"), capitals, and an engine's own word ("Bash"). "Only these" stays exact. */
+const forbids = (list: readonly string[] | undefined, t: ToolDef): boolean =>
+  listsTool(list, t) ||
+  (list ?? []).some((given) => {
+    const plain = plainName(given);
+    const meant = builtinDenied(plain);
+    return plain === t.name || plain === t.toolset || given === t.cap || meant === t.name || meant === t.toolset;
+  });
+export const plainName = (given: string): string =>
+  given.trim().replace(/^mcp__[^_]+__/, "").replaceAll(".", "_").toLowerCase();
+
+/** The one rule for an agent's "may not use" and "only these", for every engine and every way a call arrives. */
+export function agentAllows(rules: AgentRules | undefined, t: ToolDef): boolean {
+  if (forbids(rules?.deny, t)) return false;
+  return !rules?.allow?.length || listsTool(rules.allow, t);
+}
+
+/** The rule as the agent's record holds it. */
+export function rulesOf(agent: { toolsAllowed?: readonly string[]; toolsDenied?: readonly string[] } | undefined): AgentRules {
+  return {
+    ...(agent?.toolsAllowed?.length ? { allow: agent.toolsAllowed } : {}),
+    ...(agent?.toolsDenied?.length ? { deny: agent.toolsDenied } : {}),
+  };
+}
+
+export function canSearch(catalog: Catalog, rules: AgentRules | undefined): boolean {
+  const search = catalog.byName("tool_search");
+  return search !== undefined && agentAllows(rules, search);
+}
 
 export function askLevel(deps: AccessDeps, asker: string, thread: ThreadFacts): Level | null {
   if (thread.kind !== "ask") return "manage";
@@ -76,9 +108,9 @@ export function reachesScope(t: ToolDef, thread: ThreadFacts, input: unknown): b
 /** Null when the tool may be offered, else why not. */
 export function refusalFor(deps: AccessDeps, ctx: ToolCtx, t: ToolDef, level: Level | null): Refusal | null {
   if (t.toolset === "engineer" && deps.canEngineer?.(ctx.asker) !== true) return "engineer";
-  if (listsTool(ctx.rules?.deny, t)) return "agent_denied";
-  if (ctx.rules?.allow !== undefined && ctx.rules.allow.length > 0 && !listsTool(ctx.rules.allow, t))
-    return "agent_denied";
+  // in a task's chat an agent can always hand in, ask or say it is stuck, unless the list forbids that tool by name
+  const ends = ctx.thread.scope?.type === "task" && TASK_BATON_TOOLS.has(t.name) && !forbids(ctx.rules?.deny, t);
+  if (!ends && !agentAllows(ctx.rules, t)) return "agent_denied";
   if (ctx.thread.planMode && (t.planMode === "blocked" || t.effects === "outward")) return "plan_mode";
   if (level === null) return "no_access";
   if (ctx.thread.kind === "ask" && !allowedAtLevel(level, t)) return "ask_level";
@@ -94,6 +126,8 @@ export function toolsFor(deps: AccessDeps, ctx: ToolCtx): ToolSet {
     if (refusalFor(deps, ctx, t, level) !== null) continue;
     (deps.defaults.has(t.name) || (inTask && TASK_BATON_TOOLS.has(t.name)) ? listed : searchable).push(t);
   }
+  // an agent whose lists leave it no tool_search could never find the rest of what it may use: then all of it is listed
+  if (!canSearch(deps.catalog, ctx.rules)) return { level, listed: [...listed, ...searchable], searchable: [] };
   return { level, listed, searchable };
 }
 

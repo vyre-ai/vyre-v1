@@ -8,7 +8,7 @@
     "git.init@1": "ea4187a9754ecd6257018e440c34c9b73f84eb8f87046f4bce94c817887d1c72",
     "git.list_branches@1": "aae08d370ca6fcf83aac7222ede54d45ad988aca2edd66734767f0358bc00788",
     "git.log@1": "4adb62a9008ee9a394d5b4de67a11ba9659afc8d6fb95a070a4530370a0acbc7",
-    "git.protect@1": "7c6d05de07a5d73e1b3fc5978524b4512e4d7ed7b7244813b3e40809a217b6cb",
+    "git.protect@1": "5b0b8b8f46b3ac04289e770499f5b3e8b63063fa6fa9380fcd7d6e7d8114a0ab",
     "git.pull@1": "18a7a9ef3f732969647a4cf8774d7c24563389f39c4194c4ca8ea16540d51203",
     "git.push@1": "a645748be088e997f3e5207e6550ae4fadcb9e8036cc42713d5f874ee8ca9b46",
     "git.remote_add@1": "ff65408c746ae48a9b1e18d0bcd9fe5ea8fe1cb835617b41bf4e9cfbfab9987b",

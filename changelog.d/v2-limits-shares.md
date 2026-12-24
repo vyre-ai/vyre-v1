@@ -1,0 +1,1 @@
+- When an agent shares something with somebody who could not open it, you are asked first. The card says who gets in and what they may do, and marks a guest as a guest.

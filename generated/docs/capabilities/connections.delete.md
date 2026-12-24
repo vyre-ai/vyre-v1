@@ -11,7 +11,7 @@ Remove a connection; synced types bound to it pause
 | Grant level | manage |
 | Risk | medium |
 | Resource | connection (/connectionId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

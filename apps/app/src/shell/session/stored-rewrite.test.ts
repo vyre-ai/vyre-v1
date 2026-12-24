@@ -28,8 +28,8 @@ const session = (token: string, name = "Fresh Co"): StoredSession => ({
 test("a session held at the start is saved again with what the page learned", () => {
   const store = memory();
   writeStored(session("t1"), store);
-  rewriteStored({ ...session("t1"), displayName: "Imran" }, true, store);
-  assert.equal(readStored(store)?.displayName, "Imran");
+  rewriteStored({ ...session("t1"), displayName: "Ilian" }, true, store);
+  assert.equal(readStored(store)?.displayName, "Ilian");
 });
 
 test("a session removed while the page's request was on the way stays removed", () => {
@@ -37,7 +37,7 @@ test("a session removed while the page's request was on the way stays removed", 
   writeStored(session("t1"), store);
   store.removeItem("vyre.session.v1");
   // the old write would have brought it back (the Join page then said "You are in Fresh Co")
-  rewriteStored({ ...session("t1"), displayName: "Imran" }, true, store);
+  rewriteStored({ ...session("t1"), displayName: "Ilian" }, true, store);
   assert.equal(readStored(store), null, "not written back");
 });
 

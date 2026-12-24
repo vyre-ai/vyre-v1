@@ -17,6 +17,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "terminal.job.list": Handler<"terminal.job.list", X>;
   "terminal.job.start": Handler<"terminal.job.start", X>;
   "terminal.job.stop": Handler<"terminal.job.stop", X>;
+  "terminal.key.allow": Handler<"terminal.key.allow", X>;
   "terminal.keys": Handler<"terminal.keys", X>;
   "terminal.list": Handler<"terminal.list", X>;
   "terminal.log.list": Handler<"terminal.log.list", X>;
@@ -35,4 +36,5 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "terminal.stream": Handler<"terminal.stream", X>;
   "terminal.take_over": Handler<"terminal.take_over", X>;
   "terminal.workspace": Handler<"terminal.workspace", X>;
+  "terminal.workspace_list": Handler<"terminal.workspace_list", X>;
 }

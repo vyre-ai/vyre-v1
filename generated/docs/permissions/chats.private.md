@@ -23,3 +23,5 @@ Area: chats. Risk: low. Applies to: space.
 - sessions.import
 - sessions.list
 - sessions.rename
+- threads.main
+- threads.start

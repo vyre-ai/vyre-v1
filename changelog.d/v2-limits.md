@@ -1,0 +1,6 @@
+- A goal reads its number with its owner's own access, never with the server's or with that of whoever pressed refresh. A member can no longer learn how many rows a closed list has by making a goal that counts it. This holds for every source: records, a connection, an outside tool, an automation and a watched page.
+- Only the owner of a goal changes where its number comes from. After a handover the goal keeps its history and stops reading until the new owner saves its finish line.
+- A goal that an agent starts for its owner counts only what that agent may read, until the owner saves its finish line. Every handover ends the agreement about what a goal counts.
+- Money a chat spends counts for its project from the moment the chat belongs to one, also when an older chat is put under its project later.
+- The release check no longer says "ok" for a test that was skipped or for a named file that did not run. Browser walks that need the finished web app run in their own release job.
+- Fixed: keys typed into an agent terminal just after taking the keyboard could go missing when an older answer about who holds it came in late.

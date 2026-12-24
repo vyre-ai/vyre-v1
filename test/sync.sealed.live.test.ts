@@ -27,7 +27,7 @@ test("a real pull seals the secret from all four places, and no byte the server 
     await waitFor(
       async () => {
         await pump(w.d);
-        const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Imran"));
+        const p = (await rowsOf(w.d, "person")).find((x) => JSON.stringify(x).includes("Ilian"));
         return (p?.fields["ssn"] as { present?: boolean } | undefined)?.present === true ? true : null;
       },
       115_000,
@@ -35,16 +35,16 @@ test("a real pull seals the secret from all four places, and no byte the server 
     );
     const people = await rowsOf(w.d, "person");
     assert.equal(people.length, 2);
-    const imran = people.find((p) => JSON.stringify(p).includes("Imran"))!;
+    const ilian = people.find((p) => JSON.stringify(p).includes("Ilian"))!;
     assert.deepEqual(
       [
-        (imran.fields["ssn"] as { present?: boolean }).present,
-        (imran.fields["custom_ssn"] as { present?: boolean }).present,
+        (ilian.fields["ssn"] as { present?: boolean }).present,
+        (ilian.fields["custom_ssn"] as { present?: boolean }).present,
       ],
       [true, true],
       "both sealed fields hold a reference",
     );
-    const got = await call(w.d, "records.get", { type: "person", recordId: imran.id });
+    const got = await call(w.d, "records.get", { type: "person", recordId: ilian.id });
     for (const form of [DASHED, DIGITS, SPACED])
       assert.ok(!JSON.stringify(got.data).includes(form), "records.get holds a reference only");
     // the connector's own outputs for any caller: the secret is masked

@@ -468,6 +468,7 @@ test("a person who is not the Owner can only leave the Space", async () => {
   try {
     assert.ok(!p.has("transfer-choose") && !p.has("delete-open"));
     await p.press("leave-open");
+    assert.ok(p.text().includes("Hand over the agents others need first."));
     await p.press("leave-confirm");
     assert.deepEqual(p.called("spaces.leave").at(-1)!.input, { confirm: true });
   } finally {

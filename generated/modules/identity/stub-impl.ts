@@ -24,7 +24,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "identity.reset_start": async () => ({"expiresAt":1760000000000,"resetCode":"example"} as unknown) as never,
   "identity.security.get": async () => ({"carried":[{"at":1760000000000,"origin":"https://beacon.vyre.run"}],"github":"maya-chen","passkeys":["example"],"passwordChangedAt":1760000000000,"totp":true,"username":"maya"} as unknown) as never,
   "identity.sign_in": async () => ({"challengeId":"chl_a1b2c3","keys":{"formerKey":"d3JhcHBlZA==","personKeyByPassword":"d3JhcHBlZA==","personKeyByRecovery":"d3JhcHBlZA==","privateKeyWrapped":"d3JhcHBlZA==","publicKey":"cHVibGlj","spaceKeys":[{"epoch":1,"wrapped":"d3JhcHBlZA=="}]},"session":{"deviceId":"dev_a1b2c3","epoch":1,"expiresAt":1760000000000,"sessionId":"ses_a1b2c3","token":"example"},"status":"ok"} as unknown) as never,
-  "identity.sign_in_options": async () => ({"fingerprint":"ab12 cd34 ef56 7890","github":true,"logoFileId":"fil_a1b2c3","name":"example","password":true,"secondFactorRequired":true,"sso":[{"key":"example","title":"example"}]} as unknown) as never,
+  "identity.sign_in_options": async () => ({"fingerprint":"ab12 cd34 ef56 7890","github":true,"logoFileId":"fil_a1b2c3","name":"example","password":true,"secondFactorRequired":true,"sso":[{"key":"example","title":"example"}],"unclaimed":true} as unknown) as never,
   "identity.sign_out": async () => ({"ok":true} as unknown) as never,
   "identity.sso_join_start": async () => ({"start":"example"} as unknown) as never,
   "identity.sso_link": async () => ({"start":"example"} as unknown) as never,
@@ -34,6 +34,6 @@ export const handlers: Handlers<HandlerCtx> = {
   "identity.totp_remove": async () => ({"ok":true} as unknown) as never,
   "identity.username_available": async () => ({"available":true} as unknown) as never,
   "identity.verify_second_factor": async () => ({"challengeId":"chl_a1b2c3","keys":{"formerKey":"d3JhcHBlZA==","personKeyByPassword":"d3JhcHBlZA==","personKeyByRecovery":"d3JhcHBlZA==","privateKeyWrapped":"d3JhcHBlZA==","publicKey":"cHVibGlj","spaceKeys":[{"epoch":1,"wrapped":"d3JhcHBlZA=="}]},"session":{"deviceId":"dev_a1b2c3","epoch":1,"expiresAt":1760000000000,"sessionId":"ses_a1b2c3","token":"example"},"status":"ok"} as unknown) as never,
-  "identity.whoami": async () => ({"deferred":["example"],"deviceId":"dev_a1b2c3","epoch":1,"groups":["grp_a1b2c3"],"name":"example","permissions":["example"],"principal":{"id":"usr_a1b2c3","kind":"person"},"roles":["rol_a1b2c3"],"spaceId":"spc_a1b2c3"} as unknown) as never,
+  "identity.whoami": async () => ({"deferred":["example"],"deviceId":"dev_a1b2c3","email":"example","emailVerified":true,"epoch":1,"groups":["grp_a1b2c3"],"name":"example","permissions":["example"],"principal":{"id":"usr_a1b2c3","kind":"person"},"roles":["rol_a1b2c3"],"spaceId":"spc_a1b2c3"} as unknown) as never,
   "invites.accept_create_account": async () => ({"challengeId":"chl_a1b2c3","keys":{"formerKey":"d3JhcHBlZA==","personKeyByPassword":"d3JhcHBlZA==","personKeyByRecovery":"d3JhcHBlZA==","privateKeyWrapped":"d3JhcHBlZA==","publicKey":"cHVibGlj","spaceKeys":[{"epoch":1,"wrapped":"d3JhcHBlZA=="}]},"session":{"deviceId":"dev_a1b2c3","epoch":1,"expiresAt":1760000000000,"sessionId":"ses_a1b2c3","token":"example"},"status":"ok"} as unknown) as never,
 };

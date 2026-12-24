@@ -2,6 +2,8 @@
 // card to read a hold parked before that (apps/app chats conversation held-card). Pure: no node imports, nothing here reads a secret or a field the person should not see ("timing", "online", ids).
 // Capabilities: chat.message_person (a message to a person), mail.send (email), telephony.send_sms and twilio.sms.send (text), chat.post (a post in a thread or channel).
 
+import { cleanCall } from "./clean-mail.ts";
+
 export type Channel = "message" | "email" | "text" | "post" | "event";
 export interface Recipient {
   kind: "person" | "address" | "phone" | "thread";
@@ -32,7 +34,12 @@ export interface Outward {
   /** The input field the event's title lives in. */
   titleField?: "title" | "summary" | "subject";
   to: Recipient[];
+  /** An email's copies and hidden copies. */
+  cc?: Recipient[];
+  bcc?: Recipient[];
   subject?: string;
+  /** The names of the files an email carries. */
+  attachments?: string[];
   /** What it says, as Markdown. */
   body: string;
   /** The input field the body lives in, so an edit goes back to the right place. */
@@ -48,11 +55,19 @@ const OBJ = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const STR = (v: unknown): string => (typeof v === "string" ? v : "");
 const NUM = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const addressed = (v: unknown): Recipient[] =>
+  (Array.isArray(v) ? (v as unknown[]) : [])
+    .map((r) => {
+      const o = OBJ(r);
+      return { kind: "address" as const, address: STR(o["address"]), ...(STR(o["name"]) ? { name: STR(o["name"]) } : {}) };
+    })
+    .filter((r) => r.address !== "");
 
 /** The capabilities whose held calls are a message going out. */
 export const OUTWARD_CAPS: readonly string[] = [
   "chat.message_person",
   "mail.send",
+  "mail.send_as",
   "telephony.send_sms",
   "twilio.sms.send",
   "chat.post",
@@ -82,22 +97,20 @@ export function outwardOf(cap: string, input: unknown): Outward | null {
         ...(i["urgent"] === true ? { urgent: true } : {}),
       };
     }
-    case "mail.send": {
-      const list = Array.isArray(i["to"]) ? (i["to"] as unknown[]) : [];
-      const to: Recipient[] = list
-        .map((r) => {
-          const o = OBJ(r);
-          return {
-            kind: "address" as const,
-            address: STR(o["address"]),
-            ...(STR(o["name"]) ? { name: STR(o["name"]) } : {}),
-          };
-        })
-        .filter((r) => r.address !== "");
+    case "mail.send":
+    case "mail.send_as": {
+      const to = addressed(i["to"]);
+      const cc = addressed(i["cc"]);
+      const bcc = addressed(i["bcc"]);
       const at = NUM(i["sendAt"]);
+      // by id until the Gate has read their names: a card never leaves a file out
+      const files = Array.isArray(i["attachments"]) ? (i["attachments"] as unknown[]).map(STR) : [];
       return {
         channel: "email",
+        ...(files.length ? { attachments: files } : {}),
         to,
+        ...(cc.length ? { cc } : {}),
+        ...(bcc.length ? { bcc } : {}),
         subject: STR(i["subject"]),
         body: STR(i["text"]),
         bodyField: "text",
@@ -308,9 +321,12 @@ export function withTitle(cap: string, input: unknown, title: string): Record<st
   return { ...OBJ(input), [o.titleField]: title };
 }
 
-/** The verb the header uses: "message Aliza Rizvi", "email aliza@example.com", "text +14155550123", "post in Lab 7 no-shows". */
+/** A name written like an address (also with a look-alike @) never stands in for the real address. */
+export const posesAsAddress = (r: Recipient): boolean => Boolean(r.address) && /[@\uFF20\uFE6B]/.test(r.name ?? "");
+
+/** The verb the header uses: "message Alina Ashby", "email alina@example.com", "text +14155550123", "post in Lab 7 no-shows". */
 export function verbOfChannel(o: Outward, names: (r: Recipient) => string): string {
-  const who = o.to.map(names).filter(Boolean);
+  const who = o.to.map((r) => (posesAsAddress(r) ? r.address! : names(r))).filter(Boolean);
   const list =
     who.length === 0
       ? ""
@@ -355,6 +371,20 @@ export function withBody(cap: string, input: unknown, markdown: string): Record<
   const o = outwardOf(cap, input);
   if (!o) return null;
   const next: Record<string, unknown> = { ...OBJ(input), [o.bodyField]: markdown };
-  if (cap === "mail.send") delete next["html"];
-  return next;
+  if (o.channel !== "email") return next;
+  delete next["html"];
+  return cleanCall(next);
+}
+
+type CardRow = { label: string; text: string };
+const who = (r: Recipient): string => (r.name && r.address ? `${r.name} (${r.address})` : (r.address ?? r.name ?? ""));
+/** An email's other recipients, every one of them, with how many when the list is long: a card shows these under To. */
+export function copyRows(o: Outward): CardRow[] {
+  return ([["Cc", o.cc], ["Bcc", o.bcc]] as const).flatMap(([label, list]) =>
+    list?.length ? [{ label: list.length > 3 ? `${label} (${list.length})` : label, text: list.map(who).join(", ") }] : [],
+  );
+}
+/** The files an email carries. */
+export function fileRows(o: Outward): CardRow[] {
+  return o.attachments?.length ? [{ label: "Attachments", text: o.attachments.join("\n") }] : [];
 }

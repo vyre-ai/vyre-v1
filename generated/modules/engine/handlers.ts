@@ -7,6 +7,8 @@ export type Handler<C extends keyof CapMap, X extends HandlerCtx = HandlerCtx> =
 export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.account.resolve": Handler<"engine.account.resolve", X>;
   "engine.accounts.list": Handler<"engine.accounts.list", X>;
+  "engine.checkpoint.get": Handler<"engine.checkpoint.get", X>;
+  "engine.checkpoint.set": Handler<"engine.checkpoint.set", X>;
   "engine.compact": Handler<"engine.compact", X>;
   "engine.complete": Handler<"engine.complete", X>;
   "engine.crew.chat_repo": Handler<"engine.crew.chat_repo", X>;
@@ -50,6 +52,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.models.list": Handler<"engine.models.list", X>;
   "engine.models_catalog": Handler<"engine.models_catalog", X>;
   "engine.my_ai": Handler<"engine.my_ai", X>;
+  "engine.my_model.get": Handler<"engine.my_model.get", X>;
+  "engine.my_model.set": Handler<"engine.my_model.set", X>;
   "engine.now": Handler<"engine.now", X>;
   "engine.pause": Handler<"engine.pause", X>;
   "engine.placement.decide": Handler<"engine.placement.decide", X>;
@@ -75,11 +79,20 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.runtime.opt_in": Handler<"engine.runtime.opt_in", X>;
   "engine.set_mode": Handler<"engine.set_mode", X>;
   "engine.set_model": Handler<"engine.set_model", X>;
+  "engine.spend.agent_gate": Handler<"engine.spend.agent_gate", X>;
+  "engine.spend.ask_raise": Handler<"engine.spend.ask_raise", X>;
+  "engine.spend.by_project": Handler<"engine.spend.by_project", X>;
+  "engine.spend.by_space": Handler<"engine.spend.by_space", X>;
   "engine.spend.caps.set": Handler<"engine.spend.caps.set", X>;
+  "engine.spend.charge": Handler<"engine.spend.charge", X>;
   "engine.spend.get": Handler<"engine.spend.get", X>;
+  "engine.spend.limit": Handler<"engine.spend.limit", X>;
+  "engine.spend.limits_of": Handler<"engine.spend.limits_of", X>;
   "engine.spend.pause_all": Handler<"engine.spend.pause_all", X>;
   "engine.spend.raise": Handler<"engine.spend.raise", X>;
+  "engine.spend.record_tool": Handler<"engine.spend.record_tool", X>;
   "engine.spend.resume_all": Handler<"engine.spend.resume_all", X>;
+  "engine.spend.used": Handler<"engine.spend.used", X>;
   "engine.step_turn": Handler<"engine.step_turn", X>;
   "engine.stop": Handler<"engine.stop", X>;
   "engine.stop_all": Handler<"engine.stop_all", X>;

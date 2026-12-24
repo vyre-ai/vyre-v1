@@ -11,7 +11,7 @@ Move a folder under another folder, or to the top
 | Grant level | manage |
 | Risk | medium |
 | Resource | folder (/folderId) |
-| Gate | none |
+| Gate | authority (access) when files.move_widens(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

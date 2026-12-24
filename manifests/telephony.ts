@@ -355,6 +355,7 @@ export default defineManifest({
       emits: ["sms.erased"],
       audit: "always",
       risk: "high",
+      errors: ["permission.on_hold"],
     }),
     write(
       "telephony.call.erase",
@@ -368,6 +369,7 @@ export default defineManifest({
         emits: ["call.erased"],
         audit: "always",
         risk: "high",
+        errors: ["permission.on_hold"],
       },
     ),
     // ---- numbers

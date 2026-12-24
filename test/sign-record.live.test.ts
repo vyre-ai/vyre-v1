@@ -1,5 +1,5 @@
 // Send for signature from a record: the record's Files tab lists its PDF with a Sign control, the same sheet opens with the record named, and after Send the signature request is a related item on the record with
-// its state (Waiting for Imran). Needs the production web export (VYRE_APP_DIST) and Chromium.
+// its state (Waiting for Ilian). Needs the production web export (VYRE_APP_DIST) and Chromium.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openSpace, shot } from "./sign-kit.test.ts";
@@ -31,13 +31,13 @@ test("sign: a record's Files tab sends its PDF for signature and shows the reque
     await shot(page, s.shotsDir, "record-files-before-dark");
     await row.click();
     await page.getByTestId("sign-sheet").waitFor({ timeout: 10_000 });
-    await page.getByTestId("sign-name-0").fill("Imran Ibarra");
-    await page.getByTestId("sign-email-0").fill("imran@northwind.example");
+    await page.getByTestId("sign-name-0").fill("Ilian Ibarra");
+    await page.getByTestId("sign-email-0").fill("ilian@northwind.example");
     await page.getByTestId("sign-send").click();
     await page.getByTestId("sign-sheet-sent").waitFor({ timeout: 30_000 });
     await page.getByTestId("sign-done").click();
     // the request is now a related item on the record, with its state: on the Files tab, and in the Everything feed
-    await page.getByText("Waiting for Imran").first().waitFor({ timeout: 30_000 });
+    await page.getByText("Waiting for Ilian").first().waitFor({ timeout: 30_000 });
     await shot(page, s.shotsDir, "record-envelope-dark");
     await page.getByText("Everything", { exact: true }).locator("visible=true").first().click();
     await page.getByText("Signature", { exact: true }).first().waitFor({ timeout: 20_000 });
@@ -62,7 +62,7 @@ test("sign: a record's Files tab sends its PDF for signature and shows the reque
     await page.getByLabel("Details").first().click({ timeout: 40_000 });
     await page.getByLabel("More tabs").click({ timeout: 20_000 });
     await page.getByText("Files", { exact: true }).locator("visible=true").last().click();
-    await page.getByText("Waiting for Imran").first().waitFor({ timeout: 30_000 });
+    await page.getByText("Waiting for Ilian").first().waitFor({ timeout: 30_000 });
     await shot(page, s.shotsDir, "record-envelope-light-phone");
     // Cancel request, from the file it was sent from: the status says Cancelled and the link stops working
     const asked = await s.call("esign.list", { recordId: rec.id });

@@ -11,7 +11,7 @@ Share one of your skills with chosen people in this Space, or with everyone here
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

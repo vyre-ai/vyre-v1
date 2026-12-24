@@ -23,5 +23,11 @@ type Payload = {
   from: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
   to: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
   note?: string;
+  movedBy?: {
+    id: string;
+    kind: string;
+    actingFor?: string;
+    approvedBy?: string;
+  };
 };
 ```

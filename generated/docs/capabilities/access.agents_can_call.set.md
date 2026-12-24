@@ -11,7 +11,7 @@ A person with Manage on an agent says whether other agents in the Space may hand
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

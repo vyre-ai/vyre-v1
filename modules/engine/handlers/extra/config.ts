@@ -38,6 +38,17 @@ async function settingValue(ctx: EngineCtx, key: string): Promise<unknown> {
   }
 }
 
+/** The rule on companies and models alone, read straight from the table: what the opener asks before every session. */
+export function readRule(db: EngineCtx["db"]): Pick<Policy, "allowedModels" | "allowedProviders" | "labelProviders"> {
+  const ctx = { db } as EngineCtx;
+  ensureExtra(db);
+  return {
+    allowedModels: policyRow<string[]>(ctx, "allowedModels") ?? [],
+    allowedProviders: policyRow<string[]>(ctx, "allowedProviders") ?? [],
+    labelProviders: policyRow<Record<string, string[]>>(ctx, "labelProviders") ?? {},
+  };
+}
+
 /** The AI policy of the Space. An empty model or provider list means every one is allowed. */
 export async function readPolicy(ctx: EngineCtx): Promise<Policy> {
   ensureExtra(ctx.db);
@@ -159,7 +170,7 @@ export const PROVIDER_DEFAULT_WORDS =
 
 /** Why a provider or model may not run, or null. `label` is the label of the open record or thread, when there is one. */
 export function blockedBy(
-  policy: Policy,
+  policy: Pick<Policy, "allowedModels" | "allowedProviders" | "labelProviders">,
   o: {
     provider?: string | undefined;
     model?: string | undefined;

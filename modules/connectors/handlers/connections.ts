@@ -717,6 +717,15 @@ export function createConnectionsHandlers(deps: ConnectorsDeps): ConnectionsHand
         mine.find((r) => r.state === "active" && r.owner_kind === "person") ??
         mine.find((r) => r.state === "active") ??
         mine[0];
+      // who put each live version there that a key could go to: one that no person published counts before one a person did
+      const publishers = [hit, ...optionDefs.flatMap((x) => (x.def ? [x.def] : []))]
+        .filter((d) => d.builtin !== true)
+        .map(
+          (d) =>
+            tx.get<{ by: string }>("SELECT by FROM cn_versions WHERE key = ? AND version = ?", d.key, d.version)?.by ??
+            "system",
+        );
+      const addedBy = publishers.find((by) => !by.startsWith("usr_")) ?? publishers[0];
       const host = probeHost(hit);
       return {
         found: true,
@@ -737,6 +746,7 @@ export function createConnectionsHandlers(deps: ConnectorsDeps): ConnectionsHand
           ...(host ? { site: hit.keysPage ?? `https://${host.replace(/^api\./, "")}`, host } : {}),
           hosts: keyHosts(hit),
           builtin: hit.builtin === true,
+          ...(addedBy ? { addedBy } : {}),
           checks: probeHost(hit) !== undefined,
           ...(untestedConnector(tx, hit.key, hit.builtin === true, "live") ? { untested: true } : {}),
         },

@@ -187,7 +187,7 @@ export interface ShareInput {
   idempotencyKey?: string;
 }
 
-/** Whether the people hear of it (a notification and an Inbox line: "Imran shared Dex with you"), and an optional message to go with it. */
+/** Whether the people hear of it (a notification and an Inbox line: "Ilian shared Dex with you"), and an optional message to go with it. */
 export interface ShareOpts {
   notify: boolean;
   message?: string;
@@ -236,6 +236,8 @@ export interface AddSheetProps extends CommonProps {
    * every person picked.
    */
   earlierRule?: { owner: boolean; members: readonly string[] };
+  /** A project in a company: who can open it and its files. `onChange` left out: the viewer may only read it. */
+  opens?: { value: "space" | "added" | "me"; saving?: boolean; onChange?: ((next: "space" | "added") => void) | undefined };
   /** The picks and whether earlier messages go with them. */
   onAdd(picks: readonly AccessPick[], opts: { earlier: boolean }): void;
 }
@@ -297,7 +299,7 @@ export type AccessSheetProps = AddSheetProps | ShareSheetProps;
 export const frozenAddSheetProps = {
   mode: "add",
   density: "regular",
-  ownerName: "Imran",
+  ownerName: "Ilian",
   target: { kind: "chat", name: "Upload contract", filesFolder: "Portal uploads", recordsFolder: "Clients" },
   directory: {
     suggested: [{ id: "usr_sara", name: "Sara Malik", sub: "Space member", kind: "person" }],
@@ -322,7 +324,7 @@ export const frozenAddSheetProps = {
 export const frozenShareSheetProps = {
   mode: "share",
   density: "regular",
-  ownerName: "Imran",
+  ownerName: "Ilian",
   resourceType: "folder",
   resourceId: "fld_clients",
   itemType: "file",

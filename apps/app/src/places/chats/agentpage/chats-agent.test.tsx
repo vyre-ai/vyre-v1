@@ -288,7 +288,7 @@ test("routine posts carry the label; only the routines you set are shown, and no
   const all = s.replica.rows("routines") as unknown as Routine[];
   assert.equal(all.length, 3);
   assert.equal(mineOnly(all, "usr_omar").length, 3);
-  assert.equal(mineOnly(all, "usr_imran").length, 0);
+  assert.equal(mineOnly(all, "usr_ilian").length, 0);
   const viewer = html(createSample("viewer"), "settings");
   assert.ok(!has(viewer, "Morning lead sweep") && !has(viewer, "routine-label-note") && !has(viewer, "Sent by Intake"));
   assert.ok(has(viewer, 'data-testid="routines-empty"') && has(viewer, "You have not set a routine for Intake."));
@@ -612,4 +612,23 @@ test("an outside agent reads as what it is: Offline, not Asleep; what it did com
   assert.match(OUTSIDE_LINE, /Only you can use it/);
   assert.equal(toolWords("records_query"), "records query");
   assert.equal(OUTCOME_WORDS.held, "Waiting for your yes");
+});
+
+test("Settings > Voice: Automatic until one is picked, saved on the agent with Undo, a taken voice is said, a viewer has no picker", async () => {
+  const { saveVoice } = await import("./actions.ts");
+  const s = createSample("owner");
+  const { d, notes } = deps(s);
+  const out = html(s, "settings");
+  for (const x of ["Voice", "How it sounds in a huddle", 'data-testid="pick-voice"', "Automatic"]) assert.ok(has(out, x), x);
+  assert.equal(await saveVoice(d, "agt_intake", "pNInz6obpgDQGcFmaJgB", ""), true);
+  assert.deepEqual((s.calls[s.calls.length - 1]!.input as { patch: unknown }).patch, { voice: "pNInz6obpgDQGcFmaJgB" });
+  assert.ok(has(html(s, "settings"), "Adam"));
+  assert.equal(notes[notes.length - 1]!.text, "Voice changed.");
+  await notes[notes.length - 1]!.undo!();
+  assert.deepEqual((s.calls[s.calls.length - 1]!.input as { patch: unknown }).patch, { voice: "" });
+  const taken = { ...d, call: async () => Promise.reject({ error: { message: "Docs already has that voice. Pick another one." } }) };
+  assert.equal(await saveVoice(taken, "agt_intake", "pNInz6obpgDQGcFmaJgB", ""), false);
+  assert.equal(notes[notes.length - 1]!.text, "Docs already has that voice. Pick another one.");
+  const viewer = html(createSample("viewer"), "settings");
+  assert.ok(has(viewer, "How it sounds in a huddle") && !has(viewer, 'data-testid="pick-voice"'));
 });

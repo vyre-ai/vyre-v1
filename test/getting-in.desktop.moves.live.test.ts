@@ -9,9 +9,10 @@
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { claimFreshSpace } from "../apps/app/tests/support/fresh-space.ts";
 import { bootFreshSpace } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
-import {
+import { PASSWORD,
   APP,
   DESKTOP_SHELL,
   handedToBrowser,
@@ -29,6 +30,7 @@ test("the desktop app finds a Space where it is now: moved to the relay, moved t
     return;
   }
   const space = await bootFreshSpace();
+  await claimFreshSpace(space, PASSWORD);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -50,8 +52,8 @@ test("the desktop app finds a Space where it is now: moved to the relay, moved t
               address: "https://harbor.vyre.run",
               name: "Harbor",
               kind: "team",
-              person: "Imran Ibarra",
-              username: "imran",
+              person: "Ilian Ibarra",
+              username: "ilian",
               via: "app",
               usedAt: now - 1000,
             },

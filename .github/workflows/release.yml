@@ -12,18 +12,23 @@ on:
       - "v*"
 jobs:
   guard:
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       version: ${{ steps.tag.outputs.version }}
       channel: ${{ steps.tag.outputs.channel }}
       dryrun: ${{ steps.tag.outputs.dryrun }}
       started: ${{ steps.clock.outputs.started }}
+      license_pubkey: ${{ steps.license.outputs.pubkey }}
+      license_url: ${{ steps.license.outputs.url }}
+      license_fingerprint: ${{ steps.license.outputs.fingerprint }}
     steps:
       - id: clock
         run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"   # budget-tag measures from here when the API cannot be read
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - id: tag
         env:
           TAG: ${{ github.ref_name }}
@@ -37,11 +42,22 @@ jobs:
           { echo "version=${out% *}"; echo "channel=${out#* }"; echo "dryrun=false"; } >> "$GITHUB_OUTPUT"
           # a commit that is not on main must be the next patch of the newest published stable release, on origin/hotfix/<tag>
           if git merge-base --is-ancestor "$SHA" origin/main; then echo "lineage: $SHA is on main"; else node scripts/release/cli.ts lineage "$SHA" "$TAG"; fi
+      - name: Vyre's license key and service address are set, or nothing is built (docs/release/license-key.md)
+        id: license
+        env:
+          VYRE_LICENSE_PUBKEY: ${{ vars.VYRE_LICENSE_PUBKEY }}
+          VYRE_LICENSE_URL: ${{ vars.VYRE_LICENSE_URL }}
+          VYRE_LICENSE_PUBKEY_FINGERPRINT: ${{ vars.VYRE_LICENSE_PUBKEY_FINGERPRINT }}
+          DRYRUN: ${{ steps.tag.outputs.dryrun }}
+        run: |
+          practice=""; [ "$DRYRUN" = true ] && practice="--practice"
+          out=$(node scripts/release/license-stamp.ts --inputs $practice)
+          echo "$out" >> "$GITHUB_OUTPUT"
   reuse:
     # A commit whose whole suite already passed in a finished main.yml run (schedule, dispatch or a whole-suite push) does not run it again here. The run is named in this job's summary and in the release
     # notes. No such run, or a lookup that fails, and `select` and `suite` run below as before. Nothing else is skipped: client, kits, images, heavy and security always run on the tag.
     needs: guard
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: read, actions: read }
     outputs:
@@ -49,6 +65,8 @@ jobs:
       tests: ${{ steps.find.outputs.tests }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,7 +76,7 @@ jobs:
     # without them: rc.27 and rc.28 were cut with them red because nobody read the shots run. This job fails unless a finished, green shots run proves this commit (the same commit, or a commit with
     # exactly the same files, which is what a squash merge to main leaves of the integration branch's last run). A practice run (dryrun tag) only prints what it found.
     needs: guard
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: read, actions: read }
     outputs:
@@ -66,6 +84,8 @@ jobs:
       tests: ${{ steps.find.outputs.tests }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,7 +96,7 @@ jobs:
     # platform is built under emulation, which is slow the first time, so these builds have a job and a cap of their own instead of sharing `package`'s 20 minutes. `package` waits for this
     # job and writes its two digests into images.lock. A practice run builds and proves the images for this runner's platform and pushes nothing, so it hands over no digest.
     needs: guard
-    runs-on: [self-hosted, linux, v1, buildx]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: read, packages: write }
     env:
@@ -88,6 +108,14 @@ jobs:
       converter: ${{ steps.converter.outputs.image }}
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space (GitHub's machine comes with about 14 GB free; these tools are not used by an image build)
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      # A GitHub machine starts without the arm64 emulator and the builder the two-platform images need.
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: ./.github/actions/deps
       - name: Space browser image with Vyre for Chrome baked in, and the proof it is in there
         id: browser
@@ -136,8 +164,8 @@ jobs:
           bash scripts/release/doc-converter-image.sh "$VERSION" "$DRYRUN"
   package:
     needs: [guard, agent-images]
-    # the multi-arch image build needs docker buildx and qemu: one host serves the `buildx` label (vyre-ci-7)
-    runs-on: [self-hosted, linux, v1, buildx]
+    # the multi-arch image build needs docker buildx and qemu, set up in the job
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: { contents: read, packages: write }
     env:
@@ -149,9 +177,22 @@ jobs:
       VYRE_CONVERTER_IMAGE: ${{ needs.agent-images.outputs.converter }}
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space (GitHub's machine comes with about 14 GB free; these tools are not used by an image build)
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      # A GitHub machine starts without the arm64 emulator and the builder the two-platform images need.
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: ./.github/actions/deps
       - name: App web export
         run: node scripts/app-export.mjs
+      - name: The server is stamped with Vyre's license key and service address before the image is built
+        env:
+          VYRE_LICENSE_PUBKEY: ${{ needs.guard.outputs.license_pubkey }}
+          VYRE_LICENSE_URL: ${{ needs.guard.outputs.license_url }}
+        run: node scripts/release/license-stamp.ts kernel/src/license/build.ts
       - name: Server image, pushed by digest
         if: env.DRYRUN != 'true'
         env:
@@ -164,6 +205,14 @@ jobs:
           digest=$(jq -r '.vyred["containerimage.digest"]' bake.json)
           case "$digest" in sha256:*) ;; *) echo "no image digest in the bake metadata"; exit 1 ;; esac
           echo "VYRE_IMAGE=ghcr.io/vyre-ai/vyred@$digest" >> "$GITHUB_ENV"
+      - name: The pushed server image really holds the key and the address
+        if: env.DRYRUN != 'true'
+        env:
+          VYRE_LICENSE_PUBKEY_FINGERPRINT: ${{ needs.guard.outputs.license_fingerprint }}
+        run: |
+          docker run --rm --pull always --entrypoint cat "$VYRE_IMAGE" /opt/vyre/kernel/src/license/build.ts > built-license.ts
+          node scripts/release/license-stamp.ts --check built-license.ts
+          rm built-license.ts
       - name: Server image, practice run (the bake file is checked, nothing is built or pushed)
         if: env.DRYRUN == 'true'
         run: |
@@ -195,12 +244,14 @@ jobs:
   select:
     needs: reuse
     if: needs.reuse.outputs.run == ''
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.sel.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - id: sel
         run: |
           # A tag has no base to select against: the whole suite, always listing tracked files. Perf is measured by perf.yml (hourly, dispatch), not by the tag (same as main.yml).
@@ -209,8 +260,8 @@ jobs:
   suite:
     name: ${{ matrix.name }}
     needs: select
-    # The same plan and the same runner choice as check.yml (every shard on the self-hosted v1 runners, one job per heavy file), run by the same action.
-    runs-on: ${{ fromJSON(format('["self-hosted","linux","{0}"]', matrix.runner || 'v1')) }}
+    # The same plan and the same machines as check.yml (GitHub's, one job per shard or heavy file), run by the same action.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -235,12 +286,17 @@ jobs:
   native:
     uses: ./.github/workflows/native.yml
   desktop:
+    needs: guard
     uses: ./.github/workflows/desktop.yml
+    with:
+      license_pubkey: ${{ needs.guard.outputs.license_pubkey }}
+      license_url: ${{ needs.guard.outputs.license_url }}
+      license_fingerprint: ${{ needs.guard.outputs.license_fingerprint }}
   desktop-release-files:
     # The DMG (about 127 MB) crosses the network once, into publish: the payload signed and handed between jobs carries only its SHA-256 sidecar. rc.2 spent 35 of 81 minutes pulling
     # the DMG into this job, sign and publish at about 0.18 MB/s.
     needs: [package, desktop]
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
@@ -284,7 +340,7 @@ jobs:
       && needs.client.result == 'success' && needs.kits.result == 'success' && needs.images.result == 'success'
       && needs.heavy.result == 'success' && needs.security.result == 'success'
       && ((needs.reuse.outputs.run != '' && needs.select.result == 'skipped' && needs.suite.result == 'skipped') || (needs.select.result == 'success' && needs.suite.result == 'success'))
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: echo "live gate passed"
@@ -292,9 +348,9 @@ jobs:
     needs: [guard, desktop-release-files, live]
     # explicit results (see live): with a reused suite, the skipped select and suite upstream of live would otherwise skip the real signing too
     if: always() && needs.guard.result == 'success' && needs.guard.outputs.dryrun != 'true' && needs.desktop-release-files.result == 'success' && needs.live.result == 'success'
-    # The only job that ever holds the real key. It has a runner label of its own that no other workflow names (scripts/release/runner-label.test.ts fails if one does), on a host that runs
-    # nothing else, and it runs in a container that is removed when the job ends. Never on the shared CI runners: code from an earlier PR job could have changed them.
-    runs-on: [self-hosted, linux, release-sign]
+    # The only job that ever holds the real key. It runs on a GitHub machine that is new for this job and runs nothing else (owner's yes, 24 Dec 2026), in a container that is removed when the job
+    # ends. The key stays in the release Environment below. No other job of any workflow may hold it.
+    runs-on: ubuntu-latest
     container:
       image: node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
       options: --cap-drop ALL --security-opt no-new-privileges
@@ -338,16 +394,26 @@ jobs:
           if grep -rIl "PRIVATE KEY" dist 2>/dev/null; then echo "a private key is in the signed output"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: release-signed, path: dist, if-no-files-found: error, retention-days: 7 }
+  # A practice run signs and publishes without waiting for the tests (the real sign job does wait), so this job turns the run red when the live gate did not pass or never ran.
+  practice-live:
+    needs: [guard, live]
+    if: always() && needs.guard.outputs.dryrun == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.live.result }}" = success
   sign-dryrun:
     needs: [guard, desktop-release-files]
     if: needs.guard.outputs.dryrun == 'true'
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: read }
     outputs:
       pub: ${{ steps.sign.outputs.pub }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - uses: actions/download-artifact@v4
         with: { name: release-files-desktop, path: dist }
       - id: sign
@@ -420,10 +486,12 @@ jobs:
   smoke:
     needs: [guard, publish, sign-dryrun]
     if: always() && needs.publish.result == 'success'
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: A fresh reader fetches the published channel, verifies it with the compiled-in key and unpacks the server tarball
         env:
           VERSION: ${{ needs.guard.outputs.version }}
@@ -450,7 +518,7 @@ jobs:
   cleanup-dryrun:
     needs: [guard, smoke]
     if: always() && needs.guard.outputs.dryrun == 'true' && needs.guard.result == 'success'
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: write }   # the smoke reads as a fresh reader and has no write access; only this job may delete the practice release
     env:
@@ -458,6 +526,8 @@ jobs:
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: A practice release is deleted again
         run: node scripts/release/cli.ts unpublish "$TAG"
   deploy:
@@ -469,10 +539,12 @@ jobs:
     # Sign waits for a person to approve, so the budget is measured to the live gate and the deploy, not to publish and smoke.
     needs: [guard, live, deploy]
     if: always()
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: Wall time of this run against the 25 minute tag budget (read from the API 30 jobs a page with retries; if it still does not answer, measured from the guard job's own clock)
         env:
           GH_TOKEN: ${{ github.token }}

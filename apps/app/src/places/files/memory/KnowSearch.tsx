@@ -28,9 +28,9 @@ import { each } from "./model.ts";
 import { Icon } from "./parts.tsx";
 
 export const EXAMPLE_QUESTIONS: readonly string[] = [
-  "How does Ian like to hear from us?",
+  "How do customers like to hear from us?",
   "What do we charge for a first demo?",
-  "When does Maya take demos?",
+  "Who takes the demos?",
 ];
 
 type Meaning = { state: "on" | "loading" | "not_set_up" | "degraded" | "off"; model?: string; hint?: string };

@@ -11,7 +11,7 @@ Save a guidance file (VYRE.md, AGENT.md, agent.toml, routine prompts): snapshot 
 | Grant level | edit |
 | Risk | medium |
 | Resource | file (/fileId) |
-| Gate | none |
+| Gate | authority (agents) when files.save_other(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

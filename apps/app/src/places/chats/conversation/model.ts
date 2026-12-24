@@ -252,6 +252,11 @@ export function pokedBy(m: Pick<Message, "blocks">, nameOf: (id: string) => stri
   const d = m.blocks.find((x) => x.type === "poked")?.data as { by?: unknown } | null | undefined;
   return d && typeof d.by === "string" ? `Poked by ${nameOf(d.by)}` : null;
 }
+/** The line under a message an agent filled in through an automation: which agent, and in whose name it went out. */
+export function filledLine(m: Pick<Message, "filledBy" | "author">, meId: string | undefined, nameOf: (id: string) => string): string | null {
+  if (m.filledBy === undefined) return null;
+  return `Filled in by ${nameOf(m.filledBy)} for ${m.author.id === meId ? "you" : nameOf(m.author.id)}, through an automation`;
+}
 export const isCard = (b: MessageBlock): boolean =>
   !isStep(b) && !isToolStep(b) && !isErrorBlock(b) && !isTurnStatus(b) && !QUIET_BLOCKS.has(b.type);
 export { isSystemLine, isTurnStatus, statusView, withoutAnswered } from "./status.ts";
@@ -431,7 +436,7 @@ export function terminalAskOf(
 /** The sign-in card a question carries (terminal.ask_signin, computers.browser.ask_signin): where, whose computer, which terminal or site; null for any other question. */
 export function signinAskOf(
   d: Record<string, unknown>,
-): { surface: "terminal" | "browser"; agentId: string; terminalId?: string; site?: string } | null {
+): { surface: "terminal" | "browser"; agentId: string; terminalId?: string; site?: string; signer?: string } | null {
   const c = d.card;
   if (!isRec(c) || c.kind !== "signin") return null;
   const surface = c.surface === "terminal" || c.surface === "browser" ? c.surface : null;
@@ -441,6 +446,8 @@ export function signinAskOf(
     agentId: c.agentId,
     ...(typeof c.terminalId === "string" && c.terminalId !== "" ? { terminalId: c.terminalId } : {}),
     ...(typeof c.site === "string" && c.site !== "" ? { site: c.site } : {}),
+    // beside the card, not in it: the chat says whose sign-in it is, never the agent
+    ...(typeof d.signer === "string" ? { signer: d.signer } : {}),
   };
 }
 

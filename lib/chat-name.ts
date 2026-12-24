@@ -1,6 +1,6 @@
 // One name for a chat, the same wherever it is shown (owner rule, 4 Nov 2026): the sidebar, the header, the tabs, search and notifications all ask this file.
 //   1. A direct message with a person is named after that person.
-//   2. Any other chat is named by its title. Until it has a real title it shows the other people in it ("Dex", "Dex and Aliza").
+//   2. Any other chat is named by its title. Until it has a real title it shows the other people in it ("Dex", "Dex and Alina").
 //   3. The title is made automatically after the first real request, never from a greeting. 2 to 5 plain words. It is made again once if the first one came from a thin request, and never after a person renames the chat.
 
 /** What an untitled chat is stored as. */
@@ -18,7 +18,7 @@ export interface NameInput {
   people: readonly string[];
 }
 
-/** "Dex", "Dex and Aliza", "Dex, Aliza and Omar", "Dex, Aliza, Omar and 2 more". */
+/** "Dex", "Dex and Alina", "Dex, Alina and Omar", "Dex, Alina, Omar and 2 more". */
 export function joinNames(names: readonly string[]): string {
   const n = names.filter((x) => x !== "");
   if (n.length <= 1) return n[0] ?? "";

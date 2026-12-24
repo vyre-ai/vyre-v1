@@ -12,6 +12,9 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 
+// these tests send details an action does not declare on purpose, as an attacker would: they are taken off, as in the product, instead of failing the call
+process.env["VYRE_TEST_UNDECLARED"] = "allow";
+
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
     ok: true,

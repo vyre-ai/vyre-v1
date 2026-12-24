@@ -1,0 +1,20 @@
+{
+  "module": "tv",
+  "capabilities": {
+    "tv.add@1": "2600d600db4b4aa42c8cae5e45e59f8ec2babc1c08145681c088e1f8faf75a5e",
+    "tv.change@1": "f68bd25413742d02e233e8c0ee3325092d7d69bbbbe2f122ae71c1b3fbaef5ea",
+    "tv.code@1": "539bd1ca94a91f9d7fcc2f575fe9c236df96d75c9a63dc2f35a837cb8413d1a9",
+    "tv.move@1": "d628fbc9c2e709e90c04ea7aa672426e710c0a4c2f83529731dced5383f9f7f7",
+    "tv.pair@1": "59852ebe2b40bbcd96a91496892dfb6ed6c0a38c0ed65d7147d6f5bd83f67083",
+    "tv.remove@1": "09b3d720940d267fdbc994054e43e6856f78d98d5a6fe3c234a4ed7ec718cdb4",
+    "tv.screen@1": "649cb4b7184dac7cf7708921c4d0dc88990d7d09f2a027b7324d54fe509a7ba2",
+    "tv.screens@1": "d9f70228b4bc475a670b869426ce03ec1e116d583eeeaff3945e262ab64d0dfb",
+    "tv.show@1": "815e2904d9cb7f89e0271f3e51e37f8ac7e0b650fbe9722c6d5b5aa4a9c9764c",
+    "tv.stop@1": "896632e5c9ad03ab5ce2c31277bb0b6457f1b2c1f6a7225de26e6b1a86c9492c"
+  },
+  "events": {
+    "tv.changed": "2776fd29aec7ca2ed25b11dc2b6eead9cc39dd671154f2d65cd6b7a38e6daa30",
+    "tv.paired": "689eda404cff9ff993f328e71a1c599b9fd5264cce67316606814ee7e2b058ce",
+    "tv.stopped": "8a012248e5b63daa6d33eecd75dceeb40c12d1798a41bfe8cb9ffe9be114cafb"
+  }
+}

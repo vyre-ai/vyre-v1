@@ -11,7 +11,7 @@ Delete a task (Undo restores it); a held act or a task a Run waits on is cancele
 | Grant level | use |
 | Risk | medium |
 | Resource | task (/taskId) |
-| Gate | none |
+| Gate | authority (rules) when tasks.takes_off_list(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -36,6 +36,7 @@ type In = {
 type Out = {
   goals: Array<{
       goalId: string;
+      threadId?: string;
       title: string;
       line: string;
       ended?: "done" | "missed" | "stopped";
@@ -86,6 +87,7 @@ type Out = {
           ]
         },
         "target": 1,
+        "threadId": "thr_a1b2c3",
         "title": "example",
         "value": 1
       }

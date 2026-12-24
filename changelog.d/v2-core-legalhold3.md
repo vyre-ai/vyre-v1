@@ -1,0 +1,2 @@
+- A legal hold can no longer be stepped around. Nothing can be moved out of a folder on hold, and a record type or a field can not be deleted while a record in it is on hold. A hold on a person also keeps the records they made and the files in which they wrote a version. A hold on somebody who does not exist is refused.
+- A message in a chat on legal hold can no longer be edited, because an edit writes over the old words. A person on hold can not be taken out of the company while that would empty their own memories: release the hold first, or suspend them.

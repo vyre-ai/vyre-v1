@@ -1,4 +1,6 @@
 // One handler per notifications capability (22). Sending, lists, settings, mutes, away and delegates live in rules.ts; device tokens and the push payload in push.ts.
+import { act } from "./act.ts";
+import { wordsGet, wordsSet } from "./urgent.ts";
 import { kindSetLevel } from "./kinds.ts";
 import { pushRegister, pushUnregister } from "./push.ts";
 import {
@@ -24,6 +26,7 @@ import {
 } from "./rules.ts";
 
 export const handlers = {
+  "notifications.act": act,
   "notifications.away.clear": awayClear,
   "notifications.away.get": awayGet,
   "notifications.away.who": awayWho,
@@ -45,5 +48,7 @@ export const handlers = {
   "notifications.rules.get": rulesGet,
   "notifications.rules.set": rulesSet,
   "notifications.send": sendCap,
+  "notifications.urgent_words.get": wordsGet,
+  "notifications.urgent_words.set": wordsSet,
   "notifications.unseen_by_thread": unseenByThread,
 };

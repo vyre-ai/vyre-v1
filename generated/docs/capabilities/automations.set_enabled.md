@@ -11,7 +11,7 @@ Turn an Automation on or off
 | Grant level | edit |
 | Risk | medium |
 | Resource | automation (/automationId) |
-| Gate | none |
+| Gate | authority (rules) when automations.enables_others(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -126,6 +126,7 @@ type Out = {
           afterHours: number;
         }>;
     };
+    createdBy?: string;
     createdAt: number;
     updatedAt: number;
     runsAs?: string;
@@ -180,6 +181,7 @@ type Out = {
         ]
       },
       "createdAt": 1760000000000,
+      "createdBy": "example",
       "definition": {
         "ai": {
           "backupKeyId": "example",

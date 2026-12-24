@@ -1,0 +1,1 @@
+- When a chat is made into a channel, the old chat keeps a line that opens the channel.

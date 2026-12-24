@@ -5,11 +5,20 @@ import assert from "node:assert/strict";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { hostCalls } from "../impl.ts";
 
-test("owned_by lists the projects the person leads", () => {
-  const ctx = { db: { all: () => [{ projectId: "prj_1" }, { projectId: "prj_2" }] } } as unknown as Ctx;
-  const out = hostCalls["projects.owned_by"](ctx, { person: "usr_a" });
+test("owned_by lists the projects the person leads, also when their names can not be read", async () => {
+  const warned: string[] = [];
+  const ctx = {
+    db: { all: () => [{ projectId: "prj_1" }, { projectId: "prj_2" }] },
+    log: { warn: (_: string, x: { projectId: string }) => warned.push(x.projectId) },
+  } as unknown as Ctx;
+  const out = await hostCalls["projects.owned_by"](ctx, { person: "usr_a" });
   assert.equal(out.projects.count, 2);
   assert.deepEqual(out.projects.ids, ["prj_1", "prj_2"]);
+  assert.deepEqual(
+    out.projects.sample.map((x) => x.title),
+    ["prj_1", "prj_2"],
+  );
+  assert.deepEqual(warned, ["prj_1", "prj_2"], "and the log says so");
 });
 
 test("reassign gives each project the new lead and removes the old one, as the caller", async () => {

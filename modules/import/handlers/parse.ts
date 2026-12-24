@@ -1,7 +1,7 @@
 // Import: stage a source (spec 2.9 Lifecycle, 2.10) and suggest a mapping. A parse reads the source into a session that expires after 24 hours and reports its tables and columns with what they
 // look like; it changes no record and no record type. suggest_mapping offers which column feeds which field of a record type, and which columns could become new fields.
 import { airtable, notion, sheets } from "../providers.ts";
-import { call, clean, codeOf, createSession, ensure, raise, staged, tableOf } from "../projections.ts";
+import { call, clean, codeOf, createSession, ensure, raise, staged, tableOf, tolerant } from "../projections.ts";
 import type { ImportCtx, In, Session, Table } from "../projections.ts";
 import { suggest, slug } from "../mapping.ts";
 import type { FieldInfo } from "../mapping.ts";
@@ -39,6 +39,12 @@ async function readText(ctx: ImportCtx, fileId: string): Promise<string> {
     throw e;
   }
 }
+/** The file's name and version: a question about the import says the name, and the commit refuses another version. What can't be read is left out. */
+async function fileFacts(ctx: ImportCtx, fileId: unknown): Promise<Pick<Table, "file" | "fileId" | "fileVersion">> {
+  if (typeof fileId !== "string") return {};
+  const got = await tolerant<{ file?: { name?: string; version?: number } }>(ctx, "files.get", { fileId }, {});
+  return clean({ file: got.file?.name, fileId, fileVersion: got.file?.version }) as Pick<Table, "file" | "fileId" | "fileVersion">;
+}
 async function readBytes(ctx: ImportCtx, fileId: string): Promise<Uint8Array> {
   const r = await call<{ base64?: string }>(ctx, "files.read", { fileId, as: "base64" });
   return new Uint8Array(Buffer.from(r.base64 ?? "", "base64"));
@@ -55,7 +61,7 @@ export async function parseCsv(ctx: ImportCtx, input: In): Promise<unknown> {
   const grid = parseCsvText(text, delimiter);
   const table = tableFrom("CSV", grid, input.hasHeader !== false);
   nonEmpty(ctx, [table], "That CSV");
-  return summary(createSession(ctx, "csv", [table]));
+  return summary(createSession(ctx, "csv", [{ ...table, ...(await fileFacts(ctx, input.fileId)) }]));
 }
 
 // ---- parse_excel ----
@@ -77,7 +83,8 @@ export async function parseExcel(ctx: ImportCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.bad_input", "That workbook has no sheet by that name.", { sheets: book.map((s) => s.name) });
   const tables = picked.map((s) => tableFrom(s.name, s.rows)).filter((t) => t.columns.length > 0);
   nonEmpty(ctx, tables, "That workbook");
-  return summary(createSession(ctx, "excel", tables));
+  const named = await fileFacts(ctx, input.fileId);
+  return summary(createSession(ctx, "excel", tables.map((t) => ({ ...t, ...named }))));
 }
 
 // ---- parse_airtable, parse_notion, parse_google_sheets ----

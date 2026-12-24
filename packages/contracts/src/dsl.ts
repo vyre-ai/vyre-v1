@@ -127,13 +127,16 @@ export interface CapOpts {
   level?: Level | "member";
   risk?: Risk;
   emits?: EventName[];
-  gate?: string | { act: string; when?: string; reason?: string };
+  gate?: string | { act: string; scope?: string; when?: string; reason?: string };
   idem?: "key" | "natural" | "none";
+  /** The handler saves the key with what it makes, so a call that began and never finished may be made again (CapabilityDef.dedupesByKey). */
+  dedupes?: true;
   audit?: "always" | "sensitive" | "none";
   label?: "check" | "filter";
   offline?: "patch" | "queue" | "online";
   run?: { kind: string; stoppable: boolean };
   rate?: { n: number; perSeconds: number; scope: "principal" | "space" };
+  rateByInput?: { pointer: string; n: number; perSeconds: number };
   tool?: Toolset; // MCP toolset; omitted = no MCP tool
   mcpName?: string;
   deferred?: boolean;
@@ -252,11 +255,13 @@ function makeCap(kind: CapabilityDef["effects"], name: string, summary: string, 
     ...(gate ? { gate } : {}),
     emits: o.emits ?? [],
     idempotency: idem,
+    ...(o.dedupes ? { dedupesByKey: true } : {}),
     ...(o.audit ? { audit: o.audit } : {}),
     ...(o.label ? { label: o.label } : {}),
     ...(o.offline ? { offline: o.offline } : {}),
     ...(o.run ? { run: o.run } : {}),
     ...(o.rate ? { rate: o.rate } : {}),
+    ...(o.rateByInput ? { rateByInput: o.rateByInput } : {}),
     surfaces,
     examples: [{ name: "example", input: o.ex?.input ?? sample(input), output: o.ex?.output ?? sample(output) }],
     ...(o.forbids ? { forbids: o.forbids } : {}),

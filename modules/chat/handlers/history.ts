@@ -8,7 +8,7 @@
 import { askerOf, ensure, membersOf, refOf, threadBy } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { ensureTranscript, seenRows, stepRow } from "./g24d.ts";
-import { rootOf, startsAlone } from "./post.ts";
+import { canSpeak, rootOf, startsAlone } from "./may-read.ts";
 import { readFloor } from "./floor.ts";
 
 type Row = Record<string, unknown>;
@@ -184,7 +184,8 @@ export async function historySearch(ctx: ChatCtx, input: HistoryInput): Promise<
     let t = may.get(id);
     if (t === undefined) {
       const th = threadBy(ctx.db, id);
-      t = th && mayRecall(ctx, th) ? th : null;
+      // a place in the chat above is not enough: a thread narrowed to some people is found by those people only
+      t = th && canSpeak(ctx, th) && mayRecall(ctx, th) ? th : null;
       may.set(id, t);
     }
     return t;

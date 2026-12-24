@@ -67,6 +67,8 @@ export interface SpaceKeyState {
   state?: "ok" | "failing";
   mayManage?: boolean;
   models?: readonly string[];
+  /** What the Space may spend a month on its keys and paid tools, in dollars (0 is no budget); read from the Space's budget setting. */
+  budgetDollars?: number;
 }
 /** Whether the Space covers the person, and who to ask when it does not. Never a dead end: there is always something to do next. */
 export interface SpaceAiWords {
@@ -83,7 +85,7 @@ export function modelsShort(models: readonly string[] = [], shown = 3): string {
 }
 
 /** `key` is null while it loads and "error" when the Space did not answer. `admin` is the name of someone who can add a Space AI key; null when not known. */
-export function spaceAiWords(key: SpaceKeyState | null | "error", admin: string | null): SpaceAiWords {
+function spaceKeyWords(key: SpaceKeyState | null | "error", admin: string | null): SpaceAiWords {
   const ask = admin ? `Ask ${admin}` : "Ask the Space owner or an admin";
   if (key === null) return { covered: false, title: "Checking this Space's AI key", line: "", models: "" };
   if (key === "error")
@@ -103,7 +105,7 @@ export function spaceAiWords(key: SpaceKeyState | null | "error", admin: string 
     return {
       covered: true,
       title: "You're covered",
-      line: `${named} works for you${serves ? " for the models below" : ""}.${lacks.length > 0 ? ` It has no ${lacks.join(", ")} models: connect your own sign-in to use those.` : ""}`,
+      line: `${named} works for you${serves ? " for the models below" : ""}.${lacks.length > 0 ? ` It has no ${lacks.join(", ")} models: connect your own sign-in to use those.` : ""}${key.budgetDollars !== undefined && key.budgetDollars > 0 ? ` Your agents can spend up to $${key.budgetDollars.toLocaleString("en-US")} a month on the Space key. Change it.` : ""}`,
       models: modelsShort(key.models),
     };
   if (key.set)
@@ -137,7 +139,7 @@ type PrincipalRow = { id: string; kind: string; name: string; status: string; ro
 
 const holds = (p: PrincipalRow, role: string): boolean =>
   p.roles.some((r) => r.toLowerCase().replace(/^rol_/, "") === role);
-/** Someone who can add a Space AI key, named with their role: "Imran Ibarra (owner)", else an admin. Never the person asking. */
+/** Someone who can add a Space AI key, named with their role: "Ilian Ibarra (owner)", else an admin. Never the person asking. */
 export function adminOf(principals: readonly PrincipalRow[], me?: string): string | null {
   const people = principals.filter(
     (p) => p.kind === "person" && p.status === "active" && p.id !== me && p.name.trim() !== "",
@@ -152,8 +154,8 @@ export function adminOf(principals: readonly PrincipalRow[], me?: string): strin
 export async function readSpaceAi(
   call: Call,
   o: { me?: string; fallbackAdmin?: string | null } = {},
-): Promise<{ key: SpaceKeyState | "error"; admin: string | null }> {
-  const [key, people] = await Promise.all([
+): Promise<{ key: SpaceKeyState | "error"; admin: string | null; own: number }> {
+  const [key, people, own, budget] = await Promise.all([
     call("providers.space_key.get", {}).then(
       (k) => k as SpaceKeyState,
       () => "error" as const,
@@ -162,6 +164,28 @@ export async function readSpaceAi(
       (x) => (x as { principals?: PrincipalRow[] }).principals ?? [],
       () => [] as PrincipalRow[],
     ),
+    // the accounts of the person's own that work: they cover them even when the Space has no key for everyone
+    call("providers.list", {}).then(
+      (x) => ((x as { providers?: { scope?: string; state?: string }[] }).providers ?? []).filter((p) => p.scope === "mine" && p.state === "ok").length,
+      () => 0,
+    ),
+    // the Space's monthly budget, for the line that tells people what their agents may spend; a refusal leaves the line out
+    call("settings.get", { key: "engine.space_budget" }).then(
+      (x) => Number((x as { row?: { value?: unknown } } | null)?.row?.value),
+      () => Number.NaN,
+    ),
   ]);
-  return { key, admin: adminOf(people, o.me) ?? o.fallbackAdmin ?? null };
+  const withBudget = key !== "error" && Number.isFinite(budget) && budget >= 0 ? { ...key, budgetDollars: budget } : key;
+  return { key: withBudget, admin: adminOf(people, o.me) ?? o.fallbackAdmin ?? null, own };
+}
+
+/**
+ * What the "Connect your AI" places say about the person's AI: the Space key when it covers them, and else their own account when they have one (`own` counts the accounts of their own that work).
+ * Only when neither covers them does it say the Space has no key, with who to ask.
+ */
+export function spaceAiWords(key: SpaceKeyState | null | "error", admin: string | null, own = 0): SpaceAiWords {
+  const w = spaceKeyWords(key, admin);
+  if (w.covered || own <= 0 || key === null) return w;
+  const noKey = key !== "error" && !key.set ? " The Space has no AI key for everyone yet." : "";
+  return { covered: true, title: "You're covered", line: `${own === 1 ? "Your own AI account works" : "Your own AI accounts work"} for you.${noKey}`, models: "" };
 }

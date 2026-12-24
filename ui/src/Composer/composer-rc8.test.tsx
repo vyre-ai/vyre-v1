@@ -23,6 +23,7 @@ import {
   groupSenders,
   initialState,
   lowSuggestion,
+  modeInfo,
   nextMode,
   popupFor,
   resetLabel,
@@ -164,6 +165,8 @@ test("the settings dot shows only while something is off its default (a mode oth
   assert.equal(nextMode("auto"), "ask");
   assert.equal(nextMode("ask"), "plan");
   assert.equal(nextMode("plan"), "auto");
+  assert.equal(nextMode("never"), "auto", "the keys leave Never ask and never pass into it");
+  assert.equal(modeInfo("never").label, "Never ask");
   const plain = { ...agents[0]!, effort: "medium" as const };
   const out = clean(
     renderToStaticMarkup(
@@ -589,8 +592,8 @@ const SENDERS: ComposerSender[] = [
   {
     id: "mbx_1",
     channel: "email",
-    name: "Imran Ibarra",
-    address: "imran@example.test",
+    name: "Ilian Ibarra",
+    address: "ilian@example.test",
     via: "Gmail",
     provider: "gmail",
     default: true,
@@ -652,7 +655,7 @@ test("the From picker groups every sender by service with its logo and address, 
       );
     }
     const root = await mount(createRoot, <Host />);
-    assert.match(textOf(find(root, "from-name")), /Imran Ibarra/);
+    assert.match(textOf(find(root, "from-name")), /Ilian Ibarra/);
     await press(find(root, "from-pick"));
     const menu = textOf(find(root, "from-menu"));
     assert.ok(

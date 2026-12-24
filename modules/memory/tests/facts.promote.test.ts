@@ -208,7 +208,7 @@ test("only a current fact the person can see is promoted, and not into the layer
   const mine = await danaFact(h, "Dana avoids Monday meetings");
   await assert.rejects(
     () => promote(omar.ctx, { factId: mine, toLayer: "space" }),
-    (e) => codeOf(e) === "permission.no_grant",
+    /There is no such fact/,
   );
 });
 

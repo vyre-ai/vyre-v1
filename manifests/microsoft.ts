@@ -280,6 +280,7 @@ const capabilities = [
     "ms.user.complete",
     "Finish signing in from the callback: the state and the code, or the error Microsoft sent when the person declined. Only who started it can finish it. Makes the mailbox and starts its first sync",
     {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { state: t.str(), code: t.opt(t.str()), error: t.opt(t.str()) },
       out: { accountId: t.str(), email, mailboxId: t.opt(id.mailbox) },
       emits: ["microsoft.user_connected"],
@@ -373,6 +374,7 @@ const capabilities = [
     "ms.directory.import",
     "Invite chosen people from the directory: one invitation each with their work address and role, returned as links to send once a person approves",
     {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { people: t.arr(t.obj({ email, role: id.role }), { minItems: 1, maxItems: 100 }) },
       out: {
         invited: t.arr(t.obj({ email, inviteId: id.invite, link: t.str() })),

@@ -1,0 +1,108 @@
+// Putting a person's files into Files before a message goes out. One way for every chat: the 1.0 conversation and the new one.
+import type { CapMap } from "../../../generated/types.ts";
+import { toBase64 } from "../../../lib/speech.ts";
+
+export interface UploadData {
+  call(cap: string, input: unknown): Promise<unknown>;
+  putBlob?: ((url: string, bytes: Uint8Array) => Promise<void>) | undefined;
+}
+/** A chosen file: its name, what it holds and what kind it says it is. */
+export interface UploadFile {
+  name: string;
+  file?: unknown;
+  mime?: string;
+}
+
+/** Most bytes sent inline in one call; a bigger file goes through the one-time upload address. */
+export const INLINE_LIMIT = 3 * 1024 * 1024;
+
+const withSuffix = (name: string, n: number): string => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
+};
+
+interface BlobLike {
+  arrayBuffer(): Promise<ArrayBuffer>;
+  size?: number;
+  type?: string;
+}
+const isBlob = (v: unknown): v is BlobLike =>
+  typeof v === "object" && v !== null && typeof (v as BlobLike).arrayBuffer === "function";
+
+/** The folder chat uploads go to: "Chat uploads" in the person's Personal folder, made the first time. */
+export async function uploadFolder(data: Pick<UploadData, "call">): Promise<string> {
+  const tree = (await data.call("files.tree", {})) as CapMap["files.tree"]["out"];
+  const root = tree.roots.find((r) => r.key === "personal" && r.folderId);
+  if (!root?.folderId) throw new Error("No place to keep the file");
+  const list = (await data.call("files.list", {
+    section: "personal",
+    folder: root.folderId,
+  })) as CapMap["files.list"]["out"];
+  const have = list.folders.find((f) => f.name === "Chat uploads");
+  if (have) return have.folderId;
+  const made = (await data.call("files.folder.create", {
+    parentId: root.folderId,
+    name: "Chat uploads",
+    idempotencyKey: `chat-uploads:${root.folderId}`,
+  })) as CapMap["files.folder.create"]["out"];
+  return made.folder.folderId;
+}
+
+/** Store each file in Files and return their ids, in order. A name already taken in the folder gets (2), (3). Nothing is sent if one cannot be read. */
+export async function uploadAttachments(
+  data: UploadData,
+  files: readonly UploadFile[],
+  key: string,
+): Promise<string[]> {
+  if (files.length === 0) return [];
+  return storeFiles(data, await uploadFolder(data), files, key);
+}
+
+/** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3)). */
+export async function storeFiles(
+  data: UploadData,
+  folderId: string,
+  files: readonly UploadFile[],
+  key: string,
+): Promise<string[]> {
+  const ids: string[] = [];
+  try {
+    for (const [i, f] of files.entries()) {
+      if (!isBlob(f.file)) throw new Error(`${f.name} cannot be read`);
+      const bytes = new Uint8Array(await f.file.arrayBuffer());
+      const mime = f.mime || f.file.type || "application/octet-stream";
+      let content: { base64: string } | { blobId: string };
+      if (bytes.length <= INLINE_LIMIT) content = { base64: toBase64(bytes) };
+      else {
+        if (!data.putBlob) throw new Error(`${f.name} is too large to send here`);
+        const slot = (await data.call("files.upload_url", {
+          size: bytes.length,
+          mime,
+        })) as CapMap["files.upload_url"]["out"];
+        await data.putBlob(slot.url, bytes);
+        content = { blobId: slot.blobId };
+      }
+      let made: CapMap["files.create"]["out"] | undefined;
+      for (let n = 1; n <= 20 && !made; n++) {
+        try {
+          made = (await data.call("files.create", {
+            folderId,
+            name: n === 1 ? f.name : withSuffix(f.name, n),
+            content,
+            mime,
+            idempotencyKey: `${key}:${i}:${n}`,
+          })) as CapMap["files.create"]["out"];
+        } catch (e) {
+          if (!/duplicate/.test(JSON.stringify(e) + String((e as { code?: unknown })?.code ?? ""))) throw e;
+        }
+      }
+      if (!made) throw new Error(`${f.name} could not be saved`);
+      ids.push(made.file.fileId);
+    }
+  } catch (e) {
+    // the files stored before the failure are handed back on the error, so the send keeps them and a retry does not upload them again
+    if (e !== null && typeof e === "object") (e as { stored?: string[] }).stored = [...ids];
+    throw e;
+  }
+  return ids;
+}

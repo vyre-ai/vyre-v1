@@ -20,7 +20,7 @@ export function personFor(ctx: ChatCtx, t: ThreadRec): string | undefined {
 
 const ANSWER_ONLY = [{ key: "answer", label: "Answer", note: "required" }];
 
-interface Ask {
+export interface Ask {
   kind: "answer" | "approve";
   blockId: string;
   planId?: string;

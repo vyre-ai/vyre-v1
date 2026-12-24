@@ -72,7 +72,7 @@ test("a chat's tab carries the chat's one name: the person for a direct message,
       ? { agents: [{ agentId: "agt_dex", name: "Dex" }] }
       : {
           principals: [
-            { id: "usr_aliza", name: "Aliza" },
+            { id: "usr_alina", name: "Alina" },
             { id: "usr_me", name: "Me" },
           ],
         };
@@ -84,10 +84,10 @@ test("a chat's tab carries the chat's one name: the person for a direct message,
       agents: [],
       members: [
         { kind: "person", id: "usr_me" },
-        { kind: "person", id: "usr_aliza" },
+        { kind: "person", id: "usr_alina" },
       ],
     }),
-    "Aliza",
+    "Alina",
   );
   assert.equal(
     await resolve({ kind: "chat", agents: [{ agentId: "agt_dex" }], members: [{ kind: "person", id: "usr_me" }] }),
@@ -99,10 +99,10 @@ test("a chat's tab carries the chat's one name: the person for a direct message,
       agents: [{ agentId: "agt_dex" }],
       members: [
         { kind: "person", id: "usr_me" },
-        { kind: "person", id: "usr_aliza" },
+        { kind: "person", id: "usr_alina" },
       ],
     }),
-    "Dex and Aliza",
+    "Dex and Alina",
   );
   assert.equal(
     await resolve({ kind: "chat", title: "GHL onboarding goal", agents: [{ agentId: "agt_dex" }], members: [] }),

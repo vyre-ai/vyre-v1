@@ -119,7 +119,7 @@ test("asked about one item it can see, the caller also learns how many Automatio
       items: (who.id === alice.id ? ["#Acme_API"] : handles).map((h, i) => ({
         id: `vit_${i}`,
         handle: h,
-        yourLevel: "use",
+        yourLevel: who.id === alice.id ? "edit" : "use",
       })),
     }),
   });

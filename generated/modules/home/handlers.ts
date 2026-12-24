@@ -13,5 +13,6 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "home.dismiss_checklist": Handler<"home.dismiss_checklist", X>;
   "home.mark_digest_seen": Handler<"home.mark_digest_seen", X>;
   "home.routines_today": Handler<"home.routines_today", X>;
+  "home.undo_item": Handler<"home.undo_item", X>;
   "home.write_digest": Handler<"home.write_digest", X>;
 }

@@ -400,6 +400,7 @@ export default defineManifest({
       },
     ),
     write("sites.publish", "Serve a non-public site: space or private access, or a password on its domain", {
+      gate: { act: "post" },
       in: deployTarget,
       out: { site: siteRow },
       on: ["site", "/siteId"],
@@ -691,6 +692,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("sites.domain_set", "Add or remove a site domain", {
+      gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
       in: { siteId, domain: t.str(), remove: t.opt(t.bool()) },
       out: { dnsOk: t.bool() },
       on: ["site", "/siteId"],
@@ -700,6 +702,7 @@ export default defineManifest({
       team: true,
     }),
     create("sites.domain_add", "Add a custom domain: returns the DNS records to set; TLS is automatic", {
+      gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
       in: { siteId, domain: t.str() },
       out: { domain: t.str(), records: t.arr(dnsRecord), state: t.enm("waiting_dns", "issuing", "live") },
       on: ["site", "/siteId"],
@@ -727,6 +730,7 @@ export default defineManifest({
           port: t.opt(t.int({ minimum: 1, maximum: 65535 })),
           computerId: t.opt(id.computer),
           artifactId: t.opt(id.site),
+          note: t.opt(t.str()),
           expectedUpdatedAt: t.opt(
             t.ts({
               description:
@@ -736,7 +740,7 @@ export default defineManifest({
           thumb: t.opt(
             t.str({
               description:
-                "A small picture of the page taken at publish, as a png, jpeg or webp data URL (about 120 by 80)",
+                "Small picture of the page: png, jpeg or webp data URL, about 120x80",
             }),
           ),
         },
@@ -754,6 +758,12 @@ export default defineManifest({
             description:
               "True only when the person's app opened it in a tab. False: it is published and the chat card has Open; do not say it opened",
           }),
+          leftOut: t.opt(
+            t.arr(t.str(), {
+              description:
+                "Files of the folder that could not be put into the page, so the page cannot load them. Put their content into index.html, or say they are missing",
+            }),
+          ),
         },
         make: ["site", "/folderId"],
         perm: null,
@@ -766,7 +776,19 @@ export default defineManifest({
     ),
     write("sites.artifact_open", "A short-lived address that opens an artifact for the asker", {
       in: { artifactId: id.site },
-      out: { path: t.str(), url: t.opt(t.str()), expiresAt: t.ts(), checked: t.opt(t.bool()) },
+      out: {
+        path: t.str(),
+        url: t.opt(t.str()),
+        expiresAt: t.ts(),
+        checked: t.opt(t.bool()),
+        title: t.opt(t.str()),
+        updatedAt: t.opt(t.ts()),
+        versions: t.opt(
+          t.arr(
+            t.obj({ n: t.int(), by: t.str(), byName: t.opt(t.str()), model: t.opt(t.str()), at: t.ts(), note: t.opt(t.str()) }),
+          ),
+        ),
+      },
       on: ["site", "/artifactId"],
       level: "view",
       tool: "sites",
@@ -796,6 +818,7 @@ export default defineManifest({
       },
     ),
     write("sites.staging_password_set", "Choose the sealed Vault key protecting staging (shared by its previews)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
       in: { siteId, vaultHandle: id.handle },
       out: { ok: t.bool() },
       on: ["site", "/siteId"],
@@ -1122,6 +1145,7 @@ export default defineManifest({
       "sites.addon_add",
       "Give a site its own Postgres or Redis (DATABASE_URL, REDIS_URL); data survives redeploys",
       {
+        gate: { act: "authority", scope: "money", when: "gate.by_actor(input)" },
         in: { siteId, kind: t.enm("postgres", "redis") },
         out: { addon },
         on: ["site", "/siteId"],
@@ -1170,6 +1194,8 @@ export default defineManifest({
         in: { siteId, next: t.opt(t.str()) },
         out: { url: t.str(), expiresAt: t.ts() },
         on: ["site", "/siteId"],
+        level: "view",
+        idem: "natural",
       },
     ),
   ],

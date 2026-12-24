@@ -9,6 +9,7 @@ import { agentBy, agentOf, allows, canSee, ensure, raise, tolerant } from "../pr
 import type { AgentRec, AgentsCtx } from "../projections.ts";
 import { eraseWhere, tryAll, tryRun } from "../../../lib/erase-agent.ts";
 import { dateIn } from "../../../lib/zones.ts";
+import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
 export { eraseWhere };
 import type { Footprint } from "../../../lib/erase-agent.ts";
 export type { Footprint };
@@ -76,8 +77,10 @@ export function refuseKind(ctx: AgentsCtx, a: AgentRec): void {
 /** Press "Delete for good" on an agent in Trash: the job is recorded and starts at once; the answer is that it is deleting. Pressing again changes nothing. */
 export async function deleteForGood(ctx: AgentsCtx, input: { agentId: string }): Promise<{ erasing: boolean }> {
   ensure(ctx.db);
-  // only a person presses this: an agent (acting for a person too), a service, an Automation step or an outside tool is refused before anything else
-  if (ctx.principal.kind !== "person")
+  // only a person decides this. A person presses it, or says yes to the question an agent's ask became: the Gate then runs that very call again, and only that call counts (a yes to something else that
+  // ends up here does not carry over). Anything else is refused before anything is read.
+  const yes = ctx.callerCap === "gate.release" ? ctx.approvedBy : undefined;
+  if (ctx.principal.kind !== "person" && (yes === undefined || ctx.principal.id === input.agentId))
     raise(ctx, "validation.precondition_failed", "Only a person can delete an agent for good.", {
       reason: "person_only",
     });
@@ -85,8 +88,8 @@ export async function deleteForGood(ctx: AgentsCtx, input: { agentId: string }):
   const a = agentBy(ctx.db, input.agentId, true);
   // whoever manages it (its owner, or an admin) may; anyone else is told the agent does not exist, as for any agent they cannot see
   const owner = a?.ownerId ?? (have ? String(have["ownerId"]) : undefined);
-  const asker = ctx.actingFor ?? ctx.principal.id;
-  if (owner === undefined || (owner !== asker && !mayManage(ctx, a ?? ({ ownerId: owner } as AgentRec))))
+  const asker = yes ?? ctx.actingFor ?? ctx.principal.id;
+  if (owner === undefined || (owner !== asker && !managesAgents(ctx, yes)))
     raise(ctx, "validation.not_found", "That agent does not exist.");
   if (have) {
     // pressing again on a job that failed is "Try again": it goes at once instead of waiting for its back-off
@@ -100,8 +103,29 @@ export async function deleteForGood(ctx: AgentsCtx, input: { agentId: string }):
     raise(ctx, "validation.precondition_failed", "Move the agent to Trash first, then delete it for good.", {
       reason: "not_in_trash",
     });
-  start(ctx, a, ctx.actingFor ?? ctx.principal.id);
+  if (await agentHeld(ctx, a)) onHold(ctx, "agent");
+  start(ctx, a, asker);
   return { erasing: true };
+}
+
+/**
+ * Is anything this would delete on legal hold: the agent's person, one of its chats, its folder or something in it, something it remembers? Asked before the first step, because half an agent cannot be put back. The modules that keep the
+ * chats, the files and the memory ask again right before they delete. An answer that cannot be read is an error, and nothing is deleted.
+ */
+async function agentHeld(ctx: AgentsCtx, a: { id: string; ownerId: string; folderId?: string | undefined }, asking: (step: string) => void = () => {}): Promise<boolean> {
+  if ((await heldAmong(ctx, [{ id: a.id, under: [a.ownerId] }])).held.size > 0) return true;
+  for (const m of ["chat", "files", "memory"]) {
+    asking(m);
+    try {
+      const f = (await ctx.call?.(stepCall(m), { input: { agentId: a.id, folderId: a.folderId, dry: true } })) as
+        | Footprint
+        | undefined;
+      if (f?.held === true) return true;
+    } catch (e) {
+      if (code(e) !== "validation.unknown_capability") throw e;
+    }
+  }
+  return false;
 }
 
 function start(ctx: AgentsCtx, a: AgentRec, by: string): void {
@@ -181,7 +205,11 @@ export async function deletePreview(ctx: AgentsCtx, input: { agentId: string }) 
         ? "Backups made before today still hold a copy until they are rotated out."
         : `Backups made before today still hold a copy for ${days} days.`,
     ...(days !== undefined ? { backupsKeptDays: days } : {}),
-    ...(a.kind === "assistant" ? { refused: "A person's Assistant stays with them and cannot be deleted." } : {}),
+    ...(a.kind === "assistant"
+      ? { refused: "A person's Assistant stays with them and cannot be deleted." }
+      : (await agentHeld(ctx, a))
+        ? { refused: "This agent is on legal hold and can't be deleted" }
+        : {}),
   };
 }
 
@@ -229,6 +257,12 @@ const mayManage = (ctx: AgentsCtx, a: AgentRec): boolean => {
   return ctx.authorize !== undefined && allows(ctx, "access.manage", "manage", "space", ctx.space);
 };
 
+/** The same question for whoever is deciding: after a yes, the person who said it, on their own rights (the call itself runs as the agent). */
+const managesAgents = (ctx: AgentsCtx, yes: string | undefined): boolean =>
+  yes === undefined
+    ? mayManage(ctx, {} as AgentRec)
+    : ctx.mayAll?.([yes], { perm: "access.manage", level: "manage" }, { type: "space", id: ctx.space }) === true;
+
 const doneOf = (r: Row): string[] => {
   try {
     return JSON.parse(String(r["doneJson"])) as string[];
@@ -236,6 +270,25 @@ const doneOf = (r: Row): string[] => {
     return [];
   }
 };
+
+/** A step that could not be done: what stopped it is kept, and the next try waits 3 seconds, then 30 seconds, then 5 minutes for every try after. */
+function tryAgainLater(ctx: AgentsCtx, id: string, step: string, why: string): void {
+  ctx.db.run(
+    `UPDATE agents_erase SET "tries" = "tries" + 1, "lastError" = ? WHERE "agentId" = ?`,
+    `${step}: ${why.slice(0, 200)}`,
+    id,
+  );
+  ctx.log.warn("agents: a store could not be cleared for a deleted agent, the job tries again", { agentId: id, step });
+  const tries = Number(
+    ((ctx.db.all("SELECT tries FROM agents_erase WHERE agentId = ?", id) as Row[])[0] ?? {})["tries"] ?? 1,
+  );
+  const delay = [3_000, 30_000, 300_000][Math.min(Math.max(tries, 1) - 1, 2)]!;
+  ctx.db.run(
+    `INSERT INTO agents_erase_retry ("agentId", "nextAt") VALUES (?, ?) ON CONFLICT ("agentId") DO UPDATE SET "nextAt" = excluded."nextAt"`,
+    id,
+    ctx.now() + delay,
+  );
+}
 
 /** One pass of the job over every agent being erased. Each step is saved when it finishes; one that fails is tried again on the next pass, and the ones after it wait. */
 export async function runErase(ctx: AgentsCtx): Promise<string[]> {
@@ -250,6 +303,17 @@ export async function runErase(ctx: AgentsCtx): Promise<string[]> {
     if (wait && Number(wait["nextAt"]) > ctx.now()) continue; // backing off after a failure
     const done = new Set(doneOf(j));
     let stuck = false;
+    let asked = "holds";
+    try {
+      const a = { id, ownerId: String(j["ownerId"]), folderId: j["folderId"] ? String(j["folderId"]) : undefined };
+      if (await agentHeld(ctx, a, (m) => (asked = m))) {
+        tryAgainLater(ctx, id, "hold", "it is on legal hold");
+        continue;
+      }
+    } catch (e) {
+      tryAgainLater(ctx, id, asked, e instanceof Error ? e.message : code(e) || "error");
+      continue;
+    }
     // the ids the event log and the request cache are cleared of at the end: its routines and its one-to-one chats, read before the stores that know them are cleared
     if (
       (ctx.db.all("SELECT 1 FROM agents_erase_ids WHERE agentId = ? LIMIT 1", id) as Row[]).length === 0 &&
@@ -283,25 +347,7 @@ export async function runErase(ctx: AgentsCtx): Promise<string[]> {
         });
       } catch (e) {
         if (!absent(e)) {
-          ctx.db.run(
-            `UPDATE agents_erase SET "tries" = "tries" + 1, "lastError" = ? WHERE "agentId" = ?`,
-            `${m}: ${e instanceof Error ? e.message.slice(0, 200) : code(e) || "error"}`,
-            id,
-          );
-          ctx.log.warn("agents: a store could not be cleared for a deleted agent, the job tries again", {
-            agentId: id,
-            step: m,
-          });
-          const tries = Number(
-            ((ctx.db.all("SELECT tries FROM agents_erase WHERE agentId = ?", id) as Row[])[0] ?? {})["tries"] ?? 1,
-          );
-          // 3 seconds, then 30 seconds, then 5 minutes for every try after
-          const delay = [3_000, 30_000, 300_000][Math.min(Math.max(tries, 1) - 1, 2)]!;
-          ctx.db.run(
-            `INSERT INTO agents_erase_retry ("agentId", "nextAt") VALUES (?, ?) ON CONFLICT ("agentId") DO UPDATE SET "nextAt" = excluded."nextAt"`,
-            id,
-            ctx.now() + delay,
-          );
+          tryAgainLater(ctx, id, m, e instanceof Error ? e.message : code(e) || "error");
           stuck = true;
           break;
         }
@@ -332,12 +378,15 @@ export async function runErase(ctx: AgentsCtx): Promise<string[]> {
 /** The agent's own tables: its row and profile, every version, its routines and what hangs on them, its skills, plugins and connections, its outside jobs. Safe to run again. */
 export function eraseOwn(ctx: Pick<AgentsCtx, "db">, id: string): void {
   const db = ctx.db;
+  tryRun(db, "DELETE FROM agents_meta WHERE key IN (SELECT 'routine-fired:' || id FROM agents_routine WHERE agentId = ?)", id);
   for (const t of [
     "agents_routine_watch",
     "agents_routine_by",
     "agents_routine_last",
     "agents_routine_wake",
     "agents_routine_delegation",
+    "agents_routine_was",
+    "agents_routine_ask",
   ])
     tryRun(db, `DELETE FROM ${t} WHERE "routineId" IN (SELECT id FROM agents_routine WHERE agentId = ?)`, id);
   eraseWhere(db, id, [
@@ -350,9 +399,11 @@ export function eraseOwn(ctx: Pick<AgentsCtx, "db">, id: string): void {
     ["agents_outside_jobs", "agentId"],
     ["agents_skill_grants", "agent_id"],
     ["agents_install", "agent_id"],
+    ["agents_left_behind", "agentId"],
     ["agents_agent", "id"],
   ]);
   tryRun(db, "DELETE FROM agents_meta WHERE key = ?", `assistant:${id}`);
+  tryRun(db, "DELETE FROM agents_tool_ask WHERE key LIKE ?", `tool-unknown:${id}:%`);
   // the agent's id comes out of the lists of agents a skill is added for (what people's skills and receipts hold); the skills themselves are the people's
   for (const t of ["agents_skill_own", "agents_skill_receipts"])
     for (const r of tryAll(db, `SELECT id, agents_json FROM ${t} WHERE agents_json LIKE ?`, `%${id}%`)) {
@@ -408,11 +459,18 @@ export async function sweepExpired(ctx: AgentsCtx): Promise<string[]> {
   const keep = await trashKeepMs(ctx);
   if (keep === null || keep === undefined) return [];
   const due = ctx.db.all(
-    `SELECT * FROM agents_agent WHERE deletedAt IS NOT NULL AND deletedAt <= ? AND id NOT IN (SELECT agentId FROM agents_erase) ORDER BY deletedAt LIMIT 20`,
+    `SELECT * FROM agents_agent WHERE deletedAt IS NOT NULL AND deletedAt <= ? AND id NOT IN (SELECT agentId FROM agents_erase) ORDER BY deletedAt`,
     ctx.now() - keep,
   ) as Row[];
-  for (const r of due) start(ctx, agentOf(r), "system");
-  return due.map((r) => String(r["id"]));
+  const started: string[] = [];
+  for (const r of due) {
+    if (started.length === 20) break;
+    const a = agentOf(r);
+    if (await agentHeld(ctx, a)) continue; // on legal hold: it stays in Trash until the hold is released
+    start(ctx, a, "system");
+    started.push(a.id);
+  }
+  return started;
 }
 
 /** How long the Space keeps its backups, when that is a number of days (the setting is words for a rotation policy otherwise). */
@@ -452,6 +510,8 @@ const STEP_WORDS: Readonly<Record<string, string>> = {
   access: "its access",
   vault: "its keys",
   governance: "its record in the log",
+  hold: "something of it is on legal hold",
+  holds: "the check for legal holds",
 };
 /** A job that failed at least once and is still going: the plain words of what it could not finish. */
 function failedOf(ctx: AgentsCtx, id: string): { failed?: string } {

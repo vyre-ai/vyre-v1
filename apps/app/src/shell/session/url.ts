@@ -16,6 +16,9 @@ export function sameAddress(a: string, b: string): boolean {
   }
 }
 
+// The load address a hub has already opened. The shell opens it when the hub is made, and the bridge starts a moment later: opening it again would undo what the person pressed in between.
+const loaded = new WeakMap<ShellHub, string>();
+
 export function readUrlIntoHub(
   hub: ShellHub,
   location: { pathname: string; hash: string },
@@ -25,6 +28,11 @@ export function readUrlIntoHub(
   const at = segment(location.pathname);
   const place = (SHELL_PLACES.find((p) => p.id === at) ?? SHELL_PLACES.find((p) => p.screens === at))?.screens;
   const hash = (opts.load === true ? loadedHash : (h: string) => h)(location.hash.replace(/^#/, ""));
+  if (opts.load === true) {
+    const address = `${location.pathname}#${hash}`;
+    if (loaded.get(hub) === address) return;
+    loaded.set(hub, address);
+  }
   if (place && (place !== hub.state().place || !sameAddress(hash, hub.state().hash)))
     hub.go(place as Parameters<ShellHub["go"]>[0], hash, false, true);
 }

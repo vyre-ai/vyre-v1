@@ -1,6 +1,6 @@
 # notifications.away.set
 
-Set myself away until a time; approvals go to a person, a role or no one; only calls interrupt
+Set myself away, to a time or open ended; approvals go to a person, role or no one; calls only interrupt
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Set myself away until a time; approvals go to a person, a role or no one; only c
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |
@@ -25,8 +25,8 @@ Set myself away until a time; approvals go to a person, a role or no one; only c
 
 ```ts
 type In = {
-  until: number;
-  delegate: {
+  until?: number;
+  delegate?: {
     kind: "person" | "role" | "none";
     id?: string;
   };
@@ -37,7 +37,7 @@ type In = {
 
 ```ts
 type Out = {
-  until: number;
+  until?: number;
 };
 ```
 

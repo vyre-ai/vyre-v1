@@ -11,7 +11,7 @@ Finish an OAuth sign-in from the callback: the state and the code, or the error 
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

@@ -250,16 +250,50 @@ export function SectionHead({
   );
 }
 
+/** Work in a private chat they are not in: which agent, what it cost, and Stop. It opens nothing. */
+function ShutRow({
+  row,
+  usdMicros,
+  onStop,
+}: {
+  row: ActivityRow;
+  usdMicros: number;
+  onStop: ((runId: string) => void) | undefined;
+}): ReactElement {
+  return (
+    <View testID={`activity-private-${row.runId}`} style={st.actRow}>
+      <Avatar name={row.name} seedId={row.runId} kind="agent" size={26} />
+      <Text style={[st.actName, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+        {row.name}
+      </Text>
+      <Text style={st.actMeta}>{money(usdMicros)}</Text>
+      {onStop ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Stop ${row.name}`}
+          testID={`activity-stop-${row.runId}`}
+          onPress={() => onStop(row.runId)}
+        >
+          <Text style={st.actStop}>Stop</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** Everything running or asleep in the Space: Needs you, Running, Asleep. A running one wears the live mark, a sleeping one the moon and what it waits on; one press opens its session. */
 export function ActivityList({
   rows,
   when,
   onOpen,
   onNudge,
+  onStop,
 }: {
   rows: readonly ActivityRow[];
   when: (ts: number) => string;
   onOpen: (runId: string) => void;
+  /** Stop work in a private chat they are not in: the one thing left to do with it. */
+  onStop?: (runId: string) => void;
   onNudge?: (runId: string) => void;
 }): ReactElement {
   const groups = activityGroups(rows);
@@ -278,6 +312,7 @@ export function ActivityList({
           </Text>
           {/* ui-rows-lint: not a list (the runs of one group of the Space's activity, each a line with what it is on and a time) */}
           {g.rows.map((r) => {
+            if (r.shut) return <ShutRow key={r.runId} row={r} usdMicros={r.shut.usdMicros} onStop={onStop} />;
             const cond = r.status === "waiting" && r.wake ? wakeCondition(r.wake, when) : "";
             const woke = r.status === "waiting" ? (r.wake?.wokeCount ?? 0) : 0;
             return (
@@ -458,6 +493,7 @@ const st = StyleSheet.create({
   actLine: { fontSize: 12, color: "var(--ink-3)" as string },
   actMeta: { fontSize: 12, color: "var(--ink-3)" as string },
   actNeed: { fontSize: 12, color: "var(--warn)" as string },
+  actStop: { fontSize: 12.5, fontWeight: "500", color: "var(--danger)" as string },
   actNudge: { fontSize: 12.5, fontWeight: "500", color: "var(--accent)" as string },
   at: {
     padding: 5,

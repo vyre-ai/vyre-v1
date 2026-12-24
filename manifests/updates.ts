@@ -46,6 +46,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("updates.channel_set", "Choose the update channel", {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { channel },
       out: { ok: t.bool() },
       perm: "server.update",
@@ -59,6 +60,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("updates.apply", "Update the server: backup first, apply, health check, roll back on failure", {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { to: t.opt(version) },
       out: { runId: id.run },
       perm: "server.update",
@@ -71,6 +73,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("updates.rollback", "Roll back to the previous server version", {
+      gate: { act: "authority", scope: "code", when: "gate.by_actor(input)" },
       in: { to: version },
       out: { runId: id.run },
       perm: "server.update",

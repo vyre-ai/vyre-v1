@@ -1,4 +1,4 @@
-// A member's private memory under her own key, on a booted Team Space server (owner ruling 3 Nov 2026, spec b7; modules/memory/personal.ts). Rubab joins with a real key bundle.
+// A member's private memory under her own key, on a booted Team Space server (owner ruling 3 Nov 2026, spec b7; modules/memory/personal.ts). Rhoda joins with a real key bundle.
 //   - Before her key was ever held here, what she tells Vyre lands under the old server seal; signing in hands her key to the server (the https door), and the background job re-seals it.
 //   - With her key held, her own chat turn recalls her facts and her search finds them.
 //   - With it dropped (lock), a write still lands, sealed to her public key; her turn and her search get nothing personal, and the turn's recall says why in one plain line.
@@ -15,9 +15,9 @@ import { boot, hostLog, seededDir, standIn } from "./memory-live-kit.ts";
 import { SPACE_KEY, api, ask as askIn, door, filesHolding, join, ok, vendor } from "./member-key-kit.ts";
 import { LOCKED_LINE } from "../modules/memory/personal.ts";
 
-const OLD = "Rubab keeps her passport in the blue folder";
-const NEW = "Rubab prefers calls after four in the afternoon";
-const OUT = "Rubab is allergic to cashews";
+const OLD = "Rhoda keeps her passport in the blue folder";
+const NEW = "Rhoda prefers calls after four in the afternoon";
+const OUT = "Rhoda is allergic to cashews";
 
 /** Every memory_facts row of hers, read from the database files the way anyone with the disk could. */
 function sealedRows(dir: string, person: string): Array<{ id: string; sealed: string; text: string }> {
@@ -123,45 +123,45 @@ test("Team server: a member's memory is sealed under her own key; recalled with 
     });
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
-    const rubab = await join(d, "rubab");
+    const rhoda = await join(d, "rhoda");
     const remember = (token: string, text: string) =>
       ok(d, token, "memory.propose_fact", { text, agentId, sourceKind: "manual", sourceRef: "typed" });
     const settle = () => d.hooks!.runPeriodic("memory.personal_keys");
 
     // 1. before her key was ever held here: the old server seal
-    await remember(rubab.token, OLD);
-    assert.match(sealedRows(dir, rubab.personId)[0]!.sealed, /^\{/, "the server seal of before");
+    await remember(rhoda.token, OLD);
+    assert.match(sealedRows(dir, rhoda.personId)[0]!.sealed, /^\{/, "the server seal of before");
 
     // 2. she signs in: the key is handed over, and the job re-seals her row to her own key
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
-    const oldValue = sealedRows(dir, rubab.personId)[0]!.sealed;
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
+    const oldValue = sealedRows(dir, rhoda.personId)[0]!.sealed;
     await settle();
-    assert.match(sealedRows(dir, rubab.personId)[0]!.sealed, /^pm1\.o\./, "re-sealed to her own key");
+    assert.match(sealedRows(dir, rhoda.personId)[0]!.sealed, /^pm1\.o\./, "re-sealed to her own key");
     assert.deepEqual(filesHolding(dir, Buffer.from(oldValue)), [], "the old sealed value is gone from every file");
 
     // 3. with her key held: her own write, her search, her own turn's recall
-    await remember(rubab.token, NEW);
-    const found = await ok(d, rubab.token, "memory.search", { q: "calls in the afternoon", mode: "keyword" });
+    await remember(rhoda.token, NEW);
+    const found = await ok(d, rhoda.token, "memory.search", { q: "calls in the afternoon", mode: "keyword" });
     assert.ok(
       (found.hits as Array<{ text: string }>).some((h) => h.text.includes("calls after four")),
       JSON.stringify(found),
     );
     assert.equal(found.locked, undefined);
-    const turn = await askIn(d, agentId, rubab, "when does Rubab prefer calls?");
+    const turn = await askIn(d, agentId, rhoda, "when does Rhoda prefer calls?");
     assert.ok(turn.reply.includes(NEW), `her turn recalls it: ${turn.reply.slice(0, 600)}`);
 
     // 4. her key dropped (lock): a write still lands, sealed to her public key; nothing personal comes back, and the turn says why
-    assert.equal((await door(d, rubab.token, "lock")).status, 204);
-    await remember(rubab.token, OUT);
+    assert.equal((await door(d, rhoda.token, "lock")).status, 204);
+    await remember(rhoda.token, OUT);
     assert.match(
-      sealedRows(dir, rubab.personId).at(-1)!.sealed,
+      sealedRows(dir, rhoda.personId).at(-1)!.sealed,
       /^pm1\.p\./,
       "sealed to her public key with no private key at hand",
     );
-    const none = await ok(d, rubab.token, "memory.search", { q: "calls in the afternoon cashews", mode: "keyword" });
+    const none = await ok(d, rhoda.token, "memory.search", { q: "calls in the afternoon cashews", mode: "keyword" });
     assert.deepEqual(none.hits, []);
     assert.equal(none.locked, LOCKED_LINE);
-    const locked = await askIn(d, agentId, rubab, "when does Rubab prefer calls, and what is she allergic to?");
+    const locked = await askIn(d, agentId, rhoda, "when does Rhoda prefer calls, and what is she allergic to?");
     assert.ok(!locked.reply.includes(NEW) && !locked.reply.includes(OUT), "nothing personal reached the turn");
     assert.ok(
       locked.reply.includes("Private memory locked") && locked.reply.includes(LOCKED_LINE),
@@ -188,17 +188,17 @@ test("Team server: a member's memory is sealed under her own key; recalled with 
       [],
       `"${OLD}" is in no other file`,
     );
-    const rows = sealedRows(dir, rubab.personId);
+    const rows = sealedRows(dir, rhoda.personId);
     assert.equal(rows.length, 3);
     const keys = serverKeys(dir);
     assert.ok(keys.length >= 2, `the server's key files were found (${keys.length})`);
-    const aad = `vyre:memory:v1|${rubab.personId}`;
+    const aad = `vyre:memory:v1|${rhoda.personId}`;
     for (const r of rows) {
       assert.equal(r.text, "");
       for (const k of keys)
         assert.throws(() => PersonMemoryKey.from(k).open(r.sealed, aad), "a server key does not open her row");
     }
-    const hers = PersonMemoryKey.from(rubab.personKey);
+    const hers = PersonMemoryKey.from(rhoda.personKey);
     assert.deepEqual(
       rows.map((r) => hers.open(r.sealed, aad)),
       [OLD, NEW, OUT],
@@ -207,15 +207,15 @@ test("Team server: a member's memory is sealed under her own key; recalled with 
     assert.ok(!hostLog(d).includes(NEW));
 
     // 6. signed in again: the job re-seals the offline write, and it is recalled
-    assert.equal((await door(d, rubab.token, "unlock", rubab.personKey)).status, 204);
+    assert.equal((await door(d, rhoda.token, "unlock", rhoda.personKey)).status, 204);
     await settle();
-    assert.ok(sealedRows(dir, rubab.personId).every((r) => r.sealed.startsWith("pm1.o.")));
-    const back = await api(d, rubab.token, "memory.search", { q: "allergic cashews", mode: "keyword" });
+    assert.ok(sealedRows(dir, rhoda.personId).every((r) => r.sealed.startsWith("pm1.o.")));
+    const back = await api(d, rhoda.token, "memory.search", { q: "allergic cashews", mode: "keyword" });
     assert.ok(
       (back.data.hits as Array<{ text: string }>).some((h) => h.text.includes("cashews")),
       JSON.stringify(back.data),
     );
-    wipe(rubab.personKey);
+    wipe(rhoda.personKey);
   } finally {
     await d.stop();
     await stub.close();

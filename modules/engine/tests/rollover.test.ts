@@ -127,7 +127,7 @@ function rig(o: {
     roller.ranOn("trn_now", o.account);
     return roller.afterTurn({ threadId: T, turnId: "trn_now", agentId: A });
   };
-  saveResumeId(h.db, { threadId: T, agentId: A, person: "usr_dana", driver: o.account.driver }, "7c1e", NOW);
+  saveResumeId(h.db, { threadId: T, agentId: A, driver: o.account.driver }, "7c1e", NOW);
   return { h, go, posts, dropped: () => dropped };
 }
 
@@ -135,7 +135,7 @@ test("a Claude Code chat at 85% of its window rolls over: the session is forgott
   const r = rig({ account: CLAUDE, tokensIn: 850_000 });
   assert.equal(await r.go(), true);
   assert.equal(
-    resumeId(r.h.db, { threadId: T, agentId: A, person: "usr_dana", driver: "claude_code" }),
+    resumeId(r.h.db, { threadId: T, agentId: A, driver: "claude_code" }),
     null,
     "the next turn starts a new session",
   );
@@ -191,4 +191,10 @@ test("a turn's summed input is not the window: 1.0M tokens in over twenty calls 
 test("with no token report the roll comes from an estimate of the characters said", async () => {
   const r = rig({ account: CLAUDE, tokensIn: 0 });
   assert.equal(await r.go(), false, "a short chat is nowhere near full");
+});
+
+test("Codex with an API key runs on the Codex program, not on the loop: at 85% it is rolled like any Codex chat", async () => {
+  const codexKey = { ...CLAUDE, ref: "#Dana_CodexKey", driver: "codex", provider: "openai", kind: "api_key" } as ResolvedAccount;
+  const r = rig({ account: codexKey, tokensIn: 850_000 });
+  assert.equal(await r.go(), true);
 });

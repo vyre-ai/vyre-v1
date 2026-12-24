@@ -15,8 +15,8 @@ const hostIds = new Set(
 );
 const modules = all.filter((m) => hostIds.has(m.id));
 
-test("80 module manifests exist and every require names an existing manifest", () => {
-  assert.equal(modules.length, 80);
+test("86 module manifests exist and every require names an existing manifest", () => {
+  assert.equal(modules.length, 86);
   const ids = new Set(all.map((m) => m.id));
   for (const m of all)
     for (const r of Object.keys(m.requires ?? {})) assert.ok(ids.has(r), `${m.id} requires missing manifest ${r}`);

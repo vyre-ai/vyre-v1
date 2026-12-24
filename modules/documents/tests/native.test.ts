@@ -32,7 +32,7 @@ The fee is {matter.fee}.
 
 {sign:client} || {sign:firm}
 `;
-const VALUES = { firm: { name: "Northwind" }, client: { name: "Imran Ibarra" }, matter: { fee: 1500 } };
+const VALUES = { firm: { name: "Northwind" }, client: { name: "Ilian Ibarra" }, matter: { fee: 1500 } };
 
 const bytesOf = (w: World, id: string): Buffer => {
   const f = w.files.get(id);
@@ -126,7 +126,7 @@ test("a Vyre document fills to Markdown to go on editing, and Word asks for Word
     format: "md",
   });
   const text = bytesOf(w, out.file.fileId).toString("utf8");
-  assert.match(text, /Northwind and Imran Ibarra/);
+  assert.match(text, /Northwind and Ilian Ibarra/);
   assert.doesNotMatch(text, /\{client\.name\}/);
   await expectCode("validation.bad_input", () =>
     handlers["documents.fill"](w.ctx, { templateFileId: id, intoFolderId: FOLDER, values: VALUES, format: "rtf" }),
@@ -148,7 +148,7 @@ test("an agent's first make_pdf call on a plain .md works: a file and a folder i
 
 test("a PDF of a finished document is made beside it; a blank still in the text stops it and is named", async () => {
   const w = world();
-  const done = w.add("Letter.md", enc("# Letter\n\nDear Imran,\n\nWelcome.\n\n{sign:client}\n"));
+  const done = w.add("Letter.md", enc("# Letter\n\nDear Ilian,\n\nWelcome.\n\n{sign:client}\n"));
   const out = await handlers["documents.make_pdf"](w.ctx, { fileId: done, intoFolderId: FOLDER });
   assert.ok(isPdf(bytesOf(w, out.file.fileId)));
   assert.ok(out.pages >= 1);
@@ -171,7 +171,7 @@ test("a letter the PDF fonts cannot draw stops the document and is named, never 
     handlers["documents.fill"](w.ctx, {
       templateFileId: id,
       intoFolderId: FOLDER,
-      values: { client: { name: "Imran" } },
+      values: { client: { name: "Ilian" } },
     }),
   );
   assert.match(e.error.message, /Ω/);
@@ -243,7 +243,7 @@ test("places belong to the version they were set on: a newer version of the file
 /** A Space with a record whose files folder is the main folder. */
 function linked(): World {
   const w = world();
-  w.records.set("rec_imran", { name: "Imran Ibarra" });
+  w.records.set("rec_ilian", { name: "Ilian Ibarra" });
   return w;
 }
 
@@ -253,7 +253,7 @@ test("documents.make: a template by name, a record, and the document is in the r
   await handlers["documents.mark_template"](w.ctx, { fileId: id, isTemplate: true });
   const out = await handlers["documents.make"](w.ctx, {
     template: "service agreement",
-    recordId: "rec_imran",
+    recordId: "rec_ilian",
     values: VALUES,
     signingDate: "2026-11-19",
   });
@@ -274,7 +274,7 @@ test("documents.make: a name that is nowhere or means two is answered with what 
   const none = await expectCode("validation.not_found", () =>
     handlers["documents.make"](w.ctx, {
       template: "Lease",
-      recordId: "rec_imran",
+      recordId: "rec_ilian",
       values: VALUES,
       signingDate: "2026-11-19",
     }),
@@ -283,7 +283,7 @@ test("documents.make: a name that is nowhere or means two is answered with what 
   const two = await expectCode("validation.bad_input", () =>
     handlers["documents.make"](w.ctx, {
       template: "agreement",
-      recordId: "rec_imran",
+      recordId: "rec_ilian",
       values: VALUES,
       signingDate: "2026-11-19",
     }),
@@ -292,26 +292,26 @@ test("documents.make: a name that is nowhere or means two is answered with what 
   const miss = await expectCode("validation.precondition_failed", () =>
     handlers["documents.make"](w.ctx, {
       template: "Service agreement",
-      recordId: "rec_imran",
+      recordId: "rec_ilian",
       signingDate: "2026-11-19",
     }),
   );
   assert.match(miss.error.message, /client\.name|firm\.name/);
   const empty = linked();
   await expectCode("validation.not_found", () =>
-    handlers["documents.make"](empty.ctx, { template: "Anything", recordId: "rec_imran" }),
+    handlers["documents.make"](empty.ctx, { template: "Anything", recordId: "rec_ilian" }),
   );
   assert.equal(empty.files.size, 0);
 });
 
 test("a Vyre document that still holds suggested changes is refused until they are accepted or rejected, never printed as letters", async () => {
   const w = world();
-  const id = w.add("Draft.md", enc("Fee {++1,500 {>>Imran|2026-11-19T10:00:00Z<<}++} for {client.name}.\n"));
+  const id = w.add("Draft.md", enc("Fee {++1,500 {>>Ilian|2026-11-19T10:00:00Z<<}++} for {client.name}.\n"));
   const e = await expectCode("validation.precondition_failed", () =>
     handlers["documents.fill"](w.ctx, {
       templateFileId: id,
       intoFolderId: FOLDER,
-      values: { client: { name: "Imran" } },
+      values: { client: { name: "Ilian" } },
     }),
   );
   assert.match(e.error.message, /accept or reject them first/);
@@ -321,7 +321,7 @@ test("a Vyre document that still holds suggested changes is refused until they a
       await handlers["documents.fill"](w.ctx, {
         templateFileId: done,
         intoFolderId: FOLDER,
-        values: { client: { name: "Imran" } },
+        values: { client: { name: "Ilian" } },
       })
     ).file.fileId,
   );
@@ -332,7 +332,7 @@ test("a Vyre document that still holds suggested changes is refused until they a
       await handlers["documents.fill"](w.ctx, {
         templateFileId: fm,
         intoFolderId: FOLDER,
-        values: { client: { name: "Imran" } },
+        values: { client: { name: "Ilian" } },
       })
     ).file.fileId,
   );
@@ -368,7 +368,7 @@ test("documents.make: a retry gives the same document, with the caller's key or 
   const w = linked();
   const id = w.add("Service agreement.md", enc(AGREEMENT));
   await handlers["documents.mark_template"](w.ctx, { fileId: id, isTemplate: true });
-  const ask = { template: "Service agreement", recordId: "rec_imran", values: VALUES, signingDate: "2026-11-19" };
+  const ask = { template: "Service agreement", recordId: "rec_ilian", values: VALUES, signingDate: "2026-11-19" };
   const key = async (extra: Record<string, unknown> = {}, who = "per_a") => {
     const before = w.calls.filter((c) => c.cap === "files.create").length;
     await handlers["documents.make"](
@@ -405,7 +405,7 @@ test("the plain check answers unchecked for a file it cannot read or that is too
   const plain = await handlers["documents.fill"](w.ctx, {
     templateFileId: id,
     intoFolderId: FOLDER,
-    values: { name: "Imran" },
+    values: { name: "Ilian" },
     format: "pdf",
   });
   const reads = () => w.calls.filter((c) => c.cap === "files.read").length;
@@ -432,10 +432,10 @@ test("the plain check answers unchecked for a file it cannot read or that is too
 
 test("a key made from what is asked is the full SHA-256: two different asks never share one, the same ask always does", async () => {
   const { askKey } = await import("../handlers/fill.ts");
-  const a = await askKey([{ client: { name: "Imran" } }, "2026-11-19"]);
+  const a = await askKey([{ client: { name: "Ilian" } }, "2026-11-19"]);
   assert.match(a, /^[0-9a-f]{64}$/);
-  assert.equal(a, await askKey([{ client: { name: "Imran" } }, "2026-11-19"]));
-  assert.notEqual(a, await askKey([{ client: { name: "Imran" } }, "2026-11-20"]));
+  assert.equal(a, await askKey([{ client: { name: "Ilian" } }, "2026-11-19"]));
+  assert.notEqual(a, await askKey([{ client: { name: "Ilian" } }, "2026-11-20"]));
   assert.notEqual(a, await askKey([{ client: { name: "Imrar" } }, "2026-11-19"]));
 });
 
@@ -447,7 +447,7 @@ test("a Word fill with no key of its own is keyed by the resolved record values 
     await handlers["documents.fill"](w.ctx, {
       templateFileId: id,
       intoFolderId: FOLDER,
-      recordId: "rec_imran",
+      recordId: "rec_ilian",
       mapping: { name: "name" },
       values: { matter: { fee: 1 } },
       ...extra,
@@ -459,7 +459,7 @@ test("a Word fill with no key of its own is keyed by the resolved record values 
   };
   const base = await keyOf();
   assert.equal(await keyOf(), base);
-  w.records.set("rec_imran", { name: "Imran Ibarra-Lindahl" });
+  w.records.set("rec_ilian", { name: "Ilian Ibarra-Lindahl" });
   assert.notEqual(await keyOf(), base, "the record changed");
   const second = await keyOf();
   w.files.get(id)!.versions = 2;
@@ -485,7 +485,7 @@ test("with no key of its own, the same ask by another person or into another fol
 
 test("with no key of its own, fill for another record is another file even when the folder, template and person are the same and no values are typed", async () => {
   const w = linked();
-  w.records.set("rec_other", { name: "Imran Ibarra" });
+  w.records.set("rec_other", { name: "Ilian Ibarra" });
   const id = w.add("Letter.docx", docx(para("Dear {name}")));
   const keyOf = async (recordId: string) => {
     const n = w.calls.filter((c) => c.cap === "files.create").length;
@@ -500,16 +500,16 @@ test("with no key of its own, fill for another record is another file even when 
       "",
     );
   };
-  const a = await keyOf("rec_imran");
-  assert.equal(await keyOf("rec_imran"), a, "the same record again is the same ask");
+  const a = await keyOf("rec_ilian");
+  assert.equal(await keyOf("rec_ilian"), a, "the same record again is the same ask");
   assert.notEqual(await keyOf("rec_other"), a, "another record, even with the same words in it");
-  w.records.set("rec_imran", { name: "Imran Ibarra (corrected)" });
-  assert.notEqual(await keyOf("rec_imran"), a, "the record was corrected: not the old document");
+  w.records.set("rec_ilian", { name: "Ilian Ibarra (corrected)" });
+  assert.notEqual(await keyOf("rec_ilian"), a, "the record was corrected: not the old document");
 });
 
 test("documents.make with no key: two records, different documents; a corrected record, a new one; a plain retry, the same one", async () => {
   const w = linked();
-  w.records.set("rec_other", { name: "Imran Ibarra" });
+  w.records.set("rec_other", { name: "Ilian Ibarra" });
   const id = w.add("Letter.docx", docx(para("Dear {name}, welcome.")));
   await handlers["documents.mark_template"](w.ctx, { fileId: id, isTemplate: true });
   const keyOf = async (recordId: string) => {
@@ -520,16 +520,16 @@ test("documents.make with no key: two records, different documents; a corrected 
       "",
     );
   };
-  const a = await keyOf("rec_imran");
-  assert.equal(await keyOf("rec_imran"), a, "a plain retry is the same document");
+  const a = await keyOf("rec_ilian");
+  assert.equal(await keyOf("rec_ilian"), a, "a plain retry is the same document");
   assert.notEqual(await keyOf("rec_other"), a, "another record, even with the same words in it");
-  w.records.set("rec_imran", { name: "Imran Ibarra (corrected)" });
-  assert.notEqual(await keyOf("rec_imran"), a, "a corrected record is a new document");
+  w.records.set("rec_ilian", { name: "Ilian Ibarra (corrected)" });
+  assert.notEqual(await keyOf("rec_ilian"), a, "a corrected record is a new document");
 });
 
 test("documents.make with no key is keyed on every resolved value, not on the shown excerpt: a value only in a footer, or past the 200-entry excerpt cap, changes the key", async () => {
   const w = linked();
-  w.records.set("rec_imran", { name: "Imran Ibarra", footer_note: "Valid until June", late: "1,500" });
+  w.records.set("rec_ilian", { name: "Ilian Ibarra", footer_note: "Valid until June", late: "1,500" });
   const footerDoc = docx(para("Dear {name}, welcome."), {
     "word/footer1.xml": `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>{footer_note}</w:t></w:r></w:p></w:ftr>`,
   });
@@ -544,7 +544,7 @@ test("documents.make with no key is keyed on every resolved value, not on the sh
   await handlers["documents.mark_template"](w.ctx, { fileId: long, isTemplate: true });
   const keyOf = async (template: string, format: string, ext: string) => {
     const n = w.calls.filter((c) => c.cap === "files.create").length;
-    await handlers["documents.make"](w.ctx, { template, recordId: "rec_imran", format } as never);
+    await handlers["documents.make"](w.ctx, { template, recordId: "rec_ilian", format } as never);
     return String(w.calls.filter((c) => c.cap === "files.create")[n]!.input.idempotencyKey).replace(
       new RegExp(`:[^:]*\\.${ext}$`),
       "",
@@ -552,13 +552,13 @@ test("documents.make with no key is keyed on every resolved value, not on the sh
   };
   const footer1 = await keyOf("Footer letter", "docx", "docx");
   assert.equal(await keyOf("Footer letter", "docx", "docx"), footer1);
-  w.records.set("rec_imran", { name: "Imran Ibarra", footer_note: "Valid until July", late: "1,500" });
+  w.records.set("rec_ilian", { name: "Ilian Ibarra", footer_note: "Valid until July", late: "1,500" });
   assert.notEqual(await keyOf("Footer letter", "docx", "docx"), footer1, "a value only in the footer was corrected");
   const late1 = await keyOf("Schedule", "md", "md");
-  w.records.set("rec_imran", { name: "Imran Ibarra", footer_note: "Valid until July", late: "2,500" });
+  w.records.set("rec_ilian", { name: "Ilian Ibarra", footer_note: "Valid until July", late: "2,500" });
   assert.notEqual(await keyOf("Schedule", "md", "md"), late1, "a value past the 200th excerpt entry was corrected");
   // the excerpt really is capped: the preview shows no trace of the late figure
-  const shown = (await handlers["documents.preview_fill"](w.ctx, { templateFileId: long, recordId: "rec_imran" })) as {
+  const shown = (await handlers["documents.preview_fill"](w.ctx, { templateFileId: long, recordId: "rec_ilian" })) as {
     excerpt: { text: string }[];
     digest: string;
   };
@@ -566,12 +566,43 @@ test("documents.make with no key is keyed on every resolved value, not on the sh
   assert.match(shown.digest, /^[0-9a-f]{64}$/);
 });
 
+test("what a preview says it prints: a word past the excerpt or in a footer changes it, a field the template does not print does not", async () => {
+  const w = linked();
+  const long = w.add("Schedule.md", enc(`${Array.from({ length: 220 }, (_, i) => `Clause ${i + 1}.`).join("\n\n")}\n\n{late}\n`));
+  // a footer Word knows of: named among the parts of the file, as Word itself writes it
+  const word = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+  const types = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${word}.document.main+xml"/><Override PartName="/word/footer1.xml" ContentType="${word}.footer+xml"/></Types>`;
+  const footer = w.add("Footer letter.docx", docx(para("Dear {name}"), { "[Content_Types].xml": types, "word/footer1.xml": `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>{late}</w:t></w:r></w:p></w:ftr>` }));
+  const printed = async (templateFileId: string, fields: Record<string, unknown>): Promise<string> => {
+    w.records.set("rec_ilian", fields);
+    return ((await handlers["documents.preview_fill"](w.ctx, { templateFileId, recordId: "rec_ilian" })) as { printed: string }).printed;
+  };
+  for (const id of [long, footer]) {
+    const all = await printed(id, { name: "Ilian", late: "1,500", inside: "x" });
+    assert.match(all, /^[0-9a-f]{64}$/);
+    assert.equal(await printed(id, { name: "Ilian", late: "1,500" }), all, "not printed by this template");
+    assert.notEqual(await printed(id, { name: "Ilian", late: "2,500" }), all);
+    assert.notEqual(await printed(id, { name: "Ilian" }), all, "hidden from this reader");
+  }
+});
+
+test("what a preview says it prints: a list the reader does not get is not the same as an empty one, in a Word file and in a text file", async () => {
+  const w = linked();
+  const word = w.add("Items.docx", docx(`${para("Dear {name}")}${para("{#items}")}${para("{label}")}${para("{/items}")}`));
+  const text = w.add("Items.md", enc("Dear {name}\n\n{#items}\n- {label}\n{/items}\n"));
+  const printed = async (templateFileId: string, fields: Record<string, unknown>): Promise<string> => {
+    w.records.set("rec_ilian", fields);
+    return ((await handlers["documents.preview_fill"](w.ctx, { templateFileId, recordId: "rec_ilian" })) as { printed: string }).printed;
+  };
+  for (const id of [word, text]) assert.notEqual(await printed(id, { name: "Ilian" }), await printed(id, { name: "Ilian", items: [] }), id === word ? "Word" : "text");
+});
+
 test("the preview digest follows the template's own bytes too: an edit to the template changes it even when no version is reported", async () => {
   const w = linked();
   const id = w.add("Letter.md", enc("Dear {name}, welcome.\n"));
   const digest = async () =>
     (
-      (await handlers["documents.preview_fill"](w.ctx, { templateFileId: id, recordId: "rec_imran" })) as {
+      (await handlers["documents.preview_fill"](w.ctx, { templateFileId: id, recordId: "rec_ilian" })) as {
         digest: string;
       }
     ).digest;

@@ -170,6 +170,7 @@ const OTHERS: ReadonlyArray<{ cap: string; input: Record<string, unknown>; code:
     input: { agentId: "agt_a1b2c3", kind: "mention", asker: "usr_olivia" },
     code: "permission.no_grant",
   },
+  { cap: "agents.outside.give_back", input: { agentId: "agt_a1b2c3", jobId: "ojb_1" }, code: "permission.no_grant" },
   { cap: "agents.outside.seen", input: { agentId: "agt_a1b2c3" }, code: "permission.no_grant" },
   { cap: "agents.outside.connect", input: { clientName: "Forged app" }, code: "permission.no_grant" },
   { cap: "channels.home_join", input: { personId: "usr_sana" }, code: "permission.role_lacks_permission" },

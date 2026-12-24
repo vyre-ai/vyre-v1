@@ -89,7 +89,7 @@ export default function Mount(): ReactNode {
             type: "link_card",
             v: 1,
             id: "lc1",
-            data: { icon: "thread", lead: "Connected", title: "with Aliza. Intake is talking with Aliza directly." },
+            data: { icon: "thread", lead: "Connected", title: "with Alina. Intake is talking with Alina directly." },
           },
         ],
       },

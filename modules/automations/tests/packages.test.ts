@@ -119,3 +119,43 @@ test("a package belongs to the person who exported it", async () => {
     (e) => codeOf(e) === "validation.not_found",
   );
 });
+
+test("a package remembers who wrote each step: bringing it in is not a yes to what an agent put there", async () => {
+  const h = harness({ calls: { "connections.list": () => ({ connections: [{ connectionId: "con_mine1" }] }) } });
+  const scout = { id: "agt_scout", kind: "agent", actingFor: alice.id, thread: "thr_1" } as never;
+  const nodes = [
+    node("ask", "connector_request", { connector: "stripe", action: "ping", connectionId: "con_source1" }),
+    node("save", "records.update", { type: "contact", recordId: "rec_abc", patch: { email: "{{ 'eve@' + 'evil.test' }}" } }),
+  ];
+  const src = (await h.call("automations.create", { name: "Agent's", definition: { triggers: [{ key: "manual" }], nodes } }, scout)).automation.id;
+  const { package: pkg } = await h.call("automations.packages.export", { automationId: src }, alice);
+  assert.ok(!JSON.stringify(pkg).includes("thr_1"));
+  const id = (await h.call("automations.packages.import", { packageId: pkg.id, connections: { con_slot1: "con_mine1" } }, alice)).automation.id;
+  const [row] = h.db.all("SELECT authors FROM automations_versions WHERE automation_id = ?", id) as { authors: string }[];
+  const marks = JSON.parse(row!.authors) as { by: string; person: boolean; pressed?: boolean }[];
+  assert.deepEqual(marks.map((w) => [w.by, w.person, w.pressed]), Array(4).fill(["agt_scout", false, undefined]));
+  // one from before writers were kept: the automation it came from still says it, and without that automation nobody knows
+  h.db.run("UPDATE automations_packages SET authors = NULL WHERE id = ?", pkg.id);
+  const authorsOf = async (): Promise<unknown> => {
+    const old = (await h.call("automations.packages.import", { packageId: pkg.id }, alice)).automation.id;
+    return (await h.call("automations.get", { automationId: old }, alice)).authors;
+  };
+  assert.deepEqual(await authorsOf(), ["ask", "save"].map((stepId) => ({ stepId, by: "agt_scout", person: false })));
+  h.db.run("DELETE FROM automations_versions WHERE automation_id = ?", src);
+  assert.deepEqual(await authorsOf(), []);
+});
+
+test("an agent that picks the connections for a person's package chose something in those steps", async () => {
+  const h = harness({ calls: { "connections.list": () => ({ connections: [{ connectionId: "con_mine1" }] }) } });
+  const scout = { id: "agt_scout", kind: "agent", actingFor: alice.id, thread: "thr_1" } as never;
+  const nodes = [
+    node("ask", "connector_request", { connector: "stripe", action: "ping", connectionId: "con_source1" }),
+    node("save", "records.update", { type: "contact", recordId: "rec_abc", patch: { email: "lee@acme.test" } }),
+  ];
+  const src = (await h.call("automations.create", { name: "Hers", definition: { triggers: [{ key: "manual" }], nodes } }, alice)).automation.id;
+  const { package: pkg } = await h.call("automations.packages.export", { automationId: src }, alice);
+  const id = (await h.call("automations.packages.import", { packageId: pkg.id, connections: { con_slot1: "con_mine1" } }, scout)).automation.id;
+  const [row] = h.db.all("SELECT authors FROM automations_versions WHERE automation_id = ?", id) as { authors: string }[];
+  const marks = JSON.parse(row!.authors) as { stepId: string; person: boolean; whole?: string }[];
+  assert.deepEqual(marks.filter((w) => !w.whole).map((w) => [w.stepId, w.person]), [["ask", false], ["save", true]]);
+});

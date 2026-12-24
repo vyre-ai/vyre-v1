@@ -8,7 +8,7 @@
 import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
-import { treeHandlers } from "./tree.ts";
+import { openableFile, treeHandlers } from "./tree.ts";
 
 type Row = Record<string, unknown>;
 
@@ -375,8 +375,7 @@ async function filesDiff(ctx: Ctx, input: unknown): Promise<DiffOut> {
   const o = record(ctx, input);
   const fileId = optStr(ctx, o, "fileId");
   if (!fileId) fail(ctx, "validation.bad_input", "The input is not valid.", { field: "fileId" });
-  const file = one(ctx, "SELECT * FROM files_file WHERE id = ?", fileId);
-  if (!file) return fail(ctx, "validation.not_found", "That file does not exist.", { fileId });
+  const file = openableFile(ctx, fileId);
   const mode = optStr(ctx, o, "mode");
   if (mode !== undefined && !["unified", "split", "words", "paragraph"].includes(mode))
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "mode" });

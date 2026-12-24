@@ -11,7 +11,7 @@ Connect an MCP server for you and your agents only (Mine): by https address, or 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

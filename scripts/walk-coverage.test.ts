@@ -5,7 +5,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+// @ts-expect-error plain JavaScript
+import { dependents, imports } from "./lib/graph.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflows = fs
@@ -28,29 +31,42 @@ export const PENDING: Readonly<Record<string, string>> = {
     "needs a running server from compose.server.yml, its claim link and VYRE_HEAVY_DOCKER; run by hand at the cut",
 };
 
-const SCAN = ["apps/app/tests", "test", "host/tests", "scripts/shots", "scripts/click"];
+const SCAN = /^(?:apps\/app\/tests|test|testkit|host\/tests|scripts\/shots|scripts\/click)\//;
+const HAS_TEST = /^\s*(?:test|it)(?:\.\w+)?\(/m;
+const browser = (s: string): boolean => /playwright-core/.test(s) && /VYRE_APP_DIST/.test(s);
 
-/** Test files that open a browser on the export: they import playwright-core, or a kit that does. Kits (no test of their own) are not walks. */
-function walks(): string[] {
-  const files = SCAN.flatMap((d) =>
-    fs.existsSync(path.join(root, d))
-      ? (fs.readdirSync(path.join(root, d), { recursive: true }) as string[]).map((f) => `${d}/${f}`)
-      : [],
-  ).filter((f) => /\.test\.(ts|tsx|mjs)$/.test(f));
-  const src = new Map(files.map((f) => [f, fs.readFileSync(path.join(root, f), "utf8")]));
-  const browser = (s: string): boolean => /playwright-core/.test(s) && /VYRE_APP_DIST/.test(s);
-  const kits = [...src]
-    .filter(([, s]) => browser(s) && !/^\s*(?:test|it)(?:\.\w+)?\(/m.test(s))
-    .map(([f]) => path.basename(f).replace(/\.ts$/, ""));
-  return [...src]
-    .filter(
-      ([, s]) =>
-        /^\s*(?:test|it)(?:\.\w+)?\(/m.test(s) &&
-        (browser(s) || kits.some((k) => s.includes(`/${k}.ts"`) || s.includes(`./${k}.ts"`))),
-    )
-    .map(([f]) => f)
-    .sort();
+/**
+ * Test files that open a browser on the export: they do it themselves, or anything they import does, however many files away. Looking one import deep, and only at helpers named like tests, missed
+ * 24 walks (23 Dec 2026): they reach the browser through test/support. A file with no test of its own is a kit, not a walk.
+ */
+export function walksIn(files: string[], read: (f: string) => string): string[] {
+  const rev = dependents(imports(new Set(files), read)) as Map<string, Set<string>>;
+  const reach = new Set(files.filter((f) => browser(read(f))));
+  for (const f of reach) for (const d of rev.get(f) ?? []) reach.add(d); // a Set grows while it is walked
+  return [...reach].filter((f) => /\.test\.(ts|tsx|mjs)$/.test(f) && HAS_TEST.test(read(f))).sort();
 }
+
+function walks(): string[] {
+  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+    .split("\n")
+    .filter((f) => SCAN.test(f) && /\.(ts|tsx|mjs)$/.test(f) && fs.existsSync(path.join(root, f)));
+  const src = new Map(files.map((f) => [f, fs.readFileSync(path.join(root, f), "utf8")]));
+  return walksIn(files, (f) => src.get(f) ?? "");
+}
+
+test("a walk is found when its browser is two imports away; a kit and a plain test are not walks", () => {
+  const src: Record<string, string> = {
+    "test/support/browser.ts": 'import { chromium } from "playwright-core"; process.env["VYRE_APP_DIST"];',
+    "test/support/desk.ts": 'export { open } from "./browser.ts";',
+    "test/desk.walk.live.test.ts": 'import { open } from "./support/desk.ts";\ntest("walks", () => {});',
+    "test/desk-kit.test.ts": 'import { open } from "./support/desk.ts";',
+    "test/plain.test.ts": 'test("adds", () => {});',
+  };
+  assert.deepEqual(
+    walksIn(Object.keys(src), (f) => src[f] ?? ""),
+    ["test/desk.walk.live.test.ts"],
+  );
+});
 
 test("every browser walk is named in a workflow job, or listed as pending with its reason", () => {
   const all = walks();

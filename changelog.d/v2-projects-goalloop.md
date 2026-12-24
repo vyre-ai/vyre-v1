@@ -1,0 +1,1 @@
+- A goal agent that answers without checking in is no longer asked again without end. Each of those answers cost money.

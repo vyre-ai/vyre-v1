@@ -1,6 +1,6 @@
 # engine.last_pick.get
 
-The model the caller last picked in a chat (any agent): a new chat starts on it. Empty when they have not picked one yet
+The model the caller last picked in a chat (any agent). New chats ignore it. Empty when they have not picked one yet
 
 | | |
 |---|---|

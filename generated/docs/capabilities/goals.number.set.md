@@ -1,6 +1,6 @@
 # goals.number.set
 
-The owner updates the number of a goal whose source is a number they keep
+The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ The owner updates the number of a goal whose source is a number they keep
 type In = {
   goalId: string;
   value: number;
+  at?: number;
 };
 ```
 
@@ -45,8 +46,9 @@ type Out = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -98,6 +100,9 @@ type Out = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -160,6 +165,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "at": 1760000000000,
     "goalId": "gol_a1b2c3",
     "value": 1
   },
@@ -206,6 +212,7 @@ type Out = {
           "input": {},
           "kind": "records",
           "label": "Luma, Lab 8 registrations",
+          "number": "booked call",
           "path": "meta.total",
           "server": "example",
           "tool": "example",
@@ -225,9 +232,12 @@ type Out = {
       "id": "gol_a1b2c3",
       "lastCheckinAt": 1760000000000,
       "leadAgentId": "agt_a1b2c3",
+      "mayControl": true,
       "nextCheckinAt": 1760000000000,
       "outcome": "example",
       "owner": "usr_a1b2c3",
+      "pausedAt": 1760000000000,
+      "pausedBy": "example",
       "permissions": [
         {
           "act": "send",

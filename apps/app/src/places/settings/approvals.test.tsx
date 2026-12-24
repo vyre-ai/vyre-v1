@@ -18,18 +18,18 @@ const html = (s: ReturnType<typeof createSampleSettings>, page: string): string 
 
 test("an Always let rule reads as who can do what to whom without asking", () => {
   const names = (id: string): string =>
-    (({ agt_dex: "Dex", usr_aliza: "Aliza Rizvi", chn_ops: "#ops" }) as Record<string, string>)[id] ?? id;
+    (({ agt_dex: "Dex", usr_alina: "Alina Ashby", chn_ops: "#ops" }) as Record<string, string>)[id] ?? id;
   assert.equal(
-    approvalLine({ act: "send", target: "usr_aliza", agentId: "agt_dex" }, names),
-    "Dex can message Aliza Rizvi without asking",
+    approvalLine({ act: "send", target: "usr_alina", agentId: "agt_dex" }, names),
+    "Dex can message Alina Ashby without asking",
   );
   assert.equal(
     approvalLine({ act: "post", target: "chn_ops", agentId: "agt_dex" }, names),
     "Dex can post to #ops without asking",
   );
   assert.equal(
-    approvalLine({ act: "send", target: "usr_aliza" }, names),
-    "An agent can message Aliza Rizvi without asking",
+    approvalLine({ act: "send", target: "usr_alina" }, names),
+    "An agent can message Alina Ashby without asking",
   );
 });
 
@@ -38,7 +38,7 @@ test("only Always let rules are listed, and the page shows each with Remove", ()
   const out = html(s, "signin");
   assert.ok(out.includes('data-testid="approvals"') && out.includes(">Approvals<"));
   assert.ok(
-    out.includes("Dex can message Aliza Rizvi without asking") && out.includes("Dex can post to #ops without asking"),
+    out.includes("Dex can message Alina Ashby without asking") && out.includes("Dex can post to #ops without asking"),
   );
   assert.ok(!out.includes("Maya") || !out.includes("Dex can message usr_maya"), "a standing rule is the Console's");
   assert.ok(

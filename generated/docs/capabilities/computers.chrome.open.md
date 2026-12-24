@@ -12,7 +12,7 @@ Open a URL, reusing the open tab by default (never one tab per step)
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -29,6 +29,7 @@ type In = {
   inMyChrome?: boolean;
   url: string;
   newTab?: boolean;
+  step?: string;
 };
 ```
 
@@ -38,9 +39,11 @@ type In = {
 type Out = {
   reopened?: boolean;
   note?: string;
-  tabId: string;
-  url: string;
-  title: string;
+  tabId?: string;
+  url?: string;
+  title?: string;
+  heldId?: string;
+  act?: string;
   downloads?: Array<{
       name: string;
       path: string;
@@ -70,9 +73,11 @@ type Out = {
     "computerId": "cmt_a1b2c3",
     "inMyChrome": true,
     "newTab": true,
+    "step": "example",
     "url": "https://example.com"
   },
   "output": {
+    "act": "example",
     "downloads": [
       {
         "fileId": "fil_a1b2c3",
@@ -81,6 +86,7 @@ type Out = {
         "path": "Downloads/report.pdf"
       }
     ],
+    "heldId": "example",
     "note": "example",
     "reopened": true,
     "tabId": "example",

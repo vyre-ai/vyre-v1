@@ -162,14 +162,18 @@ export interface CapabilityDef {
   level: Level | "member"; // grant level needed on the resource; 'member': any role or grant in the Space (no level on the resource), rows are then filtered per resource by the handler (ruling 69)
   risk: Risk;
   effects: "read" | "write" | "outward"; // outward = leaves the Space (send, post, pay, deploy, push)
-  gate?: { act: string; when?: string; reason?: string }; // GateActKind key; `when` is an Expr over input; `act: 'none'` needs `reason`
+  gate?: { act: string; scope?: string; when?: string; reason?: string }; // GateActKind key; `when` is an Expr over input; `act: 'none'` needs `reason`
   emits: EventName[]; // every event the handler may append
   idempotency: "key" | "natural" | "none"; // 'key' = input.idempotencyKey required
+  /** The target of this capability dedupes by the idempotency key, so a call that began and never finished is safe to make again with the same key (K8). Absent: it is refused, a person checks. */
+  dedupesByKey?: boolean;
   audit?: "always" | "sensitive" | "none";
   label?: "check" | "filter"; // how sensitivity labels apply to results (check = fail; filter = omit)
   offline?: "patch" | "queue" | "online"; // sync: 'patch' = field ops, 'queue' = replay as call, 'online' = never queued
   run?: { kind: string; stoppable: boolean }; // capability starts a Run and returns {runId}
   rate?: { n: number; perSeconds: number; scope: "principal" | "space" };
+  /** A second limit, keyed on one value of the input (a JSON pointer, for example the token a caller presents), so one value cannot be tried over and over from many sources. */
+  rateByInput?: { pointer: string; n: number; perSeconds: number };
   surfaces: {
     http?: "auto" | { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string };
     mcp?: { toolset: Toolset; name?: string; deferred?: boolean }; // deferred = found by tool_search, not listed

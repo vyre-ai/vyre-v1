@@ -96,7 +96,8 @@ export function decide(o: {
 /** Words a model wrote or a person pasted, quoted into a Vyre block: every line indented so a line of its own that looks like the block's end stays inside. */
 export const quote = (text: string): string =>
   String(text)
-    .split("\n")
+    // every character a reader may take for a new line, so none of the quoted words starts a line of their own
+    .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
     .map((l) => `  | ${l}`)
     .join("\n");
 

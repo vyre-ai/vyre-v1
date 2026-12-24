@@ -11,7 +11,7 @@ Set consent, Do-not-contact and channel opt-outs (source and time are stamped)
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (/contactId) |
-| Gate | none |
+| Gate | authority (access) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | queue |
 | Audit | none |

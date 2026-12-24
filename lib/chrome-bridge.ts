@@ -179,6 +179,14 @@ export function createChromeBridge(deps: ChromeBridgeDeps) {
     takeOver(agentId: string): number {
       return push({ type: "agent.takeover", agent: agentId });
     },
+    /** The agent asked to send a held card and the Gate holds it: the extension learns the ids the panel decides it with. */
+    linkHold(heldId: string, taskId: string, holdId: string): number {
+      return push({ type: "agent.hold", heldId, taskId, holdId });
+    },
+    /** The agent has no turn running any more: the extension closes the tabs it opened a little later. */
+    jobDone(agentId: string): number {
+      return push({ type: "agent.done", agent: agentId });
+    },
     /** Watch from the chat's card: the extension brings the agent's tab to the front. */
     watch(agentId: string): number {
       return push({ type: "agent.watch", agent: agentId });

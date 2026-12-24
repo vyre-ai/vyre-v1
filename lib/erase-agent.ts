@@ -6,6 +6,8 @@ type Db = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql: str
 export interface Footprint {
   chats?: number;
   sharedChats?: number;
+  /** Something the module holds of the agent is on legal hold: the agent cannot be deleted for good. */
+  held?: boolean;
   memory?: number;
   bytes?: number;
   routines?: number;
@@ -27,12 +29,13 @@ export const ERASE_CALLERS = [
   "host.hook.periodic.agents.erase_job",
   "host.hook.consumer.agents.trashed_notice",
   "agents.delete_preview",
+  "agents.delete_for_good",
 ] as const;
 
 const missing = (e: unknown): boolean => /no such (table|column)/i.test(e instanceof Error ? e.message : String(e));
 
 /** Run a statement on a table or column that may not exist yet in this Space: nothing to clear then. */
-export function tryRun(db: Db, sql: string, ...a: unknown[]): number {
+export function tryRun(db: Pick<Db, "run">, sql: string, ...a: unknown[]): number {
   try {
     return db.run(sql, ...a).changes;
   } catch (e) {
@@ -40,7 +43,7 @@ export function tryRun(db: Db, sql: string, ...a: unknown[]): number {
     throw e;
   }
 }
-export function tryAll(db: Db, sql: string, ...a: unknown[]): Record<string, unknown>[] {
+export function tryAll(db: Pick<Db, "all">, sql: string, ...a: unknown[]): Record<string, unknown>[] {
   try {
     return db.all(sql, ...a) as Record<string, unknown>[];
   } catch (e) {

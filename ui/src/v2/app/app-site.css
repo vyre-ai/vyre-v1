@@ -1,0 +1,124 @@
+/* Ported from the prototype (app.css). Scoped under .v2-app; colours, radii and sizes come from tokens.css. */
+/* pass 4: a site as five sentences */
+.srs:is(.v2-app,.v2-app *){padding-top:6px}
+.sr:first-child:is(.v2-app,.v2-app *) .sr-h{box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}
+.sr-h:is(.v2-app,.v2-app *){display:flex;justify-content:space-between;align-items:baseline;gap:16px;width:100%;padding:15px 0;box-shadow:inset 0 -.5px 0 var(--line);text-align:left}
+.sr-h:is(.v2-app,.v2-app *) .st{font-size:16px;line-height:1.5;letter-spacing:-.006em;color:var(--ink2)}
+.sr-h:is(.v2-app,.v2-app *) .u{color:var(--ink);box-shadow:inset 0 -1px 0 var(--edge2);border-radius:1px}.sr-h:hover:is(.v2-app,.v2-app *) .u{box-shadow:inset 0 -1px 0 var(--ink)}
+.sr-h:is(.v2-app,.v2-app *) .ic{width:14px;height:14px;color:var(--ink4);flex:none;align-self:center;transition:transform .15s}
+.sr.open:is(.v2-app,.v2-app *) .sr-h .ic{transform:rotate(180deg)}
+.sr.open:is(.v2-app,.v2-app *) .sr-h{box-shadow:none}
+.sr-b:is(.v2-app,.v2-app *){padding:0 0 18px;box-shadow:inset 0 -.5px 0 var(--line)}
+.sr-p:is(.v2-app,.v2-app *){margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--ink2);max-width:560px}.sr-p.q:is(.v2-app,.v2-app *){color:var(--ink3)}
+.dp-r:is(.v2-app,.v2-app *),.lg-r:is(.v2-app,.v2-app *),.vr:is(.v2-app,.v2-app *){display:grid;grid-template-columns:150px minmax(0,1fr) auto;column-gap:14px;align-items:baseline;padding:9px 0;box-shadow:inset 0 -.5px 0 var(--line);font-size:14px;line-height:1.45}
+.dp-r:first-of-type:is(.v2-app,.v2-app *),.fb:is(.v2-app,.v2-app *)+.dp-r{box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}
+.dp-r:is(.v2-app,.v2-app *) .w,.lg-r:is(.v2-app,.v2-app *) .w{font-size:13px;color:var(--ink3)}.dp-r:is(.v2-app,.v2-app *) .n{font-size:13px;color:var(--ink3)}.dp-r:is(.v2-app,.v2-app *) .pw{font-size:13px}
+.lg-r:is(.v2-app,.v2-app *){grid-template-columns:150px minmax(0,1fr)}.vr:is(.v2-app,.v2-app *){grid-template-columns:200px minmax(0,1fr)}.vr:is(.v2-app,.v2-app *) .k{font-size:13px;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.vr:is(.v2-app,.v2-app *) .v{color:var(--ink3);font-size:13px}
+.lg-f:is(.v2-app,.v2-app *){display:flex;gap:8px;margin-bottom:12px}.lg-f:is(.v2-app,.v2-app *) input{flex:1;min-width:0;height:36px;border:0;outline:0;border-radius:10px;background:var(--raised);box-shadow:inset 0 0 0 .5px var(--edge2);padding:0 12px;font-size:14px}
+.lg-s:is(.v2-app,.v2-app *){font-size:14px;color:var(--ink2);margin:4px 0 6px}
+.chg:is(.v2-app,.v2-app *){margin:0 0 14px;padding:0;list-style:none;font-size:14px;line-height:1.5;color:var(--ink);display:flex;flex-direction:column;gap:7px;max-width:600px}.chg:is(.v2-app,.v2-app *) li{padding-left:14px;position:relative}.chg:is(.v2-app,.v2-app *) li::before{content:"";position:absolute;left:0;top:.7em;width:6px;height:1px;background:var(--ink3)}
+.sr-b:is(.v2-app,.v2-app *) .acts{display:flex;gap:8px}
+.fb:is(.v2-app,.v2-app *){border-radius:14px;background:var(--side);padding:14px 16px 12px;margin-bottom:12px;max-width:640px}.fb:is(.v2-app,.v2-app *) .k{font-size:12px;font-weight:600;color:var(--amber);margin-bottom:6px}
+.fb:is(.v2-app,.v2-app *) p{margin:0 0 7px;font-size:14px;line-height:1.5}.fb:is(.v2-app,.v2-app *) b{font-weight:600}
+.fb:is(.v2-app,.v2-app *) .ways{display:flex;flex-direction:column;gap:7px;margin:10px 0 0;padding-top:10px;box-shadow:inset 0 1px 0 var(--line)}.fb:is(.v2-app,.v2-app *) .ways em{font-style:normal;color:var(--ink3);font-size:12.5px;margin-left:8px}.fb:is(.v2-app,.v2-app *) .ways .pick .pw{font-weight:500}
+@container v2-app (max-width:699px){.dp-r:is(.v2-app,.v2-app *){grid-template-columns:minmax(0,1fr) auto}.dp-r:is(.v2-app,.v2-app *) .w{grid-column:1/-1}.lg-r:is(.v2-app,.v2-app *){grid-template-columns:minmax(0,1fr)}.vr:is(.v2-app,.v2-app *){grid-template-columns:minmax(0,1fr)}.sr-h:is(.v2-app,.v2-app *) .st{font-size:15px}}
+
+/* email designs */
+.mail:is(.v2-app,.v2-app *){max-width:560px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;background:var(--raised)}
+.mh:is(.v2-app,.v2-app *){padding:14px 18px;background:var(--side);font-size:13px;line-height:1.7;color:var(--ink2);box-shadow:inset 0 -1px 0 var(--line)}.mh:is(.v2-app,.v2-app *) .k{display:inline-block;width:56px;color:var(--ink3)}.mh:is(.v2-app,.v2-app *) .sj b{font-weight:600;color:var(--ink)}
+.mb:is(.v2-app,.v2-app *){padding:20px 22px 22px;font-size:15px;line-height:1.55}.mb:is(.v2-app,.v2-app *) p{margin:0 0 12px}
+.mbtn:is(.v2-app,.v2-app *){display:inline-block;margin:6px 0 16px;padding:10px 18px;border-radius:10px;background:var(--ink);color:var(--main);font-weight:500;font-size:14.5px}
+.mb:is(.v2-app,.v2-app *) .mf{font-size:12.5px;color:var(--ink3);margin:0;padding-top:12px;box-shadow:inset 0 1px 0 var(--line)}
+.em-by:is(.v2-app,.v2-app *){margin:0 0 16px;font-size:13.5px;color:var(--ink2);line-height:1.5}
+.em-i:is(.v2-app,.v2-app *){max-width:560px;margin-top:18px}.cd-t:is(.v2-app,.v2-app *) .em-i input{height:40px}
+.em-n:is(.v2-app,.v2-app *){display:flex;align-items:flex-start;gap:8px;margin-top:14px;font-size:13px;color:var(--ink2);line-height:1.45}.em-n:is(.v2-app,.v2-app *) span{flex:1}
+/* share */
+.shr:is(.v2-app,.v2-app *) section{margin-bottom:26px}.shr:is(.v2-app,.v2-app *) .k,.cd-f:is(.v2-app,.v2-app *) .vk{font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px}
+.shr:is(.v2-app,.v2-app *) ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}.shr:is(.v2-app,.v2-app *) li{padding:9px 0;box-shadow:inset 0 -.5px 0 var(--line);font-size:14px;line-height:1.45}.shr:is(.v2-app,.v2-app *) li:first-child{box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}
+.lnk:is(.v2-app,.v2-app *){display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}.lnk:is(.v2-app,.v2-app *) .a{font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cd-f:is(.v2-app,.v2-app *) .acts{margin-bottom:22px}.cd-f:is(.v2-app,.v2-app *) .dp-r{grid-template-columns:minmax(0,1fr);row-gap:2px}.cd-f:is(.v2-app,.v2-app *) .dp-r .t{font-size:13.5px}
+
+.cd-f:is(.v2-app,.v2-app *) .dp-r .pw,.cd-f:is(.v2-app,.v2-app *) .dp-r .n{justify-self:start}
+
+.em-i.gx-i:is(.v2-app,.v2-app *){display:flex;align-items:center;gap:10px;padding:0 6px 0 12px;height:46px;border-radius:13px;box-shadow:inset 0 0 0 .5px var(--edge2)}.em-i.gx-i:is(.v2-app,.v2-app *) input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14.5px;height:100%}
+@container v2-app (max-width:899px){.cd-t:is(.v2-app,.v2-app *) .dp-r{grid-template-columns:minmax(0,1fr) auto;row-gap:1px}.cd-t:is(.v2-app,.v2-app *) .dp-r .w{grid-column:1/-1}.cd-t:is(.v2-app,.v2-app *) .lg-r{grid-template-columns:minmax(0,1fr);row-gap:1px}.cd-t:is(.v2-app,.v2-app *) .vr{grid-template-columns:minmax(0,1fr);row-gap:1px}}
+
+/* pass 5: a deployed site, or an app, as its own page */
+.ah:is(.v2-app,.v2-app *){flex:none;padding:12px 20px 11px;font-size:14px;line-height:1.5;color:var(--ink2);box-shadow:inset 0 -1px 0 var(--line)}.ah:is(.v2-app,.v2-app *) p{margin:0}
+.ah:is(.v2-app,.v2-app *) .u,.sp:is(.v2-app,.v2-app *) .u{color:var(--ink);box-shadow:inset 0 -1px 0 var(--edge2);border-radius:1px;text-align:left}.ah:is(.v2-app,.v2-app *) .u:hover,.sp:is(.v2-app,.v2-app *) .u:hover{box-shadow:inset 0 -1px 0 var(--ink)}
+.sp-w:is(.v2-app,.v2-app *){max-width:1000px;margin:0 auto;padding:30px 28px 56px}
+.sp-h:is(.v2-app,.v2-app *){margin:0;font-size:25px;line-height:1.4;letter-spacing:-.02em;font-weight:500;color:var(--ink2);max-width:880px}
+.sp-s:is(.v2-app,.v2-app *){margin:14px 0 0;font-size:15px;line-height:1.55;color:var(--ink3);max-width:760px}.sp-s:is(.v2-app,.v2-app *) .on{color:var(--ink)}
+.sp-f:is(.v2-app,.v2-app *){margin:10px 0 0;font-size:14.5px;color:var(--amber)}.sp-f:is(.v2-app,.v2-app *) .u{color:var(--amber);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--amber) 50%,transparent)}
+.sp-fr:is(.v2-app,.v2-app *){margin-top:22px;border-radius:16px;overflow:hidden;background:white;box-shadow:0 0 0 1px var(--edge2),var(--sh)}
+.sp-fr:is(.v2-app,.v2-app *) .tb{height:42px;display:flex;align-items:center;justify-content:center;background:var(--side);box-shadow:inset 0 -1px 0 var(--line)}
+.sp-fr:is(.v2-app,.v2-app *) .ad{min-width:260px;max-width:70%;text-align:center;padding:5px 28px;border-radius:9px;background:var(--main);box-shadow:inset 0 0 0 .5px var(--edge2);font-size:12.5px;color:var(--ink3)}
+.sp-fr:is(.v2-app,.v2-app *) .vw{container-type:inline-size;background:white}
+.sw:is(.v2-app,.v2-app *){--k:black;--g:dimgray;--l:gainsboro;color:var(--k);background:white;font-family:var(--font);-webkit-font-smoothing:antialiased}
+.sw:is(.v2-app,.v2-app *) nav{display:flex;align-items:center;gap:30px;padding:18px 40px;font-size:14px;color:var(--g);box-shadow:inset 0 -1px 0 var(--l)}.sw:is(.v2-app,.v2-app *) nav b{color:var(--k);font-size:17px;font-weight:650;letter-spacing:-.02em;margin-right:6px}
+.sw:is(.v2-app,.v2-app *) nav .nb{margin-left:auto;background:var(--k);color:white;padding:8px 16px;border-radius:9px;font-weight:500}
+.sw:is(.v2-app,.v2-app *) .hero{padding:62px 40px 54px}.sw:is(.v2-app,.v2-app *) .hero h1{margin:0;font-size:clamp(30px,6.2cqw,56px);line-height:1.04;letter-spacing:-.04em;font-weight:650;max-width:11.5em}
+.sw:is(.v2-app,.v2-app *) .hero p{margin:20px 0 28px;font-size:18px;line-height:1.5;color:var(--g);max-width:30em}
+.sw:is(.v2-app,.v2-app *) .bt{display:inline-block;background:var(--k);color:white;padding:13px 24px;border-radius:11px;font-size:15px;font-weight:500}
+.sw:is(.v2-app,.v2-app *) .plans,.sw:is(.v2-app,.v2-app *) .talk{padding:0 40px 46px}.sw:is(.v2-app,.v2-app *) h2{margin:0 0 16px;font-size:13px;font-weight:600;color:var(--g);letter-spacing:.01em}
+.sw-pr:is(.v2-app,.v2-app *){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.sw:is(.v2-app,.v2-app *) .pc{border-radius:15px;box-shadow:inset 0 0 0 1px var(--l);padding:20px 22px 22px}.sw:is(.v2-app,.v2-app *) .pc.star{box-shadow:inset 0 0 0 1.5px var(--k)}
+.sw:is(.v2-app,.v2-app *) .pn{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:600}.sw:is(.v2-app,.v2-app *) .pn em{font-style:normal;font-size:12px;font-weight:400;color:var(--g)}
+.sw:is(.v2-app,.v2-app *) .pp2{margin-top:14px}.sw:is(.v2-app,.v2-app *) .pp2 b{font-size:38px;font-weight:650;letter-spacing:-.035em}.sw:is(.v2-app,.v2-app *) .pp2 span{display:block;font-size:13px;color:var(--g);margin-top:2px}
+.sw:is(.v2-app,.v2-app *) .fr{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:560px}.sw:is(.v2-app,.v2-app *) .in{border-radius:10px;box-shadow:inset 0 0 0 1px var(--l);padding:12px 14px;font-size:14px;color:gray}.sw:is(.v2-app,.v2-app *) .in.wide{grid-column:1/-1}
+.sw:is(.v2-app,.v2-app *) .bt.dk{margin-top:14px}.sw:is(.v2-app,.v2-app *) footer{padding:20px 40px;box-shadow:inset 0 1px 0 var(--l);font-size:12.5px;color:var(--g)}
+.sw-c:is(.v2-app,.v2-app *){position:relative;outline:1.5px solid var(--k);outline-offset:7px;border-radius:6px}.sw-c.inl:is(.v2-app,.v2-app *){display:inline-block;border-radius:11px;outline-offset:5px}
+.sw-l:is(.v2-app,.v2-app *){position:absolute;right:0;top:-31px;font-size:11.5px;line-height:1;color:var(--k);background:white;padding:3px 7px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--k);white-space:nowrap}.sw-c.inl:is(.v2-app,.v2-app *) .sw-l{right:auto;left:0;top:-30px}
+.sw:is(.v2-app,.v2-app *) .hero .sw-c:first-child{margin-top:6px}.sw:is(.v2-app,.v2-app *) .plans .sw-c{margin-top:6px}
+.sw.app:is(.v2-app,.v2-app *){background:white}.sw.app:is(.v2-app,.v2-app *) .ab{display:flex;gap:22px;align-items:center;padding:16px 28px;font-size:13.5px;color:var(--g);box-shadow:inset 0 -1px 0 var(--l)}.sw.app:is(.v2-app,.v2-app *) .ab b{color:var(--k);font-size:15px;margin-right:8px}
+.sw.app:is(.v2-app,.v2-app *) .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:22px 28px 40px;min-height:330px}.sw.app:is(.v2-app,.v2-app *) .col{background:whitesmoke;border-radius:13px;padding:12px 10px}
+.sw.app:is(.v2-app,.v2-app *) .ch{display:flex;gap:8px;font-size:13px;padding:0 8px 10px}.sw.app:is(.v2-app,.v2-app *) .ch span{color:var(--g)}.sw.app:is(.v2-app,.v2-app *) .cc{background:white;border-radius:9px;box-shadow:0 0 0 .5px gainsboro;padding:11px 12px;font-size:13px;font-weight:600;margin-bottom:8px}
+.sp-rv:is(.v2-app,.v2-app *){margin-top:18px}.sp-rv:is(.v2-app,.v2-app *) p{margin:0 0 10px;font-size:15px;color:var(--ink2)}
+.sp-rv:is(.v2-app,.v2-app *) ul{list-style:none;margin:0 0 16px;padding:0}.sp-rv:is(.v2-app,.v2-app *) li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;padding:11px 0;box-shadow:inset 0 -.5px 0 var(--line);font-size:14px;line-height:1.45}.sp-rv:is(.v2-app,.v2-app *) li:first-child{box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}
+.sp-rv:is(.v2-app,.v2-app *) .fo{color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--ink4)}.sp-rv:is(.v2-app,.v2-app *) .acts{display:flex;gap:8px}
+.sp-ask:is(.v2-app,.v2-app *){display:flex;align-items:center;gap:10px;height:48px;margin-top:22px;padding:0 6px 0 12px;border-radius:14px;box-shadow:inset 0 0 0 .5px var(--edge2),var(--sh);background:var(--raised)}
+.sp-ask:is(.v2-app,.v2-app *) input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14.5px;height:100%}.sp-ask:is(.v2-app,.v2-app *) input::placeholder{color:var(--ink4)}
+.sp-n:is(.v2-app,.v2-app *){margin:10px 0 0 4px;font-size:13.5px;color:var(--ink2)}
+.sp-rs:is(.v2-app,.v2-app *){margin-top:30px}
+@container v2-app (max-width:699px){
+  .sp-w:is(.v2-app,.v2-app *){padding:20px 16px 44px}.sp-h:is(.v2-app,.v2-app *){font-size:20px}.ah:is(.v2-app,.v2-app *){padding:11px 16px 10px;font-size:13.5px}
+  .sw:is(.v2-app,.v2-app *) nav{gap:16px;padding:14px 18px;font-size:13px}.sw:is(.v2-app,.v2-app *) .hero{padding:44px 18px 40px}.sw:is(.v2-app,.v2-app *) .hero p{font-size:16px}.sw:is(.v2-app,.v2-app *) .plans,.sw:is(.v2-app,.v2-app *) .talk{padding:0 18px 34px}.sw:is(.v2-app,.v2-app *) footer{padding:16px 18px}
+  .sw:is(.v2-app,.v2-app *) .pc{padding:14px 12px 16px}.sw:is(.v2-app,.v2-app *) .pp2 b{font-size:26px}.sw:is(.v2-app,.v2-app *) .pn{flex-direction:column;gap:2px}.sw:is(.v2-app,.v2-app *) .pp2 span{font-size:12px}.sw.app:is(.v2-app,.v2-app *) .ab{gap:12px;padding:12px 14px;overflow:hidden}.sw.app:is(.v2-app,.v2-app *) .cols{padding:14px;gap:8px}
+  .sp-rv:is(.v2-app,.v2-app *) li{grid-template-columns:minmax(0,1fr);row-gap:4px}
+}
+/* pass 5 tightening: the site as a visitor sees it on a smaller screen */
+.sp-w:is(.v2-app,.v2-app *){padding:24px 28px 56px}.sp-h:is(.v2-app,.v2-app *){font-size:22px}.sp-s:is(.v2-app,.v2-app *){margin-top:10px;font-size:14.5px}.sp-fr:is(.v2-app,.v2-app *){margin-top:16px}
+.sw:is(.v2-app,.v2-app *) nav{padding:13px 32px;gap:26px;font-size:13.5px}.sw:is(.v2-app,.v2-app *) nav b{font-size:16px}.sw:is(.v2-app,.v2-app *) nav .nb{padding:7px 14px;border-radius:8px}
+.sw:is(.v2-app,.v2-app *) .hero{padding:38px 32px 34px}.sw:is(.v2-app,.v2-app *) .hero h1{font-size:clamp(28px,5cqw,46px);max-width:12em}
+.sw:is(.v2-app,.v2-app *) .hero p{font-size:16px;margin:14px 0 20px;max-width:32em}.sw:is(.v2-app,.v2-app *) .bt{padding:11px 20px;font-size:14.5px;border-radius:10px}
+.sw:is(.v2-app,.v2-app *) .plans,.sw:is(.v2-app,.v2-app *) .talk{padding:0 32px 36px}.sw:is(.v2-app,.v2-app *) h2{margin-bottom:12px}.sw:is(.v2-app,.v2-app *) .pc{padding:16px 18px 18px;border-radius:13px}.sw:is(.v2-app,.v2-app *) .pp2{margin-top:10px}.sw:is(.v2-app,.v2-app *) .pp2 b{font-size:32px}
+.sw:is(.v2-app,.v2-app *) .in{padding:10px 13px}.sw:is(.v2-app,.v2-app *) footer{padding:16px 32px}
+.sw-l:is(.v2-app,.v2-app *){top:-28px}.sw:is(.v2-app,.v2-app *) .hero .sw-c:first-child{margin-top:12px}.sw:is(.v2-app,.v2-app *) .plans .sw-c{margin-top:12px}
+
+.sw:is(.v2-app,.v2-app *) .hero .sw-c{width:fit-content;max-width:100%}.sw-l:is(.v2-app,.v2-app *){top:-29px}
+.sp-fr:is(.v2-app,.v2-app *) .vw{max-height:660px;overflow:auto}.sw:is(.v2-app,.v2-app *) .hero h1{width:fit-content}
+
+/* pass 6: variables handled in place */
+.vx:is(.v2-app,.v2-app *){padding:13px 0 12px;box-shadow:inset 0 -.5px 0 var(--line)}.vx:first-child:is(.v2-app,.v2-app *){box-shadow:inset 0 1px 0 var(--line),inset 0 -.5px 0 var(--line)}
+.vx:is(.v2-app,.v2-app *) .t1{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.vx:is(.v2-app,.v2-app *) code{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);letter-spacing:0}
+.vx:is(.v2-app,.v2-app *) .t2{margin:4px 0 0;font-size:14px;line-height:1.55;color:var(--ink2);max-width:660px}.vx:is(.v2-app,.v2-app *) .t2 .amb{color:var(--amber)}
+.vx:is(.v2-app,.v2-app *) .vact,.vx:is(.v2-app,.v2-app *) .vsh,.vx:is(.v2-app,.v2-app *) .vfp{display:inline-flex;align-items:baseline;gap:16px;font-size:13.5px}.vx:is(.v2-app,.v2-app *) .vfp{align-items:center;gap:8px;color:var(--ink2)}
+.vx:is(.v2-app,.v2-app *) .mut{color:var(--ink3);font-size:13px}.vx:is(.v2-app,.v2-app *) .val{font:500 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+.vcell:is(.v2-app,.v2-app *){font-size:13.5px;color:var(--ink);box-shadow:inset 0 -1px 0 var(--edge2);border-radius:1px}.vcell:hover:is(.v2-app,.v2-app *){box-shadow:inset 0 -1px 0 var(--ink)}
+.vin:is(.v2-app,.v2-app *){height:32px;min-width:240px;border:0;outline:0;border-radius:9px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--ink4);padding:0 11px;font-size:13.5px}
+.vch:is(.v2-app,.v2-app *){display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}.vch:is(.v2-app,.v2-app *) .vin{flex:1 1 280px;max-width:420px;min-width:0}
+.vres:is(.v2-app,.v2-app *){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13.5px;color:var(--ink2);line-height:1.5}.vres:is(.v2-app,.v2-app *) b{color:var(--ink);font-weight:600}
+.vadd:is(.v2-app,.v2-app *){display:flex;gap:8px;margin-top:14px}.vadd:is(.v2-app,.v2-app *) input{flex:1;min-width:0;height:38px;border:0;outline:0;border-radius:10px;background:var(--raised);box-shadow:inset 0 0 0 .5px var(--edge2);padding:0 12px;font-size:14px}
+.vprop:is(.v2-app,.v2-app *){margin-top:10px;border-radius:12px;background:var(--side);padding:12px 14px}.vprop:is(.v2-app,.v2-app *) p{margin:0;font-size:14px;line-height:1.5;color:var(--ink2)}
+.vfoot:is(.v2-app,.v2-app *){margin-top:14px}
+@container v2-app (max-width:699px){.vx:is(.v2-app,.v2-app *) .t1{flex-direction:column;gap:6px}.vin:is(.v2-app,.v2-app *){min-width:0;width:100%}}
+.sr-h:is(.v2-app,.v2-app *) .st .amb{color:var(--amber)}.sr-h:hover:is(.v2-app,.v2-app *) .st .amb{color:var(--amber)}
+
+/* r85: the host composer takes sentences; the fields stay in the DOM for say() */
+[data-act=gaskopen]:is(.v2-app,.v2-app *){display:none}
+.ibt:is(.v2-app,.v2-app *){width:28px;height:28px;padding:0;border-radius:8px;display:inline-grid;place-items:center;color:var(--ink3)}.ibt:hover:is(.v2-app,.v2-app *),.ibt.sel:is(.v2-app,.v2-app *){background:var(--hover);color:var(--ink)}.ibt:is(.v2-app,.v2-app *) .ic{width:16px;height:16px}
+.ap-b:is(.v2-app,.v2-app *){height:36px;border-radius:10px;font-weight:600}
+.ap-body:is(.v2-app,.v2-app *){padding-bottom:120px}
+
+.v2-app :focus-visible{outline:2px solid var(--act);outline-offset:2px}

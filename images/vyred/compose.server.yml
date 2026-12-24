@@ -37,6 +37,8 @@ services:
       VYRE_DOCKER_ROOT_DIR: ${VYRE_DOCKER_ROOT_DIR:-}
       VYRE_DOCKER_ROOT_STATE: ${VYRE_DOCKER_ROOT_STATE:-}
       VYRE_SITES_RUNNER: /run/vyre-sites/runner.sock
+      # where a saved key is held while a command uses it (key-helper below); agents never get the key itself
+      VYRE_KEY_HELPER_SOCKET: /run/vyre-keyhelper/helper.sock
       # the agent computer image of this release, by digest (compose.env: the installer and vyre-server update write it from images.lock); left empty when compose.env has no line for it (a server whose update tool is older than the release): vyred then asks ghcr.io/vyre-ai for this release's image by version, never a bare vyre/... name
       VYRE_AGENT_COMPUTER_IMAGE: ${VYRE_AGENT_COMPUTER_IMAGE:-}
       # the Space browser image of this release, by digest, the same way: one Chrome service for the Space host, a profile per agent (images/space-browser)
@@ -53,6 +55,7 @@ services:
       - vyre-keys:/keys
       - vyre-work:/work
       - vyre-sites-run:/run/vyre-sites
+      - vyre-keyhelper-run:/run/vyre-keyhelper
     ports:
       # 80 and 443 are open to the internet only with a domain; the installer writes VYRE_BIND=127.0.0.1 otherwise, so a relay server opens no public port
       - "${VYRE_BIND:-0.0.0.0}:80:80"
@@ -62,6 +65,8 @@ services:
       vyre.ingress: "1"
     depends_on:
       sites-runner:
+        condition: service_started
+      key-helper:
         condition: service_started
     cap_drop: [ALL]
     # bubblewrap (the engine's sandbox) needs user namespaces and mounts, which Docker's default seccomp and AppArmor profiles refuse ("bwrap: No permissions to create new namespace").
@@ -89,6 +94,28 @@ services:
     # the image's own check asks vyred's port, which this service does not have: it is healthy while its socket is there
     healthcheck:
       test: ["CMD", "node", "-e", "require('fs').statSync('/run/vyre-sites/runner.sock')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # The key helper: an agent's command uses a saved key without holding it. It listens on the server's own side of that agent's network, only while the command runs, and puts the real key into the
+  # requests to the hosts the key is allowed for. It needs the host's network to be reachable from the agent's; it holds no data, no Docker socket and no capability, and only vyred reaches its socket.
+  # No vyre.ingress label: it must never be joined to a site's or an agent's network.
+  key-helper:
+    image: ${VYRE_IMAGE:-ghcr.io/vyre-ai/vyred:latest}
+    restart: unless-stopped
+    command: ["node", "/opt/vyre/sandbox/src/key-helper/main.ts"]
+    environment:
+      VYRE_KEY_HELPER_SOCKET: /run/vyre-keyhelper/helper.sock
+    volumes:
+      - vyre-keyhelper-run:/run/vyre-keyhelper
+    network_mode: host
+    read_only: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('fs').statSync('/run/vyre-keyhelper/helper.sock')"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -146,3 +173,4 @@ volumes:
   caddy-data:
   caddy-config:
   vyre-sites-run:
+  vyre-keyhelper-run:

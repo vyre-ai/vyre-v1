@@ -42,7 +42,7 @@ test("a connected socket transfers close ownership to its transport; canceling t
     );
     await until(() => sockets.length === 1);
     assert.deepEqual(asked, ["http://127.0.0.1:8420 fixture-token"], "the token goes to the ticket route, in a header");
-    assert.equal(sockets[0]!.url, "ws://127.0.0.1:8420/sync/v1/ws?ticket=one-time");
+    assert.equal(sockets[0]!.url, "ws://127.0.0.1:8420/sync/v1/ws?ticket=one-time&deviceClass=web");
     assert.doesNotMatch(sockets[0]!.url, /fixture-token/, "the address never holds the token");
     sockets[0]!.onopen?.();
     const transport = await pending;

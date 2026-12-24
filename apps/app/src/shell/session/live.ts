@@ -29,12 +29,14 @@ export interface LiveLinkOptions {
   registryHash: string;
   appVersion?: string;
   /** A numbered batch arrived: something in the Space changed. */
-  onChange(seq: number): void;
+  onChange(seq: number, work?: boolean): void;
   onStatus?(s: LiveStatus): void;
   /** A `turn` frame: text of an agent's reply as it is written (apps/app/src/shell/session/turn-streams.ts). */
   onTurn?(frame: unknown): void;
   /** A `typing` frame: someone who may read a chat is typing in it. */
   onTyping?(frame: unknown): void;
+  /** Any other ephemeral frame with a `t` (huddle signalling and audio): handed to whoever asked for its kind (the v2 surfaces, through the runtime's `frames`). */
+  onFrame?(frame: unknown): void;
   /** The server told this device to purge (a revoke or an epoch bump, ARCH 5.7); the manager halts after it. */
   onPurge?(epoch: number): void;
   /**
@@ -90,7 +92,8 @@ export function webSocketDial(
     if (!t || !WS) throw new Error(t ? "no WebSocket on this platform" : "not signed in");
     const ticket = await ticketFor(httpBase(ep.url), t);
     if (signal.aborted) throw new Error("superseded");
-    return openSocket(new WS(socketPath(ep.url, ticket)), signal);
+    // said at the door too, so the server keeps one link for each tab of this browser
+    return openSocket(new WS(`${socketPath(ep.url, ticket)}&deviceClass=web`), signal);
   };
 }
 
@@ -154,6 +157,15 @@ export const WEB_FLAP_BACKOFF_MS = 2_000;
 const toLive = (s: Status): LiveStatus =>
   s === "live" ? "live" : s === "connecting" || s === "reconnecting" ? "connecting" : "offline";
 
+/** Where an ephemeral frame of the live socket goes, by its `t`: a change tick re-reads, a turn or typing frame goes to its registry, any other kind goes to whoever listens for it (the v2 surfaces). */
+export function routeFrame(f: unknown, o: Pick<LiveLinkOptions, "onChange" | "onTurn" | "onTyping" | "onFrame">): void {
+  const t = (f ?? {}) as { t?: unknown; seq?: unknown };
+  if (t.t === "changed" && typeof t.seq === "number") o.onChange(t.seq, (t as { work?: unknown }).work === true);
+  else if (t.t === "turn") o.onTurn?.(f);
+  else if (t.t === "typing") o.onTyping?.(f);
+  else if (typeof t.t === "string") o.onFrame?.(f);
+}
+
 export function createLiveLink(o: LiveLinkOptions): LiveLink {
   let status: LiveStatus = "offline";
   let cursor = 0;
@@ -206,12 +218,7 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
             o.onRestart?.();
           },
           // the server's bare "something changed" tick for what the sync feed does not carry (chat, notifications, tasks, counts): re-read what is on screen
-          frame: (f) => {
-            const t = f as { t?: unknown; seq?: unknown };
-            if (t.t === "changed" && typeof t.seq === "number") o.onChange(t.seq);
-            else if (t.t === "turn") o.onTurn?.(f);
-            else if (t.t === "typing") o.onTyping?.(f);
-          },
+          frame: (f) => routeFrame(f, o),
           purge: (e) => {
             // Adopt only when all three hold: no agreed epoch yet, an empty local replica (cursor 0, nothing held) and this is the first hello of this session. Anything else is a real purge.
             if (!trusted && !adopted && cursor === 0 && !(o.hasLocalData?.() ?? false)) {

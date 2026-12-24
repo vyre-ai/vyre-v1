@@ -11,7 +11,7 @@ Change your allow, ask and deny rules and the extra folders (a Personal Space te
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | patch |
 | Audit | sensitive |

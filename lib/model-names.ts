@@ -2,23 +2,28 @@
 
 const CAP = (w: string): string => (w === "" ? w : w[0]!.toUpperCase() + w.slice(1));
 
-/** claude-opus-5-5 becomes Opus 5.5, gpt-6 GPT-6, glm-5.3-flash GLM 5.3 Flash, deepseek-v4.1-flash DeepSeek V4.1 Flash. An unknown slug is read as words. */
+const words = (rest: string): string[] => rest.split(/[-_/]/).filter((w) => w !== "").map((w) => (/^\d/.test(w) ? w : CAP(w)));
+
+// The known families: how a slug starts, and what a person reads for that start. Whatever follows is kept, so gpt-4o-mini never reads as gpt-4o.
+const FAMILIES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^(?:claude-)?(opus|sonnet|haiku|fable)-(\d+)(?:[-.](\d{1,2})(?!\d))?/i, (m) => `${CAP(m[1]!.toLowerCase())} ${m[2]}${m[3] ? `.${m[3]}` : ""}`],
+  [/^gpt-?(\d+(?:\.\d+)?[a-z]*)/i, (m) => `GPT-${m[1]}`],
+  [/^glm-?(\d+(?:\.\d+)?[a-z]*)/i, (m) => `GLM ${m[1]}`],
+  [/^deepseek-?v?(\d+(?:\.\d+)?)/i, (m) => `DeepSeek V${m[1]}`],
+];
+
+/** claude-opus-5-5 becomes Opus 5.5, gpt-6 GPT-6, glm-5.3-flash GLM 5.3 Flash, deepseek-v4.1-flash DeepSeek V4.1 Flash. A release date is not part of the name. An unknown slug is read as words. */
 export function modelName(slug: string | undefined): string {
   if (!slug) return "";
-  const s = slug.replace(/^(?:anthropic|openai|z-ai|zai)\//i, "").trim();
-  let m = /^(?:claude-)?(opus|sonnet|haiku|fable)-(\d+)(?:[-.](\d+))?/i.exec(s);
-  if (m) return `${CAP(m[1]!.toLowerCase())} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
-  m = /^gpt-?(\d+(?:\.\d+)?)(?:-(codex|mini|nano|turbo))?/i.exec(s);
-  if (m) return `GPT-${m[1]}${m[2] ? ` ${CAP(m[2].toLowerCase())}` : ""}`;
-  m = /^glm-?(\d+(?:\.\d+)?)(?:-(flash|air|plus|turbo))?/i.exec(s);
-  if (m) return `GLM ${m[1]}${m[2] ? ` ${CAP(m[2].toLowerCase())}` : ""}`;
-  m = /^deepseek-?v?(\d+(?:\.\d+)?)(?:-(flash|pro|chat|reasoner))?/i.exec(s);
-  if (m) return `DeepSeek V${m[1]}${m[2] ? ` ${CAP(m[2].toLowerCase())}` : ""}`;
-  return s
-    .split(/[-_/]/)
-    .filter((w) => w !== "")
-    .map((w) => (/^\d/.test(w) ? w : CAP(w)))
-    .join(" ");
+  const s = slug
+    .replace(/^(?:anthropic|openai|z-ai|zai)\//i, "")
+    .replace(/[-@](?:20\d{6}|20\d\d-\d\d-\d\d)(?=$|-)/, "")
+    .trim();
+  for (const [start, name] of FAMILIES) {
+    const m = start.exec(s);
+    if (m) return [name(m), ...words(s.slice(m[0].length))].join(" ");
+  }
+  return words(s).join(" ");
 }
 
 /** "claude-code · Maya_Claude" becomes "Maya Claude": the engine is dropped, a handle's underscores are spaces. */

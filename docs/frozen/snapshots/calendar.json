@@ -2,7 +2,7 @@
   "module": "calendar",
   "capabilities": {
     "calendar.availability@1": "5033567176638de283346d7657e5703301726176d2b56b625670b7769774842f",
-    "calendar.connect_provider@1": "0774ee06a8cecacd5685214eded57bbe45b7ee887931110286890308e226e97d",
+    "calendar.connect_provider@1": "7fdb71470f54a67ad7dba3165708257a61453fbf1c17e247c18582a6d6fa54e2",
     "calendar.create_calendar@1": "6b251ac17ccd0bce9c3a74e0b51042ba7ad31437e2615d248d1f79d54fd783a5",
     "calendar.create_event@1": "b2a1cff75c46f7bf2b28900652877f357f6621feaf748d1c938d837347a1c5d3",
     "calendar.delete_calendar@1": "2600090eb9f3dad9e2e346cac74aab8aa7dfc74504e78eeccf11120f19bd74e7",

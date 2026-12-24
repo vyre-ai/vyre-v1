@@ -268,8 +268,8 @@ test("Codex gets the same file and a trusted hash for each hook, as Codex record
   // name in the repo): its expected value was worked out by a second implementation of the recipe (compact JSON with sorted keys, SHA-256, python3) that reproduces the
   // real record.
   assert.equal(
-    codexHash("pre_compact", "python3 '/Users/imran/Claude/.codex/hooks/journal.py'", 15),
-    "sha256:cfabd7fef0f73917f30a3b0a240ad395c46ca2acab4706d897242acf23e507e2",
+    codexHash("pre_compact", "python3 '/Users/ilian/Claude/.codex/hooks/journal.py'", 15),
+    "sha256:a396259391b1b01b0eaf22af95428591dd28e916e06ad629be4f7579d8549065",
   );
   const files = hookFiles("codex", { workFolder: "/work", stdio });
   assert.deepEqual(Object.keys(files), ["/work/.codex/hooks.json"]);

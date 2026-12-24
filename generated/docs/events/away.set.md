@@ -1,6 +1,6 @@
 # away.set
 
-A person set themselves away until a time with an approvals delegate
+A person set themselves away, until a time or with no end, with an approvals delegate or none
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ A person set themselves away until a time with an approvals delegate
 ```ts
 type Payload = {
   person: string;
-  until: number;
+  until?: number;
   delegate: {
     kind: "person" | "role" | "none";
     id?: string;

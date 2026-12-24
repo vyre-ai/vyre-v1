@@ -1,0 +1,78 @@
+// Every line behind a window's "More" opens an old page on a real company, in a real browser: it shows the thing it was asked for, never an empty page or "not here".
+// Needs VYRE_APP_DIST; without it the test says so and skips.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { session } from "../apps/app/tests/viewers-harness.test.ts";
+import { samplePdf } from "../modules/esign/fixtures/pdf.ts";
+import { olderAddress } from "../apps/app/src/v2/older.ts";
+import { pageById } from "../apps/app/src/console/shell/nav.ts";
+import { jobsFor } from "../ui/src/v2/more.ts";
+
+process.env["VYRE_DEV_LICENSE"] = "1"; // a project needs a licensed Space
+const DEAD = /isn.t here|not found|nothing here yet for this address|something went wrong|couldn.t load|could not load/i;
+
+test("every More line lands on a page with something on it", { timeout: 600_000 }, async (t) => {
+  const s = await session(t);
+  if (!s) return;
+  const { page, web } = s;
+  try {
+    // the person's own assistant is made just after the claim: the chat is with it
+    await page.waitForFunction(() => document.body.innerText.length > 0);
+    let agentId = "";
+    for (let i = 0; i < 100 && !agentId; i++) {
+      agentId = (await s.call("agents.list", {})).agents[0]?.id ?? (await s.call("agents.list", {})).agents[0]?.agentId ?? "";
+      if (!agentId) await page.waitForTimeout(100);
+    }
+    assert.ok(agentId, "no assistant to chat with");
+    const thread = (await s.call("chat.start", { kind: "chat", agentIds: [agentId], title: "Harbour renewal chat", idempotencyKey: "more-c" })).thread.threadId as string;
+    const made = await s.call("projects.create", { type: "project", title: "Harbour renewal project", idempotencyKey: "more-p" });
+    const project = (made.project?.projectId ?? made.project?.id ?? made.projectId ?? made.id) as string;
+    const file = (await s.make("Harbour terms.pdf", Buffer.from(await samplePdf(1, "Terms")), "application/pdf")).file.fileId as string;
+    const auto = await s.call("automations.create", { name: "Harbour digest", idempotencyKey: "more-a" });
+    const automation = (auto.automation?.id ?? auto.automationId ?? auto.id) as string;
+
+    /** What must be on the screen, for the lines that open one thing. */
+    const named = new Map<string, string>([
+      [`thread:${thread}`, "Harbour renewal chat"],
+      [`project:${project}`, "Harbour renewal project"],
+      [`file:${file}`, "Harbour terms.pdf"],
+      [`folder:${s.folderId}`, "Viewers"],
+      [`automation:${automation}`, "Harbour digest"],
+    ]);
+    const windows = [
+      ...["mail", "files", "data", "autos", "vault", "team", "settings", "apps"].map((kind) => ({ kind, surface: kind })),
+      { kind: "files", surface: "files", id: s.folderId },
+      { kind: "file", surface: "file", id: file },
+      { kind: "loop", surface: "loop", id: automation },
+      { kind: "room", surface: "room", id: `c:${thread}` },
+      { kind: "room", surface: "room", id: "g1", projectId: project },
+    ];
+    const jobs = new Map(windows.flatMap((w) => jobsFor(w)).map((j) => [j.id, j.label]));
+    const owner = { kind: "team" as const, permissions: new Set(["console.access", "records.export", "schema.manage", ...[...jobs.keys()].map((id) => pageById(id)?.needs).filter((n) => n !== undefined)]) };
+    const bad: string[] = [];
+    let n = 0;
+    for (const [id, label] of jobs) {
+      const address = olderAddress(id, owner);
+      assert.ok(address, `${id} has no address`);
+      await page.goto("about:blank");
+      await page.goto(`${web.origin}${address}`);
+      const want = named.get(id);
+      try {
+        await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
+        if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+        // a page still saying it is opening has not drawn yet
+        await page.getByText(/^Opening /).first().waitFor({ state: "hidden", timeout: 30_000 });
+        await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch((e: Error) => console.log(`${id}: never went quiet (${e.name}), read as it is`));
+      } catch {
+        bad.push(`${label} (${id}) ${address}: ${want ? `"${want}" never showed` : "the page never drew"}`);
+      }
+      const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+      console.log(`PAGE ${++n} ${id} -> ${address} :: ${text.slice(0, 400)}`);
+      await s.shot(`more-${n}-${id.split(":")[0]}`);
+      if (DEAD.test(text)) bad.push(`${label} (${id}) ${address}: says ${DEAD.exec(text)![0]}`);
+    }
+    assert.deepEqual(bad, []);
+  } finally {
+    await s.close();
+  }
+});

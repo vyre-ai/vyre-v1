@@ -9,7 +9,7 @@ import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { CapMap } from "../../../../../generated/types.ts";
 import { Row } from "../../../../../ui/src/Row/index.tsx";
 import { Switch } from "../../places/settings/ui.tsx";
-import { ACTION_CHOICES, ACTION_EVENTS, matcherFor } from "../../../../../lib/hooks.ts";
+import { ACTION_CHOICES, ACTION_EVENTS, allowedWords, matcherFor } from "../../../../../lib/hooks.ts";
 import { EVENT_ORDER, EVENT_WORDS, kindWord, whatOf } from "../../places/chats/rightpane/hooks-model.ts";
 import type { Hook, HookKind } from "../../places/chats/rightpane/hooks-model.ts";
 import { ago } from "../shell/format.ts";
@@ -102,11 +102,9 @@ export interface AllowRule {
   what: string;
   by: string;
   createdAt: number;
+  review?: "check" | "off";
 }
 type HookRowData = Hook & { allowed?: AllowRule[] };
-/** The words for one rule line. */
-export const ruleWords = (r: Pick<AllowRule, "what">): string => `Always allowed for ${r.what}`;
-
 /** The runs read asks for this many, newest first. */
 export const RUNS_LIMIT = 200;
 /** What a hook with no run says. "Never ran" only when the read answered and was not cut off at its limit, so it covered every run the viewer may see; else "Not run lately" (an older run may be past the cut). */
@@ -449,15 +447,26 @@ export function HooksPage(): ReactElement {
                   actions={actions}
                   rules={((h as HookRowData).allowed ?? []).map((r) => ({
                     id: r.id,
-                    text: ruleWords(r),
+                    text: allowedWords(r),
                     button: (
-                      <QuietButton
-                        label="Stop allowing"
-                        testID={`hook-allowed-stop-${r.id}`}
-                        disabled={action.busy || !h.canChange}
-                        {...(!h.canChange ? { why } : {})}
-                        onPress={() => void action.run("hooks.allow_remove", { id: r.id }, "Stopped allowing it")}
-                      />
+                      <>
+                        {r.review === "check" ? (
+                          <QuietButton
+                            label="Keep"
+                            testID={`hook-allowed-keep-${r.id}`}
+                            disabled={action.busy || !h.canChange}
+                            {...(!h.canChange ? { why } : {})}
+                            onPress={() => void action.run("hooks.allow_keep", { id: r.id }, "Kept it")}
+                          />
+                        ) : null}
+                        <QuietButton
+                          label={r.review === "off" ? "Clear" : "Stop allowing"}
+                          testID={`hook-allowed-stop-${r.id}`}
+                          disabled={action.busy || !h.canChange}
+                          {...(!h.canChange ? { why } : {})}
+                          onPress={() => void action.run("hooks.allow_remove", { id: r.id }, "Stopped allowing it")}
+                        />
+                      </>
                     ),
                   }))}
                 />

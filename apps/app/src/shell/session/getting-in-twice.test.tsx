@@ -57,10 +57,10 @@ const SAVED_SESSION: StoredSession = {
   baseUrl: "https://northwind.example",
   token: "vds_fixture",
   def: { ...NORTHWIND, spaceId: "spc_01NORTH", name: "Northwind" },
-  personId: "per_imran",
+  personId: "per_ilian",
   marker: "ab12",
-  username: "imran",
-  displayName: "Imran Ibarra",
+  username: "ilian",
+  displayName: "Ilian Ibarra",
 };
 
 /** The gate in a test root that can be taken down: a shell left mounted keeps timers that hold the test process open. */

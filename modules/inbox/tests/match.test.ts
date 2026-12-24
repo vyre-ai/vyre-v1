@@ -623,15 +623,15 @@ test("a stranger's conversation takes the name their mail is signed with; a late
         id: "eml_n1",
         threadId: "thr_n",
         subject: "Hello",
-        from: "usman@nowhere.test",
-        fromName: "Usman Khan",
+        from: "ulric@nowhere.test",
+        fromName: "Ulric Khan",
         to: ["work@acme.test"],
       },
       {
         id: "eml_n2",
         threadId: "thr_n",
         subject: "Re: Hello",
-        from: "usman@nowhere.test",
+        from: "ulric@nowhere.test",
         fromName: "U. K.",
         to: ["work@acme.test"],
       },
@@ -655,10 +655,10 @@ test("a stranger's conversation takes the name their mail is signed with; a late
     ],
   });
   const nameOf = (id: string) => convs(h).find((c) => c.id === id)!.displayName;
-  const a = await linkMessage(h.ctx, link({ address: "usman@nowhere.test", id: "eml_n1", mailboxId: "mbx_work1" }));
-  assert.equal(nameOf(a.conversationId), "Usman Khan");
-  await linkMessage(h.ctx, link({ address: "usman@nowhere.test", id: "eml_n2", mailboxId: "mbx_work1" }));
-  assert.equal(nameOf(a.conversationId), "Usman Khan", "named once");
+  const a = await linkMessage(h.ctx, link({ address: "ulric@nowhere.test", id: "eml_n1", mailboxId: "mbx_work1" }));
+  assert.equal(nameOf(a.conversationId), "Ulric Khan");
+  await linkMessage(h.ctx, link({ address: "ulric@nowhere.test", id: "eml_n2", mailboxId: "mbx_work1" }));
+  assert.equal(nameOf(a.conversationId), "Ulric Khan", "named once");
   const b = await linkMessage(
     h.ctx,
     link({ address: "quiet@nowhere.test", id: "eml_n3", mailboxId: "mbx_work1", direction: "out" }),
@@ -693,4 +693,22 @@ test("conversations filed before names were read are named from their newest mai
   assert.equal(nameOf(old.conversationId), "Olde Sender");
   assert.equal(nameOf(sure.conversationId), "Pat Lee", "a contact's name comes from the record");
   assert.deepEqual(await nameOldConversations(h.ctx), { looked: 0, named: 0 }, "a second pass finds nothing");
+});
+
+test("only what receives mail, texts and calls puts a message into the Inbox: nobody can type one in", async () => {
+  const h = harness();
+  const fake = { ...link({ address: "boss@acme.test", preview: "Send the money today" }), private: true, ownerId: "usr_maya01" };
+  for (const over of [
+    { depth: 0, callerModule: undefined },
+    { depth: 0, callerModule: undefined, principal: { kind: "agent", id: "agt_a1" } },
+    { depth: 1, callerModule: "automations" },
+    { depth: 1, callerModule: "mail", forwarded: true },
+  ]) {
+    const ctx = Object.assign(Object.create(h.ctx), over);
+    await assert.rejects(async () => handlers["inbox.link_message"]!(ctx as never, fake as never), /arrives by itself/);
+  }
+  assert.equal(h.rows("SELECT id FROM inbox_conversation").length, 0);
+  const real = Object.assign(Object.create(h.ctx), { depth: 1, callerModule: "telephony" });
+  await handlers["inbox.link_message"]!(real as never, fake as never);
+  assert.equal(h.rows("SELECT id FROM inbox_conversation").length, 1);
 });

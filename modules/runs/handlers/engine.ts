@@ -6,6 +6,10 @@
 // DECISION: a `wait` Run that times out finishes as succeeded with a summary that starts "Timed out", so the waking thread reads it; any other Run whose wait times out fails and lands in Needs you.
 // DECISION: the Run thread (kind `run`) is minted here as thread_id; the chat module renders it from the Run and its step log.
 // DECISION: step cap lives in the engine (opts.maxSteps, default 500); runs.record_step has no cap field and only refuses a runaway log (HARD_STEP_ROWS).
+import { hideQuotes, unquoted } from "./step-records.ts";
+import { eventFor, eventNames, matches } from "../event-waits.ts";
+import { homeOf, needChats, shutTo, shutToMe } from "../private-work.ts";
+import { isBranch } from "./alerts.ts";
 import {
   DEFAULT_WAIT_MS,
   HARD_STEP_ROWS,
@@ -87,6 +91,7 @@ function describeOn(on: unknown): string | undefined {
   if (typeof o.event === "string") return `event ${o.event}`;
   if (typeof o.run === "string") return `run ${o.run}`;
   if (typeof o.at === "number") return `time ${o.at}`;
+  if (Array.isArray(o.any)) return `one of ${o.any.length} events`;
   return undefined;
 }
 
@@ -139,6 +144,20 @@ function newRun(
   return run;
 }
 
+/**
+ * What an automation did is written by Vyre alone: the host, or the automations module starting one. A goal counts from the newest run, so a run or a step that a person, an agent or
+ * another module (a step of somebody's own automation too) could file here would take the number away.
+ */
+function onlyVyreWrites(ctx: RunsCtx, subject: ResourceRef | undefined): void {
+  if (subject?.type !== "automation" || isTrustedService(ctx.principal)) return;
+  if (isSystemCall(ctx) && ctx.callerModule === "automations") return;
+  raise(ctx, "permission.role_lacks_permission", "Only Vyre writes down what an automation did.", {
+    reason: "automation_run",
+  });
+}
+const ofAutomation = (run: Run): ResourceRef | undefined =>
+  run.kind === "automation" || run.kind === "automation_test" ? run.subject : undefined;
+
 export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
   // A person (or an agent) who starts a Run directly starts it for themselves or for the person they act for; the Run's owner decides who may see and manage it. Routines, connectors, journeys and the other modules
   // that start Runs for someone else call from inside the host, which is a system call (P-SEC_10).
@@ -152,25 +171,46 @@ export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
       reason: "owner_not_caller",
     });
   }
-  const key = input.idempotencyKey as string | undefined;
+  onlyVyreWrites(ctx, input.subject as ResourceRef | undefined);
+  // a key a person or agent sends is theirs alone, so it is never the one Vyre or somebody else will use
+  const given = input.idempotencyKey as string | undefined;
+  const key = given && !isSystemCall(ctx) && !isTrustedService(ctx.principal) ? `${ctx.principal.id}\n${given}` : given;
   if (key) {
     const have = (ctx.db.all("SELECT run_id FROM runs_idem WHERE idem_key = ?", key) as { run_id: string }[])[0];
     if (have && findRun(ctx.db, have.run_id)) return { runId: have.run_id };
   }
-  if (input.parentRun && !findRun(ctx.db, input.parentRun))
+  // work in a chat that keeps them out answers as work that does not exist, here and in waitFor
+  if (input.parentRun && (!findRun(ctx.db, input.parentRun) || (await shutToMe(ctx, input.parentRun))))
     raise(ctx, "validation.not_found", "The parent run does not exist.", { reason: "no_parent" });
-  const run = newRun(ctx, input as Parameters<typeof newRun>[1], key ? await keyedRunIds(key) : undefined);
+  await needChats(ctx, [input.threadId, (input.trigger as { threadId?: string } | undefined)?.threadId]);
+  const ids = key ? await keyedRunIds(key) : undefined;
+  // the Run is there under the id its key makes, without the key beside it: from another computer of the same person, or from an older Vyre that was stopped here. It may have gone on since, so it is not begun afresh
+  if (ids && findRun(ctx.db, ids.id)) return { runId: ids.id };
   const trig = input.trigger as { messageId: string; threadId: string; channelId?: string } | undefined;
-  if (trig)
-    ctx.db.run(
-      "INSERT OR REPLACE INTO runs_trigger (run_id, message_id, thread_id, channel_id) VALUES (?, ?, ?, ?)",
-      run.id,
-      trig.messageId,
-      trig.threadId,
-      trig.channelId ?? null,
-    );
-  if (key) ctx.db.run("INSERT OR REPLACE INTO runs_idem (idem_key, run_id) VALUES (?, ?)", key, run.id);
-  return { runId: run.id };
+  const read = input.read as { type: string; recordId: string; fields: string[] } | undefined;
+  // one save, with the event the server still owes (host/src/daemon/owed-events.ts): a stop here leaves the whole Run or nothing, so the same start may be asked again (`dedupes`, manifests/runs.ts)
+  const save = (): string => {
+    const run = newRun(ctx, input as Parameters<typeof newRun>[1], ids);
+    if (trig)
+      ctx.db.run(
+        "INSERT OR REPLACE INTO runs_trigger (run_id, message_id, thread_id, channel_id) VALUES (?, ?, ?, ?)",
+        run.id,
+        trig.messageId,
+        trig.threadId,
+        trig.channelId ?? null,
+      );
+    if (read)
+      ctx.db.run(
+        "INSERT OR REPLACE INTO runs_reads (run_id, type, record_id, fields) VALUES (?, ?, ?, ?)",
+        run.id,
+        read.type,
+        read.recordId,
+        JSON.stringify(read.fields),
+      );
+    if (key) ctx.db.run("INSERT OR REPLACE INTO runs_idem (idem_key, run_id) VALUES (?, ?)", key, run.id);
+    return run.id;
+  };
+  return { runId: ctx.db.batch ? ctx.db.batch(save) : save() };
 }
 
 /** Record a wait on the Run and move it to waiting. Idempotent for the same reason. */
@@ -187,6 +227,9 @@ export async function markWaiting(
   if (run.status === "waiting" && run.waitReason === w.reason) return run;
   let taskId = w.taskId;
   if (!taskId && w.reason === "key" && !isSandbox(run.kind)) taskId = await unblockStarter(ctx, run, w.reason);
+  // A wait for something to happen reads the log from here on, so what happens before the next sweep is not missed.
+  // Read first: "waiting" and what it waits for are written with nothing in between, or a child that ends then wakes nobody.
+  const cursor = eventNames(w.wait?.on).length > 0 ? await ctx.runEvents?.head() : undefined;
   run.status = "waiting";
   run.waitReason = w.reason;
   touch(ctx, run);
@@ -194,6 +237,7 @@ export async function markWaiting(
     runId: run.id,
     reason: w.reason,
     createdAt: ctx.now(),
+    ...(cursor !== undefined ? { cursor } : {}),
     ...(taskId ? { taskId } : {}),
     ...(w.on ? { label: w.on } : {}),
     ...(w.wait ?? {}),
@@ -309,12 +353,43 @@ function consecutiveFailures(db: Db, run: Run): number {
   return Math.max(1, n);
 }
 
+/** The run of the same automation that ended just before this one, when it failed. Branches are not runs of their own here: they are left out before counting to 200, or one long list would be all there is to see. */
+function lastFailed(db: Db, run: Run): string | undefined {
+  const rows = db.all(
+    "SELECT id, status FROM runs_items AS r WHERE kind = ? AND subject LIKE ? AND id != ? AND status IN ('succeeded', 'failed') AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM runs_items AS p WHERE p.id = r.parent_run AND p.subject LIKE ? AND (p.ended_at IS NULL OR p.ended_at > r.started_at)) ORDER BY ended_at DESC, started_at DESC, id DESC LIMIT 200",
+    run.kind,
+    `%"${run.subject!.id}"%`,
+    run.id,
+    `%"${run.subject!.id}"%`,
+  ) as { id: string; status: string }[];
+  const before = rows.find((r) => {
+    const found = findRun(db, r.id);
+    return found !== undefined && !isBranch(db, found);
+  });
+  return before?.status === "failed" ? before.id : undefined;
+}
+
 export interface FinishOpts {
   summary?: string | undefined;
   costMicros?: number | undefined;
   error?: { code: string; message: string; step?: string | undefined } | undefined;
   by?: string | undefined;
   reason?: string | undefined;
+  /** what ended a wait */
+  came?: { type: string; payload?: unknown } | undefined;
+}
+
+type Wake = { threadId: string; agentId: string; personId: string; messageId?: string };
+/** The agent whose wait this is, the chat it was in and the person it works for: the engine starts it again there (engine.wait_ended). */
+function wakeOf(ctx: RunsCtx, run: Run, came: FinishOpts["came"]): { wake?: Wake } {
+  const threadId = run.kind === "wait" ? readWait(ctx.db, run.id)?.wakeThread : undefined;
+  if (threadId === undefined || !run.startedBy.startsWith("agt_") || !run.owner.startsWith("usr_")) return {};
+  // only a message of the chat the agent waits in: it may have started the agent already. One from elsewhere is not named
+  const p = (came?.type === "message.received" ? came.payload : undefined) as
+    | { threadId?: unknown; messageId?: unknown }
+    | undefined;
+  const own = p?.threadId === threadId && typeof p.messageId === "string" ? { messageId: p.messageId } : {};
+  return { wake: { threadId, agentId: run.startedBy, personId: run.owner, ...own } };
 }
 
 /** Close a Run. Idempotent for the same status; a different status on a finished Run is refused. */
@@ -336,20 +411,31 @@ export async function finishRun(
   run.status = status;
   delete run.waitReason;
   run.endedAt = ctx.now();
-  if (o.summary !== undefined) run.summary = o.summary;
+  if (o.summary !== undefined) run.summary = unquoted(ctx, run.id, o.summary);
   if (o.costMicros !== undefined) run.costMicros = o.costMicros;
   touch(ctx, run);
+  const wake = wakeOf(ctx, run, o.came);
   clearWait(ctx.db, run.id);
   if (status === "stopped") {
     // the steps that never finished stop with the Run
     for (const s of latestSteps(ctx.db, run.id))
       if (!isTerminalStep(s.state)) saveStep(ctx.db, { ...s, state: "stopped", endedAt: ctx.now() });
     patchExtra(ctx.db, run.id, clean({ stopReason: o.reason, stoppedBy: o.by ?? ctx.principal.id }));
-    emitRun(ctx, "run.stopped", run.id, { by: o.by ?? ctx.principal.id, reason: o.reason });
+    const by = o.by ?? ctx.principal.id;
+    // a person who stops a wait, or the agent that stops its own, does not want it to start; stopped by anything else, the agent must not stay asleep
+    const wanted = !by.startsWith("usr_") && by !== run.startedBy;
+    emitRun(ctx, "run.stopped", run.id, { by, reason: o.reason, ...(wanted ? wake : {}) });
   } else if (status === "succeeded") {
-    emitRun(ctx, "run.succeeded", run.id, { kind: run.kind, summary: run.summary, costMicros: run.costMicros });
+    emitRun(ctx, "run.succeeded", run.id, {
+      kind: run.kind,
+      summary: run.summary,
+      costMicros: run.costMicros,
+      ...wake,
+    });
+    await fineAgain(ctx, run);
   } else {
-    const err = o.error ?? { code: "run.failed", message: o.summary ?? "The run failed." };
+    const raw = o.error ?? { code: "run.failed", message: o.summary ?? "The run failed." };
+    const err = { ...raw, message: unquoted(ctx, run.id, raw.message) };
     const consecutive = consecutiveFailures(ctx.db, run);
     patchExtra(
       ctx.db,
@@ -363,6 +449,7 @@ export async function finishRun(
       message: err.message,
       owner: run.owner,
       consecutive,
+      ...wake,
     });
     await needsYou(ctx, run, err.message);
   }
@@ -394,19 +481,26 @@ function noteParent(ctx: RunsCtx, run: Run): void {
 
 /** A failed Run lands in the owner's Needs you as an Unblock task (spec 2.13). Sandbox Runs (test mode, replay) stay quiet. Best effort. */
 async function needsYou(ctx: RunsCtx, run: Run, message: string): Promise<void> {
-  if (!ctx.call || isSandbox(run.kind)) return;
+  if (!ctx.call || isSandbox(run.kind) || isBranch(ctx.db, run)) return;
+  // a branch that broke knows why; the run around it only knows which branch it was
+  const broke = childIds(ctx.db, run.id)
+    .map((id) => findRun(ctx.db, id))
+    .find((c) => c?.status === "failed" && isBranch(ctx.db, c));
+  const reason = broke ? readExtra(ctx.db, broke.id).errorMessage : undefined;
   try {
     await ctx.call(
       "tasks.create",
       clean({
         kind: "unblock",
         title: `${run.name ?? "A run"} failed`,
-        summary: message,
+        summary: reason ? `${message} ${reason}` : message,
         why: "A run you own stopped with an error. Retry it or undo what it changed.",
         assigned: { kind: "person", id: run.owner },
         source: { kind: "run", id: run.id },
         recordId: run.subject?.type === "record" ? run.subject.id : undefined,
         idempotencyKey: `run-failed:${run.id}`,
+        // one open task per automation, which outlives the failed run (modules/tasks/handlers/failures.ts)
+        notes: { "run.failed": run.subject?.type === "automation" ? run.subject.id : run.id },
       }),
     );
   } catch {
@@ -414,8 +508,22 @@ async function needsYou(ctx: RunsCtx, run: Run, message: string): Promise<void> 
   }
 }
 
+/** An automation that ran through again closes the task that said it failed. A run inside another says nothing about the whole, and a test run proves nothing. Best effort. */
+async function fineAgain(ctx: RunsCtx, run: Run): Promise<void> {
+  if (!ctx.call || isSandbox(run.kind) || run.subject?.type !== "automation" || isBranch(ctx.db, run)) return;
+  const failed = lastFailed(ctx.db, run);
+  if (!failed) return;
+  try {
+    await ctx.call("tasks.withdraw", { sourceKind: "run", sourceId: failed, note: "The automation ran through again. Nothing to do." });
+  } catch {
+    // the run itself succeeded: the task stays for its owner to close
+    ctx.log?.warn("runs: the task about an earlier failure could not be closed", { runId: failed });
+  }
+}
+
 export async function finish(ctx: RunsCtx, input: In): Promise<unknown> {
   const run = seeRun(ctx, input.runId);
+  onlyVyreWrites(ctx, ofAutomation(run));
   const r = await finishRun(ctx, run, input.status, {
     summary: input.summary,
     costMicros: input.costMicros,
@@ -450,14 +558,18 @@ async function halt(ctx: RunsCtx, run: Run, reason: string | undefined, seen: Se
 
 export async function stop(ctx: RunsCtx, input: In): Promise<unknown> {
   const run = manageRun(ctx, input.runId);
+  await stopRun(ctx, run, input.reason);
+  const done = findRun(ctx.db, run.id) ?? run;
+  return { run: runOut(done, readTrigger(ctx.db, done.id)) };
+}
+/** Stop a Run and what it started. Who may is decided before. */
+export async function stopRun(ctx: RunsCtx, run: Run, reason: string | undefined): Promise<void> {
   if (run.status !== "stopped" && !isActive(run.status))
     raise(ctx, "validation.precondition_failed", "That run has already finished.", {
       reason: "run_finished",
       status: run.status,
     });
-  await halt(ctx, run, input.reason, new Set());
-  const done = findRun(ctx.db, run.id) ?? run;
-  return { run: runOut(done, readTrigger(ctx.db, done.id)) };
+  await halt(ctx, run, reason, new Set());
 }
 
 export async function retry(ctx: RunsCtx, input: In): Promise<unknown> {
@@ -514,7 +626,7 @@ export async function get(ctx: RunsCtx, input: In): Promise<unknown> {
   return {
     run: (() => {
       const x = seeRun(ctx, input.runId);
-      return runOut(x, readTrigger(ctx.db, x.id));
+      return clean({ ...runOut(x, readTrigger(ctx.db, x.id)), errorCode: readExtra(ctx.db, x.id).errorCode });
     })(),
   };
 }
@@ -532,7 +644,7 @@ export async function states(ctx: RunsCtx, input: In): Promise<unknown> {
   return { states: out };
 }
 export async function list(ctx: RunsCtx, input: In): Promise<unknown> {
-  const rows = listRuns(ctx, {
+  const rows = await listRuns(ctx, {
     scope: input.scope,
     ownerId: input.ownerId,
     subject: input.subject,
@@ -551,20 +663,21 @@ export async function steps(ctx: RunsCtx, input: In): Promise<unknown> {
     attempt: number;
     note: string;
   }[];
+  const shownSteps = p.rows.map((s) => {
+    const mine = notes.filter((n) => n.step === s.step && n.attempt === s.attempt).map((n) => n.note);
+    return mine.length > 0 ? { ...stepOut(s), notes: mine } : stepOut(s);
+  });
   return clean({
-    steps: p.rows.map((s) => {
-      const mine = notes.filter((n) => n.step === s.step && n.attempt === s.attempt).map((n) => n.note);
-      return mine.length > 0 ? { ...stepOut(s), notes: mine } : stepOut(s);
-    }),
+    steps: await hideQuotes(ctx, input.runId, shownSteps),
     next: p.next,
     total: p.total,
   });
 }
 export async function peopleCounts(ctx: RunsCtx, input: In): Promise<unknown> {
-  return { people: foldedCounts(ctx, input.statuses) };
+  return { people: await foldedCounts(ctx, input.statuses) };
 }
 export async function count(ctx: RunsCtx, input: In): Promise<unknown> {
-  return { count: countRuns(ctx, input.scope, input.statuses) };
+  return { count: await countRuns(ctx, input.scope, input.statuses) };
 }
 export async function status(ctx: RunsCtx): Promise<unknown> {
   const t0 = performance.now();
@@ -618,6 +731,7 @@ const sameRow = (a: StepRow, b: Omit<StepRow, "ord">): boolean =>
 /** One row of the durable step log. Idempotent by (run, step, attempt): the same row twice is a no-op, a terminal row never goes back. */
 export async function recordStep(ctx: RunsCtx, input: In): Promise<unknown> {
   const run = seeRun(ctx, input.runId);
+  onlyVyreWrites(ctx, ofAutomation(run));
   const next: Omit<StepRow, "ord"> = clean({
     runId: run.id,
     step: input.step,
@@ -678,45 +792,39 @@ export async function recordStep(ctx: RunsCtx, input: In): Promise<unknown> {
 export async function waitFor(ctx: RunsCtx, input: In): Promise<unknown> {
   const on = input.on as { event?: string; filter?: unknown; run?: string; at?: number };
   const timeout = parseDuration(ctx, input.timeout);
-  if (on.run && !findRun(ctx.db, on.run))
+  if (on.run && (!findRun(ctx.db, on.run) || (await shutToMe(ctx, on.run))))
     raise(ctx, "validation.not_found", "The run to wait for does not exist.", { reason: "no_such_run" });
+  await needChats(ctx, [input.threadId]);
+  // where the agent is, by the server's own word for the turn, never by a chat it names
+  const wakeThread = ctx.principal.kind === "agent" ? ctx.thread : undefined;
+  // A wait of an agent in a chat is that chat's: its label, its note and where it wakes are for who may read it, not for everybody who sees the work it waits for. Any other wait is filed with that work, whatever the caller names.
+  const home = wakeThread ? { threadId: wakeThread } : on.run ? homeOf(ctx, on.run) : undefined;
   const now = ctx.now();
   const run = newRun(ctx, {
     kind: "wait",
     name: input.label ?? describeOn(on),
     owner: ctx.actingFor ?? ctx.principal.id,
-    subject: input.subject,
-    threadId: input.threadId,
+    subject: home?.subject ?? input.subject,
+    threadId: home?.threadId ?? input.threadId ?? ctx.thread,
   });
   run.status = "waiting";
   run.waitReason = "background";
   touch(ctx, run);
+  const cursor = eventNames(on).length > 0 ? await ctx.runEvents?.head() : undefined;
   saveWait(ctx.db, {
     runId: run.id,
     reason: "background",
     on,
     untilAt: now + timeout,
     createdAt: now,
+    ...(cursor !== undefined ? { cursor } : {}),
+    ...(wakeThread ? { wakeThread } : {}),
     ...(input.label ? { label: input.label } : {}),
+    ...(typeof input.note === "string" && input.note.trim() !== "" ? { note: input.note.trim().slice(0, 600) } : {}),
   });
   emitRun(ctx, "run.waiting", run.id, { reason: "background", on: describeOn(on) });
   // waiting for a Run that already ended is a match: the next sweep ends the wait (a capability may only emit the events it declares)
   return { runId: run.id };
-}
-
-const RUN_ENDED = new Set(["run.succeeded", "run.failed", "run.stopped"]);
-
-function matches(w: WaitRow, ev: { type: string; payload: unknown }): boolean {
-  const on = w.on as { event?: string; filter?: Record<string, unknown>; run?: string } | undefined;
-  if (on && typeof on.run === "string")
-    return RUN_ENDED.has(ev.type) && (ev.payload as { runId?: unknown } | null)?.runId === on.run;
-  if (!on || typeof on.event !== "string") return false;
-  if (on.event !== ev.type && !(on.event.endsWith(".*") && ev.type.startsWith(on.event.slice(0, -1)))) return false;
-  if (on.filter && typeof on.filter === "object") {
-    const p = (ev.payload ?? {}) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(on.filter)) if (JSON.stringify(p[k]) !== JSON.stringify(v)) return false;
-  }
-  return true;
 }
 
 /** The Run is parked by a step of its plan (drive wrote that step as waiting), not by runs.mark_waiting. */
@@ -725,9 +833,15 @@ function inStepWait(ctx: RunsCtx, run: Run): boolean {
   return rows.length > 0 && rows[rows.length - 1]!.state === "waiting";
 }
 
-async function endWait(ctx: RunsCtx, run: Run, summary: string, timedOut: boolean): Promise<void> {
+async function endWait(
+  ctx: RunsCtx,
+  run: Run,
+  summary: string,
+  timedOut: boolean,
+  came?: FinishOpts["came"],
+): Promise<void> {
   if (run.kind === "wait") {
-    await finishRun(ctx, run, "succeeded", { summary });
+    await finishRun(ctx, run, "succeeded", { summary, came });
     return;
   }
   // a Wait step that times out is resumed; the step reads the clock and ends with resumedBy timeout, so the Run goes on
@@ -747,6 +861,27 @@ function anchorDeleted(w: WaitRow, ev: { type: string; payload?: unknown }): boo
   return (ev.payload as { eventId?: unknown } | null)?.eventId === anchor;
 }
 
+/** Events whose `summary` is words Vyre wrote for the one who waits: how a terminal command ended, and that a line appeared. */
+const TELLS_WAITER: ReadonlySet<string> = new Set(["run.node_ended", "terminal.line_matched"]);
+const ENDED: ReadonlySet<string> = new Set(["run.succeeded", "run.failed", "run.stopped"]);
+
+/** What ended a wait. Whoever reads the wait may not be allowed to read what happened, so it never says what came of it: for work, which one and how it ended. */
+function whatCame(ev: { type: string; payload?: unknown }): string {
+  const p = (ev.payload ?? {}) as { summary?: unknown; runId?: unknown };
+  if (ENDED.has(ev.type) && typeof p.runId === "string") return `Run ${p.runId} ${ev.type.slice("run.".length)}.`;
+  const words = TELLS_WAITER.has(ev.type) && typeof p.summary === "string" ? p.summary.trim().slice(0, 300) : "";
+  return `Matched ${ev.type}.${words === "" ? "" : ` ${words}`}`;
+}
+
+/** What a wait ends with: the result, then the note the agent left, so it picks up where it was. */
+function withNote(w: WaitRow, summary: string): string {
+  return w.note ? `${summary} Your note: ${w.note}` : summary;
+}
+
+/** Whoever was taken out of the chat of that work since they began to wait is not told how it ended: their wait times out. A plan that waits for work of its own goes on. */
+const keptFrom = async (ctx: RunsCtx, wait: Run, target: string): Promise<boolean> =>
+  wait.kind === "wait" && (await shutTo(ctx, wait.owner, target));
+
 /** The event consumer for waiting Runs: a matching event wakes the Run; a cancel-on event stops it. Call once per event from the trigger consumer. */
 export async function wake(ctx: RunsCtx, ev: { type: string; payload?: unknown }): Promise<string[]> {
   const woken: string[] = [];
@@ -756,16 +891,18 @@ export async function wake(ctx: RunsCtx, ev: { type: string; payload?: unknown }
     const cancel = w.cancelOn as { events?: string[] } | string[] | undefined;
     const cancelEvents = Array.isArray(cancel) ? cancel : cancel?.events;
     if (cancelEvents?.includes(ev.type) || anchorDeleted(w, ev)) {
-      await finishRun(ctx, run, "stopped", { by: "system", reason: `Canceled by ${ev.type}.` });
+      await finishRun(ctx, run, "stopped", { by: "system", reason: withNote(w, `Canceled by ${ev.type}.`) });
       continue;
     }
-    if (matches(w, { type: ev.type, payload: ev.payload })) {
+    if (matches(w.on, { type: ev.type, payload: ev.payload })) {
       const on = w.on as { run?: string } | undefined;
+      if (on?.run !== undefined && (await keptFrom(ctx, run, on.run))) continue;
       await endWait(
         ctx,
         run,
-        on?.run ? `Run ${on.run} ${ev.type.slice("run.".length)}.` : `Matched ${ev.type}.`,
+        withNote(w, on?.run ? `Run ${on.run} ${ev.type.slice("run.".length)}.` : whatCame(ev)),
         false,
+        ev,
       );
       woken.push(run.id);
     }
@@ -776,23 +913,30 @@ export async function wake(ctx: RunsCtx, ev: { type: string; payload?: unknown }
 export async function sweepWaits(ctx: RunsCtx): Promise<string[]> {
   const now = ctx.now();
   const done: string[] = [];
+  const head = await ctx.runEvents?.head();
   for (const w of allWaits(ctx.db)) {
     const run = findRun(ctx.db, w.runId);
     if (!run || run.status !== "waiting") continue;
     const on = w.on as { at?: number; run?: string } | undefined;
     const target = on?.run ? findRun(ctx.db, on.run) : undefined;
-    if (target && !isActive(target.status)) {
-      await endWait(ctx, run, `Run ${target.id} ${target.status}.`, false);
+    if (target && !isActive(target.status) && !(await keptFrom(ctx, run, target.id))) {
+      await endWait(ctx, run, withNote(w, `Run ${target.id} ${target.status}.`), false);
+      done.push(run.id);
+      continue;
+    }
+    const came = head !== undefined ? await eventFor(ctx, run, w, head) : null;
+    if (came) {
+      await endWait(ctx, run, withNote(w, whatCame(came)), false, came);
       done.push(run.id);
       continue;
     }
     if (on?.at !== undefined && on.at <= now) {
-      await endWait(ctx, run, "The time came.", false);
+      await endWait(ctx, run, withNote(w, "The time came."), false);
       done.push(run.id);
       continue;
     }
     if (w.untilAt !== undefined && w.untilAt <= now) {
-      await endWait(ctx, run, `Timed out waiting${w.label ? ` for ${w.label}` : ""}.`, true);
+      await endWait(ctx, run, withNote(w, `Timed out waiting${w.label ? ` for ${w.label}` : ""}.`), true);
       done.push(run.id);
     }
   }
@@ -899,6 +1043,8 @@ function waitsForWorkingKey(step: PlanStep, code: string): boolean {
 }
 /** How long a step that met "not the scheduling computer" waits before the lease holder tries it. */
 export const SCHEDULER_WAIT_MS = 10_000;
+/** How often a Run that waits for paused AI looks again by itself. */
+export const PAUSE_LOOK_MS = 60 * 60_000;
 interface Caught {
   code: string;
   message: string;
@@ -1187,6 +1333,16 @@ export async function drive(
           reason: "background",
           on: "the computer that runs scheduled work",
           wait: { on: { at: ctx.now() + SCHEDULER_WAIT_MS } },
+        });
+        return { status: "waiting" };
+      }
+      if (c.reason === "spend_paused") {
+        // somebody paused all AI: the step has not run, so the Run waits and goes on when the pause is lifted (looked at every hour as well, should that word be lost)
+        saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur, attempt), state: "waiting" });
+        await markWaiting(ctx, run, {
+          reason: "background",
+          on: "AI to be resumed",
+          wait: { on: { event: "spend.resumed", at: ctx.now() + PAUSE_LOOK_MS } },
         });
         return { status: "waiting" };
       }

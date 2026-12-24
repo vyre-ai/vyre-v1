@@ -63,14 +63,14 @@ test("desktop path: sign in, unlock at launch writes the wrap; after a server re
     await ok(d, d.token, "providers.space_key.set", { providerKey: ep.endpoint.key, apiKey: SPACE_KEY });
     const agentId = (await ok(d, d.token, "agents.create", { name: "Spark", role: "You help the team." })).agent
       .agentId as string;
-    const member = await join(d, "imran"); // the account exists with a real key bundle; this device signs in fresh, as the desktop app does
+    const member = await join(d, "ilian"); // the account exists with a real key bundle; this device signs in fresh, as the desktop app does
 
     // the desktop app: a password sign-in on a new device answers the key bundle with the session
     const signed = (
       await api(d, null, "identity.sign_in", {
-        username: "imran",
+        username: "ilian",
         password: PASSWORD,
-        deviceName: "Imran's Mac",
+        deviceName: "Ilian's Mac",
         deviceClass: "desktop",
       })
     ).data as { session: { token: string }; keys?: unknown };
@@ -87,7 +87,7 @@ test("desktop path: sign in, unlock at launch writes the wrap; after a server re
       "held now, and the server wrote its wrap of the key",
     );
     assert.match(hostLog(d), /vault\.wrap_made/);
-    const ref = await connectClaude(d, token, "Imran_Claude", { spaceUse: false });
+    const ref = await connectClaude(d, token, "Ilian_Claude", { spaceUse: false });
     const mine = `ran for ${member.personId} on subscription ${ref}`;
     assert.equal((await ask(d, agentId, { token }, "before")).reply, mine);
 

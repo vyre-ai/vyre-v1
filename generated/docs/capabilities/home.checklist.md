@@ -1,6 +1,6 @@
 # home.checklist
 
-The first-run checklist: five items, hidden once all are done or dismissed
+The first-run checklist: seven items, hidden once all are done or dismissed
 
 | | |
 |---|---|
@@ -33,9 +33,11 @@ type In = Record<string, unknown>;
 type Out = {
   visible: boolean;
   items: Array<{
-      key: "photo_and_title" | "connect_mailbox_and_calendar" | "meet_assistant" | "open_first_project" | "import";
+      key: "enter_license" | "license_other" | "license_grace" | "connect_ai_account" | "photo_and_title" | "connect_mailbox_and_calendar" | "meet_assistant" | "open_first_project" | "import" | "invite_someone";
       title: string;
       done: boolean;
+      ask?: string;
+      askName?: string;
     }>;
 };
 ```
@@ -56,8 +58,10 @@ type Out = {
   "output": {
     "items": [
       {
+        "ask": "example",
+        "askName": "example",
         "done": true,
-        "key": "photo_and_title",
+        "key": "enter_license",
         "title": "example"
       }
     ],

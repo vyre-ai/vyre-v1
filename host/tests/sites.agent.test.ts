@@ -96,7 +96,8 @@ test("an agent publishes an artifact for its person, and its going public is hel
     assert.equal(first.status, 302);
     const cookie = /(__vyre_a=[^;]+)/.exec(String(first.headers["set-cookie"]?.[0] ?? ""))?.[1] ?? "";
     assert.ok(cookie, "the code gives a session cookie for the artifact host");
-    assert.equal((await ask(d.url, String(first.headers.location), { cookie }, artifactHost)).body, "<p>42</p>");
+    // a page an agent made is served inside a sandbox frame (host/src/routes/artifact-page.ts)
+    assert.match((await ask(d.url, String(first.headers.location), { cookie }, artifactHost)).body, /<iframe [^>]*sandbox=[\s\S]*<p>42<\/p>/);
     const list = await call("olivia", "/v1/sites/list", { kind: "artifact" });
     assert.ok(JSON.stringify(list.json).includes(id), "it is in the person's list");
     const made = await call("agent", "/v1/sites/create", { idempotencyKey: "s1", name: "Shop", port: 3000 });

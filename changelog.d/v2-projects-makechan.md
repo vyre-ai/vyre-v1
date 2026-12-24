@@ -1,0 +1,1 @@
+- "Start a channel instead" in a private chat makes a channel everybody in it can open, read and write in. The private chat stays private. Channels made this way before open again too.

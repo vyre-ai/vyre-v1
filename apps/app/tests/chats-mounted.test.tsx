@@ -361,17 +361,17 @@ test("All agents: the picker lists every agent under the control that opened it,
     "every word must match the name or the role",
   );
   assert.deepEqual(pickAgents(all, "zzz"), []);
-  // a press: the newest open chat the agent leads, else a new one
+  // a press: the person's one main chat with the agent, found or made by the server
   go.agentChat("agt_docs");
   await settle(120);
   assert.deepEqual(
-    caps(s).filter((c) => c === "threads.list" || c === "chat.start"),
-    ["threads.list", "chat.start"],
+    caps(s).filter((c) => c === "threads.main" || c === "chat.start"),
+    ["threads.main"],
   );
   const last = acts[acts.length - 1];
-  assert.ok(last && last.t === "chat" && last.threadId.length > 0, "the chat that chat.start returned");
+  assert.ok(last && last.t === "chat" && last.threadId.length > 0, "the chat that threads.main returned");
   assert.deepEqual(
-    contractErrors(s, (c) => c === "chat.start" || c === "threads.list"),
+    contractErrors(s, (c) => c === "threads.main"),
     [],
   );
   const picker = clean(

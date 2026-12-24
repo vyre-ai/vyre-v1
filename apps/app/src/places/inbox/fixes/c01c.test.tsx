@@ -1,4 +1,4 @@
-// P-L9c_01c: the audit fixes on the Inbox list and sidebar: organisation beside the name, bell and star marks, DND and Bounced tags, Draft ready lead-in, the More button on hover,
+// P-L9c_01c: the audit fixes on the Inbox list and sidebar: organization beside the name, bell and star marks, DND and Bounced tags, Draft ready lead-in, the More button on hover,
 // Client portal under Shared and Billing's number under Agents, Starred in Lists.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,14 +19,14 @@ const wrap = (initial: Partial<InboxState>, child: ReactElement): string => {
 };
 const has = (s: string, n: string): boolean => s.includes(n);
 
-test("the list names each person's organisation next to the name", () => {
+test("the list names each person's organization next to the name", () => {
   const out = wrap({}, <ContactList />);
   const suffix = (k: string): string =>
     out.match(new RegExp(`data-testid="row-line:${k}-suffix"[^>]*>([^<]*)<`))?.[1] ?? "";
   assert.equal(suffix("elena"), "Rivera Holdings");
   assert.equal(suffix("marcus"), "Pruitt &amp; Co.");
   assert.equal(suffix("dana"), "Whitfield Group");
-  assert.equal(suffix("unk"), "", "an unmatched sender has no organisation");
+  assert.equal(suffix("unk"), "", "an unmatched sender has no organization");
 });
 
 test("Draft ready leads the preview of a line an agent has a draft for, and only that line", () => {
@@ -64,7 +64,7 @@ test("an unmatched sender is its own accent-wash block with the match button on 
   );
 });
 
-test("the marks follow the name on the title line: star, bell and the DND and Bounced tags, and an unconfirmed organisation in the warning colour", () => {
+test("the marks follow the name on the title line: star, bell and the DND and Bounced tags, and an unconfirmed organization in the warning colour", () => {
   const out = wrap({}, <ContactList />);
   const marks = (k: string): string =>
     out.match(new RegExp(`data-testid="row-line:${k}-marks"[^>]*>([\\s\\S]*?)</div></div>`))?.[1] ?? "";
@@ -76,7 +76,7 @@ test("the marks follow the name on the title line: star, bell and the DND and Bo
   );
   assert.ok(
     marks("ben").includes('data-testid="org-unsure-ben"') && marks("ben").includes("Unsure match"),
-    "Ben's unconfirmed organisation, in the marks",
+    "Ben's unconfirmed organization, in the marks",
   );
   assert.ok(
     !has(out, 'data-testid="match-ben"'),

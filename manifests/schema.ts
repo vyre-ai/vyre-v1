@@ -78,6 +78,7 @@ const typeSummary = t.obj({
   syncedFrom: t.opt(t.str()),
   scope: t.opt(t.str()),
   rowCount: t.int({ minimum: 0 }),
+  trashed: t.opt(t.int({ minimum: 0 })),
   fieldCount: t.int({ minimum: 0 }),
 });
 
@@ -229,7 +230,15 @@ export default defineManifest({
     read("schema.map", "The Schema map: record types as nodes and relations as edges, two hops from a type if given", {
       in: { type: t.opt(id.recordType), hops: t.opt(t.int({ minimum: 1, maximum: 3 })) },
       out: {
-        nodes: t.arr(t.obj({ type: id.recordType, title: t.str(), rowCount: t.int() })),
+        nodes: t.arr(
+          t.obj({
+            type: id.recordType,
+            title: t.str(),
+            rowCount: t.int(),
+            trashed: t.opt(t.int({ minimum: 0 })),
+            madeBy: t.opt(t.str()),
+          }),
+        ),
         edges: t.arr(t.obj({ from: id.recordType, to: id.recordType, field: fieldKey, inverse: t.opt(fieldKey) })),
       },
       tool: "records",
@@ -279,6 +288,7 @@ export default defineManifest({
       "schema.apply",
       "Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm",
       {
+        gate: { act: "authority", scope: "data", when: "schema.destructive(input)" },
         in: {
           ops: t.arr(schemaOp, { minItems: 1 }),
           previewToken: t.opt(t.str()),
@@ -297,6 +307,7 @@ export default defineManifest({
       },
     ),
     write("schema.set_label", "Set the sensitivity label of a record type or of one field", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { type: id.recordType, field: t.opt(fieldKey), label },
       out: { ok: t.bool() },
       on: ["record_type", "/type"],
@@ -306,6 +317,7 @@ export default defineManifest({
       tool: "engineer",
     }),
     write("schema.set_mergeable", 'Switch a field\'s "Can go in emails"; private and secret fields never can', {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       in: { type: id.recordType, field: fieldKey, mergeable: t.bool() },
       out: { ok: t.bool() },
       on: ["record_type", "/type"],
@@ -396,6 +408,7 @@ export default defineManifest({
       offline: "queue",
     }),
     write("views.publish", "Share a saved view with everyone who can read the type, or make it personal again", {
+      gate: { act: "post" },
       in: { viewId, shared: t.bool() },
       out: { view: viewRow },
       perm: "schema.manage",
@@ -454,6 +467,7 @@ export default defineManifest({
       "schema.gap_rules.set",
       "Create or replace a gap-check rule: a missing or stale field goes to an AI field, an agent lookup, a teammate task or a collection form",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         in: { type: id.recordType, rule: gapRule },
         out: { rule: gapRule },
         on: ["record_type", "/type"],

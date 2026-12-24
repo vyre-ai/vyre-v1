@@ -182,14 +182,14 @@ const LONG = Array.from(
     `- item ${i + 1}: the draft for the ${["Rivera", "Okafor", "Lindqvist", "Tanaka", "Moreau", "Haddad", "Novak", "Bianchi"][i % 8]} file`,
 ).join("\n");
 const BODY =
-  "Hi **Aliza**,\n\nThe signed deed is ready. Two things before Friday:\n\n- the [county form](https://county.example/form)\n- a call with me\n\nOlivia";
+  "Hi **Alina**,\n\nThe signed deed is ready. Two things before Friday:\n\n- the [county form](https://county.example/form)\n- a call with me\n\nOlivia";
 const GATE: Record<string, { cap: string; input: Record<string, unknown>; outward: Record<string, unknown> }> = {
   dm: {
     cap: "chat.message_person",
-    input: { to: "usr_aliza", body: BODY, timing: "online" },
+    input: { to: "usr_alina", body: BODY, timing: "online" },
     outward: {
       channel: "message",
-      to: [{ kind: "person", id: "usr_aliza" }],
+      to: [{ kind: "person", id: "usr_alina" }],
       body: BODY,
       bodyField: "body",
       schedule: { kind: "online" },
@@ -197,10 +197,10 @@ const GATE: Record<string, { cap: string; input: Record<string, unknown>; outwar
   },
   email: {
     cap: "mail.send",
-    input: { to: ["aliza@firm.test"], subject: "Your signed deed", body: BODY },
+    input: { to: ["alina@firm.test"], subject: "Your signed deed", body: BODY },
     outward: {
       channel: "email",
-      to: [{ kind: "address", address: "aliza@firm.test" }],
+      to: [{ kind: "address", address: "alina@firm.test" }],
       subject: "Your signed deed",
       body: BODY,
       bodyField: "body",
@@ -241,8 +241,8 @@ const GATE: Record<string, { cap: string; input: Record<string, unknown>; outwar
   },
   long: {
     cap: "chat.message_person",
-    input: { to: "usr_aliza", body: LONG },
-    outward: { channel: "message", to: [{ kind: "person", id: "usr_aliza" }], body: LONG, bodyField: "body" },
+    input: { to: "usr_alina", body: LONG },
+    outward: { channel: "message", to: [{ kind: "person", id: "usr_alina" }], body: LONG, bodyField: "body" },
   },
 };
 const LONG_ADDRESS = `https://docs.vendor.example/guide/auth?topic=tokens&page=2&ref=${"abcdef0123456789".repeat(14)}&note=a\u202Ereversed&end=THE-END-OF-THE-ADDRESS`;
@@ -323,7 +323,7 @@ function Gate({ part }: { part: string }): ReactNode {
               updatedAt: Date.UTC(2026, 10, 4, 4, 38),
             },
           };
-        if (cap === "access.principals.get") return { principal: { name: "Aliza Rizvi" } };
+        if (cap === "access.principals.get") return { principal: { name: "Alina Ashby" } };
         return {};
       },
       nav: { openBeside: () => undefined },
@@ -346,23 +346,23 @@ function AiFlagged({ open }: { open: boolean }): ReactNode {
     sm.replica.put("accounts", [
       {
         id: "acc_codex",
-        ref: "#Saqib_Codex",
+        ref: "#Soren_Codex",
         driver: "codex",
         kind: "subscription",
         provider: "codex",
         title: "Codex",
-        name: "Codex, saqib@example.com",
+        name: "Codex, soren@example.com",
         mine: true,
         status: "expired",
       },
       {
         id: "acc_claude",
-        ref: "#Saqib_Claude",
+        ref: "#Soren_Claude",
         driver: "claude_code",
         kind: "subscription",
         provider: "claude-code",
         title: "Claude",
-        name: "Claude, saqib@example.com",
+        name: "Claude, soren@example.com",
         mine: true,
         status: "ok",
       },
@@ -395,7 +395,7 @@ function AiFlagged({ open }: { open: boolean }): ReactNode {
   }, []);
   return (
     <SettingsDataProvider value={made as never}>
-      <SettingsPlace initialPage="ai" {...(open ? { initialAccount: "#Saqib_Codex" } : {})} />
+      <SettingsPlace initialPage="ai" {...(open ? { initialAccount: "#Soren_Codex" } : {})} />
     </SettingsDataProvider>
   );
 }

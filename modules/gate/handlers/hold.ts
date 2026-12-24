@@ -2,9 +2,21 @@
 // the hold lists, and the two things the module does on its own: recover() after a crash and rejectAllOf() when a person leaves.
 // gate.park is called by the invoke pipeline with the payload hash it computed; the Gate stores it with the decision id, writes both onto the task as reserved working notes
 // (tasks.working_notes.set decision_id and payload_hash, once each) and sets two timers: gate.expire at the timeout and one approval.backstop notification at the backstop hour.
+import { NAMES_ITS_SITE } from "../../../lib/site-live-words.ts";
+import { theirsAlone } from "./theirs.ts";
+import { standsFor } from "../stands.ts";
+import { asWritten, rehash } from "../stands-mail.ts";
+const CLOSED_WORDS = "It may contain words from something not everyone can open. Allow it only if whoever will see it may read them.";
+const CHANGED_LATER = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
 import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib/automation-content.ts";
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
+import { PLACE_CAPS } from "../../../lib/hold-places.ts";
+import { placeOf } from "./hold-places.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
+import { seatOf } from "../../../lib/whose-list.ts";
+import type { ListedTask } from "../../../lib/whose-list.ts";
+import { unnamedReceiver } from "../unnamed.ts";
+import { cardBlocks, laterOf, laterWords } from "../later.ts";
 import type { HoldNames } from "../../../lib/hold-words.ts";
 import { outwardOf } from "../../../lib/outward.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
@@ -25,7 +37,7 @@ import {
   insertHold,
   mayHandle,
   newHoldId,
-  previewBlocks,
+  previewBlocks, withAbout,
   putRule,
   raise,
   rawSecretIn,
@@ -37,6 +49,10 @@ import {
 import { isHostService } from "../../../lib/trust.ts";
 import type { ActDef, GateCtx, Hold, PrincipalRef, RuleRow, Scope } from "../projections.ts";
 import { dropHold } from "./approve.ts";
+import { askForRest, soFar } from "./many.ts";
+import type { Job } from "./many.ts";
+import { erasedWith, outsideRead, refuseUselessErase } from "./erase-ask.ts";
+import { importWords } from "./import-ask.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const HOUR = 3_600_000;
@@ -121,10 +137,81 @@ async function nameOf(ctx: GateCtx, p: PrincipalRef, fallback = "An agent"): Pro
   return fallback;
 }
 
+async function readerNames(ctx: GateCtx, readers: readonly { kind: string; id: string }[]): Promise<string[]> {
+  const out = new Set<string>();
+  for (const r of readers) {
+    if (r.kind === "link") out.add("anyone with the link");
+    else if (r.kind === "group" && r.id === "grp_everyone") out.add("everyone in the Space");
+    else if (r.kind === "person" || r.kind === "agent") out.add(await nameOf(ctx, { kind: r.kind, id: r.id }, r.kind === "person" ? "a teammate" : "an agent"));
+    else out.add(r.kind === "role" ? "people with a role" : "a group");
+  }
+  return [...out];
+}
+
+/** The chat a routine posts in or listens to. Only a channel everyone may find is named: an invite-only name, or one that cannot be read, stays out of the question. */
+async function routineChatOf(ctx: GateCtx, input: unknown): Promise<string | undefined> {
+  const i = (input ?? {}) as { kind?: unknown; channelId?: unknown; watch?: { channelId?: unknown } };
+  const channelId = i.kind === "watch" ? i.watch?.channelId : i.channelId;
+  if (typeof channelId !== "string") return undefined;
+  try {
+    const r = (await ctx.call?.("channels.get", { channelId })) as { channel?: { name?: unknown; visibility?: unknown } } | null;
+    const c = r?.channel;
+    if (c && c.visibility !== "invite" && typeof c.name === "string") return `#${visibleText(c.name, 40)}`;
+    return "a private chat";
+  } catch {
+    // a chat that cannot be read: the question still says there is one, and no name
+    return "a private chat";
+  }
+}
+
+/** The time zone a person set for themselves; undefined when they set none or it cannot be read (the question then keeps the routine's own clock). */
+async function zoneOf(ctx: GateCtx, personId: string): Promise<string | undefined> {
+  try {
+    return ((await ctx.call?.("settings.public_of", { personId })) as { timezone?: string } | null)?.timezone;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The names the hold's sentence needs, read as the Space: the person a message goes to (by id or by the handle the agent was given) and the file a share names. A name that cannot be read leaves a plain word. */
-export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown): Promise<HoldNames> {
+export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown, asked?: string): Promise<HoldNames> {
   const out: HoldNames = {};
+  // a person's own setting: its title, and the value now where it is one others may read (a time zone); a value that is not one short line is not shown
+  if (cap === "settings.set" && asked) {
+    const i = (input ?? {}) as { key?: unknown; value?: unknown };
+    if (typeof i.key === "string" && ["string", "number", "boolean"].includes(typeof i.value)) {
+      try {
+        const g = (await ctx.call?.("settings.get", { key: i.key })) as { row?: { title?: string } } | null;
+        if (g?.row?.title) out.setting = { label: visibleText(g.row.title, 40), to: visibleText(String(i.value), 60) };
+        if (out.setting && i.key === "profile.timezone") {
+          const p = (await ctx.call?.("settings.public_of", { personId: asked })) as { timezone?: string } | null;
+          if (p?.timezone) out.setting.from = visibleText(p.timezone, 60);
+        }
+      } catch {
+        delete out.setting; // the plain words stand
+      }
+    }
+  }
+  if (cap === "import.commit") Object.assign(out, await importWords(ctx, input));
+  const erased = (input as { agentId?: unknown } | null)?.agentId;
+  if (cap === "agents.delete_for_good" && typeof erased === "string") {
+    const n = await nameOf(ctx, { kind: "agent", id: erased }, "");
+    if (n) out.erase = n;
+  }
   const o = outwardOf(cap, input);
+  // every file a mail carries, by its name
+  const carried = (input as { attachments?: unknown } | null)?.attachments;
+  if (o?.channel === "email" && Array.isArray(carried))
+    for (const id of carried) {
+      let name = String(id);
+      try {
+        const f = (await ctx.call?.("files.get", { fileId: id })) as { file?: { name?: string } } | null;
+        if (f?.file?.name) name = visibleText(f.file.name, 120);
+      } catch {
+        name = String(id); // the file is still on the card, by its id until the look below reads its name
+      }
+      (out.attachments ??= []).push(name);
+    }
   for (const r of o?.to ?? []) {
     if (r.kind !== "person" || !r.id) continue;
     if (r.id.startsWith("usr_")) {
@@ -147,6 +234,42 @@ export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown): Pr
       /* the plain word stands */
     }
   }
+  // a budget card pressed Done: the goal and the exact amount, from the goal's own pending raise (the card says what the press does)
+  if (cap === "tasks.transition" && typeof (input as { taskId?: unknown } | null)?.taskId === "string") {
+    try {
+      const r = (await ctx.call?.("goals.pending_raise", { taskId: (input as { taskId: string }).taskId })) as { goal?: string; toMicros?: number } | null;
+      if (typeof r?.goal === "string" && Number.isFinite(r.toMicros)) out.raise = { goal: visibleText(r.goal, 60), toMicros: r.toMicros as number };
+    } catch {
+      delete out.raise; // the plain words stand
+    }
+  }
+  // somebody taken out of the Space, or suspended: who it is, and who gets what was theirs when the plan names somebody
+  if (cap === "members.remove" || cap === "members.suspend") {
+    const i = (input ?? {}) as { personId?: unknown; plan?: unknown };
+    const name = async (id: unknown): Promise<string> =>
+      typeof id === "string" ? visibleText(await nameOf(ctx, { kind: "person", id }, ""), 40) : "";
+    const who = await name(i.personId);
+    if (who) out.leaver = who;
+    const to = new Set((Array.isArray(i.plan) ? i.plan : []).map((s) => (s as { to?: unknown } | null)?.to).filter((x) => typeof x === "string"));
+    const heirs = (await Promise.all([...to].slice(0, 12).map(name))).filter((x) => x !== "");
+    if (heirs.length > 0) out.heirs = [...new Set(heirs)];
+  }
+  // a request an agent wants to hand on or take off somebody's list: which one it is
+  if (["tasks.delegate", "tasks.delete", "tasks.archive", "tasks.transition", "tasks.snooze", "tasks.dependencies.add", "tasks.update"].includes(cap) && out.raise === undefined) {
+    try {
+      const r = (await ctx.call?.("tasks.get", { taskId: (input as { taskId?: unknown } | null)?.taskId })) as { task?: ListedTask & { title?: string; workingNotes?: Record<string, unknown> } } | null;
+      // a budget card whose raise could not be read keeps its own words: they say it is about money
+      const budget = cap === "tasks.transition" && (input as { to?: unknown }).to === "done" && r?.task?.workingNotes?.["goal.raise_to"] !== undefined;
+      if (r?.task?.title && !budget) {
+        out.request = visibleText(r.task.title, 80);
+        const { kind, id } = seatOf(r.task);
+        const holder = (kind === "person" || kind === "agent") && typeof id === "string" ? visibleText(await nameOf(ctx, { kind, id }, ""), 40) : "";
+        if (holder) out.holder = holder;
+      }
+    } catch {
+      delete out.request; // the plain words stand
+    }
+  }
   // a Vault key handed to someone: the key by its name (never a value) and the one who gets it
   if (cap === "vault.share" || cap === "access.share") {
     const i = (input ?? {}) as { resource?: { type?: string; id?: string }; subject?: { kind?: string; id?: string } };
@@ -165,12 +288,12 @@ export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown): Pr
       if (n) out.recipient = n;
     }
   }
-  // a production deploy: the site's name, the branch it builds and the names of the keys it holds (never values)
+  // a site: its name, who can open it, the branch it builds and the names of the keys it holds (never values)
   const siteId = (input as { siteId?: unknown } | null)?.siteId;
-  if ((cap === "sites.deploy" || cap === "sites.webhook_set") && typeof siteId === "string") {
+  if (NAMES_ITS_SITE.has(cap) && typeof siteId === "string") {
     try {
       const g = (await ctx.call?.("sites.get", { siteId })) as {
-        site?: { name?: string; source?: { branch?: string; folderId?: string; fileId?: string } };
+        site?: { name?: string; access?: string; source?: { branch?: string; folderId?: string; fileId?: string } };
       } | null;
       const e = (await ctx.call?.("sites.env_list", { siteId })) as {
         entries?: { name?: string; vaultName?: string; kind?: string; scope?: string }[];
@@ -186,10 +309,39 @@ export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown): Pr
           name: visibleText(g.site.name, 60),
           ...(g.site.source?.branch ? { branch: visibleText(g.site.source.branch, 60) } : {}),
           keys: [...new Set(keys)],
+          ...(g.site.access ? { access: g.site.access } : {}),
           upload: !!(g.site.source?.folderId || g.site.source?.fileId),
         };
     } catch {
       /* the plain word stands */
+    }
+  }
+  // an action in an outside app: the connector's own title and the hosts it declares, so the person sees where the send goes (an agent may have defined the connector and its hosts itself)
+  if (cap === "connectors.run") {
+    const i = (input ?? {}) as { key?: unknown; action?: unknown };
+    if (typeof i.key === "string" && typeof i.action === "string") {
+      const g = (await ctx.call?.("connectors.get", { key: i.key }).catch(() => null)) as { connector?: { title?: unknown; domains?: unknown } } | null;
+      if (g?.connector) {
+        const hosts = Array.isArray(g.connector.domains)
+          ? (g.connector.domains as unknown[]).filter((x): x is string => typeof x === "string").map((x) => visibleText(x, 80))
+          : [];
+        out.connector = {
+          title: visibleText(typeof g.connector.title === "string" && g.connector.title !== "" ? g.connector.title : i.key, 60),
+          action: visibleText(i.action, 60),
+          hosts,
+        };
+      }
+    }
+  }
+  // the Space's monthly budget: the figure it is now and the figure the change would make it (reset: the shipped default)
+  if ((cap === "settings.set_space" || cap === "settings.reset_space") && (input as { key?: unknown } | null)?.key === "engine.space_budget") {
+    try {
+      const g = (await ctx.call?.("settings.get", { key: "engine.space_budget" })) as { row?: { value?: unknown; default?: unknown } } | null;
+      const dollars = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+      const next = cap === "settings.reset_space" ? g?.row?.default : (input as { value?: unknown }).value;
+      if (g?.row) out.budget = { from: dollars(g.row.value), to: dollars(next) };
+    } catch {
+      delete out.budget; // the plain word stands
     }
   }
   const fileId =
@@ -214,13 +366,19 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     });
   const same = holdsWhere(ctx.db, "decision_id = ?", input.decisionId)[0];
   if (same) return clean({ holdId: same.id, taskId: same.taskId, runId: same.runId }); // the same decision parked twice is one hold
+  // a mail that only points at its words is held with the words written in (stands-mail.ts)
+  const written = await asWritten(ctx, input.capName, input.input);
+  const writtenHash = written ? rehash(input.capName, input.capVersion, written, input.principal as PrincipalRef, input.actingFor) : null;
+  // never held as it came: the card would then show other words than the ones Vyre writes out
+  if (written && !writtenHash) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "payload_hash" });
+  if (written) input = { ...input, input: written, payloadHash: writtenHash as string };
   if (!ctx.call) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "call" });
   const principal = input.principal as PrincipalRef;
   const a = actOf(input.act);
   const policy = readPolicy(ctx.db);
   // Ask the person (docs/ask-the-person.md): the hold is the person's own call, so they and only they approve it, whatever rule the act has; nobody else's yes can run something as them.
   // Unanswered, it is dropped, never passed to a delegate. The agent that asked is named on the card, in the events and on the row.
-  const ask = input.ask as { by: PrincipalRef; what: string } | undefined;
+  const ask = input.ask as { by: PrincipalRef; what: string; named?: boolean } | undefined;
   if (ask && principal.kind !== "person")
     raise(ctx, "validation.bad_input", "Only a person is asked.", { reason: "ask_not_person" });
   if (ask) {
@@ -254,31 +412,79 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const ruleFor: PrincipalRef =
     input.origin === "sites-push" && principal.kind === "person" ? { kind: "service", id: principal.id } : principal;
   const effective = effectiveRule(ctx.db, ruleFor, a.key, policy);
-  const rule = ask ? { ...effective, approvers: "asker", peopleOnly: true, onTimeout: "drop" as const } : effective;
   const now = ctx.now();
   const asker = await askerOf(ctx, principal, input.actingFor);
+  // theirs alone: the act's own rule, an ask of one person, or their own mailbox or private thing. A look that fails counts as theirs, so a doubt never lets somebody else say yes
+  const later = laterOf(input.capName, input.input);
+  const alone = async (cap: string, of: unknown): Promise<boolean> => asker !== undefined && theirsAlone(ctx, cap, of, asker).catch(() => true);
+  const theirs = a.personOnly || ask !== undefined || input.closedWords === true || (await alone(input.capName, input.input)) || (later !== undefined && (await alone(later.cap, later.input)));
+  const rule = theirs ? { ...effective, approvers: "asker", peopleOnly: true, onTimeout: "drop" as const, personOnly: true } : effective;
   const approver = ask ? { kind: "person" as const, id: principal.id } : approverFor(rule.approvers, asker);
+  if (input.capName === "agents.delete_for_good" && approver.kind === "person") await refuseUselessErase(ctx, input.input, approver.id);
   const expiresAt = now + rule.afterHours * HOUR;
   const backstopAt = now + rule.emailBackstopHours * HOUR;
   const id = newHoldId();
   const agentName = ask ? await nameOf(ctx, ask.by) : "";
   // an agent's own hold says who wants what, from the real input; an automation's keeps the act's own words
-  const agentSays = !ask && principal.kind === "agent" ? await nameOf(ctx, principal, "") : "";
+  // an ask marked named says what the call does, by name, as the agent own hold would: only who it runs as differs
+  const plain = ask?.named === true ? undefined : ask;
+  const agentSays = ask?.named ? agentName : !ask && principal.kind === "agent" ? await nameOf(ctx, principal, "") : "";
+  const told = later ? { capName: later.cap, input: later.input } : { capName: input.capName, input: input.input };
+  const whenSaid = later ? laterWords(later, ctx.now(), approver.kind === "person" ? await zoneOf(ctx, approver.id) : undefined) : "";
   const names =
-    agentSays || input.capName === "sites.deploy" || input.capName === "sites.webhook_set"
-      ? await holdNamesOf(ctx, input.capName, input.input)
-      : {};
-  const sentence = agentSays
-    ? cut(holdSentence(agentSays, input.capName, input.input, names), 120)
-    : names.site
+    agentSays || Array.isArray((told.input as { attachments?: unknown } | null)?.attachments) || input.capName === "sites.deploy" || input.capName === "import.commit" || input.capName === "sites.webhook_set" || input.capName === "tasks.transition" || input.capName === "settings.set_space" || input.capName === "settings.reset_space"
+      ? await holdNamesOf(ctx, told.capName, told.input, approver.kind === "person" && approver.id === asker ? asker : undefined)
+      : ask && input.capName === "settings.set"
+        ? await holdNamesOf(ctx, input.capName, input.input, principal.id)
+        : {};
+  const routineAgent = (input.input as { agentId?: unknown } | null)?.agentId;
+  if (agentSays && input.capName === "agents.routine.save" && typeof routineAgent === "string" && routineAgent !== principal.id)
+    names.routineFor = await nameOf(ctx, { kind: "agent", id: routineAgent }, "another agent");
+  const page = input.page as { name?: string; seenBy: { kind: string; id: string }[] } | undefined;
+  if (page?.name) names.page = { name: visibleText(page.name, 40), seenBy: await readerNames(ctx, page.seenBy) };
+  const opens = input.opens as { name: string; seenBy: { kind: string; id: string }[] } | undefined;
+  if (opens) names.opens = { name: visibleText(opens.name, 40), to: await readerNames(ctx, opens.seenBy) };
+  // somebody put in or taken out of a chat, channel, group or project: a card that can not say who and where is never made
+  // a Vault key has its own words
+  const shared = told.capName === "access.share" ? String((told.input as { resource?: { type?: unknown } } | null)?.resource?.type) : "";
+  if (agentSays && PLACE_CAPS[told.capName] && !shared.startsWith("vault_")) {
+    const place = await placeOf(ctx, told.capName, told.input, approver.kind === "person" ? approver.id : asker);
+    if (!place)
+      raise(ctx, "validation.precondition_failed", "Vyre could not tell who or where this is about, so nobody was asked. Check the ids and try again.", { reason: "place_unknown" });
+    names.place = place;
+  }
+  const routine = input.capName === "agents.routine.save";
+  if (routine) {
+    names.now = ctx.now();
+    const zone = approver.kind === "person" ? await zoneOf(ctx, approver.id) : undefined;
+    if (zone) names.zone = zone;
+    const chat = await routineChatOf(ctx, input.input);
+    if (chat) names.routineChat = chat;
+  }
+  // the question after many deletes: it is about the rest of the job, not about this one
+  const rest = input.rest as Job | undefined;
+  // a routine's question carries its next three times, so it is longer than any other
+  const sentence = rest
+    ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
+    : agentSays
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : 120 - whenSaid.length) + whenSaid
+    : ask && names.setting
+    ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
+    : names.site || names.raise || names.budget
       ? cut(`Approve: ${holdShort(input.capName, input.input, names)}`, 160)
-      : "";
-  const summary = ask
-    ? cut(`${agentName} asks you to: ${ask.what}`, 120)
+      : later
+        ? cut(`Approve: ${holdTitle(told.capName, told.input)}`, 160 - whenSaid.length) + whenSaid
+        : "";
+  const summary = plain
+    ? sentence || cut(`${agentName} asks you to: ${plain.what}`, 120)
     : sentence || summaryLine(a, input.capName, input.input);
   // a turn in the task thread of an Automation's outside-started Run: the card says which Automation and what set it off, read from the task (its automation and trigger, written when the
   // Run's step made it), so a message typed in the thread never takes the line away (lead 12 Nov, pass 2, 2)
   const startedBy = typeof input.threadId === "string" ? await automationStartLine(ctx, input.threadId) : "";
+  const stands = await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor });
+  if (stands.shut) raise(ctx, "validation.precondition_failed", "A file in this request can not be opened, so nobody was asked.", { reason: "file_closed" });
+  // a file the agent may not open itself was named by its id: the look above read its name, so the list says it too
+  if (names.attachments) names.attachments = names.attachments.map((n) => visibleText(stands.files.find((p) => p.fileId === n)?.name || n, 120));
   const hold: Hold = {
     id,
     act: a.key,
@@ -299,13 +505,16 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     backstopAt,
     possiblySent: false,
   };
+  hold.stands = stands.mark;
   if (input.actingFor) hold.actingFor = input.actingFor;
   if (input.runId) hold.runId = input.runId;
   if (input.threadId) hold.threadId = input.threadId;
   if (input.step) hold.step = input.step;
   if (ask) hold.askedBy = { kind: ask.by.kind, id: ask.by.id };
   ctx.db.run("UPDATE gate_holds SET result = NULL WHERE result IS NOT NULL AND expires_at < ?", ctx.now()); // an answer nobody collected is not kept past its hold
+  if (rest) askForRest(ctx, rest, id); // no wait between this and the next line
   insertHold(ctx.db, hold);
+  ctx.db.run("UPDATE gate_holds SET stands = ? WHERE id = ?", stands.mark, id);
 
   let taskId: string;
   try {
@@ -313,19 +522,27 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
       "tasks.create",
       clean({
         kind: "approve",
-        title: ask
-          ? cut(`${agentName} asks: ${ask.what}`, 120)
+        title: plain
+          ? sentence || cut(`${agentName} asks: ${plain.what}`, 120)
           : sentence || `Approve: ${holdTitle(input.capName, input.input, a.title)}`,
         summary,
         why: ask
           ? "Only you can do this here. Approve runs it as you, once, exactly as shown."
-          : startedBy
-            ? `${startedBy}. ${rule.reason}`
-            : rule.reason,
+          : input.capName === "agents.delete_for_good"
+            ? [startedBy ? `${startedBy}.` : outsideRead(ctx, input.threadId), erasedWith(names.erase)].filter(Boolean).join(" ")
+            : startedBy
+              ? `${startedBy}. ${rule.reason}`
+              : rest
+                ? "Approve lets it delete the rest of this job without asking again. All of it can be put back from the Trash."
+                : rule.reason,
         assigned: approver,
-        blocks: ask
-          ? askBlocks({ act: a.key, what: ask.what, agentName, capName: input.capName, input: input.input })
-          : previewBlocks(a, input.capName, input.input, undefined, id, names),
+        blocks: withAbout(
+          plain
+            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input })
+            : cardBlocks(a, input.capName, input.input, undefined, id, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
+          stands.about,
+          input.closedWords === true ? CLOSED_WORDS : input.changed === true ? CHANGED_LATER : undefined,
+        ),
         source: { kind: "gate", id },
         expiresAt,
         idempotencyKey: `gate:${id}`,
@@ -335,7 +552,9 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     await ctx.call("tasks.working_notes.set", { taskId, key: "decision_id", value: input.decisionId });
     await ctx.call("tasks.working_notes.set", { taskId, key: "payload_hash", value: input.payloadHash });
     // the task layer reads this to refuse any reassigning of the approval (tasks.assign, delegate, escalate)
-    if (a.personOnly) await ctx.call("tasks.working_notes.set", { taskId, key: "gate.person_only", value: "1" });
+    if (theirs) await ctx.call("tasks.working_notes.set", { taskId, key: "gate.person_only", value: "1" });
+    // Needs you opens the chat the act was asked in, where its card is
+    if (input.threadId) await ctx.call("tasks.working_notes.set", { taskId, key: "gate.asked_in", value: String(input.threadId) });
   } catch (e) {
     ctx.db.run("DELETE FROM gate_holds WHERE id = ?", id);
     throw e;
@@ -451,6 +670,13 @@ export async function resultTake(ctx: GateCtx, input: In): Promise<unknown> {
   return result === undefined ? { found: false } : { found: true, result };
 }
 
+/** System: the chat a held call came from, so the server can wake the agent there. The notes of an answer do not carry it (approve.ts payloadOf). */
+export async function holdsChat(ctx: GateCtx, input: In): Promise<unknown> {
+  if (!isHostService(ctx.principal))
+    raise(ctx, "permission.role_lacks_permission", "Only the server reads this.", { reason: "system_only" });
+  return clean({ threadId: getHold(ctx, input.holdId).threadId });
+}
+
 export async function holdsGet(ctx: GateCtx, input: In): Promise<unknown> {
   const h = getHold(ctx, input.holdId);
   if (h.taskId === "" || !mayHandle(ctx, h)) raise(ctx, "permission.not_found", "That hold is not available.");
@@ -509,6 +735,9 @@ export async function rulesList(ctx: GateCtx, input: In): Promise<unknown> {
 const APPROVERS = /^(owner|asker|role:[a-z0-9_-]+)$/;
 
 export async function rulesSet(ctx: GateCtx, input: In): Promise<unknown> {
+  // the rules of the Gate are a person's to set (D7-4); the host may write them as the Space (a default, a migration), an agent and an outside actor never
+  if (ctx.principal.kind !== "person" && !isHostService(ctx.principal))
+    raise(ctx, "permission.role_lacks_permission", "Only a person changes when approval is asked for.", { reason: "people_only" });
   const a = actOf(input.act);
   const scope = input.scope as Scope;
   const agentId = (input.agentId as string | undefined) ?? "";
@@ -607,8 +836,28 @@ export async function recover(ctx: Pick<GateCtx, "db" | "now" | "call">): Promis
           key: "possibly_sent",
           value: "This may already have been sent. Check before approving again.",
         });
+        // the card itself says it: the person who approves reads the card, not the notes. An ask made to a person has a card of its own kind, which stays as it is
+        if (!h.askedBy)
+          await ctx.call("tasks.held_revise", {
+            taskId: h.taskId,
+            blocks: withAbout(
+              cardBlocks(
+                actOf(h.act),
+                h.capName,
+                h.input,
+                undefined,
+                h.id,
+                h.principal.kind === "agent" ? await holdNamesOf(ctx as GateCtx, laterOf(h.capName, h.input)?.cap ?? h.capName, laterOf(h.capName, h.input)?.input ?? h.input) : undefined,
+                true,
+                h.step ? unnamedReceiver(h.input, h.capName, h.step.filled === true) : undefined,
+              ),
+              // what the act stands on stays on the card; a read that fails at boot must not cost the warning
+              await standsFor(ctx as GateCtx, h.capName, h.input, h).then((s) => s.about, () => []),
+            ),
+            payloadHash: h.payloadHash,
+          });
       } catch {
-        /* the hold row carries the mark */
+        /* the hold row carries the mark, and a card that is gone must not stop the start */
       }
     }
   }

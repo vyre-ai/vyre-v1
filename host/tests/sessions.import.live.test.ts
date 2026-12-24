@@ -95,11 +95,13 @@ test("Personal session import persists through restart, supports archive read an
     const read = await call(d, "sessions.get", { conversationId });
     assert.equal(read.status, 200, JSON.stringify(read.data));
     assert.equal(read.data.messages[0].text, "Fixture visible message");
+    const made = await call(d, "agents.create", { name: "Carrier", idempotencyKey: "fixture-agent" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
     const live = await call(d, "sessions.continue", {
       conversationId,
       destinationSpaceId: "spc_core",
       destinationScope: "personal",
-      agentId: "agt_intake",
+      agentId: made.data.agent.agentId,
     });
     assert.equal(live.status, 200, JSON.stringify(live.data));
   } finally {

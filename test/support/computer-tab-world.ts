@@ -34,9 +34,10 @@ export async function world(
     t.skip(env);
     return null;
   }
-  // the image is read when the daemon starts
+  // the image is read when the daemon starts; with no test image named the runner's default stays (an env var set to undefined holds the word "undefined")
   const savedImage = process.env["VYRE_WORKSPACE_IMAGE"];
-  if (o.realWorkspace === true) process.env["VYRE_WORKSPACE_IMAGE"] = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
+  const testImage = process.env["VYRE_WORKSPACE_TEST_IMAGE"];
+  if (o.realWorkspace === true && testImage) process.env["VYRE_WORKSPACE_IMAGE"] = testImage;
   const s = await bootScreens(
     { kind: o.kind ?? "team", ...(o.model === true ? { engineOpenSession: modelWithCommand } : {}) },
     env,

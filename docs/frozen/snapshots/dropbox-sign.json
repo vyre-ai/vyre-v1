@@ -1,8 +1,8 @@
 {
   "module": "dropbox-sign",
   "capabilities": {
-    "dropbox_sign.cancel@1": "4d9a2f6572cf3466e43035933602dfab4945387fd5d10d07845c47bba148ad1f",
-    "dropbox_sign.create@1": "cd8f3f78d898d74a8364be5586295977798270193640452898ae7698b07fd2fb",
+    "dropbox_sign.cancel@1": "28a110d6703c413f6f781a3adb8343f8452a606bd5ee185ed767e1506fd7b803",
+    "dropbox_sign.create@1": "f91e9c0337de1fae0f02774f5bbec105f0d9ac7d55e26ca26fed531c40754096",
     "dropbox_sign.fetch_signed@1": "40e02408b06ee2469dfa2a5a24d02c2d48abe29d29bf4262500720c39361de15",
     "dropbox_sign.health@1": "1ec6833d31f8a03c1f329010f77206db40b5e69d6ea9552ba759220abf3fdbdb",
     "dropbox_sign.status@1": "98fcef9be789f373b74476dce5d89078cd29dafc814840662682d61412390049"

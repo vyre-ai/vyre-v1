@@ -183,6 +183,33 @@ test("map follows relations, two hops by default; the change log and Trash list 
   assert.equal((await h["schema.changes.list"](ctx, { since: NOW + 1 })).changes.length, 0);
 });
 
+test("the map and the list say how many records of a type are in Trash, and the map says who made it", async () => {
+  const { s, h, ctx } = kit();
+  await h["schema.apply"](ctx, { ops: [{ op: "type.create", type: "lead", def: { title: "Lead" } }] });
+  await h["schema.apply"](
+    { ...ctx, actor: "agt_b" },
+    {
+      ops: [{ op: "field.add", type: "lead", field: "phone", def: { type: "phone", title: "Phone" } }],
+    },
+  );
+  const read = async () => ({
+    node: (await h["schema.map"](ctx, { type: "lead", hops: 1 })).nodes.find((n) => n.type === "lead")!,
+    row: (await h["schema.types.list"](ctx, { limit: 500 })).types.find((t) => t.key === "lead")!,
+  });
+  const one = await read();
+  assert.deepEqual([one.node.rowCount, one.node.trashed, one.row.trashed], [0, 0, 0]);
+  assert.equal(one.node.madeBy, "usr_dana", "who made it, not who changed it last");
+
+  const id = mintRecordId();
+  await s.store.create("lead", id, { name: "Ann" });
+  await s.store.remove("lead", id, 1);
+  const two = await read();
+  assert.deepEqual([two.node.rowCount, two.node.trashed, two.row.trashed], [0, 1, 1]);
+
+  const own = (await h["schema.map"](ctx, {})).nodes.find((n) => n.type === "contact")!;
+  assert.equal(own.madeBy, undefined, "a type that came with the product was made by nobody");
+});
+
 test("layout, gap rules and views start with defaults", async () => {
   const { h, ctx } = kit();
   const lay = (await h["schema.layout.get"](ctx, { type: "company" })).sections;

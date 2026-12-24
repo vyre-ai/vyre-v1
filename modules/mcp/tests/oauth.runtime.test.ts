@@ -41,7 +41,7 @@ async function tokens(hn: Harness): Promise<{ access: string; refresh: string; c
     hn.clock.t,
   );
   if (b.kind !== "page") throw new Error("no page");
-  await h["mcp.oauth.allow"]!(people(hn), { requestId: b.request.requestId });
+  await h["mcp.oauth.allow"]!(people(hn), { code: b.request.match });
   const w = collect(hn.db, b.request.requestId, b.proof, ORIGIN, hn.clock.t) as { redirect: string };
   const t = exchange(
     hn.db,
@@ -294,4 +294,187 @@ test("authorize: one source that names many apps is stopped after its daily few,
     200,
     "another source's first is welcome",
   );
+});
+
+/** A page an app opened: the request, as a stranger or the person's own program would make it. */
+function asks(hn: Harness, as?: string): { requestId: string; match: string; clientId: string } {
+  ensure(hn.db);
+  const r = as ? { client: { client_id: as } } : registerClient(hn.db, { client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:1/cb"] }, hn.clock.t) as { client: { client_id: string } };
+  const b = beginAuthorize(
+    hn.db,
+    { client_id: r.client.client_id, redirect_uri: "http://127.0.0.1:1/cb", response_type: "code", code_challenge: challengeOf(VERIFIER), code_challenge_method: "S256" },
+    ORIGIN,
+    hn.clock.t,
+  );
+  if (b.kind !== "page") throw new Error("no page");
+  return { requestId: b.request.requestId, match: b.request.match, clientId: r.client.client_id };
+}
+const waiting = async (ctx: unknown) => (await h["mcp.oauth.waiting"]!(ctx, {})) as { listening: boolean; asking: boolean };
+const errorOf = (code: string) => (e: { error?: { code?: string } }) => e.error?.code === code;
+const wrongFor = (...taken: string[]) => ["111111", "222222", "333333"].find((n) => !taken.includes(n))!;
+
+test("Vyre says only that an app is waiting, to a person who just asked: never which one, nor its number", async () => {
+  const hn = harness();
+  h["mcp.connected.link"]!(hn.ctx, {});
+  assert.deepEqual(await waiting(hn.ctx), { listening: true, asking: false });
+  const q = asks(hn);
+  const seen = await waiting(hn.ctx);
+  assert.deepEqual(seen, { listening: true, asking: true });
+  assert.equal(JSON.stringify(seen).includes(q.match), false);
+  const other = { ...hn.ctx, principal: { kind: "person", id: "usr_other" }, actingFor: undefined };
+  assert.deepEqual(await waiting(other), { listening: false, asking: false }, "somebody who did not ask sees nothing");
+  hn.advance(5 * 60_000 + 1);
+  assert.equal((await waiting(hn.ctx)).asking, false, "the request ran out");
+});
+
+test("the number picks the request, so a stranger's waiting beside it cannot be allowed by mistake", async () => {
+  const hn = harness();
+  const mine = asks(hn);
+  const theirs = asks(hn);
+  assert.match(mine.match, /^\d{6}$/);
+  assert.notEqual(mine.match, theirs.match);
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: mine.match });
+  const status = (id: string) => hn.rows("SELECT status FROM mcp_oauth_requests WHERE request_id = ?", id)[0]!["status"];
+  assert.equal(status(mine.requestId), "declined");
+  assert.equal(status(theirs.requestId), "open");
+});
+
+test("five wrong numbers hold the person for ten minutes, and a right one does not give the tries back", async () => {
+  const hn = harness();
+  const q = asks(hn);
+  const wrong = () => h["mcp.oauth.decline"]!(hn.ctx, { code: wrongFor(q.match) });
+  for (let i = 0; i < 4; i++) await assert.rejects(async () => wrong(), errorOf("validation.not_found"));
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: q.match });
+  await assert.rejects(async () => wrong(), errorOf("validation.not_found"));
+  const next = asks(hn);
+  await assert.rejects(async () => h["mcp.oauth.decline"]!(hn.ctx, { code: next.match }), errorOf("permission.limit"));
+  hn.advance(10 * 60_000);
+  const later = asks(hn);
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: later.match });
+});
+
+test("one sender holds at most three waiting requests: the oldest makes room, and another sender is untouched", () => {
+  const hn = harness();
+  ensure(hn.db);
+  const id = (registerClient(hn.db, { client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:1/cb"] }, hn.clock.t) as { client: { client_id: string } }).client.client_id;
+  const from = (source: string) => {
+    const b = beginAuthorize(
+      hn.db,
+      { client_id: id, redirect_uri: "http://127.0.0.1:1/cb", response_type: "code", code_challenge: challengeOf(VERIFIER), code_challenge_method: "S256" },
+      ORIGIN,
+      hn.clock.t,
+      source,
+    );
+    if (b.kind !== "page") throw new Error("no page");
+    hn.advance(1);
+    return b.request.requestId;
+  };
+  const other = from("198.51.100.7");
+  const made = [1, 2, 3, 4].map(() => from("203.0.113.9"));
+  const open = hn.rows("SELECT request_id FROM mcp_oauth_requests WHERE status = 'open'").map((r) => r["request_id"]);
+  assert.deepEqual([...open].sort(), [other, ...made.slice(1)].sort());
+});
+
+test("an answered question is gone, and an agent can not look", async () => {
+  const hn = harness();
+  h["mcp.connected.link"]!(hn.ctx, {});
+  const q = asks(hn);
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: q.match });
+  assert.equal((await waiting(hn.ctx)).asking, false);
+  await assert.rejects(waiting({ ...hn.ctx, principal: { kind: "agent", id: "agt_a" } }));
+});
+
+test("an app signed out by a replay: the page still says whose agent this yes hands over", async () => {
+  const hn = harness();
+  const first = await tokens(hn);
+  const again = () =>
+    exchange(hn.db, { grant_type: "refresh_token", client_id: first.clientId, refresh_token: first.refresh }, ORIGIN, hn.clock.t);
+  again();
+  assert.ok(!("tokens" in again()), "the old token used twice ends the sign-in");
+  const q = asks(hn, first.clientId);
+  const ctx = {
+    ...people(hn),
+    call: async (cap: string) => (cap === "agents.get" ? { agent: { name: "Claude Code" } } : {}),
+  };
+  const page = (await h["mcp.oauth.request"]!(ctx, { code: q.match })) as { request: { replaces?: string } };
+  assert.equal(page.request.replaces, "Claude Code");
+});
+
+test("a number pushed out by newer requests from the same place is gone, and typing it is not a wrong guess", async () => {
+  const hn = harness();
+  ensure(hn.db);
+  const client = registerClient(hn.db, { client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:1/cb"] }, hn.clock.t) as { client: { client_id: string } };
+  const ask = () => {
+    hn.advance(1);
+    const b = beginAuthorize(
+      hn.db,
+      { client_id: client.client.client_id, redirect_uri: "http://127.0.0.1:1/cb", response_type: "code", code_challenge: challengeOf(VERIFIER), code_challenge_method: "S256" },
+      ORIGIN,
+      hn.clock.t,
+      "10.0.0.1",
+    );
+    if (b.kind !== "page") throw new Error("no page");
+    return b;
+  };
+  const hers = ask();
+  ask();
+  ask();
+  ask();
+  assert.equal(collect(hn.db, hers.request.requestId, hers.proof, ORIGIN, hn.clock.t)?.status, "expired", "her tab is told to start again");
+  for (let i = 0; i < 6; i++)
+    await assert.rejects(async () => h["mcp.oauth.request"]!(people(hn), { code: hers.request.match }), errorOf("validation.not_found"));
+});
+
+test("the three waiting requests are counted for the sender the request really came from, through the sign-in address itself", async () => {
+  const hn = harness();
+  ensure(hn.db);
+  const id = (registerClient(hn.db, { client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:1/cb"] }, hn.clock.t) as { client: { client_id: string } }).client.client_id;
+  const r = runtime(hn, async () => ({ status: "ok", output: {}, traceId: "t" }));
+  const open = async (visitor: string): Promise<string> => {
+    hn.advance(1);
+    const page = await r.oauth({
+      method: "GET",
+      path: "/oauth/authorize",
+      search: `?client_id=${id}&redirect_uri=${encodeURIComponent("http://127.0.0.1:1/cb")}&response_type=code&code_challenge=${challengeOf(VERIFIER)}&code_challenge_method=S256`,
+      headers: {},
+      body: "",
+      origin: ORIGIN,
+      visitor,
+    });
+    assert.equal(page?.status, 200);
+    return /id="code">(\d{6})</.exec(page?.body ?? "")![1]!;
+  };
+  const hers = await open("198.51.100.7");
+  const theirs = [await open("203.0.113.9"), await open("203.0.113.9"), await open("203.0.113.9"), await open("203.0.113.9")];
+  const found = (code: string) => h["mcp.oauth.request"]!(people(hn), { code });
+  await assert.rejects(async () => found(theirs[0]!), errorOf("validation.not_found"), "the fourth from one sender ends its first");
+  for (const code of [hers, ...theirs.slice(1)]) assert.equal((await found(code)).request.clientName, "Claude Code");
+});
+
+test("a number that was already answered, and one that ran out, pick nothing", async () => {
+  const hn = harness();
+  const picksNothing = async (code: string, why: string) => {
+    for (const cap of ["mcp.oauth.request", "mcp.oauth.allow"])
+      await assert.rejects(async () => h[cap]!(people(hn), { code }), errorOf("validation.not_found"), `${why}: ${cap}`);
+  };
+  const answered = asks(hn);
+  await h["mcp.oauth.decline"]!(hn.ctx, { code: answered.match });
+  await picksNothing(answered.match, "answered, with time left");
+  const late = asks(hn);
+  hn.advance(5 * 60_000 + 1);
+  await picksNothing(late.match, "ran out");
+});
+
+test("two waiting apps never show the same number", (t) => {
+  const hn = harness();
+  const real = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  const drawn = [482113, 482113, 7];
+  t.mock.method(globalThis.crypto, "getRandomValues", (into: Uint8Array | Uint32Array) => {
+    if (!(into instanceof Uint32Array)) return real(into as Uint8Array<ArrayBuffer>);
+    into[0] = drawn.shift()!;
+    return into;
+  });
+  assert.equal(asks(hn).match, "482113");
+  assert.equal(asks(hn).match, "000007", "the same draw again is not used");
+  assert.deepEqual(drawn, []);
 });

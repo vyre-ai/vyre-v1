@@ -13,5 +13,6 @@ export const handlers: Handlers<HandlerCtx> = {
   "home.dismiss_checklist": async (ctx) => { throw new VyreErr(notImplemented("home.dismiss_checklist", ctx.trace)); },
   "home.mark_digest_seen": async (ctx) => { throw new VyreErr(notImplemented("home.mark_digest_seen", ctx.trace)); },
   "home.routines_today": async (ctx) => { throw new VyreErr(notImplemented("home.routines_today", ctx.trace)); },
+  "home.undo_item": async (ctx) => { throw new VyreErr(notImplemented("home.undo_item", ctx.trace)); },
   "home.write_digest": async (ctx) => { throw new VyreErr(notImplemented("home.write_digest", ctx.trace)); },
 };

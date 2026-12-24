@@ -194,6 +194,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     "skills.mine.add",
     "Add a skill for yourself and your agents (Mine), or replace one of yours. A name already taken is kept, and this one is renamed with its source",
     {
+      gate: { act: "authority", scope: "code", when: "skills.brings_servers(input)" },
       in: {
         text: t.str(),
         files: t.opt(t.rec(t.str())),
@@ -224,6 +225,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     "skills.mine.set",
     "Switch one of your skills (or one shared with you) on or off, pick the agents that use it, or give its tool servers their Vault keys",
     {
+      gate: { act: "authority", scope: "code", when: "skills.brings_servers(input)" },
       in: {
         skillId: skoId,
         enabled: t.opt(t.bool()),
@@ -278,6 +280,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     "skills.share",
     "Share one of your skills with chosen people in this Space, or with everyone here. Each of them gets a card and decides",
     {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { skillId: skoId, to: t.opt(t.arr(id.user)), space: t.opt(t.bool()), stop: t.opt(t.bool()) },
       out: { sharedWith: t.arr(t.str()) },
       perm: null,
@@ -291,6 +294,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     },
   ),
   write("skills.shared.decide", "Add a skill shared with you, so it applies to you and your agents, or say Not now", {
+    gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
     in: { skillId: skoId, decision: t.enm("add", "not_now") },
     out: { card },
     perm: null,
@@ -306,6 +310,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     "skills.space.install",
     "Console: set a skill for everyone in the Space. It applies to every member and their agents at once, with no card",
     {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { text: t.str(), files: t.opt(t.rec(t.str())), source: t.opt(t.str()), version: t.opt(t.str()) },
       out: { skill: spaceRow },
       perm: "agents.manage",

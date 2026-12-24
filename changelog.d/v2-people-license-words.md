@@ -1,0 +1,2 @@
+- A Space with no license yet and one whose license ended are now two different sentences, and a chat says it once instead of after every message.
+- Somebody who cannot enter the license code gets one press, under that line and on Home, that asks the owner and opens that chat.

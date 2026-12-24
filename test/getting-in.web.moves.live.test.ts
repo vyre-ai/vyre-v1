@@ -16,11 +16,12 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { buildSync } from "esbuild";
 import { base32 } from "../relay/client/bytes.js";
+import { claimFreshSpace } from "../apps/app/tests/support/fresh-space.ts";
 import { bootFreshSpace, edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import { createRelayWorkerRoute } from "../host/src/routes/relay-worker.ts";
 import { RETIRING_APP_WORKER } from "../relay/worker/phone.js";
-import { SHOTS, shoot } from "./getting-in-kit.test.ts";
+import { PASSWORD, SHOTS, shoot } from "./getting-in-kit.test.ts";
 
 /** The relay's worker, reduced to what matters here: it is in charge of the page and carries every request but the relay's own files, marked so the address in front can tell. A page it can no longer carry comes from whatever answers at the address (the real worker does the same: relay/client/shell/sw.js asleep). */
 const CARRYING_WORKER = `
@@ -48,6 +49,7 @@ test("a Space that moves between the relay and its own address is found where it
     return;
   }
   const space = await bootFreshSpace(undefined, true);
+  await claimFreshSpace(space, PASSWORD);
   const web = await edge(env.dist, space.url);
   const inner = new URL(web.origin);
   let mode: "relay" | "own" = "relay";

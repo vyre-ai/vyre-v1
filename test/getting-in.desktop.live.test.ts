@@ -34,7 +34,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
     await ctx.grantPermissions(["local-network-access"], { origin: APP });
     // the owner's account, made the way a person makes it: the claim link, on the Space's own web address
     const owner = await ctx.newPage();
-    await claimOwner(owner, claimOnEdge(space.claim!, web.origin), "Imran Ibarra", "imran");
+    await claimOwner(owner, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
     await dismissOnboarding(owner);
     await owner.close();
 
@@ -91,7 +91,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
       await page.getByTestId("space-entry-address").fill(space.url);
       await page.getByTestId("space-entry-continue").click();
       await page.getByTestId("si-user").waitFor({ timeout: 15_000 });
-      await page.getByTestId("si-user").fill("imran");
+      await page.getByTestId("si-user").fill("ilian");
       await page.getByTestId("si-password").fill(PASSWORD);
       await page.getByTestId("next").click();
       await page.getByTestId("shell").waitFor({ timeout: 30_000 });
@@ -116,7 +116,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
     await t.test("6 one press on the Space: its sign-in with the username already there, and in", async () => {
       await page.getByTestId("your-space-0").click();
       await page.getByTestId("si-user").waitFor({ timeout: 15_000 });
-      assert.equal(await page.getByTestId("si-user").inputValue(), "imran");
+      assert.equal(await page.getByTestId("si-user").inputValue(), "ilian");
       await shoot(page, "06-sign-in-remembered");
       await page.getByTestId("si-password").fill(PASSWORD);
       await page.getByTestId("next").click();
@@ -136,7 +136,7 @@ test("the desktop app: one address box, a relay Space opened in the browser by t
         assert.deepEqual(
           rows.map((r) => [r.name, r.person ?? ""]),
           [
-            ["Fresh Co", "Imran Ibarra"],
+            ["Fresh Co", "Ilian Ibarra"],
             ["Lakeside", ""],
           ],
         );

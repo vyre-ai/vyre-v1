@@ -3,11 +3,13 @@
 //   connect   the agent an app becomes (called by mcp.oauth.allow, never by a client). The name is the app's own word, so one that could pass for Vyre, a person or a role gets marked; the face comes from the avatar library.
 //   enqueue   a mention or a task for it (the engine and the task baton call this as the server). From the owner only.
 //   next      the one call that takes work: the agent's own tool. The chat it names is where its work shows from then on.
-//   seen      a tool call happened: Working for a minute, Awake for two, then Offline.
+//   giveBack  the app left before the job it took reached it (the server says so): the job waits again, in its old place.
+//   seen      a tool call happened: Working for a minute, Awake for two, then Offline. One that only waits for a job is Awake.
 import { isHostService, isSystemCall } from "../../../lib/trust.ts";
 import {
   MAX_NAME,
   NAME_BAD,
+  OUTSIDE_WORKING_MS,
   agentBy,
   agentByName,
   allows,
@@ -149,7 +151,7 @@ export function enqueue(
   return { queued: true };
 }
 
-export function next(ctx: AgentsCtx, _input: Record<string, never>) {
+export function next(ctx: AgentsCtx, _input: { wait?: boolean }) {
   ensure(ctx.db);
   const a = ctx.principal.kind === "agent" ? agentBy(ctx.db, ctx.principal.id) : null;
   if (!a || !isOutside(a))
@@ -176,6 +178,28 @@ export function next(ctx: AgentsCtx, _input: Record<string, never>) {
   return { job, waiting: left };
 }
 
+export function giveBack(ctx: AgentsCtx, input: { agentId: string; jobId: string }) {
+  if (!isSystemCall({ depth: ctx.depth ?? 0, principal: ctx.principal, forwarded: ctx.forwarded }))
+    raise(ctx, "permission.no_grant", "Only the server puts work in this queue.");
+  ensure(ctx.db);
+  const row = (
+    ctx.db.all(
+      "SELECT kind FROM agents_outside_jobs WHERE id = ? AND agentId = ? AND takenAt IS NOT NULL",
+      input.jobId,
+      input.agentId,
+    ) as Row[]
+  )[0];
+  if (!row) return { queued: false };
+  ctx.db.run("UPDATE agents_outside_jobs SET takenAt = NULL WHERE id = ?", input.jobId);
+  // said again, so another open call of this app hears it
+  ctx.emit("agent.job_queued", input.agentId, {
+    agentId: input.agentId,
+    jobId: input.jobId,
+    kind: String(row["kind"]) as OutsideJob["kind"],
+  });
+  return { queued: true };
+}
+
 /**
  * May the person asking give this agent work: a task, an automation step, a crew? An outside agent takes work from its owner only. Any other agent also needs Can use on it (Share's second level):
  * Can chat with lets a person add it to their chats and talk to it, nothing more, because work on an agent runs on the person's own AI account and acts for them. The owner, the host and a
@@ -199,13 +223,14 @@ export function usable(ctx: AgentsCtx, input: { agentId: string }) {
   return { usable: !isOutside(a) || a.ownerId === who };
 }
 
-export function seen(ctx: AgentsCtx, input: { agentId: string }) {
+export function seen(ctx: AgentsCtx, input: { agentId: string; waiting?: boolean }) {
   if (!isSystemCall({ depth: ctx.depth ?? 0, principal: ctx.principal, forwarded: ctx.forwarded }))
     raise(ctx, "permission.no_grant", "Only the server says that.");
   ensure(ctx.db);
   const a = agentBy(ctx.db, input.agentId);
   if (!a || !isOutside(a)) return { ok: false };
-  const at = ctx.now();
+  // waiting for a job is being there, not working: its last work is put a minute back, and never before work it really did
+  const at = input.waiting === true ? Math.max(a.lastActiveAt ?? 0, ctx.now() - OUTSIDE_WORKING_MS) : ctx.now();
   ctx.db.run("UPDATE agents_agent SET lastActiveAt = ? WHERE id = ?", at, a.id);
   ctx.emit("agent.seen", a.id, { agentId: a.id, at });
   return { ok: true };

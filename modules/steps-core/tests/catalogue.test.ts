@@ -155,7 +155,7 @@ test("transform, collect, and group by run through the step catalogue", async ()
 });
 
 test("run another automation waits, and a dropped start does not report success", async () => {
-  const h = harness({}, { run: { id: "run_parent", automation: "aut_parent", depth: 2 } });
+  const h = harness({}, { run: { id: "run_parent", automation: "aut_parent", depth: 2, byPerson: true } });
   h.callee("automations.fire", (input) => {
     assert.equal(input.depth, 3);
     assert.equal(input.origin, "automation:aut_parent");
@@ -177,4 +177,17 @@ test("run another automation waits, and a dropped start does not report success"
     callAutomation(h.env, callOf(), { automationId: "aut_child", trigger: "manual" }),
     (e) => codeOf(e) === "validation.precondition_failed",
   );
+});
+
+test("an automation started by one an agent wrote or started says so; every step tells the door the same", async () => {
+  for (const byPerson of [true, undefined]) {
+    const h = harness(
+      { "automations.fire": () => ({ runId: "run_c" }), "runs.get": () => ({ run: { status: "succeeded" } }), "files.copy": () => ({}) },
+      { run: { id: "run_p", automation: "aut_p", defHash: "h", ...(byPerson ? { byPerson } : {}) } },
+    );
+    await callAutomation(h.env, callOf(), { automationId: "aut_c", trigger: "manual" });
+    assert.equal(h.only("automations.fire")[0]!.input.origin, byPerson ? "automation:aut_p" : "agent:automation:aut_p");
+    await runStep(h.env, node("put", "files.copy", { fileId: "fil_a", toFolderId: "fld_b", name: "x" }), callOf());
+    assert.equal(h.only("files.copy")[0]!.opts?.step?.byPerson, byPerson);
+  }
 });

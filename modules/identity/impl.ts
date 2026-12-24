@@ -14,11 +14,11 @@ export const codecs = {};
 /** A name that is the Space's own: not empty and never an id (spc_...). */
 const ownName = (name: string): boolean => name !== "" && name.slice(0, 4).toLowerCase() !== "spc_";
 
-/** What a removed member's username becomes: nothing a person can type, so the name is free for the next invite (Meier, 30 Nov: a removed member's username stayed taken and five joins failed). */
+/** What a removed member's username becomes: nothing a person can type, so the name is free for the next invite (Larkin, 30 Nov: a removed member's username stayed taken and five joins failed). */
 export const removedName = (personId: string): string => `~removed-${personId.toLowerCase()}`;
 
 /**
- * Every removed person's username is free, also for a person removed before the consumer below existed (it starts at the end of the log, so an older removal never reaches it: Meier's "irfad", removed
+ * Every removed person's username is free, also for a person removed before the consumer below existed (it starts at the end of the log, so an older removal never reaches it: Larkin's "ivan", removed
  * on 1 Dec, kept its name after the update). Read from access, so the Space's own word on who is removed decides; a person who is only suspended is left alone. Safe to run again.
  */
 export async function freeRemovedUsernames(ctx: {

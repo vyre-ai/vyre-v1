@@ -12,6 +12,15 @@ import { harness } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { handlers } from "../impl.ts";
 import type { SettingsCtx } from "../handlers/index.ts";
+import { configureLicense } from "../handlers/license.ts";
+
+// The license calls read what the host hands them, not the settings database (host/src/seams/license.ts builds the real one).
+configureLicense({
+  sends: "To activate and renew, your Space sends Vyre only four things.",
+  view: () => ({ state: "none", customer: null, seats: null, features: [], expiresAt: null, graceDaysLeft: null, notice: "No license yet.", spaceKey: "k".repeat(43), lastTry: null }),
+  activate: async () => ({ ok: true }),
+  install: () => ({ ok: true }),
+});
 
 interface RegCap {
   name: string;
@@ -48,6 +57,8 @@ const run = (name: string, ctx: SettingsCtx, input: unknown): Promise<unknown> =
 
 /** Inputs that name something real, where the generic example would not. */
 const INPUTS: Record<string, unknown> = {
+  "license.activate": { code: "ABCD-EFGH-IJKL-MNOP" },
+  "license.install": { file: "{}" },
   "settings.get": { key: "profile.timezone" },
   "settings.set": { key: "profile.timezone", value: "Asia/Karachi" },
   "settings.set_space": { key: "profile.timezone", value: "Asia/Karachi" },
@@ -91,7 +102,7 @@ async function worldFor(cap: string): Promise<{ h: Harness; ctx: SettingsCtx }> 
 }
 
 test("a real handler exists for exactly the capabilities the registry declares for settings", () => {
-  assert.equal(caps.length, 18); // settings.public_of (l-agentdm): a teammate's own time zone and hours; settings.contact.* (l-chrome2a): verify my email and phone
+  assert.equal(caps.length, 21); // license.status, license.activate, license.install (l1-license): Settings shows and takes the Vyre license; settings.public_of (l-agentdm): a teammate's own time zone and hours; settings.contact.* (l-chrome2a): verify my email and phone
   assert.deepEqual(Object.keys(handlers).sort(), caps.map((c) => c.name).sort());
 });
 

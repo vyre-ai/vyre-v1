@@ -193,3 +193,27 @@ test("the email backstop and the working hours from Settings are the ones delive
   await setting(h, alice.id, "profile.timezone", "Asia/Karachi");
   assert.equal((await rules()).workingHours.tz, "Asia/Karachi");
 });
+
+test("a goal's quiet hours hold what its agents ask at night, without a sound, until the goal's morning; a call and a person's message still ring", async () => {
+  const h = harness({ now: Date.UTC(2025, 9, 9, 10, 0, 0) });
+  const end = Date.UTC(2025, 9, 9, 12, 0, 0);
+  h.callee("goals.quiet_until", () => ({ until: end }));
+  const task = { type: "task", id: "tsk_ask" };
+  const thread = { type: "thread", id: "thr_goal" };
+  assert.equal((await send(h, { kind: "approval.requested", title: "x", subject: task, collapseKey: "a" })).outcome, "digest");
+  assert.equal((await send(h, { kind: "dm", subject: thread, data: { from: "Dex", agentId: "agt_dex" }, collapseKey: "b" })).outcome, "digest");
+  const sums = h.schedules.filter((s) => s.cap === "notifications.send" && s.input.kind === "digest.away");
+  assert.deepEqual(
+    sums.map((s) => s.at),
+    [end],
+    "one summary, when the goal's quiet hours end",
+  );
+  assert.equal((await send(h, { kind: "dm", subject: thread, collapseKey: "c" })).outcome, "interrupt", "a person's message is not the goal's");
+  assert.equal((await send(h, { kind: "call.incoming", data: { from: "Lee" }, subject: thread, collapseKey: "d" })).outcome, "interrupt");
+  h.callee("goals.quiet_until", () => ({}));
+  assert.equal((await send(h, { kind: "approval.requested", title: "x", subject: task, collapseKey: "e" })).outcome, "interrupt", "no goal, or by day");
+  h.callee("goals.quiet_until", () => {
+    throw new Error("down");
+  });
+  assert.equal((await send(h, { kind: "approval.requested", title: "x", subject: task, collapseKey: "f" })).outcome, "interrupt", "not known: it rings");
+});

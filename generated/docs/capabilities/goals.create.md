@@ -11,7 +11,7 @@ Give an agent a goal with a finish line: it plans the work as tasks, works acros
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when goals.sets_budget(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |
@@ -34,8 +34,9 @@ type In = {
     direction?: "up" | "down";
     unit?: string;
     source?: {
-      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+      kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
       label?: string;
+      number?: string;
       type?: string;
       filter?: unknown;
       connector?: string;
@@ -110,6 +111,7 @@ type In = {
   stuckAfter?: number;
   sourceThreadId?: string;
   start?: boolean;
+  startedAt?: number;
   idempotencyKey: string;
 };
 ```
@@ -129,8 +131,9 @@ type Out = {
       direction?: "up" | "down";
       unit?: string;
       source?: {
-        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual";
+        kind: "records" | "connection" | "mcp" | "automation" | "watch" | "manual" | "number";
         label?: string;
+        number?: string;
         type?: string;
         filter?: unknown;
         connector?: string;
@@ -182,6 +185,9 @@ type Out = {
       }>;
     status: "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
     statusReason?: string;
+    pausedBy?: string;
+    pausedAt?: number;
+    mayControl?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -285,6 +291,7 @@ type Out = {
         "input": {},
         "kind": "records",
         "label": "Luma, Lab 8 registrations",
+        "number": "booked call",
         "path": "meta.total",
         "server": "example",
         "tool": "example",
@@ -356,6 +363,7 @@ type Out = {
     },
     "sourceThreadId": "thr_a1b2c3",
     "start": true,
+    "startedAt": 1760000000000,
     "stuckAfter": 1,
     "title": "example",
     "zone": "example"
@@ -403,6 +411,7 @@ type Out = {
           "input": {},
           "kind": "records",
           "label": "Luma, Lab 8 registrations",
+          "number": "booked call",
           "path": "meta.total",
           "server": "example",
           "tool": "example",
@@ -422,9 +431,12 @@ type Out = {
       "id": "gol_a1b2c3",
       "lastCheckinAt": 1760000000000,
       "leadAgentId": "agt_a1b2c3",
+      "mayControl": true,
       "nextCheckinAt": 1760000000000,
       "outcome": "example",
       "owner": "usr_a1b2c3",
+      "pausedAt": 1760000000000,
+      "pausedBy": "example",
       "permissions": [
         {
           "act": "send",

@@ -61,10 +61,11 @@ test(
           if (who === "guest" && scope === "mine") continue; // a guest keeps nothing in the Vault (the matrix's plain no)
           if (scope === "space_ai_key" && who !== "owner" && who !== "admin") continue; // set by an owner or admin only
           // a guest keeps nothing; what is shared with them is the owner's
+          // each in a folder of their own (save names it after the first word): who may only use a folder adds nothing to it
           const s = await save(
             team,
             { token: team.people[who === "guest" ? "owner" : who]!.tokens.desktop! },
-            `has-${who}-${scope}`,
+            `${who}-has-${scope}`,
             scope,
             { group: team.group!, everyone: team.everyone! },
           );
@@ -72,7 +73,7 @@ test(
             failures.push(`${who} ${scope}: could not save (${s.o.line ?? ""})`);
             continue;
           }
-          kept.push({ who, scope, name: `Key has-${who}-${scope}`, handles: [s.saved.handle, s.saved.ai.handle] });
+          kept.push({ who, scope, name: `Key ${who}-has-${scope}`, handles: [s.saved.handle, s.saved.ai.handle] });
         }
     } finally {
       await team.stop();

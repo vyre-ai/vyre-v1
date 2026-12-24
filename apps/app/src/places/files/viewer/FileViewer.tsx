@@ -137,6 +137,8 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
   // where a file from a connected folder opens at its provider (Google Docs, Word, Excel, Dropbox); null for a file Vyre holds itself
   const [link, setLink] = useState<FileLink | null>(null);
   const version = useRef(0);
+  // the version the Markdown editor saved last: newer than the one the page read
+  const typed = useRef(0);
   const [rev, setRev] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const say = useCallback((e: unknown): void => setNote(e instanceof Error ? e.message : "That did not work."), []);
@@ -161,6 +163,7 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
     // Coming back to a file that was open (a tab switched to, Back): what it showed last is drawn at once and read again behind it. It used to go back to
     // "loading" and wait for five reads one after another, which is the blank second a person saw on switching tabs (owner, 16 Nov 2026, F97).
     const seen = recallFile(rt, fileId);
+    typed.current = 0;
     let answered = seen !== null;
     setLoad(seen ?? { status: "loading" });
     if (seen) version.current = seen.data.file.version;
@@ -313,10 +316,10 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
   // a Google Doc is kept as Markdown: it is read as a note is, without Drive's escapes
   const app = ready ? googleAppOf(ready.data.file) : null;
   // the text the file holds after the saves of the Markdown editor, so the page reads what was just written once Edit is left
-  const [liveText, setLiveText] = useState<string | null>(null);
-  useEffect(() => {
-    setLiveText(null);
-  }, [fileId]);
+  // (only on top of the version it was typed on: once the page reads a newer one, that one is shown)
+  const page = ready ? `${fileId}:${ready.data.file.version}` : "";
+  const [live, setLive] = useState<{ page: string; text: string } | null>(null);
+  const liveText = live?.page === page ? live.text : null;
   const rawText = liveText ?? ready?.data.text ?? "";
   const text = app === "gdocs" ? docsMarkdown(rawText) : rawText;
   // a Google Sheet is the same grid over its export's first tab, and a cell typed there is written at Google by the Sheets path that exists (mounts.sheet_write), never by saving the export over it
@@ -537,7 +540,14 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
   // Preview as agent: the words an agent reads, as blocks of the same kind
   const shownBlocks = layer.preview && layer.view?.text ? textToBlocks(layer.view.text, file.kind) : blocks;
   const done = (): void => {
-    void layer.run("files.review", { fileId }, "Reviewed. Agents can read the redacted version");
+    // only the text on this screen is reviewed; when a newer one came in, it is shown and the person looks again
+    const saw = Math.max(version.current, typed.current);
+    void layer.run("files.review", { fileId, version: saw }, "Reviewed. Agents can read the redacted version").then((ok) => {
+      if (ok) return;
+      setAttempt((n) => n + 1);
+      setRev((x) => x + 1);
+      void layer.reload();
+    });
   };
   const setAccess = (value: Access | null): void => {
     void layer.run(
@@ -786,8 +796,8 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
         />
       ) : null}
       <Viewer
-        // the viewer keeps the blocks it was first given (it edits them in place), so a PDF that falls back to its words is drawn afresh
-        key={`${fileId}:${layer.preview && layer.view?.text ? "agent" : "people"}${isPdf && pdfGone ? ":words" : ""}`}
+        // the viewer keeps the blocks it was first given (it edits them in place), so a newer version the page read, and a PDF that falls back to its words, are drawn afresh
+        key={`${page}:${layer.preview && layer.view?.text ? "agent" : "people"}${isPdf && pdfGone ? ":words" : ""}`}
         fileId={fileId}
         title={file.name}
         kind={kind}
@@ -982,7 +992,12 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
                   name={file.name}
                   text={rawText}
                   version={version.current}
-                  onText={setLiveText}
+                  onText={(t, v) => {
+                    setLive({ page, text: t });
+                    // the version goes with the text: an older one here would put the editor back and have its next save refused
+                    version.current = v;
+                    typed.current = v;
+                  }}
                 />
               ),
             }

@@ -64,25 +64,20 @@ const CODEX: ResolvedAccount = {
   reason: "starter",
 };
 
-test("resume ids are kept per chat, agent, person and engine; null and a compaction forget them; a session of no chat is never kept", () => {
+test("resume ids are kept per chat, agent and engine; null and a compaction forget them; a session of no chat is never kept", () => {
   const h = harness();
-  const k = { threadId: T, agentId: A, person: "usr_dana", driver: "claude_code" };
+  const k = { threadId: T, agentId: A, driver: "claude_code" };
   assert.equal(resumeId(h.db, k), null);
   saveResumeId(h.db, k, "7c1e-aa", NOW);
   saveResumeId(h.db, { ...k, driver: "codex" }, "019a-bb", NOW);
-  saveResumeId(h.db, { ...k, person: "usr_maya" }, "maya-cc", NOW);
   assert.equal(resumeId(h.db, k), "7c1e-aa");
   assert.equal(resumeId(h.db, { ...k, driver: "codex" }), "019a-bb");
-  assert.equal(
-    resumeId(h.db, { ...k, person: "usr_maya" }),
-    "maya-cc",
-    "two people in one chat never share an engine session",
-  );
+  // a second person's turn in the chat finds the same session: the person is not part of the key (DESIGN-threads-data B.5)
   saveResumeId(h.db, k, "7c1e-dd", NOW + 1);
   assert.equal(resumeId(h.db, k), "7c1e-dd");
   saveResumeId(h.db, k, null, NOW + 2);
   assert.equal(resumeId(h.db, k), null);
-  assert.equal(forgetSessions(h.db, T, A), 2);
+  assert.equal(forgetSessions(h.db, T, A), 1);
   assert.equal(resumeId(h.db, { ...k, driver: "codex" }), null);
   assert.equal(keepsSession({ threadId: T }), true);
   assert.equal(keepsSession({ threadId: T, tools: "none" }), false, "an automation's AI step");
@@ -228,7 +223,7 @@ test("Claude Code compacts itself: the chat's own session is sent the compact wi
 for (const code of ["engine.nothing_to_compact", "engine.session_gone"]) {
   test(`Claude Code with ${code} falls back to Vyre's summary, and the line says so`, async () => {
     const r = rig({ account: CLAUDE, events: [{ type: "error", code, message: "x" }] });
-    saveResumeId(r.h.db, { threadId: T, agentId: A, person: "usr_dana", driver: "claude_code" }, "7c1e", NOW);
+    saveResumeId(r.h.db, { threadId: T, agentId: A, driver: "claude_code" }, "7c1e", NOW);
     const out = await r.compactor.run(r.req);
     assert.deepEqual([out.how, out.fellBack], ["vyre", true]);
     assert.match(
@@ -240,7 +235,7 @@ for (const code of ["engine.nothing_to_compact", "engine.session_gone"]) {
     assert.match(out.line, /^Compacted\. Kept: the lease dates\. Context now about \d+k of 1M tokens\./);
     assert.equal(r.opened[0]!.cancelled, code !== "engine.nothing_to_compact");
     assert.equal(
-      resumeId(r.h.db, { threadId: T, agentId: A, person: "usr_dana", driver: "claude_code" }),
+      resumeId(r.h.db, { threadId: T, agentId: A, driver: "claude_code" }),
       null,
       "the engine session is forgotten: the next turn starts from the summary",
     );
@@ -250,7 +245,7 @@ for (const code of ["engine.nothing_to_compact", "engine.session_gone"]) {
 
 test("Codex compacts through Vyre: no engine session is opened, the summary carries what to keep, the engine sessions are forgotten and the warm ones closed", async () => {
   const r = rig({ account: CODEX, model: "gpt-5-codex" });
-  saveResumeId(r.h.db, { threadId: T, agentId: A, person: "usr_dana", driver: "codex" }, "019a", NOW);
+  saveResumeId(r.h.db, { threadId: T, agentId: A, driver: "codex" }, "019a", NOW);
   const out = await r.compactor.run(r.req);
   assert.deepEqual([out.engine, out.how, out.fellBack], ["codex", "vyre", false]);
   assert.equal(r.opened.length, 0);
@@ -267,7 +262,7 @@ test("Codex compacts through Vyre: no engine session is opened, the summary carr
   );
   assert.equal(c.window, 258_400);
   assert.ok(c.used !== null && c.used > 12_000 && c.used < 13_000, "the summary and what the agent's prompt holds");
-  assert.equal(resumeId(r.h.db, { threadId: T, agentId: A, person: "usr_dana", driver: "codex" }), null);
+  assert.equal(resumeId(r.h.db, { threadId: T, agentId: A, driver: "codex" }), null);
   assert.equal(r.dropped(), 1);
   assert.equal(r.posts[0]?.text, out.line);
 });
@@ -511,4 +506,44 @@ test("the meter shows what a compaction left until a later turn says otherwise, 
   turn(2, 9_000, NOW - 1_000);
   out = await usageGet(ctx, { threadId: T, agentId: A });
   assert.deepEqual(out.context, { used: 9_000, window: 1_000_000 }, "the next turn's own figure wins");
+});
+
+test("a key account compacts in its own session, the same path as the automatic compaction: the engine's loop is sent the compact with what to keep, and Vyre writes no summary", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "anthropic", provider: "anthropic", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "block", kind: "compacted", payload: { before: 120_000, after: 9_000 } }, { type: "done" }] });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.engine, out.how, out.fellBack], ["anthropic", "engine", false]);
+  assert.equal(r.opened.length, 1);
+  assert.deepEqual(r.opened[0]!.inputs[0]!.compact, { keep: "the lease dates" });
+  assert.deepEqual(r.calls.filter((c) => c.startsWith("chat.transcript")), [], "no summary of Vyre's");
+  assert.equal(lastCompaction(r.h.db, T, A)!.how, "engine");
+  assert.match(out.line, /^Compacted\. Kept: the lease dates\. Context now about 9k of /);
+});
+
+test("a key session with nothing to compact yet falls back to Vyre's summary and says so", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "openai", provider: "openai", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "error", status: 0, code: "engine.nothing_to_compact", message: "x" } as DriverEvent] });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.how, out.fellBack], ["vyre", true]);
+  assert.match(out.line, /The agent's session had nothing of this chat yet, so Vyre compacted it from the chat's summary\.$/);
+});
+
+test("the compact a key session is sent carries the chat, so a chat with no log of its own can be compacted", async () => {
+  const KEY: ResolvedAccount = { ref: "#Dana_Key", driver: "anthropic", provider: "anthropic", kind: "api_key", payer: "usr_dana", reason: "starter" };
+  const r = rig({ account: KEY, events: [{ type: "block", kind: "compacted", payload: { before: 50_000, after: 4_000 } }, { type: "done" }] });
+  await r.compactor.run(r.req);
+  assert.deepEqual(
+    r.opened[0]!.inputs[0]!.history.map((m) => m.body),
+    ["Review the lease.", "It starts in May.", "And the deposit?"],
+  );
+});
+
+test("Codex with an API key is an api_key account on the Codex program, not on the loop: Vyre compacts it, and it is rolled", async () => {
+  const CODEX_KEY: ResolvedAccount = { ...CODEX, ref: "#Dana_CodexKey", kind: "api_key" };
+  const { onEngineLoop, compactsInSession } = await import("../compact.ts");
+  assert.equal(onEngineLoop(CODEX_KEY), false);
+  assert.equal(compactsInSession(CODEX_KEY), false);
+  const r = rig({ account: CODEX_KEY, model: "gpt-5-codex" });
+  const out = await r.compactor.run(r.req);
+  assert.deepEqual([out.how, out.fellBack, r.opened.length], ["vyre", false, 0]);
 });

@@ -45,7 +45,7 @@ export async function bootCommsSpace(): Promise<Space> {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error("Comms fixture restart timed out"));
-    }, 20000);
+    }, 90_000);
     child.stdout.on("data", (chunk) => {
       text += String(chunk);
       const url = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(text)?.[1],

@@ -8,6 +8,7 @@ import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import {
   assertHead,
+  assertAsRead,
   PROVIDER_KEYS,
   assigneeOf,
   defaultProvider,
@@ -492,6 +493,7 @@ export async function sendVyre(ctx: Ctx, input: unknown, pinned?: Pin): Promise<
     fail(ctx, "validation.too_large", "The whole file could not be read for sending.", { field: "fileId" });
   const original = fromBase64(body.base64);
   if (pinned) await assertHead(ctx, fileId, pinned, original);
+  await assertAsRead(ctx, fileId);
   if (places === undefined) places = await placesFromDocument(ctx, fileId, signers.length);
   if (original.length === 0 || original.length > MAX_VYRE_BYTES)
     fail(ctx, "validation.too_large", "Built-in signing takes a PDF up to 20 MB.", { field: "fileId" });
@@ -1196,6 +1198,8 @@ export async function statusVyre(ctx: Ctx, envelopeId: string): Promise<Row> {
   const env = one(ctx, "SELECT * FROM esign_envelope WHERE id = ?", envelopeId) as Row;
   const signers = many(ctx, "SELECT * FROM esign_vsigner WHERE envelope_id = ? ORDER BY order_no, idx", envelopeId).map(
     (s) => ({
+      // which signer a reminder names: the list is in signing order, a reminder goes by the order they were added in
+      index: num(s.idx),
       name: str(s.name),
       ...(isNull(s.email) ? {} : { email: str(s.email) }),
       status: str(s.status) as EnvelopeStatus,

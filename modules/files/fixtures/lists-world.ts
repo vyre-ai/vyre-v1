@@ -1,4 +1,5 @@
 // A Ctx over an in-memory db for the files lists tests: the same tables as the real migration, the Space seal, and a scripted ctx.call (access, memory).
+import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
 import { aesUnwrap, aesWrap } from "../../../kernel/src/seal/box.ts";
 import type { Ctx, Sealed } from "../../../packages/contracts/src/ctx.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
@@ -47,7 +48,7 @@ export function memoryDb(): Ctx["db"] & { rows(table: string): Row[] } {
   };
   const all = (sql: string, ...args: unknown[]): unknown[] => {
     const text = sql.replace(/\s+/g, " ").trim();
-    const sel = /^SELECT \* FROM (\w+)(?: WHERE (.+))?$/.exec(text);
+    const sel = /^SELECT (?:\*|id) FROM (\w+)(?: WHERE (.+))?$/.exec(text);
     if (!sel) throw new Error(`unsupported sql: ${text}`);
     const name = sel[1];
     if (name === undefined) throw new Error(`unsupported sql: ${text}`);
@@ -144,8 +145,9 @@ export function open(
     throw new Error("call is not used");
   },
   who = "per_maya",
-): { ctx: Ctx; events: { name: string; payload: unknown }[]; db: ReturnType<typeof memoryDb>; calls: Called[] } {
+): { ctx: Ctx; events: { name: string; payload: unknown }[]; db: ReturnType<typeof memoryDb>; calls: Called[]; held: Set<string> } {
   const calls: Called[] = [];
+  const held = new Set<string>();
   const db = memoryDb();
   const events: { name: string; payload: unknown }[] = [];
   let clock = 1_760_000_000_000;
@@ -181,6 +183,9 @@ export function open(
       };
     },
     call: async (cap: string, input: unknown) => {
+      // nothing is on legal hold unless a test puts it in `held`
+      if (cap === "host.hook.call.governance.on_hold")
+        return { held: (input as { input: { items: HoldItem[] } }).input.items.filter((i) => [i.id, ...(i.under ?? [])].some((x) => held.has(x))).map((i) => i.id), overridden: false };
       calls.push({ cap, input });
       return script(cap, input, who);
     },
@@ -191,5 +196,5 @@ export function open(
     schedule: async () => "sch_test",
     seal: spaceSeal(key),
   };
-  return { ctx, events, db, calls };
+  return { ctx, events, db, calls, held };
 }

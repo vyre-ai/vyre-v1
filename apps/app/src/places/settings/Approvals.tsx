@@ -1,4 +1,4 @@
-// Settings > Privacy and security > Approvals: the "Always let" rules a person has made when an agent asked, one line per agent and recipient ("Dex can message Aliza Rizvi without asking"), each with Remove.
+// Settings > Privacy and security > Approvals: the "Always let" rules a person has made when an agent asked, one line per agent and recipient ("Dex can message Alina Ashby without asking"), each with Remove.
 // Reads gate.allow.list, removes with gate.allow.remove. A rule that is not an Always let (a standing or a goal's own) is the Console's and is not shown here.
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -34,7 +34,7 @@ const DOES: Record<Rule["act"], string> = {
   install: "install from",
 };
 
-/** "Dex can message Aliza Rizvi without asking". */
+/** "Dex can message Alina Ashby without asking". */
 export function approvalLine(rule: Pick<Rule, "act" | "target" | "agentId">, name: (id: string) => string): string {
   const who = rule.agentId ? name(rule.agentId) : "An agent";
   return `${who} can ${DOES[rule.act]} ${name(rule.target)} without asking`;

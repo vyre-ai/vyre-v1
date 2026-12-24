@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { onAccountFailure, resolveAccount } from "../../../agent/src/accounts/index.ts";
 import type { AccountRow, ResolveRequest } from "../../../agent/src/accounts/index.ts";
+import type { AccountQuery } from "../../../agent/src/turn-engine/index.ts";
+import { createLimitSwitch } from "../switch-on-limit.ts";
 
 const row = (o: Partial<AccountRow> & { ref: string }): AccountRow => ({
   driver: "anthropic",
@@ -170,4 +172,63 @@ test("the agent's ordered fallback list is walked in order, then the Space backu
     resolveAccount({ ...req, trigger: "task", unavailable: ["#Team_Anthropic_Key"] }).accountRef,
     "#Team_Backup_Key",
   );
+});
+
+// ---- a person's own paid key on an agent's list: whoever manages the agent wrote that list, so the person is asked before it pays
+
+/** Dana's plan ran out in a chat with an agent that has this list: which key answers, and which one Dana was asked about. */
+async function afterThePlan(agentList: string[], danaNamed: string[], policy: "asker" | "key" = "asker") {
+  const plan = row({
+    ref: "#Dana_Plan",
+    kind: "subscription",
+    driver: "claude_code",
+    mine: true,
+    ownerId: "usr_dana",
+    spaceMayUse: true,
+  });
+  const accounts = [plan, DANA_KEY, TEAM_KEY];
+  const asked: string[] = [];
+  const sw = createLimitSwitch({
+    call: async () => ({ agent: {} }),
+    now: () => 0,
+    accountFor: async (q) => {
+      const agent = {
+        accountPolicy: policy,
+        provider: "anthropic",
+        accountFallback: agentList,
+        ...(policy === "key" ? { accountKey: "#Dana_Plan" } : {}),
+      };
+      const r = resolveAccount(base({ accounts, agent, backupRefs: danaNamed, unavailable: q.unavailable ?? [] }));
+      const a = accounts.find((x) => x.ref === r.accountRef);
+      if (!a || !r.payer) return null;
+      return { ref: a.ref, driver: a.driver, provider: a.provider, kind: a.kind, payer: r.payer, reason: r.reason };
+    },
+    askToPay: async (_q, to) => {
+      asked.push(to.ref);
+    },
+  });
+  const q: AccountQuery = { threadId: "thr_1", agentId: "agt_1", askerId: "usr_dana", unavailable: ["#Dana_Plan"] };
+  try {
+    return { paid: (await sw.next(q))?.ref ?? null, asked };
+  } catch (e) {
+    assert.equal((e as { code?: string }).code, "paid_fallback");
+    return { paid: null, asked };
+  }
+}
+
+test("a person's own paid key that somebody else put on an agent's list asks that person first", async () => {
+  assert.deepEqual(await afterThePlan(["#Dana_Anthropic"], []), { paid: null, asked: ["#Dana_Anthropic"] });
+  assert.deepEqual(
+    await afterThePlan(["#Dana_Anthropic"], [], "key"),
+    { paid: null, asked: ["#Dana_Anthropic"] },
+    "also for an agent that keeps to one account and then walks its list",
+  );
+});
+
+test("a key the person named as their own backup, and a company key on the agent's list, pay without asking", async () => {
+  assert.deepEqual(await afterThePlan(["#Dana_Anthropic"], ["#Dana_Anthropic"]), {
+    paid: "#Dana_Anthropic",
+    asked: [],
+  });
+  assert.deepEqual(await afterThePlan(["#Team_Anthropic_Key"], [], "key"), { paid: "#Team_Anthropic_Key", asked: [] });
 });

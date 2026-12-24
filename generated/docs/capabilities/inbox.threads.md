@@ -192,7 +192,7 @@ type Out = {
               ],
               "cc": [
                 {
-                  "address": "imran@example.com"
+                  "address": "ilian@example.com"
                 }
               ],
               "subject": "RE: Welcome to Scout, Josh",
@@ -203,7 +203,7 @@ type Out = {
                 {
                   "emoji": "❤️",
                   "from": {
-                    "address": "imran@example.com"
+                    "address": "ilian@example.com"
                   },
                   "at": 1792857700000
                 }

@@ -68,7 +68,8 @@ test("records sharing: Ada shares Deals with Bea to edit and Cal to view; Dee se
       roles: string[];
     }>;
     const ada: Person = {
-      id: everyone.find((p) => (p.kind === "person" && p.roles.includes("rol_owner")) || p.roles.includes("rol_admin"))!
+      // the server's own token acts as the owner, so the owner is looked for first: an admin may be listed before them
+      id: (everyone.find((p) => p.kind === "person" && p.roles.includes("owner")) ?? everyone.find((p) => p.roles.includes("rol_admin")))!
         .id,
       token: d.token!,
       name: "Ada",
@@ -265,11 +266,17 @@ test("records sharing: Ada shares Deals with Bea to edit and Cal to view; Dee se
     };
     const deeAgent = (await D("agents.create", { name: "Dee helper", role: "You answer questions." })).data.agent
       .agentId as string;
-    // pinning an agent to the Space's AI account is the admin's call (the Chat key, owner 3 Nov), so Ada pins both helpers
+    // pinning an agent to the Space's AI account is the admin's call (the Chat key, owner 3 Nov), so Ada pins both helpers. A member's own agent is closed to admins until the member shares it (owner, 4 Nov)
+    const openToAda = async (who: typeof D, agentId: string): Promise<void> => {
+      const r = await who("access.share", { resource: { type: "agent", id: agentId }, subject: { kind: "person", id: ada.id }, level: "manage" });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+    };
+    await openToAda(D, deeAgent);
     const pin = await A("agents.update", { agentId: deeAgent, patch: { accountPolicy: "key", accountKey: handle } });
     assert.equal(pin.status, 200, JSON.stringify(pin.data));
     const beaAgent = (await B("agents.create", { name: "Bea helper", role: "You answer questions." })).data.agent
       .agentId as string;
+    await openToAda(B, beaAgent);
     assert.equal(
       (await A("agents.update", { agentId: beaAgent, patch: { accountPolicy: "key", accountKey: handle } })).status,
       200,

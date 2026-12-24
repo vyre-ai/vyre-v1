@@ -53,7 +53,7 @@ const sentOf = async (page) => JSON.parse(await page.locator("[data-testid=sent]
 async function session(fieldKind) {
   const { ctx, page } = await open(fieldKind);
   await field(page).click();
-  await page.keyboard.type("Hi @Aliza and @Rubab, notes please");
+  await page.keyboard.type("Hi @Alina and @Rhoda, notes please");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("second line for @Sol thanks");
   await page.keyboard.press("Enter");
@@ -68,9 +68,9 @@ const { page } = chat;
 const chips = () => page.locator(".vyre-chip").allInnerTexts();
 
 await field(page).click();
-await page.keyboard.type("Hi @Aliza please");
+await page.keyboard.type("Hi @Alina please");
 await page.waitForTimeout(300);
-check("a typed mention becomes one chip", (await chips()).join("|") === "@Aliza", JSON.stringify(await chips()));
+check("a typed mention becomes one chip", (await chips()).join("|") === "@Alina", JSON.stringify(await chips()));
 
 // the @ picker
 await page.keyboard.press("Control+A");
@@ -80,7 +80,7 @@ await page.waitForSelector("[data-testid=composer-popup]", { timeout: 4000 }).ca
 check("@ opens the mention picker", (await page.locator("[data-testid=composer-popup]").count()) > 0);
 await page.keyboard.press("Enter");
 await page.waitForTimeout(400);
-check("picking from the @ list leaves a chip", (await chips()).includes("@Rubab"), JSON.stringify(await chips()));
+check("picking from the @ list leaves a chip", (await chips()).includes("@Rhoda"), JSON.stringify(await chips()));
 
 // Backspace deletes a chip whole
 await page.keyboard.press("Control+A");
@@ -155,10 +155,10 @@ await page.keyboard.press("Backspace");
 // a long draft with three mentions scrolls, and every chip is on its own word
 const long = [
   "Kickoff notes for the Moore file.",
-  "@Aliza please confirm the engagement letter went out and the client was able to sign it.",
+  "@Alina please confirm the engagement letter went out and the client was able to sign it.",
   "The retainer is paid.",
   "Two open questions remain about the trust schedule.",
-  "@Rubab can you check the numbers on CX before Thursday.",
+  "@Rhoda can you check the numbers on CX before Thursday.",
   "I will draft the cover note tonight.",
   "Nothing goes to the client until it is seen.",
   "The calendar hold for Friday stays.",
@@ -177,7 +177,7 @@ const dims = await page.evaluate(() => {
 check("a long draft scrolls inside the field", dims.sh > dims.ch, JSON.stringify(dims));
 check(
   "each mention is a chip on its own name, however the lines wrap or scroll",
-  (await chips()).join("|") === "@Aliza|@Rubab|@Sol",
+  (await chips()).join("|") === "@Alina|@Rhoda|@Sol",
   JSON.stringify(await chips()),
 );
 await page.evaluate(() => {
@@ -218,7 +218,7 @@ if (shotsDir) {
   ]) {
     const o = await open("chat", size, scheme);
     await field(o.page).click();
-    await o.page.keyboard.type("@Aliza and @Rubab, please take a look at this with @Sol");
+    await o.page.keyboard.type("@Alina and @Rhoda, please take a look at this with @Sol");
     await o.page.keyboard.press("Shift+Enter");
     await o.page.keyboard.type("second line");
     await o.page.waitForTimeout(500);

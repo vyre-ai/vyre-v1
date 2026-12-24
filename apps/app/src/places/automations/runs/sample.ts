@@ -69,7 +69,7 @@ export interface RunsSpace {
 export const northwind: RunsSpace = {
   id: "northwind",
   name: "Northwind",
-  me: { id: "usr_imran", name: "Imran Ibarra" },
+  me: { id: "usr_ilian", name: "Ilian Ibarra" },
   names: namesFor("northwind", {
     aut_lead: "New lead follow-up",
     aut_flag: "Flag invoices over $5k to me",
@@ -131,7 +131,7 @@ function northwindRows(): { runs: Row[]; steps: Row[]; messages: Row[]; undo: Ro
     runRow({
       id: "ri1",
       auto: "aut_invoice",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       status: "waiting",
       waitReason: "approval",
       name: "On schedule, Fridays at 09:00",
@@ -142,7 +142,7 @@ function northwindRows(): { runs: Row[]; steps: Row[]; messages: Row[]; undo: Ro
     runRow({
       id: "rq1",
       auto: "aut_invoice",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       status: "queued",
       name: "Invoice 1046, Okafor Family, $2,150",
       startedAt: ago(2),
@@ -153,7 +153,7 @@ function northwindRows(): { runs: Row[]; steps: Row[]; messages: Row[]; undo: Ro
       runRow({
         id: `ri_f${n}`,
         auto: "aut_invoice",
-        owner: "usr_imran",
+        owner: "usr_ilian",
         status: "succeeded",
         name: "On schedule, Fridays at 09:00",
         startedAt: dayAt(d, -14),
@@ -166,7 +166,7 @@ function northwindRows(): { runs: Row[]; steps: Row[]; messages: Row[]; undo: Ro
     runRow({
       id: "rbig0",
       auto: "aut_flag",
-      owner: "usr_imran",
+      owner: "usr_ilian",
       status: "failed",
       name: "Invoice 1044, Greene & Co, $7,900",
       startedAt: ago(47),

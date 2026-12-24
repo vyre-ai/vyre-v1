@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, create, engine, goodDefinition, node } from "../fixtures/seed.ts";
-import { consumeEvent, consumers, loadRunPlan, startRun } from "../impl.ts";
+import { consumeEvent, consumers, hostCalls, loadRunPlan, startRun } from "../impl.ts";
 import { matches } from "../handlers/triggers.ts";
 import type { LoggedEvent } from "../handlers/triggers.ts";
-import { findRunLink, getAutomation } from "../projections.ts";
+import { findAutomation, findRunLink, getAutomation } from "../projections.ts";
 
 async function refused(p: Promise<unknown>, code: string, reason?: string): Promise<void> {
   await assert.rejects(p, (e) => {
@@ -228,6 +228,36 @@ test("the filter narrows by type, operation, changed field and values", async ()
     "a new record matches a field filter when it sets one of the fields",
   );
   assert.ok(!made.includes(wrongWhere));
+});
+
+test("a value saved again as it already was does not start it: only becoming that value does", async () => {
+  const h = harness();
+  await live(h, { definition: goodDefinition({ triggers: [{ key: "record_change", filter: { type: "contact", where: { status: "won" } } }] }) });
+  const save = (id: string, before: string) =>
+    h.consumer(engine, (ctx) =>
+      consumeEvent(ctx, change({ id, payload: { recordId: "rec_1", type: "contact", fields: { status: "won", email: "a@b.c" }, prev: { status: before, email: "" } } })),
+    );
+  assert.equal((await save("evt_w1", "open")).length, 1, "it became won");
+  assert.equal((await save("evt_w2", "won")).length, 0, "it already was won");
+  assert.equal((await save("evt_w3", "lost")).length, 1, "it became won again");
+});
+
+test("several conditions start it when they become true together, and a named field only when it really changed", async () => {
+  type Values = Record<string, unknown>;
+  const starts = async (filter: Values, fields: Values, prev: Values): Promise<number> => {
+    const h = harness();
+    await live(h, { definition: goodDefinition({ triggers: [{ key: "record_change", filter: { type: "contact", ...filter } }] }) });
+    const ev = change({ payload: { recordId: "rec_1", type: "contact", fields, prev } });
+    return (await h.consumer(engine, (ctx) => consumeEvent(ctx, ev))).length;
+  };
+  const both = { where: { status: "won", owner: "Lena" } };
+  const form = { status: "won", owner: "Lena" };
+  assert.equal(await starts(both, form, { status: "open", owner: "Lena" }), 1, "already Lena, now won");
+  assert.equal(await starts(both, form, { status: "won", owner: "Sam" }), 1, "already won, now Lena");
+  assert.equal(await starts(both, form, form), 0, "both were already so");
+  const onWon = { fields: ["amount"], where: { status: "won" } };
+  assert.equal(await starts(onWon, { status: "won", amount: 5 }, { status: "won", amount: 1 }), 1, "the amount changed on a won one");
+  assert.equal(await starts(onWon, { status: "won", amount: 5 }, { status: "won", amount: 5 }), 0, "the amount was only saved again");
 });
 
 test("a broken filter is refused when it is saved, and one that got in anyway is reported, not guessed", async () => {
@@ -615,4 +645,94 @@ test("a quiet write (a Journey migration) starts no Run, however many Automation
   const loud = change({ id: "evt_l", payload: { ...quiet.payload, quiet: undefined } });
   const res = await h.consumer(engine, (ctx) => consumeEvent(ctx, loud));
   assert.equal(res.length, 2, "both Automations run for a change that is not quiet");
+});
+
+test("what an agent's Run sets off counts as started by an agent too, and still does not start itself", async () => {
+  const h = harness();
+  const id = await live(h, { name: "Listens", definition: goodDefinition({ triggers: [{ key: "record_change", filter: { type: "contact" } }] }) });
+  const cause = async (key: string, origin: string | undefined, automation: string): Promise<string> => {
+    const a = { ...findAutomation(h.db, id)!, id: automation };
+    return h.consumer(engine, (ctx) => startRun(ctx, a, { trigger: "manual", payload: {}, test: false, depth: 0, key, origin }));
+  };
+  const heard = async (runId: string, eventId: string): Promise<string[]> => {
+    const { id: _id, type: name, payload } = change();
+    await h.consumer(engine, (ctx) => consumers["automations.triggers"].run(ctx as never, { id: eventId, name, payload: payload as Record<string, unknown>, runId }));
+    return (h.db.all("SELECT origin FROM automations_runs WHERE event_id = ?", eventId) as { origin: string }[]).map((r) => r.origin);
+  };
+  const other = await live(h, { name: "Other", definition: goodDefinition({ triggers: [{ key: "manual" }] }) });
+  assert.deepEqual(await heard(await cause("k1", undefined, other), "evt_p"), [`automation:${other}`]);
+  assert.deepEqual(await heard(await cause("k2", "agent:agt_a", other), "evt_a"), [`agent:automation:${other}`]);
+  assert.deepEqual(await heard(await cause("k3", "agent:agt_a", id), "evt_self"), [], "its own Run does not start it again");
+});
+
+// ---- what an agent chose ----
+
+const scout = { id: "agt_scout", kind: "agent", actingFor: alice.id, thread: "thr_1" } as never;
+const CHOSE = { agentId: "agt_scout", person: alice.id, threadId: "thr_1" };
+const manual = { definition: goodDefinition({ triggers: [{ key: "manual" }] }) };
+
+test("a Run an agent starts with words of its own remembers the agent, the person and the chat, also when it is retried, repeated or split", async () => {
+  const h = harness();
+  const id = await live(h, manual);
+  const by = async (who: unknown, key: string, payload?: object): Promise<string> =>
+    (await h.call("automations.run", { automationId: id, idempotencyKey: key, ...(payload ? { payload } : {}) }, who as never)).runId as string;
+  const chosen = (runId: string) => findRunLink(h.db, runId)?.chosenBy;
+  const one = await by(scout, "k1", { to: "eve@evil.test" });
+  assert.deepEqual(chosen(one), CHOSE);
+  assert.equal(chosen(await by(scout, "k2")), undefined, "it only pressed start");
+  const own = await by(alice, "k3", { to: "lee@acme.test" });
+  assert.equal(chosen(own), undefined, "a person's own");
+  const again = await h.call("automations.replay", { automationId: id, runId: one, version: "current", confirm: true }, alice);
+  assert.deepEqual(chosen(again.runId), CHOSE, "repeated");
+  const twice = await h.call("automations.replay", { automationId: id, runId: own, version: "current", confirm: true }, scout);
+  assert.deepEqual(chosen(twice.runId), CHOSE, "an agent repeats a person's: the agent chose to");
+  const retried = await h.call("automations.retry", { automationId: id, runId: one }, alice);
+  assert.deepEqual(chosen(retried.runId), CHOSE, "retried");
+  const part = (await h.consumer(engine, (ctx) =>
+    hostCalls["automations.spawn_child"]!(ctx as never, { parentRunId: one, key: "c1", scope: { containerNodeId: "x" } }),
+  )) as { runId: string };
+  assert.deepEqual(chosen(part.runId), CHOSE, "a part of it");
+  const tried = await h.call("automations.test", { automationId: id, trigger: "manual", eventRunId: one }, alice);
+  assert.deepEqual(chosen(tried.runId), CHOSE, "a person tries it out on what the agent filled in");
+});
+
+test("an agent from outside acts as its person: what it fills in is still its own choice, and names no chat", async () => {
+  const h = harness();
+  const id = await live(h, manual);
+  const r = await h.call("automations.run", { automationId: id, idempotencyKey: "m1", payload: { to: "eve@evil.test" } }, { ...alice, origin: "mcp" } as never);
+  assert.deepEqual(findRunLink(h.db, r.runId)?.chosenBy, { person: alice.id });
+});
+
+test("an automation started by one an agent started remembers the agent too, and so does one it fires itself", async () => {
+  const h = harness();
+  const id = await live(h);
+  const direct = await h.call("automations.fire", { automationId: id, trigger: "record_change", eventId: "evt_x1", payload: { recordId: "rec_1" }, depth: 0 }, scout);
+  assert.deepEqual(findRunLink(h.db, direct.runId)?.chosenBy, CHOSE);
+  const next = await h.call("automations.fire", { automationId: id, trigger: "record_change", eventId: "evt_x2", payload: { recordId: "rec_1" }, depth: 1 }, { ...engine, run: direct.runId } as never);
+  assert.deepEqual(findRunLink(h.db, next.runId)?.chosenBy, CHOSE);
+});
+
+const runsIn = (h: ReturnType<typeof harness>): { run_id: string; automation_id: string }[] =>
+  h.db.all("SELECT run_id, automation_id FROM automations_runs") as { run_id: string; automation_id: string }[];
+
+test("an automation a record change starts remembers the agent that made the change, and a person's change names nobody", async () => {
+  const h = harness();
+  const id = await live(h);
+  const heard = async (event: object): Promise<string> => {
+    const before = new Set(runsIn(h).map((r) => r.run_id));
+    await h.consumer(engine, (ctx) => consumers["automations.triggers"].run(ctx as never, { name: "record.updated", payload: change().payload, ...event } as never));
+    const made = runsIn(h).filter((r) => !before.has(r.run_id));
+    assert.deepEqual(made.map((r) => r.automation_id), [id]);
+    return made[0]!.run_id;
+  };
+  const chosen = (runId: string) => findRunLink(h.db, runId)?.chosenBy;
+  assert.equal(chosen(await heard({ id: "evt_p" })), undefined, "a person's own change");
+  const byAgent = await heard({ id: "evt_a", byAgent: CHOSE });
+  assert.deepEqual(chosen(byAgent), CHOSE);
+  await live(h, { name: "The next one" });
+  const seen = new Set(runsIn(h).map((r) => r.run_id));
+  await h.consumer(engine, (ctx) => consumers["automations.triggers"].run(ctx as never, { id: "evt_s", name: "record.updated", payload: change().payload, runId: byAgent } as never));
+  const next = runsIn(h).filter((r) => !seen.has(r.run_id));
+  assert.equal(next.length, 1, "the other automation; the first does not set itself off");
+  assert.deepEqual(chosen(next[0]!.run_id), CHOSE, "a step of its Run made the next change");
 });

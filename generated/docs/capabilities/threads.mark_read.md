@@ -36,6 +36,7 @@ type In = {
 ```ts
 type Out = {
   unread: number;
+  foldedInto?: string;
 };
 ```
 
@@ -58,6 +59,7 @@ type Out = {
     "upto": 1
   },
   "output": {
+    "foldedInto": "thr_a1b2c3",
     "unread": 1
   }
 }

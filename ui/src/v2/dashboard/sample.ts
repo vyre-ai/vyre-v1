@@ -1,0 +1,80 @@
+// Made-up figures for the harness only; a real screen shows the company's own numbers or says it has none.
+import type { SampleSet } from "../provider/types.ts";
+import type { NumberInfo, Page, PageAnswer, Value } from "./queries.ts";
+
+const MEANS: [string, string, string, string, string?][] = [
+  ["ads", "Ads running today.", "ad", "agent_ads"],
+  ["leads", "A lead is a business that has not booked yet.", "lead", "agent_leads"],
+  ["replies", "An email a lead wrote back.", "reply", "agent_mail"],
+  ["booked calls", "A call still to come or held, cancelled ones left out.", "meeting", "agent_calls", "day"],
+  ["customers", "A business whose payment covers today.", "customer", "agent_leads"],
+  ["payments", "Money that arrived, minus refunds.", "payment", "p_admin", "day"],
+];
+const BY_SPAN: Record<string, [number, number]> = { "booked calls": [3, 2], replies: [19, 24], payments: [18420, 16890] };
+const TODAY: Record<string, number> = { ads: 6, leads: 318, customers: 214 };
+
+let numbers: NumberInfo[] = [
+  ...MEANS.map(([name, sentence, type, keeper, by]): NumberInfo => ({ name, version: 1, meaning: { sentence, keeper, rule: { kind: "records", type, ...(by ? { by } : {}) } } })),
+  { name: "partners", version: 0, suggested: { suggestionId: "s1", sentence: "A customer who sends us other customers.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "customer" } } },
+  { name: "referrals", version: 0, suggested: { suggestionId: "s2", sentence: "A lead another customer sent us.", keeper: "agent_leads", by: "agent_leads", rule: { kind: "records", type: "lead" } } },
+];
+// a change somebody suggests to a number that already counts
+numbers = numbers.map((n) => (n.name === "replies" ? { ...n, suggested: { suggestionId: "s3", sentence: "An email a lead wrote back, automatic ones left out.", keeper: "agent_mail", by: "agent_mail", rule: { kind: "records", type: "reply" } } } : n));
+const PAGE: Page = {
+  items: [
+    { name: "ads", x: 7, y: 46, size: 34 }, { name: "leads", x: 25, y: 38, size: 62 }, { name: "replies", x: 28, y: 76, size: 34 },
+    { name: "booked calls", x: 47, y: 52, size: 50 }, { name: "customers", x: 68, y: 34, size: 84 }, { name: "payments", x: 90, y: 56, size: 40 },
+    { name: "partners", x: 84, y: 12, size: 28 },
+  ],
+  links: [
+    { from: "ads", to: "leads", verb: "bring in" }, { from: "leads", to: "replies", verb: "write" }, { from: "leads", to: "booked calls", verb: "book" },
+    { from: "booked calls", to: "customers", verb: "become" }, { from: "customers", to: "payments", verb: "make" }, { from: "partners", to: "customers", verb: "send us" },
+  ],
+};
+let draft: Page | null = null;
+let shared: Page = PAGE;
+
+function value(input: unknown): Value {
+  const { name, from, to } = input as { name: string; from: string; to: string };
+  const n = name.toLowerCase();
+  const say = numbers.find((x) => x.name === n)?.meaning?.sentence;
+  if (!say) return { known: false, ask: `I don't know "${name}" yet. Where does this number live?` };
+  const span = BY_SPAN[n];
+  if (!span) return to < "2026-12-01" ? { known: false, why: "This is counted as it stands today, so there is no figure for an earlier day." } : { known: true, value: TODAY[n] ?? 0, sentence: say };
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+  const whole = from >= "2026-12-01" ? span[0] : span[1];
+  return { known: true, value: Math.round((whole * Math.min(days, 22)) / 22), sentence: say, ...(n === "payments" ? { currency: "USD" } : {}) };
+}
+
+export const sample: SampleSet = {
+  "session.principals": () => [
+    { id: "agent_ads", name: "Ads agent", kind: "agent" }, { id: "agent_leads", name: "Leads agent", kind: "agent" }, { id: "agent_mail", name: "Mail agent", kind: "agent" },
+    { id: "agent_calls", name: "Calls agent", kind: "agent" }, { id: "p_admin", name: "Admin", kind: "person" },
+  ],
+  "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, canPublish: true, zone: "Asia/Bangkok" }),
+  "dashboard.numbers": () => numbers,
+  "dashboard.value": value,
+  "dashboard.save": (input) => {
+    draft = (input as { page: Page }).page;
+    return { ok: true };
+  },
+  "dashboard.discard": () => {
+    draft = null;
+    return { ok: true };
+  },
+  "dashboard.publish": () => {
+    shared = draft ?? shared;
+    draft = null;
+    return { ok: true };
+  },
+  "numbers.approve": (input) => {
+    const { name } = input as { name: string };
+    numbers = numbers.map((n) => (n.name === name && n.suggested ? { name, version: 1, meaning: n.suggested } : n));
+    return { version: 1 };
+  },
+  "numbers.dismiss": (input) => {
+    numbers = numbers.filter((n) => n.name !== (input as { name: string }).name);
+    return { ok: true };
+  },
+  "numbers.type": () => ({ ok: true }),
+};

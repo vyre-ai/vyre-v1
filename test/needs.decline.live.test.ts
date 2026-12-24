@@ -44,10 +44,24 @@ test("a bare Decline settles the source, for everyone it was addressed to", asyn
       (await C("access.request", { resource: { type: "space", id: space }, level: "view", note: "Please" })).status,
       200,
     );
-    const oCopy = (await mine(O)).find((i) => i.task.blocks.some((b) => b.type === "access_request"))!;
-    const bCopy = (await mine(B)).find((i) => i.task.blocks.some((b) => b.type === "access_request"))!;
+    const copyOf = (who: Caller) =>
+      waitFor(async () => {
+        await d.hooks?.pump?.();
+        return (await mine(who)).find((i) => i.task.blocks.some((b) => b.type === "access_request")) ?? null;
+      });
+    const [oCopy, bCopy] = [await copyOf(O), await copyOf(B)];
     assert.ok(oCopy && bCopy, "each decider has a copy");
     assert.notEqual(oCopy.task.id, bCopy.task.id);
+
+    // a card is its holder's alone: neither the one who asked nor the other decider can open it, and the list of the one who asked names nobody's card
+    for (const [who, id] of [
+      [C, oCopy.task.id],
+      [C, bCopy.task.id],
+      [B, oCopy.task.id],
+    ] as const)
+      assert.notEqual((await who("tasks.get", { taskId: id })).status, 200, "somebody else's card stays shut");
+    const askedFor = (await C("access.requests.list", { mine: true })).data.requests[0];
+    assert.ok(![oCopy.task.id, bCopy.task.id].includes(askedFor.taskId));
 
     // Bea presses Decline on her row, the way Home and the sidebar do: no note, her task's own action
     const declined = await B("tasks.act", { taskId: bCopy.task.id, action: "cannot" });

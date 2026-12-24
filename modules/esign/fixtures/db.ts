@@ -251,7 +251,7 @@ export function harness(o: HarnessOptions = {}) {
   callees["spaces.get"] = () => ({
     space: { name: "Northwind", legalName: "Northwind Traders LLC", timezone: "Asia/Karachi" },
   });
-  callees["access.principals.get"] = () => ({ principal: { name: "Imran Ibarra" } });
+  callees["access.principals.get"] = () => ({ principal: { name: "Ilian Ibarra" } });
   callees["comms.senders.list"] = () => ({ senders: [] });
   callees["projects.files_folder"] = () => ({ folderId: "fld_record_files" });
   callees["files.move"] = (i: { fileId: string }) => ({ file: { fileId: i.fileId } });

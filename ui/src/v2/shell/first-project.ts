@@ -1,0 +1,24 @@
+// The first project, started from the Home checklist: a name is all it takes. Home's cards are goals, so the person is taken into the new project.
+import type { SurfaceData } from "../surface.ts";
+import { esc } from "./util.ts";
+
+/** The name field while it is showing. Null: not asked for. */
+export interface Naming {
+  name: string;
+  busy: boolean;
+  error: string;
+}
+
+export function namingHtml(n: Naming): string {
+  return `<p class="x7-firsth x7-newp"><input class="x7-newname" aria-label="Project name" placeholder="Project name" maxlength="120" autocomplete="off" value="${esc(n.name)}">`
+    + `<button class="x7-next" data-act="ck-start"${n.busy ? " disabled" : ""}>${n.busy ? "Starting" : "Start project"}</button>`
+    + `<button class="w" data-act="ck-cancel">Cancel</button></p>${n.error ? `<p class="x7-firsth" role="alert">${esc(n.error)}</p>` : ""}`;
+}
+
+/** Makes the project and answers its id: the project itself is what opens, so the page carries its name. */
+export async function startProject(data: Pick<SurfaceData, "act">, name: string, key: string): Promise<string> {
+  const title = name.trim();
+  if (!title) throw Object.assign(new Error("no name"), { sentence: "Give the project a name." });
+  const made = (await data.act("shell.project.start", { name: title, key })) as { projectId?: string } | null;
+  return made?.projectId ?? "";
+}

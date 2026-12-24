@@ -10,6 +10,7 @@ import { guardCrashes } from "./crash-guard.ts";
 /** The app follows the system scheme (skin "system"), so the picture asks the browser for each. */
 const setScheme = (p: Page, scheme: "light" | "dark"): Promise<void> => p.emulateMedia({ colorScheme: scheme });
 const PASSWORD = "fixture password 123";
+process.env["VYRE_DEV_LICENSE"] = "1"; // the walk makes tasks, and a Space with no licence may not; a development build takes this
 type Page = import("playwright-core").Page;
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -218,6 +219,8 @@ test("chats sidebar pictures and click-through", async (t) => {
       await page.reload({ waitUntil: "load" });
       await page.getByTestId("head-chats").waitFor({ timeout: 20_000 });
       times["reload_to_sidebar_ms"] = Date.now() - t0;
+      // the heading is drawn first; the person's tasks arrive a moment later
+      await page.getByTestId("chats-sidebar").getByText("Send 12 renewal invoices").first().waitFor({ timeout: 20_000 });
       const sideText = await page.getByTestId("chats-sidebar").innerText();
       assert.ok(
         sideText.includes("Send 12 renewal invoices"),

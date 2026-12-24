@@ -64,13 +64,13 @@ test("an rc.14 server whose /healthz the desktop app cannot read (no CORS) still
 test("a relay phone name is never direct: the shell page, asleep, 405 or 404 are not a Space's answers", async () => {
   for (const shell of [html(200), html(503), html(404), new Response(null, { status: 404 })]) {
     const f = fake((_url, init) => (init?.method === "POST" ? new Response(null, { status: 405 }) : shell.clone()));
-    assert.equal(await probeDirectSpace("https://imran.vyre.run", { fetch: f.fetch, routes }), false);
+    assert.equal(await probeDirectSpace("https://ilian.vyre.run", { fetch: f.fetch, routes }), false);
   }
   // the browser blocks both reads (no CORS from the relay)
   const blocked = fake(() => {
     throw new TypeError("Load failed");
   });
-  assert.equal(await probeDirectSpace("https://imran.vyre.run", { fetch: blocked.fetch, routes }), false);
+  assert.equal(await probeDirectSpace("https://ilian.vyre.run", { fetch: blocked.fetch, routes }), false);
 });
 
 test("JSON that is not a Space's health (wrong role, no spc_ id, an error) is not direct", async () => {

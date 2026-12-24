@@ -1,0 +1,2 @@
+- In a private project thread with several people, a reply under a message and "Continue in a new thread" work, and everybody in the thread is in the new one.
+- When somebody in a private project thread is suspended, the others can still reply; the suspended person is left out of the new thread. Replies to one message at the same moment end in one thread.

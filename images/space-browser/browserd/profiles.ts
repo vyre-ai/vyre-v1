@@ -10,6 +10,8 @@ import type { Chrome, ChromeOptions, ChromeState } from "../../agent-computer/ag
 import { AgentError, badInput, notFound, paused, unavailable, within } from "../../agent-computer/agentd/errors.ts";
 import { createVault, scrubUsed } from "../../agent-computer/agentd/vault.ts";
 import type { CallChannel, Vault } from "../../agent-computer/agentd/vault.ts";
+import { createTabTidy } from "./tidy.ts";
+import type { AgentTab, Stays } from "./tidy.ts";
 
 /** The line an act on stale refs is refused with (the module gives the same line). */
 export const REOPENED_LINE = "Your browser was reopened and its pages reloaded. Take a new snapshot before you click.";
@@ -262,7 +264,11 @@ export interface ProfileManager {
     channel?: CallChannel;
     refsFrom?: string;
     seenFrom?: string;
+    /** The chat the call is made in, kept with a tab it opens or works in. */
+    thread?: string;
   }): Promise<Record<string, unknown>>;
+  /** The tabs the agent opened in this profile and why each stays or when it closes (tidy.ts). Starts nothing. */
+  tabs(id: string): Promise<AgentTab[]>;
   /** The Space a profile belongs to, as the Space said: kept in the profile's folder too, so a purge of one Space finds its own profiles on disk, and only those. */
   setSpace(id: string, spaceId: string): void;
   /** Remove every profile of this Space (browsers closed first, cleanly), from what is on disk: removed, profiles of other Spaces, and profiles that name no Space (made before Spaces were written down). */
@@ -290,7 +296,7 @@ export interface ProfileManager {
   importDone(id: string): void;
   /** Stop the browser and delete the folder (the agent was removed). */
   forget(id: string): Promise<void>;
-  /** One pass of the idle check; returns the profiles it stopped. Called on a timer by main.ts, and by tests. */
+  /** One pass of the idle check: stops idle browsers, and in the ones that stay sleeps or closes quiet agent tabs (tidy.ts); returns the profiles it stopped. Called on a timer by main.ts, and by tests. */
   sweep(): Promise<string[]>;
   list(): Promise<ProfileRow[]>;
   /** Close every browser (the container is stopping). */
@@ -358,6 +364,10 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
   // profiles whose browser is being started: they hold a place before their Chromium exists, so two that start at once cannot both take the last one
   const reserved = new Set<string>();
   const quiet = (p: Profile): boolean => p.state.busy === 0 && p.viewers === 0 && p.state.takeover === null;
+  const tidy = createTabTidy({ now, log: o.log });
+  // why no tab of this profile may be closed now: asked by the sweep and by the list of tabs, so both follow one rule
+  const keeps = (p: Profile): Stays | null =>
+    p.viewers > 0 || p.state.takeover !== null ? "watched" : p.state.busy > 0 ? "busy" : (p.chrome?.heldIds().length ?? 0) > 0 ? "held" : null;
 
   async function release(p: Profile): Promise<void> {
     const c = p.chrome;
@@ -505,6 +515,7 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
     channel?: CallChannel;
     refsFrom?: string;
     seenFrom?: string;
+    thread?: string;
   }): Promise<Record<string, unknown>> {
     const p = get(a.profileId);
     const name = a.tool;
@@ -563,11 +574,25 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
       // element. Refused, every time, until a new snapshot is taken (the module sends the start its last snapshot was taken under)
       if (typeof a.refsFrom === "string" && a.refsFrom !== "" && a.refsFrom !== prof.startId)
         throw new AgentError("bad_input", REOPENED_LINE, "browser_reopened");
+      // a person's calls open nothing that is the agent's; the tab a call will work on is awake before it is used: the one it names, else the one the browser lands on
+      const tabId = typeof a.args["tabId"] === "string" ? a.args["tabId"] : undefined;
+      const looks = name === "chrome_status" || (name === "chrome_tabs" && (a.args["action"] ?? "list") !== "use");
+      if (!looks) {
+        // after the current tab is closed the next in line is the current one, and it may be asleep
+        let landing = tabId;
+        if (landing === undefined) {
+          const open = (await prof.chrome?.tabs()) ?? [];
+          landing = (open.find((t) => t.id === prof.chrome?.current?.()) ?? open[0])?.id;
+        }
+        if (landing !== undefined) await tidy.wake(prof, landing);
+      }
+      const before = byPerson ? new Set<string>() : await tidy.ids(prof);
       const began = Date.now();
       const raw = await within(ms, name, () => c.tool(name, filled.args, prof.state));
       if (ACTING.has(name)) await settleDownloads(prof, began);
       const out = filled.used.length > 0 ? { ...scrubUsed(raw, filled.used), used: filled.used } : raw;
       p.state.caption = name.replace(/_/g, " ");
+      await tidy.note(prof, before, { tool: name, args: a.args, out: raw, ...(a.thread ? { thread: a.thread } : {}) });
       if ((name === "chrome_open" || name === "chrome_state") && typeof out["url"] === "string")
         o.onPage?.(p.id, out["url"], typeof out["title"] === "string" ? out["title"] : "");
       return out;
@@ -597,6 +622,7 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
       const current = p.chrome?.alive() ? p.startId : "";
       const saw = p.seenBy.get(personId);
       const reopened = saw !== undefined && saw !== current;
+      void tidy.wake(p);
       p.personSeenAt = now();
       if (current) p.seenBy.set(personId, current);
       return { reopened };
@@ -729,15 +755,24 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
     async sweep() {
       const stopped: string[] = [];
       for (const p of running()) {
+        if (p.viewers > 0 || p.state.takeover) await tidy.wake(p);
         if (!quiet(p)) continue;
         const held = p.chrome?.heldIds().length ?? 0;
         const waited = now() - p.lastActiveAt;
         // a held send waits for its person for up to twenty minutes; a browser that holds one stays up that long
-        if (waited < idleMs || (held > 0 && waited < 20 * 60_000)) continue;
+        if (waited < idleMs || (held > 0 && waited < 20 * 60_000)) {
+          // which tab a held send is on is not known, so a browser that holds one keeps every tab as it is
+          await tidy.pass(p, () => keeps(p) === null);
+          continue;
+        }
         await release(p);
         stopped.push(p.id);
       }
       return stopped;
+    },
+    async tabs(id) {
+      const p = get(id);
+      return tidy.list(p, () => keeps(p));
     },
     async list() {
       const rows: ProfileRow[] = [];
@@ -824,7 +859,9 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
     },
     touch(id) {
       const p = profiles.get(id);
-      if (p) p.lastActiveAt = now();
+      if (!p) return;
+      p.lastActiveAt = now();
+      if (p.viewers > 0) void tidy.wake(p);
     },
   };
 }

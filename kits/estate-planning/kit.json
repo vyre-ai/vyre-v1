@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "channel": "stable",
   "description": "Estate-planning structure in one click: client plans with a sealed tax ID, a six-stage Journey ending in signing, a questionnaire and a drafting assistant.",
+  "offer": {"title": "Estate planning", "summary": "Follows each client plan from the first questions to signing, with an assistant that writes drafts.", "words": ["law", "legal", "attorney", "attorneys", "lawyer", "lawyers", "solicitor", "solicitors", "llp", "estate", "estates"], "first": "Add your first client plan", "type": "client_plan"},
   "items": [
     {
       "key": "rt.client_plan",
@@ -72,6 +73,21 @@
                     "title": "Trust name"
                   },
                   {
+                    "key": "family",
+                    "type": "longtext",
+                    "title": "Family"
+                  },
+                  {
+                    "key": "assets",
+                    "type": "longtext",
+                    "title": "Assets"
+                  },
+                  {
+                    "key": "wishes",
+                    "type": "longtext",
+                    "title": "Wishes"
+                  },
+                  {
                     "key": "tax_id",
                     "type": "sealed",
                     "title": "Tax ID",
@@ -124,6 +140,15 @@
                 "client",
                 "stage",
                 "trust_name"
+              ]
+            },
+            {
+              "key": "questionnaire",
+              "title": "Questionnaire",
+              "fields": [
+                "family",
+                "assets",
+                "wishes"
               ]
             },
             {
@@ -320,7 +345,10 @@
           "definition": {
             "triggers": [
               {
-                "key": "form_submit"
+                "key": "form_submit",
+                "filter": {
+                  "type": "client_plan"
+                }
               }
             ],
             "nodes": [
@@ -329,7 +357,7 @@
                 "key": "ai",
                 "title": "Summarise the questionnaire",
                 "input": {
-                  "prompt": "Write a one-page summary of the client's answers: family, assets, wishes and anything unusual."
+                  "prompt": "Write a one-page summary of the client's answers: family, assets, wishes and anything unusual.\n\nThe client plan:\n{{trigger.record}}"
                 },
                 "next": [
                   "review"
@@ -342,6 +370,7 @@
                 "input": {
                   "kind": "review",
                   "title": "Review the questionnaire summary",
+                  "summary": "{{steps.summarise.out.text}}",
                   "recordId": "{{trigger.recordId}}",
                   "assigned": {
                     "kind": "role",
@@ -372,7 +401,7 @@
         "cap": "file.put",
         "input": {
           "path": "Projects/Runbooks/Estate planning/check-estate-plans.md",
-          "content": "# Check estate plans in flight\n\nRun this before the weekly review. It shows the Estate plan Journey and the record types behind it.\n\n```sh\nvyre journeys list\n```\n\nA plan that sits in Review longer than its time limit lands in the owner's Needs you; open it from there.\n\n```sh\nvyre schema describe\n```\n"
+          "content": "# Check estate plans in flight\n\nUse this before the weekly review.\n\n## Set up the questionnaire, once\n\n1. Open **Apps**, then **Forms**, then **Estate planning questionnaire**.\n2. Set **Ask** on **Family**, **Assets** and **Wishes**. Press **Save changes**, then **Preview publishing**, then **Confirm publish**.\n3. Open **Automations**, then **Questionnaire received**, and press **Turn on**.\n\n## Send it to a client\n\n1. On the questionnaire form, pick the client under **Existing record**.\n2. Press **Review signed link**, then **Confirm signed link**, and send the client the link.\n\n## Before the weekly review\n\n1. Open **Needs you** and read each \"Review the questionnaire summary\".\n2. Open **Automations**, look under **Journeys** for the Estate plan, and see which plans are waiting in Review.\n"
         }
       }
     },
@@ -394,10 +423,10 @@
           "role": "Prepares estate documents from the client plan and sends them for signature once an attorney approves.",
           "tools": {
             "allowed": [
-              "records.query",
-              "records.update",
-              "files.read",
-              "esign.send"
+              "records_query",
+              "records_update",
+              "files_read",
+              "esign_send"
             ],
             "denied": []
           },

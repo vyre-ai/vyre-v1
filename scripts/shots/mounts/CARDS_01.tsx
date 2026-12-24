@@ -65,12 +65,12 @@ const DM = {
   data: {
     act: "send",
     cap: "chat.message_person",
-    input: { to: "usr_aliza", body: "Hi **Aliza**,\n\n- the deed is ready\n- call me when you can", timing: "online" },
+    input: { to: "usr_alina", body: "Hi **Alina**,\n\n- the deed is ready\n- call me when you can", timing: "online" },
     holdId: "hld_1",
     outward: {
       channel: "message",
-      to: [{ kind: "person", id: "usr_aliza" }],
-      body: "Hi **Aliza**,\n\n- the deed is ready\n- call me when you can",
+      to: [{ kind: "person", id: "usr_alina" }],
+      body: "Hi **Alina**,\n\n- the deed is ready\n- call me when you can",
       bodyField: "body",
       schedule: { kind: "online" },
     },
@@ -111,7 +111,7 @@ function call(state: string) {
       };
     if (cap === "files.get") return { file: { name: "Q4 pricing.docx" } };
     if (cap === "files.read") return { text: "Q4 pricing\nBasic 39 a month\nPro 99 a month" };
-    if (cap === "access.principals.get") return { principal: { name: "Aliza Rizvi" } };
+    if (cap === "access.principals.get") return { principal: { name: "Alina Ashby" } };
     if (cap === "settings.public_of") return {};
     if (cap === "vault.requests.get")
       return {
@@ -243,7 +243,7 @@ const Goal = (): ReactNode => (
     }
     call={goalCall}
     changes={undefined}
-    me="usr_imran"
+    me="usr_ilian"
   />
 );
 const PLAN = {

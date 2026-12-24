@@ -1,0 +1,1 @@
+- A question about a used-up spending limit is answered only by a person pressing it. After Stop, the chat says work goes on tomorrow or next month.

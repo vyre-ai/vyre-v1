@@ -11,7 +11,7 @@ Change the model of one helper of a chat: it stops, then starts again on the acc
 | Grant level | use |
 | Risk | medium |
 | Resource | thread (/threadId) |
-| Gate | none |
+| Gate | authority (money) when engine.account_changes(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

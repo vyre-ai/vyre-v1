@@ -9,7 +9,8 @@ import type { HostSite } from "./site-host.ts";
 
 const TOKEN = "a".repeat(48),
   OTHER = "b".repeat(48),
-  PW = "c".repeat(48);
+  PW = "c".repeat(48),
+  LINK = "d".repeat(48);
 
 async function world(access: string) {
   const seen: http.IncomingHttpHeaders[] = [];
@@ -34,10 +35,19 @@ async function world(access: string) {
     [OTHER, "usr_gone"],
     [PW, "visitor:password"],
   ]);
+  const links = new Map([
+    [LINK, "usr_anem"],
+    [OTHER, "usr_gone"],
+  ]);
   const route = createSiteHostRoute({
     own: (h) => h === "space.test",
     site: (h) => (h === "cx.space.test" ? site : null),
     ticket: async (_id, t) => tickets.get(t) ?? null,
+    spendLink: async (_id, t) => {
+      const who = links.get(t) ?? null;
+      links.delete(t);
+      return who;
+    },
     may: (p, x) => p === x.owner || (x.access !== "private" && p === "usr_anem"),
     checkPassword: async (g) => g === "right",
     newSession: async () => PW,
@@ -87,13 +97,17 @@ test("space: a visitor goes to sign in, a member's link becomes a cookie, a non-
   const anon = await w.call("/dash?x=1");
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.location, "https://space.test/sites/signin?site=sit_1&next=%2Fdash%3Fx%3D1");
-  const signin = await w.call(`/__vyre/signin?t=${TOKEN}&next=/dash`);
+  const signin = await w.call(`/__vyre/signin?t=${LINK}&next=/dash`);
   assert.equal(signin.status, 302);
   assert.equal(signin.headers.location, "/dash");
   assert.match(
     String(signin.headers["set-cookie"]),
     /^__vyre_site=c{48}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400$/,
   );
+  const again = await w.call(`/__vyre/signin?t=${LINK}&next=/dash`);
+  assert.equal(again.status, 403, "a link works once");
+  assert.equal(again.headers["set-cookie"], undefined);
+  assert.equal((await w.call(`/__vyre/signin?t=${TOKEN}`)).status, 403, "a cookie is not a link");
   assert.equal((await w.call(`/__vyre/signin?t=${OTHER}`)).status, 403, "a link for someone who may not see it");
   const ok = await w.call("/api", { cookie: `__vyre_site=${TOKEN}; theirs=1`, headers: { "x-vyre-user": "forged" } });
   assert.equal(ok.status, 200);
@@ -113,6 +127,16 @@ test("space: a visitor goes to sign in, a member's link becomes a cookie, a non-
   assert.equal((await w.call("/__vyre/signin?t=../../x&next=//evil.example")).status, 403);
 });
 
+test("a sign-in link never sends anybody to a strange address", async (t) => {
+  for (const next of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/x/..//evil.example"]) {
+    const w = await world("space");
+    t.after(w.close);
+    const r = await w.call(`/__vyre/signin?t=${LINK}&next=${encodeURIComponent(next)}`);
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.location, "/", JSON.stringify(next));
+  }
+});
+
 test("password: a form, a wrong password, the right one; a next that leaves the site goes home", async (t) => {
   const w = await world("password");
   t.after(w.close);
@@ -130,7 +154,7 @@ test("password: a form, a wrong password, the right one; a next that leaves the 
   const right = await w.call("/__vyre/password", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: "password=right&next=//evil.example",
+    body: "password=right&next=/%5Cevil.example",
   });
   assert.equal(right.status, 303);
   assert.equal(right.headers.location, "/");

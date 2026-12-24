@@ -11,7 +11,7 @@ Serve a non-public site: space or private access, or a password on its domain
 | Grant level | edit |
 | Risk | medium |
 | Resource | site (/siteId) |
-| Gate | none |
+| Gate | post |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

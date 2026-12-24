@@ -34,7 +34,7 @@ const note = (id: string, o: Partial<Note> = {}): Note => ({
 function scripted(): { rt: ShellRuntime; calls: { cap: string; input: Record<string, unknown> }[] } {
   let rows: Note[] = [
     note("n1", { title: "Lab 8 run of show", pinned: true, labels: ["Lab 8"] }),
-    note("n2", { title: "Weinberger intake call", body: "Joe wants PI leads routed by county", labels: ["Clients"] }),
+    note("n2", { title: "Halloway intake call", body: "Joe wants PI leads routed by county", labels: ["Clients"] }),
     note("n3", { title: "GT+ pricing", labels: ["Sales"] }),
   ];
   const calls: { cap: string; input: Record<string, unknown> }[] = [];
@@ -67,10 +67,10 @@ function scripted(): { rt: ShellRuntime; calls: { cap: string; input: Record<str
     }
     throw new Error(`no answer for ${cap}`);
   };
-  const people = { status: "ready" as const, data: [{ id: "usr_me", name: "Imran Ibarra", kind: "person" as const }] };
+  const people = { status: "ready" as const, data: [{ id: "usr_me", name: "Ilian Ibarra", kind: "person" as const }] };
   const rt = {
     call,
-    me: { id: "usr_me", name: "Imran Ibarra" },
+    me: { id: "usr_me", name: "Ilian Ibarra" },
     space: { id: "northwind", kind: "team", name: "Northwind Academy" },
     assistant: { id: "agt_assistant", name: "Assistant" },
     principals: { subscribe: () => () => undefined, getSnapshot: () => people },
@@ -103,7 +103,7 @@ test("the grid: Pinned above Others, a pin and a delete with Undo reach the note
   );
   const root = await mount(
     createRoot,
-    <NotesPage rt={rt} nameOf={(id) => (id === "usr_me" ? "Imran Ibarra" : id)} store={store} />,
+    <NotesPage rt={rt} nameOf={(id) => (id === "usr_me" ? "Ilian Ibarra" : id)} store={store} />,
   );
   await flush();
   assert.deepEqual(cardsIn(root, "notes-pinned"), ["note-n1"]);
@@ -227,10 +227,10 @@ test("the opened note says where it was saved from, with a way to the message; a
   const at = Date.UTC(2026, 10, 3, 9, 12);
   assert.deepEqual(
     fromLine(
-      { from: { threadId: "thr_1", messageId: "msg_1", title: "Weinberger Law prep", at, readable: true } },
+      { from: { threadId: "thr_1", messageId: "msg_1", title: "Halloway Law prep", at, readable: true } },
       now,
     ),
-    { text: "From: Weinberger Law prep, 9:12", open: { threadId: "thr_1", messageId: "msg_1" } },
+    { text: "From: Halloway Law prep, 9:12", open: { threadId: "thr_1", messageId: "msg_1" } },
   );
   assert.deepEqual(fromLine({ from: { at, readable: false } }, now), {
     text: "From a chat you can no longer read, 9:12",

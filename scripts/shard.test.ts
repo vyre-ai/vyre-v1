@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shardCount, shardFiles, toMatrix, MAX_SHARDS, FAST_CAP_SEC, FILES_PER_SHARD, type Timings } from "./shard.ts";
+import { shardCount, shardFiles, toMatrix, MAX_SHARDS, FAST_CAP_SEC, FILES_PER_SHARD, MAX_JOBS, GITHUB_MATRIX_LIMIT, type Timings } from "./shard.ts";
 import type { SlowEntry } from "./slow-check.ts";
 
 const slowEntry = (file: string, capSec = 90): SlowEntry => ({ file, capSec, owner: "t", reason: "t" });
@@ -281,4 +281,19 @@ test("the set of test files run is the same with and without timings: none dropp
   assert.deepEqual(withReal, without, "same files in the same count");
   assert.deepEqual(without, [...new Set(files)].sort(), "every selected file runs once");
   assert.equal(new Set(withReal).size, withReal.length, "none twice");
+});
+
+test("a whole run stays under the job limit GitHub allows: slow files share more per job, and each still runs once", () => {
+  const slow = Array.from({ length: 1500 }, (_, i) => slowEntry(`s${i}.test.ts`));
+  const heavy = Array.from({ length: 100 }, (_, i) => `h${i}.heavy.test.ts`);
+  const files = [...slow.map((e) => e.file), ...heavy, ...mk(1000, 1).files];
+  const jobs = toMatrix(shardFiles(files, {}, slow)).include;
+  assert.ok(MAX_JOBS < GITHUB_MATRIX_LIMIT);
+  assert.ok(jobs.length <= MAX_JOBS, `${jobs.length} jobs`);
+  assert.deepEqual(jobs.flatMap((j) => j.files.split(" ")).sort(), [...files].sort());
+});
+
+test("more jobs than GitHub can start is an error, not a suite that silently never runs", () => {
+  const files = Array.from({ length: GITHUB_MATRIX_LIMIT + 1 }, (_, i) => `h${i}.heavy.test.ts`);
+  assert.throws(() => toMatrix(shardFiles(files, {}, [])), /257 jobs.*256/);
 });

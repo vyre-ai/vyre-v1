@@ -165,6 +165,13 @@ test("kits live: a booted daemon wires setKitsHost, reports nothing as not set u
     const keys = (listed.data.kits as { key: string }[]).map((k) => k.key);
     for (const k of ["default", "harbor-studio", "livekit"])
       assert.ok(keys.includes(k), `${k} is shipped on this server`);
+    const offered = (listed.data.kits as { key: string; offer?: { title: string; type: string } }[]).filter((k) => k.offer);
+    assert.deepEqual(
+      offered.map((k) => `${k.key}: ${k.offer!.title} (${k.offer!.type})`).sort(),
+      ["estate-planning: Estate planning (client_plan)", "harbor-studio: Design studio (commission)", "law-firm-intake: Law firm intake (lead)"],
+      "the three ready-made Kits say what they are offered as; the Default Kit and a test Kit are never offered",
+    );
+    assert.ok(offered.every((k) => k.offer!.title !== "Harbor Studio"), "a demo company is not offered by its name");
     const kit = (listed.data.kits as { key: string; kitId: string; installed: boolean }[]).find(
       (k) => k.key === "livekit",
     )!;
@@ -241,5 +248,48 @@ test("kits live: each Kit becomes one resource in the access projection, once, a
     assert.equal(got.status, 200, "and the Kit is still visible to authorize after the reboot");
   } finally {
     await b.stop();
+  }
+});
+
+test("kits live: an install that stops half way finishes on a second press, and two presses at once add it once", async () => {
+  const d = await boot(seededDir(), codeRootWithKitsLive());
+  try {
+    const listed = (await call(d, "kits.list", {})).data.kits as { key: string; kitId: string }[];
+    const id = (key: string): string => listed.find((k) => k.key === key)!.kitId;
+    const named = async (cap: string, name: string): Promise<number> =>
+      JSON.stringify((await call(d, cap, {})).data).split(`"${name}"`).length - 1;
+
+    // something in the way of the Kit's last part: an agent already has its name
+    const mine = await call(d, "agents.create", { name: "Intake clerk", idempotencyKey: "my-own" });
+    assert.equal(mine.status, 200, JSON.stringify(mine.data));
+    const install = { kitId: id("law-firm-intake"), accepted: true };
+    const first = await call(d, "kits.install", install);
+    assert.equal(first.status, 422, JSON.stringify(first.data));
+    assert.match(JSON.stringify(first.data), /Press Add again to finish/);
+    assert.doesNotMatch(JSON.stringify(first.data), /Nothing was left/, "the form and the rest are there, so it must not say they are not");
+
+    // still in the way: it is refused for the same reason, never with "may already have gone through"
+    const still = await call(d, "kits.install", install);
+    assert.equal(still.status, 422, JSON.stringify(still.data));
+    assert.doesNotMatch(JSON.stringify(still.data), /may already have gone through/i);
+
+    const agentId = (mine.data as { agent: { agentId: string } }).agent.agentId;
+    const renamed = await call(d, "agents.update", { agentId, patch: { name: "Other clerk" }, idempotencyKey: "rename" });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+    const done = await call(d, "kits.install", install);
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data.kit.installed, true);
+    assert.equal(await named("agents.list", "Intake clerk"), 1, "one clerk, made once");
+    assert.equal(await named("forms.list", "Contact us"), 1, "the form was not made a second time");
+    assert.equal(await named("journeys.list", "Client intake"), 1, "nor the journey");
+    const types = JSON.stringify((await call(d, "schema.types.list", {})).data);
+    assert.ok(types.includes('"lead"') && types.includes('"matter"'), "the record types the failed tries took back are there");
+
+    const two = { kitId: id("harbor-studio"), accepted: true };
+    const both = await Promise.all([call(d, "kits.install", two), call(d, "kits.install", two)]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 422], JSON.stringify(both.map((r) => r.data)));
+    assert.match(JSON.stringify(both.find((r) => r.status === 422)!.data), /already added/);
+  } finally {
+    await d.stop();
   }
 });

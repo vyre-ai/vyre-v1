@@ -1,0 +1,8 @@
+- Screens: the blue is gone (buttons and links are near black, white in the dark). One project header, pressing an agent opens your own private chat, underlines in Settings are back.
+- Home: one line says what needs you, project cards have the coloured line with the lead agent on it, the checklist is one line, the top counts are icons.
+- A phone now opens the 2.0 phone screens: Home, a project, a chat, questions waiting, mail and search, with Back. A new company says nothing needs you instead of showing a blank page.
+- Chrome side panel: the Allow and Send buttons show their words again.
+- Phone: a waiting question is shown and counted on Home; words you send are never lost; your messages read as yours; projects and people show their names, not codes; search results open.
+- Under a message with answers in a thread there is now one line that says how many and from whom. Pressing it opens the thread (computer and phone).
+- On the computer, a chat with only people no longer says it is messaging your Assistant. The writing box says "Message the team".
+- Phone: a chat that is at its end stays there when a message or an approval card arrives, so Allow is not left behind the writing box.

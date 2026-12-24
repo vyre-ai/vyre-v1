@@ -1,0 +1,1 @@
+- Vyre 2.0 view surface: a file opens as the thing itself (documents, PDF, sheets, pictures, Word, slides, calls, voicemail, code, and an HTML file in a sandboxed frame) with its suggestions and versions, and a project's page is drawn from a kit of twelve blocks that can be asked or arranged.

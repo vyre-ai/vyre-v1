@@ -1,4 +1,4 @@
-// Meier, rc.42 (26 Nov 2026): dv_event had 4,267 records and the owner saw 986. Records an older build wrote without ever announcing them (a sync stopped by an update) are no resource, so no one sees them. A start
+// Larkin, rc.42 (26 Nov 2026): lk_event had 4,267 records and the owner saw 986. Records an older build wrote without ever announcing them (a sync stopped by an update) are no resource, so no one sees them. A start
 // announces them: the owner's walk holds every record. Real server-role daemon, stopped, its record file changed as the old build left it, and started again by Hour.restart().
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";

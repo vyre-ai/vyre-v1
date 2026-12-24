@@ -78,7 +78,7 @@ test("no account: no session is opened, the Unblock is raised once, the turn fai
   assert.equal(engine.messages("T").filter((m) => m.author.kind === "agent").length, 0, "no reply was invented");
   // the person adds a key and the host wakes the agent: the same thread now runs
   have = true;
-  engine.wake("T", "intake");
+  engine.wake("T", "intake", { about: "test" });
   await engine.idle("T");
   assert.deepEqual(
     engine.turns("T").map((t) => t.state),
@@ -114,7 +114,7 @@ test("a resolver that is down is not 'no key': the turn fails with account_unava
   );
   assert.deepEqual(unblocks, []);
   down = false;
-  engine.wake("T", "intake");
+  engine.wake("T", "intake", { about: "test" });
   await engine.idle("T");
   assert.equal(engine.turns("T")[1]?.state, "completed", "a metering error does not fail the turn");
 });
@@ -309,12 +309,12 @@ test("a Routine's wake runs for the person who set the Routine, never for the st
     },
   });
   engine.openThread(thread()); // a channel dana started
-  engine.wake("T", "intake", { routine: true, from: "usr_sam" });
+  engine.wake("T", "intake", { about: "test", routine: true, from: "usr_sam" });
   await engine.idle("T");
   assert.equal(asked[0]?.askerId, "usr_sam", "the account is the Routine owner's");
   assert.equal(engine.turns("T")[0]?.asker, "usr_sam", "the turn acts for the Routine owner, not for dana");
   // a wake with nobody named still runs for the starter, as before (the host wakes a parked turn, a held answer)
-  engine.wake("T", "intake");
+  engine.wake("T", "intake", { about: "test" });
   await engine.idle("T");
   assert.equal(engine.turns("T")[1]?.asker, "dana");
 });

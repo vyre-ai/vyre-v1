@@ -1,6 +1,7 @@
 // The scheduler (ticket system, C). Nothing polls: a task finishing is what moves things. A task whose dependencies are met says task.ready, and the baton starts it. A finished child rolls up: the parent's holder
 // hears only when every child is finished, a child is blocked, or a child asks, and never on any other change. A repeating task comes back when it is Done. A Run that stopped takes its tasks with it.
 // Every event here can be delivered twice: task.children_settled carries what happened, and the baton wakes once per reason and child.
+import { FAILURE_OF } from "./failures.ts";
 import { addDays, addMonths, zoneNamed } from "../../../lib/clock.ts";
 import { allTasks, emitTask, findTask, isOpen, openIndex, tzOf } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
@@ -155,6 +156,8 @@ export async function onRunStopped(ctx: TasksCtx, event: Ev): Promise<string[]> 
     "c.state NOT IN ('done', 'canceled') AND m.source_kind = 'run' AND m.source_id = ?",
     runId,
   )) {
+    // what tells the owner it failed outlives the run that failed
+    if (t.workingNotes[FAILURE_OF] !== undefined) continue;
     await withdraw(ctx, { taskId: t.id, note });
     out.push(t.id);
   }

@@ -1,5 +1,5 @@
 // Anthropic Messages API, streaming. The stable system blocks and the tool list end in a cache marker; tool calls are completed here from input_json_delta pieces so the session sees whole calls.
-import { orderSystem, sortTools } from "./prefix.ts";
+import { operatorBlock, orderSystem, sortTools } from "./prefix.ts";
 import type {
   CallRequest,
   Decoded,
@@ -41,7 +41,18 @@ function wireMessages(req: CallRequest): unknown[] {
       continue;
     }
     flushResults();
-    if (m.role === "user") out.push({ role: "user", content: [{ type: "text", text: m.text }] });
+    // pictures first, then the words that ask about them (Anthropic's own advice for image prompts)
+    if (m.role === "user")
+      out.push({
+        role: "user",
+        content: [
+          ...(m.images ?? []).map((i) => ({
+            type: "image",
+            source: { type: "base64", media_type: i.mediaType, data: i.data },
+          })),
+          { type: "text", text: m.text },
+        ],
+      });
     else {
       const content: Block[] = [];
       if (m.text) content.push({ type: "text", text: m.text });
@@ -51,7 +62,46 @@ function wireMessages(req: CallRequest): unknown[] {
     }
   }
   flushResults();
+  if (req.operator) placeOperator(out as WireMsg[], req.operator, takesSystemMessage(req.model), req.operatorTag);
   return out;
+}
+
+interface WireMsg {
+  role: string;
+  content: unknown;
+}
+
+/**
+ * Models that accept a {"role":"system"} entry inside `messages` (checked against the API rules, 17 Dec 2026): Opus 4.8, Opus 5 and 5.5, Fable 5.x, Mythos 5.x, Sonnet 5.5, Haiku 5.5.
+ * Not Sonnet 5 or anything older. A model not named here is off: it gets the text block instead.
+ */
+const SYSTEM_MESSAGE_MODELS: readonly RegExp[] = [
+  /^claude-opus-(4-8|5|5-\d+)(-|$)/,
+  /^claude-(fable|mythos)-5/,
+  /^claude-sonnet-5-5(-|$)/,
+  /^claude-haiku-5-5(-|$)/,
+];
+export const takesSystemMessage = (model: string): boolean => SYSTEM_MESSAGE_MODELS.some((re) => re.test(model));
+
+/**
+ * What changes from turn to turn goes at the end, so the system text, the tools and the conversation before it are the same bytes each turn. Placement rules of a system message in
+ * `messages`: it follows a user message, is the last entry, and is never the first. Where the model does not take one, or the end of the conversation is not a user message, the words go as a
+ * delimited text block at the end of the last user turn (a new user turn when there is none). Two in a row are one message. An operator message already in the list is never rewritten:
+ * the log never holds one, each request builds its own.
+ */
+export function placeOperator(out: WireMsg[], operator: string, supported: boolean, tag = ""): void {
+  const last = out[out.length - 1];
+  if (supported && last && last.role === "user") {
+    out.push({ role: "system", content: operator });
+    return;
+  }
+  if (supported && last && last.role === "system") {
+    last.content = `${String(last.content)}\n\n${operator}`;
+    return;
+  }
+  const block = { type: "text", text: operatorBlock(operator, tag) };
+  if (last && last.role === "user" && Array.isArray(last.content)) last.content = [...last.content, block];
+  else out.push({ role: "user", content: [block] });
 }
 
 /**
@@ -216,6 +266,7 @@ export const anthropic: ProviderAdapter = {
   defaultBase: "https://api.anthropic.com",
   defaultMaxOutput: 16_384,
   inputIncludesCache: false,
+  images: true,
   modelName: (m) => (m.startsWith("anthropic/") ? m.slice("anthropic/".length) : m),
   request,
   decoder,

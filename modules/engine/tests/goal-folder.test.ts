@@ -1,6 +1,6 @@
 // A goal's folder as goal/ (modules/engine/goal-folder.ts) against an in-memory Files: download at the start, upload at the end as new versions, a file changed in Vyre during the turn kept as both,
 // Not available and Needs review files never on disk, a Redacted file written redacted, read-only and never uploaded over the original, an unfinished turn's edits saved first.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -130,7 +130,15 @@ const turn = (work: string, k = 1): GoalTurn => ({
   asker: "usr_1",
   turnId: `trn_${k}`,
 });
-const tmp = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-goal-folder-")));
+const made: string[] = [];
+const tmp = (): string => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-goal-folder-")));
+  made.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+});
 const g = (work: string, rel: string): string => path.join(work, "goal", rel);
 
 test("goal folder: the folder comes down, an edit goes up as a new version, a new file in a new subfolder is created", async () => {

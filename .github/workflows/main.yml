@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   select:
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { contents: read, actions: read }
     outputs:
@@ -52,8 +52,8 @@ jobs:
     name: ${{ matrix.name }}
     needs: select
     if: needs.select.outputs.has_tests == 'true'
-    runs-on: ${{ fromJSON(format('["self-hosted","linux","{0}"]', matrix.runner || 'v1')) }}
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
@@ -67,8 +67,8 @@ jobs:
   golden-main-1:
     needs: select
     if: needs.select.outputs.full == 'true'
-    runs-on: [self-hosted, linux, v1]
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/deps
@@ -76,8 +76,8 @@ jobs:
   golden-main-2:
     needs: select
     if: needs.select.outputs.full == 'true'
-    runs-on: [self-hosted, linux, v1]
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/deps
@@ -85,8 +85,8 @@ jobs:
   golden-main-3:
     needs: select
     if: needs.select.outputs.full == 'true'
-    runs-on: [self-hosted, linux, v1]
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/deps
@@ -95,7 +95,7 @@ jobs:
   golden-main:
     needs: [select, golden-main-1, golden-main-2, golden-main-3]
     if: always() && needs.select.outputs.full == 'true'
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
@@ -107,8 +107,8 @@ jobs:
           [ "$S1" = "success" ] || { echo "golden shard 1: $S1"; exit 1; }
           [ "$S2" = "success" ] || { echo "golden shard 2: $S2"; exit 1; }
   contracts:
-    runs-on: [self-hosted, linux, v1]
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -118,7 +118,7 @@ jobs:
     needs: [select, shards, golden-main, contracts]
     # a skipped job (affected run: golden and perf; no affected tests: shards) is fine, a failed or cancelled one is not
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: echo "merge ok"
@@ -126,10 +126,12 @@ jobs:
     permissions: { contents: read, actions: read }
     needs: [shards, golden-main, contracts, merge-ok]
     if: always()
-    runs-on: [self-hosted, linux, v1]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: Wall time of this run against the 10 minute main budget
         env:
           GH_TOKEN: ${{ github.token }}

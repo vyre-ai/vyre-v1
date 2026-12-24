@@ -1,12 +1,15 @@
 // What a person does with an agent's browser (sbrowser/handlers.ts): list the ones they may watch, open the live view, take over, give back. An Assistant's browser is its person's alone, a team agent's goes
-// to its owner and to admins, and an agent never uses these (it drives its own profile with its tools).
+// to its owner, never to an admin for being one, and an agent never uses these (it drives its own profile with its tools).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
-import { browserStreamInput, browserStreamOpen } from "../sbrowser/handlers.ts";
+import { browserStreamInput, browserStreamOpen, browserStreamSees } from "../sbrowser/handlers.ts";
 import type { ProfileRow, SpaceBrowser } from "../sbrowser/port.ts";
+import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
+import { askerProfileId } from "../sbrowser/policy.ts";
 import { ToolError } from "../handlers/tools/common.ts";
 import { asPerson, codeOf, DANA, harness, OMAR } from "../fixtures/harness.ts";
+import { onTakeOver } from "../live-views.ts";
 import { tool } from "./tools.fixture.ts";
 
 const WATCHER = "usr_watcher";
@@ -167,7 +170,7 @@ const respond = {
 const as = (person: string, manager = true) => harness({ principal: { kind: "person", id: person }, manager, respond });
 const off = (): void => bindSpaceBrowser(null);
 
-test("a person sees the browsers they may watch: an owner their own, an admin the team agents' and never another's Assistant or personal agent", async () => {
+test("a person sees the browsers they may watch: an owner their own, and an admin of the Space nobody else's", async () => {
   rig();
   try {
     const dana = await tool["computers.browser.profiles"]!(as(DANA, false).ctx, {});
@@ -183,14 +186,7 @@ test("a person sees the browsers they may watch: an owner their own, an admin th
     );
     assert.equal(dana.maxRunning, 6);
     const omar = await tool["computers.browser.profiles"]!(as(OMAR, true).ctx, {});
-    assert.deepEqual(
-      omar.profiles.map((p: { agentId: string; access: string }) => [p.agentId, p.access]),
-      [
-        ["agt_named", "admin"],
-        ["agt_dex", "admin"],
-      ],
-      "an admin sees the shared and team agents, never an Assistant or a personal agent",
-    );
+    assert.deepEqual(omar.profiles, [], "an admin sees none of Dana's either");
     const member = await tool["computers.browser.profiles"]!(as(OMAR, false).ctx, {});
     assert.deepEqual(member.profiles, [], "a member who is not an admin sees none of Dana's");
     const dex = dana.profiles.find((p: { agentId: string }) => p.agentId === "agt_dex");
@@ -205,7 +201,7 @@ test("a person sees the browsers they may watch: an owner their own, an admin th
   }
 });
 
-test("an agent shared with named people may be watched by them and taken over only by its owner and admins", async () => {
+test("an agent shared with named people may be watched by them and taken over only by its owner, also when they are an admin", async () => {
   const r = rig();
   try {
     const w = as(WATCHER, false);
@@ -217,10 +213,11 @@ test("an agent shared with named people may be watched by them and taken over on
       [["agt_named", "viewer"]],
     );
     assert.match((await tool["computers.browser.stream"]!(w.ctx, { agentId: "agt_named" })).url, /stream/);
-    await assert.rejects(
-      () => tool["computers.browser.take_over"]!(w.ctx, { agentId: "agt_named" }),
-      (e) => codeOf(e) === "permission.no_grant",
-    );
+    for (const manager of [false, true])
+      await assert.rejects(
+        () => tool["computers.browser.take_over"]!(as(WATCHER, manager).ctx, { agentId: "agt_named" }),
+        (e) => codeOf(e) === "permission.no_grant" && JSON.stringify(e).includes("Only its owner takes over."),
+      );
     await assert.rejects(
       () => tool["computers.browser.stream"]!(w.ctx, { agentId: "agt_dex" }),
       (e) => codeOf(e) === "permission.no_grant",
@@ -244,8 +241,10 @@ test("the live view is for the same people, and it gives a ticketed address that
       "the browser service's own address stays in the Space: the viewer gets the Space's relay",
     );
     assert.ok(own.expiresAt > 1_760_000_000_000);
-    await tool["computers.browser.stream"]!(as(OMAR, true).ctx, { agentId: "agt_dex" });
+    await tool["computers.browser.stream"]!(as(WATCHER, false).ctx, { agentId: "agt_named" });
     for (const [who, agentId] of [
+      [OMAR, "agt_dex"],
+      [OMAR, "agt_named"],
       [OMAR, "agt_dana_ast"],
       [OMAR, "agt_mine"],
     ] as const) {
@@ -268,7 +267,7 @@ test("the live view is for the same people, and it gives a ticketed address that
       () => tool["computers.browser.stream"]!(as(DANA).ctx, { agentId: "../etc" }),
       (e) => codeOf(e) === "validation.not_found",
     );
-    assert.deepEqual(r.seen, ["stream agt_dex", "stream agt_dex"], "refused calls never reached the browser");
+    assert.deepEqual(r.seen, ["stream agt_dex", "stream agt_named"], "refused calls never reached the browser");
   } finally {
     off();
   }
@@ -301,43 +300,39 @@ test("the relay spends a ticket once, for the same agent, and tells whether the 
     )![1]!;
     const taken = await browserStreamOpen(dana.ctx, { ticket: mine, agentId: "agt_dex" });
     assert.equal(taken?.input, true, "a take-over ticket for the person who holds the controls");
-    assert.equal(await browserStreamInput(dana.ctx, { agentId: "agt_dex", personId: DANA }), true);
-    assert.equal(await browserStreamInput(dana.ctx, { agentId: "agt_dex", personId: OMAR }), false);
+    assert.equal(await browserStreamInput(dana.ctx, { agentId: "agt_dex" }), true);
+    assert.equal(await browserStreamInput(as(OMAR).ctx, { agentId: "agt_dex" }), false);
     assert.ok(r.seen.length > 0);
   } finally {
     off();
   }
 });
 
-test("take over and give back: one person at a time, the one who has the controls or an admin gives back, an Assistant's browser only its person", async () => {
+test("take over and give back are its owner's, an admin gets neither; an agent handed over while the old owner has the controls goes to the new owner", async () => {
   const r = rig();
   try {
-    const t = await tool["computers.browser.take_over"]!(as(DANA, false).ctx, { agentId: "agt_dex" });
+    const h = as(DANA, false);
+    const t = await tool["computers.browser.take_over"]!(h.ctx, { agentId: "agt_dex" });
     assert.deepEqual([t.profile.agentId, t.profile.takeoverBy, t.profile.access], ["agt_dex", DANA, "owner"]);
-    await assert.rejects(
-      () => tool["computers.browser.take_over"]!(as(OMAR, true).ctx, { agentId: "agt_dex" }),
-      (e) => codeOf(e) === "validation.precondition_failed",
-      "someone else has the controls",
-    );
-    await assert.rejects(
-      () => tool["computers.browser.give_back"]!(as(OMAR, false).ctx, { agentId: "agt_dex" }),
-      (e) => codeOf(e) === "permission.no_grant",
-      "a member who is not an admin cannot",
-    );
-    const back = await tool["computers.browser.give_back"]!(as(OMAR, true).ctx, { agentId: "agt_dex" });
-    assert.equal(back.profile.takeoverBy, undefined, "an admin gives it back when the person went away");
-    await tool["computers.browser.take_over"]!(as(OMAR, true).ctx, { agentId: "agt_dex" });
-    await assert.rejects(
-      () => tool["computers.browser.give_back"]!(as(DANA, false).ctx, { agentId: "agt_dex" }),
-      (e) => codeOf(e) === "permission.no_grant",
-      "the owner is not the one who has the controls, and is not an admin here",
-    );
-    await tool["computers.browser.give_back"]!(as(OMAR, true).ctx, { agentId: "agt_dex" });
-    await assert.rejects(
-      () => tool["computers.browser.take_over"]!(as(OMAR, true).ctx, { agentId: "agt_dana_ast" }),
-      (e) => codeOf(e) === "permission.no_grant",
-      "not even an admin takes over an Assistant",
-    );
+    const omar = harness({ raw: h.raw, principal: { kind: "person", id: OMAR }, manager: true, respond }).ctx;
+    for (const cap of ["take_over", "give_back"])
+      await assert.rejects(
+        () => tool[`computers.browser.${cap}`]!(omar, { agentId: "agt_dex" }),
+        (e) => codeOf(e) === "permission.no_grant",
+        `${cap} by an admin`,
+      );
+    assert.deepEqual(r.seen, ["takeover agt_dex usr_dana"], "nothing of the admin's reached the browser");
+    // Dana hands the agent to Omar and still has the controls
+    AGENTS["agt_dex"] = { ownerId: OMAR, class: "space", people: [] };
+    for (const cap of ["take_over", "give_back"])
+      await assert.rejects(
+        () => tool[`computers.browser.${cap}`]!(h.ctx, { agentId: "agt_dex" }),
+        (e) => codeOf(e) === "permission.no_grant",
+        `${cap} by the owner before`,
+      );
+    assert.equal((await tool["computers.browser.take_over"]!(omar, { agentId: "agt_dex" })).profile.takeoverBy, OMAR);
+    const back = await tool["computers.browser.give_back"]!(omar, { agentId: "agt_dex" });
+    assert.equal(back.profile.takeoverBy, undefined);
     assert.deepEqual(r.seen, [
       "takeover agt_dex usr_dana",
       "give_back agt_dex",
@@ -345,6 +340,7 @@ test("take over and give back: one person at a time, the one who has the control
       "give_back agt_dex",
     ]);
   } finally {
+    AGENTS["agt_dex"] = { ownerId: DANA, class: "space", people: [] };
     off();
   }
 });
@@ -413,7 +409,7 @@ test("a profile row says running, asleep or waiting with the line, and a browser
   }
 });
 
-test("the sites a browser is signed in to are listed for people who may watch, and signing out is for the owner and admins", async () => {
+test("the sites a browser is signed in to are listed for people who may watch, and signing out is for the owner", async () => {
   rig();
   sessionsNow = () => [{ site: "app.clio.com", since: 5, lastSeen: 6 }];
   signedOut.length = 0;
@@ -436,9 +432,9 @@ test("the sites a browser is signed in to are listed for people who may watch, a
         .ok,
       true,
     );
-    assert.equal(
-      (await tool["computers.browser.sign_out"]!(as(OMAR, true).ctx, { agentId: "agt_dex", site: "x.test" })).ok,
-      true,
+    await assert.rejects(
+      () => tool["computers.browser.sign_out"]!(as(OMAR, true).ctx, { agentId: "agt_dex", site: "x.test" }),
+      (e) => codeOf(e) === "permission.no_grant",
       "an admin",
     );
     await assert.rejects(
@@ -449,15 +445,15 @@ test("the sites a browser is signed in to are listed for people who may watch, a
       () => tool["computers.browser.sign_out"]!(as(OMAR, true).ctx, { agentId: "agt_dana_ast", site: "x.test" }),
       (e) => codeOf(e) === "permission.no_grant",
     );
-    assert.deepEqual(signedOut, ["app.clio.com", "x.test"]);
+    assert.deepEqual(signedOut, ["app.clio.com"]);
   } finally {
     sessionsNow = () => [];
     off();
   }
 });
 
-// Audit B6 (12 Nov): computers.browser.take_over asked for computers.take_over, which a member does not hold, so a plain member could not take over their own Assistant's browser. The decision: a personal agent's
-// browser belongs to its owner (see, take over, give back, sign out); owners and admins see and take over team agents' browsers; nobody else, an admin included, touches someone's personal agent's browser.
+// Audit B6 (12 Nov): computers.browser.take_over asked for computers.take_over, which a member does not hold, so a plain member could not take over their own Assistant's browser. The decision: an agent's
+// browser belongs to its owner (see, take over, give back, sign out); nobody else, an admin included, touches it (24 Dec: a team agent's too).
 test("a plain member's rights cover taking over, giving back and signing out their own Assistant's browser: the capabilities ask only for what every member holds", async () => {
   const { registry } = await import("../../../generated/registry.ts");
   const { PERMISSIONS } = await import("../../../manifests/permissions.ts");
@@ -482,7 +478,7 @@ test("a plain member's rights cover taking over, giving back and signing out the
   }
 });
 
-test("who takes over: a member their own Assistant (yes), a member someone else's team agent (no), an admin a team agent (yes), an admin someone else's personal agent or Assistant (no)", async () => {
+test("who takes over: a member their own Assistant (yes), anyone else, an admin included, another person's agent of any kind (no)", async () => {
   const r = rig();
   try {
     // a plain member, not an admin: their own Assistant and their own personal agent
@@ -499,15 +495,8 @@ test("who takes over: a member their own Assistant (yes), a member someone else'
       () => tool["computers.browser.take_over"]!(as(OMAR, false).ctx, { agentId: "agt_dex" }),
       (e) => codeOf(e) === "permission.no_grant",
     );
-    // an admin and a team agent
-    const admin = as(OMAR, true);
-    assert.equal(
-      (await tool["computers.browser.take_over"]!(admin.ctx, { agentId: "agt_dex" })).profile.takeoverBy,
-      OMAR,
-    );
-    await tool["computers.browser.give_back"]!(admin.ctx, { agentId: "agt_dex" });
-    // an admin and someone else's personal agent or Assistant: refused, take over, give back and sign out alike
-    for (const id of ["agt_dana_ast", "agt_mine"]) {
+    // an admin and someone else's agent, whatever it is shared as: refused, take over, give back and sign out alike
+    for (const id of ["agt_dana_ast", "agt_mine", "agt_dex", "agt_named"]) {
       for (const [cap, input] of [
         ["computers.browser.take_over", { agentId: id }],
         ["computers.browser.give_back", { agentId: id }],
@@ -522,7 +511,7 @@ test("who takes over: a member their own Assistant (yes), a member someone else'
       }
     }
     assert.ok(
-      !r.seen.some((s) => s.includes(OMAR) && (s.includes("agt_dana_ast") || s.includes("agt_mine"))),
+      !r.seen.some((s) => s.includes(OMAR)),
       "nothing reached the browser service for them",
     );
   } finally {
@@ -543,13 +532,10 @@ test("give back tells the browser service when it was decided, so a later takeov
   try {
     const dana = as(DANA, false);
     await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_mine" });
-    const t0 = Date.now();
+    dana.clock.t += 5_000;
     await tool["computers.browser.give_back"]!(dana.ctx, { agentId: "agt_mine" });
     assert.equal(seen.length, 1);
-    assert.ok(
-      typeof seen[0]!.before === "number" && seen[0]!.before >= t0 && seen[0]!.before <= Date.now(),
-      JSON.stringify(seen),
-    );
+    assert.equal(seen[0]!.before, dana.clock.t);
   } finally {
     off();
   }
@@ -598,7 +584,7 @@ test("the preview is one still picture for whoever may watch: it never wakes a s
   }
 });
 
-test("while a person has taken over the browser, only they get a picture or a live view: another watcher, an admin and the agent get none (preview and stream), and the stream's relay cuts a viewer whose ticket is older", async () => {
+test("while a person has taken over the browser, only they get a picture or a live view: another watcher and the agent get none (preview and stream), and the stream's relay cuts a viewer whose ticket is older", async () => {
   const r = rig();
   try {
     const base = as(DANA, false);
@@ -610,16 +596,16 @@ test("while a person has taken over the browser, only they get a picture or a li
     const own = await tool["computers.browser.preview"]!(dana, { agentId: "agt_named" });
     assert.equal(own.state, "live");
     await tool["computers.browser.stream"]!(dana, { agentId: "agt_named" });
-    // a second person who may watch (a member named on the agent) and an admin: no picture, who has it
+    // a second person who may watch (a member named on the agent), an admin or not: no picture, who has it
     const w = sh(WATCHER, false);
     const t0 = await tool["computers.browser.stream"]!(w, { agentId: "agt_named" }).catch((e: unknown) => e);
     assert.equal(codeOf(t0), "validation.precondition_failed");
-    for (const who of [w, sh(OMAR, true)]) {
+    for (const who of [w, sh(WATCHER, true)]) {
       const p = await tool["computers.browser.preview"]!(who, { agentId: "agt_named" });
       assert.deepEqual([p.state, p.by, p.png], ["held", DANA, undefined]);
     }
     await assert.rejects(
-      () => tool["computers.browser.stream"]!(sh(OMAR, true), { agentId: "agt_named" }),
+      () => tool["computers.browser.stream"]!(sh(WATCHER, true), { agentId: "agt_named" }),
       (e) => codeOf(e) === "validation.precondition_failed",
     );
     const agent = harness({ raw: base.raw, principal: { kind: "agent", id: "agt_named" }, manager: false, respond });
@@ -761,17 +747,19 @@ test("the pointer is a look at where the agent last acted: for whoever may watch
     r.rows.set("agt_dex", { ...r.rows.get("agt_dex")!, running: false });
     assert.deepEqual(await tool["computers.browser.pointer"]!(dana.ctx, { agentId: "agt_dex" }), { state: "asleep" });
     assert.ok(!r.seen.some((x) => /^(stream|screenshot|warm)/.test(x)));
-    // another person holds the browser: only they see where it is
-    r.rows.set("agt_dex", { ...r.rows.get("agt_dex")!, running: true });
-    await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_dex" });
-    const other = asPerson(dana, { kind: "person", id: OMAR }, { manager: true, respond });
-    const held = await tool["computers.browser.pointer"]!(other.ctx, { agentId: "agt_dex" });
+    // the owner holds the browser: somebody it is shared with hears only that
+    r.rows.set("agt_named", { ...r.rows.get("agt_named")!, running: true });
+    await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_named" });
+    const other = asPerson(dana, { kind: "person", id: WATCHER }, { manager: false, respond });
+    const held = await tool["computers.browser.pointer"]!(other.ctx, { agentId: "agt_named" });
     assert.equal(held.state, "held");
     assert.equal(held.pointer, undefined);
-    await assert.rejects(
-      () => tool["computers.browser.pointer"]!(as(OMAR, true).ctx, { agentId: "agt_dana_ast" }),
-      (e) => codeOf(e) === "permission.no_grant",
-    );
+    for (const agentId of ["agt_dana_ast", "agt_named", "agt_dex"])
+      await assert.rejects(
+        () => tool["computers.browser.pointer"]!(as(OMAR, true).ctx, { agentId }),
+        (e) => codeOf(e) === "permission.no_grant",
+        `an admin of the Space: ${agentId}`,
+      );
     const agent = harness({ principal: { kind: "agent", id: "agt_dex" }, manager: false, respond });
     await assert.rejects(
       () => tool["computers.browser.pointer"]!(agent.ctx, { agentId: "agt_dex" }),
@@ -840,7 +828,7 @@ test("the row says what the agent's browser has waiting for approval: how many, 
   }
 });
 
-test("a send a shared agent holds for another person is not counted on someone else's row; the person it was asked for and an admin of the Space see it", async () => {
+test("a send a shared agent holds for another person is not counted on someone else's row; only the person it was asked for sees it, not an admin of the Space", async () => {
   rig();
   try {
     heldTasks = { tsk_o: { title: "Send Omar's letter", actions: [{ key: "approve" }] } };
@@ -860,7 +848,8 @@ test("a send a shared agent holds for another person is not counted on someone e
       )?.held;
     assert.equal(await heldOf(as(DANA, false)), undefined, "a member it was not asked for sees nothing of it");
     assert.equal((await heldOf(as(WATCHER, false)))?.count, 1, "the person it was asked for sees it");
-    assert.equal((await heldOf(as(OMAR, true)))?.count, 1, "an admin of the Space sees it");
+    assert.equal(await heldOf(as(DANA, true)), undefined, "nor does an owner who is an admin of the Space");
+    assert.equal(await heldOf(as(OMAR, true)), undefined, "nor another admin");
   } finally {
     heldHolds = [];
     heldTasks = {};
@@ -917,6 +906,93 @@ test("the one-line of a held send is the oldest one this caller may answer: an o
   } finally {
     heldHolds = [];
     heldTasks = {};
+    off();
+  }
+});
+
+test("an open view is asked about as its person: losing the agent ends the watching and the controls, and the server itself is never the viewer", async () => {
+  rig();
+  const was = { ...AGENTS["agt_named"]!, people: [...AGENTS["agt_named"]!.people] };
+  try {
+    const base = as(OMAR, true);
+    const at = (principal: { kind: "person" | "service"; id: string }, manager = false) =>
+      harness({ raw: base.raw, principal: principal as never, manager, respond }).ctx;
+    const ask = { agentId: "agt_named" };
+    const watcher = at({ kind: "person", id: WATCHER });
+    assert.equal(await browserStreamSees(watcher, ask), true, "shared with them");
+    assert.equal(await browserStreamSees(at({ kind: "person", id: "usr_stranger" }), ask), false);
+    assert.equal(await browserStreamSees(at({ kind: "service", id: "svc_host" }, true), ask), false, "its yes would say nothing");
+    assert.equal(await browserStreamSees(base.ctx, ask), false, "an admin of the Space");
+    // the owner steers it, until it is handed to somebody else
+    AGENTS["agt_named"] = { ownerId: OMAR, class: "shared", people: [WATCHER] };
+    await tool["computers.browser.take_over"]!(base.ctx, ask);
+    assert.equal(await browserStreamInput(base.ctx, ask), true);
+    AGENTS["agt_named"] = { ownerId: DANA, class: "personal", people: [] };
+    assert.equal(await browserStreamInput(base.ctx, ask), false, "the controls stop");
+    assert.equal(await browserStreamSees(base.ctx, ask), false);
+    assert.equal(await browserStreamSees(watcher, ask), false);
+  } finally {
+    AGENTS["agt_named"] = was;
+    off();
+  }
+});
+
+test("while somebody has the controls, a view another person already had open is a no, as a new view is, and a yes again once they give them back", async () => {
+  const r = rig();
+  try {
+    const dana = as(DANA, false);
+    const ada = harness({ raw: dana.raw, principal: { kind: "person", id: WATCHER } as never, manager: false, respond }).ctx;
+    const ask = { agentId: "agt_named" };
+    assert.equal(await browserStreamSees(ada, ask), true, "nobody has the controls");
+    const ended: Array<[string, string, boolean]> = [];
+    const back = onTakeOver((id, holder) => ended.push([id, holder, r.seen.some((x) => x.startsWith("takeover"))]));
+    try {
+      await tool["computers.browser.take_over"]!(dana.ctx, ask);
+    } finally {
+      back();
+    }
+    assert.deepEqual(ended, [["agt_named", DANA, false]], "the others' views end before the browser gives out the controls");
+    assert.equal(await browserStreamSees(ada, ask), false, "the page may be the other person's sign-in");
+    assert.equal(await browserStreamSees(dana.ctx, ask), true, "whoever has the controls sees what they do");
+    await tool["computers.browser.give_back"]!(dana.ctx, ask);
+    assert.equal(await browserStreamSees(ada, ask), true);
+  } finally {
+    off();
+  }
+});
+
+test("someone's own browser with a shared agent is theirs only while they may see the agent, also when who the agent is was remembered", async () => {
+  const r = rig();
+  const own = askerProfileId("agt_named", WATCHER)!;
+  r.rows.set(own, row(own));
+  warmUsed.add(own);
+  let sees = true;
+  resetAgentInfo();
+  const mine = {
+    ...respond,
+    "agents.get": () => {
+      if (!sees) throw new Error("no such agent");
+      return { agent: { ownerId: DANA, kind: "agent" } };
+    },
+    "agents.share_class": (i: Record<string, unknown>) => {
+      if (!sees) throw new Error("no such agent");
+      return respond["agents.share_class"](i);
+    },
+  };
+  try {
+    const w = harness({ principal: { kind: "person", id: WATCHER }, manager: false, respond: mine }).ctx;
+    assert.match((await tool["computers.browser.stream"]!(w, { agentId: "agt_named" })).url, new RegExp(own));
+    await tool["computers.browser.take_over"]!(w, { agentId: "agt_named" });
+    assert.deepEqual([await browserStreamSees(w, { agentId: own }), await browserStreamInput(w, { agentId: own })], [true, true]);
+    const other = harness({ principal: { kind: "person", id: OMAR }, manager: true, respond: mine }).ctx;
+    assert.equal(await browserStreamSees(other, { agentId: own }), false, "nobody else's, not an admin's either");
+    sees = false;
+    assert.deepEqual([await browserStreamSees(w, { agentId: own }), await browserStreamInput(w, { agentId: own })], [false, false]);
+    for (const c of ["computers.browser.stream", "computers.browser.take_over"])
+      await assert.rejects(() => tool[c]!(w, { agentId: "agt_named" }), (e) => codeOf(e) === "validation.not_found", c);
+  } finally {
+    warmUsed.delete(own);
+    resetAgentInfo();
     off();
   }
 });

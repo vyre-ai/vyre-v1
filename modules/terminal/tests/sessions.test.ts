@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { openFrames, partialSpellingAt } from "../impl.ts";
-import { bindHost, bindKit, bindTeam, bindValues, commandsOf, redeemTicket } from "../projections.ts";
+import { bindHost, bindKit, bindTeam, bindValues, commandsOf, ensure, redeemTicket } from "../projections.ts";
 import {
   assertEventsConform,
   codeOf,
@@ -41,6 +41,13 @@ function setup(scripts: Parameters<typeof fakeHost>[0] = {}): { hn: Harness; hos
   const hn = harness();
   const host = fakeHost(scripts);
   bindHost(host.host);
+  // an agent's command that carries a Vault value runs only when a person's rules allow it (sessions.ts run): these tests are about the filling, so Dana allows everything
+  ensure(hn.ctx.db);
+  hn.ctx.db.run(
+    "INSERT OR REPLACE INTO terminal_rules (person_id, allow, ask, deny, folders, updated_at) VALUES (?, ?, '[]', '[]', '[]', 0)",
+    "usr_dana",
+    JSON.stringify(["*"]),
+  );
   return { hn, host };
 }
 const openAgent = (hn: Harness, over: Record<string, unknown> = {}): Promise<any> =>
@@ -849,6 +856,7 @@ test("rule 7 and finding 9: a refusal for a team agent's shared computer, or for
   bindKit(null); // the real kit: its refusal lines are what an agent reads
   bindValues({
     async lookup(handle) {
+      if (handle === "#Team_Bank.key") return { kind: "denied", reason: "team_shared" };
       return { kind: "denied", reason: handle === "#Dana_Private.key" ? "team_agent" : "needs_approval" };
     },
   });
@@ -864,6 +872,10 @@ test("rule 7 and finding 9: a refusal for a team agent's shared computer, or for
   assert.match(
     await said("deploy --token #Dana_Private.key"),
     /#Dana_Private\.key is your own item, and this is a team agent: everyone who can ask it shares its computer\. Share the item with the agent, or ask your own Assistant\./,
+  );
+  assert.match(
+    await said("deploy --token #Team_Bank.key"),
+    /This agent cannot use #Team_Bank\.key while somebody who can ask it, such as a guest, has no access to the item\. Share the item with the agent directly, then it works, for everyone who can ask the agent\./,
   );
   assert.match(
     await said("deploy --token #Needs_Ok.key"),

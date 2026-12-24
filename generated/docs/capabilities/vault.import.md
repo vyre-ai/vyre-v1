@@ -11,7 +11,7 @@ Import items in one step into a folder; the file is deleted afterwards
 | Grant level | edit |
 | Risk | medium |
 | Resource | vault_folder (/folderId) |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

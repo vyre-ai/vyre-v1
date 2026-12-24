@@ -7,7 +7,7 @@ export function sampleRuntime(o: {
   call(cap: string, input: unknown): Promise<unknown>;
   opened?: string[];
 }): ShellRuntime {
-  const me = { id: "usr_imran", name: "Imran Ibarra", kind: "person" as const };
+  const me = { id: "usr_ilian", name: "Ilian Ibarra", kind: "person" as const };
   return {
     screens: o.screens,
     call: o.call,

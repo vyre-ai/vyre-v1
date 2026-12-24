@@ -105,7 +105,7 @@ const capabilities = [
   outward("twilio.call.update", "Change a live call: hang up, hold, resume or redirect to a teammate or agent", {
     in: { sid: t.str(), action: t.enm("hangup", "hold", "resume", "redirect"), targetUrl: t.opt(t.str()) },
     out: { status: t.str() },
-    gate: quiet("Acts on a call already in progress with a member of the Space; no new party is contacted"),
+    gate: { act: "send" },
   }),
   outward("twilio.recording.start", "Start recording a live call", {
     in: { callSid: t.str(), announced: t.bool() },

@@ -25,6 +25,7 @@ import {
   saveDigest,
 } from "../projections.ts";
 import type { Digest, DigestItem, HomeCtx, ItemKind } from "../projections.ts";
+import { undoBoundToRun } from "./undo.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -43,7 +44,7 @@ export async function writeDigest(ctx: HomeCtx, input: In): Promise<unknown> {
   if (input.periodEnd < input.periodStart)
     raise(ctx, "validation.bad_input", "The period ends before it starts.", { reason: "bad_period" });
   const headline = (input.headline as string[]).slice(0, MAX_HEADLINE);
-  const items = rankItems(input.items as DigestItem[]);
+  const items = rankItems((input.items as DigestItem[]).map(undoBoundToRun));
   const now = ctx.now();
   const d: Digest = {
     id: newId("dgs", now),

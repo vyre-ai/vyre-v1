@@ -14,7 +14,7 @@
 
 ## What's new (the @ menu)
 
-- The @ menu shows your own Assistant as "Assistant" with its V logo, never as "Imran Ibarra (Agent)". After it come the other agents of the Space and the chat's teammates, each with its own face, then people. Another person's Assistant and anyone's outside agent (Claude Code, Codex and the like, which show as "<person> (Agent)") are not in it, and neither is an agent kept from you. Nothing that is not a mention is in the menu, so a stray Report a problem row is gone. Picking Assistant in a shared channel names your own Assistant. A guest sees only the agents the chat allows.
+- The @ menu shows your own Assistant as "Assistant" with its V logo, never as "Ilian Ibarra (Agent)". After it come the other agents of the Space and the chat's teammates, each with its own face, then people. Another person's Assistant and anyone's outside agent (Claude Code, Codex and the like, which show as "<person> (Agent)") are not in it, and neither is an agent kept from you. Nothing that is not a mention is in the menu, so a stray Report a problem row is gone. Picking Assistant in a shared channel names your own Assistant. A guest sees only the agents the chat allows.
 
 ## What's new (Notes)
 
@@ -45,7 +45,7 @@
 
 ## What's new (Chat names)
 
-- A chat has one name, the same in the sidebar, the header, the tabs and notifications. A direct message is named after the person. Any other chat is named by its title, and until it has a real title it shows who is in it ("Dex", "Dex and Aliza"). The first line of a message and the day no longer stand in for a name.
+- A chat has one name, the same in the sidebar, the header, the tabs and notifications. A direct message is named after the person. Any other chat is named by its title, and until it has a real title it shows who is in it ("Dex", "Dex and Alina"). The first line of a message and the day no longer stand in for a name.
 - A chat is named automatically after the first real request, never from a greeting ("Heyy", "hi", "test"): 2 to 5 plain words from a cheap model on the account that ran the turn, or from the request's own words when no model is at hand. A title made from a very short first request is made again once, from the first fuller one. After you rename a chat, from the header or the sidebar, it is never renamed for you.
 - chat.title_make names a chat from its first real request. Notifications say where in the chat's one name, never "a chat".
 - The cheapest-model pick moved to lib/cheap-model.ts so chat and memory share it.

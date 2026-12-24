@@ -392,3 +392,105 @@ test("detection: Google's conferenceData and Graph's onlineMeeting become the ev
   const landed = await ingestEvent(h.as({ kind: "service", id: "svc_host" }), g!);
   assert.equal((await getEvent(h.ctx, { eventId: landed.eventId })).event.conference?.dialIns[0]?.pin, "264326521#");
 });
+
+test("naming Meet or Teams as the way to join asks the provider for the call, so the event has a link", async () => {
+  const h = world();
+  const meet = await createEvent(h.ctx, {
+    calendarId: GOOG,
+    title: "Named",
+    startsAt: S,
+    endsAt: E,
+    joinProvider: "meet",
+    idempotencyKey: "k-named",
+  });
+  assert.equal(h.calls("google.calendar.create_event")[0]?.input["conference"], true);
+  assert.equal(meet.event.joinUrl, "https://meet.google.com/abc-defg-hij");
+  await assert.rejects(
+    createEvent(h.ctx, {
+      calendarId: LOCAL,
+      title: "Nowhere",
+      startsAt: S,
+      endsAt: E,
+      joinProvider: "teams",
+      idempotencyKey: "k-nowhere",
+    }),
+    /comes with a Microsoft calendar/,
+  );
+  assert.equal(h.rows(`SELECT * FROM calendar_event WHERE title = ?`, "Nowhere").length, 0);
+});
+
+test("a call the provider gives no link for is not kept", async () => {
+  const h = world();
+  const bare = { ...GOOGLE_CREATED_WITH_MEET("Bare", iso(S), iso(E)), hangoutLink: undefined, conferenceData: undefined };
+  h.script("google.calendar.create_event", () => ({ event: bare }));
+  h.script("google.calendar.get_event", () => ({ event: bare }));
+  h.script("google.calendar.delete_event", () => ({ deleted: true }));
+  await assert.rejects(
+    createEvent(h.ctx, { calendarId: GOOG, title: "Bare", startsAt: S, endsAt: E, video: "meet", idempotencyKey: "k-bare" }),
+    /gave no Meet link/,
+  );
+  assert.equal(h.calls("google.calendar.delete_event").length, 1);
+  assert.equal(h.rows(`SELECT * FROM calendar_event WHERE title = ?`, "Bare").length, 0);
+});
+
+
+test("adding a call that gets no link says so, keeps the event and gives it no Meet label", async () => {
+  const h = world();
+  const bare = { ...GOOGLE_CREATED_WITH_MEET("Plain", iso(S), iso(E)), hangoutLink: undefined, conferenceData: undefined };
+  h.script("google.calendar.create_event", () => ({ event: bare }));
+  h.script("google.calendar.update_event", () => ({ event: bare }));
+  h.script("google.calendar.get_event", () => ({ event: bare }));
+  h.script("google.calendar.delete_event", () => ({ deleted: true }));
+  const made = await createEvent(h.ctx, { calendarId: GOOG, title: "Plain", startsAt: S, endsAt: E, idempotencyKey: "k-plain" });
+  for (const ask of [{ video: "meet" as const }, { joinProvider: "meet" as const }])
+    await assert.rejects(updateEvent(h.ctx, { eventId: made.event.id, ...ask }), /Google gave no Meet link/);
+  assert.equal((await getEvent(h.ctx, { eventId: made.event.id })).event.joinProvider, "none");
+  assert.equal(h.calls("google.calendar.delete_event").length, 0);
+  // the rest of a change is still saved, and the person is told the call is missing
+  const both = await updateEvent(h.ctx, { eventId: made.event.id, location: "Room 2", joinProvider: "meet" });
+  assert.match(both.notice ?? "", /Google gave no Meet link/);
+  assert.equal(both.event.location, "Room 2");
+  assert.equal(both.event.joinProvider, "none");
+});
+
+test("after a call that got no link, a rename and a second try still reach Google", async () => {
+  const h = world();
+  const made = await createEvent(h.ctx, { calendarId: GOOG, title: "Plain", startsAt: S, endsAt: E, idempotencyKey: "k-stuck" });
+  const bare = { ...GOOGLE_CREATED_WITH_MEET("Plain", iso(S), iso(E)), hangoutLink: undefined, conferenceData: undefined };
+  // the host keeps each key with what was sent: the same key with other input is refused, the same input is answered from before
+  const kept = new Map<string, string>();
+  const sent: Json[] = [];
+  h.script("google.calendar.update_event", (i) => {
+    const key = String(i["idempotencyKey"]);
+    const input = JSON.stringify(i);
+    if (kept.has(key)) {
+      if (kept.get(key) !== input) throw fail("validation.precondition_failed", h.ctx.trace.traceId, { message: "key reused" });
+    } else sent.push(i);
+    kept.set(key, input);
+    return { event: { ...bare, ...(i["summary"] ? { summary: i["summary"] } : {}) } };
+  });
+  h.script("google.calendar.get_event", () => ({ event: bare }));
+  const eventId = made.event.id;
+  await assert.rejects(updateEvent(h.ctx, { eventId, video: "meet" }), /gave no Meet link/);
+  const renamed = await updateEvent(h.ctx, { eventId, title: "Renamed" });
+  assert.equal(renamed.notice, undefined);
+  assert.equal(renamed.event.title, "Renamed");
+  assert.equal(sent.at(-1)?.["summary"], "Renamed");
+});
+
+test("a second try for a call asks Google again", async () => {
+  const h = world();
+  const made = await createEvent(h.ctx, { calendarId: GOOG, title: "Again", startsAt: S, endsAt: E, idempotencyKey: "k-again" });
+  const bare = { ...GOOGLE_CREATED_WITH_MEET("Again", iso(S), iso(E)), hangoutLink: undefined, conferenceData: undefined };
+  const keys = new Set<string>();
+  h.script("google.calendar.update_event", (i) => {
+    keys.add(String(i["idempotencyKey"]));
+    return { event: bare };
+  });
+  h.script("google.calendar.get_event", () => ({ event: bare }));
+  await assert.rejects(updateEvent(h.ctx, { eventId: made.event.id, video: "meet" }), /gave no Meet link/);
+  h.advance(1000);
+  await assert.rejects(updateEvent(h.ctx, { eventId: made.event.id, video: "meet" }), /gave no Meet link/);
+  assert.equal(keys.size, 2);
+});
+

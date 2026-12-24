@@ -34,6 +34,11 @@ export async function ensureDeps(repo) {
   const nm = path.join(repo, "node_modules");
   const ready = path.join(nm, `.deps-ready-${depsKey(repo)}`),
     lock = path.join(repo, ".install-lock");
+  // A linked node_modules is shared with other copies, and installing through the link empties it for all of them. Whoever owns the real folder installs there.
+  if (fs.lstatSync(nm, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    if (!fs.existsSync(ready)) console.warn("ensure-deps: node_modules is a link to a shared folder that may be out of date. Not installing into it.");
+    return false;
+  }
   let installed = false;
   for (let i = 0; i < 1200 && !fs.existsSync(ready); i++) {
     try {

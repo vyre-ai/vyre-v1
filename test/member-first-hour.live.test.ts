@@ -1,7 +1,7 @@
 // Release gate: a newly invited member's first hour on a Vyre Server Space, part 1 of 3 (sign-in and the Vault). The owner's team met a stream of small breaks on 3 Nov: the Vault could not hold a
 // member's own AI sign-in, "Mine Vault is locked" with no way out, Vault sections that looked dead, the Space id where its name goes. The owner: "When someone is invited, they should just be able
 // to login or whatever and vault should work in every circumstance". This walks it on a server-role daemon at its own address with the real identity and Vault (test/support/member-hour.ts):
-// the owner invites two people by email, Aina joins by password in Chrome and Bilal with Google in the Windows app, both sign in again later, their Vault is open with no prompt, they add a key
+// the owner invites two people by email, Aina joins by password in Chrome and Boris with Google in the Windows app, both sign in again later, their Vault is open with no prompt, they add a key
 // and a login and see what they were given, their own Claude runs their turns and the Space AI key answers after they sign out, and neither sees the other's items. Part 2 is chats and keys asked
 // for in a chat (member-first-hour.chats.live.test.ts), part 3 is Inbox (member-first-hour.inbox.live.test.ts).
 import { after, before, test } from "node:test";
@@ -43,7 +43,7 @@ after(async () => {
 
 test("1 the owner invites two people by email, at the Space's own address", async () => {
   a = h.person("Aina", "aina", "aina@firm.test", "aina horse battery staple 9");
-  b = h.person("Bilal", "bilal", "bilal@firm.test", "bilal horse battery staple 9");
+  b = h.person("Boris", "boris", "boris@firm.test", "boris horse battery staple 9");
   codes["a"] = await invite(h, a.email);
   codes["b"] = await invite(h, b.email);
   const listed = (await h.owner.call("members.invites.list", {})).invites as Array<{ email?: string; state?: string }>;
@@ -84,7 +84,7 @@ test("1 the owner invites two people by email, at the Space's own address", asyn
   await h.owner.call("access.labels.set", { resource: { type: "vault_item", id: clio }, label: "restricted" });
 });
 
-test("2 Aina joins by password in a browser; Bilal joins with Google in the Windows app", async () => {
+test("2 Aina joins by password in a browser; Boris joins with Google in the Windows app", async () => {
   const ja = await join(h, a, codes["a"]!, { device: "web" });
   const jb = await join(h, b, codes["b"]!, { device: "desktop", google: true });
   for (const j of [ja, jb]) assert.equal(j.preview.spaceName, SPACE_NAME, "the invite page names the Space");
@@ -95,7 +95,7 @@ test("2 Aina joins by password in a browser; Bilal joins with Google in the Wind
   );
 });
 
-test("2b the Windows and Mac apps take the Space's own vyre.run name, which answers directly, and Bilal's invite opens in the app (l-directaddr)", async () => {
+test("2b the Windows and Mac apps take the Space's own vyre.run name, which answers directly, and Boris's invite opens in the app (l-directaddr)", async () => {
   // 3 Nov: the desktop app refused northwind.vyre.run as a relay (phone) address, so a member on the Windows app could not join or sign in there. Now the name is asked what it is.
   const { forgetAddressChecks, inviteAppLink, isRelayAddress } = await import("../apps/app/src/shell/session/entry.ts");
   const { findSpace } = await import("../client/src/gateway/find-space.ts");
@@ -117,7 +117,7 @@ test("2b the Windows and Mac apps take the Space's own vyre.run name, which answ
   assert.equal(await isRelayAddress("https://nobody.vyre.run", { probe: async () => false, page: undefined }), true);
 });
 
-test("3 each signs in again later, Aina by password and Bilal by Google; the Vault is open with no prompt; they add a key and a login and every section answers", async () => {
+test("3 each signs in again later, Aina by password and Boris by Google; the Vault is open with no prompt; they add a key and a login and every section answers", async () => {
   await signOut(a);
   await signOut(b);
   await signInPassword(h, a);

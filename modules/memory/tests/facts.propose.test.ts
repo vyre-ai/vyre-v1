@@ -177,7 +177,7 @@ test("accept moves a proposed fact to current; only a proposed fact, and only by
   const q = await proposeFact(h.ctx, { ...prefer, kind: "note", text: "Dana hates stand-ups" });
   await assert.rejects(
     () => factAccept(omar.ctx, { factId: q.fact.factId }),
-    (e) => codeOf(e) === "permission.no_grant",
+    /There is no such fact/,
   );
   const shared = await proposeFact(h.ctx, {
     text: "Intake logs every call",
@@ -189,7 +189,7 @@ test("accept moves a proposed fact to current; only a proposed fact, and only by
   h.deny("folder:fld_intake");
   await assert.rejects(
     () => factAccept(h.ctx, { factId: shared.fact.factId }),
-    (e) => codeOf(e) === "permission.no_grant",
+    /There is no such fact/,
   );
   assert.deepEqual(assertEventsConform(h), []);
 });
@@ -286,10 +286,9 @@ test("remove by scope never reaches another person's layer", async () => {
   const out = await factsRemove(h.ctx, { scope: { layer: "person" } });
   assert.equal(out.removed, 0);
   assert.equal(h.rows("SELECT status FROM memory_facts WHERE id = 'fct_o1'")[0]?.["status"], "current");
-  await assert.rejects(
-    () => factsRemove(h.ctx, { factIds: ["fct_o1"] }),
-    (e) => codeOf(e) === "permission.no_grant",
-  );
+  // named by its id it is passed over, like one that is not there
+  assert.equal((await factsRemove(h.ctx, { factIds: ["fct_o1"] })).removed, 0);
+  assert.equal(h.rows("SELECT status FROM memory_facts WHERE id = 'fct_o1'")[0]?.["status"], "current");
 });
 
 test("erase deletes from history for the source person or an admin, and the event holds no content", async () => {

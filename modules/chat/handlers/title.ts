@@ -16,8 +16,8 @@ import type { ListedModel } from "../../../lib/cheap-model.ts";
 import { agentsOf, askerOf, membersOf, raise, threadBy } from "../projections.ts";
 import type { ChatCtx, Db } from "../projections.ts";
 import { ensureTitleState } from "./title-state.ts";
-import { canSpeak } from "./post.ts";
-import { touch } from "./g24a.ts";
+import { canSpeak } from "./may-read.ts";
+import { touch } from "./load.ts";
 
 export type Why = "renamed" | "not_a_chat" | "direct" | "small_talk" | "done" | "has_title";
 export interface TitleOut {
@@ -52,7 +52,12 @@ async function linesOf(ctx: ChatCtx, threadId: string): Promise<Line[]> {
 }
 
 /** 2 to 5 words from the cheapest model the account offers; null when there is no model, no account, or the answer is not a title. */
-async function fromModel(ctx: ChatCtx, account: Account | undefined, request: string): Promise<string | null> {
+async function fromModel(
+  ctx: ChatCtx,
+  account: Account | undefined,
+  threadId: string,
+  request: string,
+): Promise<string | null> {
   if (!account?.ref || !account.driver || !ctx.call) return null;
   try {
     let listed: ListedModel[] = [];
@@ -70,6 +75,7 @@ async function fromModel(ctx: ChatCtx, account: Account | undefined, request: st
     if (!model) return null;
     const out = (await ctx.call("engine.complete", {
       accountRef: account.ref,
+      chats: [threadId],
       model,
       system: TITLE_SYSTEM,
       prompt: `The request:\n${request.slice(0, 600)}`,
@@ -110,7 +116,7 @@ export async function titleMake(
     ? (lines.filter((l) => l.person && !isSmallTalk(l.body) && !isThin(l.body))[0]?.body ?? null)
     : firstRequest(lines);
   if (request === null) return { made: false, why: "small_talk" };
-  const title = (await fromModel(ctx, input.account, request)) ?? titleFromRequest(request);
+  const title = (await fromModel(ctx, input.account, t.id, request)) ?? titleFromRequest(request);
   if (title === null) return { made: false, why: "small_talk" };
   // the title might have been changed by a person while the model answered
   const now = stateOf(ctx.db, t.id);

@@ -1,4 +1,4 @@
-// The terminal sheet (owner, 1 Dec 2026, #931, rc.45 on MLA): the text started a quarter of the way in instead of at the sheet's padding, and the chat's right pane could be read past the sheet's right edge.
+// The terminal sheet (owner, 1 Dec 2026, #931, rc.45 on Larkin): the text started a quarter of the way in instead of at the sheet's padding, and the chat's right pane could be read past the sheet's right edge.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";

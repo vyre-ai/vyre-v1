@@ -2,7 +2,7 @@
 // part bodies decoded by their charset and transfer encoding, and previews that end at a word. Pure: no I/O, no clock.
 //
 // Why it exists (owner, 3 Nov): a contact's mail showed every reply's quoted history, every signature and disclaimer, a Gmail reaction as raw text
-// ("❤️ Imran Ibarra reacted via Gmail <https://...>"), and bodies cut mid-word at 160 characters.
+// ("❤️ Ilian Ibarra reacted via Gmail <https://...>"), and bodies cut mid-word at 160 characters.
 // DECISION: the open message is never shortened. Only a one-line preview is cut, and it stops at a word and ends in "…".
 // DECISION: a forwarded message ("---------- Forwarded message ---------") is the content, so it is not folded; a reply's history is.
 
@@ -321,20 +321,28 @@ const NAMED: Record<string, string> = {
   shy: "",
 };
 
+// accented letters and the other signs from code 161 on, in the order HTML names them
+"iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+  .split(" ")
+  .forEach((name, i) => {
+    NAMED[name] ??= String.fromCharCode(161 + i);
+  });
+Object.assign(NAMED, { OElig: "\u0152", oelig: "\u0153", Scaron: "\u0160", scaron: "\u0161", Yuml: "\u0178", euro: "\u20AC", sbquo: "\u201A", bdquo: "\u201E" });
+
 export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (all, k: string) => {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);?/gi, (all, k: string) => {
     if (k[0] === "#") {
       const n = k[1] === "x" || k[1] === "X" ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
     }
-    const v = NAMED[k.toLowerCase()];
+    const v = NAMED[k] ?? NAMED[k.toLowerCase()]; // é and É are two names
     return v === undefined ? all : v;
   });
 }
 
 const escText = (s: string): string =>
   s
-    .replace(/&(?!(#x[0-9a-f]+|#\d+|[a-z]+);)/gi, "&amp;")
+    .replace(/&(?!(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);)/gi, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 const escAttr = (s: string): string =>
@@ -350,7 +358,7 @@ interface Tok {
 const ATTR = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
 // No length cap here: the open message is never shortened (see the header). The scan has its own linear budget (newMailScan).
-function tokens(html: string): Tok[] {
+export function mailTokens(html: string): Tok[] {
   const out: Tok[] = [];
   const scan = newMailScan(html);
   let last = 0;
@@ -384,7 +392,7 @@ function tokens(html: string): Tok[] {
 }
 
 /** Elements whose content never shows. */
-const DROP = new Set([
+export const DROP = new Set([
   "script",
   "style",
   "head",
@@ -460,7 +468,7 @@ const KEEP = new Set([
   "sub",
   "sup",
 ]);
-const BLOCK = new Set([
+export const BLOCK = new Set([
   "p",
   "div",
   "li",
@@ -508,7 +516,7 @@ export function htmlToText(html: string): string {
   const soft = (): void => {
     if (out && !out.endsWith("\n")) out += "\n";
   };
-  for (const t of tokens(html ?? "")) {
+  for (const t of mailTokens(html ?? "")) {
     if (t.kind === "comment") continue;
     if (DROP.has(t.name)) {
       if (t.kind === "open" && !t.self && !VOID.has(t.name)) drop++;
@@ -558,7 +566,7 @@ function hostOf(href: string): string {
   }
 }
 
-function safeHref(raw: string): string | null {
+export function safeHref(raw: string): string | null {
   // control characters and spaces inside a scheme are an old trick ("java\nscript:"); decode, strip them, then allow only web and mail links
   const v = decodeEntities(raw)
     .replace(/[\u0000- \u007f]+/g, "")
@@ -573,7 +581,7 @@ function safeHref(raw: string): string | null {
  * signature blocks come out as text in `quoted` and `signature`.
  */
 export function sanitizeHtml(html: string, o: { images?: boolean } = {}): SafeHtml {
-  const toks = tokens(html ?? "");
+  const toks = mailTokens(html ?? "");
   let out = "";
   const stack: string[] = [];
   let drop = 0;

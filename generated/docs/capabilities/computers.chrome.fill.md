@@ -12,7 +12,7 @@ Fill form fields; values may be #Handle.field references the vault substitutes a
 | Risk | medium |
 | Resource | computer (/computerId) |
 | Gate | none |
-| Idempotency | none |
+| Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
@@ -32,6 +32,7 @@ type In = {
       ref: string;
       value: string;
     }>;
+  step?: string;
 };
 ```
 
@@ -71,6 +72,7 @@ type Out = {
       }
     ],
     "inMyChrome": true,
+    "step": "example",
     "tabId": "example"
   },
   "output": {

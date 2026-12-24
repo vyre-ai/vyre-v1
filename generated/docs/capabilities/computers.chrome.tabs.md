@@ -40,12 +40,15 @@ type In = {
 type Out = {
   reopened?: boolean;
   note?: string;
-  tabs: Array<{
+  tabs?: Array<{
       tabId: string;
       url: string;
       title: string;
       active: boolean;
     }>;
+  heldId?: string;
+  act?: string;
+  why?: string;
 };
 ```
 
@@ -74,6 +77,8 @@ type Out = {
     "url": "example"
   },
   "output": {
+    "act": "example",
+    "heldId": "example",
     "note": "example",
     "reopened": true,
     "tabs": [
@@ -83,7 +88,8 @@ type Out = {
         "title": "example",
         "url": "example"
       }
-    ]
+    ],
+    "why": "example"
   }
 }
 ```

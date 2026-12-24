@@ -26,6 +26,8 @@ const seenSql = readFileSync(new URL("../migrations/0009_ask_seen.sql", import.m
 const lookSql = readFileSync(new URL("../migrations/0010_look.sql", import.meta.url), "utf8");
 const cursorSql = readFileSync(new URL("../migrations/0011_cursor_putback.sql", import.meta.url), "utf8");
 const proofSql2 = readFileSync(new URL("../migrations/0012_look_proof.sql", import.meta.url), "utf8");
+const workersSql = readFileSync(new URL("../migrations/0013_workers.sql", import.meta.url), "utf8");
+const readSql = readFileSync(new URL("../migrations/0014_read.sql", import.meta.url), "utf8");
 export const TRACE = "0123456789abcdef0123456789abcdef";
 
 export interface Ev {
@@ -50,6 +52,7 @@ type Callee = (input: any, who: { id: string }) => unknown; // eslint-disable-li
 const THREAD_CAPS: ReadonlySet<string> = new Set([
   "chat.start",
   "chat.post",
+  "threads.get",
   "threads.members.add",
   "threads.add_agent",
   "threads.members.remove",
@@ -58,13 +61,20 @@ const THREAD_CAPS: ReadonlySet<string> = new Set([
 
 export interface HarnessOptions {
   now?: number;
-  /** the kernel's answer for group and role access; the default denies */
+  /** the kernel's answer for group and role access; the default denies. A task it says no to is one the door does not know, unless it is closed */
   authorize?: Authorize;
+  /** a task the door knows and closes to this person, as one in a closed project is */
+  closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
+  /** every active person of the company; left out, nobody can say */
+  everyone?: () => readonly string[];
   /** capabilities a handler may call, by name */
   calls?: Record<string, Callee>;
 }
 
 const norm = (a: unknown): unknown => (a === undefined ? null : a);
+
+/** The person who approved the held call this one resumes, when a test says so. */
+const approvedOf = (who: object): string | undefined => (who as { approvedBy?: string }).approvedBy;
 
 export function harness(o: HarnessOptions = {}) {
   const sqlite = new DatabaseSync(":memory:");
@@ -81,6 +91,8 @@ export function harness(o: HarnessOptions = {}) {
   sqlite.exec(lookSql);
   sqlite.exec(cursorSql);
   sqlite.exec(proofSql2);
+  sqlite.exec(workersSql);
+  sqlite.exec(readSql);
   const raw: Db = {
     all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
     run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
@@ -100,14 +112,20 @@ export function harness(o: HarnessOptions = {}) {
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
+      ...(approvedOf(who) !== undefined ? { approvedBy: approvedOf(who)! } : {}),
       // the capability that made a nested call (the pipeline sets it): a Run's step, a gate capability
       ...((who as { callerCap?: string }).callerCap ? { callerCap: (who as { callerCap?: string }).callerCap } : {}),
+      ...((who as { callerModule?: string }).callerModule ? { callerModule: (who as { callerModule?: string }).callerModule } : {}),
+      ...((who as { forwarded?: boolean }).forwarded ? { forwarded: true } : {}),
       origin: (who as { origin?: string }).origin ?? "user", // a call as from the app, as the gateway makes it
       trace: { traceId: TRACE },
       ...(who.device ? { device: who.device } : {}),
       ...(who.thread ? { thread: who.thread } : {}),
+      ...(who.readIn ? { readIn: who.readIn } : {}),
+      ...((who as { stepRead?: TasksCtx["stepRead"] }).stepRead ? { stepRead: (who as { stepRead?: TasksCtx["stepRead"] }).stepRead! } : {}),
       ...((who as { turn?: { kind: string } }).turn ? { turn: (who as { turn: { kind: string } }).turn } : {}),
       now: () => clock,
+      log: { debug() {}, info() {}, warn() {}, error() {} },
       db: scopedDb("tasks", raw, TRACE),
       emit(name, subject, payload, opts) {
         if (!allowed.has(name)) throw new Error(`${cap} emitted ${name}, which it does not declare`);
@@ -127,10 +145,21 @@ export function harness(o: HarnessOptions = {}) {
         if (c === "spaces.get" && !calleeMap[c]) return { space: { name: "Northwind" } }; // the Space's name gives its task keys their letters, once
         (THREAD_CAPS.has(c) ? threadCalls : calls).push({ cap: c, input });
         const f = calleeMap[c];
+        if (c === "agents.get" && !f) return { agent: { agentId: (input as { agentId: string }).agentId } }; // made by a person
         if (!f) throw new Error(`unexpected call to ${c}`);
         return f(input, who);
       },
-      authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
+      authorize: (action, resource) => {
+        // an agent that acts for somebody is asked about as the two together, as the real door does
+        const shut = [who.id, who.actingFor].some((id) => id !== undefined && o.closed?.(id, resource) === true);
+        const yes = !shut && authorize(who, action, resource);
+        return { effect: yes ? "allow" : "deny", reason: yes ? "grant" : shut ? "no_grant" : "not_found" };
+      },
+      // this harness has no roles of its own: whoever it lets use a task is in the task's group or role
+      inSeat: (seat, id) => authorize({ id }, { perm: null, level: "use" }, { type: "task", id: seat.id }),
+      ...(o.everyone ? { everyone: o.everyone } : {}),
+      readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource) === true),
       seal: {
         seal: (v, scope) => ({
           keyId: "k1",

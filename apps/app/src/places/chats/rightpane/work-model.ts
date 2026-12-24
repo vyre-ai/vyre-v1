@@ -4,6 +4,7 @@
 //   WorkspaceData is filled by l-ws (the workspace and its tmux terminal), BrowserData by l-sbrowser (the Space browser profile, its live view and takeover). Until a lane binds its half in
 //   ChatRightPaneData (`workspace`, `browser`), its section says so in one line, and a pane with neither keeps drawing the single-computer Computer tab as before.
 import type { ReactElement } from "react";
+import type { OpenRow } from "./open-words.ts";
 
 // ---- Terminal: the agent's workspace
 
@@ -76,6 +77,8 @@ export interface WorkspaceView {
   projects?: readonly string[];
   /** The background jobs it keeps running (a server, a watcher, a bot): left out when it has none or is asleep. */
   jobs?: readonly JobView[];
+  /** The one list of what it has open, with when each closes (terminal.workspace_list): left out when the host does not say. */
+  open?: readonly OpenRow[];
   /** May this person attach? A person for their own Assistant's workspace; an owner or admin for a team agent's. */
   canAttach: boolean;
   /** This person works in a place of their own on a shared agent's computer: the tab says it is theirs. */ ownPlace?: boolean;
@@ -408,6 +411,8 @@ export function terminalBar(i: BarIn): TermBar {
   if (i.asleep && !i.ready)
     return { title: "Starting", note: startStage(i.startedMs ?? 0, 9000), action: null, tone: "wait" };
   if (i.watchOnly) return { title: "", action: null, tone: "quiet" };
+  // nothing can be typed into a screen that has not drawn yet: a host that takes whole lines swaps the first screen for another, and keys typed into it were lost
+  if (!i.ready) return { title: "Opening the terminal", action: null, tone: "wait" };
   if (i.asking && i.otherHolds)
     return {
       title: `Take the keyboard from ${i.otherHolds}?`,

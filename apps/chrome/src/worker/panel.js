@@ -7,6 +7,7 @@
 //   panel.records  records that match the page (records.match), only when the site allows records
 //   panel.models   the live models for the person's account (engine.models.list, lane l-livemodels)
 //   panel.send     one message: chat.ask with what the chips still carry; the reply streams to the panel's port as "delta"
+//   panel.call     one allow-listed capability for the Vyre 2.0 panel (v2.html), as the person
 //   panel.search / panel.thread / panel.open / panel.space / panel.pick / panel.site
 //
 // The panel keeps a port named "vyre.panel" open; the worker pushes reply deltas, Selected chip changes and tab switches down it.
@@ -18,8 +19,40 @@ import { pageOf } from "./match.js";
 export const PANEL_PORT = "vyre.panel";
 const TEXT_SEND_MAX = 20_000;
 
+/** The capabilities the Vyre 2.0 side panel (v2.html) may call through panel.call: the person answering a hold (tasks.act to allow, gate.deny to refuse, only for the tasks of the cards the extension has told the panel it holds). Nothing else is reachable this way. */
+const V2_CALLS = new Set(["tasks.act", "gate.deny"]);
+/** The calls that answer a hold are limited to the tasks of the cards the last computers.chrome.held listed, and their input is rebuilt with nothing else in it. */
+const ANSWERS = new Set(["tasks.act", "gate.deny"]);
+
 /** @param {unknown} v @param {number} max */
 const str = (v, max) => String(v ?? "").slice(0, max);
+
+/**
+ * What the panel is told when the agent holds something in this Chrome, or lets a hold go: the card as the agent code emitted it (id, kind, why, summary, the agent's name, the requests it stands for as
+ * lines of method, host and path), and its withdrawal. The same id again is the same card with more in it. Nothing else of the event passes (no thread, no tab's address, no body).
+ * @param {Record<string, any>} e @returns {{ type: "held", card: object } | { type: "held_gone", id: string } | null}
+ */
+export function heldPush(e) {
+  if (!e || typeof e.id !== "string" || e.id === "") return null;
+  if (e.event === "held_gone") return { type: "held_gone", id: e.id };
+  if (e.event !== "held") return null;
+  const lines = typeof e.card?.requests === "string" ? e.card.requests.split("\n").filter((/** @type {string} */ l) => l !== "") : [];
+  return {
+    type: "held",
+    card: {
+      event: "held",
+      id: e.id,
+      kind: str(e.kind, 20),
+      why: str(e.why, 300),
+      summary: str(e.summary, 300),
+      name: str(e.name, 80),
+      ...(lines.length ? { card: { requests: lines.slice(0, 50).map((/** @type {string} */ l) => str(l, 400)) } } : {}),
+      // what the card is made of, for the fingerprint an Allow carries (lib/chrome-card-digest.ts), and the ids it is decided with, once the agent has asked to send it
+      ...(Array.isArray(e.rows) ? { rows: e.rows.slice(0, 50).map((/** @type {any} */ r) => ({ method: str(r?.method, 10), host: str(r?.host, 200), path: str(r?.path, 300), other: r?.other === true })) } : {}),
+      ...(typeof e.taskId === "string" && typeof e.holdId === "string" ? { taskId: str(e.taskId, 120), holdId: str(e.holdId, 120) } : {}),
+    },
+  };
+}
 
 /**
  * What a message carries, from what the chips say. Pure: the chips decide, the privacy choice can only take away.
@@ -50,6 +83,10 @@ export function outgoing(chips, may, ctx) {
  * }} deps
  */
 export function createPanel({ ext, bridge, store, privacy, context, views = new Map(), artifacts, link }) {
+  /** The cards this Chrome holds, as the agent code told the panel (the held and held_gone pushes), by the extension's own id. They carry taskId and holdId once the agent asked to send. The only tasks and holds the panel may answer are these. */
+  /** @type {Map<string, any>} */
+  const heldCards = new Map();
+  let agentsOpen = false;
   /** @type {Set<any>} */
   const ports = new Set();
   /** @type {Map<number, string>} the last selection seen in each tab */
@@ -57,6 +94,8 @@ export function createPanel({ ext, bridge, store, privacy, context, views = new 
 
   /** @param {any} m @param {number | null} [windowId] */
   function tell(m, windowId = null) {
+    if (m && m.type === "held" && m.card && typeof m.card.id === "string") heldCards.set(m.card.id, m.card);
+    else if (m && m.type === "held_gone") heldCards.delete(m.id);
     for (const p of ports) {
       if (windowId !== null && p.windowId !== null && p.windowId !== windowId) continue;
       try {
@@ -239,6 +278,47 @@ export function createPanel({ ext, bridge, store, privacy, context, views = new 
             },
           },
         };
+      }
+      case "panel.held": {
+        return { data: { cards: [...heldCards.values()] } };
+      }
+      case "panel.brief": {
+        // the panel's Overview: one goal as this person sees it, a read-only operation of the Space's own socket (goal.brief), never a capability the extension may call
+        return { data: await bridge.op("goal.brief", { goalId: str(msg.goalId, 80) }) };
+      }
+      case "panel.say": {
+        // a message from the panel's composer into a chat, the way the existing panel sends one
+        const text = str(msg.text, 20_000).trim();
+        if (!text) return { data: { sent: false } };
+        return { data: await bridge.op("chat.ask", { threadId: str(msg.threadId, 80), text, from: "chrome" }) };
+      }
+      case "panel.agents": {
+        // "Let my agents use this Chrome": this socket and this Space only, nothing kept. The socket says whether it is open (agents.state), so a restarted worker reads the truth.
+        if (typeof msg.open === "boolean") await bridge.op(msg.open ? "agents.open" : "agents.close", {});
+        const state = await bridge.op("agents.state", {});
+        agentsOpen = Boolean(state && state.open === true);
+        return { data: { open: agentsOpen } };
+      }
+      case "panel.call": {
+        const cap = str(msg.cap, 80);
+        if (!V2_CALLS.has(cap)) throw new BridgeFailure("not_allowed", "");
+        let input = msg.input && typeof msg.input === "object" ? msg.input : {};
+        if (ANSWERS.has(cap)) {
+          const taskId = str(input.taskId, 80);
+          const card = [...heldCards.values()].find((c) => c.taskId === taskId);
+          if (!card) throw new BridgeFailure("not_allowed", "");
+          if (cap === "tasks.act") {
+            // the Space checks the digest against this Chrome's live card; here it must at least be there
+            const digest = str(input.digest, 200);
+            if (digest === "") throw new BridgeFailure("changed", "It changed. Look again.");
+            input = { taskId, action: "approve", digest };
+          } else {
+            const holdId = str(input.holdId, 80);
+            if (holdId === "" || card.holdId !== holdId) throw new BridgeFailure("not_allowed", "");
+            input = { holdId, taskId, mode: "drop" };
+          }
+        }
+        return { data: await bridge.invoke(cap, input) };
       }
       case "panel.search": {
         const tab = await tabOf(msg.windowId);

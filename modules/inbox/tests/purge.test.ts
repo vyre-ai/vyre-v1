@@ -62,3 +62,24 @@ test("a conversation left with no items is deleted: its address and name are the
   assert.equal(h.rows(`SELECT * FROM inbox_conversation`).length, 0);
   assert.equal(itemRows(h).length, 0);
 });
+
+/** Governance, with a hold on `on`. */
+const heldOn = (on: string) => (i: unknown) => ({
+  held: (i as { input: { items: { id: string; under?: string[] }[] } }).input.items.filter((x) => x.id === on || x.under?.includes(on)).map((x) => x.id),
+  overridden: false,
+});
+
+test("an entry on legal hold stays: by itself or by the person the conversation is with", async () => {
+  const h = harness({ contacts: [{ ...LEE }] });
+  await linkMessage(h.ctx, link({ address: "pat@acme.test", id: "eml_held0001", preview: "KEEPWORDS", at: NOW + 1 }));
+  const prior = h.ctx.call.bind(h.ctx);
+  const contact = String(conv(h)["contactId"]);
+  assert.match(contact, /^rec_/);
+  for (const on of ["eml_held0001", contact]) {
+    h.ctx.call = async (cap, input) => (cap === "host.hook.call.governance.on_hold" ? heldOn(on)(input) : prior(cap, input));
+    await assert.rejects(() => itemErase(h.ctx, { refId: "eml_held0001", idempotencyKey: "k1" }), /on legal hold/, on);
+    assert.equal(itemRows(h).length, 1, on);
+  }
+  h.ctx.call = prior;
+  assert.deepEqual(await itemErase(h.ctx, { refId: "eml_held0001", idempotencyKey: "k2" }), { erased: true });
+});

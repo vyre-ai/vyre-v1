@@ -509,3 +509,10 @@ test("a Space scheduled for deletion is the first thing that needs an admin: the
   );
   assert.deepEqual(none.items, []);
 });
+
+test("an owner with their own AI account is told it works only for them: the team still has none", async () => {
+  const read = async (providers: unknown[]) =>
+    (await handlers["console.attention"](world({ ...quiet, "spaces.get": { space: { kind: "team" } }, "providers.list": { providers } }).ctx, {})).items[0]!;
+  assert.match((await read([{ id: "prv_1", scope: "mine" }])).next, /^Your own AI account works only for you\. /);
+  assert.doesNotMatch((await read([])).next, /Your own AI account/);
+});

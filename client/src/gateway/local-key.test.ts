@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dropKeyOnOwnNode, holdKeyOnOwnNode, isLoopbackUrl, keyDoor } from "./local-key.ts";
+import { dropKeyOnOwnNode, holdKeyOnOwnNode, isLoopbackUrl, keyDoor, keyStatusOnOwnNode } from "./local-key.ts";
 
 const key = new Uint8Array(32).fill(7);
 
@@ -49,4 +49,10 @@ test("local key: a Space server takes the key over https only (owner ruling 3 No
   assert.equal(urls[2], "http://localhost:3000/local/vault/key/lock");
   const refused = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
   assert.equal(await holdKeyOnOwnNode("http://127.0.0.1:1", "t", key, refused), false, "a refusal is not an unlock");
+});
+
+test("local key: a sign-in that ran out is not a daemon still starting", async () => {
+  const answer = (status: number) => (async () => new Response("{}", { status })) as unknown as typeof fetch;
+  assert.equal(await keyStatusOnOwnNode("http://127.0.0.1:7777", "t", answer(401)), "signedout");
+  assert.equal(await keyStatusOnOwnNode("http://127.0.0.1:7777", "t", answer(503)), "unreachable");
 });

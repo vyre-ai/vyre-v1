@@ -1,10 +1,14 @@
 // Ask for access (spec 4.8, 2.3, ARCH 4.13): access.request, the requests list, approve and decline.
-// A request grants nothing. It puts a Needs you card (an Unblock task holding the access_request block) in front of each person who may decide, and the grant exists
-// only once one of them approves, as that person. Any member may ask for any resource id, with or without view on it: the answer is the same for a real id and a made-up one, and only a real one
-// creates a request and cards. Each requester is rate-limited across real and made-up ids alike, so the limit says nothing about what exists.
+// A request grants nothing. The grant exists only once somebody who may decide approves, as that person.
+// Any member may ask for any resource id. The request is written down the same way for a thing that is there and for one that is not: same answer, same event, same row in the asker's own list, same count
+// towards the limit. Only afterwards the server puts a Needs you card in front of each person who may decide (request-cards.ts), so neither the answer nor its speed says what exists.
+import { checkSpaceGiven } from "./places.ts";
 import { authorize } from "../../../kernel/src/authorize/index.ts";
 import type { Level } from "../../../kernel/src/authorize/index.ts";
-import { grantView, nid, page, raise, storeOf, decisionSnapshot } from "../projections.ts";
+import { grantView, nid, page, raise, storeOf, decisionSnapshot, isPrivateAgent } from "../projections.ts";
+import { thingName } from "../../../lib/thing-name.ts";
+import { chatSaysYes } from "./check.ts";
+import { keptByItsPerson, PRIVATE_AGENT_STAYS } from "./share.ts";
 import type { AccessCtx, AccessStore, GrantRec, ResourceRef } from "../projections.ts";
 
 /** The part of the host Ctx these handlers use besides AccessCtx. */
@@ -22,6 +26,8 @@ const RANK: Record<string, number> = { view: 1, use: 2, edit: 3, manage: 4 };
 export interface RequestRow {
   id: string;
   requester: string;
+  /** The person it was made for: an agent can ask for more than one. */
+  asked_for?: string | null;
   resource_type: string;
   resource_id: string;
   level: Level;
@@ -44,12 +50,23 @@ export function personOf(ctx: AskCtx): string {
   return raise(ctx.trace.traceId, "permission.no_grant", "Only a person can ask for access.");
 }
 
-const asRow = (v: unknown): Record<string, unknown> | null =>
+export const asRow = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-const strOf = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+export const strOf = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
-export function requestOut(r: RequestRow) {
-  const tasks = JSON.parse(r.task_ids_json) as string[];
+/** An agent is always told that the ask is its person's. Told the truth, it would learn from its own name there that its person has the thing. */
+const seenBy = (ctx: AskCtx, r: RequestRow, me: string) =>
+  ctx.principal.kind === "agent" && r.requester === ctx.principal.id
+    ? { ...requestOut(r, r.requester), requester: me }
+    : requestOut(r, me);
+
+/** An own ask of `me`: made by them, or made for them by the agent that calls. What the same agent asked for somebody else is not theirs. */
+const isOwn = (ctx: AskCtx, r: RequestRow, me: string): boolean =>
+  r.requester === me || (r.requester === ctx.principal.id && r.asked_for === me);
+
+/** `me`: who reads it. Somebody who decides gets the id of their own card; the asker gets an id made from the request, so it says nothing about whether anybody has a card. */
+export function requestOut(r: RequestRow, me: string) {
+  const at = (JSON.parse(r.approvers_json) as string[]).indexOf(me);
   return {
     id: r.id,
     requester: r.requester,
@@ -57,7 +74,7 @@ export function requestOut(r: RequestRow) {
     level: r.level,
     ...(r.note ? { note: r.note } : {}),
     state: r.state,
-    taskId: tasks[0] ?? "",
+    taskId: (JSON.parse(r.task_ids_json) as string[])[at] ?? `tsk_${r.id.slice(4)}`,
     at: r.at,
   };
 }
@@ -92,19 +109,38 @@ export function adminsOf(_ctx: AccessCtx, store: AccessStore): string[] {
   return activePeople(store).filter((id) => snap.info(id)?.perms.has("access.manage") === true);
 }
 
+const onlyItsPerson = (store: AccessStore, resource: ResourceRef): string | null => {
+  const res = store.resources.get(resource.id);
+  return res && res.type === resource.type ? keptByItsPerson(store, res) : null;
+};
+
 /** Who may decide a request for this resource: its Manage holders, or the admins for the Space and when nobody holds Manage. The requester never decides their own. */
 export function approversFor(ctx: AccessCtx, store: AccessStore, resource: ResourceRef, requester: string): string[] {
   const people = activePeople(store).filter((id) => id !== requester);
+  const only = onlyItsPerson(store, resource);
+  if (only !== null) return people.includes(only) ? [only] : [];
   const holders =
     resource.type === "space" ? [] : people.filter((id) => allows(ctx, store, id, null, "manage", resource));
   if (holders.length > 0) return holders;
   return adminsOf(ctx, store).filter((id) => id !== requester);
 }
 
-const titleOf = (store: AccessStore, resource: ResourceRef): string => {
-  const row = store.resources.get(resource.id)?.row;
-  return strOf(row?.["name"]) ?? strOf(row?.["title"]) ?? `this ${resource.type}`;
-};
+/** What a thing is called in front of somebody who may not know its name. */
+const plainTitle = (resource: ResourceRef): string => `this ${resource.type === "thread" ? "chat" : resource.type}`;
+
+/** The name of a thing as the caller of this action may read it, else "this folder". */
+export async function titleOf(ctx: AskCtx, resource: ResourceRef): Promise<string> {
+  const plain = plainTitle(resource);
+  try {
+    return (await thingName((cap, input) => ctx.call(cap, input), resource)) ?? plain;
+  } catch (e) {
+    ctx.log.warn("access request: the name of the thing could not be read", {
+      type: resource.type,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return plain;
+  }
+}
 
 /** Asks per requester in the last hour, real or not. Memory only: a restart forgets it, which costs a requester a fresh allowance and leaks nothing. */
 export const ASK_LIMIT = 20;
@@ -125,8 +161,17 @@ function countAsk(ctx: AskCtx, requester: string): void {
 /** Test hook: forget every requester's count. */
 export const resetAskLimit = (): void => asks.clear();
 
-const exists = (store: AccessStore, r: ResourceRef): boolean =>
-  r.type === "space" || store.resources.get(r.id)?.type === r.type;
+const exists = (ctx: AccessCtx, store: AccessStore, r: ResourceRef): boolean =>
+  r.type === "space" ? r.id === ctx.space : store.resources.get(r.id)?.type === r.type;
+
+/** May this person reach the thing at this level, by the grants and, for a chat, by being in it? */
+async function sees(ctx: AccessCtx, store: AccessStore, who: string, level: Level, r: ResourceRef): Promise<boolean> {
+  return (
+    exists(ctx, store, r) &&
+    allows(ctx, store, who, null, level, r) &&
+    (await chatSaysYes(ctx, { principal: { kind: "person", id: who }, action: { level }, resource: r }))
+  );
+}
 
 export async function requestCreate(
   ctx: AskCtx,
@@ -136,9 +181,7 @@ export async function requestCreate(
   // an agent asks for itself when its person already has that level: the person who decides shares the thing with the agent, one press. An agent never asks for more than its person has; then the ask is the person's, as before
   const asker = personOf(ctx);
   const requester =
-    ctx.principal.kind === "agent" &&
-    exists(store, input.resource) &&
-    allows(ctx, store, asker, null, input.level, input.resource)
+    ctx.principal.kind === "agent" && (await sees(ctx, store, asker, input.level, input.resource))
       ? ctx.principal.id
       : asker;
   if (!LEVELS.includes(input.level))
@@ -151,104 +194,71 @@ export async function requestCreate(
       "Guests work inside the access they were given and cannot ask for more.",
     );
 
-  const mine = ctx.db.all(`SELECT * FROM access_requests WHERE requester = ?`, requester) as RequestRow[];
+  // an agent's asks for this person and the person's own together: a second one next to the first would tell it that its person has the thing
+  const whose = ctx.principal.kind === "agent" ? [ctx.principal.id, asker] : [asker];
+  const mine = whose
+    .flatMap((who) => ctx.db.all(`SELECT * FROM access_requests WHERE requester = ?`, who) as RequestRow[])
+    .filter((r) => isOwn(ctx, r, asker));
   const again = mine.find((r) => r.idem_key === input.idempotencyKey);
-  if (again) return { request: requestOut(again) };
-  countAsk(ctx, requester);
-  if (!exists(store, input.resource)) {
-    // Same answer as a real ask: an accepted, waiting request with a card id. Nothing is stored, no card is made, no event is emitted.
-    return {
-      request: {
-        id: nid("arq"),
-        requester,
-        resource: { type: input.resource.type, id: input.resource.id },
-        level: input.level,
-        ...(input.note ? { note: input.note } : {}),
-        state: "waiting" as const,
-        taskId: nid("tsk"),
-        at: ctx.now(),
-      },
-    };
-  }
-  if (
-    mine.some(
-      (r) => r.state === "waiting" && r.resource_type === input.resource.type && r.resource_id === input.resource.id,
-    )
-  ) {
-    raise(
-      ctx.trace.traceId,
-      "validation.duplicate",
-      "You already asked for access to this. The people who can decide have it.",
-    );
+  if (again) return { request: seenBy(ctx, again, asker) };
+  countAsk(ctx, asker);
+  const resource = { type: input.resource.type, id: input.resource.id };
+  const waiting = mine.find(
+    (r) => r.state === "waiting" && r.resource_type === resource.type && r.resource_id === resource.id,
+  );
+  const able = approversFor(ctx, store, resource, waiting?.requester ?? requester);
+  const approvers = exists(ctx, store, resource) ? able : [];
+  const open = await sees(ctx, store, asker, "view", resource);
+  // said only to somebody who can open the thing: to anybody else it would say that it is there
+  if (approvers.length === 0 && open)
+    raise(ctx.trace.traceId, "validation.precondition_failed", "Nobody can decide this request.");
+  const inChat = {
+    ...(ctx.thread ? { threadId: ctx.thread } : {}),
+    ...(ctx.thread && ctx.principal.kind === "agent" ? { agentId: ctx.principal.id } : {}),
+  };
+  const tell = (r: RequestRow): void => {
+    const { taskId } = requestOut(r, r.requester);
+    ctx.emit("access.requested", r.id, {
+      requestId: r.id,
+      resource,
+      level: r.level,
+      requester: r.requester,
+      taskId,
+      ...inChat,
+    });
+  };
+
+  if (waiting) {
+    // asked again: the same request, and whoever may decide by now and has no card yet gets one
+    const before = JSON.parse(waiting.approvers_json) as string[];
+    const all = [...before, ...approvers.filter((id) => !before.includes(id))];
+    ctx.db.run(`UPDATE access_requests SET approvers_json = ? WHERE id = ?`, JSON.stringify(all), waiting.id);
+    const row = requestById(ctx, waiting.id)!;
+    tell(row);
+    return { request: seenBy(ctx, row, asker) };
   }
 
-  const approvers = approversFor(ctx, store, input.resource, requester);
-  if (approvers.length === 0)
-    raise(ctx.trace.traceId, "validation.precondition_failed", "Nobody can decide this request.");
   const id = nid("arq");
-  const requesterName = store.principals.get(requester)?.name ?? requester;
-  const resourceTitle = titleOf(store, input.resource);
-  const block = {
-    type: "access_request",
-    v: 1,
-    data: {
-      requestId: id,
-      requester,
-      resource: { type: input.resource.type, id: input.resource.id },
-      resourceTitle,
-      level: input.level,
-      ...(input.note ? { note: input.note } : {}),
-      state: "waiting",
-      ...(ctx.thread ? { threadId: ctx.thread } : {}),
-      ...(ctx.thread && ctx.principal.kind === "agent" ? { agentId: ctx.principal.id } : {}),
-    },
-  };
-  const taskIds: string[] = [];
-  for (const approver of approvers) {
-    const made = asRow(
-      await ctx.call("tasks.create", {
-        kind: "unblock",
-        title: `${requesterName} asks for ${input.level} access to ${resourceTitle}`,
-        ...(input.note ? { summary: input.note } : {}),
-        why: "Someone is waiting on access only you can give.",
-        assigned: { kind: "person", id: approver },
-        source: { kind: "manual", id },
-        // the actions an unblock task offers (modules/tasks/handlers/state.ts) are resolved and cannot; the card closes through access.requests.approve or decline, which transition it
-        blocks: [block],
-        // no bare resolve: approving grants, through access.requests.approve
-        actions: [{ key: "cannot", label: "Deny", note: "optional" }],
-        idempotencyKey: `${id}:${approver}`,
-      }),
-    );
-    const taskId = strOf(asRow(made?.["task"])?.["id"]);
-    if (!taskId) raise(ctx.trace.traceId, "internal.unexpected", "The task for the request was not created.");
-    taskIds.push(taskId);
-  }
-  const at = ctx.now();
   ctx.db.run(
-    `INSERT INTO access_requests (id, requester, resource_type, resource_id, level, note, state, idem_key, approvers_json, task_ids_json, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO access_requests (id, requester, asked_for, resource_type, resource_id, level, note, state, idem_key, approvers_json, task_ids_json, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     requester,
-    input.resource.type,
-    input.resource.id,
+    asker,
+    resource.type,
+    resource.id,
     input.level,
     input.note ?? null,
     "waiting",
     input.idempotencyKey,
     JSON.stringify(approvers),
-    JSON.stringify(taskIds),
-    at,
+    "[]",
+    ctx.now(),
   );
   const row = requestById(ctx, id)!;
-  ctx.emit("access.requested", id, {
-    requestId: id,
-    resource: { type: input.resource.type, id: input.resource.id },
-    level: input.level,
-    requester,
-    taskId: taskIds[0]!,
-  });
-  // asked in a chat: the ask lands there as a card the deciders can answer in place (Needs you keeps its row)
+  tell(row);
+  // asked in a chat: the ask lands there as a card the deciders can answer in place (Needs you has its own). Everybody in the chat reads it, so it never names the thing
   if (ctx.thread) {
+    const block = requestBlock(row, plainTitle(resource), inChat);
     try {
       await ctx.call("chat.post", { threadId: ctx.thread, body: "", blocks: [block], idempotencyKey: `${id}:card` });
     } catch (e) {
@@ -258,8 +268,28 @@ export async function requestCreate(
       });
     }
   }
-  return { request: requestOut(row) };
+  return { request: seenBy(ctx, row, asker) };
 }
+
+/** The card of a request, in Needs you and in the chat it was asked in. */
+export const requestBlock = (
+  r: RequestRow,
+  resourceTitle: string,
+  inChat: { threadId?: string; agentId?: string },
+) => ({
+  type: "access_request",
+  v: 1,
+  data: {
+    requestId: r.id,
+    requester: r.requester,
+    resource: { type: r.resource_type, id: r.resource_id },
+    resourceTitle,
+    level: r.level,
+    ...(r.note ? { note: r.note } : {}),
+    state: "waiting",
+    ...inChat,
+  },
+});
 
 export async function requestsList(
   ctx: AskCtx,
@@ -267,10 +297,14 @@ export async function requestsList(
 ) {
   const me = personOf(ctx);
   const all = (ctx.db.all(`SELECT * FROM access_requests`) as RequestRow[])
-    .filter((r) => (input.mine ? r.requester === me : (JSON.parse(r.approvers_json) as string[]).includes(me)))
+    .filter((r) =>
+      input.mine
+        ? isOwn(ctx, r, me)
+        : r.requester !== ctx.principal.id && (JSON.parse(r.approvers_json) as string[]).includes(me),
+    )
     .filter((r) => !input.state || r.state === input.state)
     .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
-    .map(requestOut);
+    .map((r) => seenBy(ctx, r, me));
   const p = page(all, input.cursor, input.limit);
   return { requests: p.rows, total: p.total, ...(p.next ? { next: p.next } : {}) };
 }
@@ -280,10 +314,13 @@ function decidable(ctx: AskCtx, requestId: string): { row: RequestRow; me: strin
   const me = personOf(ctx);
   const row = requestById(ctx, requestId);
   const store = storeOf(ctx);
+  const only = row ? onlyItsPerson(store, { type: row.resource_type, id: row.resource_id }) : null;
   const may =
     row &&
+    (only === null || only === me) &&
     ((JSON.parse(row.approvers_json) as string[]).includes(me) ||
       (row.requester !== me &&
+        exists(ctx, store, { type: row.resource_type, id: row.resource_id }) &&
         approversFor(ctx, store, { type: row.resource_type, id: row.resource_id }, row.requester).includes(me)));
   if (!row || !may) return raise(ctx.trace.traceId, "validation.not_found", "No such request.");
   if (row.state !== "waiting") return raise(ctx.trace.traceId, "validation.precondition_failed", "Already decided.");
@@ -306,18 +343,19 @@ async function chatOf(ctx: AskCtx, row: RequestRow): Promise<{ threadId?: string
   return {};
 }
 
-/** Close the cards of a decided request for everyone who held one. A card that cannot close is logged; the decision stands. */
-async function closeCards(ctx: AskCtx, row: RequestRow, to: "done" | "canceled", note: string): Promise<void> {
-  for (const taskId of JSON.parse(row.task_ids_json) as string[]) {
-    try {
-      await ctx.call("tasks.transition", { taskId, to, note });
-    } catch (e) {
-      ctx.log.warn("access request card did not close", {
-        requestId: row.id,
-        taskId,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
+/** Close the card of the person who decided. The cards of the others are theirs alone and close from the event (tasks.source_settle). A card that cannot close is logged; the decision stands. */
+async function closeCard(ctx: AskCtx, row: RequestRow, to: "done" | "canceled", note: string): Promise<void> {
+  const at = (JSON.parse(row.approvers_json) as string[]).indexOf(personOf(ctx));
+  const taskId = (JSON.parse(row.task_ids_json) as string[])[at];
+  if (taskId === undefined) return;
+  try {
+    await ctx.call("tasks.transition", { taskId, to, note });
+  } catch (e) {
+    ctx.log.warn("access request card did not close", {
+      requestId: row.id,
+      taskId,
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 }
 
@@ -327,6 +365,9 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
   const level = input.level ?? row.level;
   if (!LEVELS.includes(level)) raise(ctx.trace.traceId, "validation.bad_input", "level is view, use, edit or manage");
   const resource = { type: row.resource_type, id: row.resource_id };
+  // yes to a request is giving, so the private rule holds here too: a person's Assistant and an outside agent they connected are never given to anyone
+  if (resource.type === "agent" && isPrivateAgent(store, resource.id))
+    raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_STAYS);
   // a delegated grant stays inside the approver's own: a Manage holder may give any level, an admin deciding for the Space gives what the request asked
   const ownLevel =
     resource.type === "space" || allows(ctx, store, me, null, "manage", resource)
@@ -335,6 +376,23 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
   if (RANK[level]! > ownLevel)
     raise(ctx.trace.traceId, "permission.not_contained", "You cannot give more access than you hold yourself.");
 
+  checkSpaceGiven(ctx, store, resource.type, {
+    kind: row.requester.startsWith("agt_") ? "agent" : "person",
+    id: row.requester,
+  });
+  // somebody who left, or is paused, gets nothing from a request they made before that
+  if (store.principals.get(row.requester)?.status !== "active")
+    raise(ctx.trace.traceId, "validation.precondition_failed", "The one who asked is not active in this company any more.");
+  // a yes lets nobody into a chat its giver is not in: the call below runs inside this one, past the door that would have said so. That they manage it, that call asks itself
+  if (!(await chatSaysYes(ctx, { principal: { kind: "person", id: me }, action: { level: "manage" }, resource })))
+    raise(ctx.trace.traceId, "permission.no_grant", "Only somebody who is in this chat can let others in.");
+  // who is in a chat is the chat's own list, and a grant alone opens nothing there: the yes puts the person in it, as Add people does. No place in it means no yes
+  if (row.requester.startsWith("usr_")) {
+    if (resource.type === "channel")
+      await ctx.call("channels.members.add", { channelId: resource.id, personIds: [row.requester] });
+    if (resource.type === "thread")
+      await ctx.call("threads.members.add", { threadId: resource.id, personId: row.requester });
+  }
   const grant: GrantRec = {
     id: nid("gnt"),
     subject: { kind: row.requester.startsWith("agt_") ? "agent" : "person", id: row.requester },
@@ -378,7 +436,7 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
     grantId: grant.id,
     ...(await chatOf(ctx, row)),
   });
-  await closeCards(ctx, row, "done", "Approved");
+  await closeCard(ctx, row, "done", "Approved");
   return { grant: grantView(grant) };
 }
 
@@ -399,6 +457,6 @@ export async function requestsDecline(ctx: AskCtx, input: { requestId: string; n
     ...(input.note ? { note: input.note } : {}),
     ...(await chatOf(ctx, row)),
   });
-  await closeCards(ctx, row, "canceled", input.note ? `Declined: ${input.note}` : "Declined");
+  await closeCard(ctx, row, "canceled", input.note ? `Declined: ${input.note}` : "Declined");
   return { ok: true };
 }

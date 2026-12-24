@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access.
 
-## Capabilities (59)
+## Capabilities (63)
 
 - [providers.add](../capabilities/providers.add.md): Connect a provider with a pasted API key (stored once, used by handle) or a local model address
 - [providers.catalog](../capabilities/providers.catalog.md): The provider gallery from the definition files: name, logo, connection kinds, model list source, engine
@@ -35,6 +35,7 @@ Requires: access.
 - [vault.folders.list](../capabilities/vault.folders.list.md): Vault folders with counts and my level
 - [vault.folders.update](../capabilities/vault.folders.update.md): Rename a vault folder or set Who can export for it
 - [vault.generate](../capabilities/vault.generate.md): Make a password, passphrase or token; the result is a fresh value that is not stored
+- [vault.handle.check](../capabilities/vault.handle.check.md): Is this an item the caller may use, and does it allow hosts a sandbox may send it to? Nothing is recorded as a use
 - [vault.health](../capabilities/vault.health.md): Team health: weak, reused, stale and rotation-due items (ids and issues only; breach checks come later)
 - [vault.import](../capabilities/vault.import.md): Import items in one step into a folder; the file is deleted afterwards
 - [vault.import_parse](../capabilities/vault.import_parse.md): Preview an import file from 1Password, Bitwarden, LastPass or Chrome: names, kinds, field keys and duplicates (values are not echoed)
@@ -54,6 +55,8 @@ Requires: access.
 - [vault.items.export_mine](../capabilities/vault.items.export_mine.md): A person exports their own Mine items (also for 30 days after removal); one pull link, audited
 - [vault.items.list](../capabilities/vault.items.list.md): List items (names and metadata only, never values) by section, folder, kind or text
 - [vault.items.match](../capabilities/vault.items.match.md): Items that fit a website address (the Chrome extension offers them to fill)
+- [vault.key_expiry.sweep](../capabilities/vault.key_expiry.sweep.md): System: tell the owner of each key whose time ends within 24 hours, once per item per day (name and time, never a value); arms itself again each hour
+- [vault.key_used](../capabilities/vault.key_used.md): System: the sandbox's proxy filled or withheld a key for a request (item, host, method; never a value, a path or a placeholder)
 - [vault.login.check](../capabilities/vault.login.check.md): Is a submitted login already saved? Compared inside the Vault: known, changed or new
 - [vault.policy.get](../capabilities/vault.policy.get.md): The Space vault policy: who may export, longest pull link, Restricted never exported, reveal reasons
 - [vault.policy.set](../capabilities/vault.policy.set.md): Set the Space vault policy
@@ -65,6 +68,7 @@ Requires: access.
 - [vault.text_check](../capabilities/vault.text_check.md): Which of my own Mine items have a value in this text: their handles, never a value
 - [vault.unshare](../capabilities/vault.unshare.md): Stop sharing an item or folder with someone
 - [vault.use](../capabilities/vault.use.md): Ask for an item by name: returns a handle like #Dana_Lawmatics and the field names, never values
+- [vault.watch_run](../capabilities/vault.watch_run.md): System: the sandbox's sweep keeps, lists and drops the paid runs it is still asking after (run id, item, key handle, chat; never a value)
 
 ## Events (21)
 

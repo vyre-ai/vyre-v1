@@ -60,7 +60,7 @@ export function snapshotLines(v: unknown): string[] {
   );
 }
 
-/** The details line under an agent's audit row (owner ruling 3 Nov): the headline credits its person, "Imran Ibarra (Agent)"; this says which agent, its id, the setup grant when it used one, and the trace. */
+/** The details line under an agent's audit row (owner ruling 3 Nov): the headline credits its person, "Ilian Ibarra (Agent)"; this says which agent, its id, the setup grant when it used one, and the trace. */
 export function agentDetails(
   r: Pick<AuditRow, "actor" | "after" | "traceId">,
   agentName: string | undefined,

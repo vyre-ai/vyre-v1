@@ -11,7 +11,7 @@ Set the options a plugin asks for; a secret option takes a Vault handle, never a
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (code) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

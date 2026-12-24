@@ -3,7 +3,7 @@
 // the message list, a single message, pins, reading further back, the catch-up, search, a fork. An agent acting for nobody (its own principal) reads all of it.
 import { askerOf, ensure, messageBy, threadBy } from "../projections.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
-import { canSpeak, rootOf } from "./post.ts";
+import { canSpeak, rootOf } from "./may-read.ts";
 
 type Row = Record<string, unknown>;
 

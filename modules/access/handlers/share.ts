@@ -6,6 +6,7 @@
 // Project roles reuse the 0.6 idea in kernel/gateway/project-members.js@dbd2dfb: a team role is a grant tagged with source 'project:<id>' and
 // removing the member revokes by source. Role to level: Lead manage, Member edit, Reviewer view, Guest view (spec 2.4).
 // Path mapping: this packet owns handlers/share.ts; the capability table in handlers/index.ts is wired to these functions (one edit, no logic).
+import { checkSpaceGiven } from "./places.ts";
 import { loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { rawDbOf } from "../../../host/src/ctx/db.ts";
 import {
@@ -58,8 +59,9 @@ import {
   changedResources,
   decisionSnapshot,
 } from "../projections.ts";
-import { isHostOwnService, isHostService, isOwnPress, isSystemCall } from "../../../lib/trust.ts";
+import { isHostOwnService, isHostService, isOwnPress, isSystemCall, isTrustedService } from "../../../lib/trust.ts";
 import { canonical } from "../../../lib/canonical.ts";
+import { tvService } from "../../../lib/tv-service.ts";
 import { turns } from "../../../lib/yield-loop.ts";
 
 export type Via = "owner" | "grant" | "folder" | "space";
@@ -84,9 +86,9 @@ export interface AccessRow {
 
 /** Starred and Following belong to the spaces module. The host may hand the marks in; without them both lists are empty. */
 export interface ShareCtx extends AccessCtx {
-  /** The person an agent acts for. The host hands the id as a string; a hand-built test context may give a Ref. */
-  actingFor?: Ref | string;
   marks?: (person: string, type: string) => { starred: ReadonlySet<string>; following: ReadonlySet<string> };
+  /** each of these people may do this, on their own grants (the kernel's answer, roles included) */
+  mayAll?: (people: string[], action: { perm: string | null; level: "view" | "use" }, resource: { type: string; id: string }) => boolean;
 }
 
 /** Project team roles write grants through access.share with source 'project:<id>' (spec 2.4). */
@@ -563,6 +565,8 @@ function matched(snap: AccessSnapshot, store: AccessStore, s: Info, res: Resourc
 }
 
 function levelOfInfo(snap: AccessSnapshot, store: AccessStore, s: Info, res: ResourceRec, now: number): Level | null {
+  // a narrowing keeps this principal out of the thing, whatever a grant above says (kernel narrowedOutSubject)
+  if (snap.hasNarrowers() && snap.narrowedOutSubject(res.id, s.p)) return null;
   if (res.ownerId === s.p.id) return "manage";
   let best: Level | null = null;
   for (const g of matched(snap, store, s, res, now)) best = higher(res.type, best, g.row.level);
@@ -576,8 +580,8 @@ export function levelFor(
   res: ResourceRec,
   now: number,
   actingFor?: string,
+  snap: AccessSnapshot = store.snapshot(),
 ): Level | null {
-  const snap = store.snapshot();
   const row = store.resourceRow(res.id);
   const d = authorize(snap, {
     principal,
@@ -1261,6 +1265,35 @@ function commit(
   if (!isReader(ctx)) publish(ctx, store, ss, resourcesOnly ? [...new Set([...roots, ...pending])] : undefined);
 }
 
+// ---- the folder owner's own grant ---
+// Whoever owns a folder keeps, on a row of their own, the most that anybody it was shared with holds there, so what a colleague adds opens for its owner too. Nobody sees or removes the row: the owner is listed once, as the owner.
+const OWNER_SOURCE = "folder-owner:";
+export const isOwnersOwn = (store: AccessStore, g: GrantRec): boolean =>
+  g.source?.startsWith(OWNER_SOURCE) === true && store.resources.get(g.resource.id)?.ownerId === g.subject.id;
+
+function keepOwnerRow(ctx: ShareCtx, store: AccessStore, res: ResourceRec, level: Level): void {
+  const owner = res.ownerId;
+  if (res.type !== "folder" || !owner || res.row?.["spaceOwned"] === true || store.principals.get(owner)?.kind !== "person") return;
+  const have = [...store.grants.values()].find((g) => g.resource.id === res.id && g.source === OWNER_SOURCE + res.id && g.subject.id === owner);
+  if (have) {
+    if (rank(res.type, level) > rank(res.type, have.level)) have.level = level;
+    return;
+  }
+  const source = OWNER_SOURCE + res.id;
+  const grant: GrantRec = { id: nid("gnt"), subject: { kind: "person", id: owner }, resource: { type: res.type, id: res.id }, level, conditions: {}, by: ctx.principal.id, createdAt: ctx.now(), source };
+  store.grants.set(grant.id, grant);
+  ctx.emit("grant.created", grant.id, { grantId: grant.id, subject: grant.subject, resource: grant.resource, level, source });
+}
+
+/** A folder handed over (access.transfer_ownership) may hold things that are not the new owner's: the new owner gets their own row, at the most anybody else holds there. */
+export function ownerRowAfterHandover(ctx: AccessCtx, store: AccessStore, res: ResourceRec): void {
+  let level: Level | undefined;
+  for (const g of store.grants.values())
+    if (g.resource.id === res.id && g.subject.kind !== "link" && g.subject.id !== res.ownerId && (!level || rank(res.type, g.level) > rank(res.type, level)))
+      level = g.level;
+  if (level) keepOwnerRow(ctx as ShareCtx, store, res, level);
+}
+
 // ---- access.share, access.unshare, access.shares_of -------------------------------------------------------------------
 
 function checkSubject(ctx: AccessCtx, store: AccessStore, subject: SubjectRef): void {
@@ -1279,7 +1312,7 @@ function checkSubject(ctx: AccessCtx, store: AccessStore, subject: SubjectRef): 
   if (!p) raise(trace, "validation.not_found", "no such person, agent or actor");
   if (p.kind !== subject.kind)
     raise(trace, "validation.bad_input", `${subject.id} is a ${p.kind}, not a ${subject.kind}`);
-  if (p.status === "removed") raise(trace, "validation.precondition_failed", "that principal was removed");
+  if (p.status === "removed") raise(trace, "validation.precondition_failed", p.kind === "person" ? "This person is no longer in the company." : "That one was removed.");
 }
 
 function checkConditions(ctx: AccessCtx, c: Cond | undefined): Cond {
@@ -1308,6 +1341,12 @@ function checkConditions(ctx: AccessCtx, c: Cond | undefined): Cond {
   }
   if (c.export === true) out.export = true;
   if (c.reshare === true) out.reshare = true;
+  if (c.narrower) {
+    const only = [...new Set(c.narrower.only)];
+    if (only.some((id) => !/^usr_[a-z0-9_]+$/.test(id)))
+      raise(ctx.trace.traceId, "validation.bad_input", "a narrowing names people");
+    out.narrower = { only };
+  }
   return out;
 }
 
@@ -1334,8 +1373,45 @@ function assertFlags(ctx: ShareCtx, store: AccessStore, res: ResourceRec, next: 
     raise(trace, "permission.not_contained", "you cannot export this, so you cannot give the right to");
 }
 
+/** Setting a narrowing (DESIGN-threads-data H1) needs Manage on the thing, and a thing with something above it (there is nothing to narrow on a root); it is part of the `access` scope. */
+function assertNarrower(ctx: ShareCtx, store: AccessStore, res: ResourceRec, next: Cond): void {
+  if (!next.narrower) return;
+  const trace = ctx.trace.traceId;
+  const row = store.snapshot().resource(res.id);
+  if (!row || row.parent_id === null) raise(trace, "validation.bad_input", "a narrowing needs something above it to narrow");
+  if (!atLeast(res.type, callerLevel(ctx, store, res), "manage"))
+    raise(trace, "permission.not_contained", "only someone who manages this can narrow who reaches it");
+}
+
+/** The agent folder this thing is, or is in, when that folder is closed. For an agent: its own folder. */
+function privateHome(store: AccessStore, res: ResourceRec): { ownerId: string | null } | undefined {
+  if (res.type === "agent") return [...store.resources.values()].find((r) => r.row?.["agentHome"] === res.id);
+  if (res.type !== "folder" && res.type !== "file") return undefined;
+  const at = store.snapshot().chain(res.id)?.find((c) => c.agent_home !== undefined);
+  return at && { ownerId: at.owner_id };
+}
+
+export const PRIVATE_AGENT_STAYS =
+  "This agent is private: it is your Assistant or an outside agent you connected, and it stays yours alone. Share a shared agent instead.";
+
+/** The one person a private agent belongs to: nobody else says who may open it, approves a request for it or hands it over. It stays theirs while they are suspended and after they leave. Null when it is not private. */
+export function keptByItsPerson(store: AccessStore, res: ResourceRec): string | null {
+  return privateHome(store, res)?.ownerId ?? null;
+}
+
+/** A private agent, its folder and what is in it are shared by its person only: not by an owner or admin of the Space, and not by somebody who was given the agent. */
+export function notTheirsToShare(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
+  // only the server's own services are nobody in particular here: an automation, a public form and a site are services somebody made, and are refused like anyone else
+  const who = actingId(ctx) ?? (isHostOwnService(ctx.principal) ? undefined : ctx.principal.id);
+  const home = who === undefined ? undefined : privateHome(store, res);
+  return home !== undefined && home.ownerId !== who;
+}
+
+const ONLY_ITS_PERSON = "only the person this agent belongs to changes who it is shared with";
+
 /** Sharing a record or a record type needs Manage, or Edit with the right to share it on. */
 function mayShareOn(ctx: ShareCtx, store: AccessStore, res: ResourceRec, have: Level): boolean {
+  if (notTheirsToShare(ctx, store, res)) return false;
   // an agent is shared by whoever manages it (Share's fourth level: share, rename, delete), not by an editor
   if (res.type === "agent") return atLeast(res.type, have, "manage");
   if (!RECORDS.has(res.type) || atLeast(res.type, have, "manage")) return true;
@@ -1476,7 +1552,9 @@ export async function updateGrant(ctx: ShareCtx, input: { grantId: string; level
   checkSubject(ctx, store, grant.subject);
   if (grant.subject.kind === "link") conditions = checkLink(ctx, store, res, grant.subject, level, conditions);
   assertFlags(ctx, store, res, conditions, grant.conditions);
+  assertNarrower(ctx, store, res, conditions);
   assertDelegation(ctx, store, res, grant.subject, level, conditions, grant.id);
+  checkSpaceGiven(ctx as AccessCtx, store, res.type, grant.subject);
   const ss = shareOf(ctx),
     wasFresh = isFresh(ctx, store, ss);
   grant.level = level;
@@ -1484,6 +1562,7 @@ export async function updateGrant(ctx: ShareCtx, input: { grantId: string; level
   const updated: { grantId: string; level: Level; expiresAt?: number } = { grantId: grant.id, level };
   if (conditions.expiresAt !== undefined) updated.expiresAt = conditions.expiresAt;
   ctx.emit("grant.updated", grant.id, updated);
+  if (grant.subject.kind !== "link" && grant.subject.id !== res.ownerId) keepOwnerRow(ctx, store, res, level);
   // a record share lowered lowers its copy on the record's folder in the same call
   const roots = [
     res.id,
@@ -1634,11 +1713,76 @@ function hostWritesProjectGrant(
   source: string | undefined,
 ): boolean {
   if (isHostService(ctx.principal) && source?.startsWith("chat:")) return hostWritesChatGrant(store, res, source);
+  // the host mirroring a record's own shares onto its folder (projects.record_folder): the people were vetted when the record was shared, and the maker keeps Manage, so the host needs no level of its own on a folder it just made
+  if (isHostService(ctx.principal) && res.type === "folder" && /^projfolder(-maker)?:/.test(source ?? "")) return true;
   if (!isHostService(ctx.principal) || !source?.startsWith("project:")) return false;
   if (res.type === "project") return res.id === source.slice("project:".length);
   return [...store.grants.values()].some(
     (g) => g.source === source && g.resource.type === res.type && g.resource.id === res.id,
   );
+}
+
+type ShareInput = {
+  resource: ResourceRef;
+  subject: SubjectRef;
+  level: Level;
+  conditions?: Cond;
+  source?: string;
+  export?: boolean;
+  reshare?: boolean;
+};
+
+/** Everything that can refuse a share, in one place: share() and the check made before anybody is asked for a yes (mayShare) both run it. Writes nothing. */
+function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
+  const trace = ctx.trace.traceId;
+  const res = resourceOf(ctx, store, input.resource);
+  input = { ...input, level: agentLevel(res.type, input.level) }; // Can chat with is Can use
+  // a person's Assistant (and an outside agent they connected) is theirs alone: nobody else can be given it, whatever the level
+  if (res.type === "agent" && isPrivateAgent(store, res.id))
+    raise(
+      trace,
+      "validation.precondition_failed",
+      PRIVATE_AGENT_STAYS,
+    );
+  checkSubject(ctx, store, input.subject);
+  let cond = checkConditions(ctx, input.conditions);
+  if (input.subject.kind === "link") cond = checkLink(ctx, store, res, input.subject, input.level, cond);
+  const sameSource = input.source ?? undefined;
+  const grant = [...store.grants.values()].find(
+    (g) =>
+      g.subject.kind === input.subject.kind &&
+      g.subject.id === input.subject.id &&
+      g.resource.type === res.type &&
+      g.resource.id === res.id &&
+      g.source === sameSource,
+  );
+  // a flag left out keeps what the grant had; a flag sent sets it
+  for (const flag of ["export", "reshare"] as const) {
+    const sent = input[flag] ?? input.conditions?.[flag];
+    const kept = sent === undefined ? grant?.conditions[flag] === true : sent;
+    if (kept) cond[flag] = true;
+    else delete cond[flag];
+  }
+  assertFlags(ctx, store, res, cond, grant?.conditions);
+  assertNarrower(ctx, store, res, cond);
+  if (input.subject.kind === "group" && input.subject.id === EVERYONE)
+    assertEveryone(ctx, store, res, input.level, grant);
+  // the host writing a project's roles for the people it started with (projects.initial_roles, after project.created commits) is not a person delegating: the people it names were vetted when the project was made
+  if (!hostWritesProjectGrant(ctx, store, res, sameSource))
+    assertDelegation(ctx, store, res, input.subject, input.level, cond, grant?.id);
+  return { res, level: input.level, cond, found: grant };
+}
+
+/** Could this caller make this share? Run before anybody is asked for a yes, and again as the person (host askable.ts). */
+export function mayShare(ctx: ShareCtx, input: ShareInput): void {
+  const store = storeOf(ctx);
+  try {
+    shareRules(ctx, store, input);
+  } catch (e) {
+    if ((e as { error?: { code?: string } }).error?.code !== "permission.no_grant") throw e;
+    if (callerLevel(ctx, store, resourceOf(ctx, store, input.resource)) === null) throw e;
+    raise(ctx.trace.traceId, "permission.no_grant", "You can not share this. Somebody who can edit it can.");
+  }
 }
 
 export async function share(
@@ -1669,41 +1813,12 @@ export async function share(
       ss.idem.delete(key);
     }
   }
-  const res = resourceOf(ctx, store, input.resource);
-  input = { ...input, level: agentLevel(res.type, input.level) }; // Can chat with is Can use
-  // a person's Assistant (and an outside agent they connected) is theirs alone: nobody else can be given it, whatever the level
-  if (res.type === "agent" && isPrivateAgent(store, res.id))
-    raise(
-      trace,
-      "validation.precondition_failed",
-      "This agent is private: it is your Assistant or an outside agent you connected, and it stays yours alone. Share a shared agent instead.",
-    );
-  checkSubject(ctx, store, input.subject);
-  let cond = checkConditions(ctx, input.conditions);
-  if (input.subject.kind === "link") cond = checkLink(ctx, store, res, input.subject, input.level, cond);
   const wasFresh = isFresh(ctx, store, ss);
+  const { res, level, cond, found } = shareRules(ctx, store, input);
+  checkSpaceGiven(ctx as AccessCtx, store, res.type, input.subject);
+  input = { ...input, level };
+  let grant = found;
   const sameSource = input.source ?? undefined;
-  let grant = [...store.grants.values()].find(
-    (g) =>
-      g.subject.kind === input.subject.kind &&
-      g.subject.id === input.subject.id &&
-      g.resource.type === res.type &&
-      g.resource.id === res.id &&
-      g.source === sameSource,
-  );
-  // a flag left out keeps what the grant had; a flag sent sets it
-  for (const flag of ["export", "reshare"] as const) {
-    const sent = input[flag] ?? input.conditions?.[flag];
-    const kept = sent === undefined ? grant?.conditions[flag] === true : sent;
-    if (kept) cond[flag] = true;
-    else delete cond[flag];
-  }
-  assertFlags(ctx, store, res, cond, grant?.conditions);
-  if (input.subject.kind === "group" && input.subject.id === EVERYONE)
-    assertEveryone(ctx, store, res, input.level, grant);
-  // the host writing a project's roles for the people it started with (projects.initial_roles, after project.created commits) is not a person delegating: the people it names were vetted when the project was made
-  if (!hostWritesProjectGrant(ctx, store, res, sameSource))
-    assertDelegation(ctx, store, res, input.subject, input.level, cond, grant?.id);
   const created = !grant;
   if (grant) {
     grant.level = input.level;
@@ -1731,6 +1846,7 @@ export async function share(
     if (grant.source) p.source = grant.source;
     ctx.emit("grant.created", grant.id, p);
   }
+  if (grant.subject.kind !== "link" && grant.subject.id !== res.ownerId) keepOwnerRow(ctx, store, res, grant.level);
   changedGrants(ctx, store);
   if (res.type === "folder")
     ctx.emit("folder.shared", res.id, { folderId: res.id, subject: grant.subject, level: grant.level, removed: false });
@@ -1760,7 +1876,7 @@ export async function share(
 
 /**
  * What a Space Automation may send from (modules/automations/grants.ts). It runs as its own service, which holds nothing, so the person who presses Turn on or saves a send step gives it `use` on the
- * mailbox or number the step names and `view` on the Space, which every send reads for suppression and settings. These are grant rows made by that person, audited, tagged with the source
+ * mailbox or number the step names and `view` on the Space, which every send reads for suppression and settings. A web request and a post that asks first name no sender and pass the Space itself: `view`, never more. A channel a post step names gets `use`, which the checker holds to posting (FOR_AUTOMATION). These are grant rows made by that person, audited, tagged with the source
  * automation:<id>. Only a person's press reaches this: an agent's save does not call it, and a nested call from anything but a person is refused. The person's own access is the ceiling, and it asks
  * for `use` where a share would ask for Manage, because a person who may send from a mailbox may have their own Automation send from it. A sender no step names any more loses its row.
  */
@@ -1768,24 +1884,42 @@ export async function automationSenders(
   ctx: ShareCtx,
   input: { automationId: string; give: ResourceRef[]; keep: ResourceRef[] },
 ) {
-  const trace = ctx.trace.traceId;
-  if (
-    ((ctx as { depth?: number }).depth ?? 0) === 0 ||
-    (ctx as { forwarded?: boolean }).forwarded === true ||
-    ctx.principal.kind !== "person"
-  )
-    raise(trace, "permission.role_lacks_permission", "A person gives an Automation its senders by turning it on.");
-  const store = storeOf(ctx);
-  const ss = shareOf(ctx);
+  requirePersonPressThrough(ctx, "A person gives an Automation its senders by turning it on.");
   const source = `automation:${input.automationId}`;
   const serviceId = `svc_${input.automationId.replace(/^aut_/, "")}`;
   const space: ResourceRef = { type: "space", id: ctx.space };
   const named = new Set([...input.give, ...input.keep].map((r) => r.id));
-  if (named.size > 0) named.add(space.id);
+  const senders = input.give.filter((r) => r.type !== "space");
+  const isSender = (r: ResourceRef) => r.type !== "space" && r.type !== "channel";
+  // a channel is posted in without sight of the company. The Space passed by itself in `keep` only holds on to what an earlier press gave
+  const sight = input.give.some((r) => r.type !== "channel") || input.keep.some(isSender);
+  if (sight) named.add(space.id);
   const wanted: { resource: ResourceRef; level: Level }[] = [
-    ...input.give.map((resource) => ({ resource, level: "use" as Level })),
-    ...(named.size > 0 ? [{ resource: space, level: "view" as Level }] : []),
+    ...senders.map((resource) => ({ resource, level: "use" as Level })),
+    ...(sight ? [{ resource: space, level: "view" as Level }] : []),
   ];
+  // an open channel stores no level for somebody who may simply post there, so the door is asked, as it is when they post
+  const also = (res: ResourceRec) =>
+    res.type === "channel" && ctx.mayAll?.([ctx.principal.id], { perm: null, level: "use" }, { type: res.type, id: res.id }) === true;
+  return serviceGrants(ctx, { source, serviceId, wanted, named, also });
+}
+
+/** The grant rows a person's press gives one service of its own, tagged with where they came from; a row from the same place that nothing names any more goes. The person's access is the ceiling. */
+function serviceGrants(
+  ctx: ShareCtx,
+  o: {
+    source: string;
+    serviceId: string;
+    wanted: { resource: ResourceRef; level: Level }[];
+    named: Set<string>;
+    /** a second way the person's own access may reach a thing, beside the level they hold on it */
+    also?: (res: ResourceRec) => boolean;
+  },
+) {
+  const trace = ctx.trace.traceId;
+  const { source, serviceId, wanted, named } = o;
+  const store = storeOf(ctx);
+  const ss = shareOf(ctx);
   const wasFresh = isFresh(ctx, store, ss);
   const gone = [...store.grants.values()].filter((g) => g.source === source && !named.has(g.resource.id));
   const roots = new Set<string>();
@@ -1798,7 +1932,7 @@ export async function automationSenders(
   const refused: ResourceRef[] = [];
   for (const w of wanted) {
     const res = store.resources.get(w.resource.id);
-    if (!res || !atLeast(res.type, callerLevel(ctx, store, res), w.level)) {
+    if (!res || !(atLeast(res.type, callerLevel(ctx, store, res), w.level) || o.also?.(res))) {
       refused.push(w.resource);
       continue;
     }
@@ -1830,6 +1964,40 @@ export async function automationSenders(
   }
   return { granted: made.map(grantView), revoked: gone.length, refused };
 }
+
+/** What a TV may see: `view` on each list its slides are counted from, given by the admin who let it in or changed the slides (modules/tv/handlers/lists.ts). Never the Space: that opens every open list. */
+export async function tvLists(ctx: ShareCtx, input: { screenId: string; lists: string[] }) {
+  requirePersonPressThrough(ctx, "A person gives a TV its lists by letting it in or changing its slides.");
+  // a TV shows the whole room, so a list closed to the people added is never on one
+  const known = storeOf(ctx).resources;
+  const lists = input.lists.filter((id) => {
+    const res = known.get(id);
+    return !res || audienceOf(res) === "space";
+  });
+  const wanted = lists.map((id) => ({ resource: { type: "record_type" as const, id }, level: "view" as Level }));
+  return serviceGrants(ctx, {
+    also: (res) => readsList(ctx, res),
+    source: `tv:${input.screenId}`,
+    serviceId: tvService(input.screenId),
+    wanted,
+    named: new Set(lists),
+  });
+}
+
+/** May the person open this list? Asked of the kernel as the records door asks it: a role that reads every record opens a list with no grant on the list itself. */
+function readsList(ctx: ShareCtx, list: ResourceRec): boolean {
+  return ctx.mayAll?.([ctx.principal.id], { perm: null, level: "view" }, { type: list.type, id: list.id }) === true;
+}
+
+function requirePersonPressThrough(ctx: ShareCtx, message: string): void {
+  if (
+    ((ctx as { depth?: number }).depth ?? 0) === 0 ||
+    (ctx as { forwarded?: boolean }).forwarded === true ||
+    ctx.principal.kind !== "person"
+  )
+    raise(ctx.trace.traceId, "permission.role_lacks_permission", message);
+}
+
 
 /** May this caller take this grant away: Manage on the resource, or the person who gave it and still holds Edit. */
 /**
@@ -1870,21 +2038,27 @@ function mayRemove(ctx: ShareCtx, store: AccessStore, g: GrantRec): boolean {
   if (isHostService(ctx.principal) && g.source?.startsWith("project:")) return true;
   // the host taking back what a chat membership gave (grants tagged chat:<thread>) when the person or agent leaves or is taken out (host/src/daemon/daemon.ts CHAT_LEAVES)
   if (isHostService(ctx.principal) && g.source?.startsWith("chat:")) return true;
+  // the host taking back what an invite, or being added to that channel, gave a guest on a channel they are no longer in (modules/chat/handlers/guest-out.ts): a person's access, on a channel, and nothing else
+  if (
+    isHostService(ctx.principal) &&
+    g.resource.type === "channel" &&
+    g.subject.kind === "person" &&
+    (g.source?.startsWith("invite:") || g.source === `channel:${g.resource.id}`)
+  )
+    return true;
   if (g.resource.id === "*") return !!store.snapshot().info(ctx.principal.id)?.perms.has("access.manage");
   const res = store.resources.get(g.resource.id);
   if (!res) return !!store.snapshot().info(ctx.principal.id)?.perms.has("access.manage");
+  if (notTheirsToShare(ctx, store, res)) return false;
   const have = callerLevel(ctx, store, res);
   if (atLeast(res.type, have, "manage")) return true;
   return g.by === ctx.principal.id && atLeast(res.type, have, "edit");
 }
 
-export async function unshare(
-  ctx: ShareCtx,
-  input: { grantId?: string; resource?: ResourceRef; subject?: SubjectRef; source?: string },
-) {
-  await settleForWriter(ctx as AccessCtx);
-  const store = storeOf(ctx);
-  const ss = shareOf(ctx);
+type UnshareInput = { grantId?: string; resource?: ResourceRef; subject?: SubjectRef; source?: string };
+
+/** The rows an unshare would take away, refused when the caller may not: unshare() and mayUnshare both run it. Writes nothing. */
+function unshareRules(ctx: ShareCtx, store: AccessStore, input: UnshareInput) {
   const trace = ctx.trace.traceId;
   if (!input.grantId && !input.resource && !input.source)
     raise(trace, "validation.bad_input", "name a grant, a resource or a source");
@@ -1929,8 +2103,37 @@ export async function unshare(
       if (row && row.subject.id === input.subject.id) made.push(row);
     }
   }
-  for (const g of [...doomed, ...made])
-    if (!mayRemove(ctx, store, g)) raise(trace, "permission.no_grant", "removing this access needs Manage on it");
+  doomed = doomed.filter((g) => !isOwnersOwn(store, g));
+  const kept = [...doomed, ...made].filter((g) => !mayRemove(ctx, store, g));
+  if (kept.length > 0) {
+    // on things the caller can not see, the answer is the one a thing that is not there gets: a refusal would tell that it is. The server itself is always told no.
+    const seen = isTrustedService(ctx.principal) || kept.some((g) => {
+      const res = store.resources.get(g.resource.id);
+      return g.resource.id === "*" || (res !== undefined && callerLevel(ctx, store, res) !== null);
+    });
+    if (seen) raise(trace, "permission.no_grant", "removing this access needs Manage on it");
+    if (input.grantId) raise(trace, "validation.not_found", "no such grant");
+    doomed = doomed.filter((g) => !kept.includes(g));
+    made.splice(0, made.length, ...made.filter((g) => !kept.includes(g)));
+  }
+  return { doomed, made };
+}
+
+export function mayUnshare(ctx: ShareCtx, input: UnshareInput): void {
+  const { doomed, made } = unshareRules(ctx, storeOf(ctx), input);
+  // nothing this caller could remove: no question for it. The same answer for what they can not see and what is not there. An agent short of the right is then tried as its person (host askable.ts)
+  if (doomed.length === 0 && made.length === 0) raise(ctx.trace.traceId, "permission.not_found", "there is no such access to remove");
+}
+
+export async function unshare(
+  ctx: ShareCtx,
+  input: { grantId?: string; resource?: ResourceRef; subject?: SubjectRef; source?: string },
+) {
+  await settleForWriter(ctx as AccessCtx);
+  const store = storeOf(ctx);
+  const ss = shareOf(ctx);
+  const trace = ctx.trace.traceId;
+  const { doomed, made } = unshareRules(ctx, store, input);
   if (doomed.length === 0 && made.length === 0) return { revoked: 0 };
   // taking a maker's reach away changes a resource too, which the kept store's view does not allow: run again on a store of its own
   if (made.length && store.isGrantView) throw new NeedFullStore();
@@ -1969,14 +2172,34 @@ export async function deciders(ctx: ShareCtx, input: { resource: ResourceRef }):
   const store = storeOf(ctx);
   const res = resourceOf(ctx, store, input.resource);
   const now = ctx.now();
+  // an admin manages the Space through the role, which only the snapshot the host decides with holds; a single thing keeps its own managers, so an admin is not asked about every folder
+  const snap = res.type === "space" ? decisionSnapshot(store) : store.snapshot();
   const people = [...store.principals.values()]
     .filter(
       (p) =>
-        p.kind === "person" && p.status === "active" && atLeast(res.type, levelFor(store, p.id, res, now), "manage"),
+        p.kind === "person" && p.status === "active" && atLeast(res.type, levelFor(store, p.id, res, now, undefined, snap), "manage"),
     )
     .map((p) => p.id)
     .sort();
   return { people };
+}
+
+/** Whether the Everyone group holds an agent: one yes or no and nothing about the grants. A private agent and one that never was are both no. */
+export async function companyHolds(ctx: ShareCtx, input: { agentId: string }): Promise<{ holds: boolean }> {
+  const store = storeOf(ctx);
+  const now = ctx.now();
+  const holds =
+    !isPrivateAgent(store, input.agentId) &&
+    [...store.grants.values()].some(
+      (g) =>
+        g.subject.kind === "group" &&
+        g.subject.id === EVERYONE &&
+        g.resource.type === "agent" &&
+        g.resource.id === input.agentId &&
+        !g.conditions.narrower &&
+        (g.conditions.expiresAt === undefined || g.conditions.expiresAt > now),
+    );
+  return { holds };
 }
 
 /** Someone else's private agent: their Assistant or an outside agent they connected. Only its own person sees it listed. */
@@ -2023,7 +2246,16 @@ export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) 
   )
     shares.push({ grant: grantView(made), through: "direct" });
   all.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const narrowSnap = store.snapshot();
+  // what somebody holds on the whole Space does not reach an agent a person keeps to themselves (kernel authorize), so it is not listed there
+  const agentAt = chain.findIndex((c, i) => c.type === "agent" && chain[i + 1]?.type === "space");
+  const closedAtSpace = agentAt >= 0 && !snap.openToEveryone(chain[agentAt]!.id, now);
   for (const g of all) {
+    if (closedAtSpace && g.resource.type === "space") continue;
+    if (g.source?.startsWith(OWNER_SOURCE) && g.subject.id === res.ownerId) continue;
+    // a narrowing is not access: it is listed as a limit, never as someone who has access, and a person it keeps out is not shown as having access
+    if (g.conditions.narrower) continue;
+    if (g.subject.kind === "person" && narrowSnap.hasNarrowers() && narrowSnap.narrowedOut(res.id, g.subject.id)) continue;
     if (g.conditions.expiresAt !== undefined && g.conditions.expiresAt <= now) continue;
     // an item never lists itself, and nobody sees another person's private agent (an Assistant, an outside agent) by name
     if (g.subject.kind === "agent" && (g.subject.id === res.id || hiddenAgent(ctx, store, g.subject.id))) continue;
@@ -2064,6 +2296,8 @@ export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) 
       ...(follows ? { inherits: follows } : {}),
       // who a Files folder is open to (the record or the Space follows by default; "added" once it is closed to the people added)
       ...(res.type === "folder" ? { audience: audienceOf(res) } : {}),
+      // whether the caller may pass it on, which is also what moving it out of an agent's own folder asks
+      ...(res.type === "folder" || res.type === "file" ? { can: rightsOf(ctx, store, res) } : {}),
     };
   }
   const audience = audienceOf(res);
@@ -2210,7 +2444,9 @@ export async function audienceSet(
   const res = resourceOf(ctx, store, input.resource);
   if (input.follows !== undefined) {
     // a record's Files folder hangs under the record, so it is open to exactly who may see the record, and goes with it when the record is set apart
-    if (res.type !== "folder") raise(trace, "validation.bad_input", "only a Files folder can follow a record");
+    // a project follows its record too, so a record page closed to the people added closes the project with it; only the host makes a project follow (projects module)
+    if (res.type !== "folder" && !(res.type === "project" && isHostOwnService(ctx.principal)))
+      raise(trace, "validation.bad_input", "only a Files folder can follow a record");
     const rec = store.resources.get(input.follows);
     if (!rec || rec.type !== "record") raise(trace, "validation.not_found", "no such record");
     // the host's own sweeps (svc_host and the host's other own services, by name) bring old folders in line; any other caller, a tenant's service included, needs Manage on the folder like everyone else
@@ -2238,7 +2474,7 @@ export async function audienceSet(
   // A folder too, with Only people added or the whole Space, never Only me: the files folder of an agent a private chat made follows that chat (modules/chat/handlers/owned.ts), cut off from
   // the Space so the Space roles do not reach it, open to the chat's readers by grants, its owner, and the Space's owners and admins (KEEPERS) as a record only for people added is.
   // a folder, or an agent a private chat made (owner decision, 12 Nov 2026): cut off from the Space as a record only for people added is, so the Space roles do not reach it; the chat's readers
-  // hold it by grants of the chat's source, its owner keeps it, and the Space's owners and admins keep Manage (KEEPERS). An agent nobody may see reads as one that does not exist (host invoke)
+  // hold it by grants of the chat's source, its owner keeps it, and the Space's owners and admins keep Manage of a folder (KEEPERS), never of an agent. An agent nobody may see reads as one that does not exist (host invoke)
   const folder = res.type === "folder" || res.type === "agent";
   if (!RECORDS.has(res.type) && !folder)
     raise(trace, "validation.bad_input", "who it is open to is set on a record type, a record, a folder or an agent");
@@ -2253,6 +2489,8 @@ export async function audienceSet(
     !(opts?.hostNarrow === true && res.type === "folder")
   )
     must(ctx, store, res, "manage", "changing who it is open to");
+  if (input.audience !== undefined && notTheirsToShare(ctx, store, res))
+    raise(trace, "permission.no_grant", ONLY_ITS_PERSON);
   // a person's own press on a folder's audience (not an agent's, a service's or another capability's call on their behalf) is a choice the host's self-heal never undoes: recorded before anything else, so asking
   // again for what it already is counts too
   if (
@@ -2278,9 +2516,15 @@ export async function audienceSet(
     for (const g of [...store.grants.values()])
       if (g.resource.id === res.id && g.source === AUDIENCE_SOURCE) dropGrant(ctx, store, g);
     if (input.audience === "space") delete row["audience"];
-    else row["audience"] = input.audience;
+    else {
+      row["audience"] = input.audience;
+      // closing a thing takes it off every TV: what a TV shows, the whole room sees
+      for (const g of [...store.grants.values()])
+        if (g.resource.id === res.id && g.source?.startsWith("tv:")) dropGrant(ctx, store, g);
+    }
 
-    if (input.audience === "added")
+    // an agent for some people only, and a private agent's folder, never get the admins to keep them
+    if (input.audience === "added" && res.type !== "agent" && !privateHome(store, res))
       for (const role of KEEPERS)
         if (store.roles.has(role)) addGrant(ctx, store, res, { kind: "role", id: role }, "manage");
     // a record only for me stays with whoever set it, even when someone else made it
@@ -2324,6 +2568,7 @@ export async function makeOwner(ctx: ShareCtx, input: { resource: ResourceRef; p
   if (!to || to.kind !== "person" || to.status !== "active")
     raise(trace, "validation.bad_input", "Pick an active person in this Space.");
   if (input.personId === ctx.principal.id) raise(trace, "validation.bad_input", "It is already yours.");
+  checkSpaceGiven(ctx as AccessCtx, store, res.type, { kind: "person", id: input.personId });
   const wasFresh = isFresh(ctx, store, ss);
   const from = res.ownerId;
   // whatever the new owner held directly on it is now the owner's, so those grants go
@@ -2335,6 +2580,8 @@ export async function makeOwner(ctx: ShareCtx, input: { resource: ResourceRef; p
       g.source === undefined
     )
       dropGrant(ctx, store, g);
+  // the old owner's own row goes with the ownership; the new owner gets one below
+  for (const g of [...store.grants.values()]) if (g.resource.id === res.id && g.source === OWNER_SOURCE + res.id) dropGrant(ctx, store, g);
   res.ownerId = input.personId;
   // handed to a person: theirs, no longer the Space's (the host's mark goes, so a Space transfer leaves it)
   if (res.row?.["spaceOwned"] === true) {
@@ -2355,6 +2602,7 @@ export async function makeOwner(ctx: ShareCtx, input: { resource: ResourceRef; p
     };
     store.grants.set(g.id, g);
     ctx.emit("grant.created", g.id, { grantId: g.id, subject: g.subject, resource: g.resource, level: g.level });
+    keepOwnerRow(ctx, store, res, "manage");
   }
   changed(ctx, store, "assignment");
   commit(ctx, store, ss, wasFresh, [res.id], false);
@@ -2952,4 +3200,68 @@ export function keptBaseCheck(ctx: AccessCtx): { same: boolean; size: number } |
   let same = a.size === b.size;
   if (same) for (const [id, r] of b) if (a.get(id) !== r) same = false;
   return { same, size: a.size };
+}
+
+/**
+ * A chat narrowed to some people lets those people in with a grant each (modules/chat/handlers/reach-door.ts). This is the one way chat writes them: system only (a call another capability made, or the server's own
+ * service doing a backfill, where access.share would refuse for want of a delegator). It gives `use` on one thread to named people and takes it back from named people, tagged `reach:<thread>`, and does
+ * nothing else: no other level, no other source, no other resource type, no one who is not an active person. A direct call by a person or an agent is refused.
+ */
+export async function reachGrant(ctx: ShareCtx, input: { threadId: string; give?: string[]; revoke?: string[] }) {
+  const trace = ctx.trace.traceId;
+  // the host's own service (the backfill), or a call the chat module itself made: any other capability a person or an agent nests through is refused, whatever its depth
+  const c = ctx as ShareCtx & { depth?: number; forwarded?: boolean; callerCap?: string; callerModule?: string };
+  const fromChat =
+    isSystemCall(c) &&
+    c.forwarded !== true &&
+    // the module that owns the calling capability, set by the pipeline from the registry the host loaded: the name alone is not enough, an app a Space installs could declare a capability called chat.x
+    c.callerModule === "chat" &&
+    /^(threads|chat)\./.test(c.callerCap ?? "") &&
+    !isHostService(ctx.principal);
+  if (!isHostService(ctx.principal) && !fromChat)
+    raise(trace, "permission.no_grant", "Only the server lets people into a narrowed chat.");
+  await settleForWriter(ctx as AccessCtx);
+  const actx = ctx as AccessCtx;
+  const store = storeOf(actx);
+  const ss = shareOf(actx);
+  const res = store.resources.get(input.threadId);
+  if (!res || res.type !== "thread") raise(trace, "validation.not_found", "no such thread");
+  const source = `reach:${res.id}`;
+  const wasFresh = isFresh(actx, store, ss);
+  let given = 0;
+  let taken = 0;
+  for (const person of input.revoke ?? []) {
+    for (const g of [...store.grants.values()]) {
+      if (g.source !== source || g.subject.kind !== "person" || g.subject.id !== person || g.resource.id !== res.id) continue;
+      store.grants.delete(g.id);
+      taken++;
+      ctx.emit("grant.revoked", g.id, { grantId: g.id, subject: g.subject, resource: g.resource, reason: "unshared" });
+    }
+  }
+  for (const person of input.give ?? []) {
+    const p = store.principals.get(person);
+    if (!p || p.kind !== "person" || p.status !== "active") raise(trace, "validation.not_found", "no such person");
+    const had = [...store.grants.values()].some(
+      (g) => g.source === source && g.subject.kind === "person" && g.subject.id === person && g.resource.id === res.id,
+    );
+    if (had) continue;
+    const grant: GrantRec = {
+      id: nid("gnt"),
+      subject: { kind: "person", id: person },
+      resource: { type: res.type, id: res.id },
+      level: "use",
+      conditions: {},
+      by: ctx.principal.id,
+      createdAt: ctx.now(),
+      source,
+    };
+    store.grants.set(grant.id, grant);
+    given++;
+    ctx.emit("grant.created", grant.id, { grantId: grant.id, subject: grant.subject, resource: grant.resource, level: "use", source });
+  }
+  if (given + taken > 0) {
+    changedGrants(actx, store);
+    commit(actx, store, ss, wasFresh, [res.id], false);
+  }
+  return { given, taken };
 }

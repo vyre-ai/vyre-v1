@@ -1,5 +1,7 @@
 // Compact a chat (engine.compact, lane l-sessions): free the context of the agent's engine, keeping what the person names, and say so in one calm line with the new context figure.
 //
+// One path (DESIGN-one-engine slice 5): a session that compacts itself is asked to (compactsInSession). The engine's loop (every key account) shortens its stored log, the
+// same compaction it makes by itself at its token trigger (a fresh start from one summary), with what the person names at the head; Claude Code runs its own. Codex and Grok have none, and Vyre's summary is theirs.
 //   Claude Code   its own compact: `/compact <what to keep>` goes to the chat's engine session (the warm process, or one started with `--resume <id>`), which summarises itself and reports
 //                 compact_boundary with the tokens before and after. The engine keeps its session id, so the next turn goes on in it.
 //   Codex, Grok   a headless run has no compact Vyre can ask for (Codex exec has none; Grok's /compact takes no instructions and is not proven headless), so Vyre compacts for them: it writes a
@@ -24,18 +26,28 @@ import { ROLL } from "../../agent/src/transcript/rollover.ts";
 import { tokensOfChars } from "../../agent/src/transcript/tokens.ts";
 import { windowFor } from "../../agent/src/transcript/windows.ts";
 import { chatSettings } from "./chat-settings.ts";
+import { noteHandoff } from "./context.ts";
 import type { ChatSettings } from "./chat-settings.ts";
 import { forgetSessions, keepEvery, lastCompaction, saveCompaction } from "./cli-sessions.ts";
 import type { Compaction } from "./cli-sessions.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import type { PostAs } from "./handlers/bridge.ts";
+import { CLI_DRIVERS } from "./node-turns.ts";
 import { mintId } from "./projections.ts";
 import type { Db } from "./projections.ts";
 
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
 
-/** Engines that compact their own context when asked (a headless `/compact <instructions>`). */
-export const NATIVE_COMPACT: ReadonlySet<string> = new Set(["claude_code"]);
+/**
+ * Whether the agent's own session compacts itself when asked: every account on the engine's loop (a key) and Claude Code. The one place this is decided; Codex and Grok leave
+ * it when they move onto the loop.
+ */
+export const compactsInSession = (account: Pick<ResolvedAccount, "driver">): boolean =>
+  onEngineLoop(account) || account.driver === "claude_code";
+
+/** The account's turns run on the engine's loop (every key account; the subscriptions follow as their ports land), which keeps its own stored log and compacts it in the session. */
+// By driver, not by kind: "Codex, with an API key" is an api_key account that runs on the Codex program, not on the loop.
+export const onEngineLoop = (account: Pick<ResolvedAccount, "driver">): boolean => !CLI_DRIVERS.has(account.driver);
 const ENGINE_NAME: Readonly<Record<string, string>> = { claude_code: "Claude Code", codex: "Codex", grok: "Grok" };
 
 /** The latest messages written into Vyre's summary word for word (cut), after the rolling summary. */
@@ -164,7 +176,8 @@ export function createCompactor(d: CompactDeps) {
         turnId,
         agent,
         trigger: null,
-        history: [],
+        // the chat itself: the engine's loop compacts it when it has no log of its own yet (Claude Code reads its own session and ignores it)
+        history: d.engine()?.messages(req.threadId) ?? [],
         listeners: [],
         asker: req.asker,
         compact: { keep: req.keep },
@@ -279,6 +292,7 @@ export function createCompactor(d: CompactDeps) {
           .find((a) => a.id === req.agentId)?.model ??
         null;
       const c = await vyre(req, model, account?.provider ?? null);
+      noteHandoff(req.threadId, "Your earlier context was rolled over to keep the window small, so you start fresh. Carry on as the same agent.", req.agentId);
       const line = `Started a fresh session to keep the window from filling (it was ${Math.round(share * 100)}% full, ${why}). The summary and the latest messages carry over.${c.used !== null && c.window !== null ? ` Context now about ${k(c.used)} of ${k(c.window)} tokens.` : ""}`;
       await say(req, line);
       return {
@@ -307,7 +321,7 @@ export function createCompactor(d: CompactDeps) {
           .find((a) => a.id === req.agentId)?.model ??
         null;
       let fellBack: string | undefined;
-      if (account && NATIVE_COMPACT.has(account.driver)) {
+      if (account && compactsInSession(account)) {
         const r = await native(req, account, s);
         if (r.ok) {
           const window = windowFor(model, account.provider);
@@ -334,7 +348,7 @@ export function createCompactor(d: CompactDeps) {
             fellBack: false,
           };
         }
-        const name = ENGINE_NAME[account.driver] ?? account.driver;
+        const name = ENGINE_NAME[account.driver] ?? "The agent's session";
         fellBack =
           r.code === "engine.session_gone"
             ? `${name} no longer had this chat's session, so Vyre compacted it from the chat's summary.`

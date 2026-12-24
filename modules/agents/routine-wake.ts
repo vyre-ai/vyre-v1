@@ -5,9 +5,19 @@
 // and agents.routine.fire starts nothing for a routine that is gone, off, paused or no longer agrees, so the gap between the two writes cannot make a Run.
 import { ensure, nextRun, routineBy } from "./projections.ts";
 import type { AgentsCtx } from "./projections.ts";
+import { movedOn } from "./routine-fired.ts";
 import { isSelfPaused } from "./routine-guard.ts";
 
 type Row = Record<string, unknown>;
+/** All of these writes or none of them. */
+export const together = (db: AgentsCtx["db"], fn: () => void): void => (db.batch ? db.batch(fn) : fn());
+/** The routine takes the wake's time, and it is remembered that this server moved it. */
+const follow = (ctx: AgentsCtx, routineId: string, nextAt: number): void =>
+  together(ctx.db, () =>
+    movedOn(ctx.db, routineId, () =>
+      ctx.db.run("UPDATE agents_routine SET nextRunAt = ?, updatedAt = ? WHERE id = ?", nextAt, ctx.now(), routineId),
+    ),
+  );
 const MIRROR_STALE_MS = 15 * 60_000;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -15,8 +25,10 @@ export interface WantWake {
   routineId: string;
   agentId: string;
   ownerId: string;
-  /** the routine's cron (UTC); "" for a watcher, which has no clock */
+  /** the routine's cron; "" for a watcher, which has no clock */
   cron: string;
+  /** the zone the cron is read in: the routine's own */
+  tz: string;
   /** on: the routine is enabled, has a cron and is not paused */
   active: boolean;
   /** the instant the first fire is due, carried over exactly (the backfill); only the host may say it */
@@ -72,7 +84,7 @@ export async function applyWake(ctx: AgentsCtx, w: WantWake): Promise<boolean> {
       owner: { kind: "agent_routine", id: w.routineId },
       cap: "agents.routine.fire",
       input: { routineId: w.routineId },
-      when: { cron: w.cron, tz: "UTC" },
+      when: { cron: w.cron, tz: w.tz },
       kind: "routine",
       person: w.ownerId,
       agentId: w.agentId,
@@ -85,8 +97,8 @@ export async function applyWake(ctx: AgentsCtx, w: WantWake): Promise<boolean> {
     return true;
   }
   let changed = false;
-  if (have.when.cron !== w.cron || have.when.tz !== "UTC") {
-    await ctx.call("scheduler.reschedule", { scheduleId: have.id, when: { cron: w.cron, tz: "UTC" } });
+  if (have.when.cron !== w.cron || have.when.tz !== w.tz) {
+    await ctx.call("scheduler.reschedule", { scheduleId: have.id, when: { cron: w.cron, tz: w.tz } });
     changed = true;
   }
   if (!have.active) {
@@ -104,7 +116,7 @@ export async function mirrorFromWake(ctx: AgentsCtx, routineId: string): Promise
   const id = wakeIdOf(ctx.db, routineId);
   const wake = id ? await readWake(ctx, id) : undefined;
   if (!wake?.active || wake.nextAt === undefined) return undefined;
-  ctx.db.run("UPDATE agents_routine SET nextRunAt = ?, updatedAt = ? WHERE id = ?", wake.nextAt, ctx.now(), routineId);
+  follow(ctx, routineId, wake.nextAt);
   return wake.nextAt;
 }
 
@@ -149,12 +161,13 @@ export function wantOf(ctx: AgentsCtx, routineId: string): WantWake | undefined 
   const watcher =
     (ctx.db.all("SELECT 1 AS x FROM agents_routine_watch WHERE routineId = ?", routineId) as Row[]).length > 0;
   const paused = isSelfPaused(ctx.db, routineId);
-  const active = r.enabled && !watcher && !paused && r.cron !== "" && nextRun(r.cron, ctx.now()) !== null;
+  const active = r.enabled && !watcher && !paused && r.cron !== "" && nextRun(r.cron, ctx.now(), r.tz) !== null;
   return {
     routineId: r.id,
     agentId: r.agentId,
     ownerId: r.ownerId,
     cron: r.cron,
+    tz: r.tz,
     active,
     ...(r.nextRunAt !== undefined ? { nextAt: r.nextRunAt } : {}),
   };
@@ -178,7 +191,7 @@ export async function reconcileWakes(ctx: AgentsCtx): Promise<string[]> {
     if (changed && want.active) await mirrorFromWake(ctx, want.routineId);
     const now = wakeIdOf(ctx.db, want.routineId);
     const wake = now ? await readWake(ctx, now) : undefined;
-    if (!before || !had || had.active !== want.active || had.when.cron !== want.cron) touched.push(want.routineId);
+    if (!before || !had || had.active !== want.active || had.when.cron !== want.cron || (want.active && had.when.tz !== want.tz)) touched.push(want.routineId);
     // the mirror follows the wake: an active wake's next time is the routine's next time
     if (wake?.active && wake.nextAt !== undefined && want.active) {
       const r = routineBy(ctx.db, want.routineId);
@@ -188,12 +201,7 @@ export async function reconcileWakes(ctx: AgentsCtx): Promise<string[]> {
         r?.nextRunAt !== undefined && r.nextRunAt <= ctx.now() && ctx.now() - r.nextRunAt < MIRROR_STALE_MS;
       // and only forward: a mirror ahead of the wake is a Run that an rc.27 build already started and moved on; moving it back would start that time again
       if (r && (r.nextRunAt === undefined || wake.nextAt > r.nextRunAt) && !waiting) {
-        ctx.db.run(
-          "UPDATE agents_routine SET nextRunAt = ?, updatedAt = ? WHERE id = ?",
-          wake.nextAt,
-          ctx.now(),
-          want.routineId,
-        );
+        follow(ctx, want.routineId, wake.nextAt);
         touched.push(want.routineId);
       }
     }

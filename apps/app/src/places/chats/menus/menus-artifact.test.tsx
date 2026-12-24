@@ -62,7 +62,7 @@ function scripted(): { rt: ShellRuntime; calls: { cap: string; input: Record<str
   };
   const rt = {
     call,
-    me: { id: "usr_me", name: "Imran" },
+    me: { id: "usr_me", name: "Ilian" },
     space: { id: "s", kind: "team", name: "Northwind" },
     open: () => undefined,
     clock: () => ({ now: 1_762_000_000_000 }),

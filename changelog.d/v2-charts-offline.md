@@ -1,0 +1,1 @@
+- Home says you are offline, or that it could not load, with Try again, instead of calling the screen empty. It fills in by itself when the connection returns.

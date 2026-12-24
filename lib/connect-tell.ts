@@ -13,5 +13,5 @@ export const TELL = {
   older_way: (t: string) =>
     `${t} has its own place under Connections in the Vault, not a card. Say so in one line; build no connector.`,
   no_connector: (t: string) =>
-    `No connector for ${t} yet. Build one (connectors_init, connectors_define, connectors_publish), then call vault_connect again.`,
+    `No connector for ${t}. With an API: connectors_init, connectors_define, connectors_publish, then retry. Without: use the browser.`,
 } as const;

@@ -11,7 +11,7 @@ Schedule a capability call at a time or on a cron as a principal, with an if-mis
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

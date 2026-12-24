@@ -245,7 +245,7 @@ test(
       to: { kind: "person", id: w.ana.id },
     });
     assert.equal(handed.status, 200, JSON.stringify(handed.data));
-    const ran = await w.owner.call("agents.routine.run_now", { agentId: w.agent, routineId });
+    const ran = await w.ana.call("agents.routine.run_now", { agentId: w.agent, routineId });
     assert.equal(ran.status, 200, JSON.stringify(ran.data));
     const got = await w.waitFor("routine-ana");
     assert.match(

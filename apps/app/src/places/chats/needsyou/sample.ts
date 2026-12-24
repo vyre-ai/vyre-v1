@@ -7,6 +7,7 @@ import { screensById } from "../../../../../../generated/screens.ts";
 import { fixtureFor, nameOf, namesFor } from "../../../fixtures/index.ts";
 import type { Connection, NeedsNav, NeedsYouData } from "./data.tsx";
 import type { Item, Reason, Task } from "./model.ts";
+import type { UndoneLine } from "./NotDone.tsx";
 
 /** Friday 24 October 2025, 10:00 (UTC, so every machine prints the same times). */
 export const SAMPLE_NOW = Date.UTC(2025, 9, 24, 10, 0, 0);
@@ -14,10 +15,10 @@ const at = (m: number, d: number, h: number, min = 0): number => Date.UTC(2025, 
 
 export type Variant = "northwind" | "harbor";
 
-export const ME = "usr_imran";
+export const ME = "usr_ilian";
 export const NAMES: Record<string, string> = {
   ...namesFor("harbor"),
-  ...namesFor("northwind", { usr_imran: "You", role_finance: "Finance" }),
+  ...namesFor("northwind", { usr_ilian: "You", role_finance: "Finance" }),
 };
 const SOURCES: Record<string, string> = {
   "chat:c3": "October invoices",
@@ -193,7 +194,7 @@ export function northwindTasks(): { task: Task; reason: Reason; handledBy?: stri
                 input: {
                   to: [{ address: "accounts@harlowprice.test", name: "Harlow & Price", contactId: "rec_hp" }],
                   subject: "ATP worksheet due Nov 12",
-                  text: "Hello,\n\nThe quarterly worksheet is due Nov 12. The link is below; it takes about ten minutes.\n\nThanks,\nImran",
+                  text: "Hello,\n\nThe quarterly worksheet is due Nov 12. The link is below; it takes about ten minutes.\n\nThanks,\nIlian",
                   contactId: "rec_hp",
                 },
               },
@@ -317,7 +318,7 @@ export interface Sample {
   failNext(cap: string): void;
 }
 
-export function createSample(variant: Variant = "northwind", o: { online?: boolean; empty?: boolean } = {}): Sample {
+export function createSample(variant: Variant = "northwind", o: { online?: boolean; empty?: boolean; left?: readonly UndoneLine[]; leftFails?: boolean } = {}): Sample {
   const replica = createFakeReplica(variant);
   const calls: { cap: string; input: unknown }[] = [];
   const opened: string[] = [];
@@ -329,6 +330,7 @@ export function createSample(variant: Variant = "northwind", o: { online?: boole
     "needs",
     seed.map((x) => ({ id: x.task.id, ...x })),
   );
+
 
   const rows = (): (Item & Row)[] => replica.rows("needs") as unknown as (Item & Row)[];
   const clean = (x: Item & Row): Item => {
@@ -354,6 +356,10 @@ export function createSample(variant: Variant = "northwind", o: { online?: boole
     return next.task;
   };
   const writes: Record<string, (input: any) => unknown> = {
+    "gate.left.clear": (i: { ids: string[] }) => {
+      setLeft(leftNow.data.lines.filter((l) => !i.ids.includes(l.id)));
+      return { cleared: i.ids.length };
+    },
     // the record a held send is about, for its peek
     "records.get": (i: { type: string; recordId: string }) => {
       if (i.type !== "company") throw new Error("not a contact");
@@ -397,8 +403,25 @@ export function createSample(variant: Variant = "northwind", o: { online?: boole
       return () => void listeners.delete(l);
     },
   };
+  // a list only people have is read by its capability, like the real session's hooks do
+  let leftNow: { status: "ready"; data: { lines: UndoneLine[] } } = { status: "ready", data: { lines: [...(o.left ?? [])] } };
+  const leftHeard = new Set<() => void>();
+  const setLeft = (lines: UndoneLine[]): void => {
+    leftNow = { status: "ready", data: { lines } };
+    for (const l of [...leftHeard]) l();
+  };
+  const leftFailed = { status: "loading", error: { message: "The list could not be read." } };
+  const screens = Object.assign(createScreenHooks(replica, screensById), {
+    capQuery: () => ({
+      getSnapshot: () => (o.leftFails === true ? leftFailed : leftNow),
+      subscribe: (l: () => void) => {
+        leftHeard.add(l);
+        return () => void leftHeard.delete(l);
+      },
+    }),
+  });
   const data: NeedsYouData = {
-    screens: createScreenHooks(replica, screensById),
+    screens,
     async call(cap, input) {
       calls.push({ cap, input });
       if (failing.delete(cap)) throw new Error(`${cap} failed`);

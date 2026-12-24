@@ -630,9 +630,11 @@ export function preview(
   buf: Buffer,
   values: Record<string, unknown>,
   given: string[],
-): { excerpt: Excerpt[]; missing: string[]; unused: string[] } {
+): { excerpt: Excerpt[]; missing: string[]; unused: string[]; parts: string[] } {
   const r = render(buf, values, true);
-  return { excerpt: excerptOf(r.zip, r.marks), missing: r.missing, unused: unusedOf(buf, given) };
+  // every part of the Word file, headers, footers and links too: the excerpt is capped and shows the body alone
+  const parts = Object.keys(r.zip.files).sort().map((n) => `${n}\n${r.zip.files[n]?.asText() ?? ""}`);
+  return { excerpt: excerptOf(r.zip, r.marks), missing: r.missing, unused: unusedOf(buf, given), parts };
 }
 
 /** Keys the caller gave that no tag reads. */
@@ -869,12 +871,13 @@ export async function valuesOf(
   ctx: Ctx,
   o: Record<string, unknown>,
   info: Placeholders | null,
-): Promise<{ values: Record<string, unknown>; given: string[] }> {
+): Promise<{ values: Record<string, unknown>; given: string[]; madeFrom: string[] }> {
   const explicit = optRec(ctx, o, "values") ?? {};
   const mapping = optRec(ctx, o, "mapping");
   const recordId = optStr(ctx, o, "recordId");
   let values: Record<string, unknown> = {};
   const given = leafKeys(explicit);
+  const madeFrom = recordId === undefined ? [] : [recordId];
   if (recordId !== undefined) {
     // records.get reads a record by type and id: the type comes from values.recordType, or is looked up from the id (the read that finds it is the read)
     const typeGiven = typeof explicit.recordType === "string" ? explicit.recordType : undefined;
@@ -886,6 +889,8 @@ export async function valuesOf(
     if (!got.record) fail(ctx, "validation.not_found", "That record does not exist.");
     const rawFields = got.record?.fields;
     const own = isPlain(rawFields) ? rawFields : {};
+    // the record's links, by id: a linked record's words may be what fills a blank
+    madeFrom.push(...Object.values(own).flat().filter((v): v is string => typeof v === "string" && v.length < 100));
     if (mapping) {
       const keys: string[] = [];
       for (const key of Object.values(mapping)) {
@@ -920,7 +925,7 @@ export async function valuesOf(
       refuse(ctx, e);
     }
   }
-  return { values, given: given.filter((k) => k !== "recordType") };
+  return { values, given: given.filter((k) => k !== "recordType"), madeFrom };
 }
 
 /** What a template asks for, or null when it cannot be read (the fill then says why, in its own words). */
@@ -936,13 +941,14 @@ function asked(bytes: Buffer): Placeholders | null {
 export async function previewFill(
   ctx: Ctx,
   input: unknown,
-): Promise<{ excerpt: Excerpt[]; missing: string[]; unused: string[]; digest: string }> {
+): Promise<{ excerpt: Excerpt[]; missing: string[]; unused: string[]; digest: string; printed: string }> {
   const o = rec(ctx, input);
   const fileId = reqStr(ctx, o, "templateFileId");
   const bytes = await templateBytes(ctx, fileId);
   const { values, given } = await valuesOf(ctx, o, asked(bytes));
   try {
-    return { ...preview(bytes, values, given), ...(await askDigest(bytes, values)) };
+    const { parts, ...got } = preview(bytes, values, given);
+    return { ...got, ...(await askDigest(bytes, values)), printed: await askKey([parts, got.missing]) };
   } catch (e) {
     return refuse(ctx, e);
   }
@@ -956,7 +962,17 @@ export const baseName = (name: string): string => {
 /** Write a new file under the first free name: "<stem>.<ext>", then "<stem> 2.<ext>" and so on. An existing file is never replaced; a retry with the same key makes the same file once. */
 export async function saveNamed(
   ctx: Ctx,
-  f: { folderId: string; stem: string; ext: string; bytes: Uint8Array; mime: string; kind: string; key: string },
+  f: {
+    folderId: string;
+    stem: string;
+    ext: string;
+    bytes: Uint8Array;
+    mime: string;
+    kind: string;
+    key: string;
+    /** what the words in the file came from: the template, the record, what the record links to */
+    madeFrom: readonly string[];
+  },
 ): Promise<{ fileId: string; name: string; versionId: string }> {
   let created: { file?: { fileId?: unknown; name?: unknown } } | undefined;
   let name = "";
@@ -971,7 +987,7 @@ export async function saveNamed(
         kind: f.kind,
         // the caller's own key and the name tried, so a retry of this fill creates the same file once
         idempotencyKey: `${f.key}:${name}`,
-      })) as { file?: { fileId?: unknown; name?: unknown } };
+      }, { madeFrom: f.madeFrom })) as { file?: { fileId?: unknown; name?: unknown } };
     } catch (e) {
       if (isVyreError(e) && e.error.code === "validation.duplicate") continue;
       throw e;
@@ -1012,7 +1028,7 @@ export async function documentsFill(
   };
   const templateName = typeof template.file?.name === "string" ? template.file.name : "document.docx";
   const bytes = await templateBytes(ctx, templateFileId);
-  const { values, given } = await valuesOf(ctx, o, asked(bytes));
+  const { values, given, madeFrom } = await valuesOf(ctx, o, asked(bytes));
   let made: { buffer: Buffer; used: string[] };
   let unused: string[];
   try {
@@ -1041,6 +1057,7 @@ export async function documentsFill(
     bytes: out,
     mime: format === "pdf" ? "application/pdf" : DOCX_MIME,
     kind: format === "pdf" ? "pdf" : "document",
+    madeFrom: [templateFileId, ...madeFrom],
     key: `docfill:${optStr(ctx, o, "idempotencyKey") ?? `${templateFileId}:${await askKey([values, o.signingDate, o.name, format, (template.file as { version?: unknown } | undefined)?.version, intoFolderId, ctx.actingFor ?? ctx.principal.id, o.recordId])}`}`,
   });
   const { fileId, versionId } = saved;

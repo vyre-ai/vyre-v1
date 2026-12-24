@@ -32,6 +32,7 @@ function browser(answers: Record<string, (c: BrowserToolCall) => BrowserAnswer> 
       return up;
     },
     async tool(a) {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
       calls.push(a);
       if (refuse) throw refuse;
       return (
@@ -154,8 +155,10 @@ test("an agent that has its own computer still browses in the Space browser; nam
     frame: () => null,
     plan: () => null,
     drop() {},
+    jobDone() {},
     takeOver() {},
     watch() {},
+    linkHold() {},
   };
   try {
     const agent = w.agent();
@@ -304,7 +307,7 @@ test("the Vault channel rides every call as its asker, ends with the call, and t
     assert.equal(revoked, 1, "the look's channel ended with it");
     await tool["computers.chrome.fill"]!(dex, { fields: [{ ref: "e3", value: "#Dex_Site.password" }] });
     assert.notEqual(asked()[1]!.fill!.token, first.token, "a later call of the same person has a channel of its own");
-    assert.deepEqual([issued.length, revoked], [2, 2]);
+    assert.deepEqual([issued.length, revoked], [3, 3], "the look, then the fill and the judgement of it: one channel for each call");
     await tool["computers.chrome.fill"]!(agentCtx("agt_dex", OMAR), {
       fields: [{ ref: "e3", value: "#Dex_Site.password" }],
     });
@@ -350,7 +353,7 @@ test("a screenshot of a profile is kept in the agent's folder like any other", a
 
 // ---- who may watch and take over
 
-test("the profile access rule by how the agent is shared: private and personal only the owner; shared with named people they watch, owner and admins take over; the whole Space, owner and admins", () => {
+test("the profile access rule by how the agent is shared: private and personal only the owner; shared with named people they watch, only the owner takes over; the whole Space, only the owner", () => {
   const mk = (cls: "private" | "personal" | "shared" | "space", people: string[] = []) => ({
     agentId: "agt_x",
     ownerId: DANA,
@@ -358,19 +361,16 @@ test("the profile access rule by how the agent is shared: private and personal o
     people,
   });
   for (const cls of ["private", "personal"] as const) {
-    assert.equal(profileAccess(mk(cls), DANA, false), "owner");
-    assert.equal(profileAccess(mk(cls, [OMAR]), OMAR, true), "none", `${cls}: not even an admin`);
+    assert.equal(profileAccess(mk(cls), DANA), "owner");
+    assert.equal(profileAccess(mk(cls, [OMAR]), OMAR), "none", cls);
   }
-  assert.equal(profileAccess(mk("space"), DANA, false), "owner");
-  assert.equal(profileAccess(mk("space"), OMAR, true), "admin");
-  assert.equal(profileAccess(mk("space"), OMAR, false), "none", "a member who is not an admin");
-  assert.equal(profileAccess(mk("shared", [OMAR]), OMAR, false), "viewer", "a person it was shared with watches");
-  assert.equal(profileAccess(mk("shared", [OMAR]), OMAR, true), "admin", "an admin takes over");
-  assert.equal(profileAccess(mk("shared", [OMAR]), "usr_other", false), "none");
-  assert.equal(profileAccess(mk("shared", [OMAR]), "usr_other", true), "admin");
+  assert.equal(profileAccess(mk("space"), DANA), "owner");
+  assert.equal(profileAccess(mk("space"), OMAR), "none", "everybody else has a browser of their own");
+  assert.equal(profileAccess(mk("shared", [OMAR]), OMAR), "viewer", "a person it was shared with watches");
+  assert.equal(profileAccess(mk("shared", [OMAR]), "usr_other"), "none");
   assert.deepEqual(
-    ["owner", "admin", "viewer", "none"].map((x) => mayTakeOver(x as never)),
-    [true, true, false, false],
+    (["owner", "viewer", "none"] as const).map((x) => mayTakeOver(x)),
+    [true, false, false],
   );
 });
 
@@ -577,6 +577,7 @@ test("while a person holds an agent's browser the agent's tools are refused with
       return true;
     },
     async tool(a) {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
       calls.push(a);
       if (held.has(a.profileId) && a.by !== "person")
         throw new ToolError("paused", "A person has the controls. The tools wait until they give them back.");
@@ -677,8 +678,18 @@ test("while a person holds an agent's browser the agent's tools are refused with
     }
     await assert.rejects(
       () => tool["computers.browser.take_over"]!(omar.ctx, { agentId: "agt_dex" }),
-      /Someone else has the controls/,
-      "a second person is refused while it is held",
+      /You cannot watch this agent.s browser/,
+      "somebody who does not own the agent is refused",
+    );
+    await assert.rejects(
+      () => tool["computers.browser.give_back"]!(omar.ctx, { agentId: "agt_dex" }),
+      /You cannot watch this agent.s browser/,
+      "and cannot end what the owner does either",
+    );
+    await assert.rejects(
+      () => tool["computers.chrome.state"]!(ag.ctx, {}),
+      (e) => /A person has the controls/.test(JSON.stringify(e)),
+      "the owner still has the controls after both",
     );
     await tool["computers.browser.give_back"]!(dana.ctx, { agentId: "agt_dex" });
     const out = await tool["computers.chrome.state"]!(ag.ctx, {});
@@ -703,6 +714,7 @@ function holdingBrowser(o: { giveBackFails?: boolean } = {}) {
       return true;
     },
     async tool(a) {
+    if (a.tool === "chrome_judge") return { judged: true, act: "none", kind: "none", why: "", cantTell: false, origin: "https://x.test", path: "/", stable: "" };
       calls.push(a);
       lastActiveAt = Date.now();
       if (a.hold !== undefined) {

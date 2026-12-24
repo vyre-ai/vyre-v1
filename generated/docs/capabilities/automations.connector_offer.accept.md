@@ -11,7 +11,7 @@ Accept a connector setup offer. Accepting is final for that Vault item.
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

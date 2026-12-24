@@ -1,0 +1,1 @@
+- An automation that keeps failing tells you once, by its name, and says when what it works on is gone. Its own page says why it stopped last time.

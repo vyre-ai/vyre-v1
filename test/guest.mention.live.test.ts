@@ -103,12 +103,12 @@ test("a guest changes nobody's roster and starts no turn by any door: an agent o
         .sort();
     const before = { reply: await agentsOf(reply), main: await agentsOf(thread) };
     // the agent that is not in the channel, named in the reply thread
-    const out = await g.call("chat.post", {
-      threadId: reply,
-      body: "@Ledger please look",
-      mentions: [{ kind: "agent", id: w.otherAgent }],
-    });
-    assert.equal(out.status, 200, "it is delivered as a plain mention");
+    const naming = (id: string) =>
+      g.call("chat.post", { threadId: reply, body: "@Ledger please look", mentions: [{ kind: "agent", id }] });
+    assert.equal((await naming(w.otherAgent)).status, 404, "the guest cannot know that agent");
+    assert.equal((await naming(`agt_${"0".repeat(32)}`)).status, 404, "and one that never was reads the same");
+    const out = await g.call("chat.post", { threadId: reply, body: "@Ledger please look" });
+    assert.equal(out.status, 200, "the words alone are only words");
     // an agent of the channel answered by reply-to, a reaction, a slash command, text that looks like a mention, a quote
     const mine = (out.data.messageId ?? out.data.message?.messageId ?? out.data.message?.id) as string;
     assert.equal(
@@ -139,9 +139,7 @@ test("a guest changes nobody's roster and starts no turn by any door: an agent o
           {
             type: "from_thread",
             v: 1,
-            id: "blk_x",
             data: { threadId: w.other.mainThreadId, messageId: "msg_x" },
-            state: "done",
           },
         ],
       },

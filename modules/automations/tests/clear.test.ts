@@ -169,6 +169,8 @@ test("what a trigger looked at is told check by check, and it is the same answer
     want: "signed",
     got: "proposal",
   });
+  const again = explainMatch(SIGNED, { ...ev({ stage: "signed" }), payload: { recordId: "rec_1", type: "customer", fields: { stage: "signed" }, prev: { stage: "signed" } } });
+  assert.equal(again.ok, false, "saved again as it was");
   const other = explainMatch(SIGNED, ev({ owner: "Lena" }));
   assert.deepEqual(other.checks[other.checks.length - 1], {
     ok: false,

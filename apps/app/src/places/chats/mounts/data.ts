@@ -308,20 +308,10 @@ export function terminalData(
 
 /* ---------- the doors: what each click does ---------- */
 
-/** The chat to open for an agent: the newest open chat it leads, else a new one (chat.start). Null when neither could be had. */
+/** The person's one main chat with an agent (threads.main finds it or makes it). Null when it could not be had. */
 export async function chatWith(rt: Pick<ShellRuntime, "call">, agentId: string): Promise<string | null> {
   try {
-    const out = (await rt.call("threads.list", { kind: ["chat"], limit: 50 })) as CapMap["threads.list"]["out"];
-    const mine = out.threads
-      .filter((t) => t.closedAt === undefined && t.agents.some((a) => a.agentId === agentId && a.mode === "lead"))
-      .sort((a, b) => (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt))[0];
-    if (mine) return mine.threadId;
-  } catch {
-    // no list to read from: a new chat is started below
-  }
-  try {
-    const out = await rt.call("chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: newKey() });
-    return (out as { thread?: { threadId?: string } } | null)?.thread?.threadId ?? null;
+    return ((await rt.call("threads.main", { agentId, idempotencyKey: newKey() })) as CapMap["threads.main"]["out"]).thread.threadId;
   } catch {
     return null;
   }

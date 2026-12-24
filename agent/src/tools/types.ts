@@ -75,9 +75,10 @@ export interface ThreadFacts {
   planMode: boolean;
   /**
    * The chat's mode (threads.set_mode). "ask": a tool that changes or sends something is held for a yes before it runs (the Gate parks it). "auto": tools run at once, and the Gate still holds whatever leaves Vyre.
+   * "never": as auto, and what the Gate would hold is refused at once, so nothing waits (host/src/invoke.ts).
    * "plan" is the same as planMode true. Absent: no mode is known (a step, an outside caller), and nothing extra is held.
    */
-  mode?: "ask" | "auto" | "plan";
+  mode?: "ask" | "auto" | "plan" | "never";
 }
 
 export interface AgentRules {
@@ -94,6 +95,8 @@ export interface ToolCtx {
   asker: string;
   thread: ThreadFacts;
   rules?: AgentRules;
+  /** The lists as they are now, for work that goes on while a person can change them (a running script). Throws when they cannot be read. */
+  rulesNow?(): Promise<AgentRules>;
   /** AI provider of the running engine, for label vs provider. */
   provider?: string;
   turnId?: string;

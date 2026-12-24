@@ -32,6 +32,8 @@ export interface JoinFlowProps {
   invite: JoinInvite;
   expired?: boolean;
   initial?: Partial<FlowState>;
+  /** told of every change, so the host can keep what was typed through a reload */
+  onState?: (s: FlowState) => void;
   isTaken?: (username: string) => boolean;
   /** freeze the setup run where it is (screenshots) */
   hold?: boolean;
@@ -101,6 +103,11 @@ function JoinFlowForHost(props: JoinFlowProps) {
     undefined,
     () => initialState(invite, props.initial),
   );
+
+  const tell = props.onState;
+  useEffect(() => {
+    tell?.(state);
+  }, [state, tell]);
 
   // Discovery can finish while the person types or submits. Refresh only Space metadata;
   // the reducer and in-flight sign-in state keep the entered credentials and current stage.

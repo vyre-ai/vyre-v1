@@ -115,6 +115,7 @@ export default defineManifest({
       "governance.retention.set",
       "Set retention for one kind (for example 90d, 2y, forever), or for one record type when the kind is records",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         ...V,
         in: {
           kind,
@@ -131,6 +132,7 @@ export default defineManifest({
       },
     ),
     write("governance.retention.reset", "Put one kind back to its default", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       ...V,
       in: { kind, recordType: recordTypeOpt },
       out: { row: retentionRow },
@@ -149,6 +151,7 @@ export default defineManifest({
       team: true,
     }),
     write("governance.jobs.run_now", "Run one retention job now", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       ...V,
       idem: "key",
       in: { kind },
@@ -164,6 +167,7 @@ export default defineManifest({
       "governance.jobs.tick",
       "System: the daily job for one kind; deletes or compacts what is past retention and skips what a hold covers",
       {
+        gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
         ...V,
         in: { kind },
         out: { removed: t.int({ minimum: 0 }), skippedOnHold: t.int({ minimum: 0 }) },
@@ -197,6 +201,7 @@ export default defineManifest({
       },
     ),
     write("governance.holds.release", "Release a hold", {
+      gate: { act: "authority", scope: "data", when: "gate.by_actor(input)" },
       ...V,
       in: { target: holdTarget },
       out: ok,

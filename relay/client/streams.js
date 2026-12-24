@@ -1,7 +1,7 @@
 // @ts-check
 // The live sockets a page may open through the relay: one list, read by the page's shim (wsshim.js), the worker's bridge (wsbridge.js ALLOWED) and the worker's page list (shell/live.js PAGE_STREAMS).
 // Before this list each of the three kept its own copy, and a socket the app opened that none of them knew (the terminal screen, the browser view) went to the relay's web address as a plain WebSocket, got
-// the shell page back, and sat on "Reconnecting" for ever (Meier, 30 Nov 2026). Add a stream here and nowhere else; apps/app/tests/live-sockets.test.ts fails when the app opens a socket this list lacks.
+// the shell page back, and sat on "Reconnecting" for ever (Larkin, 30 Nov 2026). Add a stream here and nowhere else; apps/app/tests/live-sockets.test.ts fails when the app opens a socket this list lacks.
 //
 // `path` is the pathname with no query; the query (a ticket, a token) is allowed after it. `pattern` is a pathname regular expression's source, for a path that carries an id.
 

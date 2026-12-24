@@ -17,7 +17,7 @@ export const isTurnStatus = (b: Pick<MessageBlock, "type">): boolean => b.type =
 export const isSystemLine = (m: Pick<Message, "body" | "blocks">): boolean =>
   m.body.trim() === "" &&
   m.blocks.length > 0 &&
-  m.blocks.every((b) => isTurnStatus(b) && ["note", "device_wait", "trashed"].includes(str(dataOf(b).state)));
+  m.blocks.every((b) => isTurnStatus(b) && ["note", "device_wait", "trashed", "turn_on"].includes(str(dataOf(b).state)));
 
 /** A message that only says a turn failed: no words of its own. A failure that kept the reply's words is never dropped. */
 const onlyFailure = (m: Pick<Message, "body" | "blocks">): boolean =>
@@ -97,10 +97,35 @@ const STATUS_WORDS: Record<
     next: [{ key: "connect_ai", label: "Connect an account" }],
     retryable: true,
   },
+  "engine.license": {
+    message: say("engine.license"),
+    cause: "Nothing is deleted. Renew the license in Settings, under License, and agents pick up where they left off.",
+    retryable: true,
+  },
+  "engine.no_license": {
+    message: say("engine.no_license"),
+    cause: "Enter a license code in Settings, under License, and agents start working.",
+    retryable: true,
+  },
+  "engine.license_unreadable": {
+    message: say("engine.license_unreadable"),
+    cause: "Open Settings, then License.",
+    retryable: true,
+  },
   "engine.vault_locked": {
     message: say("engine.vault_locked"),
     cause: "Your AI sign-in cannot be opened until you are signed in on a device. Open Vyre there, then send again.",
     retryable: true,
+  },
+  "validation.not_found": {
+    message: say("validation.not_found"),
+    cause: "It may have been deleted or moved. Say what to use instead, and send that.",
+    retryable: false, // it would look for the same thing again
+  },
+  "engine.key_held": {
+    message: say("engine.key_held"),
+    cause: "A person's yes comes first. Approve it in Needs you, and this answer goes on by itself.",
+    retryable: false, // the approval runs it again: sending the message again would only ask a second time
   },
   "engine.signin_unopenable": {
     message: say("engine.signin_unopenable"),
@@ -202,6 +227,11 @@ const STATUS_WORDS: Record<
     next: [{ key: "pick_model", label: "Choose a model" }],
     retryable: false,
   },
+  "engine.spend_limit": {
+    message: "A spending limit is used up.",
+    cause: "Raise it in Needs you, or wait for the limit to start again.",
+    retryable: true,
+  },
   "engine.no_model_works": {
     message: say("engine.no_model_works"),
     cause: "Check your AI accounts, then try again.",
@@ -241,6 +271,13 @@ const STATUS_WORDS: Record<
     next: [{ key: "connect_ai", label: "Use another account" }],
     retryable: true,
   },
+  "engine.goal_budget": {
+    message: say("engine.goal_budget"),
+    cause: "Raise the goal's budget, then try again.",
+    retryable: true,
+  },
+  "engine.ai_paused": { message: say("engine.ai_paused"), cause: "An admin can resume it in the Console, under Spend and limits.", retryable: true },
+  "engine.goal_budget_busy": { message: say("engine.goal_budget_busy"), retryable: true },
   "provider.unavailable": { message: say("provider.unavailable"), retryable: true },
   "provider.overloaded": { message: say("provider.overloaded"), retryable: true },
   "provider.network": {
@@ -272,7 +309,7 @@ const STATUS_WORDS: Record<
   },
   turn_timeout: { message: say("turn_timeout"), retryable: true },
   paid_fallback: {
-    message: "This account is out for now.",
+    message: say("paid_fallback"),
     cause: "A paid key could answer. It is in your Tasks for you to say yes.",
     retryable: false,
   },
@@ -286,11 +323,18 @@ const STATUS_WORDS: Record<
     cause: "It may have done part of the work. Check before running it again.",
     retryable: true,
   },
+  host_restarted: {
+    message: say("host_restarted"),
+    cause: "It may have done part of the work. Check before running it again.",
+    retryable: true,
+  },
   agent_paused: {
     message: say("agent_paused"),
     cause: "Resume it from its page, then try again.",
     retryable: true,
   },
+  // nobody in this chat can resume it, so there is no way forward to offer
+  agent_owner_left: { message: say("agent_owner_left"), retryable: false },
   // deleted, or made in a private chat the asker is not in (owner decision, 12 Nov 2026): both read the same, so neither tells a hidden agent from a gone one
   agent_gone: { message: say("agent_gone"), retryable: false },
   no_asker: {
@@ -338,6 +382,7 @@ export const KNOWN_CODES: readonly string[] = Object.keys(STATUS_WORDS);
 export type StatusView =
   | { kind: "error"; block: MessageBlock }
   | { kind: "note"; id: string; text: string }
+  | { kind: "turnon"; id: string; taskId: string }
   | { kind: "approval"; id: string; taskId: string }
   | { kind: "wait"; id: string; text: string; action: { key: string; label: string } };
 
@@ -419,6 +464,8 @@ export function statusView(
   const d = dataOf(b);
   const state = str(d.state);
   if (state === "note" && str(d.text) !== "") return { kind: "note", id: b.id, text: str(d.text) };
+  // an agent has tools off that its owner can turn on: the question is here too (turn-on-card.tsx)
+  if (state === "turn_on" && str(d.taskId) !== "") return { kind: "turnon", id: b.id, taskId: str(d.taskId) };
   // a chat pinned to the person's computer waits for it, quietly, with the way to run it on the server instead
   if (state === "device_wait")
     return { kind: "wait", id: b.id, text: str(d.text) || DEVICE_WAIT_TEXT, action: { ...RUN_ON_SERVER } };
@@ -458,8 +505,30 @@ export function statusView(
     };
   if (state === "waiting" && str(d.taskId) !== "") return { kind: "approval", id: b.id, taskId: str(d.taskId) };
   if (state === "waiting") return { kind: "note", id: b.id, text: "Waiting for your approval." };
+  // a goal's budget: the work goes on when it is raised, so there is no time to say and nothing to press here
+  if (str(d.code) === "engine.goal_budget" && typeof d.waits === "number" && Number.isFinite(d.waits))
+    return { kind: "note", id: b.id, text: `${say("engine.goal_budget")} This goes on when the budget is raised.` };
+  if (str(d.code) === "engine.goal_budget_busy" && typeof d.waits === "number" && Number.isFinite(d.waits))
+    return { kind: "note", id: b.id, text: `${say("engine.goal_budget_busy")} This goes on when that is finished.` };
+  // somebody paused all AI: their reason is in the words the server sends
+  if (str(d.code) === "engine.ai_paused" && typeof d.waits === "number" && Number.isFinite(d.waits))
+    return { kind: "note", id: b.id, text: `${str(d.detail) || say("engine.ai_paused")}${/[.!?]$/.test(str(d.detail) || ".") ? "" : "."} This goes on when AI is resumed.` };
+  // a full AI plan: the work was not lost and goes on by itself, so this is a wait, with the way to start it now
+  const paid = str(d.code) === "paid_fallback";
+  if ((paid || str(d.code) === "provider.rate_limited") && typeof d.waits === "number" && Number.isFinite(d.waits)) {
+    const text = paid
+      ? `This account is out for now. This goes on by itself when it is back, or at once if you say yes to the paid key in Tasks.`
+      : `Your AI account reached its usage limit. This goes on by itself ${resetWords(d.waits)}.`;
+    return str(d.turnId) !== ""
+      ? { kind: "wait", id: b.id, text, action: { key: `continue_turn:${str(d.turnId)}`, label: "Try now" } }
+      : { kind: "note", id: b.id, text };
+  }
   let w = wordsFor(str(d.code));
-  if (str(d.code) === "engine.model_unavailable" && str(d.detail) !== "") w = { ...w, message: str(d.detail) };
+  // these say which model, which rule or whose limit in their own words
+  const own = ["engine.model_unavailable", "engine.policy_model", "engine.spend_limit"].includes(str(d.code));
+  if (own && str(d.detail) !== "") w = { ...w, message: str(d.detail) };
+  // the sentence for a limit already says what to do; what it stopped does not start by itself after a raise, so Try again is here for then
+  if (str(d.code) === "engine.spend_limit" && str(d.detail) !== "") w = { message: w.message, retryable: true };
   // The engine that is missing is named with one button that installs it, and why the last try did not finish; one that has no build for this computer offers another account only. The reason the
   // Vault refused is the one it gave.
   const engine = Object.hasOwn(ENGINES, str(d.program)) ? ENGINES[str(d.program)] : undefined;

@@ -139,6 +139,7 @@ test("gate acts follow spec 2.14", () => {
     "admit",
     "agent_erase", // 16 Nov 2026: deleting an agent for good, a person's press only (signed in docs/frozen/capabilities.md)
     "approve",
+    "authority", // 18 Dec 2026: what changes who may do what or how much, held for an agent (signed in docs/frozen/capabilities.md)
     "connection_change",
     "delete",
     "deploy", // 20 Nov 2026: running code with a site's production keys, never an outward act (signed in docs/frozen/capabilities.md)

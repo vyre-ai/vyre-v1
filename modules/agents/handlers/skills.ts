@@ -35,12 +35,21 @@ export interface SkillOut {
   broken?: string;
   /** D27: "pdf (from acme/skills)", when a person's skill or one it clashes with was renamed because the name was taken first. */
   label?: string;
+  own?: boolean;
 }
 interface Found extends SkillOut {
   text: string;
   body: string;
-  files: Array<{ path: string; text: string }>;
+  files: SkillFile[];
   at?: number;
+  /** The SKILL.md of a skill in an agent's folder. */
+  fileId?: string;
+}
+/** `fileId` for a file in an agent's folder: whoever may open it may know its words. */
+interface SkillFile {
+  path: string;
+  text: string;
+  fileId?: string;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : String(v ?? ""));
@@ -48,7 +57,7 @@ const by = (ctx: AgentsCtx): string => askerOf(ctx);
 export const MAX_FILES_BYTES = 400_000;
 const BUILTIN = new URL("../../../agent/skills/", import.meta.url);
 const fingerprint = (text: string, files: ReadonlyArray<{ path: string; text: string }>): string =>
-  sha256b64(`${text}\0${JSON.stringify(files)}`).slice(0, 16);
+  sha256b64(`${text}\0${JSON.stringify(files.map(({ path, text: t }) => ({ path, text: t })))}`).slice(0, 16);
 
 // ---- built-in -------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -195,8 +204,6 @@ interface FileRow {
   name: string;
   version?: number;
 }
-const CACHE_MS = 8_000;
-const folderCache = new Map<string, { at: number; skills: Found[] }>();
 /** The text of a file at one version, for the one reading it: the index reads the folder every turn, and a file is read again only when it changed. Bounded; the oldest goes first. */
 const textCache = new Map<string, string>();
 const TEXT_CACHE_MAX = 500;
@@ -213,9 +220,6 @@ async function fileText(ctx: AgentsCtx, f: FileRow): Promise<string | undefined>
 }
 /** skills/<name>/SKILL.md in the agent's Files folder, read as the caller. A folder the caller cannot open, or any failure, gives nothing: the other tiers still answer. */
 async function folderSkills(ctx: AgentsCtx, agentId: string): Promise<Found[]> {
-  const key = `${ctx.space}:${agentId}:${askerOf(ctx)}`;
-  const hit = folderCache.get(key);
-  if (hit && ctx.now() - hit.at < CACHE_MS) return hit.skills;
   const out: Found[] = [];
   const home = agentBy(ctx.db, agentId)?.folderId;
   if (home) {
@@ -264,10 +268,10 @@ async function folderSkills(ctx: AgentsCtx, agentId: string): Promise<Found[]> {
           });
           continue;
         }
-        const files: Array<{ path: string; text: string }> = [];
+        const files: SkillFile[] = [];
         for (const f of (inner.files ?? []).filter((x) => x.name !== "SKILL.md" && TEXT.test(x.name)).slice(0, 10)) {
           const t = await fileText(ctx, f);
-          if (typeof t === "string") files.push({ path: f.name, text: t });
+          if (typeof t === "string") files.push({ path: f.name, text: t, fileId: f.fileId });
         }
         out.push({
           name: r.skill.name,
@@ -275,6 +279,7 @@ async function folderSkills(ctx: AgentsCtx, agentId: string): Promise<Found[]> {
           tier: "agent",
           source: "agent",
           agentId,
+          fileId: md.fileId,
           system: false,
           enabled: true,
           bytes: Buffer.byteLength(text, "utf8"),
@@ -286,11 +291,9 @@ async function folderSkills(ctx: AgentsCtx, agentId: string): Promise<Found[]> {
       }
     }
   }
-  folderCache.set(key, { at: ctx.now(), skills: out });
   return out;
 }
 export const forgetFolderSkills = (): void => {
-  folderCache.clear();
   textCache.clear();
   builtinCache.clear();
 };
@@ -406,6 +409,10 @@ export async function skillsLoad(ctx: AgentsCtx, input: { name: string; agentId?
       files: found.files,
       text: found.text,
       hash: found.hash,
+      // whose words these are, so what an agent took from them is as open as they are (host/src/seams/answer-found.ts); a person's skill, shared or not, says nothing and so stays private
+      ...(found.tier !== "agent" ? {} : found.fileId ? { fileId: found.fileId } : found.agentId ? { agentId: found.agentId } : {}),
+      // the calling agent wrote it and may publish it; a person skill, a shared one or a Space one is not its own
+      ...(found.tier === "agent" || found.own ? { own: true } : {}),
     },
   };
 }

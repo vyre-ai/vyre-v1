@@ -70,13 +70,17 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
   // a Save as a note offer is answered by the person it was offered to (l-learn2): Save makes their own private note, so no agent answers it for them; an agent offers with chat.note_offer.make
   // whether other agents may hand work to an agent is a person's decision with Manage on it (l-share2), never an agent's own
   // handing an item or a note to another owner is the owner's own act (l-share2); a Talk key and a Talk session are a person's own voice set-up (l-voice21)
+  // how long one turn may run before it stops to ask is a person's rule, never an agent's (engine/handlers/checkpoint.ts)
   // the quiet "Merged" line is left by the person who merged, from the merge record (l-crews), never by an agent
+  // what Watchdog keeps an eye on is a person's rule: an agent may read the rules, never add or remove one
   assert.deepEqual([...optedOut].sort(), [
     "access.agents_can_call.set",
     "access.connector_builder.grant",
     "access.connector_builder.status",
     "access.make_owner",
     "access.provider_check",
+    "access.reach_grant",
+    "agents.line", // only the server asks who a helper spends for
     "automations.http_read",
     "automations.http_send",
     "automations.watches.check",
@@ -85,10 +89,20 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "chat.connect_line",
     "chat.crew_line",
     "chat.note_offer.answer",
+    "chat.rule_line", // only Vyre speaks as Vyre
+    "chat.waiting_line",
     "connections.approve_hosts",
+    "engine.checkpoint.set",
     "engine.mcp.oauth_complete",
     "engine.mcp.oauth_start",
     "engine.mcp.oauth_status",
+    "engine.spend.agent_gate", // only the server asks, before an answer
+    "engine.spend.ask_raise",
+    "engine.spend.charge",
+    "engine.spend.limit",
+    "engine.spend.limits_of",
+    "engine.spend.record_tool",
+    "engine.spend.used",
     "engine.step_turn",
     "files.agent_access.set",
     "files.agent_states",
@@ -99,6 +113,20 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "files.redact.detect",
     "files.redact.later",
     "files.review",
+    // the goal budget card, its pending raise and the project's goal budgets are server-only reads and writes of the budget door (K9), never an agent's tools
+    "goals.budget_card",
+    "goals.pending_raise",
+    "goals.project_budgets",
+    // asked by the notices, to know whether a night question may ring
+    "goals.quiet_until",
+    "home.undo_item",
+    "huddles.beat",
+    "huddles.guest_act",
+    "huddles.guest_view",
+    "huddles.ice",
+    "huddles.relay_check",
+    "huddles.relay_secret",
+    "huddles.signal",
     "notes.clip",
     "notes.delete",
     "notes.restore",
@@ -106,17 +134,28 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "notes.share",
     "notes.to_record",
     "notes.to_task",
+    "notifications.act",
+    "notifications.urgent_words.get",
+    "notifications.urgent_words.set",
     "plugins.connection.checked",
     "sessions.delete",
     "talk.connect",
     "talk.disconnect",
     "talk.session",
+    "talk.session_end",
     "talk.space.connect",
     "talk.space.disconnect",
+    "talk.speak",
+    "threads.assign_project",
     "threads.delete",
+    "threads.fold",
     "threads.leave",
+    // a person's one main chat with an agent is opened by that person; threads.main refuses everybody else
+    "threads.main",
+    "threads.promote",
     "threads.restore",
-    // the connect card's own acts are a person's press on their own card (review r-keyreach-9-b-connect, item A): the agent learns nothing of what a person has or chooses
+    "threads.set_reach",
+    "threads.settle_replies",
     "vault.connect_card.ask_admin",
     "vault.connect_card.disconnect",
     "vault.connect_card.get",
@@ -125,9 +164,12 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "vault.connect_card.options",
     "vault.connect_card.reopen",
     "vault.connect_card.submit",
-    // a destructive erase bound to the connect request (item C): never an agent tool, with the card on or off
     "vault.item.discard_new",
     "vault.item.rotate_field",
+    "vault.key_expiry.sweep",
+    "vault.watch_run",
+    "watchdog.rules.add",
+    "watchdog.rules.remove",
   ]); // plugins.connection.checked: the host's record of what a connection last did (l-connections), never an agent's
   const pre = reg.capabilities.filter((c) => c.caller === "anonymous" || c.caller === "pending").map((c) => c.name);
   assert.ok(pre.length >= 10);

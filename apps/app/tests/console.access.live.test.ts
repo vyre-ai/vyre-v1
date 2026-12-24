@@ -233,6 +233,8 @@ test("production Console Access: People directory, person object, groups, device
         "suspended",
       );
       assert.equal((await call("identity.whoami", {}, noah.token)).status, 401);
+      // the filter offers the states the list holds when it is opened, so the row must say it first
+      await rowOf(noah.personId).filter({ hasText: "Suspended" }).waitFor({ timeout: 5000 });
       await page.getByTestId("object-list-filter").click();
       await page.getByTestId("menu").getByText("Status: Suspended", { exact: true }).click();
       await rowOf(maya.personId).waitFor({ state: "detached" });

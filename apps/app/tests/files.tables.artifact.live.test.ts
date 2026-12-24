@@ -103,7 +103,7 @@ test("an artifact page with a wide table gets the whole width of its tab, deskto
       await page.goto(`${origin}/#subject=artifact:${id}`, { waitUntil: "load" });
       await page.reload({ waitUntil: "load" });
       await page.getByTestId("artifact-view").waitFor({ timeout: 30_000 });
-      const frame = page.frameLocator("[data-testid='artifact-frame']");
+      const frame = page.frameLocator("[data-testid='artifact-frame']").frameLocator("iframe");
       await frame.locator("#w table").waitFor({ timeout: 30_000 });
       await page.waitForTimeout(500);
       const tab = (await page.getByTestId("artifact-view").boundingBox())!;

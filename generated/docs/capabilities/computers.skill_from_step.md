@@ -11,7 +11,7 @@ Make a skill from this point in a session: starts a turn that writes the skill i
 | Grant level | edit |
 | Risk | medium |
 | Resource | computer (/computerId) |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

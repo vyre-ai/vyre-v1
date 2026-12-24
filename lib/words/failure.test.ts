@@ -19,6 +19,8 @@ test("who can fix it decides what a wake-up does: the person, the limit, or time
   assert.equal(failureWhy("provider.auth_failed").cause, "person");
   assert.equal(failureWhy("provider.rate_limited").cause, "limit");
   assert.equal(failureWhy("host_lost").cause, "transient");
+  assert.equal(failureWhy("host_restarted").cause, "transient");
+  assert.equal(failureWhy("host_restarted").what, "The server stopped while this was running.");
   assert.equal(failureWhy("provider.network").cause, "transient");
   // a code Vyre has no words for still reads plainly, and is tried again like a passing trouble
   assert.equal(failureWhy("engine.something_new").cause, "other");
@@ -31,4 +33,17 @@ test("a clause follows a colon: lower case, no full stop, no code", () => {
   assert.equal(failureClause("engine.vault_locked"), "your Vault key is not on this server");
   assert.equal(failureClause("provider.rate_limited"), "your AI account reached its usage limit");
   assert.equal(lower("Your"), "your");
+});
+
+// An automation that changes a record since deleted is refused with a permission code, so as not to say whether it is there. The words must still say something a person can look into.
+test("a refused step says what to look into, whichever permission code it was", () => {
+  for (const code of ["permission.role_lacks_permission", "permission.above_clearance"]) {
+    const why = failureWhy(code);
+    assert.equal(why.what, "Something it needs is gone, or it is not allowed to use it.");
+    assert.equal(why.cause, "other");
+  }
+});
+
+test("the engine's bare no_account reads as no AI account", () => {
+  assert.equal(failureWhy("no_account").what, "Connect your AI to get replies.");
 });

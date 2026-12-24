@@ -1,0 +1,1 @@
+- Fixed: an agent that had read a closed channel could still bring its words to an open one in the title of a task it made there, in a note with a poke, or in the line that says something was remembered. All three now get the same check as a new message. A task without a title of its own and a poke without a note still work.

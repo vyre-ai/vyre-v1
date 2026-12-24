@@ -4,6 +4,7 @@
 // Escape leaves the settings popover, then a sub-view, then the sheet. Enter in the search adds the top match; Backspace on an empty search removes the last chip.
 // Colours are skin tokens (CSS variables on web), so paper and graphite both work.
 
+import { WhoOpens } from "../WhoOpens/index.tsx";
 import { Switch } from "../Switch/index.tsx";
 import { useEscapeLayer } from "../Overlay/escape.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,7 +76,15 @@ import {
   webProps,
 } from "./parts.tsx";
 import { DEFAULT_AGENT_SETTINGS } from "./props.ts";
-import type { AccessEntry, AccessPick, AccessSheetProps, AgentSettings, ShareSheetProps } from "./props.ts";
+import type {
+  AccessEntry,
+  AccessPick,
+  AccessSheetProps,
+  AgentSettings,
+  ShareLevel,
+  ShareOpts,
+  ShareSheetProps,
+} from "./props.ts";
 
 export type {
   AccessDirectory,
@@ -624,6 +633,11 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
         </View>
       ) : null}
       <ScrollView style={st.body} keyboardShouldPersistTaps="handled" testID="as-body">
+        {add?.opens ? (
+          <View style={{ paddingHorizontal: 6, paddingTop: 8 }}>
+            <WhoOpens value={add.opens.value} saving={add.opens.saving === true} onChange={add.opens.onChange} testID="as-opens" />
+          </View>
+        ) : null}
         {picks.length > 0 ? (
           <>
             <View style={st.sectRow}>

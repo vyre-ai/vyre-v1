@@ -11,7 +11,7 @@ Restore an earlier Kit version
 | Grant level | edit |
 | Risk | medium |
 | Resource | kit (/kitId) |
-| Gate | none |
+| Gate | authority (code) when kits.brings_code(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -42,6 +42,13 @@ type Out = {
     channel: "stable" | "beta";
     installed: boolean;
     contents: Array<"ui" | "structure" | "steps" | "tools">;
+    offer?: {
+      title: string;
+      summary: string;
+      words: Array<string>;
+      first: string;
+      type: string;
+    };
   };
 };
 ```
@@ -73,6 +80,15 @@ type Out = {
       "installed": true,
       "key": "example",
       "kitId": "kit_a1b2c3",
+      "offer": {
+        "first": "example",
+        "summary": "example",
+        "title": "example",
+        "type": "example",
+        "words": [
+          "example"
+        ]
+      },
       "title": "example",
       "version": "example"
     }

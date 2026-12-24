@@ -17,6 +17,7 @@ async function rig() {
     poll: async () => null,
     device: async (t) => TOKENS[t] ?? null,
     open: async () => null,
+    maySee: async () => false,
     mayInput: async () => false,
     recheckMs: 600_000,
     secure: () => true,

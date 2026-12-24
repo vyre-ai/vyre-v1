@@ -1,0 +1,1 @@
+- When Vyre stops while an agent is being handed to its next person, and that person leaves before it is finished, the agent stays paused and the owner of the Space is asked again.

@@ -4,11 +4,19 @@
 // stops at depth 8 (the setting can only lower it).
 // DECISION: the depth of an event is the number of Automation hops behind it (0 for a person's or a connector's). `fire` drops depth >= the limit, so the ninth hop never starts.
 // DECISION: `automations.stop` without a run id stops every active Run of the Automation and pauses it; with `pause: false` it only stops the Runs.
+import { skipForLicense } from "../../../lib/license-skip.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { registry } from "../../../generated/registry.ts";
 import { validateDefinition, webhookSecretMatches } from "./defs.ts";
 import { buttonType, noButtonLine } from "../button.ts";
 import { withoutSealed } from "../../../lib/flow-reads.ts";
+import { listsNamed } from "../reads.ts";
+import { AGENT_ORIGIN, causedBy } from "../../../lib/run-origin.ts";
+import { versionWritten } from "../authors.ts";
+import { ONE, nameTold } from "../name-told.ts";
+import { claimable } from "../unkept.ts";
+import { allPersons } from "../grants.ts";
+import { conditionKeys, whole } from "./whole.ts";
 import {
   allAutomations,
   clean,
@@ -30,7 +38,8 @@ import {
   vaultAllowlist,
   versionDefinition,
 } from "../projections.ts";
-import type { AutoCtx, Automation, Definition, Policy, RunLink, RunScope, TriggerRef } from "../projections.ts";
+import { agentChoices, readSoFar, withReads } from "../authors.ts";
+import type { AutoCtx, Automation, ChosenBy, Definition, Policy, RunLink, RunScope, TriggerRef } from "../projections.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -55,6 +64,55 @@ export interface StartOpts {
   draftDefinition?: Definition | undefined;
   /** Park the new Run before anyone is told it started, so a loop slot does not run ahead of the concurrency cap. */
   hold?: boolean | undefined;
+  chosenBy?: ChosenBy | undefined;
+}
+
+/** Who filled in what a Run starts with, when that is an agent (one from outside too, also when it acts as its person). A Run started by a step of another Run carries on what that one remembers. */
+function chooser(ctx: AutoCtx, filled: boolean): ChosenBy | undefined {
+  if (filled && (ctx.principal.kind === "agent" || ctx.origin === "mcp"))
+    return clean({
+      agentId: ctx.principal.kind === "agent" ? ctx.principal.id : undefined,
+      person: ctx.principal.kind === "person" ? ctx.principal.id : ctx.actingFor,
+      threadId: ctx.thread,
+      reads: readSoFar(ctx),
+    });
+  const from = ctx.run === undefined ? undefined : loadRunPlan(ctx, ctx.run);
+  return from && setOffBy(ctx.db, from);
+}
+
+/**
+ * Who set a Run off, worked out where the Run is linked (startRun, linkAgain) from the call that makes it: no action hands it over or copies it from an older Run. One agent anywhere is enough: the caller, the Run
+ * whose step called, or the Run this one repeats or belongs to. A repeat made elsewhere is told by its event (`by`); one that names nobody counts as an agent's, so it is held to an agent's rules.
+ */
+function startedAs(ctx: AutoCtx, told: string | undefined, parent: string | undefined, by?: { actor?: string | undefined; runId?: string | undefined }): string | undefined {
+  const before = parent === undefined ? undefined : findRunLink(ctx.db, parent)?.origin;
+  if (before?.startsWith(AGENT_ORIGIN)) return before;
+  const who = by ? by.actor : ctx.principal.id;
+  if (!who || (by ? who.startsWith("agt_") : ctx.principal.kind === "agent")) return `${AGENT_ORIGIN}${who || "unknown"}`;
+  const inside = by ? by.runId : ctx.run;
+  const plan = inside === undefined ? undefined : loadRunPlan(ctx, inside);
+  return plan && !plan.byPerson ? causedBy(plan.link.automationId, false) : told;
+}
+
+/** Link the Run that repeats `old`, and say it started. */
+function linkAgain(ctx: AutoCtx, a: Automation, old: RunLink, runId: string, o: { version: number; test: boolean; by?: { actor?: string | undefined; runId?: string | undefined } }): void {
+  const origin = startedAs(ctx, old.origin, old.runId, o.by);
+  saveRunLink(ctx.db, clean({ ...old, runId, version: o.version, origin, parentRun: old.runId, principal: principalFor(a), startedAt: ctx.now() }) as RunLink);
+  emitAuto(ctx, "automation.run_started", a.id, clean({ runId, trigger: old.trigger, version: o.version, test: o.test, depth: old.depth, origin }));
+}
+
+/** The agent behind what a Run sets off: the one that filled in its start, else the one that wrote a step of it. */
+export const setOffBy = (db: AutoCtx["db"], run: { link: RunLink; definition: Definition }): ChosenBy | undefined => {
+  const wrote = agentChoices(db, run.link, run.definition).any;
+  return run.link.chosenBy ? withReads(run.link.chosenBy, [wrote]) : wrote;
+};
+
+/** The record in what set a Run off, and the fields of it the payload carries. */
+function startedBy(payload: unknown): { type: string; recordId: string; fields: string[] } | undefined {
+  const p = payload as { type?: unknown; recordId?: unknown; record?: unknown; changed?: unknown } | null;
+  if (typeof p?.type !== "string" || typeof p.recordId !== "string") return undefined;
+  const names = [p.record, p.changed].flatMap((v) => (v && typeof v === "object" ? Object.keys(v) : []));
+  return { type: p.type, recordId: p.recordId, fields: [...new Set(names)] };
 }
 
 /** Create the Run through runs.start, pin the version and principal, say so. Repeating the same key returns the same Run and emits nothing. */
@@ -67,15 +125,17 @@ export async function startRun(ctx: AutoCtx, a: Automation, o: StartOpts): Promi
     "runs.start",
     clean({
       kind: o.test ? "automation_test" : "automation",
-      name: a.name,
+      name: await nameTold(ctx, a),
       owner: a.ownerId,
       subject: { type: "automation", id: a.id },
       definitionVersion: version,
       parentRun: o.parentRun,
       idempotencyKey: o.key,
+      read: startedBy(o.payload),
     }),
   )) as { runId: string };
   if (findRunLink(ctx.db, started.runId)) return started.runId;
+  const origin = startedAs(ctx, o.origin, o.parentRun);
   const link: RunLink = clean({
     runId: started.runId,
     automationId: a.id,
@@ -84,13 +144,14 @@ export async function startRun(ctx: AutoCtx, a: Automation, o: StartOpts): Promi
     test: o.test,
     payload: o.payload,
     depth: o.depth,
-    origin: o.origin,
+    origin,
     eventId: o.eventId,
     principal: o.principal ?? principalFor(a),
     parentRun: o.parentRun,
     startedAt: ctx.now(),
     scope: o.scope,
     draftDefinition: o.draftDefinition,
+    chosenBy: o.chosenBy,
   }) as RunLink;
   saveRunLink(ctx.db, link);
   // A held iteration is waiting before run_started, so the drive consumer finds it parked and leaves it there.
@@ -99,23 +160,56 @@ export async function startRun(ctx: AutoCtx, a: Automation, o: StartOpts): Promi
     ctx,
     "automation.run_started",
     a.id,
-    clean({ runId: started.runId, trigger: o.trigger, version, test: o.test, depth: o.depth, origin: o.origin }),
+    clean({ runId: started.runId, trigger: o.trigger, version, test: o.test, depth: o.depth, origin }),
   );
   return started.runId;
 }
 
-/** What the executor needs for a Run: the pinned definition, what started it, the principal and the vault names a Space Automation may use. */
+/** The lists a definition's steps name. A type written as a template is not a name. */
+type Reads = { person?: string; tester?: boolean; lists: string[] };
+/** Only the live version of an automation that is on reads as whoever turned it on, and only the lists named both then and now.
+ * A test, a draft, or one that is off, may have been changed since by somebody who sees less: only a test reads then, as the person testing.
+ * Who pressed is never taken from the payload: a repeated Run carries the first press. */
+export function readsOf(a: Automation, definition: Definition, link: RunLink): Reads {
+  const live = a.status === "on" && !link.test && !link.draftDefinition;
+  const tester = !live && link.principal.kind === "person" ? link.principal.id : undefined;
+  const person = live ? a.runsAs : tester;
+  const now = listsNamed(live ? a.definition : definition);
+  return {
+    ...(person ? { person } : {}),
+    ...(tester ? { tester: true } : {}),
+    lists: listsNamed(definition).filter((t) => now.includes(t)),
+  };
+}
+
+/** Did a person write all of it, and did no agent start the Run? One part of an agent is enough for no. So is a part whose writer nobody kept, and a draft. */
+function allByPerson(db: AutoCtx["db"], link: RunLink, definition: Definition): boolean {
+  if (link.draftDefinition || link.origin?.startsWith(AGENT_ORIGIN)) return false;
+  return allPersons(versionWritten(db, link.automationId, link.version)[0]?.authors ?? [], definition);
+}
+
+/** Is it only that nobody kept who wrote it? Then a person can say on its page that it is theirs. The page asks about the version it is at now, so a Run of an earlier one is not sent there. */
+const canBeSettled = (db: AutoCtx["db"], link: RunLink, a: Automation): boolean =>
+  !link.draftDefinition && !link.origin?.startsWith(AGENT_ORIGIN) && link.version === a.version && claimable(db, a.id, a.version, a.ownerId) !== undefined;
+
+/** What the executor needs for a Run: the pinned definition, what started it, the principal and the vault names a Space Automation may use.
+ * A Space Automation reads records as whoever turned it on, and only the lists its steps name, both now and in the version this Run is of. */
 export function loadRunPlan(
   ctx: Pick<AutoCtx, "db">,
   runId: string,
-): { link: RunLink; definition: Definition; vault: string[] } | undefined {
+): { link: RunLink; definition: Definition; vault: string[]; byPerson: boolean; unkept?: true; reads?: Reads } | undefined {
   const link = findRunLink(ctx.db, runId);
   if (!link) return undefined;
   const definition = link.draftDefinition ?? versionDefinition(ctx.db, link.automationId, link.version);
   if (!definition) return undefined;
+  const a = findAutomation(ctx.db, link.automationId);
+  const byPerson = allByPerson(ctx.db, link, definition);
   return {
+    ...(a?.kind === "space" ? { reads: readsOf(a, definition, link) } : {}),
     link,
     definition,
+    byPerson,
+    ...(!byPerson && a && canBeSettled(ctx.db, link, a) ? { unkept: true } : {}),
     vault: link.principal.kind === "service" ? vaultAllowlist(ctx.db, link.automationId) : [],
   };
 }
@@ -172,6 +266,7 @@ export async function test(ctx: AutoCtx, input: In): Promise<unknown> {
     key: `test:${a.id}:${ctx.now()}:${rand()}`,
     principal: { kind: "person", id: me(ctx) },
     ...(draft ? { draftDefinition: draft.definition } : {}),
+    chosenBy: past?.chosenBy ?? chooser(ctx, true),
   });
   return { runId };
 }
@@ -249,9 +344,6 @@ export async function testEvents(ctx: AutoCtx, input: In): Promise<unknown> {
   return { events, sample: TRIGGERS.get(key)?.sample ?? {} };
 }
 
-/** The origin of a Run an agent started by hand (runs.ts reads it as the trigger "agent_run", which is from outside). */
-export const AGENT_RUN_ORIGIN = "agent:";
-
 async function mustHaveButton(ctx: AutoCtx, def: Definition, pressed?: unknown): Promise<void> {
   const type = buttonType(def, pressed);
   const line = type ? await noButtonLine(ctx, type) : undefined;
@@ -275,17 +367,15 @@ export async function run(ctx: AutoCtx, input: In): Promise<unknown> {
   const payload =
     key === "manual"
       ? { startedBy: me(ctx), ...(input.payload ? { input: input.payload } : {}) }
-      : { pressedBy: me(ctx), ...(input.payload ?? {}) };
+      : { ...(input.payload ?? {}), pressedBy: me(ctx) };
   if (key === "button") await mustHaveButton(ctx, a.definition, (payload as { type?: unknown }).type);
-  // a Run an agent starts by hand carries what the agent put in its payload, which may be a stranger's text: it counts as from outside (its brief fences it, its task thread is marked)
-  const byAgent = ctx.principal.kind === "agent";
   const runId = await startRun(ctx, a, {
     trigger: key,
     payload,
     test: false,
     depth: 0,
     key: `run:${a.id}:${input.idempotencyKey}`,
-    ...(byAgent ? { origin: `${AGENT_RUN_ORIGIN}${ctx.principal.id}` } : {}),
+    chosenBy: chooser(ctx, Object.keys(input.payload ?? {}).length > 0),
   });
   return { runId };
 }
@@ -303,29 +393,7 @@ export async function retry(ctx: AutoCtx, input: In): Promise<unknown> {
   const r = (await ctx.call("runs.retry", clean({ runId: old.runId, fromStep: input.fromStep }))) as { runId: string };
   if (!findRunLink(ctx.db, r.runId)) {
     await carryFinishedChildren(ctx, old.runId, r.runId, from);
-    saveRunLink(
-      ctx.db,
-      clean({
-        ...old,
-        runId: r.runId,
-        parentRun: old.runId,
-        principal: principalFor(a),
-        startedAt: ctx.now(),
-      }) as RunLink,
-    );
-    emitAuto(
-      ctx,
-      "automation.run_started",
-      a.id,
-      clean({
-        runId: r.runId,
-        trigger: old.trigger,
-        version: old.version,
-        test: old.test,
-        depth: old.depth,
-        origin: old.origin,
-      }),
-    );
+    linkAgain(ctx, a, old, r.runId, { version: old.version, test: old.test });
   }
   return { runId: r.runId };
 }
@@ -368,6 +436,9 @@ export async function adoptRun(
   ctx: AutoCtx,
   event: {
     name: string;
+    /** who repeated it, and the Run whose step did, as the event says */
+    actor?: string;
+    runId?: string;
     payload: {
       runId?: string;
       newRunId?: string;
@@ -394,30 +465,7 @@ export async function adoptRun(
   }
   const version = replay && p.definitionVersion === undefined ? a.version : old.version;
   if (!replay) await carryFinishedChildren(ctx, old.runId, fresh, p.fromStep);
-  saveRunLink(
-    ctx.db,
-    clean({
-      ...old,
-      runId: fresh,
-      version,
-      parentRun: old.runId,
-      principal: principalFor(a),
-      startedAt: ctx.now(),
-    }) as RunLink,
-  );
-  emitAuto(
-    ctx,
-    "automation.run_started",
-    a.id,
-    clean({
-      runId: fresh,
-      trigger: old.trigger,
-      version,
-      test: replay ? true : old.test,
-      depth: old.depth,
-      origin: old.origin,
-    }),
-  );
+  linkAgain(ctx, a, old, fresh, { version, test: replay ? true : old.test, by: { actor: event.actor, runId: event.runId } });
   return fresh;
 }
 
@@ -454,6 +502,7 @@ export async function replay(ctx: AutoCtx, input: In): Promise<unknown> {
     version,
     parentRun: old.runId,
     key: `replay:${old.runId}:${input.version}:${ctx.now()}:${rand()}`,
+    chosenBy: old.chosenBy ?? chooser(ctx, true),
   });
   return { runId };
 }
@@ -547,6 +596,7 @@ export interface Firing {
   origin?: string | undefined;
   depth: number;
   key: string;
+  chosenBy?: ChosenBy | undefined;
 }
 
 /** The guards between a matched event and a Run: paused, self-trigger, chain depth. Returns the reason an event is dropped, or null. */
@@ -559,7 +609,7 @@ export function dropReason(
   if (a.status !== "on") return "paused";
   if (!t) return "filter_error";
   const allowed = a.definition.allowSelfTrigger === true || TRIGGERS.get(t.key)?.allowSelfTrigger === true;
-  if (f.origin === `automation:${a.id}` && !allowed) return "self_trigger";
+  if ((f.origin === causedBy(a.id, true) || f.origin === causedBy(a.id, false)) && !allowed) return "self_trigger";
   if (f.depth >= policy.maxChainDepth) return "depth_limit";
   return null;
 }
@@ -582,6 +632,7 @@ export async function fireOne(
   const t = a.definition.triggers.find((x) => x.key === f.trigger);
   const why = dropReason(a, t, f, readPolicy(ctx.db));
   if (why) return dropped(ctx, a, why, f.eventId);
+  if (await skipForLicense(ctx, a.ownerId)) return { dropped: "paused" };
   const runId = await startRun(ctx, a, {
     trigger: f.trigger,
     payload: f.payload,
@@ -590,6 +641,7 @@ export async function fireOne(
     origin: f.origin,
     eventId: f.eventId,
     key: f.key,
+    chosenBy: f.chosenBy,
   });
   return { runId };
 }
@@ -646,6 +698,7 @@ export async function fire(ctx: AutoCtx, input: In): Promise<unknown> {
     origin: input.origin,
     depth: input.depth,
     key: `fire:${a.id}:${input.eventId ?? input.idempotencyKey}`,
+    chosenBy: chooser(ctx, true),
   });
   return r;
 }
@@ -661,6 +714,8 @@ export interface LoggedEvent {
   /** written by an importer or sync backfill */ imported?: boolean;
   /** the person who caused it has no standing in the Space (a guest) */
   outsider?: boolean;
+  /** the agent that chose what the change holds */
+  chosenBy?: ChosenBy;
 }
 
 function recordOp(type: string): "created" | "updated" | "deleted" | undefined {
@@ -744,10 +799,13 @@ export function explainMatch(ref: TriggerRef, ev: LoggedEvent): MatchResult {
       if (f.op !== op) return no({ key: "op", want: f.op, got: op });
       checks.push({ ok: true, key: "op", want: f.op });
     }
+    // a save carries every field it sent, changed or not: only a value that is now different counts as a change
+    const update = ev.type === "record.updated";
+    const moved = (k: string): boolean => !update || !same(p.prev?.[k] ?? null, p.fields?.[k] ?? null);
     if (f.fields !== undefined) {
       if (!Array.isArray(f.fields)) return broken;
       // an update must touch one of the fields; a new record must set one; a delete has no field to look at
-      const touched = Object.keys(p.fields ?? {});
+      const touched = Object.keys(p.fields ?? {}).filter(moved);
       if (ev.type !== "record.deleted" && !f.fields.some((x) => touched.includes(String(x))))
         return no({ key: "fields", want: f.fields, got: touched });
       checks.push({ ok: true, key: "fields", want: f.fields, got: touched });
@@ -755,9 +813,16 @@ export function explainMatch(ref: TriggerRef, ev: LoggedEvent): MatchResult {
     if (f.where !== undefined) {
       if (f.where === null || typeof f.where !== "object" || Array.isArray(f.where)) return broken;
       const have: Record<string, unknown> = { ...(p.prev ?? {}), ...(p.fields ?? {}) };
-      for (const [k, v] of Object.entries(f.where as Record<string, unknown>)) {
+      const wanted = Object.entries(f.where as Record<string, unknown>);
+      for (const [k, v] of wanted) {
         if (!same(have[k], v)) return no({ key: "where", field: k, want: v, got: have[k] });
         checks.push({ ok: true, key: "where", field: k, want: v });
+      }
+      // with no named fields the values are what starts it, all together: true already before this save is not becoming true
+      const last = wanted.at(-1);
+      if (update && f.fields === undefined && last && wanted.every(([k, v]) => same(moved(k) ? p.prev?.[k] : have[k], v))) {
+        checks.pop();
+        return no({ key: "where", field: last[0], want: last[1], got: have[last[0]] });
       }
     }
     return { listens: true, ok: true, checks };
@@ -798,7 +863,7 @@ async function pauseForBurst(ctx: AutoCtx, a: Automation): Promise<void> {
   try {
     await ctx.call("tasks.create", {
       kind: "unblock",
-      title: `${a.name} was paused`,
+      title: `${await nameTold(ctx, a, ONE)} was paused`,
       summary: a.pausedReason,
       why: "Too many things started it at once, so it stopped before starting thousands of Runs.",
       assigned: { kind: "person", id: a.ownerId },
@@ -910,16 +975,22 @@ export async function consumeEvent(
   // The event as each Automation's person may see it is worked out for ALL of them before any Run starts: it is the one step that can ask for a retry (a record the access does not know yet), and a retry
   // must find nothing half done. A record they may not see starts nothing (and is not reported: that would say it exists).
   const views = new Map<string, LoggedEvent | null>();
-  for (const a of listening)
-    views.set(
-      a.id,
-      a.definition.triggers.some((t) => t.key === "record_change") ? await eventForOwner(ctx, a, ev, gates) : ev,
-    );
+  // the same, with the fields this save did not write: only the filter looks at it, the Run gets the event
+  const filtered = new Map<string, LoggedEvent | null>();
+  let record: Promise<unknown> | undefined;
+  const read = (type: string, recordId: string): Promise<unknown> =>
+    (record ??= ctx.call!("records.get", { type, recordId }).catch(() => null));
   for (const a of listening) {
-    const seen = views.get(a.id) ?? null;
+    if (!a.definition.triggers.some((t) => t.key === "record_change")) continue;
+    views.set(a.id, await eventForOwner(ctx, a, ev, gates));
+    const full = await whole(ctx, ev, conditionKeys(a.definition.triggers), read);
+    filtered.set(a.id, await eventForOwner(ctx, a, full, gates));
+  }
+  for (const a of listening) {
+    const seen = views.has(a.id) ? views.get(a.id)! : ev;
     if (seen === null) continue;
     for (const ref of a.definition.triggers) {
-      const m = matches(ref, ref.key === "record_change" ? seen : ev);
+      const m = matches(ref, ref.key === "record_change" ? (filtered.get(a.id) ?? seen) : ev);
       if (m === false) continue;
       if (m === "filter_error") {
         out.push({ automationId: a.id, result: dropped(ctx, a, "filter_error", ev.id) });
@@ -943,6 +1014,7 @@ export async function consumeEvent(
         origin: ev.origin,
         depth: ev.depth ?? 0,
         key: `fire:${a.id}:${ev.id}:${ref.key}`,
+        chosenBy: ev.chosenBy,
       };
       out.push({ automationId: a.id, result: await fireOne(ctx, a, f) });
     }

@@ -34,7 +34,7 @@ export interface ShellRuntime extends RuntimeBase {
   createRecordsPreview?(ticket: RecordsPreviewTicket): RecordsPreviewReader;
   space: { id: string; kind: SpaceKind; name: string };
   /** The Space changed: what a card that reads by capability follows, on the same tick that re-reads the live queries. */
-  changes?: { subscribe(listener: () => void): () => void };
+  changes?: { subscribe(listener: (work?: boolean, now?: boolean) => void): () => void; quietMs?: Readonly<Record<string, number>> };
   /** The Space's address, e.g. https://northwind.vyre.run. A desktop app loads from its own scheme (tauri://), so a path the Space serves (a live view) needs this in front of it. */
   baseUrl?: string;
   knownSpaces?: readonly SpaceDef[];
@@ -46,6 +46,8 @@ export interface ShellRuntime extends RuntimeBase {
    * never asks the server for what it would refuse (console.nav, connectors.list): it already knows the answer. Absent: unknown, ask.
    */
   readonly plainRole?: boolean;
+  /** True for the owner of the company: the one person who may let themselves in to a closed channel. */
+  readonly companyOwner?: boolean;
   /**
    * The permission keys the person's roles carry here (identity.whoami, manifests/permissions.ts), so a place hides a control the person may not use instead of showing one the server
    * refuses (l-perms, owner 3 Nov: "What you aren't allowed to do, you shouldn't be able to see"). Absent: unknown (a server that does not say), so nothing is hidden.
@@ -75,6 +77,10 @@ export interface ShellRuntime extends RuntimeBase {
   turns?: TurnStreams;
   /** Who is typing in which chat, from the live socket, and what this person's own typing tells it. Absent where there is no live link. */
   typing?: Typing;
+  /** The other ephemeral frames on the live socket, by their `t` (huddle signalling and audio), for the v2 surfaces to listen to; nothing is sent up this way (a huddle signals through the huddles.signal capability). Absent where there is no live link. */
+  frames?: {
+    subscribe(listener: (f: { t: string; [k: string]: unknown }) => void): () => void;
+  };
   /** Slash commands that plugins add to chat (name, one line, what to run). Absent until a plugin offers any. */
   pluginCommands?(): readonly {
     name: string;

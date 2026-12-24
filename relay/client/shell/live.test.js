@@ -186,7 +186,7 @@ test("the page shim takes the live socket and the screen stream through the work
 });
 
 // ---- one list for every live socket (streams.js) -----------------------------------------------------------------------------------------------------------------------------------------------
-// rc.45 on Meier: the terminal screen and the agent's browser opened sockets the three copies of the list did not know, so they went to the relay's web address as plain sockets and sat on "Reconnecting".
+// rc.45 on Larkin: the terminal screen and the agent's browser opened sockets the three copies of the list did not know, so they went to the relay's web address as plain sockets and sat on "Reconnecting".
 
 import fs from "node:fs";
 import path from "node:path";
@@ -283,6 +283,8 @@ test("guard: every file of the app that opens a WebSocket is a stream in the lis
     "apps/app/src/shell/session/live.ts": "sync",
     "apps/app/src/places/chats/rightpane/BrowserLive.tsx": "browser",
     "apps/app/src/places/chats/rightpane/TmuxScreen.tsx": "terminal",
+    // the one opener of every v2 surface stream (apps/app/src/v2/socket.ts); the tickets it opens must name a path in relay/client/streams.js, the first being the browser view
+    "apps/app/src/v2/socket.ts": "browser",
   };
   const found = /** @type {string[]} */ ([]);
   /** @param {string} dir */
@@ -310,7 +312,7 @@ test("guard: every file of the app that opens a WebSocket is a stream in the lis
     );
 });
 
-// ---- a worker the browser stopped (Meier, 10 Dec 2026) ---------------------------------------------------------------------------------------------------------------------------------------
+// ---- a worker the browser stopped (Larkin, 10 Dec 2026) ---------------------------------------------------------------------------------------------------------------------------------------
 // The worker's channel and sockets die with it; a fresh one holds none. The page must learn at once, not when its own heartbeat finds the link dead 40 s later.
 
 test("a page's socket opened before the worker started is closed with 1006 when the new worker says it started; one opened since is kept", () => {

@@ -9,9 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The environment for a child test run: the parent's, without the marker that makes node:test refuse to start a run inside a test (the golden test runs this script from a test). */
+/** The environment for a child test run: the parent's, without the marker that makes node:test refuse to start a run inside a test (the golden test runs this script from a test).
+ * The seeded company gets a development license, as in the other live tests: without one 2.0 refuses tasks, projects, automations, calls and publishing. It reaches only the servers these steps start. */
 const childEnv = (): NodeJS.ProcessEnv => {
-  const env = { ...process.env };
+  const env = { ...process.env, VYRE_DEV_LICENSE: "1" };
   delete env["NODE_TEST_CONTEXT"];
   return env;
 };

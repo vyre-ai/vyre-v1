@@ -1,0 +1,143 @@
+// What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
+import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld } from '../outbox.ts';
+import type { Unsent } from '../outbox.ts';
+import { leadOfProject } from '../room/project-data.ts';
+import type { SurfaceCtx } from '../surface.ts';
+
+export interface SendHost {
+  ctx(): SurfaceCtx;
+  view(): string;
+  /** Put the words back in the box (or leave them) and say why nothing was sent. */
+  failed(text: string, why: string): void;
+  /** who is signed in: only their own unsent words are ever sent again */
+  me?(): string;
+  /** how many messages of theirs in the chat on screen already say this */
+  had?(text: string): number;
+  /** This browser cannot keep the words: put them back in the box until they have arrived, and take them out then. */
+  unkept?(text: string): void;
+  arrived?(text: string): void;
+}
+
+const chatOf = (thread: string): string => thread.split(':')[1] ?? '';
+
+/** Which unsent words belong to the box of a screen: a chat's own, Home's (the Assistant), or a new chat from a project's page. Null: the screen has no box of its own. */
+export const boxOf = (view: string, id: string): string | null => (view === 'thread' ? chatOf(id) : view === 'home' ? '' : id ? `new:${id.split(':')[0]}` : null);
+
+/** Sends one kept message. The server posts it once however often it arrives. */
+const post = (ctx: SurfaceCtx, thread: string) => async (e: Unsent): Promise<boolean> => {
+  if (!e.thread) return false;
+  await ctx.data.act('phone.say', { text: e.text, thread: thread || `c:${e.thread}`, key: e.key });
+  return true;
+};
+
+/** Words into a chat: written down on this device until the server has them. */
+async function say(h: SendHost, thread: string, text: string, typed?: Unsent): Promise<boolean> {
+  const ctx = h.ctx();
+  const me = h.me?.() ?? '';
+  const key = again(me, chatOf(thread), text)?.key ?? typed?.key ?? keyFor(me, chatOf(thread), text);
+  // words typed in another box (Home) stay one message with what that box holds
+  if (typed && typed.key !== key) forget(typed.key);
+  const e: Unsent = { key, me, thread: chatOf(thread), text, at: ctx.now(), had: h.had?.(text) ?? 0, ...(typed ? { from: typed.thread } : alsoIn(me, chatOf(thread), text)) };
+  const safe = keep(e);
+  if (!safe) {
+    h.unkept?.(text);
+    if (onItsWay(e)) return forget(e.key), false;
+  }
+  const ok = await deliver(e, post(ctx, thread));
+  if (!safe && ok) h.arrived?.(text);
+  return ok;
+}
+
+/** What a weak line or a reload cut off goes out again. Words too old to send by themselves come back, for the box of the chat on screen. */
+export function catchUp(h: SendHost): string {
+  const ctx = h.ctx();
+  const me = h.me?.() ?? '';
+  const box = boxOf(h.view(), ctx.id ?? '');
+  const old = box === null ? [] : takeOld(box, me, ctx.now());
+  void resend(me, ctx.now(), post(ctx, ''));
+  return old.join(' ');
+}
+
+const NOT_SENT = 'Not sent. Try again.';
+const NO_LEAD = 'No agent leads this project yet. Pick one on a computer.';
+const why = (e: unknown): string => (e as { sentence?: string } | null)?.sentence ?? NOT_SENT;
+
+/** A chat in a project is with the agent that leads it, asked for the way the computer asks. */
+export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<string> {
+  const read = (name: string, input: unknown): Promise<unknown> => ctx.data.get(name, input).catch(() => null);
+  // a project with no goal is named by its own id: there is no goal to ask for
+  const goal = (id.startsWith('prj_') ? null : await read('phone.goal', { id })) as { projectId?: string } | null;
+  const projectId = goal?.projectId ?? id;
+  const record = (await read('phone.record', { projectId })) as { name?: string; channelId?: string } | null;
+  const channel = record?.channelId ? await read('phone.channel', { channelId: record.channelId }) : null;
+  const lead = leadOfProject(channel, goal, record);
+  if (record?.name && !lead) throw Object.assign(new Error(NO_LEAD), { sentence: NO_LEAD });
+  const made = (await ctx.data.act('phone.newThread', { project: projectId, ...(lead ? { lead } : {}), ...(record?.name ? { real: true } : {}) })) as { id?: string } | null;
+  if (!made?.id) throw new Error('no thread');
+  return made.id;
+}
+
+/** From Home the words go to your main chat with the Assistant; from a project's page they start a chat in that project. It opens once the words are in it. */
+async function startChat(h: SendHost, text: string): Promise<void> {
+  const ctx = h.ctx();
+  const project = h.view() === 'home' ? '' : (ctx.id ?? '').split(':')[0] ?? '';
+  // written down before anything is asked of the server: with no line the first question already fails. It waits in this box until it is sent from it.
+  const me = h.me?.() ?? '';
+  const box = boxOf(h.view(), ctx.id ?? '') ?? '';
+  const old = again(me, box, text);
+  const first: Unsent = { key: old?.key ?? newKey(), me, thread: box, text, at: ctx.now(), held: true };
+  // one that already knows its chat stays written down as it is
+  if (!old && !replace(first)) h.unkept?.(text);
+  if (project) {
+    const made = await newProjectChat(ctx, project);
+    await say(h, `${project}:${made}`, text, first);
+    ctx.onOpen({ kind: 'thread', id: `${project}:${made}` });
+    return;
+  }
+  const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
+  if (accounts && accounts.count === 0) return h.failed(text, 'No AI account is set up, so nobody can answer yet. Set one up in Settings.');
+  const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
+  if (!who) return h.failed(text, 'There is no Assistant in this Space yet.');
+  const started = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
+  if (!started?.threadId) throw new Error('no thread');
+  await say(h, `c:${started.threadId}`, text, first);
+  ctx.onOpen({ kind: 'thread', id: `c:${started.threadId}` });
+}
+
+export async function sendWords(h: SendHost, text: string): Promise<void> {
+  try {
+    if (h.view() === 'thread') await say(h, h.ctx().id ?? '', text);
+    else await startChat(h, text);
+  } catch (e) {
+    h.failed(text, why(e));
+  }
+}
+
+/** The plus on a project's page: a new chat that opens, or one line saying why it did not. */
+export async function openNewChat(h: SendHost, project: string): Promise<void> {
+  try {
+    h.ctx().onOpen({ kind: 'thread', id: `${project}:${await newProjectChat(h.ctx(), project)}` });
+  } catch (e) {
+    h.failed('', why(e) === NOT_SENT ? 'A new chat could not be started. Try again.' : why(e));
+  }
+}
+
+/** A search result that takes a read before it can open: an agent or a person is your chat with them, a task is its question if it waits for you. Every press ends somewhere or says why not. */
+export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }): Promise<void> {
+  const ctx = h.ctx();
+  const id = String(hit.id ?? '');
+  try {
+    if (hit.kind === 'goal') {
+      const asks = (await ctx.data.get('phone.asks', {})) as { asks: { id: string }[] } | null;
+      if (asks?.asks.some((a) => a.id === id)) return ctx.onOpen({ kind: 'ask', id });
+      return h.failed('', 'This one opens on a computer for now.');
+    }
+    const person = hit.kind === 'person';
+    // an agent has one main chat with you, and every door opens it
+    const made = (await (person ? ctx.data.act('phone.chatStart', { personId: id, key: `phone:open:${id}:${ctx.now()}` }) : ctx.data.act('phone.chatMain', { agentId: id }))) as { threadId?: string } | null;
+    if (!made?.threadId) throw new Error('no thread');
+    ctx.onOpen({ kind: 'chat', id: made.threadId });
+  } catch (e) {
+    h.failed('', why(e) === NOT_SENT ? 'This could not be opened. Try again.' : why(e));
+  }
+}

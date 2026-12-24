@@ -5,6 +5,7 @@
 //   the Ask behind a record comment (recordId set)   the whole Space: its answer posts as a comment on the record, which the record's readers see
 //   an invite-only channel and its threads          the channel's members
 //   a public channel and its threads                the whole Space (`space`), with the members who are in it now as `people`
+//   a chat open to its whole project                its people, and everybody who sees the project (`project`)
 //   a chat that cannot be read                      the whole Space: nothing private goes in unless it is known to be safe
 //
 // `within(inner, outer)`: everyone who reads `inner` also reads `outer`. Memory kept for a channel's people (outer) may come back in a chat (inner) only when it holds.
@@ -14,6 +15,12 @@ export interface Audience {
   space: boolean;
   /** The people in it now. For a Space-wide audience, those who are present. */
   people: readonly string[];
+  /** Everybody who sees this project reads it too (a chat open to its project). Who that is, only the door knows. */
+  project?: string;
+  /** The public channel it is, or hangs under. Whoever may open that reads it: everybody in the company, but not a guest of some other chat. */
+  channel?: string;
+  /** It is, or hangs under, an invite-only channel: closed whoever is in it now, also when that is one person. */
+  invite?: true;
   /** A fact kept for a place (rule 1): the chat it was learned in. Who may read it is whoever may open that chat NOW, not who could when it was written. */
   live?: string;
   /** For memory kept for a place: when it was learned there; and, read live from the place, its kind, who started it and when it first had a second person. */
@@ -29,12 +36,19 @@ export const SPACE_WIDE: Audience = { space: true, people: [] };
 /** Does everyone who reads `inner` also read `outer`? */
 export function within(inner: Audience, outer: Audience): boolean {
   if (outer.space) return true;
-  if (inner.space) return false;
+  if (inner.space || (inner.project !== undefined && inner.project !== outer.project)) return false;
   return inner.people.every((p) => outer.people.includes(p));
 }
 
 /** Does anyone besides `me` read it? */
-export const othersRead = (a: Audience, me: string): boolean => a.space || a.people.some((p) => p !== me);
+export const othersRead = (a: Audience, me: string): boolean =>
+  a.space || a.project !== undefined || a.people.some((p) => p !== me);
+
+/** May the chat hold words that not everybody may read? A chat that cannot be looked up (its person was taken out mid-turn) counts as closed, never as everybody's. */
+export const mayBeClosed = (a: Audience, me: string): boolean => a === SPACE_WIDE || (!a.space && (a.invite === true || othersRead(a, me)));
+
+/** Is it known that people besides me read this chat? Never true for a chat that cannot be looked up. */
+export const readByOthers = (a: Audience, me: string): boolean => a !== SPACE_WIDE && (a.space || othersRead(a, me));
 
 /** A stored audience (memory kept for a channel's people): the people as JSON, or null when it is open to the Space. */
 export function audienceText(a: Audience): string | null {
@@ -72,6 +86,8 @@ interface ThreadOut {
   channelId?: string;
   parentThreadId?: string;
   recordId?: string;
+  projectId?: string;
+  reach?: string;
   members?: Array<{ kind?: string; id?: string }>;
 }
 
@@ -112,9 +128,10 @@ export async function chatAudience(call: Call, threadId: string): Promise<Audien
       ).channel;
       if (!ch) return SPACE_WIDE;
       for (const m of ch.members ?? []) if (m.kind === "person" && typeof m.id === "string") seen.add(m.id);
-      return { space: ch.visibility !== "invite", people: [...seen] };
+      return ch.visibility === "invite" ? { space: false, people: [...seen], invite: true } : { space: true, people: [...seen], channel: t.channelId };
     }
-    return { space: false, people: [...seen] };
+    const open = t.kind === "chat" && t.projectId !== undefined && t.reach === "project" ? t.projectId : undefined;
+    return { space: false, people: [...seen], ...(open !== undefined ? { project: open } : {}) };
   } catch {
     return SPACE_WIDE;
   }

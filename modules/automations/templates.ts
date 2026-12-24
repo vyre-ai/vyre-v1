@@ -13,6 +13,9 @@ export interface Template {
   definition: Definition;
 }
 
+/** What a new automation holds when nothing is chosen. */
+export const EMPTY: Definition = { triggers: [{ key: "manual" }], nodes: [] };
+
 export const TEMPLATES: readonly Template[] = [
   {
     key: "form_to_record_notify",

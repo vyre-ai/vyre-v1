@@ -5,6 +5,9 @@ import type { Handlers } from './handlers.ts';
 
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
+  "license.activate": async (ctx) => { throw new VyreErr(notImplemented("license.activate", ctx.trace)); },
+  "license.install": async (ctx) => { throw new VyreErr(notImplemented("license.install", ctx.trace)); },
+  "license.status": async (ctx) => { throw new VyreErr(notImplemented("license.status", ctx.trace)); },
   "settings.contact.status": async (ctx) => { throw new VyreErr(notImplemented("settings.contact.status", ctx.trace)); },
   "settings.contact.verify_confirm": async (ctx) => { throw new VyreErr(notImplemented("settings.contact.verify_confirm", ctx.trace)); },
   "settings.contact.verify_start": async (ctx) => { throw new VyreErr(notImplemented("settings.contact.verify_start", ctx.trace)); },

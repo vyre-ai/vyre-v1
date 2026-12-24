@@ -4,11 +4,16 @@
 //   suggestions.list / suggestion.propose / .accept / .dismiss   changes to AGENT.md as diffs; accepted ones are applied through files.save as a version; ones that widen access need an admin
 //   template.get / .preview / .apply                the Agent template: add, never remove, never overwrite; changed files become suggestions; try one agent first
 //   guide.get / builtin_skills.list                 Vyre's own text, rewritten by app updates
+import { skipForLicense } from "../../../lib/license-skip.ts";
 import { skillTextFor } from "../../../lib/connect-switch.ts";
 import { readFileSync } from "node:fs";
 import { forgetSelfPause, isSelfPaused, noteRun } from "../routine-guard.ts";
+import { ZONE_PROBLEM, cronProblem, routineZone, tidyCron } from "../../../lib/routine-cron.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
+import { refusalFor, rightToHand } from "../../../lib/routine-right.ts";
+import type { RoutineRight } from "../../../lib/routine-right.ts";
 import { tellMissed, tellPaused, withdrawTold } from "../routine-told.ts";
+import { askAgain, comesBack, followWake, forgetHanded, hasLostAgent, isAway, isWaiting, keepBack, makeItems, noteSaved, passedOn, remember, rightFor, setRunning, standing, stopLost, want, whyNotHold } from "../routine-handed.ts";
 import {
   BUILTIN_SKILLS,
   GUIDE_MD,
@@ -35,7 +40,6 @@ import {
   mintId,
   nextRun,
   onlyLearnedChanged,
-  parseCron,
   raise,
   routineBy,
   routineOf,
@@ -52,12 +56,28 @@ import {
   walkFolder,
 } from "../projections.ts";
 import type { AgentRec, AgentsCtx, FolderOut, RoutineRec, SuggestionRec } from "../projections.ts";
+import { askFor, closeOpen, firedKey, isPast, movedOn, noteStarted, startedAs } from "../routine-fired.ts";
 import { applyWake, dropOrphanWake, dropWake, mirrorFromWake, wakeNextAt } from "../routine-wake.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : String(v ?? ""));
+const together = <T>(db: AgentsCtx["db"], fn: () => T): T => (db.batch ? db.batch(fn) : fn());
+/** The time a routine was last started for by its schedule, and the run that made (agents_meta). */
 const by = (ctx: AgentsCtx): string => ctx.actingFor ?? ctx.principal.id;
+
+/** The door lets anyone who sees the agent ask, so its owner can always stop a routine; whatever does more is asked here. The server's own calls were cleared before they came. */
+const mayOr = (ctx: AgentsCtx, agentId: string, right: RoutineRight): void => {
+  if (right === "view" || isTrustedService(ctx.principal)) return;
+  if (ctx.authorize({ perm: null, level: right }, { type: "agent", id: agentId }).effect === "deny")
+    raise(ctx, "permission.no_grant", refusalFor(right));
+};
+
+/** What a person is told when a chat is not theirs: the words the chat itself uses when they try to open it. */
+const NOT_YOURS = "That chat does not exist or is not yours to open.";
+/** A watcher carries what is said in a chat to its owner, so the chat is asked, at saving and again at every message. A server that cannot ask refuses. */
+const sees = async (ctx: AgentsCtx, person: string, type: "thread" | "channel", id: string): Promise<boolean> =>
+  ctx.chatSees !== undefined && (await ctx.chatSees(person, { type, id }));
 
 // ---- routines -------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -79,6 +99,8 @@ export async function routineSave(
     routineId?: string;
     title: string;
     cron?: string;
+    /** the zone the schedule is read in; a change that names none keeps the one it has, a new routine without one is UTC */
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled?: boolean;
@@ -90,10 +112,14 @@ export async function routineSave(
   ensure(ctx.db);
   const agent = agentBy(ctx.db, input.agentId);
   if (!agent || !canSee(ctx, agent)) raise(ctx, "validation.bad_input", "That agent does not exist.");
+  const kept = input.routineId === undefined ? null : routineBy(ctx.db, input.routineId);
+  const right = rightFor(ctx.db, input, kept && kept.ownerId === askerOf(ctx) && kept.agentId === agent.id ? kept : null);
+  mayOr(ctx, agent.id, right);
   const title = input.title.trim();
   if (title === "" || title.length > 120)
     raise(ctx, "validation.bad_input", "Give the routine a title of up to 120 characters.");
   const watcher = input.kind === "watch";
+  const tz = input.tz ?? (input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId)?.tz) ?? "UTC";
   if (watcher) {
     if (!input.watch || !input.watch.channelId.startsWith("chn_"))
       raise(ctx, "validation.bad_input", "A watcher needs the channel it watches.", { field: "watch" });
@@ -105,16 +131,17 @@ export async function routineSave(
         channelId: input.watch.channelId,
       });
     }
+    // a person who lost the channel since can still switch the watcher off
+    const old = input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId);
+    const switchingOff = input.enabled === false && old?.watchChannel === input.watch.channelId;
+    if (!switchingOff && !(await sees(ctx, askerOf(ctx), "channel", input.watch.channelId)))
+      raise(ctx, "validation.not_found", NOT_YOURS);
   } else {
     if (input.watch !== undefined)
       raise(ctx, "validation.bad_input", "Only a watcher names a channel to watch.", { field: "watch" });
-    if (input.cron === undefined || parseCron(input.cron) === null)
-      raise(
-        ctx,
-        "validation.bad_input",
-        'The schedule needs five fields, like "0 9 * * 1-5" (minute, hour, day of the month, month, day of the week).',
-        { cron: input.cron },
-      );
+    if (input.tz !== undefined && !routineZone(input.tz)) raise(ctx, "validation.bad_input", ZONE_PROBLEM, { tz: input.tz });
+    const wrong = cronProblem(input.cron, ctx.now(), input.enabled !== false, tz);
+    if (wrong) raise(ctx, "validation.bad_input", wrong, { cron: input.cron });
   }
   if (input.prompt.trim() === "" || input.prompt.length > MAX_PROMPT)
     raise(ctx, "validation.bad_input", `The routine needs a prompt of up to ${MAX_PROMPT} characters.`);
@@ -128,10 +155,12 @@ export async function routineSave(
     saved !== undefined && saved !== null && saved.ownerId === owner && saved.channelId === (input.channelId ?? null);
   const channelWords = input.channelId === undefined || sameChannel ? null : cannotUse(ctx, "channel", input.channelId);
   if (channelWords) raise(ctx, "permission.no_grant", channelWords, { channelId: input.channelId });
+  if (input.channelId !== undefined && !sameChannel && !(await sees(ctx, owner, "channel", input.channelId)))
+    raise(ctx, "validation.not_found", NOT_YOURS);
   const now = ctx.now();
   const enabled = input.enabled !== false;
-  const cron = watcher ? "" : (input.cron as string).trim();
-  let next = enabled && !watcher ? nextRun(cron, now) : null; // a watcher has no next time: it runs when a message arrives
+  const cron = watcher ? "" : tidyCron(input.cron as string);
+  let next = enabled && !watcher ? nextRun(cron, now, tz) : null; // a watcher has no next time: it runs when a message arrives
   let id: string;
   // the wake is built only from the routine ROW the asker has just been checked to own, never from what was sent: someone else's routine, or a routine of another agent, is answered like one that does not exist
   if (input.routineId !== undefined) {
@@ -143,7 +172,7 @@ export async function routineSave(
   const routineId = input.routineId ?? mintId("rtn", now);
   // starting follows the wake (the wake first); stopping leads it (the row first, below)
   if (wakeOn) {
-    await applyWake(ctx, { routineId, agentId: agent.id, ownerId: owner, cron, active: true });
+    await applyWake(ctx, { routineId, agentId: agent.id, ownerId: owner, cron, tz, active: true });
     next = (await wakeNextAt(ctx, routineId)) ?? next; // one source of time: the wake's own answer, never a time of the row's own
   }
   if (input.routineId !== undefined) {
@@ -151,29 +180,41 @@ export async function routineSave(
     const old = routineBy(ctx.db, input.routineId);
     if (!old || old.ownerId !== owner || old.agentId !== agent.id)
       raise(ctx, "validation.bad_input", "That routine does not exist.");
-    ctx.db.run(
-      "UPDATE agents_routine SET title = ?, cron = ?, prompt = ?, channelId = ?, enabled = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?",
-      title,
-      cron,
-      input.prompt,
-      input.channelId ?? null,
-      enabled ? 1 : 0,
-      next,
-      now,
-      old.id,
-    );
+    const write = (): void =>
+      void ctx.db.run(
+        "UPDATE agents_routine SET title = ?, cron = ?, tz = ?, prompt = ?, channelId = ?, enabled = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?",
+        title,
+        cron,
+        watcher ? null : tz,
+        input.prompt,
+        input.channelId ?? null,
+        enabled ? 1 : 0,
+        next,
+        now,
+        old.id,
+      );
+    // the same hour in the same zone, still on: a day whose start was cut off stays open. Another hour, or off and on again, gives it up
+    if (wakeOn && old.enabled && old.cron === cron && old.tz === tz && !isSelfPaused(ctx.db, old.id))
+      together(ctx.db, () => movedOn(ctx.db, old.id, write));
+    else
+      together(ctx.db, () => {
+        write();
+        closeOpen(ctx.db, old.id);
+      });
     id = old.id;
+    noteSaved(ctx.db, old.id, right);
     forgetSelfPause(ctx.db, old.id); // a person's own save puts it back in their hands
     if (enabled) await withdrawTold(ctx, old.id); // and the item of its pause is no longer true
   } else {
     id = routineId;
     ctx.db.run(
-      "INSERT INTO agents_routine (id, agentId, ownerId, title, cron, prompt, channelId, enabled, nextRunAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO agents_routine (id, agentId, ownerId, title, cron, tz, prompt, channelId, enabled, nextRunAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id,
       agent.id,
       owner,
       title,
       cron,
+      watcher ? null : tz,
       input.prompt,
       input.channelId ?? null,
       enabled ? 1 : 0,
@@ -182,7 +223,7 @@ export async function routineSave(
       now,
     );
   }
-  if (!wakeOn) await applyWake(ctx, { routineId: id, agentId: agent.id, ownerId: owner, cron, active: false });
+  if (!wakeOn) await applyWake(ctx, { routineId: id, agentId: agent.id, ownerId: owner, cron, tz, active: false });
   ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", id);
   if (watcher)
     ctx.db.run("INSERT INTO agents_routine_watch (routineId, channelId) VALUES (?, ?)", id, input.watch!.channelId);
@@ -202,19 +243,31 @@ export async function routineDelete(ctx: AgentsCtx, input: { agentId: string; ro
   ensure(ctx.db);
   const agent = agentBy(ctx.db, input.agentId);
   const r = routineBy(ctx.db, input.routineId);
-  if (!agent || !canSee(ctx, agent) || !r || r.agentId !== agent.id || r.ownerId !== askerOf(ctx))
+  if (!agent || !canSee(ctx, agent) || !r || r.agentId !== agent.id || (r.ownerId !== askerOf(ctx) && !(await mayClear(ctx, r))))
     raise(ctx, "validation.not_found", "That routine does not exist.");
-  ctx.db.run("DELETE FROM agents_routine WHERE id = ?", r.id);
-  ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", r.id);
-  ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", r.id);
-  ctx.db.run("DELETE FROM agents_routine_last WHERE routineId = ?", r.id);
-  await dropWake(ctx, r.id); // the row went first: nothing new fires even if this is lost (the reconcile cancels the wake)
-  ctx.emit("agent.routine_changed", agent.id, { agentId: agent.id, routineId: r.id, op: "deleted" });
+  await removeRoutine(ctx, r);
   return { deleted: true };
 }
 
+/** A routine whose owner may no longer use the agent is nobody's to run: whoever may change the agent can clear it away. Everybody else's stays theirs. */
+const mayClear = async (ctx: AgentsCtx, r: RoutineRec): Promise<boolean> =>
+  allows(ctx, null, "edit", "agent", r.agentId) && (await hasLostAgent(ctx, r)) && (await standing(ctx, r.ownerId)) !== "suspended";
+
+/** The caller has checked that this routine may go. */
+export async function removeRoutine(ctx: AgentsCtx, r: RoutineRec): Promise<void> {
+  ctx.db.run("DELETE FROM agents_routine WHERE id = ?", r.id);
+  ctx.db.run("DELETE FROM agents_routine_delegation WHERE routineId = ?", r.id);
+  forgetHanded(ctx.db, r.id);
+  ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", r.id);
+  ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", r.id);
+  ctx.db.run("DELETE FROM agents_routine_last WHERE routineId = ?", r.id);
+  ctx.db.run("DELETE FROM agents_meta WHERE key = ?", firedKey(r.id));
+  await dropWake(ctx, r.id); // the row went first: nothing new fires even if this is lost (the reconcile cancels the wake)
+  ctx.emit("agent.routine_changed", r.agentId, { agentId: r.agentId, routineId: r.id, op: "deleted" });
+}
+
 // P-CC_20 (path mapping: the packet owns manifests/agents.ts; the handlers for its two capabilities live here, and the delegation table is appended to migrations/0001_agents.sql).
-/** Run now: one run starts at once under the routine OWNER, never the caller. The schedule is not moved; only lastRunAt is. */
+/** Run now: only the person whose routine it is may ask, and the run starts under them. To anybody else it does not exist, as in the list. The schedule is not moved; only lastRunAt is. */
 export async function routineRunNow(
   ctx: AgentsCtx,
   input: { agentId: string; routineId: string; idempotencyKey?: string },
@@ -222,10 +275,11 @@ export async function routineRunNow(
   ensure(ctx.db);
   const agent = agentBy(ctx.db, input.agentId);
   const r = routineBy(ctx.db, input.routineId);
-  if (!agent || !canSee(ctx, agent) || !r || r.agentId !== agent.id)
+  if (!agent || !canSee(ctx, agent) || !r || r.agentId !== agent.id || r.ownerId !== askerOf(ctx))
     raise(ctx, "validation.not_found", "That routine does not exist.");
   if (agent.paused)
     raise(ctx, "validation.precondition_failed", "This agent is paused: resume it before running a routine.");
+  if (isWaiting(ctx.db, r.id)) mayOr(ctx, agent.id, "edit"); // it came back with somebody else's words
   // runs.start declares a key, and call options never reach the input: the key goes in the input. Without the caller's own key it is the routine and the minute.
   const runKey = `routine-run-now:${r.id}:${input.idempotencyKey ?? Math.floor(ctx.now() / 60_000)}`;
   const started = await call<{ runId: string }>(
@@ -234,14 +288,16 @@ export async function routineRunNow(
     { idempotencyKey: runKey, kind: "routine", name: r.title, owner: r.ownerId },
     { idempotencyKey: runKey },
   );
-  ctx.db.run("UPDATE agents_routine SET lastRunAt = ?, updatedAt = ? WHERE id = ?", ctx.now(), ctx.now(), r.id);
-  noteRoutineRun(ctx.db, r.id, started.runId, ctx.now());
-  ctx.emit("agent.routine_run_started", agent.id, {
-    agentId: agent.id,
-    routineId: r.id,
-    runId: started.runId,
-    ownerId: r.ownerId,
-    requestedBy: by(ctx),
+  together(ctx.db, () => {
+    ctx.db.run("UPDATE agents_routine SET lastRunAt = ?, updatedAt = ? WHERE id = ?", ctx.now(), ctx.now(), r.id);
+    noteRoutineRun(ctx.db, r.id, started.runId, ctx.now());
+    ctx.emit("agent.routine_run_started", agent.id, {
+      agentId: agent.id,
+      routineId: r.id,
+      runId: started.runId,
+      ownerId: r.ownerId,
+      requestedBy: by(ctx),
+    });
   });
   return { routine: routineOut(routineBy(ctx.db, r.id) as RoutineRec), runId: started.runId };
 }
@@ -262,14 +318,18 @@ export async function routineFire(ctx: AgentsCtx, input: { routineId: string; du
     await dropOrphanWake(ctx, input.routineId);
     return { started: false, why: "That routine is gone." };
   }
+  // asked again because the answer was lost: the same run, not a second one
+  const before = startedAs(ctx.db, r.id, input.dueKey);
+  if (before !== undefined) return { started: true, runId: before };
   if (!r.enabled) return { started: false, why: "The routine is off." };
   if (isSelfPaused(ctx.db, r.id)) return { started: false, why: "The routine paused itself." };
   const watcher = (ctx.db.all("SELECT 1 AS x FROM agents_routine_watch WHERE routineId = ?", r.id) as Row[]).length > 0;
   if (watcher) return { started: false, why: "A watcher runs on messages, not on a clock." };
-  // the fire carries the wake's own time. Only a row that is AHEAD of it has already started that time (an older build's tick moved it on): nothing starts twice. A row that is behind the wake (an older build edited it)
+  // the fire carries the wake's own time. Only a row that somebody else moved PAST it has already started that time (an older build's tick) or gave it up (the person changed the hour): nothing starts twice. A row this server itself
+  // brought to the wake's time says nothing about a fire that is still open (routine-fired.ts). A row that is behind the wake (an older build edited it)
   // is not a reason to lose the time: the wake is the clock, and the row takes its time from the wake after the Run starts.
   const due = Number(input.dueKey);
-  if (!Number.isFinite(due) || (r.nextRunAt !== undefined && r.nextRunAt > due))
+  if (!Number.isFinite(due) || isPast(ctx.db, r.id, due))
     return { started: false, why: "The routine and its schedule do not agree on the time." };
   const now = ctx.now();
   const agent = agentBy(ctx.db, r.agentId);
@@ -278,13 +338,29 @@ export async function routineFire(ctx: AgentsCtx, input: { routineId: string; du
     await mirrorFromWake(ctx, r.id);
     return { started: false, why: "The agent is paused or gone." };
   }
-  const key = `routine:${r.id}:${input.dueKey}`;
+  if (await isAway(ctx, r.ownerId)) {
+    markRoutineRan(ctx.db, r.id, now, false); // this time passes, the next one waits for them
+    await mirrorFromWake(ctx, r.id);
+    return { started: false, why: "Its owner is suspended or gone." };
+  }
+  // its owner may have lost the agent a moment ago. While access is being re-checked this throws, and the fire is tried again
+  if (await hasLostAgent(ctx, r)) {
+    await stopLost(ctx, r);
+    await makeItems(ctx);
+    return { started: false, why: "Its owner may no longer use the agent." };
+  }
+  if (await skipForLicense(ctx, r.ownerId)) {
+    markRoutineRan(ctx.db, r.id, now, false); // its time passes: it is not a failed try, so the routine is never paused for this
+    await mirrorFromWake(ctx, r.id);
+    return { started: false, why: "There is no active license." };
+  }
+  const { key, name, owner } = askFor(ctx.db, r, input.dueKey);
   let started: { runId: string };
   try {
     started = await call<{ runId: string }>(
       ctx,
       "runs.start",
-      { idempotencyKey: key, kind: "routine", name: r.title, owner: r.ownerId },
+      { idempotencyKey: key, kind: "routine", name, owner },
       { idempotencyKey: key },
     );
   } catch (e) {
@@ -304,19 +380,23 @@ export async function routineFire(ctx: AgentsCtx, input: { routineId: string; du
     throw e;
   }
   // another path (an rc.27 build's tick) may have started this very time while runs.start was answering: the Run is the same by its key, so it is marked and told once, by whoever moved the time first
-  const moved = routineBy(ctx.db, r.id)?.nextRunAt;
-  if (moved !== undefined && moved > due) return { started: true, runId: started.runId };
-  markRoutineRan(ctx.db, r.id, now);
-  await mirrorFromWake(ctx, r.id); // the wake went on when it made this fire: its time is the routine's next time
-  noteRoutineRun(ctx.db, r.id, started.runId, now);
-  ctx.emit("agent.routine_run_started", agent.id, {
-    agentId: agent.id,
-    routineId: r.id,
-    runId: started.runId,
-    ownerId: r.ownerId,
-    requestedBy: "schedule",
+  if (startedAs(ctx.db, r.id, input.dueKey) !== undefined || isPast(ctx.db, r.id, due))
+    return { started: true, runId: started.runId };
+  // one save, with the event the server still owes (host/src/daemon/owed-events.ts): a stop leaves the time as it was, or the start whole
+  together(ctx.db, () => {
+    movedOn(ctx.db, r.id, () => markRoutineRan(ctx.db, r.id, now));
+    noteRoutineRun(ctx.db, r.id, started.runId, now);
+    noteStarted(ctx.db, r.id, input.dueKey, started.runId);
+    ctx.emit("agent.routine_run_started", agent.id, {
+      agentId: agent.id,
+      routineId: r.id,
+      runId: started.runId,
+      ownerId: r.ownerId,
+      requestedBy: "schedule",
+    });
   });
-  await tellMissed(ctx, { id: r.id, title: r.title, channelId: r.channelId ?? null, cron: r.cron }, due, now);
+  await mirrorFromWake(ctx, r.id); // the wake went on when it made this fire: its time is the routine's next time
+  await tellMissed(ctx, { id: r.id, title: r.title, channelId: r.channelId ?? null, cron: r.cron, tz: r.tz }, due, now);
   return { started: true, runId: started.runId };
 }
 
@@ -328,19 +408,14 @@ const WHY: Record<string, string> = {
 
 /** A routine runs on its owner's account, so it goes only to someone who may use its agent and read its channel (scheduler.can_hold, one answer for every hand-over). Says why not. */
 async function mustBeAbleToHold(ctx: AgentsCtx, r: RoutineRec, person: string): Promise<void> {
-  if (!ctx.call) raise(ctx, "internal.unavailable", "This server cannot check who may take a routine.");
-  const held = (await ctx.call("scheduler.can_hold", {
-    person,
-    agentId: r.agentId,
-    ...(r.channelId ? { channelId: r.channelId } : {}),
-  })) as { ok: boolean; reasons: string[] };
-  if (held.ok) return;
-  if (held.reasons.includes("not_in_space")) raise(ctx, "validation.not_found", "That person is not in this Space.");
+  const reasons = await whyNotHold(ctx, r, person);
+  if (reasons.length === 0) return;
+  if (reasons.includes("not_in_space")) raise(ctx, "validation.not_found", "That person is not in this Space.");
   raise(
     ctx,
     "validation.precondition_failed",
-    `That person ${held.reasons.map((x) => WHY[x] ?? x).join(" and ")}, so they cannot take this routine.`,
-    { reasons: held.reasons },
+    `That person ${reasons.map((x) => WHY[x] ?? x).join(" and ")}, so they cannot take this routine.`,
+    { reasons },
   );
 }
 
@@ -354,6 +429,7 @@ export async function routineDelegate(
   const r = routineBy(ctx.db, input.routineId);
   if (!agent || !canSee(ctx, agent) || !r || r.agentId !== agent.id || r.ownerId !== askerOf(ctx))
     raise(ctx, "validation.not_found", "That routine does not exist.");
+  mayOr(ctx, agent.id, rightToHand(input));
   const now = ctx.now();
   if (input.undo === true) {
     if (input.to !== undefined)
@@ -363,14 +439,23 @@ export async function routineDelegate(
       raise(ctx, "validation.precondition_failed", "This routine has not been handed on, so there is nothing to undo.");
     const fromOwner = String(d["fromOwnerId"]);
     const fromAgent = String(d["fromAgentId"]);
-    ctx.db.run(
-      "UPDATE agents_routine SET ownerId = ?, agentId = ?, updatedAt = ? WHERE id = ?",
-      fromOwner,
-      fromAgent,
-      now,
-      r.id,
-    );
-    ctx.db.run("DELETE FROM agents_routine_delegation WHERE routineId = ?", r.id);
+    if (!agentBy(ctx.db, fromAgent)) raise(ctx, "validation.precondition_failed", "The agent it came from is gone, so it cannot go back.");
+    const reasons = await whyNotHold(ctx, r, fromOwner, fromAgent);
+    if (reasons.includes("not_in_space"))
+      raise(ctx, "validation.precondition_failed", "The person it came from is no longer in this Space, so it cannot go back.");
+    const mayRun = reasons.length === 0;
+    const sameOwner = fromOwner === r.ownerId;
+    const back = comesBack(ctx.db, r, sameOwner, allows(ctx, null, "edit", "agent", fromAgent));
+    const on = back.enabled && mayRun;
+    together(ctx.db, () => {
+      ctx.db.run("UPDATE agents_routine SET ownerId = ?, agentId = ?, updatedAt = ? WHERE id = ?", fromOwner, fromAgent, now, r.id);
+      ctx.db.run("DELETE FROM agents_routine_delegation WHERE routineId = ?", r.id);
+      keepBack(ctx.db, r.id, back);
+      if (back.waiting || (back.enabled && !mayRun)) want(ctx, r.id, fromOwner, sameOwner ? undefined : r.ownerId);
+      else ctx.db.run("UPDATE agents_routine_ask SET state = 'drop' WHERE routineId = ?", r.id);
+    });
+    if (on !== r.enabled || !sameOwner) await setRunning(ctx, r.id, on);
+    else await followWake(ctx, r.id);
     ctx.emit("agent.routine_delegated", fromAgent, {
       agentId: fromAgent,
       routineId: r.id,
@@ -388,15 +473,20 @@ export async function routineDelegate(
   if (to.kind === "person") {
     if (to.id === r.ownerId) raise(ctx, "validation.bad_input", "You already own this routine.");
     await mustBeAbleToHold(ctx, r, to.id);
+    const watched = r.watchChannel;
+    if (watched !== undefined && !(await sees(ctx, to.id, "channel", watched)))
+      raise(ctx, "validation.precondition_failed", "That person cannot read the channel it watches, so they cannot take this routine.");
     ownerId = to.id;
   } else {
     const target = agentBy(ctx.db, to.id);
     if (!target || !canSee(ctx, target)) raise(ctx, "validation.not_found", "That agent does not exist.");
+    mayOr(ctx, target.id, "edit"); // it becomes that agent's work
     if (target.id === r.agentId) raise(ctx, "validation.bad_input", "The routine already runs on that agent.");
     agentId = target.id;
   }
   // a second hand-over keeps the ORIGINAL owner and agent, so one Undo always goes all the way back
   const prior = (ctx.db.all("SELECT * FROM agents_routine_delegation WHERE routineId = ?", r.id) as Row[])[0];
+  if (!prior) remember(ctx.db, r);
   ctx.db.run(
     "INSERT OR REPLACE INTO agents_routine_delegation (routineId, fromOwnerId, fromAgentId, toKind, toId, at) VALUES (?, ?, ?, ?, ?, ?)",
     r.id,
@@ -413,6 +503,14 @@ export async function routineDelegate(
     now,
     r.id,
   );
+  // a new owner has not read it yet: it waits, off, for their own press
+  if (to.kind === "agent") askAgain(ctx, r.id);
+  else {
+    passedOn(ctx.db, r.id);
+    want(ctx, r.id, ownerId, r.ownerId);
+    await setRunning(ctx, r.id, false);
+    await withdrawTold(ctx, r.id);
+  }
   ctx.emit("agent.routine_delegated", agentId, { agentId, routineId: r.id, from: r.ownerId, to: ownerId, undo: false });
   ctx.emit("agent.routine_changed", agentId, { agentId, routineId: r.id, op: "updated" });
   return { routine: routineOut(routineBy(ctx.db, r.id) as RoutineRec), previousOwnerId: r.ownerId };
@@ -945,6 +1043,15 @@ export async function onMessageReceived(
     const agent = r ? agentBy(ctx.db, r.agentId) : null;
     if (!r || !agent || !r.enabled || agent.paused) continue;
     if ((p.author.kind === "agent" && p.author.id === r.agentId) || p.via !== undefined) continue; // no loop: an agent's own words and routine messages do not wake a watcher
+    if (await isAway(ctx, r.ownerId)) continue;
+    if (await hasLostAgent(ctx, r)) {
+      await stopLost(ctx, r);
+      await makeItems(ctx);
+      continue;
+    }
+    // asked about the very chat the message is in: a side chat of a channel can be narrower than the channel
+    if (!(await sees(ctx, r.ownerId, "thread", p.threadId))) continue;
+    if (await skipForLicense(ctx, r.ownerId)) continue;
     // the run carries what woke it, so the agent answers that message in that thread
     const started = await call<{ runId: string }>(
       ctx,

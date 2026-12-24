@@ -170,8 +170,14 @@ test("assistants made when people join hold their home grants from the start, an
       "a pass with nothing to do logs nothing",
     );
 
+    // only an admin may ask the access check, so Ruby becomes one now that the grants are written
+    const promoted = await post(d, "/v1/access/roles/assign", { subject: { kind: "person", id: ruby }, roleId: "rol_admin" }, token);
+    assert.equal(promoted.status, 200, JSON.stringify(promoted.json));
+
     // and the grants are there: each agent edits its home for its owner, and the owner manages it
     for (const a of agents()) {
+      // asked by the person it belongs to: for the Space owner somebody else's private agent is not there
+      const asker = a.ownerId === ruby ? rubyToken : token;
       const check = async (kind: string, id: string, level: string, actingFor?: string): Promise<string> => {
         const r = await post(
           d,
@@ -182,7 +188,7 @@ test("assistants made when people join hold their home grants from the start, an
             action: { level },
             resource: { type: "folder", id: a.folderId },
           },
-          token,
+          asker,
         );
         assert.equal(r.status, 200, JSON.stringify(r.json));
         return r.json.data.decision.effect as string;
@@ -198,6 +204,23 @@ test("assistants made when people join hold their home grants from the start, an
         `the owner of ${a.kind} ${a.id} manages its home`,
       );
     }
+    // the Space owner gets the same answer for it as for an agent that never was
+    const hers = agents().find((a) => a.ownerId === ruby)!;
+    const asked = async (id: string): Promise<string> => {
+      const input = {
+        principal: { kind: "agent", id },
+        actingFor: { kind: "person", id: ruby },
+        action: { level: "edit" },
+        resource: { type: "folder", id: hers.folderId },
+      };
+      const r = await post(d, "/v1/access/check", input, token);
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      const { effect, reason, steps } = r.json.data.decision;
+      return JSON.stringify({ effect, reason, steps }).replaceAll(id, "ID");
+    };
+    const never = `agt_${"0".repeat(32)}`;
+    assert.equal(await asked(hers.id), await asked(never), "a private agent does not show in the access check");
+    assert.match(await asked(hers.id), /"effect":"deny"/);
     assert.equal(
       agents().filter((a) => a.ownerId === ruby).length,
       2,

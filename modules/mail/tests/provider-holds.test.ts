@@ -17,6 +17,14 @@ const def = (name: string): Def => all.find((c) => c.name === name) as Def;
  */
 const NOT_HELD: [RegExp, string][] = [
   [
+    /^notifications\.(act|urgent_words\.set)$/,
+    "a person presses a button on their own notification, or names words of their own that make a notice urgent; a request it decides goes through tasks.act, which holds what needs holding, and no destination is added",
+  ],
+  [
+    /^notifications\.act$/,
+    "a person presses a button on their own notification; the request it decides goes through tasks.act, which holds what needs holding, and no destination is added",
+  ],
+  [
     /\.receive_(inbound|webhook|notification)$/,
     "a signed delivery from the provider, not a person's or an agent's choice",
   ],
@@ -39,8 +47,8 @@ const NOT_HELD: [RegExp, string][] = [
   ],
   [/^projects\.unshare_out$/, "takes outside access away"],
   [
-    /^(access\.(groups\.remove_member|roles\.(delete|unassign))|channels\.members\.remove|projects\.members\.remove|threads\.members\.remove|members\.join_requests\.decline|gate\.grants\.(take|give_back|ask))$/,
-    "takes access away, declines a request, or is the caller's own ask or return of a standing yes (a person's yes is still needed to give one: gate.grants.set and goal are held)",
+    /^(access\.(groups\.remove_member|roles\.(delete|unassign))|channels\.members\.remove|projects\.members\.remove|threads\.members\.remove|members\.join_requests\.decline|gate\.grants\.(take|give_back|ask|set))$/,
+    "takes access away, declines a request, or is the caller's own ask or return of a standing yes (a person's yes is still needed to give one: gate.grants.goal is held, and gate.grants.set writes rows only on a person's own press, modules/gate/handlers/grants.ts, an agent's save only takes them away: test/standing-yes.live.test.ts)",
   ],
   [
     /^(channels\.(join|home_join)|identity\.sso_join_start|members\.accept)$/,
@@ -79,6 +87,10 @@ const NOT_HELD: [RegExp, string][] = [
     "makes a new address for the Space's own incoming webhook; it sends nothing anywhere",
   ],
   [
+    /^access\.reach_grant$/,
+    "system only: it gives `use` on one thread to a person already seated in a chat narrowed to some people, or takes it back; only the host service or a chat call can make it, it sends nothing and adds no recipient",
+  ],
+  [
     /^access\.(automation_senders|agents_can_call\.set)$/,
     "a person's own press inside that person's access (access.automation_senders: an Automation's use of the mailboxes it names)",
   ],
@@ -107,7 +119,19 @@ const NOT_HELD: [RegExp, string][] = [
     /^stripe\.payment_link\.create$/,
     "makes a payment page; nobody is contacted and no money moves until a customer pays (its own quiet Gate reason)",
   ],
+  [
+    /^huddles\.guest_act$/,
+    "a guest already holding a link a member sent (that send is held as huddles.bring) joins, signals, mutes, leaves or refreshes relay credentials in that one huddle; it adds no destination",
+  ],
   [/^twilio\.number\.(buy|release)$/, "buying or releasing a number is held by its pay or delete Gate"],
+  [
+    /^numbers\.approve$/,
+    "approves what a business figure means (not a phone number); it sends nothing and adds nobody, and the handler refuses everyone but an admin's own press",
+  ],
+  [
+    /^dashboard\.publish$/,
+    "makes a page layout, names and places only, the company's Dashboard; it sends nothing and gives nobody a number or access, and the handler refuses everyone but the own press of a person who manages the Space (modules/dashboard/tests/dashboard.test.ts)",
+  ],
 ];
 const notHeldWhy = (name: string): string | undefined => NOT_HELD.find(([re]) => re.test(name))?.[1];
 const SWEEP =
@@ -130,8 +154,8 @@ test("every provider-level write that adds a sending domain or an inbound route,
     const g = def(name).gate;
     assert.deepEqual(
       [g?.act, g?.when],
-      ["send", "mail.is_provider_setting(input.key)"],
-      `${name} holds a change to mail.provider`,
+      ["authority", "settings.agent_changes_held(input)"],
+      `${name} holds an agent's change to mail.provider and to engine.space_budget`,
     );
   }
 });
@@ -288,7 +312,7 @@ test("what the key-host rule leaves free on purpose has a stated reason, and the
 
 test("a way-in hold is never under an outward act, so a turn's grant to email or post can never lift it; the rules of access always stop for an agent", () => {
   const wayIn = all.filter(
-    (c) => c.gate?.when !== undefined && /^gate\.(by_actor|vault_share_by_actor)\(/.test(c.gate.when),
+    (c) => c.gate?.when !== undefined && /^(gate\.(by_actor|vault_share_by_actor)|access\.share_gives)\(/.test(c.gate.when),
   );
   assert.ok(wayIn.length > 25, `${wayIn.length} way-in holds`);
   for (const c of wayIn) assert.ok(!OUTWARD_ACTS.has(c.gate!.act), `${c.name}: ${c.gate!.act} is outward`);

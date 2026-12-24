@@ -34,6 +34,7 @@ function setup(bound = true) {
         rows.set(row.jobId, row);
         return row;
       },
+      ports: async () => [{ port: 8080, program: "node" }],
       stop: async (_agentId, jobId) => {
         const row = rows.get(jobId);
         if (!row) return null;
@@ -73,7 +74,9 @@ test("an agent keeps a command running on its own computer, sees it listed, and 
   assert.deepEqual(started, [
     { agentId: "agt_intake", spec: { name: "web", command: "node server.js", restart: "always" } },
   ]);
-  assert.equal((await call(agent, "terminal.job.list", {})).jobs.length, 1);
+  const listed = await call(agent, "terminal.job.list", {});
+  assert.equal(listed.jobs.length, 1);
+  assert.deepEqual(listed.ports, [{ port: 8080, program: "node" }], "what is listening is on the same list");
   const stopped = await call(agent, "terminal.job.stop", { jobId: "job_a1b2c3d4e5f6" });
   assert.equal(stopped.job.state, "stopped");
   assert.equal(

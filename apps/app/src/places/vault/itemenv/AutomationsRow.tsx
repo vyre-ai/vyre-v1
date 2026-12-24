@@ -170,7 +170,7 @@ export function AutomationsRow({ item }: AutomationsRowProps): ReactElement | nu
       live = false;
     };
   }, [data, item.id, tick]);
-  const mayUse = item.yourLevel === "use" || item.yourLevel === "edit" || item.yourLevel === "manage";
+  const mayUse = item.yourLevel === "use" || item.yourLevel === "view" || item.yourLevel === "edit" || item.yourLevel === "manage";
   const forget = (host: string): void => {
     setConfirming(null);
     void data.call("automations.key_hosts.remove", { itemId: item.id, host }).then(

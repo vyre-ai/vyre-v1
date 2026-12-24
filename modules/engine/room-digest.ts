@@ -90,6 +90,7 @@ export interface DigestDeps {
     model?: string;
     system: string;
     prompt: string;
+    chats: readonly string[];
   }): Promise<{ text: string }>;
 }
 const running = new Set<string>();
@@ -153,6 +154,7 @@ export function maybeRefreshDigest(
         ...(model ? { model } : {}),
         system: SYSTEM,
         prompt,
+        chats: [o.threadId],
       });
       const text = String(out.text ?? "")
         .trim()

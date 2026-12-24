@@ -12,6 +12,13 @@ import type { ResourceRow } from "../../../kernel/src/authorize/index.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { pointer } from "../routes/resource.ts";
+import { isHostOwnService } from "../../../lib/trust.ts";
+import { LEFT_ASK } from "../../../lib/agent-home.ts";
+import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
+import type { TaskPlaces } from "./task-home.ts";
+import { postingEnded } from "./automation-posts.ts";
+import { namedByCall } from "./task-named.ts";
+import type { HomeEvent, HomeGrant } from "./agent-homes.ts";
 
 /** The part of a registry event the registrar reads. */
 export interface SubjectDef {
@@ -87,12 +94,16 @@ export interface RegisterArgs {
   owner: string;
   /** who made the call: an agent's file or folder made inside its own home folder is the agent's, whoever it acted for */
   principal?: { kind: string; id: string };
+  /** where the call came in: "mcp" is an agent's act also when it runs as its person */
+  origin?: string | undefined;
   /** the events the handler emitted, in order */
   events: readonly Pick<EventEnvelope, "type" | "payload">[];
 }
 export interface ResourceRegistrar {
   /** The resource rows to append (as `resource.created` payloads) for the objects these events bring into being. */
   register(a: RegisterArgs): ResourceRow[];
+  /** The grants the call gives and takes away for the people named on a task of an agent (task-named.ts), and takes away from an Automation that stopped (automation-posts.ts). `rows`: what register gave back. */
+  named?(a: RegisterArgs, rows: readonly ResourceRow[], newId: () => string): HomeEvent[];
   /** Who may read the `resource.created` event of this row in the event log (see announcementVis). */
   visOf?(row: ResourceRow): "space" | "participants";
 }
@@ -106,6 +117,12 @@ export interface RegistrarDeps {
   resource?(id: string): ResourceRow | undefined;
   /** the agent's own home folder (agents_agent.folderId), or null */
   agentHome?(agentId: string): string | null;
+  /** what the tables say about tasks and projects: a task lives in the project it is filed in (task-home.ts) */
+  places?: TaskPlaces;
+  /** the live grants on a resource, for the people named on a task */
+  grantsOn?(id: string): readonly HomeGrant[];
+  /** the ids of the grants that let this Automation post in channels */
+  postingOf?(automationId: string): readonly string[];
 }
 
 type EventLike = Pick<EventEnvelope, "type" | "payload">;
@@ -169,7 +186,11 @@ const ENTITY_BIRTHS: ReadonlyMap<string, SubjectDef["subject"] & { parent?: stri
 const MOVES: ReadonlyMap<string, { id: string; to: string }> = new Map([
   ["vault.item_moved", { id: "/itemId", to: "/toFolderId" }],
   ["file.moved", { id: "/fileId", to: "/toFolderId" }],
+  // brought back from the Trash into another folder: access follows it there, as for a move
+  ["file.restored", { id: "/fileId", to: "/movedTo" }],
   ["folder.moved", { id: "/folderId", to: "/toParentId" }],
+  // a chat of a project moves between its project (open to the project) and the Space (narrowed to some people): the chat module says which in `home` whenever a thread's reach, project or seats change. An update with no `home` (a rename) moves nothing.
+  ["thread.updated", { id: "/threadId", to: "/home" }],
 ]);
 
 /** Is this resource the folder `home`, or inside it? Walks parents in the access snapshot, bounded. A folder cut off from the Space keeps its own id, so the walk still meets it. */
@@ -260,6 +281,20 @@ export function announcementVis(
   return "space";
 }
 
+/**
+ * What the server tells a person about their own routine (modules/agents/routine-handed.ts, routine-told.ts) carries its name and words. A routine is its owner's alone, so the item is too: nobody else reads it, not
+ * the owner of the Space and not after it is over. The same for a question about an agent that was shared by name and lost its person (left-behind.ts): it carries the agent's name. Only the server's own items count: anybody else who names a routine as the source makes an ordinary task.
+ */
+function ownItemFor(a: RegisterArgs, payload: unknown): string | undefined {
+  const about = pointer(payload, "/source/id");
+  const person = pointer(payload, "/assigned/id");
+  return isHostOwnService(a.principal) &&
+    typeof about === "string" && (about.startsWith("rtn_") || about.startsWith(LEFT_ASK)) &&
+    pointer(payload, "/assigned/kind") === "person" && typeof person === "string"
+    ? person
+    : undefined;
+}
+
 export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar {
   const subjects = new Map<string, SubjectDef["subject"]>();
   for (const e of deps.events) if (e.subject.type !== "entity" && !ENDS.test(e.name)) subjects.set(e.name, e.subject);
@@ -267,6 +302,12 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
   const births = new Map(ENTITY_BIRTHS);
   return {
     visOf: (row) => announcementVis(row, deps.resource),
+    named(a, rows, newId) {
+      const { places, grantsOn, resource, postingOf } = deps;
+      const ended = postingOf && a.principal ? postingEnded(postingOf, a.events, { principal: a.principal, origin: a.origin }) : [];
+      if (!places || !grantsOn || !resource || !a.principal) return ended;
+      return ended.concat(namedByCall({ namedOn: (id) => places.namedOn(id), askingOf: (id) => places.askingOf?.(id) ?? null, grantsOn, resource }, a.events, rows, a.principal, newId));
+    },
     register(a) {
       const out: ResourceRow[] = [];
       let parentPtr: string | undefined;
@@ -274,7 +315,24 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
       if (typeof b.parent === "string") parentPtr = b.parent;
       const given = parentPtr === undefined ? null : pointer(a.input, parentPtr);
       const seen = new Set<string>();
+      // a row of this very commit first, then what access knows
+      const find = (id: string): ResourceRow | undefined => out.findLast((r) => r.id === id) ?? deps.resource?.(id);
       for (const ev of a.events) {
+        // made one for the whole Space: it moves out of its owner's private place, so members see and run it
+        if (ev.type === "automation.promoted" && deps.resource) {
+          const id = pointer(ev.payload, "/automationId"),
+            cur = deps.resource(typeof id === "string" ? id : "");
+          if (cur && cur.parent_id === null) out.push({ ...cur, parent_id: a.space });
+        }
+        // what it did while it was one person's does not go along to the Space or to a new owner: each of those runs leaves it for that person's private place
+        if ((ev.type === "automation.promoted" || ev.type === "automation.updated") && deps.resource) {
+          const id = pointer(ev.payload, "/automationId");
+          const runs = (ev.payload as { earlierRuns?: unknown } | null)?.earlierRuns;
+          for (const run of Array.isArray(runs) ? runs : []) {
+            const row = typeof run === "string" ? deps.resource(run) : undefined;
+            if (row && row.type === "run" && row.parent_id === id) out.push({ ...row, parent_id: null });
+          }
+        }
         const move = MOVES.get(ev.type);
         if (move && deps.resource) {
           const id = pointer(ev.payload, move.id),
@@ -287,7 +345,12 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
             to !== cur.id &&
             cur.parent_id !== null &&
             cur.parent_id !== to &&
-            (deps.exists(to) || seen.has(to))
+            (deps.exists(to) || seen.has(to)) &&
+            // a thread is moved only between its project and the Space, whatever a payload says
+            (ev.type !== "thread.updated" ||
+              (cur.type === "thread" &&
+                // M-2: the home follows the reach. A thread said to be narrowed to people is never put under a project, whatever else the payload says
+                (to === a.space || (ID_SHAPE["project"]!.test(to) && pointer(ev.payload, "/reach") !== "people"))))
           ) {
             out.push({
               id: cur.id,
@@ -298,9 +361,11 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
               holds: cur.holds,
               ...(cur.made_by !== undefined ? { made_by: cur.made_by } : {}),
               ...(cur.made_for !== undefined ? { made_for: cur.made_for } : {}),
+              ...(cur.agent_home !== undefined ? { agent_home: cur.agent_home, agent_shut: cur.agent_shut === true } : {}),
             });
           }
-          continue;
+          // an update that names no known thread is not a move: it falls through, and registers the thread the way it always did
+          if (cur !== undefined || ev.type !== "thread.updated") continue;
         }
         // an inbox set to private (or to chosen people) leaves the Space's access: it is registered again with no parent, its owner and label kept, so only the owner and what is shared with it reach it
         // (F48, 14 Nov 2026: the setting used to change the row and nothing else). Set back to the Space it goes back under it.
@@ -377,17 +442,28 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
             : s.type === "vault_folder"
               ? pointer(a.input, "/parentId")
               : s.type === "thread"
-                ? threadHome(
+                ? (deps.places?.ownerOfChat(id) ?? threadHome(
                     {
                       kind: pointer(ev.payload, "/kind"),
                       channelId: pointer(ev.payload, "/channelId"),
                       parentThreadId: pointer(ev.payload, "/parentThreadId"),
+                      projectId: pointer(ev.payload, "/projectId"),
+                      reach: pointer(ev.payload, "/reach"),
                       replyThread: a.cap.name === "chat.thread",
                     },
                     (t) => underChannel(deps, t),
-                  )
-                : undefined;
-        const holder = typeof inFolder === "string" && (deps.exists(inFolder) || seen.has(inFolder)) ? inFolder : given;
+                  ))
+                : s.type === "project"
+                  ? // a project hangs under its record from its first moment, so it is never open wider than its page
+                    pointer(ev.payload, "/recordId")
+                  : s.type === "task" && deps.places
+                    ? taskHome(deps.places, find, id)
+                    : s.type === "run" && deps.places
+                      ? runHome(deps.places, find, id)
+                      : undefined;
+        // a channel made from a private chat is made through that chat and does not live in it: who is given the chat later is not given the channel
+        const through = s.type === "channel" && typeof given === "string" && ID_SHAPE["thread"]!.test(given) ? null : given;
+        const holder = typeof inFolder === "string" && (deps.exists(inFolder) || seen.has(inFolder)) ? inFolder : through;
         // a project's teammate lives in its project (15 Nov 2026): who reaches the project reaches its teammate through the tree, and the Space's Member role does not reach it on its own
         const teamOf = s.type === "agent" ? pointer(ev.payload, "/projectId") : undefined;
         const container =
@@ -400,10 +476,20 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         const named = OWNER_NAMED.has(s.type) ? pointer(ev.payload, OWNER_NAMED.get(s.type)!) : undefined;
         // a calendar, mailbox or site that says it is private (a member's own Google or Outlook calendar or mail, a Personal calendar, an artifact) does not inherit the Space's access: the owner has it, and anyone they share it with
         // a Vault folder that is someone's Mine is theirs alone: it never passes the Space's access, or any agent's grant on the Space, to what is in it
+        const itemFor = s.type === "task" ? ownItemFor(a, ev.payload) : undefined;
         const privateRoot =
+          itemFor !== undefined ||
           ((s.type === "calendar" || s.type === "mailbox" || s.type === "site") &&
             pointer(ev.payload, "/private") === true) ||
-          (s.type === "vault_folder" && pointer(ev.payload, "/scope") === "mine");
+          (s.type === "vault_folder" && pointer(ev.payload, "/scope") === "mine") ||
+          // a Personal automation is its person's alone: filed under the Space, every member could read its runs and rewrite it to work with the owner's access
+          (s.type === "automation" && pointer(ev.payload, "/kind") !== "space"); // a copy speaks first as automation.copied, with no kind
+        // the runs of a Personal automation live in it, so who may not see the automation may not see what it did
+        const ofPrivate =
+          s.type === "run" && pointer(ev.payload, "/subject/type") === "automation"
+            ? deps.resource?.(String(pointer(ev.payload, "/subject/id")))
+            : undefined;
+        const inside = ofPrivate?.parent_id === null ? ofPrivate : undefined;
         // a file or folder an agent makes in its own home folder (or below it) is the agent's: its manager manages it through the folder, and a person the agent worked for keeps it only while
         // they may read the folder (review, 12 Nov 2026: a reader who left a closed chat kept Manage on the agent's notes they had asked for)
         const home =
@@ -411,7 +497,17 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
             ? (deps.agentHome?.(a.principal.id) ?? null)
             : null;
         const agentsOwn = home !== null && insideOf(deps, container, home);
-        const owner = agentsOwn
+        // the card of a request for access is its holder's alone (task-home.ts)
+        const asked = s.type === "task" ? (deps.places?.askedOf?.(id) ?? null) : null;
+        // and a request for a yes is for those it is about
+        const asksYes = s.type === "task" && (deps.places?.askingOf?.(id) ?? null) !== null;
+        const owner = asked !== null
+          ? asked
+          : itemFor !== undefined
+          ? itemFor
+          : inside?.owner_id
+          ? inside.owner_id
+          : agentsOwn
           ? a.principal!.id
           : typeof named === "string" && /^usr_[a-z0-9]+$/.test(named)
             ? named
@@ -419,7 +515,7 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         out.push({
           id,
           type: s.type,
-          parent_id: s.type === "space" || privateRoot ? null : container,
+          parent_id: s.type === "space" || privateRoot || asked !== null || asksYes ? null : (inside?.id ?? container),
           label: 0,
           owner_id: owner,
           holds: 0,
@@ -433,6 +529,18 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
           ...(owner === a.owner ? madeFor(a) : {}),
         });
       }
+      if (deps.places)
+        for (const id of tasksToPlace(deps.places, a.events)) {
+          const moved = seen.has(id) ? null : taskMove(deps.places, find, id);
+          if (moved) out.push(moved);
+        }
+      // a task or a run makes its chat before it is known here itself, so the chat comes to it with its birth
+      if (deps.places)
+        for (const task of out.filter((r) => (r.type === "task" || r.type === "run") && seen.has(r.id)))
+          for (const id of deps.places.chatsOf(task.id)) {
+            const moved = seen.has(id) ? null : taskMove(deps.places, find, id);
+            if (moved) out.push(moved);
+          }
       return out;
     },
   };
@@ -458,7 +566,7 @@ const underChannel = (deps: Pick<RegistrarDeps, "resource">, from: string): bool
  * helper and teammate (handoff) threads an agent starts from a message. Returns the parent's id, or null (the Space).
  */
 export function threadHome(
-  t: { kind: unknown; channelId: unknown; parentThreadId: unknown; replyThread: boolean },
+  t: { kind: unknown; channelId: unknown; parentThreadId: unknown; replyThread: boolean; projectId?: unknown; reach?: unknown },
   inChannel: (parent: string) => boolean,
 ): string | null {
   if (t.kind === "channel" && typeof t.channelId === "string" && ID_SHAPE["channel"]!.test(t.channelId))
@@ -471,7 +579,23 @@ export function threadHome(
     inChannel(t.parentThreadId)
   )
     return t.parentThreadId;
+  // a chat of a project that is open to the project lives in the project, so the project's people reach it through the tree. One narrowed to some people stays under the Space, which gives nobody anything on a thread: it is closed, and each person
+  // seated in it holds a grant of their own (modules/chat/handlers/reach-door.ts). A chat with no project, and every other kind, is where it always was.
+  if (
+    t.kind === "chat" &&
+    !t.replyThread &&
+    t.reach !== "people" &&
+    typeof t.projectId === "string" &&
+    ID_SHAPE["project"]!.test(t.projectId)
+  )
+    return t.projectId;
   return null;
+}
+
+/** The registration that takes a channel out of the private chat it was made from, where it was filed before (24 Dec 2026), and puts it under the Space. Null when it is not in a chat. */
+export function channelMoveOut(have: ResourceRow | undefined, space: string): ResourceRow | null {
+  if (!have || have.type !== "channel" || have.parent_id === null || !ID_SHAPE["thread"]!.test(have.parent_id)) return null;
+  return { ...have, parent_id: space };
 }
 
 /**

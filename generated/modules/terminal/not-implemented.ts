@@ -17,6 +17,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "terminal.job.list": async (ctx) => { throw new VyreErr(notImplemented("terminal.job.list", ctx.trace)); },
   "terminal.job.start": async (ctx) => { throw new VyreErr(notImplemented("terminal.job.start", ctx.trace)); },
   "terminal.job.stop": async (ctx) => { throw new VyreErr(notImplemented("terminal.job.stop", ctx.trace)); },
+  "terminal.key.allow": async (ctx) => { throw new VyreErr(notImplemented("terminal.key.allow", ctx.trace)); },
   "terminal.keys": async (ctx) => { throw new VyreErr(notImplemented("terminal.keys", ctx.trace)); },
   "terminal.list": async (ctx) => { throw new VyreErr(notImplemented("terminal.list", ctx.trace)); },
   "terminal.log.list": async (ctx) => { throw new VyreErr(notImplemented("terminal.log.list", ctx.trace)); },
@@ -35,4 +36,5 @@ export const handlers: Handlers<HandlerCtx> = {
   "terminal.stream": async (ctx) => { throw new VyreErr(notImplemented("terminal.stream", ctx.trace)); },
   "terminal.take_over": async (ctx) => { throw new VyreErr(notImplemented("terminal.take_over", ctx.trace)); },
   "terminal.workspace": async (ctx) => { throw new VyreErr(notImplemented("terminal.workspace", ctx.trace)); },
+  "terminal.workspace_list": async (ctx) => { throw new VyreErr(notImplemented("terminal.workspace_list", ctx.trace)); },
 };

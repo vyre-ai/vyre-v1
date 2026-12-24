@@ -18,6 +18,21 @@ export function countErrors(output: string): number {
   return n;
 }
 
+// A name, an export or a file that is not there stops the program where it is reached, so one is too many: these are not counted against the baseline, they always fail.
+const MISSING = new Set(
+  "1192 1361 1362 2300 2304 2305 2306 2440 2448 2449 2450 2451 2459 2503 2552 2580 2581 2582 2583 2584 2593 2613 2614 2662 2663 2686 2693 2708 2724 18004"
+    .split(" ")
+    .map((n) => `TS${n}`),
+);
+
+/** The error lines that name something that does not exist. A missing package is what the machine has installed (UNCOUNTED); a missing file of our own is not. */
+export function missingNames(output: string): string[] {
+  return output.split("\n").filter((line) => {
+    const code = /error (TS\d+):/.exec(line)?.[1];
+    return code !== undefined && (MISSING.has(code) || (code === "TS2307" && /Cannot find module '\.\.?\//.test(line)));
+  });
+}
+
 /** pass, or fail with why; `lower` says the baseline may be written lower. */
 export function judge(count: number, baseline: number): { ok: boolean; lower: boolean; words: string } {
   if (count > baseline)
@@ -137,6 +152,12 @@ function main(): void {
   const why = trustworthy(r, count, baseline, { update, mergeBaseBaseline: base.state === "ok" ? base.count : null });
   if (why !== null) {
     console.log(`typecheck ratchet failed: ${why}`);
+    process.exit(1);
+  }
+  const missing = missingNames(`${r.stdout}\n${r.stderr}`);
+  if (missing.length > 0) {
+    console.log(`typecheck ratchet failed: ${missing.length} names that do not exist. The count does not excuse these.`);
+    console.log(missing.join("\n"));
     process.exit(1);
   }
   const v = judge(count, baseline);

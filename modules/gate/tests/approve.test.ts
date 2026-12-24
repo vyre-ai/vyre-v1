@@ -9,6 +9,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { HOUR, NOW, alice, as, bob, bot, bot2, parkInput } from "../fixtures/seed.ts";
 import { recover, sweep } from "../impl.ts";
 import { findHold } from "../projections.ts";
+import { bindPayloadHash } from "../../../lib/payload-hasher.ts";
 
 const svc = { id: "svc_host", kind: "service" as const };
 const person = (p: { id: string }, device = "dev_1") => ({ id: p.id, kind: "person" as const, device });
@@ -52,6 +53,21 @@ async function refused(p: Promise<unknown>, code: string, reason?: string): Prom
 const sent = (h: Harness): number => h.callsTo("mail.send").length;
 
 // ---- release ----
+
+test("a yes that only queues the message writes on the task when it leaves; a message that went out writes nothing", async () => {
+  const notes = (h: Harness): unknown[] =>
+    h.callsTo("tasks.working_notes.set").map((c) => c.input as { key: string }).filter((i) => i.key === "gate.leaves_at");
+  const h = harness();
+  const at = Date.parse("2030-01-01T08:00:00Z");
+  h.callee("mail.send", () => ({ status: "queued", holdUntil: at, messageId: "msg_1" }));
+  const p = await park(h);
+  await release(h, p);
+  assert.deepEqual(notes(h), [{ taskId: p.taskId, key: "gate.leaves_at", value: String(at) }]);
+  const now = harness();
+  now.callee("mail.send", () => ({ status: "sent", messageId: "msg_2" }));
+  await release(now, await park(now));
+  assert.deepEqual(notes(now), []);
+});
 
 test("a valid approval re-invokes the parked call as its original caller, once, and settles everything", async () => {
   const h = harness();
@@ -172,6 +188,7 @@ test("only people approve, unless the Space names agents for a low-risk act", as
 test("nobody approves what they asked for, except an asker approving her own agent", async () => {
   const h = harness();
   h.callee("sites.promote", () => ({ promoted: true }));
+  h.callee("sites.get", () => ({ site: { name: "Shop" } }));
   h.callee("identity.whoami", () => ({ roles: ["rol_admin"], groups: [] }));
   const p = await park(
     h,
@@ -217,6 +234,27 @@ test("a send that fails goes back to held with its error and can be approved aga
   hold = findHold(h.db, p.holdId)!;
   assert.equal(hold.state, "approved");
   assert.equal(hold.error, undefined);
+});
+
+test("a waiting request for something Vyre no longer does says so in plain words, sends nothing and can be turned down", async () => {
+  for (const [cap, words] of [
+    ["files.share_external", /no longer makes links to files.*mail.*Deny/],
+    ["old.thing", /no longer does this.*Deny/],
+  ] as const) {
+    const h = harness();
+    h.callee(cap, () => {
+      throw Object.assign(new Error("There is no such capability."), {
+        error: { code: "validation.unknown_capability", message: "There is no such capability.", details: { cap } },
+      });
+    });
+    const p = await park(h, { capName: cap, input: { fileId: "fil_1" } });
+    await refused(release(h, p), "validation.precondition_failed", "gone");
+    const hold = findHold(h.db, p.holdId)!;
+    assert.equal(hold.state, "held");
+    assert.match(hold.error ?? "", words);
+    await h.call("gate.deny", { holdId: p.holdId, taskId: p.taskId, mode: "drop" }, person(alice));
+    assert.notEqual(findHold(h.db, p.holdId)!.state, "held");
+  }
 });
 
 test("two taps send once", async () => {
@@ -336,6 +374,34 @@ test("turning down what an agent was about to do teaches it: memory keeps a less
   const before = h.callsTo("memory.corrections.record").length;
   await h.call("gate.deny", { holdId: q.holdId, taskId: q.taskId, mode: "drop" }, svc as never);
   assert.equal(h.callsTo("memory.corrections.record").length, before);
+});
+
+test("a question closed because the yes could not work teaches the agent nothing: nobody turned it down", async () => {
+  const h = harness();
+  h.callee("mail.send", () => {
+    throw Object.assign(new Error("no right"), { error: { code: "permission.no_grant", message: "You can not do this." } });
+  });
+  h.callee("gate.deny", (i) => h.call("gate.deny", i, { ...person(alice), callerCap: "gate.release" }));
+  const p = await park(h);
+  await assert.rejects(() => release(h, p));
+  assert.notEqual(findHold(h.db, p.holdId)!.state, "held", "closed");
+  assert.equal(h.callsTo("memory.corrections.record").length, 0);
+});
+
+test("a share refused for what was asked closes the question; the same answer to another act keeps it open", async () => {
+  for (const [cap, closed] of [["access.share", true], ["mail.send", false]] as const) {
+    const h = harness();
+    h.callee(cap, () => {
+      throw Object.assign(new Error("no"), { error: { code: "validation.bad_input", message: "That can not be shared" } });
+    });
+    h.callee("gate.deny", (i) => h.call("gate.deny", i, { ...person(alice), callerCap: "gate.release" }));
+    const p = await park(h, { capName: cap });
+    await assert.rejects(
+      () => release(h, p),
+      (e: { error?: { message?: string } }) => (closed ? /That can not be shared\. This question is closed\./.test(e.error?.message ?? "") : true),
+    );
+    assert.equal(findHold(h.db, p.holdId)!.state !== "held", closed, cap);
+  }
 });
 
 // ---- timeouts: golden 7 ----
@@ -588,6 +654,28 @@ test("a chat turn's hold keeps the call's answer for the engine only: not in hol
   assert.deepEqual(await h.call("gate.result.take", { holdId: late.holdId }, svc), { found: false });
 });
 
+test("the note of an answer never carries the chat it came from: approved, denied or run out. Only the server can ask the Gate for it, to wake the agent there", async () => {
+  const h = harness();
+  h.callee("mail.send", () => ({ messageId: "msg_1" }));
+  const said: typeof h.events = [];
+  const yes = await park(h, { threadId: "thr_private" });
+  said.push(...h.events);
+  await release(h, yes);
+  said.push(...h.events);
+  const no = await park(h, { threadId: "thr_private", decisionId: "dec_no" });
+  await h.call("gate.deny", { holdId: no.holdId, taskId: no.taskId, mode: "send_back" }, person(alice));
+  said.push(...h.events);
+  const out = await park(h, { threadId: "thr_private", decisionId: "dec_out" });
+  h.advance(30 * HOUR);
+  await h.call("gate.expire", { holdId: out.holdId }, svc);
+  said.push(...h.events);
+  for (const name of ["gate.approved", "gate.denied", "gate.expired"]) assert.ok(said.some((e) => e.name === name), name);
+  assert.ok(!JSON.stringify(said).includes("thr_private"), "no note names the private chat");
+  assert.deepEqual(await h.call("gate.holds.chat", { holdId: yes.holdId }, svc), { threadId: "thr_private" });
+  for (const who of [person(alice), as(bot)])
+    await refused(h.call("gate.holds.chat", { holdId: yes.holdId }, who), "permission.role_lacks_permission", "system_only");
+});
+
 // ---- who decides follows the task ----
 
 import { consumers } from "../impl.ts";
@@ -597,9 +685,12 @@ test("the hold's approver follows its task: assigned, delegated and escalated mo
   const h = harness();
   h.callee("mail.send", () => ({ messageId: "msg_1" }));
   h.callee("identity.whoami", () => ({ roles: [], groups: [] }));
-  h.callee("access.check", (input) => ({
-    decision: { effect: (input as { principal: { id: string } }).principal.id === "usr_admin" ? "allow" : "deny" },
-  }));
+  h.callee("access.check", (input) => {
+    const i = input as { principal: { id: string }; action: Record<string, unknown> };
+    // as the real one: a permission is a word or is left out, anything else is refused
+    if ("perm" in i.action && typeof i.action["perm"] !== "string") throw new Error("/action/perm: expected string");
+    return { decision: { effect: i.principal.id === "usr_admin" ? "allow" : "deny" } };
+  });
   const p = await park(h);
   const sync = (name: string, payload: Record<string, unknown>) =>
     consumers["gate.approver_sync"].run(
@@ -663,6 +754,7 @@ test("the hold's approver follows its task: assigned, delegated and escalated mo
 test("a member who can only use the task cannot release a role-held hold; Manage on the task can", async () => {
   const use = harness({ authorize: (_w, a) => a.level === "use" || a.level === "edit" });
   use.callee("sites.promote", () => ({ promoted: true }));
+  use.callee("sites.get", () => ({ site: { name: "Shop" } }));
   use.callee("identity.whoami", () => ({ roles: ["rol_member"], groups: [] }));
   const p = await park(
     use,
@@ -680,6 +772,7 @@ test("a member who can only use the task cannot release a role-held hold; Manage
   assert.equal(findHold(use.db, p.holdId)!.state, "held");
   const manage = harness({ authorize: (_w, a) => a.level === "manage" });
   manage.callee("sites.promote", () => ({ promoted: true }));
+  manage.callee("sites.get", () => ({ site: { name: "Shop" } }));
   manage.callee("identity.whoami", () => ({ roles: ["rol_member"], groups: [] }));
   const q = await park(
     manage,
@@ -699,6 +792,7 @@ test("a member who can only use the task cannot release a role-held hold; Manage
 test("a task slot moved by someone who cannot decide the hold is not followed, and moving it onto yourself is refused", async () => {
   const h = harness();
   h.callee("sites.promote", () => ({ promoted: true }));
+  h.callee("sites.get", () => ({ site: { name: "Shop" } }));
   h.callee("identity.whoami", () => ({ roles: ["rol_member"], groups: [] }));
   h.callee("access.roles.get", () => ({ holders: [{ kind: "person", id: alice.id }] }));
   h.callee("access.check", () => ({ decision: { effect: "deny" } }));
@@ -789,4 +883,107 @@ test("a hold that never finishes linking says it is still being set up, and a ta
   h.db.run("UPDATE gate_holds SET task_id = '' WHERE id = ?", p.holdId);
   await refused(release(h, p), "internal.unavailable", "setting_up");
   assert.equal(findHold(h.db, p.holdId)!.state, "held", "nothing was released");
+});
+
+test("a yes on a held step that names no receiver counts that once: the next run asks again", async () => {
+  const h = harness();
+  h.callee("connectors.run", () => ({ ok: true }));
+  h.callee("connections.get", () => ({ connection: { id: "con_slack", title: "Slack" } })); // read again at Allow
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1" };
+  const input = { connectionId: "con_slack", action: "post", input: { user: "U0123", text: "Hi" } };
+  const p = await park(h, { capName: "connectors.run", input, step });
+  const card = h.callsTo("tasks.create")[0]!.input as { blocks: { data: { note?: string; noteSigners?: string[] } }[] };
+  assert.equal(card.blocks[0]!.data.note, `This step has a field Vyre doesn't know, "user", so it asks every time.\nVyre can not see whether this changes while you decide\nAccount: Slack`);
+  assert.deepEqual(card.blocks[0]!.data.noteSigners, ["user: U0123"], "whom it goes to this time");
+  await release(h, p);
+  const again = await h.call(
+    "gate.grants.take",
+    { act: "send", targets: [], step },
+    { id: alice.id, kind: "person", origin: "gate", depth: 0 } as never,
+  );
+  assert.equal(again.granted, false);
+  assert.deepEqual(h.db.all("SELECT target FROM gate_grants WHERE subject_id = ?", step.automationId), []);
+});
+
+test("a held step with nobody to send to says so on its card", async () => {
+  const h = harness();
+  h.callee("connectors.run", () => ({ ok: true }));
+  h.callee("connections.get", () => ({ connection: { id: "con_slack", title: "Slack" } })); // read again at Allow
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1" };
+  await park(h, { capName: "connectors.run", input: { connectionId: "con_slack", action: "post", input: { text: "Hi" } }, step });
+  const card = h.callsTo("tasks.create")[0]!.input as { blocks: { data: { note?: string } }[] };
+  assert.equal(card.blocks[0]!.data.note, "This step doesn't name who gets it, so it asks every time.\nVyre can not see whether this changes while you decide\nAccount: Slack");
+});
+
+test("a star in the receiver of a held step is no name: the yes counts once, and never covers another receiver", async () => {
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1" };
+  for (const channel of ["*", "https://*/hook"]) {
+    const h = harness();
+    h.callee("connectors.run", () => ({ ok: true }));
+    h.callee("connections.get", () => ({ connection: { id: "con_slack", title: "Slack" } }));
+    const field = channel === "*" ? { channel } : { url: channel };
+    const p = await park(h, { capName: "connectors.run", input: { connectionId: "con_slack", action: "post", input: { ...field, text: "Hi" } }, step });
+    await release(h, p);
+    const other = await h.call(
+      "gate.grants.take",
+      { act: "send", targets: ["c-eve"], step },
+      { id: alice.id, kind: "person", origin: "gate", depth: 0 } as never,
+    );
+    assert.equal(other.granted, false, `${channel}: another receiver asks again`);
+    assert.deepEqual(h.db.all("SELECT target FROM gate_grants WHERE subject_id = ?", step.automationId), []);
+  }
+});
+
+test("a yes on a held step with a second receiver Vyre does not know counts that once, and the card names the field", async () => {
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1" };
+  for (const [more, path] of [
+    [{ user: "U9" }, "user"],
+    [{ message: { bcc: ["eve@fox.test"] } }, "message.bcc"],
+    [{ to: "sam@acme.test eve@fox.test" }, "to"],
+  ] as const) {
+    const h = harness();
+    h.callee("connectors.run", () => ({ ok: true }));
+    h.callee("connections.get", () => ({ connection: { id: "con_slack", title: "Slack" } })); // read again at Allow
+    const input = { connectionId: "con_slack", action: "post", input: { channel: "general", text: "Hi", ...more } };
+    const p = await park(h, { capName: "connectors.run", input, step });
+    assert.ok(JSON.stringify([...(h as unknown as { calls: unknown[] }).calls]).includes(`${path}: `), `${path}: the card names it`);
+    await release(h, p);
+    assert.deepEqual(h.db.all("SELECT target FROM gate_grants WHERE subject_id = ?", step.automationId), [], path);
+  }
+});
+
+test("a yes on a held step whose receiver the run filled in counts that once", async () => {
+  const h = harness();
+  h.callee("connectors.run", () => ({ ok: true }));
+  h.callee("connections.get", () => ({ connection: { id: "con_slack", title: "Slack" } })); // read again at Allow
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1", filled: true };
+  const p = await park(h, { capName: "connectors.run", input: { connectionId: "con_slack", action: "post", input: { channel: "general", text: "Hi" } }, step });
+  await release(h, p);
+  assert.deepEqual(h.db.all("SELECT target FROM gate_grants WHERE subject_id = ?", step.automationId), []);
+});
+
+test("the card of a filled send shows every receiver the run hands over, and says how many it leaves out", async () => {
+  const { unnamedReceiver } = await import("../unnamed.ts");
+  const card = (given: unknown): string[] => unnamedReceiver({ hosts: ["api.acme.test"], handed: { given } }, "automations.code_reach", true)!.noteSigners;
+  assert.deepEqual(card({ to: ["+661", "+662"] }), ["to: +661", "to: +662"]);
+  assert.deepEqual(card({ people: [{ phone: "+661" }] }), ["people.phone: +661"]);
+  assert.deepEqual(card({ text: "+661" }), ["text: +661"]);
+  assert.deepEqual(card("+661"), ["given: +661"]);
+  assert.deepEqual(card({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, to: "+661" }), ["a: 1", "b: 2", "c: 3", "d: 4", "e: 5", "and 2 more"]);
+  assert.deepEqual(card({ body: "Hi", to: "+661" }), ["to: +661", "body: Hi"]);
+  assert.ok(card({ url: `https://api.acme.test/send?pad=${"x".repeat(400)}&to=+661` })[0]!.endsWith("&to=+661"), "the end of a long link is shown");
+});
+
+test("editing a held send the run filled in keeps the line that says why it asks", async (t) => {
+  bindPayloadHash(() => "ph_2");
+  t.after(() => bindPayloadHash(null));
+  const h = harness();
+  h.callee("tasks.held_revise", () => ({ ok: true }));
+  const step = { automationId: "aut_0123456789abcdef0123456789abcdef", nodeId: "tell", defHash: "h1", filled: true };
+  const p = await park(h, { step });
+  const before = h.callsTo("tasks.create")[0]!.input as { blocks: { data: { note?: string } }[] };
+  await h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "Changed words" }, person(alice));
+  const after = h.callsTo("tasks.held_revise")[0]!.input as { blocks: { data: { note?: string } }[] };
+  assert.ok(before.blocks[0]!.data.note, "the first card says why");
+  assert.equal(after.blocks[0]!.data.note, before.blocks[0]!.data.note);
 });

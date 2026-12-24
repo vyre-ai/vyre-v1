@@ -68,6 +68,7 @@ test("every capability mail.configure routes to demands comms.domains, and a mem
 
 /** Mail capabilities that write and are not held for an agent, each with why. Anything else that writes must carry the hold. */
 const NOT_HELD: Record<string, string> = {
+  "mail.send_cancel": "it only takes back a send that has not left yet, and only the person who sent it or a person over them may",
   "mail.attachment.save": "copies an attachment into Files for a person who can already read the message",
   "mail.auto_connect_members":
     "the Google and Microsoft syncs call it for members the directory lists; a person turned that sync on",

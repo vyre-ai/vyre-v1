@@ -1,8 +1,16 @@
 // @reads /modules/mounts/migrations/0001_mounts_core.sql
 // mounts (lane L4). The host loads generated stub handlers while status is stub, and this module once the manifest is live.
 
+import type { SeamSetters } from "../../host/src/seams/index.ts";
+import { configureDatabases } from "./handlers/database-host.ts";
+
 export { handlers } from "./handlers/index.ts";
 export { inline, consumers, projections } from "./projections.ts";
+
+/** Where the host registers its half at boot (ruling 31): the slot the Vault filler writes a database address to. */
+export const hostSeams: SeamSetters = {
+  setDatabaseHost: (d: { takeAddress(ref: string): string | undefined } | null) => configureDatabases(d),
+};
 
 /**
  * Redaction for AI: the Vyre file or folder a provider's item is mounted as (Drive file id, OneDrive or SharePoint item id), so the read gate can hold a connector call that reaches a mounted file to

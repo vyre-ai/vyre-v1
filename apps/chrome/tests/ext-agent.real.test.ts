@@ -287,6 +287,12 @@ async function rig(browser: any, colorScheme: "light" | "dark", opts: { idleMs?:
     activeSpace: async () => "spc_a",
     settleMs: 120,
     idleMs: opts.idleMs ?? 60_000,
+    // the long idle clocks start again by themselves, so they must not keep the test file open when its tests are over
+    setTimer: (f, ms) => {
+      const t = setTimeout(f, ms);
+      if (ms >= 10_000) t.unref();
+      return t;
+    },
   });
   await control.onIncoming({ type: "agent.optin", spaces: ["spc_a"], mode: "computer" });
   const agent = { id: "agt_intake", name: "Intake" };
@@ -503,7 +509,11 @@ test(
         r.call("chrome_api", { method: "GET", url: "https://example.com/" }),
         (e: any) => e.code === "cross_origin",
       );
-      assert.equal((await r.call("chrome_eval", { expression: "document.title" })).result, "Acme Portal");
+      // a script in the person's own Chrome waits for a yes, and the yes runs it
+      const script = await r.call("chrome_eval", { expression: "document.title" });
+      assert.deepEqual([script.ok, script.result], [false, undefined]);
+      const ran = await r.call("chrome_send", { heldId: script.heldId });
+      assert.deepEqual([ran.sent, ran.result.result], [true, "Acme Portal"]);
       await assert.rejects(
         r.call("chrome_open", { url: `${srv.url}/` }),
         (e: any) => e.code === "not_public",
@@ -518,8 +528,11 @@ test(
           { tool: "chrome_act", args: { ref: refOf(b.tree, 'button "Sign in"'), action: "click" } },
         ],
       });
-      assert.equal(batch.results.length, 2, "Sign in is a benign submit: both steps ran");
-      assert.equal(srv.counts.logins, 1);
+      assert.deepEqual(batch.results.map((x: { ok: boolean }) => x.ok), [true, false], "Sign in submits a form, so the batch stops there and waits");
+      assert.equal(srv.counts.logins, 0, "nobody is signed in before the yes");
+      assert.equal((await r.call("chrome_send", { heldId: batch.results[1].heldId })).sent, true);
+      for (let waited = 0; srv.counts.logins < 1 && waited < 3000; waited += 50) await new Promise((res) => setTimeout(res, 50));
+      assert.equal(srv.counts.logins, 1, "the yes signs in once");
     } finally {
       await r.close();
       await browser.close();
@@ -672,6 +685,7 @@ test(
         "the agent may not click where the bar is",
       );
       assert.equal((await r.call("chrome_status")).paused, false, "and the bar did not obey it");
+      assert.deepEqual((await r.call("chrome_status")).held, [], "and the person is not asked to approve it");
       // a real press on a bar button tells the worker where it was (the worker ignores a press that is the agent's own click), and a keyboard click has no place
       const mark = r.barMessages.length;
       await r.page.mouse.click(take.x, take.y);

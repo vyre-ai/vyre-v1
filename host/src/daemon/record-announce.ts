@@ -144,7 +144,7 @@ export async function pendingAnnouncements(a: {
 
 /**
  * What the repair has already looked at: for each record table, the highest rowid checked, and when. A start looks only at rows past it (a record that was made after the last look is the only one that
- * can be missing an announcement now), by the rowid, so a start costs a few reads whatever the size of the Space (a count over a table of 9,400 records took 120 ms on a Meier-sized Space). A table the
+ * can be missing an announcement now), by the rowid, so a start costs a few reads whatever the size of the Space (a count over a table of 9,400 records took 120 ms on a Larkin-sized Space). A table the
  * mark does not name, or a mark older than a week (a rowid freed by a delete is reused), is looked at whole, in steps.
  */
 export interface RepairMark {
@@ -168,7 +168,7 @@ export function readRepairMark(file: string, now: number, ver?: string): RepairM
 
 /**
  * Records that exist with no `record.created` in the Space log and no marker in their own event to say one was owed: the ones an older build made (a sync pass that was stopped by an update before its call
- * committed its announcements, 26 Nov 2026: Meier's dv_event had 4,267 records and the owner saw 986), or any whose own event predates the marker. A record the log never heard of is not a resource, so nobody
+ * committed its announcements, 26 Nov 2026: Larkin's lk_event had 4,267 records and the owner saw 986), or any whose own event predates the marker. A record the log never heard of is not a resource, so nobody
  * can see it. Each is announced as the call that made it would have (quiet: no automation runs for a repair), for the actor its own event names, else the Space owner. Records younger than `before` only.
  * With a `mark` only the rows past it are looked at; every step is short and the loop is given back between steps.
  */
@@ -338,7 +338,7 @@ export function announcementSeed(
 
 /** Who to run the replay as when the actor or the person it acted for is gone: never a principal that no longer exists. Null when nobody is left to own it. */
 export function replayActors(
-  p: PendingAnnouncement,
+  p: Pick<PendingAnnouncement, "actor" | "onBehalf">,
   exists: (id: string) => boolean,
   spaceOwner: string | null,
 ): { actor: string; actingFor?: string; changed: boolean } | null {

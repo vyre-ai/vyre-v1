@@ -70,7 +70,7 @@ export function noteRun(
 export function resumeSelfPaused(
   db: Db,
   at: number,
-  nextRun: (cron: string, at: number) => number | null,
+  nextRun: (cron: string, at: number, zone: string) => number | null,
   agentId?: string,
 ): string[] {
   ensure(db);
@@ -83,11 +83,11 @@ export function resumeSelfPaused(
         ) as Row[])
   ).map((r) => String(r["routineId"]));
   for (const id of ids) {
-    const r = (db.all('SELECT "cron" FROM agents_routine WHERE "id" = ?', id) as Row[])[0];
+    const r = (db.all('SELECT * FROM agents_routine WHERE "id" = ?', id) as Row[])[0];
     if (r)
       db.run(
         'UPDATE agents_routine SET "enabled" = 1, "nextRunAt" = ?, "updatedAt" = ? WHERE "id" = ?',
-        nextRun(String(r["cron"]), at),
+        nextRun(String(r["cron"]), at, String(r["tz"] ?? "UTC")),
         at,
         id,
       );

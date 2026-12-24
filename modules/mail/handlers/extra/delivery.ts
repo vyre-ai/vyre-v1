@@ -63,7 +63,8 @@ export type TrailKind =
   | "failed"
   | "retry_scheduled"
   | "retried"
-  | "gave_up";
+  | "gave_up"
+  | "cancelled";
 
 export interface TrailEntry {
   kind: TrailKind;
@@ -105,6 +106,7 @@ const WORDS: Record<TrailKind, string> = {
   retry_scheduled: "Will try again",
   retried: "Tried again",
   gave_up: "Stopped trying",
+  cancelled: "Cancelled before it was sent",
 };
 
 export interface TrailOut {

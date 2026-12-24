@@ -289,6 +289,7 @@ function Leave(): ReactElement {
         <>
           <InlineConfirm
             question={<>Leave this Space? Your local copy is wiped and your access ends.</>}
+            note="Hand over the agents others need first."
             confirmLabel="Leave"
             disabled={action.busy}
             confirmTestID="leave-confirm"

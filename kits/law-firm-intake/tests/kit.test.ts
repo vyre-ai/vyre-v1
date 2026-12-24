@@ -239,7 +239,6 @@ const JOURNEY_ITEM = "journey.client_intake";
 const JOURNEY_STAGES = ["new", "consult", "retained", "lost"];
 const FORM_ITEM = "form.contact";
 const FORM_KIND = "public";
-const AUTO_ITEM = "auto.new_intake";
 const AGENT_ITEM = "agent.intake_clerk";
 const SHEET_TOOLS = [
   "schema.apply",
@@ -248,14 +247,11 @@ const SHEET_TOOLS = [
   "files.create",
   "journeys.create",
   "forms.create",
-  "automations.create",
-  "tasks.create",
   "agents.create",
   "records.query",
   "records.create",
   "records.update",
   "forms.submissions",
-  "journeys.move_stage",
 ];
 
 /** The schema accepts field keys in lower snake case only (its field key pattern, which the layout input repeats); the manifests that name these types write some keys in camel case. */
@@ -429,34 +425,7 @@ test("the form is on a type this Kit creates and has a valid kind", () => {
   assert.equal(input["kind"], FORM_KIND);
 });
 
-test("the Automation uses a trigger and steps that exist, with a path from the trigger to the last step", () => {
-  const create = stepInput(AUTO_ITEM);
-  const def = create["definition"] as {
-    triggers: { key: string }[];
-    nodes: { id: string; key: string; next?: string[] }[];
-  };
-  assert.deepEqual(
-    def.triggers.map((t) => t.key),
-    ["form_submit"],
-  );
-  assert.ok(
-    registry.triggers.some((t) => t.key === "form_submit"),
-    "the trigger is in the catalogue",
-  );
-  const stepKeys = new Set(registry.steps.map((s) => s.key));
-  for (const n of def.nodes) assert.ok(stepKeys.has(n.key), `step ${n.key} exists`);
-  const ids = new Set(def.nodes.map((n) => n.id));
-  assert.equal(ids.size, def.nodes.length);
-  for (const n of def.nodes) for (const to of n.next ?? []) assert.ok(ids.has(to), `${n.id} -> ${to}`);
-  assert.equal(
-    def.nodes.filter((n) => !def.nodes.some((m) => (m.next ?? []).includes(n.id))).length,
-    1,
-    "exactly one first step",
-  );
-  assert.deepEqual(validateInput("automations.validate", 1, { definition: def }), []);
-});
-
-test("the runbook is a file step at a path under Projects/Runbooks with Markdown that has fenced sh blocks of read-only vyre commands", () => {
+test("the runbook is a file step at a path under Projects/Runbooks with Markdown of plain numbered steps with no commands", () => {
   const it = item(RUNBOOK_ITEM);
   assert.equal(it.apply!.cap, "file.put");
   const input = it.apply!.input as { path: string; content: string };
@@ -469,10 +438,8 @@ test("the runbook is a file step at a path under Projects/Runbooks with Markdown
   );
   assert.ok(input.path.endsWith(".md") && input.content.length < 200_000);
   assert.match(input.content, /^# .+/);
-  const blocks = [...input.content.matchAll(/```(sh|bash)\n([\s\S]*?)```/g)].map((m) => m[2]!.trim().split("\n"));
-  assert.ok(blocks.length >= 2, "at least two runnable blocks");
-  for (const line of blocks.flat())
-    assert.match(line, /^vyre (journeys|automations|schema) (list|describe)$/, "read-only commands only");
+  assert.equal(/```|\bvyre \w+/.test(input.content), false, "plain steps, no commands");
+  assert.match(input.content, /^1\. Open \*\*/m, "numbered steps that name the place");
   assert.deepEqual(
     it.tools,
     ["files.resolve", "files.folder.create", "files.create"],
@@ -481,18 +448,23 @@ test("the runbook is a file step at a path under Projects/Runbooks with Markdown
   assert.equal(it.undo, undefined, "a shipped file is not removed by a rollback");
 });
 
+// An agent is told its tools by their tool names (dots become underscores); the install sheet lists the capabilities.
+const toolName = (cap: string): string => cap.replaceAll(".", "_");
+
 test("the agent may use only capabilities that exist, lists them as the item's tools too, and denies nothing it also allows", () => {
   const it = item(AGENT_ITEM);
   const tools = it.apply!.input["tools"] as { allowed: string[]; denied: string[] };
   assert.deepEqual(
     [...tools.allowed].sort(),
-    [...(it.tools ?? [])].sort(),
+    (it.tools ?? []).map(toolName).sort(),
     "the install sheet shows exactly what the agent may call",
   );
   assert.equal(tools.allowed.filter((t) => tools.denied.includes(t)).length, 0);
-  const caps = new Set(registry.capabilities.map((c) => c.name));
+  const caps = new Set(registry.capabilities.map((c) => toolName(c.name)));
   for (const t of tools.allowed) assert.ok(caps.has(t), t);
-  assert.ok(!tools.allowed.some((t) => /^(vault|kits)\./.test(t)), "never the Vault or Kits");
+  assert.ok(!tools.allowed.some((t) => /^(vault|kits)_/.test(t)), "never the Vault or Kits");
+  // moving a stage needs "manage" on Journeys, which an agent does not have: a tool it can only be refused is not given
+  assert.ok(!tools.allowed.some((t) => t.startsWith("journeys_")), "no Journey tools");
 });
 
 test("the consultation length the Kit sets is the manifest's own setting with its default value, and a rollback resets it", () => {
@@ -549,14 +521,14 @@ test("a lead is attributed to its source and kept confidential; the call-back ta
   const lead = typeOps().find((o) => o["type"] === "lead")!;
   assert.equal((lead["def"] as Obj)["attribution"], true);
   assert.equal((lead["def"] as Obj)["label"], "confidential");
-  const def = stepInput("auto.new_intake")["definition"] as { nodes: { input: Obj }[] };
-  assert.equal(def.nodes[0]!.input["due"], "4h");
-  assert.equal(def.nodes[0]!.input["recordId"], "{{trigger.recordId}}");
+  const first = (stepInput(JOURNEY_ITEM)["stages"] as { key: string; tasks: { key: string; dueAfterHours?: number }[] }[])[0]!;
+  assert.deepEqual(first.tasks.map((t) => [t.key, t.dueAfterHours]), [["first_call", 4]], "one call-back task, held by the first stage");
+  assert.equal(kit().items.some((i) => i.apply?.cap === "automations.create"), false, "no second task from an Automation");
 });
 
 // ---- on a fixture Space ----------------------------------------------------------------------------------------------------------
 
-test("install: the Kit's steps apply in item order, each with its own input, and the types, Journey, form, Automation and agent exist afterwards", async () => {
+test("install: the Kit's steps apply in item order, each with its own input, and the types, Journey, form and agent exist afterwards", async () => {
   const s = new Fixture();
   for (const it of kit().items) if (it.apply) await s.call(it.apply.cap, it.apply.input);
   assert.deepEqual(
@@ -569,7 +541,7 @@ test("install: the Kit's steps apply in item order, each with its own input, and
   assert.equal(s.forms.length, 1);
   assert.ok(s.types.includes(s.forms[0]!.recordType), "the form is on a type that exists by then");
   assert.equal(s.files.length, 1, "the runbook was put");
-  for (const name of ["schema.changed", "journey.created", "automation.created", "agent.created"])
+  for (const name of ["schema.changed", "journey.created", "agent.created"])
     assert.ok(
       s.log.some((e) => e.name === name),
       name,
@@ -616,9 +588,9 @@ test("the format check names the path of each problem (a Kit with a forbidden ca
   assert.match(problems, /tests: every Kit needs at least one test/);
 });
 
-test("items that create things by id (the Journey, form, Automation and agent) carry no undo: a Kit step cannot name an id it does not know yet", () => {
+test("items that create things by id (the Journey, form and agent) carry no undo: a Kit step cannot name an id it does not know yet", () => {
   const k = kit();
-  for (const key of [JOURNEY_ITEM, FORM_ITEM, AUTO_ITEM, AGENT_ITEM])
+  for (const key of [JOURNEY_ITEM, FORM_ITEM, AGENT_ITEM])
     assert.equal(k.items.find((i) => i.key === key)!.undo, undefined, key);
   for (const { item: it, which, step } of steps(k))
     if (which === "undo")

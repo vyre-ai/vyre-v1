@@ -11,7 +11,7 @@ Apply the template: adds, never removes or overwrites; changed files become sugg
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

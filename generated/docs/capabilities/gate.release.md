@@ -11,7 +11,7 @@ Re-invoke the parked capability with an approval token bound to the payload hash
 | Grant level | use |
 | Risk | medium |
 | Resource | task (/taskId) |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

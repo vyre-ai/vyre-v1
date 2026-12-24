@@ -6,7 +6,10 @@
 // @reads ../migrations/0001_forms.sql
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
+import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import type { Row } from "../projections.ts";
+import { holdTime } from "./claims.ts";
+import { mayPublisher, plain } from "./publisher.ts";
 import {
   fail,
   formOut,
@@ -27,6 +30,7 @@ import {
   str,
   strList,
 } from "../projections.ts";
+import { sendConfirmation, tellHost } from "./confirm.ts";
 import { checkAnswers, typedAnswers, formPrincipal, principalOk, publicChecks, writeAnswers } from "./submit.ts";
 
 const MINUTE = 60_000;
@@ -302,19 +306,39 @@ function hostConflict(ctx: Ctx, hostId: string, s: number, e: number, buffer: nu
   );
 }
 
-async function hostCalendar(ctx: Ctx, hostId: string): Promise<string | undefined> {
+/** The host's calendar, only when the person who published the page may write in it: a page gives its publisher no more than they have. */
+async function hostCalendar(ctx: Ctx, hostId: string, publisher: string | null): Promise<{ id: string; outside: boolean } | undefined> {
+  if (!publisher) return undefined;
   try {
     const res = (await ctx.call("calendar.list_calendars", { scope: "all" })) as { calendars?: unknown };
-    const list = Array.isArray(res.calendars) ? res.calendars.filter(isRec).filter((c) => c.ownerId === hostId) : [];
+    const list = Array.isArray(res.calendars)
+      ? res.calendars
+          .filter(isRec)
+          .filter((c) => c.ownerId === hostId && mayPublisher(ctx, publisher, { perm: null, level: "edit" }, "calendar", String(c.id)))
+      : [];
     const pick = list.find((c) => c.personal !== true) ?? list[0];
-    return pick && typeof pick.id === "string" ? pick.id : undefined;
+    if (!pick || typeof pick.id !== "string") return undefined;
+    return { id: pick.id, outside: typeof pick.provider === "string" && pick.provider !== "local" };
   } catch (e) {
     ctx.log.warn("forms: could not list calendars", { error: e instanceof Error ? e.message : String(e) });
     return undefined;
   }
 }
 
-async function book(ctx: Ctx, input: unknown): Promise<{ booking: BookingOut }> {
+interface Held {
+  form: Row;
+  formId: string;
+  page: Row;
+  slot: { hostId: string };
+  answers: Awaited<ReturnType<typeof typedAnswers>>;
+  email: string;
+  consent: Awaited<ReturnType<typeof publicChecks>>;
+  tz: string;
+  startsAt: number;
+  endsAt: number;
+}
+
+async function book(ctx: Ctx, input: unknown): Promise<{ booking: BookingOut; confirmationSent: boolean }> {
   const o = rec(ctx, input);
   const form = publishedBySlug(ctx, reqStr(ctx, o, "slug"), ["booking"]);
   const formId = str(form.id);
@@ -343,42 +367,53 @@ async function book(ctx: Ctx, input: unknown): Promise<{ booking: BookingOut }> 
   const slot = w.slots.find((s) => s.startsAt === startsAt);
   if (!slot) fail(ctx, "validation.precondition_failed", "That time is no longer available. Pick another.");
 
+  // Held from here to the insert, with no await since the slot was looked up in the bookings: whoever loses writes nothing at all.
+  const release = hostConflict(ctx, slot.hostId, startsAt, endsAt, buffer)
+    ? null
+    : holdTime(ctx.space, slot.hostId, startsAt, endsAt, buffer);
+  if (!release) fail(ctx, "validation.precondition_failed", "That time was just taken. Pick another.");
+  try {
+    return await write(ctx, { form, formId, page, slot, answers, email, consent, tz, startsAt, endsAt });
+  } finally {
+    release();
+  }
+}
+
+async function write(ctx: Ctx, b: Held): Promise<{ booking: BookingOut; confirmationSent: boolean }> {
+  const { form, formId, page, slot, answers, email, consent, tz, startsAt, endsAt } = b;
   const bookKey = `forms.book:${formId}:${startsAt}:${email}:${ctx.trace.traceId}`;
   const written = await writeAnswers(ctx, form, answers, null, bookKey);
 
-  const calendarId = await hostCalendar(ctx, slot.hostId);
+  // A visitor on the public page: publishing it is the host's yes to the calendar entry and the mail. Anyone signed in (an agent above all) is ruled as usual.
+  const visitor = ctx.principal.id === "svc_host" || ctx.principal.id === formPrincipal(formId);
+  const publisher = isNull(page.published_by) ? null : str(page.published_by);
+  const calendar = await hostCalendar(ctx, slot.hostId, publisher);
+  const published = isNull(page.published_name) ? "Meeting" : str(page.published_name);
   let eventId: string | null = null;
-  if (calendarId) {
+  if (calendar) {
     const name = typeof answers.name === "string" && answers.name.length > 0 ? answers.name : email;
-    const res = (await ctx.call("calendar.create_event", {
-      idempotencyKey: `${bookKey}:event`,
-      calendarId,
-      title: `${str(form.name)}: ${name}`,
-      startsAt,
-      endsAt,
-      attendees: [{ email }],
-      recordIds: [written.recordId],
-      fromBookingPage: formId,
-    })) as { event?: { id?: unknown } };
-    eventId = res.event && typeof res.event.id === "string" ? res.event.id : null;
+    try {
+      const res = (await ctx.call("calendar.create_event", {
+        idempotencyKey: `${bookKey}:event`,
+        calendarId: calendar.id,
+        // a Google or Outlook calendar mails this title to the address the visitor typed, so it carries none of their words
+        title: calendar.outside ? plain(published) : `${plain(published)}: ${name}`,
+        startsAt,
+        endsAt,
+        attendees: [{ email }],
+        recordIds: [written.recordId],
+        fromBookingPage: formId,
+      }, visitor ? { gate: "admin_only" } : {})) as { event?: { id?: unknown } };
+      eventId = res.event && typeof res.event.id === "string" ? res.event.id : null;
+    } catch (e) {
+      // a calendar that fails refuses the booking, as before; an entry that waits for a person (an agent booked) does not: the booking stands and the host is told
+      if (vyreErrorOf(e)?.code !== "permission.needs_approval") throw e;
+      ctx.log.warn("forms: the booking has no calendar event", { form: formId, error: "needs approval" });
+    }
   } else {
     ctx.log.warn("forms: the host has no calendar, the booking has no event", { form: formId, host: slot.hostId });
   }
 
-  // Another call may have booked the slot while the calendar answered; the check and the insert run with no await between them.
-  if (hostConflict(ctx, slot.hostId, startsAt, endsAt, buffer)) {
-    if (eventId) {
-      try {
-        await ctx.call("calendar.delete_event", { eventId });
-      } catch (e) {
-        ctx.log.warn("forms: could not remove the event of a lost slot", {
-          eventId,
-          error: e instanceof Error ? e.message : String(e),
-        });
-      }
-    }
-    fail(ctx, "validation.precondition_failed", "That time was just taken. Pick another.");
-  }
   const id = nid(ctx, "bkg");
   const now = ctx.now();
   ctx.db.run(
@@ -408,7 +443,39 @@ async function book(ctx: Ctx, input: unknown): Promise<{ booking: BookingOut }> 
     null,
   );
   ctx.emit("booking.created", `form/${formId}`, { bookingId: id, formId, recordId: written.recordId });
-  return { booking: bookingOut(mustBooking(ctx, id)) };
+
+  const about = `Someone booked "${str(form.name)}" (${email}).`;
+  if (!eventId)
+    await tellHost(ctx, {
+      formId,
+      host: slot.hostId,
+      what: "calendar",
+      title: `A booking is not in your calendar: ${str(form.name)}`,
+      summary: `${about} The booking is saved, but no calendar event could be made. Add it to your calendar yourself. Check that a calendar is connected, and publish the page yourself if someone else did.`,
+    });
+  // no mail about a time the host's calendar does not hold
+  const notSent = !eventId
+    ? "It is not in the calendar, so no confirmation was sent."
+    : await sendConfirmation(ctx, {
+        bookingId: id,
+        page: published,
+        publisher,
+        hostId: slot.hostId,
+        email,
+        startsAt,
+        minutes: num(page.length_minutes),
+        tz,
+        visitor,
+      });
+  if (notSent)
+    await tellHost(ctx, {
+      formId,
+      host: slot.hostId,
+      what: "mail",
+      title: `A booking confirmation did not go out: ${str(form.name)}`,
+      summary: `${about} The booking is saved, but no confirmation mail was sent. Write to them yourself. ${notSent} Others who booked may have had no mail either, so look through this page's meetings in your calendar.`,
+    });
+  return { booking: bookingOut(mustBooking(ctx, id)), confirmationSent: notSent === null };
 }
 
 function mustBooking(ctx: Ctx, bookingId: string): Row {

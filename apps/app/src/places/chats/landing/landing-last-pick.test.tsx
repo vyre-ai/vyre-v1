@@ -1,4 +1,4 @@
-// The model a person picked last, anywhere, is what the first screen starts a new chat on (owner, 6 Nov): they never pick it again.
+// Each agent answers with its own model (design part 26): the first screen never puts the model last picked somewhere else onto a new chat.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
@@ -17,7 +17,7 @@ import { Landing } from "./Landing.tsx";
 
 installComposerForTests(Composer);
 
-const ME: Principal = { id: "usr_imran", name: "Imran Ibarra", kind: "person" };
+const ME: Principal = { id: "usr_ilian", name: "Ilian Ibarra", kind: "person" };
 const REAL = "agt_real_assistant";
 const ready = (data: unknown): LiveQuery<unknown> => {
   const snap = { status: "ready" as const, data };
@@ -110,33 +110,10 @@ const page = (rt: ShellRuntime, opened: string[]) => (
   </ResumeContext.Provider>
 );
 
-test("a new chat starts on the model, provider and effort the person last picked", async () => {
+test("a model picked last somewhere else is not put on a new chat: the agent answers with its own", async () => {
   const off = installDom();
   try {
     const w = world({ assistantRowAfter: 0, last: { model: "glm-5", provider: "opencode-go", effort: "high" } });
-    const opened: string[] = [];
-    const r = createRoot();
-    await act(async () => {
-      r.render(page(w.rtWith({ id: REAL, name: "Assistant" }), opened));
-    });
-    for (let i = 0; i < 5; i++) await flush();
-    const root = r.container as unknown as Node;
-    await typeInto(find(root, "composer-field"), "Plan my week");
-    await press(find(root, "composer-send"));
-    for (let i = 0; i < 20 && opened.length === 0; i++) await flush();
-    const start = w.calls.find((c) => c.cap === "chat.start")!;
-    assert.equal(start.input["model"], "glm-5");
-    assert.equal(start.input["provider"], "opencode-go");
-    assert.equal(start.input["effort"], "high");
-  } finally {
-    off();
-  }
-});
-
-test("with no pick kept, the chat starts with no model so the Space default answers", async () => {
-  const off = installDom();
-  try {
-    const w = world({ assistantRowAfter: 0 });
     const opened: string[] = [];
     const r = createRoot();
     await act(async () => {
@@ -149,26 +126,8 @@ test("with no pick kept, the chat starts with no model so the Space default answ
     for (let i = 0; i < 20 && opened.length === 0; i++) await flush();
     const start = w.calls.find((c) => c.cap === "chat.start")!;
     assert.equal(start.input["model"], undefined);
-  } finally {
-    off();
-  }
-});
-
-test("a remembered Auto starts the new chat on Auto, not on an older model", async () => {
-  const off = installDom();
-  try {
-    const w = world({ assistantRowAfter: 0, last: { model: "auto", provider: "anthropic" } });
-    const opened: string[] = [];
-    const r = createRoot();
-    await act(async () => {
-      r.render(page(w.rtWith({ id: REAL, name: "Assistant" }), opened));
-    });
-    for (let i = 0; i < 5; i++) await flush();
-    const root = r.container as unknown as Node;
-    await typeInto(find(root, "composer-field"), "Hi");
-    await press(find(root, "composer-send"));
-    for (let i = 0; i < 20 && opened.length === 0; i++) await flush();
-    assert.equal(w.calls.find((c) => c.cap === "chat.start")!.input["model"], "auto");
+    assert.equal(start.input["provider"], undefined);
+    assert.equal(start.input["effort"], undefined);
   } finally {
     off();
   }

@@ -7,7 +7,8 @@ import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { VirtualWindow } from "../../../../../../ui/src/VirtualList/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import type { PaneDeps } from "./actions.ts";
-import { hookAllowRemove, hookPause, hookRemove, hookSave } from "./actions.ts";
+import { allowedWords } from "../../../../../../lib/hooks.ts";
+import { hookAllowKeep, hookAllowRemove, hookPause, hookRemove, hookSave } from "./actions.ts";
 import { PANE_SCREEN } from "./ThreadsTab.tsx";
 import { agoLabel } from "./model.ts";
 import { usePaneData, useScreenQuery } from "./data.tsx";
@@ -160,10 +161,19 @@ export function HookCard({
           {/* ui-rows-lint: not a list (each always-allow rule is one line inside the hook's own row, with its Stop allowing) */}
           {(h.allowed ?? []).map((r) => (
             <View key={r.id} testID={`hook-allowed-${r.id}`} style={s.allowed}>
-              <Text style={s.allowedText}>Always allowed for {r.what}</Text>
+              <Text style={s.allowedText}>{allowedWords(r)}</Text>
+              {h.canChange && r.review === "check" ? (
+                <TextButton
+                  label="Keep"
+                  onPress={() => {
+                    void hookAllowKeep(deps, r.id, r.what);
+                  }}
+                  testID={`hook-allowed-keep-${r.id}`}
+                />
+              ) : null}
               {h.canChange ? (
                 <TextButton
-                  label="Stop allowing"
+                  label={r.review === "off" ? "Clear" : "Stop allowing"}
                   onPress={() => {
                     void hookAllowRemove(deps, r.id, r.what);
                   }}

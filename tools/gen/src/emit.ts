@@ -413,7 +413,7 @@ function capDoc(c: Cap): string {
     `| Grant level | ${c.level} |`,
     `| Risk | ${c.risk} |`,
     `| Resource | ${res} |`,
-    `| Gate | ${c.gate ? c.gate.act + (c.gate.when ? ` when ${c.gate.when}` : "") : "none"} |`,
+    `| Gate | ${c.gate ? c.gate.act + (c.gate.scope ? ` (${c.gate.scope})` : "") + (c.gate.when ? ` when ${c.gate.when}` : "") : "none"} |`,
     `| Idempotency | ${c.idempotency} |`,
     `| Offline | ${c.offline ?? "online"} |`,
     `| Audit | ${c.audit ?? "none"} |`,

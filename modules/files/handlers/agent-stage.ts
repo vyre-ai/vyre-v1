@@ -405,7 +405,7 @@ async function stageSave(ctx: Ctx, input: unknown, direct: StageHandler): Promis
       ctx,
       "validation.precondition_failed",
       "files.save is for VYRE.md, AGENT.md, agent.toml and routine prompts; use files.write for other files.",
-      { name: String(at.file.name) },
+      { name: String(at.file.name), use: "files.write" },
     );
   const bytes = enc.encode(text);
   if (bytes.byteLength > MAX_INLINE) fail(ctx, "validation.too_large", TOO_LARGE_WORDS);

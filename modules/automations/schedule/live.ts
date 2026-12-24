@@ -1,4 +1,4 @@
-// The clock. Once a minute the host runs runDueSchedules for every Automation that is on and has a schedule trigger.
+// The clock. Once a minute the host runs runDueSchedules for every Automation that is on, and looks at each schedule it has.
 // A tick starts through automations.fire, which pins the definition version. The same tick id is not started twice.
 // A backlog over the cap starts nothing, pauses that Automation only, and opens one Needs You request.
 import {
@@ -7,32 +7,35 @@ import {
   resolveScheduleRequest,
 } from "../../../host/src/seams/automation-schedule.ts";
 import type { ScheduleHostCall } from "../../../host/src/seams/automation-schedule.ts";
+import { skipForLicense } from "../../../lib/license-skip.ts";
 import { regrant } from "../grants.ts";
 import { fire } from "../handlers/triggers.ts";
 import { allAutomations, carryChecked, emitAuto, saveVersion, touch } from "../projections.ts";
 import type { AutoCtx, Automation } from "../projections.ts";
-import { applyScheduleChoice, planSchedule, scheduleRequestKey } from "./schedule.ts";
-import type {
-  AutomationSchedule,
-  ChoiceLimits,
-  MissedPolicy,
-  OverlapPolicy,
-  ScheduleChoiceKey,
-  SchedulePlan,
-} from "./schedule.ts";
+import { writeConfig } from "./config.ts";
+import { clearMissed, clearUnreadable, noteMissed, START_GRACE_MS } from "./missed.ts";
+import type { MissedNote } from "./missed.ts";
+import { remember } from "./remember.ts";
+import type { Remembered } from "./remember.ts";
+import { dueTicks, overCap, planAll } from "./plan-all.ts";
+import type { Planned } from "./plan-all.ts";
+import { applyScheduleChoice, scheduleRequestKey, tickId } from "./schedule.ts";
+import type { ChoiceLimits, ScheduleChoiceKey } from "./schedule.ts";
 import {
   armState,
   claimStarted,
   claimedTickIds,
-  lastClaimedAt,
   previousTickAt,
   readState,
   saveCursor,
   savePaused,
   saveRequestOpen,
+  saveTrying,
 } from "./state.ts";
 
 export const SCHEDULE_EVERY_MS = 60_000;
+/** Turned on this short before the clock first looks: a planned time in between is due, not history. */
+const JUST_ON_MS = 2 * SCHEDULE_EVERY_MS;
 const PAUSE_REASON = "Schedule backlog is over its cap";
 
 export interface TickRun {
@@ -46,64 +49,6 @@ export interface DueReport {
   started: TickRun[];
   paused: string[];
   errors: { automationId: string; message: string }[];
-}
-
-function num(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function missedOf(value: unknown): MissedPolicy | undefined {
-  return value === "skip" || value === "run_once" || value === "backfill_each_tick" ? value : undefined;
-}
-
-function overlapOf(value: unknown): OverlapPolicy | undefined {
-  return value === "queue" || value === "skip_while_active" || value === "bounded_concurrency" ? value : undefined;
-}
-
-/** The stored trigger config, as the one schedule model. */
-export function scheduleFrom(automation: Automation): AutomationSchedule | undefined {
-  const trigger = automation.definition.triggers.find((item) => item.key === "schedule");
-  const config = trigger?.config;
-  if (!config) return undefined;
-  const missed = missedOf(config["missed"]);
-  const cron = typeof config["cron"] === "string" ? config["cron"] : "";
-  const timezone = typeof config["timezone"] === "string" ? config["timezone"] : "";
-  if (!missed || !cron || !timezone) return undefined;
-  const schedule: AutomationSchedule = { automationId: automation.id, cron, timezone, missed };
-  const lookbackMs = num(config["lookbackMs"]);
-  const cap = num(config["cap"]);
-  const spacingMs = num(config["spacingMs"]);
-  const startAt = num(config["startAt"]);
-  const endAt = num(config["endAt"]);
-  const concurrency = num(config["concurrency"]);
-  const overlap = overlapOf(config["overlap"]);
-  if (lookbackMs !== undefined) schedule.lookbackMs = lookbackMs;
-  if (cap !== undefined) schedule.cap = cap;
-  if (spacingMs !== undefined) schedule.spacingMs = spacingMs;
-  if (startAt !== undefined) schedule.startAt = startAt;
-  if (endAt !== undefined) schedule.endAt = endAt;
-  if (concurrency !== undefined) schedule.concurrency = concurrency;
-  if (overlap !== undefined) schedule.overlap = overlap;
-  return schedule;
-}
-
-function writeConfig(automation: Automation, schedule: AutomationSchedule): void {
-  const trigger = automation.definition.triggers.find((item) => item.key === "schedule");
-  if (!trigger) return;
-  const config: Record<string, unknown> = {
-    ...(trigger.config ?? {}),
-    cron: schedule.cron,
-    timezone: schedule.timezone,
-    missed: schedule.missed,
-  };
-  if (schedule.lookbackMs !== undefined) config["lookbackMs"] = schedule.lookbackMs;
-  if (schedule.cap !== undefined) config["cap"] = schedule.cap;
-  if (schedule.spacingMs !== undefined) config["spacingMs"] = schedule.spacingMs;
-  if (schedule.overlap !== undefined) config["overlap"] = schedule.overlap;
-  if (schedule.concurrency !== undefined) config["concurrency"] = schedule.concurrency;
-  if (schedule.startAt !== undefined) config["startAt"] = schedule.startAt;
-  if (schedule.endAt !== undefined) config["endAt"] = schedule.endAt;
-  trigger.config = config;
 }
 
 function hostCall(ctx: AutoCtx): ScheduleHostCall {
@@ -166,7 +111,7 @@ async function fireTick(
     tickId: tick.tickId,
   };
   // what is new since the previous scheduled Run (the first Run: since the schedule was turned on), for a list step that asks only for that
-  const previous = previousTickAt(ctx.db, automation.id);
+  const previous = previousTickAt(ctx.db, automation.id, tick.fireAt);
   if (previous !== undefined && previous < tick.fireAt) payload["previousScheduledFor"] = previous;
   if (cron !== undefined) payload["cron"] = cron;
   const out = (await fire(ctx, {
@@ -188,14 +133,13 @@ async function fireTick(
     runId: out.runId,
     at: ctx.now(),
   });
-  saveCursor(ctx.db, automation.id, tick.fireAt, ctx.now());
   return out.runId;
 }
 
 async function deliverPause(
   ctx: AutoCtx,
   automation: Automation,
-  plan: SchedulePlan,
+  { item, plan }: Planned,
   keys: Set<string> | "unknown",
 ): Promise<void> {
   pauseAutomation(ctx, automation);
@@ -203,84 +147,120 @@ async function deliverPause(
   const state = readState(ctx.db, automation.id);
   const already = state?.requestOpen === true || (keys !== "unknown" && keys.has(scheduleRequestKey(automation.id)));
   if (already) {
-    saveRequestOpen(ctx.db, automation.id, true, ctx.now());
+    saveRequestOpen(ctx.db, automation.id, item.plan, ctx.now());
     return;
   }
   if (keys === "unknown" || !plan.request || !ctx.call) return;
   await deliverScheduleNeedsYou(hostCall(ctx), plan.request, keys);
-  saveRequestOpen(ctx.db, automation.id, true, ctx.now());
+  saveRequestOpen(ctx.db, automation.id, item.plan, ctx.now());
+}
+
+/** After the starts: what ran, what waits for another try, and what passed without a run. */
+function settle(ctx: AutoCtx, automation: Automation, planned: readonly Planned[], failed: boolean): MissedNote[] {
+  const claimed = claimedTickIds(ctx.db, automation.id);
+  const open = (t: number): boolean => !claimed.has(tickId(automation.id, t));
+  const notes: MissedNote[] = [];
+  for (const { item, schedule, plan } of planned) {
+    const left = plan.backlog.filter(open);
+    if (left.length < plan.backlog.length) clearMissed(ctx.db, automation.id, item.plan);
+    const waits = plan.ticks.filter((tick) => open(tick.fireAt)).pop();
+    if (waits) {
+      // the place in time stays, so the next minute tries again
+      saveTrying(ctx.db, automation.id, item.plan, waits.fireAt);
+      if (left[0] !== undefined && ctx.now() - left[0] > START_GRACE_MS)
+        notes.push({ plan: item.plan, times: left, reason: "not_started" });
+      continue;
+    }
+    if (failed) continue;
+    // one run for the whole gap stands for every time in it; the other two rules pass times over
+    if (schedule.missed !== "run_once") {
+      const skipped = new Set(plan.skippedTickIds);
+      const times = left.filter((t) => skipped.has(tickId(automation.id, t)));
+      const tried = item.trying !== undefined && times[times.length - 1] === item.trying;
+      const reason = tried ? "not_started" : schedule.missed === "skip" ? "late" : "busy";
+      notes.push({ plan: item.plan, times, reason });
+    }
+    if (plan.cursor > item.cursor || item.trying !== undefined)
+      saveCursor(ctx.db, automation.id, Math.max(plan.cursor, item.cursor), item.plan);
+  }
+  return notes;
+}
+
+async function runDue(
+  ctx: AutoCtx,
+  automation: Automation,
+  items: readonly Remembered[],
+  requestOpen: boolean,
+  keys: Set<string> | "unknown",
+  report: DueReport,
+): Promise<MissedNote[]> {
+  const say = (error: unknown): void => {
+    report.errors.push({ automationId: automation.id, message: error instanceof Error ? error.message : String(error) });
+  };
+  const active = await activeCount(ctx, automation.id);
+  const requestKeys = keys === "unknown" ? new Set(requestOpen ? [scheduleRequestKey(automation.id)] : []) : keys;
+  const { planned, unreadable } = planAll(ctx, automation, items, requestKeys, active === "unknown" ? 0 : active);
+  const notes: MissedNote[] = unreadable.map((u) => ({ plan: u.plan, times: [], reason: "unreadable" }));
+  for (const u of unreadable) if (u.message !== undefined) say(u.message);
+  for (const p of planned) clearUnreadable(ctx.db, automation.id, p.item.plan);
+  const due = dueTicks(planned);
+  const over = planned.find(overCap);
+  if (active === "unknown" && due.length > 0) {
+    say("Runs could not be listed, so this schedule did not start.");
+    return [...notes, ...settle(ctx, automation, planned, true)];
+  }
+  // without a license a due time is passed over, not kept: renewing starts no backlog
+  if ((due.length > 0 || over) && (await skipForLicense(ctx, automation.ownerId))) {
+    for (const p of planned) notes.push({ plan: p.item.plan, times: p.plan.backlog, reason: "license" });
+    saveCursor(ctx.db, automation.id, ctx.now());
+    return notes;
+  }
+  if (over) {
+    try {
+      await deliverPause(ctx, automation, over, keys);
+      report.paused.push(automation.id);
+    } catch (error) {
+      say(error);
+    }
+    return notes;
+  }
+  // what it asked about fits under its limit now
+  if (requestOpen) saveRequestOpen(ctx.db, automation.id, undefined, ctx.now());
+  let failed = false;
+  for (const { tick, cron } of due) {
+    try {
+      const runId = await fireTick(ctx, automation, tick, cron);
+      report.started.push({ automationId: automation.id, tickId: tick.tickId, runId });
+    } catch (error) {
+      failed = true;
+      say(error);
+      break;
+    }
+  }
+  return [...notes, ...settle(ctx, automation, planned, failed)];
 }
 
 /**
  * Plan and start the schedules that are due. Does not move a cursor past a tick that failed to start.
- * The first time a schedule is seen, the cursor is set to now and nothing starts.
+ * The first time a schedule is seen, its clock starts and nothing older runs.
  */
 export async function runDueSchedules(ctx: AutoCtx): Promise<DueReport> {
   const report: DueReport = { armed: [], started: [], paused: [], errors: [] };
   const keys = await openKeys(ctx);
-  for (const automation of allAutomations(ctx.db, "status IN ('on', 'paused')")) {
-    const schedule = scheduleFrom(automation);
-    if (!schedule) continue;
-    const { state, armed } = armState(ctx.db, automation.id, ctx.now());
-    if (armed) {
-      report.armed.push(automation.id);
-      continue;
-    }
+  // one that is off is looked at once after the update, so its old place in time is not found again later
+  const looked = `(status IN ('on', 'paused') OR id IN (SELECT automation_id FROM automations_schedule_state WHERE before_update = 1))`;
+  for (const automation of allAutomations(ctx.db, looked)) {
+    const now = ctx.now();
+    const justOn = automation.status === "on" && now - automation.updatedAt <= JUST_ON_MS;
+    const items = remember(ctx, automation, justOn ? automation.updatedAt : now);
+    await closeLeftover(ctx, automation, items.length === 0, keys);
+    if (items.length === 0) continue;
+    const from = Math.min(...items.map((item) => item.cursor));
+    const { state, armed } = armState(ctx.db, automation.id, now, from);
+    if (armed) report.armed.push(automation.id);
     if (automation.status !== "on") continue;
-    if (state.paused) savePaused(ctx.db, automation.id, false, undefined, ctx.now());
-    const active = await activeCount(ctx, automation.id);
-    if (active === "unknown") {
-      report.errors.push({
-        automationId: automation.id,
-        message: "Runs could not be listed, so this schedule did not start.",
-      });
-      continue;
-    }
-    const planned = planSchedule(schedule, {
-      now: ctx.now(),
-      cursor: state.cursor,
-      startedTickIds: claimedTickIds(ctx.db, automation.id),
-      ...(lastClaimedAt(ctx.db, automation.id) === undefined
-        ? {}
-        : { lastStartedAt: lastClaimedAt(ctx.db, automation.id) }),
-      activeRunCount: active,
-      openRequestKeys:
-        keys === "unknown" ? new Set(state.requestOpen ? [scheduleRequestKey(automation.id)] : []) : keys,
-      ownerId: automation.ownerId,
-      sharedRecipientIds: automation.followers,
-    });
-    if (!planned.ok) {
-      report.errors.push({ automationId: automation.id, message: planned.message });
-      continue;
-    }
-    const plan = planned.plan;
-    if (plan.paused && plan.pausedReason === "backfill_over_cap") {
-      try {
-        await deliverPause(ctx, automation, plan, keys);
-        report.paused.push(automation.id);
-      } catch (error) {
-        report.errors.push({
-          automationId: automation.id,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
-      continue;
-    }
-    let failed = false;
-    for (const tick of plan.ticks) {
-      try {
-        const runId = await fireTick(ctx, automation, tick, schedule.cron);
-        report.started.push({ automationId: automation.id, tickId: tick.tickId, runId });
-      } catch (error) {
-        failed = true;
-        report.errors.push({
-          automationId: automation.id,
-          message: error instanceof Error ? error.message : String(error),
-        });
-        break;
-      }
-    }
-    if (!failed && plan.cursor > state.cursor) saveCursor(ctx.db, automation.id, plan.cursor, ctx.now());
+    if (state.paused) savePaused(ctx.db, automation.id, false, undefined, now);
+    await noteMissed(ctx, automation, await runDue(ctx, automation, items, state.requestOpen, keys, report));
   }
   return report;
 }
@@ -304,35 +284,29 @@ export async function chooseScheduleRecovery(
   const rows = allAutomations(ctx.db, "id = ?", input.automationId);
   const automation = rows[0];
   if (!automation) return { ok: false, error: "That automation is not available." };
-  const schedule = scheduleFrom(automation);
-  if (!schedule) return { ok: false, error: "This automation has no schedule." };
+  const items = remember(ctx, automation, ctx.now());
   const state = readState(ctx.db, automation.id) ?? armState(ctx.db, automation.id, ctx.now()).state;
-  const planned = planSchedule(schedule, {
-    now: ctx.now(),
-    cursor: state.cursor,
-    startedTickIds: claimedTickIds(ctx.db, automation.id),
-    activeRunCount: 0,
-    openRequestKeys: state.requestOpen ? new Set([scheduleRequestKey(automation.id)]) : new Set(),
-    paused: false,
-    ownerId: automation.ownerId,
-    sharedRecipientIds: automation.followers,
-  });
-  if (!planned.ok) return { ok: false, error: planned.message };
+  const requestKeys = new Set(state.requestOpen ? [scheduleRequestKey(automation.id)] : []);
+  const { planned, unreadable } = planAll(ctx, automation, items, requestKeys, 0);
+  // the choice is about the schedule that asked: the one over its cap
+  const asked = planned.find(overCap) ?? planned.find((p) => p.plan.backlog.length > 0) ?? planned[0];
+  if (!asked) return { ok: false, error: unreadable[0]?.message ?? "This automation has no schedule." };
+  const { item, schedule } = asked;
   const choice = applyScheduleChoice(
     schedule,
-    planned.plan.backlog,
+    asked.plan.backlog,
     claimedTickIds(ctx.db, automation.id),
     input.choice,
     {
       now: ctx.now(),
-      cursor: state.cursor,
+      cursor: item.cursor,
       ...(input.n === undefined ? {} : { n: input.n }),
       ...(input.limits === undefined ? {} : { limits: input.limits }),
     },
   );
   if (!choice.ok) return { ok: false, error: choice.error };
   if (input.choice === "change_limits") {
-    writeConfig(automation, choice.spec);
+    writeConfig(item.trigger, choice.spec);
     automation.version += 1;
     touch(ctx, automation);
     saveVersion(ctx, automation, "Schedule limits changed");
@@ -354,13 +328,26 @@ export async function chooseScheduleRecovery(
     const runId = await fireTick(ctx, automation, tick, choice.spec.cron);
     started.push({ automationId: automation.id, tickId: tick.tickId, runId });
   }
-  if (choice.cursor !== undefined) saveCursor(ctx.db, automation.id, choice.cursor, ctx.now());
+  if (choice.cursor !== undefined) saveCursor(ctx.db, automation.id, choice.cursor, item.plan);
+  // times of the others while it waited for this choice: "skip" passes them over, and skipping the backlog means all of it
+  for (const p of planned)
+    if (p !== asked && (input.choice === "skip_backlog_and_resume" || p.schedule.missed === "skip"))
+      saveCursor(ctx.db, automation.id, ctx.now(), p.item.plan);
   if (choice.clearRequest) await clearRequest(ctx, automation.id);
   return { ok: true, started, paused: false };
 }
 
+/** A request nobody can answer any more: its schedule is gone, or the automation was turned on again without it. */
+async function closeLeftover(ctx: AutoCtx, automation: Automation, noSchedule: boolean, keys: Set<string> | "unknown"): Promise<void> {
+  const key = scheduleRequestKey(automation.id);
+  if (keys === "unknown" || !keys.has(key) || readState(ctx.db, automation.id)?.requestOpen) return;
+  if (automation.status !== "on" && !noSchedule) return;
+  await clearRequest(ctx, automation.id);
+  keys.delete(key);
+}
+
 async function clearRequest(ctx: AutoCtx, automationId: string): Promise<void> {
-  saveRequestOpen(ctx.db, automationId, false, ctx.now());
+  saveRequestOpen(ctx.db, automationId, undefined, ctx.now());
   if (!ctx.call) return;
   try {
     const keys = await loadOpenScheduleKeys(hostCall(ctx));

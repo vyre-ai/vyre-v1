@@ -31,7 +31,7 @@ const agentWhen = t.enm("always", "topics", "hours");
 const agentStyle = t.enm("short", "full");
 const hhmm = t.str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", examples: ["09:00"] });
 const effort = t.enm("low", "medium", "high", "max");
-const chatMode = t.enm("ask", "auto", "plan");
+const chatMode = t.enm("ask", "auto", "plan", "never");
 const threadAgent = t.obj({
   agentId: id.agent,
   mode: agentMode,
@@ -39,6 +39,7 @@ const threadAgent = t.obj({
   provider: t.opt(t.str({ examples: ["anthropic"] })),
   effort: t.opt(effort),
   accountRef: t.opt(t.str({ description: "Vault handle or subscription account reference; never a secret" })),
+  accountPickedBy: t.opt(t.str({ description: "The person who picked that account themselves" })),
   watches: t.opt(t.bool()),
   when: t.opt(agentWhen),
   topics: t.opt(
@@ -49,6 +50,7 @@ const threadAgent = t.obj({
   style: t.opt(agentStyle),
   quiet: t.opt(t.bool()),
   owned: t.opt(t.bool()),
+  fromSeq: t.opt(t.int({ minimum: 1, description: "It was taken out of the channel and named here again: it reads this thread from this message on" })),
 });
 const threadRow = t.obj({
   threadId: id.thread,
@@ -75,6 +77,17 @@ const threadRow = t.obj({
   agents: t.arr(threadAgent),
   createdAt: t.ts(),
   closedAt: t.opt(t.ts()),
+  projectId: t.opt(id.project),
+  reach: t.opt(t.enm("project", "people")),
+  closedBy: t.opt(t.str({ description: "Who marked it done: a person or agent id" })),
+  closedHow: t.opt(t.enm("person", "work_done")),
+  foldedInto: t.opt(id.thread),
+  // threads.list_with_state only
+  line: t.opt(t.str({ maxLength: 60, description: "One line of state, in the asker's words and time" })),
+  lineKind: t.opt(t.enm("done", "asked", "stopped", "running", "waiting", "quiet")),
+  lineAt: t.opt(t.ts()),
+  working: t.opt(t.bool()),
+  pieceId: t.opt(id.task),
   joinedAt: t.opt(t.rec()), // person id to the time they joined, for every person after the first
   sharedAt: t.opt(t.ts()), // when a second person joined: messages before it were not said to the room
   replyCount: t.opt(t.int({ minimum: 0, description: "Messages in the thread that are not deleted" })),
@@ -92,6 +105,18 @@ const threadRow = t.obj({
   parentTitle: t.opt(t.str({ description: "The chat or channel the thread hangs under" })),
   preview: t.opt(t.str({ description: "The first line of the newest message; never for a private chat" })),
 });
+const givenChat = t.obj({
+  threadId: id.thread,
+  title: t.opt(t.str()),
+  ownerId: t.opt(id.user),
+  youMayRemove: t.bool({ description: "threads.members.remove works for the caller here: it is their own seat, or they own the chat; never for the last person in it" }),
+});
+const settleOut = {
+  action: t.enm("fold", "promote", "later", "settled"),
+  reasons: t.opt(t.arr(t.enm("long", "open_block", "open_wait", "open_turn", "linked", "other_people", "other_agents"))),
+  messages: t.opt(t.int({ minimum: 0 })),
+  dryRun: t.bool(),
+};
 const historyHit = t.obj({
   source: t.enm("message", "step"),
   ref: t.str({ examples: ["msg_a1b2c3"] }),
@@ -120,6 +145,7 @@ const messageRow = t.obj({
   replyTo: t.opt(id.message),
   via: t.opt(t.obj({ routineOwner: id.user })),
   paidBy: t.opt(id.user),
+  filledBy: t.opt(id.agent), // the agent that filled it in, when an automation sent it in somebody else's name
   depth: t.int({ minimum: 0 }),
   attachments: t.arr(id.file),
   reactions: t.arr(reaction),
@@ -143,6 +169,7 @@ const channelRow = t.obj({
   agents: t.arr(threadAgent),
   unread: t.int(),
   createdAt: t.ts(),
+  mayManage: t.opt(t.bool()), // channels.get only: the caller may rename, archive and change who is in it
   restricted: t.opt(t.bool()), // Console only: an invite-only channel the admin is not in; they can archive it and change who is in it, not read it
 });
 const sidebarRow = t.obj({
@@ -263,7 +290,7 @@ const searchHit = t.obj({
 const personStatus = t.obj({
   handle: t.str({
     description: "A short handle for the person that message_person takes; people are named, never shown by id",
-    examples: ["aliza-3c6"],
+    examples: ["alina-3c6"],
   }),
   name: t.str(),
   state: t.enm("online", "away", "offline", "unknown"),
@@ -321,6 +348,7 @@ export default defineManifest({
         attachments: "files",
         pinned: "checkbox",
         reactions: "multichoice",
+        movedFrom: "text",
         editedAt: "datetime",
         createdAt: "datetime",
       },
@@ -350,8 +378,14 @@ export default defineManifest({
         listed: "checkbox",
         modePlan: "checkbox",
         repliesIn: "number",
+        neverBy: "text",
+        projectId: "text",
+        reach: "text",
         createdAt: "datetime",
         closedAt: "datetime",
+        closedBy: "text",
+        closedHow: "text",
+        foldedInto: "text",
       },
       "thread",
       { ownerField: "starter", fts: ["title"], sync: { window: { recentCount: 200, starred: true } } },
@@ -398,6 +432,7 @@ export default defineManifest({
         emits: ["thread.erased"],
         audit: "always",
         risk: "high",
+        errors: ["permission.on_hold"],
       },
     ),
     write("channels.erase", "Erase one channel for good with all its messages (governance erase)", {
@@ -409,6 +444,7 @@ export default defineManifest({
       emits: ["channel.erased", "thread.erased"],
       audit: "always",
       risk: "high",
+      errors: ["permission.on_hold"],
     }),
     write(
       "chat.transcript.purge",
@@ -449,10 +485,66 @@ export default defineManifest({
         },
         out: { thread: threadRow },
         perm: "chats.private",
-        emits: ["thread.started", "agent.engaged", "message.received", "message.direct", "thread.unarchived"],
+        emits: ["thread.started", "agent.engaged", "message.received", "message.direct", "thread.unarchived", "thread.updated"],
         tool: "chats",
+        dedupes: true,
         offline: "queue",
         cli: "vyre chat start",
+      },
+    ),
+    create(
+      "threads.start",
+      "Start a thread with agents and people, in a project or alone, about a Plan piece, or from a message",
+      {
+        in: {
+          kind: t.enm("chat", "ask"),
+          agentIds: t.arr(id.agent),
+          personId: t.opt(id.user),
+          title: t.opt(t.str()),
+          scopeType: t.opt(t.str()),
+          scopeId: t.opt(t.str()),
+          folderId: t.opt(id.folder),
+          recordId: t.opt(id.record),
+          model: t.opt(t.str()),
+          provider: t.opt(t.str()),
+          effort: t.opt(effort),
+          first: t.opt(t.str({ description: "First message body" })),
+          projectId: t.opt(id.project),
+          pieceId: t.opt(id.task),
+          reach: t.opt(t.enm("project", "people")),
+          people: t.opt(t.arr(id.user, { description: "People who start in the thread besides you, any number. They must all be on the project" })),
+          from: t.opt(t.obj({ threadId: id.thread, messageId: id.message })),
+        },
+        out: { thread: threadRow },
+        perm: "chats.private",
+        gate: { act: "none", reason: "makes a thread in the caller's own name; narrowing later goes through threads.set_reach, which is held" },
+        emits: ["thread.started", "agent.engaged", "message.received", "message.direct", "thread.unarchived", "thread.updated"],
+        dedupes: true,
+        offline: "queue",
+        cli: "vyre thread start",
+        errors: ["validation.not_found", "validation.bad_input", "permission.role_lacks_permission"],
+      },
+    ),
+    create("threads.main", "Open my main chat with an agent: the one we always use, made the first time", {
+      in: { agentId: id.agent },
+      out: { thread: threadRow },
+      perm: "chats.private",
+      emits: ["thread.started", "agent.engaged"],
+      agent: false,
+      errors: ["validation.not_found", "validation.precondition_failed"],
+    }),
+    create(
+      "threads.continue_from",
+      "Carry on from a message in a new thread of its project; the source keeps one quiet line",
+      {
+        in: { ...threadT, messageId: id.message, title: t.opt(t.str()), reach: t.opt(t.enm("project", "people")) },
+        out: { thread: threadRow },
+        on: ["thread", "/threadId"],
+        level: "use",
+        gate: { act: "none", reason: "makes a thread in the caller's own name; it never widens who can read anything" },
+        emits: ["thread.started", "message.received", "thread.updated", "thread.erased"],
+        offline: "queue",
+        errors: ["validation.not_found", "validation.bad_input"],
       },
     ),
     create(
@@ -474,7 +566,7 @@ export default defineManifest({
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
       level: "use",
-      emits: ["thread.started"],
+      emits: ["thread.started", "message.received", "thread.updated", "thread.erased"],
       tool: "chats",
       offline: "queue",
       idem: "natural",
@@ -484,7 +576,7 @@ export default defineManifest({
       "Read one thread with its members, agents, modes, plan mode and (for helpers) the address bar path",
       {
         in: threadT,
-        out: { thread: threadRow },
+        out: { thread: threadRow, foldedInto: t.opt(id.thread) },
         on: ["thread", "/threadId"],
         tool: "chats",
         label: "check",
@@ -519,6 +611,32 @@ export default defineManifest({
       tool: "chats",
       label: "filter",
     }),
+    read(
+      "threads.given_to",
+      "The chats of a project that a person was given by name: they keep these when their role in the project ends. A chat you may not read is left out and not counted",
+      {
+        in: { projectId: id.project, personId: id.user },
+        out: { chats: t.arr(givenChat) },
+        label: "filter",
+      },
+    ),
+    read(
+      "threads.list_with_state",
+      "The threads of a project, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      {
+        in: {
+          projectId: t.opt(id.project),
+          parentThreadId: t.opt(id.thread), // only the threads that carried on from this chat
+          state: t.opt(t.enm("open", "done", "all")),
+          withLine: t.opt(t.bool({ description: "false leaves the line out, which is cheaper" })),
+          tzOffsetMin: t.opt(t.int({ minimum: -840, maximum: 840, description: "Minutes east of UTC where the asker is" })),
+          ...pageIn,
+        },
+        out: { threads: t.arr(threadRow), ...pageOut },
+        label: "filter",
+        errors: ["validation.bad_input"],
+      },
+    ),
     write("threads.update", "Rename a thread", {
       in: { ...threadT, title: t.str() },
       out: { thread: threadRow },
@@ -539,6 +657,7 @@ export default defineManifest({
       "threads.set_plan_mode",
       "Switch plan mode for a thread: the agent may read and plan but changes nothing until a plan is approved",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { ...threadT, planMode: t.bool() },
         out: { thread: threadRow },
         on: ["thread", "/threadId"],
@@ -550,8 +669,9 @@ export default defineManifest({
     ),
     write(
       "threads.set_mode",
-      "Set how much the agents of a chat may do alone: auto (the default), ask (Ask first) or plan. Anything that leaves Vyre is held for a yes in every mode",
+      "Set how much a chat's agents may do alone: auto (the default), ask, plan or never (only a person sets it; what would wait is refused)",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: { ...threadT, mode: chatMode },
         out: { thread: threadRow },
         on: ["thread", "/threadId"],
@@ -581,6 +701,7 @@ export default defineManifest({
       "threads.agent.configure",
       "Pick the model, provider, effort or account an agent answers with, for this chat or as the agent default; null clears a field",
       {
+        gate: { act: "authority", scope: "money", when: "engine.account_changes(input)" },
         in: {
           ...threadT,
           agentId: id.agent,
@@ -600,11 +721,12 @@ export default defineManifest({
         errors: ["validation.not_found", "validation.bad_input"],
       },
     ),
-    write("threads.close", "Close a thread (idle with nothing waiting, or done)", {
-      in: threadT,
+    write("threads.close", "Mark a thread done", {
+      idem: "natural",
+      in: { ...threadT, how: t.opt(t.enm("person", "work_done")) },
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
-      emits: ["thread.closed"],
+      emits: ["thread.closed", "message.received"],
       tool: "chats",
     }),
     write("threads.reopen", "Reopen a closed thread", {
@@ -711,7 +833,7 @@ export default defineManifest({
       "Mark a thread read up to a sequence number, or unread again (the newest message from someone else counts as new)",
       {
         in: { ...threadT, upto: t.opt(t.int()), unread: t.opt(t.bool()) },
-        out: { unread: t.int() },
+        out: { unread: t.int(), foldedInto: t.opt(id.thread) },
         on: ["thread", "/threadId"],
         level: "view",
         tool: "chats",
@@ -740,9 +862,10 @@ export default defineManifest({
     ),
     write(
       "threads.move",
-      "Move a chat into a project: it then belongs to the project (its memory and its people). Needs Manage on the chat and the right to add to the project; audited",
+      "Move a chat into a project, or out with null; audited",
       {
-        in: { ...threadT, projectId: id.project },
+        gate: { act: "authority", scope: "access", when: "threads.move_widens(input)" },
+        in: { ...threadT, projectId: t.nullable(id.project) },
         out: { thread: threadRow },
         on: ["thread", "/threadId"],
         level: "manage",
@@ -759,7 +882,139 @@ export default defineManifest({
         ],
       },
     ),
+    write(
+      "threads.assign_project",
+      "System: put old chats under their projects from what the other modules say. The first of the seven ways a chat reached a project wins; a chat that already has another project keeps it and the clash is returned. undo takes the project off again; dryRun counts and writes nothing",
+      {
+        in: {
+          links: t.arr(
+            t.obj({
+              pointer: t.int({ minimum: 1, maximum: 7 }),
+              projectId: id.project,
+              channelId: t.opt(id.channel),
+              recordId: t.opt(id.record),
+              taskId: t.opt(id.task),
+              threadId: t.opt(id.thread),
+              reach: t.opt(t.enm("project", "people")),
+            }),
+            { maxItems: 5000 },
+          ),
+          dryRun: t.opt(t.bool()),
+          undo: t.opt(t.bool()),
+        },
+        out: {
+          linked: t.int({ minimum: 0 }),
+          unchanged: t.int({ minimum: 0 }),
+          conflicts: t.arr(
+            t.obj({ threadId: id.thread, kept: id.project, other: id.project, pointer: t.int({ minimum: 1, maximum: 7 }) }),
+          ),
+          empty: t.int({ minimum: 0, description: "Links that named no chat" }),
+          dryRun: t.bool(),
+        },
+        perm: null,
+        idem: "key",
+        agent: false,
+        gate: { act: "none", reason: "system only: it changes where a chat is listed and, for a narrowed one, who the door lets in as the seats it already has" },
+        emits: ["thread.updated"],
+        audit: "always",
+        risk: "medium",
+        errors: ["permission.no_grant"],
+      },
+    ),
+    write(
+      "threads.fold",
+      "System: fold a short, quiet reply chain into the thread it hangs under. Its messages keep their ids and move to the end of the parent, each quoting what it answered; the old thread stays as a tombstone that points to the parent. dryRun says what would happen and writes nothing",
+      {
+        in: { ...threadT, dryRun: t.opt(t.bool()) },
+        out: settleOut,
+        perm: null,
+        idem: "key",
+        agent: false,
+        gate: { act: "none", reason: "system only: it moves messages inside one chat and changes who can read nothing" },
+        emits: ["thread.updated", "thread.closed"],
+        audit: "always",
+        risk: "medium",
+        errors: ["permission.no_grant", "validation.not_found", "validation.precondition_failed"],
+      },
+    ),
+    write(
+      "threads.promote",
+      "System: list a reply chain as a thread of its own, in the project of its parent, and leave one quiet line in the parent that says where the replies went on",
+      {
+        in: { ...threadT, dryRun: t.opt(t.bool()) },
+        out: settleOut,
+        perm: null,
+        idem: "key",
+        agent: false,
+        gate: { act: "none", reason: "system only: it lists a chat that already exists and changes who can read nothing" },
+        emits: ["thread.updated", "message.received"],
+        audit: "always",
+        risk: "medium",
+        errors: ["permission.no_grant", "validation.not_found"],
+      },
+    ),
+    write(
+      "threads.settle_replies",
+      "System: walk every reply chain, a batch at a time, and fold or promote each by the rule (3 messages or fewer and nothing open folds; anything else is promoted; a chain whose facts cannot be read waits). Run it with dryRun first and read the numbers",
+      {
+        in: { dryRun: t.opt(t.bool()), limit: t.opt(t.int({ minimum: 1, maximum: 1000 })), cursor: t.opt(id.thread) },
+        out: {
+          chains: t.int({ minimum: 0 }),
+          folded: t.int({ minimum: 0 }),
+          promoted: t.int({ minimum: 0 }),
+          later: t.int({ minimum: 0 }),
+          reasons: t.rec(t.int({ minimum: 0 })),
+          messagesMoved: t.int({ minimum: 0 }),
+          dryRun: t.bool(),
+          next: t.opt(id.thread),
+        },
+        perm: null,
+        idem: "key",
+        agent: false,
+        gate: { act: "none", reason: "system only: a migration and a rule, for the Space itself" },
+        emits: ["thread.updated", "thread.closed", "message.received"],
+        audit: "always",
+        risk: "medium",
+        errors: ["permission.no_grant", "validation.bad_input"],
+      },
+    ),
+    write(
+      "threads.set_reach",
+      "Narrow a thread of a project to some of the project's people, or open it to the whole project again. A person only: an agent is refused. The people are recorded by id and can never reach past the project. The answer says enforced false until the door narrows the grant below the thread",
+      {
+        in: { ...threadT, reach: t.enm("project", "people"), people: t.opt(t.arr(id.user, { maxItems: 200 })) },
+        out: { thread: threadRow, enforced: t.bool({ description: "false: recorded and kept by the chat's own reads, not yet by the grant below the thread" }) },
+        on: ["thread", "/threadId"],
+        level: "manage",
+        agent: false,
+        // The lead named act `authority`, held for a person every time. The gate has no such act yet: `access` is the nearest (changing who can reach what), and it does not hold a person's own call until the gate lane adds `authority` with humanToo. See the ledger, Wanted.
+        gate: { act: "access" },
+        idem: "key",
+        audit: "always",
+        risk: "high",
+        emits: ["thread.updated", "channel.member_removed"],
+        errors: ["permission.role_lacks_permission", "validation.bad_input", "internal.unavailable"],
+      },
+    ),
+    read(
+      "threads.read_summary",
+      "The summary of another thread you may read, with the thread it came from; refused for a narrowed thread you are not in",
+      {
+        in: threadT,
+        out: {
+          summary: t.str(),
+          upToIdx: t.int({ minimum: 0 }),
+          updatedAt: t.ts(),
+          source: id.thread,
+          reach: t.enm("project", "people"),
+        },
+        on: ["thread", "/threadId"],
+        label: "check",
+        errors: ["validation.not_found"],
+      },
+    ),
     write("threads.add_agent", "Add an agent to a thread as listening (or leading when it is the only agent)", {
+      gate: { act: "authority", scope: "access", when: "threads.seats_widen(input)" },
       in: { ...threadT, agentId: id.agent, mode: t.opt(agentMode) },
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
@@ -805,6 +1060,7 @@ export default defineManifest({
       "threads.agent.create",
       "Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {
           ...threadT,
           name: t.str({ examples: ["Checker"] }),
@@ -902,6 +1158,7 @@ export default defineManifest({
       "threads.outside_agent.add",
       'Bring an outside agent into this chat with exactly this chat, its project, files folder and record, each tagged with the chat; it shows as "<person> (Agent)" and removing it ends access at once. You can only give what you hold',
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { ...threadT, agentId: id.agent, mode: t.opt(agentSetMode) },
         out: { thread: threadRow, granted: t.arr(t.obj({ type: t.str(), id: t.str(), level: t.str() })) },
         on: ["thread", "/threadId"],
@@ -965,6 +1222,7 @@ export default defineManifest({
       "threads.members.add",
       "Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (Include earlier messages), a goal chat shows its history, and agents stop using the asker's private profile there. A chat's own agents become visible to the newcomer.",
       {
+        gate: { act: "authority", scope: "access", when: "threads.seats_widen(input)" },
         in: {
           ...threadT,
           personId: id.user,
@@ -978,26 +1236,28 @@ export default defineManifest({
         },
         out: { thread: threadRow, note: t.opt(t.str()) },
         on: ["thread", "/threadId"],
-        emits: ["channel.member_added", "message.mentioned"],
+        emits: ["channel.member_added", "message.mentioned", "thread.updated"],
         tool: "chats",
       },
     ),
     write("threads.members.remove", "Remove a person from a thread", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { ...threadT, personId: id.user },
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
-      emits: ["channel.member_removed"],
+      emits: ["channel.member_removed", "thread.updated"],
       tool: "chats",
     }),
     create(
       "threads.make_channel",
-      "Make a private chat into a channel with another person; the new channel links back to the chat",
+      "Make a private chat into a channel with another person; the chat itself stays private",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { ...threadT, personId: id.user, name: t.opt(t.str()) },
         out: { channel: channelRow },
         make: ["thread", "/threadId"],
         perm: "channels.create",
-        emits: ["channel.created", "thread.promoted", "channel.agent_added", "channel.member_added"],
+        emits: ["channel.created", "thread.started", "thread.promoted", "message.received", "channel.agent_added", "channel.member_added"],
         tool: "chats",
       },
     ),
@@ -1066,12 +1326,14 @@ export default defineManifest({
         on: ["thread", "/threadId"],
         level: "use",
         idem: "key",
+        dedupes: true,
         emits: [
           "message.received",
           "message.mentioned",
           "message.direct",
           "thread.replied",
           "thread.unarchived",
+          "thread.reopened",
           "agent.engaged",
         ],
         tool: "chats",
@@ -1101,6 +1363,7 @@ export default defineManifest({
       emits: ["message.edited"],
       tool: "chats",
       offline: "patch",
+      errors: ["permission.on_hold"],
     }),
     write("chat.delete_message", "Delete a message you wrote (kept in the audit trail)", {
       in: { messageId: id.message, threadId: id.thread },
@@ -1216,6 +1479,7 @@ export default defineManifest({
       "chat.share",
       "Share a message to another chat (a channel or a person): a card there carries it, and a card here says where it went; both open the other chat. You must be able to write in the chat it goes to",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           ...threadT,
           messageId: id.message,
@@ -1370,7 +1634,7 @@ export default defineManifest({
         after: t.opt(t.int()),
         limit: t.opt(t.int({ minimum: 1, maximum: 200 })),
       },
-      out: { messages: t.arr(messageRow), hasMore: t.bool() },
+      out: { messages: t.arr(messageRow), hasMore: t.bool(), foldedInto: t.opt(id.thread) },
       on: ["thread", "/threadId"],
       tool: "chats",
       label: "filter",
@@ -1422,6 +1686,7 @@ export default defineManifest({
         in: threadT,
         out: {
           unread: t.int(),
+          foldedInto: t.opt(id.thread),
           since: t.int(),
           top: t.int(),
           firstMessageId: t.opt(id.message),
@@ -1733,9 +1998,31 @@ export default defineManifest({
       },
     ),
     write(
+      "chat.waiting_line",
+      "System: leave one line under Vyre's own name in a chat where an agent has not started on a message or stopped on a task, and wake the chat's lead for the person the work is for. The words are fixed; answers told: false when no other agent leads the chat",
+      {
+        in: {
+          ...threadT,
+          agentId: id.agent,
+          name: t.str({ maxLength: 200 }),
+          personId: id.user,
+          minutes: t.int({ minimum: 1 }),
+          key: t.str({ maxLength: 200 }),
+          stopped: t.opt(t.bool()),
+        },
+        out: { told: t.bool() },
+        level: "member",
+        agent: false,
+        idem: "natural",
+        emits: ["message.received"],
+        errors: ["validation.bad_input", "validation.not_found", "permission.no_grant"],
+      },
+    ),
+    write(
       "chat.hook_resolve",
       "Hooks module only: mark a stop line answered (allowed this time, always allowed, or denied), for everyone in the chat",
       {
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
           ...threadT,
           messageId: id.message,
@@ -1747,6 +2034,19 @@ export default defineManifest({
         on: ["thread", "/threadId"],
         level: "use",
         errors: ["validation.not_found"],
+      },
+    ),
+    write(
+      "chat.rule_line",
+      "The engine only: when this Space's AI rule or license stops a reply and the agent may not write in that chat, leave one line that says why",
+      {
+        in: { ...threadT, body: t.str({ maxLength: 400 }), turn: t.opt(t.obj({ turnId: t.str({ maxLength: 80 }), code: t.str({ maxLength: 80 }), fix: t.opt(t.str({ maxLength: 80 })), ask: t.opt(t.str({ maxLength: 80 })), askName: t.opt(t.str({ maxLength: 120 })) })) },
+        out: { messageId: id.message },
+        on: ["thread", "/threadId"],
+        level: "use",
+        agent: false,
+        idem: "none",
+        errors: ["validation.not_found", "permission.no_grant"],
       },
     ),
     write(
@@ -1824,7 +2124,8 @@ export default defineManifest({
             }),
           ),
         },
-        out: { blockId: id.block, messageId: id.message },
+        // in a Never ask chat nobody is asked: no block, and notAsked says why and what to do
+        out: { blockId: t.opt(id.block), messageId: id.message, notAsked: t.opt(t.str()) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["message.received", "block.waiting", "thread.unarchived"],
@@ -1840,7 +2141,8 @@ export default defineManifest({
         steps: t.arr(t.obj({ text: t.str(), detail: t.opt(t.str()) }), { minItems: 1 }),
         docFileId: t.opt(id.file),
       },
-      out: { planId: id.plan, blockId: id.block },
+      // in a Never ask chat it is written down, not proposed: no plan, and notAsked says so
+      out: { planId: t.opt(id.plan), blockId: t.opt(id.block), messageId: t.opt(id.message), notAsked: t.opt(t.str()) },
       on: ["thread", "/threadId"],
       level: "use",
       emits: ["plan.proposed", "message.received", "block.waiting", "thread.unarchived"],
@@ -1905,7 +2207,7 @@ export default defineManifest({
       "chat.handoff",
       "Hand work to another agent: opens that agent thread linked from this one, counted against the hop limit",
       {
-        in: { ...threadT, toAgentId: id.agent, note: t.str() },
+        in: { ...threadT, toAgentId: id.agent, note: t.str(), idempotencyKey: t.opt(t.str({ minLength: 1, maxLength: 200 })) },
         out: { thread: threadRow, depth: t.int() },
         on: ["thread", "/threadId"],
         level: "use",
@@ -2008,6 +2310,7 @@ export default defineManifest({
       "chat.helper.restart",
       "Start a helper again on another model: the person it works for picks an account and a model, and it does its brief again from the start",
       {
+        gate: { act: "authority", scope: "money", when: "engine.account_changes(input)" },
         in: {
           ...threadT,
           helperId: id.thread,
@@ -2172,6 +2475,7 @@ export default defineManifest({
         gate: { act: "send", when: "actor.kind != 'person'" },
         emits: [
           "thread.started",
+          "agent.engaged",
           "message.received",
           "message.direct",
           "message.mentioned",
@@ -2283,6 +2587,16 @@ export default defineManifest({
         label: "check",
       },
     ),
+    read(
+      "chat.transcript.brief",
+      "One page of a chat, built by code with keys removed: the job, the person's own words, what failed and where it stopped. A person copies it elsewhere; an agent gets it after a change of model",
+      {
+        in: { ...threadT, forAgent: t.opt(t.bool({ description: "The page will be read by an agent: start where the latest person joined" })) },
+        out: { text: t.str() },
+        on: ["thread", "/threadId"],
+        label: "check",
+      },
+    ),
     write("chat.transcript.summarize", "Refresh the rolling summary on a cheap model in the background", {
       in: threadT,
       out: { upToIdx: t.int() },
@@ -2295,6 +2609,7 @@ export default defineManifest({
       "channels.create",
       "Create a channel: public to the Team Space or invite-only, with any mix of people and agents",
       {
+        gate: { act: "authority", scope: "access", when: "channels.opens_access(input)" },
         in: {
           name: t.str({ examples: ["intake"] }),
           visibility: t.enm("public", "invite"),
@@ -2357,6 +2672,7 @@ export default defineManifest({
       label: "check",
     }),
     write("channels.update", "Rename a channel or change its topic or visibility", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { ...channelT, name: t.opt(t.str()), topic: t.opt(t.str()), visibility: t.opt(t.enm("public", "invite")) },
       out: { channel: channelRow },
       on: ["channel", "/channelId"],
@@ -2405,6 +2721,7 @@ export default defineManifest({
       "channels.members.add",
       "Add people to a channel. With mentionedIn (the line under a message that mentioned them), the message must be in the channel and mention each of them",
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: {
           ...channelT,
           personIds: t.arr(id.user, { minItems: 1 }),
@@ -2425,6 +2742,7 @@ export default defineManifest({
       },
     ),
     write("channels.members.remove", "Remove a person from a channel", {
+      gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
       in: { ...channelT, personId: id.user },
       out: { channel: channelRow },
       on: ["channel", "/channelId"],
@@ -2433,6 +2751,7 @@ export default defineManifest({
       tool: "chats",
     }),
     write("channels.agents.add", "Invite an agent into a channel; agents listen by default", {
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: { ...channelT, agentId: id.agent, mode: t.opt(agentMode) },
       out: { channel: channelRow },
       on: ["channel", "/channelId"],
@@ -2454,6 +2773,7 @@ export default defineManifest({
       "channels.agent_watch.set",
       'Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine',
       {
+        gate: { act: "authority", scope: "access", when: "gate.by_actor(input)" },
         in: { ...channelT, agentId: id.agent, watches: t.bool() },
         out: { channel: channelRow },
         on: ["channel", "/channelId"],
@@ -2531,7 +2851,9 @@ export default defineManifest({
         depth: t.int(),
         mentions: t.arr(mention),
         hasBlocks: t.bool(),
+        nobodyHere: t.opt(t.bool()),
         via: t.opt(id.user),
+        filledBy: t.opt(id.agent),
         actingFor: t.opt(id.user),
         job: t.opt(t.bool()),
         copy: t.opt(t.bool()),
@@ -2588,6 +2910,8 @@ export default defineManifest({
         channelId: t.opt(id.channel),
         scopeType: t.opt(t.str()),
         scopeId: t.opt(t.str()),
+        projectId: t.opt(id.project),
+        reach: t.opt(t.enm("project", "people")),
       },
       subject: ["thread", "/threadId"],
       label: "subject",
@@ -2595,17 +2919,17 @@ export default defineManifest({
       retention: "transcripts",
     }),
     ev("thread.updated", "A thread title, folder, listing or owner changed", {
-      p: { threadId: id.thread, fields: t.arr(t.str()), starter: t.opt(id.user) },
+      p: { threadId: id.thread, fields: t.arr(t.str()), starter: t.opt(id.user), reach: t.opt(t.enm("project", "people")), home: t.opt(t.str({ description: "Where the thread now lives for access: its project when it is open to the project, else the Space" })) },
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),
-    ev("thread.closed", "A thread was closed", {
-      p: { threadId: id.thread },
+    ev("thread.closed", "A thread was marked done, by a person or by an agent whose work is done", {
+      p: { threadId: id.thread, by: t.opt(t.str()), how: t.opt(t.enm("person", "work_done")) },
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),
-    ev("thread.reopened", "A thread was reopened", {
-      p: { threadId: id.thread },
+    ev("thread.reopened", "A thread was reopened: a person reopened it, someone wrote in it, or its work was woken", {
+      p: { threadId: id.thread, by: t.opt(t.enm("person", "write", "wake")) },
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),

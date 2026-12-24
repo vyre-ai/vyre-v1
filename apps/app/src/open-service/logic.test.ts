@@ -40,12 +40,12 @@ test("a member's visit goes round: the site is found by its short name, the code
   const call = async (cap: string, input: Record<string, unknown>): Promise<unknown> => {
     asked.push([cap, input]);
     if (cap === "sites.list") return { sites: [{ siteId: "sit_other", serviceSlug: "other" }, row] };
-    return { path: `/x/${CODE}`, url: `https://meier-docs.vyre.run/x/${CODE}` };
+    return { path: `/x/${CODE}`, url: `https://larkin-docs.vyre.run/x/${CODE}` };
   };
   const r = await openService(call, "docs", "/cases?x=1", "k1");
   assert.deepEqual(r, {
     kind: "go",
-    url: `https://meier-docs.vyre.run/x/${CODE}?next=%2Fcases%3Fx%3D1`,
+    url: `https://larkin-docs.vyre.run/x/${CODE}?next=%2Fcases%3Fx%3D1`,
     name: "Document Studio",
   });
   assert.deepEqual(
@@ -56,7 +56,7 @@ test("a member's visit goes round: the site is found by its short name, the code
   assert.equal(
     (await openService(call, "docs", "", "k2")).kind === "go" &&
       ((await openService(call, "docs", "", "k3")) as { url: string }).url,
-    `https://meier-docs.vyre.run/x/${CODE}`,
+    `https://larkin-docs.vyre.run/x/${CODE}`,
   );
 });
 

@@ -519,7 +519,7 @@ test("a view's WIP limit shows on the column head as 'n of limit', says Over its
         kind: "board",
         title: "Board",
         shared: false,
-        ownerId: "usr_imran",
+        ownerId: "usr_ilian",
         config: { wip: { planning: 2 } },
         updatedAt: NOW,
       } as never,

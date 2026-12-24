@@ -11,7 +11,7 @@ Act on a request at its source: approve, reject, send back, answer or resolve, w
 | Grant level | use |
 | Risk | medium |
 | Resource | task (/taskId) |
-| Gate | none |
+| Gate | authority (rules) when tasks.act_decides(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -27,6 +27,7 @@ Act on a request at its source: approve, reject, send back, answer or resolve, w
 type In = {
   taskId: string;
   action: string;
+  digest?: string;
   note?: string;
   answer?: unknown;
   edits?: Record<string, unknown>;
@@ -42,6 +43,8 @@ type Out = {
     key?: string;
     kind: "work" | "approve" | "review" | "answer" | "unblock" | "signature";
     title: string;
+    digest?: string;
+    askThreadId?: string;
     summary?: string;
     why?: string;
     state: "todo" | "doing" | "in_review" | "awaiting_approval" | "done" | "canceled";
@@ -133,6 +136,7 @@ type Out = {
   "input": {
     "action": "approve",
     "answer": {},
+    "digest": "example",
     "edits": {},
     "note": "example",
     "taskId": "tsk_a1b2c3"
@@ -157,6 +161,7 @@ type Out = {
         "code": "hand",
         "why": "example"
       },
+      "askThreadId": "example",
       "assigned": {
         "id": "usr_a1b2c3",
         "kind": "person"
@@ -174,6 +179,7 @@ type Out = {
       "dependsOn": [
         "tsk_a1b2c3"
       ],
+      "digest": "example",
       "doneWhen": {
         "key": "example",
         "kind": "vault_item"

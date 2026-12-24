@@ -8,6 +8,7 @@ import type {
   WorkspaceSession,
   WorkspaceView,
 } from "../../places/chats/rightpane/work-model.ts";
+import type { OpenRow } from "../../places/chats/rightpane/open-words.ts";
 
 export interface TerminalRowLike {
   terminalId: string;
@@ -148,6 +149,13 @@ export function workspaceData(d: {
       throw Object.assign(new Error(sentence(e)), { cause: e });
     }
   };
+  const endedHolds = async (agentId: string, rows: readonly TerminalRowLike[]): Promise<ReadonlySet<string>> => {
+    if (!rows.some((r) => r.agentId === agentId && r.heldBy !== undefined)) return new Set();
+    const said = (await d.call("terminal.list", { host: "agent_computer" }).catch(() => ({}))) as {
+      terminals?: readonly TerminalRowLike[];
+    };
+    return new Set((said.terminals ?? []).filter((r) => r.heldBy === undefined).map((r) => r.terminalId));
+  };
   type Rows = {
     getSnapshot(): { status: string; data?: { terminals: readonly TerminalRowLike[] } };
     subscribe(l: () => void): () => void;
@@ -180,6 +188,13 @@ export function workspaceData(d: {
                   ).jobs ?? []
                 ).filter((j) => typeof j.jobId === "string")
               : [];
+          // the one list of what it has open, for when each closes: it never wakes the computer, and a host without it says nothing
+          const open = (
+            (await d.call("terminal.workspace_list", { agentId }).catch(() => ({}))) as { rows?: OpenRow[] }
+          ).rows;
+          // a hold nobody used for 15 minutes ends with no event, so the list still names its holder: while a row is held the server is asked, and its answer can only take a holder away, never add one
+          const ended = await endedHolds(agentId, rows);
+          const now = rows.map((r) => (ended.has(r.terminalId) ? { ...r, heldBy: undefined } : r));
           // what each terminal last printed, for the row's one live line: read for a few rows, never blocking the first paint (it comes with the next answer)
           const mineRows = rows.filter(
             (r) => r.agentId === agentId && r.host === "agent_computer" && r.state !== "exited",
@@ -187,8 +202,9 @@ export function workspaceData(d: {
           if (live && mine === seq) {
             shown = true;
             on({
-              ...workspaceView(agentId, read, withStates(agentId, rows), projects, lastSeen.get(agentId)),
+              ...workspaceView(agentId, read, withStates(agentId, now), projects, lastSeen.get(agentId)),
               ...(jobs.length > 0 ? { jobs } : {}),
+              ...(open ? { open } : {}),
             });
           }
           if (mineRows.length > 0 && mineRows.length <= 12 && read.state === "running") {
@@ -207,8 +223,9 @@ export function workspaceData(d: {
               lastStates.set(agentId, ss);
               if (live && mine === seq && JSON.stringify([[...m], [...ss]]) !== before)
                 on({
-                  ...workspaceView(agentId, read, withStates(agentId, rows), projects, m),
+                  ...workspaceView(agentId, read, withStates(agentId, now), projects, m),
                   ...(jobs.length > 0 ? { jobs } : {}),
+                  ...(open ? { open } : {}),
                 });
             } catch {
               /* the rows keep what they had */

@@ -61,6 +61,9 @@
       "owns": [
         "connectors/hubspot/",
         "modules/records/",
+        "modules/numbers/",
+        "modules/dashboard/",
+        "modules/tv/",
         "modules/schema/",
         "modules/sources/",
         "modules/connectors/",
@@ -70,6 +73,9 @@
       ],
       "modules": [
         "records",
+        "numbers",
+        "dashboard",
+        "tv",
         "schema",
         "sources",
         "connectors",
@@ -116,6 +122,7 @@
         "modules/mailgun/",
         "modules/twilio/",
         "modules/zoom/",
+        "modules/huddles/",
         "modules/github/",
         "modules/ci/",
         "modules/stripe/",
@@ -134,6 +141,7 @@
         "mailgun",
         "twilio",
         "zoom",
+        "huddles",
         "github",
         "ci",
         "stripe"
@@ -473,6 +481,9 @@
     "previews": "L4",
     "projects": "L3",
     "records": "L3",
+    "numbers": "L3",
+    "dashboard": "L3",
+    "tv": "L3",
     "reports-client": "L7b",
     "resend": "L5",
     "runbooks": "L4",
@@ -498,6 +509,7 @@
     "vault-requests": "L7a",
     "talk": "L7a",
     "state": "L7a",
-    "zoom": "L5"
+    "zoom": "L5",
+    "huddles": "L5"
   }
 }

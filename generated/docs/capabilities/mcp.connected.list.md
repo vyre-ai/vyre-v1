@@ -42,6 +42,9 @@ type Out = {
       calls: number;
       lastDid?: string;
       setup?: boolean;
+      setupBy?: string;
+      setupExpiresAt?: number;
+      setupEnded?: boolean;
       person?: string;
     }>;
 };
@@ -51,6 +54,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.limit
 - permission.no_grant
 - validation.bad_input
 
@@ -73,7 +77,10 @@ type Out = {
         "lastSeenAt": 1760000000000,
         "person": "example",
         "redirectHost": "example",
-        "setup": true
+        "setup": true,
+        "setupBy": "example",
+        "setupEnded": true,
+        "setupExpiresAt": 1760000000000
       }
     ]
   }

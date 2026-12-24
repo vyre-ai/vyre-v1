@@ -892,6 +892,8 @@ async function versionNumber(
     return { n: num(hit["n"]) };
   }
   const file = obj(obj(await ctx.call("files.get", { fileId }))["file"]);
+  // The details of a file in the Trash are readable by anyone who could view it, its content is not; the version list is refused to whoever can not bring it back, so ask that too.
+  if (file["deletedAt"] !== undefined) await ctx.call("files.versions", { fileId });
   return { n: num(file["version"]), size: num(file["size"]) };
 }
 

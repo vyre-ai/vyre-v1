@@ -71,11 +71,11 @@ test("the assistant belongs to its person alone: another member's list does not 
 });
 
 test("the assistant name is possessive with a typographic apostrophe, and a name ending in s takes none", () => {
-  assert.equal(possessive("Imran"), "Imran’s");
+  assert.equal(possessive("Ilian"), "Ilian’s");
   assert.equal(possessive("James"), "James’");
-  assert.deepEqual(assistantNames("usr_abcdefgh", "Imran Ibarra"), [
-    "Imran’s Assistant",
-    "Imran’s Assistant abcd",
+  assert.deepEqual(assistantNames("usr_abcdefgh", "Ilian Ibarra"), [
+    "Ilian’s Assistant",
+    "Ilian’s Assistant abcd",
     "Assistant abcdef",
   ]);
   assert.deepEqual(assistantNames("usr_abcdefgh", "James Cross"), [
@@ -85,7 +85,7 @@ test("the assistant name is possessive with a typographic apostrophe, and a name
   ]);
   assert.deepEqual(assistantNames("usr_abcdefgh", undefined), ["Assistant", "My Assistant", "Assistant abcdef"]);
   assert.deepEqual(assistantNames("usr_abcdefgh", "  "), ["Assistant", "My Assistant", "Assistant abcdef"]);
-  assert.equal(assistantNames("usr_abcdefgh", "Imran")[0], "Imran’s Assistant");
+  assert.equal(assistantNames("usr_abcdefgh", "Ilian")[0], "Ilian’s Assistant");
   assert.deepEqual(
     assistantNames("usr_abcdefgh", "olivia reyes"),
     ["Olivia’s Assistant", "Olivia’s Assistant abcd", "Assistant abcdef"],
@@ -197,7 +197,7 @@ test("the server finds a person's Assistant (the meeting close-out a transcript 
   );
 });
 
-// Meier, 30 Nov 2026: a removed member's assistant folder was still under Agents/ (its delete waits for an approval), so the new member's assistant could not make a folder of the same name; the
+// Larkin, 30 Nov 2026: a removed member's assistant folder was still under Agents/ (its delete waits for an approval), so the new member's assistant could not make a folder of the same name; the
 // consumer failed five times and skipped the event for good, and the person had no assistant. Now the next free name is taken, and a daily sweep makes any assistant that is missing.
 const takeFolder = async (hn: ReturnType<typeof harness>, name: string): Promise<void> => {
   const found = (await hn.ctx.call!("files.folder.search", { q: "Agents", scope: "folders", limit: 20 })) as {

@@ -2,10 +2,9 @@
 //   files.viewer_data      the file, its text, pages and preview address, its sheets, the snapshot note for a Google-native file, and what the caller may do (edit, mark, comment) with the pin count.
 //   files.comments.*       comments on a file, a range, a cell, a page or an area. An area comment is a numbered pin, unique per file and never reused, which agents read to see what a person marked.
 //   files.markup.*         the strokes of freehand Draw on an image or a page; saving replaces that page's strokes.
-//   files.share_external   a view-only link for someone outside the Space, with an expiry (default 30 days, at most a year). Only the hash of the token is stored; the url carries the token once.
-//   files.external_links, files.revoke_external   list and revoke those links.
+//   files.external_links, files.revoke_external   list and revoke the outside links made before 2.0. No new one can be made: nothing ever opened them (lead, 22 Dec 2026).
 // The file itself is read through files.get, files.read, previews.* and sheets.info, so permissions and the Gate apply as for any caller. A comment id carries no file in the call, so resolve and delete
-// check access to the comment's file themselves. Restricted material (a folder labelled restricted) is never shared outside the Space.
+// check access to the comment's file themselves.
 // @reads ../migrations/0004_viewer.sql
 
 import { writeCsv } from "./sheets.ts";
@@ -14,7 +13,6 @@ import {
   contentMime,
   fail,
   openAtProvider,
-  labelOfFolder,
   many,
   num,
   one,
@@ -27,10 +25,6 @@ import {
 type Row = Record<string, unknown>;
 type Obj = Record<string, unknown>;
 
-const DAY = 86_400_000;
-export const DEFAULT_LINK_DAYS = 30;
-export const MAX_LINK_DAYS = 365;
-export const MAX_LINKS_PER_FILE = 20;
 export const COMMENT_MAX = 5000;
 export const MAX_STROKES = 2000;
 export const MAX_POINTS = 5000;
@@ -39,16 +33,6 @@ const TEXT_KINDS = new Set(["text", "markdown", "code"]);
 const PAGED_KINDS = new Set(["pdf", "document", "presentation"]);
 const MARKABLE_KINDS = new Set(["image", "pdf", "document", "presentation"]);
 const ANCHOR_KINDS = ["file", "line", "range", "area", "page", "cell"];
-
-export interface ViewerConfig {
-  /** where outside links open, for example https://harbor.example; without it the url is the path /x/<token> */
-  publicBase?: string;
-}
-let configured: ViewerConfig = {};
-/** The host calls this once at start. Tests pass fakes; null clears. */
-export function configureViewer(config: ViewerConfig | null): void {
-  configured = config ?? {};
-}
 
 // ---- helpers --------------------------------------------------------------------------------------------------
 
@@ -62,11 +46,6 @@ function reqStr(ctx: Ctx, o: Obj, key: string): string {
   if (typeof v !== "string" || v.length === 0)
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: key });
   return v;
-}
-
-async function sha256hex(text: string): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function liveFileRow(ctx: Ctx, fileId: string): Row {
@@ -493,53 +472,6 @@ async function markupSave(ctx: Ctx, input: unknown): Promise<{ ok: boolean }> {
 
 // ---- outside links --------------------------------------------------------------------------------------------
 
-async function shareExternal(ctx: Ctx, input: unknown): Promise<Obj> {
-  const o = rec(ctx, input);
-  const fileId = reqStr(ctx, o, "fileId");
-  const file = liveFileRow(ctx, fileId);
-  // the label of every folder above it counts, not only the one it sits in (lead ruling 3 Nov, l-labelinherit)
-  if (labelOfFolder(ctx, str(file.folder_id), { fresh: true }) >= 3)
-    fail(ctx, "permission.above_clearance", "Restricted files cannot be shared outside the Space.");
-  const now = ctx.now();
-  let expiresAt = now + DEFAULT_LINK_DAYS * DAY;
-  if (o.expiresAt !== undefined && o.expiresAt !== null) {
-    if (!finite(o.expiresAt))
-      return fail(ctx, "validation.bad_input", "The expiry is not a time.", { field: "expiresAt" });
-    if (o.expiresAt <= now)
-      return fail(ctx, "validation.bad_input", "The expiry must be in the future.", { field: "expiresAt" });
-    if (o.expiresAt > now + MAX_LINK_DAYS * DAY)
-      return fail(ctx, "validation.bad_input", `An outside link lasts at most ${MAX_LINK_DAYS} days.`, {
-        field: "expiresAt",
-      });
-    expiresAt = Math.floor(o.expiresAt);
-  }
-  const live = many(ctx, "SELECT * FROM files_external_link WHERE file_id = ?", fileId).filter(
-    (r) => isNull(r.revoked_at) && (isNull(r.expires_at) || num(r.expires_at) > now),
-  );
-  if (live.length >= MAX_LINKS_PER_FILE)
-    fail(
-      ctx,
-      "validation.precondition_failed",
-      `This file already has ${MAX_LINKS_PER_FILE} outside links. Revoke one first.`,
-    );
-  const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const id = nid("lnk");
-  ctx.db.run(
-    "INSERT INTO files_external_link (id, file_id, token_hash, created_by, created_at, expires_at, revoked_at, opens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    id,
-    fileId,
-    await sha256hex(token),
-    ctx.principal.id,
-    now,
-    expiresAt,
-    null,
-    0,
-  );
-  ctx.emit("file.shared_external", `file/${fileId}`, { fileId, linkId: id, expiresAt });
-  const base = (configured.publicBase ?? "").replace(/\/+$/, "");
-  return { url: `${base}/x/${token}`, linkId: id, expiresAt };
-}
-
 async function externalLinks(ctx: Ctx, input: unknown): Promise<{ links: Obj[] }> {
   const fileId = reqStr(ctx, rec(ctx, input), "fileId");
   liveFileRow(ctx, fileId);
@@ -578,7 +510,6 @@ export const viewerHandlers = {
   "files.comments.delete": (ctx: Ctx, input: unknown) => commentsDelete(ctx, input),
   "files.markup.get": (ctx: Ctx, input: unknown) => markupGet(ctx, input),
   "files.markup.save": (ctx: Ctx, input: unknown) => markupSave(ctx, input),
-  "files.share_external": (ctx: Ctx, input: unknown) => shareExternal(ctx, input),
   "files.external_links": (ctx: Ctx, input: unknown) => externalLinks(ctx, input),
   "files.revoke_external": (ctx: Ctx, input: unknown) => revokeExternal(ctx, input),
 };

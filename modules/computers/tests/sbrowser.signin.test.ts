@@ -3,6 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sbrowserHandlers } from "../sbrowser/handlers.ts";
+import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
+import { bindSpaceBrowser } from "../sbrowser/port.ts";
+import type { SpaceBrowser } from "../sbrowser/port.ts";
 import { codeOf, DANA, harness } from "../fixtures/harness.ts";
 import { contractErrors } from "../fixtures/harness.ts";
 
@@ -15,11 +18,14 @@ const ask = sbrowserHandlers["computers.browser.ask_signin"] as unknown as (
 function ctxOf(
   principal: { kind: "agent" | "person"; id: string },
   calls: Array<{ cap: string; input: Record<string, unknown> }>,
+  actingFor: string = DANA,
 ): Ctx {
-  const h = harness({ principal, actingFor: DANA });
+  resetAgentInfo();
+  const h = harness({ principal, actingFor });
   return {
     ...h.ctx,
     call: async (cap: string, input: unknown) => {
+      if (cap === "agents.get") return { agent: { name: "Dex", ownerId: DANA, kind: "agent" } };
       calls.push({ cap, input: input as Record<string, unknown> });
       return { blockId: "blk_1", messageId: "msg_1" };
     },
@@ -74,4 +80,26 @@ test("a person does not ask, and a sign-in needs words", async () => {
     "validation.bad_input",
   );
   assert.equal(calls.length, 0);
+});
+
+test("somebody with a browser of their own is asked only once it has had a page: before that it would refuse them, so the agent is told to open the page first", async (t) => {
+  t.after(() => bindSpaceBrowser(null));
+  const BEA = "usr_bea";
+  const input = { threadId: "thr_1", why: "Sign in to GitHub" };
+  const asks = async (person: string, profileUsed: () => Promise<boolean>) => {
+    const calls: Array<{ cap: string; input: Record<string, unknown> }> = [];
+    bindSpaceBrowser({ profileUsed } as unknown as SpaceBrowser);
+    const said = await code(() => ask(ctxOf({ kind: "agent", id: "agt_dex" }, calls, person), input));
+    return { said, cards: calls.filter((c) => c.cap === "chat.question.ask").length };
+  };
+  assert.deepEqual(await asks(BEA, async () => false), { said: "validation.precondition_failed", cards: 0 });
+  assert.deepEqual(await asks(BEA, async () => true), { said: "no error", cards: 1 });
+  assert.deepEqual(
+    await asks(BEA, async () => {
+      throw new Error("no answer");
+    }),
+    { said: "no error", cards: 1 },
+    "a browser that does not answer stops no card",
+  );
+  assert.deepEqual(await asks(DANA, async () => false), { said: "no error", cards: 1 }, "the owner is always let in");
 });

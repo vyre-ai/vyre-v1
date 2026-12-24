@@ -11,7 +11,7 @@ Name the Vault item that holds the Dropbox app key (and secret, for change notic
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (keys) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

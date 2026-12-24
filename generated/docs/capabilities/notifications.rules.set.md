@@ -1,6 +1,6 @@
 # notifications.rules.set
 
-Adjust my notification settings (settings only adjusts; nothing is required)
+Adjust my notification settings (nothing is required)
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ Adjust my notification settings (settings only adjusts; nothing is required)
 | Grant level | use |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

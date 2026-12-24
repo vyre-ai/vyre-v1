@@ -33,7 +33,7 @@ export function previewOf(ctx: Pick<ChatCtx, "db">, t: ThreadRec, m: MessageRec)
 }
 
 /** A name for the person or agent who wrote: the Space's own directory, else a plain word. */
-async function nameOf(ctx: ChatCtx, id: string): Promise<string> {
+export async function nameOf(ctx: ChatCtx, id: string): Promise<string> {
   const ref = refOf(id);
   try {
     const out = (await ctx.call?.("access.principals.get", { principal: { kind: ref.kind, id } })) as
@@ -47,7 +47,7 @@ async function nameOf(ctx: ChatCtx, id: string): Promise<string> {
   return ref.kind === "agent" ? "An agent" : "Someone";
 }
 
-/** Where it happened, in the chat's one name (lib/chat-name.ts): "#intake", its title, else who is in it ("Dex and Aliza"); a direct message is the other person. */
+/** Where it happened, in the chat's one name (lib/chat-name.ts): "#intake", its title, else who is in it ("Dex and Alina"); a direct message is the other person. */
 async function whereOf(ctx: ChatCtx, t: ThreadRec, to: string): Promise<string> {
   let root: ThreadRec = t;
   for (let i = 0; i < 8 && root.parentThreadId; i++) {

@@ -11,7 +11,7 @@ Turn runners on or off and change their settings. Admin only, audited. Turning t
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

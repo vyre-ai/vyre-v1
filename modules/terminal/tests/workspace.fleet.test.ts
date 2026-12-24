@@ -305,3 +305,47 @@ test("review finding 4: a workspace on a joined server gets Vault values only ov
     fleet.close();
   }
 });
+
+test("the key helper of this server is used for an agent whose workspace is here, and never for one on a server that joined", async () => {
+  const here = fakeDocker(),
+    there = fakeDocker();
+  // the container on its network, as Docker tells it: the gateway the helper listens on, and the only client it serves
+  const onNetwork: typeof here.http = async (req) => {
+    const r = await here.http(req);
+    if (req.method !== "GET" || !/^\/containers\/[^/]+\/json$/.test(req.path) || r.status !== 200) return r;
+    const box = JSON.parse(new TextDecoder().decode(r.body)) as object;
+    const net = { Networks: { n: { Gateway: "172.30.0.1", IPAddress: "172.30.0.2" } } };
+    return { status: 200, body: new TextEncoder().encode(JSON.stringify({ ...box, NetworkSettings: net })) };
+  };
+  const space = createWorkspaceManager({
+    api: createDockerApi(here.http),
+    http: onNetwork,
+    idleMs: 600_000,
+    keyHelper: "/run/vyre-keys/keys.sock",
+  });
+  await space.ensure(A);
+  const fleet = createWorkspaceFleet({
+    space,
+    node: () => mgr(there, { runner: true }),
+    place: async () => "srv_a",
+  });
+  await mgr(there, { runner: true }).ensure(B);
+  const host = createWorkspaceTerminalHost({ manager: fleet });
+  for (const [terminalId, agentId] of [
+    ["trm_here", A],
+    ["trm_there", B],
+  ] as const)
+    await host.open({
+      terminalId,
+      target: { host: "agent_computer", agentId },
+      name: "x",
+      cols: 80,
+      rows: 24,
+      folders: [],
+    });
+  assert.deepEqual([await host.canEdge!("trm_here"), await host.canEdge!("trm_there")], [true, false]);
+  assert.deepEqual(
+    [await fleet.edgeAddress(A), await fleet.edgeClient!(A), await fleet.edgeAddress(B), await fleet.edgeClient!(B)],
+    ["172.30.0.1", "172.30.0.2", null, null],
+  );
+});

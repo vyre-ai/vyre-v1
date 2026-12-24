@@ -103,25 +103,15 @@ const DANGER: ReadonlyArray<RegExp> = [
   /(^|[\s;&|])sudo\b/,
   /(^|[\s;&|])su(\s|$)/,
   /(^|[\s;&|])doas\b/,
-  // rm is red when it is recursive (an r or R in any of its flag groups, or --recursive) or names a bare /, ~ or $HOME. -f alone is not: it deletes what a plain rm deletes (release gate, 12 Nov)
-  // GNU rm takes any unique prefix of --recursive (--r, --rec). The rm is a word of its own, so docker's --rm is not it.
-  /(?<![-\w])rm\s+([^|;&]*\s)?(-[a-zA-Z]*[rR][a-zA-Z]*|--r[a-z]*)(?![a-zA-Z0-9-])/,
-  /(?<![-\w])rm\s+([^|;&]*\s)?(\/|~|\$HOME)(\s|$)/,
-  // git rm --force drops uncommitted changes, the same loss as git checkout -- . (a plain git rm keeps them in history)
-  /\bgit\s+rm\b[^|;&]*(\s-[a-zA-Z]*f[a-zA-Z]*|\s--force)(\s|$)/,
-  /\bdd\s+[^|;&]*\bof=/,
   /\bmkfs(\.\w+)?\b/,
   /\bfdisk\b|\bparted\b|\bwipefs\b|\bshred\b/,
   /\b(shutdown|reboot|halt|poweroff|init\s+[06])\b/,
-  /\b(chmod|chown|chgrp)\s+[^|;&]*-[a-zA-Z]*R/,
   /\bchmod\s+(-\w+\s+)?[0-7]*777\b/,
-  /\bgit\s+push\b[^|;&]*(--force\b|--force-with-lease\b|\s-f\b)/,
   /\bgit\s+reset\s+--hard\b/,
   /\bgit\s+clean\s+-[a-zA-Z]*f/,
   /\bgit\s+(checkout|restore)\s+(--\s+)?\.(\s|$)/,
   /\b(drop\s+(database|table|schema)|truncate\s+table)\b/i,
   /\bdocker\s+(system\s+prune|volume\s+(rm|prune))\b/,
-  /\b(docker|podman)\s+((container|image|compose)\s+)?(rm|rmi)(\s+[^|;&]*)?\s(-[a-zA-Z]*f[a-zA-Z]*|--force)\b/,
   /\bkubectl\s+(delete|drain|cordon)\b/,
   /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/,
   /:\(\)\s*\{/,
@@ -133,6 +123,26 @@ const DANGER: ReadonlyArray<RegExp> = [
   /\bkill\s+-9\s+(-1|1)\b|\bkillall\b|\bpkill\s+-9\b/,
   /\bsystemctl\s+(stop|disable|mask)\b/,
 ];
+
+/** A command, and what makes it red anywhere after it in the same part of the line. Looked for in two steps, so a long line of the same word is read once and not once for each word. */
+const DANGER_WITH: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  // rm is red when it is recursive (an r or R in any of its flag groups, or --recursive) or names a bare /, ~ or $HOME. -f alone is not: it deletes what a plain rm deletes (release gate, 12 Nov)
+  // GNU rm takes any unique prefix of --recursive (--r, --rec). The rm is a word of its own, so docker's --rm is not it.
+  [/(?<![-\w])rm(?=\s)/, /\s(-(?=[a-zA-Z]*[rR])[a-zA-Z]+|--r[a-z]*)(?![a-zA-Z0-9-])|\s(\/|~|\$HOME)(\s|$)/],
+  // git rm --force drops uncommitted changes, the same loss as git checkout -- . (a plain git rm keeps them in history)
+  [/\bgit\s+rm\b/, /\s(-(?=[a-zA-Z]*f)[a-zA-Z]+|--force)(\s|$)/],
+  [/\bdd(?=\s)/, /\bof=/],
+  [/\b(chmod|chown|chgrp)(?=\s)/, /-[a-zA-Z]*R/],
+  [/\bgit\s+push\b/, /--force\b|\s-f\b/],
+  [/\b(docker|podman)\s+((container|image|compose)\s+)?(rm|rmi)(?=\s)/, /\s(-(?=[a-zA-Z]*f)[a-zA-Z]+|--force)\b/],
+];
+const dangerWith = (command: string): boolean =>
+  command.split(/[|;&]/).some((part) =>
+    DANGER_WITH.some(([name, red]) => {
+      const at = name.exec(part);
+      return at !== null && red.test(part.slice(at.index + at[0].length));
+    }),
+  );
 
 const words = (p: string): string[] =>
   p
@@ -181,9 +191,10 @@ function partRisk(p: string): Risk {
 
 /** The risk of a command line: the worst of its parts, and red when any pattern of the destructive list shows anywhere in it (a pipe into a shell, a forced push). */
 export function riskOf(command: string): Risk {
-  const whole = command.trim();
+  // a run of spaces reads as one, so a long one costs nothing
+  const whole = command.trim().replace(/\s+/g, (gap) => (gap.includes("\n") ? "\n" : " "));
   if (whole === "") return "read";
-  if (DANGER.some((re) => re.test(whole)) || passwdCommand(whole)) return "danger";
+  if (DANGER.some((re) => re.test(whole)) || dangerWith(whole) || passwdCommand(whole)) return "danger";
   return segmentsOf(whole).reduce<Risk>((r, p) => worse(r, partRisk(p)), "read");
 }
 
@@ -224,8 +235,60 @@ export function judged(rules: Rules, command: string): Judged {
   };
 }
 
-/** The Gate's condition on terminal.run: an agent's red command is held for a yes, in every mode. */
-export const isDangerous = (command: string): boolean => riskOf(command) === "danger";
+/** The longest command the terminal takes, and the longest one the checks read. */
+export const MAX_COMMAND_CHARS = 20_000;
+/** How many times a value may use another one before nobody can say what the command is. */
+const MAX_NESTED = 20;
+
+/**
+ * The command with the values sent beside it filled in where it uses them, so what is judged is what runs. A value may use another one; one that names itself ends.
+ * Null when it cannot be read whole: it is or gets too long, its values go too deep, or it uses one in a way not read here. It is measured while it is filled in, so a short call cannot grow and hold up the server.
+ */
+export function withValues(command: string, env: unknown): string | null {
+  const text = filledIn(command, env);
+  return text === null || usesUnread(text, Object.keys((env ?? {}) as object)) ? null : text;
+}
+
+/** Values the shell, git or another program runs or loads by itself, whatever the command says. */
+const RUN_BY_PROGRAMS =
+  /^(PATH|IFS|ENV|SHELL|SHELLOPTS|BASHOPTS|BASH_ENV|PS4|PROMPT_COMMAND|LD_\w+|DYLD_\w+|GIT_(?!AUTHOR_|COMMITTER_)\w+|\w*(PAGER|EDITOR|VISUAL|BROWSER|ASKPASS|_COMMAND|_RSH)|LESSOPEN|LESSCLOSE|NODE_OPTIONS|PYTHONPATH|PYTHONSTARTUP|PERL5\w+|RUBYOPT|RUBYLIB|MAKEFLAGS|JAVA_TOOL_OPTIONS|npm_config_\w+)$/i;
+/** Asking the system for the values while the command runs, or for one whose name is itself a value. */
+const ASKS_FOR_VALUES = /\$\{!|\bprintenv\b|environ\b|\bprocess\.env\b|\benv\s*($|[|;&)`"'<>])|\b(export|declare|typeset)\s+-p/;
+
+/** Is a value still used here in a way that was not filled in: a part of it, a fallback, its name handed to something that looks it up. */
+function usesUnread(text: string, names: readonly string[]): boolean {
+  if (names.length === 0) return false;
+  if (names.some((n) => !/^[A-Za-z_]\w*$/.test(n) || RUN_BY_PROGRAMS.test(n)) || ASKS_FOR_VALUES.test(text)) return true;
+  // what stands plainly was filled in; one that is left only names itself
+  const left = new Set(text.replace(/\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)/g, " ").match(/\w+/g));
+  return names.some((n) => left.has(n));
+}
+
+function filledIn(command: string, env: unknown): string | null {
+  if (command.length > MAX_COMMAND_CHARS) return null;
+  const values = new Map(Object.entries((env ?? {}) as Record<string, unknown>));
+  let text = command;
+  for (let round = 0; round <= values.size; round++) {
+    let size = text.length;
+    let over = false;
+    const next = text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (whole, a?: string, b?: string) => {
+      const value = values.get(a ?? b ?? "");
+      if (over || typeof value !== "string") return whole;
+      size += value.length - whole.length;
+      over = size > MAX_COMMAND_CHARS;
+      return over ? whole : value;
+    });
+    if (over) return null;
+    if (next === text) return text;
+    if (round >= MAX_NESTED) return null;
+    text = next;
+  }
+  return text;
+}
+
+/** The Gate's condition on terminal.run: an agent's red command is held for a yes, in every mode. One too long to read counts as red. */
+export const isDangerous = (command: string | null): boolean =>
+  command === null || command.length > MAX_COMMAND_CHARS || riskOf(command) === "danger";
 
 // ---- commands that go outward (chat design, hole 4) ----
 
@@ -356,7 +419,10 @@ function partOutward(raw: string): Outward | null {
 }
 
 /** The first outward part of a command line, read through `sh -c "..."`. A reading of the words: a command hidden from it (an encoded script, a program that sends on its own) is not caught here. */
-export function outwardOf(command: string): Outward | null {
+export function outwardOf(command: string, env?: unknown): Outward | null {
+  const whole = withValues(command, env);
+  if (whole === null) return { act: "send", targets: [] }; // it cannot be read whole, so it may reach anybody
+  if (whole !== command) return outwardOf(whole);
   const inner = command.replace(/\b(?:ba|z|da)?sh\s+-[a-z]*c\s+(['"])(.*?)\1/g, "$2");
   const remote = remoteOutward(inner);
   if (remote) return remote;
@@ -366,7 +432,3 @@ export function outwardOf(command: string): Outward | null {
   }
   return null;
 }
-
-/** The command brings text from outside into the turn: a download that sends nothing. */
-export const fetchesOutside = (command: string): boolean =>
-  outwardOf(command) === null && /\b(curl|wget|http|lynx|links)\b[^|;&]*(https?:\/\/|\bwww\.)/i.test(command);

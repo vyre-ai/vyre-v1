@@ -11,7 +11,7 @@ Open a changeset to an outside agent (Claude Code, Codex) with a read and commen
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

@@ -236,7 +236,7 @@ export const TASKS: Task[] = [
   {
     id: "vault-request",
     area: "vault",
-    prompt: "I need the Stripe key; ask Imran for it.",
+    prompt: "I need the Stripe key; ask Ilian for it.",
     place: chat,
     steps: [{ tool: "vault_request", natural: "request secret", refined: "vault request" }],
   },

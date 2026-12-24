@@ -11,7 +11,7 @@ Pick the account that pays for memory upkeep: yours for personal memory, or (adm
 | Grant level | edit |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | sensitive |

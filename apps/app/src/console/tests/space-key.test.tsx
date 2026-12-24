@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { find, installDom, mount, press, textOf, typeInto } from "../../../../../ui/src/testing/dom.ts";
 import { ConsoleDataProvider } from "../shell/data.tsx";
-import { SpaceKey, keyHeadline, keyProviders, modelsLine } from "../pages/SpaceKey.tsx";
+import { SpaceKey, keyHeadline, keyProviders, modelsLine, refusedLine } from "../pages/SpaceKey.tsx";
 import { usageLine } from "../pages/Spend.tsx";
 import { dataWith } from "./sheet-helper.tsx";
 import { setArmDelay } from "../../../../../ui/src/InlineConfirm/index.tsx";
@@ -51,10 +51,10 @@ async function page(answer: (cap: string, input: Record<string, unknown>) => unk
   return { root, calls, restore };
 }
 
-test("the providers a Space AI key can be: API-key ones, OpenCode Go first, no sign-ins and no custom endpoints", () => {
+test("the providers a Space AI key can be: API-key ones, OpenCode Go last, no sign-ins and no custom endpoints", () => {
   assert.deepEqual(
     keyProviders(CATALOG.providers as never).map((p) => p.key),
-    ["opencode-go", "anthropic"],
+    ["anthropic", "opencode-go"],
   );
   assert.equal(keyHeadline({ set: false, models: [], mayManage: true }), "No Space AI key");
   assert.equal(keyHeadline(SET as never), "OpenCode Go covers everyone");
@@ -78,8 +78,9 @@ test("one step: choose OpenCode Go, paste the key, Vyre checks it and the page s
   });
   try {
     assert.match(textOf(root), /No Space AI key/);
-    assert.match(textOf(root), /OpenCode Go/, "OpenCode Go is the provider picked first");
     await typeInto(find(root, "space-key-value"), KEY);
+    // Anthropic is picked first; a key that carries no maker prefix offers OpenCode Go, one press away
+    await press(find(root, "space-key-switch"));
     await press(find(root, "space-key-save"));
     await new Promise((r) => setTimeout(r, 30));
     const text = textOf(root);
@@ -148,26 +149,46 @@ test("someone who may not manage it sees what covers everyone and no way to chan
   }
 });
 
-test("a key pasted under the wrong provider is caught before saving, and one press switches to the right one", async () => {
+test("the provider follows the key's first letters, so a pasted key never sits under the wrong provider", async () => {
   const { root, calls, restore } = await page((cap) =>
     cap === "providers.space_key.get"
       ? { set: false, models: [], mayManage: true }
       : cap === "providers.catalog"
         ? CATALOG
-        : {},
+        : cap === "providers.space_key.set"
+          ? { ...SET, providerKey: "anthropic", name: "Anthropic" }
+          : {},
   );
   try {
-    assert.equal(find(root, "space-key-switch"), null);
-    // OpenCode Go is first: an Anthropic key pasted under it is named
-    await typeInto(find(root, "space-key-value"), "sk-ant-api03-0123456789");
-    assert.match(textOf(root), /This looks like an Anthropic key \(it starts with sk-ant-\), not OpenCode Go\./);
+    // start from the other choice, so that following the key is seen
+    await typeInto(find(root, "space-key-value"), "plain-key-with-no-prefix");
     await press(find(root, "space-key-switch"));
-    assert.ok(!/This looks like/.test(textOf(root)), "switched to Anthropic, the warning goes");
-    assert.equal(
-      calls.filter((c) => c.cap === "providers.space_key.set").length,
-      0,
-      "nothing was saved by the warning",
-    );
+    await typeInto(find(root, "space-key-value"), "sk-ant-api03-0123456789");
+    assert.equal(find(root, "space-key-switch"), null, "no warning: the provider already follows the key");
+    assert.ok(!/This looks like/.test(textOf(root)));
+    await press(find(root, "space-key-save"));
+    await new Promise((r) => setTimeout(r, 30));
+    const set = calls.find((c) => c.cap === "providers.space_key.set");
+    assert.equal(set?.input.providerKey, "anthropic");
+  } finally {
+    restore();
+  }
+});
+
+test("a key with no prefix keeps OpenCode Go, and a refusal names the provider that refused it and the likely one", () => {
+  const title = (k: string): string | null => ({ "opencode-go": "OpenCode Go", anthropic: "Anthropic", openai: "OpenAI" })[k] ?? null;
+  assert.equal(refusedLine("opencode-go", "plain-key-with-no-prefix", title), "OpenCode Go did not accept that key. Check it and paste it again.");
+  assert.equal(refusedLine("anthropic", "plain-key-with-no-prefix", title), "Anthropic did not accept that key. A key with no prefix is likely an OpenCode Go key.");
+  assert.equal(refusedLine("opencode-go", "sk-ant-api03-xyz", title), "OpenCode Go did not accept that key. It looks like an Anthropic key.");
+  assert.equal(refusedLine("anthropic", "sk-proj-abc", title), "Anthropic did not accept that key. It looks like an OpenAI key.");
+});
+
+test("the status note is said in full", async () => {
+  const { root, restore } = await page((cap) =>
+    cap === "providers.space_key.get" ? { set: false, models: [], mayManage: true } : cap === "providers.catalog" ? CATALOG : {},
+  );
+  try {
+    assert.match(textOf(root), /Members with no AI account of their own use it, and can never read it/);
   } finally {
     restore();
   }

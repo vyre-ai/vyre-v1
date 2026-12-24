@@ -73,7 +73,8 @@ test("registering: a row joins host/modules.json in id order with status stub; a
   const text = fs.readFileSync(path.join(REPO, "host/modules.json"), "utf8");
   const next = registerModule(text, { id: "widgets", owner: "L1", status: "stub" });
   const rows = (JSON.parse(next) as ModulesFile).modules;
-  assert.equal(rows.length, 81); // the 80 modules (goals, notes, browser, machines, talk, ci, hooks and state among them) and widgets
+  const had = (JSON.parse(text) as ModulesFile).modules.length;
+  assert.equal(rows.length, had + 1); // every module that was there, and widgets
   assert.deepEqual(
     rows.map((r) => r.id),
     [...rows.map((r) => r.id)].sort(),
@@ -104,6 +105,7 @@ test("writeScaffold: refuses an unknown lane, a taken name and an existing file 
 
 test("a scaffolded module builds: it is written, registered, and its generated tests pass (the seeded-Space one skips until the testkit exists)", () => {
   const root = scratch();
+  const had = modulesOf(root).modules.length;
   const r = writeScaffold(root, "widgets", "L1");
   assert.equal(r.written.length, 9);
   for (const p of r.written) assert.ok(fs.existsSync(path.join(root, p)), p);
@@ -111,7 +113,7 @@ test("a scaffolded module builds: it is written, registered, and its generated t
     modulesOf(root).modules.find((m) => m.id === "widgets"),
     { id: "widgets", owner: "L1", status: "stub" },
   );
-  assert.equal(modulesOf(root).modules.length, 81);
+  assert.equal(modulesOf(root).modules.length, had + 1);
   const run = nodeTest(root, [
     "modules/widgets/tests/widgets.contract.test.ts",
     "modules/widgets/tests/widgets.space.test.ts",

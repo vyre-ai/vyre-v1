@@ -7,6 +7,7 @@ import http from "node:http";
 import { boot, clock, seededDir } from "./memory-live-kit.ts";
 import { api, door, join, ok, standIn } from "./member-key-kit.ts";
 import { reachingFetch } from "../host/tests/artifact-host-kit.test.ts";
+import { closedPage } from "../host/src/routes/artifact-page.ts";
 
 const HOST = "a.team.example.test";
 
@@ -49,7 +50,7 @@ test(
     at = d.url;
     clock.t += 120_000; // the start's own check ran before the stand-in knew the address
     try {
-      const rubab = await join(d, "rubab");
+      const rhoda = await join(d, "rhoda");
       const sara = await join(d, "sara");
       void door;
       const made = await ok(d, d.token, "sites.artifact_publish", {
@@ -59,10 +60,10 @@ test(
       });
       const id = made.artifactId as string;
 
-      // shared with Rubab only: Sara may not even ask for a code
+      // shared with Rhoda only: Sara may not even ask for a code
       const grant = await ok(d, d.token, "access.share", {
         resource: { type: "site", id },
-        subject: { kind: "person", id: rubab.personId },
+        subject: { kind: "person", id: rhoda.personId },
         level: "view",
         idempotencyKey: "ah-share",
       });
@@ -74,7 +75,7 @@ test(
         "not shared: no code",
       );
 
-      const open = await ok(d, rubab.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "ah-open-1" });
+      const open = await ok(d, rhoda.token, "sites.artifact_open", { artifactId: id, idempotencyKey: "ah-open-1" });
       assert.equal(
         open.url,
         `https://${HOST}/x/${/\/x\/([0-9a-f]{48})/.exec(open.path)?.[1]}`,
@@ -82,7 +83,10 @@ test(
       );
 
       // the app's own origin serves nothing of it: the keyed address of old is gone, and the host name is what decides
-      assert.notEqual((await ask(d, `/a/${id}/k/${"0".repeat(48)}/`, {}, "team.example.test")).body, "<p>the page</p>");
+      assert.notEqual(
+        (await ask(d, `/a/${id}/k/${"0".repeat(48)}/`, {}, "team.example.test")).body,
+        closedPage("<p>the page</p>"),
+      );
       // the code is traded once for a cookie session, and the address it lands on is clean
       const first = await ask(d, open.path);
       assert.equal(first.status, 302);
@@ -99,11 +103,11 @@ test(
       // with the session: the page, sandboxed, framed by the app's origins only
       const page = await ask(d, `/${id}/`, { cookie });
       assert.equal(page.status, 200);
-      assert.equal(page.body, "<p>the page</p>");
+      assert.equal(page.body, closedPage("<p>the page</p>"));
       assert.match(String(page.headers["content-security-policy"]), /sandbox allow-scripts/);
       assert.match(String(page.headers["content-security-policy"]), /frame-ancestors [^;,]*tauri:\/\/localhost/);
       assert.equal(
-        (await ask(d, `/${id}/`, { cookie }, "team.example.test")).body === "<p>the page</p>",
+        (await ask(d, `/${id}/`, { cookie }, "team.example.test")).body === closedPage("<p>the page</p>"),
         false,
         "the cookie is the artifact host's alone",
       );
@@ -151,9 +155,9 @@ test(
         assert.equal((await ask(d, `/${id}/`, { cookie })).status, 200, `${key}: the owner sees their own page`);
         return { id, cookie };
       };
-      const rubab = await join(d, "rubab");
-      const mine = await open(rubab, "out");
-      await ok(d, rubab.token, "identity.sign_out", {});
+      const rhoda = await join(d, "rhoda");
+      const mine = await open(rhoda, "out");
+      await ok(d, rhoda.token, "identity.sign_out", {});
       assert.equal(
         (await ask(d, `/${mine.id}/`, { cookie: mine.cookie })).status,
         403,

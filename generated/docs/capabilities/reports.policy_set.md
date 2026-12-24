@@ -11,7 +11,7 @@ Set the policy to On, Ask or Off; what is captured never changes, only the desti
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

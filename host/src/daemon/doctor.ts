@@ -137,7 +137,7 @@ export function mountOf(mountinfo: string, file: string): { point: string; type:
 
 /**
  * Where the engine's scratch folder (its sockets, shims and homes) lives. On a Mac the data folder is the Mac's own folder shared into Docker's virtual machine, and that file system refuses chmod of a
- * unix socket, so every agent turn failed with engine.mcp_unavailable (Meier, 1 Dec 2026). The installer puts scratch on a volume inside the machine; this says when it is still on a shared folder.
+ * unix socket, so every agent turn failed with engine.mcp_unavailable (Larkin, 1 Dec 2026). The installer puts scratch on a volume inside the machine; this says when it is still on a shared folder.
  * Nothing is said where the mount table cannot be read (not Linux) or the folder is on a local disk.
  */
 export function scratchFinding(dataDir: string, mountinfo?: string | null): Finding | null {

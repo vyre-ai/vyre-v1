@@ -1,0 +1,2 @@
+- A project card on Home says what its number is (dollars, percent, hours), where it came from when less is better, and a fair word under it.
+- A project card shows the money spent of its budget, where there is a budget.

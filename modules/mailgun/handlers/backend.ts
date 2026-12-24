@@ -6,6 +6,8 @@
 // the input of mailgun.receive_webhook and mailgun.receive_inbound for the host's webhook route.
 // Inbound: the route Mailgun is given forwards to /hooks/mail/mailgun and also stores the message. The forward says who and which Message-Id; the body and
 // attachments are read from the stored copy, found through the stored event of that Message-Id.
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { saidNo } from "../../../lib/provider-no.ts";
 import { HostError, fail } from "../../../host/src/routes/errors.ts";
 import {
   API,
@@ -124,10 +126,13 @@ export async function sendEmail(ctx: MailgunCtx, input: SendIn): Promise<{ provi
     const files = input.attachments.map((a) => ({ field: "attachment", name: a.name, fileId: a.fileId }));
     const sent = await host.upload(ctx, { url: `${base}${path}`, fields, files });
     const a = parse(ctx, sent.status, sent.text);
-    if (a.status >= 300) throw refusal(ctx, a.status, true);
+    if (a.status >= 300) {
+      const e = refusal(ctx, a.status, true);
+      throw saidNo(e) ? noEffect(e as object) : e;
+    }
     json = a.json;
   } else {
-    json = await api(ctx, { method: "POST", path, form: fields }, { send: true });
+    json = await api(ctx, { method: "POST", path, form: fields }, { send: true }).catch((e: unknown) => { throw saidNo(e) ? noEffect(e as object) : e; });
   }
   const id = strOrUndef(json.id);
   if (!id) throw fail("provider.bad_response", ctx.trace.traceId, { message: "Mailgun did not return a message id." });

@@ -10,6 +10,10 @@ HTTP 503. Retryable: yes.
 - engine.complete
 - engine.step_turn
 - github.me.connect
+- mounts.database_add
+- mounts.database_change
+- mounts.database_rows
+- mounts.database_tables
 - sync_specs.apply
 - sync_specs.preview
 - sync_specs.sample
@@ -18,3 +22,5 @@ HTTP 503. Retryable: yes.
 - terminal.job.list
 - terminal.job.start
 - terminal.job.stop
+- terminal.workspace_list
+- threads.set_reach

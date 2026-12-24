@@ -39,7 +39,7 @@ test("the quiet line reads Page, who can see it, when it changed", () => {
     subline({ ...A, sharedWith: ["Sara", "Omar"] }, "me", NOW),
     "Page · Shared with Sara and Omar · updated 3:53 AM",
   );
-  assert.equal(sharingLine({ ...A, sharedWith: ["Aliza"] }, "me"), "Shared with Aliza");
+  assert.equal(sharingLine({ ...A, sharedWith: ["Alina"] }, "me"), "Shared with Alina");
   assert.equal(sharingLine({ ...A, access: "space" }, "me"), "Shared with the Space");
   assert.equal(
     sharingLine({ ...A, sharedWith: ["Sara"], audience: ["space", "link"] }, "me"),

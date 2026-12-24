@@ -1,6 +1,6 @@
 # terminal.job.start
 
-Keep a command running on your computer as a background job (a server, a watcher, a bot): it is started again if it dies and after a restart, keeps its log, and keeps your computer awake until it ends. Gated like terminal.run
+Keep a command running on your computer as a background job (a server, a watcher, a bot): restarted if it dies, logged, keeps your computer awake (7 idle days at most). Gated like terminal.run
 
 | | |
 |---|---|

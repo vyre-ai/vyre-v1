@@ -12,6 +12,7 @@ import {
 } from "./extra/config.ts";
 import { turnsRunHere } from "./place.ts";
 import { defaultModelFor } from "../first-model.ts";
+import { AI_PAUSED } from "../../../lib/words/failure.ts";
 import { raise } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 
@@ -20,7 +21,7 @@ export const DEVICE_ONESHOT_MS = 90_000;
 
 export async function complete(
   ctx: Ctx,
-  input: { accountRef: string; prompt: string; system?: string; model?: string },
+  input: { accountRef: string; prompt: string; system?: string; model?: string; chats?: readonly string[] },
 ) {
   // Internal only: a model request on someone's account is made by a module on behalf of a key it resolved, never by a person, an agent tool or MCP, which all arrive at depth 0.
   if (!(ctx.depth >= 1) || ctx.forwarded === true)
@@ -89,12 +90,22 @@ export async function complete(
     if (why !== null)
       raise(ctx as unknown as EngineCtx, "permission.provider_label", PROVIDER_DEFAULT_WORDS, { reason: why });
   }
+  // the rule's refusal goes back through the door as a code every caller knows, with the chats it refused
   const call = run({
     account,
     prompt: input.prompt,
+    ...(input.chats ? { chats: input.chats } : {}),
     ...(here ? {} : { onDevice: true }),
     ...(input.system ? { system: input.system } : {}),
     ...(jobModel ? { model: jobModel } : {}),
+  }).catch((e: unknown) => {
+    const r = e as { code?: string; message: string; chats?: string[] };
+    if (r.code === AI_PAUSED) raise(ctx as unknown as EngineCtx, "permission.limit", r.message, { reason: "spend_paused" });
+    if (r.code !== "engine.policy_model") throw e;
+    return raise(ctx as unknown as EngineCtx, "permission.provider_label", r.message, {
+      reason: "policy_model",
+      chats: r.chats ?? [],
+    });
   });
   const out = here
     ? await call

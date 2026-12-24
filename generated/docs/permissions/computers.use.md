@@ -14,13 +14,16 @@ Area: agents. Risk: medium. Applies to: computer.
 
 ## Capabilities that need it
 
+- computers.act.apply
 - computers.chrome.act
 - computers.chrome.api
 - computers.chrome.batch
 - computers.chrome.click
 - computers.chrome.console
 - computers.chrome.eval
+- computers.chrome.eval_net
 - computers.chrome.fill
+- computers.chrome.held
 - computers.chrome.inspect
 - computers.chrome.net
 - computers.chrome.open
@@ -30,6 +33,8 @@ Area: agents. Risk: medium. Applies to: computer.
 - computers.chrome.screenshot
 - computers.chrome.search
 - computers.chrome.send
+- computers.chrome.send_delete
+- computers.chrome.send_pay
 - computers.chrome.snapshot
 - computers.chrome.sources
 - computers.chrome.state

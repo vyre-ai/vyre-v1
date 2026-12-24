@@ -1,0 +1,88 @@
+// Where words from outside come in (kernel law 6): the reads that fetch them, the calls that answer with them, and the calls that carry a stranger's words into the Space.
+// By name, not by pattern: kernel/conformance/k7-source.law.test.ts fails for a new read or arrival nobody sorted. What is not here is the Space's own, unless its id is labelled (lib/text-from.ts).
+const names = (area: string, list: string): string[] => list.split(/\s+/).map((n) => `${area}.${n}`);
+
+/** A read that brings words from outside into the turn. They can hold instructions, so outward acts stop after one, even if asked. */
+export const OUTSIDE_READS: ReadonlySet<string> = new Set([
+  ...names("automations", "open_document open_mcp read_docs read_link test_events try_read"),
+  ...names("computers", "chrome.console chrome.inspect chrome.net chrome.read chrome.screenshot chrome.search chrome.snapshot chrome.sources chrome.state chrome.status"),
+  ...names("computers", "files.list files.read recording.get recordings.list screen.screenshot screenshot timeline timeline_step"),
+  ...names("connectors", "test"),
+  ...names("dropbox", "files.download files.get_metadata files.list_folder files.list_revisions"),
+  ...names("engine", "mcp.read"),
+  ...names("forms", "submissions survey_results"),
+  ...names("github", "branches.list issue.get pull_request.checks pull_request.diff pull_request.get pull_request.list_files repo.get repos.list"),
+  ...names("google", "calendar.get_event calendar.list_calendars calendar.list_events directory.list docs.get_document"),
+  ...names("google", "drive.download_file drive.download_revision drive.export_file drive.get_file drive.get_permissions drive.list_files drive.list_revisions"),
+  ...names("google", "gmail.get_attachment gmail.get_message gmail.get_profile gmail.get_thread gmail.list_messages"),
+  ...names("google", "meet.get_transcript_entries meet.list_conference_records meet.list_recordings meet.list_transcripts sheets.get_spreadsheet sheets.get_values"),
+  ...names("hubspot", "list_objects"),
+  ...names("import", "get parse_airtable parse_csv parse_excel parse_google_sheets parse_notion preview"),
+  ...names("inbox", "following list_by_contact list_by_thread match_suggestions needs_match thread thread_conversation threads unmatched"),
+  ...names("mail", "message.get message.list message.search thread.get"),
+  ...names("meetings", "closeout.get closeout.list get list prep.get transcript.get"),
+  ...names("mounts", "browse database_rows database_tables sheet_read sheet_tabs"),
+  ...names("ms", "calendar.get_event calendar.list_calendars calendar.list_events directory.list"),
+  ...names("ms", "drive.download_item drive.download_version drive.get_item drive.list_items drive.list_versions mail.get_attachment mail.get_message mail.list_messages"),
+  ...names("ms", "teams.recordings.get_recording teams.recordings.get_transcript teams.recordings.list_recordings teams.recordings.list_transcripts workbook.get_range"),
+  ...names("plugins", "browse registry.search"),
+  ...names("resend", "get_email inbound.get_email"),
+  ...names("runs", "step_io"),
+  ...names("sheets", "read_rows"),
+  ...names("sites", "logs"),
+  ...names("sources", "deliveries.list link.list_pending preview_mapping"),
+  ...names("stripe", "customer.get customer.list invoice.get invoice.list payment_intent.get payment_intent.list subscription.get subscription.list"),
+  ...names("sync_specs", "preview sample survey"),
+  ...names("sync_types", "preview"),
+  ...names("telephony", "sms.list"),
+  ...names("webhooks", "deliveries"),
+  ...names("zoom", "meetings.get meetings.list recordings.get recordings.list transcripts.get"),
+]);
+
+/** An action whose answer is a page's or an app's own words. */
+export const OUTSIDE_CALLS: ReadonlySet<string> = new Set([
+  "engine.mcp.call",
+  "connectors.run",
+  // our terminal can reach the internet: what a command says is never read, running one or reading its screen marks the chat
+  ...names("terminal", "run keys input read capture status log.read attach stream job.start job.list job.stop"),
+  "runbooks.runs.get",
+  ...names("computers.chrome", "act api batch eval eval_net open tabs"),
+]);
+
+/** A call that saves what a stranger sent, whoever runs it. What it writes, and what it calls on the way, is labelled (host/src/seams/text-source.ts). */
+export const ARRIVALS: ReadonlySet<string> = new Set([
+  "bookings.book",
+  "calendar.ingest_event",
+  "esign.fetch_signed",
+  "esign.signer_act",
+  "forms.submit",
+  "github.issue.assign_agent",
+  "github.pull_request.ask_author_fix",
+  "inbox.match_new",
+  "mail.attachment.save",
+  "mail.ingest",
+  "meetings.ingest",
+  "notes.clip",
+  // an imported chat does not say what its AI had read, so what is carried on from one counts as a stranger's
+  "sessions.continue",
+  "sources.ingest",
+  "telephony.ingest_recording",
+  "telephony.ingest_sms",
+  "telephony.ingest_status",
+  "telephony.ingest_voice",
+  "zoom.recordings.download",
+]);
+
+export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
+
+/** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json). */
+export const CHAT_COPIES: ReadonlySet<string> = new Set(["chat.aside", "chat.aside_keep", "chat.fork", "chat.open_as_chat", "threads.continue_from"]);
+
+/**
+ * A command line engine has tools of its own that never pass the Gate. One of them counts as bringing in outside words unless it is on this list
+ * of tools that cannot: a shell of another name, a plugin's tool and a tool nobody here has heard of all count. Vyre's own calls pass the Gate.
+ */
+const ENGINE_OWN_QUIET: ReadonlySet<string> = new Set(
+  "Read Edit Write MultiEdit NotebookEdit NotebookRead Glob Grep LS Skill ToolSearch TodoWrite Task Agent TaskCreate TaskUpdate TaskList TaskGet TaskOutput TaskStop EnterPlanMode ExitPlanMode AskUserQuestion KillShell KillBash BashOutput Bash command file_change".split(" "),
+);
+export const engineToolBringsIn = (name: string): boolean => !ENGINE_OWN_QUIET.has(name) && !/^(mcp__vyre__|vyre\.)/.test(name);

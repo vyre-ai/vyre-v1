@@ -6,6 +6,7 @@
 //   tool          { profileId, tool, args, timeoutMs, by? }         -> the tool's answer (the chrome_* tools of agentd/chrome.ts)
 //   warm          { profileId, spaceId?, agentName? }               -> { browserStart }   starts the profile's browser with no page asked of it (the module warms an agent's browser when its turn starts)
 //   pointer       { profileId }                                     -> { pointer } | { asleep }   where the agent last acted on its page (a look; never starts a browser)
+//   tabs          { profileId }                                     -> { tabs: [{ id, url, title, used, thread?, stays?, closesAt? }] }   the tabs the agent opened (tidy.ts; a look, never starts a browser)
 //   takeover      { profileId, personId }                           give_back { profileId }
 //   screenshot    { profileId }                                     -> { png, width, height }
 //   stream        { profileId }                                     -> { transport: "mjpeg", url, ws }
@@ -267,6 +268,9 @@ async function dispatch(action: string, a: Args): Promise<Args> {
       if (!c?.alive()) return { asleep: true };
       return { pointer: c.pointer?.() ?? null };
     }
+    // the tabs the agent opened: a look, so it starts no browser
+    case "tabs":
+      return { tabs: await manager.tabs(checkProfileId(a["profileId"])) };
     case "tool": {
       // The Vault channel of this profile's agent rides the call that may type a handle, held in memory for this profile only.
       const pid = checkProfileId(a["profileId"]);
@@ -296,6 +300,7 @@ async function dispatch(action: string, a: Args): Promise<Args> {
           args,
           ...(typeof a["refsFrom"] === "string" ? { refsFrom: a["refsFrom"] } : {}),
           ...(typeof a["seenFrom"] === "string" ? { seenFrom: a["seenFrom"] } : {}),
+          ...(typeof a["threadId"] === "string" ? { thread: a["threadId"].slice(0, 80) } : {}),
           timeoutMs: typeof a["timeoutMs"] === "number" ? a["timeoutMs"] : 30_000,
           ...(a["by"] === "person" ? { by: "person" } : {}),
           ...(channel ? { channel } : {}),

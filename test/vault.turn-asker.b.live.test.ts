@@ -62,16 +62,17 @@ test("(i) giving someone access is held when an agent does it in a thread holdin
   }
 });
 
-test("(i2) in an ordinary chat an agent's share goes through as before, also after the agent read a page there", async () => {
+test("(i2) an agent's share waits for a yes in an ordinary chat, and again once that chat has read outside content", async () => {
   // a chat model: when told to share a folder, it does
   const waiting = new Map<string, (r: { ok: boolean; content: unknown }) => void>();
   const results: string[] = [];
+  let n = 0;
   const open: OpenSession = async () =>
     ({
       warm: true,
       async *send(input: TurnInput): AsyncGenerator<DriverEvent> {
         const text = JSON.stringify(input);
-        const q3 = /share the folder (fld_[a-z0-9]+) with Tess/.exec(text)?.[1];
+        const q3 = [...text.matchAll(/share the folder (fld_[a-z0-9]+) with (usr_[a-z]+)/g)].at(-1);
         if (!q3) {
           yield { type: "text", text: "Hello." };
           yield { type: "done" };
@@ -86,10 +87,10 @@ test("(i2) in an ordinary chat an agent's share goes through as before, also aft
           id: "s1",
           name: "access_share",
           input: {
-            resource: { type: "folder", id: q3 },
-            subject: { kind: "person", id: "usr_tess" },
+            resource: { type: "folder", id: q3[1]! },
+            subject: { kind: "person", id: q3[2]! },
             level: "view",
-            idempotencyKey: "sh-2",
+            idempotencyKey: `sh-${++n}`,
           },
         };
         results.push(JSON.stringify(await p1).slice(0, 300));
@@ -106,23 +107,47 @@ test("(i2) in an ordinary chat an agent's share goes through as before, also aft
   const x = await webhookWorld(open);
   try {
     const started = await ok(x.d, "chat.start", { kind: "chat", agentIds: [x.agent.id] });
-    // and this chat DID read a page earlier (the mark a read leaves): still no card, as in rc.25 (only an Automation's mark holds)
-    x.d.db!.run(
-      "INSERT INTO gate_taint (thread_id, source, at) VALUES (?, 'automations.read_link', ?)",
-      started.thread.threadId,
-      Date.now(),
+    const share = (who: string) =>
+      ok(x.d, "chat.post", {
+        threadId: started.thread.threadId,
+        body: `Please share the folder ${x.q3} with ${who}.`,
+        mentions: [{ kind: "agent", id: x.agent.id }],
+      });
+    const given = (who: string): number =>
+      x.d.db!.all(`SELECT 1 FROM access_grants WHERE "resourceId" = ? AND "subjectId" = ?`, x.q3, who).length;
+    await share("usr_tess");
+    const card = await waitFor(
+      async () => {
+        const r = (await okAs(x.d, "usr_olivia", "tasks.needs_you", {})) as {
+          items: Array<{ task: { id: string; title: string } }>;
+        };
+        return r.items.find((i) => /wants to (give someone access|let Tess)/.test(i.task.title))?.task ?? null;
+      },
+      60_000,
+      () => `${hostLog(x.d)} ${results.join(" / ")}`,
     );
-    await ok(x.d, "chat.post", {
-      threadId: started.thread.threadId,
-      body: `Please share the folder ${x.q3} with Tess.`,
-      mentions: [{ kind: "agent", id: x.agent.id }],
-    });
+    assert.equal(given("usr_tess"), 0, "nothing is shared before the yes");
+    await okAs(x.d, "usr_olivia", "tasks.act", { taskId: card.id, action: "approve" });
     await waitFor(
       async () => (results.length > 0 ? true : null),
       60_000,
       () => hostLog(x.d),
     );
-    assert.match(results[0]!, /"ok":true/, `an ordinary chat shares as before: ${results[0]}`);
+    assert.match(results[0]!, /"ok":true/, `the share goes through after the yes: ${results[0]}`);
+    assert.equal(given("usr_tess"), 1);
+    // the same chat has now read a page (the mark a read leaves): giving access waits for a person
+    x.d.db!.run(
+      "INSERT INTO gate_taint (thread_id, source, at) VALUES (?, 'automations.read_link', ?)",
+      started.thread.threadId,
+      Date.now(),
+    );
+    await share("usr_mia");
+    await waitFor(
+      async () => (/wants to (give someone access|let Mia)/.test(await x.cards()) ? true : null),
+      60_000,
+      () => `${hostLog(x.d)} ${results.join(" / ")}`,
+    );
+    assert.equal(given("usr_mia"), 0, "nothing is shared before the yes");
   } finally {
     await x.w.stop();
   }

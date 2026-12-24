@@ -149,6 +149,41 @@ test("with a summary, only the newest turns go word for word and the earlier sec
   assert.ok(!seen[1]!.context!.sections.some((x) => x.id === "handoff"));
 });
 
+test("after a model change the agent is also given the chat's page, read as the person it answers, and only that once", async () => {
+  const reads: Array<[string, string | undefined]> = [];
+  const asked: unknown[] = [];
+  const call = async (cap: string, i: unknown, as?: string): Promise<unknown> => {
+    if (cap !== "chat.transcript.brief") throw new Error("no");
+    reads.push([cap, as]);
+    asked.push((i as { forAgent?: boolean }).forAgent);
+    return { text: "## The job\n  | Build the intake form." };
+  };
+  noteHandoff("thr_1", "This chat was running on Claude Code and moved to Codex.");
+  const seen: TurnInput[] = [];
+  const open: OpenSession = async () =>
+    ({
+      warm: true,
+      async *send(i: TurnInput) {
+        seen.push(i);
+        yield { type: "done" as const };
+      },
+      sendToolResult() {},
+      inject() {},
+      async cancel() {},
+      async close() {},
+    }) as EngineSession;
+  const s = await withTurnContext(open, createContextBuilder({ call, handoff: takeHandoff }))({} as never);
+  const one = input(4, { history: [] });
+  await drain(s, one);
+  const handed = seen[0]!.context!.sections.find((x) => x.id === "handoff")!.text;
+  assert.match(handed, /moved to Codex/);
+  assert.match(handed, /## The job\n  \| Build the intake form\./);
+  assert.deepEqual(reads, [["chat.transcript.brief", one.asker]]);
+  assert.deepEqual(asked, [true], "the page is asked for as something an agent will read");
+  await drain(s, input(5, { history: [] }));
+  assert.equal(reads.length, 1);
+});
+
 test("with no summary the whole history stays", async () => {
   const history = Array.from({ length: 30 }, (_, i) => msg(`m${i}`, `line ${i}`));
   const seen: TurnInput[] = [];
@@ -298,4 +333,11 @@ test("in a chat others read, the transcript says which step ran, not what it tou
   assert.match(await run([{ kind: "person", id: "usr_ben" }]), /^Reading/);
   assert.doesNotMatch(await run([{ kind: "person", id: "usr_ben" }]), /fil_private_1/);
   assert.match(await run([]), /fil_private_1/, "a private chat keeps it");
+});
+
+test("one agent's fresh start is told to that agent and not to another in the same chat", () => {
+  noteHandoff("thr_2", "You start fresh.", "agt_a");
+  assert.equal(takeHandoff("thr_2", "agt_b"), undefined);
+  assert.equal(takeHandoff("thr_2", "agt_a"), "You start fresh.");
+  assert.equal(takeHandoff("thr_2", "agt_a"), undefined);
 });

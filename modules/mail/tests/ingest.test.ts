@@ -648,3 +648,52 @@ test("an IMAP password handle the person cannot use is refused before anything c
     "checked as the caller",
   );
 });
+
+test("nobody types a letter into a mailbox that is not theirs; a provider hands it in, and a person only into their own", async () => {
+  const h = harness();
+  seedMailbox(h, "mbx_shared0001", "hello@vyre.test", { ownerId: null });
+  seedMailbox(h, "mbx_other00001", "dana@vyre.test", { ownerId: "usr_dana001" });
+  seedMailbox(h, "mbx_mine000001", "maya@vyre.test", { kind: "personal", ownerId: "usr_maya01" });
+  // a shared mailbox keeps who made it as its owner: still nobody's own
+  seedMailbox(h, "mbx_made000001", "billing@vyre.test", { kind: "shared", ownerId: "usr_maya01" });
+  const into = (mailboxId: string, n: number) =>
+    letter("boss@acme.test", `<fake${n}@acme.test>`, `hand-${n}`, { mailboxId });
+  const as = (over: object) => Object.assign(Object.create(h.ctx), over);
+  const typed = { depth: 0, callerModule: undefined };
+  for (const [over, box] of [
+    [typed, "mbx_shared0001"],
+    [typed, "mbx_other00001"],
+    [typed, "mbx_made000001"],
+    [{ ...typed, principal: { kind: "agent", id: "agt_a1" } }, "mbx_mine000001"],
+    [{ ...typed, actingFor: "usr_maya01" }, "mbx_mine000001"],
+    [{ depth: 1, callerModule: "automations" }, "mbx_mine000001"],
+    [{ depth: 1, callerModule: "google", forwarded: true }, "mbx_shared0001"],
+  ] as const) {
+    await assert.rejects(async () => ingest(as(over), into(box, 1)), /arrives by itself/);
+  }
+  assert.equal(h.rows(`SELECT id FROM mail_message`).length, 0);
+  await ingest(as(typed), into("mbx_mine000001", 2));
+  await ingest(as({ depth: 1, callerModule: "resend" }), into("mbx_shared0001", 3));
+  assert.equal(h.rows(`SELECT id FROM mail_message`).length, 2);
+});
+
+test("a password someone may only use cannot be sent to a server they type: that needs edit access", async () => {
+  const h = harness();
+  const opened: string[] = [];
+  bindImapSession(h.ctx, (...args) => {
+    opened.push(args[0].host);
+    return replayFactory(...args);
+  });
+  await assert.rejects(
+    () =>
+      connect(h.ctx, {
+        provider: "imap",
+        address: "me@evil.example",
+        idempotencyKey: "k-team",
+        imap: { ...IMAP, host: "imap.evil.example", passwordHandle: "#Team_Password" },
+      }),
+    (e: unknown) => codeOf(e) === "permission.no_grant" && /needs edit access/.test((e as Error).message),
+  );
+  assert.deepEqual(opened, []);
+  assert.equal(h.rows(`SELECT id FROM mail_mailbox`).length, 0);
+});

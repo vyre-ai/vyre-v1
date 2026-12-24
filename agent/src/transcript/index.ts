@@ -19,6 +19,7 @@ export {
   rolloverCheck,
 } from "./compact.ts";
 export type { RefreshOptions, RolloverCheck, SummarizeInput, Summarizer } from "./compact.ts";
+export { buildPage } from "./page.ts";
 export { ROLL, contextOf, cutTo, decide, pointersOf, quote } from "./rollover.ts";
 export type { Context, RollDecision, RollLimits } from "./rollover.ts";
 export { importClaudeSession } from "./claude-code.ts";

@@ -11,7 +11,7 @@ Create a file from text (content.text), base64 or an uploaded blob, in a folder;
 | Grant level | edit |
 | Risk | medium |
 | Resource | folder (create under /folderId) |
-| Gate | none |
+| Gate | authority (agents) when files.policy_file(input) |
 | Idempotency | key |
 | Offline | queue |
 | Audit | none |

@@ -19,7 +19,7 @@ Start a run from a matched trigger event, checking self-trigger origin and the c
 | HTTP | POST /v1/automations/fire |
 | MCP tool | none |
 | CLI | none |
-| Emits | automation.run_started, automation.trigger_dropped |
+| Emits | automation.run_started, automation.trigger_dropped, automation.trouble, automation.time_missed |
 
 ## Input
 

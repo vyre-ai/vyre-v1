@@ -1,4 +1,4 @@
-// The organisation step saves on Continue: the click path through the real screen and the real card, with a recording caller.
+// The organization step saves on Continue: the click path through the real screen and the real card, with a recording caller.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act, useState } from "react";

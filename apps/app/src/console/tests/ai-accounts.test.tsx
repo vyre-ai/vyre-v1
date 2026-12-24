@@ -12,7 +12,7 @@ import { setArmDelay } from "../../../../../ui/src/InlineConfirm/index.tsx";
 // the confirm strips arm after a short wait (ui/InlineConfirm); these tests press Switch at once
 setArmDelay(0);
 
-const NAMES: Record<string, string> = { usr_maya: "Maya Chen", usr_lena: "Lena Ortiz", usr_imran: "Imran Ibarra" };
+const NAMES: Record<string, string> = { usr_maya: "Maya Chen", usr_lena: "Lena Ortiz", usr_ilian: "Ilian Ibarra" };
 const ACCOUNTS = [
   {
     ref: "acc_claude",
@@ -20,7 +20,7 @@ const ACCOUNTS = [
     kind: "api_key",
     title: "Claude",
     mine: false,
-    ownerId: "usr_imran",
+    ownerId: "usr_ilian",
     spaceKey: true,
     status: "ok",
   },
@@ -122,7 +122,7 @@ test("the page counts the people on their own sign-ins and lists the Space's acc
     assert.match(text, /People can use their own AI sign-ins/);
     assert.match(text, /2 people do today/);
     assert.match(text, /The Space's AI accounts/);
-    assert.match(text, /Added by Imran Ibarra/);
+    assert.match(text, /Added by Ilian Ibarra/);
     assert.match(text, /The key was turned down\. Add a new one in Vault\. Added by Maya Chen/);
     assert.equal(textOf(find(root, "ai-acct-state-acc_claude")), "Working");
     assert.equal(textOf(find(root, "ai-acct-state-acc_openai")), "Needs attention");
@@ -246,14 +246,14 @@ test("N people do today comes from providers.own_people, so an admin sees people
       people: [
         { personId: "usr_maya", accounts: 2 },
         { personId: "usr_lena", accounts: 1 },
-        { personId: "usr_imran", accounts: 1 },
+        { personId: "usr_ilian", accounts: 1 },
       ],
     },
   });
   try {
     assert.ok(textOf(t.root).includes("3 people do today"));
     await press(find(t.root, "ai-own-switch"));
-    assert.ok(textOf(t.root).includes("3 people will switch to the Space's AI accounts: Maya, Lena, Imran"));
+    assert.ok(textOf(t.root).includes("3 people will switch to the Space's AI accounts: Maya, Lena, Ilian"));
   } finally {
     t.restore();
   }
@@ -267,7 +267,7 @@ test("a Space Codex API key reads 'Codex, with an API key' in the list", async (
     title: "Codex",
     name: "Codex, with an API key",
     mine: false,
-    ownerId: "usr_imran",
+    ownerId: "usr_ilian",
     uses: { automations: true },
     status: "ok",
   };

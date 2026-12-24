@@ -11,7 +11,7 @@ Make an agent from a sub-agent a plugin brought (its description becomes the rol
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

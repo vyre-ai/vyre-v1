@@ -218,6 +218,8 @@ test("chat.notify: a reply, a mention and a direct message become notices with w
       },
     },
   });
+  // a mention in a task's chat reaches who may see the task: here the door says everybody may
+  Object.assign(hn.ctx, { mayAll: () => true });
   const svc = hn.as({ kind: "service", id: "svc_host" });
   const run = async (): Promise<void> => {
     for (const e of hn.emitted.filter((x) =>

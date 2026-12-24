@@ -16,6 +16,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "spaces.image": async (ctx) => { throw new VyreErr(notImplemented("spaces.image", ctx.trace)); },
   "spaces.leave": async (ctx) => { throw new VyreErr(notImplemented("spaces.leave", ctx.trace)); },
   "spaces.matrix": async (ctx) => { throw new VyreErr(notImplemented("spaces.matrix", ctx.trace)); },
+  "spaces.mine": async (ctx) => { throw new VyreErr(notImplemented("spaces.mine", ctx.trace)); },
   "spaces.onboarding.complete": async (ctx) => { throw new VyreErr(notImplemented("spaces.onboarding.complete", ctx.trace)); },
   "spaces.onboarding.dismiss": async (ctx) => { throw new VyreErr(notImplemented("spaces.onboarding.dismiss", ctx.trace)); },
   "spaces.onboarding.flow": async (ctx) => { throw new VyreErr(notImplemented("spaces.onboarding.flow", ctx.trace)); },

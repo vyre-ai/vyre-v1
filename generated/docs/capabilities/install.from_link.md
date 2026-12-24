@@ -11,7 +11,7 @@ Read a GitHub link (pinned to a commit) or an MCP server address and say what it
 | Grant level | use |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.by_actor(input) |
 | Idempotency | none |
 | Offline | online |
 | Audit | always |

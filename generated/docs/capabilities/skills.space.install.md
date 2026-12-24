@@ -11,7 +11,7 @@ Console: set a skill for everyone in the Space. It applies to every member and t
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.by_actor(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | always |

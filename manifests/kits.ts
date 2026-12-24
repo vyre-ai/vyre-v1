@@ -11,6 +11,7 @@ const kitRow = t.obj({
   channel,
   installed: t.bool(),
   contents: t.arr(t.enm("ui", "structure", "steps", "tools")),
+  offer: t.opt(t.obj({ title: t.str(), summary: t.str(), words: t.arr(t.str()), first: t.str(), type: t.str() })),
 });
 // A step of a Kit the sheet check found broken before Install: which item and step, the capability it calls, the input it would send, and why it would fail.
 const problem = t.obj({ item: t.str(), step: t.enm("apply", "undo"), cap: t.str(), input: t.rec(), message: t.str() });
@@ -25,6 +26,7 @@ const sheet = t.obj({
   plugins: t.arr(t.str()),
   connections: t.arr(t.str()),
   agents: t.arr(t.str()),
+  codeSteps: t.arr(t.str()),
   problems: t.arr(problem),
 });
 const target = { kitId: id.kit };
@@ -76,6 +78,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.install", "Install a Kit after the sheet is confirmed", {
+      gate: { act: "authority", scope: "code", when: "kits.brings_code(input)" },
       in: { kitId: id.kit, accepted: t.lit(true) },
       out: { kit: kitRow },
       on: ["kit", "/kitId"],
@@ -87,6 +90,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.update", "Update a Kit to a newer version of its channel", {
+      gate: { act: "authority", scope: "code", when: "kits.brings_code(input)" },
       in: { kitId: id.kit, version: t.opt(t.str()) },
       out: { kit: kitRow },
       on: ["kit", "/kitId"],
@@ -98,6 +102,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.rollback", "Roll a Kit back one click", {
+      gate: { act: "authority", scope: "code", when: "kits.brings_code(input)" },
       in: { kitId: id.kit, toVersion: t.opt(t.str()) },
       out: { kit: kitRow },
       on: ["kit", "/kitId"],
@@ -108,6 +113,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.choose", "Choose the Kit for the Space or for yourself", {
+      gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { kitId: id.kit, scope: t.enm("space", "person") },
       out: { ok: t.bool() },
       tool: "sites",
@@ -120,6 +126,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.publish", "Publish a Kit version; blocked on test failure, last good stays live", {
+      gate: { act: "post" },
       in: { kitId: id.kit, version: t.str(), channel },
       out: { published: t.bool() },
       on: ["kit", "/kitId"],
@@ -137,6 +144,7 @@ export default defineManifest({
       tool: "sites",
     }),
     write("kits.restore_version", "Restore an earlier Kit version", {
+      gate: { act: "authority", scope: "code", when: "kits.brings_code(input)" },
       in: { kitId: id.kit, versionId: id.version },
       out: { kit: kitRow },
       on: ["kit", "/kitId"],

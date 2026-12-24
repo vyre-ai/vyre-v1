@@ -1,5 +1,6 @@
 // The daemon's access snapshot: the event log folded into the kernel's AccessSnapshot so `authorize` answers for the live Space. Booting reads the whole log once; every commit folds its own events.
 // Only the access event types matter here (the same six the seeded Spaces use); the access module's own projections (L7a) can replace this fold without touching the daemon's callers.
+import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
 import { decodePayload } from "../../../lib/decode-payload.ts";
 import { AccessSnapshot } from "../../../kernel/src/authorize/index.ts";
 import type {
@@ -133,7 +134,7 @@ export function toAccessEvent(e: { seq: number; type: string; payload: unknown }
  * Ruling 70: `authorize` answers from the access module's snapshot. `fold` keeps the seed-shaped fold as the snapshot until the module's is adopted (boot, before the first call)
  * and as the answer if the module cannot be reached; `adopt` swaps the module's snapshot in, and `snap` is whichever is current.
  */
-export function createAccess(): {
+export function createAccess(makerOf: (agentId: string) => string | undefined = () => undefined): {
   readonly snap: AccessSnapshot;
   fold(e: FoldableEvent): void;
   mark(ids: readonly string[]): void;
@@ -141,14 +142,18 @@ export function createAccess(): {
   markOutside(ids: readonly string[]): void;
   owner(): string | null;
   adopt(s: AccessSnapshot): void;
+  /** the chat's own rule, asked for the tasks made from it (chat-door.ts), by whichever snapshot answers */
+  askChats(open: AccessSnapshot["chatOpenTo"]): void;
   adopted(): boolean;
 } {
   const seeded = new AccessSnapshot();
   let current: AccessSnapshot = seeded,
     own = false;
+  let chats: AccessSnapshot["chatOpenTo"] = null;
   let owner: string | null = null;
   return {
     get snap() {
+      current.makerOf = makerOf;
       return current;
     },
     fold(e) {
@@ -183,8 +188,14 @@ export function createAccess(): {
       }
     },
     adopt(s) {
+      s.chatOpenTo = chats;
       current = s;
       own = true;
+    },
+    askChats(open) {
+      chats = open;
+      seeded.chatOpenTo = open;
+      current.chatOpenTo = open;
     },
     adopted: () => own,
   };
@@ -195,7 +206,11 @@ export function isMemberOrGuest(snap: AccessSnapshot, principalId: string): bool
   const me = snap.info(principalId);
   if (!me) return false;
   if (me.roleNames !== "no role") return true;
-  for (const g of snap.allGrantRecs()) if (me.keys.has(g.key)) return true;
+  // a guest who came in before invitations left Everyone out is still in it, though it opens nothing to them (snapshot.ts): that makes them somebody the Space knows, who may ask.
+  // A guest who comes in now is not in it: with no role and nothing shared with them they are outside, and are refused (decided 24 Dec 2026)
+  const inEveryone = me.guest && snap.groupsOf(principalId).includes("grp_everyone");
+  for (const g of snap.allGrantRecs())
+    if (me.keys.has(g.key) || (inEveryone && g.key === "group:grp_everyone")) return true;
   return false;
 }
 
@@ -335,13 +350,14 @@ export const hostOwned = <T extends object>(when: boolean, row: T): T | (T & { s
  * The resources registered in the Space owner's name before the mark existed, from the log itself: the last registration of each was the host's own (`evt_res_...`, by svc_host), under the
  * Space, not an agent, and owned by whoever owned the Space at that moment. At every start the host hands these over as seq -1 marks, which only set the mark on a resource that exists.
  */
-export function hostOwnedMarks(
+export async function hostOwnedMarks(
   events: readonly { seq: number; id: string; type: string; actor: string; payload: unknown }[],
   space: string,
-): { id: string; type: string }[] {
+): Promise<{ id: string; type: string }[]> {
   let owner: string | null = null;
   const last = new Map<string, { type: string; marked: boolean }>();
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    await loopYield(UNIT_MS); // every record ever made is read here, at every start: the loop is given back as it goes
     const p = body<Record<string, unknown>>(e);
     if (e.type === "space.ownership_transferred") {
       if (p["from"] === owner && typeof p["to"] === "string") owner = p["to"];

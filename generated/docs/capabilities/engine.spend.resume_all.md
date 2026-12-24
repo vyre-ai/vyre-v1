@@ -11,7 +11,7 @@ Resume AI spend after a pause
 | Grant level | manage |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |

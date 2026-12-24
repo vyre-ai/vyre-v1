@@ -36,6 +36,8 @@ import {
   toJson,
   codeOf,
 } from "../projections.ts";
+import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
+import { fail } from "../../../host/src/routes/errors.ts";
 import type { Channel, ConversationRow, InboxCtx, Json, RecordLite, Row } from "../projections.ts";
 import {
   maxPos,
@@ -463,10 +465,19 @@ async function linkPrivate(
   return { conversationId: id, linked: "none" };
 }
 
+/** A conversation says who wrote what, so only the modules that receive mail, texts and calls put a message into it. */
+const RECEIVERS: readonly string[] = ["mail", "telephony"];
+function onlyWhatReceives(ctx: InboxCtx): void {
+  const receiving = !isForwarded(ctx) && (ctx.depth ?? 0) > 0 && RECEIVERS.includes(ctx.callerModule ?? "");
+  if (!receiving && !isHostOwnService(ctx.principal))
+    throw fail("permission.no_grant", ctx.trace.traceId, { message: "A message arrives by itself. Nobody can type one in." });
+}
+
 export async function linkMessage(
   ctx: InboxCtx,
   input: LinkIn,
 ): Promise<{ conversationId: string; contactId?: string; linked: "sure" | "unsure" | "none"; taskId?: string }> {
+  onlyWhatReceives(ctx);
   ensure(ctx);
   if (!["email", "sms", "call"].includes(input.channel)) bad(ctx, "The channel is email, sms or call.");
   if (input.ref?.kind !== REF_KIND[input.channel] || typeof input.ref.id !== "string" || input.ref.id === "")

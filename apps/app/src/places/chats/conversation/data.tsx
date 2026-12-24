@@ -6,6 +6,7 @@ import type { LiveQuery, QueryState, ScreenHooks } from "../../../../../../clien
 import type { ComposerLists } from "../../../../../../ui/src/Composer/index.tsx";
 import type { StreamStore } from "../../../../../../ui/src/stream/index.ts";
 import type { ChatMemoryData } from "../memory/data.tsx";
+import type { WorkspaceData } from "../rightpane/work-model.ts";
 import type { LiveTurn } from "../../../shell/session/turn-streams.ts";
 import type { Candidate, Clock } from "./model.ts";
 
@@ -149,6 +150,8 @@ export interface ConversationData {
   waitingLine?: ReactElement;
   /** The Space's own address, where relative stream addresses start (the live card in a message). */
   spaceUrl?: string;
+  /** The agent's workspace as the Computer tab reads it: a sign-in card's terminal says who has the keyboard from the same source. */
+  workspace?: Pick<WorkspaceData, "watch" | "refresh">;
   /** The shell has a terminal: a Run this card can type a command into one. */
   terminal?: boolean;
   /** The mount sheet for a Mount card in the chat: connect a folder from the source the card named, then hand back what was mounted. The shell draws it over the page. Left out where the shell has no Files. */

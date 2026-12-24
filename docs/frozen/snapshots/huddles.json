@@ -1,0 +1,30 @@
+{
+  "module": "huddles",
+  "capabilities": {
+    "huddles.beat@1": "9941c4a63d405387412047a2f6cbe9cab5c81ba713b41660e831595526fcb814",
+    "huddles.bring@1": "5e2ec84b521a06f41064944dc0bf002925feb897ad8bf94331c05b249e6b7fb9",
+    "huddles.get@1": "5cc6bdfce514d5ab2d254cbe82d6243605d5d5c129f8bb0866fb0015d31e523f",
+    "huddles.guest_act@1": "2efc13792ac9d84968bd3c88325735efdaa313ca69a2b02a6bcf097dbca51377",
+    "huddles.guest_view@1": "3ca7679b208f1bea54f7f60c5a85ae5fda385a27333190a92ca6618ef847d5c9",
+    "huddles.heard@1": "9bdf297c7b1ae319609e2c38f47f2a55106d10af2cf5ec3571ff6e0f59a038b2",
+    "huddles.ice@1": "58bfef751f7317bfbcde8c60e022b60a81744a103c353a82bab6b37fd0f75dd4",
+    "huddles.leave@1": "ecb18d6c60d3c7c440069198c57beba7685553abacf897511f0c9e78b1b31edf",
+    "huddles.mute@1": "3aca68f39dc0990c6b50327837a8d1b997282caf9cec4ff1715639720362eb8c",
+    "huddles.read_reply@1": "f79ccda5706d031ef99ee756356c5a123706819cd01250e22877da17623a2901",
+    "huddles.relay_check@1": "e110fdcb2363ec567e1291902d9a40fc994d78d4819c4de9d5fb5ef4d67a3e28",
+    "huddles.relay_secret@1": "270165fafbf3498efe1b9776069c6b70a609f347ec2ba5e79b3767b4725bdece",
+    "huddles.say@1": "98f5495d1430c5897ef2fcab4ee04149812bf24d21246bd6372418e5512caf29",
+    "huddles.signal@1": "deb6dffb3b9bc4d6fe5dc59bb87a0fae0fc54848786f93154871c1fddf931f4e",
+    "huddles.speaking@1": "02993bf115650c014a1305e566bf2654eb73ce3e6df2b8abae98512f7bb6ada7",
+    "huddles.start@1": "c8a1c1e5247c8de296315d4af5ee7734e9fb7e3fbea3d20349ab7f78f3396bff"
+  },
+  "events": {
+    "huddle.ended": "508c44aa60b1f0e6cd7ba88bd5f6f3f9b454d21840e40813e68dde44a8cde911",
+    "huddle.invited": "8408cd40736665cff749b95b49846ce32229f83a2943162c83b7401e9cbd4a43",
+    "huddle.joined": "a66c804a3cbe554685f90d72a089242575be0b36e6c5385add965d28b40930cd",
+    "huddle.left": "151f80cb96d75d61a1b293458013c03f18b691a80a819d795a6bddad45991f4b",
+    "huddle.muted": "cc9f63e771a0fecce41d3902eb5ff220fa13c1e5942bd5e3bb0af90210004bd7",
+    "huddle.speaking": "ccb6ac76640251974c6fefce7ae22121e13b0a7e309371b683c5a580f0b5d624",
+    "huddle.started": "a13eaad9f829e66618e41df09b47c2fe2f424bb6380e909a2bdb347a48ec9e55"
+  }
+}

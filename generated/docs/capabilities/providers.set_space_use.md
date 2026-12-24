@@ -11,7 +11,7 @@ Let the Space run work on my subscription, or stop it (stopping ends my sandbox)
 | Grant level | view |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (money) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
@@ -19,7 +19,7 @@ Let the Space run work on my subscription, or stop it (stopping ends my sandbox)
 | HTTP | POST /v1/providers/set_space_use |
 | MCP tool | providers_set_space_use (vault) |
 | CLI | none |
-| Emits | provider.updated |
+| Emits | provider.updated, vault.item_moved, item.moved, vault.item_updated |
 
 ## Input
 

@@ -1,9 +1,15 @@
 // Tasks state machine and the capabilities that change or read a task (ARCH 4.7, spec 2.8, 4.1, 4.2).
 // `tasks.transition` is the only writer of the status field; `tasks.act` (handlers/act.ts) and the Gate reach the same applyMove. The table of 4.7 lives in planMove.
 // Group and role slots: the pipeline authorizes the call at level use on the task, so holders pass; the first Take locks the task to one person (tasks.take).
+import { REDRAWN } from "../shown.ts";
+import { together } from "../../../lib/together.ts";
+import { NOT_BEHIND, QUESTION_WAITS, clearsItsCard, hiddenBehind, waitsForAnother } from "../../../lib/whose-list.ts";
 import { isHostOwnService, isOwnPress, isSystemCall, isTrustedService } from "../../../lib/trust.ts";
 import {
+  actionableSlot,
   actionableByMe,
+  seated,
+  takerOf,
   allTasks,
   clean,
   clearArchived,
@@ -11,15 +17,18 @@ import {
   emitTask,
   ensurePrefix,
   findTask,
+  namedTask,
   getTask,
   historyOf,
   holds,
   isOpen,
   isRequest,
+  asksYes,
   listTasks,
   myWork,
   needsYou,
   newTaskId,
+  noteWorker,
   openIndex,
   out,
   outFor,
@@ -28,12 +37,15 @@ import {
   readPolicy,
   sameAssignee,
   touch,
+  touchAndTell,
   visibleTo,
   whoIs,
   whoOn,
-  MOMENT_GRACE_MS,
-} from "../projections.ts";
+  MOMENT_GRACE_MS, ASKED_IN } from "../projections.ts";
+import { askTheirWay, keepsPerson, makersWork, ownWork } from "./own-work.ts";
+import { addFailure, FAILURE_OF, isFailureNote } from "./failures.ts";
 import { checkProof } from "./proof.ts";
+import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
 import type {
@@ -170,11 +182,11 @@ const LABELS: Record<TaskState, string> = {
 };
 export const label = (s: TaskState): string => LABELS[s];
 
-function mayAct(t: Task, move: Move, who: Who): boolean {
+function mayAct(ctx: TasksCtx, t: Task, move: Move, who: Who): boolean {
   if (isTrustedService(who)) return true;
   const me = (id: string | undefined): boolean => id !== undefined && (id === who.id || id === who.actingFor);
   return move.actors.some((a) =>
-    a === "creator" ? me(t.createdBy) : a === "responsible" ? me(t.responsible) : holds(t, a, who),
+    a === "creator" ? me(t.createdBy) : a === "responsible" ? me(t.responsible) : holds(ctx, t, a, who),
   );
 }
 
@@ -190,6 +202,15 @@ export interface Applied {
 export interface Checked {
   move: Move;
   note: string | undefined;
+}
+
+/** Before checkMove, wherever a call can approve: a helper does not approve the work of the agent that made it. It reads the agents, so it stands apart from checkMove, which reads only the task. */
+export async function checkMaker(ctx: TasksCtx, t: Task, to: TaskState): Promise<void> {
+  const plan = planMove(t, to);
+  if (!plan.ok || (plan.move.action !== "approve" && plan.move.action !== "approve_review")) return;
+  if (readPolicy(ctx.db).allowSelfReview) return;
+  const why = await makersWork(ctx, t);
+  if (why !== null) raise(ctx, "validation.precondition_failed", why, { reason: "self_review" });
 }
 
 /** Check a move against the table of 4.7: the state, the actor, the note, the review-loop limit and the self-review and human-approver policies. Writes nothing,
@@ -217,7 +238,7 @@ export function checkMove(
     t.workingNotes[BATON_WAITING] !== undefined &&
     ctx.principal.kind === "person" &&
     mayEdit(ctx, t);
-  if (!startsWaiting && !mayAct(t, move, who))
+  if (!startsWaiting && !mayAct(ctx, t, move, who))
     raise(
       ctx,
       "validation.precondition_failed",
@@ -238,25 +259,67 @@ export function checkMove(
     move.action === "send_back" ||
     move.action === "reject";
   if (judging && !isTrustedService(who)) {
+    // the person whose seat it is said yes on the card: the decision is theirs, the agent only carries it out
+    const seat = actionableSlot(t.state);
+    const named = seat ? t[seat] : undefined;
+    const personSaidYes =
+      ctx.approvedBy !== undefined &&
+      named?.kind === "person" &&
+      named.id === ctx.approvedBy &&
+      !(t.assigned.kind === "person" && t.assigned.id === ctx.approvedBy);
     if (
+      !personSaidYes &&
       t.kind === "work" &&
       !policy.allowSelfReview &&
-      holds(t, "assigned", who) &&
+      holds(ctx, t, "assigned", who) &&
       (t.assigned.kind === "person" || t.assigned.kind === "agent")
     ) {
       raise(ctx, "validation.precondition_failed", "You cannot review or approve your own work.", {
         reason: "self_review",
       });
     }
+    const own =
+      !policy.allowSelfReview && (move.action === "approve" || move.action === "approve_review")
+        ? ownWork(ctx, t)
+        : null;
+    if (own !== null) raise(ctx, "validation.precondition_failed", own, { reason: "self_review" });
     if (
       (move.action === "approve" || move.action === "approve_review") &&
       policy.requireHumanApprover &&
+      !personSaidYes &&
       ctx.principal.kind !== "person"
     ) {
       raise(ctx, "validation.precondition_failed", "This Space needs a person to approve.", {
         reason: "human_approver_required",
       });
     }
+    // the Gate asks before a call like this runs (authority-whens.ts, decidesForAnother). A move by hand, or a task handed in while the Gate was looking, comes here without having been asked
+    if (!mayDecideByMove(ctx) && !(named?.kind === ctx.principal.kind && named.id === ctx.principal.id))
+      raise(
+        ctx,
+        "validation.precondition_failed",
+        askTheirWay(t),
+        { reason: "use_act" },
+      );
+  }
+  // a question asked of one person is answered, or cancelled, by their own press: not another member's, and not an agent's in their name
+  if (to === "done" || to === "canceled") guardOwnAnswer(ctx, t);
+  // the goal's budget card (the budget door made it): pressing Done raises that goal's budget, so only the person it is assigned to, in their own name, may press it. An agent, a service and another member may not,
+  // even an agent acting for the owner: raising a spend cap is money, and goals.update holds it for an agent. Nor does anyone else open a card again that they said No to
+  const undoesNo = t.state === "canceled";
+  if ((to === "done" || undoesNo) && t.workingNotes["goal.raise_to"] !== undefined && !isTrustedService(who)) {
+    const owner = t.assigned.kind === "person" ? t.assigned.id : undefined;
+    // the owner's own press in the app (not a program or the server in their name), or a call the owner approved when the Gate held it (an agent acting for the owner asked; the owner said yes)
+    const ownPress = isOwnPress(ctx) && ctx.principal.id === owner;
+    if (!ownPress && (owner === undefined || ctx.approvedBy !== owner))
+      raise(ctx, "validation.precondition_failed", undoesNo ? "Only the goal's owner can open this again." : "Only the goal's owner can raise its budget.", { reason: "budget_owner_only" });
+  }
+  guardLimitPress(ctx, t);
+  // the question that turns an agent's tools on (agents.turn_on): it gives an agent more, so only the person it is assigned to may press Done, in their own name
+  if (to === "done" && t.workingNotes["agents.turn_on"] !== undefined && !isTrustedService(who)) {
+    const owner = t.assigned.kind === "person" ? t.assigned.id : undefined;
+    if (!(ctx.principal.kind === "person" && ctx.actingFor === undefined && ctx.principal.id === owner) && (owner === undefined || ctx.approvedBy !== owner))
+      raise(ctx, "validation.precondition_failed", "Only the agents' owner can turn their tools on.", { reason: "tools_owner_only" });
   }
   if (move.action === "send_back" && isAgentLike(ctx.principal.kind) && t.reviewLoops >= policy.reviewLoopLimit) {
     raise(
@@ -283,6 +346,8 @@ export function commitMove(ctx: TasksCtx, t: Task, to: TaskState, c: Checked): A
           : null;
   const addressed = slot ? t[slot] : undefined;
   t.state = to;
+  // work for a role or for a person can be done by an agent too
+  if (t.kind === "work" && slot === "assigned" && move.action !== "cancel" && isAgentLike(ctx.principal.kind)) noteWorker(ctx.db, t.id, ctx.principal.id);
   if (move.action === "send_back") t.reviewLoops += 1;
   if (move.action === "reopen") {
     t.reviewLoops = 0;
@@ -323,36 +388,44 @@ export function commitMove(ctx: TasksCtx, t: Task, to: TaskState, c: Checked): A
       handled = true;
     }
   }
-  touch(ctx, ctx.db, t);
+  together(ctx, () => {
+    touch(ctx, ctx.db, t);
 
-  const by = ctx.principal.id;
-  const hist = (type: string): { type: string; by: string; note?: string } => clean({ type, by, note });
-  emitTask(ctx, ctx.db, "task.transitioned", t, { kind: t.kind, from, to, note }, hist(`transitioned:${to}`));
-  if (to === "done")
-    emitTask(
-      ctx,
-      ctx.db,
-      "task.completed",
-      t,
-      { kind: t.kind, recordId: t.recordId, source: t.source },
-      hist("completed"),
-    );
-  if (move.action === "send_back")
-    emitTask(ctx, ctx.db, "task.sent_back", t, { by, note: note ?? "", reviewLoops: t.reviewLoops }, hist("sent_back"));
-  if (move.action === "reject") emitTask(ctx, ctx.db, "task.rejected", t, { by, note: note ?? "" }, hist("rejected"));
-  if (move.action === "approve" || move.action === "approve_review")
-    emitTask(ctx, ctx.db, "task.approved", t, { kind: t.kind, by, forPerson: ctx.actingFor }, hist("approved"));
-  // the baton of a work task reached its next holder: they are asked, the same way a request asks (Needs you, a notification naming the task)
-  const next = t.kind === "work" ? batonNext(t, move.action) : undefined;
-  if (next)
-    emitTask(
-      ctx,
-      ctx.db,
-      "task.requested",
-      t,
-      { kind: t.kind, title: t.title, assigned: next.to, step: next.step, by },
-      { type: "requested", by },
-    );
+    const by = ctx.principal.id;
+    const hist = (type: string): { type: string; by: string; note?: string } => clean({ type, by, note });
+    const movedBy = {
+      id: ctx.principal.id,
+      kind: ctx.principal.kind,
+      ...(ctx.actingFor !== undefined ? { actingFor: ctx.actingFor } : {}),
+      ...(ctx.approvedBy !== undefined ? { approvedBy: ctx.approvedBy } : {}),
+    };
+    emitTask(ctx, ctx.db, "task.transitioned", t, { kind: t.kind, from, to, note, movedBy }, hist(`transitioned:${to}`));
+    if (to === "done")
+      emitTask(
+        ctx,
+        ctx.db,
+        "task.completed",
+        t,
+        { kind: t.kind, recordId: t.recordId, source: t.source, movedBy },
+        hist("completed"),
+      );
+    if (move.action === "send_back")
+      emitTask(ctx, ctx.db, "task.sent_back", t, { by, note: note ?? "", reviewLoops: t.reviewLoops }, hist("sent_back"));
+    if (move.action === "reject") emitTask(ctx, ctx.db, "task.rejected", t, { by, note: note ?? "" }, hist("rejected"));
+    if (move.action === "approve" || move.action === "approve_review")
+      emitTask(ctx, ctx.db, "task.approved", t, { kind: t.kind, by, forPerson: ctx.actingFor }, hist("approved"));
+    // the baton of a work task reached its next holder: they are asked, the same way a request asks (Needs you, a notification naming the task)
+    const next = t.kind === "work" ? batonNext(t, move.action) : undefined;
+    if (next)
+      emitTask(
+        ctx,
+        ctx.db,
+        "task.requested",
+        t,
+        { kind: t.kind, title: t.title, assigned: next.to, step: next.step, by },
+        { type: "requested", by },
+      );
+  });
   return { task: t, move, from, handled, took };
 }
 
@@ -377,7 +450,10 @@ export function mayEdit(ctx: TasksCtx, t: Task): boolean {
     !!ctx.authorize && ctx.authorize({ perm: null, level }, { type: "task", id: t.id }).effect === "allow";
   for (const a of [t.assigned, t.reviewer, t.approver]) {
     if (!a) continue;
-    if (a.kind === "group" || a.kind === "role" ? t.takenBy === undefined && can("use") : me(a.id)) return true;
+    if (a.kind === "group" || a.kind === "role") {
+      const answers = ctx.principal.kind !== "agent" || (t.kind === "work" && a === t.assigned);
+      if (answers && takerOf(t) === undefined && seated(ctx, t, a, who) && can("use")) return true;
+    } else if (me(a.id)) return true;
   }
   // the kernel's word alone is enough only at manage (an admin, the task's own manager): a Space-wide edit grant does not put a member on someone else's task
   return can("manage");
@@ -403,6 +479,13 @@ type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expl
 const asAssignee = (v: unknown): Assignee => v as Assignee;
 const nonEmpty = (s: unknown): s is string => typeof s === "string" && s.trim().length > 0;
 
+/** The project a caller names in the fields. Spaces around an id point at no project, and what is judged must be what is stored: refused, never trimmed. */
+function projectNamed(ctx: TasksCtx, fields: Record<string, unknown>): unknown {
+  const id = fields["project"];
+  if (typeof id === "string" && id !== id.trim()) raise(ctx, "validation.bad_input", "A project id has no spaces around it.", { field: "fields.project" });
+  return id;
+}
+
 function checkAssignee(ctx: TasksCtx, a: Assignee | undefined, what: string): void {
   if (a && !nonEmpty(a.id))
     raise(ctx, "validation.precondition_failed", `The ${what} needs an id.`, { reason: "bad_assignee" });
@@ -412,6 +495,16 @@ function checkAssignee(ctx: TasksCtx, a: Assignee | undefined, what: string): vo
 export async function checkOutside(ctx: TasksCtx, who: ReadonlyArray<Assignee | undefined>): Promise<void> {
   for (const a of who) {
     if (a?.kind !== "agent" || !ctx.call) continue;
+    // an agent the caller may not know of (one that does not exist, or one a private chat made that they cannot read) is not given work: the same answer for both. Only "not found" refuses;
+    // a permission refusal from agents.get (reading settings is not giving work) does not. Asked first: the words about an outside agent would say that it exists
+    const known = await ctx.call("agents.get", { agentId: a.id }).then(
+      () => true,
+      (e: unknown) =>
+        String(
+          (e as { error?: { code?: string }; code?: string })?.error?.code ?? (e as { code?: string })?.code ?? "",
+        ) !== "validation.not_found",
+    );
+    if (!known) raise(ctx, "validation.not_found", "That agent does not exist.", { agentId: a.id });
     const r = (await ctx.call("agents.outside.usable", { agentId: a.id }).catch(() => null)) as {
       usable?: boolean;
     } | null;
@@ -422,16 +515,6 @@ export async function checkOutside(ctx: TasksCtx, who: ReadonlyArray<Assignee | 
         "Only the person who connected this outside agent can give it work.",
         { reason: "outside_agent" },
       );
-    // an agent the caller may not know of (one that does not exist, or one a private chat made that they cannot read) is not given work: the same answer for both. Only "not found" refuses;
-    // a permission refusal from agents.get (reading settings is not giving work) does not
-    const known = await ctx.call("agents.get", { agentId: a.id }).then(
-      () => true,
-      (e: unknown) =>
-        String(
-          (e as { error?: { code?: string }; code?: string })?.error?.code ?? (e as { code?: string })?.code ?? "",
-        ) !== "validation.not_found",
-    );
-    if (!known) raise(ctx, "validation.not_found", "That agent does not exist.", { agentId: a.id });
   }
 }
 
@@ -505,6 +588,9 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   checkSlots(ctx, kind, { assigned, reviewer, approver }, policy);
   const resp = await responsibleFor(ctx, assigned);
   await checkOutside(ctx, [assigned, reviewer, approver]);
+  await refuseClosedTask(ctx, [assigned, reviewer, approver], input);
+  await refuseClosedStep(ctx, [assigned, reviewer, approver], input);
+  const stayIn = await chatToStayIn(ctx, input);
 
   const known = new Set(KIND_ACTIONS[kind].map((a) => a.key));
   const actions: ActionDef[] = (input.actions as ActionDef[] | undefined) ?? KIND_ACTIONS[kind].map((a) => ({ ...a }));
@@ -517,16 +603,23 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
 
   const dependsOn: string[] = [...new Set<string>(input.dependsOn ?? [])];
   for (const d of dependsOn)
-    if (!findTask(ctx.db, d))
+    if (!namedTask(ctx, d))
       raise(ctx, "validation.precondition_failed", "A task it waits on does not exist.", {
         reason: "dependency_missing",
         taskId: d,
       });
-  if (input.parentTaskId !== undefined && !findTask(ctx.db, input.parentTaskId))
+  if (input.parentTaskId !== undefined && !namedTask(ctx, input.parentTaskId))
     raise(ctx, "validation.precondition_failed", "The parent task does not exist.", {
       reason: "parent_missing",
       taskId: input.parentTaskId,
     });
+  if (kind === "unblock") checkHides(ctx, input.parentTaskId);
+
+  const failureOf = ctx.callerModule === "runs" ? (input.notes as Record<string, unknown> | undefined)?.[FAILURE_OF] : undefined;
+  if (typeof failureOf === "string" && input.source) {
+    const known = addFailure(ctx, failureOf, (input.source as TaskSource).id, String(input.summary ?? ""), input.assigned as { kind: string; id?: string });
+    if (known) return { task: out(ctx, known) };
+  }
 
   await ensurePrefix(ctx);
   const now = ctx.now();
@@ -563,7 +656,7 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   if (input.recur !== undefined) t.recur = input.recur;
   if (input.recordId !== undefined) t.recordId = input.recordId;
   // fields.project names the project record a task belongs to: it links the task exactly as tasks.links.add does (the project's plan reads the link, never the field). Before, the value was only stored and the task sat outside the project.
-  const inProject = t.fields["project"];
+  const inProject = projectNamed(ctx, t.fields);
   if (typeof inProject === "string" && inProject !== "") {
     if (t.recordId === undefined) t.recordId = inProject;
     else if (t.recordId !== inProject)
@@ -597,13 +690,25 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
     t.momentStated = false;
     t.relevantUntil = t.due !== undefined ? t.due + MOMENT_GRACE_MS : now + 14 * 86_400_000;
   }
+  // a note the engine writes about a question it asked on its own is the engine's alone: any other caller is refused, not quietly ignored
+  if (input.notes && typeof input.notes === "object")
+    for (const k of Object.keys(input.notes as Record<string, unknown>))
+      if (k.startsWith("engine.checkpoint.") && !isHostOwnService(ctx.principal))
+        raise(ctx, "validation.field_locked", "That note belongs to the engine.", { field: k });
+      else if (k === LIMIT_NOTE) guardLimitNote(ctx, k);
   if (input.notes && typeof input.notes === "object") {
     // notes the task starts with: a brief, a checklist, a schema. The two reserved keys belong to a held act and are never taken from here.
     const notes: Record<string, string> = {};
     for (const [k, v] of Object.entries(input.notes as Record<string, unknown>).slice(0, MAX_START_NOTES))
       if (
         !(k in RESERVED_NOTES) &&
+        (!isFailureNote(k) || ctx.callerModule === "runs") &&
         !k.startsWith("gate.") &&
+        !holdsTheAnswer(kind, k) &&
+        k !== ASKED_NOTE &&
+        (!k.startsWith("chat.") || ctx.callerModule === "chat") &&
+        (!k.startsWith("goal.") || mayWriteGoalNote(ctx)) &&
+        (!k.startsWith("engine.checkpoint.") || isHostOwnService(ctx.principal)) &&
         typeof v === "string" &&
         (k !== BATON_OWNER || mayNameBatonOwner(ctx, v)) &&
         (k !== BATON_WAITING || isTrustedService(ctx.principal)) &&
@@ -621,59 +726,77 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   else if (ctx.call) await ensureThread(ctx, t, ctx.thread);
   if (t.threadId === undefined && ctx.thread) t.threadId = ctx.thread;
   if (resp !== undefined) t.responsible = resp;
-  touch(ctx, ctx.db, t);
+  // a chat or run that one of our own modules names closes the task already, and what the Gate holds stays the Gate's; what an agent names does not count
+  const placed = t.source?.kind === "gate" || (ctx.callerModule !== undefined && (t.source?.kind === "chat" || t.source?.kind === "run"));
+  if (stayIn !== null && !placed) t.source = { kind: "chat", id: stayIn };
+  together(ctx, () => {
+    keepRead(ctx, t.id);
+    touch(ctx, ctx.db, t);
 
-  const by = ctx.principal.id;
-  emitTask(
-    ctx,
-    ctx.db,
-    "task.created",
-    t,
-    { kind, title, assigned, recordId: t.recordId, source: t.source },
-    { type: "created", by },
-  );
-  if (isRequest(kind))
+    const by = ctx.principal.id;
     emitTask(
       ctx,
       ctx.db,
-      "task.requested",
+      "task.created",
       t,
-      { kind, title, assigned: holderOf(t), expiresAt: t.expiresAt },
-      { type: "requested", by },
+      { kind, title, assigned, recordId: t.recordId, source: t.source },
+      { type: "created", by },
     );
-  emitTask(
-    ctx,
-    ctx.db,
-    "task.assigned",
-    t,
-    { slot: "assigned", to: assigned, from: null, title, by },
-    { type: "assigned", by },
-  );
-  if (input.reviewer)
+    if (isRequest(kind))
+      emitTask(
+        ctx,
+        ctx.db,
+        "task.requested",
+        t,
+        { kind, title, assigned: holderOf(t), expiresAt: t.expiresAt },
+        { type: "requested", by },
+      );
     emitTask(
       ctx,
       ctx.db,
       "task.assigned",
       t,
-      { slot: "reviewer", to: reviewer, from: null, title, by },
+      { slot: "assigned", to: assigned, from: null, title, by },
       { type: "assigned", by },
     );
-  if (input.approver)
-    emitTask(
-      ctx,
-      ctx.db,
-      "task.assigned",
-      t,
-      { slot: "approver", to: approver, from: null, title, by },
-      { type: "assigned", by },
-    );
+    if (input.reviewer)
+      emitTask(
+        ctx,
+        ctx.db,
+        "task.assigned",
+        t,
+        { slot: "reviewer", to: reviewer, from: null, title, by },
+        { type: "assigned", by },
+      );
+    if (input.approver)
+      emitTask(
+        ctx,
+        ctx.db,
+        "task.assigned",
+        t,
+        { slot: "approver", to: approver, from: null, title, by },
+        { type: "assigned", by },
+      );
+  });
   return { task: out(ctx, t) };
 }
 
 export async function get(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   if (!visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
-  return { task: out(ctx, t) };
+  return { task: await withAsk(ctx, t, out(ctx, t)) };
+}
+
+/** The chat a held act was asked in, so Open leads to its card: handed out only to someone who may open that chat. */
+async function withAsk<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T & { askThreadId?: string }> {
+  const threadId = t.workingNotes[ASKED_IN];
+  if (!threadId || !ctx.call) return shown;
+  try {
+    await ctx.call("threads.get", { threadId });
+  } catch {
+    return shown; // not theirs to open, so it is not named
+  }
+  return { ...shown, askThreadId: threadId };
 }
 
 export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
@@ -684,6 +807,7 @@ export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
     recordId: input.recordId,
     runId: input.runId,
     assignee: input.assignee,
+    sourceId: input.sourceId,
     includeSnoozed: input.includeSnoozed,
   };
   const rows = listTasks(ctx, f);
@@ -697,14 +821,14 @@ export async function needsYouList(ctx: TasksCtx, input: In): Promise<unknown> {
   const idx = openIndex(ctx.db);
   const limit = input.limit ?? 50;
   return {
-    items: items.slice(0, limit).map((i) =>
+    items: await Promise.all(items.slice(0, limit).map(async (i) =>
       clean({
-        task: outFor(ctx, i.task, idx),
+        task: await withAsk(ctx, i.task, outFor(ctx, i.task, idx)),
         reason: i.reason,
         handledBy: i.handledBy,
         yourTurn: i.handledBy === undefined && i.yourTurn === true ? true : undefined,
       }),
-    ),
+    )),
     total: items.length,
   };
 }
@@ -785,6 +909,9 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
   );
   if (onlyThread ? !visibleTo(ctx, t) && !isTrustedService(whoIs(ctx)) : !mayEdit(ctx, t))
     raise(ctx, "validation.precondition_failed", "Only someone on this task can change it.", { reason: "wrong_actor" });
+  guardHeldWords(ctx, t);
+  if (!onlyThread && !isTrustedService(ctx.principal) && ctx.callerModule !== "gate") guardPersonOnly(ctx, t);
+  if (!onlyThread) guardBudgetCard(ctx, t);
   if (!isOpen(t.state) && !onlyThread)
     raise(ctx, "validation.precondition_failed", "Reopen the task before editing it.", { reason: "closed" });
   // two people editing the same task: the second save is told it changed and what it is now, and nothing is overwritten
@@ -877,7 +1004,7 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
     set("fields", next);
     // the same rule as on create, but only when this patch itself names a project: a link moved or removed since stays moved when any other field is edited. A project set to null clears the field and leaves the link as it is (take the link off with tasks.links.remove).
     const patch = input.fields as Record<string, unknown>;
-    const proj = patch["project"];
+    const proj = projectNamed(ctx, patch);
     if (typeof proj === "string" && proj !== "" && t.recordId !== proj) {
       t.recordId = proj;
       changed.push("recordId");
@@ -886,6 +1013,11 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
   if ("parentTaskId" in input && input.parentTaskId !== undefined) {
     const to: string | null = input.parentTaskId;
     if (to !== null) {
+      if (to !== t.parentTaskId && !namedTask(ctx, to))
+        raise(ctx, "validation.precondition_failed", "The parent task does not exist.", {
+          reason: "parent_missing",
+          taskId: to,
+        });
       // a child moves between parents: never under itself or one of its own children
       for (
         let at: string | undefined = to, hops = 0;
@@ -895,11 +1027,7 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
         if (at === t.id)
           raise(ctx, "validation.precondition_failed", "A task cannot sit under itself.", { reason: "parent_loop" });
       }
-      if (!findTask(ctx.db, to))
-        raise(ctx, "validation.precondition_failed", "The parent task does not exist.", {
-          reason: "parent_missing",
-          taskId: to,
-        });
+      if (t.kind === "unblock" && to !== t.parentTaskId) checkHides(ctx, to);
     }
     set("parentTaskId", to ?? undefined);
   }
@@ -910,13 +1038,26 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
     changed.push("threadId");
   }
   if (changed.length) {
-    touch(ctx, ctx.db, t);
-    emitTask(ctx, ctx.db, "task.updated", t, { fields: changed }, { type: "updated", by: ctx.principal.id });
+    touchAndTell(ctx, ctx.db, "task.updated", t, { fields: changed }, { type: "updated", by: ctx.principal.id });
   }
   // a thread linked later gets the people and agents of the slots, as one made with the task does
   if (changed.includes("threadId")) await syncThread(ctx, t);
   return { task: out(ctx, t) };
 }
+
+/** Passing on or finishing a task that is somebody's decision: a review, an approval or a signature, or any task that is in review or waits for its approval. */
+const decidesByMove = (t: Task, to: TaskState): boolean =>
+  (to === "done" || to === "awaiting_approval") &&
+  (!["work", "answer", "unblock"].includes(t.kind) || t.state === "in_review" || t.state === "awaiting_approval");
+
+/** The parts of Vyre that close the card of a decision made in them, after their own check of who decided. */
+const CLOSES_ITS_CARD: readonly string[] = ["access", "conflicts", "esign", "files", "memory", "vault-requests"];
+/** A person, the server, a call a person said yes to, or one of those parts. Any other caller finishes a review through tasks.act. */
+const mayDecideByMove = (ctx: TasksCtx): boolean =>
+  ctx.principal.kind === "person" ||
+  isTrustedService(ctx.principal) ||
+  ctx.approvedBy !== undefined ||
+  (ctx.callerModule !== undefined && CLOSES_ITS_CARD.includes(ctx.callerModule));
 
 export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
@@ -932,8 +1073,19 @@ export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "use_act",
     });
   }
+  // the same for calling a held act off: the person it asks decides, not an agent. No card is made for it (tasks.move_asks), so it is refused here
+  if (input.to === "canceled" && isOpen(t.state) && mayNotTakeOff(ctx, t) === "held_act")
+    raise(ctx, "validation.precondition_failed", "This waits for a person to decide.", { reason: "held_act" });
   if (input.to === "doing") await mayStartWaiting(ctx, t);
-  const applied = applyMove(ctx, t, input.to as TaskState, { note: input.note, expectedFrom: input.expectedFrom });
+  const to = input.to as TaskState;
+  await checkMaker(ctx, t, to);
+  const checked = checkMove(ctx, t, to, { note: input.note, expectedFrom: input.expectedFrom });
+  // the same for a review or an approval an agent wants to finish: tasks.act asks who it was given to (authority-whens.ts, tasks.act_decides), and this way round would ask nobody
+  if (decidesByMove(t, to) && !mayDecideByMove(ctx))
+    raise(ctx, "validation.precondition_failed", "Approve a review from the request itself (tasks_act, approve).", {
+      reason: "use_act",
+    });
+  const applied = commitMove(ctx, t, to, checked);
   if (applied.took) await syncThread(ctx, t);
   return { task: out(ctx, t) };
 }
@@ -943,7 +1095,19 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
   const slot = input.slot as Slot;
   const to: Assignee | null = input.to ? asAssignee(input.to) : null;
   guardGateSlots(ctx, t);
+  guardPersonOnly(ctx, t);
   mustEdit(ctx, t, "change who is on it");
+  // what waits on a role or group is decided by those who have it, so only they hand it on: managing the task is not holding the role
+  const held = t[slot];
+  const decides = isRequest(t.kind) || (slot !== "assigned" && slot === actionableSlot(t.state));
+  if (decides && (held?.kind === "role" || held?.kind === "group") && !isTrustedService(ctx.principal) && !seated(ctx, t, held, whoOn(ctx, t, "act")))
+    raise(ctx, "validation.precondition_failed", "Only someone who has that role or group can hand this on.", { reason: "wrong_actor" });
+  guardBudgetCard(ctx, t);
+  // who a request was given to says whose it is to decide (authority-whens.ts, tasks.act_decides): an agent that could change it could give itself somebody's question or review and settle it. Handing it over (tasks.delegate) asks whoever it waits for.
+  if (t.kind !== "work" && slot === "assigned" && ctx.principal.kind !== "person" && !isTrustedService(ctx.principal))
+    raise(ctx, "validation.precondition_failed", "Only a person changes who a request was given to. Hand it over instead (tasks_delegate).", {
+      reason: "agent_cannot_reassign",
+    });
   if (!isOpen(t.state))
     raise(ctx, "validation.precondition_failed", "Reopen the task before changing who is on it.", { reason: "closed" });
   if (to === null && slot === "assigned")
@@ -966,10 +1130,13 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
     reviewer?: Assignee | undefined;
     approver?: Assignee | undefined;
   };
-  checkSlots(ctx, t.kind, next, readPolicy(ctx.db));
+  const policy = readPolicy(ctx.db);
+  checkSlots(ctx, t.kind, next, policy);
+  if (!policy.allowSelfReview) keepsPerson(ctx, t, slot, to);
   await checkOutside(ctx, [to ?? undefined]);
   const from = t[slot] ?? null;
   if (sameAssignee(from ?? undefined, to ?? undefined)) return { task: out(ctx, t) };
+  await refuseHandover(ctx, t, to);
   if (to === null) delete (t as unknown as Record<string, unknown>)[slot];
   else t[slot] = to;
   if (slot === "assigned") {
@@ -980,8 +1147,7 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
     if (r !== undefined) t.responsible = r;
     else delete t.responsible;
   }
-  touch(ctx, ctx.db, t);
-  emitTask(
+  touchAndTell(
     ctx,
     ctx.db,
     "task.assigned",
@@ -1003,13 +1169,15 @@ export async function snooze(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Only the person this task is waiting on can snooze it.", {
       reason: "wrong_actor",
     });
+  guardHeldWords(ctx, t);
+  guardLimitAway(ctx, t);
   const until: number | null = input.until ?? null;
   if (until !== null && until <= ctx.now())
     raise(ctx, "validation.precondition_failed", "Pick a time in the future.", { reason: "past_time" });
+  if ((t.snoozedUntil ?? null) === until) return { task: out(ctx, t) }; // the same request again: its history tells of it already
   if (until === null) delete t.snoozedUntil;
   else t.snoozedUntil = until;
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.snoozed", t, { until }, { type: "snoozed", by: ctx.principal.id });
+  touchAndTell(ctx, ctx.db, "task.snoozed", t, { until }, { type: "snoozed", by: ctx.principal.id });
   return { task: out(ctx, t) };
 }
 
@@ -1022,13 +1190,19 @@ export async function take(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Only a task given to a group or a role is taken.", {
       reason: "not_shared",
     });
+  // a request is taken to be answered, and an agent can not answer one that is not its own: taken by an agent it would only be gone from everybody's list
+  if (ctx.principal.kind === "agent" && (t.kind !== "work" || t.state === "in_review" || t.state === "awaiting_approval"))
+    raise(ctx, "validation.precondition_failed", "Only a person takes a request that waits for a group or a role.", {
+      reason: "person_takes",
+    });
+  if (!seated(ctx, t, t.assigned, whoOn(ctx, t, "act")))
+    raise(ctx, "validation.precondition_failed", "Only someone in that group or role can take it.", { reason: "wrong_actor" });
   if (t.takenBy === me) return { task: out(ctx, t) };
-  if (t.takenBy !== undefined)
+  if (t.takenBy !== undefined && !(ctx.principal.kind === "person" && takerOf(t) === undefined && actionableByMe(ctx, t)))
     raise(ctx, "validation.precondition_failed", `Taken by ${t.takenBy}.`, { reason: "taken", takenBy: t.takenBy });
   t.takenBy = me;
   t.takenAt = ctx.now();
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.taken", t, { by: me }, { type: "taken", by: me });
+  touchAndTell(ctx, ctx.db, "task.taken", t, { by: me }, { type: "taken", by: me });
   // whoever took it is in its thread from now on
   await syncThread(ctx, t);
   return { task: out(ctx, t) };
@@ -1039,19 +1213,37 @@ export async function release(ctx: TasksCtx, input: In): Promise<unknown> {
   const me = ctx.principal.id;
   if (t.takenBy === undefined)
     raise(ctx, "validation.precondition_failed", "Nobody has taken this task.", { reason: "not_taken" });
-  if (t.takenBy !== me && t.takenBy !== ctx.actingFor && !isTrustedService(ctx.principal))
+  const freed = ctx.principal.kind === "person" && takerOf(t) === undefined && actionableByMe(ctx, t);
+  if (!freed && t.takenBy !== me && t.takenBy !== ctx.actingFor && !isTrustedService(ctx.principal))
     raise(ctx, "validation.precondition_failed", `Only ${t.takenBy} can give it back.`, { reason: "wrong_actor" });
   const by = t.takenBy;
   delete t.takenBy;
   delete t.takenAt;
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.released", t, { by }, { type: "released", by: me });
+  touchAndTell(ctx, ctx.db, "task.released", t, { by }, { type: "released", by: me });
   return { task: out(ctx, t) };
 }
 
 const CANCELERS: readonly Actor[] = ["assigned", "reviewer", "approver", "creator", "responsible"];
 export const mayLetGo = (ctx: TasksCtx, t: Task): boolean =>
-  mayAct(t, { action: "cancel", to: "canceled", actors: CANCELERS, noteRequired: false }, whoOn(ctx, t, "act"));
+  mayAct(ctx, t, { action: "cancel", to: "canceled", actors: CANCELERS, noteRequired: false }, whoOn(ctx, t, "act"));
+
+/** Why this caller may not take the task off the list it is on, or null. The server and the part of Vyre that made the card may; a person by standing on it; an agent only what waits for it or what it made. */
+function mayNotTakeOff(ctx: TasksCtx, t: Task): "held_act" | "wrong_actor" | null {
+  if (isTrustedService(ctx.principal) || clearsItsCard(ctx)) return null;
+  // the engine takes its own question away in the name of whoever changed the limit, who need not be the one that was asked
+  if (isLimitCard(t) && ctx.callerModule === "engine" && ctx.forwarded !== true) return null;
+  if (isLimitCard(t) && !isEngine(ctx) && !isOwnPress(ctx)) return "held_act";
+  if (keptFrom(ctx, t)) return t.source?.kind === "gate" ? "held_act" : "wrong_actor";
+  return mayLetGo(ctx, t) ? null : "wrong_actor";
+}
+/** Does this task wait for somebody else, so that an agent (or an automation) may not take it off their list? */
+export const keptFrom = (ctx: TasksCtx, t: Task): boolean => mayBeKeptFrom(ctx) && waitsForAnother(t, ctx.principal);
+const mayBeKeptFrom = (ctx: TasksCtx): boolean => ctx.principal.kind !== "person" && !isTrustedService(ctx.principal) && !clearsItsCard(ctx);
+/** Only a person puts a request that waits for somebody else behind another task (lib/whose-list.ts). The Gate says the same before it asks anybody (host/src/daemon/hide-refusal.ts). */
+function checkHides(ctx: TasksCtx, above: string | undefined): void {
+  const t = above === undefined ? null : findTask(ctx.db, above);
+  if (t && mayBeKeptFrom(ctx) && hiddenBehind(t, ctx.principal)) raise(ctx, "validation.precondition_failed", NOT_BEHIND, { reason: "wrong_actor" });
+}
 
 /** Withdraw the open requests of a stopped chat or run, or one request or task, with a note. */
 export async function withdraw(ctx: TasksCtx, input: In): Promise<unknown> {
@@ -1070,12 +1262,11 @@ export async function withdraw(ctx: TasksCtx, input: In): Promise<unknown> {
   for (const t of rows) {
     if (!isOpen(t.state)) continue;
     // a source that stopped takes its requests with it; plain work is let go one task at a time, by someone on it
-    if (!isRequest(t.kind)) {
+    if (!isRequest(t.kind) && input.taskId === undefined) continue;
+    const reason = mayNotTakeOff(ctx, t);
+    if (reason !== null) {
       if (input.taskId === undefined) continue;
-      if (!isTrustedService(ctx.principal) && !mayLetGo(ctx, t))
-        raise(ctx, "validation.precondition_failed", "Only someone on this task can let it go.", {
-          reason: "wrong_actor",
-        });
+      raise(ctx, "validation.precondition_failed", reason === "held_act" ? "This waits for a person to decide." : "Only someone on this task can let it go.", { reason });
     }
     if (
       input.taskId !== undefined &&
@@ -1086,8 +1277,7 @@ export async function withdraw(ctx: TasksCtx, input: In): Promise<unknown> {
     t.state = "canceled";
     t.workingNotes = { ...t.workingNotes, withdrawn: note };
     delete t.snoozedUntil;
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.withdrawn",
@@ -1110,10 +1300,15 @@ export async function followersAdd(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Only someone on this task can add a follower.", {
       reason: "wrong_actor",
     });
+  // following opens nothing: a request for a yes stays with the people it is about, so a follower it is closed to would only be told of something they can not read
+  if (!self && asksYes(t) && ctx.mayAll?.([f], { perm: null, level: "view" }, { type: "task", id: t.id }) === false)
+    raise(ctx, "validation.precondition_failed", "They can not open this request. Hand it to them instead, then they can read it and decide.", {
+      reason: "not_open_to_them",
+    });
   if (!t.followers.includes(f)) {
+    if (f.startsWith("usr_")) await refuseHandover(ctx, t, { kind: "person", id: f });
     t.followers = [...t.followers, f];
-    touch(ctx, ctx.db, t);
-    emitTask(ctx, ctx.db, "task.follower_added", t, { follower: f }, { type: "follower_added", by: ctx.principal.id });
+    touchAndTell(ctx, ctx.db, "task.follower_added", t, { follower: f }, { type: "follower_added", by: ctx.principal.id });
   }
   return { task: out(ctx, t) };
 }
@@ -1123,8 +1318,7 @@ export async function followersRemove(ctx: TasksCtx, input: In): Promise<unknown
   if (f !== ctx.principal.id && f !== ctx.actingFor) mustEdit(ctx, t, "remove a follower");
   if (t.followers.includes(f)) {
     t.followers = t.followers.filter((x) => x !== f);
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.follower_removed",
@@ -1141,7 +1335,19 @@ export async function followersRemove(ctx: TasksCtx, input: In): Promise<unknown
 export const mayMakeGateTask = (ctx: TasksCtx): boolean =>
   isHostOwnService(ctx.principal) || (typeof ctx.callerCap === "string" && ctx.callerCap.startsWith("gate."));
 
+/** The goal.* working notes (which goal a task belongs to, and that it is a budget card) are the goals module's: written by it (the pipeline sets callerCap, a caller cannot) or by the server, never by a person or an agent. */
+export const mayWriteGoalNote = (ctx: TasksCtx): boolean => isTrustedService(ctx.principal) || (ctx.callerCap?.startsWith("goals.") ?? false);
 export const RESERVED_NOTES = { decision_id: "decisionId", payload_hash: "payloadHash" } as const;
+
+/** The note on an answered question that says who answered, as {kind, id}. */
+export const ANSWERED_BY = "answered_by";
+/** What a question was answered with is written by answering it (tasks.act), never as a note: a note would put words in the mouth of the person who was asked. */
+const holdsTheAnswer = (kind: TaskKind, key: string): boolean =>
+  (kind === "answer" || kind === "unblock") && (key === "answer" || key === "outputs" || key === ANSWERED_BY);
+/** The questions a task put to people (NOTE.asked in baton.ts): asking writes the list (tasks.ask), so no other task can be passed off as an answered question. */
+const ASKED_NOTE = "asked";
+const ASKED_LOCKED = "A question gets on this list by asking it.";
+const ANSWER_LOCKED = "Only the person who was asked gives the answer, by answering the question.";
 
 /** The working note that names the person an agent's turns on a task act for (the engine's task baton reads it). */
 export const BATON_OWNER = "baton.owner";
@@ -1178,6 +1384,27 @@ export async function mayStartWaiting(ctx: TasksCtx, t: Task): Promise<void> {
   await checkOutside(ctx, [t.assigned]);
 }
 
+/** The mark of a question only one person can answer (their paid key, their own sign-in, their goal's budget). Set when the task is made, never removed. */
+export const PERSON_ONLY = "person.only";
+
+/** Such a question is not moved to anybody, by anybody: a yes counts for what the person it was asked of pays or signs in to. */
+export function guardPersonOnly(ctx: TasksCtx, t: Task): void {
+  if (t.workingNotes[PERSON_ONLY] !== undefined || t.workingNotes["gate.person_only"] === "1")
+    raise(ctx, "validation.precondition_failed", "This is asked of one person. It cannot be passed to anyone else.", {
+      reason: "person_only",
+    });
+}
+
+/** Such a question ends by that person's own press: nobody else, and no agent in their name, answers it, cancels it, puts it away or deletes it. */
+export function guardOwnAnswer(ctx: TasksCtx, t: Task): void {
+  if (t.workingNotes[PERSON_ONLY] === undefined || isTrustedService(whoIs(ctx))) return;
+  const own = ctx.principal.kind === "person" && (ctx.actingFor === undefined || ctx.actingFor === ctx.principal.id);
+  if (!own || t.assigned.kind !== "person" || ctx.principal.id !== t.assigned.id)
+    raise(ctx, "validation.precondition_failed", "Only the person this was asked of can answer it.", {
+      reason: "person_only",
+    });
+}
+
 /**
  * Who may change who decides a Gate hold. A person-only hold (a session using someone's GitHub) is never handed on by anyone but the server; any other hold is not handed on by an agent, for the
  * person it acts for or otherwise. The marker is a note only the server writes.
@@ -1197,13 +1424,89 @@ export function guardGateSlots(ctx: TasksCtx, t: Task): void {
     });
 }
 
+/** The note on the question about a used-up limit (engine/handlers/spend-card.ts). The engine makes that question in the name of whoever wrote, so it is known by its module, never by who calls. */
+export const LIMIT_NOTE = "engine.limit";
+const isLimitCard = (t: Task): boolean => t.workingNotes[LIMIT_NOTE] !== undefined;
+const isEngine = (ctx: TasksCtx): boolean => isHostOwnService(ctx.principal) || ctx.callerModule === "engine";
+function guardLimitNote(ctx: TasksCtx, key: string): void {
+  if (key === LIMIT_NOTE && !isEngine(ctx)) raise(ctx, "validation.field_locked", "That note belongs to the engine.", { field: key });
+}
+
+/**
+ * The question about a used-up limit spends money, so only a person answers it, by pressing it. An agent is refused at once and nobody is asked for a yes: that yes would close the question and raise nothing,
+ * because the engine raises only for a person's own press. Once it is answered it stays so: its buttons do nothing any more.
+ */
+export function guardLimitPress(ctx: TasksCtx, t: Task): void {
+  if (!isLimitCard(t) || isTrustedService(ctx.principal)) return;
+  if (!isOwnPress(ctx) || ctx.approvedBy !== undefined) refuseLimitPress(ctx);
+  if (!isOpen(t.state)) raise(ctx, "validation.precondition_failed", "This question is over. Change the limit itself instead.", { reason: "closed" });
+}
+/** Only a person takes it off their own list for a while or for good: deleted, put away or put off. */
+export function guardLimitAway(ctx: TasksCtx, t: Task): void {
+  if (isLimitCard(t) && !isTrustedService(ctx.principal) && (!isOwnPress(ctx) || ctx.approvedBy !== undefined)) refuseLimitPress(ctx);
+}
+function refuseLimitPress(ctx: TasksCtx): never {
+  raise(ctx, "validation.precondition_failed", "Only a person can answer this, by pressing it in Needs you.", { reason: "limit_card" });
+}
+/** Before anybody is asked for a yes about answering a task (impl.ts askChecks): a yes never answers this question, whoever asks. */
+export function askableTask(ctx: TasksCtx, input: { taskId?: unknown }): void {
+  const t = findTask(ctx.db, String(input.taskId));
+  if (t && visibleTo(ctx, t) && isLimitCard(t)) refuseLimitPress(ctx);
+}
+
+/**
+ * A goal's budget card asks its owner for money. Only the server words it and says who gets it: rewritten by somebody else it would show the owner agreeing to something they never read, and in other hands
+ * its Done raises nothing.
+ */
+export function guardBudgetCard(ctx: TasksCtx, t: Task): void {
+  if (isLimitCard(t) && !isEngine(ctx))
+    raise(ctx, "validation.precondition_failed", "This asks about a used-up limit, so it stays as it is. Change the limit itself instead.", { reason: "limit_card" });
+  if (t.workingNotes["goal.raise_to"] === undefined || isTrustedService(ctx.principal)) return;
+  raise(ctx, "validation.precondition_failed", "This asks the goal's owner about its budget, so it stays as it is. Change the budget on the goal's page instead.", {
+    reason: "budget_card",
+  });
+}
+
+/**
+ * What a person reads before they answer a held act stays as it was while it waits. Only a person changes it, by hand; an agent, an app or another module's call for one does not, or it could explain its own
+ * request to them as something harmless. The Gate (its own marks) and the host's services still write. A call a person released runs from gate.release as the one who asked, so it is not the Gate's.
+ */
+export function guardHeldWords(ctx: TasksCtx, t: Task): void {
+  if ((t.source?.kind !== "gate" && t.payloadHash === undefined) || !isOpen(t.state)) return;
+  if (isHostOwnService(ctx.principal)) return;
+  if (ctx.callerModule === "gate" && ctx.callerCap !== "gate.release") return;
+  if (isOwnPress(ctx) && ctx.approvedBy === undefined) return;
+  raise(ctx, "validation.field_locked", QUESTION_WAITS, {
+    reason: "waits_for_answer",
+  });
+}
+
+/**
+ * A working note is read by the agents on the task as instructions (the brief, the plan), so who may write or delete one is who may change the task: someone on it, its creator or manager, or the server.
+ * Seeing a task is not enough: another member, or a guest of something else, could otherwise plant instructions for someone else's agent.
+ */
+function mustMayNote(ctx: TasksCtx, t: Task): void {
+  if (!mayEdit(ctx, t))
+    raise(ctx, "validation.precondition_failed", "Only someone on this task can change its notes.", { reason: "wrong_actor" });
+}
+
 export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const key = String(input.key ?? "");
   // the Gate marks its own held acts (it runs as the asker, so this is not a check on who): only a held act takes the mark, only as "1", and it can never be changed or removed, so nobody can clear it
-  if (key.startsWith("gate.") && (t.source?.kind !== "gate" || String(input.value ?? "") !== "1"))
+  // one more: when queued mail leaves, a time only the Gate writes, once, while it sends what a person said yes to
+  const leaves = key === "gate.leaves_at" && ctx.callerCap === "gate.release" && /^\d{1,16}$/.test(String(input.value ?? "")) && !t.workingNotes[key];
+  // and the chat the act was asked in, once, by the Gate alone
+  const askedIn = key === ASKED_IN && ctx.callerCap?.startsWith("gate.") === true && !t.workingNotes[key];
+  if (key.startsWith("gate.") && (t.source?.kind !== "gate" || (String(input.value ?? "") !== "1" && !leaves && !askedIn)))
     raise(ctx, "validation.field_locked", "Only a held act carries that.", { field: key });
   if (!key.trim()) raise(ctx, "validation.bad_input", "A note needs a key.", { errors: ["/key: required"] });
+  if (key.startsWith("goal.") && !mayWriteGoalNote(ctx)) raise(ctx, "validation.field_locked", "That note belongs to the goals module.", { field: key });
+  guardLimitNote(ctx, key);
+  if (key === PERSON_ONLY || key === "agents.turn_on") raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  if (isFailureNote(key)) raise(ctx, "validation.field_locked", "Only the run engine marks that.", { field: key });
+  if (holdsTheAnswer(t.kind, key)) raise(ctx, "validation.field_locked", ANSWER_LOCKED, { field: key });
+  if (key === ASKED_NOTE) raise(ctx, "validation.field_locked", ASKED_LOCKED, { field: key });
   const value = String(input.value ?? "");
   // the person an agent's turns on this task act for: only that person names themselves (or the server does); an agent or an Automation never names anyone (lead 12 Nov)
   if (key === BATON_OWNER && !mayNameBatonOwner(ctx, value))
@@ -1215,6 +1518,9 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   // which Automation and trigger made the task: written by the Run's step when it makes the task, never changed after (an agent that rewrote the trigger would leave the outside-content rules)
   if (key.startsWith(AUTOMATION_NOTES) && !isTrustedService(ctx.principal))
     raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  // the keys above are never anyone's to write; any other note is the task's own people's
+  mustMayNote(ctx, t);
+  if (!leaves) guardHeldWords(ctx, t);
   // a writer that names the value it started from is refused when someone changed the note meanwhile: nothing is overwritten, and the refusal says what the note holds now and who changed it.
   // An agent that names none may only append (the note was empty, or its new value starts with what it holds): anything else could erase what a person saved after the agent read it. A list note
   // (Done means, the ticks) an agent changed from a stale read is merged, as the page does for people: both changes stay.
@@ -1243,6 +1549,9 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
       );
     }
   }
+  // the tie between a task and the question or plan it stands for is written by the chat alone: an answer from outside that chat rests on it
+  if (key.startsWith("chat.") && ctx.callerModule !== "chat")
+    raise(ctx, "validation.field_locked", "That note belongs to the chat the question was asked in.", { field: key });
   const reserved = (RESERVED_NOTES as Record<string, "decisionId" | "payloadHash">)[key];
   if (reserved) {
     if (t.source?.kind !== "gate" || !mayMakeGateTask(ctx))
@@ -1253,8 +1562,7 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   } else {
     t.workingNotes = { ...t.workingNotes, [key]: writing };
   }
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.note_set", t, { key, by: ctx.principal.id }, { type: "note_set", by: ctx.principal.id });
+  touchAndTell(ctx, ctx.db, "task.note_set", t, { key, by: ctx.principal.id }, { type: "note_set", by: ctx.principal.id });
   return { task: out(ctx, t) };
 }
 /** The Gate's edit of a held message: the card and the hash the approval is bound to change together. A nested call from the Gate only, on a task that is the held act, while it is still open. */
@@ -1268,8 +1576,8 @@ export async function heldRevise(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "That act is decided already.", { reason: "closed" });
   t.blocks = input.blocks as Block[];
   t.payloadHash = String(input.payloadHash);
-  touch(ctx, ctx.db, t);
-  emitTask(ctx, ctx.db, "task.updated", t, { fields: ["blocks"] }, { type: "updated", by: ctx.principal.id });
+  t.workingNotes = { ...t.workingNotes, [REDRAWN]: String(Number(t.workingNotes[REDRAWN] ?? 0) + 1) };
+  touchAndTell(ctx, ctx.db, "task.updated", t, { fields: ["blocks"] }, { type: "updated", by: ctx.principal.id });
   return { ok: true };
 }
 export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
@@ -1277,12 +1585,20 @@ export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
   const key = String(input.key ?? "");
   if (key in RESERVED_NOTES || key.startsWith("gate."))
     raise(ctx, "validation.field_locked", "That value is never removed.", { field: key });
+  if (key.startsWith("chat."))
+    raise(ctx, "validation.field_locked", "That note belongs to the chat the question was asked in.", { field: key });
+  if (key.startsWith("goal.") && !mayWriteGoalNote(ctx)) raise(ctx, "validation.field_locked", "That note belongs to the goals module.", { field: key });
+  guardLimitNote(ctx, key);
+  if (holdsTheAnswer(t.kind, key)) raise(ctx, "validation.field_locked", ANSWER_LOCKED, { field: key });
+  if (key === ASKED_NOTE) raise(ctx, "validation.field_locked", ASKED_LOCKED, { field: key });
   // whom an agent's turns act for, and the line that says nobody yet, are guarded as their writes are: an agent cannot drop its starter to fall back to someone else (review 12 Nov, 6)
+  if (isFailureNote(key)) raise(ctx, "validation.field_locked", "Only the run engine marks that.", { field: key });
   if (key === BATON_ACTING_FOR)
     raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
   // which Automation and trigger made the task: written by the Run's step when it makes the task, never changed after (an agent that rewrote the trigger would leave the outside-content rules)
   if (key.startsWith(AUTOMATION_NOTES) && !isTrustedService(ctx.principal))
     raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  if (key === PERSON_ONLY || key === "agents.turn_on") raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
   if (
     key === BATON_OWNER &&
     !isTrustedService(ctx.principal) &&
@@ -1295,12 +1611,13 @@ export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.field_locked", "Only the person it names, or the server, removes that.", { field: key });
   if (key === BATON_WAITING && !isTrustedService(ctx.principal))
     raise(ctx, "validation.field_locked", "Only the server removes that.", { field: key });
+  mustMayNote(ctx, t);
+  guardHeldWords(ctx, t);
   if (key in t.workingNotes) {
     const rest = { ...t.workingNotes };
     delete rest[key];
     t.workingNotes = rest;
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.note_set",
@@ -1324,35 +1641,37 @@ function linkTarget(ctx: TasksCtx, input: In): { kind: "record" | "file"; id: st
 export async function linksAdd(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   mustEdit(ctx, t, "link to it");
+  guardHeldWords(ctx, t);
   const l = linkTarget(ctx, input);
   const by = ctx.principal.id;
   if (l.kind === "record") {
     if (t.recordId === l.id) return { task: out(ctx, t) };
     const prev = t.recordId;
     t.recordId = l.id;
-    touch(ctx, ctx.db, t);
-    if (prev !== undefined)
+    together(ctx, () => {
+      touch(ctx, ctx.db, t);
+      if (prev !== undefined)
+        emitTask(
+          ctx,
+          ctx.db,
+          "task.link_changed",
+          t,
+          { op: "removed", linkKind: "record", linkId: prev },
+          { type: "link_removed", by },
+        );
       emitTask(
         ctx,
         ctx.db,
         "task.link_changed",
         t,
-        { op: "removed", linkKind: "record", linkId: prev },
-        { type: "link_removed", by },
+        { op: "added", linkKind: "record", linkId: l.id },
+        { type: "link_added", by },
       );
-    emitTask(
-      ctx,
-      ctx.db,
-      "task.link_changed",
-      t,
-      { op: "added", linkKind: "record", linkId: l.id },
-      { type: "link_added", by },
-    );
+    });
   } else {
     if (t.fileIds.includes(l.id)) return { task: out(ctx, t) };
     t.fileIds = [...t.fileIds, l.id];
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.link_changed",
@@ -1366,6 +1685,7 @@ export async function linksAdd(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function linksRemove(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   mustEdit(ctx, t, "remove a link");
+  guardHeldWords(ctx, t);
   const l = linkTarget(ctx, input);
   const by = ctx.principal.id;
   if (l.kind === "record") {
@@ -1375,8 +1695,7 @@ export async function linksRemove(ctx: TasksCtx, input: In): Promise<unknown> {
     if (!t.fileIds.includes(l.id)) return { task: out(ctx, t) };
     t.fileIds = t.fileIds.filter((f) => f !== l.id);
   }
-  touch(ctx, ctx.db, t);
-  emitTask(
+  touchAndTell(
     ctx,
     ctx.db,
     "task.link_changed",
@@ -1390,10 +1709,11 @@ export async function linksRemove(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function dependenciesAdd(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   mustEdit(ctx, t, "make it wait on another task");
+  guardHeldWords(ctx, t);
   const dep = String(input.dependsOnId);
   if (dep === t.id)
     raise(ctx, "validation.precondition_failed", "A task cannot wait on itself.", { reason: "self_dependency" });
-  if (!findTask(ctx.db, dep))
+  if (!t.dependsOn.includes(dep) && !namedTask(ctx, dep))
     raise(ctx, "validation.precondition_failed", "The task it would wait on does not exist.", {
       reason: "dependency_missing",
       taskId: dep,
@@ -1403,9 +1723,10 @@ export async function dependenciesAdd(ctx: TasksCtx, input: In): Promise<unknown
     raise(ctx, "validation.precondition_failed", "That would make two tasks wait on each other.", {
       reason: "dependency_cycle",
     });
+  // the question said that the request is held back, so a person's yes to exactly this call counts
+  if (!(ctx.callerCap === "gate.release" && ctx.approvedBy?.startsWith("usr_"))) checkHides(ctx, t.id);
   t.dependsOn = [...t.dependsOn, dep];
-  touch(ctx, ctx.db, t);
-  emitTask(
+  touchAndTell(
     ctx,
     ctx.db,
     "task.link_changed",
@@ -1418,11 +1739,11 @@ export async function dependenciesAdd(ctx: TasksCtx, input: In): Promise<unknown
 export async function dependenciesRemove(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   mustEdit(ctx, t, "stop it waiting");
+  guardHeldWords(ctx, t);
   const dep = String(input.dependsOnId);
   if (t.dependsOn.includes(dep)) {
     t.dependsOn = t.dependsOn.filter((d) => d !== dep);
-    touch(ctx, ctx.db, t);
-    emitTask(
+    touchAndTell(
       ctx,
       ctx.db,
       "task.link_changed",

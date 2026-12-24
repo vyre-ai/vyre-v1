@@ -1,5 +1,14 @@
+import { peekReads, readPlace } from "../seams/answer-reads.ts";
+import { ownChat } from "../seams/own-chat.ts";
+import { strangersElsewhere } from "../gateway/chat-words.ts";
 import { insidePass } from "./pass-context.ts";
+import { outsideChats } from "../../../lib/text-from.ts";
+import { alsoShown, foldersOver, pagesShowing, showsOutside } from "../../../lib/page-files.ts";
+import { fillMakers, makerOf } from "./makers.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
+import { WORK_WITHOUT_ASKING, chainMode, levelChain } from "../../../lib/chat-mode.ts";
+import type { ModeRow } from "../../../lib/chat-mode.ts";
+import { keyHostLine } from "../../../lib/words/failure.ts";
 import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
@@ -9,10 +18,20 @@ import { allowsLocal, clearLocalServices, setLocalServices } from "../../../lib/
 import type { LocalService } from "../../../lib/local-services.ts";
 import type { SiteFacts } from "../../../lib/key-target.ts";
 import { workspaceInTurn } from "./workspace-turns.ts";
+import { chatOf } from "./chat-of.ts";
 import { activeCodeBuiltins } from "../../../lib/builtin-connectors.ts";
-import { threadHome, threadMoveInto, underChannelOf } from "../gateway/resources.ts";
+import { channelMoveOut, threadHome, threadMoveInto, underChannelOf } from "../gateway/resources.ts";
+import { postingGrants } from "../gateway/automation-posts.ts";
+import { agentsBefore, taskMove, taskPlacesOf, tasksAndChats } from "../gateway/task-home.ts";
+import { opensPrivate } from "../gateway/task-opens.ts";
+import { withPages } from "../gateway/words-land.ts";
+import { privateAutomationRows } from "./private-automations.ts";
+import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { ownsSubject } from "./own-subject.ts";
+import { savedAutomation } from "./saved-automation.ts";
+import { landsOn } from "./lands-on.ts";
+import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
 import { createChoiceSource } from "./forms-choices.ts";
 import { syncEndpointOrigin } from "./sync-endpoint.ts";
@@ -32,12 +51,13 @@ import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { authorize, mayShareWithEveryone, sharedThrough } from "../../../kernel/src/authorize/index.ts";
-import type { AccessSnapshot } from "../../../kernel/src/authorize/index.ts";
+import type { AccessSnapshot, ResourceRow } from "../../../kernel/src/authorize/index.ts";
 import { LogClient } from "../../../kernel/src/log/index.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { registry } from "../../../generated/registry.ts";
 import { routes } from "../../../generated/routes.ts";
 import { validateEvent, validateInput } from "../../../generated/validators.ts";
+import { onUndeclared, withoutUndeclared } from "./declared-input.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { createCtxSeal } from "../ctx/seal.ts";
@@ -51,9 +71,13 @@ import type { NoticeEmail } from "../seams/notify-mail.ts";
 import { rawDbOf, scopedDb } from "../ctx/db.ts";
 import { createBlobRoute } from "../routes/blobs.ts";
 import { createPortalLinkRoute } from "../routes/portal-link.ts";
+import { createPortalFileRoute } from "../routes/portal-file.ts";
+import type { OpenedFile } from "../routes/portal-file.ts";
 import { createShareRoute } from "../routes/share.ts";
 import type { SharedView } from "../routes/share.ts";
 import { createFormsPageRoute } from "../routes/forms-page.ts";
+import { createTvRoute } from "../routes/tv.ts";
+import { tvService } from "../../../lib/tv-service.ts";
 import { createPublicPathRoute } from "../routes/public-path.ts";
 import { createSignRoute } from "../routes/sign-route.ts";
 import { signAsset, signShell } from "../routes/sign-page.ts";
@@ -71,19 +95,27 @@ import { createServiceHostRoute } from "../routes/service-host.ts";
 import type { SiteHostDeps } from "../routes/site-host.ts";
 import { CaddyAdmin, CaddyError, CaddyRouter, ingressHostOf, startAccessSink } from "../caddy/index.ts";
 import type { AccessSink } from "../caddy/index.ts";
-import { blobReadCheck } from "../routes/blobs.ts";
+import { blobAllow } from "../routes/blobs.ts";
 import type { PublicFormView } from "../routes/forms-page.ts";
 import { deferredCaps, deferredModules } from "../routes/deferred.ts";
 import { hostServices, invokeRunner } from "../ctx/services.ts";
+import { HTTP_WRITER_MODULES } from "./http-writers.ts";
 import { createGateway, indexRoutes } from "../gateway.ts";
 import { withEventIds } from "../ids.ts";
+import { createEventChats } from "./event-chats.ts";
 import type { GatewayDeps, RouteRec, SessionInfo } from "../gateway.ts";
-import { createInvoke, createRateLimiter, fail, indexCapabilities, makeError, personalMatrix } from "../invoke.ts";
-import type { AuditRow, Handler, Invoke, InvokeDeps } from "../invoke.ts";
+import { createInvoke, createRateLimiter, fail, HostError, indexCapabilities, makeError, personalMatrix } from "../invoke.ts";
+import type { AuditRow, CtxSeed, Handler, Invoke, InvokeDeps } from "../invoke.ts";
 import { fileExportsImporter, fileImporter, fileSeamImporter, loadHost, readModuleList } from "../loader.ts";
 import type { RegistryLike } from "../loader.ts";
 import { LogSink, invokeLogs, jobRanLog } from "../logsink/index.ts";
 import { dockerVersionViaRunner, nodePlatform } from "../platform/index.ts";
+
+/** Who a question about a chat is judged as: the person an agent works for, else the caller. */
+const personBehind = (who: Pick<CtxSeed, "principal" | "actingFor">): { kind: "person" | "agent" | "service"; id: string } =>
+  who.actingFor === undefined
+    ? (who.principal as { kind: "person" | "agent" | "service"; id: string })
+    : { kind: "person", id: who.actingFor };
 
 /** The chat capabilities that end a membership: their access.unshare of a chat: grant runs as the host (see the handler wrapper). */
 /** The channel calls a project's role changes make on its own channel, and the read that tells whether it is gone; they run as the host (see the projects wrapper). */
@@ -94,6 +126,8 @@ const CHANNEL_FOLLOWS = new Set([
   "channels.agents.remove",
   "channels.get",
 ]);
+/** Of those, the ones where somebody else ends it: the right to manage the channel ends with it (access.taken_out). */
+const CHAT_TAKES_OUT = new Set(["threads.members.remove", "channels.members.remove"]);
 const CHAT_LEAVES = new Set([
   "threads.members.remove",
   "channels.members.remove",
@@ -203,18 +237,27 @@ import * as probes from "../platform/probes.ts";
 import type { FetchFn, ProbeName, ProbeResult } from "../platform/probes.ts";
 import { Scheduler } from "../scheduler/index.ts";
 import { endOfDeadJob } from "./dead-jobs.ts";
+import { endRefusedRun } from "./hand-in-refused.ts";
 import { loopLag } from "../scheduler/looplag.ts";
 import { Supervisor } from "../supervisor/index.ts";
 import type { RunningUnit, ServiceSpec, UnitExit } from "../supervisor/index.ts";
+import { createReadAs } from "./read-as.ts";
+import { taskShared } from "../gateway/task-shared.ts";
+import type { TaskAlong, TaskShared } from "../gateway/task-shared.ts";
 import {
   createGateHook,
+  moduleStands,
   pinnedDeploy,
-  moduleFetches,
   moduleOutward,
   moduleWhens,
   ownAddress,
   payloadHash,
 } from "./gate-hook.ts";
+import { newReaders, pagesWiden } from "./save-widens.ts";
+import { createRecordFileLock, namesOf } from "./record-file-lock.ts";
+import { besidesItself } from "../../../lib/answer-closed.ts";
+import type { SaveReach } from "./save-widens.ts";
+import { pinnedMeeting } from "./meeting-pin.ts";
 import { SIGN_IN_FOLDER } from "../../../lib/company-keys.ts";
 import { bindPayloadHash } from "../../../lib/payload-hasher.ts";
 import { withGateNesting } from "./gate-nesting.ts";
@@ -223,8 +266,12 @@ import { homeCallAllowed, homeScopeOf } from "./home-confine.ts";
 import { createComputersHost } from "../seams/computers-host.ts";
 import { releaseImage } from "../seams/release-images.ts";
 import { createTerminalHostSeam } from "../seams/terminal-host.ts";
+import { agentPersonIn } from "../seams/agent-beside.ts";
+import { chatLabel } from "../seams/chat-label.ts";
 import { createEngineSessionHost } from "../seams/engine-session.ts";
+import { createStepBudgetPort, withBudgetDoor } from "./step-budget-port.ts";
 import { gateTeamAgents } from "../seams/team-vault.ts";
+import { createTextSource } from "../seams/text-source.ts";
 import { isOutsideTrigger } from "../../../lib/automation-content.ts";
 import type { LookupSource, TeamItem } from "../seams/team-vault.ts";
 import { findDockerSocket } from "../seams/docker-socket.ts";
@@ -236,6 +283,7 @@ import {
   clearRestoredTombstones,
   createBackupHost,
   readRestoredTombstones,
+  scrubRestoredDatabases,
 } from "../seams/backup.ts";
 import { createModelFiles } from "../seams/memory-meaning.ts";
 import { createKitsHost } from "../seams/kits.ts";
@@ -258,7 +306,7 @@ import type { SigninProvider } from "../seams/provider-signin.ts";
 import { localSigninsPresent, readLocalSignin } from "../seams/local-signin.ts";
 import { createSigninRefresh } from "../seams/signin-refresh.ts";
 import type { ConnectorNetwork } from "../seams/connectors.ts";
-import { createAuditRecorder } from "../seams/audit.ts";
+import { beginRecorder, createAuditRecorder } from "../seams/audit.ts";
 import { INVITE_TRIES, inviteKeyOf, loadRelayKeys, startRelayBox } from "../seams/relay.ts";
 import { createPeerService, joinWithCode } from "../peers/service.ts";
 import type { PeerService } from "../peers/service.ts";
@@ -289,6 +337,7 @@ import { createChromeAgentsRoute } from "../routes/chrome-agents.ts";
 import { createChromeDirectRoute } from "../routes/chrome-direct.ts";
 import { bindPersonalChrome } from "../../../lib/personal-chrome.ts";
 import { createBridgePort } from "../../../lib/personal-chrome-bridge.ts";
+import { createSocketRoute } from "../../../lib/personal-chrome-socket.ts";
 import { composePorts, createRemotePort } from "../../../lib/personal-chrome-remote.ts";
 import { createTeamLinksRoute } from "../routes/team-links.ts";
 import type { TeamLink } from "../routes/team-links.ts";
@@ -319,7 +368,10 @@ import {
   matchProvenAddress,
   ssoProvidersIn,
 } from "../seams/people.ts";
+import { seatRule, triesAsPerson } from "../seams/project-chat-people.ts";
+import type { Seat } from "../seams/project-chat-people.ts";
 import { createRecoveryCommit } from "../seams/recovery.ts";
+import { LEAVER_CAPS, callForLeaver } from "../seams/leaver.ts";
 import type { GithubOAuth } from "../seams/people.ts";
 import { createSpaceAdmin } from "../seams/spaceadmin.ts";
 import { preAuthSession } from "./preauth.ts";
@@ -330,8 +382,18 @@ import type { GitProxyPort } from "../seams/git-proxy.ts";
 import { createProviderProbe, createVaultService, refuseModelAddress, resolveVaultItem } from "../seams/vault.ts";
 import type { PostFetch } from "../seams/events-ports.ts";
 import { createDocumentsHost, createPushPort, defaultFetch, wireSeams } from "../seams/index.ts";
+import { createGuestStreams, createHuddlesHost } from "../seams/huddles.ts";
+import type { HuddlesHostSeam } from "../seams/huddles.ts";
+import { createTurnRelay } from "../seams/turn.ts";
+import type { TurnOptions } from "../seams/turn.ts";
+import { createGuestRoute } from "../routes/huddle-guest.ts";
 import { createPortalHost } from "../seams/comms.ts";
 import { createUpdatesHost } from "../seams/updates.ts";
+import { createDaemonLicense } from "../license-daemon.ts";
+import { coveredWhenFull, coveredWithout, heldByInvites, peopleInPlaces, takesPlace } from "../license-places.ts";
+import { realClock } from "../../../kernel/src/clock/index.ts";
+import { recordOrigin, remindUpgrade } from "../license-upgrade.ts";
+import { createGuardedFetch } from "../../../lib/net-guard.ts";
 import type { PushTransportDeps, SeamDeps, SeamDriver, SeamSetters, VaultPort, WiredSeams } from "../seams/index.ts";
 import { createLiveHub } from "../ws.ts";
 import type { LiveHub, SyncHubPort } from "../ws.ts";
@@ -363,7 +425,12 @@ import {
   missingAgentPrincipalEvents,
   ownPlaceGrant,
 } from "../gateway/principals.ts";
+import { liveGrants, pendingHomeChanges } from "../gateway/agent-homes.ts";
+import { namedChanges } from "../gateway/task-named.ts";
+import { aloneInOf, chatDoor, readsChatOf } from "./chat-door.ts";
+import type { LetsIn } from "./chat-door.ts";
 import { fromStored, toNew } from "./commit.ts";
+import { createOwedEvents } from "./owed-events.ts";
 import { announcementSeed, announcementSpec, replayAnnouncements } from "./record-announce.ts";
 import { collectHooks, createHookRunner, SYSTEM_PRINCIPAL } from "./consumers.ts";
 import { bindStateKinds } from "../seams/state.ts";
@@ -374,7 +441,13 @@ import { createSpaceStore, spaceStoreDrivers, spaceStorePath } from "./store.ts"
 import { createViewAs } from "./view-as.ts";
 import { createRecordAccess } from "./record-access.ts";
 import { createAgentGate } from "../seams/agent-read.ts";
+import { privateFiling } from "../seams/private-filing.ts";
+import { createArchivedGuard } from "./archived-guard.ts";
+import { createProjectAbove } from "./project-above.ts";
+import type { Sight } from "../gateway/unseen-ids.ts";
+import { guestKeptOut } from "../seams/guest-sees.ts";
 import { createSourceGuard } from "./connector-source-guard.ts";
+import { createPageFilesGuard } from "./page-files-guard.ts";
 import { coreOf, createSyncEngine } from "./syncengine.ts";
 import { collectProjections, createProjectionRunner } from "./projections.ts";
 import type { ProjectionRunner } from "./projections.ts";
@@ -392,6 +465,8 @@ import type { NetworkPort, PhonePort } from "./commands.ts";
 import { alive, clearInfo, ensureAdminToken, ensureDirs, pathsFor, readInfo, writeInfo } from "./config.ts";
 import type { DaemonConfig, DaemonPaths, Role } from "./config.ts";
 import { migrate } from "./hosttables.ts";
+import { backupBeforeUpgrade, markCleanStop, markDataFormat, prunePreUpgradeCopies, removeAllPreUpgradeCopies } from "./upgrade-backup.ts";
+import { runUpgradeSteps } from "./upgrade-1-to-2.ts";
 import { requestListener } from "./http.ts";
 import { NO_TRUST, noteForwarded, parseTrust, setTrust, strayForwarders } from "./proxy-trust.ts";
 import { matchAddress, reachedAt, runReachedAt } from "./own-addresses.ts";
@@ -403,11 +478,13 @@ import type { ChromeBridge } from "../bridge/chrome.ts";
 import { coerceQuery } from "./query.ts";
 import type { PropSchema } from "./query.ts";
 import { openDb, readLogMeta } from "./sqlite.ts";
+import { keepReadsIn } from "../seams/answer-kept.ts";
 import { openInviteHashes } from "./invite-hashes.ts";
 import { bindSpacePorts, unbindSpacePorts } from "./module-ports.ts";
 import type { HostDb } from "./sqlite.ts";
 import { requestTargetOk } from "../safe-url.ts";
 import { ignoreTestSwitches } from "../test-mode.ts";
+import { inSeat } from "../../../lib/seat.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The repo (or install) root that holds generated/, modules/ and host/modules.json. */
@@ -575,6 +652,8 @@ export interface DaemonOptions {
   probes?: { diskEncrypted?: () => Promise<ProbeResult>; indexLag?: () => number | null };
   /** The Personal Space gate (the sync module's createPersonalHost(...).gate) asked first for every capability; omitted on a Team Space. */
   personal?: InvokeDeps["personal"];
+  /** For tests: the build, the way to Vyre, and the environment the license reads (host/src/license-daemon.ts). */
+  license?: Partial<Pick<import("../license-daemon.ts").DaemonLicenseDeps, "build" | "send" | "env" | "fetch">>;
   /** more supervised services: Caddy, the vault filler, the Chrome bridge, local turns */
   services?: ServiceSpec[];
   /** capabilities, routes, handlers and event names beyond the generated registry (tests register example.echo; later lanes register host-only calls) */
@@ -590,6 +669,8 @@ export interface DaemonOptions {
   /** The Vault, as the connector seams use it. Without one the seams that need a secret refuse, which is right until the Vault module is live. */
   vault?: VaultPort;
   /** The Space ports the Google, Microsoft and IMAP seams read, and (for tests) setters that replace the ones the modules export as `hostSeams`. Omitted ports refuse. */
+  /** The Space's own TURN relay for huddles (host/src/seams/turn.ts). Default: on the port VYRE_TURN_PORT or 3478, at the host name the Space is reached at; tests give an address and port 0. */
+  turn?: TurnOptions;
   seams?: {
     setters?: SeamSetters;
     /** more drivers by setter name (a module's own `configureX`), added to the built-in and daemon ones */
@@ -846,6 +927,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   ensureDirs(paths);
 
   applyPendingRestore(paths.root); // a restore staged by backup.restore is moved into place before any database is opened
+  // data an older release left is copied aside before this release opens it for the first time (upgrade-backup.ts); if the copy cannot be made the start stops, with nothing changed
+  // true at the first start of this release on a folder an older one (1.x) left: the upgraded Space's 30 days (license-upgrade.ts)
+  let openedByOlder = false;
+  if (hasSpace) {
+    const kept = backupBeforeUpgrade(paths.root, now());
+    openedByOlder = kept.from === 1;
+    if (kept.made) process.stdout.write(`vyred: the data was copied to ${kept.dir ?? ""} before this release opened it (${kept.files} files, ${Math.ceil((kept.bytes ?? 0) / 1048576)} MB)\n`);
+  }
   // a server added to a Personal Space with a one-time code (VYRE_PEER_JOIN): at its first start it copies the Space from the computer that made the code, through the relay (host/src/peers)
   if (cfg.peers && hasSpace && cfg.peerJoin) {
     await joinWithCode({
@@ -866,7 +955,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const token = ensureAdminToken(paths);
   const sink = openLogSink(paths.logs, now, token);
-  const closers: (() => Promise<void> | void)[] = [() => sink.close()];
+  // runs last (the closers run in reverse), once the databases are closed: the log head this release leaves, so a start that finds a longer log knows an older release wrote to it (upgrade-backup.ts)
+  let startedClean = false;
+  const closers: (() => Promise<void> | void)[] = [() => sink.close(), () => (startedClean ? markCleanStop(paths.root, now()) : undefined)];
   // Vyre for Chrome's requests (lib/chrome-app.ts) run as the person signed in to the Vyre app on this computer, with their own session for the Space they picked (handed over by the shell,
   // teamLinks below), through that Space's gateway. Never as the owner, never with this daemon's admin token; with nobody signed in they are refused.
   let chromeApp: {
@@ -932,6 +1023,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let log: LogClient | null = null;
   // the logs module's mirror of logs.db in modules.db, kept to its caps once a minute (seams/telemetry.ts)
   let capTelemetry: (() => Promise<number>) | null = null;
+  /** hands on the automations of people who are gone, or of one of them; false when one could not be moved */
+  let handOnLeft: ((only?: string) => Promise<boolean>) | null = null;
+  /** who left by themselves while an automation of theirs could not be handed on */
+  const leftBehind = new Set<string>();
   let guardExportNetworkCommands: (run: () => Promise<number>) => Promise<number> = (run) => run();
   const probeState = new Map<ProbeName, ProbeResult>();
   const recent: EventEnvelope[] = [];
@@ -941,6 +1036,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const liveTickets = createLiveTickets({ now });
   let knownToken: (token: string) => boolean = () => false;
   const liveTicketRoute = createLiveTicketRoute({ tickets: liveTickets, known: (t) => knownToken(t), bearer });
+  let stepBudgetPort: ReturnType<typeof createStepBudgetPort> | undefined;
   let engineSeam: { forgetReaders?: () => void; typing?: (person: string, threadId: string) => void } | null = null;
   // sign-in files a CLI refreshed during a turn: the engine hands them here, the Vault module's host call takes them by ticket (seams/signin-refresh.ts); the engine's close at shutdown is waited for
   const signinRefresh = createSigninRefresh({
@@ -983,9 +1079,45 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let blobRoute: ReturnType<typeof createBlobRoute> | null = null;
   let portalLinkRoute: ReturnType<typeof createPortalLinkRoute> | null = null;
   let shareRoute: ReturnType<typeof createShareRoute> | null = null;
+  let portalFileRoute: ReturnType<typeof createPortalFileRoute> | null = null;
   let formsPageRoute: ReturnType<typeof createFormsPageRoute> | null = null;
+  let tvRoute: ReturnType<typeof createTvRoute> | null = null;
   // /p/sign/<token>/: a person with no account signing a document (built-in signing). Set once the pipeline is up
   let signRoute: ReturnType<typeof createSignRoute> | null = null;
+  // /p/huddle/<token>/: a guest with no account in a huddle; the streams they hold open are shared with the huddles host seam, which sends them the room's frames
+  const huddleStreams = createGuestStreams();
+  // the relay behind it starts the first time a huddle asks for credentials, and stops with the daemon
+  const turnHostOf = (): string | null => {
+    if (process.env["VYRE_TURN"] === "off") return null;
+    const origin = publicOrigin()?.origin ?? null;
+    const base = origin ?? spaceBase();
+    try {
+      const h = new URL(base).hostname;
+      return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" ? null : h;
+    } catch {
+      return null;
+    }
+  };
+  // may someone open a chat, asked as the host itself (a huddle asks it about people other than the caller); set once the Space is up
+  let mayOpenThread: ((person: string, threadId: string) => Promise<boolean>) | null = null;
+  // every agent, and a line posted in a person's name, for the huddle's room; set once the Space is up
+  let huddleAsks: Pick<HuddlesHostSeam, "agents" | "postAs"> | null = null;
+  let relayCheck: ((huddleId: string, who: string) => Promise<boolean>) | null = null;
+  let relaySecret: (() => Promise<string>) | null = null;
+  const turnRelay = createTurnRelay({
+    // each request a device makes to the relay asks the huddles module whether that person is still in; until the Space is ready the answer is no
+    allow: (huddleId, who) => (relayCheck ? relayCheck(huddleId, who) : false),
+    // the secret its credentials are made under is kept sealed in the Space, so a restart does not end a call
+    secret: () => (relaySecret ? relaySecret() : Promise.reject(new Error("The Space is not ready."))),
+    ...(process.env["VYRE_TURN_TCP"] === "1" ? { tcp: true } : {}),
+    ...(process.env["VYRE_TURN_PORT"] ? { port: Number(process.env["VYRE_TURN_PORT"]) } : {}),
+    address: turnHostOf,
+    // the ports the relay's audio uses, for a firewall: VYRE_TURN_PORT_RANGE=49152-49252
+    ...(/^(\d{1,5})-(\d{1,5})$/.test(process.env["VYRE_TURN_PORT_RANGE"] ?? "") ? { portRange: process.env["VYRE_TURN_PORT_RANGE"]!.split("-").map(Number) as [number, number] } : {}),
+    ...(o.turn ?? {}),
+  });
+  closers.push(() => turnRelay.stop());
+  let huddleGuestRoute: ReturnType<typeof createGuestRoute> | null = null;
   // /u/<token>: a person with no account leaving a mailing. Set once the pipeline is up; until then the route says it could not, and the person is still subscribed
   let leaveMailing: (token: string) => Promise<boolean> = () => Promise.reject(new Error("the server is starting"));
   const unsubscribeRoute = createUnsubscribeRoute({ unsubscribe: (token) => leaveMailing(token) });
@@ -1197,6 +1329,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     own: (h) => siteHosts?.own(h) ?? true,
     site: (h) => siteHosts?.site(h) ?? null,
     ticket: (id, t) => siteHosts?.ticket(id, t) ?? Promise.resolve(null),
+    spendLink: (id, t) => siteHosts?.spendLink(id, t) ?? Promise.resolve(null),
     may: (p, x) => siteHosts?.may(p, x) ?? false,
     checkPassword: (g, h) => siteHosts?.checkPassword(g, h) ?? Promise.resolve(false),
     newSession: (id, p) => (siteHosts ? siteHosts.newSession(id, p) : Promise.reject(new Error("not ready"))),
@@ -1253,11 +1386,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     siteSecrets.delete(ref);
     return got?.value;
   };
+  // a database address the Vault filled for mounts.database_add: taken once by the call that asked for it
+  const databaseAddresses = new Map<string, string>();
   const publicPath = createPublicPathRoute({
     forms: () => formsPageRoute,
     unsubscribe: () => unsubscribeRoute,
     share: () => shareRoute,
     sign: () => signRoute,
+    huddle: () => huddleGuestRoute,
     origin: () => publicOrigin()?.origin ?? null,
     site: (slug) => sitesServing.site?.(slug) ?? null,
     fetch: (t, r, sink) =>
@@ -1302,15 +1438,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     ticket: string,
     computerId: string,
   ) => Promise<{ nodeId: string; personId: string; input: boolean } | null> = () => Promise.resolve(null);
+  let computeStreamSees: (computerId: string, personId: string) => Promise<boolean> = () => Promise.resolve(false);
   let computeStreamInput: (computerId: string, personId: string) => Promise<boolean> = () => Promise.resolve(false);
   // the live view of an agent's browser in the Space browser, relayed (host/src/routes/browser-stream.ts); the computers module spends the ticket
   let browserOpen: (
     ticket: string,
     agentId: string,
   ) => Promise<{ url: string; ws: string; personId: string; input: boolean } | null> = () => Promise.resolve(null);
+  let browserSees: (agentId: string, personId: string) => Promise<boolean> = () => Promise.resolve(false);
   let browserInput: (agentId: string, personId: string) => Promise<boolean> = () => Promise.resolve(false);
   const browserStream = createBrowserStream({
     open: (t, a) => browserOpen(t, a),
+    maySee: (a, p) => browserSees(a, p),
     mayInput: (a, p) => browserInput(a, p),
   });
   // the live stream of a terminal's screen, relayed (host/src/routes/terminal-stream.ts); the terminal module spends the ticket and keeps one watcher per terminal (modules/terminal/watch.ts)
@@ -1347,6 +1486,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     device: (t) => deviceOfToken(t),
     report: (from, r) => machinesIngest(from, r),
     open: (t, c) => computeStreamOpen(t, c),
+    maySee: (c, p) => computeStreamSees(c, p),
     mayInput: (c, p) => computeStreamInput(c, p),
     ...(o.computeStreamRecheckMs !== undefined ? { recheckMs: o.computeStreamRecheckMs } : {}),
     ...(o.computeStreamSecure ? { secure: o.computeStreamSecure } : {}),
@@ -1425,7 +1565,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     // the CLI engines: Vyre installs a missing one the first time a turn needs it, so what decides is whether this computer can sandbox an engine at all (Windows waits for lane l-winengine)
     const engines =
       o.deviceLink?.engines ?? (engine?.nodeCliReport?.().sandbox.ok === true ? ["claude_code", "codex", "grok"] : []);
-    // A Space on Vyre's relay (meier.vyre.run) answers a plain WebSocket or request with its shell page: this computer reaches it through a loopback address that carries both over the box's channel
+    // A Space on Vyre's relay (larkin.vyre.run) answers a plain WebSocket or request with its shell page: this computer reaches it through a loopback address that carries both over the box's channel
     const relayed = await (async () => {
       const { relaySpaceOf, serveRelaySpace } = await import("../peers/relay-space.ts");
       const t = await relaySpaceOf(l.address, o.deviceLink?.fetch ? { fetch: o.deviceLink.fetch } : {});
@@ -1462,15 +1602,22 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   space: String(i["space"]),
                   ...(i["thread"] ? { thread: String(i["thread"]) } : {}),
                   timeoutMs: Number(i["timeoutMs"]) || 30_000,
+                  person: String(i["person"]),
                 });
               case "chrome.drop":
-                chromePort.port.drop(String(i["heldId"]));
+                chromePort.port.drop(String(i["heldId"]), String(i["person"]));
                 return true;
               case "chrome.takeover":
-                chromePort.port.takeOver(String(i["agentId"]));
+                chromePort.port.takeOver(String(i["agentId"]), String(i["person"]));
+                return true;
+              case "chrome.done":
+                chromePort.port.jobDone(String(i["agentId"]));
                 return true;
               case "chrome.watch":
-                chromePort.port.watch(String(i["agentId"]));
+                chromePort.port.watch(String(i["agentId"]), String(i["person"]));
+                return true;
+              case "chrome.hold":
+                chromePort.port.linkHold(String(i["person"]), String(i["heldId"]), String(i["taskId"]), String(i["holdId"]));
                 return true;
               default:
                 throw new Error("Not a Chrome question.");
@@ -1592,7 +1739,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     }),
   );
   closers.push(() => bindPayloadHash(null));
-  const composedChrome = composePorts(chromePort.port, remoteChrome.port);
+  // the third route: the extension signed in straight to this Space over its own socket, for a person with no desktop app. Used only when the desktop bridge and the device link have nothing for that person,
+  // for that person alone, and only after they opened their Chrome to agents from the extension (lib/personal-chrome-socket.ts)
+  const socketChrome = createSocketRoute({
+    bridgeOf: (person) => chromeDirect.socket.bridgeOf(person),
+    sessionOf: (person) => chromeDirect.socket.sessionOf(person),
+    agentName: async (id) => agentNames.get(id) ?? id,
+  });
+  const composedChrome = composePorts(chromePort.port, remoteChrome.port, socketChrome.port);
   bindPersonalChrome(composedChrome);
   closers.push(() => bindPersonalChrome(null));
   // Vyre for Chrome connected straight to this Space, with no Vyre app on the person's computer (routes/chrome-direct.ts): a socket per signed-in extension, every call made as
@@ -1605,14 +1759,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     address: () => spaceBase(),
     gateway: () => `http://${/^(0\.0\.0\.0|::|\[::\])$/.test(cfg.host) ? "127.0.0.1" : cfg.host}:${boundPort}`,
     appVersion: cfg.version,
-    onEvent: (s, e) =>
+    onEvent: (s, e) => {
+      socketChrome.onEvent(s, e);
       sink.log({
         space: s.space,
         level: 20,
         msg: "chrome.agent_event",
         place: "chrome-direct",
         attrs: { event: e.event, agent: typeof e["agent"] === "string" ? e["agent"] : "" },
-      }),
+      });
+    },
   });
   closers.push(() => chromeDirect.close());
   const chromeAgentsRoute = createChromeAgentsRoute({
@@ -1681,7 +1837,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       if (keyHostListed(h, id, host)) continue;
       if (syncSpecOwnHost(k, host)) continue;
       if (person && keyHostCallAs && (await ownAddress(keyHostCallAs, person, id, host))) continue;
-      return `${handleOfItem(h, id)} is not allowed to go to ${host}. Allow it on the key's page, or change this step.`;
+      return keyHostLine(handleOfItem(h, id), host);
     }
     return null;
   };
@@ -1811,6 +1967,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
       : {}),
   });
+  /** the chats agents made their newest changes in, for the listeners of those changes */
+  const eventChats = createEventChats();
   let headSeq = 0;
   let sawSpace = false,
     hostMadeSpace = false;
@@ -1819,6 +1977,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let ensurePersonalCalendar: (person: string) => Promise<void> = async () => {};
   /** Starts the pass that gives everyone who has none their Personal calendar; set with ensurePersonalCalendar, run once the daemon serves (never holds the start up). */
   let startPersonalCalendars: () => void = () => {};
+  // the license renewal, set once the Space is open (host/src/license-daemon.ts); the scheduler below ticks it
+  let licenseRenew: (o?: { starting?: boolean }) => Promise<unknown> = async () => null;
+  let upgradeReminder: () => Promise<void> = async () => {};
   /** After a stop between a record and its announcement (host/src/daemon/record-announce.ts): the missing record.created events are made once the daemon serves. */
   let startRecordAnnouncements: (startedAtMs: number) => void = () => {};
   let announceSweep: Promise<void> = Promise.resolve();
@@ -1828,7 +1989,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let prepareSinceIndexes: () => Promise<void> = async () => {};
   let searchScrub: Promise<void> = Promise.resolve();
   let startupWork: () => Promise<void> = async () => {};
-  const access = createAccess();
+  // a helper is held to its makers: access asks the agent record who made it, at each question
+  const access = createAccess((agentId) => (db ? makerOf(db, agentId) : undefined));
+  // Declared with access, not further down: the gate asks for it while the Space is still starting (a webhook left pending by a crash is sent then).
+  const owner = (): string => access.owner() ?? cfg.owner ?? "usr_owner";
   // Ruling 70: authorize answers from the access module's snapshot. The log's access events wait here until the module has folded them; `syncAccess` (set once the hooks run)
   // hands them over, adopts the snapshot it answers and runs after every commit that may have changed access, so the next call already sees a join, a role change, a share or a removal.
   let accessPending: { seq: number; type: string; payload: unknown }[] = [];
@@ -2011,6 +2175,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             principal: person,
             action: { perm: null, level },
             resource: { type: "space", id: scope },
+            now: now(),
           }).effect === "allow";
         return may("edit") ? "edit" : may("view") ? "view" : "none";
       };
@@ -2078,6 +2243,27 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     }
     return principal !== (access.owner() ?? cfg.owner);
   };
+  // may this person read this chat, by the chat's own rule; nobody until the chat module is there to ask
+  let chatReader: ((person: string, chat: { type: string; id: string | null }) => boolean) | null = null;
+  const readsChat = (person: string, chat: { type: string; id: string | null }): boolean => !staleFor(person) && chatReader?.(person, chat) === true;
+  let chatAlone: ((person: string, threadId: string) => boolean) | null = null;
+  const aloneIn = (person: string, threadId: string): boolean => chatAlone?.(person, threadId) === true;
+  /** Every active person, for a check that must hold for all of them. A list that is out of date can miss somebody, so it is no answer. */
+  const everyone = (): string[] => {
+    if (accessStale)
+      throw fail("internal.unavailable", ZERO_TRACE, { message: "Access is being re-checked on this server. Try again in a moment." });
+    return [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").map((p) => p.id);
+  };
+
+  /** Everybody who may open the company itself. A guest may open what was shared with them, also one whose role has some rights of its own. */
+  const members = (): string[] =>
+    everyone().filter((p) => access.snap.info(p)?.guest === false && authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: { type: "space", id: space }, now: now() }).effect === "allow");
+  const saveReach: Omit<SaveReach, "mailboxesOf" | "printed"> = {
+    everyone,
+    members,
+    pagesOn: (id) => pagesShowing(db!, id),
+    opens: (p, resource) => authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource, now: now() }).effect === "allow",
+  };
 
   // what each probe last wrote: a scheduled probe whose state and detail have not changed writes again only once a minute, inside the 90 s after which health calls a report stale
   const probeWritten = new Map<ProbeName, { state: string; detail: string | undefined; at: number }>();
@@ -2136,6 +2322,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   /** The terminal module's first read of the agent workspaces' subnets, awaited before the server listens (third look T5). */
   let workspacesReady: (() => Promise<void>) | null = null;
+  /** The Space itself calling a capability (the data steps of an upgrade, upgrade-1-to-2.ts); set when the invoke pipeline is built. */
+  let spaceCall: ((cap: string, input: Record<string, unknown>) => Promise<unknown>) | null = null;
+  /** The check that removes the copy made before an upgrade when it is old or an erase has run since (set once the server has started; the six-hourly job and the end of an erase both run it). */
+  let pruneCopiesNow: (() => Promise<void>) | null = null;
   try {
     if (hasSpace) {
       // ---- the Space: modules.db, events.db, access, handlers, invoke, gateway
@@ -2167,6 +2357,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       bootMark("before migrations");
       migrate(db, codeRoot, now);
       bootMark("migrations");
+      keepReadsIn(db);
+      closers.push(() => keepReadsIn(null));
+      const owed = createOwedEvents({
+        db,
+        say: (msg, attrs) => sink.log({ space: space ?? "-", level: 30, msg, place: "boot", attrs }),
+      });
+      closers.push(() => owed.stop());
       await loopYield(UNIT_MS);
       if (!space) throw new Error("this data directory has no Space yet: pass --space <id> to create one");
       log = await LogClient.open({ path: paths.events, space });
@@ -2206,7 +2403,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         result: first.ok ? "ok" : "broken",
         attrs: first.ok ? { seq: first.seq } : { at: first.at, why: first.why },
       });
-      const agentAccessEvents: { type: string; payload: unknown }[] = [];
+      const agentAccessEvents: { type: string; actor?: string; payload: unknown }[] = [];
       const ownedScan: { seq: number; id: string; type: string; actor: string; payload: unknown }[] = [];
       for (let after = 0; ; ) {
         const page = await log.read({ after, limit: 5000, types: bootFoldTypes });
@@ -2240,7 +2437,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // registrations in the Space owner's name from before the mark: marked at every start (only the mark: an existing resource keeps everything else)
       // a Vault folder is the Space's only when its row names no owner (one a person made, the Space owner included, stays theirs)
       await loopTurn(); // each scan over the folded events is one step: the loop serves a request between them
-      const marks = hostOwnedMarks(ownedScan, space)
+      const marks = (await hostOwnedMarks(ownedScan, space))
         .filter((m) => {
           if (m.type !== "vault_folder") return true;
           try {
@@ -2368,6 +2565,63 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         } catch {
           // no agents table yet: nothing to move
         }
+        // A task lives in the project it is filed in and its chat under the task (task-home.ts): the ones from before this build are moved at a start, and one that is there already is left.
+        const given: EventEnvelope[] = [];
+        for (let after = 0; ; ) {
+          const page = await log.read({ after, limit: 5000, types: ["task.assigned"] });
+          given.push(...page);
+          if (page.length < 5000) break;
+          after = page[page.length - 1]!.seq!;
+          await loopYield();
+        }
+        const had = agentsBefore(given);
+        const taskPlaces = { ...taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())), hadBy: (id: string) => had.get(id) ?? [] };
+        for (const id of new Set([...had.keys(), ...tasksAndChats(db!)])) {
+          await loopYield(UNIT_MS);
+          const row = taskMove(taskPlaces, (x) => access.snap.resource(x), id);
+          // a request for a yes is read by grants alone, so what is missing of them is made at every start, also when it is closed already
+          const asks = taskPlaces.askingOf?.(id) ? access.snap.resource(id) : undefined;
+          if (!row && !asks) continue;
+          if (row) {
+            const moved = await appendRepair({
+              id: `evt_res_taskhome_${id.slice(-12)}_${(row.parent_id ?? row.owner_id ?? "").slice(-12)}_${now()}`,
+              type: "resource.created",
+              sv: 1,
+              trace_id: "c0".repeat(16),
+              actor: "svc_host",
+              vis: "space",
+              entity: "resource",
+              entity_id: id,
+              payload: row,
+            });
+            access.fold(moved.event);
+            accessPending.push(toAccessEvent(moved.event));
+          }
+          // whoever is on a task that comes under its agent now could see it until this start, and still can
+          const task = row ?? asks!;
+          if (task.type !== "task" || (task.parent_id === null && !asks)) continue;
+          const world = {
+            namedOn: (x: string) => taskPlaces.namedOn(x),
+            askingOf: (x: string) => taskPlaces.askingOf?.(x) ?? null,
+            grantsOn: (x: string) => liveGrants(access.snap, x),
+            resource: (x: string) => access.snap.resource(x),
+          };
+          for (const g of namedChanges(world, asks ? { id, parent_id: null } : task, () => true, "svc_host", () => `gnt_${globalThis.crypto.randomUUID().replaceAll("-", "")}`)) {
+            const letIn = await appendRepair({
+              id: `evt_res_named_${g.id}`,
+              type: g.type,
+              sv: 1,
+              trace_id: "c0".repeat(16),
+              actor: "svc_host",
+              vis: "space",
+              entity: g.entity,
+              entity_id: g.id,
+              payload: g.payload,
+            });
+            access.fold(letIn.event);
+            accessPending.push(toAccessEvent(letIn.event));
+          }
+        }
         // An inbox a person set to private (or to chosen people) before the setting was enforced is registered under the Space, so every member still reaches it (F48, 14 Nov 2026). Close it from the
         // event that set it, at every start: an inbox already closed is left as it is, so this is safe to repeat and moves no data.
         const lastPrivacy = new Map<string, { privacy: string; at: string }>();
@@ -2481,6 +2735,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               principal: person,
               action: { perm: null, level },
               resource: { type: "space", id: scope },
+              now: now(),
             }).effect === "allow";
           return may("edit") ? "edit" : may("view") ? "view" : "none";
         };
@@ -2613,6 +2868,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       ssoSecret = (handle) => vaultPort.secret(handle, spaceId);
       let peopleExtras: ReturnType<typeof createPeopleExtras> | null = null; // set once the hook runner exists
+      let eventLog: ReturnType<typeof createEventsHost>["events"] | null = null; // set with the events module's port
       let previews: ReturnType<typeof createViewAs> | null = null;
       let invokeRef: Invoke = () => Promise.reject(new Error("the invoke pipeline is not ready"));
       const firstCapOf = new Map<string, (typeof registryCaps)[number] | undefined>();
@@ -2654,8 +2910,28 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return null;
         }
       };
+      const recordFiles = createRecordFileLock({
+        newReaders: (file, place, asker) => newReaders(saveReach, file, place, asker),
+        guest: (person) => access.snap.info(person)?.guest !== false,
+        opens: saveReach.opens,
+        pagesWiden: (file, folderId, asker) => pagesWiden(saveReach, file, folderId, asker),
+        reads: peekReads,
+        wordsOpen: async ({ reads, readers, agent, asker, place }) => {
+          const to = readers.map((id) => ({ kind: "person", id }));
+          return (await hookRunner.call("tasks.words_shut", { taskIds: [], to, reads: besidesItself(reads, agent), home: place, agent, asker }, { principal: { kind: "person", id: asker } })) === "open";
+        },
+        saved: () => Promise.all([...commitsInFlight]),
+        names: (people, asker) =>
+          namesOf(people, members(), asker, async (cap, input, person) => {
+            const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "hook" });
+            return r.status === "ok" ? r.output : null;
+          }),
+        warn: (msg, attrs) => sink.log({ space: space ?? "-", level: 40, msg, place: "projects", attrs }),
+      });
       const hookRunner = createHookRunner({
         space,
+        chatOfEvent: eventChats.of,
+        mayOpenFile: recordFiles.mayOpen,
         now,
         db,
         // a hooks override stands in for the module hooks, except the access module's: authorize reads its snapshot (ruling 70), so its host calls are never replaced
@@ -2760,6 +3036,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         await putToSlot(a.url, a.bytes);
         return true;
       };
+      const onTakeOver = loaded.moduleExports.get("computers")?.["onTakeOver"] as
+        | ((end: (id: string, holder: string) => unknown) => () => void)
+        | undefined;
+      if (onTakeOver)
+        closers.push(onTakeOver((id, holder) => browserStream.endOthers(id, holder) + computeStream.endOthers(id, holder)));
       browserOpen = async (ticket, agentId) =>
         (await hookRunner.call("computers.browser_stream_open", { ticket, agentId })) as {
           url: string;
@@ -2768,7 +3049,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           input: boolean;
         } | null;
       browserInput = async (agentId, personId) =>
-        (await hookRunner.call("computers.browser_stream_input", { agentId, personId })) === true;
+        (await hookRunner.call("computers.browser_stream_input", { agentId }, { principal: { kind: "person", id: personId } })) === true;
+      browserSees = async (agentId, personId) =>
+        (await hookRunner.call("computers.browser_stream_sees", { agentId }, { principal: { kind: "person", id: personId } })) === true;
       terminalOpen = async (terminalId, ticket, since, send) => {
         const mod = loaded.moduleExports.get("terminal") as
           | {
@@ -2817,6 +3100,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       // the kinds of thing that carry per-person state (modules export `stateKinds`): registered before the scheduler's first state.verify
       bindStateKinds(db!, loaded.moduleExports);
+      const letsIn = loaded.moduleExports.get("chat")?.["letsIn"] as LetsIn | undefined;
+      if (letsIn) {
+        const doorDeps = {
+          space,
+          db: scopedDb("chat", db!, "0".repeat(32)),
+          snap: () => access.snap,
+          letsIn,
+          madeAt: (taskId: string) => (db!.all("SELECT created_at AS at FROM tasks_core WHERE id = ?", taskId)[0] as { at: number } | undefined)?.at ?? null,
+          failed: (threadId: string, err: unknown) =>
+            sink.log({ space, level: 50, msg: "access.chat_not_asked", place: "access", attrs: { threadId, error: err instanceof Error ? err.message : String(err) } }),
+        };
+        access.askChats(chatDoor(doorDeps));
+        chatAlone = aloneInOf(db!, (id) => members().every((p) => saveReach.opens(p, { type: "project", id })));
+        chatReader = readsChatOf(db!, chatDoor({ ...doorDeps, madeAt: () => Number.MAX_SAFE_INTEGER }), now);
+      }
       boundPorts = bindSpacePorts(loaded.moduleExports, portDeps);
       closers.push(() => unbindSpacePorts(loaded.moduleExports, portDeps));
       // Machines (lane l-machines): a machine's report goes to the module; the Space server reads itself every 30 s; the module asks the host how many turns a connected machine runs, for the Doctor and for the Fixes
@@ -2910,7 +3208,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         });
       }
       computeStreamInput = async (computerId, personId) =>
-        (await hookRunner.call("computers.stream_input", { computerId, personId })) === true;
+        (await hookRunner.call("computers.stream_input", { computerId }, { principal: { kind: "person", id: personId } })) === true;
+      computeStreamSees = async (computerId, personId) =>
+        (await hookRunner.call("computers.stream_sees", { computerId }, { principal: { kind: "person", id: personId } })) === true;
       computeHome = async (nodeId, a) => {
         const check = (await hookRunner.call("computers.node_home_check", {
           nodeId,
@@ -3095,6 +3395,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         ...(o.extra?.caps ?? []).flatMap((c) => c.emits as string[]),
       ]);
       const idem = log.idempotency();
+      const loggedHttpWrites = new Set<string>();
       // a fast read, or the host's own periodic work and calls, is counted rather than stored per call (a client polling a dozen reads a second wrote a span each), and so is a read failing the same way again
       const invokeLog = invokeLogs(sink, space, {
         routine: (cap) =>
@@ -3102,6 +3403,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         read: (cap) => readCaps.has(cap),
       });
       const sinkLog = invokeLog.log;
+      const undeclared = onUndeclared((fields) => sink.log({ space, level: 40, msg: "invoke.undeclared", place: "invoke", attrs: fields }));
       const spaceId = space;
       // Preserve the operational log and write the audit module’s hash chain from declared pipeline metadata.
       const appendAudit = createAuditRecorder({
@@ -3288,24 +3590,33 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       exportCleanup.unref();
       closers.push(() => clearInterval(exportCleanup));
 
+      const textSubjects = new Map<string, string>(registry.events.map((e) => [e.name, e.subject.id]));
+      // A chat, the one above it, and the one its work was given out from. `follows` is false where a person chose the level: the last one then counts for what was read there, and not for the level.
+      const chatRow = (id: string) => {
+        const row = db?.all(
+          "SELECT t.modePlan, t.neverBy, t.parentThreadId, f.origin, f.own FROM chat_thread t LEFT JOIN chat_level_from f ON f.thread = t.id WHERE t.id = ?",
+          id,
+        )[0] as (ModeRow & { parentThreadId?: string | null; origin?: string | null; own?: number | null }) | undefined;
+        return row && { ...row, id, follows: row.own !== 1, above: [row.parentThreadId, row.origin] };
+      };
+      // does this call open a private task to somebody? Asked at the Gate for an agent, and by the read gate for a person's call with an agent behind it
+      const tasksOpened = (input: unknown): string[] =>
+        opensPrivate(
+          {
+            places: taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())),
+            find: (id) => access.snap.resource(id),
+            people: () => [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").map((p) => p.id),
+            sees: (person, at) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: at.type, id: at.id }, now: now() }).effect === "allow",
+          },
+          input,
+        );
+      const opensTask = (input: unknown): boolean => tasksOpened(input).length > 0;
       const threadChain = (id: string): string[] => {
-        const chain = [id];
-        for (let cur = id, i = 0; i < 8; i++) {
-          let up: string | null | undefined;
-          try {
-            up = (
-              db?.all("SELECT parentThreadId FROM chat_thread WHERE id = ?", cur)[0] as
-                | { parentThreadId?: string | null }
-                | undefined
-            )?.parentThreadId;
-          } catch {
-            break;
-          } // no chat tables here: the thread alone
-          if (!up || chain.includes(up)) break;
-          chain.push(up);
-          cur = up;
+        try {
+          return [...new Set([id, ...levelChain(id, chatRow).flatMap((r) => (r ? [r.id] : []))])];
+        } catch {
+          return [id]; // no chat tables here: the thread alone
         }
-        return chain;
       };
       // The Gate hook, only once the Gate module is live (a stub answers with examples, which must never decide a send). Its questions and parked calls run as the Space itself.
       adoptBindingsOnce = async () => {
@@ -3417,10 +3728,31 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
       };
+      const readAs = createReadAs({ spaceId, reads: new Set(registry.capabilities.filter((c) => c.effects === "read").map((c) => c.name)), invoke: (c, i, o) => invoke(c, i, o) });
+      const wordsAlong = async (person: string, cap: string, input: unknown): Promise<TaskAlong[]> => {
+        const shared = taskShared(cap, input);
+        const taskIds = shared === null ? [] : tasksIn(shared);
+        if (shared === null || taskIds.length === 0) return [];
+        return (await hookRunner.call("tasks.words_along", { taskIds, to: shared.to }, { principal: { kind: "person", id: person } })) as TaskAlong[];
+      };
+      const gateCall = async (cap: string, input: unknown, trace?: { traceId: string; spanId: string }): Promise<unknown> => {
+        const r = await invoke(cap, input, {
+          space: spaceId,
+          principal: { kind: "person", id: owner() },
+          origin: "gate",
+          ...(trace ? { trace } : {}),
+        });
+        if (r.status === "held")
+          throw fail("internal.unavailable", r.traceId, {
+            message: "Approvals are not available right now.",
+          });
+        return r.output;
+      };
       const gate =
         loaded.serving.get("gate") === "live"
           ? withGateNesting(
               createGateHook({
+                shapes: registry.$defs,
                 call: async (cap, input, trace) => {
                   const r = await invoke(cap, input, {
                     space: spaceId,
@@ -3436,8 +3768,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 },
                 unseal: (s) => seal.unseal(s),
                 now,
+                holdsRole: (person, role) => {
+                  const keys = access.snap.info(person)?.keys;
+                  return keys?.has(`role:${role}`) === true || keys?.has(`role:${role.slice("rol_".length)}`) === true;
+                },
+                asPerson: async (cap, input, person) => keyHostCallAs?.(cap, input, person) ?? null,
                 // a held deploy that names no commit is pinned to the branch's head at hold time
-                pin: pinnedDeploy(() => keyHostCallAs),
+                pin: pinnedMeeting(
+                  () => keyHostCallAs,
+                  (seed, id) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, provider: seed.provider, action: { perm: null, level: "edit" }, resource: { type: "calendar", id }, now: now() }).effect !== "deny",
+                  pinnedDeploy(() => keyHostCallAs),
+                ),
+                callAs: (cap, input, person) => keyHostCallAs!(cap, input, person),
                 evaluators: moduleWhens(
                   loaded.moduleExports,
                   () => db,
@@ -3470,11 +3812,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                       return null;
                     }
                   },
+                  threadChain,
+                  opensTask,
+                  (seed, id, level) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, action: { perm: null, level }, resource: { type: "agent", id }, now: now() }).effect !== "deny",
+                  saveReach,
                 ),
                 outward: moduleOutward(loaded.moduleExports),
-                fetches: moduleFetches(loaded.moduleExports),
+                stands: moduleStands(loaded.moduleExports, readAs, gateCall, wordsAlong),
+                tasksOpened,
                 threads: threadChain,
                 // an uncleared Automation mark on the thread or one above it; when the table cannot be read, held only for a thread that belongs to an Automation's outside-started Run
+                hasLeft: (person, cap) =>
+                  db!.all("SELECT 1 FROM gate_left WHERE person = ? AND what = 'refused' AND cap = ? LIMIT 1", person, cap).length > 0,
                 madeSince: (threadId, at) => {
                   try {
                     const r = db!.all(`SELECT "createdAt" AS c FROM chat_thread WHERE id = ?`, threadId)[0] as
@@ -3483,6 +3832,24 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     return typeof r?.c === "number" && r.c >= at;
                   } catch {
                     return false;
+                  }
+                },
+                madeOutside: (ids) => showsOutside(db!, ids),
+                alsoShown: (folderId) => alsoShown(db!, folderId),
+                newReaders: (from, place, asker) => {
+                  const found = newReaders(saveReach, from, place, asker);
+                  const all = members();
+                  // when it is open to every member, the question says so instead of naming them one by one
+                  if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
+                  return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
+                },
+                holdsOutside: (ids) => {
+                  if (ids.length === 0) return false;
+                  try {
+                    const marks = ids.map(() => "?").join(", ");
+                    return db!.all(`SELECT 1 AS x FROM gate_taint WHERE thread_id IN (${marks}) LIMIT 1`, ...ids).length > 0;
+                  } catch {
+                    return true;
                   }
                 },
                 automationMarked: async (ids) => {
@@ -3504,25 +3871,28 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     return null;
                   }
                 },
-                mode: (id) => {
-                  // 1 plan, 2 auto, anything else ask (modules/chat/projections.ts): a Job is never looser than the chat above it
+                mode: (id, person) => {
+                  // lib/chat-mode.ts has the rule: a Job is never looser than the chat above it, work given out never looser than the chat it came from, and Never ask is only for the person who turned it on
                   try {
-                    const rows = threadChain(id).map(
-                      (t) =>
-                        db?.all("SELECT modePlan FROM chat_thread WHERE id = ?", t)[0] as
-                          | { modePlan?: number | null }
-                          | undefined,
-                    );
+                    const rows = levelChain(id, (t) => {
+                      const row = chatRow(t);
+                      return row && { ...row, above: row.follows ? row.above : [row.parentThreadId] };
+                    });
                     if (rows[0] === undefined) return undefined;
-                    const codes = rows.filter((r) => r !== undefined).map((r) => r!.modePlan);
-                    return codes.includes(1) ? "plan" : codes.every((c) => c === 2) ? "auto" : "ask";
+                    const mode = chainMode(rows, person ?? "").mode;
+                    if (mode !== "never") return mode;
+                    // the Space can switch working without asking off: read here, so it holds from the very next call, also before the chats say so
+                    const off = db!.all("SELECT value FROM settings_value WHERE setting = ? AND scope = 'space'", WORK_WITHOUT_ASKING)[0] as
+                      | { value: string }
+                      | undefined;
+                    return off === undefined || off.value === "true" ? "never" : "auto";
                   } catch {
                     return undefined;
                   }
                 },
                 hold: (id) => {
                   const r = db?.all(
-                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash FROM gate_holds WHERE id = ?",
+                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by FROM gate_holds WHERE id = ?",
                     id,
                   )[0] as
                     | {
@@ -3532,6 +3902,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         acting_for: string | null;
                         run_id: string | null;
                         thread_id: string | null;
+                        asked_by: string | null;
                         payload_hash: string;
                       }
                     | undefined;
@@ -3540,6 +3911,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         state: r.state,
                         principalKind: r.principal_kind,
                         principalId: r.principal_id,
+                        askedBy: r.asked_by ?? undefined,
                         actingFor: r.acting_for ?? undefined,
                         run: r.run_id ?? undefined,
                         thread: r.thread_id ?? undefined,
@@ -3559,11 +3931,91 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           caps: registryCaps as unknown as Array<{ name: string; teamOnly?: boolean }>,
           owns: (subject, person) => (db ? ownsSubject(db, subject, person) : false),
         });
+      // the Vyre license (LICENSING.md): the keeper, the door hook, the Settings drivers and the renewal tick
+      const lic = createDaemonLicense({
+        dir: paths.root,
+        rootKey: sealKey.key,
+        clock: { now, ...(realClock.monotonic ? { monotonic: realClock.monotonic } : {}) },
+        version: cfg.version,
+        seats: () => peopleInPlaces(access.snap, db ?? undefined).size,
+        env: process.env,
+        // AbortSignal.timeout is the request deadline of a call out, not waiting in product logic
+        fetch: async (url, init) => createGuardedFetch({ own: false })(url, { ...init, signal: AbortSignal.timeout(15_000) }),
+        ...(o.license ?? {}),
+        changed: async (state) => {
+          if (!log || !space) return;
+          await log.append({ id: `evt_license_${globalThis.crypto.randomUUID().replaceAll("-", "")}`, type: "license.changed", sv: 1, trace_id: ZERO_TRACE, actor: "svc_host", vis: "space", entity: "entity", entity_id: `space/${space}`, payload: { state } });
+        },
+      });
+      recordOrigin({ db, keeper: lic.keeper, openedByOlder, people: [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").length });
+      licenseRenew = lic.renewTick;
+      const projectAbove = createProjectAbove({ dbs: [{ all: (sql, ...args) => db!.all(sql, ...args) }, { all: (sql, ...args) => spaceStore.open().tx.all(sql, ...args) }], chain: (id) => access.snap.chain(id) });
+      /** The task a call opens, or the tasks with words from somewhere else in the place it opens. */
+      const tasksIn = ({ type, id }: TaskShared): string[] => {
+        if (type === "task") return [id];
+        const under = (taskId: string): boolean => [taskId, ...projectAbove.projectsOver([{ kind: "task", id: taskId }])].some((x) => x === id || access.snap.chain(x)?.some((r) => r.id === id) === true);
+        return projectAbove.rows("tasks_read", "SELECT DISTINCT task_id AS id FROM tasks_read").flatMap((r) => (under(String(r["id"])) ? [String(r["id"])] : []));
+      };
+      const maySee = (what: { type: string; id: string }, who: CtxSeed): boolean =>
+        authorize(access.snap, { principal: who.principal.id, actingFor: who.actingFor, action: { perm: null, level: "view" }, resource: what, now: now() }).effect === "allow";
+      upgradeReminder = () =>
+        spaceCall
+          ? remindUpgrade({
+              keeper: lic.keeper,
+              admins: () => [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active" && access.snap.info(p.id)?.perms.has("server.update")).map((p) => p.id),
+              call: spaceCall,
+            })
+          : Promise.resolve();
+      const isLetInTv = (id: string): boolean => {
+        if (!/^svc_[0-9a-f]{32}$/.test(id)) return false;
+        try {
+          const rows = db!.all("SELECT id FROM tv_screen WHERE paired_by IS NOT NULL") as { id: string }[];
+          return rows.some((r) => tvService(r.id) === id);
+        } catch {
+          return false; // no TV was ever set up: the table is made on first use
+        }
+      };
+      // the table is made when the first agent is: before that no agent has any id
+      const agentRow = (id: string): boolean =>
+        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents_agent'`).length > 0 && db!.all(`SELECT 1 FROM agents_agent WHERE "id" = ?`, id).length > 0;
+      const ownAutomation = (id: string, person: string): boolean =>
+        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'automations_defs'`).length > 0 && db!.all(`SELECT 1 FROM automations_defs WHERE "id" = ? AND "owner_id" = ?`, id, person).length > 0;
+      /** Who a question about a call is asked as: the person an agent works for, else the caller. */
+      const behindCall = (who: { principal: { kind: string; id: string }; actingFor?: string | undefined }) => ({
+        principal:
+          who.actingFor === undefined
+            ? (who.principal as { kind: "agent" | "person" | "service"; id: string })
+            : { kind: "person" as const, id: who.actingFor },
+      });
+      const agentHidden = (id: string, principal: string, actingFor?: string): boolean => {
+        const sees = (who: string, forWhom?: string): boolean =>
+          authorize(access.snap, {
+            principal: who,
+            actingFor: forWhom,
+            action: { perm: null, level: "view" },
+            resource: { type: "agent", id },
+            now: now(),
+          }).effect === "allow";
+        const row = access.snap.chain(id)?.[0] as { home?: string } | undefined;
+        return !sees(actingFor ?? principal) || (row?.home !== undefined && !sees(principal, actingFor));
+      };
+      const chatsSeen = ownChat((asker) => {
+        const as = { space: spaceId, principal: { kind: "person", id: asker } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" as const };
+        return async (cap, input) => {
+          const r = await invoke(cap, input, as);
+          return r.status === "ok" ? r.output : undefined;
+        };
+      }, aloneIn);
       const invoke = createInvoke({
+        owed,
         secrets: () => [token],
         scheduledHere: () => scheduledHere(),
         caps: indexCapabilities(caps),
         validateInput: (cap, v, input) => (extraCaps.has(cap) ? [] : validateInput(cap, v, input)),
+        declared: (c, input, own) => {
+          const kept = c.input ? withoutUndeclared(input, c.input, registry.$defs, (fields) => undeclared(c.name, fields)) : input;
+          return own ? input : kept;
+        },
         validateEvent: (name, payload) => (extraEvents.has(name) ? [] : validateEvent(name, payload)),
         authorize: (r) => {
           if (staleFor(r.principal))
@@ -3572,41 +4024,178 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             });
           return authorize(access.snap, r);
         },
+        inSeat: (seat, id) => !staleFor(id) && inSeat(access.snap, seat, id),
+        everyone,
+        members,
+        readsChat,
+        aloneIn,
         membership: (principal, actingFor) =>
-          isMemberOrGuest(access.snap, principal) &&
-          (actingFor === undefined || isMemberOrGuest(access.snap, actingFor)),
-        privateAgentWords: (agentId) => {
+          (isMemberOrGuest(access.snap, principal) &&
+            (actingFor === undefined || isMemberOrGuest(access.snap, actingFor))) ||
+          // a TV that was let in may ask what its slides say even when they name no list; what it may count is still only what was shared with it
+          (actingFor === undefined && isLetInTv(principal)),
+        privateAgent: (agentId) => {
           try {
             const r = db!.all(
               `SELECT "kind", "runtime" FROM agents_agent WHERE "id" = ? AND "deletedAt" IS NULL`,
               agentId,
             )[0] as { kind?: string; runtime?: string } | undefined;
-            return r && (r.kind === "assistant" || r.runtime === "outside")
-              ? "That agent is private to the person it belongs to. Only they can open it, chat with it or @mention it."
-              : null;
+            return r !== undefined && (r.kind === "assistant" || r.runtime === "outside");
           } catch {
-            return null;
+            return false;
           }
         },
-        // an agent cut off from the Space (made in a private chat) that this caller may not view: it reads as not found (invoke.ts)
-        hidden: (resource, principal, actingFor) => {
-          if (resource.type !== "agent" || resource.id === null) return false;
-          const row = access.snap.chain(resource.id)?.[0] as { home?: string } | undefined;
-          if (row?.home === undefined) return false;
-          return (
-            authorize(access.snap, {
-              principal,
-              actingFor,
-              action: { perm: null, level: "view" },
-              resource: { type: "agent", id: resource.id },
-            }).effect !== "allow"
-          );
+        // an agent the person behind the call may not view, or one made in a private chat that the calling agent may not: it reads as not found (invoke.ts)
+        // an agent's own folder hangs beside it and names it (gateway/agent-homes.ts)
+        keptUnder: (id) => {
+          for (const r of (access.snap.chain(id) ?? []) as { id: string; type: string; agent_home?: string }[]) {
+            if (r.agent_home !== undefined) return r.agent_home;
+            if (r.type === "agent" && r.id !== id) return r.id;
+          }
+          return undefined;
         },
+        hidden: (resource, principal, actingFor) => resource.type === "agent" && resource.id !== null && agentHidden(resource.id, principal, actingFor),
+        shapes: registry.$defs,
+        // is a chat, run or agent that a call names there, and may this caller know of it (invoke.ts)? Each module says it of its own, judged as the person an agent works for
+        sight: async (named, who, stops, seats) => {
+          const as = behindCall(who);
+          if (named.type === "agent") {
+            if (named.id === who.principal.id) return "open";
+            if (!agentRow(named.id)) return "gone";
+            if (!agentHidden(named.id, who.principal.id, who.actingFor)) return "open";
+            // a private agent that was brought into a chat is known to everybody who can open that chat
+            return (await hookRunner.call("chat.agent_beside_me", { agentId: named.id }, as)) === true ? "open" : "shut";
+          }
+          if (named.type === "run")
+            return (await hookRunner.call("runs.sight", { runId: named.id, stops, ...(who.principal.kind === "agent" ? { agent: who.principal.id } : {}) }, as)) as Sight;
+          if (named.type === "task") return (await hookRunner.call("tasks.sight", { taskId: named.id }, as)) as Sight;
+          const reaches = (): boolean =>
+            authorize(access.snap, { principal: as.principal.id, action: { perm: null, level: "view" }, resource: { type: named.type, id: named.id }, now: now() }).effect === "allow";
+          if (named.type === "automation") {
+            if (access.snap.resource(named.id) !== undefined) return reaches() ? "open" : "shut";
+            // a deleted one is its owner's to bring back
+            return ownAutomation(named.id, as.principal.id) ? "open" : "gone";
+          }
+          if (named.type === "channel") {
+            const seen = (await hookRunner.call("chat.channel_sight", { channelId: named.id, ...(seats ? { seats } : {}) }, as)) as Sight;
+            return seen === "open" && guestKeptOut(access.snap, as.principal.id, { type: "channel", id: named.id }, now()) ? "shut" : seen;
+          }
+          const chat = named.type === "thread" ? named.id : chatOf(db!, named.type, named.id);
+          if (chat === null) return "gone";
+          const seen = (await hookRunner.call("chat.sight", { threadId: chat, ...(seats && named.type === "thread" ? { seats } : {}) }, as)) as Sight;
+          if (seen === "open" && guestKeptOut(access.snap, as.principal.id, { type: "thread", id: chat }, now())) return "shut";
+          // a reply or message whose chat is not there is nobody's to read
+          return seen === "gone" && named.type !== "thread" ? "shut" : seen;
+        },
+        // work in a chat that keeps this caller out reads as not found (invoke.ts): the runs module knows the chat of a run, a reply and a helper
+        chatShut: async (runId, who) =>
+          who.principal.kind !== "service" &&
+          (await hookRunner.call("runs.shut_to_me", { runId }, behindCall(who))) === true,
         // the read gate (Redaction for AI): every call an agent is behind hands back the redacted rendition of a file, or a refusal
         agentGate: createAgentGate({
           call: (n, i) => hookRunner.call(n, i),
+          filing: privateFiling(opensTask),
           warn: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "agent-read", attrs }),
         }),
+        typeOf: (id) => access.snap.resource(id)?.type,
+        inClosedProject: (id, who) => {
+          const kind = access.snap.chain(id)?.[0]?.type;
+          if ((kind !== "task" && kind !== "file" && kind !== "folder" && kind !== "record") || maySee({ type: kind, id }, who)) return false;
+          return projectAbove.projectsOver([{ kind, id }]).some((over) => !maySee({ type: "project", id: over }, who));
+        },
+        archived: createArchivedGuard({ over: projectAbove, sees: maySee }),
+        taskWordsShut: async (shared, seed) => {
+          const { type, to } = shared ?? { type: "task", to: null };
+          const taskIds = shared === null ? [] : tasksIn(shared);
+          if (shared !== null && taskIds.length === 0) return "open";
+          const verdict = await hookRunner.call("tasks.words_shut", { taskIds, to, place: type === "task" ? readPlace(seed) : undefined, agent: seed.principal.id, asker: seed.actingFor }, behindCall(seed));
+          return verdict === "open" || verdict === "ask" ? verdict : "shut";
+        },
+        agentOwner: (agentId) =>
+          (db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as { ownerId?: string } | undefined)?.ownerId,
+        readByOthers: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
+        noteOwnChat: async ({ principal, actingFor: asker, thread }) => {
+          if (thread !== undefined && asker !== undefined) await chatsSeen.note(principal.id, asker, thread);
+        },
+        carriedReads: (seed) => {
+          const place = readPlace(seed);
+          if (place === undefined || seed.actingFor === undefined) return [];
+          return peekReads(place, seed.principal.id, seed.actingFor).filter((r) => r.type !== "*").map((r) => `${r.type}:${r.id ?? ""}`);
+        },
+        siteAccess: (id) => (db!.all("SELECT access FROM sites_site WHERE id = ?", id)[0] as { access?: string } | undefined)?.access,
+        siteOpenToOthers: (id, person) => {
+          const site = db!.all("SELECT access, owner FROM sites_site WHERE id = ?", id)[0] as { access?: string; owner?: string } | undefined;
+          return site?.access !== "private" || (site.owner !== person && site.owner?.startsWith("usr_") === true) || everyone().some((p) => p !== person && saveReach.opens(p, { type: "site", id }));
+        },
+        meant: (words) => everyone().filter((p) => mayMean(words, access.snap.info(p)?.p.name ?? "", p)),
+        savedAutomation: (id) => savedAutomation(db!, id, everyone, (person) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "automation", id }, now: now() }).effect === "allow"),
+        landsOn: (cap, input, seed, person) =>
+          landsOn(db!, (name, x) => invoke(name, x, { space: spaceId, ...behindCall(seed), origin: "hook" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${name} was held for approval`)))), cap, input, [person, seed.principal.id]),
+        goalTask: (goalId) => (db!.all("SELECT root_task_id FROM goals_goal WHERE id = ?", goalId)[0] as { root_task_id?: string } | undefined)?.root_task_id ?? undefined,
+        carriedWordsShut: async (seed, ask) => {
+          const { id: agent } = seed.principal;
+          const { actingFor: asker } = seed;
+          const place = readPlace(seed);
+          if (place === undefined || asker === undefined) return "open";
+          const seen = ask.seen ?? [];
+          const reads = peekReads(place, agent, asker).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
+          if (reads.length === 0) return "open";
+          // a Forum post is read by the people of its place, who may be far fewer than the company
+          const forum = ask.post === undefined ? null : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker }, behindCall(seed))) as string[] | null);
+          const readers = ask.into === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat: ask.into };
+          const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
+          const verdict = ask.closed ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
+          if (verdict !== "open") return verdict === "ask" ? "ask" : "shut";
+          // a stranger's words leave the stranger's chat only on a yes: for an agent from outside, as for its posts
+          return ask.guest && seed.readIn !== undefined && strangersElsewhere(db!, reads, ask.chat, threadChain) ? "ask" : "open";
+        },
+        handInRefused: (taskId, seed) => {
+          const as = (who: ReturnType<typeof behindCall>, preAuth: boolean) => (cap: string, input: unknown) =>
+            invoke(cap, input, { space: spaceId, ...who, preAuth, origin: "hook" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))));
+          return endRefusedRun({ asPerson: as(behindCall(seed), false), asVyre: as({ principal: { ...SYSTEM_PRINCIPAL } }, true) }, taskId, { agentId: seed.principal.id, thread: seed.thread }).catch((e: unknown) =>
+            sink.log({ space: spaceId, level: 40, msg: "a run whose hand-in was refused could not be ended", place: "agent-read", attrs: { taskId, error: e instanceof Error ? e.message : String(e) } }),
+          );
+        },
+        chatWordsShut: async (threadId, seed) => {
+          const { id: agent } = seed.principal;
+          const { actingFor: asker } = seed;
+          const place = readPlace(seed);
+          if (place === undefined || asker === undefined) return "shut";
+          const reads = peekReads(place, agent, asker);
+          if (reads.length === 0) return "open";
+          const verdict = await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], chat: threadId, place, agent, asker }, behindCall(seed));
+          if (verdict !== "open") return verdict === "ask" ? "ask" : "shut";
+          return strangersElsewhere(db!, reads, threadId, threadChain) ? "ask" : "open";
+        },
+        ...(loaded.serving.get("gate") === "live"
+          ? {
+              textSource: createTextSource({
+                db: { all: (sql, ...args) => db!.all(sql, ...args), run: (sql, ...args) => db!.run(sql, ...args) },
+                records: { all: (sql, ...args) => spaceStore.open().tx.all(sql, ...args) },
+                now,
+                guest: (who) => {
+                  const info = access.snap.info(who);
+                  return info?.guest === true ? (info.p.name ?? "") : undefined;
+                },
+                subject: (type) => textSubjects.get(type),
+                threads: threadChain,
+                mark: async (threads, source) => {
+                  const r = await invokeRef("gate.taint.mark", { threads, source }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "gate" });
+                  if (r.status !== "ok") throw new Error("the mark was not saved");
+                },
+              }),
+            }
+          : {}),
+        ...(loaded.serving.get("gate") === "live"
+          ? {
+              pageFiles: createPageFilesGuard({
+                db: { all: (sql, ...args) => db!.all(sql, ...args) },
+                readOutside: (thread) => outsideChats(db!, threadChain(thread)).size > 0,
+                madeOutside: (ids) => showsOutside(db!, ids),
+                read: (person, cap, input) => keyHostCallAs!(cap, input, person),
+              }),
+            }
+          : {}),
         sourceGuard: createSourceGuard({
           db: { all: (sql, ...args) => db!.all(sql, ...args) },
           connectors: { all: (sql, ...args) => spaceStore.open().tx.all(sql, ...args) },
@@ -3703,10 +4292,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             await ensureThreadInChannel(r.id);
             return;
           }
+          if (r.type === "channel" && r.id !== null) {
+            await ensureChannelOutOfChat(r.id);
+            return;
+          }
           const key =
             r.type === "connector" ? r.id : r.id === null && r.type === "connection" ? (r.parent ?? null) : null;
           if (key && builtinConnectors.has(key)) await ensureBuiltinConnector(key);
         },
+        askCheck: (cap) => loaded.askCheck(cap),
         handler: (cap, v) =>
           whoamiWithDeferred(
             cap,
@@ -3812,16 +4406,35 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   if (typeof person === "string") await ensurePersonalCalendar(person);
                   return out;
                 }) as Handler;
-              // handing an agent to another person: ownership of the agent and its folder moves with the host's authority (ruling 88). The call itself was authorized (manage on the agent, and the Gate for a non-person);
-              // only this one call from this one capability is widened, and it is the host-only access.transfer_ownership
-              if (h && cap === "agents.set_owner")
+              // somebody is suspended or removed: what follows for that one person runs as the host (seams/leaver.ts), so the right to remove people is enough to finish it
+              if (h && LEAVER_CAPS.has(cap))
                 return ((ctx, input) =>
                   h(
                     {
                       ...ctx,
+                      ...peopleExtras?.(mod, ctx),
+                      call: callForLeaver(
+                        cap,
+                        String((input as { personId?: unknown } | null)?.personId ?? ""),
+                        ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>,
+                        (n, i) => system(n, i, ctx.trace),
+                      ),
+                    } as typeof ctx,
+                    input,
+                  )) as Handler;
+              // handing an agent to another person: ownership of the agent and its folder moves with the host's authority (ruling 88). The call itself was authorized (manage on the agent, and the Gate for a non-person);
+              // only this one call from this one capability is widened, and it is the host-only access.transfer_ownership
+              if (h && cap === "agents.set_owner")
+                return (async (ctx, input) => {
+                  // who pressed it: a private agent changes hands only when its own person did
+                  const acting = (ctx as { actingFor?: string | { id: string } }).actingFor;
+                  const by = (typeof acting === "string" ? acting : acting?.id) ?? ctx.principal.id;
+                  const out = await h(
+                    {
+                      ...ctx,
                       call: (name: string, callInput: unknown, opts?: unknown) =>
                         name === "access.transfer_ownership"
-                          ? hookRunner.call(name, callInput)
+                          ? hookRunner.call(name, { ...(callInput as object), by })
                           : (ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>)(
                               name,
                               callInput,
@@ -3829,7 +4442,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                             ),
                     } as typeof ctx,
                     input,
-                  )) as Handler;
+                  );
+                  // the files inside follow in the same step
+                  await syncAccess(true);
+                  return out;
+                }) as Handler;
               // changing a project's roles (a Lead, or a Space owner or admin who holds no grant on the project's things): the call was authorized by projects, which checked the right. The grants it writes or takes back
               // run as the host, and only a grant that carries this project's own source (project:<id>); the access module then lets the host write it only on the project or on a resource already carrying that source.
               // The project's own channel follows its roles the same way: putting a person or an agent in it, or taking them out, runs as the host, and only for this project's own channel (read from
@@ -3875,13 +4492,50 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                       (made.has(i.channelId) || (projectId !== "" && i.channelId === own()))
                     );
                   };
+                  const isLeadField = (name: string, callInput: unknown): boolean => {
+                    if (cap !== "projects.members.set" && cap !== "projects.members.remove") return false;
+                    const i = (callInput ?? {}) as { recordId?: unknown; patch?: object };
+                    const lead = name === "records.update" && Object.keys(i.patch ?? {}).join() === "lead";
+                    if (name !== "records.get" && !lead) return false;
+                    const its = db!.all(`SELECT "recordId" FROM projects_project WHERE "projectId" = ?`, projectId);
+                    return typeof i.recordId === "string" && its[0]?.["recordId"] === i.recordId;
+                  };
                   const pass = ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>;
+                  // a closed chat is for the people in it: the project brings nobody in for somebody outside (host/src/seams/project-chat-people.ts)
+                  const chat = own();
+                  const adds = cap === "projects.members.set" ? String((input as { principal?: unknown }).principal ?? "") : undefined;
+                  const seatsOne = cap === "projects.teammates.create" || (adds !== undefined && /^(usr|agt)_/.test(adds));
+                  const seats =
+                    chat !== null && seatsOne
+                      ? seatRule({
+                          ask: async () => (await hookRunner.call("chat.may_seat", { channelId: chat, ...(adds ? { adds } : {}) }, behindCall(ctx))) as Seat,
+                          byPerson: ctx.principal.kind === "person",
+                          callerCap: ctx.callerCap,
+                          traceId: ctx.trace.traceId,
+                        })
+                      : null;
                   return h(
                     {
                       ...ctx,
                       call: async (name: string, callInput: unknown, opts?: unknown) => {
-                        if (raised(name, callInput)) return system(name, callInput, ctx.trace);
-                        const out = await pass(name, callInput, opts);
+                        await seats?.check();
+                        if (raised(name, callInput)) {
+                          const way = seats?.way(name) ?? "program";
+                          if (way === "skip") return {};
+                          if (way === "caller") return pass(name, callInput, opts);
+                          return system(name, callInput, ctx.trace).catch((e: unknown) => {
+                            const code = (e as { error?: { code?: string } } | null)?.error?.code;
+                            if (!triesAsPerson({ cap, name, byPerson: ctx.principal.kind === "person", code })) throw e;
+                            return pass(name, callInput, opts);
+                          });
+                        }
+                        const out = await pass(name, callInput, opts).catch((e: unknown) => {
+                          // a project's own page may be closed to the Lead who changes its roles: who leads is written there all the same, and nothing else is
+                          const code = (e as { error?: { code?: string } } | null)?.error?.code;
+                          // a Lead who just took themselves off is outside by now, so the page reads as not there
+                          if ((code !== "permission.no_grant" && code !== "permission.not_found") || !isLeadField(name, callInput)) throw e;
+                          return system(name, callInput, ctx.trace);
+                        });
                         if (cap === "projects.create" && name === "channels.create") {
                           const id = (out as { channel?: { channelId?: unknown } } | null)?.channel?.channelId;
                           if (typeof id === "string") made.add(id);
@@ -3896,12 +4550,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               // back as the host, because the person leaving may not be the one who gave them. The call itself was authorized; only access.unshare with a chat: source is widened (modules/chat/handlers/owned.ts).
               if (h && (CHAT_LEAVES.has(cap) || CHAT_GIVES.has(cap))) {
                 const leaves = CHAT_LEAVES.has(cap);
+                // the call itself was authorized (who may take people out of this channel); only this one step runs as the host. With no person who takes over, the Space's owner has the channel
+                const endsManaging = async (i: { heir?: string }): Promise<unknown> => {
+                  const out = await hookRunner.call("access.taken_out", { ...i, heir: i.heir ?? access.owner() ?? undefined });
+                  await syncAccess(true);
+                  return out;
+                };
                 return ((ctx, input) =>
                   h(
                     {
                       ...ctx,
                       call: (name: string, callInput: unknown, opts?: unknown) =>
-                        chatHostCall(name, callInput, leaves, cap)
+                        name === "access.taken_out" && CHAT_TAKES_OUT.has(cap)
+                          ? endsManaging(callInput as { heir?: string })
+                          : chatHostCall(name, callInput, leaves, cap)
                           ? system(name, callInput, ctx.trace)
                           : (ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>)(
                               name,
@@ -3932,6 +4594,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           seal,
           queue: scheduleQueue,
           blobs,
+          readAs,
+          wordsAlong,
+          keys: { started: () => idem.started(now()), release: (k) => idem.clearStarted(k) },
           vault: (seed) =>
             createVaultService((c, i, sd) => invokeRef(c, i, sd), spaceId, seed, {
               fill: (h, into, at) => filler.fill(h, into, at),
@@ -3944,12 +4609,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         log: sinkLog,
         ...(gate ? { gate } : {}),
         personal,
+        license: lic.door,
         // P-H_16: an object a call creates is a resource in the same commit, so it is authorizable at once
         resources: createResourceRegistrar({
           events: registry.events,
           exists: (id) => access.snap.resource(id) !== undefined,
           resource: (id) => access.snap.resource(id),
           agentHome: (id) => homeScopeOf(db!, id)?.homeFolder ?? null,
+          places: taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())),
+          grantsOn: (id) => liveGrants(access.snap, id),
+          postingOf: (id) => postingGrants(access.snap.allGrantRecs(), id),
         }),
         madeFor: {
           clears: (agentId, resourceId) => {
@@ -3971,6 +4640,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 principal: person,
                 action: { perm: null, level },
                 resource: { type: "space", id: space },
+                now: now(),
               }).effect === "allow";
             return may("edit") ? "edit" : may("view") ? "view" : "none";
           },
@@ -3983,6 +4653,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 message:
                   "The event log failed verification, so this server is not accepting changes. Run vyre-server doctor.",
               });
+            // before the log has them: a listener may be handed the change as soon as it is there
+            if (b.thread) eventChats.note(b.events.map((e) => e.id), b.thread);
+            recordFiles.note(b);
             const stored = await Promise.all(b.events.map((e) => log!.append(toNew(e))));
             const out = stored.map((s, i) => fromStored(s, b.events[i]!));
             for (const s of stored) {
@@ -4011,7 +4684,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             return out;
           }),
         ),
+        stayedClosed: recordFiles.notice,
         audit: (r) => recordAudit(r),
+        // K5, fail closed: with the audit module deferred nothing that leaves the Space may begin (seams/audit.ts beginRecorder)
+        begin: beginRecorder(loaded.moduleExports.get("audit"), recordAudit),
+        // ctx.http is reads only for a capability not declared outward. The host records first: each non-outward capability that still writes through ctx.http is a capability that must say it leaves the Space,
+        // and the door cannot enforce until they do. The list is the log lines "http write by a capability not declared outward" (once per capability and method).
+        // a module that does not write through ctx.http today is enforced: its non-outward capabilities may only read. The modules that do are counted until they are moved (http-writers.ts)
+        httpWrites: (c) => (HTTP_WRITER_MODULES.has((c as { module?: string }).module ?? c.name.split(".")[0]!) ? "record" : "enforce"),
+        onHttpWrite: (a) => {
+          const key = `${a.cap}:${a.what}`;
+          if (loggedHttpWrites.has(key)) return;
+          loggedHttpWrites.add(key);
+          sinkLog.warn("http write by a capability not declared outward", { cap: a.cap, what: a.what });
+        },
         publish: (events) => {
           // the owner claimed the Space (their keys were stored): the link is spent, so the file that held it goes too
           if (
@@ -4031,6 +4717,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             // ruling 86: the claim also makes sure the owner has their Personal calendar (covers a start where the calendar module was not ready). It reads first, so nothing is duplicated.
             void ensurePersonalCalendar(access.owner() ?? "");
           }
+          // an erase has started: the copy made before the upgrade holds what the person asked to have erased, so it goes now, not at the next check (upgrade-backup.ts)
+          // and when it ends the check runs again, which counts this erase and so also catches a copy made after it started (the six-hourly job stays as the safety net)
+          if (events.some((e) => e.type === "erase.completed"))
+            void pruneCopiesNow?.().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the copy could not be checked after an erase", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
+          if (events.some((e) => e.type === "erase.started"))
+            void removeAllPreUpgradeCopies(paths.root)
+              .then((gone) => {
+                if (gone.length > 0) sink.log({ space: space ?? "-", level: 30, msg: "upgrade: the copy made before the upgrade was removed because an erase started", place: "upgrade", attrs: { copies: gone.length } });
+              })
+              .catch((e: unknown) => sink.log({ space: space ?? "-", level: 50, msg: "upgrade: the copy made before the upgrade could not be removed after an erase started", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
           recent.push(...events);
           if (recent.length > RING) recent.splice(0, recent.length - RING);
           hub?.publish(spaceId, events);
@@ -4092,6 +4788,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             }).then(() => undefined)
           : runAsScheduled(call);
       invokeRef = invoke;
+      spaceCall = async (cap, input) => {
+        const r = await invoke(cap, input, { space: space!, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "seam" });
+        if (r.status !== "ok") throw new Error(`${cap} was held for a person instead of running`);
+        return r.output;
+      };
       gitProxy = createGitProxy({
         spoolDir: path.join(paths.root, "git-spool"),
         space: spaceId,
@@ -4148,13 +4849,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             }),
             active: (agentId: string, person: string) =>
               access.snap.principal(agentId)?.status === "active" && access.snap.principal(person)?.status === "active",
+            // a setup grant stops applying the moment its giver no longer holds the manage right (modules/mcp/setup-grant.ts)
+            manages: (person: string) => access.snap.info(person)?.perms.has("access.manage") === true,
             spaceName: async () =>
               ((await dispatchSystem?.("spaces.get", {})) as { space?: { name?: string } } | undefined)?.space?.name ??
               cfg.spaceName ??
               "this Space",
             system: (cap: string, input: unknown) =>
               dispatchSystem ? dispatchSystem(cap, input) : Promise.reject(new Error("the server is starting")),
-            ...(process.env["VYRE_WEB_APP"] ? { webApp: process.env["VYRE_WEB_APP"] } : {}),
+            // where a person allows it in a browser: an address set by hand, else this same one when the app is served from here
+            ...(process.env["VYRE_WEB_APP"]
+              ? { webApp: process.env["VYRE_WEB_APP"] }
+              : (o.appDir !== undefined ? o.appDir : defaultAppDir())
+                ? { webApp: "" }
+                : {}),
           });
         };
         closers.push(() => stopMcpRuntime?.());
@@ -4272,9 +4980,75 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       syncAccess = async (force) => {
         await syncOnce(force);
         await healAgents().catch(() => undefined);
+        await settleAgentHomes();
+      };
+      // agent folders that belong to one person, or to a project, are taken off the open Agents folder (gateway/agent-homes.ts). Off until old agents have their sharing written, below
+      let homesReady = false;
+      const settleAgentHomes = async (): Promise<void> => {
+        if (!homesReady || cfg.spaceKind === "personal") return;
+        // a read that fails here stops the start: nobody is served while it is not known which folders are private
+        const changes = pendingHomeChanges(db!, access.snap);
+        for (const e of changes) {
+          try {
+            if (!log || chainBroken) throw new Error("the event log takes no writes");
+            const r = await log.appendResult({
+              id: `evt_agent_home_move_${globalThis.crypto.randomUUID().replaceAll("-", "")}`,
+              type: e.type,
+              sv: 1,
+              trace_id: "c0".repeat(16),
+              actor: "svc_host",
+              vis: "space",
+              entity: e.entity,
+              entity_id: e.id,
+              payload: e.payload,
+            });
+            if (!r.ok) throw new Error(r.message);
+            access.fold(r.event);
+            accessPending.push(toAccessEvent(r.event));
+          } catch (error) {
+            // a folder that cannot be written as closed is closed all the same: the change is folded without the log (seq -1), and a later start writes it. One that opens a folder waits for its write
+            if (e.payload.agent_home !== null) {
+              const unsaved = { seq: -1, type: e.type, payload: { ...e.payload, unsaved_home: true } };
+              access.fold(unsaved);
+              accessPending.push(unsaved);
+            }
+            sink.log({
+              space: spaceId,
+              level: 50,
+              msg: "access.agent_homes_failed",
+              place: "boot",
+              attrs: { error: error instanceof Error ? error.message : String(error) },
+            });
+          }
+        }
+        if (changes.length > 0) await syncOnce(true);
       };
       await syncAccess();
       await healAgents();
+      // what a chat call had saved and not announced when the last server was killed: before anyone can call, so it comes ahead of whatever is said next
+      await owed.replay({
+        commit: invoke.commitEvents!,
+        landed: (ids) => {
+          const events = openDb(paths.events, { readOnly: true });
+          try {
+            return ids.every((id) => events.all("SELECT 1 FROM events WHERE id = ?", id).length > 0);
+          } finally {
+            events.close();
+          }
+        },
+        exists: (id) => access.snap.info(id) !== null,
+        spaceOwner: () => access.owner() ?? null,
+      });
+      if (!chainBroken) {
+        // decoding every access event takes long on a large Space: the loop is given back as it goes
+        const decoded: typeof agentAccessEvents = [];
+        for (const e of agentAccessEvents) {
+          decoded.push({ ...e, payload: repairPayload(e.payload) });
+          await loopYield(UNIT_MS);
+        }
+        fillMakers(db!, decoded);
+        await loopTurn();
+      }
       // Once per Space, at the first start on the build that writes an agent's sharing with its birth (15 Nov 2026): the agents an admin or owner made before it stay shared with Everyone, as every member could use them
       // until then; a member's become their own. It runs here, after the access log is folded and the snapshot is current: who may share with Everyone and which agents already hold a grant are read from the snapshot, so an agent with ANY
       // grant is left exactly as it is. The marker says it ran, so an admin who narrows an agent later is never overruled by a start.
@@ -4350,7 +5124,48 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             attrs: { error: e instanceof Error ? e.message : String(e) },
           });
         }
+        try {
+          db!.run(`CREATE TABLE IF NOT EXISTS host_passes ("key" TEXT PRIMARY KEY, "at" INTEGER NOT NULL)`);
+          if (db!.all(`SELECT 1 FROM host_passes WHERE "key" = 'automations-private'`).length === 0) {
+            for (const row of privateAutomationRows(
+              db!,
+              (id) => access.snap.resource(id),
+              (person) => access.snap.principal(person)?.status === "removed",
+            )) {
+              const r = await log.appendResult({
+                id: `evt_res_private_${row.id}`,
+                type: "resource.created",
+                sv: 1,
+                trace_id: "c0".repeat(16),
+                actor: "svc_host",
+                vis: "participants",
+                entity: "resource",
+                entity_id: row.id,
+                payload: row as unknown as Record<string, unknown>,
+              });
+              if (!r.ok) throw new Error(r.message);
+              if (!r.duplicate) {
+                access.fold(r.event);
+                accessPending.push(toAccessEvent(r.event));
+              }
+            }
+            await syncAccess(true);
+            db!.run(`INSERT OR IGNORE INTO host_passes ("key", "at") VALUES ('automations-private', ?)`, now());
+          }
+        } catch (e) {
+          // not marked done, so the next start tries again, and the failure is said
+          sink.log({
+            space: spaceId,
+            level: 40,
+            msg: "access.automations_private_failed",
+            place: "boot",
+            attrs: { error: e instanceof Error ? e.message : String(e) },
+          });
+        }
       }
+      // the folders that exist already get the rule of this build now, before anybody calls
+      homesReady = true;
+      await syncAccess();
       // the last scan of the boot's events is done: the lists are let go, with the payloads decoded from them (lib/decode-payload.ts keeps a decoded payload as long as its bytes live)
       agentAccessEvents.length = 0;
       ownedScan.length = 0;
@@ -4626,12 +5441,40 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       matchProven = (key, who, person) => matchProvenAddress((n, i) => hookRunner.call(n, i), key, who, person);
       peopleExtras = createPeopleExtras({
+        now,
+        places: {
+          // a guest takes no place, and someone already in one keeps it
+          full: (role) => (role === "rol_guest" ? null : coveredWhenFull(lic.keeper, peopleInPlaces(access.snap, db!).size)),
+          toInvite: (role) => (role === "rol_guest" ? null : coveredWhenFull(lic.keeper, peopleInPlaces(access.snap, db!).size + heldByInvites(db!, now()))),
+          fullFor: (person) => {
+            const taken = peopleInPlaces(access.snap, db!);
+            return taken.has(person) || !takesPlace(access.snap.info(person)) ? null : coveredWhenFull(lic.keeper, taken.size + heldByInvites(db!, now()));
+          },
+          fullForGuests: (people) => coveredWithout(lic.keeper, access.snap, people, db!, heldByInvites(db!, now())),
+        },
+        events: () => eventLog,
         githubTickets,
         access: () => access.snap,
         stale: (id) => staleFor(id),
         db: db!,
         recoveryCommit: createRecoveryCommit({ db: db!, now }),
         call: (n, i, as) => hookRunner.call(n, i, as),
+        reads: async (cap, input, as) =>
+          invoke(cap, input, { space: space!, principal: as.principal, origin: "engine" }).then(
+            (r) => r.status === "ok",
+            (e: unknown) => {
+              // refused, or not there for them, is an answer; anything else is a fault
+              if (e instanceof HostError && (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))) return false;
+              throw e;
+            },
+          ),
+        asPerson: async (cap, input, person) => {
+          const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "seam" });
+          if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
+          return r.output;
+        },
+        warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "people", ...(attrs ? { attrs } : {}) }),
+        leftBehind: (person) => void leftBehind.add(person),
         keyring,
         ...(keyWraps ? { wraps: keyWraps } : {}),
         sso: { tickets: ssoTickets },
@@ -4792,7 +5635,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   },
                 ],
               },
-              { space: spaceId, principal: { kind: "agent", id: t.agentId }, actingFor: t.asker, origin: "engine" },
+              { space: spaceId, principal: { kind: "agent", id: t.agentId }, actingFor: t.asker, origin: "engine", enginePost: true },
             );
           } catch {
             /* the line is a courtesy: the stop goes on */
@@ -4924,8 +5767,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // under the Space: the first call that names one moves it into its channel, once, so a guest invited to an old channel can use it too. The same rule decides both, from the chat's own row.
       const movingThread = new Map<string, Promise<void>>();
       const ensureThreadInChannel = async (id: string): Promise<void> => {
-        const have = access.snap.resource(id);
-        if (!have || have.type !== "thread") return;
+        const known = access.snap.resource(id);
+        if (known && known.type !== "thread") return;
         let row:
           | {
               kind?: string | null;
@@ -4944,6 +5787,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return;
         }
         if (!row) return;
+        // the chat of a channel that was made from a private chat was never registered: it comes in now, owned by who owns the channel
+        const channel = !known && row.kind === "channel" && row.channelId ? access.snap.resource(row.channelId) : undefined;
+        if (!known && !channel) return;
+        if (row.kind === "channel" && row.channelId) await ensureChannelOutOfChat(row.channelId);
+        const have = known ?? { id, type: "thread", parent_id: spaceId, label: 0, owner_id: channel!.owner_id, holds: 0 };
         // a reply thread is a titled-by-nobody thread under a message (a teammate's handoff thread always carries its note as its title)
         const reply = row.kind === "thread" && !row.title && !!row.parentMessageId;
         // a reply thread follows the thread it replies in, so that one is moved first
@@ -4953,7 +5801,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           (t) => underChannelOf((x) => access.snap.resource(x), t),
         );
         const moved = threadMoveInto(have, home, home !== null && access.snap.resource(home) !== undefined);
-        if (moved === null) return;
+        if (moved !== null) await moveHome(moved);
+      };
+      // A channel made from a private chat was filed in that chat before 24 Dec 2026: the first call that names it or its chat puts it under the Space.
+      const ensureChannelOutOfChat = async (id: string): Promise<void> => {
+        const moved = channelMoveOut(access.snap.resource(id), spaceId);
+        if (moved !== null) await moveHome(moved);
+      };
+      const moveHome = async (moved: ResourceRow): Promise<void> => {
+        const id = moved.id;
         let p = movingThread.get(id);
         if (!p) {
           p = (async () => {
@@ -4968,7 +5824,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               entity_id: id,
               payload: moved as unknown as Record<string, unknown>,
             });
-            if (!r.ok) throw new Error(`could not move the thread ${id} into its channel: ${r.message}`);
+            if (!r.ok) throw new Error(`could not move the ${moved.type} ${id}: ${r.message}`);
             if (!r.duplicate) {
               access.fold(r.event);
               accessPending.push(toAccessEvent(r.event));
@@ -5538,6 +6394,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         warn: (msg, attrs) =>
           sink.log({ space: spaceId, level: 30, msg, place: "notifications", ...(attrs ? { attrs } : {}) }),
       });
+      // How a goal's number or a Watchdog rule is read: as a call of the person it belongs to, or of the agent that started it for them, so it is refused whatever they are refused.
+      type ReadCtx = { space: string; trace: { traceId: string; spanId: string } };
+      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string }, cap: string, input: unknown): Promise<unknown> => {
+        if (ctx.space !== spaceId) throw new Error("That belongs to another Space.");
+        const principal = who.agent ? { principal: { kind: "agent" as const, id: who.agent }, actingFor: who.person } : { principal: { kind: "person" as const, id: who.person } };
+        const r = await invoke(cap, input, { space: spaceId, ...principal, origin: "engine", trace: ctx.trace });
+        if (r.status !== "ok") throw new Error("Reading it waits for an approval.");
+        return r.output;
+      };
       const hostDrivers: Record<string, SeamDriver> = {
         // Word to PDF: LibreOffice where this machine has it, else the converter image through the machine's Docker engine, or on a Team server through the sites runner (which alone holds the socket and lets
         // only the converter image run); nothing where neither answers, and the module then sets the words in its plain look
@@ -5586,6 +6451,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }),
         // the updates module: the compiled-in release key, the GitHub Releases feed and the vyre-server installer (P-L7b_17)
         configureUpdates: () => createUpdatesHost({ version: cfg.version }),
+        // the Vyre license calls in Settings (host/src/seams/license.ts)
+        configureLicense: () => lic.host,
         // A Kit is a resource in the access projection (type "kit") so that the capabilities on it can be authorized. The module cannot create resources, so the host does: one
         // resource.created per Kit, with an id made from the Kit's own, so the same Kit is the same event after a reboot (the log refuses a duplicate id) and the fold is the same.
         setKitsHost: () =>
@@ -5748,6 +6615,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }),
         // the Run executor: the plan and the step runner for a Run come from the Automation and steps-core through their host calls (P-L6_24)
         setRunsHost: () => runsHost,
+        // a goal's number is read as a call of its owner's own, or of the agent that started it for them: never with the server's access or that of whoever pressed refresh
+        setGoalsHost: () => ({ readAs: readAsWriter }),
+        // a Watchdog rule reads as the person who wrote it, never as the server's clock that looks at it
+        setWatchdogHost: () => ({
+          readAs: (ctx: ReadCtx, who: { person: string }, cap: string, input: unknown) => readAsWriter(ctx, { person: who.person }, cap, input),
+        }),
         setEventsDispatch: () => system,
         // erase reaches the append-only log (P-CC_41): governance asks the log worker to tombstone payloads, and a restore replays the seqs it kept
         setEventsCompact: () => {
@@ -5961,6 +6834,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     | undefined
                 )?.({ db: db! }, id, t, now())
               )?.principal ?? null,
+            spendLink: async (id, t) =>
+              (await (sitesExports?.["spendSigninLink"] as ((db: unknown, id: string, t: string, n: number) => Promise<string | null>) | undefined)?.(db!, id, t, now())) ?? null,
             // the same rule as an artifact's address: the owner, an active member for a Space site, or a grant on the site for a private one; asked on every request
             may: (p, x) =>
               (p === x.owner && access.snap.principal(p)?.status === "active") ||
@@ -5970,6 +6845,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   principal: p,
                   action: { perm: null, level: "view" },
                   resource: { type: "site", id: x.siteId },
+                  now: now(),
                 }).effect === "allow"),
             checkPassword: (g, h) =>
               (sitesExports?.["checkPassword"] as (g: string, h: string) => Promise<boolean>)(g, h),
@@ -6264,6 +7140,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     principal: got.principal,
                     action: { perm: null, level: "view" },
                     resource: { type: "site", id },
+                    now: now(),
                   }).effect === "allow");
               return may ? got.route : null;
             },
@@ -6384,6 +7261,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ...{
               workspaces: {
                 ...((workspaceRuntime() ?? {}) as object),
+                ...(process.env["VYRE_KEY_HELPER_SOCKET"] ? { keyHelper: process.env["VYRE_KEY_HELPER_SOCKET"] } : {}),
                 nodes: {
                   ask: (nodeId: string, kind: string, input: unknown, timeoutMs?: number) =>
                     computeStream.ask(nodeId, kind, input, timeoutMs),
@@ -6695,10 +7573,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             : null,
         // the turn engine: capabilities run for a person through this pipeline, the agent speaks into chat as itself, and the session opener's ports come from the Vault (P-L2_23)
         setEngineHost: (d) =>
-          (engineSeam = createEngineHost({
+          (engineSeam = withBudgetDoor(createEngineHost({
             space: spaceId,
             invoke,
             now,
+            // every model step holds its ceiling at the Space's budget door and settles to what it cost (K9)
+            stepBudget: (stepBudgetPort ??= createStepBudgetPort({ now, log: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "engine", ...(attrs ? { attrs } : {}) }), call: system, mayUse: (person, projectId) => authorize(access.snap, { principal: person, action: { perm: null, level: "use" }, resource: { type: "project", id: projectId }, now: now() }).effect === "allow", callAs: (person, cap, input) => invoke(cap, input, { space: spaceId, principal: { kind: "person", id: person }, origin: "engine" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)))) })),
             keyHeld: (p) => {
               const k = keyring.get(p);
               k?.fill(0);
@@ -6711,6 +7591,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             },
             putToSlot,
             gitProxy: gitPort,
+            everyone,
+            members,
+            readsChat: (people, chat) => people.every((p) => readsChat(p, chat)),
             // each person on their own grants, never as anyone's agent: the answer check of a shared chat (gap 6)
             mayAll: (people, action, resource) =>
               people.every((p) => {
@@ -6723,6 +7606,38 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   return false;
                 }
               }),
+            chatLabel: (threadId) =>
+              chatLabel(
+                {
+                  resource: (id) => access.snap.resource(id),
+                  thread: (id) =>
+                    db!.all("SELECT channelId, parentThreadId FROM chat_thread WHERE id = ?", id)[0] as
+                      | { channelId?: string | null; parentThreadId?: string | null }
+                      | undefined,
+                },
+                threadId,
+              ),
+            agentPersonIn: (threadId, agentId) => {
+              return agentPersonIn(
+                {
+                  parentOf: (id) =>
+                    (db!.all("SELECT parentThreadId FROM chat_thread WHERE id = ?", id)[0] as { parentThreadId?: string | null } | undefined)?.parentThreadId ?? null,
+                  sits: (id, agent) =>
+                    db!.all('SELECT 1 FROM chat_thread_agent WHERE thread = ? AND "agentId" = ? AND deleted_at IS NULL', id, agent).length > 0,
+                  people: (id) =>
+                    (db!.all("SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL", id) as { principal: string }[]).map((r) => r.principal),
+                  ownerOf: (agent) =>
+                    (db!.all('SELECT "ownerId" FROM agents_agent WHERE id = ? AND "deletedAt" IS NULL', agent)[0] as { ownerId?: string } | undefined)?.ownerId,
+                  mayUse: (person, agent) =>
+                    !staleFor(person) &&
+                    authorize(access.snap, { principal: person, action: { perm: null, level: "use" }, resource: { type: "agent", id: agent }, now: now() }).effect === "allow",
+                  inOpenChannel: (id) =>
+                    db!.all("SELECT 1 FROM chat_thread t JOIN chat_channel c ON c.id = t.channelId WHERE t.id = ? AND c.visibility = 'public'", id).length > 0,
+                },
+                threadId,
+                agentId,
+              );
+            },
             publishTurn: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
             publishTyping: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
             log: (msg, attrs) =>
@@ -6769,7 +7684,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               engineTurns = n;
               machinesSync();
             },
-          })),
+          }))),
         // Report a problem: the bundle sources (the person's last actions from the log, the versions) and the reports.vyre.run client, signed with a key derived from this Space's seal key
         configureReports: () =>
           createReportsHost({
@@ -6843,8 +7758,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           secret: (_ctx: unknown, handle: string) =>
             d.vault.secret(handle.startsWith("#") ? handle : `#${handle}`, d.space),
         }),
-        setEventsHost: () =>
-          createEventsHost({
+        setEventsHost: () => {
+          const h = createEventsHost({
             reader: {
               source: { read: (q) => spaceLog.read(q), head: async () => (await spaceLog.currentHead()).seq },
               access: () => access.snap,
@@ -6862,7 +7777,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 ),
               // a chat's readers and an agent's visibility (a person's Assistant) are decided by their modules, the same reads the person's own screen makes
               moduleView: async (person, type, id) => {
-                if (type !== "thread" && type !== "agent" && type !== "channel") return undefined;
+                if (type !== "thread" && type !== "agent" && type !== "channel" && type !== "run") return undefined;
                 // kept for a few seconds so a feed read over thousands of events asks each chat once, not once per page; a person removed from a chat stops reading its events within that time
                 const k = `${spaceId}\u0000${person}\u0000${id}`,
                   t = now();
@@ -6875,7 +7790,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     principal: { kind: "person" as const, id: person },
                     origin: "engine" as const,
                   };
-                  if (type === "channel") {
+                  if (type === "run") {
+                    // work in a private chat is as closed as the chat: its events carry its name, its result and an agent's note
+                    ok = (await hookRunner.call("runs.shut_to_me", { runId: id }, { principal: as.principal })) !== true;
+                  } else if (type === "channel") {
                     // the chat module's own read, as channels.list answers it (not the Console's governance view, which lets an admin see that an invite-only channel exists): a public channel is read
                     // by whoever channels.get lets in; an invite-only one only by someone who reads its main thread (a member)
                     const r = await invoke("channels.get", { channelId: id }, as);
@@ -6914,7 +7832,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               now,
               ...(o.seams?.postFetch ? { fetch: o.seams.postFetch } : {}),
             },
-          }),
+          });
+          eventLog = h.events;
+          return h;
+        },
         // the git module: working trees under the data directory; a GitHub token arrives only through ctx.vault.fill (git_credential), which waits on the Vault module (w12a, P-L7_LIVE)
         setGitHost: () => ({
           treesDir: path.join(paths.root, "trees"),
@@ -6922,6 +7843,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           takeCredential: (ref: string) => {
             const v = gitCredentials.get(ref);
             gitCredentials.delete(ref);
+            return v;
+          },
+        }),
+        setDatabaseHost: () => ({
+          takeAddress: (ref: string) => {
+            const v = databaseAddresses.get(ref);
+            databaseAddresses.delete(ref);
             return v;
           },
         }),
@@ -7057,6 +7985,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   message: "No page in your Chrome is waiting for that login. Open Vyre for Chrome and try again.",
                 });
             },
+            database_address: (f: { value: string; ref: string }) => {
+              databaseAddresses.set(f.ref, f.value);
+            },
             ...o.seams?.vaultSinks,
             http_header: (
               filled: Parameters<typeof connectorPort.sink>[0],
@@ -7090,6 +8021,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 principal: asker,
                 action: { perm: null, level: "use" },
                 resource: { type: "vault_item", id: itemId },
+                now: now(),
               }).effect === "allow",
           ),
         // the same reading of a key reference for the module (the held test read's card names the item a person approves)
@@ -7110,7 +8042,28 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             if (
               typeof i.handle === "string" &&
               typeof i.id === "string" &&
-              (i.yourLevel === "use" || i.yourLevel === "edit" || i.yourLevel === "manage")
+              (i.yourLevel === "use" || i.yourLevel === "view" || i.yourLevel === "edit" || i.yourLevel === "manage")
+            )
+              ids.set(i.handle.toLowerCase(), i.id);
+          return ids;
+        },
+        setKeyChangeableBy: () => async (person: string) => {
+          const ids = new Map<string, string>();
+          const r = await invoke(
+            "vault.items.list",
+            { limit: 500 },
+            { space: spaceId, principal: { kind: "person", id: person }, origin: "gate" },
+          );
+          const items =
+            r.status === "ok"
+              ? ((r.output as { items?: { id?: unknown; handle?: unknown; yourLevel?: unknown }[] } | null)?.items ??
+                [])
+              : [];
+          for (const i of items)
+            if (
+              typeof i.handle === "string" &&
+              typeof i.id === "string" &&
+              (i.yourLevel === "edit" || i.yourLevel === "manage")
             )
               ids.set(i.handle.toLowerCase(), i.id);
           return ids;
@@ -7152,6 +8105,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 })()
               : {}),
           }),
+        // the room of a huddle speaks through the live socket (frames are ephemeral); read at call time, the hub is built after the seams
+        setHuddlesHost: () =>
+          createHuddlesHost({ agents: () => (huddleAsks ? huddleAsks.agents() : Promise.reject(new Error("The Space is not ready."))), postAs: (p, t, b, k) => (huddleAsks ? huddleAsks.postAs(p, t, b, k) : Promise.reject(new Error("The Space is not ready."))), mayOpen: (p, t) => (mayOpenThread ? mayOpenThread(p, t) : Promise.reject(new Error("The Space is not ready."))), live: () => hub, guests: huddleStreams, publicBase: () => publicOrigin()?.origin ?? null, turn: turnRelay }),
         ...(o.seams?.drivers ?? {}),
       };
       const setters = o.seams?.setters ?? loaded.hostSeams;
@@ -7173,6 +8129,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             return r.output;
           },
         }));
+        await loopTurn(); // wiring builds the computer, terminal and report hosts in one stretch: it gets a turn to itself
         seams = wireSeams(setters, {
           vault: o.vault ?? vaultPort,
           space: spaceId,
@@ -7227,6 +8184,34 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         } else db!.run("DELETE FROM health_probe WHERE name = ?", "module_drivers");
       }
 
+      // before anything may start an automation: those of people who are gone stop working with somebody else's rights. Every start, so what a failure left behind is found too
+      const leftFailed = (attrs: Record<string, unknown>, e: unknown): void =>
+        sink.log({ space: spaceId, level: 40, msg: "automations.left_failed", place: "people", attrs: { ...attrs, error: e instanceof Error ? e.message : String(e) } });
+      handOnLeft = async (only) => {
+        if (loaded.serving.get("automations") !== "live") return true;
+        let whole = true;
+        try {
+          await handOnLeftAutomations(
+            {
+              db: db!,
+              resource: (id) => access.snap.resource(id),
+              gone: (person) => access.snap.principal(person)?.status === "removed",
+              spaceOwner: () => access.owner() ?? null,
+              call: (name, input) => hookRunner.call(name, input),
+              failed: (automationId, e) => {
+                whole = false;
+                leftFailed({ automationId }, e);
+              },
+            },
+            only,
+          );
+        } catch (e) {
+          whole = false;
+          leftFailed({}, e);
+        }
+        return whole;
+      };
+      await handOnLeft();
       consumersReady = true; // the seams are wired: the consumers may run now (the end of boot pumps what committed meanwhile)
 
       // Repair legacy Personal roots before any HTTP request can use an inherited Space grant.
@@ -7278,6 +8263,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       } catch {
         /* a Space without an Inbox has no table to repair */
       }
+
+      // An approved act that was running when the last server stopped is a question again, with a warning on its card. Before the server listens and before Runs go on: nothing of this server is being sent yet.
+      if (loaded.serving.get("gate") === "live")
+        await hookRunner.call("gate.recover", {}).catch((e: unknown) =>
+          sink.log({
+            space: spaceId,
+            level: 50,
+            msg: "gate.recover_failed",
+            place: "boot",
+            attrs: { error: e instanceof Error ? e.message : String(e) },
+          }),
+        );
 
       // Runs the last server left queued or running are driven again from their step log (P-L6_24). Started, not awaited: boot does not wait for a Run, and shutdown waits for it.
       if (loaded.serving.get("runs") === "live") {
@@ -7356,6 +8353,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         | (() => Promise<string[] | void>)
         | undefined;
       if (startSchema) {
+        await loopTurn();
         // started, not awaited: boot does not wait for the seed (most starts never touch schema), and every schema call waits for it, so none sees a half-seeded Space
         const seeding = startSchema()
           .then((pruned) => {
@@ -7396,8 +8394,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         await syncAccess();
       }
 
-      const owner = (): string => access.owner() ?? cfg.owner ?? "usr_owner";
-
       // A restore brought an older Space back. What was erased since is erased again, as the host, before any request is served (spec 2.26, ARCH 7.10). If it cannot be done the Space does not open.
       const kept = loaded.serving.get("governance") === "live" ? readRestoredTombstones(paths.root) : null;
       if (kept) {
@@ -7433,6 +8429,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           place: "boot",
           attrs: { count: replayed?.count ?? 0 },
         });
+        // a failure here keeps the tombstones, so the next start does both again
+        if (kept.tombstones.length) scrubRestoredDatabases(paths.root);
         clearRestoredTombstones(paths.root);
       }
       // Identity comes from the bearer token alone (host/src/daemon/session.ts): a device session row gives the person and the device; the x-vyre-device header and ?device= are ignored.
@@ -7622,14 +8620,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ? { space: s.space, principal: s.principal, ...(s.actingFor ? { actingFor: s.actingFor } : {}) }
             : null;
         },
-        allow: (c, r) =>
+        allow: async (c, r) =>
           !staleFor(c.principal.id) &&
-          authorize(access.snap, {
-            principal: c.principal.id,
-            ...(c.actingFor ? { actingFor: c.actingFor } : {}),
-            ...blobReadCheck(r),
-            now: Date.now(),
-          }).effect === "allow",
+          (await blobAllow(
+            r,
+            (check) =>
+              authorize(access.snap, {
+                principal: c.principal.id,
+                ...(c.actingFor ? { actingFor: c.actingFor } : {}),
+                ...check,
+                now: now(),
+              }).effect === "allow",
+            async (fileId) =>
+              ((await hookRunner.call("files.in_trash", { fileId })) as { trashed: boolean }).trashed,
+          )),
         // the bytes of an upload slot (files.upload_url): the Files module seals them; the slot's one-time token is the authority
         put: async (a) =>
           (await hookRunner.call("files.put_upload", {
@@ -7668,6 +8672,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             return r.output as { session: string };
           },
         });
+      // GET /portal/files/<token>: the download behind a file link; the portal module checks the link and what the client may see
+      portalFileRoute = createPortalFileRoute({
+        now,
+        open: async (token) => {
+          if (!dispatchSystem) return null;
+          try {
+            return (await dispatchSystem("portal.file_open", { token })) as OpenedFile;
+          } catch {
+            return null;
+          }
+        },
+      });
       // GET /share/project/<token>: the read-only link a client opens without signing in; the projects module decides whether the token still works (P-SEC_10)
       shareRoute = createShareRoute({
         view: async (token) => {
@@ -7709,6 +8725,50 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         shell: signShell,
         asset: signAsset,
       });
+      // /p/huddle/<token>/...: the guest holds no session and the link is all they have, so the host runs the two guest calls as itself; the huddles module decides what a link may do
+      huddleAsks = {
+        agents: async () => {
+          if (!hooks) throw new Error("The Space is not ready.");
+          return (await hooks.call("agents.voices", {})) as Array<{ id: string; name: string; voice?: string }>;
+        },
+        postAs: async (personId, threadId, body, idempotencyKey) => {
+          const r = await invoke("chat.post", { threadId, body, idempotencyKey }, { space: spaceId, principal: { kind: "person", id: personId } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" });
+          if (r.status !== "ok") throw new Error("The line could not be posted.");
+        },
+      };
+      mayOpenThread = async (person, threadId) => {
+        // a suspended person is still on the chat's list, and the call below is made for them without signing them in, so it would not notice
+        const standing = access.snap.principal(person)?.status;
+        if (standing !== undefined && standing !== "active") return false;
+        // asked the chat's own way, by reading the chat as them: the general access check allows every member, whoever is in the chat
+        try {
+          const r = await invoke("threads.get", { threadId }, { space: spaceId, principal: { kind: "person", id: person } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" });
+          return r.status === "ok";
+        } catch (e) {
+          if (e instanceof HostError && (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))) return false;
+          throw e;
+        }
+      };
+      relaySecret = async () => {
+        const r = await invoke("huddles.relay_secret", {}, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
+        if (r.status !== "ok") throw new Error("the relay secret was held");
+        return (r.output as { secret: string }).secret;
+      };
+      relayCheck = async (huddleId, who) => {
+        try {
+          const r = await invoke("huddles.relay_check", { huddleId, who }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
+          return r.status === "ok" && (r.output as { ok?: boolean }).ok === true;
+        } catch {
+          return false;
+        }
+      };
+      huddleGuestRoute = createGuestRoute({
+        streams: huddleStreams,
+        call: (cap, input) =>
+          invoke(cap, input, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" }).then((r) =>
+            r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)),
+          ),
+      });
       // GET /f/<slug> and /book/<slug> (P-L8_19): the public form pages. A visitor is an act_anon actor; the forms module answers for a published form of the right kind, and an upload goes to the form's Files folder
       {
         const formsNs = loaded.moduleExports.get("forms");
@@ -7743,6 +8803,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           db: scopedDb("forms", db!, "0".repeat(32)),
           trace: { traceId: "0".repeat(32), spanId: "0".repeat(16) },
           log: { debug() {}, info() {}, warn() {}, error() {} },
+        });
+        const asHost = (cap: string, input: Record<string, unknown>, principal: { kind: "service"; id: string }) =>
+          invoke(cap, input, { space: spaceId, principal, preAuth: principal.id === SYSTEM_PRINCIPAL.id, origin: "hook" }).then(
+            (r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))),
+          );
+        tvRoute = createTvRoute({
+          host: (cap, input) =>
+            asHost(cap, cap === "tv.code" ? { ...input, idempotencyKey: globalThis.crypto.randomUUID() } : input, { ...SYSTEM_PRINCIPAL }),
+          slides: (as) => asHost("tv.show", {}, { kind: "service", id: as }) as Promise<{ slides: unknown[]; today: string }>,
         });
         if (viewOf) {
           // the visitor has no session to authorize and the token is all they hold, so the host runs this as itself
@@ -8210,6 +9279,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const fast = o.intervals?.fast ?? 15_000,
     slow = o.intervals?.slow ?? 60_000;
   const group = (names: ProbeName[]): ProbeName[] => names.filter((n) => relevant.includes(n));
+  // an online Space asks Vyre for a fresh license file once a day; the activation keeps its own gap, so the tick is cheap
+  scheduler.add({ name: "license.renew", schedule: { everyMs: 3_600_000 }, run: async () => void (await licenseRenew()) });
+  scheduler.add({ name: "license.upgrade_reminder", schedule: { everyMs: 6 * 3_600_000 }, run: async () => upgradeReminder() });
   // a signed-out person's key leaves memory within the interval, not whenever someone next reads it
   scheduler.add({
     name: "keyring.sweep",
@@ -8327,6 +9399,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           await hooks?.runPeriodic(p.name);
         },
       });
+    scheduler.add({
+      name: "automations.left",
+      schedule: { everyMs: o.intervals?.slow ?? 60_000 },
+      run: async () => {
+        for (const person of [...leftBehind]) {
+          if (access.snap.principal(person)?.status !== "removed" || !(await handOnLeft?.(person))) continue;
+          leftBehind.delete(person);
+          await hooks?.runPeriodic("automations.handed_on_tell"); // the new owner hears now, not at the next look
+        }
+      },
+    });
     scheduler.add({
       name: "logs.cap",
       schedule: { everyMs: 60_000 },
@@ -8541,8 +9624,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               blobRoute?.handle(req, res) ||
               formsPageRoute?.handle(req, res) ||
               unsubscribeRoute.handle(req, res) ||
+              tvRoute?.handle(req, res) ||
               shareRoute?.handle(req, res) ||
               portalLinkRoute?.handle(req, res) ||
+              portalFileRoute?.handle(req, res) ||
               exportRoute.handle(req, res) ||
               webhookRoute.handle(req, res) ||
               computeRoute.handle(req, res) ||
@@ -8597,6 +9682,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     await scheduler.start();
     // the update's one-time step: a connector a person published, bound to a key by a person who may use it, keeps its hosts; nothing else is adopted, now or at request time
     void adoptBindingsOnce?.();
+    // The hourly job first runs an hour from now, and a Space that is closed sooner would never renew. Ask once now, without
+    // holding up the start: a Space with no way out waits for its request to time out.
+    void licenseRenew({ starting: true }).catch((e) => sink.log({ space: space ?? "-", level: 40, msg: "license.renew_failed", place: "license", attrs: { error: String((e as Error).message) } }));
     return Promise.resolve({ exited: new Promise<UnitExit>(() => {}), stop: () => scheduler.stop() });
   };
 
@@ -8614,6 +9702,41 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       );
     }
     await runProbes();
+    // the server started cleanly: the data folder is now in this release's format (a failed start leaves the older mark, so the next start finds the first copy and tries again), and the data steps of an
+    // upgrade (chats under their projects, reply chains folded) run in the background; each is resumable and writes its mark only when it finished (upgrade-1-to-2.ts)
+    if (hasSpace && db && spaceCall) {
+      const stepDb = db;
+      const call = spaceCall;
+      markDataFormat(paths.root, now());
+      startedClean = true;
+      // the copy made before the upgrade goes after 30 days, and sooner if someone was erased since it was made (the copy still holds them); checked now and every six hours
+      const pruneCopies = async (): Promise<void> => {
+        // an erase counts when it ran (governance.erase.list), whether or not it left a tombstone: a record erased into the trash leaves none, and the copy still holds it
+        const newest = async (cap: string, key: "erasures" | "tombstones"): Promise<number> => {
+          const out = (await call(cap, { limit: 500 }).catch((e: unknown) => {
+            sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the erasures could not be read, so the copy was kept", place: "upgrade", attrs: { cap, error: e instanceof Error ? e.message : String(e) } });
+            return null;
+          })) as Record<string, Array<{ at?: number }> | undefined> | null;
+          return (out?.[key] ?? []).reduce((m, t) => Math.max(m, typeof t.at === "number" ? t.at : 0), 0);
+        };
+        const newestErase = Math.max(await newest("governance.erase.list", "erasures"), await newest("governance.tombstones.list", "tombstones"));
+        const gone = prunePreUpgradeCopies(paths.root, now(), newestErase);
+        if (gone.length > 0) sink.log({ space: space ?? "-", level: 30, msg: "upgrade: the copy made before the upgrade was removed", place: "upgrade", attrs: { copies: gone.length } });
+      };
+      pruneCopiesNow = pruneCopies;
+      void pruneCopies().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the copy could not be checked for removal", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
+      scheduler.add({ name: "upgrade.copy_prune", schedule: { everyMs: 6 * 3_600_000 }, run: pruneCopies });
+      void upgradeReminder().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "license: the upgrade reminder could not be sent", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
+      void runUpgradeSteps({
+        db: stepDb,
+        invoke: call,
+        now,
+        log: (msg, attrs) => sink.log({ space: space ?? "-", level: 30, msg, place: "upgrade", ...(attrs ? { attrs } : {}) }),
+        pause: () => loopYield(UNIT_MS),
+      }).catch((e: unknown) =>
+        sink.log({ space: space ?? "-", level: 50, msg: "upgrade: the data steps could not run", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }),
+      );
+    }
     sampleMachine();
     reportNetwork();
     // the gateway is bound, so the upstream port is known; not awaited, so a Caddy that does not answer yet never holds up the start

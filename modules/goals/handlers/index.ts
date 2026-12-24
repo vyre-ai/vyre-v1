@@ -8,6 +8,8 @@ import {
   confirm,
   count,
   create,
+  pendingRaise,
+  projectBudgets,
   extend,
   finish,
   folder,
@@ -27,16 +29,28 @@ import {
   stop,
   update,
   wakeClaim,
+  keyBack,
 } from "./caps.ts";
+import { budgetCard } from "./budget.ts";
+import { quietUntil } from "./quiet.ts";
+import { boardAdd, boardGet, criteriaCheck, criteriaSet } from "./pages.ts";
 
 export const handlers = {
   "goals.activity": activityList,
   "goals.ask": ask,
+  "goals.board.list": boardGet,
+  "goals.board.add": boardAdd,
   "goals.brief": brief,
   "goals.checklist.tick": checklistTick,
   "goals.complete": complete,
   "goals.confirm": confirm,
   "goals.count": count,
+  "goals.budget_card": budgetCard,
+  "goals.pending_raise": pendingRaise,
+  "goals.quiet_until": quietUntil,
+  "goals.project_budgets": projectBudgets,
+  "goals.criteria.check": criteriaCheck,
+  "goals.criteria.set": criteriaSet,
   "goals.create": create,
   "goals.extend": extend,
   "goals.finish": finish,
@@ -57,4 +71,5 @@ export const handlers = {
   "goals.stop": stop,
   "goals.update": update,
   "goals.wake_claim": wakeClaim,
+  "goals.key_back": keyBack,
 };

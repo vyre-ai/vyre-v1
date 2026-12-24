@@ -1,0 +1,2 @@
+- Projects: you can add people to a project your Assistant made for you. If adding somebody is refused part way, they keep exactly what they had before, and the refusal is a plain sentence.
+- Projects: ask your Assistant for a project with colleagues in it and it makes the project at once, then tells you who you still have to add.

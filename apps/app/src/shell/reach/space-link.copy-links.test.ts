@@ -28,6 +28,7 @@ const OPENS: [via: string, link: string, expect: unknown][] = [
   ["agent share sheet", itemLink("agent", "agt_1", BASE), subj("agent", "agt_1")],
   ["add-sheet and project page: a person", itemLink("person", "usr_1", BASE), subj("person", "usr_1")],
   ["record share sheet", itemLink("record", "rec_1", BASE), subj("record", "rec_1")],
+  ["a saved 1.0 chat address, and a link the desktop app holds (v2/front.ts, v2/V2Host.tsx)", `${BASE}/open/thread/thr_1`, subj("thread", "thr_1")],
   ["vault share sheet", itemLink("vault_item", "vlt_1", BASE), { screen: "vault.layout", args: { share: "vlt_1" } }],
   [
     "Copy Link on a message",
@@ -131,6 +132,11 @@ test("another Space's address is never opened as this Space's", () => {
 // A new writer: found by scanning the sources, not listed by hand. Every file in apps/app/src that writes or reads a vyre:// link, an /open/ address or a #subject= address must be a file this table knows, and every kind
 // it writes (vyre://<kind>/, itemLink("<type>"), vyreLink("<kind>"), copyItemLink("<type>")) must open through the resolver, as a vyre:// link and as an /open/ link, or be listed as unopenable with a reason.
 const KNOWN_FILES = new Set([
+  "apps/app/src/v2/V2Host.tsx",
+  "apps/app/src/v2/front.ts",
+  // they read what front.ts sends on: /v2/open/<kind>/<id>, the record, task and channel forms of OPENS
+  "apps/app/src/v2/found.ts",
+  "apps/app/src/v2/path.ts",
   "apps/app/src/places/automations/runs/actions.tsx",
   "apps/app/src/places/chats/conversation/Conversation.tsx",
   "apps/app/src/places/chats/conversation/data.tsx",

@@ -8,10 +8,10 @@ Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on 
 | Version | 1 (since 1.0.0) |
 | Effects | write |
 | Permission | agents.schedule |
-| Grant level | edit |
+| Grant level | view |
 | Risk | medium |
 | Resource | agent (create under /agentId) |
-| Gate | none |
+| Gate | authority (agents) when agents.edits_other(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |
@@ -29,6 +29,7 @@ type In = {
   routineId?: string;
   title: string;
   cron?: string;
+  tz?: string;
   prompt: string;
   channelId?: string;
   enabled?: boolean;
@@ -50,6 +51,7 @@ type Out = {
     agentId: string;
     title: string;
     cron?: string;
+    tz?: string;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -97,6 +99,7 @@ type Out = {
     "prompt": "example",
     "routineId": "rtn_a1b2c3",
     "title": "example",
+    "tz": "America/New_York",
     "watch": {
       "channelId": "chn_a1b2c3",
       "on": "message"
@@ -124,6 +127,7 @@ type Out = {
         "kind": "person"
       },
       "title": "example",
+      "tz": "America/New_York",
       "watch": {
         "channelId": "chn_a1b2c3",
         "on": "message"

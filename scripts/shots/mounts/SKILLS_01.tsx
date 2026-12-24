@@ -18,7 +18,7 @@ import { SAMPLE_MEMBERS, samplePage } from "../../../apps/app/src/skills/sample.
 export const title = "Skills in Settings and Console";
 
 const PEOPLE = [
-  { id: "usr_imran", name: "Imran Ibarra" },
+  { id: "usr_ilian", name: "Ilian Ibarra" },
   { id: "usr_maya", name: "Maya Chen" },
   { id: "usr_leo", name: "Leo Park" },
   { id: "usr_june", name: "June Okafor" },

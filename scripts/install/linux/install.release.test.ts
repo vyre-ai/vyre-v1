@@ -276,7 +276,7 @@ test("ensure_userns writes the sysctl file and applies it only where the kernel 
     // the update and the rollback both call it, and the installer asks the release to
     const text = read(SERVER);
     assert.match(text, /refresh_bin\n  ensure_userns\n  reason=""/, "update");
-    assert.match(text, /refresh_bin\n  ensure_userns\n  up_stack \|\| die/, "rollback");
+    assert.match(text, /refresh_bin\n  ensure_userns\n  bad=""\n  if ! up_stack; then/, "rollback");
     assert.match(read(path.join(HERE, "install.sh")), /userns_setting\n  pull_images/, "install");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

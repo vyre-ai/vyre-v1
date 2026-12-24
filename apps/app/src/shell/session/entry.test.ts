@@ -11,6 +11,7 @@ import {
   isRelayAddress,
   underRelayShell,
 } from "./entry.ts";
+import { markV2Entry } from "../../v2/path.ts";
 import { probeDirectSpace } from "../../../../../client/src/gateway/space-probe.ts";
 
 test("Space entry accepts canonical invite and claim links without treating them as plain sign-in addresses", () => {
@@ -32,6 +33,15 @@ test("Space entry accepts canonical invite and claim links without treating them
     "https://team.example/join/ABCD-EFGH#fp=%00",
   ])
     assert.equal(entryTarget(input), null, input);
+});
+
+test("an invite link whose code was typed in small letters is still that invite, on both kinds of address", () => {
+  for (const link of ["https://team.example/join/abcd-efgh#fp=ab12cd34", "https://team.vyre.run/join#c=abcd-efgh&k=x&fp=ab12cd34"]) {
+    const t = entryTarget(link);
+    assert.equal(t?.kind === "join" && t.code, "ABCD-EFGH", link);
+  }
+  // an ask-to-join link is not an invite
+  assert.equal(entryTarget("https://team.vyre.run/join#m=request&c=ABCD-EFGH&k=x&fp=ab12cd34"), null);
 });
 
 test("Spent browser invites leave history before the shell remounts; ordinary app links remain", () => {
@@ -138,31 +148,31 @@ test("A relay phone address is opened in the browser by the app (never a line te
     asked++;
     return false;
   };
-  assert.equal(await isRelayAddress(joinAt("https://imran.vyre.run").address, { probe }), true);
-  assert.equal(await isRelayAddress("https://imran.vyre.run", { probe }), true);
+  assert.equal(await isRelayAddress(joinAt("https://ilian.vyre.run").address, { probe }), true);
+  assert.equal(await isRelayAddress("https://ilian.vyre.run", { probe }), true);
   assert.equal(asked, 2, "a relay answer is not kept: the next try asks again");
   // what the app hands the browser: the Space's own page for a sign-in, the invite for a join, the link as it was given when it carries the Space's key
-  assert.equal(browserLink({ kind: "signin", address: "https://imran.vyre.run" }), "https://imran.vyre.run/chat");
-  assert.equal(browserLink(joinAt("https://imran.vyre.run")), "https://imran.vyre.run/join/ABCD-EFGH#fp=ab12cd34");
-  const spaceLink = `https://imran.vyre.run/#box=${"b".repeat(43)}`;
-  assert.deepEqual(entryTarget(spaceLink), { kind: "signin", address: "https://imran.vyre.run", link: spaceLink });
+  assert.equal(browserLink({ kind: "signin", address: "https://ilian.vyre.run" }), "https://ilian.vyre.run/chat");
+  assert.equal(browserLink(joinAt("https://ilian.vyre.run")), "https://ilian.vyre.run/join/ABCD-EFGH#fp=ab12cd34");
+  const spaceLink = `https://ilian.vyre.run/#box=${"b".repeat(43)}`;
+  assert.deepEqual(entryTarget(spaceLink), { kind: "signin", address: "https://ilian.vyre.run", link: spaceLink });
   assert.equal(browserLink(entryTarget(spaceLink)!), spaceLink);
-  const invite = `https://imran.vyre.run/join#c=ABCD-EFGH&k=${"k".repeat(43)}&fp=ab12cd34`;
+  const invite = `https://ilian.vyre.run/join#c=ABCD-EFGH&k=${"k".repeat(43)}&fp=ab12cd34`;
   assert.equal(browserLink(entryTarget(invite)!), invite, "the invite's key goes with it");
   // a link that claims to be for one address and carries another's is never followed
   assert.equal(
-    browserLink({ kind: "signin", address: "https://imran.vyre.run", link: "https://evil.example/#box=x" }),
-    "https://imran.vyre.run/chat",
+    browserLink({ kind: "signin", address: "https://ilian.vyre.run", link: "https://evil.example/#box=x" }),
+    "https://ilian.vyre.run/chat",
   );
-  assert.equal(inviteAppLink(joinAt("https://imran.vyre.run"), true), null);
-  assert.equal(claimAppLink("https://imran.vyre.run", "clm_abcdefgh", "#s=spc_northwind", true), null);
+  assert.equal(inviteAppLink(joinAt("https://ilian.vyre.run"), true), null);
+  assert.equal(claimAppLink("https://ilian.vyre.run", "clm_abcdefgh", "#s=spc_northwind", true), null);
   // the relay's real answers: the shell page for /healthz and 405 for the sign-in options
   const relay: typeof fetch = (async (_i: RequestInfo | URL, init?: RequestInit) =>
     init?.method === "POST"
       ? new Response(null, { status: 405 })
       : new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
   assert.equal(
-    await isRelayAddress("https://imran.vyre.run", {
+    await isRelayAddress("https://ilian.vyre.run", {
       probe: (o) =>
         probeDirectSpace(o, {
           fetch: relay,
@@ -178,8 +188,8 @@ test("A relay phone address is opened in the browser by the app (never a line te
   // a page on the relay name runs under the phone shell's worker, which carries /healthz to the box: that page is a relay address without asking
   let probed = false;
   assert.equal(
-    await isRelayAddress("https://imran.vyre.run", {
-      page: { origin: "https://imran.vyre.run" },
+    await isRelayAddress("https://ilian.vyre.run", {
+      page: { origin: "https://ilian.vyre.run" },
       relayShell: () => true,
       probe: async () => {
         probed = true;
@@ -190,7 +200,7 @@ test("A relay phone address is opened in the browser by the app (never a line te
   );
   assert.equal(probed, false);
   assert.equal(
-    underRelayShell({ serviceWorker: { controller: { scriptURL: "https://imran.vyre.run/__vyre/sw.js" } } }),
+    underRelayShell({ serviceWorker: { controller: { scriptURL: "https://ilian.vyre.run/__vyre/sw.js" } } }),
     true,
   );
   assert.equal(
@@ -247,8 +257,8 @@ test("An own domain is unchanged and never probed, including vyre.example.com", 
     assert.ok(inviteAppLink(joinAt(address)), address);
   }
   assert.equal(
-    browserLink({ kind: "claim", address: "https://imran.vyre.run", url: "https://imran.vyre.run/claim/x" }),
-    "https://imran.vyre.run/claim/x",
+    browserLink({ kind: "claim", address: "https://ilian.vyre.run", url: "https://ilian.vyre.run/claim/x" }),
+    "https://ilian.vyre.run/claim/x",
     "an owner link goes to a browser as it is",
   );
 });
@@ -271,4 +281,11 @@ test("One address box: a bare name is that name under vyre.run, and an address c
   assert.deepEqual(entryTarget("localhost"), { kind: "signin", address: "https://localhost" });
   assert.equal(entryTarget("https://northwind.vyre.run/unknown"), null);
   assert.equal(entryTarget("https://northwind.vyre.run/join/ABCD-EFGH"), null, "a broken invite is not a sign-in");
+});
+
+test("an invite opened under /v2 is left at /v2 once it is spent, never /chat", () => {
+  markV2Entry();
+  const replaced: string[] = [];
+  consumeBrowserInvite({ location: { pathname: "/join/ABCD-EFGH" }, history: { replaceState: (_d, _u, url) => void replaced.push(url) } });
+  assert.deepEqual(replaced, ["/v2"]);
 });

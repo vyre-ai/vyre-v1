@@ -4,9 +4,12 @@ import { raise } from "../../projections.ts";
 import type { CompCtx } from "../../projections.ts";
 import { call, defined, keepShot, prepare, run, shape } from "./common.ts";
 import type { ToolSpec } from "./common.ts";
+import { guarded } from "./guard.ts";
 
 interface Base {
   computerId?: string | undefined;
+  /** The step of a script this act is (guard.ts actKey). */
+  step?: string | undefined;
 }
 const MAX_COORD = 16_384;
 const inside = (ctx: CompCtx, ...v: Array<number | undefined>): void => {
@@ -24,15 +27,7 @@ export async function screenshot(ctx: CompCtx, input: Base) {
 
 export async function click(ctx: CompCtx, input: Base & { x: number; y: number; button?: string; double?: boolean }) {
   inside(ctx, input.x, input.y);
-  const out = await run(
-    ctx,
-    input,
-    {
-      name: "screen_click",
-      caption: () => `${input.double === true ? "Double-clicked" : "Clicked"} the screen at ${input.x}, ${input.y}`,
-    },
-    defined({ x: input.x, y: input.y, button: input.button, double: input.double }),
-  );
+  const out = await guarded(ctx, input, "screen_click", defined({ x: input.x, y: input.y, button: input.button, double: input.double }));
   return shape(ctx, "screen_click", out, { ok: "b" });
 }
 
@@ -44,24 +39,14 @@ export async function move(ctx: CompCtx, input: Base & { x: number; y: number })
 
 export async function drag(ctx: CompCtx, input: Base & { fromX: number; fromY: number; toX: number; toY: number }) {
   inside(ctx, input.fromX, input.fromY, input.toX, input.toY);
-  const out = await run(
-    ctx,
-    input,
-    { name: "screen_drag", caption: () => `Dragged from ${input.fromX}, ${input.fromY} to ${input.toX}, ${input.toY}` },
-    { fromX: input.fromX, fromY: input.fromY, toX: input.toX, toY: input.toY },
-  );
+  const out = await guarded(ctx, input, "screen_drag", { fromX: input.fromX, fromY: input.fromY, toX: input.toX, toY: input.toY });
   return shape(ctx, "screen_drag", out, { ok: "b" });
 }
 
 export async function type(ctx: CompCtx, input: Base & { text: string }) {
   if (typeof input.text !== "string" || input.text === "") raise(ctx, "validation.bad_input", "Give the text to type.");
   if (input.text.length > 20_000) raise(ctx, "validation.bad_input", "That is too much to type in one call.");
-  const out = await run(
-    ctx,
-    input,
-    { name: "screen_type", caption: () => "Typed on the desktop" },
-    { text: input.text },
-  );
+  const out = await guarded(ctx, input, "screen_type", { text: input.text });
   return shape(ctx, "screen_type", out, { ok: "b" });
 }
 
@@ -71,12 +56,7 @@ const COMBO = /^[A-Za-z0-9_]{1,20}(\+[A-Za-z0-9_]{1,20}){0,5}$/;
 export async function key(ctx: CompCtx, input: Base & { combo: string }) {
   if (typeof input.combo !== "string" || !COMBO.test(input.combo))
     raise(ctx, "validation.bad_input", "Name a key or a combination such as ctrl+l.");
-  const out = await run(
-    ctx,
-    input,
-    { name: "screen_key", caption: () => `Pressed ${input.combo}` },
-    { combo: input.combo },
-  );
+  const out = await guarded(ctx, input, "screen_key", { combo: input.combo });
   return shape(ctx, "screen_key", out, { ok: "b" });
 }
 

@@ -9,12 +9,12 @@ import { fakeInvoke, loadGenerated } from "../../../agent/src/tools/harness.ts";
 
 const g = loadGenerated();
 const V = "2026-07-28";
-const imran: McpCaller = {
+const ilian: McpCaller = {
   kind: "outside",
   sessionId: "ses_out",
   space: "spc_1",
   principal: { kind: "agent", id: "agt_cc" },
-  actingFor: "usr_imran",
+  actingFor: "usr_ilian",
 };
 const META = {
   "io.modelcontextprotocol/protocolVersion": V,
@@ -36,7 +36,7 @@ function rig(opts: { refuseReads?: boolean; keepAliveMs?: number; unstartedMs?: 
       return fake.invoke(cap, input, seed);
     },
     info: { name: "vyre", version: "1.0.0" },
-    open: async (token) => (token === "out" && signedIn ? imran : null),
+    open: async (token) => (token === "out" && signedIn ? ilian : null),
     ...(opts.keepAliveMs ? { keepAliveMs: opts.keepAliveMs } : {}),
     ...(opts.unstartedMs ? { unstartedMs: opts.unstartedMs } : {}),
   });
@@ -131,7 +131,7 @@ test("a task assigned to the person reaches only the apps acting for that person
   const r = rig();
   const mine = await r.listen({ notifications: { resourceSubscriptions: ["vyre://tasks/mine"] } });
   assert.equal(await r.server.changed(changeOf("task.assigned", { taskId: "tsk_1", to: "usr_other" })!), 0);
-  assert.equal(await r.server.changed(changeOf("task.assigned", { taskId: "tsk_1", to: { id: "usr_imran" } })!), 1);
+  assert.equal(await r.server.changed(changeOf("task.assigned", { taskId: "tsk_1", to: { id: "usr_ilian" } })!), 1);
   assert.deepEqual(updated(mine.lines), ["vyre://tasks/mine"]);
   mine.drop();
   await mine.finished;
@@ -188,7 +188,7 @@ test("a changed app removed from the host (end) closes its streams; one app hold
   });
   assert.equal(ninth.status, 429);
   assert.equal(r.server.listeners(), 8);
-  assert.equal(r.server.end(imran.sessionId), true);
+  assert.equal(r.server.end(ilian.sessionId), true);
   await Promise.race([Promise.all(streams.map((s) => s.finished)), wait(500)]);
   assert.ok(streams.every((s) => s.isDone()));
   assert.equal(r.server.listeners(), 0);
@@ -267,7 +267,7 @@ test("one change that shows as several events is announced once to the same app 
   const r = rig();
   const s = await r.listen({ notifications: { resourceSubscriptions: ["vyre://task/tsk_1"] } });
   const first = await r.server.changed(changeOf("task.created", { taskId: "tsk_1" })!);
-  const second = await r.server.changed(changeOf("task.assigned", { taskId: "tsk_1", to: "usr_imran" })!);
+  const second = await r.server.changed(changeOf("task.assigned", { taskId: "tsk_1", to: "usr_ilian" })!);
   assert.equal(first, 1);
   assert.equal(second, 0, "the second event in the same moment is not a second announcement");
   assert.deepEqual(updated(s.lines), ["vyre://task/tsk_1"]);
@@ -297,7 +297,7 @@ test("a burst of requests cannot all pass the stream check: exactly the cap open
   started[0]!.drop();
   await started[0]!.finished;
   assert.equal((await ask(99)).status, 200, "a place freed by a stream that ended is free again");
-  r.server.end(imran.sessionId);
+  r.server.end(ilian.sessionId);
   await Promise.all(started.map((x) => x.finished));
 });
 
@@ -336,7 +336,7 @@ test("a live stream keeps its place for as long as it lives, not for the time a 
   assert.equal(never.status, 200);
   await wait(200);
   assert.equal((await ask(52)).status, 200, "the place of a response that never began came back");
-  r.server.end(imran.sessionId);
+  r.server.end(ilian.sessionId);
   await Promise.all(live.map((x) => x.finished));
 });
 

@@ -6,7 +6,8 @@ import { consumers, handlers } from "../impl.ts";
 import { DANA, LEO, assertEventsConform, harness } from "../fixtures/harness.ts";
 import { announcePrivacy } from "../handlers/crud.ts";
 import type { Harness } from "../fixtures/harness.ts";
-import { PRIVATE_AGENT, isPrivateAgent } from "../projections.ts";
+import { SPEECH_VOICES } from "../../../lib/speech.ts";
+import { isPrivateAgent } from "../projections.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 const connect = async (hn: Harness): Promise<string> =>
@@ -49,39 +50,47 @@ test("another member, even an admin with All in the Space on, gets no row for th
   assert.ok(mine.includes(simba) && mine.includes(assistant!), "its person sees both");
 });
 
-test("a direct reach by id is refused in plain words, and says nothing more for an id that is not there", async () => {
+test("a direct reach by id is answered like an id that is not there, and only the chat module is told more", async () => {
   const hn = harness();
   const simba = await connect(hn);
   const leo = hn.person(LEO);
   for (const cap of ["agents.get", "agents.status", "agents.summary"]) {
     assert.deepEqual(
       await refusal(() => h[cap]!(leo, { agentId: simba })),
-      { code: "validation.not_found", message: PRIVATE_AGENT, reason: "private" },
+      { code: "validation.not_found", message: "That agent does not exist." },
       cap,
     );
   }
+  const from = (x: Record<string, unknown>) => refusal(() => h["agents.get"]!({ ...leo, ...x } as never, { agentId: simba }));
+  assert.equal((await from({ depth: 1, callerModule: "chat" }) as { reason?: string }).reason, "private");
+  assert.equal("reason" in (await from({ depth: 1, callerModule: "chat", forwarded: true })), false, "forwarded: the caller's own call");
+  assert.equal("reason" in (await from({ depth: 1, callerModule: "goals" })), false, "another module passes its errors on");
+  assert.equal("reason" in (await from({ depth: 0, callerModule: "chat" })), false);
   assert.deepEqual(await refusal(() => h["agents.get"]!(leo, { agentId: "agt_nothere" })), {
     code: "validation.not_found",
     message: "That agent does not exist.",
   });
 });
 
-test("an owner or admin removes someone's outside agent from Console; a member cannot", async () => {
+test("an outside agent ends when its app is removed in Console; nobody else can delete it, an admin neither", async () => {
   const hn = harness();
   const simba = await connect(hn);
-  hn.allowOnly((action) => action.perm !== "access.manage"); // a plain member
+  hn.allowOnly(() => true); // an admin
   assert.equal(
     (await refusal(() => h["agents.delete"]!(hn.person(LEO), { agentId: simba }))).code,
     "validation.not_found",
   );
-  hn.allowOnly(() => true); // an admin
-  assert.deepEqual(await h["agents.delete"]!(hn.person(LEO), { agentId: simba }), { deleted: true });
-  assert.equal(
-    hn.named("agent.deleted").length + hn.named("agent.retired").length > 0 ||
-      hn.rows(`SELECT "deletedAt" FROM agents_agent WHERE id = ?`, simba)[0]?.["deletedAt"] != null,
-    true,
-    "it went to Trash",
+  const removed = (agentId: string) =>
+    consumers["agents.client_removed"].run(hn.ctx, { payload: { agentId, by: LEO } });
+  const plain = (await h["agents.create"]!(hn.ctx, { name: "Docs", idempotencyKey: "d" })).agent.agentId;
+  assert.deepEqual(await removed(plain), [], "only an outside agent ends this way");
+  assert.deepEqual(await removed(simba), [simba]);
+  assert.deepEqual(
+    hn.named("agent.deleted").map((e) => [e.subject, e.payload["by"]]),
+    [[simba, LEO]],
+    "it went to Trash, by the admin",
   );
+  assert.deepEqual(await removed(simba), [], "told twice, done once");
 });
 
 test("an admin cannot reach someone's assistant to remove it, and the assistant still stays", async () => {
@@ -125,4 +134,24 @@ test("at boot, a private agent made before access learnt of privacy is announced
   assert.deepEqual(await announcePrivacy(hn.ctx), [simba]);
   assert.deepEqual(await announcePrivacy(hn.ctx), [], "once");
   assert.equal(hn.named("agent.privacy_set").length, 1);
+});
+
+test("picking a voice never names an agent the asker cannot see", async () => {
+  const hn = harness();
+  const simba = await connect(hn);
+  await h["agents.update"]!(hn.ctx, { agentId: simba, patch: { voice: SPEECH_VOICES[0]!.id } });
+  const leo = hn.person(LEO);
+  const docs = (await h["agents.create"]!(leo, { name: "Docs", idempotencyKey: "d" })).agent.agentId;
+  const r = await refusal(() => h["agents.update"]!(leo, { agentId: docs, patch: { voice: SPEECH_VOICES[0]!.id } }));
+  assert.equal(r.reason, "voice_taken");
+  assert.equal(r.message, "Another agent already has that voice. Pick another one.");
+  const mine = (await h["agents.create"]!(hn.ctx, { name: "Intake", idempotencyKey: "i" })).agent.agentId;
+  assert.match((await refusal(() => h["agents.update"]!(hn.ctx, { agentId: mine, patch: { voice: SPEECH_VOICES[0]!.id } }))).message, /Claude Code.* already has that voice/);
+});
+
+test("a chosen voice can be taken back to automatic, which is what Undo does after the first pick", async () => {
+  const hn = harness();
+  const id = (await h["agents.create"]!(hn.ctx, { name: "Intake", idempotencyKey: "i" })).agent.agentId;
+  assert.equal((await h["agents.update"]!(hn.ctx, { agentId: id, patch: { voice: SPEECH_VOICES[0]!.id } })).agent.voice, SPEECH_VOICES[0]!.id);
+  assert.equal((await h["agents.update"]!(hn.ctx, { agentId: id, patch: { voice: "" } })).agent.voice, undefined);
 });

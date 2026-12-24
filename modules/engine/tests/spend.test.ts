@@ -71,7 +71,7 @@ async function start(h: Harness) {
 }
 
 const use = (h: Harness, turnId: string, costMicros: number) =>
-  recordUsage(h.ctx, { turnId, tokensIn: 100, tokensOut: 20, costMicros });
+  recordUsage(h.server, { turnId, tokensIn: 100, tokensOut: 20, costMicros });
 
 // ---- caps, pause
 
@@ -177,7 +177,7 @@ test("cap reached raises the Needs you card Raise once or Stop, stops the turn, 
   assert.equal(h.calls("tasks.create").length, 1, "one card per scope, limit and day");
 
   // Raise once: the same size again for today. The card is closed, so the next hit opens a fresh one.
-  assert.deepEqual(raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "once" }), { raised: true });
+  assert.deepEqual(await raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "once" }), { raised: true });
   assert.equal(h.rows("SELECT card_key FROM engine_limit_cards").length, 0);
   assert.equal(h.named("spend.raised")[0]?.payload["mode"], "once");
   hold.release(0);
@@ -190,19 +190,28 @@ test("cap reached raises the Needs you card Raise once or Stop, stops the turn, 
   await engine.idle(THREAD);
 });
 
-test("raise for good changes the cap: double by default, or the amount given", () => {
+test("a limit of nothing raised for good lets one more through, the same step as Raise once", async () => {
+  const h = harness();
+  capsSet(h.ctx, { scope: "agent", scopeId: AGENT, caps: { dayMicros: 0, turnsPerDay: 0 } });
+  await raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "permanent" });
+  await raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "turns", mode: "permanent" });
+  const { dayMicros, turnsPerDay } = spendGet(h.ctx, { scope: "agent", scopeId: AGENT }).caps;
+  assert.deepEqual([dayMicros, turnsPerDay], [1_000_000, 1]);
+});
+
+test("raise for good changes the cap: double by default, or the amount given", async () => {
   const h = harness();
   capsSet(h.ctx, { scope: "agent", scopeId: AGENT, caps: { dayMicros: 1000, turnsPerDay: 4 } });
-  raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "permanent" });
+  await raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "permanent" });
   assert.equal(spendGet(h.ctx, { scope: "agent", scopeId: AGENT }).caps.dayMicros, 2000);
-  raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "turns", mode: "permanent", amountMicros: 10 });
+  await raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "turns", mode: "permanent", amountMicros: 10 });
   assert.equal(spendGet(h.ctx, { scope: "agent", scopeId: AGENT }).caps.turnsPerDay, 10);
-  assert.throws(
+  await assert.rejects(
     () => raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "month", mode: "permanent" }),
     (e) => codeOf(e) === "validation.precondition_failed",
     "no month cap to raise",
   );
-  assert.throws(
+  await assert.rejects(
     () => raiseLimit(h.ctx, { scope: "agent", scopeId: AGENT, limit: "day", mode: "once", amountMicros: 0 }),
     (e) => codeOf(e) === "validation.bad_input",
   );
@@ -287,11 +296,11 @@ test("record_usage refuses a turn this host does not know and bad numbers", asyn
   const { engine, hold, next } = await start(h);
   const t1 = await next();
   await assert.rejects(
-    recordUsage(h.ctx, { turnId: "trn_nothere", tokensIn: 1, tokensOut: 1, costMicros: 1 }),
+    recordUsage(h.server, { turnId: "trn_nothere", tokensIn: 1, tokensOut: 1, costMicros: 1 }),
     (e) => codeOf(e) === "validation.not_found",
   );
   await assert.rejects(
-    recordUsage(h.ctx, { turnId: t1, tokensIn: -1, tokensOut: 1, costMicros: 1 }),
+    recordUsage(h.server, { turnId: t1, tokensIn: -1, tokensOut: 1, costMicros: 1 }),
     (e) => codeOf(e) === "validation.bad_input",
   );
   assert.deepEqual(await use(h, t1, 7), {}, "no caps set: metering only");
@@ -477,13 +486,13 @@ test("record_usage keeps the Vault item a turn ran on, usage.query filters by it
   const { engine, hold, next } = await start(h);
   const t1 = await next();
   assert.deepEqual(
-    await recordUsage(h.ctx, { turnId: t1, tokensIn: 10, tokensOut: 5, costMicros: 3, itemId: "vit_aaaaaaaaaaaa" }),
+    await recordUsage(h.server, { turnId: t1, tokensIn: 10, tokensOut: 5, costMicros: 3, itemId: "vit_aaaaaaaaaaaa" }),
     {},
   );
   assert.deepEqual(h.db.all("SELECT turn_id, item_id FROM engine_usage_item"), [
     { turn_id: t1, item_id: "vit_aaaaaaaaaaaa" },
   ]);
-  await recordUsage(h.ctx, { turnId: t1, tokensIn: 1, tokensOut: 1, costMicros: 1, itemId: "vit_bbbbbbbbbbbb" });
+  await recordUsage(h.server, { turnId: t1, tokensIn: 1, tokensOut: 1, costMicros: 1, itemId: "vit_bbbbbbbbbbbb" });
   assert.deepEqual(
     h.db.all("SELECT item_id FROM engine_usage_item"),
     [{ item_id: "vit_aaaaaaaaaaaa" }],

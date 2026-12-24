@@ -65,7 +65,7 @@ const door: SignData = {
               email: "elena@northwind.example",
               path: "/p/sign/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
             },
-            { index: 1, name: "Imran Ibarra", path: "/p/sign/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/" },
+            { index: 1, name: "Ilian Ibarra", path: "/p/sign/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/" },
           ],
           notice:
             "This Space has no sending mailbox yet, so nothing was emailed. Copy each link and send it to the person it is for.",

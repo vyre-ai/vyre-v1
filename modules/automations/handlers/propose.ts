@@ -1,9 +1,12 @@
 // Building by asking (AUTOMATIONS-BUILD-RC29 phase 2; design AUTOMATIONS-2026-11-13 2.7, 2.8 rule R3).
 // An Assistant puts steps on the page as a proposal. Nothing proposed is saved as the definition, made live or turned on: a person reads it and presses Accept.
 // Proposing is the one write an Assistant needs to build an Automation; accepting is a person's act and an agent is refused.
-import { emitAuto, findDraft, getAutomation, me, out, raise } from "../projections.ts";
+import { draftShown, emitAuto, findDraft, getAutomation, me, out, raise } from "../projections.ts";
 import type { AutoCtx, Automation, Definition } from "../projections.ts";
+import { olderOf, onThePage, writersOf } from "../authors.ts";
+import { markOf } from "../name-marks.ts";
 import { dropProposal, findProposal, proposalOut, writeProposal } from "../proposals.ts";
+import { refuseClosedWords } from "../shown-to.ts";
 import { canView, checkStructure, create, draftSave, mustChange, refuseSecret, remove, validate } from "./defs.ts";
 
 type In = Record<string, unknown>;
@@ -22,7 +25,7 @@ function answer(ctx: AutoCtx, a: Automation, extra: Record<string, unknown> = {}
   const p = findProposal(ctx.db, a.id);
   return {
     automation: out(a),
-    ...(d ? { draft: { definition: d.definition, rev: d.rev, baseVersion: d.baseVersion, by: d.by, at: d.at } } : {}),
+    ...(d ? { draft: draftShown(d) } : {}),
     ...(p ? { proposal: proposalOut(p) } : {}),
     ...extra,
   };
@@ -53,6 +56,7 @@ export async function propose(ctx: AutoCtx, input: In): Promise<unknown> {
   if (typeof input.automationId === "string" && input.automationId) {
     a = seen(ctx, getAutomation(ctx, String(input.automationId)));
     await mustChange(ctx, a);
+    await refuseClosedWords(ctx, a);
     madeShell = findProposal(ctx.db, a.id)?.madeShell === true && emptyOf(a.definition) && a.version === 1;
   } else {
     const made = (await create(ctx, { name: input.name })) as { automation: { id: string } };
@@ -60,6 +64,7 @@ export async function propose(ctx: AutoCtx, input: In): Promise<unknown> {
     madeShell = true;
   }
   const d = findDraft(ctx.db, a.id);
+  const page = onThePage(ctx.db, a.id, a.version);
   writeProposal(ctx.db, a.id, {
     definition: def,
     summary,
@@ -69,6 +74,7 @@ export async function propose(ctx: AutoCtx, input: In): Promise<unknown> {
     baseRev: d?.rev ?? 0,
     madeShell,
     at: ctx.now(),
+    authors: [...writersOf(ctx, def, page, () => olderOf(ctx.db, a.id)), ...markOf(ctx, "summary", summary, page, true)],
   });
   emitAuto(ctx, "automation.updated", a.id, { version: a.version, fields: ["proposal"] });
   const checked = (await validate(ctx, { definition: def })) as { ok: boolean; issues: unknown[] };
