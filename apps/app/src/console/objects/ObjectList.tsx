@@ -195,7 +195,7 @@ export function ObjectList<T = unknown>(props: ObjectListProps<T>): ReactElement
       }}
       testID={props.testID ?? "object-list"}
       style={styles.root}
-      {...webProps({ onKeyDown, tabIndex: 0 })}
+      {...webProps({ onKeyDown, tabIndex: 0, role: "group", "aria-label": "List" })}
     >
       <View style={styles.toolbar}>
         <View style={styles.search}>
