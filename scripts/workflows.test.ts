@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { checkNpmLicenses } from "./license-check.ts";
 import { applyKnown } from "./boundaries.ts";
@@ -95,7 +96,6 @@ test("shots shards the complete visual suite and publishes release evidence thro
   );
   assert.match(capture.text, /'1' \|\| '36'/);
   assert.match(capture.text, /--shard-index "\$\{\{ matrix\.shard \}\}" --shard-total "\$SHARD_TOTAL"/);
-  assert.match(capture.text, /name: shots-part-\$\{\{ matrix\.shard \}\}/);
   assert.doesNotMatch(capture.text, /pwa-mobile|real-app\.e2e/, "release evidence does not wait behind visual shards");
   assert.deepEqual(evidence.needs, [], "release evidence starts independently");
   assert.match(evidence.text, /pwa-mobile\/evidence\.json/);
@@ -125,6 +125,22 @@ test("shots shards the complete visual suite and publishes release evidence thro
     1,
     "only aggregation publishes the canonical shots artifact",
   );
+});
+
+test("shots: the last step can only find complete results, so a cancelled or red try never hides a full one", () => {
+  // 25 Dec 2026: a cancelled try uploaded half of two parts under the same name as the full ones. The download takes the newest of a name, so it took the halves.
+  const jobs = wf("shots").jobs;
+  const named = (job: string, base: string) => {
+    const text = jobs.find((j) => j.name === job)!.text;
+    const names = [...text.matchAll(/^ +name: (.*shots-(?:part|evidence).*)$/gm)].map((m) => m[1]!);
+    assert.equal(names.length, 1, `${job} uploads its result once`);
+    const expr = /^\$\{\{ job\.status == 'success' && '([^']+)' \|\| '([^']+)' \}\}/.exec(names[0]!);
+    assert.ok(expr, `${job} names its upload by how the job ended (success() is not allowed outside an if)`);
+    assert.equal(expr[1], base);
+    return expr[2]!;
+  };
+  assert.ok(!named("shots", "shots-part-").startsWith("shots-part-"), "shots-part-* leaves an unfinished part out");
+  assert.notEqual(named("release-evidence", "shots-evidence"), "shots-evidence");
 });
 
 test("check, golden and budget are real jobs in check.yml, budget runs if always() at 5 minutes", () => {
@@ -161,7 +177,10 @@ test("budget jobs run if always() at 5, 10 and 25 minutes", () => {
 });
 
 test("native stays non-blocking for live while the macOS desktop artifact gates only publication", () => {
-  for (const j of wf("native").jobs) assert.ok(j.continueOnError, `native.yml job ${j.name}`);
+  // every job that can run on a release tag is non-blocking; one that is limited to main never runs there, and fails out loud so a missing beta is heard
+  const yml = fs.readFileSync(new URL("../.github/workflows/native.yml", import.meta.url), "utf8");
+  for (const j of wf("native").jobs)
+    assert.ok(j.continueOnError || new RegExp(`\\n  ${j.name}:\\n(?: {4}[^\\n]*\\n)*? {4}if: [^\\n]*github\\.ref == 'refs/heads/main'`).test(yml), `native.yml job ${j.name}`);
   const gates = all.flatMap((w) =>
     w.jobs.filter((j) => /^(live|merge-ok|deploy|check|golden|budget)$/.test(j.name)).map((j) => ({ w: w.file, j })),
   );
@@ -283,25 +302,134 @@ test("the macOS desktop release path verifies, mounts, installs and exercises th
   );
 });
 
-test("a desktop job installs the lockfile tree before it runs Vyre's tests, unless they import only Node's own modules", () => {
+/** The steps of a job, in order, each with the matrix part it is for (none: every part). */
+const stepsOf = (j: Job) =>
+  j.text
+    .split(/^ {6}- /m)
+    .slice(1)
+    .map((text) => ({
+      text: text.replace(/^\s*#.*$/gm, ""),
+      not: /if: matrix\.part != '(\w+)'/.exec(text)?.[1],
+      part: /if: matrix\.part == '(\w+)'/.exec(text)?.[1],
+    }));
+const partsOf = (j: Job) => [...new Set(stepsOf(j).flatMap((s) => [s.part ?? "", s.not ?? ""]))];
+
+test("a desktop job installs the lockfile tree before it runs Vyre's tests, in every part, also when a script starts them", () => {
   const root = path.join(dir, "../..");
+  const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+  // A file runs without packages when it imports only Node's own modules and does not start the server from source, which needs them.
   const alone = (file: string) =>
-    [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/(?:from |import\(|import )"([^"]+)"/g)].every((m) =>
-      m[1].startsWith("node:"),
-    );
-  const install = /npm ci --no-audit --no-fund/;
+    !/"host\/src\/daemon\/main\.ts"/.test(read(file)) &&
+    [...read(file).matchAll(/(?:from |import\(|import )"([^"]+)"/g)].every((m) => m[1].startsWith("node:"));
+  /** The files a text starts with node, through any shell script it calls; a test run that names no file counts as one that needs packages. */
+  const started = (text: string): string[] => {
+    const own = text.split("\n").flatMap((l) => {
+      const run = /(?:^|[\s;&|])node (?:--test |[\w./-]+\.(?:ts|mjs)\b).*/.exec(l)?.[0];
+      if (!run) return [];
+      const files = run.match(/[\w./-]+\.(?:ts|mjs)\b/g) ?? [];
+      return files.length > 0 ? files : [""];
+    });
+    const scripts = text.match(/[\w./-]+\.sh\b/g) ?? [];
+    return [...own, ...scripts.filter((f) => fs.existsSync(path.join(root, f))).flatMap((f) => started(read(f)))];
+  };
   const checked: string[] = [];
-  for (const j of wf("desktop").jobs) {
-    const first = j.text.search(/node --test /);
-    if (first < 0) continue;
-    const runs = j.text.split("\n").filter((l) => /node --test /.test(l) && !/^\s*#/.test(l));
-    const files = runs.join(" ").match(/[\w./-]+\.test\.(?:ts|mjs)\b/g) ?? [];
-    if (files.length > 0 && files.every(alone)) continue;
-    checked.push(j.name);
-    const at = j.text.search(install);
-    assert.ok(at >= 0 && at < first, `desktop.yml: job ${j.name} runs tests before npm ci`);
+  for (const j of wf("desktop").jobs)
+    for (const part of partsOf(j)) {
+      let installed = false;
+      for (const s of stepsOf(j)) {
+        if ((s.part && s.part !== part) || (s.not && s.not === part)) continue;
+        if (/npm ci --no-audit --no-fund/.test(s.text)) installed = true;
+        const needy = started(s.text).filter((f) => !f || !fs.existsSync(path.join(root, f)) || !alone(f));
+        if (needy.length === 0) continue;
+        checked.push(`${j.name} ${part}`.trim());
+        assert.ok(installed, `desktop.yml: job ${j.name} ${part} runs ${needy.join(", ")} before npm ci`);
+      }
+    }
+  for (const n of ["sandbox-windows", "winfix-windows", "parity-windows", "mac-app install", "mac-app personal", "windows-app setup"])
+    assert.ok(checked.includes(n), n);
+});
+
+test("whatever is asked of the app build runs something: one job asked for by name runs, whichever system is given", () => {
+  const jobs = wf("desktop").jobs;
+  /** The jobs that run for a choice, read from their own `if:` lines. */
+  const running = (only: string, os: string) =>
+    jobs
+      .filter((j) => {
+        const cond = /^ {4}if: \$\{\{ (.+) \}\}$/m.exec(j.text)?.[1];
+        assert.ok(cond, `${j.name} has a condition`);
+        const filled = cond
+          .replaceAll("inputs.only", JSON.stringify(only))
+          .replaceAll("inputs.os", JSON.stringify(os))
+          .replaceAll("github.ref_type", '"branch"');
+        assert.match(filled, /^(?:"[\w-]*"|'[\w-]*'|[!=&|() ])+$/, `${j.name}: only plain comparisons`);
+        return Boolean(vm.runInNewContext(filled));
+      })
+      .map((j) => j.name);
+  const named = [...new Set(jobs.flatMap((j) => [...j.text.matchAll(/inputs\.only == '([\w-]+)'/g)].map((m) => m[1]!)))];
+  assert.ok(named.includes("update-proof") && named.includes("frame-macos"));
+  for (const only of named)
+    for (const os of ["", "macos", "windows"])
+      assert.deepEqual(running(only, os), only === "update-proof" ? ["desktop", "windows-app"] : [only], `${only} ${os}`);
+  assert.deepEqual(running("", ""), jobs.map((j) => j.name));
+  for (const [os, other] of [["macos", "windows"], ["windows", "macos"]] as const) {
+    const on = running("", os);
+    // A job for both systems picks its machines by the system asked for.
+    const picks = (n: string) => jobs.find((j) => j.name === n)!.text.replaceAll(")", "").includes(`inputs.os == '${os}' && fromJSON('["${os}-latest"]'`);
+    assert.deepEqual(on.filter((n) => new RegExp(`${other}-latest`).test(jobs.find((j) => j.name === n)!.text) && !picks(n)), [], `${os} does not wait for ${other}`);
+    assert.ok(on.includes(os === "macos" ? "mac-app" : "windows-app"));
   }
-  for (const n of ["sandbox-windows", "winfix-windows", "parity-windows"]) assert.ok(checked.includes(n), n);
+});
+
+test("the app is built once and every proof of it still runs, beside each other", () => {
+  const desktop = wf("desktop");
+  const job = (n: string) => desktop.jobs.find((j) => j.name === n)!;
+  // the build is made in one job; the others take what it made
+  for (const j of desktop.jobs)
+    assert.equal(/npm run build:(mac|win)/.test(j.text), j.name === "desktop", `${j.name} builds the app`);
+  assert.deepEqual(job("mac-app").needs, ["desktop"]);
+  assert.deepEqual(job("windows-app").needs, ["desktop"]);
+  assert.match(job("mac-app").text, /part: \[install, personal, update\]/);
+  assert.match(job("windows-app").text, /fromJSON\('\["setup", "script", "update"\]'\)/);
+  // each proof, the job it is in and the part that runs it (none: every part of the job)
+  const proofs: [string, string, RegExp][] = [
+    ["desktop", "", /hdiutil verify/],
+    ["desktop", "", /target\/release\/vyre-desktop\.exe" "\$PWD\/out"/],
+    ["crates", "", /check licenses bans/],
+    ["rust-tests", "", /cargo test --lib --manifest-path apps\/desktop\/src-tauri\/Cargo\.toml$/m],
+    ["rust-tests", "", /real_native_personal_profile_concurrency_and_restart -- --ignored/],
+    ["frame-macos", "", /owner-model\.test\.ts/],
+    ["mac-app", "", /spctl --assess/],
+    ["mac-app", "install", /VYRE_SHELL_RELAUNCH=1 .*run-shell\.sh/],
+    ["mac-app", "install", /bundle-check\.ts/],
+    ["mac-app", "personal", /dmg-window\.sh/],
+    ["mac-app", "personal", /personal\.heavy\.test\.ts/],
+    ["mac-app", "update", /update-proof-badsig\.json/],
+    ["windows-app", "setup", /-Phase silent-install/],
+    ["windows-app", "setup", /-Phase nsis-uninstall/],
+    ["windows-app", "script", /-Phase via-script/],
+    ["windows-app", "script", /-Phase script-uninstall/],
+    ["windows-app", "update", /update-proof-badsig\.json/],
+  ];
+  for (const [name, part, what] of proofs) {
+    const steps = job(name).text.split(/^ {6}- /m).filter((s) => what.test(s));
+    assert.equal(steps.length, 1, `${name} runs ${what} once`);
+    const only = /if: matrix\.part == '(\w+)'/.exec(steps[0]!)?.[1] ?? "";
+    assert.equal(only, part, `${name} runs ${what} in part ${part}`);
+  }
+  // no proof may be waved through
+  for (const n of ["desktop", "crates", "rust-tests", "mac-app", "windows-app"])
+    assert.doesNotMatch(job(n).text, /continue-on-error/, `${n}: a red proof blocks`);
+  // Mac and Windows can be asked for alone, and then the other system's jobs stay out
+  for (const [n, other] of [
+    ["mac-app", "windows"],
+    ["sandbox-macos", "windows"],
+    ["frame-macos", "windows"],
+    ["installer-macos", "windows"],
+    ["windows-app", "macos"],
+    ["sandbox-windows", "macos"],
+    ["winfix-windows", "macos"],
+  ])
+    assert.match(job(n!).text, new RegExp(`^ {4}if: .*inputs\\.os != '${other}'`, "m"), n);
 });
 
 test("no npm install, docker pull or curl outside prewarm", () => {
@@ -319,7 +447,9 @@ test("no npm install, docker pull or curl outside prewarm", () => {
         (/docker pull/.test(l) && /@\$2|@sha256:[0-9a-f]{64}/.test(l)) ||
         (/\bcurl /.test(l) && /sha256sum -c/.test(code) && /[0-9a-f]{64}/.test(code));
       const lockedDesktopDeps = (l: string) =>
-        w.file === "desktop.yml" && j.name === "desktop" && /npm ci --no-audit --no-fund/.test(l);
+        w.file === "desktop.yml" &&
+        ["desktop", "rust-tests", "mac-app", "windows-app"].includes(j.name) &&
+        /npm ci --no-audit --no-fund/.test(l);
       // The Mac sandbox proof exists to run the real Claude Code and Codex CLIs under the Seatbelt profile: it installs the lockfile tree and those two CLIs into a runner temp folder, in this job only.
       const macSandboxProof = (l: string) =>
         w.file === "desktop.yml" &&
@@ -428,8 +558,15 @@ test("security.yml has no placeholder and runs license-check, the secret scan, t
       assert.doesNotMatch(l, /\|\|\s*true/, `a gate that cannot fail: ${l.trim()}`);
   for (const j of w.jobs) assert.ok(j.timeout, `security.yml job ${j.name} has timeout-minutes`);
   // a gate that skips is the placeholder again: the cargo step fails when it cannot run, never exits 0 on a missing tool
-  assert.match(w.text, /cargo-deny \$CARGO_DENY_VERSION cannot be installed[^\n]*exit 1/);
-  assert.match(w.text, /cargo install --locked --version "\$CARGO_DENY_VERSION"/);
+  assert.match(w.text, /DENY=\$\(bash scripts\/security\/cargo-deny\.sh [^\n]*cannot be fetched[^\n]*exit 1/);
+  // the ready-made checker is one version, checked against a literal SHA-256 before it is unpacked, and nothing swallows a failure
+  const deny = fs.readFileSync(path.resolve(dir, "../../scripts/security/cargo-deny.sh"), "utf8");
+  assert.match(deny, /^set -euo pipefail$/m);
+  assert.match(deny, /^VERSION=\d+\.\d+\.\d+$/m);
+  assert.match(deny, /^SHA256=[0-9a-f]{64}$/m);
+  assert.doesNotMatch(deny, /\|\|/);
+  const order = [/^curl .*--max-time/m, /^echo "\$SHA256 .*sha256sum -c -/m, /^tar /m].map((r) => deny.search(r));
+  assert.ok(order[0]! >= 0 && order[0]! < order[1]! && order[1]! < order[2]!, "fetched, checked, then unpacked");
   assert.doesNotMatch(w.text, /::warning::[^\n]*(not installed|not checked)/);
   // the cargo rules are passed by absolute path and a missing file fails the step; a relative path is resolved against the manifest directory and falls back to the default config
   assert.match(w.text, /--config "\$CONFIG"/);

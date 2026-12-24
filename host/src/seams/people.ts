@@ -27,6 +27,7 @@ import { namesFor, type OwnedName } from "./owned-names.ts";
 import { belongsToOnePerson, givenToOthers } from "../../../lib/agent-home.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
 import type { Keyring } from "./keyring.ts";
+import { signedInDevice } from "../daemon/signed-in.ts";
 import type { GithubTickets } from "./github-tickets.ts";
 import type { KeyWraps } from "./key-wraps.ts";
 import type { SsoTickets } from "../routes/sso-signin.ts";
@@ -580,6 +581,7 @@ export function createPeopleExtras(
       ...(d.places ? { places: d.places } : {}),
       ...(d.recoveryCommit ? { recoveryCommit: d.recoveryCommit } : {}),
       signInPolicy: { current: currentSignInPolicy, methods: signInMethods },
+      signedIn: (person: string, device: string, sessionId: string): boolean => signedInDevice(d.db, person, device, sessionId),
       spaceOwner,
       directory,
       // a person the access projection does not know as active gets no session, whatever proves who they are; the one exception is the call that creates the person (the account comes first, the principal event commits with the call)

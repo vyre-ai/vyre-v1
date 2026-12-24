@@ -46,6 +46,7 @@ type Out = {
       location?: string;
       revokedAt?: number;
       current?: boolean;
+      letInBy?: string;
     }>;
   next?: string;
   total?: number;
@@ -80,6 +81,7 @@ type Out = {
         "epoch": 1,
         "id": "dev_a1b2c3",
         "lastSeenAt": 1760000000000,
+        "letInBy": "dev_a1b2c3",
         "location": "example",
         "name": "example",
         "person": "usr_a1b2c3",

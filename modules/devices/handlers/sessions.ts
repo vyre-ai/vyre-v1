@@ -1,6 +1,7 @@
 // Devices and sessions (spec 2.25). Own devices and sessions are the caller's to see and end; anything else needs access.manage (the manifest binds the Space at view and
 // these handlers decide, so a stranger's device reads as missing). Revoking is audited by the invoke pipeline (`audit: always`).
 import { isHostService, isSystemCall } from "../../../lib/trust.ts";
+import { hasWords, oneLine } from "../../../lib/clean-mail.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { DeviceClass, DevicesCtx, EpochReason } from "../projections.ts";
 import {
@@ -9,6 +10,7 @@ import {
   deviceOut,
   devicesOf,
   epochOf,
+  letInThrough,
   mayTouch,
   me,
   meRead,
@@ -40,7 +42,7 @@ type Page = { cursor?: string; limit?: number };
 export async function mine(ctx: DevicesCtx, _input: Record<string, never>) {
   const person = meRead(ctx);
   return {
-    devices: devicesOf(ctx, person, true).map((d) => deviceOut(d, ctx.device)),
+    devices: devicesOf(ctx, person, true).map((d) => deviceOut(ctx, d)),
     sessions: sessionsOf(ctx, person).map((s) => sessionOut(s, ctx.device)),
   };
 }
@@ -61,13 +63,13 @@ export async function list(ctx: DevicesCtx, input: { person?: string; class?: De
     ...args,
   ) as DeviceRec[];
   const p = pageOf(rows, input.cursor, input.limit);
-  return { devices: p.items.map((d) => deviceOut(d, ctx.device)), ...(p.next ? { next: p.next } : {}), total: p.total };
+  return { devices: p.items.map((d) => deviceOut(ctx, d)), ...(p.next ? { next: p.next } : {}), total: p.total };
 }
 
 export async function get(ctx: DevicesCtx, input: { deviceId: string }) {
   const d = mustDevice(ctx, input.deviceId);
   return {
-    device: deviceOut(d, ctx.device),
+    device: deviceOut(ctx, d),
     sessions: sessionsOfDevice(ctx, d.id).map((s) => sessionOut(s, ctx.device)),
   };
 }
@@ -77,8 +79,9 @@ export async function rename(ctx: DevicesCtx, input: { deviceId: string; name: s
   const d = deviceById(ctx, input.deviceId);
   // renaming is the owner's act only, an admin may end a device but not relabel it
   if (!d || d.person !== person) raise(ctx, "validation.not_found", "no such device");
-  const name = input.name.trim();
-  if (name.length === 0 || name.length > 80) raise(ctx, "validation.bad_input", "a device name is 1 to 80 characters");
+  // one line without hidden characters, as at the sign-in: the name is shown in other people's questions and lists
+  const name = oneLine(input.name).replace(/\s+/g, " ").trim();
+  if (!hasWords(name) || name.length > 80) raise(ctx, "validation.bad_input", "a device name is 1 to 80 characters");
   const now = ctx.now();
   ctx.db.run(
     `UPDATE devices_device SET name = ?, version = ?, updated_at = ? WHERE id = ?`,
@@ -87,15 +90,16 @@ export async function rename(ctx: DevicesCtx, input: { deviceId: string; name: s
     now,
     d.id,
   );
-  return { device: deviceOut({ ...d, name, version: d.version + 1 }, ctx.device) };
+  return { device: deviceOut(ctx, { ...d, name, version: d.version + 1 }) };
 }
 
-export async function revoke(ctx: RevokeCtx, input: { deviceId: string }) {
+export async function revoke(ctx: RevokeCtx, input: { deviceId: string; andLetIn?: boolean }) {
   // Vyre itself ends the devices of somebody who was suspended or removed (host/src/seams/leaver.ts)
   const d = isHostService(ctx.principal) ? deviceById(ctx, input.deviceId) : mustDevice(ctx, input.deviceId);
   if (!d) raise(ctx, "validation.not_found", "no such device");
-  revokeDevice(ctx, d);
-  await purgeOnSync(ctx, d); // also when it was already revoked: a retry after a failed bump heals
+  const gone = input.andLetIn ? [d, ...letInThrough(ctx, d)] : [d];
+  for (const one of gone) revokeDevice(ctx, one);
+  for (const one of gone) await purgeOnSync(ctx, one); // also when it was already revoked: a retry after a failed bump heals
   return ok;
 }
 
@@ -136,7 +140,10 @@ export async function rotateSpaceKey(ctx: DevicesCtx, _input: { reason?: string 
 
 // ---- system halves: sign-in, sync and the identity/members modules call these
 
-export async function register(ctx: DevicesCtx, input: { person: string; name: string; class: DeviceClass }) {
+export async function register(ctx: DevicesCtx, input: { person: string; name: string; class: DeviceClass; letInBy?: string }) {
+  // removed while this one was on its way in: removing it can no longer take this one along, so it stays out
+  const by = input.letInBy ? deviceById(ctx, input.letInBy) : undefined;
+  if (by && by.revokedAt !== null) raise(ctx, "auth.unauthenticated", "the device that let this one in was removed");
   const now = ctx.now();
   const id = nid("dev");
   const sessionId = nid("ses");
@@ -167,6 +174,7 @@ export async function register(ctx: DevicesCtx, input: { person: string; name: s
     null,
     null,
   );
+  if (input.letInBy) ctx.db.run(`INSERT INTO devices_let_in (device_id, by_device_id) VALUES (?, ?)`, id, input.letInBy);
   ctx.emit("device.registered", id, {
     deviceId: id,
     person: input.person,
@@ -174,7 +182,7 @@ export async function register(ctx: DevicesCtx, input: { person: string; name: s
     name: input.name.trim() || "Unnamed device",
   });
   ctx.emit("session.started", sessionId, { sessionId, person: input.person, deviceId: id });
-  return { device: deviceOut(deviceById(ctx, id)!, ctx.device), sessionId };
+  return { device: deviceOut(ctx, deviceById(ctx, id)!), sessionId };
 }
 
 /** How long a person may be gone before their next touch counts as coming back (and writes the While you were away digest). */

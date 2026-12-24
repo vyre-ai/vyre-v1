@@ -1,7 +1,6 @@
 // Vyre for Chrome: the side panel (head with the thread switcher, the conversation, the held card, the Overview with Spent) and the capsule, over the same data as the desktop.
 // mount(el, ctx): ctx.view is "side" or "capsule"; ctx.id is the project (side) or the tab (capsule). All state lives inside mount; every effect goes through ctx.data.act.
 import type { Surface, SurfaceCtx } from "../surface.ts";
-import { scan } from "../goal/faces.ts";
 import type { AgentsAccess, Capsule, GoalSnap, Side, Thread } from "./queries.ts";
 import { capsule, heldCard, newUi, sidePanel } from "./view.ts";
 import type { Data, SpendBy, Ui } from "./view.ts";
@@ -39,7 +38,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const empty = loaded ? (isCap() ? '<div class="vcx-cap vcx-glass"><span class="vcx-lb vcx-grey">Nothing here yet.</span></div>' : '<p class="vcx-ref">Nothing here yet.</p>') : "";
     if (isCap()) el.innerHTML = d.capsule ? capsule(d, ui) : empty; // standard-ok: view.ts escapes every value from data with esc()
     else el.innerHTML = data.side ? sidePanel(d, ui) : empty; // standard-ok: view.ts escapes every value from data with esc()
-    scan(el);
   };
 
   const names = (): string[] => (isCap() ? ["chrome.capsule"] : ["chrome.side", "chrome.threads", "goal.snap", "chrome.agents"]);

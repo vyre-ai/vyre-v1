@@ -1,6 +1,7 @@
 // The small picture of a file, and of a folder with its files peeking out. Names, text and addresses are outside text. The look is in preview.css.
 
 import { esc, safeHref } from "../esc.ts";
+import { isMarkdown, mdHtml } from "../md.ts";
 import type { Node } from "./queries.ts";
 
 /** What the product gave for one file: the start of a text file, or the address of a thumbnail. */
@@ -11,6 +12,7 @@ export interface Peek {
 
 const LINES = 6;
 const LENGTH = 200;
+const TOP = 24;
 const cut = (s: string): string => Array.from(s).slice(0, LENGTH).join("");
 
 function written(text: string): string | null {
@@ -20,6 +22,13 @@ function written(text: string): string | null {
   if (!title) return null;
   const rest = lines.slice(0, LINES).map((l) => `<p>${esc(cut(l))}</p>`).join("");
   return `<div class="pg"><b>${esc(cut(title))}</b>${rest}</div>`;
+}
+
+// the top of a Markdown file, drawn. It sits on a button, so it holds no link and no heading of the page's own
+function drawn(text: string): string | null {
+  const top = Array.from(text.split(/\r?\n/).slice(0, TOP).join("\n")).slice(0, TOP * LENGTH).join("");
+  const inside = mdHtml(top).replace(/<a [^>]*>/g, "<span>").replace(/<\/a>/g, "</span>").replace(/<(\/?)h[1-6]>/g, "<$1b>");
+  return inside ? `<div class="pg md">${inside}</div>` : null;
 }
 
 const GRID = `<div class="sh">${'<span class="h"></span>'.repeat(3)}${"<span></span>".repeat(15)}</div>`;
@@ -36,7 +45,7 @@ export function preview(n: Node, peek: Peek | undefined): string {
   const src = peek?.url ? (peek.url.startsWith("blob:") ? peek.url : safeHref(peek.url, ["/spaces"])) : null;
   const inside = src !== null
     ? `<span class="im"><img alt="" loading="lazy" src="${esc(src)}"></span>`
-    : (peek?.text ? written(peek.text) : null) ?? shape(n);
+    : (peek?.text ? (isMarkdown(n.type, n.name) ? drawn(peek.text) : written(peek.text)) : null) ?? shape(n);
   return `<span class="pv">${inside}</span>`;
 }
 

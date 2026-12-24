@@ -76,7 +76,9 @@ const byOf = (ctx: DevicesCtx): string => ctx.principal?.id ?? "system";
 
 // ---- rows to API shapes
 
-export function deviceOut(r: DeviceRec, current: string | undefined) {
+export function deviceOut(ctx: DevicesCtx, r: DeviceRec) {
+  const current = ctx.device;
+  const by = ctx.db.all(`SELECT by_device_id FROM devices_let_in WHERE device_id = ?`, r.id)[0] as { by_device_id: string } | undefined;
   return {
     id: r.id,
     person: r.person,
@@ -87,6 +89,7 @@ export function deviceOut(r: DeviceRec, current: string | undefined) {
     ...(r.location ? { location: r.location } : {}),
     ...(r.revokedAt !== null ? { revokedAt: r.revokedAt } : {}),
     ...(current !== undefined ? { current: r.id === current } : {}),
+    ...(by ? { letInBy: by.by_device_id } : {}),
   };
 }
 export function sessionOut(r: SessionRec, current: string | undefined) {
@@ -119,6 +122,17 @@ export function devicesOf(ctx: DevicesCtx, person: string, live: boolean): Devic
     person,
   ) as DeviceRec[];
   return live ? rows.filter((r) => r.revokedAt === null) : rows;
+}
+/** Everything that came in through this device, and through those: also past one that was removed before. */
+export function letInThrough(ctx: DevicesCtx, d: DeviceRec): DeviceRec[] {
+  const seen = new Map<string, DeviceRec>([[d.id, d]]);
+  for (const from of seen.values())
+    for (const r of ctx.db.all(`SELECT device_id FROM devices_let_in WHERE by_device_id = ?`, from.id) as { device_id: string }[]) {
+      const one = deviceById(ctx, r.device_id);
+      if (one && one.person === d.person && !seen.has(one.id)) seen.set(one.id, one);
+    }
+  seen.delete(d.id);
+  return [...seen.values()];
 }
 export function sessionsOf(ctx: DevicesCtx, person: string): SessionRec[] {
   return ctx.db.all(

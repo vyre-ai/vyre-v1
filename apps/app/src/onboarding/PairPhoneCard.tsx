@@ -1,43 +1,15 @@
-// Phone card: a pairing link that works once for ten minutes. Open it on the phone (scan it if your camera app reads links from the screen) and the phone joins this Space. It makes no link on an address only this computer can use (127.0.0.1, localhost): a phone cannot open that.
+// Phone card: one button that opens the "Add your iPhone" window, where the phone scans a code and the person types the number it shows. On an address only this computer can use (127.0.0.1, localhost) no code is made: a phone cannot open that.
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { CapCall } from "../shell/session/caps.ts";
-import { phoneCanReach, pairLink } from "../shell/session/desktop.ts";
-import { QrCode } from "./QrCode.tsx";
+import { phoneCanReach } from "../shell/session/reach.ts";
+import { AddPhone } from "../places/settings/AddPhone.tsx";
+import { phoneAddressOf } from "./phone-address.ts";
+import type { PhoneAddress } from "./phone-address.ts";
 import { CARD } from "./card-style.ts";
 import { RADIUS } from "../../../../ui/src/tokens/radius.ts";
-
-/** This computer's phone address (Settings > Computers > Phone access), when it has claimed one: the https name and the box key its link carries. */
-export interface PhoneAddress {
-  url: string;
-  boxKey: string;
-}
-export async function phoneAddressOf(call: CapCall): Promise<PhoneAddress | null> {
-  try {
-    const p = (await call("network.phone", {})) as { state?: string; url?: string; link?: string };
-    const key = /#box=([A-Za-z0-9_-]{43})$/.exec(p.link ?? "")?.[1];
-    return p.state === "claimed" && typeof p.url === "string" && key ? { url: p.url, boxKey: key } : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function makePairLink(
-  call: CapCall,
-  address: string,
-  idempotencyKey: string,
-  phone?: PhoneAddress | null,
-): Promise<{ link: string; expiresAt: number }> {
-  const out = (await call("identity.pair_create", { purpose: "phone", idempotencyKey })) as {
-    code: string;
-    expiresAt: number;
-  };
-  return {
-    link: phone ? pairLink(phone.url, out.code, phone.boxKey) : pairLink(address, out.code),
-    expiresAt: out.expiresAt,
-  };
-}
+import { useNow } from "../places/chats/crew/strip.tsx";
 
 export function PairPhoneCard({
   call,
@@ -50,14 +22,36 @@ export function PairPhoneCard({
   onPaired?(): void;
   onTeamSpace?(): void;
 }): ReactElement | null {
-  // a Space on this computer alone has nothing a phone can open, unless the computer has claimed a vyre.run name: then the link is that name's
+  // a Space on this computer alone has nothing a phone can open, unless the computer has claimed a vyre.run name
   const [phone, setPhone] = useState<PhoneAddress | null | undefined>(phoneCanReach(address) ? null : undefined);
+  const [adding, setAdding] = useState(false);
+  // the countdown reads the screen's one-second clock
+  const time = useRef(0);
+  time.current = useNow(adding);
   useEffect(() => {
     if (phone === undefined) void phoneAddressOf(call).then(setPhone);
   }, [call, phone]);
   if (phone === undefined) return null;
   if (!phone && !phoneCanReach(address)) return <PhoneUnreachable onTeamSpace={onTeamSpace} />;
-  return <PairPhoneLive call={call} address={address} phone={phone} onPaired={onPaired} />;
+  return (
+    <View testID="pair-phone" style={s.col}>
+      <Text style={s.dim}>Scan a code with your iPhone, then type the number it shows.</Text>
+      <View style={s.row}>
+        <Pressable testID="pair-add" accessibilityRole="button" onPress={() => setAdding(true)} style={s.primary}>
+          <Text style={s.primaryText}>Add your iPhone</Text>
+        </Pressable>
+      </View>
+      {adding ? (
+        <AddPhone
+          call={call}
+          address={address}
+          now={() => time.current}
+          onClose={() => setAdding(false)}
+          {...(onPaired ? { onDone: onPaired } : {})}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 // This Space lives on this computer only: no relay name and no network address, so a phone has nothing to open. What is offered is what works today: a server that holds the Space.
@@ -77,93 +71,12 @@ function PhoneUnreachable({ onTeamSpace }: { onTeamSpace: (() => void) | undefin
   );
 }
 
-function PairPhoneLive({
-  call,
-  address,
-  phone,
-  onPaired,
-}: {
-  call: CapCall;
-  address: string;
-  phone: PhoneAddress | null;
-  onPaired: (() => void) | undefined;
-}): ReactElement {
-  const attempt = useRef(0);
-  const [link, setLink] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const make = async (): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      setLink((await makePairLink(call, address, `${Date.now()}:${attempt.current++}`, phone)).link);
-    } catch {
-      setError("Could not make a pairing link. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  // the code is made when the step opens, so the QR is there to scan at once
-  useEffect(() => {
-    void make();
-  }, []);
-  return (
-    <View testID="pair-phone" style={s.col}>
-      {link ? <QrCode text={link} /> : null}
-      {link ? (
-        <Text selectable testID="pair-link" style={s.link}>
-          {link}
-        </Text>
-      ) : null}
-      {link ? (
-        <Text style={s.dim}>Scan it, or open the link on your phone. It works once, for ten minutes.</Text>
-      ) : (
-        <Text style={s.dim}>Making a link</Text>
-      )}
-      {error ? (
-        <Text testID="pair-error" style={s.err}>
-          {error}
-        </Text>
-      ) : null}
-      <View style={s.row}>
-        <Pressable
-          testID="pair-make"
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => void make()}
-          style={[s.primary, busy && s.off]}
-        >
-          <Text style={[s.primaryText, busy && s.offText]}>{link ? "New link" : "Make a pairing link"}</Text>
-        </Pressable>
-        {link && onPaired ? (
-          <Pressable testID="pair-done" accessibilityRole="button" onPress={onPaired} style={s.ghost}>
-            <Text style={s.ghostText}>My phone is paired</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   col: { gap: 10 },
   row: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  link: {
-    fontSize: 13,
-    color: "var(--ink)" as string,
-    padding: 10,
-    borderRadius: RADIUS,
-    backgroundColor: "var(--win)" as string,
-    borderWidth: 1,
-    borderColor: "var(--line)" as string,
-  },
   dim: { fontSize: 12.5, color: "var(--ink-3)" as string },
-  err: CARD.err,
   primary: CARD.primary,
   primaryText: CARD.primaryText,
-  ghost: CARD.ghost,
-  ghostText: CARD.ghostText,
   choice: {
     gap: 4,
     padding: 12,
@@ -173,6 +86,4 @@ const s = StyleSheet.create({
     backgroundColor: "var(--win)" as string,
   },
   choiceTitle: { fontSize: 14, fontWeight: "500", color: "var(--ink)" as string },
-  off: CARD.off,
-  offText: CARD.offText,
 });

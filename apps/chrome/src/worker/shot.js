@@ -15,21 +15,27 @@ export function sensitiveRects() {
   /** @type {{ x: number, y: number, w: number, h: number }[]} */
   const rects = [];
   const seen = new Set();
+  const passwords = g.__vyreExt && g.__vyreExt.passwords; // fields the recorder saw as a password before "Show password" (content/record.js)
+  let login = Boolean(g.__vyreExt && g.__vyreExt.signPage && g.__vyreExt.signPage()); // it has or had a password or code field
+  const labelOf = (/** @type {any} */ el) => (el.labels && el.labels.length ? el.labels[0].textContent : "");
   const add = (/** @type {any} */ el) => {
     if (seen.has(el) || !el.getBoundingClientRect) return;
     seen.add(el);
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
+    const said = `${el.type} ${el.getAttribute("autocomplete") || ""} ${el.getAttribute("name") || ""} ${el.id || ""} ${labelOf(el)}`;
+    if (/password|passwd|pwd|one-time-code|otp/i.test(said) || (passwords && passwords.has(el))) login = true;
     if (r.bottom < 0 || r.right < 0 || r.top > g.innerHeight || r.left > g.innerWidth) return;
     rects.push({ x: r.left - 2, y: r.top - 2, w: r.width + 4, h: r.height + 4 });
   };
   for (const el of doc.querySelectorAll("input, textarea, [contenteditable=true], [data-vyre-private]")) {
     const type = String(el.getAttribute("type") || "").toLowerCase();
     const auto = String(el.getAttribute("autocomplete") || "").toLowerCase();
-    const words = `${el.getAttribute("name") || ""} ${el.id || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("placeholder") || ""}`;
+    const words = `${el.getAttribute("name") || ""} ${el.id || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("placeholder") || ""} ${labelOf(el)}`;
     if (
       el.hasAttribute("data-vyre-private") ||
       type === "password" ||
+      (passwords && passwords.has(el)) ||
       CARD.test(auto) ||
       auto === "one-time-code" ||
       auto.includes("password") ||
@@ -63,10 +69,11 @@ export function sensitiveRects() {
       "input[type=password], input[autocomplete^=cc-], input[autocomplete=one-time-code]",
     )) {
       const r = f.getBoundingClientRect();
+      if (f.type === "password" && r.width > 0) login = true;
       rects.push({ x: fr.left + r.left - 2, y: fr.top + r.top - 2, w: r.width + 4, h: r.height + 4 });
     }
   }
-  return { rects, dpr: g.devicePixelRatio || 1, vw: g.innerWidth, vh: g.innerHeight };
+  return { rects, login, dpr: g.devicePixelRatio || 1, vw: g.innerWidth, vh: g.innerHeight };
 }
 
 /**
@@ -167,7 +174,7 @@ export async function captureSpaced(
  * Take a masked screenshot of a tab that is visible in its window. Null when the page cannot be asked where its secret fields are (then nothing is captured),
  * or the tab is not the visible one.
  * @param {{ tabs: { captureVisibleTab(windowId: number, o: any): Promise<string>, get(id: number): Promise<any> }, scripting: { executeScript(o: any): Promise<any[]> } }} ext
- * @param {number} tabId @param {{ maxW?: number, quality?: number, type?: string, paint?: typeof paintMask, wait?: (ms: number) => Promise<void>, retry?: boolean }} [o]
+ * @param {number} tabId @param {{ maxW?: number, quality?: number, type?: string, paint?: typeof paintMask, wait?: (ms: number) => Promise<void>, retry?: boolean, noLogin?: boolean }} [o] `noLogin`: no picture at all of a page that shows a password field, since the username can be read beside it
  */
 export async function maskedShot(ext, tabId, o = {}) {
   const tab = await ext.tabs.get(tabId);
@@ -180,7 +187,7 @@ export async function maskedShot(ext, tabId, o = {}) {
   } catch {
     return null;
   }
-  if (!where || !Array.isArray(where.rects)) return null;
+  if (!where || !Array.isArray(where.rects) || (o.noLogin && where.login)) return null;
   let raw;
   try {
     // only a picture the person asked for (Save to Notes) waits for Chrome and tries again; every other capture is taken once, as before, so nothing else is held up
@@ -191,6 +198,7 @@ export async function maskedShot(ext, tabId, o = {}) {
   // The page could have scrolled between the two calls; ask once more and cover the union.
   try {
     const [again] = await ext.scripting.executeScript({ target: { tabId }, func: sensitiveRects, args: [] });
+    if (o.noLogin && again && again.result && again.result.login) return null;
     if (again && again.result && Array.isArray(again.result.rects))
       where = { ...where, rects: [...where.rects, ...again.result.rects] };
   } catch {

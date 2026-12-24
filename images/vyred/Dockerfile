@@ -6,7 +6,7 @@ FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054f
 
 LABEL org.opencontainers.image.title="vyred" \
       org.opencontainers.image.source="https://github.com/vyre-ai/vyre" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="Elastic-2.0"
 
 # git for project checkouts, tmux for terminals, tini as PID 1 (it reaps children and keeps tmux sessions alive across a vyred restart), bubblewrap for the sandbox a CLI engine runs in
 # on a computer that joined a Space (--role compute).

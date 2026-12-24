@@ -14,6 +14,13 @@ export interface Member {
   /** the person\x27s private assistant */
   assistant: boolean;
 }
+/** Something that waits for this person: the chat it was asked in (empty: none) and the agent that waits, when one does. */
+export interface Waiting {
+  thread: string;
+  text: string;
+  by?: string;
+  kind?: string;
+}
 export interface Profile extends Member {
   model?: string;
   computer: boolean;
@@ -104,7 +111,9 @@ export interface Queries {
   "team.chats": { in: { id: string }; out: { chats: Chat[] } };
   "team.projects": { in: Record<string, never>; out: { names: Record<string, string> } };
   /** what waits for this person, by the chat it is asked in */
-  "team.asks": { in: Record<string, never>; out: { asks: { thread: string; text: string }[] } };
+  "team.asks": { in: Record<string, never>; out: { asks: Waiting[] } };
+  "team.busy": { in: Record<string, never>; out: { chats: { title: string; agents: string[] }[] } };
+  "team.autos": { in: Record<string, never>; out: { on: number; more: boolean } };
   /** the line that lets a Claude Code on someone's computer join this Space */
   "team.join_line": { in: Record<string, never>; out: { url: string; claudeCode: string } };
   /** An app that asked to join since the line was read: it waits for a yes. */

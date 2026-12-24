@@ -11,6 +11,14 @@ interface Words {
   next: string;
 }
 
+/** An app asked its Space for something the Space does not have: nearly always the two are on different versions. The server's own words for it name endpoints and capabilities, so these are said instead. */
+export const VERSION_GAP: Words = {
+  what: "Your app and your Space are on different versions, so this cannot be done yet.",
+  next: "Update the Space, or ask an admin to.",
+};
+/** No answer at all: the network is down or the Space is. */
+export const NO_ANSWER = "Could not reach your Space. Check your connection and try again.";
+
 export const ERROR_WORDS: Readonly<Record<string, Words>> = {
   "auth.unauthenticated": { what: "You are signed out.", next: "Sign in again to go on." },
   "auth.expired": { what: "Your sign-in ran out.", next: "Sign in again to go on." },
@@ -29,10 +37,7 @@ export const ERROR_WORDS: Readonly<Record<string, Words>> = {
     what: "Something in what you entered is not right.",
     next: "Check the highlighted fields and try again.",
   },
-  "validation.unknown_capability": {
-    what: "This server does not know how to do that.",
-    next: "Update the app, or ask an admin.",
-  },
+  "validation.unknown_capability": VERSION_GAP,
   "validation.not_found": {
     what: "We could not find that. It may have been removed.",
     next: "Go back and pick it again.",

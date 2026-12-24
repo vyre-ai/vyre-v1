@@ -124,6 +124,10 @@ test("an update that is ready is a persisting notice with Restart; installing sa
   state = { check: { phase: "uptodate", version: null }, installing: false };
   updateNoticeFrom(src, store);
   assert.equal(store.getSnapshot().live.length, 0);
+  // it waits for a Space's server: nothing to restart into
+  state = { check: { phase: "available", version: "2.0.0", hold: "Larkin has to update first." }, installing: false };
+  updateNoticeFrom(src, store);
+  assert.equal(store.getSnapshot().live.length, 0);
   // a browser has nothing to restart: no notice
   updateNoticeFrom(
     {

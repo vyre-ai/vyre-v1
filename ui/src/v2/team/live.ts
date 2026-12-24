@@ -1,9 +1,9 @@
 // The live map of the Team screen, profiles and New agent: each name in queries.ts to one capability.
 import type { CapMap } from "../../../../generated/types.ts";
-import { sentenceOf } from "../shell/live.ts";
+import { sentenceOf, waiter } from "../shell/live.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
-import type { Chat, Draft, Line, Member, Model, NewAgent, Profile, Skill, Standing } from "./queries.ts";
+import type { Chat, Draft, Line, Member, Model, NewAgent, Profile, Skill, Standing, Waiting } from "./queries.ts";
 
 type Agent = CapMap["agents.get"]["out"]["agent"];
 const MAX_NAME = 60;
@@ -62,16 +62,27 @@ export function chatsOf(answer: unknown, input?: unknown): { chats: Chat[] } {
     }),
   };
 }
-/** tasks.needs_you to the sentence that waits in each chat: the chat that asked, else the task\x27s own. */
-export function asksByChat(answer: unknown): { asks: { thread: string; text: string }[] } {
+/** tasks.needs_you to what waits: the chat that asked, else the task's own, and the agent that waits. */
+export function asksByChat(answer: unknown): { asks: Waiting[] } {
   const items = (answer as { items?: { task?: Record<string, unknown> }[] }).items ?? [];
   return {
-    asks: items.flatMap((it) => {
+    asks: items.map((it) => {
       const t = it.task ?? {};
-      const thread = String(t["askThreadId"] || t["threadId"] || "");
-      return thread ? [{ thread, text: sentenceOf(t) }] : [];
+      const { by } = waiter(t);
+      return { thread: String(t["askThreadId"] || t["threadId"] || ""), text: sentenceOf(t), ...(by ? { by } : {}), ...(t["kind"] ? { kind: String(t["kind"]) } : {}) };
     }),
   };
+}
+/** chat.recent to the chats in which an agent is working now, latest first. */
+export function busyOf(answer: unknown): { chats: { title: string; agents: string[] }[] } {
+  const a = answer as CapMap["chat.recent"]["out"];
+  const rows = [...a.starred, ...a.today, ...a.yesterday, ...a.earlier].filter((r) => r.working).sort((x, y) => y.lastAt - x.lastAt);
+  return { chats: rows.map((r) => ({ title: r.title, agents: r.agents })) };
+}
+/** automations.list to how many are switched on. `more`: the list did not fit in one answer. */
+export function autosOn(answer: unknown): { on: number; more: boolean } {
+  const a = answer as CapMap["automations.list"]["out"];
+  return { on: a.automations.filter((x) => x.status === "on").length, more: !!a.next };
 }
 /** Kept out by the Space's rule or not signed in: never offered. Busy or not yet checked ones can be picked. */
 const PICKABLE: ReadonlySet<string> = new Set(["checking", "not_checked", "slow", "usage_limit"]);
@@ -133,6 +144,8 @@ export const maps: LiveMaps = {
       out: (a) => ({ names: Object.fromEntries((a as CapMap["projects.list"]["out"]).projects.map((p) => [p.projectId, p.title])) }),
     },
     "team.asks": { cap: "tasks.needs_you", input: () => ({ limit: 50 }), out: asksByChat },
+    "team.busy": { cap: "chat.recent", input: () => ({ filter: "all" }), out: busyOf },
+    "team.autos": { cap: "automations.list", input: () => ({ limit: 200 }), out: autosOn },
     "team.join_line": { cap: "mcp.connected.link", input: () => ({}) },
     "team.waiting": { cap: "mcp.oauth.waiting", input: () => ({}) },
   },

@@ -81,6 +81,15 @@ test("a newer version waiting: a quiet Update available row with its notes and U
   );
 });
 
+test("an update that waits for a Space says which one, with nothing to press but Check now", () => {
+  const check = { ...some, hold: "Larkin has to update first. It still runs Vyre 1.0.0." };
+  assert.equal(updateLine(check), "Vyre 1.0.0-rc.17 waits");
+  const out = draw({ state: { check, installing: false } });
+  assert.match(out, /Larkin has to update first\. It still runs Vyre 1\.0\.0\./);
+  assert.match(out, /Check now/);
+  assert.doesNotMatch(out, /Update now|Update available/);
+});
+
 test("a check that failed says why on the version row", () => {
   assert.match(draw({ failure: "Couldn't reach the update server." }), /Couldn&#x27;t reach the update server\./);
 });

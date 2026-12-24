@@ -62,6 +62,8 @@ export interface UpdateDrivers {
   feed: ReleaseFeed;
   /** The pinned Ed25519 public key (32 bytes) every release manifest must be signed with. */
   releaseKey: Uint8Array;
+  /** The beta key: betas are signed with nobody to ask, so it counts on the beta channel only and signs betas only. */
+  betaReleaseKey?: Uint8Array;
   installer: Installer;
 }
 
@@ -284,7 +286,13 @@ export async function fetchVerified(ctx: UpdateCtx, channel: Channel): Promise<M
       `The release feed could not be reached: ${e instanceof Error ? e.message : "unknown error"}`,
     );
   }
-  if (!(await verifySignature(signed.manifest, signed.signature, d.releaseKey))) {
+  const byRelease = await verifySignature(signed.manifest, signed.signature, d.releaseKey);
+  const byBeta =
+    !byRelease &&
+    channel === "beta" &&
+    d.betaReleaseKey !== undefined &&
+    (await verifySignature(signed.manifest, signed.signature, d.betaReleaseKey));
+  if (!byRelease && !byBeta) {
     return failWith(
       ctx.trace.traceId,
       "provider.bad_response",
@@ -295,6 +303,18 @@ export async function fetchVerified(ctx: UpdateCtx, channel: Channel): Promise<M
   const parsed = parseManifest(signed.manifest, channel);
   if ("reason" in parsed)
     return failWith(ctx.trace.traceId, "provider.bad_response", `The release manifest was refused: ${parsed.reason}.`, {
+      reason: "bad_manifest",
+    });
+  // the key and the channel decide, never the manifest's own word
+  const isBeta = parsed.manifest.server.version.includes("-beta");
+  const wrong =
+    byBeta && !isBeta
+      ? "it is signed with the beta key, which signs betas only"
+      : channel === "stable" && isBeta
+        ? `${parsed.manifest.server.version} is a beta, and this server follows stable`
+        : "";
+  if (wrong)
+    return failWith(ctx.trace.traceId, "provider.bad_response", `The release manifest was refused: ${wrong}.`, {
       reason: "bad_manifest",
     });
   return parsed.manifest;

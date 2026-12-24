@@ -2,6 +2,7 @@
 import http from "node:http";
 import type { GatewayReq, GatewayRes } from "../gateway.ts";
 import { safeUrl } from "../safe-url.ts";
+import { wholeJson } from "../../../lib/whole-text.ts";
 
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
@@ -25,7 +26,7 @@ async function readBody(
 }
 
 const send = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
-  const text = JSON.stringify(body);
+  const text = wholeJson(body);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(text),

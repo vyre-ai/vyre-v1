@@ -17,12 +17,18 @@ export interface Now {
   state: NowState;
   /** how many things in this thread wait on a person */
   need?: number;
+  /** it was not finished when its goal ended */
+  left?: boolean;
+  /** the chat a press on it opens; without one the agent opens */
+  chat?: { id: string; title: string };
 }
 
 /** One objective against its target, as code writes it: the bold figure, then where it was read and what it means. */
 export interface Objective {
   bold: string;
   rest: string;
+  /** what is left to say where the count itself is already drawn as a picture; "" when nothing is */
+  after?: string;
 }
 
 export interface FunnelStep {

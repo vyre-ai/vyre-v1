@@ -158,7 +158,7 @@ export function useNotificationNotices(p: NotificationNoticesProps | null, store
 
 export interface UpdateSource {
   /** The update state as the shell keeps it (startup/update/store.ts). */
-  state(): { check: { phase: string; version: string | null } | null; installing: boolean };
+  state(): { check: { phase: string; version: string | null; hold?: string } | null; installing: boolean };
   subscribe(l: () => void): () => void;
   /** Install and restart; absent where there is no shell to do it (a browser). */
   install?(): void | Promise<void>;
@@ -167,7 +167,7 @@ export interface UpdateSource {
 /** The update notice for the state as it is now: ready (Restart), installing (no action), or gone. */
 export function updateNoticeFrom(src: UpdateSource, store: NoticeStore): void {
   const s = src.state();
-  const version = s.check?.phase === "available" ? s.check.version : null;
+  const version = s.check?.phase === "available" && !s.check.hold ? s.check.version : null;
   if (s.installing) {
     store.raise({ id: "update", kind: "update", text: `Updating to ${version ?? "the new version"}` });
     return;

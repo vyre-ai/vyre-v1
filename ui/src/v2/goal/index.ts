@@ -1,7 +1,6 @@
 // The goal surface: mount(el, ctx) draws the tile, the goal pane (Overview, Plan, Decisions, Activity) or the plan before Go.
 // All state lives inside mount; every effect goes through ctx.data.act; text from data is escaped in view.ts.
 import type { Surface, SurfaceCtx, SurfaceTarget } from "../surface.ts";
-import { scan } from "./faces.ts";
 import { CHECKIN } from "./queries.ts";
 import type { ActRow, Board, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
 import { goalPane, newUi, planView, tile, typedDollars, typedNumber } from "./view.ts";
@@ -77,7 +76,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       return;
     }
     el.innerHTML = view() === "tile" ? tile(d, ui) : view() === "plan" ? planView(d, ui) : goalPane(d, ui); // standard-ok: view.ts escapes every value from data with esc()
-    scan(el);
     el.scrollTop = top;
   };
 
@@ -180,6 +178,15 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       draw();
     } else if (a === "app") open({ kind: "app", id: "outreach", view: k });
     else if (a === "agent") open({ kind: "agent", id: k });
+    else if (a === "thread") {
+      const chat = d?.snap.now[Number(k)]?.chat;
+      if (chat) open({ kind: "chat", id: chat.id, title: chat.title });
+      else {
+        // work left open with no chat you may open is still a line in the plan
+        ui.tab = "plan";
+        draw();
+      }
+    }
     else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
     else if (a === "check") {
       const i = Number(k);

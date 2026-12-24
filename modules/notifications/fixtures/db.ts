@@ -54,6 +54,8 @@ export interface Emailed {
 type Callee = (input: any, who: Caller) => unknown; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface HarnessOptions {
+  /** whether a device still has a live session, as the host answers it; omitted: the host does not say */
+  signedIn?: (person: string, device: string) => boolean;
   now?: number;
   /** milliseconds since the person last used a computer; undefined: no computer session is open */
   computerIdleMs?: number | undefined;
@@ -103,6 +105,7 @@ export function harness(o: HarnessOptions = {}) {
     async computerIdleMs() {
       return state.idleMs;
     },
+    ...(o.signedIn ? { signedIn: async (person: string, device: string) => o.signedIn!(person, device) } : {}),
     spaceName: () => "Northwind",
     async email(m) {
       if (state.emailHang?.(m)) return new Promise<void>(() => undefined); // the send is cut off (a stop let the consumer go, or a crash): it never answers

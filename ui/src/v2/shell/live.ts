@@ -146,7 +146,7 @@ function goesOf(t: Rec): Ask["goes"] {
 }
 
 /** The agent that waits on the person: the one that asked, or the one whose hand-in is to be checked. */
-function waiter(t: Rec): { by?: string; since: number | undefined } {
+export function waiter(t: Rec): { by?: string; since: number | undefined } {
   const own = str(t.kind) === "work" ? str(rec(t.assigned).id) : str(t.createdBy);
   const since = str(t.kind) === "work" ? t.updatedAt : t.createdAt;
   return { ...(own.startsWith("agt_") ? { by: own } : {}), since: typeof since === "number" ? since : undefined };

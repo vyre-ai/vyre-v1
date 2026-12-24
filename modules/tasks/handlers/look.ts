@@ -3,6 +3,7 @@
 // a task: a proposal puts the task on the Still need these card, where a person answers. No Space AI account, or tidy or the look switched off: the rules alone run and nothing is called.
 // Privacy: off by default; only chats every person on the task can read are read, never an Ask pane, helper, run or encrypted message, and a quote is shown only for such a chat.
 // Cost is never a guess: every run writes its model and tokens to tasks_look_log.
+import { cut } from "../../../lib/whole-text.ts";
 import { refusedChats } from "../../../packages/contracts/src/errors.ts";
 import { cheapestModel } from "../../../lib/cheap-model.ts";
 import type { ListedModel } from "../../../lib/cheap-model.ts";
@@ -48,7 +49,6 @@ export interface LookDeps {
 const SYSTEM =
   'You help keep a task list honest. For each task you are shown, decide whether to say nothing, to ask the owner if it still matters ("ask"), or to say it looks done ("done"). Say "done" only if one of the shown messages of that task states it is finished, and then give that message\'s id and copy the words that say so exactly. Reply with a JSON array and nothing else: [{"id":"tsk_..","say":"ask"},{"id":"tsk_..","say":"done","message":"msg_..","quote":"the exact words"}]. Leave a task out when unsure.';
 
-const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 const one = (s: string): string => s.replace(/\s+/g, " ").trim();
 
 /** The tasks worth a look today: open, untouched a week, not already asked or kept, not looked at lately, nothing waiting on them, nothing coming. At most LOOK_MAX, the longest untouched first. */

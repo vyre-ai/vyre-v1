@@ -27,12 +27,18 @@ test("a safe address covers the box", () => {
   assert.ok(html.includes('<img alt="" loading="lazy" src="https://files.example/t.png?a=1&amp;b=2">'), html);
 });
 
-test("a text file shows its first line as the title, then at most six lines", () => {
-  const html = preview(file("a.md"), { text: `\n## Our prices\n\n1\n2\n3\n4\n5\n${"x".repeat(300)}\nseventh` });
+test("a plain text file shows its first line as the title, then at most six lines", () => {
+  const html = preview(file("a.txt"), { text: `\n## Our prices\n\n1\n2\n3\n4\n5\n${"x".repeat(300)}\nseventh` });
   assert.ok(html.includes("<b>Our prices</b>"), html);
   assert.equal(html.match(/<p>/g)?.length, 6);
   assert.ok(html.includes(`<p>${"x".repeat(200)}</p>`));
   assert.ok(!html.includes("seventh"));
+});
+
+test("a Markdown file is drawn, with no raw signs and nothing to press inside it", () => {
+  const html = preview(file("a.md"), { text: "# Our **prices**\n\n| Plan | Price |\n|---|---|\n| Solo | 9 |\n\n- [x] [done](https://acme.test)" });
+  assert.ok(html.includes("<strong>prices</strong>") && html.includes("<table>") && html.includes('role="checkbox"'), html);
+  assert.ok(!html.includes("**") && !html.includes("|---") && !html.includes("<a "), html);
 });
 
 test("without text or a picture the shape follows the kind", () => {

@@ -6,6 +6,7 @@ import { createLiveProvider } from "../provider/live.ts";
 import type { LiveClient } from "../provider/types.ts";
 import type { Board, GoalSnap, Piece } from "./queries.ts";
 import { createMaps, maps, paceLine, piecesOf, snapOf, spendOf } from "./live.ts";
+import { face } from "./faces.ts";
 import { rig, settle } from "./rig.ts";
 import type { GoalsGet } from "./live.ts";
 
@@ -224,17 +225,17 @@ const type = (r: Awaited<ReturnType<typeof rig>>, value: string): Promise<void> 
 
 test("a goal the owner counts says no number is set yet, and the owner sets it on the page, zero included", async () => {
   const { r, sent } = await countedPage();
-  assert.match(r.html(), /<b>No number set yet<\/b>/);
+  assert.match(r.html(), /No number set yet/);
   assert.doesNotMatch(r.html(), /could not be read/);
   await r.press("edbud", "number");
   assert.match(r.html(), /<input class="bud" data-bud="number" value=""/);
   await type(r, "0");
   assert.deepEqual(sent(), [{ goalId: "calls", value: 0 }]);
-  assert.match(r.html(), /<b>0 of 3 articles<\/b>/);
+  assert.match(r.html(), /<b>0<\/b><span>of 3 articles/);
   await r.press("edbud", "number");
   await type(r, "2");
   assert.deepEqual(sent()[1], { goalId: "calls", value: 2 });
-  assert.match(r.html(), /<b>2 of 3 articles<\/b>, counted by hand\./);
+  assert.match(r.html(), /Counted by hand\.[^]*<b>2<\/b><span>of 3 articles/);
   await r.press("edbud", "number");
   await type(r, "about two");
   assert.equal(sent().length, 2, "words are never sent as a number");
@@ -279,8 +280,9 @@ test("a goal that is over says how and when it ended, and counts no more days", 
     const html = await page(status);
     assert.match(html, new RegExp(`<p>${words}\\. Mira led\\.`));
     assert.match(html, /<span class="dim">Started on 12 December\.<\/span>/);
-    // nobody works for it any longer: what was not finished says so, here and in the plan
-    assert.match(html, /Mira: left open/);
+    // nobody works for it any longer: a sign beside the work says so, not the same words on every line
+    assert.match(html, /role="img" aria-label="Left open"/);
+    assert.doesNotMatch(html, />[^<]*left open/i);
     assert.doesNotMatch(html, /working on it|waiting for a review/);
     assert.deepEqual(piecesOf({ ...goalsGet, goal: { ...goalsGet.goal, status } }, () => "Mira").map((p) => [p.status, p.state]), [["Left open", "rests"], ["Left open", "rests"]]);
     assert.doesNotMatch(html, /Day \d+ of|Ends \d|At this pace|leads\./);
@@ -308,4 +310,72 @@ test("a goal with neither a number nor a list tells how far its plan is", async 
   const r = await rig("goal", [], "light", data);
   assert.doesNotMatch(r.html().replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), /0 of 0/);
   r.unmount();
+});
+
+test("how far a goal got is told once, as one picture, and what the picture cannot say stays in words", async () => {
+  const page = async (g: GoalsGet): Promise<string> => {
+    const base = client([]);
+    const call: LiveClient["call"] = async (cap, input) => (cap === "goals.get" ? g : base.call(cap, input));
+    const r = await rig("goal", [], "light", createLiveProvider({ ...base, call }, createMaps(call), createTestClock(NOW)));
+    const html = r.html();
+    r.unmount();
+    return html;
+  };
+  const list = { kind: "checklist", line: "The site is ready" };
+  const missed = counted(list, { items: 7, itemsDone: 0 });
+  const over = await page({ ...missed, goal: { ...missed.goal, status: "missed", endedAt: NOW - DAY } });
+  assert.equal(over.split("conditions met").length - 1, 1, "the count stands once");
+  assert.doesNotMatch(over, /<dt>Progress<\/dt>/);
+  assert.match(over, /<div class="g-big over">/);
+  const marks = (html: string): number => (/<span class="g-marks"[^>]*>(.*?)<\/span>/.exec(html)?.[1] ?? "").split("<i").length - 1;
+  assert.equal(marks(over), 7, "one mark for each condition");
+  // where the number was read is not in the picture, so it is still said
+  const live = await page(goalsGet);
+  assert.match(live, /<dt>Progress<\/dt><dd><p>Read from Luma\.<\/p>/);
+  assert.equal(live.split("At this pace").length - 1, 1);
+  assert.equal(marks(live), 1, "300 is one bar, not 300 marks");
+  assert.match(live, /style="width:40%"/);
+  assert.match(await page(counted(goalsGet.goal.finish, { error: "Luma did not answer." })), /The number could not be read: Luma did not answer\./);
+});
+
+test("an agent has its drawn face, not a letter", async () => {
+  const r = await rig("goal", [], "light", createLiveProvider(client([]), createMaps(client([]).call), createTestClock(NOW)));
+  assert.match(r.html(), /<span class="v2-faces vf" data-agent="agt_mira"[^>]*><svg class="vf-svg"/);
+  assert.doesNotMatch(r.html(), /data-agent="[^"]*"[^>]*><span class="vf-fb"/);
+  r.unmount();
+});
+
+test("pressing a thread opens the chat the work was done in, else the goal\u2019s own chat, else the agent, and in a goal that is over its line in the plan", async () => {
+  const opens = async (g: GoalsGet, k: string, ga = "thread"): Promise<unknown> => {
+    const base = client([]);
+    const call: LiveClient["call"] = async (cap, input) => (cap === "goals.get" ? g : base.call(cap, input));
+    const r = await rig("goal", [], "light", createLiveProvider({ ...base, call }, createMaps(call), createTestClock(NOW)));
+    await r.press(ga, k);
+    const o = r.opens.at(-1) ?? /aria-selected="true"[^>]*>([^<]*)/.exec(r.html())?.[1];
+    r.unmount();
+    return o;
+  };
+  const own = { ...goalsGet, tasks: [{ ...goalsGet.tasks[0]!, threadId: "thr_work" }] };
+  assert.deepEqual(await opens(own, "0"), { kind: "chat", id: "thr_work", title: "Write the reminder" });
+  assert.deepEqual(await opens(goalsGet, "0"), { kind: "chat", id: "thr_1", title: "Lab 8" });
+  const { threadId: _t, ...bare } = goalsGet.goal;
+  assert.deepEqual(await opens({ ...goalsGet, goal: bare }, "agt_mira", "agent"), { kind: "agent", id: "agt_mira" });
+  assert.deepEqual(await opens({ ...goalsGet, goal: { ...bare, status: "missed", endedAt: NOW - DAY } }, "0"), "Plan");
+});
+
+test("a stopped goal keeps the work the stop cut off, and still hides a step withdrawn before", () => {
+  const cut = { taskId: "tsk_4", title: "Cut off", state: "canceled", left: true, threadId: "thr_4", assigned: { kind: "agent" as const, id: "agt_sage" }, blocked: false };
+  const g: GoalsGet = { ...goalsGet, goal: { ...goalsGet.goal, status: "stopped", endedAt: NOW }, tasks: [...goalsGet.tasks.filter((t) => t.state === "canceled"), cut] };
+  assert.deepEqual(piecesOf(g, (k) => k).map((p) => [p.title, p.status]), [["Cut off", "Left open"]]);
+  assert.deepEqual(snap(g).now.map((n) => [n.thread, n.left, n.chat?.id]), [["Cut off", true, "thr_4"]]);
+});
+
+test("an agent has the face saved for it from the first drawing of the goal, not one made from its id", async () => {
+  const saved = "face-saved-on-team";
+  const call = async (cap: string): Promise<unknown> => (cap === "goals.get" ? { ...goalsGet, goal: { ...goalsGet.goal, projectId: undefined, leadAgentId: "agt_faced" } } : cap === "agents.list" ? { agents: [{ agentId: "agt_faced", name: "Mira", face: saved }] } : {});
+  const p = createLiveProvider({ call } as LiveClient, createMaps(call), createTestClock());
+  await p.get("goal.snap", { id: "gol_1" });
+  const drawn = (id: string): string => face(id, 28, "idle", "Mira").replace(/data-agent="[^"]*"/, "");
+  assert.notEqual(drawn("agt_other_face"), drawn(saved), "the two ids do not happen to share a face");
+  assert.equal(drawn("agt_faced"), drawn(saved));
 });

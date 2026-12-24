@@ -28,6 +28,7 @@ type In = {
   person: string;
   name: string;
   class: "desktop" | "phone" | "web" | "extension" | "daemon";
+  letInBy?: string;
   idempotencyKey: string;
 };
 ```
@@ -46,6 +47,7 @@ type Out = {
     location?: string;
     revokedAt?: number;
     current?: boolean;
+    letInBy?: string;
   };
   sessionId: string;
 };
@@ -66,6 +68,7 @@ type Out = {
   "input": {
     "class": "desktop",
     "idempotencyKey": "idem_1",
+    "letInBy": "dev_a1b2c3",
     "name": "example",
     "person": "usr_a1b2c3"
   },
@@ -76,6 +79,7 @@ type Out = {
       "epoch": 1,
       "id": "dev_a1b2c3",
       "lastSeenAt": 1760000000000,
+      "letInBy": "dev_a1b2c3",
       "location": "example",
       "name": "example",
       "person": "usr_a1b2c3",

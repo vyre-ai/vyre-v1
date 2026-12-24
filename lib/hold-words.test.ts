@@ -43,3 +43,8 @@ test("a name that looks like an address never stands in for the real one in the 
   assert.match(said, /Pat/);
   assert.doesNotMatch(said, /dana@fox\.test/);
 });
+
+test("signing a device out says so when the devices it let in go too", () => {
+  assert.match(holdShort("devices.revoke", { deviceId: "dev_1", andLetIn: true }), /sign a device out, and every device it let in/);
+  assert.doesNotMatch(holdShort("devices.revoke", { deviceId: "dev_1" }), /let in/);
+});

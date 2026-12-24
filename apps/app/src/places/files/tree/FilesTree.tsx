@@ -412,7 +412,9 @@ function Tree({ query, slot }: { query: string; slot?: SidebarSlotApi | undefine
   const rootRows: TreeRoots = roots.status === "ready" ? roots.data.roots : [];
   const virtual = rootRows.filter((r) => r.kind === "virtual");
   const count = (key: string): number | undefined => virtual.find((r) => r.key === key)?.count;
-  const learned = useLive("memory.learned", { since: data.clock().now - 86_400_000, limit: 50 });
+  // the start of the hour, a day back: a time to the millisecond made a new question of every draw, and every answer drew again (the Space was asked without end)
+  const since = Math.floor(data.clock().now / 3_600_000) * 3_600_000 - 86_400_000;
+  const learned = useLive("memory.learned", { since, limit: 50 });
   const trashed = useLive("memory.trash.search", { area: "trash", limit: 50 });
   const learnedCount = learned.status === "ready" ? learned.data.items.length : undefined;
   const trashCount = trashed.status === "ready" ? trashed.data.facts.length : undefined;

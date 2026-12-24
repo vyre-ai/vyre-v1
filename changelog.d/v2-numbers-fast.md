@@ -1,0 +1,1 @@
+- Files, a file, a project and a chat now open faster over a slow connection. A check keeps them that way.

@@ -10,7 +10,7 @@ const usageOf = (u?: { prompt_tokens: number; completion_tokens: number }) => {
 
 export async function vendor() {
   let calls = 0;
-  const script: Array<{ status?: number; text?: string; hold?: boolean; tool?: { name: string; args: unknown }; usage?: { prompt_tokens: number; completion_tokens: number } }> = [];
+  const script: Array<{ status?: number; text?: string; hold?: boolean; pieces?: string[]; gapMs?: number; tool?: { name: string; args: unknown }; usage?: { prompt_tokens: number; completion_tokens: number } }> = [];
   const requests: string[] = [];
   /** The Authorization header of each request, so a test can prove the key reached the vendor (and only there). */
   const auth: string[] = [];
@@ -60,6 +60,24 @@ export async function vendor() {
       // held: the stream stays open until the client hangs up (the turn is stopped). It must not end on the REQUEST closing: that event fires as soon as the request body has been read, which would end the "held" answer at once and let the Ask finish before the test can cancel it.
       if (next.hold) {
         chunk({ id: "1", choices: [{ index: 0, delta: { role: "assistant", content: "thinking" } }] });
+        return;
+      }
+      // the answer in pieces with a pause between them, for a test that watches it being written
+      if (next.pieces) {
+        const left = [...next.pieces];
+        const step = (): void => {
+          if (res.destroyed) return;
+          const content = left.shift();
+          if (content !== undefined) {
+            chunk({ id: "1", choices: [{ index: 0, delta: { role: "assistant", content } }] });
+            setTimeout(step, next.gapMs ?? 50);
+            return;
+          }
+          chunk({ id: "1", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: usageOf(next.usage) });
+          res.write("data: [DONE]\n\n");
+          res.end();
+        };
+        step();
         return;
       }
       // a scripted tool call: the model asks for the tool, the engine runs it and asks again (the next scripted answer)

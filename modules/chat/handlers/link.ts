@@ -169,7 +169,7 @@ export function reachFromRoot(ctx: Pick<ChatCtx, "db">, t: ThreadRec): "project"
   return channel?.visibility === "invite" ? "people" : "project";
 }
 /**
- * A thread under another that is with its people is seated with the people of its root, as a promoted chain is: everyone in the group chat or invite-only channel a crew job hangs under reads it, and a
+ * A thread under another that is with its people is seated with the people of its root, as a promoted chain is: in 1.0 everyone in the group chat or invite-only channel a crew job hangs under could read it, and a
  * thread that now answers to its members must name them all, or the others stop reading it. Anyone not in the root is taken out.
  */
 export function seatRootPeople(ctx: Pick<ChatCtx, "db" | "now">, t: ThreadRec): void {

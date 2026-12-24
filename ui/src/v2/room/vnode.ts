@@ -14,12 +14,14 @@ export interface VNode {
   data?: Record<string, string>;
   /** the action a press does, read by the room's one delegated listener */
   act?: string;
-  /** an agent face or a stack of them, drawn by the shared faces module at mount; the children are what shows without it */
+  /** an agent face or a stack of them (shared faces module), or a part that paints itself, drawn at mount; the children are what shows without it */
   draw?: Draw;
   children: (VNode | string)[];
 }
 
-export type Draw = { kind: "face"; id: string; size: number; state?: string; name?: string } | { kind: "stack"; ids: string[]; size: number; names?: string[] };
+export type Draw = { kind: "face"; id: string; size: number; state?: string; name?: string } | { kind: "stack"; ids: string[]; size: number; names?: string[] } | Own;
+/** A part that paints itself once its element exists (a diagram in an answer): no screen has to know about it. */
+export type Own = { kind: "own"; paint: (el: HTMLElement) => void };
 export type Child = VNode | string | null | undefined | false;
 export interface Props {
   cls?: string;
@@ -109,7 +111,7 @@ const NAME = /^[a-z][a-z0-9-]*$/i;
 const SVG_ATTRS = new Set(["viewBox", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "d", "points", "width", "height", "aria-hidden"]);
 
 /** Builds real nodes. Only text nodes carry data; every attribute goes through the shared setAttr (ui/src/v2/esc.ts), which refuses on*, style, srcdoc, srcset and unsafe addresses. */
-export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLElement, d: Draw) => void): Node {
+export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLElement, d: Exclude<Draw, Own>) => void): Node {
   if (typeof n === "string") return doc.createTextNode(n);
   const el = n.svg ? doc.createElementNS(SVG, n.tag) : doc.createElement(n.tag);
   if (n.cls) el.setAttribute("class", n.cls);
@@ -124,6 +126,7 @@ export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLEl
   for (const [k, v] of Object.entries(n.data ?? {})) if (NAME.test(k)) el.setAttribute("data-" + k, v);
   if (n.act) el.setAttribute("data-act", n.act);
   for (const c of n.children) el.appendChild(materialize(doc, c, draw));
-  if (n.draw && draw) draw(el as HTMLElement, n.draw);
+  if (n.draw?.kind === "own") n.draw.paint(el as HTMLElement);
+  else if (n.draw) draw?.(el as HTMLElement, n.draw);
   return el;
 }

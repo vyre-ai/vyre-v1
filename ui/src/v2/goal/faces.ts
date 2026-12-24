@@ -1,28 +1,13 @@
-// Faces of agents and people. The shell supplies them as window.VyFaces (the prototype's faces.js); without it a plain initial in a circle stands in, so the surface never draws a hole.
+// Faces of agents and people on the goal page. An agent is drawn by the shared faces (../faces), the same as in the chat; a person has no drawing yet, so an initial in a circle stands in.
 import { esc } from "../esc.ts";
-
-interface FacesApi {
-  face?(k: string, o: { size: number; state: string }): string;
-  person?(k: string, o: { size: number }): string;
-  scan?(el: unknown): void;
-}
-const api = (): FacesApi | undefined => (globalThis as { VyFaces?: FacesApi }).VyFaces;
+import { faceSvg, normState } from "../faces/draw.ts";
 
 /** An agent's face in a given state, as markup (every value escaped). */
 export function face(k: string, size: number, state: string, name: string): string {
-  const f = api();
-  const inner = f?.face ? f.face(k, { size, state }) : `<span class="vf-fb" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`;
-  return `<span class="vf" data-agent="${esc(k)}" data-size="${size}" data-state="${esc(state)}" style="--s:${size}px">${inner}</span>`;
+  return `<span class="v2-faces vf" data-agent="${esc(k)}" data-size="${size}" data-state="${esc(state)}" title="${esc(name)}" style="--s:${size}px">${faceSvg(k, size, normState(state))}</span>`;
 }
 
 /** A person's face. */
-export function person(k: string, size: number, name: string): string {
-  const f = api();
-  if (f?.person) return f.person(k, { size });
+export function person(size: number, name: string): string {
   return `<span class="vf" data-size="${size}" style="--s:${size}px"><span class="vf-fb" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span></span>`;
-}
-
-/** Let the shell's faces start animating what was just drawn. */
-export function scan(el: unknown): void {
-  api()?.scan?.(el);
 }

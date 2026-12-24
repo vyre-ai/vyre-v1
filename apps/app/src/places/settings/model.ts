@@ -776,6 +776,13 @@ export const DRAWN_ROWS: readonly { key: string; page: PageKey; title: string; s
     sub: "Claude, ChatGPT, Cursor and other apps that work as you",
     words: "mcp claude chatgpt cursor connect app agent",
   },
+  {
+    key: "signin.iphone",
+    page: "signin",
+    title: "Add your iPhone",
+    sub: "Scan a code with your phone",
+    words: "phone mobile qr pair scan device",
+  },
   { key: "signin.devs", page: "signin", title: "Devices", sub: "Where you are signed in", words: "computers sign out" },
   { key: "signin.spaces", page: "signin", title: "Your Spaces", sub: "Open or leave a Space", words: "switch leave" },
   {

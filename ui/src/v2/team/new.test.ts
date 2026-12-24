@@ -106,6 +106,7 @@ test("a failed add says why, keeps what was typed, and tries again with the same
   await s.waitFor('[role="alert"]');
   assert.equal(await s.text('[role="alert"]'), "The Space cannot be reached.");
   assert.equal(await s.text(".nmp"), "Ada");
+  assert.equal(await s.text('[data-a="add"]'), "Try again");
   await s.click('[data-a="add"]');
   await s.page.waitForFunction(() => (window as unknown as { __keys: string[] }).__keys.length === 2);
   const keys = await s.page.evaluate<string[]>("window.__keys");
@@ -113,15 +114,46 @@ test("a failed add says why, keeps what was typed, and tries again with the same
   await s.close();
 });
 
-test("a failed draft keeps the sentence where it can be sent again", async () => {
+const shown = (s: Opened, sel: string): Promise<boolean> => s.page.evaluate<boolean>(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
+
+test("a failed first step shows what was asked, why it failed and Try again, with no second box beside the bar", async () => {
   const s = await boot();
   await failOnce(s, "team.draft", "No answer just now.");
   await s.say("Someone to look after the books");
-  await s.waitFor(".need");
+  await s.waitFor('[data-a="retry"]');
   assert.equal(await s.text('[role="alert"]'), "No answer just now.");
-  assert.equal(await s.page.locator(".v2 .need").inputValue(), "Someone to look after the books");
-  await s.press(".need", "Enter");
+  assert.equal(await s.text(".nw0 .qte"), "Someone to look after the books");
+  assert.equal(await shown(s, ".nw0 .need"), false);
+  await s.click('[data-a="retry"]');
   await s.waitFor(".nm2");
+  const drafts = (await s.calls()).filter((c) => c.name === "team.draft");
+  assert.deepEqual(drafts.at(-1)!.input, { sentence: "Someone to look after the books" });
+  await s.close();
+});
+
+test("a Space too old for this says so in plain words", async () => {
+  const s = await boot();
+  await s.page.evaluate<void>(`(() => { window.__v2.provider.act = async () => { throw Object.assign(new Error("x"), { code: "validation.unknown_capability", sentence: "There is no such endpoint." }); }; })()`);
+  await s.say("A booker");
+  await s.waitFor('[data-a="retry"]');
+  assert.equal(await s.text('[role="alert"]'), "Your Space runs an older Vyre that cannot do this yet. Update the Space, then try again.");
+  await s.close();
+});
+
+test("on a phone a failed sentence stays in the box, and there is a button to send it", async () => {
+  const s = await openSurface("team", { view: "", id: "new", size: { width: 390, height: 844 } });
+  await s.waitFor(".nw0 h1");
+  assert.equal(await shown(s, ".nw0 .nf button"), true);
+  await failOnce(s, "team.draft", "No answer just now.");
+  await s.fill(".need", "A booker");
+  await s.click(".nw0 .nf button");
+  await s.waitFor('[data-a="retry"]');
+  assert.equal(await s.page.locator(".v2 .need").inputValue(), "A booker");
+  assert.equal(await shown(s, ".nw0 .qte"), false);
+  await s.fill(".need", "A bookkeeper");
+  await s.click('[data-a="retry"]');
+  await s.waitFor(".nm2");
+  assert.deepEqual((await s.calls()).filter((c) => c.name === "team.draft").at(-1)!.input, { sentence: "A bookkeeper" });
   await s.close();
 });
 
@@ -213,13 +245,12 @@ test("a colour nobody picked is left to the server", async () => {
 });
 
 test("on a phone there is a box to describe them in, and on a computer the bar is the only one", async () => {
-  const shown = (s: Opened): Promise<boolean> => s.page.evaluate<boolean>(`(() => { const e = document.querySelector(".nw0 .need"); return !!e && e.getClientRects().length > 0; })()`);
   const wide = await boot();
-  assert.equal(await shown(wide), false);
+  assert.equal(await shown(wide, ".nw0 .need"), false);
   await wide.close();
   const s = await openSurface("team", { view: "", id: "new", size: { width: 390, height: 844 } });
   await s.waitFor(".nw0 h1");
-  assert.equal(await shown(s), true);
+  assert.equal(await shown(s, ".nw0 .need"), true);
   await s.page.evaluate(`(() => { const e = document.querySelector(".nw0 .need"); e.value = "a developer for the dev team"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
   await s.waitFor(".nm2");
   assert.ok((await s.calls()).some((c) => c.name === "team.draft" && JSON.stringify(c.input).includes("a developer for the dev team")));

@@ -9,7 +9,7 @@ import { buildPush, kindOf } from "../impl.ts";
 const me = as(alice);
 const sender = as(svc);
 const register = (h: Harness, device: string, platform: string, token = `tok-${device}`, who = me) =>
-  h.call("notifications.push.register", { device, platform, token }, who);
+  h.call("notifications.push.register", { device, platform, token }, { ...who, device });
 const approval = (h: Harness, over: Record<string, unknown> = {}) =>
   h.call(
     "notifications.send",
@@ -222,4 +222,52 @@ test("a dead token is dropped; a failing transport or no transport never fails t
   const n = await approval(none);
   assert.equal(n.outcome, "interrupt");
   assert.equal(none.pushes.length, 0);
+});
+
+test("a device registers only itself: another person cannot take over its pushes by naming it", async () => {
+  const h = harness({ computerIdleMs: 10 * MIN });
+  await register(h, "dev_phone", "ios");
+  await assert.rejects(
+    h.call(
+      "notifications.push.register",
+      { device: "dev_phone", platform: "ios", token: "tok-bob" },
+      { ...as(bob), device: "dev_bob" },
+    ),
+    (e) => codeOf(e) === "permission.no_grant",
+  );
+  await approval(h);
+  assert.equal(h.pushes[0]?.token, "tok-dev_phone", "the owner's phone is still the one told");
+});
+
+test("a signed-out phone is told nothing and its token is dropped; the person's other device is used", async () => {
+  const signedOut = new Set<string>();
+  const h = harness({ computerIdleMs: 10 * MIN, signedIn: (_person, device) => !signedOut.has(device) });
+  await register(h, "dev_mac", "mac");
+  await register(h, "dev_phone", "ios");
+  signedOut.add("dev_phone");
+  await approval(h);
+  assert.deepEqual(
+    h.pushes.map((p) => p.device),
+    ["dev_mac"],
+  );
+  signedOut.delete("dev_phone"); // the token is gone, not merely skipped: only registering again brings it back
+  await approval(h, { subject: { type: "task", id: "tsk_2" } });
+  assert.equal(h.pushes[1]?.device, "dev_mac");
+});
+
+test("when it cannot be told whether a phone is signed in, nothing is pushed and the token is kept", async () => {
+  let broken = true;
+  const h = harness({
+    computerIdleMs: 10 * MIN,
+    signedIn: () => {
+      if (broken) throw new Error("database is closed");
+      return true;
+    },
+  });
+  await register(h, "dev_phone", "ios");
+  await approval(h);
+  assert.equal(h.pushes.length, 0);
+  broken = false;
+  await approval(h, { subject: { type: "task", id: "tsk_2" } });
+  assert.equal(h.pushes[0]?.device, "dev_phone");
 });

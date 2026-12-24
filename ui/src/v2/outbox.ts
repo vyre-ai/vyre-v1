@@ -22,6 +22,8 @@ export interface Unsent {
   files?: string;
   /** those files by name and size, so the same ones chosen again are the same message */
   mark?: string;
+  /** the message this one answers */
+  replyTo?: string;
 }
 type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
@@ -167,6 +169,34 @@ export async function resend(me: string, now: number, post: (e: Unsent) => Promi
     going.delete(e.key);
   }
 }
+
+/** A message deleted here that the server has not answered for yet. Kept like unsent words: closing the page during Undo must not bring it back. */
+export interface Doomed {
+  me: string;
+  thread: string;
+  id: string;
+}
+const DOOMED = "vyre.deleting";
+export function doomed(me: string): Doomed[] {
+  try {
+    const v = JSON.parse(disk?.getItem(DOOMED) ?? "[]") as unknown;
+    return Array.isArray(v) ? (v as Doomed[]).filter((x) => x.me === me) : [];
+  } catch {
+    return [];
+  }
+}
+function writeDoomed(change: (list: Doomed[]) => Doomed[]): boolean {
+  try {
+    const v = JSON.parse(disk?.getItem(DOOMED) ?? "[]") as unknown;
+    disk?.setItem(DOOMED, JSON.stringify(change(Array.isArray(v) ? (v as Doomed[]) : [])));
+    return true;
+  } catch {
+    // nowhere to keep it: the delete still goes after Undo, and at once when the page closes
+    return false;
+  }
+}
+export const doom = (d: Doomed): boolean => writeDoomed((l) => [...l.filter((x) => x.id !== d.id), d]);
+export const spare = (id: string): boolean => writeDoomed((l) => l.filter((x) => x.id !== id));
 
 /** How many messages of mine in this chat are exactly these words. */
 export const said = (v: { messages: readonly unknown[] }, me: string, text: string): number =>

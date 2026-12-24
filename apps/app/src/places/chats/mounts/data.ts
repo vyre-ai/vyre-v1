@@ -413,6 +413,8 @@ export function createGo(
     closeSearch: () => act({ t: "search-close" }),
     thread: (threadId) => {
       if (threadId.startsWith(LOCAL_PREFIX)) return;
+      // a channel is not a chat row: asking for it as one is only refused, a round trip before it opens
+      if (isChannelId(threadId)) return act({ t: "chat", threadId });
       void rt.call("threads.get", { threadId }).then(
         (out) => {
           const t = (out as ThreadOut).thread;

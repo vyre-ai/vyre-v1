@@ -80,3 +80,5 @@
 .v2-forum .f-rw .f-bd .f-tx:empty{display:none}
 .v2-forum .f-skill{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink2)}
 .v2-forum .f-skill b{color:var(--ink);font-weight:600}
+.v2-forum .f-sending .f-bd{opacity:.65}
+.v2-forum .f-ac svg{transform-origin:center}

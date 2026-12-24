@@ -505,16 +505,25 @@ export async function confirm(ctx: GoalsCtx, input: In) {
   return out(ctx, g);
 }
 
+/** Of these chats, the ones the caller may open. Each is asked about once. */
+async function openable(ctx: GoalsCtx, threadIds: Array<string | undefined>): Promise<Set<string>> {
+  const ids = [...new Set(threadIds.filter((x) => x !== undefined))];
+  const got = await Promise.all(ids.map((threadId) => tryCall(ctx, "threads.get", { threadId })));
+  return new Set(ids.filter((_, i) => got[i] !== undefined));
+}
+
 export async function get(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
   // the plan as it stands: the goal keeps its tasks' states from their events; each is read again here for its holder and whether it is blocked
   const tasks: Array<Record<string, unknown>> = [];
+  const chats: Array<[string | undefined, string | undefined]> = [];
   for (const t of planTasks(ctx, g.id).slice(0, 60)) {
     const got = (
       await tryCall<{
-        task?: { id: string; key?: string; title: string; state: string; assigned?: Who; blocked?: boolean };
+        task?: { id: string; key?: string; title: string; state: string; assigned?: Who; blocked?: boolean; threadId?: string; workerThread?: string; updatedAt?: number };
       }>(ctx, "tasks.get", { taskId: t.taskId })
     )?.task;
+    chats.push([got?.workerThread, got?.threadId]);
     const crit = criteriaOf(ctx, g.id, t.taskId);
     tasks.push(
       clean({
@@ -524,12 +533,22 @@ export async function get(ctx: GoalsCtx, input: In) {
         state: got?.state ?? t.state,
         assigned: got?.assigned,
         blocked: got?.blocked === true,
+        // stopping a goal withdraws its open work: that work was cut off, unlike a step somebody withdrew before
+        ...(g.status === "stopped" && got?.state === "canceled" && (got.updatedAt ?? 0) >= (g.endedAt ?? Infinity) ? { left: true } : {}),
         ...(crit.items.length ? { criteria: crit.items, setBy: crit.setBy } : {}),
       }),
     );
   }
+  const open = await openable(ctx, [g.threadId, ...chats.flat()]);
+  tasks.forEach((t, i) => {
+    const threadId = chats[i]!.find((c) => c !== undefined && open.has(c));
+    if (threadId) t.threadId = threadId;
+  });
+  // the goal's own chat may be deleted, or closed to this reader: it is not named to someone it would not open for
+  const goal: Record<string, unknown> = out(ctx, g).goal;
+  if (g.threadId && !open.has(g.threadId)) delete goal["threadId"];
   return {
-    ...out(ctx, g),
+    goal,
     tasks,
     ...(g.status === "draft" ? { draftPlan: draftPlanOf(ctx, g) } : {}),
     waiting: waits(ctx, g.id),

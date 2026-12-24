@@ -228,6 +228,8 @@ const taskLine = t.obj({
   state: t.str(),
   assigned: t.opt(who),
   blocked: t.bool(),
+  // the chat it was worked on in, only for a reader who may open it
+  threadId: t.opt(id.thread),
   criteria: t.opt(t.arr(criterion)),
   setBy: t.opt(who),
 });

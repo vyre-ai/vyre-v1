@@ -198,6 +198,7 @@ export function wantsFromInput(cap: string, input: Obj | undefined): string | nu
   // held for its words and not for a server: the card says a skill is added
   if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
   if (["files.create", "files.rename", "files.move"].includes(cap) && isSkillFile(input?.["name"])) return "add a skill";
+  if (cap === "devices.revoke" && input?.["andLetIn"] === true) return "sign a device out, and every device it let in";
   if (cap === "contacts.address.set_primary") return "make another saved address the main one of a contact";
   if (cap === "contacts.address.add")
     return `add ${visibleAddress(String(input?.["value"] ?? "an address")).slice(0, 200)} to a saved contact${input?.["primary"] === true ? " as the main one" : ""}`;

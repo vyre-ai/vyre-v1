@@ -224,7 +224,7 @@
     "hooks": "allow_keep allow_remove",
     "hubspot": "push_object",
     "huddles": "bring guest_act heard leave mute read_reply say signal speaking",
-    "identity": "change_password claim_owner github_link github_sign_in keys_put link_account pair_create pair_redeem passkey_register passkey_remove recovery_fetch recovery_restore recovery_save reset_complete reset_start sign_in sign_out sso_join_start sso_link sso_sign_in totp_confirm totp_remove verify_second_factor",
+    "identity": "change_password claim_owner github_link github_sign_in keys_put link_account pair_create pair_redeem passkey_register passkey_remove recovery_fetch recovery_restore recovery_save reset_complete reset_start scan_approve scan_cancel scan_claim scan_collect sign_in sign_out sso_join_start sso_link sso_sign_in totp_confirm totp_remove verify_second_factor",
     "import": "commit discard",
     "inbox": "follow_set item.erase mark_read unmatch",
     "install": "apply check_update remove",

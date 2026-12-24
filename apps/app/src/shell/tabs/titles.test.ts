@@ -33,6 +33,7 @@ test("each kind of item names its tab from the read that knows it", () => {
     titleAsk({ type: "chat", id: "c" })?.name({ thread: { title: "Weekly pipeline summary" } }),
     "Weekly pipeline summary",
   );
+  assert.equal(titleAsk({ type: "chat", id: "chn_1" }), null, "a channel is not read as a chat");
   assert.equal(titleAsk({ type: "unknown", id: "x" }), null, "a subject with no name to read keeps the place's name");
   assert.equal(
     titleAsk({ type: "automation", id: "a" })?.name({ automation: {} }),

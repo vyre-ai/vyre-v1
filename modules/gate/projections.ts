@@ -8,8 +8,11 @@ import { holdTitle } from "../../lib/hold-words.ts";
 import { KEY_CAP, keyCardNote } from "../../lib/key-command.ts";
 import { outwardOf } from "../../lib/outward.ts";
 import { isTrustedService } from "../../lib/trust.ts";
+import { cut } from "../../lib/whole-text.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { canonical } from "../../lib/canonical.ts";
+
+export { cut };
 
 export type ActKey =
   | "send"
@@ -183,7 +186,6 @@ export function clean<T extends Record<string, unknown>>(o: T): T {
   for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
   return out as T;
 }
-export const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function newHoldId(): string {
   const b = globalThis.crypto.getRandomValues(new Uint8Array(14));

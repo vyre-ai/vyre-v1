@@ -18,7 +18,7 @@ import type { Ui } from './screens.ts';
 import { goneLine, viewLost, whatOf } from './lost.ts';
 import { listenForJoins, withJoins } from './joins.ts';
 import type { Asks, FindResult } from './types.ts';
-import { caretAfter, redrawGate } from './typing.ts';
+import { caretAfter, greets, redrawGate } from './typing.ts';
 import { atEnd } from '../room/atend.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
@@ -46,6 +46,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   const cards = createCards(el, () => ctx);
   const gate = redrawGate(() => render());
+  const greet = greets();
   const joins = listenForJoins(() => ctx, () => render());
   const render = (): void => {
     if (!alive || gate.wait()) return;
@@ -76,6 +77,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const moved = (n: number | null): number | null => (n === null ? null : caretAfter(was, again!.value, n));
       again?.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
     }
+    if (v === 'thread' && !lost && greet(D.thread) && !field) el.querySelector<HTMLInputElement>('input[data-in=draft]')?.focus();
     if (u.oops) {
       const line = el.ownerDocument.createElement('p');
       line.className = 'cm-note oops';

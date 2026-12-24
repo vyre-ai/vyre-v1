@@ -25,14 +25,22 @@ export function qrPath(m: readonly (readonly boolean[])[]): string {
   return d;
 }
 
-export function QrCode({ text, size = 168 }: { text: string; size?: number }): ReactElement | null {
+export function QrCode({
+  text,
+  size = 168,
+  label = "QR code for the pairing link",
+}: {
+  text: string;
+  size?: number;
+  label?: string;
+}): ReactElement | null {
   const m = toMatrix(text);
   if (m === null || Platform.OS !== "web") return null;
   const box = m.length + QUIET * 2;
   return (
     <View
       testID="pair-qr"
-      accessibilityLabel="QR code for the pairing link"
+      accessibilityLabel={label}
       style={[s.tile, { width: size, height: size }]}
     >
       {createElement(

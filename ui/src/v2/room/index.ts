@@ -4,7 +4,7 @@ import { createRoom } from "./room.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
-import type { Draw } from "./vnode.ts";
+import type { Draw, Own } from "./vnode.ts";
 
 export type { Surface, SurfaceCtx } from "../surface.ts";
 
@@ -18,7 +18,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   let shownThread: string | null = null;
 
   /** Faces come from the shared faces module, never from text in the tree. */
-  const drawFaces = (el: HTMLElement, d: Draw): void => {
+  const drawFaces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
@@ -37,6 +37,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       field.value = room.state.draft;
       grow(field);
     }
+    const edit = root.querySelector<HTMLTextAreaElement>("#rm-edit");
+    if (edit) edit.value = room.state.msg?.edit?.text ?? "";
     const filter = root.querySelector<HTMLInputElement>("#rm-filter");
     if (filter) filter.value = room.state.menu.filter;
 
@@ -47,7 +49,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
 
     const want = room.takeFocus();
-    const target = want === "filter" ? filter : want === "field" ? field : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    const target = want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
     if (target) {
       target.focus({ preventScroll: true });
       if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
@@ -63,7 +65,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         else sc.scrollTop = sc.scrollHeight;
       } else if (atBottom) sc.scrollTop = sc.scrollHeight;
       else sc.scrollTop = top;
+      // a menu that would run under the writing box opens upwards
+      const menu = sc.querySelector<HTMLElement>(".rm-mmenu");
+      if (menu && menu.getBoundingClientRect().bottom > sc.getBoundingClientRect().bottom) menu.classList.add("up");
     }
+    // arrow up can edit a message that is scrolled away
+    if (want === "edit") edit?.scrollIntoView({ block: "nearest" });
   };
 
   const grow = (f: HTMLTextAreaElement): void => {
@@ -82,14 +89,23 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
       return;
     }
-    if (!t?.closest(".rm-menu, .rm-pop")) void room.act("dismiss");
+    if (!t?.closest(".rm-menu, .rm-pop, .rm-mmenu")) void room.act("dismiss");
+  });
+  root.addEventListener("contextmenu", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    const id = t?.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"];
+    // a link, a box and selected words keep the browser's own menu
+    if (!id || t?.closest("a, textarea") || doc.getSelection()?.toString()) return;
+    e.preventDefault();
+    void room.act("msgmenu", { id });
   });
   root.addEventListener("input", (e) => {
     const t = e.target;
     if (t instanceof HTMLTextAreaElement && t.id === "rm-field") {
       grow(t);
       if (room.input("field", t.value)) paint();
-    } else if (t instanceof HTMLInputElement && t.dataset["own"]) room.input(`own:${t.dataset["own"]}`, t.value);
+    } else if (t instanceof HTMLTextAreaElement && t.id === "rm-edit") room.input("edit", t.value);
+    else if (t instanceof HTMLInputElement && t.dataset["own"]) room.input(`own:${t.dataset["own"]}`, t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-filter") room.input("filter", t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-cmname") room.input("cmname", t.value);
   });
@@ -101,13 +117,13 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (e.key === "Enter" && !picksAWord(e)) void room.act("qsend", { id: own });
       return;
     }
-    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : "menu";
+    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
     if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e) })) e.preventDefault();
   });
-  // Escape closes the chat's menu wherever the focus is, also outside the room
+  // Escape closes the chat's menu and a message's menu wherever the focus is, also outside the room
   const away = new AbortController();
   doc.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.defaultPrevented && room.state.chat && !root.contains(e.target as Node)) room.key("menu", "Escape");
+    if (e.key === "Escape" && !e.defaultPrevented && (room.state.chat || room.state.msg?.menu) && !root.contains(e.target as Node)) room.key("menu", "Escape");
   }, { signal: away.signal });
 
   let ro: ResizeObserver | null = null;

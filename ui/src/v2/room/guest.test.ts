@@ -65,11 +65,11 @@ async function open(level: string | null, guest = true, drafts?: Map<string, str
   };
 }
 
-test("a guest who may write is offered sending and nothing else", async () => {
+test("a guest who may write is offered sending and their own say on messages, nothing else", async () => {
   const c = await open("use");
   assert.match(c.text(), /Welcome\./);
   assert.match(c.text(), /sign in again/, "what happened is still said");
-  assert.deepEqual(c.acts(), ["send"]);
+  assert.deepEqual(c.acts(), ["heart", "mcopy", "msgmenu", "reply", "send"]);
   assert.equal(c.has("askc").length, 0, "a request for an OK is not theirs to answer");
   assert.equal(c.asked.includes("tasks.get"), false, "nor is it read");
   assert.match(c.text(), /I wrote the plan\./);
@@ -88,7 +88,7 @@ test("a guest sees the chat's own name, and the box does not name one agent as t
 
 test("a member still has every button", async () => {
   const c = await open(null, false);
-  for (const a of ["continue", "copyctx", "huddle", "pop", "retry", "send"]) assert.ok(c.acts().includes(a), a);
+  for (const a of ["msgmenu", "copyctx", "huddle", "pop", "retry", "send"]) assert.ok(c.acts().includes(a), a);
   assert.equal(c.asked.includes("access.reach"), false);
   assert.ok(c.asked.includes("goals.get"));
 });
@@ -114,7 +114,7 @@ test("a guest who may only read has no message box, and nothing sends", async ()
   const c = await open("view");
   assert.equal(c.box(), false);
   assert.match(c.text(), /You can read this chat, but not write in it\./);
-  assert.deepEqual(c.acts(), []);
+  assert.deepEqual(c.acts(), ["mcopy"], "they may still copy the words");
   c.room.state.draft = "Hello";
   c.room.key("field", "Enter");
   assert.equal(c.room.say("Hello"), false);

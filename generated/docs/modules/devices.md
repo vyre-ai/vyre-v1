@@ -15,7 +15,7 @@ Requires: nothing.
 - [devices.purge_ack](../capabilities/devices.purge_ack.md): System: a device reports that its replica, keychain entries and caches are gone
 - [devices.register](../capabilities/devices.register.md): Host only (svc_host): create the device and session rows at sign-in; every person, admin, agent and other service is refused
 - [devices.rename](../capabilities/devices.rename.md): Rename one of my devices
-- [devices.revoke](../capabilities/devices.revoke.md): Revoke a device: its sessions end and its replica is purged on next contact
+- [devices.revoke](../capabilities/devices.revoke.md): Revoke a device: sessions end, its replica is purged
 - [devices.revoke_others](../capabilities/devices.revoke_others.md): Sign out everywhere except this device
 - [devices.rotate_space_key](../capabilities/devices.rotate_space_key.md): Rotate the Space data key epoch (wrapped anew for each remaining member; old data re-encrypted in the background)
 - [devices.sessions.list](../capabilities/devices.sessions.list.md): Sessions of a person (own, or any with access.manage)

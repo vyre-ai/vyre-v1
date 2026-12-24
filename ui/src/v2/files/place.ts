@@ -88,8 +88,9 @@ export async function loadFront(data: SurfaceData): Promise<Front> {
   const part = async <T>(name: Front["missing"][number], read: Promise<T>, or: T): Promise<T> => {
     try {
       return await read;
-    } catch {
-      missing.push(name); // said on the screen; the rest still draws
+    } catch (e) {
+      // an older server has no such part at all: nothing to say and nothing to try again
+      if (!(e as { code?: string }).code?.endsWith("unknown_capability")) missing.push(name); // said on the screen; the rest still draws
       return or;
     }
   };

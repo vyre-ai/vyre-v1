@@ -20,14 +20,14 @@ import {
 import { compact } from "../projections.ts";
 
 const SRV = "srv_berlin1";
-const ILIAN_MAC = "device:dev_ilianmac";
+const ILIAN_MAC = "device:dev_imranmac";
 const MAYA_AIR = "device:dev_mayaair";
 
 function fleet(f: Parameters<typeof world>[0] = {}) {
   const w = world({
     servers: [{ serverId: SRV, name: "Berlin box" }],
     devices: [
-      { id: "dev_ilianmac", name: "Ilian's MacBook Pro", person: ILIAN },
+      { id: "dev_imranmac", name: "Ilian's MacBook Pro", person: ILIAN },
       { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
     ],
     ...f,
@@ -333,7 +333,7 @@ test("a removed server or a signed-out computer leaves the list", async () => {
   const w = fleet();
   w.state.fakes.servers = [];
   w.state.fakes.devices = [
-    { id: "dev_ilianmac", name: "x", person: ILIAN, revokedAt: T0 },
+    { id: "dev_imranmac", name: "x", person: ILIAN, revokedAt: T0 },
     { id: "dev_mayaair", name: "Maya's MacBook Air", person: MAYA },
   ];
   const ids = (await w.call("machines.list", {}, admin)).machines.map((m: { machineId: string }) => m.machineId);

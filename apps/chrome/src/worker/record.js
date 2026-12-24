@@ -14,18 +14,33 @@ import { RECORDING } from "../ui/recording.js";
 import { applyEdits, buildSkill, cleanUrl, inputsOf, words } from "./skill.js";
 
 export const MAX_STEPS = 60;
-const SHOT = { maxW: 520, quality: 0.55 };
+const SHOT = { maxW: 520, quality: 0.55, noLogin: true };
 const SHOT_GAP_MS = 600;
 /** A page change this soon after a click or a key is that action's result, not a step of its own. */
 const CAUSED_MS = 2500;
-/** A username typed this recently before a password is part of the same sign-in. */
-const LOGIN_MS = 120_000;
 const USERISH = /user|e-?mail|login|account|phone|member|id\b/i;
 const SUBMITISH = /sign.?in|log.?in|continue|next|submit|verify|enter/i;
 const KEEP_FINISHED = 6;
 
+const USER_PARAM = /^(e-?mail|user|user_?name|login|login_?(id|hint|name|email)|identifier)$/i;
+
+/** An address without the username a sign-in page puts in it. @param {string} url */
+function withoutUser(url) {
+  try {
+    const u = new URL(url);
+    for (const [k, v] of [...u.searchParams])
+      if (/@|%40/i.test(v) || (USER_PARAM.test(k) && !/^\d+$/.test(v))) u.searchParams.delete(k);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 /** @typedef {import("./skill.js").Recording} Recording */
 /** @typedef {import("./skill.js").Step} Step */
+
+/** The page of an address, without what follows it. @param {unknown} u */
+const pageOf = (u) => String(u || "").replace(/[?#].*$/, "");
 
 /** @param {unknown} u */
 function hostOf(u) {
@@ -49,7 +64,7 @@ export function createRecorder({
   sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
   const area = ext.storage && ext.storage.session ? ext.storage.session : null;
-  /** @type {null | { rec: Recording, tabs: number[], paused: boolean, lastActionAt: number, secret: boolean }} */
+  /** @type {null | { rec: Recording, tabs: number[], paused: boolean, lastActionAt: number, secret: boolean, sign?: { pages: string[], after: string } }} */
   let live = null;
   let loaded = false;
   /** @type {Promise<any>} */
@@ -69,6 +84,12 @@ export function createRecorder({
     if (v && v.rec && Array.isArray(v.tabs)) live = v;
   }
   async function persist() {
+    if (live) {
+      // on a site that was signed in to, no step's address keeps the username
+      const steps = live.rec.steps;
+      const hosts = new Set(steps.filter((s) => s.kind === "signin").map((s) => s.host));
+      for (const s of steps) if (hosts.has(s.host)) s.url = withoutUser(s.url);
+    }
     if (!area) return;
     if (live) await area.set({ "vyre.rec": live });
     else await area.remove(["vyre.rec"]);
@@ -119,14 +140,25 @@ export function createRecorder({
 
   // Chrome lets an extension take two screenshots of a tab a second; a step that comes sooner waits its turn, so every step still gets its picture
   let lastShot = 0;
+  /** The page a tab shows now, or null when no picture may be taken of it: it asks or asked for a password or code, or it came right after one that did. @param {number} tabId */
+  async function mayShow(tabId) {
+    const page = pageOf((await ext.tabs.get(tabId)).url);
+    const sign = live && live.sign;
+    if (!sign) return page;
+    if (sign.pages.includes(page)) return null;
+    if (!sign.after) sign.after = page;
+    return sign.after === page ? null : page;
+  }
   /** @param {number} tabId */
   const picture = async (tabId) => {
     const wait = lastShot + SHOT_GAP_MS - now();
     if (wait > 0) await sleep(wait);
     lastShot = now();
     try {
+      const page = await mayShow(tabId);
+      if (page === null) return null;
       const s = await shot(ext, tabId, SHOT);
-      return s ? s.dataUrl : null;
+      return s && (await mayShow(tabId)) === page ? s.dataUrl : null; // the page can have changed meanwhile
     } catch {
       return null;
     }
@@ -148,66 +180,126 @@ export function createRecorder({
     return step;
   }
 
+  /**
+   * A password was reached: the username typed before it belongs to the sign-in, with what came between the two (Next, Enter, "Remember me", the password's own page).
+   * @param {Step[]} steps @param {string} host
+   */
+  function dropUsername(steps, host) {
+    for (let i = steps.length - 1; i > 0; i--) {
+      const s = steps[i];
+      if (s.host !== host) return;
+      const name = s.target ? s.target.name : "";
+      if (s.kind === "type") {
+        if (s.target && (USERISH.test(name) || s.target.type === "email")) steps.splice(i);
+        return;
+      }
+      const between =
+        s.kind === "press" ||
+        s.kind === "open" ||
+        (s.kind === "click" && (SUBMITISH.test(name) || (s.target && s.target.role === "checkbox")));
+      if (!between) return;
+    }
+  }
+
+  /**
+   * What is left of a username after dropUsername (another button came between): every typed value that can be one is emptied and asked for each time, and the pictures
+   * since then go. The last page that was typed on counts as a whole, since a username field can have any name in any language.
+   * @param {Step[]} steps @param {string} host
+   */
+  function emptyUsernames(steps, host) {
+    const typed = steps.filter((s) => s.kind === "type" && !s.secret);
+    const last = typed[typed.length - 1];
+    let found = false;
+    for (const s of steps) {
+      if (typed.includes(s)) {
+        const loginish = Boolean(s.target && (USERISH.test(s.target.name) || s.target.type === "email"));
+        if (s.host === host ? loginish || s.url === last.url : loginish && s === last) {
+          s.value = "";
+          s.secret = true;
+          found = true;
+        }
+      }
+      if (found) s.shot = null;
+    }
+  }
+
+  /**
+   * A password or code field was met: the pictures of its page go, and those of the page before it, where the username was typed.
+   * @param {Step[]} steps @param {string[]} urls the page, and the tab's own when the field is in a frame
+   */
+  function signSeen(steps, urls) {
+    if (!live) return;
+    const pages = urls.map(pageOf);
+    live.sign = { pages: [...new Set([...(live.sign ? live.sign.pages : []), ...pages])], after: "" };
+    const earlier = steps.filter((s) => !pages.includes(pageOf(s.url)));
+    const typed = earlier.filter((s) => s.kind === "type");
+    for (const s of [earlier[earlier.length - 1], typed[typed.length - 1]]) if (s) pages.push(pageOf(s.url));
+    for (const s of steps) if (pages.includes(pageOf(s.url))) s.shot = null;
+  }
+
   /** @param {Step | undefined} s @param {string} host */
   const isLoginFor = (s, host) => Boolean(s && s.kind === "signin" && s.host === host);
 
   /** Handle one message from the page script. @param {number} tabId @param {any} tab @param {any} m */
   async function handleStep(tabId, tab, m) {
     await load();
-    if (!live || live.paused || !live.tabs.includes(tabId)) return;
+    if (!live || !live.tabs.includes(tabId)) return;
     const may = await privacy.of(tab);
     if (!may.read) return; // a site that is never sent is not recorded
     const url = cleanUrl(String(m.url || tab.url || ""));
     const host = hostOf(url);
     const steps = live.rec.steps;
+    if (m.login) {
+      signSeen(steps, [url, String(tab.url || url)]);
+      if (m.kind === "page") {
+        if (m.shown) emptyUsernames(steps, host);
+        live.rec.inputs = inputsOf(steps);
+        await persist();
+        return;
+      }
+    }
+    if (live.paused) return;
+    const pictured = m.login ? undefined : tabId;
     const last = steps[steps.length - 1];
-    const recent = live.lastActionAt && now() - live.lastActionAt < LOGIN_MS;
     live.lastActionAt = now(); // whatever the person just did, the page change that follows is its result
     switch (m.kind) {
       case "secret": {
         live.secret = true;
         const what = String(m.what || "password");
-        if (what === "card") {
+        if (what === "card" || what === "field") {
+          const detail = what === "card" ? "Card detail" : "Detail";
           const t =
             m.target && typeof m.target === "object"
-              ? { role: String(m.target.role || "textbox"), name: String(m.target.name || "Card detail").slice(0, 80) }
-              : { role: "textbox", name: "Card detail" };
+              ? { role: String(m.target.role || "textbox"), name: String(m.target.name || detail).slice(0, 80) }
+              : { role: "textbox", name: detail };
           if (!(last && last.kind === "type" && last.secret && last.target && last.target.name === t.name))
-            await add({ kind: "type", url, target: t, value: "", secret: true }, tabId);
+            await add({ kind: "type", url, target: t, value: "", secret: true }, pictured);
           break;
         }
-        if (isLoginFor(last, host)) break;
-        // the username typed just before belongs to the sign-in: the Vault fills it
-        if (
-          last &&
-          last.kind === "type" &&
-          last.host === host &&
-          recent &&
-          last.target &&
-          (USERISH.test(last.target.name) || last.target.type === "email")
-        )
-          steps.pop();
-        await add({ kind: "signin", url }, tabId);
+        dropUsername(steps, host);
+        emptyUsernames(steps, host);
+        // no picture of a sign-in: the username is readable in it, and waiting for one would leave the username in storage meanwhile
+        if (!isLoginFor(steps[steps.length - 1], host)) await add({ kind: "signin", url });
         break;
       }
       case "click": {
         // the Sign in button, still on the login page, is part of the sign-in
         if (
           isLoginFor(last, host) &&
-          url === last.url &&
+          withoutUser(url) === last.url &&
           now() - last.at < 60_000 &&
           (m.submit || (m.target && SUBMITISH.test(String(m.target.name || ""))))
         ) {
           last.at = now();
           break;
         }
-        await add({ kind: "click", url, target: m.target }, tabId);
+        await add({ kind: "click", url, target: m.target }, pictured);
         break;
       }
       case "press": {
         if (isLoginFor(last, host)) break;
         if (last && last.kind === "press" && now() - last.at < 400) break;
-        await add({ kind: "press", url, value: "Enter" }, tabId);
+        await add({ kind: "press", url, value: "Enter" }, pictured);
         break;
       }
       case "type":
@@ -227,7 +319,7 @@ export function createRecorder({
           last.at = now();
           break;
         }
-        await add({ kind: m.kind, url, target, value }, tabId);
+        await add({ kind: m.kind, url, target, value }, pictured);
         break;
       }
       default:

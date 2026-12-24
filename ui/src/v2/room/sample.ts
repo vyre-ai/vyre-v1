@@ -134,6 +134,8 @@ export function createSampleData(): SampleData {
   for (const v of Object.values(vs)) v.thread = threads.find((t) => t.id === v.thread.id) ?? web.find((t) => t.id === v.thread.id) ?? v.thread;
   let last: string | null = null;
   let n = 0;
+  /* what was picked under the message box */
+  const picked: { model?: string; account?: string } = {};
   const log: SampleData["log"] = [];
   const subs = new Set<{ q: string; input: unknown; on: (v: unknown) => void }>();
   const asObj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -185,6 +187,12 @@ export function createSampleData(): SampleData {
         return copy(PEOPLE);
       case "room.last":
         return last;
+      case "room.forward_to":
+        return threads.map((t) => ({ id: t.id, name: t.name }));
+      case "room.brain": {
+        const { lead: _who, ...lists } = COMPOSER;
+        return copy({ ...lists, ...picked });
+      }
       case "room.composer": {
         /* a chat opened alone is led by whoever is in it */
         const solo = String(i["project"] ?? "").startsWith("c:") ? threads.find((t) => t.id === String(i["project"]).slice(2)) : undefined;
@@ -247,11 +255,12 @@ export function createSampleData(): SampleData {
           switch (a) {
             case "room.send": {
               const v = view(i["thread"]);
+              const replyTo = typeof i["replyTo"] === "string" ? i["replyTo"] : "";
               const text = String(i["text"] ?? "").trim();
               const files = (i["files"] ?? []) as File[];
               if (!text && !files.length) return { ok: false };
               const th = v.thread;
-              v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: ME, text, seenBy: [], ...(files.length ? { blocks: files.map((f) => ({ kind: "file" as const, name: f.name, meta: "" })) } : {}) });
+              v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: ME, text, seenBy: [], ...(replyTo ? { replyTo } : {}), ...(files.length ? { blocks: files.map((f) => ({ kind: "file" as const, name: f.name, meta: "" })) } : {}) });
               if (th.name === "New thread") th.name = text.length > 40 ? text.slice(0, 39) + "…" : text;
               if (th.status === "done") {
                 th.status = "active";
@@ -265,6 +274,24 @@ export function createSampleData(): SampleData {
               notify();
               return { ok: true };
             }
+            case "room.message.heart":
+            case "room.message.edit":
+            case "room.message.delete":
+            case "room.message.pin":
+            case "room.message.unpin": {
+              const v = view(i["thread"]);
+              const m = v.messages.find((x) => x.id === i["message"]);
+              if (!m || m.k !== "m") return { ok: false };
+              if (a === "room.message.heart") m.hearts = i["remove"] ? (m.hearts ?? []).filter((x) => x !== ME) : [...(m.hearts ?? []), ME];
+              else if (a === "room.message.edit") Object.assign(m, { text: String(i["text"]), edited: true });
+              else if (a === "room.message.delete") v.messages.splice(v.messages.indexOf(m), 1);
+              else m.pinned = a === "room.message.pin";
+              notify();
+              return { ok: true };
+            }
+            case "room.message.task":
+            case "room.message.forward":
+              return { ok: true };
             case "room.stop": {
               const v = view(i["thread"]);
               delete v.live;
@@ -300,6 +327,10 @@ export function createSampleData(): SampleData {
               notify();
               return { thread: id };
             }
+            case "room.brain.set":
+              if (i["model"]) picked.model = String(i["model"]);
+              if (i["account"]) picked.account = String(i["account"]);
+              return { ok: true };
             case "room.lead":
               return { ok: true };
             case "room.seen": {
@@ -322,8 +353,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.composer", "room.people", "room.last"];
-const ACTION_NAMES = ["room.lead", "room.send", "room.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
+const QUERY_NAMES = ["room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.composer", "room.people", "room.last"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.brain.set", "room.send", "room.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

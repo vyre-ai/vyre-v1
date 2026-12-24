@@ -1634,6 +1634,12 @@ export function createClient(transport: Transport) {
       reset_complete: call("identity.reset_complete", 1),
       reset_preview: call("identity.reset_preview", 1),
       reset_start: call("identity.reset_start", 1),
+      scan_approve: call("identity.scan_approve", 1),
+      scan_cancel: call("identity.scan_cancel", 1),
+      scan_claim: call("identity.scan_claim", 1),
+      scan_collect: call("identity.scan_collect", 1),
+      scan_start: call("identity.scan_start", 1),
+      scan_status: call("identity.scan_status", 1),
       security: {
         get: call("identity.security.get", 1),
       },

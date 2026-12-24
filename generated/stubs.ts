@@ -1634,6 +1634,12 @@ export function stubs(ctx: CallCtx) {
       reset_complete: call("identity.reset_complete"),
       reset_preview: call("identity.reset_preview"),
       reset_start: call("identity.reset_start"),
+      scan_approve: call("identity.scan_approve"),
+      scan_cancel: call("identity.scan_cancel"),
+      scan_claim: call("identity.scan_claim"),
+      scan_collect: call("identity.scan_collect"),
+      scan_start: call("identity.scan_start"),
+      scan_status: call("identity.scan_status"),
       security: {
         get: call("identity.security.get"),
       },

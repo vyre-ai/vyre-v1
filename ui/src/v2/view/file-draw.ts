@@ -1,4 +1,5 @@
 // The viewer's markup: one drawer for each kind of file, and the redraw (split from file.ts). Every value from data goes through esc().
+import { mdHtml } from "../md.ts";
 import { castName } from '../cast.ts';
 import { agentName, esc as E, face, mmss, money, scanFaces, setMarkup } from "./dom.ts";
 import type { Block, Cell, DocxPara, SheetTab, Slide, Suggestion } from "./types.ts";
@@ -63,16 +64,6 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
 
   /* ---------- the head ---------- */
   const agoW = (a: string): string => (/^(Yesterday|Today)$/.test(a) ? a.toLowerCase() : /^((Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\d+ [A-Z]/.test(a) ? "on " + a : a);
-  const verSentence = (): string => {
-    const by: Record<string, number> = {};
-    S.vers.filter((v) => v.today).forEach((v) => {
-      by[v.who] = (by[v.who] ?? 0) + 1;
-    });
-    const top = Object.keys(by).sort((a, b) => (by[b] ?? 0) - (by[a] ?? 0))[0];
-    const v0 = S.vers[0];
-    if (!top || !v0) return `${w("vers", "Version " + (v0?.n ?? 1))}. Nobody has changed it today.`;
-    return `${w("vers", "Version " + v0.n)}. ${top === "jordan" ? "You made" : E(agentName(top)) + " made"} ${by[top]} of them today.`;
-  };
   const whoWord = (who: string): string => (who === "jordan" ? "You" : /^(usr|svc)_/.test(who) ? E(agentName(who)) : w("agent", E(agentName(who)), `data-id="${E(who)}"`, "q"));
   const sgCount = (): string => {
     if (!F.sg.length) return "";
@@ -86,8 +77,10 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
   const head = (): string => {
     const v0 = S.vers[0];
-    return `<h1 class="hs"><span class="fn">${E(F.name)}</span>, ${E(F.size)}, in ${w("place", E(F.place))}. ${v0 ? whoWord(v0.who) : ""} ${w("vers", "changed")} it ${E(agoW(v0?.ago ?? ""))}.</h1>
-  <p class="sub">${verSentence()} ${sgCount()}</p>${S.popen ? placeChoices() : ""}`;
+    // a name, a face and a date; the version, the place and what waits on you are each one press
+    const by = v0 ? `<span class="by">${face(v0.who, 20)}${whoWord(v0.who)}</span><span class="tn">${E(v0.ago)}</span>` : "";
+    return `<h1 class="hs"><span class="fn">${E(F.name)}</span></h1>
+  <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}</p>${S.popen ? placeChoices() : ""}`;
   };
   const versions = (): string => {
     if (!S.vopen) return "";
@@ -110,6 +103,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   /* ---------- kinds ---------- */
   const docHTML = (blocks: Block[]): string => `<div class="doc">${blocks.map(([t, x]) => blk(t, x, t === "p" ? "" : t)).join("")}</div>`;
   const kindDoc = (): string => {
+    if (F.md !== undefined) return `<div class="doc md">${mdHtml(F.md)}</div>`;
     const blocks = F.blocksAt ? (F.blocksAt[lvl()] ?? F.blocksAt[3] ?? []) : (F.blocks ?? []);
     const places = F.places
       ? `<section class="pls"><h2 class="h2">It shows in ${F.places.length === 6 ? "six" : F.places.length} places.</h2><div class="pl">${F.places

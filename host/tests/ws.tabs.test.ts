@@ -68,3 +68,20 @@ test("past the limit the oldest tab is told there are too many, not that it was 
     await hub.close();
   }
 });
+
+test("half a letter in a live message is written out whole, so a phone can read the message", async () => {
+  const hub = hubFor();
+  const port = await hub.listen();
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/sync/v1/ws?deviceClass=web`);
+  try {
+    await new Promise<void>((resolve) => ws.addEventListener("open", () => resolve()));
+    const got = new Promise<string>((done) => ws.addEventListener("message", (e) => done(String(e.data))));
+    assert.equal(hub.publishTo!("spc_1", ["usr_dana"], { t: "note", text: "Good \ud83d" }), 1);
+    const raw = await got;
+    assert.doesNotMatch(raw, /\\ud83d/i);
+    assert.match(raw, /Good/);
+  } finally {
+    ws.close();
+    await hub.close();
+  }
+});

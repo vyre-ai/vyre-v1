@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRecorder, MAX_STEPS } from "../src/worker/record.js";
 import { applyEdits, buildSkill, cleanUrl, inputsOf, keyOf, replayOf, skillName, words } from "../src/worker/skill.js";
+import { maskedShot } from "../src/worker/shot.js";
 import { createWatches, readRegion } from "../src/worker/watch.js";
 import { FREQS, agoWords, freqLabel, runsOnFor, watchLine } from "../src/ui/watch-model.js";
 import { createPrivacy } from "../src/worker/privacy.js";
@@ -391,6 +392,195 @@ test("a login is one step, 'Sign in with Vault': the username typed before it go
   );
   assert.equal(JSON.stringify(rec).includes('password":'), false);
   assert.deepEqual(((await r.get(id)) as any).words[1], "Sign in to app.crm.example with Vault");
+});
+
+for (const [between, steps] of [
+  ["a Next button", [{ kind: "click", target: { role: "button", name: "Next" }, submit: true }]],
+  ["the Enter key", [{ kind: "press", value: "Enter" }]],
+  ["a Remember me box", [{ kind: "click", target: { role: "checkbox", name: "Remember me" } }]],
+  ["nothing but three minutes", []],
+] as [string, Record<string, unknown>[]][])
+  test(`the username goes when the password comes after ${between}, also when the password has its own page`, async () => {
+    const { r, f } = await recorder();
+    const L = "https://app.crm.example/login";
+    const { id } = await r.start({ ...TAB, url: L });
+    await r.step(5, TAB, { kind: "type", url: L, target: { role: "textbox", name: "Email" }, value: "sam@x.example" });
+    for (const s of steps) await r.step(5, TAB, { url: L, ...s });
+    f.tick(180_000);
+    await r.step(5, TAB, { kind: "secret", url: `${L}/password`, what: "password", target: { name: "Password" } });
+    const kept = JSON.stringify(await f.ext.storage.session.get(["vyre.rec"]));
+    assert.equal(kept.includes("sam@x.example"), false, "gone from storage at once, before Stop");
+    await r.control("stop");
+    const { rec } = await r.get(id);
+    assert.deepEqual(
+      rec.steps.map((s) => s.kind),
+      ["open", "signin"],
+    );
+    assert.equal(rec.steps[1]!.shot, null, "no picture of a sign-in: the username is readable in it");
+  });
+
+test("an address keeps no username once the site was signed in to, before or after, and keeps the rest of its query", async () => {
+  const { r, f } = await recorder();
+  const L = "https://app.crm.example/login";
+  const { id } = await r.start({ ...TAB, url: `${L}?login_hint=sam` });
+  const url = `${L}/password?email=sam%40x.example&step=2`;
+  await r.step(5, TAB, { kind: "secret", url, what: "password", target: { name: "Password" } });
+  await r.step(5, TAB, { kind: "click", url, target: { role: "button", name: "Sign in" }, submit: true });
+  await r.step(5, TAB, {
+    kind: "click",
+    url: "https://app.crm.example/contacts?next=%2Fa%3Fu%3Dsam%2540x.example&user=12&page=2",
+    target: { role: "button", name: "Add contact" },
+  });
+  const kept = JSON.stringify(await f.ext.storage.session.get(["vyre.rec"]));
+  assert.equal(kept.includes("sam"), false);
+  await r.control("stop");
+  assert.deepEqual(
+    (await r.get(id)).rec.steps.map((s) => s.url),
+    [L, `${L}/password?step=2`, "https://app.crm.example/contacts?user=12&page=2"],
+  );
+});
+
+test("a recording takes no picture of a page that shows a password field, also when the field appears during the capture", async () => {
+  const asked: unknown[] = [];
+  const r = createRecorder({
+    on: true,
+    ext: fakeExt().ext,
+    bridge: { invoke: async () => ({}), op: async () => ({}) },
+    privacy: await never(),
+    shot: async (_ext, _tab, o) => {
+      asked.push(o);
+      return null;
+    },
+  });
+  await r.start(TAB);
+  const o = asked[0] as { noLogin?: boolean };
+  for (const [before, after, want] of [
+    [true, true, null],
+    [false, true, null],
+    [false, false, "data:painted"],
+  ] as const) {
+    const answers = [before, after];
+    const ext = {
+      tabs: { get: async () => ({ active: true, windowId: 1 }), captureVisibleTab: async () => "data:raw" },
+      scripting: { executeScript: async () => [{ result: { rects: [], login: answers.shift() } }] },
+    };
+    const paint = async () => ({ dataUrl: "data:painted", width: 1, height: 1, masked: 0 });
+    const got = await maskedShot(ext, 5, { ...o, paint });
+    assert.equal(got ? got.dataUrl : null, want);
+  }
+});
+
+test("an email that was saved with its own button stays a step, without its value, when a password comes later", async () => {
+  const { r } = await recorder();
+  const { id } = await r.start(TAB);
+  await r.step(5, TAB, { kind: "type", url: TAB.url, target: { role: "textbox", name: "Email" }, value: "d@o.com" });
+  await r.step(5, TAB, { kind: "click", url: TAB.url, target: { role: "button", name: "Save" }, submit: true });
+  await r.step(5, TAB, { kind: "secret", url: TAB.url, what: "password", target: { name: "Password" } });
+  await r.control("stop");
+  assert.deepEqual(
+    (await r.get(id)).rec.steps.map((s) => s.kind),
+    ["open", "type", "click", "signin"],
+  );
+  const mail = (await r.get(id)).rec.steps[1]!;
+  assert.deepEqual([mail.value, mail.secret, mail.shot], ["", true, null], "but its value and picture are gone");
+});
+
+test("the page script never reads the username of a password on the same page, and records another field only until the page is known to have a password", async () => {
+  type Field = Record<string, unknown> & { form: { elements: Field[] } | null };
+  const heard: Record<string, (e: unknown) => void> = {};
+  const sent: Record<string, unknown>[] = [];
+  const g = globalThis as unknown as Record<string, unknown>;
+  const field = (type: string, name: string, value: () => string): Field => ({
+    tagName: "INPUT",
+    type,
+    name,
+    id: "",
+    form: null,
+    getAttribute: (k: string) => ({ type, name })[k] ?? null,
+    matches: () => true,
+    getClientRects: () => [{}],
+    get value() {
+      return value();
+    },
+  });
+  const before = { document: g["document"], top: g["top"], location: g["location"], chrome: g["chrome"] };
+  Object.assign(g, {
+    document: {
+      addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] = f),
+      querySelectorAll: () => [],
+    },
+    top: globalThis,
+    location: { href: "https://app.crm.example/login", pathname: "/login" },
+    chrome: {
+      runtime: {
+        sendMessage: (m: Record<string, unknown>) => sent.push(m),
+        onMessage: { addListener() {} },
+      },
+    },
+  });
+  try {
+    await import("../src/content/record.js");
+    const secret = () => assert.fail("the value was read");
+    const user = field("text", "kennung", secret);
+    const pass = field("password", "p", secret);
+    user.form = pass.form = { elements: [user, pass] };
+    const alone = field("email", "email", () => "d@o.com");
+    alone.form = { elements: [alone] };
+    for (const target of [alone, user, alone]) heard["change"]!({ isTrusted: true, target });
+  } finally {
+    Object.assign(g, before);
+  }
+  const steps = sent.filter((m) => m["type"] === "vyre.rec.step" && m["kind"] !== "page");
+  assert.deepEqual(
+    steps.map((m) => [m["kind"], m["value"]]),
+    [
+      ["type", "d@o.com"],
+      ["secret", undefined],
+      ["secret", undefined],
+    ],
+  );
+});
+
+test("no picture is kept of a page with a password or code field, of the page before it, or of the page right after it, also when it was met in a pause", async () => {
+  for (const paused of [false, true]) {
+    const { r, f } = await recorder();
+    let url = TAB.url;
+    f.ext.tabs.get = async (id: number) => ({ id, active: true, windowId: 1, url });
+    const go = (page: string) => (url = `https://events.example/${page}`);
+    const click = (name: string, login = false) =>
+      r.step(5, { ...TAB, url }, { kind: "click", url, login, target: { role: "button", name } });
+    const { id } = await r.start({ ...TAB, url });
+    go("name");
+    await r.step(
+      5,
+      { ...TAB, url },
+      { kind: "type", url, target: { role: "textbox", name: "Work name" }, value: "sam" },
+    );
+    await click("Weiter");
+    if (paused) await r.control("pause");
+    go("code");
+    await r.step(5, { ...TAB, url }, { kind: "page", url, login: true, shown: true });
+    if (paused) await r.control("resume");
+    await click("Resend", true);
+    go("home");
+    await click("Hello sam");
+    go("reports");
+    await click("Export");
+    await r.control("stop");
+    const { steps } = (await r.get(id)).rec;
+    assert.deepEqual(
+      steps.map((s) => [s.target?.name, Boolean(s.shot)]),
+      [
+        [undefined, true],
+        ["Work name", false],
+        ["Weiter", false],
+        ["Resend", false],
+        ["Hello sam", false],
+        ["Export", true],
+      ],
+    );
+    assert.equal(steps[1]!.value, "", "the username is asked for each time");
+  }
 });
 
 test("while recording is switched off, starting one is refused in plain words and nothing is recorded", async () => {

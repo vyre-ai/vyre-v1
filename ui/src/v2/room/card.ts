@@ -7,7 +7,7 @@ import { atEnd } from "./atend.ts";
 import { askView, firstName } from "./view.ts";
 import type { CardState } from "./view.ts";
 import { h, materialize } from "./vnode.ts";
-import type { Draw } from "./vnode.ts";
+import type { Draw, Own } from "./vnode.ts";
 
 export type AskMessage = Extract<Message, { k: "ask" }>;
 
@@ -23,7 +23,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   let shown: AskMessage[] = [];
   let thread = "";
   let alive = true;
-  const faces = (el: HTMLElement, d: Draw): void => {
+  const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };

@@ -101,7 +101,7 @@ export function plainError(e: unknown): string {
   if (/at least one stage|no_stages/.test(text)) return "Add at least one stage";
   if (/permission|denied|forbidden|not allowed|unauthori/.test(text))
     return "You do not have permission to make Journeys here.";
-  if (/offline|network|unavailable|timeout|fetch/.test(text))
+  if (/offline|network|unavailable|timeout|fetch|could not reach/.test(text))
     return "Could not reach your Space. Check the connection and try again.";
   return "That did not work. Try again.";
 }

@@ -36,7 +36,8 @@
 .v2-shell .vwk .dcard[data-act]{cursor:pointer}
 
 /* inside a window the pill is the head; the conversation's own head keeps only its thread picker, in the same band, left of the window's buttons */
-.v2-shell .x7-roomv .v2-room .rm-head{display:flex;justify-content:flex-end;height:56px;padding:0 var(--x7-head-r,52px) 0 0;box-shadow:none}
+/* the chat has 16px of space above it and 20px beside it: the head reaches over both, so its buttons stand on the pill's line */
+.v2-shell .x7-roomv .v2-room .rm-head{display:flex;justify-content:flex-end;box-sizing:border-box;height:72px;margin:-16px -20px 0 0;padding:0 var(--x7-head-r,52px) 14px 0;box-shadow:none}
 /* above the chat's fade, so its buttons are not washed out; the empty part of the row lets a press through to the pill */
 .v2-shell .x7-roomv .v2-room .rm-head{z-index:4;pointer-events:none}
 .v2-shell .x7-roomv .v2-room .rm-head>*{pointer-events:auto}
@@ -50,11 +51,29 @@
 .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]){--x7-btns:220px;--x7-pick:390px}
 .v2-shell .x7-roomv .v2-room .rm-thread{margin:0}
 .v2-shell .x7-roomv .v2-room .rm-thread::before{content:none}
-.v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:auto;right:10px;transform:none}
-/* room beside the pill only in a wide window; in a narrow one (two side by side) the picker takes the line under it */
+.v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:auto;right:30px;transform:none}
+/* a chat named like its project: the pill says the name, so the picker is only an icon */
+.v2-shell .x7-roomv .v2-room .rm-thread.same b{display:none}
+.v2-shell .x7-roomv .v2-room .rm-thread.same svg.i{width:16px;height:16px;transform:none}
+.v2-shell .x7-roomv:has(.rm-thread.same){--x7-pick:200px}
+.v2-shell .x7-roomv:has(.rm-thread.same):has(.rm-hud[data-act="pause"]){--x7-pick:260px}
+/* a chat with a name of its own has room for it beside the pill only in a wide window; in a narrow one (two side by side) the name takes the line under it */
 .v2-shell .x7-roomv{container:roomv / inline-size}
 @container roomv (max-width:760px){
-  .v2-shell .x7-roomv .v2-room .rm-head{height:92px;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-mid{max-width:100%}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-menu{left:10px;right:auto}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .x7-capslot{--x7-btns:0px;--x7-pick:0px}
+}
+/* without a name of its own the buttons stay beside the pill, and Huddle is its icon */
+@container roomv (min-width:480.1px) and (max-width:760px){
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i{display:block}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span{display:none}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot{--x7-btns:106px;--x7-pick:142px}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))):has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:166px;--x7-pick:202px}
+}
+@container roomv (max-width:480px){
+  .v2-shell .x7-roomv .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
   .v2-shell .x7-roomv .v2-room .rm-head .rm-mid{max-width:100%}
   .v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:10px;right:auto}
   .v2-shell .x7-roomv .x7-capslot{--x7-btns:0px;--x7-pick:0px}

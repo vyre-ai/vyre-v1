@@ -519,14 +519,15 @@ test("a pair code made for the extension is bound to a value the extension holds
     assert.notEqual((await anon("identity.pair_redeem", { code, verifier: secret, ...device })).status, 200, "spent");
 
     // a code for another kind of device does not open as the extension, even with the value
-    const phone = await call(d, owner, "identity.pair_create", { purpose: "phone", idempotencyKey: "pc-phone" });
+    const app = await call(d, owner, "identity.pair_create", { purpose: "app", idempotencyKey: "pc-app" });
+    assert.equal(app.status, 200);
     assert.notEqual(
-      (await anon("identity.pair_redeem", { code: phone.data.code, verifier: secret, ...device })).status,
+      (await anon("identity.pair_redeem", { code: app.data.code, verifier: secret, ...device })).status,
       200,
     );
     // only a code for the extension can be bound
     assert.notEqual(
-      (await call(d, owner, "identity.pair_create", { purpose: "phone", challenge, idempotencyKey: "pc-bad" })).status,
+      (await call(d, owner, "identity.pair_create", { purpose: "app", challenge, idempotencyKey: "pc-bad" })).status,
       200,
     );
   } finally {

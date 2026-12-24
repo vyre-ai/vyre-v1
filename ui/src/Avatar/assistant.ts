@@ -24,7 +24,9 @@ const quote = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * person it is Assistant until they rename it. A name they chose is shown as it is.
  */
 export function assistantName(name: string, person: string): string {
-  const first = person.trim().split(/\s+/)[0] ?? "";
+  // the types promise a name, but a row can arrive without one: this runs in the frame around every screen, so it must not throw
+  if (!name) return "Assistant";
+  const first = (person ?? "").trim().split(/\s+/)[0] ?? "";
   const owner = first === "" ? "" : `|${quote(first)}(?:['\u2019]s?)?`;
   return new RegExp(`^(?:(?:my${owner}) )?assistant(?: [a-z0-9]+)?$`, "i").test(name.trim()) ? "Assistant" : name;
 }

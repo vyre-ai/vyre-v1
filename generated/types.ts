@@ -13783,6 +13783,7 @@ export type DevicesGetOut = {
     location?: string;
     revokedAt?: number;
     current?: boolean;
+    letInBy?: string;
   };
   sessions: Array<{
       id: string;
@@ -13815,6 +13816,7 @@ export type DevicesListOut = {
       location?: string;
       revokedAt?: number;
       current?: boolean;
+      letInBy?: string;
     }>;
   next?: string;
   total?: number;
@@ -13831,6 +13833,7 @@ export type DevicesMineOut = {
       location?: string;
       revokedAt?: number;
       current?: boolean;
+      letInBy?: string;
     }>;
   sessions: Array<{
       id: string;
@@ -13867,6 +13870,7 @@ export type DevicesRegisterIn = {
   person: string;
   name: string;
   class: "desktop" | "phone" | "web" | "extension" | "daemon";
+  letInBy?: string;
   idempotencyKey: string;
 };
 export type DevicesRegisterOut = {
@@ -13880,6 +13884,7 @@ export type DevicesRegisterOut = {
     location?: string;
     revokedAt?: number;
     current?: boolean;
+    letInBy?: string;
   };
   sessionId: string;
 };
@@ -13898,10 +13903,12 @@ export type DevicesRenameOut = {
     location?: string;
     revokedAt?: number;
     current?: boolean;
+    letInBy?: string;
   };
 };
 export type DevicesRevokeIn = {
   deviceId: string;
+  andLetIn?: boolean;
 };
 export type DevicesRevokeOut = {
   ok: boolean;
@@ -21716,6 +21723,7 @@ export type GoalsGetOut = {
         id: string;
       };
       blocked: boolean;
+      threadId?: string;
       criteria?: Array<{
           text: string;
           how: string;
@@ -25391,6 +25399,73 @@ export type IdentityResetStartIn = {
 };
 export type IdentityResetStartOut = {
   resetCode: string;
+  expiresAt: number;
+};
+export type IdentityScanApproveIn = {
+  scanId: string;
+  number: string;
+};
+export type IdentityScanApproveOut = {
+  state: "waiting" | "claimed" | "approved" | "done" | "ended";
+  reason?: "expired" | "wrong_number" | "second_phone" | "cancelled";
+};
+export type IdentityScanCancelIn = {
+  scanId: string;
+};
+export type IdentityScanCancelOut = {
+  ok: boolean;
+};
+export type IdentityScanClaimIn = {
+  secret: string;
+  challenge: string;
+  deviceName: string;
+};
+export type IdentityScanClaimOut = {
+  scanId: string;
+  state: "waiting" | "claimed" | "approved" | "done" | "ended";
+  reason?: "expired" | "wrong_number" | "second_phone" | "cancelled";
+  number?: string;
+  expiresAt?: number;
+};
+export type IdentityScanCollectIn = {
+  scanId: string;
+  verifier: string;
+};
+export type IdentityScanCollectOut = {
+  status: "ok" | "second_factor_required";
+  challengeId?: string;
+  session?: {
+    sessionId: string;
+    deviceId: string;
+    token: string;
+    expiresAt: number;
+    epoch: number;
+  };
+  keys?: {
+    personKeyByPassword: string;
+    personKeyByRecovery?: string;
+    publicKey: string;
+    privateKeyWrapped: string;
+    spaceKeys: Array<{
+        epoch: number;
+        wrapped: string;
+      }>;
+    formerKey?: string;
+  };
+};
+export type IdentityScanStartIn = Record<string, unknown>;
+export type IdentityScanStartOut = {
+  scanId: string;
+  secret: string;
+  expiresAt: number;
+};
+export type IdentityScanStatusIn = {
+  scanId: string;
+};
+export type IdentityScanStatusOut = {
+  state: "waiting" | "claimed" | "approved" | "done" | "ended";
+  reason?: "expired" | "wrong_number" | "second_phone" | "cancelled";
+  deviceName?: string;
   expiresAt: number;
 };
 export type IdentitySecurityGetIn = Record<string, unknown>;
@@ -57034,6 +57109,12 @@ export interface CapMap {
   "identity.reset_complete": { in: IdentityResetCompleteIn; out: IdentityResetCompleteOut };
   "identity.reset_preview": { in: IdentityResetPreviewIn; out: IdentityResetPreviewOut };
   "identity.reset_start": { in: IdentityResetStartIn; out: IdentityResetStartOut };
+  "identity.scan_approve": { in: IdentityScanApproveIn; out: IdentityScanApproveOut };
+  "identity.scan_cancel": { in: IdentityScanCancelIn; out: IdentityScanCancelOut };
+  "identity.scan_claim": { in: IdentityScanClaimIn; out: IdentityScanClaimOut };
+  "identity.scan_collect": { in: IdentityScanCollectIn; out: IdentityScanCollectOut };
+  "identity.scan_start": { in: IdentityScanStartIn; out: IdentityScanStartOut };
+  "identity.scan_status": { in: IdentityScanStatusIn; out: IdentityScanStatusOut };
   "identity.security.get": { in: IdentitySecurityGetIn; out: IdentitySecurityGetOut };
   "identity.sign_in": { in: IdentitySignInIn; out: IdentitySignInOut };
   "identity.sign_in_options": { in: IdentitySignInOptionsIn; out: IdentitySignInOptionsOut };

@@ -45,6 +45,8 @@ export interface OpenOptions {
   data?: "sample" | "nomaps";
   /** Ask for a file at load, before any press, and keep the answer for `pickProbe`. */
   probePick?: boolean;
+  /** Let things move. Off by default: a test reads the page as it lands. */
+  motion?: boolean;
 }
 
 export interface Opened {
@@ -97,7 +99,7 @@ export async function openSurface(mod: string, o: OpenOptions = {}): Promise<Ope
     await browser
   ).newContext({
     viewport: o.size ?? { width: 1280, height: 800 },
-    reducedMotion: "reduce",
+    reducedMotion: o.motion ? "no-preference" : "reduce",
     colorScheme: o.theme ?? "light",
   });
   // no network: the harness page is a file, and a surface that reaches out is a surface that does not go through ctx.data

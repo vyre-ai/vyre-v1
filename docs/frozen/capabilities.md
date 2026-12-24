@@ -1248,3 +1248,11 @@ Signed: 27 Nov 2026, lead.
 `skills.load@1`: the output gains optional `agentId` (a skill in an agent's own library) and `fileId` (the SKILL.md of one in an agent's folder, and each of its files). Input, level, permission, events and errors are the same. Why: the check on an agent's words had nothing to go by, so any skill of its own an agent opened kept its next message out of every chat with others in it. A person's skill, private or shared, says nothing about itself and still does. Snapshot: `docs/frozen/snapshots/agents.json`, regenerated with `node tools/gen/src/cli.ts --snapshots`.
 
 - Signed: the lead, 24 Dec 2026, Forum 12w2r957.
+
+## A device says which one let it in, and can be removed together with it (25 Dec 2026)
+
+- `devices.register@1` (server only): the input gains optional `letInBy`. `devices.revoke@1`: the input gains optional `andLetIn`, which also removes everything that came in through this device, and through those. The device in `devices.mine`, `devices.list`, `devices.get`, `devices.rename` and `devices.register` gains optional `letInBy`. Levels, permissions, events and errors are the same. Without `andLetIn` a removal does what it did.
+- Behaviour: `identity.scan_start` and `identity.pair_create` are refused for a session that is not a computer's (`permission.no_grant`). `identity.pair_create` for the purpose `phone` is refused, and `identity.pair_redeem` lets no phone in: a phone comes in by a scan and the number it shows. The purpose stays in the list, so an older app gets a plain refusal.
+- Why: whoever had a computer for a minute could let a phone in, and removing the computer left that phone inside. A code for a phone was good for whoever saw it first.
+- Tests: modules/devices/tests/sessions.test.ts, modules/identity/tests/scan.test.ts, modules/identity/tests/signin.test.ts, host/tests/scan.live.test.ts.
+- Asked for by guard, Forum f6t0q51w.

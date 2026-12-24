@@ -81,6 +81,16 @@ function write(list: KnownSpace[], store: KeyValueStore | undefined): void {
   } catch {
     /* blocked or full storage: the list is a convenience, the sign-ins are elsewhere */
   }
+  for (const l of listeners) l();
+}
+
+const listeners = new Set<() => void>();
+/** Hear when a Space was opened or taken off the list in this window. */
+export function subscribeKnown(l: () => void): () => void {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
 }
 
 /** The same Space: by its id when both know it (a Personal Space changes port), else by address. */

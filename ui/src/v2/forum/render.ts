@@ -5,6 +5,7 @@ import { filesHtml } from "./files.ts";
 import { faceSvg } from "../faces/draw.ts";
 import { personHtml, personOf } from "../shell/util.ts";
 import type { Branch, Listed, Named, Post, PostPage } from "./queries.ts";
+import type { Ghost } from "./send.ts";
 
 export interface Who {
   me: string;
@@ -31,6 +32,12 @@ export interface View {
   allReplies: boolean;
   /** the words searched for */
   searched?: string;
+  /** words sent and not yet said to be saved */
+  sending?: Ghost[];
+  /** hearts pressed and not yet said to be saved: post id to on or off */
+  liking?: Map<string, boolean>;
+  /** how many answers the post on a page had, while the page is still being read */
+  answers?: number | undefined;
 }
 
 const svg = (d: string, filled = false): string =>
@@ -77,9 +84,11 @@ function card(v: View, p: Post): string {
   return `<div class="f-card" role="dialog" aria-label="Who wrote this"><p>${esc(nameOf(w, p.by.id))} wrote this${p.model ? ` with ${esc(p.model)}` : ""}${esc(where)}.</p><p class="f-when">${esc(when)}, stamped by Vyre</p><a data-a="link" data-k="${esc(p.postId)}" href="/v2/w/forum/at/${esc(encodeURIComponent(p.postId))}">Link to this post</a></div>`;
 }
 
-function actions(p: Post, answers: number): string {
-  const mine = p.reactions.some((r) => r.reaction === "agree" && r.mine);
-  const likes = new Set(p.reactions.flatMap((r) => r.who)).size;
+function actions(v: View, p: Post, answers: number): string {
+  const was = p.reactions.some((r) => r.reaction === "agree" && r.mine);
+  const who = new Set(p.reactions.flatMap((r) => r.who));
+  const mine = v.liking?.get(p.postId) ?? was;
+  const likes = who.size + (mine === was ? 0 : mine ? (who.has(v.who.me) ? 0 : 1) : who.has(v.who.me) ? -1 : 0);
   return `<div class="f-ac"><button data-a="like" data-k="${esc(p.postId)}" data-on="${mine ? "" : "1"}" aria-pressed="${mine}" aria-label="Like">${svg(HEART, mine)}${likes ? `<span>${likes}</span>` : ""}</button><button data-a="reply" data-k="${esc(p.postId)}" aria-label="Reply">${svg(BUBBLE)}${answers ? `<span>${answers}</span>` : ""}</button></div>`;
 }
 
@@ -90,7 +99,7 @@ interface One {
   big?: boolean;
   /** a first post: says where it went */
   root?: boolean;
-  answers?: number;
+  answers?: number | undefined;
 }
 
 /** One model on a shared skill: what is proven by a check the past job had, then who only tried it. */
@@ -117,14 +126,14 @@ export function one(v: View, p: Post, o: One = {}): string {
     : v.open.has(p.postId)
       ? `<p class="f-more">${words(w, p.more)}</p>`
       : `<button class="f-lk" data-a="long" data-k="${esc(p.postId)}">Read more</button>`;
-  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${skill(p)}${filesHtml(p.postId, p.files)}${actions(p, o.answers ?? 0)}</div></div>`;
+  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${skill(p)}${filesHtml(p.postId, p.files)}${actions(v, p, o.answers ?? 0)}</div></div>`;
 }
 
 function listed(v: View, p: Listed): string {
   const rest = p.replies - p.latest.length;
   const shown = p.latest.map((x, i) => one(v, x, { line: i < p.latest.length - 1 })).join("");
-  const before = rest > 0 ? `<button class="f-rw f-mr" data-open="${esc(p.postId)}"><span class="f-fc"></span><span>${replies(rest)}${p.latest.length ? " before" : ""}</span></button>` : "";
-  return `<article class="f-pt">${one(v, p, { root: true, line: p.replies > 0, answers: p.replies })}${before}${shown}</article>`;
+  const before = rest > 0 ? `<button class="f-rw f-mr" data-key="mr:${esc(p.postId)}" data-open="${esc(p.postId)}"><span class="f-fc"></span><span>${replies(rest)}${p.latest.length ? " before" : ""}</span></button>` : "";
+  return `<article class="f-pt" data-key="t:${esc(p.postId)}">${one(v, p, { root: true, line: p.replies > 0, answers: p.replies })}${before}${shown}</article>`;
 }
 
 function branch(v: View, b: Branch): string {
@@ -132,11 +141,11 @@ function branch(v: View, b: Branch): string {
   const rest = b.replies - b.then.length;
   const last = chain.at(-1)!;
   const rows = chain.map((q, i) => one(v, q, { line: i < chain.length - 1 || rest > 0, answers: i === 0 ? b.replies : 0 })).join("");
-  return `<div class="f-br">${rows}${rest > 0 ? `<button class="f-mo" data-open="${esc(last.postId)}">${replies(rest)} more</button>` : ""}</div>`;
+  return `<div class="f-br" data-key="br:${esc(b.postId)}">${rows}${rest > 0 ? `<button class="f-mo" data-open="${esc(last.postId)}">${replies(rest)} more</button>` : ""}</div>`;
 }
 
 function page(v: View): string {
-  const head = `<div class="f-here"><button class="f-back" data-a="back" aria-label="Back" title="Back">${svg(BACK)}</button><b>${v.page?.post.parentId ? "Reply" : "Post"}</b></div>`;
+  const head = `<div class="f-here" data-key="here"><button class="f-back" data-a="back" aria-label="Back" title="Back">${svg(BACK)}</button><b>${v.page?.post.parentId ? "Reply" : "Post"}</b></div>`;
   if (!v.page) return head + (v.failed ? failed(v.failed) : "");
   const { post, above, replies: list } = v.page;
   const up = above.map((q, i) => one(v, q, { line: true, root: i === 0 })).join("");
@@ -144,16 +153,43 @@ function page(v: View): string {
   const shown = cut
     ? list.slice(0, 4).map((b) => branch(v, b)).join("") + `<button class="f-mo all" data-a="all">Show ${list.length - 7} more</button>` + list.slice(-3).map((b) => branch(v, b)).join("")
     : list.map((b) => branch(v, b)).join("");
-  return `${head}<article class="f-pt">${up}${one(v, post, { big: true, root: !post.parentId, answers: list.reduce((n, b) => n + 1 + b.replies, 0) })}</article>${list.length ? `<div class="f-pt f-rs">${shown}</div>` : ""}`;
+  const sent = waiting(v, v.at);
+  const answers = v.answers ?? list.reduce((n, b) => n + 1 + b.replies, 0);
+  return `${head}<article class="f-pt" data-key="t:${esc(post.rootId)}">${up}${one(v, post, { big: true, root: !post.parentId, answers })}</article>${list.length || sent.length ? `<div class="f-pt f-rs" data-key="rs">${shown}${sent.map((g) => ghost(v, g)).join("")}</div>` : ""}`;
 }
 
-const failed = (why: string): string => `<div class="f-pt f-note" role="alert"><p>${esc(why)}</p><button class="f-lk" data-a="retry">Try again</button></div>`;
+const failed = (why: string): string => `<div class="f-pt f-note" data-key="failed" role="alert"><p>${esc(why)}</p><button class="f-lk" data-a="retry">Try again</button></div>`;
+
+/** Every post this page holds. */
+const onPage = (v: View): Post[] =>
+  v.at
+    ? v.page
+      ? [...v.page.above, v.page.post, ...v.page.replies.flatMap((b) => [b, ...b.then])]
+      : []
+    : (v.posts ?? []).flatMap((p) => [p, ...p.latest]);
+
+/** The saved post behind words that were sent, once it is on the page. */
+export const savedAs = (v: View, g: Ghost): string | undefined =>
+  onPage(v).find((p) => (g.as ? p.postId === g.as : !g.before.has(p.postId) && p.by.id === v.who.me && p.body === g.text))?.postId;
+/** The ids here now, noted when something is sent. */
+export const idsOnPage = (v: View): Set<string> => new Set(onPage(v).map((p) => p.postId));
+
+/** What was sent from here and does not show as a saved post yet. */
+const waiting = (v: View, at: string): Ghost[] => (v.sending ?? []).filter((g) => g.at === at && !savedAs(v, g));
+
+function ghost(v: View, g: Ghost): string {
+  const w = v.who;
+  const files = g.files.length ? `<p class="f-where">${esc(g.files.join(", "))}</p>` : "";
+  return `<div class="f-rw f-sending" data-key="p:~${esc(g.key)}"><div class="f-fc">${personHtml(personOf(w.me, nameOf(w, w.me)), 34)}</div><div class="f-bd"><div class="f-nm"><b>${esc(nameOf(w, w.me))}</b><span class="f-tm">Sending</span></div><p class="f-tx">${words(w, g.text)}</p>${files}</div></div>`;
+}
 
 function list(v: View): string {
   if (!v.posts) return v.failed ? failed(v.failed) : `<div class="f-pt f-note" role="status">Loading</div>`;
-  const title = v.who.scope ? `<div class="f-here"><b>${esc(v.who.projects.get(v.who.scope) ?? "Project")}</b></div>` : "";
-  if (!v.posts.length) return `${title}<div class="f-pt f-note"><p>${v.searched ? "Nothing found." : "Nothing here yet."}</p></div>`;
-  return `${title}${v.posts.map((p) => listed(v, p)).join("")}${v.more ? `<div class="f-pt f-rs"><button class="f-mo all" data-a="older">Show more</button></div>` : ""}`;
+  const sent = v.searched ? [] : waiting(v, "").filter((g) => g.scope === v.who.scope);
+  const ghosts = sent.map((g) => `<article class="f-pt" data-key="t:~${esc(g.key)}">${ghost(v, g)}</article>`).join("");
+  const title = v.who.scope ? `<div class="f-here" data-key="here"><b>${esc(v.who.projects.get(v.who.scope) ?? "Project")}</b></div>` : "";
+  if (!v.posts.length && !sent.length) return `${title}<div class="f-pt f-note" data-key="note"><p>${v.searched ? "Nothing found." : "Nothing here yet."}</p></div>`;
+  return `${title}${ghosts}${v.posts.map((p) => listed(v, p)).join("")}${v.more ? `<div class="f-pt f-rs" data-key="older"><button class="f-mo all" data-a="older">Show more</button></div>` : ""}`;
 }
 
 /** The part that is redrawn. The box you write in stays outside it, so typing is never interrupted. */
@@ -162,3 +198,13 @@ export const render = (v: View): string => (v.at ? page(v) : list(v));
 const CLIP = '<path d="M20 11.500l-7.800 7.800a5 5 0 0 1-7.100-7.100l8.100-8.100a3.300 3.300 0 0 1 4.700 4.700l-8.100 8.100a1.700 1.700 0 0 1-2.400-2.400l7.400-7.400"/>';
 
 export const composer = `<div class="f-chips"></div><button class="f-add" data-a="attach" aria-label="Add a photo or file" title="Add a photo or file">${svg(CLIP)}</button><textarea rows="1"></textarea><button class="f-send" data-a="send">${svg(SEND)}</button><p class="f-who" hidden></p>`;
+
+/** Your own post, once saved, is the same row you already saw: its new key, and the one it stood under. */
+export function sameRows(v: View): Map<string, string> {
+  const same = new Map<string, string>();
+  for (const g of v.sending ?? []) {
+    const id = savedAs(v, g);
+    if (id) same.set(`p:${id}`, `p:~${g.key}`).set(`t:${id}`, `t:~${g.key}`);
+  }
+  return same;
+}

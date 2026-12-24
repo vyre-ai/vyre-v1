@@ -1,14 +1,193 @@
 name: native
-# Android and iOS builds in parallel. Never blocks server or web going live.
+run-name: ${{ inputs.store_tag != '' && format('App Store, build {0} of {1}', inputs.build_number, inputs.store_tag) || '' }}
+# The iPhone app (docs/release/iphone.md). Never blocks server or web going live.
+# `app` builds and tests it and takes the pictures; it holds no key, so it may run code from a pull request.
+# `beta` sends what main built to TestFlight and `store` sends an already tested build to Apple's review. Both take their key from their own protected environment (main only; the store one needs a yes),
+# build nothing and install nothing: the key is never in a job that builds. `places` first makes sure those two environments exist and are protected: GitHub makes a missing one by itself, open to anyone.
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      store_tag:
+        description: "Full release: the release tag whose tested iPhone build goes to the App Store (empty: an ordinary build)"
+        required: false
+        default: ""
+      build_number:
+        description: "Full release: the number of the build to send, as TestFlight shows it"
+        required: false
+        default: ""
+      whats_new:
+        description: "Full release: what is new, as the App Store shows it (leave empty for the first version)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["apps/iphone/**", "scripts/release/sign-iphone*", ".github/workflows/native.yml"]
+  pull_request:
+    paths: ["apps/iphone/**", "scripts/release/sign-iphone*", ".github/workflows/native.yml"]
 jobs:
-  native:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  app:
+    if: inputs.store_tag == '' || github.event_name != 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 45
     continue-on-error: true
+    permissions: { contents: read }
+    outputs:
+      # set by the last step only. continue-on-error makes a failed job look passed to the jobs after it, so they ask for this instead of the job's result.
+      ok: ${{ steps.done.outputs.ok }}
+      sha256: ${{ steps.done.outputs.sha256 }}
+      version: ${{ steps.number.outputs.version }}
+      build: ${{ steps.number.outputs.build }}
     steps:
       - uses: actions/checkout@v4
-      - name: native stage
-        run: echo "native stage placeholder, mobile store builds land with the apps lane"
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Version from package.json, build number from the commit count (one commit, one number, always rising on main)
+        id: number
+        run: |
+          version=$(sed -n 's/^ *"version": *"\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' package.json | head -1)
+          [ -n "$version" ] || { echo "no version in package.json"; exit 1; }
+          { echo "version=$version"; echo "build=$(git rev-list --count HEAD)"; } >> "$GITHUB_OUTPUT"
+      - name: The signing script refuses what it must (no key, a made-up profile)
+        run: bash scripts/release/sign-iphone.test.sh
+      - name: Tests and pictures on a small and a large iPhone, light and dark
+        run: |
+          set -euo pipefail
+          project=(-project apps/iphone/Vyre.xcodeproj -scheme Vyre -derivedDataPath "$RUNNER_TEMP/derived")
+          xcodebuild build-for-testing "${project[@]}" -destination 'generic/platform=iOS Simulator'
+          for phone in small:iPhone-SE-3rd-generation large:iPhone-17-Pro-Max; do
+            id=$(xcrun simctl create "vyre-${phone%%:*}" "com.apple.CoreSimulator.SimDeviceType.${phone#*:}")
+            xcrun simctl bootstatus "$id" -b
+            for look in light dark; do
+              name="${phone%%:*}-$look"
+              xcrun simctl ui "$id" appearance "$look"
+              xcodebuild test-without-building "${project[@]}" -destination "id=$id" -resultBundlePath "$RUNNER_TEMP/results/$name.xcresult"
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/results/$name.xcresult" --output-path "$RUNNER_TEMP/pictures/$name"
+            done
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-pictures, path: "${{ runner.temp }}/pictures", if-no-files-found: ignore, retention-days: 14 }
+      - name: The app, built for a phone and not signed
+        env:
+          VERSION: ${{ steps.number.outputs.version }}
+          BUILD: ${{ steps.number.outputs.build }}
+        run: |
+          xcodebuild archive -project apps/iphone/Vyre.xcodeproj -scheme Vyre -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            -archivePath "$RUNNER_TEMP/Vyre.xcarchive" CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD"
+          tar -C "$RUNNER_TEMP/Vyre.xcarchive/Products/Applications" -cf "$RUNNER_TEMP/app.tar" Vyre.app
+      - uses: actions/upload-artifact@v4
+        with: { name: iphone-unsigned, path: "${{ runner.temp }}/app.tar", if-no-files-found: error, retention-days: 7 }
+      - id: done
+        run: |
+          echo "sha256=$(shasum -a 256 "$RUNNER_TEMP/app.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+  places:
+    needs: app
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, sparse-checkout: scripts/release }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - name: The protected place for the key is there, main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACE: ${{ inputs.store_tag != '' && 'ios-store' || 'ios-beta' }}
+        run: node scripts/release/environment.ts "$PLACE"
+      - name: A beta that will not be sent is said out loud
+        if: inputs.store_tag == '' && needs.app.outputs.ok != 'true'
+        run: |
+          echo "::error::no TestFlight build: the app's build or its tests failed"
+          exit 1
+  beta:
+    needs: [app, places]
+    if: needs.app.outputs.ok == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: macos-26
+    timeout-minutes: 20
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    environment: ios-beta
+    concurrency: { group: iphone-beta, cancel-in-progress: false }
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, sparse-checkout: scripts/release }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: iphone-unsigned, path: "${{ runner.temp }}/in" }
+      - name: It is the app the build job made
+        env:
+          SHA256: ${{ needs.app.outputs.sha256 }}
+        run: |
+          echo "$SHA256  $RUNNER_TEMP/in/app.tar" | shasum -a 256 -c -
+          tar -C "$RUNNER_TEMP/in" -xf "$RUNNER_TEMP/in/app.tar"
+      - name: Sign (the certificate is in a keychain made for this job)
+        env:
+          IPHONE_CERT_P12: ${{ secrets.IPHONE_CERT_P12 }}
+          IPHONE_CERT_PASSWORD: ${{ secrets.IPHONE_CERT_PASSWORD }}
+          IPHONE_PROFILE: ${{ secrets.IPHONE_PROFILE }}
+        run: |
+          set -euo pipefail
+          [ -n "$IPHONE_CERT_P12" ] && [ -n "$IPHONE_PROFILE" ] || { echo "::error::the ios-beta environment has no certificate or profile yet (docs/release/iphone.md)"; exit 1; }
+          umask 077
+          chain="$RUNNER_TEMP/iphone.keychain-db"; pass=$(uuidgen)
+          security create-keychain -p "$pass" "$chain"
+          security unlock-keychain -p "$pass" "$chain"
+          printf '%s' "$IPHONE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$chain" -P "$IPHONE_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$chain" >/dev/null
+          security list-keychains -d user -s "$chain" login.keychain-db
+          printf '%s' "$IPHONE_PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          identity=$(security find-identity -v -p codesigning "$chain" | sed -n 's/.*) \([0-9A-F]\{40\}\) "Apple Distribution.*/\1/p' | head -1)
+          [ -n "$identity" ] || { echo "no Apple Distribution certificate in the file"; exit 1; }
+          bash scripts/release/sign-iphone.sh "$RUNNER_TEMP/in/Vyre.app" "$RUNNER_TEMP/app.mobileprovision" "$identity" "$RUNNER_TEMP/Vyre.ipa"
+      - name: Send to TestFlight
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/keys/AuthKey_$APPLE_API_KEY_ID.p8"
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/keys" xcrun altool --upload-app -f "$RUNNER_TEMP/Vyre.ipa" -t ios --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
+      - name: Nothing with a key stays on the machine
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/app.mobileprovision"
+          security delete-keychain "$RUNNER_TEMP/iphone.keychain-db" 2>/dev/null || true
+  store:
+    name: App Store, build ${{ inputs.build_number }} of ${{ inputs.store_tag }}
+    needs: places
+    # not success(): that is false here, because the build job before `places` is skipped for the store
+    if: ${{ !cancelled() && needs.places.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.store_tag != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    environment: ios-store
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - name: The tested build of this tag goes to Apple's review
+        env:
+          TAG: ${{ inputs.store_tag }}
+          BUILD: ${{ inputs.build_number }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          git show-ref --verify --quiet "refs/tags/$TAG" || { echo "::error::no tag $TAG: nothing was sent to review"; exit 1; }
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD || { echo "::error::$TAG is not on main: nothing was sent to review"; exit 1; }
+          version=$(git show "$commit:package.json" | sed -n 's/^ *"version": *"\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' | head -1)
+          node scripts/release/appstore.ts "$version" "$BUILD" "$(git rev-list --count "$commit")" "$WHATS_NEW"

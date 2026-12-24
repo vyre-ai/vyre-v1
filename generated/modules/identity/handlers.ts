@@ -23,6 +23,12 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "identity.reset_complete": Handler<"identity.reset_complete", X>;
   "identity.reset_preview": Handler<"identity.reset_preview", X>;
   "identity.reset_start": Handler<"identity.reset_start", X>;
+  "identity.scan_approve": Handler<"identity.scan_approve", X>;
+  "identity.scan_cancel": Handler<"identity.scan_cancel", X>;
+  "identity.scan_claim": Handler<"identity.scan_claim", X>;
+  "identity.scan_collect": Handler<"identity.scan_collect", X>;
+  "identity.scan_start": Handler<"identity.scan_start", X>;
+  "identity.scan_status": Handler<"identity.scan_status", X>;
   "identity.security.get": Handler<"identity.security.get", X>;
   "identity.sign_in": Handler<"identity.sign_in", X>;
   "identity.sign_in_options": Handler<"identity.sign_in_options", X>;

@@ -42,4 +42,4 @@ The installer checks the release against Vyre's signature before it installs any
 
 Node 24. The tests run with `npm test`; `npm run test:affected` runs only what a change touches. Every change adds a file to `changelog.d/` named after its branch. [docs/release/runbook.md](docs/release/runbook.md) describes how a release is cut, signed and published.
 
-Vyre is licensed under Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Vyre's code is open to read under the [Elastic License 2.0](LICENSE): you may read, use and change it, but not sell it as a service or go around the license check. Releases up to and including 2.0.0 stay Apache 2.0. See [NOTICE](NOTICE).

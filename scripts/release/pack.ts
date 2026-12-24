@@ -98,6 +98,8 @@ export function packServer(o: PackServerOptions): { file: string; sha256: string
     };
     fs.writeFileSync(path.join(dir, "VERSION"), o.version);
     fs.writeFileSync(path.join(dir, "images.lock"), imagesLock(o.images));
+    // whoever gets a copy gets the terms (Elastic License 2.0, "Notices"; Apache 2.0 for the parts from Paseo)
+    for (const f of ["LICENSE", "NOTICE", "LICENSE-APACHE"]) copy(f, f);
     copy("images/vyred/compose.server.yml", "compose.server.yml");
     copy("images/vyred/Caddyfile", "Caddyfile");
     copy("scripts/install/linux/vyre-server", "bin/vyre-server", 0o755);

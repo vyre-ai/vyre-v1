@@ -100,7 +100,7 @@ test(
         'Type email in "Email"',
         'Click the button "Save"',
       ]);
-      assert.ok(await review.$(".rstep .th img"), "each step has a picture");
+      assert.equal(await review.$(".rstep .th img"), null, "no picture of a sign-in, nor of the page right after it");
       assert.match((await review.textContent(".rstep:nth-child(3) .tag, .rstep .tag")) ?? "", /Password not recorded/);
 
       // the review: mark the last step "ask me first", make the email a fixed value, then save

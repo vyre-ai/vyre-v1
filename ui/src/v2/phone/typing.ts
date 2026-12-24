@@ -38,3 +38,13 @@ export function redrawGate(draw: () => void) {
     },
   };
 }
+
+/** True once, for the first showing of a chat nobody has written in: the cursor goes to its message box. */
+export function greets(): (t: { messages: ReadonlyArray<{ k: string }> } | null) => boolean {
+  let done = false;
+  return (t) => {
+    if (done || !t) return false;
+    done = true;
+    return !t.messages.some((m) => m.k === "m");
+  };
+}

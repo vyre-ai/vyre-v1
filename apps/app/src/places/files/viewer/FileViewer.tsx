@@ -172,27 +172,31 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
       let from = "";
       const head = call("files.get", { fileId }).then(
         (out) => {
-          const h = out as { file: { size: number; source?: { provider: string } } };
+          const h = out as { file: { size: number; kind?: string; source?: { provider: string } } };
           if (h.file.source && h.file.size === 0) {
             from = h.file.source.provider;
             if (live && !answered) setLoad({ status: "loading", from });
           }
+          return h.file.kind;
         },
         () => undefined /* the real read below says what is wrong */,
       );
       try {
         // the reads that do not wait on each other go together
-        const [data, commentsOut] = (await Promise.all([
+        const contents = Promise.all([
           call("files.viewer_data", { fileId }),
           call("files.comments.list", { fileId }),
-        ])) as [ViewerData, { comments: FileComment[] }];
-        const [markup, graph] = (await Promise.all([
-          data.file.kind === "image" ? call("files.markup.get", { fileId }) : Promise.resolve({ strokes: [] }),
+        ]) as Promise<[ViewerData, { comments: FileComment[] }]>;
+        // what kind of file it is says what else to ask for: known from the first read, long before the contents are here
+        const kind = head.then(async (k) => k ?? (await contents)[0].file.kind);
+        const [[data, commentsOut], markup, graph] = (await Promise.all([
+          contents,
+          kind.then((k) => (k === "image" ? call("files.markup.get", { fileId }) : { strokes: [] })),
           // the note's place in the memory graph gives its Links to and Linked from; a file with no node has none, and a failed read draws none
-          data.file.kind === "markdown" || data.file.kind === "text"
-            ? call("memory.graph", { scope: "space" }).catch(() => null)
-            : Promise.resolve(null),
-        ])) as [Markup, Graph | null];
+          kind.then((k) =>
+            k === "markdown" || k === "text" ? call("memory.graph", { scope: "space" }).catch(() => null) : null,
+          ),
+        ])) as [[ViewerData, { comments: FileComment[] }], Markup, Graph | null];
         answered = true;
         const next: ReadyLoad = { status: "ready", data, comments: commentsOut.comments, markup, graph };
         rememberFile(rt, fileId, next);

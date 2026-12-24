@@ -520,12 +520,40 @@ test("session: a read changes nothing, so a successful read call does not re-rea
   await wait(20);
   const before = reads;
   // files.list is a read in the route table: a screen that reads it on render would otherwise re-read itself every time it rendered
-  for (let i = 0; i < 3; i++) await s.runtime.call("files.list", { folder: "other" });
+  for (let i = 0; i < 3; i++) await s.runtime.call("files.list", { folder: `other-${i}` });
   await wait(250);
   assert.equal(reads - before, 3, "only the three calls themselves, no re-read of the screen");
   await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
   await wait(250);
   assert.equal(reads - before, 4, "a write re-reads the screen once");
+  s.close();
+});
+
+test("session: a read a page asks for twice as it opens is sent once, and sent again after a write", async () => {
+  let reads = 0;
+  const gw = sessionGateway({
+    "GET /v1/files/list": () => {
+      reads++;
+      return { body: { data: { items: [] } } };
+    },
+    "POST /v1/files/rename": () => ({ body: { data: { ok: true } } }),
+  });
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => ROUTES,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+  });
+  await wait(20);
+  await s.runtime.call("files.list", { folder: "a" });
+  await s.runtime.call("files.list", { folder: "a" });
+  assert.equal(reads, 1);
+  await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
+  await s.runtime.call("files.list", { folder: "a" });
+  assert.equal(reads, 2);
   s.close();
 });
 

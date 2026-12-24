@@ -14,13 +14,16 @@ import {
   noteUpdateFrom,
 } from "./model.ts";
 import type { Progress, Store, UpdateCheck } from "./model.ts";
-import { desktopUpdates, localStore, setUpdateState } from "./store.ts";
+import { HeldUpdate, desktopUpdates, localStore, setUpdateState, updateState } from "./store.ts";
 import type { DesktopUpdates } from "./store.ts";
+import { ServerLine } from "./ServerLine.tsx";
 import { UpdatingScreen } from "./UpdatingScreen.tsx";
 
 export const INSTALL_FAILED = "The update did not install. Vyre will try again next time it opens.";
 /** How long a late check may still answer, to light the Settings row. */
 const LATE_WAIT_MS = 10_000;
+/** An app that stays open for days looks again this often: when its Spaces have moved on, the notice with Restart says so. Nothing is ever installed while the person works. */
+export const LOOK_AGAIN_MS = 10 * 60_000;
 
 type Stage = { kind: "checking" } | { kind: "open" } | { kind: "updating"; to: string };
 
@@ -57,6 +60,11 @@ export function StartupUpdate(props: {
         /* nothing kept */
       }
       setUpdateState({ installing: false });
+      // it waits for a server: nothing failed, so the person goes in and the line there says what it waits for
+      if (e instanceof HeldUpdate) {
+        if (on) setStage({ kind: "open" });
+        return;
+      }
       // only a full disk gets words of its own: any other text from the shell stays the one line
       const said = installFailureWords(e, "");
       if (on) setFailure(isNoSpace(said) ? said : INSTALL_FAILED);
@@ -96,6 +104,21 @@ export function StartupUpdate(props: {
       on = false;
     };
   }, [updates, store, waitMs]);
+  const open = stage.kind === "open";
+  useEffect(() => {
+    if (!updates || !open) return undefined;
+    const timer = setInterval(() => { // standard-ok: the app on a computer has no kernel scheduler, and it must look for an update when no server answers
+      if (updateState().installing) return;
+      void updates.check().then(
+        (check) => {
+          if (!updateState().installing) setUpdateState({ check });
+        },
+        // offline: what was known stays, and the next look comes by itself
+        () => undefined,
+      );
+    }, LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [updates, open]);
   if (stage.kind === "checking") return <Opening />;
   if (stage.kind === "updating")
     return (
@@ -116,5 +139,10 @@ export function StartupUpdate(props: {
         }}
       />
     );
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {updates ? <ServerLine store={store} /> : null}
+    </>
+  );
 }

@@ -1,6 +1,7 @@
 // The capability caller of a signed-in device (ARCH 4.4), in the client layer because apps and ui never fetch (boundary B4): a capability name goes to the gateway route the generated table names for it, with the session token as the bearer.
 // GET routes send the input as the query string, every other route as the JSON body. An answer is `{ data }` or `{ error }`; an error becomes a CapError with the code, the message
 // and the trace id, so a screen can show the line and quote the id. The route table is loaded on the first call, not at startup (it is large and the first paint does not need it).
+import { NO_ANSWER, VERSION_GAP } from "../../../lib/words/errors.ts";
 import type { Route } from "../../../generated/routes.ts";
 
 export interface CapErrorInit {
@@ -86,11 +87,15 @@ function errorOf(status: number, body: unknown, trace: string | null): CapError 
   const e = isObj(body) && isObj(body["error"]) ? body["error"] : null;
   const code =
     e && typeof e["code"] === "string" ? e["code"] : status === 401 ? "auth.unauthenticated" : "internal.unexpected";
-  const message = e && typeof e["message"] === "string" ? e["message"] : "Something went wrong on our side.";
+  const said = e && typeof e["message"] === "string" ? e["message"] : "Something went wrong on our side.";
+  // an older Space answers in words meant for a developer, so the app says its own
+  const message = code === "validation.unknown_capability" ? SAID_VERSION_GAP : said;
   const traceId = e && typeof e["traceId"] === "string" ? e["traceId"] : (trace ?? "");
   const details = e && isObj(e["details"]) ? e["details"] : undefined;
   return new CapError({ code, message, traceId, status, ...(details ? { details } : {}) });
 }
+
+const SAID_VERSION_GAP = `${VERSION_GAP.what} ${VERSION_GAP.next}`;
 
 /** A 401 that says the person's Mine vault key is locked on this computer is about the vault, not the session: the person stays signed in and the Vault asks for the password. */
 export function vaultLocked(body: unknown): boolean {
@@ -247,7 +252,7 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
     if (!route)
       throw new CapError({
         code: "validation.unknown_capability",
-        message: "There is no such endpoint.",
+        message: SAID_VERSION_GAP,
         traceId: "",
         status: 404,
         details: { cap },
@@ -277,10 +282,16 @@ export function createCapCaller(o: CapCallerOptions): CapCall {
     // fail at random. A call without a key is never repeated (it could be done twice), and a call the caller stopped (an abort) is not either.
     let res: Response;
     try {
-      res = await go();
+      try {
+        res = await go();
+      } catch (e) {
+        if (!keyed || opts.signal?.aborted || !isConnectionReset(e)) throw e;
+        res = await go();
+      }
     } catch (e) {
-      if (!keyed || opts.signal?.aborted || !isConnectionReset(e)) throw e;
-      res = await go();
+      // a browser says "Failed to fetch" and nothing more. Still a TypeError: screens and the first open know a network failure by that.
+      if (!(e instanceof TypeError)) throw e;
+      throw new TypeError(NO_ANSWER, { cause: e });
     }
     let body: unknown = null;
     let parsed = true;

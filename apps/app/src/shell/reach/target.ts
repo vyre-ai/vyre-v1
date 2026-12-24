@@ -57,6 +57,12 @@ const READS: Readonly<
 
 /** The read that tells whether the viewer may open this item. Null when the target is not an item (a screen of a place, the shell's own). */
 export function readOf(t: OpenTarget): { cap: string; input: Record<string, unknown> } | null {
+  const read = readFor(t);
+  // a channel's id is no chat's id: the server only refuses it, which never turned anyone away, so the door does not ask
+  return read?.cap === "threads.get" && String(read.input["threadId"]).startsWith("chn_") ? null : read;
+}
+
+function readFor(t: OpenTarget): { cap: string; input: Record<string, unknown> } | null {
   if (t.subject) return READS[t.subject.type]?.(t.subject.id, t.args ?? {}) ?? null;
   const agent = typeof t.args?.["agentId"] === "string" && t.args["agentId"] !== "" ? t.args["agentId"] : null;
   if ((t.screen === "chats.agent-page" || t.screen === "chats.agent-form") && agent !== null)

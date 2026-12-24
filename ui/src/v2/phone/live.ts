@@ -47,11 +47,13 @@ const roomBrief = get(roomMaps, 'room.brief');
 const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}) });
 
 const licenseOf = (c: Checklist): LicenseLine | null => {
-  const i = c.items.find((x) => !x.done && (x.key === 'enter_license' || x.key === 'license_grace' || x.key === 'license_other'));
-  if (i) return { text: CHECK_STEPS[i.key]?.text || i.title, press: i.key !== 'license_other' };
-  // the license comes first; after it, nothing works without an AI account
-  const ai = c.items.find((x) => !x.done && x.key === 'connect_ai_account');
-  return ai ? { text: CHECK_STEPS[ai.key]!.text, press: true, to: 'ai' } : null;
+  const open = (...keys: string[]) => c.items.find((x) => !x.done && keys.includes(x.key));
+  // a license that stops things comes first; then an AI account, without which nothing works; a reminder with days still to run waits for both
+  const stops = open('enter_license', 'license_other');
+  const ai = stops ? undefined : open('connect_ai_account');
+  if (ai) return { text: CHECK_STEPS[ai.key]!.text, press: true, to: 'ai' };
+  const i = stops ?? open('license_grace');
+  return i ? { text: CHECK_STEPS[i.key]?.text || i.title, press: i.key !== 'license_other' } : null;
 };
 
 /** What each kind of waiting task offers, and the server's own word for yes and no (modules/tasks ACT_KEYS). */
@@ -84,7 +86,7 @@ const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces
 
 export const msgOf = (m: Message): Msg => {
   if (m.k === 'm') return { k: 'm', by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { id: m.id, calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
-  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
+  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'note' || m.k === 'line') return { k: 'note', t: m.text, ...(m.k === 'line' && m.thread ? { to: m.thread } : {}) };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };

@@ -185,16 +185,16 @@ test("the plus starts a thread; its first message names it; it joins the list", 
   assert.equal(textOf(q(room, "rm-thread")[0] as VNode), name, "the head is re-read when the thread changes");
 });
 
-test("Continue in a new thread: a hover action on every message, one level only", async () => {
+test("Continue in a new thread: under more on every message, one level only", async () => {
   const { room } = await boot();
-  const tree = room.tree();
-  const conts = findAll(tree, (v) => v.act === "continue");
-  assert.ok(conts.length >= 5);
-  for (const c of conts) {
-    assert.equal(c.attrs?.["aria-label"], "Continue in a new thread");
-    assert.equal(c.attrs?.["title"], "Continue in a new thread");
+  const ids = (room.state.view as ThreadView).messages.filter((m) => m.k === "m").map((m) => m.id);
+  assert.ok(ids.length >= 5);
+  for (const id of ids) {
+    await room.act("msgmenu", { id });
+    assert.deepEqual(findAll(room.tree(), (v) => v.act === "continue").map(textOf), ["Continue in a new thread"]);
   }
-  assert.equal(findAll(tree, (v) => /repl/i.test(v.act ?? "")).length, 0, "no replies under a message");
+  await room.act("dismiss");
+  assert.equal(q(room, "rm-replies").length, 0, "no replies under a message");
   await room.act("continue", { id: "v3-9" });
   await settle();
   const v = room.state.view as ThreadView;

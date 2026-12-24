@@ -16,6 +16,8 @@ export interface UpdateCheck {
   notes: string | null;
   /** When the last check answered (ms since 1970), null before any. */
   checkedAt: number | null;
+  /** Why the newer version has to wait, in one sentence: a Space's server is older, or did not answer (servers.ts). Absent when it may be installed. */
+  hold?: string;
 }
 
 /** The release's What's new, as the build carries it. */
@@ -29,6 +31,16 @@ export interface Store {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
   removeItem(k: string): void;
+}
+
+/** Write one thing down on this device. False when the store refuses; the caller then does without it. */
+export function keep(store: Store | null, key: string, value: string): boolean {
+  try {
+    store?.setItem(key, value);
+    return store !== null;
+  } catch {
+    return false;
+  }
 }
 
 export const AUTO_KEY = "vyre.update.auto";
@@ -58,11 +70,15 @@ export function setAutoUpdate(store: Store | null, on: boolean): void {
 
 /** What the start does with a check. Only a newer version updates; an equal or older one is nothing, whatever the shell said. */
 export function decide(check: UpdateCheck | null, auto: boolean): "update" | "offer" | "none" {
-  if (!check || check.phase !== "available" || !check.version || !isNewer(check.current, check.version)) return "none";
+  if (!check || check.hold || check.phase !== "available" || !check.version || !isNewer(check.current, check.version))
+    return "none";
   return auto ? "update" : "offer";
 }
 
 const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/;
+
+/** A version that can be compared. */
+export const isVersion = (v: string): boolean => SEMVER.test(v.trim());
 
 /** semver order: is `remote` newer than `current`? A prerelease sorts below its release, and its parts compare numerically when both are numbers. Anything unreadable is not newer. */
 export function isNewer(current: string, remote: string): boolean {

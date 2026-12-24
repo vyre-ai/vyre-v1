@@ -20,3 +20,8 @@ test('the license comes first, and a connected account says nothing', async () =
   assert.doesNotMatch(both, /Connect an AI account/);
   assert.equal(await read([{ ...ai, done: true }]), null);
 });
+
+test('a license reminder with days to run does not hide that no AI account is connected', async () => {
+  const html = viewHome({ ...(home as object), license: await read([{ key: 'license_grace', title: 'Enter your license code by 22 January 2027' }, ai]) } as never, '', 'O');
+  assert.match(html, /data-to="ai"/);
+});

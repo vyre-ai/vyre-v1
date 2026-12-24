@@ -3,8 +3,11 @@
 import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
 import { add, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
-import { createOutbox, newKey, refused, sameFiles, type Lost } from "./outbox.ts";
-import { composer, render, type View } from "./render.ts";
+import { knownFor, preview } from "./known.ts";
+import { patch } from "./morph.ts";
+import { beat, measure, rise, settle } from "./motion.ts";
+import { composer, idsOnPage, render, sameRows, type View } from "./render.ts";
+import { createSender, keyOf, type Held, type To } from "./send.ts";
 import { hint, openers } from "./says.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
@@ -34,7 +37,27 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     open: new Set(),
     stamp: "",
     allReplies: false,
+    sending: [],
+    liking: new Map(),
   };
+  // what was here last time is drawn at once; what is read now takes its place quietly
+  const known = knownFor(ctx.data);
+  v.who.me = known.me;
+  v.who.names = new Map(known.names);
+  v.who.projects = new Map(known.projects);
+  const recall = (): void => {
+    if (v.at) v.page = known.pages.get(v.at) ?? null;
+    else {
+      const f = known.feeds.get(v.who.scope);
+      v.posts = f?.posts ?? null;
+      v.more = !!f?.next;
+    }
+  };
+  if (known.me) recall();
+  /** the post that opened or closed the page now being drawn */
+  let turn = "";
+  /** a reply's page has just arrived, with what it answers above it */
+  let centre = false;
 
   el.classList.add("v2-forum");
   el.innerHTML = `<div class="f-fd"><div class="f-find"><input type="search" aria-label="Search the Forum" placeholder="Search" maxlength="200"></div><div class="f-body"></div><div class="f-comp" hidden>${composer}</div></div>`; // standard-ok: constant markup
@@ -48,12 +71,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   const files = createFiles(el, () => ctx);
   let picked: Picked[] = [];
   // what is typed is published where it was typed, so each page keeps its own words and files; only the front one's are in the box
-  type To = { at: string; scope: string };
   const drafts = new Map<string, { text: string; files: Picked[] }>();
-  const keyOf = (to: To): string => to.at || `in:${to.scope}`;
   const here = (): To => ({ at: v.at, scope: v.who.scope });
   const inFront = (to: To): boolean => keyOf(to) === keyOf(here());
   const move = (at: string, scope: string): void => {
+    // another project's list is not this one's
+    if (scope !== v.who.scope) v.posts = known.feeds.get(scope)?.posts ?? null;
     const was = keyOf(here());
     v.at = at;
     v.who.scope = scope;
@@ -68,18 +91,25 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   const search = find.querySelector("input") as HTMLInputElement;
   let cancelSearch: () => void = () => {};
 
-  const draw = () => {
+  const draw = (to?: number) => {
     if (!alive) return;
     el.classList.toggle("dark", ctx.theme === "dark");
     v.who.now = ctx.now();
-    const top = el.scrollTop;
+    const top = to ?? el.scrollTop;
     // the page is drawn afresh, so the button the keyboard is on is found again
     const on = el.ownerDocument.activeElement;
     const held = on && body.contains(on) ? ["data-a", "data-k", "data-open"].map((n) => (on.hasAttribute(n) ? `[${n}="${CSS.escape(on.getAttribute(n)!)}"]` : "")).join("") : "";
-    body.innerHTML = render(v); // standard-ok: render() puts every value through esc()
+    // measured where the person saw it, before anything is scrolled or changed
+    const before = measure(el, body);
+    patch(body, render(v));
     files.fill();
     if (held) body.querySelector<HTMLElement>(held)?.focus({ preventScroll: true });
     el.scrollTop = top;
+    if (centre) (body.querySelector(".f-rw.big") as HTMLElement | null)?.scrollIntoView({ block: "center" });
+    centre = false;
+    // the first drawing of a page only appears; after that every row is carried from where it was
+    if (before.spots.size) settle(el, body, before, { same: sameRows(v), ...(turn ? { turn } : {}) });
+    turn = "";
     // the one composer of the shell speaks to this surface; where the shell has none (beside a chat) this one shows.
     // What could not be sent from there waits in this box, so it stays while it holds anything.
     box.hidden = !(ctx.ownBox || picked.length || field.value.trim());
@@ -129,12 +159,21 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     const take = (answer: unknown) => {
       if (!alive || v.at !== at || (!at && words !== search.value.trim())) return;
       v.failed = answer ? "" : "The Forum did not answer.";
-      if (!answer) return;
-      if (at) v.page = answer as PostPage | null;
-      else {
-        const f = answer as Feed | null;
-        v.posts = f?.posts ?? [];
-        v.more = !!f?.next;
+      if (!answer) {
+        if (at && v.answers !== undefined) v.page = v.answers = undefined as never;
+        return;
+      }
+      if (at) {
+        const page = answer as PostPage;
+        centre = !v.page?.above.length && page.above.length > 0;
+        v.page = page;
+        v.answers = undefined;
+        known.pages.set(at, v.page);
+      } else {
+        const f = answer as Feed;
+        v.posts = f.posts ?? [];
+        v.more = !!f.next;
+        if (!words) known.feeds.set(v.who.scope, f);
       }
     };
     try {
@@ -142,42 +181,47 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     } catch (e) {
       if (!alive || v.at !== at) return;
       v.failed = (e as { sentence?: string }).sentence ?? "Something went wrong.";
+      // a post shown ahead of its page is taken back, so the failure can be read
+      if (at && v.answers !== undefined) v.page = v.answers = undefined as never;
     }
     if (!alive || v.at !== at) return;
     draw();
     unwatch = ctx.data.watch(q, input, (a) => { take(a); draw(); });
   };
 
-  const go = async (id: string) => {
-    if (id === v.at) return;
-    trail.push({ at: v.at, top: el.scrollTop });
-    move(id, v.who.scope);
-    v.page = null;
+  /** Show another page at once from what is already known, with the pressed post travelling to its new place. */
+  const open = (id: string, scope = v.who.scope): void => {
+    const next = id ? (known.pages.get(id) ? { page: known.pages.get(id)!, answers: undefined } : preview(id, v.posts, v.page)) : null;
+    turn = `p:${id || v.at}`;
+    move(id, scope);
+    v.page = next?.page ?? null;
+    v.answers = next?.answers;
     v.stamp = "";
     v.failed = "";
     v.allReplies = false;
-    el.scrollTop = 0;
-    draw();
+  };
+
+  const go = async (id: string) => {
+    if (id === v.at) return;
+    trail.push({ at: v.at, top: el.scrollTop });
+    open(id);
+    draw(0);
     ctx.onAction({ type: "at", surface: "forum", id });
     await show();
-    if ((v.page as PostPage | null)?.above.length) (body.querySelector(".f-rw.big") as HTMLElement | null)?.scrollIntoView({ block: "center" });
   };
 
   const back = async (tell = true, scope = v.who.scope) => {
     const to = trail.pop() ?? { at: "", top: 0 };
-    move(to.at, scope);
-    v.page = null;
-    v.stamp = "";
-    v.failed = "";
-    draw(); // the box says where Enter will go before the page has been read
+    open(to.at, scope);
+    // the list is as it was left, so it opens where it was left, and the box says where Enter will go before anything is read
+    draw(to.top);
     if (tell) ctx.onAction({ type: "at", surface: "forum", id: to.at });
     await show();
     el.scrollTop = to.top;
   };
 
-  const { flying, failed, shown, onItsWay, waitingAt } = createOutbox();
   /** What the box of a page holds, in front or kept for later. */
-  const boxAt = (to: To): { text: string; files: Picked[] } => (inFront(to) ? { text: field.value, files: picked } : (drafts.get(keyOf(to)) ?? { text: "", files: [] }));
+  const boxAt = (to: To): Held => (inFront(to) ? { text: field.value, files: picked } : (drafts.get(keyOf(to)) ?? { text: "", files: [] }));
   const setBox = (to: To, text: string, files: Picked[]): void => {
     if (!inFront(to)) return void drafts.set(keyOf(to), { text, files });
     field.value = text;
@@ -185,95 +229,50 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     if (text || files.length) box.hidden = false;
     drawPicked();
   };
-  /** Put a failed send back in its box, one at a time, and never on top of other words or files. */
-  const offer = (to: To): void => {
-    const now = boxAt(to);
-    if (now.files.length) return;
-    const words = now.text.trim();
-    const waiting = waitingAt(keyOf(to));
-    const next = words ? waiting.find((r) => r.text === words) : waiting[0];
-    if (!next) return;
-    setBox(to, next.text, [...next.files]);
-    shown.set(keyOf(to), next.key);
-  };
-  const without = (place: string, ...keys: (string | undefined)[]): Lost[] => (failed.get(place) ?? []).filter((r) => !keys.includes(r.key));
-  /** The person emptied the box a failed send was waiting in: that send is given up. */
-  const giveUp = (to: To, what: string): void => {
-    const place = keyOf(to);
-    const key = shown.get(place);
-    const box = boxAt(to);
-    if (!key || box.text.trim() || box.files.length) return;
-    shown.delete(place);
-    failed.set(place, without(place, key));
-    if (!failed.get(place)!.length) ctx.onAction({ type: "sent", what });
-  };
-  /** Try again: everything that did not get through at this place, in the order written. What the box holds goes as the box shows it now. A refusal does not hold back the next; a lost connection does. */
-  const sendFailed = async (to: To): Promise<void> => {
-    const place = keyOf(to);
-    giveUp(to, to.at ? "reply" : "post");
-    for (const r of waitingAt(place)) {
-      if (!failed.get(place)?.includes(r)) continue;
-      const box = boxAt(to);
-      const held = shown.get(place) === r.key;
-      const end = await (held ? write(box.text.trim(), box.files, to, "box") : write(r.text, r.files, to));
-      if (end === "down") return;
-    }
-  };
-
-  /** Post, or reply on a post's page. The words are only cleared once they are saved. Files leave with their send, and wait with it if it fails. */
-  const write = async (text: string, files: Picked[] = [], to: To = here(), from: "box" | "shell" | "again" = "again"): Promise<"sent" | "refused" | "down"> => {
-    const place = keyOf(to);
-    const under = to.at;
-    const what = under ? "reply" : "post";
-    if (onItsWay(place, text, files)) return "sent";
-    if (from === "shell") giveUp(to, what);
-    // the same words sent again after a failure are the same request: if the first one did arrive, Vyre saves it once.
-    // The shell's box forgets the files of a send, so its words alone mean that send, files and all.
-    const again = waitingAt(place).find((r) => r.text === text && ((from === "shell" && !files.length) || sameFiles(files, r.files)));
-    const sent = again?.files ?? files;
-    const key = again?.key ?? newKey();
-    const replaces = from === "box" ? waitingAt(place).find((r) => r.key === shown.get(place) && r.key !== key) : undefined;
-    if (replaces || shown.get(place) === key) shown.delete(place);
-    const mine = { place, text, files: sent, key };
-    flying.add(mine);
-    const before = boxAt(to);
-    setBox(to, before.text, before.files.filter((f) => !sent.includes(f)));
-    const withFiles = sent.length ? { files: sent.map(({ name, data }) => ({ name, data })) } : {};
-    try {
-      if (under) await ctx.data.act("forum.reply", { postId: under, body: text, ...withFiles, idempotencyKey: key } satisfies Actions["forum.reply"]["in"]);
-      else
-        await ctx.data.act("forum.post", {
-          body: text,
-          ...withFiles,
-          idempotencyKey: key,
-          ...(to.scope ? { place: "project" as const, projectId: to.scope } : { place: "everyone" as const }),
-        } satisfies Actions["forum.post"]["in"]);
-      flying.delete(mine);
-      // an old Try again dies once what it would send has gone, or its waiting words have been sent in another form
-      const had = failed.get(place)?.length ?? 0;
-      const left = without(place, key, replaces?.key);
-      failed.set(place, left);
-      if (had && left.length === 0) ctx.onAction({ type: "sent", what });
-      if (boxAt(to).text.trim() === text) setBox(to, "", boxAt(to).files);
-      offer(to);
-      await show();
-      if (!under && inFront(to)) el.scrollTop = 0;
-      return "sent";
-    } catch (e) {
-      // the words and files wait where they were written for, and Try again sends them there and nowhere else
-      flying.delete(mine);
-      const lost: Lost = { text, files: sent, key };
-      const list = without(place, replaces?.key);
-      failed.set(place, list.some((r) => r.key === key) ? list.map((r) => (r.key === key ? lost : r)) : [...list, lost]);
-      offer(to);
-      fail(what, e, () => void sendFailed(to));
-      return refused(e) ? "refused" : "down";
-    }
-  };
+  const { write } = createSender(
+    {
+      ctx: () => ctx,
+      boxAt,
+      setBox,
+      fail: (what, e, retry) => void fail(what, e, retry),
+      show: () => show(),
+      started: (g) => {
+        g.before = idsOnPage(v);
+        v.sending!.push(g);
+        if (g.at !== v.at || (!g.at && g.scope !== v.who.scope)) return;
+        if (!g.at) el.scrollTop = 0;
+        draw();
+        const row = body.querySelector<HTMLElement>(`[data-key="p:~${g.key}"]`);
+        if (g.at) row?.scrollIntoView({ block: "nearest" });
+        rise(row, g.at && box.hidden ? el : box.hidden ? body : box);
+      },
+      ended: (g) => {
+        v.sending = v.sending!.filter((x) => x !== g);
+        draw();
+      },
+    },
+    here,
+  );
 
   const sendBox = () => {
     const text = field.value.trim();
     if (text || picked.length) void write(text, picked, here(), "box");
+  };
+
+  /** The heart answers the press, and goes back if Vyre says no. */
+  const like = async (k: string, on: boolean): Promise<void> => {
+    v.liking!.set(k, on);
+    draw();
+    beat(body.querySelector(`[data-a="like"][data-k="${CSS.escape(k)}"] svg`), on);
+    try {
+      await ctx.data.act("forum.react", { postId: k, reaction: "agree", on } satisfies Actions["forum.react"]["in"]);
+      await show();
+    } catch (e) {
+      fail("like", e);
+    }
+    // a later press on the same heart has its own answer coming
+    if (v.liking!.get(k) === on) v.liking!.delete(k);
+    draw();
   };
 
   const press = async (a: string, k: string, on: boolean): Promise<void> => {
@@ -285,14 +284,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       case "long": v.open.add(k); break;
       case "stamp": v.stamp = v.stamp === k ? "" : k; break;
       case "link": return go(k);
-      case "like":
-        try {
-          await ctx.data.act("forum.react", { postId: k, reaction: "agree", on } satisfies Actions["forum.react"]["in"]);
-          return show();
-        } catch (e) {
-          fail("like", e);
-        }
-        break;
+      case "like": return like(k, on);
       case "reply":
         await go(k);
         if (!box.hidden) field.focus({ preventScroll: true });
@@ -342,9 +334,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     v.who.me = (me as Named | null)?.id ?? "";
     v.who.names = new Map(((principals as Named[] | null) ?? []).map((p) => [p.id, p]));
     v.who.projects = new Map(((projects as { id: string; title: string }[] | null) ?? []).map((p) => [p.id, p.title]));
+    known.me = v.who.me;
+    known.names = v.who.names;
+    known.projects = v.who.projects;
   };
   draw();
-  const offNames = ctx.data.watch("session.principals", {}, () => { void names().then(draw); });
+  const offNames = ctx.data.watch("session.principals", {}, () => { void names().then(() => draw()); });
   void names().then(show);
 
   return {
@@ -356,7 +351,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
         const scope = isPost(next.id) ? v.who.scope : (next.id ?? "");
         if (at !== v.at) {
           if (trail.at(-1)?.at === at) void back(false, scope);
-          else { trail.push({ at: v.at, top: el.scrollTop }); move(at, scope); v.page = null; el.scrollTop = 0; draw(); void show(); }
+          else { trail.push({ at: v.at, top: el.scrollTop }); open(at, scope); draw(0); void show(); }
           return;
         }
         move(at, scope);

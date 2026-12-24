@@ -1,0 +1,2 @@
+- A phone that was signed out, removed, or whose password was changed gets no more notifications.
+- A device can only sign itself up for notifications. Nobody can take over another person's phone notices by naming their device.

@@ -2,3 +2,4 @@
 - A real company no longer sees made-up names such as Mira or Otto. Where nothing says who did something, the screen says "your agent".
 - The Team button opens the new Team screen: agents and people, a profile for each, making a new agent, and agents from other programs joining. Inviting people and changing their access stay in Settings.
 - On an agent page, the keyboard now reaches Pause and Move to Trash in Settings.
+- Making a new agent: when the first step fails, the page keeps what you typed, says what happened and offers Try again. No second typing box appears.

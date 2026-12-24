@@ -30,7 +30,7 @@ t("the account menu: Spaces with a plus, Team, AI accounts, Skills and Connector
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh b"), ["Jordan Lee"]);
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh .dim"), ["Owner \u00b7 jordan@northwind.example"], "the role in this Space and the email, from the product");
     assert.deepEqual(await texts(h, ".x7-acct .x7-ml span"), ["Spaces"]);
-    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "AI accounts", "Skills & Connectors"]);
+    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "AI accounts", "Skills & Connectors", "Add your iPhone"]);
     assert.deepEqual(await h.page.$$eval(".x7-acct .x7-mi button", (b) => b.map((x) => x.getAttribute("aria-label"))), ["Customize", "Settings", "Away", "Sign out"]);
     assert.equal(await h.page.getAttribute('.x7-acct [data-act="space"][data-id=""]', "aria-checked"), "true");
     assert.equal(await h.page.getAttribute(".sg-me", "aria-expanded"), "true");
@@ -111,6 +111,14 @@ t("sign out goes through the app and tells it", () =>
     await h.page.click('.x7-acct [aria-label="Sign out"]');
     assert.ok((await acts(h)).some((a) => a.a === "shell.signout"));
     assert.deepEqual((await h.page.evaluate(() => window.__shell.actions)).filter((a) => a["type"] !== "history"), [{ type: "signout" }]);
+  }));
+
+t("the account menu adds your iPhone: the press closes the menu and asks the app for its window", () =>
+  withShell(async (h) => {
+    await h.page.click(".sg-me");
+    await h.page.click('.x7-acct [data-act="add-phone"]');
+    assert.equal(await h.page.$(".x7-acct"), null);
+    assert.deepEqual((await h.page.evaluate(() => window.__shell.actions)).filter((a) => a["type"] !== "history"), [{ type: "add-phone" }]);
   }));
 
 /* ---------- the need-you panel ---------- */

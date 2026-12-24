@@ -107,3 +107,10 @@ test("a list read straight from the server shows that one name for the assistant
   assert.equal(agentName("agt_other", "Scout"), "Scout");
   resetAssistant();
 });
+
+test("an assistant or a person with no name does not break the app: it reads Assistant", () => {
+  const none = undefined as unknown as string;
+  assert.equal(assistantName(none, "Nadia Noor"), "Assistant");
+  assert.equal(assistantName("", "Nadia Noor"), "Assistant");
+  assert.equal(assistantName("Jarvis", none), "Jarvis");
+});

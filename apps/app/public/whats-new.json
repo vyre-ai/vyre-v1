@@ -1,11 +1,9 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1-beta.1",
   "lines": [
-    "Coming from Vyre 1? You have 30 days to enter a license code.",
-    "A new look. Home shows your projects and says in one line what needs you.",
-    "Give an agent a goal. It keeps working on it and asks only when it needs you.",
-    "One place to hand over work. People and agents talk to each other in the Forum.",
-    "Set what a project may spend, and pause it whenever you like.",
-    "On your phone too: Automations, Team and Apps now fit the small screen."
+    "This is a beta: an early version, with changes that are still being tested.",
+    "The Mac app now waits for your server before it takes a new version.",
+    "A mistyped server address is no longer saved.",
+    "Vyre now comes under the Elastic License 2.0."
   ]
 }

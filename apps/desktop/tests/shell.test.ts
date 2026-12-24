@@ -139,7 +139,7 @@ test("the page gets no shell power beyond the listed permissions, and the app ha
   assert.match(read("deny.toml"), /name = "keyring"/);
 });
 
-test("Rust crates stay on the audited MIT/Apache allowlist, and the package is MIT", () => {
+test("Rust crates stay on the audited MIT/Apache allowlist, and the package is Elastic-2.0", () => {
   const cargo = read("Cargo.toml");
   const deps = cargo.split("[dependencies]")[1]?.split("[profile")[0] ?? "";
   const names = [...deps.matchAll(/^([a-z0-9_-]+)\s*=/gm)].map((m) => m[1]).sort();
@@ -159,7 +159,7 @@ test("Rust crates stay on the audited MIT/Apache allowlist, and the package is M
     "tauri-plugin-updater",
     "uuid",
   ]);
-  assert.match(cargo, /license = "MIT"/);
+  assert.match(cargo, /license = "Elastic-2.0"/);
   const allow = read("deny.toml");
   assert.doesNotMatch(allow, /GPL|AGPL|SSPL/);
 });

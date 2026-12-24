@@ -1,0 +1,1 @@
+- Vyre is now open to read under the Elastic License 2.0. Releases up to 2.0.0 stay Apache 2.0. The server download carries the license files.

@@ -1,0 +1,1 @@
+- The desktop app follows its servers: when every Space it knows runs a beta, the app offers exactly that beta, and looks again every ten minutes while it is open. An app on a beta takes betas signed with the beta key; an app on a release takes only what the release key signed.

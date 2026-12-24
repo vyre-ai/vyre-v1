@@ -5,6 +5,12 @@
 .v2-files .pv .pg b { display: block; font-size: 5.4cqw; line-height: 1.22; letter-spacing: -.01em; margin-bottom: 2.4cqw; }
 .v2-files .pv .pg p { margin: 0 0 2.2cqw; }
 .v2-files .pv .pg i { display: block; height: 1.6cqw; border-radius: 1cqw; background: var(--paper-bar); margin: 0 0 3cqw; }
+.v2-files .pv .pg.md :is(p, ul, ol, pre, blockquote, .tw) { margin: 0 0 2.2cqw; }
+.v2-files .pv .pg.md :is(th, td) { padding: .8cqw 2.4cqw .8cqw 0; border-color: var(--paper-line); color: var(--paper-ink); }
+.v2-files .pv .pg.md :is(code, pre) { background: var(--paper-head); }
+.v2-files .pv .pg.md .box { border-color: var(--paper-ink2); }
+.v2-files .pv .pg.md li.done .box { background: var(--paper-ink); }
+.v2-files .pv .pg.md li.done .box::after { border-color: var(--paper); }
 .v2-files .pv .im, .v2-files .pv .im img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .v2-files .pv .im img { object-fit: cover; }
 .v2-files .pv .sl { position: absolute; left: 9%; right: 9%; top: 17%; bottom: 17%; background: var(--paper-brand); color: var(--paper); border-radius: 2cqw; padding: 7cqw; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; overflow-wrap: anywhere; box-shadow: var(--shadow2); transition: transform .28s cubic-bezier(.2, .8, .3, 1); }

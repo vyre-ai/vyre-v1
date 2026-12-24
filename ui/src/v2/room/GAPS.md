@@ -9,8 +9,7 @@
 | Thread state line | One line written by code ("Waiting for your OK", "Otto is writing 6 creatives"). Today the room uses the thread's preview | engine |
 | `room.head` project name, number, state word, trend | A project card: `{ name, short, number, state, trend: number[] }`. Unmapped, the head reads "Project / thread" with no number, state or trend | projects / goals |
 | `room.people` | Display names come from `session.principals`; a thread's members are not on that list when they are outside the Space | identity |
-| `room.composer` | The lead of a thread, and the model and AI account lists. Unmapped, a project's lead is the one its main chat names, or nobody; in a chat opened alone it is the first agent there. The two option icons are left out | engine |
-| Model and account on send | `chat.post` needs optional `model: string` and `accountRef: string` (as `chat.start` already has `model`, `provider`). The room sends neither until then | engine |
+| `room.composer` | Unmapped: a project's lead is the one its main chat names, or nobody; in a chat opened alone it is the first agent there. The model and account lists come from `room.brain` | engine |
 | `room.answer` | Answer an ask by message id with yes or no. `chat.answer_block` takes a block id and an open `answer`; there is no mapping from an ask message to its block yet. The card stays and the room says it is not available | chat |
 | Blocks in a message (file, table, email, pictures, a held send) | Block types and their `data` shapes from `chat.messages.list`. Messages show their words only | chat |
 | Notes: Why, Used, Allowed by, Checked | Four fields on a system or quiet line, from the execution ledger. Today each says "Not recorded on this line yet" | ledger |

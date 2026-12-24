@@ -3,11 +3,12 @@
 import { pauseOf } from "../pause.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { partsIn, validZone } from "../../../../lib/zones.ts";
+import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import type { ActRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, Piece, PieceState, Spend, WhoId } from "./queries.ts";
 
 type Who = { kind: string; id: string };
-interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
+interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; left?: boolean; threadId?: string; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
 interface WaitLine { taskId: string; kind: string; title: string; assigned?: Who; since: number }
 interface Activity { at: number; kind: string; text: string; by?: string; ref?: string }
 interface Finish { kind: string; line: string; target?: number; unit?: string; source?: { kind: string; label?: string } }
@@ -57,7 +58,7 @@ export type Names = (ids: string[]) => Promise<Record<string, string>>;
 /** How a goal ended, in a person's words; undefined while it is not over. */
 const ENDED: Record<string, string | undefined> = { done: "Done", missed: "Deadline missed", stopped: "Stopped" };
 /** A task that was not finished when its goal ended: nobody works on it for the goal any longer. */
-const leftOpen = (g: GoalsGet, t: TaskLine): boolean => ENDED[g.goal.status] !== undefined && t.state !== "done" && t.state !== "canceled";
+const leftOpen = (g: GoalsGet, t: TaskLine): boolean => ENDED[g.goal.status] !== undefined && (t.left === true || (t.state !== "done" && t.state !== "canceled"));
 
 const stateOf = (t: TaskLine): PieceState => (t.state === "done" ? "done" : t.state === "in_review" || t.state === "awaiting_approval" ? "needs" : t.blocked ? "rests" : "running");
 const statusOf = (t: TaskLine, name: (k: string) => string): string => {
@@ -72,7 +73,7 @@ const statusOf = (t: TaskLine, name: (k: string) => string): string => {
 /** goals.get to the pieces of the Plan. A task keeps its criteria on the task, set by whoever set them (slice 2 of the goal lane). */
 export function piecesOf(g: GoalsGet, name: (k: string) => string): Piece[] {
   return g.tasks
-    .filter((t) => t.state !== "canceled")
+    .filter((t) => t.state !== "canceled" || leftOpen(g, t))
     .map((t) => {
       const owner = t.assigned?.id ?? g.goal.leadAgentId;
       const status = leftOpen(g, t) ? "Left open" : statusOf(t, name);
@@ -151,19 +152,21 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
         ? { bold: `${tasksDone} of ${tasks} ${tasks === 1 ? "piece" : "pieces"}`, rest: " of the plan done." }
         : { bold: "Nothing is finished yet", rest: "." }
     : manual && goal.progress.value === undefined
-      ? { bold: "No number set yet", rest: `. The goal is ${n}${unit ? ` ${unit}` : ""}.` }
+      ? { bold: "No number set yet", rest: `. The goal is ${n}${unit ? ` ${unit}` : ""}.`, after: "No number set yet." }
     : goal.progress.error
       ? { bold: goal.finish.line, rest: `. The number could not be read: ${goal.progress.error}` }
-      : { bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`, rest: `${manual ? ", counted by hand" : from ? `, read from ${from}` : ""}.${pace ? ` ${pace}` : ""}` },
+      : { bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`, rest: `${manual ? ", counted by hand" : from ? `, read from ${from}` : ""}.${pace ? ` ${pace}` : ""}`, after: manual ? "Counted by hand." : from ? `Read from ${from}.` : "" },
   ];
   const pause = pauseOf(goal);
-  const live = g.tasks.filter((t) => t.state !== "done" && t.state !== "canceled");
+  const live = g.tasks.filter((t) => leftOpen(g, t) || (t.state !== "done" && t.state !== "canceled"));
   const now_: Now[] = live
     .filter((t) => t.assigned?.kind === "agent")
     .map((t) => {
-      if (ended) return { who: t.assigned!.id, thread: t.title, line: "Left open", state: "resting" } as Now;
+      // the chat the work was done in, else the goal's own
+      const chat = t.threadId ? { chat: { id: t.threadId, title: t.title } } : goal.threadId ? { chat: { id: goal.threadId, title: goal.title } } : {};
+      if (ended) return { who: t.assigned!.id, thread: t.title, line: "Left open", state: "resting", left: true, ...chat } as Now;
       const review = t.state === "in_review" || t.state === "awaiting_approval";
-      return { who: t.assigned!.id, thread: t.title, line: t.state === "doing" && !t.blocked ? "Working on it" : statusOf(t, name), state: review ? "needs" : t.state === "doing" ? "working" : "resting", ...(review ? { need: 1 } : {}) } as Now;
+      return { who: t.assigned!.id, thread: t.title, line: t.state === "doing" && !t.blocked ? "Working on it" : statusOf(t, name), state: review ? "needs" : t.state === "doing" ? "working" : "resting", ...(review ? { need: 1 } : {}), ...chat } as Now;
     });
   const mine = g.waiting.filter((w) => w.assigned?.id === goal.owner);
   const others = g.waiting.filter((w) => w.assigned?.id !== goal.owner);
@@ -215,7 +218,8 @@ async function namesOf(call: Call | undefined, ids: string[]): Promise<Record<st
   const book = books.get(call);
   if (book && ids.every((id) => !id.startsWith("agt_") || id in book.names || book.asked.has(id))) return book.names;
   try {
-    const r = (await call("agents.list", { teammates: "include", limit: 500 })) as { agents?: { agentId: string; name: string }[] }; // a goal's agents belong to its project, and are left out unless asked for
+    const r = (await call("agents.list", { teammates: "include", limit: 500 })) as { agents?: { agentId: string; name: string; face?: string }[] }; // a goal's agents belong to its project, and are left out unless asked for
+    knowFaces(r.agents ?? []);
     const names = Object.fromEntries((r.agents ?? []).map((a) => [a.agentId, a.name]));
     books.set(call, { names, asked: new Set([...(book?.asked ?? []), ...ids]) });
     return names;

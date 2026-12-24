@@ -151,17 +151,17 @@ if ("portalId" in o4416) lf(o4416["portalId"], p + "/portalId", e, L1);
 
 function e302_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8232 = v;
-const g8232 = typeOf(x8232);
-const b8232: string[] = []; lf(x8232, p, b8232, L0); if (b8232.length) e.push(...b8232);
-if (g8232 === "object") {
-if (g8232 === 'object') { const o8232 = x8232 as Record<string, unknown>;
-if (!("objectType" in o8232)) e.push(p + "/objectType" + ': required');
-if (!("objectId" in o8232)) e.push(p + "/objectId" + ': required');
-if (!("providerEventId" in o8232)) e.push(p + "/providerEventId" + ': required');
-if ("objectType" in o8232) lf(o8232["objectType"], p + "/objectType", e, L1);
-if ("objectId" in o8232) lf(o8232["objectId"], p + "/objectId", e, L1);
-if ("providerEventId" in o8232) lf(o8232["providerEventId"], p + "/providerEventId", e, L1);
+const x8243 = v;
+const g8243 = typeOf(x8243);
+const b8243: string[] = []; lf(x8243, p, b8243, L0); if (b8243.length) e.push(...b8243);
+if (g8243 === "object") {
+if (g8243 === 'object') { const o8243 = x8243 as Record<string, unknown>;
+if (!("objectType" in o8243)) e.push(p + "/objectType" + ': required');
+if (!("objectId" in o8243)) e.push(p + "/objectId" + ': required');
+if (!("providerEventId" in o8243)) e.push(p + "/providerEventId" + ': required');
+if ("objectType" in o8243) lf(o8243["objectType"], p + "/objectType", e, L1);
+if ("objectId" in o8243) lf(o8243["objectId"], p + "/objectId", e, L1);
+if ("providerEventId" in o8243) lf(o8243["providerEventId"], p + "/providerEventId", e, L1);
 }
 }
 }

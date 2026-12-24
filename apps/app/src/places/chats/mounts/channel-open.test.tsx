@@ -8,7 +8,9 @@ import { Composer } from "../../../../../../ui/src/Composer/index.tsx";
 import { installComposerForTests } from "../../../../../../ui/src/Composer/Deferred.tsx";
 import { Conversation } from "../conversation/Conversation.tsx";
 import { createSample } from "../conversation/sample.ts";
-import { channelThread, isChannelId } from "./data.ts";
+import { channelThread, createGo, isChannelId } from "./data.ts";
+import { createMountSample } from "./sample.ts";
+import { readOf } from "../../../shell/reach/target.ts";
 import { fromHash, step, START } from "./route.ts";
 
 installComposerForTests(Composer);
@@ -65,4 +67,20 @@ test("a conversation whose reads fail shows Couldn't load this chat with Retry, 
     <Conversation data={{ ...s.data, screens: { ...s.data.screens, query: () => waiting } } as typeof s.data} />,
   );
   assert.ok(quiet.includes('data-testid="conversation-loading"'));
+});
+
+test("a channel is never asked for as a chat: the server only refuses it, one round trip before the channel opens", () => {
+  assert.equal(readOf({ subject: { type: "chat", id: "chn_1" } } as never), null);
+  assert.equal(readOf({ screen: "chats.conversation", args: { threadId: "chn_1" } } as never), null);
+  assert.equal(readOf({ subject: { type: "chat", id: "thr_1" } } as never)?.cap, "threads.get");
+  const s = createMountSample();
+  const acted: unknown[] = [];
+  createGo(
+    s.rt,
+    (a) => acted.push(a),
+    (id) => id,
+    () => undefined,
+  ).thread("chn_1");
+  assert.deepEqual(acted, [{ t: "chat", threadId: "chn_1" }]);
+  assert.equal(s.calls.some((c) => c.cap === "threads.get"), false);
 });

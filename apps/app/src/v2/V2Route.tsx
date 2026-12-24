@@ -22,9 +22,10 @@ function ReadyWhenDrawn({ onReady }: { onReady?: (() => void) | undefined }): nu
 
 /** What the host does for any surface on its own: follow an open-space action, and sign out (the app forgets this device's keys and stored copies, not only the session). */
 const hostActions =
-  (onSignOut: (() => void) | undefined, onAddSpace: (() => void) | undefined, onSwitchSpace: ((id: string) => void) | undefined) =>
+  (onSignOut: (() => void) | undefined, onAddSpace: (() => void) | undefined, onSwitchSpace: ((id: string) => void) | undefined, onAddPhone: (() => void) | undefined) =>
   (a: SurfaceAction): void => {
     if (a.type === "signout") return onSignOut?.();
+    if (a.type === "add-phone") return onAddPhone?.();
     if (a.type === "space-add") return onAddSpace?.();
     if (a.type === "keep-goal") return typeof a.goal === "string" ? keepGoal(a.goal) : undefined;
     if (a.type === "done") {
@@ -56,6 +57,7 @@ function RoutedShell(props: {
   first: string;
   onSignOut: (() => void) | undefined;
   onAddSpace: (() => void) | undefined;
+  onAddPhone: (() => void) | undefined;
   onSwitchSpace: ((id: string) => void) | undefined;
   start: string[] | undefined;
 }): ReactElement {
@@ -73,6 +75,7 @@ function RoutedShell(props: {
   }, []);
   const onAction = useCallback((a: SurfaceAction): void => {
     if (a.type === "signout") return props.onSignOut?.();
+    if (a.type === "add-phone") return props.onAddPhone?.();
     if (a.type === "space-add") return props.onAddSpace?.();
     if (openSpace(a, goHere, props.onSwitchSpace)) return;
     if (a.type !== "history" || typeof a.place !== "string") return;
@@ -80,7 +83,7 @@ function RoutedShell(props: {
     const path = placePath(a.place);
     if (g.location && g.location.pathname !== path) g.history?.pushState({}, "", `${path}${g.location.search}`);
     setPlace(a.place);
-  }, [props.onSignOut, props.onAddSpace, props.onSwitchSpace]);
+  }, [props.onSignOut, props.onAddSpace, props.onSwitchSpace, props.onAddPhone]);
   return createElement(V2Surface, {
     name: "shell",
     registry: props.reg,
@@ -100,8 +103,9 @@ export function V2Route({
   onSignOut,
   onAddSpace,
   onSwitchSpace,
-}: { registry?: Registry; onReady?: () => void; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void } = {}): ReactElement {
-  const hostAction = hostActions(onSignOut, onAddSpace, onSwitchSpace);
+  onAddPhone,
+}: { registry?: Registry; onReady?: () => void; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void; onAddPhone?: () => void } = {}): ReactElement {
+  const hostAction = hostActions(onSignOut, onAddSpace, onSwitchSpace, onAddPhone);
   const phone = useIsPhone();
   const loc = (globalThis as { location?: { pathname: string; search: string } }).location ?? {
     pathname: "/v2",
@@ -119,6 +123,7 @@ export function V2Route({
       onSignOut,
       onAddSpace,
       onSwitchSpace,
+      onAddPhone,
       first: route.place ?? "",
       start: route.start,
     });

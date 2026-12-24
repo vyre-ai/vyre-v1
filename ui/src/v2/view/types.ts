@@ -80,6 +80,7 @@ export interface ViewFile {
   vers: Version[]; // newest first
   sg: Suggestion[];
   lead?: string; // one quiet line under the head (pdf, video, audio)
+  md?: string; // doc written in Markdown, drawn by md.ts
   blocks?: Block[]; // doc
   blocksAt?: Record<number, Block[]>; // doc whose text depends on the version looked at
   places?: [name: string, text: string][]; // "It shows in six places"

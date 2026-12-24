@@ -1,0 +1,1 @@
+- The license service now lives in its own private repository and is no longer part of Vyre's code.

@@ -1,5 +1,0 @@
-# Used only for services/license/Dockerfile (BuildKit reads it from beside the Dockerfile): send nothing but what it copies.
-*
-!services/license/src
-!services/license/entrypoint.sh
-!kernel/src

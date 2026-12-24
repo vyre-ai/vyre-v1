@@ -74,6 +74,8 @@ export function titleAsk(
     // a chat's tab carries the chat's one name (lib/chat-name.ts), the same as the list and the header; a rename shows live; a blank chat is "New chat"; a message's first line never stands in
     case "chat":
     case "thread":
+      // a channel is not a chat row: asking threads.get for one is only refused, a wasted trip
+      if (id.startsWith("chn_")) return null;
       return {
         cap: "threads.get",
         input: { threadId: id },

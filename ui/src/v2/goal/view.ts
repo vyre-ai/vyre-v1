@@ -69,7 +69,7 @@ const lo = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 const act = (a: string, k: string): string => `data-ga="${esc(a)}" data-k="${esc(k)}"`;
 
 export const nameOf = (d: Data, k: WhoId): string => whoName(k, d.snap.names[k]);
-const whoFace = (d: Data, k: WhoId, s = 24): string => (k === d.snap.owner ? person(k, s, nameOf(d, k)) : face(k, s, "idle", nameOf(d, k)));
+const whoFace = (d: Data, k: WhoId, s = 24): string => (k === d.snap.owner ? person(s, nameOf(d, k)) : face(k, s, "idle", nameOf(d, k)));
 
 /** What shows as spent: the `capped` token makes it the whole budget. */
 export const spentNow = (d: Data, ui: Ui): number => (ui.capped && d.snap.budget ? d.snap.budget : d.snap.spent);
@@ -81,7 +81,10 @@ export const spentLine = (d: Data, ui: Ui): string => {
   return d.snap.budget !== null ? `${money(s)} of ${money(d.snap.budget)}` : money(s);
 };
 
-const marks = (n: number, got: number): string => `<span class="g-marks" aria-label="${got} of ${n}">${Array.from({ length: n }, (_, i) => `<i${i < got ? ' class="on"' : ""}></i>`).join("")}</span>`;
+/** One mark for each while they can be told apart, else one bar filled as far as it got. */
+const MARKS = 20;
+const bar = (n: number, got: number): string => `<span class="g-marks" role="img" aria-label="${got} of ${n}"><i><u style="width:${Math.min(100, Math.max(got > 0 ? 1 : 0, Math.round((got / n) * 100)))}%"></u></i></span>`;
+const marks = (n: number, got: number): string => n > MARKS ? bar(n, got) : `<span class="g-marks" role="img" aria-label="${got} of ${n}">${Array.from({ length: n }, (_, i) => `<i${i < got ? ' class="on"' : ""}></i>`).join("")}</span>`;
 const pace = (s: GoalSnap): string => (s.ended ? `${s.ended}.` : `Day ${s.day} of ${s.days}. ${s.pace}`);
 const days = (s: GoalSnap): string => (s.ended ? `${s.started}.` : `Day ${s.day} of ${s.days}. Ends ${s.endsOn}.`);
 
@@ -118,7 +121,7 @@ function notesBlock(d: Data, ui: Ui, k: WhoId): string {
     .join("");
   return `<div class="g-notes"><div class="dim">Written by ${esc(nameOf(d, k))} for this goal. You can read them, not edit them.</div><ul>${ns}</ul></div>`;
 }
-const notesLink = (d: Data, ui: Ui, k: WhoId): string => `<button class="g-nl${ui.open[`notes:${k}`] ? " on" : ""}" ${act("fold", `notes:${k}`)} aria-expanded="${!!ui.open[`notes:${k}`]}">${esc(nameOf(d, k))}’s notes</button>`;
+const notesLink = (d: Data, ui: Ui, k: WhoId): string => !d.notes[k]?.length ? "" : `<button class="g-nl${ui.open[`notes:${k}`] ? " on" : ""}" ${act("fold", `notes:${k}`)} aria-expanded="${!!ui.open[`notes:${k}`]}">${esc(nameOf(d, k))}’s notes</button>`;
 
 /** The overview: sentences written by code from the objectives, the pieces, the log and the money. */
 function stateOfPlay(d: Data, ui: Ui): string {
@@ -137,7 +140,7 @@ function stateOfPlay(d: Data, ui: Ui): string {
     spentRow.push(`${total}${on && parts ? `<span class="g-spl">${part("By tool", s.spend.byTool)}${part("By day", s.spend.byDay)}${part("By thread", s.spend.byThread)}${s.spend.estimated ? '<span class="dim">Some figures are estimates until billed.</span>' : ""}</span>` : ""}`);
   }
   const rows: [string, string[], boolean][] = [
-    ["Progress", s.objectives.map((o) => `<b>${esc(o.bold)}</b>${esc(o.rest)}`), true],
+    ["Progress", s.objectives.map((o) => (s.n > 0 && o.after !== undefined ? esc(o.after) : `<b>${esc(o.bold)}</b>${esc(o.rest)}`)).filter(Boolean), true],
     ["Running", run.length ? [run.join(" ")] : [], false],
     ["Waiting", s.waiting, false],
     ["Needs you", needs, true],
@@ -158,9 +161,9 @@ function overview(d: Data, ui: Ui): string {
     ? `<div class="g-funnel">${s.funnel.map((f) => `<button class="gn" ${act("app", f.tab)} aria-label="${esc(f.label)} ${f.n}"><b>${f.n.toLocaleString("en-US")}</b><span>${esc(f.label)}</span><i><u style="width:${Math.max(6, Math.round((Math.log10(f.n + 1) / top) * 100))}%"></u></i></button>`).join("")}</div>`
     : "";
   const now = s.now
-    .map((n) => {
+    .map((n, i) => {
       const pct = n.step ? Math.round((n.step[0] / n.step[1]) * 100) : 0;
-      return `<div class="g-now" data-agent="${esc(n.who)}"><button class="gn-main" ${act("agent", n.who)}>${face(n.who, 30, n.state, nameOf(d, n.who))}<span class="gn-t"><span class="gn-h"><b>${esc(n.thread)}</b>${n.need ? '<span class="gn-dot"></span>' : ""}<span class="gn-s">${n.step ? `${n.step[0]} of ${n.step[1]}` : ""}</span></span><span class="gn-l">${esc(nameOf(d, n.who))}: ${esc(lo(n.line))}</span>${n.step ? `<span class="gn-bar"><i style="width:${pct}%"></i></span>` : ""}</span></button><div class="gn-x">${notesLink(d, ui, n.who)}</div>${notesBlock(d, ui, n.who)}</div>`;
+      return `<div class="g-now" data-agent="${esc(n.who)}"><button class="gn-main" ${n.chat || n.left ? act("thread", String(i)) : act("agent", n.who)}>${face(n.who, 30, n.state, nameOf(d, n.who))}<span class="gn-t"><span class="gn-h"><b>${esc(n.thread)}</b>${n.need ? '<span class="gn-dot"></span>' : ""}${n.left ? `<span class="gn-o" role="img" aria-label="Left open" title="Left open"></span>` : `<span class="gn-s">${n.step ? `${n.step[0]} of ${n.step[1]}` : ""}</span>`}</span><span class="gn-l">${esc(nameOf(d, n.who))}${n.left ? "" : `: ${esc(lo(n.line))}`}</span>${n.step ? `<span class="gn-bar"><i style="width:${pct}%"></i></span>` : ""}</span></button><div class="gn-x">${notesLink(d, ui, n.who)}</div>${notesBlock(d, ui, n.who)}</div>`;
     })
     .join("");
   const learned = `<ul class="g-lines">${s.learned.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
@@ -172,11 +175,13 @@ function overview(d: Data, ui: Ui): string {
     s.report ? fold(ui, "report", "Latest report", s.report.when, rep) : "",
   ].join("");
   const count = !s.counted ? "" : ui.budEdit === "number" ? `<input class="bud" data-bud="number" value="${s.got || ""}" inputmode="decimal" aria-label="The number so far">` : `<button class="g-tx" ${act("edbud", "number")}>Set the number</button>`;
+  // a goal that is over is one picture of how far it got, with its count under it; one that runs leads with the number
+  const over = s.ended && s.n > 0 ? `<div class="g-big over">${marks(s.n, s.got)}<div class="gb-p"><span><b>${s.got}</b> of ${s.n} ${esc(s.unit)}${s.pace ? `. ${esc(s.pace)}` : ""}</span><span class="dim">${esc(days(s))}</span></div></div>` : "";
   return `<div class="g-ov">
     ${stateOfPlay(d, ui)}
-    <div class="g-big">${s.n > 0 || count ? `<div class="gb-n"><b>${s.got}</b><span>of ${s.n} ${esc(s.unit)}</span>${count}</div>${marks(s.n, s.got)}` : ""}<div class="gb-p"><span>${esc(s.pace)}</span><span class="dim">${esc(days(s))}</span></div></div>
+    ${over || `<div class="g-big">${s.n > 0 || count ? `<div class="gb-n"><b>${s.got}</b><span>of ${s.n} ${esc(s.unit)}</span>${count}</div>${marks(s.n, s.got)}` : ""}<div class="gb-p"><span>${esc(s.pace)}</span><span class="dim">${esc(days(s))}</span></div></div>`}
     ${funnel}
-    <div class="g-h">Threads</div><div class="g-nows">${now}</div>
+    ${now ? `<div class="g-h">Threads</div><div class="g-nows">${now}</div>` : ""}
     ${folds ? `<div class="g-folds">${folds}</div>` : ""}
   </div>`;
 }

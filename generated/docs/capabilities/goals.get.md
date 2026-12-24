@@ -177,6 +177,7 @@ type Out = {
         id: string;
       };
       blocked: boolean;
+      threadId?: string;
       criteria?: Array<{
           text: string;
           how: string;
@@ -444,6 +445,7 @@ type Out = {
         },
         "state": "example",
         "taskId": "tsk_a1b2c3",
+        "threadId": "thr_a1b2c3",
         "title": "example"
       }
     ],

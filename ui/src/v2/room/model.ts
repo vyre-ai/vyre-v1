@@ -150,7 +150,7 @@ export const headFor = (project: string, th: Thread): RoomHead =>
     : { project: { id: project, name: "Project", short: "Project" }, faces: th.faces, thread: { id: th.id, name: th.name } };
 
 /** What a thread's view looks like to the eye: its messages (with open asks and answers) and what is being said, to tell a re-read that found something new from one that did not. */
-export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "m" && m.replies ? "+" + m.replies.count : "")).join("|") + "#" + (v.live?.text ?? "") : "");
+export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "m" ? (m.replies ? "+" + m.replies.count : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts]) : "")).join("|") + "#" + (v.live?.text ?? "") : "");
 
 /** The colleague in a chat that is just the two of you: no agent in it, and one person besides you. Else "". */
 export function colleagueOf(faces: readonly string[], people: readonly string[] | undefined, me: string): string {

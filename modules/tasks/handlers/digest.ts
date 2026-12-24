@@ -1,5 +1,6 @@
 // tasks.digest: what an agent keeps in mind about its work, every turn, for almost nothing. The task bound to this thread, its parent and siblings in a line each, then the agent's own open tasks: the top five and a
 // count. A hard cap of about 300 tokens; the hash lets the engine send it only when it changed. Detail stays one tasks_get away. The asker's reach limits it: a task the asker cannot see is not named.
+import { cut } from "../../../lib/whole-text.ts";
 import { NOT_ARCHIVED, allTasks, actionableSlot, findTask, isOpen, raise, visibleTo } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
 
@@ -13,7 +14,6 @@ const TOP = 5;
 const MAX_LINES = 8;
 const TITLE = 60;
 
-const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 const flat = (s: string): string => s.replace(/\s+/g, " ").trim();
 const STATE: Record<string, string> = {
   todo: "to do",

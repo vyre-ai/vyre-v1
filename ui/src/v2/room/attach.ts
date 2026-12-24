@@ -48,6 +48,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       tried.set(thread, mine);
       // the words are written down until the server has them; files cannot be, so their names are, to ask for them again
       replace({ key: mine.key, me: state.me, thread, text: t, at: ctx().now(), held: true, files: files.map((f) => f.name).join(", "), mark });
+      const quote = state.msg?.quote?.thread === thread ? state.msg.quote : undefined;
       state.sending[thread] = true;
       state.notice = null;
       state.pop = null;
@@ -55,7 +56,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       let why = "That did not send.";
       let ok = false;
       try {
-        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
+        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
       } catch (e) {
         why = (e as { sentence?: string }).sentence ?? why;
       }
@@ -65,6 +66,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
         return repaint();
       }
       tried.delete(thread);
+      if (quote && state.msg?.quote === quote) delete state.msg.quote;
       forget(mine.key);
       state.files[thread] = (state.files[thread] ?? []).filter((f) => !files.includes(f));
       if (state.view?.thread.id === thread && state.draft.trim() === t) state.draft = "";

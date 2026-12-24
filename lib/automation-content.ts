@@ -128,6 +128,7 @@ export const GIVES_ACCESS: readonly string[] = [
   "network.server_approve",
   "network.server_join_code",
   "identity.pair_create",
+  "identity.scan_start",
   "mcp.oauth.allow",
   "memory.promotion.approve",
   "gate.allow.set",

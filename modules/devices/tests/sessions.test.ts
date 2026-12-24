@@ -4,6 +4,7 @@ import type { DevicesCtx } from "../projections.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
+import { register } from "../handlers/sessions.ts";
 import { codeOf, harness } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 
@@ -252,6 +253,13 @@ test("rename is the owner's act", async () => {
   );
 });
 
+test("a new name is one line without hidden characters, and never only hidden characters", async () => {
+  const { h, mac } = await world();
+  const rename = (name: string) => handlers["devices.rename"](h.as(MAYA.id), { deviceId: mac.device.id, name });
+  assert.equal((await rename("Mac\n\nApproved  by\u202e Dana\u200b")).device.name, "Mac Approved by Dana");
+  await assert.rejects(rename("\u200b\u202e"), (e) => codeOf(e) === "validation.bad_input");
+});
+
 test("touch moves last seen and location of the device and its sessions", async () => {
   const { h, mac } = await world();
   h.advance(10 * 60_000);
@@ -320,4 +328,59 @@ test("revoking a device tells sync with device_revoked and that device, once per
     [third.device.id],
     "revoke_others bumps for each device it revokes, not for the current one or an already revoked one",
   );
+});
+
+/** The Mac let a phone in, the phone's guest let another in, and an iPad came in by itself. */
+async function guests() {
+  const { h, mac, phone: ipad, laptop } = await world();
+  const add = async (name: string, letInBy: string) =>
+    (await register(h.host(), { person: MAYA.id, name, class: "web", letInBy })).device;
+  const first = await add("First", mac.device.id);
+  const second = await add("Second", first.id);
+  const at = h.as(MAYA.id, { device: ipad.device.id });
+  const live = async () => (await handlers["devices.mine"](at, {})).devices.map((d) => d.id).sort();
+  return { h, mac: mac.device, ipad: ipad.device, laptop: laptop.device, first, second, at, live };
+}
+
+test("the list says which device let another in, and says nothing where none did", async () => {
+  const w = await guests();
+  const mine = (await handlers["devices.mine"](w.at, {})).devices;
+  const by = Object.fromEntries(mine.map((d) => [d.id, d.letInBy]));
+  assert.deepEqual(by, { [w.mac.id]: undefined, [w.ipad.id]: undefined, [w.first.id]: w.mac.id, [w.second.id]: w.first.id });
+});
+
+test("removing a device takes along everything it let in, only when asked to, and nothing else", async () => {
+  const w = await guests();
+  await handlers["devices.revoke"](w.at, { deviceId: w.mac.id });
+  assert.deepEqual(await w.live(), [w.ipad.id, w.first.id, w.second.id].sort(), "not asked: the others stay");
+  await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
+  assert.deepEqual(await w.live(), [w.ipad.id], "asked later, about a device that is already gone");
+  const omar = (await handlers["devices.mine"](w.h.as("usr_omar", { device: w.laptop.id }), {})).devices;
+  assert.deepEqual(omar.map((d) => d.id), [w.laptop.id]);
+});
+
+test("what was let in by a device removed before still goes", async () => {
+  const w = await guests();
+  await handlers["devices.revoke"](w.at, { deviceId: w.first.id });
+  await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
+  assert.deepEqual(await w.live(), [w.ipad.id]);
+});
+
+test("removing my computer never reaches into another person's devices, even if one was let in by it", async () => {
+  const w = await guests();
+  const theirs = await register(w.h.host(), { person: "usr_omar", name: "Omar's tablet", class: "web", letInBy: w.mac.id });
+  await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
+  const omar = (await handlers["devices.mine"](w.h.as("usr_omar", { device: w.laptop.id }), {})).devices;
+  assert.deepEqual(omar.map((d) => d.id).sort(), [w.laptop.id, theirs.device.id].sort());
+  assert.deepEqual(await w.live(), [w.ipad.id]);
+});
+
+test("a device removed while it lets another in lets nobody in", async () => {
+  const w = await guests();
+  await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
+  await assert.rejects(
+    register(w.h.host(), { person: MAYA.id, name: "Late", class: "phone", letInBy: w.mac.id }),
+    (e) => codeOf(e) === "auth.unauthenticated",
+  );
+  assert.deepEqual(await w.live(), [w.ipad.id]);
 });

@@ -1,6 +1,7 @@
 // The view surface on real capabilities: each name of queries.ts mapped to ONE capability of the product (the shared live provider reads `maps`).
 // A name with no map resolves null (a read) or refuses (an action) and is listed in GAPS.md; the surface leaves that part out and never shows the sample.
 import { when } from "../files/view.ts";
+import { isMarkdown } from "../md.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { signMaps } from "../sign/calls.ts";
 import type { Block, FileKindName, LivePage, Version, ViewFile } from "./types.ts";
@@ -73,7 +74,10 @@ export function fileOf(vd: ViewerData): ViewFile {
     vers: [{ n: 1, who: f.updatedBy, ago: dated(f.updatedAt), at: f.updatedAt, note: "Saved", today: false }],
     sg: [],
   };
-  if (kind === "doc" && vd.text !== undefined) out.blocks = blocksOf(vd.text);
+  if (kind === "doc" && vd.text !== undefined) {
+    if (isMarkdown(f.kind, f.name)) out.md = vd.text;
+    else out.blocks = blocksOf(vd.text);
+  }
   if (kind === "code" && vd.text !== undefined) {
     out.code = vd.text.split("\n");
     out.lead = "";

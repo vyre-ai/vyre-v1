@@ -404,9 +404,13 @@ need_docker() {
 }
 
 # BEGIN release
-# The Vyre release public key (Ed25519). The private half lives only in the `release` GitHub Environment. VYRE_RELEASE_KEY_PEM (a file) is for tests.
+# The two Vyre public keys (Ed25519). Stable releases are signed in the `release` GitHub Environment, after a person says yes. Betas are signed in the `beta` one, with nobody to ask,
+# so only a machine that chose beta takes that key. VYRE_RELEASE_KEY_PEM and VYRE_RELEASE_BETA_KEY_PEM (files) are for tests.
 RELEASE_KEY_PEM='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAoh2/Z+k+ZXGNRVKYlkVeE6TLKWt3+HK3rxm6gbCU6Po=
+-----END PUBLIC KEY-----'
+RELEASE_BETA_KEY_PEM='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAqm2vGA1qATzw1JSVvGsuppAeoKBm5SroIZAc/A1l2jw=
 -----END PUBLIC KEY-----'
 
 # ---- the signed release -------------------------------------------------------------------------------------------------------------
@@ -416,13 +420,25 @@ release_key_file() {
   printf '%s' "$TMP/release-key.pem"
 }
 
-# verify_manifest MANIFEST SIG_B64FILE: Ed25519 over "vyre-release-sums\n" followed by the exact manifest bytes.
+beta_key_file() {
+  if [ "${VYRE_TEST_MODE:-0}" = 1 ] && [ -n "${VYRE_RELEASE_BETA_KEY_PEM:-}" ]; then printf '%s' "$VYRE_RELEASE_BETA_KEY_PEM"; return 0; fi
+  printf '%s\n' "$RELEASE_BETA_KEY_PEM" >"$TMP/release-beta-key.pem"
+  printf '%s' "$TMP/release-beta-key.pem"
+}
+
+# signed_by KEY_FILE: is the signature in $TMP over the message in $TMP made with this key?
+signed_by() { "${OSSL:-openssl}" pkeyutl -verify -pubin -inkey "$1" -rawin -in "$TMP/signed.msg" -sigfile "$TMP/sig.bin" >/dev/null 2>&1; }
+
+# verify_manifest MANIFEST SIG_B64FILE: Ed25519 over "vyre-release-sums\n" followed by the exact manifest bytes. Sets SIGNED_BY to the key that fits (release or beta).
 verify_manifest() {
-  key=$(release_key_file)
+  SIGNED_BY=
   tr -d ' \n\r' <"$2" | openssl base64 -d -A >"$TMP/sig.bin" 2>/dev/null || return 1
   [ "$(wc -c <"$TMP/sig.bin" | tr -d ' ')" = 64 ] || return 1
   { printf 'vyre-release-sums\n'; cat "$1"; } >"$TMP/signed.msg"
-  "${OSSL:-openssl}" pkeyutl -verify -pubin -inkey "$key" -rawin -in "$TMP/signed.msg" -sigfile "$TMP/sig.bin" >/dev/null 2>&1
+  if signed_by "$(release_key_file)"; then SIGNED_BY=release; return 0; fi
+  [ "${CHANNEL:-stable}" = beta ] || return 1
+  signed_by "$(beta_key_file)" || return 1
+  SIGNED_BY=beta
 }
 
 # sha256_of FILE: the hex digest (sha256sum on Linux, shasum on macOS).
@@ -450,6 +466,11 @@ fetch_release() {
   url=$(jq -r '.server.tarball // empty' "$TMP/manifest.json")
   sum=$(jq -r '.server.sha256 // empty' "$TMP/manifest.json")
   ver_cmp "$REL_VERSION" "$REL_VERSION" >/dev/null 2>&1 || die "the manifest has no server version; nothing was installed."
+  # the key decides, never the file's own word: a stable machine never runs a version called beta, and the beta key signs nothing but betas
+  case "$CHANNEL:$REL_VERSION" in stable:*-beta*) die "$REL_VERSION is a beta, and this server follows stable; nothing was installed." ;; esac
+  if [ "${SIGNED_BY:-}" = beta ]; then
+    case "$REL_VERSION" in *-beta*) ;; *) die "$REL_VERSION is signed with the beta key, which signs betas only; nothing was installed." ;; esac
+  fi
   case "$sum" in *[!0-9a-f]*|"") die "the manifest does not give the artifact's sha256; nothing was installed." ;; esac
   [ "${#sum}" = 64 ] || die "the manifest does not give the artifact's sha256; nothing was installed."
   if [ -n "$WANT" ] && [ "$WANT" != latest ] && [ "$WANT" != "$REL_VERSION" ]; then

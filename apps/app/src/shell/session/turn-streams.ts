@@ -2,6 +2,7 @@
 // the host says which chat message the finished turn became. Each turn gets one StreamStore (the same store the message list already renders with StreamText), so what is typed on the
 // screen is the very text the saved message will hold. The finished message is a normal row that arrives through the usual re-read; this registry keeps the store a moment longer under
 // that message's id, so the row appears with the words already in place and nothing jumps.
+import { deviceNow } from "../device-now.ts";
 import { createStreamStore } from "../../../../../ui/src/stream/store.ts";
 import type { StreamStore } from "../../../../../ui/src/stream/store.ts";
 
@@ -97,7 +98,7 @@ const NONE: readonly LiveTurn[] = Object.freeze([]);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
-  const now = o.now ?? Date.now;
+  const now = o.now ?? deviceNow;
   const quietMs = o.quietMs ?? 90_000;
   const settleMs = o.settleMs ?? 10_000;
   const makeStore = o.makeStore ?? (() => createStreamStore());

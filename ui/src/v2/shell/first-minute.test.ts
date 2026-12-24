@@ -81,6 +81,37 @@ t("with the computer beside the chat, the pill keeps the project's name and the 
   assert.ok(seen.top >= seen.capB - 1 || seen.left >= seen.capR, "no overlap");
 });
 
+t("a chat named like its project says the name once, in the pill, with the chat's buttons beside it, also next to the computer", async (s) => {
+  await s.page.setViewportSize({ width: 700, height: 800 }); /* wide, the list of threads stands beside the chat and there is no picker */
+  await s.click('.x7-panel[data-id="web"]');
+  await s.waitFor(".v2-room .rm-thread.same");
+  await s.page.evaluate(`(() => { const e = document.createElement('style'); e.textContent = ${JSON.stringify(fs.readFileSync(path.join(HERE, "../room/room.css"), "utf8"))}; document.head.append(e); })()`);
+  for (const [width, beside] of [[700, false], [1440, true], [1700, true]] as const) {
+    await s.page.setViewportSize({ width, height: 800 });
+    if (beside && !(await s.count(".sg-pane + .x7-div + .sg-pane"))) {
+      await s.click(".sg-ph .x7-wk");
+      await s.waitFor(".sg-pane + .x7-div + .sg-pane");
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    const seen = await s.page.evaluate<{ room: number; name: number; again: number; cap: number[]; btns: number[]; lefts: number[]; right: number; win: number }>(`(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const c = box('.x7-cap'), mid = (r) => (r.top + r.bottom) / 2;
+      const all = [document.querySelector('.v2-room .rm-thread'), ...document.querySelectorAll('.v2-room .rm-right button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      return { room: box('.x7-roomv').width, name: box('.x7-capnm b').width, again: box('.v2-room .rm-thread b').width, cap: [c.right, mid(c)], btns: all.map(mid), lefts: all.map((r) => r.left), right: Math.max(...all.map((r) => r.right)), win: box('.sg-ph .ib').left };
+    })()`);
+    const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
+    assert.equal(seen.again, 0, "the name is not said a second time, " + at);
+    assert.ok(seen.name > 40, "the name can be read in the pill, " + at);
+    assert.ok(seen.btns.every((y) => Math.abs(y - seen.cap[1]!) < 3), "the buttons stand on the pill's line, " + at);
+    assert.ok(seen.lefts.every((l) => l >= seen.cap[0]! - 1), "none of them sits on the pill, " + at);
+    assert.ok(seen.right <= seen.win + 1, "and all are clear of the window's buttons, " + at);
+  }
+  await s.click(".v2-room .rm-thread");
+  await s.waitFor(".v2-room .rm-menu");
+  const menu = await s.page.evaluate<{ l: number; r: number }>(`(() => { const m = document.querySelector('.rm-menu').getBoundingClientRect(); const p = document.querySelector('.v2-room').getBoundingClientRect(); return { l: m.left - p.left, r: p.right - m.right }; })()`);
+  assert.ok(menu.l >= 0 && menu.r >= 0, "the thread list still opens from the arrow, inside the window");
+});
+
 t("a long goal name and a long chat title stop before each other, also when the room's styles load last", async (s) => {
   await s.click('.x7-panel');
   await s.waitFor(".v2-room .rm-thread");

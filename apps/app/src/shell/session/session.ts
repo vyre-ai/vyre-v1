@@ -1,5 +1,6 @@
 import { QUIET_MS, isOwnAction } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
+import { createSharedReads } from "./shared-reads.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
 import { judge, needsJudging, noAccessLine } from "../reach/target.ts";
 import { MAKES_A_THREAD, noteMade, threadOfStart } from "./just-made.ts";
@@ -383,16 +384,28 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
   const offRail: readonly string[] = who.permissions && space.kind === "team" ? hiddenPlaces(who.permissions) : [];
 
+  // A read changes nothing, so it does not re-read the screen. Re-reading after every read made a loop: a screen that reads on render re-rendered on the re-read and read again, every two
+  // seconds, whole screens at a time (about 15 reads a second from an idle Mac). Until the route table has loaded, every call re-reads, as before.
+  let reads: ReadonlySet<string> | null = null;
+  void import("../../../../../generated/routes.ts").then(
+    (m) => {
+      reads = new Set(m.routes.filter((r) => r.effects === "read").map((r) => r.cap));
+    },
+    () => undefined,
+  );
+  // the same read asked twice while a page opens is one request (shared-reads.ts)
+  const shared = createSharedReads({ read: reach, isRead: (cap) => reads?.has(cap) === true });
   // A 401 means signed out (once, to sign-in): it is never a failure state a screen reacts to by asking again.
   const hooks = createRemoteScreenHooks({
     screens,
-    read: (cap, input) => reach(cap, input),
+    read: (cap, input) => shared.read(cap, input),
     ignoreError: (e) => e instanceof CapError && e.status === 401,
     quietMs: QUIET_MS,
     // what this device kept is drawn at once and read again; an answer the Space refuses (access taken away, the thing gone) is dropped, one it could not be asked about stays
     ...(o.kept ? { kept: o.kept } : {}),
     refused: refusedBySpace,
   });
+  hooks.onInvalidate(() => shared.drop());
   const stopPerms = livePerms ? hooks.onInvalidate(rereadPerms) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
   // a tick asks for ONE round of re-reads, started once the round in flight is over and its short wait has passed, however many ticks came meanwhile (round-coalesce.ts)
@@ -417,6 +430,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   let ownAction = false;
   const refresh = (_seq?: number, work?: boolean): void => {
     if (!work) moreThanWork = true;
+    shared.drop();
     if (!closed) rounds.tick();
   };
   const page = (
@@ -443,15 +457,6 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const offRetry = onRetryLoads(() => {
     if (!closed) hooks.invalidate({ now: true });
   });
-  // A read changes nothing, so it does not re-read the screen. Re-reading after every read made a loop: a screen that reads on render re-rendered on the re-read and read again, every two
-  // seconds, whole screens at a time (about 15 reads a second from an idle Mac). Until the route table has loaded, every call re-reads, as before.
-  let reads: ReadonlySet<string> | null = null;
-  void import("../../../../../generated/routes.ts").then(
-    (m) => {
-      reads = new Set(m.routes.filter((r) => r.effects === "read").map((r) => r.cap));
-    },
-    () => undefined,
-  );
   const unlockVault = async (password: string): Promise<void> => {
     const got = (await reach("identity.keys_get", {})) as {
       keys: { personKeyByPassword: string; personKeyByRecovery?: string; publicKey: string; privateKeyWrapped: string };
@@ -477,7 +482,8 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
     let r: unknown;
     try {
-      r = await reach(cap, input, opts);
+      if (!reads?.has(cap)) shared.drop();
+      r = await shared.read(cap, input, opts);
     } catch (e) {
       // nothing somebody may no longer open stays on this device
       if (o.kept && refusedBySpace(e)) o.kept.drop(cap, (input ?? {}) as Record<string, unknown>);
@@ -496,6 +502,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       o.kept.wrote(cap, (input ?? {}) as Record<string, unknown>, r, stableJson(r).length);
     // an Automation made, copied or promoted is in the list at once (not after the quiet 120 ms): a person's own action is read at once
     if (!reads?.has(cap)) {
+      shared.drop();
       if (reads !== null && isOwnAction(cap)) ownAction = true;
       /^automations\.(create|templates\.use|promote|make_personal_copy)$/.test(cap) ? reread(true) : refresh();
     }
@@ -693,11 +700,11 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   // every click that opens something goes through this one door, and reach decides: the Console page or the item must be one this person can open (shell/reach/target.ts)
-  const links = createLinkPolicy({ call: (cap, input) => reach(cap, input), ...(o.notice ? { flash: o.notice } : {}) });
+  const links = createLinkPolicy({ call: (cap, input) => shared.read(cap, input), ...(o.notice ? { flash: o.notice } : {}) });
   const judging: Judge = {
     links,
     viewer: () => ({ id: me.id, spaceId: space.id, ...(livePerms ? { perms: livePerms } : {}) }),
-    call: (cap, input) => reach(cap, input),
+    call: (cap, input) => shared.read(cap, input),
     consolePages: () => consolePagesOnce(),
     memo: new Map(),
   };

@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { skins, system } from "../../../../../ui/src/tokens/skins.ts";
 import { RegistrySections } from "./blocks.tsx";
 import { ApprovalsSection } from "./Approvals.tsx";
+import { AddPhone } from "./AddPhone.tsx";
 import type { CapMap } from "../../../../../generated/types.ts";
 import { DEVICES, useScreenQuery, useSettingsData } from "./data.tsx";
 import type { SettingsData, SpaceSecurity, SpaceTile } from "./data.tsx";
@@ -41,10 +42,19 @@ export function whenLabel(at: number | undefined, now: number): string {
   return `${d} ${d === 1 ? "day" : "days"} ago`;
 }
 
+/** The server's address as a phone would open it: the open Space's own, else where this page itself came from. */
+function serverAddress(data: SettingsData): string {
+  const own = data.spaces.find((sp) => sp.current)?.addr ?? "";
+  if (/^https?:\/\//.test(own)) return own;
+  if (own) return `https://${own}`;
+  return (globalThis as { location?: { origin?: string } }).location?.origin ?? "";
+}
+
 export function SignInPage(): ReactElement {
   const data = useSettingsData();
   const saved = useSaved();
   const q = useScreenQuery<DevicesOut>(DEVICES, "mine", {});
+  const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState<string | null>(null);
   const now = data.clock().now;
   const fail = (e: unknown): void => saved.failed(e instanceof Error ? e.message : "That did not work.");
@@ -62,7 +72,7 @@ export function SignInPage(): ReactElement {
           key={d.id}
           id={`device.${d.id}`}
           label={d.name}
-          first={i === 0}
+          first={false}
           lead={<Glyph name={CLASS_ICON[d.class] ?? "laptop"} size={16} />}
           sub={`${d.current ? "This device" : `Last seen ${whenLabel(d.lastSeenAt, now)}`}${d.location ? `, ${d.location}` : ""}`}
           control={
@@ -154,6 +164,22 @@ export function SignInPage(): ReactElement {
       )}
       {cards}
       <Section title="Devices and computers">
+        <SettingsRow
+          id="signin.iphone"
+          label="Add your iPhone"
+          first
+          lead={<Glyph name="phone" size={16} />}
+          sub="Scan a code with your phone"
+          control={<SmallButton label="Add..." testID="add-iphone" onPress={() => setAdding(true)} />}
+        />
+        {adding ? (
+          <AddPhone
+            call={data.call}
+            address={serverAddress(data)}
+            now={() => data.clock().now}
+            onClose={() => setAdding(false)}
+          />
+        ) : null}
         {list}
         {others > 0 ? (
           <SettingsRow

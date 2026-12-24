@@ -66,7 +66,7 @@ test("a thread knows if it is the main one, shared or in a project, and what wai
   const got = (await w.data.get("team.chats", { id: ID })) as { chats: Record<string, unknown>[] };
   assert.deepEqual(got.chats.map((c) => [c["main"], c["shared"], c["projectId"]]), [[true, false, undefined], [false, true, undefined], [false, false, "p1"]]);
   const asks = (await w.data.get("team.asks", {})) as { asks: { thread: string }[] };
-  assert.deepEqual(asks.asks.map((a) => a.thread), ["c"]);
+  assert.deepEqual(asks.asks.map((a) => a.thread), ["c", ""], "one asked outside any chat is kept, so the agent that waits is still shown");
 });
 
 test("words for an agent go to the main chat as a post the server accepts", async () => {

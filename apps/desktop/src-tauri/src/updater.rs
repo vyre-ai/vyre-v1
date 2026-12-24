@@ -8,7 +8,8 @@
 //   install: download with progress (vyre://update-progress), the signature checked against the pinned key, then nothing running here (every daemon is asked what runs: a turn that can go on on
 //   the server is handed over, one that cannot is waited for), every daemon stopped and its process gone, the bundle installed, the app restarted. A failure before the restart starts the daemons
 //   again and comes back as one line; the next start tries again.
-// The page passes nothing but how long to wait: what is installed and from where is decided here.
+// The page passes how long to wait, and the version its Spaces run when the app follows them (a beta goes only to an app whose Spaces all run one). That version is only a name: it picks one of Vyre's own
+// releases on GitHub, the bundle must carry the signature of a key this app takes (`key_for`), and only a newer one is ever installed. From where is decided here.
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -18,6 +19,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const FEED_STABLE: &str = "https://github.com/vyre-ai/vyre-v1/releases/latest/download/desktop-stable.json";
 const FEED_BETA: &str = "https://github.com/vyre-ai/vyre-v1/releases/download/channel-beta/desktop-beta.json";
+/// The key betas are signed with, as Tauri reads a key (scripts/release/updater.ts minisignPublicKeyBase64). No person stands before it, so it opens less: see `key_for`.
+const BETA_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc0MERGODg2MEZBMzA4ODcKUldTSENLTVBodmdOZEtwdHJ4Z05hZ0U4OE5TVWxieHJMcWFRSHFDZ1p1VXE2Q0dRSFB3TlpkbzgK";
 pub const PROGRESS_EVENT: &str = "vyre://update-progress";
 /// The startup check gives up after this, so an offline or slow network never holds anything.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
@@ -40,6 +43,23 @@ pub(crate) fn feed_url(channel: &str) -> &'static str {
     if channel == "beta" { FEED_BETA } else { FEED_STABLE }
 }
 
+/// The version the Spaces run, read strictly: three numbers and an optional prerelease, nothing that could change the address it goes into.
+fn plain_version(v: &str) -> bool {
+    let (core, pre) = match v.split_once('-') { Some((c, p)) => (c, Some(p)), None => (v, None) };
+    let numbers: Vec<&str> = core.split('.').collect();
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
+    v.len() <= 40 && numbers.len() == 3 && numbers.iter().all(|n| digits(n)) && pre.map_or(true, |p| p.split('.').all(word))
+}
+
+/// Where to look, in order. An app that follows its Spaces reads the feed of exactly the version they run, so a newer beta that is out already never gets it ahead of them; the shared feed is asked only
+/// when that release has none (yet). Without a version to follow: the feed of the app's own channel.
+pub(crate) fn feeds(current: &str, follow: Option<&str>) -> Vec<String> {
+    let Some(v) = follow.filter(|v| plain_version(v)) else { return vec![feed_url(channel_of(current)).to_string()] };
+    let channel = channel_of(v);
+    vec![format!("https://github.com/vyre-ai/vyre-v1/releases/download/v{v}/desktop-{channel}.json"), feed_url(channel).to_string()]
+}
+
 /// The CI proof points the app at a feed of its own (VYRE_UPDATE_FEED). Only an address in Vyre's own repository is taken, and the bundle it names must still carry a signature from the pinned
 /// release key, so the most it can do is offer an older signed release; anyone who can set this app's environment can already run anything as the person.
 pub(crate) fn feed_override(v: Option<String>) -> Option<String> {
@@ -51,6 +71,38 @@ pub(crate) fn feed_override(v: Option<String>) -> Option<String> {
 /// CI and the test runs of a built app switch the startup check off (VYRE_NO_AUTO_UPDATE=1), so a build never updates itself in the middle of its own tests.
 fn startup_off() -> bool {
     std::env::var("VYRE_NO_AUTO_UPDATE").map(|v| v == "1").unwrap_or(false)
+}
+
+fn unbase64(v: &str) -> Option<Vec<u8>> {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in v.trim().trim_end_matches('=').bytes() {
+        acc = (acc << 6) | T.iter().position(|t| *t == c)? as u32;
+        bits += 6;
+        if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8); acc &= (1 << bits) - 1; }
+    }
+    Some(out)
+}
+
+/// The id of the key a minisign file (a key or a signature, in Tauri's base64) belongs to, and the release a signature says it is for. Only a label: Tauri checks the signature itself.
+fn label_of(file: &str) -> Option<([u8; 8], Option<String>)> {
+    let text = String::from_utf8(unbase64(file)?).ok()?;
+    let mut lines = text.lines();
+    let id = unbase64(lines.nth(1)?)?.get(2..10)?.try_into().ok()?;
+    let version = lines.next().and_then(|l| l.strip_prefix("trusted comment: ")).and_then(|t| t.split('\t').find_map(|f| f.strip_prefix("version:"))).map(str::to_string);
+    Some((id, version))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Key { Release, Beta }
+
+/// Which key an update must hold against. A release app takes only what the release key signed, also when it follows its Spaces to a beta. A beta app takes the beta key too, and only for a beta that the
+/// signature itself names, so that key can never bring out a release. None: signed with the beta key and not for this app. Everything else is held against the release key, whatever it says.
+pub(crate) fn key_for(current: &str, offered: &str, signature: &str) -> Option<Key> {
+    let Some((id, signed_for)) = label_of(signature) else { return Some(Key::Release) };
+    if label_of(BETA_KEY).map(|(beta, _)| beta) != Some(id) { return Some(Key::Release); }
+    (channel_of(current) == "beta" && channel_of(offered) == "beta" && signed_for.as_deref() == Some(offered)).then_some(Key::Beta)
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -76,7 +128,7 @@ pub struct DesktopUpdate {
 }
 
 #[derive(Default)]
-struct Inner { done: bool, failed: bool, found: Option<Update>, checked_at: Option<u64>, installing: bool, stop_now: bool, later: bool }
+struct Inner { asked: u64, answered: u64, done: bool, failed: bool, found: Option<Update>, checked_at: Option<u64>, installing: bool, stop_now: bool, later: bool }
 
 /// The app's one record of updates, shared by the startup check, Check now and the install.
 #[derive(Default)]
@@ -86,8 +138,17 @@ pub type SharedUpdate = Arc<UpdateState>;
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
 
 impl UpdateState {
-    fn record(&self, r: &Result<Option<Update>, String>) {
+    /// A number for a check that starts now.
+    fn ask(&self) -> u64 {
+        let Ok(mut i) = self.inner.lock() else { return 0 };
+        i.asked += 1;
+        i.asked
+    }
+    /// What a check found. One that began before another that already answered is dropped: it may have read the other feed.
+    fn record(&self, ask: u64, r: &Result<Option<Update>, String>) {
         if let Ok(mut i) = self.inner.lock() {
+            if ask < i.answered { return; }
+            i.answered = ask;
             i.done = true;
             i.checked_at = Some(now_ms());
             match r { Ok(found) => { i.failed = false; i.found = found.clone(); } Err(_) => { i.failed = true; } }
@@ -145,19 +206,45 @@ impl UpdateState {
 fn shared(app: &AppHandle) -> SharedUpdate { app.state::<SharedUpdate>().inner().clone() }
 fn current_version(app: &AppHandle) -> String { app.package_info().version.to_string() }
 
-fn updater(app: &AppHandle, timeout: Option<Duration>) -> Result<tauri_plugin_updater::Updater, String> {
-    let channel = channel_of(&current_version(app));
-    let feed = feed_override(std::env::var("VYRE_UPDATE_FEED").ok()).unwrap_or_else(|| feed_url(channel).to_string());
-    let url: Url = feed.parse().map_err(|_| "The update address is not valid".to_string())?;
-    let mut b = app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?;
-    if let Some(t) = timeout { b = b.timeout(t); }
+fn updater(app: &AppHandle, follow: Option<&str>, key: Key) -> Result<tauri_plugin_updater::Updater, String> {
+    let from = match feed_override(std::env::var("VYRE_UPDATE_FEED").ok()) { Some(f) => vec![f], None => feeds(&current_version(app), follow) };
+    let urls = from.iter().map(|f| f.parse()).collect::<Result<Vec<Url>, _>>().map_err(|_| "The update address is not valid".to_string())?;
+    let mut b = app.updater_builder().endpoints(urls).map_err(|e| e.to_string())?;
+    b = b.timeout(CHECK_TIMEOUT);
+    if key == Key::Beta { b = b.pubkey(BETA_KEY); }
     b.build().map_err(|e| e.to_string())
 }
 
 const UNREACHABLE: &str = "Couldn't reach the update server. Check your connection and try again.";
 
-async fn run_check(app: &AppHandle) -> Result<Option<Update>, String> {
-    let found = updater(app, Some(CHECK_TIMEOUT))?.check().await.map_err(|e| { println!("vyre-desktop: update: check failed: {e}"); UNREACHABLE.to_string() })?;
+async fn ask_feed(app: &AppHandle, follow: Option<&str>, key: Key) -> Result<Option<Update>, String> {
+    updater(app, follow, key)?.check().await.map_err(|e| { println!("vyre-desktop: update: check failed: {e}"); UNREACHABLE.to_string() })
+}
+
+/// What decides whether an update is for this app: the version it runs, the version offered and the signature.
+trait Offer {
+    fn parts(&self) -> (&str, &str, &str);
+}
+impl Offer for Update {
+    fn parts(&self) -> (&str, &str, &str) { (&self.current_version, &self.version, &self.signature) }
+}
+
+/// Tauri holds an update against one key, chosen before the feed is read: one signed with the beta key is asked for again with that key. The feed can answer differently the second time,
+/// so what is offered is looked at once more, against the key it will be held to.
+async fn choose<U: Offer, F: std::future::Future<Output = Result<Option<U>, String>>>(ask: impl Fn(Key) -> F) -> Result<Option<U>, String> {
+    let key_of = |u: &U| { let (current, offered, signature) = u.parts(); key_for(current, offered, signature) };
+    let mut key = Key::Release;
+    let mut found = ask(key).await?;
+    if found.as_ref().and_then(key_of) == Some(Key::Beta) {
+        key = Key::Beta;
+        found = ask(key).await?;
+    }
+    if let Some(u) = found.take_if(|u| key_of(u) != Some(key)) { let (current, offered, _) = u.parts(); println!("vyre-desktop: update: {offered} is not signed for this app ({current}), so it is not offered"); }
+    Ok(found)
+}
+
+async fn run_check(app: &AppHandle, follow: Option<&str>) -> Result<Option<Update>, String> {
+    let found = choose(|key| ask_feed(app, follow, key)).await?;
     if let Some(u) = &found { println!("vyre-desktop: update: {} is available (this is {})", u.version, u.current_version); }
     Ok(found)
 }
@@ -167,9 +254,10 @@ pub fn start_check(app: &AppHandle) {
     let st = shared(app);
     if startup_off() { st.record_off(); return; }
     let app = app.clone();
+    let ask = st.ask();
     tauri::async_runtime::spawn(async move {
-        let r = run_check(&app).await;
-        st.record(&r);
+        let r = run_check(&app, None).await;
+        st.record(ask, &r);
     });
 }
 
@@ -185,12 +273,13 @@ pub async fn startup_update(app: AppHandle, wait_ms: u64) -> Result<DesktopUpdat
     Ok(d)
 }
 
-/// Check now. A network or feed failure comes back as words, never as "up to date".
+/// Check now. A network or feed failure comes back as words, never as "up to date". `follow`: the version every Space of this app runs, when the app goes with them (servers.ts `followed`).
 #[tauri::command]
-pub async fn check_desktop_update(app: AppHandle) -> Result<DesktopUpdate, String> {
+pub async fn check_desktop_update(app: AppHandle, follow: Option<String>) -> Result<DesktopUpdate, String> {
     let st = shared(&app);
-    let r = run_check(&app).await;
-    st.record(&r);
+    let ask = st.ask();
+    let r = run_check(&app, follow.as_deref()).await;
+    st.record(ask, &r);
     r.map(|_| st.describe(&current_version(&app)))
 }
 
@@ -506,8 +595,9 @@ async fn install(app: &AppHandle, st: &SharedUpdate) -> Result<(), String> {
     let mut update = match st.found() {
         Some(u) => u,
         None => {
-            let r = run_check(app).await;
-            st.record(&r);
+            let ask = st.ask();
+            let r = run_check(app, None).await;
+            st.record(ask, &r);
             r?.ok_or_else(|| "Vyre is already up to date.".to_string())?
         }
     };
@@ -616,6 +706,33 @@ mod tests {
     }
 
     #[test]
+    fn an_app_that_follows_its_spaces_reads_exactly_their_version_and_the_shared_feed_only_after_it() {
+        assert_eq!(feeds("2.0.0", None), vec![FEED_STABLE.to_string()]);
+        assert_eq!(feeds("2.1.0-beta.1", None), vec![FEED_BETA.to_string()]);
+        assert_eq!(feeds("2.0.0", Some("2.1.0-beta.4")), vec!["https://github.com/vyre-ai/vyre-v1/releases/download/v2.1.0-beta.4/desktop-beta.json".to_string(), FEED_BETA.to_string()]);
+        assert_eq!(feeds("2.1.0-beta.4", Some("2.1.0")), vec!["https://github.com/vyre-ai/vyre-v1/releases/download/v2.1.0/desktop-stable.json".to_string(), FEED_STABLE.to_string()], "back to a release");
+    }
+
+    #[test]
+    fn a_version_to_follow_that_is_not_a_plain_version_changes_no_address() {
+        for bad in ["", "2.1", "2.1.0-", "2.1.0-a..b", "2.1.0/../../x", "2.1.0-beta/4", "2.1.0-beta.4?x=1", "2.1.0-beta.4#x", "v2.1.0", "2.1.0-beta%2e4", "2.1.0-{{target}}", "2.1.0 ", "2.1.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] {
+            assert_eq!(feeds("2.0.0", Some(bad)), vec![FEED_STABLE.to_string()], "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_check_that_began_earlier_never_replaces_the_answer_of_a_later_one() {
+        let st = UpdateState::default();
+        let (first, second) = (st.ask(), st.ask());
+        st.record(second, &Err("offline".into()));
+        st.record(first, &Ok(None));
+        assert_eq!(st.describe("2.0.0").phase, Phase::Failed, "the startup check came in late");
+        let third = st.ask();
+        st.record(third, &Ok(None));
+        assert_eq!(st.describe("2.0.0").phase, Phase::None);
+    }
+
+    #[test]
     fn only_a_feed_in_vyres_own_repository_overrides_the_channel() {
         let ok = "https://raw.githubusercontent.com/vyre-ai/vyre-v1/0123abcd/apps/desktop/src-tauri/ci/update-proof.json";
         assert_eq!(feed_override(Some(ok.into())).as_deref(), Some(ok));
@@ -637,13 +754,13 @@ mod tests {
         st.wait(Duration::from_millis(120));
         assert!(begun.elapsed() >= Duration::from_millis(100), "a check that has not answered is waited for, up to the limit");
         assert_eq!(st.describe("1.0.0-rc.16").phase, Phase::Checking);
-        st.record(&Err("offline".into()));
+        st.record(1, &Err("offline".into()));
         let d = st.describe("1.0.0-rc.16");
         assert_eq!((d.phase, d.channel.as_str(), d.version), (Phase::Failed, "beta", None));
         assert!(d.checked_at.is_some());
         let st = Arc::new(UpdateState::default());
         let later = st.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(40)); later.record(&Ok(None)); });
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(40)); later.record(1, &Ok(None)); });
         let begun = Instant::now();
         st.wait(Duration::from_secs(5));
         assert!(begun.elapsed() < Duration::from_secs(2), "the wait ends when the answer comes");
@@ -826,20 +943,82 @@ mod tests {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let b64 = conf["plugins"]["updater"]["pubkey"].as_str().unwrap();
         // the base64 of the minisign public key file, the way the updater plugin decodes it
-        let bytes: Vec<u8> = {
-            const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut out = Vec::new();
-            let (mut acc, mut bits) = (0u32, 0u32);
-            for c in b64.bytes().filter(|c| *c != b'=') {
-                acc = (acc << 6) | T.iter().position(|t| *t == c).expect("base64") as u32;
-                bits += 6;
-                if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8); acc &= (1 << bits) - 1; }
-            }
-            out
-        };
+        let bytes = unbase64(b64).expect("base64");
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.starts_with("untrusted comment: minisign public key: "));
         PublicKey::decode(&text).expect("the pinned updater key parses");
+    }
+
+    /// A signature file as the release script writes it, by the key with this id. The signature in it is empty: `key_for` reads the label, Tauri checks the rest.
+    fn signed(id: &[u8], comment: &str) -> String {
+        let mut body = b"ED".to_vec();
+        body.extend_from_slice(id);
+        body.extend_from_slice(&[0; 64]);
+        base64(format!("untrusted comment: x\n{}\ntrusted comment: {comment}\n{}\n", base64(&body), base64(&[0; 64])).as_bytes())
+    }
+    fn base64(b: &[u8]) -> String {
+        const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        b.chunks(3).map(|c| {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            (0..4).map(|i| if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' }).collect::<String>()
+        }).collect()
+    }
+
+    #[test]
+    fn the_beta_key_opens_only_a_beta_app_and_only_for_the_beta_the_signature_names() {
+        let beta = label_of(BETA_KEY).unwrap().0;
+        let sig = |v: &str| signed(&beta, &format!("timestamp:1\tfile:Vyre.app.tar.gz\tversion:{v}"));
+        assert_eq!(key_for("2.0.1-beta.1", "2.0.1-beta.2", &sig("2.0.1-beta.2")), Some(Key::Beta));
+        assert_eq!(key_for("2.0.0", "2.0.1-beta.2", &sig("2.0.1-beta.2")), None, "a release app, also when its Spaces run that beta");
+        assert_eq!(key_for("2.0.1-beta.1", "2.0.1", &sig("2.0.1")), None, "the beta key never brings out a release");
+        assert_eq!(key_for("2.0.1-beta.1", "2.0.9-beta.1", &sig("2.0.1-beta.1")), None, "signed for another beta");
+        assert_eq!(key_for("2.0.1-beta.1", "2.0.1-beta.2", &signed(&beta, "timestamp:1")), None, "it does not say for which");
+    }
+
+    #[test]
+    fn everything_else_is_held_against_the_release_key_and_a_beta_app_goes_on_to_the_release() {
+        let release = label_of(serde_json::from_str::<serde_json::Value>(include_str!("../tauri.conf.json")).unwrap()["plugins"]["updater"]["pubkey"].as_str().unwrap()).unwrap().0;
+        for (current, offered) in [("2.0.0", "2.0.1"), ("2.0.0", "2.0.1-beta.1"), ("2.0.1-beta.1", "2.0.1"), ("2.0.1-beta.1", "2.0.1-beta.2")] {
+            assert_eq!(key_for(current, offered, &signed(&release, &format!("version:{offered}"))), Some(Key::Release));
+            assert_eq!(key_for(current, offered, &signed(&[7; 8], &format!("version:{offered}"))), Some(Key::Release), "a stranger's key: Tauri refuses it");
+            assert_eq!(key_for(current, offered, "not a signature"), Some(Key::Release));
+        }
+    }
+
+    /// The app on `current`, and a feed that answers `first` and then `second`, each a version and its signature. What is offered in the end, and the keys the feed was asked with.
+    fn looks(current: &'static str, first: (&str, String), second: (&str, String)) -> (Option<String>, Vec<Key>) {
+        struct Fake(&'static str, String, String);
+        impl Offer for Fake { fn parts(&self) -> (&str, &str, &str) { (self.0, &self.1, &self.2) } }
+        let asked = Mutex::new(Vec::new());
+        let found = tauri::async_runtime::block_on(choose(|key| {
+            let mut keys = asked.lock().unwrap();
+            let (version, signature) = if keys.is_empty() { &first } else { &second };
+            keys.push(key);
+            let answer = Fake(current, version.to_string(), signature.clone());
+            async move { Ok(Some(answer)) }
+        })).unwrap();
+        (found.map(|u| u.1), asked.into_inner().unwrap())
+    }
+
+    #[test]
+    fn a_feed_that_answers_differently_the_second_time_does_not_bring_out_a_release_with_the_beta_key() {
+        let beta = label_of(BETA_KEY).unwrap().0;
+        let sig = |v: &str| signed(&beta, &format!("version:{v}"));
+        let good = || ("2.0.1-beta.2", sig("2.0.1-beta.2"));
+        assert_eq!(looks("2.0.1-beta.1", good(), good()), (Some("2.0.1-beta.2".into()), vec![Key::Release, Key::Beta]));
+        assert_eq!(looks("2.0.1-beta.1", good(), ("2.0.1", sig("2.0.1"))).0, None, "a release signed with the beta key");
+        assert_eq!(looks("2.0.1-beta.1", good(), ("2.0.9-beta.1", sig("2.0.1-beta.2"))).0, None, "a signature made for another beta");
+        assert_eq!(looks("2.0.0", good(), good()), (None, vec![Key::Release]), "a release app never asks with the beta key");
+        assert_eq!(looks("2.0.0", ("2.0.1", signed(&[7; 8], "version:2.0.1")), good()), (Some("2.0.1".into()), vec![Key::Release]), "held against the release key by Tauri");
+    }
+
+    #[test]
+    fn the_beta_key_is_one_tauris_verifier_reads_and_not_the_release_key() {
+        let text = String::from_utf8(unbase64(BETA_KEY).unwrap()).unwrap();
+        PublicKey::decode(&text).expect("the beta key parses");
+        assert!(!include_str!("../tauri.conf.json").contains(BETA_KEY));
+        let hex: String = unbase64(text.lines().nth(1).unwrap()).unwrap()[10..].iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "aa6daf180d6a013cf0d49495bc6b2ea6901ea0a066e52ae821901cfc0d65da3c");
     }
 
     #[test]

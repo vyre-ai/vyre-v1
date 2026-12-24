@@ -109,7 +109,7 @@ export type Msg =
   | { k: 'note'; t: string; to?: string }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
-  | { k: 'fail'; t: string; why?: string; turn?: string; ai?: true; ask?: string; askName?: string }
+  | { k: 'fail'; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
   | { k: 'pass'; from: string; to: string; why: string }
   | { k: 'subs'; by: string; n: number; t: string; m: string };
 

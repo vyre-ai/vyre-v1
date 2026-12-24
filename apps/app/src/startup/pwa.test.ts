@@ -8,6 +8,9 @@ const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PUBLIC = path.join(APP, "public");
 const HTML = fs.readFileSync(path.join(APP, "app", "+html.tsx"), "utf8");
 
+// These pages open in time, so the wait for a page that never opens (load-again.ts) does not run out in them.
+const NEVER_OPENED_MS = 20_000;
+
 test("PWA manifest declares an installable standalone Vyre app", () => {
   const manifestPath = path.join(PUBLIC, "manifest.json");
   assert.ok(fs.existsSync(manifestPath), "apps/app/public/manifest.json must ship with the web export");
@@ -151,7 +154,7 @@ test("the desktop app never registers the service worker: the window has the she
         },
       },
       addEventListener: (type: string, fn: () => void) => on.set(type, fn),
-      setTimeout: (fn: () => void) => timers.push(fn),
+      setTimeout: (fn: () => void, ms = 0) => void (ms < NEVER_OPENED_MS && timers.push(fn)),
     };
     const window = { ...win, ...extra };
     new Function(...Object.keys(win), "window", bootScript())(...Object.values(win), window);
@@ -191,7 +194,7 @@ test("on a phone address the relay shell's worker carries the page, and the app 
         },
       },
       addEventListener: (type: string, fn: () => void) => on.set(type, fn),
-      setTimeout: (fn: () => void) => fn(),
+      setTimeout: (fn: () => void, ms = 0) => void (ms < NEVER_OPENED_MS && fn()),
     };
     new Function(...Object.keys(win), "window", bootScript())(...Object.values(win), win);
     on.get("load")?.();
@@ -235,7 +238,7 @@ test("a page held by the relay's worker on an origin that answers as a Space ret
         },
       },
       addEventListener: (type: string, fn: () => void) => on.set(type, fn),
-      setTimeout: (fn: () => void) => fn(),
+      setTimeout: (fn: () => void, ms = 0) => void (ms < NEVER_OPENED_MS && fn()),
     };
     new Function(...Object.keys(win), "window", bootScript())(...Object.values(win), win);
     on.get("vyre:usable")?.();

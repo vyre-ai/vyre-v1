@@ -32,7 +32,8 @@ test("the tile opens the goal", async () => {
 test("the overview reads each objective against its target, the threads, what waits, what needs a person and the money", async () => {
   const r = await rig("goal");
   const h = r.html();
-  assert.match(h, /<b>3 of 10 calls booked<\/b>, read from the calendar\. About 22 January at this pace\./);
+  assert.match(h, /<dt>Progress<\/dt><dd><p>Read from the calendar\.<\/p>/, "the big number says 3 of 10, so it is not said twice");
+  assert.equal(h.split("calls booked").length - 1, 1);
   assert.match(h, /<b>7\.9% of emails replied<\/b> \(19 of 240\), read from Instantly\. The line is 5%\./);
   assert.match(h, /Sage is checking 94 new emails, step 6 of 10\. Otto is reading version 3 of the email, step 2 of 5\./);
   assert.match(h, /Mira’s follow-ups are waiting for this Mac, 59 to go\./);

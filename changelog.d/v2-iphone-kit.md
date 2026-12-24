@@ -1,0 +1,1 @@
+- The iPhone app has its base, VyreKit: sign in with a second step, the chat list, one chat with the answer as it is written, and a send queue that neither loses a message nor sends it twice. It has no screens yet.

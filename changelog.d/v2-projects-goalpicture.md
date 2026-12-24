@@ -1,0 +1,4 @@
+- A goal that is over shows how far it got as one picture with its count said once, instead of the same count three times.
+- The goal page draws each agent with its own face, not a letter.
+- Pressing a thread on a goal opens the chat the work was done in, for anyone who may open that chat.
+- A project's main chat says the project's name once, in the bubble. Huddle and the chat's other buttons stand beside it on the same line. A thread with a name of its own still shows that name.

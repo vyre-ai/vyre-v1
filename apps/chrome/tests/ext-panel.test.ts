@@ -782,7 +782,7 @@ test("the pickers: people and channels, and the person's goals with a number, ar
     [{ id: "chn_mkt", threadId: "thr_mkt", name: "marketing" }],
     "an archived channel is not offered",
   );
-  assert.deepEqual(((await f.app.op("people.list", { q: "ali" })) as { people: unknown }).people, [{ id: "usr_alina", name: "Alina" }]);
+  assert.deepEqual(((await f.app.op("people.list", { q: "ali" })) as any).people, [{ id: "usr_alina", name: "Alina" }]);
   const goals: any = await f.app.op("goals.pick", {});
   assert.deepEqual(
     goals.goals,

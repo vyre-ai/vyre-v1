@@ -285,6 +285,7 @@ function fakeRepo(): string {
     fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
     fs.writeFileSync(path.join(root, f), text);
   };
+  for (const f of ["LICENSE", "NOTICE", "LICENSE-APACHE"]) put(f, "terms\n");
   put("images/vyred/compose.server.yml", "services: {}\n");
   put("images/vyred/Caddyfile", ":80\n");
   put("scripts/install/linux/vyre-server", "#!/bin/sh\n");
@@ -356,6 +357,8 @@ test("the server tarball holds every file the installer insists on, under one fo
   const r = packServer({ root, outDir: out, version: "1.4.0", images: { VYRE_IMAGE: DIGEST } });
   const names = tarList(r.file);
   for (const f of SERVER_FILES) assert.ok(names.includes(`vyre-1.4.0/${f}`), f);
+  // whoever gets a copy gets the terms
+  for (const f of ["LICENSE", "NOTICE", "LICENSE-APACHE"]) assert.ok(names.includes(`vyre-1.4.0/${f}`), f);
   assert.ok(
     names.every((n) => n.startsWith("vyre-1.4.0/")),
     "one top folder",

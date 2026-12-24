@@ -101,7 +101,7 @@ export function makeSample(): SampleSet {
       pace: "At this pace, 10 by about 22 January.", started: "Started by Jordan on 1 December", lead: "mira", owner: "jordan", budget: st.budget, spent: 212, reportAt: "17:00",
       asOf: "As of Friday 12 December, 13:45", names,
       objectives: [
-        { bold: "3 of 10 calls booked", rest: ", read from the calendar. About 22 January at this pace." },
+        { bold: "3 of 10 calls booked", rest: ", read from the calendar. About 22 January at this pace.", after: "Read from the calendar." },
         { bold: "7.9% of emails replied", rest: " (19 of 240), read from Instantly. The line is 5%." },
       ],
       funnel: [["Found", 1240, "leads"], ["Fit", 412, "leads"], ["Verified", 318, "leads"], ["Emailed", 240, "pipeline"], ["Replied", 19, "replies"], ["Interested", 6, "pipeline"], ["Booked", 3, "pipeline"]]

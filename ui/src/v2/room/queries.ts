@@ -90,7 +90,7 @@ export interface Item {
 }
 
 export type Message =
-  | (Item & { k: "m"; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean })
+  | (Item & { k: "m"; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string })
   | (Item & { k: "note"; by?: string; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
@@ -112,11 +112,14 @@ export interface Composer {
   lead: string;
   /** the colleague the box writes to, in a chat between two people */
   to?: string;
-  models: { id: string; name: string }[];
-  accounts: { id: string; name: string; sub: string }[];
+  models: { id: string; name: string; provider?: string }[];
+  accounts: { id: string; name: string; sub: string; provider?: string }[];
   model: string;
   account: string;
 }
+
+/** The two lists of the composer for one chat and the agent written to. */
+export type Brain = Pick<Composer, "models" | "accounts" | "model" | "account">;
 
 export interface Queries {
   /** whether the project runs or is paused (pause.ts); null where there is nothing to pause */
@@ -135,9 +138,12 @@ export interface Queries {
   "room.thread": { in: { thread: string }; out: ThreadView };
   /** the one page of this chat, to paste elsewhere */
   "room.brief": { in: { thread: string }; out: string };
+  "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
   "room.composer": { in: { project: string }; out: Composer };
   "room.people": { in: { project: string }; out: Person[] };
   "room.last": { in: { project: string }; out: string | null };
+  /** the chats and channels a message can be passed on to */
+  "room.forward_to": { in: Record<string, never>; out: { id: string; name: string }[] | null };
   /** what a held approval asks, from its task: the question and what happens; null when not available */
   "room.hold": { in: { task: string }; out: RawHold | null };
   /** the current text of a file a held edit would change, to show the lines that change; null when not available */
@@ -154,7 +160,7 @@ export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
-  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; model?: string; account?: string }; out: { ok: boolean } };
+  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean } };
   "room.stop": { in: { thread: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
@@ -169,6 +175,13 @@ export interface Actions {
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** asks an agent, by name, to answer one message */
   "room.ask": { in: { thread: string; message: string; agent: string; name: string; me: string }; out: { ok: boolean } };
+  "room.message.heart": { in: { thread: string; message: string; remove: boolean }; out: { ok: boolean } };
+  "room.message.edit": { in: { thread: string; message: string; text: string }; out: { ok: boolean } };
+  "room.message.delete": { in: { thread: string; message: string }; out: { ok: boolean } };
+  "room.message.pin": { in: { thread: string; message: string }; out: { ok: boolean } };
+  "room.message.unpin": { in: { thread: string; message: string }; out: { ok: boolean } };
+  "room.message.task": { in: { thread: string; message: string; key: string }; out: { ok: boolean } };
+  "room.message.forward": { in: { thread: string; message: string; to: string; key: string }; out: { ok: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
 }

@@ -16,7 +16,11 @@ import type { Absent } from "./absent.ts";
 import { kidsView, nowView, sideView, unaskedView, unledView } from "./side.ts";
 import { draftView, goalButtons, pausedView } from "./start.ts";
 import { waitingForLead } from "./unled.ts";
+import { editBox, editing, goneRow, msgBar, quoted, quoteLine } from "./msg-view.ts";
+import type { MsgUi } from "./msg.ts";
 import { h, textWithLinks } from "./vnode.ts";
+import { mdNodes } from "../md.ts";
+import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -52,6 +56,8 @@ export interface RoomState {
   sending: Record<string, boolean>;
   /** one plain sentence when an action was refused or failed; gone at the next action */
   notice: string | null;
+  /** what is open on a message: its menu, an edit, the one being answered, the ones just deleted */
+  msg?: MsgUi;
   /** the project's pause; null or absent for a chat with no project */
   pause?: PauseState | null;
   /** the id the window is opened with, and the goals of this chat that wait for Start */
@@ -78,6 +84,8 @@ export interface RoomState {
 }
 
 const ICONS: Record<string, string[]> = {
+  heart: ["M12 20s-8-4.9-8-10.6C4 6.4 6.1 5 8.3 5c1.6 0 2.9.9 3.7 2.2C12.8 5.9 14.1 5 15.7 5 17.9 5 20 6.4 20 9.4 20 15.1 12 20 12 20z"],
+  reply: ["M9 15l-5-5 5-5", "M4 10h10a6 6 0 016 6v3"],
   down: ["M6 9l6 6 6-6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
   plus: ["M12 5v14", "M5 12h14"],
@@ -92,6 +100,7 @@ const ICONS: Record<string, string[]> = {
   image: ["M4 5h16v14H4z", "M4 16l5-5 4 4 3-3 4 4"],
   hold: ["M12 7v5l3 2", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"],
   plus2: ["M12 8v8", "M8 12h8"],
+  mic: ["M12 3.750a2.750 2.750 0 0 1 2.750 2.750v5a2.750 2.750 0 0 1-5.500 0v-5A2.750 2.750 0 0 1 12 3.750z", "M6 11.500a6 6 0 0 0 12 0", "M12 17.500v2.750"],
   search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
   check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
@@ -144,6 +153,8 @@ export function headView(s: RoomState): VNode {
   const hd = s.head;
   if (!hd) return h("header", { cls: "rm-head" });
   const fit = s.fit;
+  /* the project's name says it already: in a window the pill does (shell/footer.css) */
+  const same = onMain(s) || hd.thread.name === hd.project.name;
   const showTrend = fit.trend && hd.trend && hd.trend.length > 1;
   return h(
     "header",
@@ -153,15 +164,15 @@ export function headView(s: RoomState): VNode {
     hd.solo ? h("span", { cls: "rm-proj solo", attrs: { title: hd.thread.name } }, hd.thread.name) : h("span", { cls: "rm-proj", attrs: { title: hd.project.name } }, fit.longName ? hd.project.name : hd.project.short),
     hd.solo || (s.side && onMain(s)) ? null : h(
       "button",
-      { cls: "rm-thread" + (s.menu.open ? " on" : ""), act: "menu", attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open), "aria-label": "Threads, now " + hd.thread.name, title: "Threads" } },
+      { cls: "rm-thread" + (same ? " same" : "") + (s.menu.open ? " on" : ""), act: "menu", attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open), "aria-label": "Threads, now " + hd.thread.name, title: "Threads" } },
       h("b", null, hd.thread.name),
-      icon("down"),
+      icon(same ? "branch" : "down"),
     ),
     showTrend ? h("span", { cls: "rm-trend", attrs: { "aria-hidden": "true" } }, h("svg", { svg: true, cls: "spark", attrs: { viewBox: "0 0 44 16", width: "44", height: "16" } }, h("polyline", { svg: true, attrs: { points: sparkPoints(hd.trend ?? [], 44, 16) } }))) : null,
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button" } }, "Huddle") : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, icon("mic"), h("span", null, "Huddle")) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -244,16 +255,20 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
   switch (m.k) {
     case "m": {
       const mine = m.by === s.me;
-      const cont = h("button", { cls: "ib mt", act: "continue", data: { id: m.id }, attrs: { type: "button", "aria-label": "Continue in a new thread", title: "Continue in a new thread" } }, icon("branch"));
+      const bar = msgBar(s, m, mine);
+      const box = editing(s, m) ? editBox(s.msg?.edit?.why) : null;
+      const to = m.replyTo ? quoted(s, m.replyTo) : null;
+      const marks = [m.edited ? "edited" : "", m.pinned ? "pinned" : ""].filter(Boolean).join(", ");
+      const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
         const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
-        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null, m.blocks?.map(blockView), h("div", { cls: "tm" }, m.at, seen), cont));
+        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, m.at, mark, seen), bar));
       }
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), cont), h("p", null, textWithLinks(m.text)), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar), to, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -296,7 +311,7 @@ export function listView(s: RoomState): VNode {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
-      out.push(msgView(s, e.msg, lastMineId));
+      out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId)]));
       if (e.msg.k === "m" && e.msg.replies) out.push(repliesView(s, e.msg.replies, e.msg.by === s.me));
       const kids = kidsView(s, e.msg.id);
       if (kids) out.push(kids);
@@ -377,7 +392,7 @@ function popView(s: RoomState): VNode | null {
   if (s.pop === "lead")
     return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
   const rows = s.pop === "model" ? c.models.map((m) => ({ id: m.id, t: m.name, on: s.model === m.id })) : c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
-  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": s.pop === "model" ? "Model" : "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)));
+  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": s.pop === "model" ? "Model" : "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)), s.pop === "account" ? h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account") : null);
 }
 
 export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
@@ -415,6 +430,7 @@ export function composerView(s: RoomState): VNode {
           sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, "Sending\u2026") : null,
         )
       : null,
+    c ? quoteLine(s) : null,
     c
       ? h(
           "div",

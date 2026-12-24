@@ -40,24 +40,105 @@
 
   const SECRET_NAME =
     /pass(word|code|wd)?\b|\bpwd\b|\bpin\b|cvc|cvv|card.?num|security.?code|\botp\b|one.?time|totp|2fa|mfa|verification.?code|\bssn\b/i;
-  /** Whether a field holds something that must never be recorded, judged only from its attributes. Returns "password", "code", "card" or "". @param {any} el */
+  // a password field stays one after "Show password" turned it into a plain field; the picture taker (worker/shot.js) reads this too
+  const passwords = (ns.passwords = ns.passwords || new WeakSet());
+  /** Whether a field holds something that must never be recorded. Returns "password", "code", "card" or "". @param {any} el */
   function secretKind(el) {
+    const kind = kindNow(el);
+    if (kind === "password") passwords.add(el);
+    if (kind === "password" || kind === "code") signSeen(el);
+    return kind || (passwords.has(el) ? "password" : "");
+  }
+  let told = "";
+  /** This page has a password or code field: the worker is told, also in a pause, so no picture is kept of it or of the page after it. @param {any} el */
+  function signSeen(el) {
+    ns.signPath = g.location.pathname;
+    const shown = el.getClientRects().length > 0;
+    const news = `${ns.signPath} ${shown}`;
+    if (told === news || told === `${ns.signPath} true`) return;
+    told = news;
+    send({ type: "vyre.rec.step", kind: "page", url: g.location.href, login: true, shown });
+  }
+  /** Whether this page has or had a password or code field: then nothing typed on it is read (the picture taker asks this too). */
+  const signPage = (ns.signPage = () => {
+    remember();
+    return ns.signPath !== undefined && ns.signPath === g.location.pathname;
+  });
+  /** Look at every field as it is now. It runs before the page can react to a press, so "Show password" pressed first hides nothing from us. */
+  function remember() {
+    for (const el of doc.querySelectorAll("input, textarea")) secretKind(el);
+  }
+  // "Code", "the code we sent you", "6-digit code"; not "Zip code", "Promo code" or "Product code"
+  const PLAIN_CODE =
+    /(^|\b(the|your|this|a|enter|sms|text|login|sign.?in|access|auth\w*|confirm\w*|digit|verify|e-?mail|phone)\W+)code\b/i;
+  // the word in other languages, also inside a longer one ("Bestätigungscode"), unless the field says it is another kind of code
+  const ANY_CODE =
+    /code|k[oó]d|c[oó]d(ig|ic|ul)|koodi|\bm?tan\b|κωδικ|код|קוד|رمز|كود|कोड|รหัส|代码|代碼|验证|驗證|コード|認証|코드|인증/i;
+  const OTHER_CODE =
+    /zip|post(al|code|nummer|leit|a\b|i)|poczt|\bpos\b|plz|promo|coupon|discount|voucher|gift|referral|rabatt|gutschein|produ|prodotto|artik|item|sku|bar.?code|barras|barre|countr|area|dial|currency|language|tax|colou?r|source|почтов|郵便|邮|郵|우편/i;
+  const numeric = (/** @type {any} */ el) =>
+    el.getAttribute("inputmode") === "numeric" ||
+    /^(tel|number)$/.test(el.type) ||
+    /\\d|0-9/.test(el.getAttribute("pattern") || "");
+  /** @param {any} el @param {string} label */
+  const isCode = (el, label) =>
+    PLAIN_CODE.test(label) ||
+    (!OTHER_CODE.test(`${label} ${el.name} ${el.id}`) &&
+      (ANY_CODE.test(`${label} ${el.name}`) || (numeric(el) && el.getAttribute("maxlength") === "6")));
+  /** One of the boxes of a code that has a box for each digit: four or more alike, one after the other, "Digit 1", "Digit 2". @param {any} el */
+  function isDigitBox(el) {
+    const one = (/** @type {any} */ f) => f.getAttribute("maxlength") === "1";
+    const all = [...(el.form ? el.form.elements : doc.querySelectorAll("input"))].filter(
+      (f) => f.tagName === "INPUT" && f.matches(FIELD),
+    );
+    if (one(el) && all.filter(one).length >= 4) return true;
+    const bare = (/** @type {any} */ f) => nameOf(f).replace(/[\d\W_]+/g, "");
+    const box = (/** @type {any} */ f) =>
+      one(f) || numeric(f) || /digit|ziffer|chiffre|cifra|d[ií]gito/i.test(nameOf(f));
+    if (!box(el)) return false;
+    const mine = bare(el);
+    const alike = (/** @type {any} */ f) => Boolean(f) && box(f) && bare(f) === mine;
+    let from = all.indexOf(el);
+    let to = from;
+    while (alike(all[from - 1])) from--;
+    while (alike(all[to + 1])) to++;
+    // a column of "Quantity" has the same name in every row, a code has none or a number in it
+    return to - from >= 3 && (!mine || nameOf(all[from]) !== nameOf(all[to]));
+  }
+  /** The same, judged only from its attributes as they are now. @param {any} el */
+  function kindNow(el) {
     if (!el || !el.getAttribute) return "";
     const type = String(el.getAttribute("type") || "").toLowerCase();
     const auto = String(el.getAttribute("autocomplete") || "").toLowerCase();
     if (type === "password" || auto.includes("password")) return "password";
     if (auto === "one-time-code") return "code";
     if (/^cc-/.test(auto)) return "card";
-    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
-      const words = `${el.getAttribute("name") || ""} ${el.id || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("placeholder") || ""}`;
+    if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.matches(FIELD)) {
+      const label = nameOf(el);
+      const words = `${el.getAttribute("name") || ""} ${el.id || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("placeholder") || ""} ${label}`;
       if (type !== "email" && type !== "search" && SECRET_NAME.test(words))
         return /otp|one.?time|totp|2fa|mfa|verification/i.test(words)
           ? "code"
           : /card|cvc|cvv|security/i.test(words)
             ? "card"
             : "password";
+      if (type !== "email" && type !== "search" && (isCode(el, label) || isDigitBox(el))) return "code";
     }
     return "";
+  }
+
+  const USERISH = /user|e-?mail|login|account|phone|member|id\b/i;
+  /** Whether a field is the username of a password on the same page: it is part of the sign-in, so its value is not read either. @param {any} el */
+  function isLoginName(el) {
+    if (el.tagName !== "INPUT") return false;
+    const fields = [...(el.form ? el.form.elements : doc.querySelectorAll("input"))].filter(
+      (f) => f.tagName === "INPUT" && f.matches(FIELD),
+    );
+    const pass = fields.findIndex((f) => secretKind(f) === "password");
+    if (pass < 0) return false;
+    if (String(el.getAttribute("autocomplete") || "").includes("username")) return true;
+    if (fields[pass - 1] !== el) return false;
+    return el.type === "email" || USERISH.test(`${nameOf(el)} ${el.name} ${el.id}`) || Boolean(el.form && pass === 1);
   }
 
   const clip = (/** @type {string} */ s, /** @type {number} */ n) =>
@@ -153,10 +234,20 @@
   /** @param {any} m */
   function step(m) {
     if (paused) return;
-    send({ type: "vyre.rec.step", url: g.location.href, top: isTop, ...m });
+    send({ type: "vyre.rec.step", url: g.location.href, top: isTop, login: signPage(), ...m });
   }
 
   // ---------- what the person does
+
+  remember();
+  for (const type of ["pointerdown", "click", "focusin", "change"]) doc.addEventListener(type, remember, true);
+  doc.addEventListener(
+    "keydown",
+    (/** @type {any} */ e) => {
+      if (e.key === " " || String(e.key).length > 1) remember(); // a letter changes no field, Enter or Space on a button can
+    },
+    true,
+  );
 
   doc.addEventListener(
     "click",
@@ -206,6 +297,14 @@
         step({ kind: "secret", what: secret, target: targetOf(el) });
         return;
       } // .value is never read for these
+      if (isLoginName(el)) {
+        step({ kind: "secret", what: "password", target: targetOf(el) });
+        return;
+      }
+      if (signPage()) {
+        step({ kind: "secret", what: "field", target: targetOf(el) });
+        return;
+      }
       if (el.tagName === "SELECT") {
         const opt = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
         step({ kind: "select", target: targetOf(el), value: clip(opt ? opt.textContent : "", 200) });

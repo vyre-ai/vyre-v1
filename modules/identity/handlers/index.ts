@@ -20,6 +20,7 @@ import {
   whoami,
   securityGet,
 } from "./signin.ts";
+import { scanApprove, scanCancel, scanClaim, scanCollect, scanStart, scanStatus } from "./scan.ts";
 import { claimOwner } from "./claim.ts";
 import {
   acceptCreateAccount,
@@ -56,6 +57,12 @@ export const handlers = {
   "identity.reset_complete": resetComplete,
   "identity.reset_preview": resetPreview,
   "identity.reset_start": resetStart,
+  "identity.scan_approve": scanApprove,
+  "identity.scan_cancel": scanCancel,
+  "identity.scan_claim": scanClaim,
+  "identity.scan_collect": scanCollect,
+  "identity.scan_start": scanStart,
+  "identity.scan_status": scanStatus,
   "identity.security.get": securityGet,
   "identity.sign_in": signIn,
   "identity.sign_in_options": signInOptions,

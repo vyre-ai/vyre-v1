@@ -1,0 +1,1 @@
+- Releases: the Mac and Windows apps are built once and their tests run beside each other on machines of their own; Mac and Windows can be asked for separately. The license checker is a ready-made program pinned by its checksum.

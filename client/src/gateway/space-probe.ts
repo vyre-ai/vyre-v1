@@ -106,11 +106,8 @@ export async function probeDirectSpace(address: string, o: ProbeOptions = {}): P
   }
 }
 
-/**
- * The Space id the address answers with (its /healthz), or null when nothing there answers as a Space server (a timeout, another kind of server, an answer of the wrong shape, an older server whose /healthz a
- * desktop app cannot read). Asked before a stored token is sent anywhere again: a token goes only to the Space that issued it.
- */
-export async function spaceIdAt(address: string, o: ProbeOptions = {}): Promise<string | null> {
+/** What a Space server at this address says about itself, or null when none answers there. */
+async function healthAt(address: string, o: ProbeOptions): Promise<Record<string, unknown> | null> {
   let base: string;
   try {
     const u = new URL(address);
@@ -130,10 +127,24 @@ export async function spaceIdAt(address: string, o: ProbeOptions = {}): Promise<
         signal,
       });
       if (res.status !== 200 || !/^application\/json\b/i.test(res.headers.get("content-type") ?? "")) return null;
-      const body = await res.json();
-      return spaceHealth(body) ? (body as { space: string }).space : null;
+      const body: unknown = await res.json();
+      return isObj(body) && spaceHealth(body) ? body : null;
     });
   } catch {
     return null;
   }
+}
+
+/**
+ * The Space id the address answers with (its /healthz), or null when nothing there answers as a Space server (a timeout, another kind of server, an answer of the wrong shape, an older server whose /healthz a
+ * desktop app cannot read). Asked before a stored token is sent anywhere again: a token goes only to the Space that issued it.
+ */
+export async function spaceIdAt(address: string, o: ProbeOptions = {}): Promise<string | null> {
+  return ((await healthAt(address, o))?.["space"] as string | undefined) ?? null;
+}
+
+/** The version the Space server at the address says it runs, or null when none answers there or it does not say. */
+export async function spaceVersionAt(address: string, o: ProbeOptions = {}): Promise<string | null> {
+  const v = (await healthAt(address, o))?.["version"];
+  return typeof v === "string" && v !== "" ? v : null;
 }

@@ -1,0 +1,1 @@
+- The Forum moves: new posts slide in without moving what you read, a post opens out of its row, your own post and the heart show at once, and the last known list shows while the new one loads. With reduce motion, things only fade.

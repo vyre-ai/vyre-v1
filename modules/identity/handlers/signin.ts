@@ -11,6 +11,7 @@ import {
   burnVerify,
   checkVerifier,
   currentSessionId,
+  onlyFromComputer,
   endSessionRow,
   issueSession,
   lockedFor,
@@ -25,6 +26,9 @@ import {
   peekCode,
   putCode,
   raise,
+  sessionLive,
+  sha,
+  sha256hex,
   spendCode,
   USERNAME,
 } from "../projections.ts";
@@ -270,31 +274,35 @@ export async function securityGet(ctx: IdentityCtx, _input: Record<string, never
 }
 
 // ---- pairing: one stack for the app, the extension and the daemon
-/** What a pair code may become: a code made for the phone redeems only as a phone, one for the extension only as the extension, one for the local daemon only as a daemon. "app" keeps the three app classes. */
+/** What a pair code may become. Never a phone: whoever saw the code first would be in, so a phone comes in by a scan and the number it shows (scan.ts). */
 const PAIR_CLASSES: Record<string, readonly string[]> = {
-  phone: ["phone"],
   extension: ["extension"],
   daemon: ["daemon"],
-  app: ["desktop", "web", "phone"],
+  app: ["desktop", "web"],
 };
 
 /** A code made for the extension may be bound to a value only that extension holds: the code is kept with the hash of it, and redeeming needs the value itself. Someone who reads the code off a screen cannot use it. */
 const BOUND = "#";
-const sha256hex = async (v: string): Promise<string> =>
-  Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))), (x) =>
-    x.toString(16).padStart(2, "0"),
-  ).join("");
 
 export async function pairCreate(
   ctx: IdentityCtx,
   input: { purpose: "app" | "phone" | "extension" | "daemon"; challenge?: string },
 ) {
   const a = me(ctx);
+  onlyFromComputer(ctx, a.person_id);
+  if (input.purpose === "phone")
+    raise(ctx.trace.traceId, "validation.precondition_failed", "A phone is let in with Add your iPhone: scan the picture, then type the number the phone shows.");
   const code = pairCode();
   if (input.challenge !== undefined && input.purpose !== "extension")
     raise(ctx.trace.traceId, "validation.bad_input", "only a code for the extension is bound to a value");
   const stored = input.challenge ? `${input.purpose}${BOUND}${input.challenge.toLowerCase()}` : input.purpose;
   const expiresAt = putCode(ctx, "pair", a.person_id, normCode(code), PAIR_TTL_MS, stored);
+  const [sessionId, deviceId] = [currentSessionId(ctx, a.person_id), ctx.device ?? ctx.session?.deviceId];
+  if (sessionId && deviceId)
+    ctx.db.run(
+      `INSERT INTO identity_code_makers (code_hash, session_id, device_id) VALUES (?, ?, ?)`,
+      sha(`pair:${normCode(code)}`), sessionId, deviceId,
+    );
   return { code, expiresAt };
 }
 
@@ -303,11 +311,12 @@ export async function pairRedeem(
   input: Device & { code: string; verifier?: string },
 ): Promise<SignInOut> {
   let spent: { personId: string; purpose: string | null };
+  let letInBy: string | undefined;
   try {
     // the purpose is checked before the code is spent: a code for one kind of device is refused for another, and stays good for the right one
     const peeked = peekCode(ctx, "pair", normCode(input.code));
     const [purpose, bound] = peeked.purpose === null ? [null, null] : peeked.purpose.split(BOUND);
-    if (purpose !== null && !(PAIR_CLASSES[purpose] ?? []).includes(input.deviceClass))
+    if (input.deviceClass === "phone" || (purpose !== null && !(PAIR_CLASSES[purpose] ?? []).includes(input.deviceClass)))
       raise(ctx.trace.traceId, "auth.invalid_code");
     // a bound code opens only for the one who holds the value it was bound to; a wrong or missing value spends nothing, so the real extension can still redeem it
     if (bound) {
@@ -315,6 +324,14 @@ export async function pairRedeem(
       if (given.length !== 64 || !sameMac(given, bound.padEnd(64, "0").slice(0, 64)))
         raise(ctx.trace.traceId, "auth.invalid_code");
     }
+    // a code ends with the sign-in that made it
+    const maker = ctx.db.all(
+      `SELECT session_id, device_id FROM identity_code_makers WHERE code_hash = ?`,
+      sha(`pair:${normCode(input.code)}`),
+    )[0] as { session_id: string; device_id: string } | undefined;
+    if (maker && !sessionLive(ctx, peeked.personId, maker.device_id, maker.session_id))
+      raise(ctx.trace.traceId, "auth.invalid_code");
+    letInBy = maker?.device_id;
     spent = spendCode(ctx, "pair", normCode(input.code));
   } catch (e) {
     noteFail(ctx, undefined, "pair", "bad_code");
@@ -323,7 +340,7 @@ export async function pairRedeem(
   const a = accountById(ctx, spent.personId);
   if (!a) raise(ctx.trace.traceId, "auth.invalid_code");
   // a code opens a session on a trusted device, so no second factor is asked; the code itself came from a signed-in device
-  return await issueSession(ctx, a, input, "pair");
+  return await issueSession(ctx, a, input, "pair", letInBy ? { letInBy } : {});
 }
 
 // ---- TOTP

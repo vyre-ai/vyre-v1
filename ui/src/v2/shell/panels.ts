@@ -23,7 +23,7 @@ export function accountHtml(o: AccountOpts): string {
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
-    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}` +
+    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
     `<i class="sep"></i><div class="x7-mi">${icon("open-tool", "opts", "Customize").replace('data-act="open-tool"', 'data-act="open-tool" data-k="customize"')}${icon("open-tool", "gear", "Settings").replace('data-act="open-tool"', 'data-act="open-tool" data-k="settings"')}${icon("away-toggle", "moon", "Away", "x7-awayb")}<span class="sp"></span>${icon("signout", "signout", "Sign out")}</div></div>`
   );
 }

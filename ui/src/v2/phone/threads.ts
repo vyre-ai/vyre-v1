@@ -77,7 +77,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'note':
       return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
     case 'fail':
-      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
+      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
     case 'settled': {
       const on = !!open['n' + i];
       const has = m.body.length > 0;

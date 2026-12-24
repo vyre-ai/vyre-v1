@@ -12,6 +12,7 @@ export const NOW = 1_760_000_000_000;
 export const TRACE = "0123456789abcdef0123456789abcdef";
 export const SPACE = "spc_test";
 export const MIGRATION = fileURLToPath(new URL("../migrations/0001_devices.sql", import.meta.url));
+const LET_IN = fileURLToPath(new URL("../migrations/0002_let_in.sql", import.meta.url));
 
 type Cell = string | number | null;
 export type Row = Record<string, Cell>;
@@ -247,7 +248,7 @@ export class FakeDevicesDb implements RawDb {
   readonly log: string[] = [];
 
   constructor(migrationPath: string = MIGRATION) {
-    this.tables = parseMigration(readFileSync(migrationPath, "utf8"));
+    this.tables = parseMigration(readFileSync(migrationPath, "utf8") + (migrationPath === MIGRATION ? `\n${readFileSync(LET_IN, "utf8")}` : ""));
   }
 
   rows(table: string): Row[] {

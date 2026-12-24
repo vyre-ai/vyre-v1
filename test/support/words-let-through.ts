@@ -38,7 +38,7 @@ const BY_MODULE: Record<string, string> = {
   hooks: "ask_admin fire set",
   hubspot: "push_object",
   huddles: "bring guest_act heard signal",
-  identity: "change_password claim_owner github_link github_sign_in keys_put link_account pair_redeem passkey_register passkey_remove recovery_fetch recovery_restore recovery_save reset_complete sign_in sso_join_start sso_link sso_sign_in totp_confirm totp_remove verify_second_factor",
+  identity: "change_password claim_owner github_link github_sign_in keys_put link_account pair_redeem passkey_register passkey_remove recovery_fetch recovery_restore recovery_save reset_complete scan_claim scan_collect sign_in sso_join_start sso_link sso_sign_in totp_confirm totp_remove verify_second_factor",
   import: "commit",
   inbox: "link_message match_new unmatch",
   install: "apply from_link",

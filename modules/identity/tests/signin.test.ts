@@ -23,7 +23,7 @@ function secretOf(setupUri: string): string {
 const stepNow = (ms: number) => Math.floor(ms / 30_000);
 
 test("every identity capability has a handler and the migration tables exist", () => {
-  assert.equal(Object.keys(handlers).length, 32); // 28 with identity.recovery_fetch (sealed one-use recovery challenge), 29 with identity.security.get, 30 with identity.sso_link, 31 with identity.sso_join_start, 32 with identity.link_account
+  assert.equal(Object.keys(handlers).length, 38); // 28 with identity.recovery_fetch (sealed one-use recovery challenge), 29 with identity.security.get, 30 with identity.sso_link, 31 with identity.sso_join_start, 32 with identity.link_account, 38 with the six identity.scan_ calls
   const sql = readFileSync(new URL("../migrations/0001_identity.sql", import.meta.url), "utf8");
   for (const t of [
     "identity_space",
@@ -346,19 +346,36 @@ test("sessions: sign out ends one, age ends none (a Space stays signed in), whoa
   assert.ok(sessionOfToken(h.anon, b.session!.token), "a session older than 30 days still resolves");
 });
 
+test("a code from before, for a phone or for anything, lets no phone in", async () => {
+  const h = await world();
+  for (const purpose of ["phone", null]) {
+    const { code } = await handlers["identity.pair_create"](h.as(P.personId), { purpose: "app" });
+    h.db.run("UPDATE identity_codes SET purpose = ? WHERE kind = 'pair' AND used_at IS NULL", purpose);
+    await assert.rejects(
+      handlers["identity.pair_redeem"](h.anon, { code, deviceName: "x", deviceClass: "phone" }),
+      (e) => codeOf(e) === "auth.invalid_code",
+      `made for ${purpose}`,
+    );
+  }
+});
+
 test("a pair code opens only the kind of device it was made for, and a refusal leaves it good for the right one", async () => {
   const h = await world();
-  const phone = await handlers["identity.pair_create"](h.as(P.personId), { purpose: "phone" });
-  for (const deviceClass of ["desktop", "web", "extension", "daemon"] as const) {
+  // a phone comes in by a scan and its number; a code would be good for whoever saw it first
+  await assert.rejects(
+    handlers["identity.pair_create"](h.as(P.personId), { purpose: "phone" }),
+    (e) => codeOf(e) === "validation.precondition_failed",
+  );
+  const app = await handlers["identity.pair_create"](h.as(P.personId), { purpose: "app" });
+  for (const deviceClass of ["phone", "extension", "daemon"] as const) {
     await assert.rejects(
-      handlers["identity.pair_redeem"](h.anon, { code: phone.code, deviceName: "x", deviceClass }),
+      handlers["identity.pair_redeem"](h.anon, { code: app.code, deviceName: "x", deviceClass }),
       (e) => codeOf(e) === "auth.invalid_code",
-      `a phone code is not a ${deviceClass}`,
+      `an app code is not a ${deviceClass}`,
     );
   }
   assert.equal(
-    (await handlers["identity.pair_redeem"](h.anon, { code: phone.code, deviceName: "Phone", deviceClass: "phone" }))
-      .status,
+    (await handlers["identity.pair_redeem"](h.anon, { code: app.code, deviceName: "Mac", deviceClass: "desktop" })).status,
     "ok",
   );
   const ext = await handlers["identity.pair_create"](h.as(P.personId), { purpose: "extension" });

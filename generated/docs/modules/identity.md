@@ -4,7 +4,7 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: access, members.
 
-## Capabilities (32)
+## Capabilities (38)
 
 - [identity.change_password](../capabilities/identity.change_password.md): Change my own password; keys are re-wrapped on the device first
 - [identity.claim_owner](../capabilities/identity.claim_owner.md): Claim a fresh Space as its owner with the one-time link: pick a username and password, store the wrapped keys, and sign in
@@ -24,6 +24,12 @@ Requires: access, members.
 - [identity.reset_complete](../capabilities/identity.reset_complete.md): The person sets a new password from the reset link and makes fresh keys
 - [identity.reset_preview](../capabilities/identity.reset_preview.md): Admin: what a password reset would lose for this person (Mine items, private chats, personal memory) and whether a recovery code exists
 - [identity.reset_start](../capabilities/identity.reset_start.md): Admin: start a password reset and get a one-time link for the person (valid 24 hours); their other devices are signed out
+- [identity.scan_approve](../capabilities/identity.scan_approve.md): Let the phone in by typing the number it shows; a wrong number ends the try
+- [identity.scan_cancel](../capabilities/identity.scan_cancel.md): Close the picture: it lets nobody in any more
+- [identity.scan_claim](../capabilities/identity.scan_claim.md): A phone scanned the picture: it gets the number to show, and nothing else
+- [identity.scan_collect](../capabilities/identity.scan_collect.md): The phone that scanned fetches its sign-in, once, after the person said yes
+- [identity.scan_start](../capabilities/identity.scan_start.md): Show a picture a phone can scan to be let in (valid one minute; ends the one shown before)
+- [identity.scan_status](../capabilities/identity.scan_status.md): How a scan is going: waiting, a phone is there, let in, or ended and why
 - [identity.security.get](../capabilities/identity.security.get.md): My sign-in in this Space: when the password last changed, the linked GitHub account, whether an authenticator app is set and the passkeys (Settings > Sign-in and devices)
 - [identity.sign_in](../capabilities/identity.sign_in.md): Sign in with Space, username and password; asks for the second factor when one is set
 - [identity.sign_in_options](../capabilities/identity.sign_in_options.md): What the sign-in page offers for this Space: name, logo, key fingerprint, password, GitHub, SSO providers, second factor floor

@@ -65,11 +65,11 @@ test("a person finds the agents they can see by name, and no one else's private 
   assert.deepEqual(await titles(h.owner, "reads the harbor"), ["Quillfeather"], "and by its role");
   // an Assistant is private to its person (the service may not read it, so it is never in the shared index): found by its person, by no one else
   const mine = await titles(h.owner, "assistant");
-  const borisTitles = await titles(b, "assistant");
+  const bilals = await titles(b, "assistant");
   assert.equal(mine.length, 1, `the owner finds their own Assistant: ${JSON.stringify(mine)}`);
-  assert.equal(borisTitles.length, 1, `Boris finds his own Assistant: ${JSON.stringify(borisTitles)}`);
-  assert.notDeepEqual(mine, borisTitles, "and not each other's");
-  assert.ok(!borisTitles.some((t) => mine.includes(t)), "Boris does not find the owner's Assistant");
-  assert.ok(!mine.some((t) => borisTitles.includes(t)), "the owner does not find Boris's");
+  assert.equal(bilals.length, 1, `Boris finds his own Assistant: ${JSON.stringify(bilals)}`);
+  assert.notDeepEqual(mine, bilals, "and not each other's");
+  assert.ok(!bilals.some((t) => mine.includes(t)), "Boris does not find the owner's Assistant");
+  assert.ok(!mine.some((t) => bilals.includes(t)), "the owner does not find Boris's");
   assert.ok(agentId);
 });

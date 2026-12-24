@@ -16,6 +16,8 @@ const deviceRow = t.obj({
   location: t.opt(t.str()),
   revokedAt: t.opt(t.ts()),
   current: t.opt(t.bool()),
+  // the device that let this one in, by a scan or a code
+  letInBy: t.opt(id.device),
 });
 const sessionRow = t.obj({
   id: id.session,
@@ -101,10 +103,11 @@ export default defineManifest({
       out: { device: deviceRow },
       tool: "meta",
     }),
-    write("devices.revoke", "Revoke a device: its sessions end and its replica is purged on next contact", {
+    write("devices.revoke", "Revoke a device: sessions end, its replica is purged", {
       ...V,
       gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
-      in: { deviceId: id.device },
+      // The replica goes at the next contact. andLetIn: also what came in through this device, and through those
+      in: { deviceId: id.device, andLetIn: t.opt(t.bool()) },
       out: ok,
       emits: ["device.revoked", "session.revoked", "epoch.bumped"],
       audit: "always",
@@ -163,7 +166,7 @@ export default defineManifest({
         ...V,
         idem: "key",
         gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
-        in: { person: id.user, name: t.str(), class: klass },
+        in: { person: id.user, name: t.str(), class: klass, letInBy: t.opt(id.device) },
         out: { device: deviceRow, sessionId: id.session },
         emits: ["device.registered", "session.started"],
       },

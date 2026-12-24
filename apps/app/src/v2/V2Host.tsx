@@ -5,6 +5,8 @@ import { ShellRuntimeProvider } from "../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { mark } from "../startup/marks.ts";
 import { webUiStateStore } from "../startup/persisted.ts";
+import { linkMessagesWith } from "../../../../ui/src/v2/message-link.ts";
+import { messageLink } from "../share/rows.ts";
 import { onOpenHeld, takeOpen } from "../shell/reach/open-link.ts";
 import { GuestRoute } from "./GuestRoute.tsx";
 import { browserStore } from "../shell/session/stored.ts";
@@ -14,14 +16,19 @@ import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { forgetBack } from "./older.ts";
 import { FindRoute } from "./FindRoute.tsx";
+import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
+
+const AddPhone = lazyPart(() => import("../places/settings/AddPhone.tsx").then((m) => ({ default: m.AddPhone })));
 
 /** Lifts the app's opening screen (the same mark the v1 shell's first place sets). */
 const lift = (): void => mark("app.usable");
 
 export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
   useEffect(forgetBack, []);
+  const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
   useState(() => keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id)));
+  useState(() => linkMessagesWith(messageLink));
   const [upgraded] = useState(() =>
     newLookThisLoad(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage),
   );
@@ -45,9 +52,17 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
       ) : (
         <>
           <FindRoute onReady={lift}>
-            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} />
+            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} />
           </FindRoute>
           <NewLook show={upgraded} />
+          {addingPhone ? (
+            <AddPhone
+              call={runtime.call}
+              address={(globalThis as { location?: { origin?: string } }).location?.origin ?? ""}
+              now={() => runtime.clock().now}
+              onClose={() => setAddingPhone(false)}
+            />
+          ) : null}
         </>
       )}
     </ShellRuntimeProvider>

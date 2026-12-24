@@ -1,6 +1,6 @@
 # devices.revoke
 
-Revoke a device: its sessions end and its replica is purged on next contact
+Revoke a device: sessions end, its replica is purged
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Revoke a device: its sessions end and its replica is purged on next contact
 ```ts
 type In = {
   deviceId: string;
+  andLetIn?: boolean;
 };
 ```
 
@@ -50,6 +51,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "andLetIn": true,
     "deviceId": "dev_a1b2c3"
   },
   "output": {

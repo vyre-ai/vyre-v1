@@ -2709,7 +2709,7 @@
     {
       "deferred": false,
       "name": "devices_revoke",
-      "summary": "Revoke a device: its sessions end and its replica is purged on next contact",
+      "summary": "Revoke a device: sessions end, its replica is purged",
       "toolset": "meta"
     },
     {

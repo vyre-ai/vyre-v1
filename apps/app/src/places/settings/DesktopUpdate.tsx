@@ -35,6 +35,7 @@ import { WhatsNewSheet } from "../../startup/update/WhatsNewSheet.tsx";
 export function updateLine(check: UpdateCheck | null): string {
   if (!check || check.phase === "checking") return "";
   if (check.phase === "failed") return "";
+  if (check.hold) return `Vyre ${check.version ?? ""} waits`;
   if (check.phase === "available" && check.version) return `Update available ${check.version}`;
   return "Up to date";
 }
@@ -77,8 +78,8 @@ export function AboutBody(p: AboutBodyProps): ReactElement {
       id="about.version"
       first
       label={version ? `Vyre ${version}` : "Vyre"}
-      sub={p.failure && !waiting ? p.failure : sub}
-      subAlert={p.failure !== "" && !waiting}
+      sub={p.desktop && check?.hold && !installing ? check.hold : p.failure && !waiting ? p.failure : sub}
+      subAlert={p.failure !== "" && !waiting && !check?.hold}
       control={
         p.desktop ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

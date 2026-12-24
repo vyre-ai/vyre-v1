@@ -36,7 +36,10 @@ const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const low = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 const listed = (a: readonly string[]): string => (a.length < 2 ? (a[0] ?? "") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 const teamKey = (t: string): string => t.trim().toLowerCase();
+const TOO_OLD = "Your Space runs an older Vyre that cannot do this yet. Update the Space, then try again.";
 export const sentenceOf = (e: unknown): string => {
+  // an app newer than its server asks for something the server does not have
+  if ((e as { code?: unknown } | null)?.code === "validation.unknown_capability") return TOO_OLD;
   const s = (e as { sentence?: unknown } | null)?.sentence;
   return typeof s === "string" && s ? s : "That did not work. Try again.";
 };
@@ -60,7 +63,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   let x: Person | null = null;
   let busy = false;
   let error = "";
-  /** the sentence a failed draft left behind */
+  /** the sentence being read, or the one a failed draft left behind */
   let kept = "";
   let menu: "team" | "share" | null = null;
 
@@ -78,9 +81,11 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   }
 
   function first(): string {
-    // the bar is where they are described; a phone has none over this page, and a failed sentence comes back here
-    const box = `<form class="nf${kept ? "" : " ph"}"><input class="need nm3" value="${esc(kept)}" placeholder="A new hire who..." aria-label="Who is joining" enterkeyhint="send" autocomplete="off"></form>`;
-    return `<div class="nw0"><span class="slp">${face("new", 104, "resting")}</span><h1 class="say2">Who is joining? <span>Describe them like a new hire.</span></h1>${box}${alert()}${busy ? `<p class="qt" role="status">Reading that.</p>` : ""}<p class="bt">For example</p><div class="hnd">${EXAMPLES.map((a) => `<button data-a="idea" data-t="${esc(a)}"><b>${esc(a)}</b></button>`).join("")}</div><p class="qt">Already have one in Claude Code or Codex? <button class="lk" data-a="conn">Bring it here</button></p></div>`;
+    // the bar is where they are described; a phone has none over this page, so it has a box of its own
+    const form = `<form class="nf ph"><input class="need nm3" value="${esc(kept)}" placeholder="A new hire who..." aria-label="Who is joining" enterkeyhint="send" autocomplete="off">${error || busy ? "" : `<button class="b1">Next</button>`}</form>`;
+    const asked = (error || busy) && kept ? `<blockquote class="qte">${esc(kept)}</blockquote>` : "";
+    const retry = error ? `<button class="b1" data-a="retry">Try again</button>` : "";
+    return `<div class="nw0"><span class="slp">${face("new", 104, "resting")}</span><h1 class="say2">Who is joining? <span>Describe them like a new hire.</span></h1>${form}${asked}${alert()}${retry}${busy ? `<p class="qt" role="status">Reading that.</p>` : ""}<p class="bt">For example</p><div class="hnd">${EXAMPLES.map((a) => `<button data-a="idea" data-t="${esc(a)}"><b>${esc(a)}</b></button>`).join("")}</div><p class="qt">Already have one in Claude Code or Codex? <button class="lk" data-a="conn">Bring it here</button></p></div>`;
   }
 
   function colourLine(p: Person): string {
@@ -120,7 +125,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const ed = (k: "role" | "instructions", cls: string, label: string, text: string): string =>
       `<span class="ed${cls}" contenteditable="plaintext-only" spellcheck="false" data-e="${k}" role="textbox" aria-label="${label}">${esc(text)}</span>`;
     const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "", "Instructions", p.instructions)}</p></div>` : "";
-    const add = p.name ? `Add ${p.name}` : "Add to the team";
+    const add = error ? "Try again" : p.name ? `Add ${p.name}` : "Add to the team";
     return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 150, "awake")}</span><span class="nmp">${esc(shownName(p))}</span>${p.name && p.drafted ? `<span class="st">${esc(p.role)}</span>` : ""}<button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(add)}</button><button class="lk sm" data-a="prev">Back</button></aside><div class="pg"><h1 class="say2">${p.name ? `${esc(p.name)}, ` : ""}${ed("role", " ink", "Role", p.role)}.</h1>${alert()}${similar(p)}<div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div></div></div>`;
   }
 
@@ -183,6 +188,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     if (!sentence || busy) return;
     busy = true;
     error = "";
+    kept = sentence;
     draw();
     try {
       const d = (await ctx.data.act("team.draft", { sentence })) as Draft;
@@ -194,9 +200,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     } catch (e) {
       if (gone) return;
       busy = false;
-      kept = sentence;
       error = sentenceOf(e);
-      draw(".need");
+      draw('[data-a="retry"]');
     }
   }
 
@@ -235,6 +240,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const a = b.dataset["a"];
     const k = b.dataset["k"];
     if (a === "idea") void need(b.dataset["t"] ?? "");
+    else if (a === "retry") void need(q<HTMLInputElement>(".need")?.value || kept);
     else if (a === "conn") o.join();
     else if (a === "next") next();
     else if (a === "again" && !busy) go(1);

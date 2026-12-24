@@ -36,7 +36,7 @@ export const RUNTIME_DIRS = [
 ] as const;
 /** Single files outside those directories that staged modules read by a path relative to their own file (new URL("../../perf/budgets.json", import.meta.url)); apps/desktop/tests/stage-runtime.test.ts finds any that are missing here. */
 export const STAGE_FILES = ["perf/budgets.json", "images/agent-computer/seccomp.json"] as const;
-export const ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.base.json", "LICENSE", "NOTICE"] as const;
+export const ROOT_FILES = ["package.json", "package-lock.json", "tsconfig.base.json", "LICENSE", "NOTICE", "LICENSE-APACHE"] as const;
 /** Never staged, whatever the directory: tests, screenshots, caches and build output. */
 export const SKIP =
   /(^|\/)(node_modules|\.git|target|dist|coverage|__screens__|tests?|golden|fixtures)(\/|$)|\.test\.(ts|js|mjs|tsx)$|\.heavy\.test\./;

@@ -10,6 +10,8 @@ import { uploadAttachments } from "../chat-upload.ts";
 import { size } from "../forum/files.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
+import { brain, brainSet } from "./brain-maps.ts";
+import { afterOf, messageMaps } from "./msg-maps.ts";
 import { chatMenuMaps } from "../chatmenu/live.ts";
 import { askPost } from "../../../../lib/ask-agent.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
@@ -29,7 +31,7 @@ export function messageOf(r: Row): Message {
     const taken = (r.mentions ?? []).length > 0 || (r.blocks ?? []).some((b) => b.type === "from_thread");
     const goal = (r.blocks ?? []).map((b) => (b.type === "goal" ? obj(b.data) : {})).find((d) => d["kind"] === "draft");
     const calls = (r.mentions ?? []).filter((m) => m.kind === "agent").map((m) => m.id);
-    return { k: "m", ...base, by: r.author.id, text: r.body, ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
+    return { k: "m", ...base, by: r.author.id, text: r.body, ...afterOf(r), ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
   }
   // a line about a thread opens it; someone who may not read that thread gets the words alone (the server says which, in the card's reach)
   const about = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => obj(d["target"])["type"] === "thread");
@@ -304,16 +306,18 @@ const level: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, "room.pause": pause, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.live": live, "room.hold": hold, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.live": live, "room.hold": hold, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
+    ...messageMaps.act,
+    "room.brain.set": brainSet,
     "room.goal.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(obj(i)["id"]) }), out: () => ({ ok: true }) },
     "room.pause": { cap: "goals.pause", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
     "room.resume": { cap: "goals.resume", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
     "room.send": {
       cap: "chat.post",
       input: async (i, _call, client) => {
-        const post = { threadId: str(obj(i)["thread"]), body: str(obj(i)["text"]), idempotencyKey: str(obj(i)["key"]) || key(), ...called(str(obj(i)["text"]), client) };
+        const post = { threadId: str(obj(i)["thread"]), body: str(obj(i)["text"]), idempotencyKey: str(obj(i)["key"]) || key(), ...(str(obj(i)["replyTo"]) ? { replyTo: str(obj(i)["replyTo"]) } : {}), ...called(str(obj(i)["text"]), client) };
         const files = (obj(i)["files"] ?? []) as File[];
         if (!files.length || !client) return post;
         // stored first, under keys made from the send's own, so trying again stores nothing twice

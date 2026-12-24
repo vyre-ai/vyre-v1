@@ -6,9 +6,11 @@ import type { VNode } from "./vnode.ts";
 /** What the server says this guest may do in the open chat. "asking" until it has answered. */
 export type GuestLevel = "asking" | "none" | "view" | "reply";
 
-const MAY: ReadonlySet<string> = new Set(["send", "thread", "note", "dismiss"]);
+const MAY: ReadonlySet<string> = new Set(["thread", "note", "dismiss", "mcopy"]);
+/** And what needs a say in the chat: the server lets a guest who may write do these to messages. */
+const WRITES: ReadonlySet<string> = new Set(["send", "heart", "reply", "quotecancel", "msgmenu", "msgedit", "editsave", "editcancel", "msgdel", "msgundo"]);
 
-export const guestMay = (act: string, level: GuestLevel): boolean => MAY.has(act) && (act !== "send" || level === "reply");
+export const guestMay = (act: string, level: GuestLevel): boolean => MAY.has(act) || (WRITES.has(act) && level === "reply");
 
 /** The room as a guest sees it: no button they may not press, no request for an OK, and the message box only when they may write. */
 export function forGuest(n: VNode, level: GuestLevel): VNode {

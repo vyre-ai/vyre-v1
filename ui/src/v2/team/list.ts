@@ -1,40 +1,88 @@
-// Everyone: a card for each agent, the New agent card, then the people. Every string from data goes through esc().
+// Everyone: one sentence on top, the agents standing on their lines, then the people. Every string from data goes through esc().
 import { esc } from "../esc.ts";
-import { face } from "./face.ts";
+import { COLOURS, recipe } from "../faces/shapes.ts";
 import type { FaceState } from "../faces/draw.ts";
-import type { Member } from "./queries.ts";
+import { face } from "./face.ts";
+import type { Member, Waiting } from "./queries.ts";
 import type { Everyone, Person } from "./model.ts";
 
 export const stateOf = (status: string): FaceState => (status === "working" ? "working" : status === "awake" ? "idle" : "resting");
 export const statusWord = (m: Member): string => (m.status === "paused" ? "Paused" : m.status === "working" ? "Working" : m.status === "awake" ? "Here" : "Resting");
 
-const PLUS = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
-
 /** A person has no drawn face: the first letters of their name. */
 export const initials = (name: string, size: number): string => {
   const letters = name.split(/\s+/).map((w) => w.charAt(0)).join("").slice(0, 2).toUpperCase();
-  return `<span class="pp" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" aria-hidden="true">${esc(letters)}</span>`;
+  return `<span class="pp" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.36)}px" aria-hidden="true">${esc(letters)}</span>`;
 };
 
-const card = (m: Member): string => {
-  const note = m.outside ? `Joined from outside, ${statusWord(m).toLowerCase()}` : statusWord(m);
-  const about = [m.role, m.team].filter((x, i) => x && (i === 0 || !m.role.includes(x!))).join(", ");
-  return `<button class="ag" data-a="open" data-id="${esc(m.id)}">${face(m.face, 84, stateOf(m.status))}<span class="tx"><b>${esc(m.name)}</b><span class="do">${esc(about)}</span><span class="nw">${esc(note)}</span></span></button>`;
+type Stand = "needs" | "working" | "resting";
+const ORDER: Record<Stand, number> = { needs: 0, working: 1, resting: 2 };
+const NEEDS: Record<string, string> = { approve: "Needs your yes", review: "Needs your yes", answer: "Needs your answer" };
+const NUMBERS = ["Nobody", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const counted = (n: number): string => NUMBERS[n] ?? String(n);
+
+interface Standing {
+  m: Member;
+  stand: Stand;
+  ask?: Waiting;
+}
+
+/** Who needs you comes first, then who is working, then who rests; agents of one team stay together inside each. */
+const standing = (all: Everyone): Standing[] => {
+  const teams = [...new Set(all.members.map((m) => m.team ?? ""))];
+  return all.members
+    .map((m): Standing => {
+      const ask = all.asks?.find((a) => a.by === m.id);
+      return { m, stand: ask ? "needs" : m.status === "working" ? "working" : "resting", ...(ask ? { ask } : {}) };
+    })
+    .sort((a, b) => ORDER[a.stand] - ORDER[b.stand] || teams.indexOf(a.m.team ?? "") - teams.indexOf(b.m.team ?? ""));
 };
+
+const sentence = (all: Everyone, agents: readonly Standing[]): string => {
+  if (!agents.length) return "No agents yet.";
+  const need = agents.filter((a) => a.stand === "needs");
+  const busy = agents.filter((a) => a.stand === "working").length;
+  const work = busy ? `${counted(busy)} ${busy === 1 ? "is" : "are"} working.` : "";
+  const quiet = all.asks?.length === 0 ? "Nobody needs you." : "";
+  const [first, then] = need.length
+    ? [need.length === 1 ? `${need[0]!.m.name} needs you.` : `${counted(need.length)} need you.`, work || "Nobody is working."]
+    : [work || "Everyone is resting.", quiet];
+  return `${esc(first)}${then ? ` <span>${esc(then)}</span>` : ""}`;
+};
+
+/** What stands under the name: what waits, else what is being worked on, else the job. */
+const line = (all: Everyone, { m, stand, ask }: Standing): string => {
+  if (ask) return NEEDS[ask.kind ?? ""] ?? "Needs you";
+  if (m.status === "paused") return "Paused";
+  const doing = stand === "working" ? all.busy.find((c) => c.agents.includes(m.id) && c.title !== m.name)?.title : undefined;
+  return doing || m.role || (m.outside ? "Joined from outside" : "");
+};
+
+const said: Record<Stand, string> = { needs: "Needs you", working: "Working", resting: "Resting" };
+
+const agent = (all: Everyone, a: Standing): string => {
+  const { m, stand } = a;
+  const colour = COLOURS[recipe(m.face).colour]?.body ?? "var(--line)";
+  const look: FaceState = stand === "needs" ? "needs" : stand === "working" ? "working" : "resting";
+  const heard = m.status === "paused" || stand === "needs" ? "" : `<span class="sr">${said[stand]}</span>`;
+  return `<button class="ag ${stand}" style="--c:${colour}" data-a="open" data-id="${esc(m.id)}"><span class="std">${face(m.face, 136, look)}</span><b title="${esc(m.name)}">${esc(m.name)}</b><span class="do">${esc(line(all, a))}</span>${heard}</button>`;
+};
+
+/** The place the next agent will stand. */
+const EMPTY = `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="seat" d="M14 88V54C14 32 30 20 50 20C70 20 86 32 86 54V88Z"/><path class="plus" d="M50 47v20M40 57h20"/></svg>`;
+const fresh = `<button class="ag nu" data-a="new"><span class="std">${EMPTY}</span><b>New agent</b><span class="do">Say what you need done</span></button>`;
 
 const person = (p: Person, me: string): string =>
-  `<button data-a="person" data-id="${esc(p.id)}">${initials(p.name, 40)}<span><b>${esc(p.id === me ? `${p.name}, you` : p.name)}</b>${p.suspended ? "<span>Suspended</span>" : ""}</span></button>`;
+  `<button data-a="person" data-id="${esc(p.id)}">${initials(p.name, 32)}<b title="${esc(p.name)}">${esc(p.id === me ? "You" : p.name)}</b>${p.suspended ? `<span class="nw">Suspended</span>` : ""}</button>`;
 
-/** Agents of one team sit together, in the order the teams first appear. */
-export const byTeam = (members: readonly Member[]): Member[] => {
-  const order = [...new Set(members.map((m) => m.team ?? ""))];
-  return [...members].sort((a, b) => order.indexOf(a.team ?? "") - order.indexOf(b.team ?? ""));
+const automations = (autos: Everyone["autos"]): string => {
+  const words = autos?.on ? `${autos.on}${autos.more ? " or more" : ""} ${autos.on === 1 && !autos.more ? "automation runs on its own" : "automations run on their own"}` : "See automations";
+  return `<button class="au" data-a="autos">${words}</button>`;
 };
 
 export function listHtml(all: Everyone, gone: string): string {
-  const fresh = `<button class="ag nu" data-a="new"><span class="hole">${PLUS}</span><span class="tx"><b>New agent</b><span class="do">Say what you need done. Or bring one you already use.</span></span></button>`;
-  const people = all.people.length ? `<div class="ppl">${all.people.map((p) => person(p, all.me)).join("")}</div>` : "";
-  const invite = !all.admin ? "" : `<p class="undo"><button class="lk" data-a="invite">Invite a person or change their access</button></p>`;
+  const agents = standing(all);
+  const invite = all.admin ? `<button class="inv" data-a="invite" title="Invite a person or change their access"><span class="pp" aria-hidden="true">+</span><b>Invite</b></button>` : "";
   const left = gone ? `<p class="undo" role="status">${esc(gone)} left the team.</p>` : "";
-  return `<div class="tl"><p class="see"><button class="lk0" data-a="autos">See automations</button></p><div class="gr">${byTeam(all.members).map(card).join("")}${fresh}</div>${people}${invite}${left}</div>`;
+  return `<div class="tl"><h1>${sentence(all, agents)}</h1><div class="gr agents">${agents.map((a) => agent(all, a)).join("")}${fresh}</div><div class="ppl">${all.people.map((p) => person(p, all.me)).join("")}${invite}${automations(all.autos)}</div>${left}</div>`;
 }

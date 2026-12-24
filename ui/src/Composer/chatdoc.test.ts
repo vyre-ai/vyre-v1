@@ -74,11 +74,11 @@ test("a paste is plain text: lines become hard breaks, no marks", () => {
 
 test("a mention that stops being one (a letter typed after it) is plain text again", () => {
   const was = tokenRanges("@Alina", [], NAMES);
-  const now = tokenRanges("@Alinan", [], NAMES);
+  const now = tokenRanges("@Alizan", [], NAMES);
   assert.equal(was.length, 1);
   assert.equal(now.length, 0);
   assert.deepEqual(
-    (chatDoc("@Alinan", now).content![0]!.content ?? []).map((n) => n.type),
+    (chatDoc("@Alizan", now).content![0]!.content ?? []).map((n) => n.type),
     ["text"],
   );
 });

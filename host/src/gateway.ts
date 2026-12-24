@@ -1,5 +1,6 @@
 // The gateway (ARCH 4.4, flow 137): verify the session, load the route record, shape the input, call invoke, shape the answer.
 // Transport-agnostic: it takes a parsed request and returns a status, headers and a { data } or { error } body, so the HTTP server, the tests and the MCP bridge share it.
+import { VERSION_GAP } from "../../lib/words/errors.ts";
 import type { CapabilityDef, TraceContext, VyreError } from "../../packages/contracts/src/types.ts";
 import { HostError, type CapIndex, type CtxSeed, type Invoke, type PrincipalSeed } from "./invoke.ts";
 import { makeError, httpOf } from "./routes/errors.ts";
@@ -75,7 +76,7 @@ export function createGateway(deps: GatewayDeps): (req: GatewayReq) => Promise<G
       if (!route)
         return errRes(
           makeError("validation.unknown_capability", traceId, {
-            message: "There is no such endpoint.",
+            message: `${VERSION_GAP.what} ${VERSION_GAP.next}`,
             details: { method: req.method, path: req.path },
           }),
           404,

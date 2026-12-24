@@ -14,6 +14,7 @@
 .v2-goal .g-marks{display:flex;gap:5px;width:100%}
 .v2-goal .g-marks i{flex:1;height:8px;border-radius:3px;background:var(--line2)}
 .v2-goal .g-marks i.on{background:var(--ink)}
+.v2-goal .g-marks u{display:block;height:100%;border-radius:3px;background:var(--ink)}
 
 /* ---------- the tile ---------- */
 .v2-goal .g-tile{display:flex;flex-direction:column;width:100%;min-height:210px;padding:20px 24px 18px;border-radius:20px;background:var(--raised);box-shadow:var(--sh),inset 0 0 0 1px var(--line);text-align:left;transition:transform .2s cubic-bezier(.3,.7,.2,1)}
@@ -55,6 +56,10 @@
 .v2-goal .gb-n b{font-size:88px;line-height:.85;font-weight:600;letter-spacing:-.06em}.v2-goal .gb-n span{font-size:22px;color:var(--ink2);letter-spacing:-.01em}
 .v2-goal .gb-p{display:flex;justify-content:space-between;gap:16px;margin-top:12px;font-size:14px;flex-wrap:wrap}
 .v2-goal .gb-p .dim{font-size:13px}
+/* a goal that is over: what was not reached is hollow, for nothing more is coming */
+.v2-goal .g-big.over .g-marks i{height:12px;border-radius:4px}
+.v2-goal .g-big.over .g-marks i:not(.on){background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.v2-goal .g-big.over .gb-p{font-size:14.5px;color:var(--ink2)}.v2-goal .g-big.over .gb-p b{color:var(--ink);font-weight:600}
 
 .v2-goal .g-funnel{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;padding:18px 0 20px;border-top:1px solid var(--line)}
 .v2-goal .gn{display:flex;flex-direction:column;gap:3px;padding:6px 8px;margin:-6px -8px;border-radius:10px}
@@ -72,6 +77,7 @@
 .v2-goal .gn-h{display:flex;align-items:center;gap:8px;font-size:14.5px}.v2-goal .gn-h b{font-weight:600}
 .v2-goal .gn-s{margin-left:auto;font-size:12.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .v2-goal .gn-dot{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.v2-goal .gn-o{flex:none;width:12px;height:12px;margin-left:auto;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink4)}
 .v2-goal .gn-l{font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-goal .gn-bar{display:block;height:2px;border-radius:1px;background:var(--line);margin-top:8px;overflow:hidden}
 .v2-goal .gn-bar i{display:block;height:100%;background:var(--vf-c-line);border-radius:1px}

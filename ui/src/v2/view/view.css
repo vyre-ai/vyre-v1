@@ -1,5 +1,6 @@
 @import "./canvas.css";
 @import "../sign/sign.css";
+@import "../md.css";
 /* ported from view; scoped under .v2-view */
 /* File viewer module (lane next-view). Scoped under .vvw at build time. */
 .vvw:where(.v2-view,.v2-view *){--side:var(--strip);--ink4:color-mix(in srgb,var(--ink3) 65%,transparent);--field:color-mix(in srgb,var(--ink) 5%,transparent);--paper:var(--tile);--ins:color-mix(in srgb,var(--ink) 7%,transparent);--card:var(--shadow);--work:var(--act);--sh:var(--shadow);--ui:var(--font);--vf-live:var(--act);--vf-ring:var(--raised);--vf-surf:var(--raised);
@@ -35,6 +36,8 @@
 .fn:where(.v2-view,.v2-view *){overflow-wrap:anywhere}
 .sub:where(.v2-view,.v2-view *){font-size:15px;color:var(--ink2);margin:0 0 2px}
 .sub:where(.v2-view,.v2-view *) .w{color:var(--ink)}
+.sub.meta:where(.v2-view,.v2-view *){margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.sub.meta:where(.v2-view,.v2-view *) .by{display:flex;align-items:center;gap:7px}
 .sgc:where(.v2-view,.v2-view *){margin-left:2px}
 .ld:where(.v2-view,.v2-view *){font-size:14px;margin:2px 0 0}
 .bodyk:where(.v2-view,.v2-view *){margin-top:22px}

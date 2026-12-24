@@ -253,7 +253,6 @@ test("a control that is not ready yet is the quiet neutral everywhere, never a f
     "ConnectAiCard",
     "FoldersCard",
     "InterviewCard",
-    "PairPhoneCard",
     "SameAccountOffer",
     "SessionsCard",
   ])

@@ -68,6 +68,7 @@ test("a window that is no project never shows another project's chats", async ()
 
 test("Continue in a new thread, in a project, makes one of the project's threads and opens it", async () => {
   const { room, calls } = await boot();
+  await room.act("msgmenu", { id: "m1" });
   assert.match(JSON.stringify(room.tree()), /"continue"/);
   await room.act("continue", { id: "m1" });
   const made = calls.filter((c) => c.cap === "threads.continue_from");

@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      os:
+        description: "macos or windows: only that system's app and its tests, so one never waits for the other; empty for both. A job named in 'only' runs whatever is given here"
+        required: false
+        type: string
+        default: ""
       license_pubkey:
         description: "Vyre's license public key, given by release.yml; empty for a build that is not a release"
         required: false
@@ -25,6 +30,10 @@ on:
     inputs:
       only:
         description: "Run one job only (sandbox-windows), to prove a lane's change without the full build; update-proof runs the Windows build and its update proof only, for diagnosis (the cut needs the full run)"
+        required: false
+        default: ""
+      os:
+        description: "macos or windows: only that system's app and its tests; empty for both"
         required: false
         default: ""
   pull_request:
@@ -56,6 +65,8 @@ on:
 permissions:
   contents: read
 
+# The app is built once per system (job desktop) and handed over; its tests then run side by side on machines of their own (mac-app, windows-app), and the license check and the Rust tests beside
+# the build. release.yml waits for this whole workflow, so an uploaded app reaches nobody while one of them is red.
 jobs:
   desktop:
     if: ${{ !inputs.only || inputs.only == 'update-proof' }}
@@ -64,10 +75,10 @@ jobs:
       fail-fast: false
       matrix:
         # only=update-proof (diagnosis): the Windows leg alone, which builds the installer and runs the update proof over the shipped rc.18
-        os: ${{ inputs.only == 'update-proof' && fromJSON('["windows-latest"]') || fromJSON('["macos-latest", "windows-latest"]') }}
+        os: ${{ (inputs.only == 'update-proof' || inputs.os == 'windows') && fromJSON('["windows-latest"]') || inputs.os == 'macos' && fromJSON('["macos-latest"]') || fromJSON('["macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75   # the Windows leg builds the shell, the installer, installs it and updates it: 45 was too tight (2.0 practice run)
-    # A built app checks for a newer Vyre when it opens and installs it (updater.rs); no test run of a build may update itself. Only the update proof below turns it back on.
+    timeout-minutes: 60
+    # A built app checks for a newer Vyre when it opens and installs it (updater.rs); no test run of a build may update itself. Only the update proofs turn it back on.
     env:
       VYRE_NO_AUTO_UPDATE: "1"
     defaults:
@@ -90,16 +101,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: A row lays out in WebKit when the page drops style text (owner-model.test.ts)
-        # WebKit is the engine of the Mac app, and it is native on this runner. The Mac app's CSP (a style nonce) drops <style> text a script adds. VYRE_REQUIRE_BROWSERS=webkit makes a missing WebKit a failure.
-        if: matrix.os == 'macos-latest'
-        env:
-          VYRE_REQUIRE_BROWSERS: webkit
-        run: |
-          set -o pipefail
-          npx playwright-core install webkit
-          node scripts/test-run.ts --no-cache --files scripts/shots/owner-model.test.ts 2>&1 | tee owner-model.out
-          grep -qE '^(ok|part) .*scripts/shots/owner-model.test.ts' owner-model.out # one of its two engines is not installed here, so the file reads part; the required one failing or missing is still red
       - name: Export the web shell and stage the sidecar
         working-directory: apps/desktop
         env:
@@ -115,12 +116,6 @@ jobs:
         env:
           VYRE_LICENSE_PUBKEY_FINGERPRINT: ${{ inputs.license_fingerprint }}
         run: node scripts/release/license-stamp.ts --check apps/desktop/src-tauri/runtime/kernel/src/license/build.ts
-      - name: Rust unit tests
-        run: cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
-      - name: License policy
-        run: |
-          cargo install cargo-deny --locked
-          cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml check licenses bans
       - name: Build the shell
         working-directory: apps/desktop
         env:
@@ -154,83 +149,6 @@ jobs:
           dmgs=(apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)
           [ "${#dmgs[@]}" -eq 1 ] || { echo "expected exactly one DMG, found ${#dmgs[@]}"; exit 1; }
           hdiutil verify "${dmgs[0]}"
-      - name: The install window is really in the DMG, and how it looks
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          dmgs=(apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)
-          [ "${#dmgs[@]}" -eq 1 ] || { echo "expected exactly one DMG, found ${#dmgs[@]}"; exit 1; }
-          read -r ax ay bx by < <(node -e 'const d=require("./apps/desktop/src-tauri/tauri.conf.json").bundle.macOS.dmg;console.log(d.appPosition.x,d.appPosition.y,d.applicationFolderPosition.x,d.applicationFolderPosition.y)')
-          apps/desktop/src-tauri/ci/dmg-window.sh "${dmgs[0]}" "$PWD/out" "$ax" "$ay" "$bx" "$by"
-      - name: Mount, install and exercise the macOS DMG
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          dmgs=(apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)
-          [ "${#dmgs[@]}" -eq 1 ] || { echo "expected exactly one DMG, found ${#dmgs[@]}"; exit 1; }
-          mount="$RUNNER_TEMP/vyre-dmg"
-          install_root="$RUNNER_TEMP/Vyre-Applications"
-          installed="$install_root/Vyre.app"
-          mkdir -p "$mount" "$install_root"
-          attached=0
-          cleanup() { if [ "$attached" = 1 ]; then hdiutil detach "$mount"; fi; }
-          trap cleanup EXIT
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${dmgs[0]}"
-          attached=1
-          apps=("$mount"/*.app)
-          [ "${#apps[@]}" -eq 1 ] || { echo "expected exactly one app in the DMG, found ${#apps[@]}"; exit 1; }
-          ditto "${apps[0]}" "$installed"
-          hdiutil detach "$mount"
-          attached=0
-          codesign --verify --deep --strict "$installed"
-          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$installed/Contents/Info.plist"
-          codesign -dvvv "$installed" 2>&1 | tee -a proof-codesign.txt
-          grep -F "Signature=adhoc" proof-codesign.txt
-          # Ad-hoc signing proves bundle integrity but has no Developer ID or notarization ticket.
-          # Gatekeeper must reject this release-candidate artifact rather than treating that result as a pass.
-          if spctl --assess --type execute --verbose=4 "$installed" > proof-gatekeeper.txt 2>&1; then
-            cat proof-gatekeeper.txt
-            echo "an ad-hoc, non-notarized DMG unexpectedly passed Gatekeeper assessment"
-            exit 1
-          fi
-          cat proof-gatekeeper.txt
-          VYRE_SHELL_RELAUNCH=1 apps/desktop/src-tauri/ci/run-shell.sh "$installed/Contents/MacOS/vyre-desktop" "$PWD/out"
-      - name: The bundle holds what a Personal Space needs, and its Node runs under the Seatbelt profile
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          installed="$RUNNER_TEMP/Vyre-Applications/Vyre.app"
-          "$installed/Contents/MacOS/vyred" apps/desktop/src-tauri/ci/bundle-check.ts "$installed/Contents/Resources/runtime"
-      - name: Personal Space, session import and a chat turn in the built app, then a restart
-        if: runner.os == 'macOS'
-        env:
-          VYRE_PERSONAL_PROOF: "1"
-        run: |
-          set -euo pipefail
-          installed="$RUNNER_TEMP/Vyre-Applications/Vyre.app"
-          export VYRE_SHELL_APP="$installed/Contents/MacOS/vyre-desktop"
-          node --test --test-force-exit --test-timeout=420000 --test-reporter=spec apps/desktop/tests/personal.heavy.test.ts 2>&1 | tee out/personal-heavy.log
-          exit "${PIPESTATUS[0]}"
-      - name: The Rust Personal-profile test against the real daemon
-        if: runner.os == 'macOS'
-        env:
-          VYRE_TEST_NODE: ${{ runner.temp }}/node-for-rust
-        run: |
-          set -euo pipefail
-          ln -sf "$(command -v node)" "$VYRE_TEST_NODE"
-          cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml real_native_personal_profile_concurrency_and_restart -- --ignored --nocapture
-      - name: The app updates itself on a real Mac, from a copy of the installed app (a bad signature refused, then a signed update installed with the daemons stopped first)
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          proof="$RUNNER_TEMP/Vyre-Update-Proof"
-          rm -rf "$proof" && mkdir -p "$proof"
-          ditto "$RUNNER_TEMP/Vyre-Applications/Vyre.app" "$proof/Vyre.app"
-          # The app takes an update address from vyre-ai/vyre-v1 only (updater.rs): a practice repo reads the public copies on main.
-          raw="https://raw.githubusercontent.com/vyre-ai/vyre-v1/${{ github.repository == 'vyre-ai/vyre-v1' && github.sha || 'main' }}/apps/desktop/src-tauri/ci"
-          node apps/desktop/src-tauri/ci/update-proof.ts "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$PWD/out/update-proof" "$raw/update-proof.json" "$raw/update-proof-badsig.json"
       - name: The DMG's name and SHA-256, a small file the release carries instead of the DMG until publish
         if: runner.os == 'macOS'
         run: |
@@ -282,8 +200,223 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with: { name: desktop-Windows-sha256, path: win-sum, if-no-files-found: error }
-      - name: Windows install, end to end - silent NSIS install, the program where install.ps1 looks, packaged smoke and relaunch, install.ps1 against this build, clean uninstall
+      - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
+        with: { name: desktop-Windows-exe, path: win-exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ runner.os }}
+          path: |
+            out
+            proof-codesign.txt
+            apps/desktop/src-tauri/target/release/bundle/dmg
+            apps/desktop/src-tauri/target/release/bundle/nsis
+          if-no-files-found: warn
+  # The shell's crates: licenses and the crates we never take. cargo deny reads the lockfile for every system at once, so one Linux machine answers for both.
+  crates:
+    if: ${{ !inputs.only }}
+    name: crate licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: License policy
+        run: |
+          set -euo pipefail
+          deny=$(bash scripts/security/cargo-deny.sh "$RUNNER_TEMP/cargo-deny")
+          "$deny" --manifest-path apps/desktop/src-tauri/Cargo.toml check licenses bans
+  # The Rust tests compile the shell in test mode, which shares nothing with the release build: they run beside it.
+  rust-tests:
+    if: ${{ !inputs.only }}
+    name: rust tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ inputs.os == 'macos' && fromJSON('["macos-latest"]') || inputs.os == 'windows' && fromJSON('["windows-latest"]') || fromJSON('["macos-latest", "windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: desktop-test-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Stage the sidecar, and a page in place of the web screens (the Rust tests read neither, the compiler asks for both)
+        run: |
+          set -euo pipefail
+          mkdir -p apps/app/dist
+          printf '<!doctype html><title>Vyre</title>' > apps/app/dist/index.html
+          npm run stage --prefix apps/desktop
+      - name: Rust unit tests
+        run: cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: The Rust Personal-profile test against the real daemon
+        if: runner.os == 'macOS'
+        env:
+          VYRE_TEST_NODE: ${{ runner.temp }}/node-for-rust
+        run: |
+          set -euo pipefail
+          ln -sf "$(command -v node)" "$VYRE_TEST_NODE"
+          cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml real_native_personal_profile_concurrency_and_restart -- --ignored --nocapture
+  # The built Mac app, installed from its DMG as a person does, on three clean Macs at once.
+  mac-app:
+    needs: desktop
+    if: ${{ !inputs.only && inputs.os != 'windows' }}
+    name: mac app (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [install, personal, update]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      VYRE_NO_AUTO_UPDATE: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with: { name: desktop-macOS, path: dmg }
+      - name: The install window is really in the DMG, and how it looks
+        if: matrix.part == 'personal'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(); while IFS= read -r f; do dmgs+=("$f"); done < <(find dmg -type f -name '*.dmg')
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "expected exactly one DMG, found ${#dmgs[@]}"; exit 1; }
+          read -r ax ay bx by < <(node -e 'const d=require("./apps/desktop/src-tauri/tauri.conf.json").bundle.macOS.dmg;console.log(d.appPosition.x,d.appPosition.y,d.applicationFolderPosition.x,d.applicationFolderPosition.y)')
+          apps/desktop/src-tauri/ci/dmg-window.sh "${dmgs[0]}" "$PWD/out" "$ax" "$ay" "$bx" "$by"
+      - name: Mount the DMG and install the app from it, its signature checked
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(); while IFS= read -r f; do dmgs+=("$f"); done < <(find dmg -type f -name '*.dmg')
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "expected exactly one DMG, found ${#dmgs[@]}"; exit 1; }
+          mount="$RUNNER_TEMP/vyre-dmg"
+          install_root="$RUNNER_TEMP/Vyre-Applications"
+          installed="$install_root/Vyre.app"
+          mkdir -p "$mount" "$install_root"
+          attached=0
+          cleanup() { if [ "$attached" = 1 ]; then hdiutil detach "$mount"; fi; }
+          trap cleanup EXIT
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${dmgs[0]}"
+          attached=1
+          apps=("$mount"/*.app)
+          [ "${#apps[@]}" -eq 1 ] || { echo "expected exactly one app in the DMG, found ${#apps[@]}"; exit 1; }
+          ditto "${apps[0]}" "$installed"
+          hdiutil detach "$mount"
+          attached=0
+          codesign --verify --deep --strict "$installed"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$installed/Contents/Info.plist"
+          codesign -dvvv "$installed" 2>&1 | tee -a proof-codesign.txt
+          grep -F "Signature=adhoc" proof-codesign.txt
+          # Ad-hoc signing proves bundle integrity but has no Developer ID or notarization ticket.
+          # Gatekeeper must reject this release-candidate artifact rather than treating that result as a pass.
+          if spctl --assess --type execute --verbose=4 "$installed" > proof-gatekeeper.txt 2>&1; then
+            cat proof-gatekeeper.txt
+            echo "an ad-hoc, non-notarized DMG unexpectedly passed Gatekeeper assessment"
+            exit 1
+          fi
+          cat proof-gatekeeper.txt
+      # both parts start Vyre's server from source, which needs the packages
+      - run: npm ci --no-audit --no-fund
+        if: matrix.part != 'update'
+      - name: The installed app starts, answers, takes a vyre:// link and comes back after a clean exit
+        if: matrix.part == 'install'
+        run: |
+          set -euo pipefail
+          installed="$RUNNER_TEMP/Vyre-Applications/Vyre.app"
+          VYRE_SHELL_RELAUNCH=1 apps/desktop/src-tauri/ci/run-shell.sh "$installed/Contents/MacOS/vyre-desktop" "$PWD/out"
+      - name: The bundle holds what a Personal Space needs, and its Node runs under the Seatbelt profile
+        if: matrix.part == 'install'
+        run: |
+          set -euo pipefail
+          installed="$RUNNER_TEMP/Vyre-Applications/Vyre.app"
+          "$installed/Contents/MacOS/vyred" apps/desktop/src-tauri/ci/bundle-check.ts "$installed/Contents/Resources/runtime"
+      - name: Personal Space, session import and a chat turn in the built app, then a restart
+        if: matrix.part == 'personal'
+        env:
+          VYRE_PERSONAL_PROOF: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          installed="$RUNNER_TEMP/Vyre-Applications/Vyre.app"
+          export VYRE_SHELL_APP="$installed/Contents/MacOS/vyre-desktop"
+          node --test --test-force-exit --test-timeout=420000 --test-reporter=spec apps/desktop/tests/personal.heavy.test.ts 2>&1 | tee out/personal-heavy.log
+          exit "${PIPESTATUS[0]}"
+      - name: The app updates itself on a real Mac, from a copy of the installed app (a bad signature refused, then a signed update installed with the daemons stopped first)
+        if: matrix.part == 'update'
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/Vyre-Update-Proof"
+          rm -rf "$proof" && mkdir -p "$proof"
+          ditto "$RUNNER_TEMP/Vyre-Applications/Vyre.app" "$proof/Vyre.app"
+          # The app takes an update address from vyre-ai/vyre-v1 only (updater.rs): a practice repo reads the public copies on main.
+          raw="https://raw.githubusercontent.com/vyre-ai/vyre-v1/${{ github.repository == 'vyre-ai/vyre-v1' && github.sha || 'main' }}/apps/desktop/src-tauri/ci"
+          node apps/desktop/src-tauri/ci/update-proof.ts "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$proof/Vyre.app/Contents/MacOS/vyre-desktop" "$PWD/out/update-proof" "$raw/update-proof.json" "$raw/update-proof-badsig.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-proof-macOS-${{ matrix.part }}
+          path: |
+            out
+            proof-codesign.txt
+            proof-gatekeeper.txt
+          if-no-files-found: warn
+  # The Windows installer on three clean machines at once: run by itself, through install.ps1, and as an update over a shipped version.
+  windows-app:
+    needs: desktop
+    if: ${{ inputs.only == 'update-proof' || (!inputs.only && inputs.os != 'macos') }}
+    name: windows app (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ inputs.only == 'update-proof' && fromJSON('["update"]') || fromJSON('["setup", "script", "update"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      VYRE_NO_AUTO_UPDATE: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with: { name: desktop-Windows-exe, path: win-exe }
+      - uses: actions/download-artifact@v4
+        with: { name: desktop-Windows-sha256, path: win-sum }
+      # run-shell.sh starts Vyre's server from source, which needs the packages
+      - run: npm ci --no-audit --no-fund
+        if: matrix.part == 'setup'
+      - name: VyreSetup.exe - silent NSIS install, the program where install.ps1 looks, packaged smoke and relaunch, clean uninstall
+        if: matrix.part == 'setup'
         env:
           VYRE_SHELL_RELAUNCH: "1"
         run: |
@@ -297,15 +430,20 @@ jobs:
           apps/desktop/src-tauri/ci/run-shell.sh "$(cygpath -u "$APP")" "$PWD/out-installed"
           # 5 (first half): the installer's own uninstaller leaves nothing
           $E2E -Phase nsis-uninstall
+      - name: install.ps1 against this build, and its own uninstall
+        if: matrix.part == 'script'
+        run: |
+          set -euo pipefail
+          E2E="powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install/windows/install.e2e.ps1"
           # 4: install.ps1 end to end against the just-built exe and a local SHA256SUMS, served on loopback
           mkdir -p win-release
           cp win-exe/VyreSetup.exe win-release/VyreSetup.exe
           cp win-sum/VyreSetup.exe.sha256 win-release/SHA256SUMS
           $E2E -Phase via-script -ReleaseDir "$(cygpath -w "$PWD/win-release")"
-          # 5: install.ps1 -Uninstall leaves nothing (the update proof after this starts from a clean profile)
+          # 5: install.ps1 -Uninstall leaves nothing
           $E2E -Phase script-uninstall
       - name: The app updates itself on a real Windows runner (VyreSetup.exe installed for this user, a bad signature refused, then a signed update installed by the NSIS updater with the daemons stopped first)
-        if: runner.os == 'Windows'
+        if: matrix.part == 'update'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -322,25 +460,18 @@ jobs:
           raw="https://raw.githubusercontent.com/vyre-ai/vyre-v1/${{ github.repository == 'vyre-ai/vyre-v1' && github.sha || 'main' }}/apps/desktop/src-tauri/ci"
           node apps/desktop/src-tauri/ci/update-proof.ts --kept-profile "$app" "$app" "$PWD/out/update-proof" "$raw/update-proof.json" "$raw/update-proof-badsig.json"
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
-        with: { name: desktop-Windows-exe, path: win-exe, if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-${{ runner.os }}
+          name: desktop-proof-Windows-${{ matrix.part }}
           path: |
             out
             out-installed
-            proof-codesign.txt
-            proof-gatekeeper.txt
-            apps/desktop/src-tauri/target/release/bundle/dmg
-            apps/desktop/src-tauri/target/release/bundle/nsis
           if-no-files-found: warn
   # The Mac's Seatbelt sandbox around CLI engines (Claude Code, Codex) on a real Mac: node starts under the exact profile, the full engine chain completes a turn with the fake CLI, MCP works over a
   # long socket path, a write outside the work folder is refused, and the real CLIs (installed on this runner only) start under the profile and do not die on a signal. Blocks the release because
   # release.yml calls this whole workflow.
   sandbox-macos:
-    if: ${{ !inputs.only }}
+    if: ${{ (!inputs.only) && inputs.os != 'windows' }}
     name: sandbox (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 20
@@ -375,7 +506,7 @@ jobs:
   # The artifact viewer's frame in WebKit, the Mac app's engine (owner ruling, 4 Nov: the viewer was blank in the Mac app). The app's page frames the artifact host; the one-time code must become the
   # host's cookie inside the frame and the page must load. A WebKit that refuses the third-party cookie fails here, which is the signal to open the artifact in a top-level webview instead.
   frame-macos:
-    if: ${{ !inputs.only || inputs.only == 'frame-macos' }}
+    if: ${{ inputs.only == 'frame-macos' || (!inputs.only && inputs.os != 'windows') }}
     name: artifact frame (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 25
@@ -397,9 +528,17 @@ jobs:
         run: |
           npx playwright-core install webkit
           node --test --test-force-exit --test-reporter=spec test/artifact-frame.browser.test.ts
+      - name: A row lays out in WebKit when the page drops style text (owner-model.test.ts)
+        # WebKit is the engine of the Mac app, and it is native on this runner. The Mac app's CSP (a style nonce) drops <style> text a script adds. VYRE_REQUIRE_BROWSERS=webkit makes a missing WebKit a failure.
+        env:
+          VYRE_REQUIRE_BROWSERS: webkit
+        run: |
+          set -o pipefail
+          node scripts/test-run.ts --no-cache --files scripts/shots/owner-model.test.ts 2>&1 | tee owner-model.out
+          grep -qE '^(ok|part) .*scripts/shots/owner-model.test.ts' owner-model.out # one of its two engines is not installed here, so the file reads part; the required one failing or missing is still red
 
   sandbox-windows:
-    if: ${{ !inputs.only || inputs.only == 'sandbox-windows' }}
+    if: ${{ inputs.only == 'sandbox-windows' || (!inputs.only && inputs.os != 'macos') }}
     name: sandbox (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 60
@@ -435,7 +574,7 @@ jobs:
   # and end by themselves, native skills with bad names and a path past MAX_PATH are read by claude.exe, an added folder with a space is read and changed, git over SSH signs through the
   # ssh-agent service's named pipe, and Codex's plugin launcher starts a .cmd server. Run alone with only=winfix-windows.
   winfix-windows:
-    if: ${{ !inputs.only || inputs.only == 'winfix-windows' }}
+    if: ${{ inputs.only == 'winfix-windows' || (!inputs.only && inputs.os != 'macos') }}
     name: winfix (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 45
@@ -475,7 +614,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ inputs.os == 'macos' && fromJSON('["macos-latest"]') || inputs.os == 'windows' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -519,7 +658,7 @@ jobs:
   # Its unit tests (scripts/install/macos/install.test.ts) also run on the Linux runners with the main suite. There is no self-hosted macOS runner. A tag run skips it:
   # the release already ran it on the commit that was merged.
   installer-macos:
-    if: ${{ github.ref_type != 'tag' && !inputs.only }}
+    if: ${{ (github.ref_type != 'tag' && !inputs.only) && inputs.os != 'windows' }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

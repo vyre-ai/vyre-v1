@@ -8,7 +8,8 @@ const seen = (s: string): string => s.replace(/\r\n?|\u2028|\u2029/g, "\n").repl
 /** True when a person would see something: unseen signs, spaces and joiners are not words. */
 export const hasWords = (s: string): boolean => seen(s).replace(/[\s\u200C\u200D\uFE0E\uFE0F]/g, "") !== "";
 
-const oneLine = (s: string): string => seen(s).replace(/\n+/g, " ");
+/** One line, without the signs nobody sees. */
+export const oneLine = (s: string): string => seen(s).replace(/\n+/g, " ");
 
 /** A formatted mail as words: paragraphs, lines, list items and table rows. A link whose words are not its address has the address after them. */
 export function wordsOf(html: string): string {

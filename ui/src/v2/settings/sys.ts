@@ -116,7 +116,7 @@ const sheet = () => {
 
 const viewAI = () => {
   const s = S.ai;
-  const keyPane = s.key ? `<div class="sy-key"><input class="sy-in" type="password" data-in="key" placeholder="${SAMPLE ? 'Paste a key or an address' : 'Paste a key'}" value="" spellcheck="false" autocomplete="off"><button class="sy-quiet pri" data-a="keyadd">Add</button><button class="sy-quiet plain" data-a="keyx">Cancel</button></div>${keyWhoHtml(may, s.who ?? null, 'keywho')}<div class="sy-found" data-found>${keyMsg(s.keyVal)}</div>` : '';
+  const keyPane = s.key ? `<div class="sy-key"><input class="sy-in" type="password" data-in="key" placeholder="${SAMPLE ? 'Paste a key or an address' : 'Paste a key'}" value="" spellcheck="false" autocomplete="off"><button class="sy-quiet pri" data-a="keyadd">Add</button><button class="sy-quiet plain" data-a="keyx">Cancel</button></div>${keyWhoHtml(may, s.who ?? null, 'keywho')}<div class="sy-found" data-found role="status">${s.keyErr ? E(s.keyErr as string) : keyMsg(s.keyVal)}</div>` : '';
   const first = s.accts[s.order[0]!];
   const allModels = [].concat(...s.order.map((id: Dyn) => s.accts[id].models)).filter((m: Dyn, i: Dyn, a: Dyn) => a.indexOf(m) === i);
   return `<div class="sy-page"><div class="sy-first"><p class="sy-reach" style="font-size:17px;max-width:none;margin:0">${first ? `${s.order.length} ${s.order.length === 1 ? "account" : "accounts"}.${SAMPLE ? ` ${E(first.n)} is used first${first.pct ? `; ${E(first.pct)}% of this week used` : ""}.` : ''}` : D.UNREAD ? 'Accounts could not be loaded.' : 'No accounts.'}</p><span class="sy-ics">${ics('ai')}</span></div>${tipOf('ai')}
@@ -211,6 +211,8 @@ applyStart(opts);
 cur = { el, opts };
 render(el, opts);
 const O = () => opts, R = () => { cur = { el, opts: O() }; render(el, O()); };
+  /* what is wrong with the key in the field, said under it; the field keeps what was pasted */
+  const keySaid = (why: string): void => { const s = S.ai; s.keyErr = why; R(); const f = el.querySelector('[data-in=key]'); if (f) { f.value = s.keyVal; f.focus(); } };
 {
   on('click', (e: Dyn) => {
     const b = e.target.closest('[data-a]'); if (!b || !el.contains(b)) return;
@@ -227,24 +229,31 @@ const O = () => opts, R = () => { cur = { el, opts: O() }; render(el, O()); };
     else if (a === 'sheetdone' && !SAMPLE) { s.sheet = null; reloadAccts().then(() => R()); R(); }
     else if (a === 'sheetdone') { const p = (s.sheet! as Dyn).prov, nid = p === 'claude' ? 'cn' : 'gn'; if (!(s.sheet! as Dyn).flow && !s.accts[nid]) { s.accts[nid] = { id: nid, n: p === 'claude' ? 'Claude Pro' : 'ChatGPT Pro, through Codex', kind: 'sub', pct: 0, sub: 'Added just now', runs: [], models: p === 'claude' ? ['Claude Sonnet', 'Claude Haiku'] : ['GPT-5', 'GPT-5 Codex'], signed: '', meter: ['Not used yet'], who: 'jordan' }; s.order.push(nid); } s.sheet = null; emit(o, { type: 'added', id: nid }); R(); }
     else if (a === 'sheetcode') { if (s.sheet && s.sheet.flow) pollSheet(s.sheet, true); }
-    else if (a === 'paste') { s.key = !s.key; R(); const inp = el.querySelector('[data-in=key]'); if (inp) inp.focus(); }
+    else if (a === 'paste') { s.key = !s.key; s.keyErr = ''; R(); const inp = el.querySelector('[data-in=key]'); if (inp) inp.focus(); }
     else if (a === 'older') { if (openOld(ctx.older, id as OlderId)) R(); }
-    else if (a === 'keyx') { s.key = false; s.keyVal = ''; s.who = null; R(); }
-    else if (a === 'keywho') { s.who = b.dataset.v; R(); const f = el.querySelector('[data-in=key]'); if (f) f.value = s.keyVal; }
+    else if (a === 'keyx') { s.key = false; s.keyVal = ''; s.who = null; s.keyErr = ''; R(); }
+    else if (a === 'keywho') { s.who = b.dataset.v; s.keyErr = ''; R(); const f = el.querySelector('[data-in=key]'); if (f) f.value = s.keyVal; }
     else if (a === 'keyshare') {
       const allow = s.accts[id].shared !== true;
       ctx.data.act('sys.share-account', { providerId: id, allow }).then(() => reloadAccts()).then(() => { s.said = { [id]: !allow && s.accts[id]?.shared === true ? 'Only the person whose key it is can take it back.' : '' }; R(); }).catch(failed);
     }
     else if (a === 'keyadd') {
-      const k = kindOf(s.keyVal); if (!k || (k.local && !SAMPLE) || (!k.local && whoUnsaid(may, s.who ?? null))) return;
+      const k = kindOf(s.keyVal);
+      // a press that cannot add says why, under the field
+      const why = !s.keyVal.trim() ? 'Paste a key first.' : !k || (k.local && !SAMPLE) ? keyMsg(s.keyVal) : !k.local && whoUnsaid(may, s.who ?? null) ? (may.unknown ? 'Could not check who this key can be for. Open this again to retry.' : 'Choose who this key is for first.') : '';
+      if (why || !k) { keySaid(why); return; }
       const act = !k.local && may.ask && s.who === 'everyone' ? 'sys.key-add-everyone' : 'sys.key-add';
-      const key = s.keyVal; s.keyVal = ''; s.key = false; s.who = null; R();
+      const key = s.keyVal, who = s.who; s.keyVal = ''; s.key = false; s.who = null; s.keyErr = ''; R();
       // the key goes once to the door; the account row comes from what the product answers, never from a guess made here
-      ctx.data.act(act, { key, idempotencyKey: idem() }).then(() => ctx.data.get('sys.accounts')).then((v: Dyn) => {
+      ctx.data.act(act, { key, idempotencyKey: idem() }).then(() => ctx.data.get('sys.accounts').then((v: Dyn) => {
         if (v && typeof v === 'object') { const a2 = cleanDeep(v) as Dyn; s.accts = a2; s.order = Object.keys(a2); R(); emit(o, { type: 'added', id: s.order[s.order.length - 1] }); return; }
         if (!SAMPLE) return; // no list came back: no row is made up
         const nid = 'k' + s.order.length; s.accts[nid] = { id: nid, n: k.n, kind: k.local ? 'local' : 'key', pct: 0, right: k.local ? 'Free' : '$0', sub: k.used, used: k.used, runs: [], models: k.models, signed: '', meter: [k.local ? 'No limit. It runs on that computer.' : '$0 this month'], see: k.local ? 'Everything it is given. It never leaves that computer.' : undefined }; s.order.push(nid); R(); emit(o, { type: 'added', id: nid });
-      }).catch(failed);
+      }).catch(failed), (x: Dyn) => {
+        // refused: the field comes back with what was pasted, and the server's own words say what was wrong
+        if (!x?.sentence || x.name === 'NotAvailableError') { failed(x); return; }
+        s.key = true; s.keyVal = key; s.who = who; keySaid(x.sentence);
+      });
     }
     else if (a === 'more') { s.more = true; ['gm', 'xa', 'or', 'lm'].forEach((k: Dyn) => { if (!s.order.includes(k)) s.order.push(k); }); R(); }
     else if (a === 'dev') { (S.link.open as Dyn)[id] = !(S.link.open as Dyn)[id]; R(); }
@@ -272,7 +281,7 @@ const O = () => opts, R = () => { cur = { el, opts: O() }; render(el, O()); };
   on('input', (e: Dyn) => { if (e.target.dataset.in === 'box') S.install.name = e.target.value;
     if (e.target.dataset.in === 'ename') { const was = /dana/i.test(S.storage.ename); S.storage.ename = e.target.value; const now = /dana/i.test(e.target.value); if (was !== now || e.target.value.trim().length <= 3) { const p = el.scrollTop; R(); const i = el.querySelector('[data-in=ename]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } el.scrollTop = p; } }
     if (e.target.dataset.in === 'sheetcode' && S.ai.sheet) S.ai.sheet.code = e.target.value;
-    if (e.target.dataset.in === 'key') { S.ai.keyVal = e.target.value; const f = el.querySelector('[data-found]'); if (f) f.textContent = keyMsg(S.ai.keyVal); } });
+    if (e.target.dataset.in === 'key') { S.ai.keyVal = e.target.value; S.ai.keyErr = ''; const f = el.querySelector('[data-found]'); if (f) f.textContent = keyMsg(S.ai.keyVal); } });
   on('keydown', (e: Dyn) => {
     if (e.target.dataset && e.target.dataset.in === 'key' && e.key === 'Enter') { const b = el.querySelector('[data-a=keyadd]'); b && b.click(); return; }
     if (e.key === 'Escape' && S.ai.sheet) { S.ai.sheet = null; R(); return; }

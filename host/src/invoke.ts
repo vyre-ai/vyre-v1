@@ -848,6 +848,8 @@ export function madeForGrant(
   return { level, source: true };
 }
 
+/** What lets another device in as the person. */
+const LETS_IN: ReadonlySet<string> = new Set(["identity.pair_create", "identity.scan_start", "identity.scan_approve", "identity.scan_cancel"]);
 const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
 
 export function createInvoke(deps: InvokeDeps): Invoke {
@@ -1421,6 +1423,14 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         throw fail("permission.no_grant", traceId, {
           message: "Only Vyre itself does that, so nobody was asked. Go on without it.",
           details: { cap: c.name, reason: "server_only" },
+        });
+      }
+      // Letting another phone or computer in is done by the person who is signed in, in front of it. An agent can never do it, so its person is not asked to say yes to it.
+      if (seed.principal.kind === "agent" && LETS_IN.has(c.name)) {
+        await deps.audit?.(audit("deny", "person_only"));
+        throw fail("permission.role_lacks_permission", traceId, {
+          message: "Only a person lets another phone or computer in, from one they are signed in on, so nobody was asked. Tell them, then go on.",
+          details: { cap: c.name, reason: "person_only" },
         });
       }
       // Ask the person: an outside agent stopped at what only a person does, or at a role its person holds, asks that person instead of hitting a wall. The person's own access decides, alone,

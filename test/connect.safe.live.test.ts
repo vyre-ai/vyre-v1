@@ -184,12 +184,12 @@ test("an agent asks for Aina in a channel with Boris: Boris sees an ask and noth
     for (const leak of [itemId, "Fathom_2", HAND, SECRET])
       assert.equal(borisReads.includes(leak), false, `Boris was told ${leak}`);
     // he gets a connect card of his own, and it offers him no key of Aina's
-    const borisCard = (await messages(h, b, threadId))
+    const bilalsCard = (await messages(h, b, threadId))
       .slice(before)
       .flatMap((m) => m.blocks ?? [])
       .find((x) => x.type === "vault_request");
-    assert.ok(borisCard && borisCard.data.requestId !== requestId, "Boris's own connect card");
-    const his = (await b.call("vault.connect_card.get", { requestId: borisCard.data.requestId })).card;
+    assert.ok(bilalsCard && bilalsCard.data.requestId !== requestId, "Boris's own connect card");
+    const his = (await b.call("vault.connect_card.get", { requestId: bilalsCard.data.requestId })).card;
     assert.deepEqual([his.state, his.have], ["ask", undefined]);
     // an agent calling any erase of a Vault item is refused (the discard has no tool; the Trash delete is held for a person), and the key is still there
     const erased = await say(h, a, threadId, `ERASE ${itemId} ${requestId}`);

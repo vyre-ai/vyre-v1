@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { probeDirectSpace, spaceHealth, spaceIdAt } from "./space-probe.ts";
+import { probeDirectSpace, spaceHealth, spaceIdAt, spaceVersionAt } from "./space-probe.ts";
 
 const routes = async () => [
   { method: "POST", path: "/v1/identity/sign_in_options", cap: "identity.sign_in_options", v: 1 },
@@ -151,4 +151,27 @@ test("spaceIdAt names the Space a server answers as, and nothing for anything el
   };
   assert.equal(await spaceIdAt("https://a.example", { fetch: down as typeof fetch }), null);
   assert.equal(await spaceIdAt("not an address"), null);
+});
+
+test("the version comes only from a Space server, and is null when it does not say", async () => {
+  const answer =
+    (body: unknown): typeof fetch =>
+    async () =>
+      new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  const ok = { ok: true, roles: ["space"], space: "spc_1", version: "1.0.0" };
+  assert.equal(await spaceVersionAt("https://a.example", { fetch: answer(ok) }), "1.0.0");
+  assert.equal(await spaceVersionAt("https://a.example", { fetch: answer({ ...ok, version: undefined }) }), null);
+  assert.equal(
+    await spaceVersionAt("https://a.example", { fetch: answer({ version: "1.0.0" }) }),
+    null,
+    "another kind of server",
+  );
+  assert.equal(
+    await spaceVersionAt("https://a.example", {
+      fetch: async () => {
+        throw new Error("offline");
+      },
+    }),
+    null,
+  );
 });

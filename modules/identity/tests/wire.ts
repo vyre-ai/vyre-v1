@@ -13,11 +13,11 @@ export function harness(now?: number) {
   h.raw.addSchema(
     "CREATE TABLE IF NOT EXISTS devices_session (id TEXT PRIMARY KEY, person TEXT NOT NULL, kind TEXT NOT NULL, revoked_at INTEGER)",
   );
-  const registered: { person: string; name: string; class: string }[] = [];
+  const registered: { person: string; name: string; class: string; letInBy?: string }[] = [];
   const ended: string[] = [];
   const call = async (name: string, input: unknown): Promise<unknown> => {
     if (name !== "devices.register") throw new Error(`unexpected capability ${name}`);
-    const i = input as { person: string; name: string; class: string };
+    const i = input as { person: string; name: string; class: string; letInBy?: string };
     registered.push(i);
     seq += 1;
     h.raw.run(

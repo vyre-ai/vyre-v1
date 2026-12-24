@@ -2,6 +2,7 @@
 //   node scripts/release/cli.ts counter <version>
 //   node scripts/release/cli.ts bump <version> | --check
 //   node scripts/release/cli.ts lineage <sha> <tag>
+//   node scripts/release/cli.ts carried <last release> <next>    every repair made on the last release is also in <next>, else exit 1 and the files (scripts/release/carried.ts)
 //   VYRE_SIGNING_KEY=<pkcs8 pem> node scripts/release/cli.ts pubkey [outfile]    prints the public half (hex) and its key id; with outfile writes {"publicKey","keyId"} for compiling into the servers
 //   node scripts/release/cli.ts shots <sha>    a finished green shots.yml run (the browser walks) for <sha> or for a commit with the same files (scripts/release/shots-gate.ts): writes run= and tests= to GITHUB_OUTPUT; exits 1 when there is none (a practice run, DRYRUN=true, only says so)
 //   node scripts/release/cli.ts reuse <sha>    a finished main.yml run that ran the whole suite green on exactly <sha> (scripts/release/reuse.ts): writes run=, url= and tests= to GITHUB_OUTPUT, or run= empty; never fails for a missing run
@@ -36,6 +37,7 @@ import { findReusable, wholeSuiteShards } from "./reuse.ts";
 import { findShotsRun } from "./shots-gate.ts";
 import { checkDesktopArtifacts, digestLine, feedNotes, signDesktop } from "./updater.ts";
 import { WHATS_NEW_FILE } from "../changelog/assemble.ts";
+import { carried } from "./carried.ts";
 import { lineage, newestStable } from "./lineage.ts";
 import { SIGNING_KEY_ENV, keyId, publicKeyHexOf } from "./sign.ts";
 import { bump, channelOfVersion, releaseCounter, tagVersion, versionProblems } from "./version.ts";
@@ -72,6 +74,23 @@ export function main(argv: string[], repoRoot?: string): number {
         }
         const r = bump(root, a);
         console.log(`release: ${r.from ?? "none"} -> ${r.to}`);
+        return 0;
+      }
+      case "carried": {
+        if (a === undefined || b === undefined) {
+          console.error("usage: carried <last release> <next>");
+          return 2;
+        }
+        const found = carried(root, a, b);
+        if (found === "taken in") {
+          console.log(`release: ${a} was already taken in, not compared with ${b}`);
+          return 0;
+        }
+        const { compared, missing, unclear } = found;
+        for (const f of missing) console.error(`release: ${b} lacks a repair of ${a}: ${f}`);
+        for (const f of unclear) console.error(`release: ${b} and ${a} both changed the same place, look at it: ${f}`);
+        if (missing.length + unclear.length > 0) return 1;
+        console.log(`release: nothing of ${a} is missing in ${b}, ${compared} changed files compared`);
         return 0;
       }
       case "lineage": {

@@ -1,4 +1,6 @@
 import type { SignInPolicy, SignInMethods } from "../../lib/sign-in-policy.ts";
+import { hasWords, oneLine } from "../../lib/clean-mail.ts";
+import { cut } from "../../lib/whole-text.ts";
 import { assertSignInPolicy } from "./policy.ts";
 // Identity projections (spec 3.13, 2.25, ARCH 7.13). Accounts, sessions, challenges, one-time codes and the wrapped key bundle.
 // The server keeps a salted Argon2id verifier of the login secret, never the secret, and never an unwrapped key.
@@ -54,6 +56,8 @@ export interface IdentityCtx {
   /** The person key this node holds for the signed-in person (ruling 62, 63). Absent: nothing to clear. */
   keyring?: Keyring;
   directory?: { of(personId: string): { roles: string[]; groups: string[]; permissions?: string[] } };
+  /** Does the list of devices still hold this sign-in: neither it nor its device was ended there. Supplied by the host. */
+  signedIn?(personId: string, deviceId: string, sessionId: string): boolean;
   /**
    * Whether the Space still counts the person as an active member (the host reads it from the access projection): "refused" for a suspended, removed or unknown person, "unavailable"
    * while the host cannot vouch for its access snapshot. `joining` is the call that creates the person (invite accept, owner claim), the one place a person is not known yet.
@@ -154,6 +158,9 @@ export function nid(prefix: string): string {
 }
 export function sha(s: string): string {
   return sha256b64(s);
+}
+export async function sha256hex(v: string): Promise<string> {
+  return Buffer.from(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))).toString("hex");
 }
 export function newToken(): string {
   return `vst_${randomBytes(32).toString("base64url")}`;
@@ -353,7 +360,7 @@ export async function issueSession(
   a: Account,
   dev: Device,
   method: Method,
-  opts: { joining?: boolean; /** the provider a single sign-on proved the person at */ provider?: string } = {},
+  opts: { joining?: boolean; /** the provider a single sign-on proved the person at */ provider?: string; /** the device that let this one in */ letInBy?: string } = {},
 ): Promise<SignInOut> {
   const tid = ctx.trace.traceId;
   assertSignInPolicy(ctx, a, method);
@@ -364,10 +371,12 @@ export async function issueSession(
   if (member === "unavailable")
     raise(tid, "internal.unavailable", "Access is being re-checked on this server. Try again in a moment.");
   if (member === "refused") raise(tid, "auth.bad_credentials");
+  const deviceName = deviceLine(dev.deviceName);
   const reg = (await ctx.call("devices.register", {
     person: a.person_id,
-    name: dev.deviceName,
+    name: deviceName,
     class: dev.deviceClass,
+    ...(opts.letInBy ? { letInBy: opts.letInBy } : {}),
     idempotencyKey: nid("sin"),
   })) as { device?: { id?: unknown }; sessionId?: unknown };
   assertSignInPolicy(ctx, a, method);
@@ -383,7 +392,7 @@ export async function issueSession(
     sessionId,
     a.person_id,
     deviceId,
-    dev.deviceName,
+    deviceName,
     dev.deviceClass,
     sha(token),
     method,
@@ -426,6 +435,25 @@ export function currentSessionId(ctx: IdentityCtx, personId: string): string | u
   return rows
     .filter((r) => r.device_id === deviceId && r.revoked_at === null && (!ctx.session?.id || r.id === ctx.session.id))
     .sort((a, b) => b.created_at - a.created_at)[0]?.id;
+}
+/** Only a computer lets something else in: a lost phone or a browser extension must not be able to bring in another. */
+export function onlyFromComputer(ctx: IdentityCtx, personId: string): void {
+  const id = currentSessionId(ctx, personId);
+  const row = ctx.db.all(`SELECT device_class FROM identity_sessions WHERE id = ?`, id ?? "")[0] as { device_class: string } | undefined;
+  if (row && row.device_class !== "desktop" && row.device_class !== "web")
+    raise(ctx.trace.traceId, "permission.no_grant", "Only a computer you are signed in on can let another device in.");
+}
+/** What a device calls itself, as one short line. Whoever holds the device wrote it. */
+export function deviceLine(name: string, max = 80): string {
+  const line = oneLine(name).replace(/\s+/g, " ").trim();
+  return hasWords(line) ? cut(line, max) : "";
+}
+/** Is the sign-in something was started from still there: not signed out here, and not ended or removed in the list of devices. */
+export function sessionLive(ctx: IdentityCtx, personId: string, deviceId: string, sessionId: string): boolean {
+  const row = ctx.db.all(`SELECT revoked_at FROM identity_sessions WHERE id = ? AND person_id = ?`, sessionId, personId)[0] as
+    | { revoked_at: number | null }
+    | undefined;
+  return row?.revoked_at === null && ctx.signedIn?.(personId, deviceId, sessionId) !== false;
 }
 /** End one session here and at the gateway. */
 export function endSessionRow(ctx: IdentityCtx, personId: string, sessionId: string): void {

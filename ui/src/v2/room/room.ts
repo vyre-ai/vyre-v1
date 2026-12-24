@@ -20,14 +20,16 @@ import { createAgain, troubleOf } from "./again.ts";
 import { forGuest, guestMay } from "./guest.ts";
 import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
+import { chooseBrain, readBrain } from "./brain.ts";
 import { createLive } from "./turns.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onItsWay, resend, said, takeOld, unsent } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
+import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import type { VNode } from "./vnode.ts";
 
-export type Focus = "filter" | "field" | "thread" | null;
+export type Focus = "filter" | "field" | "thread" | "edit" | null;
 
 export interface Room {
   state: RoomState;
@@ -38,8 +40,8 @@ export interface Room {
   act(name: string, data?: Record<string, string>): Promise<void>;
   /** "Copy context": the page of the chat now showing, onto the clipboard */
   copyContext(anchor: HTMLElement): Promise<void>;
-  input(which: "field" | "filter" | "cmname" | `own:${string}`, value: string): boolean;
-  key(scope: "field" | "filter" | "menu", key: string, mods?: { shift?: boolean; composing?: boolean }): boolean;
+  input(which: "field" | "filter" | "cmname" | "edit" | `own:${string}`, value: string): boolean;
+  key(scope: "field" | "filter" | "menu" | "edit", key: string, mods?: { shift?: boolean; composing?: boolean }): boolean;
   say(text: string, more?: File[]): boolean;
   hint(): string;
   setWidth(w: number): void;
@@ -180,6 +182,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     state.menu.open = false;
     state.pop = null;
     if (state.project && state.composer) state.composer = { ...state.composer, lead: row?.lead || state.project.lead };
+    if (state.composer) state.composer = { ...state.composer, models: [], accounts: [] };
+    void readBrain(ctx.data, state, repaint);
     unwatch.push(
       ...watchThread(ctx, listQuery(), id, () => alive && my === gen, {
         frame: (f) => live.frame(f, id),
@@ -230,6 +234,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
 
   /** Leaving a thread clears its "Since you were here" line for next time. */
   function leave(): void {
+    msg.leave();
     const id = state.view?.thread.id;
     // where nothing keeps a read marker yet the action is refused: nothing to do
     if (id) leaving = ctx.data.act("room.seen", { thread: id }).catch(() => null);
@@ -292,6 +297,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       box.show(start);
       await loadThread(start);
       catchUp(start);
+      // nobody has written here yet (a new agent's chat): the next thing you do is type
+      if (!state.guest && state.view && !state.view.messages.some((m) => m.k === "m")) focus = "field";
     }
     state.opening = false;
     if (state.notice === OPENING) state.notice = null;
@@ -324,13 +331,15 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     }
     if (!t || !here) return;
     const id = here.thread.id;
-    const e: Unsent = { key: keyFor(state.me, id, t), me: state.me, thread: id, text: t, at: ctx.now(), had: said(here, state.me, t), ...alsoIn(state.me, id, t) };
+    const quote = state.msg?.quote?.thread === id ? state.msg.quote : undefined;
+    const e: Unsent = { key: keyFor(state.me, id, t), me: state.me, thread: id, text: t, at: ctx.now(), had: said(here, state.me, t), ...alsoIn(state.me, id, t), ...(quote ? { replyTo: quote.id } : {}) };
     // words this browser cannot keep stay in the box until the server has them
     const safe = keep(e);
     if (!safe && onItsWay(e)) return forget(e.key);
     state.draft = safe ? "" : t;
     if (!safe) state.notice = CANNOT_KEEP;
     state.pop = null;
+    if (quote) delete state.msg!.quote;
     let ok = false;
     try {
       const going = deliver(e, post);
@@ -347,6 +356,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     const typed = box.get(id);
     if (!ok && typed.trim() !== t) {
       box.set(id, typed.trim() ? `${t} ${typed}` : t);
+      if (quote && state.msg) state.msg.quote ??= quote;
       if (box.on(id)) focus = "field";
     }
     repaint();
@@ -355,7 +365,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   /** Sends one kept message, and reads the chat again before it stops showing as "Sending". */
   async function post(e: Unsent): Promise<boolean> {
     if (!e.thread) return false;
-    const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, model: state.model, account: state.account })) as { ok?: boolean };
+    const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, ...(e.replyTo ? { replyTo: e.replyTo } : {}), model: state.model, account: state.account })) as { ok?: boolean };
     if (!r?.ok) return false;
     const tv = tidy.view(await ctx.data.get("room.thread", { thread: e.thread }).catch(() => null));
     if (alive && tv && state.view?.thread.id === e.thread) {
@@ -374,6 +384,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     if (old.length) state.draft = [...old, state.draft].filter(Boolean).join(" ");
     const lost = lostFiles(thread, state.me);
     if (lost && !files.list().length) state.notice = `Choose ${lost} again. Only your words were kept.`;
+    msg.finish();
     void resend(state.me, ctx.now(), post).then(() => alive && repaint());
   }
 
@@ -499,8 +510,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       if (data["kind"] === "first-lead" && data["id"]) await pickFirstLead(ctx.data, state, data["id"]);
       if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
       if (data["kind"] === "add-absent") await absent.add();
-      if (data["kind"] === "model" && data["id"]) state.model = data["id"];
-      if (data["kind"] === "account" && data["id"]) state.account = data["id"];
+      if ((data["kind"] === "model" || data["kind"] === "account") && data["id"]) await chooseBrain(ctx.data, state, data["kind"], data["id"], repaint);
+      if (data["kind"] === "lead") await readBrain(ctx.data, state, repaint);
       focus = "field";
       return repaint();
     case "side-done":
@@ -556,6 +567,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       else ctx.onOpen({ kind: "back" });
     },
   });
+  const msg = createMsgActions({ state, ctx: () => ctx, repaint, focus: (f) => void (focus = f), key: () => globalThis.crypto.randomUUID() });
+  // a window that closes does not wait out the Undo; a request it cuts off is still written down and goes at the next open
+  const page = globalThis as { addEventListener?: (n: string, f: () => void) => void; removeEventListener?: (n: string, f: () => void) => void };
+  const closing = (): void => msg.flush();
+  page.addEventListener?.("pagehide", closing);
   const roomKeys = createKeys({ state, rows, repaint, send: (t) => void send(t), open: (id) => void open(id), focus: (f) => void (focus = f) });
 
   const room: Room = {
@@ -580,7 +596,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
         state.notice = OPENING;
         return repaint();
       }
-      if (chat.act(name, data)) return;
+      if (msg.act(name, data) || chat.act(name, data)) return;
       try {
         await act1(name, data);
       } catch (e) {
@@ -591,6 +607,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     input(which, value) {
       if (which.startsWith("own:")) {
         (state.typed ??= {})[which.slice(4)] = value;
+        return false;
+      }
+      if (which === "edit") {
+        msg.input(value);
         return false;
       }
       if (which === "cmname") {
@@ -608,7 +628,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       if (before && !value.trim() && state.view) letGo(state.view.thread.id, state.me);
       return before !== (value.trim() !== "");
     },
-    key: (scope, key, mods) => chat.key(key) || roomKeys(scope, key, mods),
+    key: (scope, key, mods) => chat.key(key) || msg.key(scope, key, mods) || (scope !== "edit" && roomKeys(scope, key, mods)),
     say(text, more) {
       // words alone: files are chosen on the room's own box, and are never taken here and dropped
       if (more?.length || !text.trim() || !state.view || !box.on(state.view.thread.id) || (state.guest && !guestMay("send", state.guest))) return false;
@@ -654,6 +674,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       }
     },
     destroy() {
+      page.removeEventListener?.("pagehide", closing);
       leave();
       box.leave();
       void leaving;

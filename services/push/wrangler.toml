@@ -1,0 +1,28 @@
+# The Vyre push service on Cloudflare (services/push). Deploying needs the lead's approval. No account id here: wrangler takes it from the logged-in account.
+# Secrets, put in by hand with `wrangler secret put`, never in a file: TICKET_KEY, APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID. No address is set yet.
+name = "vyre-push"
+main = "worker.ts"
+compatibility_date = "2026-09-01"
+workers_dev = false
+
+[vars]
+# the iPhone app's bundle id, once it has one
+APNS_TOPIC = ""
+
+[[durable_objects.bindings]]
+name = "PHONES"
+class_name = "PhoneSlot"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PhoneSlot"]
+
+# 120 a minute for one server, and for one address asking for tickets
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "27001"
+simple = { limit = 120, period = 60 }
+
+# Cloudflare would keep request logs with addresses; this service keeps none.
+[observability]
+enabled = false

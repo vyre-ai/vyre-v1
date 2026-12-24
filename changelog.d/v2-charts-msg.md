@@ -1,0 +1,1 @@
+- A message can be copied, given a heart, replied to, edited, forwarded, pinned, made into a task, linked to, and deleted with a few seconds to undo. Arrow up edits your last one. On a phone a message does not have these buttons yet.

@@ -31,6 +31,8 @@ export interface PushPort {
   send(msg: PushMessage): Promise<"ok" | "gone">;
   /** Milliseconds since the person last used a computer (app open counts as 0); undefined when no computer session is open. */
   computerIdleMs?(person: string): Promise<number | undefined>;
+  /** Whether the device still has a live session of this person. A throw means it cannot be told: nothing is pushed to it and its token is kept. */
+  signedIn?(person: string, device: string): Promise<boolean>;
   spaceName?(space: string): Promise<string | undefined> | string | undefined;
   idleMinutes?(): number;
   /** One email backstop (4 hours after an approval waits); the module calls it once per approval. */
@@ -78,6 +80,9 @@ export async function pushRegister(
     raise(ctx, "validation.bad_input", "The push token is empty or too long.", {
       errors: ["/token: 1 to 4096 characters"],
     });
+  // or anyone could name another person's device and take its pushes over
+  if (ctx.device !== input.device)
+    raise(ctx, "permission.no_grant", "A device can only register itself for pushes.");
   const person = meOf(ctx);
   // a device belongs to whoever signed in on it last: the row is replaced, never shared
   ctx.db.run(
@@ -146,7 +151,22 @@ export async function deliverPush(
     "SELECT device, platform, token FROM notifications_push WHERE person = ? ORDER BY registered_at DESC, device",
     person,
   ) as { device: string; platform: Platform; token: string }[];
-  const target = devices.find((d) => PHONES.has(d.platform)) ?? devices[0];
+  const phonesFirst = [...devices.filter((d) => PHONES.has(d.platform)), ...devices.filter((d) => !PHONES.has(d.platform))];
+  let target: (typeof devices)[number] | undefined;
+  for (const d of phonesFirst) {
+    // "unknown": the check failed, so nothing is pushed there and the token is kept
+    const live = p.signedIn
+      ? await p.signedIn(person, d.device).then(
+          (yes) => (yes ? "in" : "out"),
+          () => "unknown" as const,
+        )
+      : "in";
+    if (live === "in") {
+      target = d;
+      break;
+    }
+    if (live === "out") ctx.db.run("DELETE FROM notifications_push WHERE device = ?", d.device);
+  }
   if (!target) return { pushed: false };
   const token = openToken(ctx, target.token);
   if (!token) {

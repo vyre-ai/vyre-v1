@@ -1,5 +1,6 @@
 // Who is typing where: the server tells a person's open app when someone who may read a chat types in it (a `typing` frame: the chat and the person, nothing else), and this keeps each name for 5 seconds
 // of silence. Sending is the other half: the composer says "I am typing" in a chat at most once every 2 seconds. Nothing here is saved or logged.
+import { deviceNow } from "../device-now.ts";
 
 export const TYPING_GONE_MS = 5_000;
 export const TYPING_SEND_MS = 2_000;
@@ -19,7 +20,7 @@ export function createTyping(o: {
   now?: () => number;
   me?: () => string | undefined;
 }): Typing {
-  const now = o.now ?? Date.now;
+  const now = o.now ?? deviceNow;
   const seen = new Map<string, Map<string, number>>(); // chat -> person -> when last heard
   const sentAt = new Map<string, number>();
   const listeners = new Set<() => void>();

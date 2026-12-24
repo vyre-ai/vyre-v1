@@ -483,6 +483,11 @@ export function installActions(app: App): Actions {
       app.renderTop();
     },
     "away-toggle": () => app.setAway(!S.awayOn),
+    "add-phone": () => {
+      app.closeLayers();
+      ctx.onAction({ type: "add-phone" });
+      app.renderTop();
+    },
     signout: () => {
       app.closeLayers();
       void app.tell("shell.signout");

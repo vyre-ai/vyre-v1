@@ -127,3 +127,11 @@ test("a folder says what it holds: folders are not counted as files", async () =
   const said = new Map(f.folders.map((n) => [n.name, caption(n, 0)]));
   assert.deepEqual([said.get("Agents"), said.get("People"), said.get("Personal")], ["1 folder", "1 folder, 2 files", "2 files"]);
 });
+
+test("a part an older server does not have stays quiet; one that fails is still named", async () => {
+  const fail = (code: string) => () => { throw Object.assign(new Error("no"), { code }); };
+  const older = await loadFront(data({ "mounts.database_list": fail("validation.unknown_capability") }));
+  assert.deepEqual(older.missing, []);
+  const broken = await loadFront(data({ "mounts.database_list": fail("internal") }));
+  assert.deepEqual(broken.missing, ["databases"]);
+});

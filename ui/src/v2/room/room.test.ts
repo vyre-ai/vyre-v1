@@ -183,6 +183,15 @@ test("firstUnread: the divider goes before the first unread message, never first
   assert.equal(firstUnread(list, undefined), undefined);
 });
 
+test("a chat named like its project is marked, so its name is said once; a chat with its own name is not", async () => {
+  const { room } = await boot();
+  const cls = (): string => String((q(room, "rm-thread")[0] as VNode).cls);
+  assert.doesNotMatch(cls(), /\bsame\b/);
+  const hd = room.state.head!;
+  room.state.head = { ...hd, thread: { ...hd.thread, name: hd.project.name } };
+  assert.match(cls(), /\bsame\b/);
+});
+
 test("the chat's head has a Huddle button that opens the huddle of this thread", async () => {
   const { room, opened } = await boot();
   const b = q(room, "rm-hud")[0] as VNode;

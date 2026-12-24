@@ -97,7 +97,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         : mountJoin(box, ctx, { members, back: () => go("") });
   }
 
-  async function load(): Promise<void> {
+  /** `quiet`: read again behind a page that already shows the team, so a read that fails leaves it as it is */
+  async function load(quiet = false): Promise<void> {
     const g = ++gen;
     failed = false;
     try {
@@ -114,7 +115,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       }
       draw();
     } catch {
-      if (g !== gen) return;
+      if (g !== gen || quiet) return;
       failed = true;
       draw();
     }
@@ -308,6 +309,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   draw();
   void load();
 
+  // The open list follows changes: who needs you is the first thing read. A watch begins with what load() reads anyway.
+  const follows = ["team.list", "team.asks", "team.busy"].map((q) => {
+    let first = true;
+    return ctx.data.watch(q, {}, () => {
+      if (!first && !at) void load(true);
+      first = false;
+    });
+  });
+
   return {
     update(next) {
       const moved = "id" in next && (next.id ?? "") !== at;
@@ -327,6 +337,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       gen += 1;
       drop();
       ac.abort();
+      for (const stop of follows) stop();
       el.innerHTML = "";
     },
   };

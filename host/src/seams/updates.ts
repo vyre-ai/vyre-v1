@@ -14,6 +14,8 @@ import { execFile } from "node:child_process";
 
 /** The release public key, 64 hex characters. Filled from the release job's `pubkey` output when the first release key exists. */
 export const RELEASE_PUBLIC_KEY_HEX = "a21dbf67e93e65718d45529896455e13a4cb296b77f872b7af19ba81b094e8fa";
+/** The beta release public key. Betas are signed without waiting for a person, so only a server on the beta channel accepts it. */
+export const RELEASE_BETA_PUBLIC_KEY_HEX = "aa6daf180d6a013cf0d49495bc6b2ea6901ea0a066e52ae821901cfc0d65da3c";
 export const RELEASE_REPO = "vyre-ai/vyre-v1";
 
 export type UpdateChannel = "stable" | "beta" | "nightly";
@@ -33,6 +35,7 @@ export interface ReleaseInfo {
 export interface UpdatesDrivers {
   feed: { fetch(channel: UpdateChannel): Promise<SignedManifest> };
   releaseKey: Uint8Array;
+  betaReleaseKey?: Uint8Array;
   installer: {
     current(): Promise<string>;
     previous(): Promise<string[]>;
@@ -50,6 +53,7 @@ export type RunCommand = (argv: readonly string[]) => Promise<RunResult>;
 export interface UpdatesHostDeps {
   /** Public key as 64 hex characters. Default: the compiled-in constant. Tests pass their own. */
   releaseKeyHex?: string;
+  betaReleaseKeyHex?: string;
   /** Base address of a channel's feed. Default: GitHub Releases of vyre-ai/vyre-v1. */
   feedBase?: (channel: UpdateChannel) => string;
   fetch?: FeedFetch;
@@ -113,6 +117,7 @@ const hexToBytes = (hex: string): Uint8Array | null =>
 
 export function createUpdatesHost(d: UpdatesHostDeps = {}): UpdatesDrivers {
   const key = hexToBytes(d.releaseKeyHex ?? RELEASE_PUBLIC_KEY_HEX);
+  const betaKey = hexToBytes(d.betaReleaseKeyHex ?? RELEASE_BETA_PUBLIC_KEY_HEX);
   const base = d.feedBase ?? githubFeedBase;
   const doFetch = d.fetch ?? defaultFetch;
   const run = d.run ?? defaultRun;
@@ -124,6 +129,7 @@ export function createUpdatesHost(d: UpdatesHostDeps = {}): UpdatesDrivers {
   return {
     // An all-zero key verifies nothing: with no key compiled in, every manifest fails the module's signature check instead of any being trusted.
     releaseKey: key ?? new Uint8Array(32),
+    ...(betaKey === null ? {} : { betaReleaseKey: betaKey }),
     feed: {
       async fetch(channel) {
         if (key === null)

@@ -8,6 +8,7 @@ import { edge } from "../../apps/app/tests/real-app-harness.test.ts";
 import type { Edge } from "../../apps/app/tests/real-app-harness.test.ts";
 import { PASSWORD, bootMailWorld } from "./mail-world.ts";
 import type { MailWorld, Person, WorldOptions } from "./mail-world.ts";
+import { networkStill, onlyNetworkChanged } from "./network-still.ts";
 
 export const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } } as const;
 export const SCHEMES = ["light", "dark"] as const;
@@ -197,7 +198,24 @@ export async function seat(
   return made;
 }
 
+/**
+ * Opens a page of the app and waits for its shell. With real containers (VYRE_HEAVY_DOCKER=1) it first waits until the machine's network is still, and a page lost to a network change, and to
+ * nothing else, is loaded once more and said in the log. Every other failure fails the walk at once.
+ */
 export async function open(seatOf: Seat, s: Screens, route: string): Promise<void> {
+  if (process.env["VYRE_HEAVY_DOCKER"] === "1" && !(await networkStill()))
+    console.log(`${route}: the machine's network kept changing, the page is opened anyway`);
+  const [logs, errors] = [seatOf.logs.length, seatOf.errors.length];
+  try {
+    await openOnce(seatOf, s, route);
+  } catch (e) {
+    if (!onlyNetworkChanged(seatOf.logs.slice(logs), seatOf.errors.slice(errors))) throw e;
+    console.log(`${route}: the network changed while the page loaded (net::ERR_NETWORK_CHANGED), loading it once more`);
+    await openOnce(seatOf, s, route);
+  }
+}
+
+async function openOnce(seatOf: Seat, s: Screens, route: string): Promise<void> {
   await seatOf.page.goto(`${s.web.origin}${route}`, { waitUntil: "load" });
   // The app asks for the password at launch while nobody holds the person's key (owner, 4 Nov): the person types it, as they would
   const lock = seatOf.page.getByTestId("lock-password");

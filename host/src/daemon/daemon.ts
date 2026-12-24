@@ -385,6 +385,7 @@ import { createGitProxy } from "../seams/git-proxy.ts";
 import type { GitProxyPort } from "../seams/git-proxy.ts";
 import { createProviderProbe, createVaultService, refuseModelAddress, resolveVaultItem } from "../seams/vault.ts";
 import type { PostFetch } from "../seams/events-ports.ts";
+import { signedInDevice } from "./signed-in.ts";
 import { createDocumentsHost, createPushPort, defaultFetch, wireSeams } from "../seams/index.ts";
 import { createGuestStreams, createHuddlesHost } from "../seams/huddles.ts";
 import type { HuddlesHostSeam } from "../seams/huddles.ts";
@@ -6446,6 +6447,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         setPushPort: () =>
           createPushPort({
             ...(o.seams?.push ?? {}),
+            // a phone that was signed out or removed is told nothing more
+            signedIn: async (person: string, device: string) => {
+              if (!db) throw new Error("the database is not open");
+              return signedInDevice(db, person, device);
+            },
             ...(o.seams?.push?.email
               ? {}
               : {
@@ -8474,14 +8480,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         sourceLive: (source) => {
           if (!db || accessStale || access.snap.principal(source.person)?.status !== "active") return false;
           try {
-            return (
-              db.all(
-                `SELECT 1 AS ok FROM identity_sessions i JOIN devices_session s ON s.id=i.id JOIN devices_device d ON d.id=s.device_id WHERE i.id=? AND i.person_id=? AND i.device_id=? AND i.revoked_at IS NULL AND s.kind='device' AND s.person=i.person_id AND s.device_id=i.device_id AND s.revoked_at IS NULL AND d.person=i.person_id AND d.revokedAt IS NULL AND d.deleted_at IS NULL`,
-                source.sessionId,
-                source.person,
-                source.device,
-              ).length === 1
-            );
+            return signedInDevice(db, source.person, source.device, source.sessionId);
           } catch {
             return false;
           }

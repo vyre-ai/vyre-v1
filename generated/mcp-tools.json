@@ -19221,10 +19221,13 @@
       "blocks": [],
       "cap": "devices.revoke",
       "deferred": false,
-      "description": "Revoke a device: its sessions end and its replica is purged on next contact",
+      "description": "Revoke a device: sessions end, its replica is purged",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "andLetIn": {
+            "type": "boolean"
+          },
           "deviceId": {
             "examples": [
               "dev_a1b2c3"

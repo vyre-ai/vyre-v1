@@ -36,7 +36,8 @@ test("a suggestion is accepted or left, and either is taken back; every press te
 test("versions open in place, look at one, bring one back as a new version", async () => {
   const h = await open({ id: "pricing" });
   await h.ready();
-  await word(h, /^changed$/).click();
+  assert.equal(await text(h, ".hs"), "pricing.md");
+  await word(h, /^Version \d+$/).click();
   assert.equal(await h.page.locator(".vl").count(), 1);
   await h.page.locator('[data-a="restore"]').nth(1).click();
   assert.match(await text(h, ".sub"), /Version 5/);

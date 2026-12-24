@@ -166,21 +166,10 @@ test("the team bridge card warns about a sleeping Mac in plain words, only on a 
   assert.ok(!renderToStaticMarkup(<TeamBridgeCard mac={false} onCreate={noop} />).includes("mac-warning"));
 });
 
-test("the phone card makes a one-time link on the Space address and the open cards point at real places", async () => {
-  const { makePairLink } = await import("./PairPhoneCard.tsx");
+test("an old pairing link is still read, and the open cards point at real places", async () => {
   const { OPEN_TARGETS } = await import("./OpenCard.tsx");
   const { pairFromUrl, pairLink } = await import("../shell/session/desktop.ts");
-  const calls: unknown[] = [];
-  const made = await makePairLink(
-    (async (cap: string, input: unknown) => {
-      calls.push([cap, input]);
-      return { code: "AB12-CD34", expiresAt: 5 };
-    }) as never,
-    "https://team.example/",
-    "k",
-  );
-  assert.equal(made.link, "https://team.example/chat?pair=AB12-CD34");
-  assert.deepEqual(calls, [["identity.pair_create", { purpose: "phone", idempotencyKey: "k" }]]);
+  const made = { link: "https://team.example/chat?pair=AB12-CD34" };
   assert.deepEqual(pairFromUrl(made.link, "https://team.example"), {
     kind: "pair",
     address: "https://team.example",

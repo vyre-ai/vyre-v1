@@ -20,6 +20,7 @@ import { createTracer, formatTr, parseTr } from "./trace/index.ts";
 import type { SpanSink } from "./trace/index.ts";
 import type { LogSink } from "./logsink/index.ts";
 import { requestTargetOk, safeUrl } from "./safe-url.ts";
+import { wholeJson } from "../../lib/whole-text.ts";
 import { MAX_WEB_TABS } from "../../sync/src/live/index.ts";
 
 /** Events that move nothing a screen shows. Telling screens about them made every idle screen read everything again. */
@@ -430,7 +431,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
   const send = (c: Conn, frame: Record<string, unknown>): void => {
     if (c.closed) return;
     if (frame["t"] === "hello_ok" && c.helloAt === undefined) c.helloAt = now();
-    c.socket.write(encodeFrame(0x1, Buffer.from(JSON.stringify(frame))));
+    c.socket.write(encodeFrame(0x1, Buffer.from(wholeJson(frame))));
   };
   const close = (c: Conn, code: number, why: string): void => {
     if (c.closed) return;

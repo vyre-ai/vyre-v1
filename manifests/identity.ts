@@ -34,6 +34,10 @@ const signInOut = {
 };
 const deviceIn = { deviceName: t.str(), deviceClass };
 
+const scanId = t.id("scn");
+const scanState = t.enm("waiting", "claimed", "approved", "done", "ended");
+const scanReason = t.enm("expired", "wrong_number", "second_phone", "cancelled");
+
 export default defineManifest({
   id: "identity",
   title: "Identity",
@@ -327,6 +331,73 @@ export default defineManifest({
       audit: "sensitive",
       offline: "online",
       rate: { n: 5, perSeconds: 60, scope: "principal" },
+      errors: ["auth.invalid_code", "auth.expired"],
+    }),
+
+    // ---- letting a phone in by a scan: the person types the number the phone shows, and only that phone collects the sign-in
+    write("identity.scan_start", "Show a picture a phone can scan to be let in (valid one minute; ends the one shown before)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      in: {},
+      out: { scanId: scanId, secret: t.str({ description: "What the picture holds" }), expiresAt: t.ts() },
+      audit: "sensitive",
+      offline: "online",
+      rate: { n: 20, perSeconds: 60, scope: "principal" },
+    }),
+    read("identity.scan_status", "How a scan is going: waiting, a phone is there, let in, or ended and why", {
+      ...V,
+      caller: "anonymous",
+      rate: { n: 600, perSeconds: 60, scope: "principal" },
+      rateByInput: { pointer: "/scanId", n: 200, perSeconds: 60 },
+      in: { scanId: scanId },
+      out: { state: scanState, reason: t.opt(scanReason), deviceName: t.opt(t.str()), expiresAt: t.ts() },
+      errors: ["validation.not_found"],
+    }),
+    write("identity.scan_claim", "A phone scanned the picture: it gets the number to show, and nothing else", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      caller: "anonymous",
+      // challenge: the SHA-256 of a value only this phone holds; it collects with the value itself
+      in: { secret: t.str(), challenge: t.str({ pattern: "^[0-9a-fA-F]{64}$", examples: ["9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"] }), deviceName: t.str() },
+      out: {
+        scanId: scanId,
+        state: scanState,
+        reason: t.opt(scanReason),
+        number: t.opt(t.str({ examples: ["47"] })),
+        expiresAt: t.opt(t.ts()),
+      },
+      audit: "sensitive",
+      offline: "online",
+      rate: { n: 10, perSeconds: 60, scope: "principal" },
+      errors: ["auth.invalid_code"],
+    }),
+    write("identity.scan_approve", "Let the phone in by typing the number it shows; a wrong number ends the try", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      in: { scanId: scanId, number: t.str({ pattern: "^[0-9]{2}$", examples: ["47"] }) },
+      out: { state: scanState, reason: t.opt(scanReason) },
+      audit: "sensitive",
+      offline: "online",
+      errors: ["validation.not_found", "validation.precondition_failed"],
+    }),
+    write("identity.scan_cancel", "Close the picture: it lets nobody in any more", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      in: { scanId: scanId },
+      out: ok,
+      offline: "online",
+      errors: ["validation.not_found"],
+    }),
+    write("identity.scan_collect", "The phone that scanned fetches its sign-in, once, after the person said yes", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      caller: "anonymous",
+      in: { scanId: scanId, verifier: t.str() },
+      out: signInOut,
+      emits: ["signin.succeeded"],
+      audit: "sensitive",
+      offline: "online",
+      rate: { n: 10, perSeconds: 60, scope: "principal" },
       errors: ["auth.invalid_code", "auth.expired"],
     }),
 

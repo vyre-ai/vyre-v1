@@ -19,6 +19,8 @@ HTTP 401. Retryable: no.
 - identity.recovery_fetch
 - identity.recovery_restore
 - identity.reset_complete
+- identity.scan_claim
+- identity.scan_collect
 - identity.sign_in
 - identity.sso_join_start
 - identity.sso_sign_in
@@ -29,5 +31,3 @@ HTTP 401. Retryable: no.
 - members.invites.preview
 - members.join_link.preview
 - members.join_link.request
-- ms.user.complete
-- network.enroll

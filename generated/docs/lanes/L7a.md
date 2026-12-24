@@ -196,7 +196,7 @@ Events:
 
 ### identity
 
-Capabilities to implement: 32. Events to emit: 11. Contract tests that must go green: `generated/tests/identity/`.
+Capabilities to implement: 38. Events to emit: 11. Contract tests that must go green: `generated/tests/identity/`.
 
 Capabilities:
 - identity.change_password (write, grant only, level view, gate authority)
@@ -217,6 +217,12 @@ Capabilities:
 - identity.reset_complete (write, grant only, level view, gate authority)
 - identity.reset_preview (read, access.manage, level view)
 - identity.reset_start (write, access.manage, level view, gate authority)
+- identity.scan_approve (write, grant only, level view, gate authority)
+- identity.scan_cancel (write, grant only, level view, gate authority)
+- identity.scan_claim (write, grant only, level view, gate authority)
+- identity.scan_collect (write, grant only, level view, gate authority)
+- identity.scan_start (write, grant only, level view, gate authority)
+- identity.scan_status (read, grant only, level view)
 - identity.security.get (read, grant only, level view)
 - identity.sign_in (write, grant only, level view, gate authority)
 - identity.sign_in_options (read, grant only, level view)

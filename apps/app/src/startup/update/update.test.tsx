@@ -1,19 +1,22 @@
 // The start of the desktop app with updates: the Updating screen for a newer version with the toggle on, straight in for anything else, a slow or failed check never holding the start,
 // a failed install with "Open Vyre anyway"; and What's new once after an update.
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf } from "../../../../../ui/src/testing/dom.ts";
-import { INSTALL_FAILED, StartupUpdate, startStage } from "./StartupUpdate.tsx";
+import { INSTALL_FAILED, LOOK_AGAIN_MS, StartupUpdate, startStage } from "./StartupUpdate.tsx";
 import { UpdatingScreen } from "./UpdatingScreen.tsx";
 import { WhatsNewOnce, WhatsNewSheet } from "./WhatsNewSheet.tsx";
 import { AUTO_KEY, FROM_KEY, SEEN_KEY } from "./model.ts";
 import type { Progress, Store, UpdateCheck } from "./model.ts";
 import { resetUpdateState, updateState, updateWaiting } from "./store.ts";
 import type { DesktopUpdates } from "./store.ts";
+
+// the look for a newer version while the app is open comes back every ten minutes: here only when a test says so
+mock.timers.enable({ apis: ["setInterval"] });
 
 const mem = (init: Record<string, string> = {}): Store & { data: Map<string, string> } => {
   const data = new Map(Object.entries(init));
@@ -175,6 +178,40 @@ test("a check that has not answered in time lets the person in, and a late answe
     restore();
     resetUpdateState();
   }
+});
+
+test("an app that stays open looks again: a newer version lights the notice, nothing installs by itself, and offline changes nothing", async () => {
+  resetUpdateState();
+  const restore = installDom();
+  const u = shell(found({ phase: "none", version: null }));
+  let next: () => Promise<UpdateCheck> = () => Promise.resolve(found());
+  let looks = 0;
+  u.check = () => (looks++, next());
+  const made = createRoot();
+  const root = await mount(
+    () => made,
+    <StartupUpdate updates={u} store={mem()}>
+      {"in"}
+    </StartupUpdate>,
+  );
+  await flush();
+  assert.match(textOf(root), /in/);
+  assert.equal(looks, 0);
+  mock.timers.tick(LOOK_AGAIN_MS);
+  await flush();
+  assert.equal(looks, 1);
+  assert.ok(updateWaiting(updateState()));
+  assert.equal(u.installs, 0, "the person is working");
+  next = () => Promise.reject(new Error("offline"));
+  mock.timers.tick(LOOK_AGAIN_MS);
+  await flush();
+  assert.equal(looks, 2);
+  assert.ok(updateWaiting(updateState()), "what was known stays");
+  await act(async () => made.unmount());
+  mock.timers.tick(LOOK_AGAIN_MS);
+  assert.equal(looks, 2, "a closed window asks nothing");
+  restore();
+  resetUpdateState();
 });
 
 test("the toggle off: no update on start, only the row and the dot", async () => {

@@ -93,7 +93,7 @@ test("pair_redeem keeps the caller's trace on device.registered and session.star
     const redeemed = await post(
       null,
       "/v1/identity/pair_redeem",
-      { code: made.body.data.code, deviceName: "Phone", deviceClass: "phone" },
+      { code: made.body.data.code, deviceName: "Laptop", deviceClass: "desktop" },
       `${traceId}-${"ab".repeat(8)}`,
     );
     assert.equal(redeemed.status, 200, JSON.stringify(redeemed.body));
