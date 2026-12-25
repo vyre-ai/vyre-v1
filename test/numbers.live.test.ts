@@ -265,7 +265,7 @@ test("a number that adds up a field someone may not see shows them nothing of it
   await define("wages", { kind: "records", type: "wage", sum: "fee" });
   await own("schema.set_label", { idempotencyKey: key(), type: "wage", field: "fee", label: "restricted" });
   const got = JSON.stringify(await member.call("numbers.get", { name: "wages" }));
-  assert.doesNotMatch(got, /wage"|fee|wages, as agreed/);
+  assert.doesNotMatch(got, /wage"|"fee"|wages, as agreed/);
 });
 
 test("a guest is not told that a meaning is waiting, and can not read it by asking for it", async () => {
@@ -307,11 +307,16 @@ test("after a field is removed, a member who may not see another field of the ru
   const ops = [{ op: "field.drop", type: "staffer", field: "status" }];
   const diff = (await own("schema.diff", { ops })) as unknown as { previewToken: string; items: Array<{ itemKey: string; destructive: boolean }> };
   await own("schema.apply", { idempotencyKey: key(), ops, previewToken: diff.previewToken, confirm: diff.items.filter((i) => i.destructive).map((i) => i.itemKey) });
-  for (const cap of ["numbers.get", "numbers.value", "numbers.list"]) {
-    const got = JSON.stringify(await member.call(cap, cap === "numbers.list" ? {} : { name: "top pay" }));
-    assert.doesNotMatch(got, /4242|top pay, as agreed/, cap);
+  // the secret, standing alone: an answer also carries random ids, and one of them can hold these four digits
+  const secret = /(?<![\w-])4242(?![\w-])/;
+  for (const cap of ["numbers.get", "numbers.value"]) {
+    const got = JSON.stringify(await member.call(cap, { name: "top pay" }));
+    assert.doesNotMatch(got, secret, cap);
+    assert.doesNotMatch(got, /top pay, as agreed/, cap);
   }
-  assert.match(JSON.stringify(await own("numbers.get", { name: "top pay" })), /4242/);
+  const listed = (await member.call("numbers.list", {})) as { numbers: Array<{ name: string }> };
+  assert.deepEqual(listed.numbers.find((n) => n.name === "top pay"), { name: "top pay", version: 1 });
+  assert.match(JSON.stringify(await own("numbers.get", { name: "top pay" })), secret);
 });
 
 test("when a shared number changes its meaning, an admin saving somebody else\x27s goal does not accept it for them", async () => {
