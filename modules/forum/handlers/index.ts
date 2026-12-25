@@ -5,6 +5,7 @@ import { did } from "./did.ts";
 import { choose } from "./choices.ts";
 import { file } from "./files.ts";
 import { takeSkill } from "./teach.ts";
+import { follow, topics } from "./topics.ts";
 
 export const handlers = {
   "forum.post": post,
@@ -16,4 +17,6 @@ export const handlers = {
   "forum.did": did,
   "forum.file": file,
   "forum.take_skill": takeSkill,
+  "forum.topics": topics,
+  "forum.follow": follow,
 };

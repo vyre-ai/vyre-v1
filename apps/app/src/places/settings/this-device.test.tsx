@@ -14,7 +14,7 @@ test("This device draws my machines first, then Phone access, and the old Comput
     </SettingsDataProvider>,
   ).replaceAll("<!-- -->", "");
   assert.ok(out.includes('data-testid="machines"'), "the shared Machines component");
-  assert.ok(out.includes("Loading computers"), "it reads the machines through machines.list");
+  assert.ok(out.includes('data-testid="machines-loading"') && out.includes('data-loading="1"'), "it reads the machines through machines.list");
   assert.ok(!out.includes("Needs a Team Space"));
 });
 

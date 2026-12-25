@@ -123,7 +123,7 @@ test("set_owner: the access engine names the new owner, the previous owner loses
     }
     const kept = await as(d, "usr_mia", "agents.set_owner", { agentId: asst, ownerId: "usr_sana" });
     assert.equal(kept.status, 422, JSON.stringify(kept.data));
-    assert.match(JSON.stringify(kept.data), /An Assistant stays with its person/);
+    assert.match(JSON.stringify(kept.data), /This agent stays with its person/);
   } finally {
     await d.stop();
   }

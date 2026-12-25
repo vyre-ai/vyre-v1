@@ -64,6 +64,7 @@ import {
 } from "./model.ts";
 import type { GraphOut, KGEdge, KGNode, Kind, Positions } from "./model.ts";
 import { Icon, QuietButton, pointOf } from "./parts.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 /** Past this many nodes the relaxed layout (quadratic) gives way to the fast one. */
 const AROUND_MAX = 150;
@@ -724,7 +725,7 @@ function GraphBody(props: MemoryGraphProps): ReactElement {
       >
         {!ready ? (
           <View style={m.loading} testID="graph-loading" accessibilityLabel="Loading">
-            <Text style={m.pickNone}>Loading the graph</Text>
+            <Quiet />
           </View>
         ) : empty ? (
           <States

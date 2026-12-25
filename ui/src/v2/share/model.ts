@@ -63,6 +63,6 @@ export function line(s: Shares, space: string): string {
 /** What to say once the window closes, about a thing called `name`. */
 export function outcome(s: Shares, name: string, space: string): string {
   if (s.mode === "everyone") return `${name} is open to everyone in ${space}.`;
-  if (s.mode === "only") return `Only you can see ${name} now.`;
+  if (s.mode === "only") return s.others.length ? `${joined(["You", ...s.others])} can see ${name}.` : `Only you can see ${name} now.`;
   return `${name} is shared with ${s.others.length > 3 ? `${s.others.length} people` : joined(s.others)}.`;
 }

@@ -1,6 +1,6 @@
 # tasks.index
 
-A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing
+A scope's long list: a light row per task, newest first; send the last rev and an unchanged list answers nothing
 
 | | |
 |---|---|

@@ -31,12 +31,12 @@ async function world(access: string) {
     target: { container: "c1", port: (app.address() as AddressInfo).port },
   };
   const tickets = new Map([
-    [TOKEN, "usr_anem"],
+    [TOKEN, "usr_amal"],
     [OTHER, "usr_gone"],
     [PW, "visitor:password"],
   ]);
   const links = new Map([
-    [LINK, "usr_anem"],
+    [LINK, "usr_amal"],
     [OTHER, "usr_gone"],
   ]);
   const route = createSiteHostRoute({
@@ -48,7 +48,7 @@ async function world(access: string) {
       links.delete(t);
       return who;
     },
-    may: (p, x) => p === x.owner || (x.access !== "private" && p === "usr_anem"),
+    may: (p, x) => p === x.owner || (x.access !== "private" && p === "usr_amal"),
     checkPassword: async (g) => g === "right",
     newSession: async () => PW,
     address: async () => "127.0.0.1",
@@ -115,7 +115,7 @@ test("space: a visitor goes to sign in, a member's link becomes a cookie, a non-
   assert.deepEqual(ok.headers["set-cookie"], ["app=1; Path=/", "two=2"], "the app's own cookies come back");
   const h = w.seen.at(-1)!;
   assert.equal(h.cookie, "theirs=1");
-  assert.equal(h["x-vyre-user"], "usr_anem");
+  assert.equal(h["x-vyre-user"], "usr_amal");
   assert.equal(h.host, "cx.space.test");
   assert.equal(h["x-forwarded-proto"], "https");
   assert.equal((await w.call("/", { cookie: `__vyre_site=${OTHER}` })).status, 403);

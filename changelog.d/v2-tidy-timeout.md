@@ -1,1 +1,0 @@
-- release: the desktop app job may run 75 minutes (the Windows build, install and update check did not fit in 45).

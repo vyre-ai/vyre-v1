@@ -1,2 +1,0 @@
-- A new company is asked for its license code during setup. Without a license, a chat says so once and gives the person who can enter the code a button. Automations and reminders stop and tell their owner once.
-- A member with no AI account is told to connect one, and the reminder to enter a license code after an upgrade no longer has a button that led to the computers list.

@@ -2,6 +2,7 @@
 // All state is inside mount(). The screen reads through ctx.data and opens things through ctx.onOpen.
 import { esc } from "../esc.ts";
 import { fromSaved } from "../saved.ts";
+import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { Peek } from "./preview.ts";
 import { COMPANY_NAME, COMPANY_ID, isDatabase, loadFind, loadFront, loadInside, loadName } from "./place.ts";
@@ -81,7 +82,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   function body(): string {
     if (failed) return `<p class="ds7 em7">Files could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (find) {
-      if (!found) return `${bar(`<h1>Finding \u201c${esc(find)}\u201d</h1>`, 0)}<p class="ds7 em7">Looking.</p>`;
+      if (!found) return `${bar(`<h1>Finding \u201c${esc(find)}\u201d</h1>`, 0)}${shape("rows", 5)}`;
       const head = `<h1>${found.length ? found.length : "Nothing"} for \u201c${esc(find)}\u201d</h1><button class="lk" data-a="clear">Clear</button>`;
       return bar(head, found.length) + (found.length ? listing(found, true) : `<p class="ds7">Ask an agent to make it, or look in another folder.</p>`);
     }
@@ -89,10 +90,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     if (step) {
       const crumb = `<button data-a="goto" data-depth="0">Files</button><i>/</i>${path.map((p, i) => (i === path.length - 1 ? `<h1>${esc(p.name)}</h1>` : `<button data-a="goto" data-depth="${i + 1}">${esc(p.name)}</button><i>/</i>`)).join("")}`;
       if (step.id.includes("|")) return `<div class="fbar"><div class="cr">${crumb}</div></div><div data-slot="table"></div>`;
-      if (!folder) return `${bar(crumb, 0)}<p class="ds7 em7">Opening.</p>`;
+      if (!folder) return `${bar(crumb, 0)}${shape("rows", 5)}`;
       return bar(crumb, folder.nodes.length) + (folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`);
     }
-    if (!front) return `<p class="ds7 em7">Opening Files.</p>`;
+    if (!front) return `${bar("<h1>Just changed</h1>", 0)}${shape("tiles")}<h2>Folders</h2>${shape("tiles")}`;
     const l = look();
     const inRows = asRows.get("") ?? false;
     const list = (ns: readonly Node[], cls: string): string => (inRows ? `<div class="fl">${ns.map((n) => row(n, l)).join("")}</div>` : `<div class="${cls}">${ns.map((n) => tile(n, l)).join("")}</div>`);
@@ -248,6 +249,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     pictures(nodes.slice(PAGE * more), [], g);
   }
 
+  /** The folder that is open goes into the address, so a reload opens it again. */
+  const tell = (): void => ctx.onAction({ type: "at", id: path[path.length - 1]?.id ?? "" });
+
   function open(kind: string, id: string, name: string): void {
     if (kind === "file" || kind === "page") return ctx.onOpen({ kind: "file", id });
     if (kind === "list") return ctx.onOpen({ kind: "data", view: "table", id });
@@ -258,6 +262,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     note.forget();
     acting.forget();
     path.push({ id, name, scroll: 0 });
+    tell();
     el.scrollTop = 0;
     void load();
   }
@@ -266,6 +271,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     note.forget();
     acting.forget();
     path.length = depth;
+    tell();
     const back = path[depth - 1]?.scroll ?? frontScroll;
     find = "";
     void load().then(() => {
@@ -356,7 +362,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   return {
     update(next) {
       ctx = { ...ctx, ...next };
-      draw();
+      /* the address asks for another folder than the one on screen */
+      if (next.id !== undefined && next.id !== (path[path.length - 1]?.id ?? "")) {
+        path.length = 0;
+        if (next.id) path.push({ id: next.id, name: next.id === COMPANY_ID ? COMPANY_NAME : "", scroll: 0 });
+        find = "";
+        void load();
+      } else draw();
     },
     addFiles: () => adding.choose(),
     say(text) {

@@ -29,7 +29,7 @@ The files that come with this skill are starters. Take the closest one, replace 
 - It is private. Its owner sees it, and nobody else until they share it from Artifacts. It is never public. To put something on the internet, load the `sites` skill.
 
 ## What a page can do
-- It cannot load anything from the internet, or send anything to it. No CDN, web fonts, remote pictures, imports or fetch. Put everything in the one file; a picture goes in as a `data:` address. A folder passed by `path` is folded into one page: its own style sheets, scripts and pictures go in. A `folderId` or `port` is not folded.
+- It cannot load anything from the internet, and it must not send anything to it. No CDN, web fonts, remote pictures, imports or fetch. Put everything in the one file; a picture goes in as a `data:` address. A folder passed by `path` is folded into one page: its own style sheets, scripts and pictures go in. A `folderId` or `port` is not folded.
 - It runs in a sandbox. It cannot read the app or use the person's session. Do not use cookies, local storage, pop-ups, `alert` or a form that posts.
 - What the person types in a page is not saved.
 

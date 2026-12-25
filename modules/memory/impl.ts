@@ -3,6 +3,7 @@
 //
 // Also here: the seam for the capture pass. memory.capture asks an extractor which sentences of a closed or idle chat are facts. The default is a set of rules; the host binds a cheap-model
 // pass with setCaptureExtractor at boot, which is where permission.provider_label comes from when a chat's label forbids sending it to a provider.
+import { freshStartMemory } from "./handlers/fresh-start.ts";
 import { eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
 import type { EraseInput, Footprint } from "../../lib/erase-agent.ts";
 type EraseDb = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql: string, ...a: unknown[]): unknown[] };
@@ -62,6 +63,8 @@ const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
   ids: r.slice(0, 500).map((x) => String(x["id"])),
 });
 export const hostCalls = {
+  /** The printout of a fresh start: see handlers/fresh-start.ts. */
+  "memory.fresh_start": (ctx: Parameters<typeof freshStartMemory>[0]) => freshStartMemory(ctx),
   /** Is this fact or note on legal hold? See holds.ts. */
   "memory.held": (ctx: MemCtx, i: { factId?: string; noteId?: string }) => memoryHeld(ctx, i),
   /**

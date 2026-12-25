@@ -19,6 +19,7 @@ export interface Page {
 export interface PageAnswer {
   page?: Page;
   mine: boolean;
+  draftAt?: number;
   canPublish: boolean;
   zone: string;
 }

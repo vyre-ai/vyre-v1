@@ -279,7 +279,7 @@ export function story(i: StoryIn): Story {
   if (i.proposed)
     bars.push({
       kind: "draft",
-      text: `Assistant’s draft, ${all.length} ${all.length === 1 ? "step" : "steps"}. Nothing is on yet.`,
+      text: `Agent’s draft, ${all.length} ${all.length === 1 ? "step" : "steps"}. Nothing is on yet.`,
       actions: ["Discard", "Change", "Accept"],
     });
   if (i.dirty && local)

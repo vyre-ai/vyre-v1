@@ -5,6 +5,7 @@ import { isMarkdown } from "../md.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { signMaps } from "../sign/calls.ts";
 import { sayMap } from "./say.ts";
+import { whatIs } from "./file-other.ts";
 import { answerOf } from "./file-work.ts";
 import type { Block, FileKindName, LivePage, Version, ViewFile } from "./types.ts";
 
@@ -13,6 +14,7 @@ interface FileRow {
   folderId: string;
   name: string;
   kind: string;
+  mime?: string;
   size: number;
   updatedAt: number;
   updatedBy: string;
@@ -86,6 +88,13 @@ export function fileOf(vd: ViewerData): ViewFile {
   }
   if (kind === "image" && vd.previewUrl) out.image = { src: vd.previewUrl, w: 1600, h: 1000 };
   if (f.name.endsWith(".html") && vd.text !== undefined) out.html = { srcdoc: vd.text };
+  // a kind with nothing here to draw it from says what it is, and is never drawn as if it had been read
+  const shown = out.md ?? out.blocks ?? out.code ?? out.image ?? out.html;
+  if (shown === undefined) {
+    const is = whatIs(f);
+    out.kind = "other";
+    out.other = { what: is.words, google: is.google };
+  }
   return out;
 }
 
@@ -110,6 +119,8 @@ export const maps: LiveMaps = {
     "page.changed": { cap: "sites.get", input: (i) => ({ siteId: (i as { id: string }).id }), out: (a) => ({ updatedAt: (a as { site: { updatedAt: number } }).site.updatedAt }), gone: { gone: true } },
     "file.get": { cap: "files.viewer_data", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => fileOf(a as ViewerData) },
     "file.answer": { cap: "chat.messages.list", input: (i) => ({ threadId: (i as { thread: string }).thread, limit: 20 }), out: (a, i) => answerOf(a as Parameters<typeof answerOf>[0], (i as { seq: number }).seq) },
+    "file.link": { cap: "mounts.file_link", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => { const l = (a as { link?: { webUrl: string; openIn: string } }).link; return l ? { url: l.webUrl, app: l.openIn } : null; } },
+    "file.bytes": { cap: "files.read", input: (i) => ({ fileId: (i as { id: string }).id, as: "base64" }) },
     "file.versions": { cap: "files.versions", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => versionsOf(a as { versions: VersionRow[] }) },
   },
   act: {

@@ -169,7 +169,7 @@ test("a plain go-ahead is yes, ok, go ahead, do it: not a question, a refusal or
 
 test("what a yes answers: the kind of act the agent said it would do, once, with no target, a send or a post only", () => {
   assert.deepEqual(proposedIn("I can put it on the calendar. It waits for your yes."), [{ act: "send", target: "" }]);
-  assert.deepEqual(proposedIn("Shall I email Josh about the lease?"), [{ act: "send", target: "" }]);
+  assert.deepEqual(proposedIn("Shall I email Noel about the lease?"), [{ act: "send", target: "" }]);
   assert.deepEqual(
     proposedIn("I'll post the update to #launch and email Sam.")
       .map((x) => x.act)

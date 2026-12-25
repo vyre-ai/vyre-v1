@@ -56,8 +56,8 @@ export interface Opts {
   counts?: Record<string, number>;
   /** A place the host asks for at the start (a pasted link). */
   place?: string;
-  /** What the spend log says per project, in micros; null: the log cannot answer (the capability is missing). */
-  spend?: Record<string, number | null>;
+  /** What the spend log says per project, in micros. */
+  spend?: Record<string, number>;
   /** Answers for whole queries, by name (replaces the sample for that name). */
   reads?: Record<string, unknown>;
   /** Actions that fail, by name (the sentence is "The server said no."). */

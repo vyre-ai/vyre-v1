@@ -1,0 +1,136 @@
+// Find in this chat (Cmd F): the bar's state, and reading the whole chat so that older words are found too.
+import type { Message } from "./queries.ts";
+import type { RoomState } from "./view.ts";
+import type { SurfaceCtx } from "../surface.ts";
+
+export interface Find {
+  /** the chat it was opened on */
+  thread: string;
+  q: string;
+  /** which match is shown, counted from the newest (0); it goes round */
+  at: number;
+  /** the shown match itself (message and place in it): a new message does not move it */
+  on?: string | undefined;
+  loading: boolean;
+  failed: boolean;
+}
+
+/** What was said before the newest messages the room reads anyway. It outlives the bar, so what was found stays readable. */
+export interface Back {
+  thread: string;
+  older: Message[];
+}
+
+export interface FindDeps {
+  state: RoomState;
+  data(): SurfaceCtx["data"];
+  later: SurfaceCtx["later"];
+  repaint(): void;
+}
+
+/** While the chat keeps changing, how long until the older messages are read once more. */
+const AGAIN_MS = 3000;
+
+export function createFind(d: FindDeps) {
+  const { state, repaint } = d;
+  let reading = false;
+  /** the chat changed since the older messages were last read; holds the number to read before */
+  let stale: { from: number | null } | null = null;
+
+  /** An older message can be deleted or reworded, which the newest messages do not show: what is held is read again and replaced. */
+  async function refresh(from: number | null): Promise<void> {
+    const back = state.back;
+    if (!back || back.thread !== state.view?.thread.id) return;
+    stale = { from };
+    if (reading) return;
+    reading = true;
+    let before = from;
+    stale = null;
+    let older: Message[] = [];
+    let lost = false;
+    while (before !== null && !lost) {
+      const ask = d.data().get("room.older", { thread: back.thread, before }) as Promise<{ messages: Message[]; before: number | null }>;
+      // no answer says nothing about the messages: they are read again at the next change
+      const got = await ask.catch(() => null);
+      if (!got) {
+        lost = true;
+        continue;
+      }
+      older = [...got.messages, ...older];
+      before = got.before;
+    }
+    if (!lost && state.back?.thread === back.thread) {
+      state.back = { thread: back.thread, older };
+      repaint();
+    }
+    d.later(AGAIN_MS, () => {
+      reading = false;
+      const next = stale as { from: number | null } | null;
+      if (next) void refresh(next.from);
+    });
+  }
+
+  async function readAll(find: Find, from: number): Promise<void> {
+    let before: number | null = from;
+    while (before !== null) {
+      const got = (await d.data().get("room.older", { thread: find.thread, before })) as { messages: Message[]; before: number | null };
+      // closed, or another chat by now
+      if (state.find !== find) return;
+      const older = state.back?.older ?? [];
+      const have = new Set(older.map((m) => m.id));
+      state.back = { thread: find.thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older] };
+      before = got.before;
+      repaint();
+    }
+  }
+
+  return {
+    refresh,
+    async open(): Promise<void> {
+      const v = state.view;
+      if (!v || state.find) return;
+      const find: Find = { thread: v.thread.id, q: "", at: 0, loading: v.older !== undefined, failed: false };
+      state.find = find;
+      repaint();
+      if (v.older === undefined) return;
+      try {
+        await readAll(find, v.older);
+      } catch {
+        // said on the bar: what is loaded can still be searched
+        find.failed = true;
+      }
+      find.loading = false;
+      if (state.find === find) repaint();
+    },
+    close(): void {
+      state.find = null;
+      repaint();
+    },
+    step(by: number): void {
+      if (!state.find) return;
+      state.find.at += by;
+      state.find.on = undefined;
+      repaint();
+    },
+    type(q: string): void {
+      if (!state.find) return;
+      state.find.q = q;
+      state.find.at = 0;
+      state.find.on = undefined;
+    },
+    /** A newer read of the chat drops its oldest messages as new ones come: once the older ones were read, none is let go. */
+    keep(before: Message[], after: Message[]): void {
+      const back = state.back;
+      if (!back || back.thread !== state.view?.thread.id) return;
+      const have = new Set([...back.older, ...after].map((m) => m.id));
+      back.older = [...back.older, ...before.filter((m) => !have.has(m.id))];
+    },
+  };
+}
+
+/** Everything to draw: the older messages that were read for finding, then the newest. */
+export function withOlder(back: Back | null | undefined, messages: Message[]): Message[] {
+  if (!back?.older.length) return messages;
+  const have = new Set(messages.map((m) => m.id));
+  return [...back.older.filter((m) => !have.has(m.id)), ...messages];
+}

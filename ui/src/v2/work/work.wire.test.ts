@@ -10,6 +10,8 @@ import type { Browser, Page } from "playwright-core";
 import { buildPage } from "./tests/page.ts";
 import { startWsServer } from "./tests/ws-server.ts";
 import type { WsServer } from "./tests/ws-server.ts";
+// the page it opens, built by esbuild from this path
+import type {} from "./tests/entry.ts";
 
 const ms = (n: number): Promise<void> => new Promise((r) => setTimeout(r, n));
 async function until(f: () => boolean | Promise<boolean>, what: string, limit = 4000): Promise<void> {
@@ -58,6 +60,8 @@ const lost = new Set<string>();
 let sageTabs = 3;
 const fire = (after = 0): void => void setTimeout(() => void page.evaluate(() => window.__fire?.()), after);
 let tickets = 0;
+/** How long every answer takes. */
+let stall = 0;
 /** What an ordinary read of the terminal answers, and whether the Space offers it as a live line. */
 let reads = "$ ";
 let lineOpen = false;
@@ -72,6 +76,7 @@ test.before(async () => {
   page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await page.exposeFunction("__call", async (cap: string, input: unknown) => {
     calls.push({ cap, input });
+    if (stall) await ms(stall);
     switch (cap) {
       case "computers.browser.profiles":
         return { profiles: [{ agentId: "agt_sage", running: true, tabs: sageTabs, busy: !takeoverBy, viewers: 1, state: "running", line: "Sage is checking 94 new emails, 61 done", access: "owner", ...(takeoverBy ? { takeoverBy } : {}) }], maxRunning: 4 };
@@ -124,6 +129,7 @@ test.beforeEach(() => {
   slow.clear();
   lost.clear();
   term = other = undefined;
+  stall = 0;
 });
 test.after(async () => {
   await browser?.close();
@@ -553,4 +559,22 @@ test("a terminal's new lines appear by themselves, with no other change in the S
   reads = "$ ";
   lineOpen = false;
   term = undefined;
+});
+
+test("opened again, the panel shows the last screen at once, before the Space has answered; control is not assumed", async () => {
+  term = { terminalId: "trm_1", name: "check list", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null };
+  reads = "seen before\n";
+  const open = async (): Promise<void> => {
+    await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  };
+  await open();
+  await page.locator(".w-tab", { hasText: "check list" }).click();
+  await until(async () => ((await page.textContent(".g-tout")) ?? "").includes("seen before"), "the terminal");
+  // the Space now takes a long time: nothing it says can be what is drawn
+  stall = 3000;
+  await open();
+  await page.locator(".w-tab", { hasText: "check list" }).click({ timeout: 500 });
+  assert.match((await page.textContent(".g-tout", { timeout: 500 })) ?? "", /seen before/);
+  assert.equal(await page.locator("[data-a=whand].on").count(), 0);
+  stall = 0;
 });

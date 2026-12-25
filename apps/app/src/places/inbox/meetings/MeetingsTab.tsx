@@ -708,7 +708,7 @@ function PackageView({
     ];
     if (p.taskId)
       entries.push({
-        label: "Open the Assistant's task",
+        label: "Open the agent's task",
         onSelect: () => nav.openSubject({ type: "task", id: p.taskId! }),
       });
     entries.push({
@@ -777,11 +777,11 @@ function PackageView({
         {p.state === "preparing" && !p.summary ? (
           <View style={st.block} testID="meeting-preparing">
             <Text style={st.para}>
-              Your Assistant is preparing this from the transcript. It shows here when it is ready.
+              Your agent is preparing this from the transcript. It shows here when it is ready.
             </Text>
             {p.taskId ? (
               <LinkText
-                label="Open the Assistant's task"
+                label="Open the agent's task"
                 onPress={() => nav.openSubject({ type: "task", id: p.taskId! })}
               />
             ) : null}

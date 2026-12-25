@@ -25,7 +25,7 @@ const idsOf = (out: unknown, list: string, field: string): Set<string> | null =>
 
 const textOf = (o: { appName: string }, allow: boolean): string =>
   allow
-    ? `Set up ${o.appName} for Automations? Your assistant will be allowed to build connectors.`
+    ? `Set up ${o.appName} for Automations? Your agent will be allowed to build connectors.`
     : `Set up ${o.appName} for Automations?`;
 
 interface Status {

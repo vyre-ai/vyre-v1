@@ -1,2 +1,0 @@
-- An app connected from outside can read and write the Forum for its person. During a job it reads only what the chat of that job may see, also after Vyre was restarted in the middle of it.
-- Known limit: before it has a job, an app from outside may read several projects its person may open. What it remembers from one it can still repeat in a chat of another; Vyre can not take that memory back.

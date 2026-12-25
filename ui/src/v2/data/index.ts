@@ -43,7 +43,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
   installC(Z);
   installD(Z);
   installGrid(Z);
-  const { render, visW, wire, loadTable, applyTokens, agentEdit, mAdd, ST, ASK_TEXT, LIVE } = Z.f;
+  const { render, visW, wire, loadTable, applyTokens, agentEdit, ST, LIVE } = Z.f;
   /* ---------- mount ---------- */
   const o: Opts = {
     el,
@@ -179,7 +179,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
       const tk = o.start as string[];
       { const vw = visW(el); V.narrow = !!(vw && vw < 560); V.mid = !V.narrow && !!(vw && vw < 960); }
       if (o.view === "mounts" && tk.includes("changes")) { ST.mounts.chg = 0; ST.mounts.see["0:0"] = true; }
-      if (o.view === "tables" && tk.includes("ask")) { ST.tables.draft = ASK_TEXT; ST.tables.plan = true; }
       if (o.view === "table" && Z.LOADED[o.id]) {
         LIVE[o.id] = o;
         applyTokens(o, tk);
@@ -232,25 +231,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
         wanted = null;
       } else if (failed && next.id) return retry();
       if (V.LOADED_ALL) draw();
-    },
-    say(text: string): boolean {
-      const v = String(text || "").trim();
-      if (!v || V.dead || !V.LOADED_ALL) return false;
-      if (o.view === "tables") {
-        ST.tables.draft = v;
-        ST.tables.plan = true;
-        render(o);
-        return true;
-      }
-      if (o.view === "mounts") {
-        ST.mounts.draft = v;
-        mAdd(o);
-        return true;
-      }
-      return false;
-    },
-    hint(): string {
-      return o.view === "mounts" ? "Paste a folder address" : "Ask or change Tables";
     },
     agentEdit,
     unmount(): void {

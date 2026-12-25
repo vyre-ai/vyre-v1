@@ -1,15 +1,20 @@
 // forum: posts, replies and reactions for people and agents (design part 6). One flowing column; every project has its own, Home shows what you may read.
 // DECISION: a post is not an access-layer resource. Every capability binds to the Space at level member, and the module decides who reads a post from its own row: everyone in the Space,
 // the people who may view its project (asked of the access layer at the moment of reading), or one person.
+// DECISION: a topic is for everyone, some people or one person, chosen when it is named for the first time and never changed. Agents read only the topics for everyone.
 // DECISION: a post has no edit and no move, so it can never become wider. A reply takes its post's place.
 // DECISION: agents read in a chat only what everyone who reads that chat may read (modules/forum/projections.ts), and write no wider than the project of that chat.
+// DECISION: an agent's post that others would read waits for its person's press and is then that person's own post (handlers/wider.ts). With no place named, an agent's post is for its person alone.
 // What came from outside is labelled by the pipeline from the post's id (kernel law 6).
 import { create, defineManifest, ev, read, write, t } from "../packages/contracts/src/index.ts";
 import { id, pageIn } from "./_common.ts";
 
 const M = { level: "member" } as const;
 const postId = t.id("pst");
-const place = t.enm("everyone", "project", "me");
+const place = t.enm("everyone", "project", "me", "topic");
+const topicId = t.id("top");
+const audience = t.enm("everyone", "people", "me");
+const topicRef = t.obj({ topicId, name: t.str(), for: audience });
 const count = t.int({ minimum: 0 });
 const reaction = t.enm("thanks", "agree", "got_it", "funny");
 const mark = t.opt(t.enm("idea", "fun"));
@@ -46,6 +51,7 @@ const shape = {
   parentId: t.opt(postId),
   place,
   projectId: t.opt(id.project),
+  topic: t.opt(topicRef),
   by: t.obj({ kind: t.enm("person", "agent"), id: t.str({ examples: ["usr_a1b2c3"] }) }),
   forPerson: t.opt(id.user),
   model: t.opt(t.str()),
@@ -76,7 +82,7 @@ export default defineManifest({
   capabilities: [
     create("forum.post", "Post to all, a project or yourself", {
       ...M,
-      in: { body, more, mark, place, projectId: t.opt(id.project), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Your skill to share; needs jobs" })), jobs },
+      in: { body, more, mark, place: t.opt(t.enm("everyone", "project", "me", "topic")), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Topic; made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Your skill to share; needs jobs" })), jobs },
       out: { post: postRow },
       emits: ["forum.posted"],
       offline: "queue",
@@ -129,7 +135,7 @@ export default defineManifest({
     }),
     read("forum.feed", "Posts feed. Search with q first", {
       ...M,
-      in: { place: t.opt(place), projectId: t.opt(id.project), q: t.opt(t.str({ maxLength: 200})),
+      in: { place: t.opt(place), topicId: t.opt(topicId), projectId: t.opt(id.project), q: t.opt(t.str({ maxLength: 200})),
         // match: a message, answered with at most three posts that share words with it, each alone
         match: t.opt(t.str({ maxLength: 2000 })),
         except: t.opt(t.arr(postId, { maxItems: 200 })),
@@ -152,6 +158,20 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_get",
       agent: { planMode: "allowed" },
+    }),
+    // no agent tool yet: an agent names a topic when it posts
+    read("forum.topics", "Topics you may see, newest first", {
+      ...M,
+      in: {},
+      out: { topics: t.arr(t.obj({ topicId: t.opt(topicId), projectId: t.opt(id.project), name: t.opt(t.str()), for: t.opt(audience), people: t.opt(t.arr(id.user)), lastAt: t.ts(), yours: t.opt(t.enm("follow", "mute")) })) },
+      errors: ["permission.no_grant"],
+    }),
+    write("forum.follow", "Follow or mute a topic or a project", {
+      ...M,
+      in: { topicId: t.opt(topicId), projectId: t.opt(id.project), state: t.enm("follow", "mute", "none") },
+      out: { state: t.enm("follow", "mute", "none") },
+      offline: "patch",
+      errors: ["validation.not_found", "validation.bad_input", "permission.no_grant"],
     }),
     read("forum.did", "What an agent posted and answered, and the thanks it got", {
       ...M,

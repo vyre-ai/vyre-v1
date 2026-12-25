@@ -358,7 +358,7 @@ try {
     name: "redwood",
     visibility: "public",
     memberIds: [mira],
-    topic: "Redwood Meridian",
+    topic: "Cedar Harbor",
     idempotencyKey: `zones-chan-${Date.now()}`,
   });
   const chanThread = chan.body?.channel?.mainThreadId;

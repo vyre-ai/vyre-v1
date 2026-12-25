@@ -1,1 +1,0 @@
-- Connecting an app: you now type the number your app shows into Vyre. Vyre never shows it, so an app somebody else started cannot be allowed by mistake. Five wrong numbers make you wait ten minutes.

@@ -1,4 +1,0 @@
-- An agent that has read something from outside now waits for a person before it gives anyone access, in any chat: sharing files, adding people or agents to a channel, or changing a channel. Before, it did this on its own once the chat mark was cleared or outside a routine.
-- An app from outside that works without a chat now waits for a person before it gives anyone access, unless a person has given it "Act for me, including setup".
-- The same now holds for a copy into a folder more people can read. The choice "Act for me, including setup" now says that the app may invite people and share without asking.
-- Moving or copying a file into a place more people can read, moving a chat or folder, and a few other sharing actions now wait for a yes when asked from a chat that holds outside text or by an app working with no chat.

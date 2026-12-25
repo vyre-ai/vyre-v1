@@ -1,1 +1,0 @@
-- A file an agent wrote itself stays closed when naming it in a record would let a guest open it. The agent is told, and moving the file there asks a person.

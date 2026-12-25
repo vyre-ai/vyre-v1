@@ -1,1 +1,0 @@
-Settings for Vyre 2.0 as one surface: the page of sentences (computers, storage, AI accounts, services, approvals, team, away), the system views (AI accounts, network, storage, performance, computers) and Usage, with the real spend of the week by project and tool, plans listed without dollars, then your own time.

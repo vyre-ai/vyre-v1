@@ -62,6 +62,7 @@ import { DropZone } from "../../../../../../ui/src/FileDrop/index.tsx";
 import { GoalsOf } from "../../chats/goals/GoalsList.tsx";
 import type { DroppedFile } from "../../../../../../ui/src/FileDrop/index.tsx";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface RecordPageStart {
   /** The relationship map open. */
@@ -622,7 +623,7 @@ function Pane({
           />
         </View>
       ) : (
-        <Text style={p.paneEmpty}>Loading</Text>
+        <Quiet size={16} />
       );
   return (
     <ResizableColumn

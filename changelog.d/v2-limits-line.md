@@ -1,2 +1,0 @@
-- After an agent saved a file it wrote in the chat you have alone with it, it can still write a line in a channel. What somebody else wrote in that chat stays out of channels, records and files, also after that person was taken out of the chat.
-- A copy of a chat, and a chat carried on from another one, remember what the agent had read there. What was closed in the first chat stays closed in the new one.

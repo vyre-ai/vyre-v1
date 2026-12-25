@@ -1,6 +1,6 @@
 // A question on a post: its choices to press, and what a press does before Vyre has answered.
 import { esc } from "../esc.ts";
-import type { Post } from "./queries.ts";
+import type { Actions, Post } from "./queries.ts";
 
 export interface Picking {
   /** by post: the choice just pressed, or -1 for one just taken back */
@@ -40,5 +40,29 @@ export async function pick(v: Picking, host: PickHost, key: string, on: boolean)
   }
   // a later press on the same question has its own answer coming
   if (v.picking.get(postId) === want) v.picking.delete(postId);
+  host.draw();
+}
+
+export interface LikeHost {
+  send(input: Actions["forum.react"]["in"]): Promise<unknown>;
+  draw(): void;
+  beat(postId: string, on: boolean): void;
+  show(): Promise<void>;
+  failed(e: unknown): void;
+}
+
+/** The heart answers the press, and goes back if Vyre says no. */
+export async function like(liking: Map<string, boolean>, host: LikeHost, postId: string, on: boolean): Promise<void> {
+  liking.set(postId, on);
+  host.draw();
+  host.beat(postId, on);
+  try {
+    await host.send({ postId, reaction: "agree", on });
+    await host.show();
+  } catch (e) {
+    host.failed(e);
+  }
+  // a later press on the same heart has its own answer coming
+  if (liking.get(postId) === on) liking.delete(postId);
   host.draw();
 }

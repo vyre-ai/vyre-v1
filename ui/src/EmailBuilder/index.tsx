@@ -2083,7 +2083,7 @@ export function EmailBuilder(props: EmailBuilderViewProps): ReactElement {
             <View style={s.composer} testID="em-composer">
               <Composer
                 whoWillAnswer={
-                  props.askAgent ?? props.ask?.agents.find((a) => a.assistant === true)?.name ?? "Assistant"
+                  props.askAgent ?? props.ask?.agents.find((a) => a.assistant === true)?.name ?? "Agent"
                 }
                 placeholder="What should change?"
                 symbols={["at", "hash", "slash"]}

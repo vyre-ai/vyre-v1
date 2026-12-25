@@ -298,7 +298,7 @@ function AssistantLook(): ReactElement {
   const look = useSyncExternalStore(subscribeAssistant, assistantLook, assistantLook);
   const at = Math.max(0, ASSISTANT_LOOKS.indexOf(look));
   return (
-    <Section title="You and your Assistant">
+    <Section title="You and your Chief of Staff">
       <SettingsRow
         id="assistant.look"
         label="Its look"
@@ -306,8 +306,8 @@ function AssistantLook(): ReactElement {
         sub={look === "" ? "The Vyre mark" : "A face you picked"}
         control={
           <>
-            <View accessibilityLabel="Assistant look" testID="assistant-look">
-              <Avatar name="Assistant" seedId={assistantId()} kind="assistant" size={28} />
+            <View accessibilityLabel="Agent look" testID="assistant-look">
+              <Avatar name="Chief of Staff" seedId={assistantId()} kind="assistant" size={28} />
             </View>
             <SmallButton
               label="Change its look"

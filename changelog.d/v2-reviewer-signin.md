@@ -1,1 +1,0 @@
-- A sign-in link for a site works once, and it can not send anybody on to another address.

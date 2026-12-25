@@ -441,7 +441,7 @@ test("a page clipped from Vyre for Chrome keeps its address, title, selection an
   const selection = /<p id="selected">([^<]*)<\/p>/.exec(html)![1]!;
   const out = (
     await w.call("notes.clip", {
-      url: "https://baileyandgalyen.com/free-consultation",
+      url: "https://harlowandfinch.com/free-consultation",
       title,
       selection,
       screenshot: { data: PNG, contentType: "image/png" },
@@ -451,8 +451,8 @@ test("a page clipped from Vyre for Chrome keeps its address, title, selection an
   assert.deepEqual(
     [out.title, out.clip.url, out.clip.selection, out.clip.hasShot, out.hasImage, out.labels, out.share],
     [
-      "Free consultation | Bailey & Galyen",
-      "https://baileyandgalyen.com/free-consultation",
+      "Free consultation | Harlow & Finch",
+      "https://harlowandfinch.com/free-consultation",
       "Call us 24/7. Se habla español. No fee unless we win.",
       true,
       true,

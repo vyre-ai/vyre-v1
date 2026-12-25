@@ -1,2 +1,0 @@
-- When somebody leaves and an agent was shared by name only with people who could use it, the owner of the Space chooses which of them takes it over, or deletes it after being asked once more. The chosen person is asked first, and nothing opens before they say yes.
-- A question on a task page shows the answer in the words that were chosen, and offers a typed answer only where one is taken.

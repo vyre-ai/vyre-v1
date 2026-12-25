@@ -1,1 +1,0 @@
-- A Project's attach-by-mail rule works again: the mail.received event carries the thread id, so the rule no longer reads the mail as the host service, which was refused (#938).

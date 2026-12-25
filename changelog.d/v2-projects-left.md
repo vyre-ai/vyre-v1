@@ -1,1 +1,0 @@
-- When you take someone off a project, Vyre names the chats of it they were given by name and still have, and offers to take them out of those too.

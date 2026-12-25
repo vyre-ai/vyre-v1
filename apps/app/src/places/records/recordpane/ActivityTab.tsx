@@ -10,6 +10,7 @@ import type { TypeDef } from "../recordpage/model.ts";
 import { PaneEmpty } from "./Empty.tsx";
 import { activityDetail, activityLine } from "./model.ts";
 import type { Activity } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 const PAGE = 50;
 
@@ -19,9 +20,7 @@ export function ActivityTab({ type, recordId, def }: { type: string; recordId: s
   const q = useLive("records.activity", { type, recordId, limit });
   if (q.status !== "ready")
     return (
-      <Text style={s.quiet} testID="pane-activity-loading">
-        Loading
-      </Text>
+      <Quiet testID="pane-activity-loading" />
     );
   const entries: readonly Activity[] = q.data.entries;
   if (entries.length === 0) return <PaneEmpty icon="activity" text="Nothing yet" testID="pane-activity-empty" />;

@@ -143,7 +143,7 @@ test("a browser step once the browser is idle is its picture, Done, with the cap
 });
 
 // review, 12 Nov: never "Live" unless the browser is really driven, never an empty dark box, and the card names where the work was by the same word the Steps list uses
-test("before the first read the card says nothing is live and shows the page with a quiet Opening line, not a dark box", async () => {
+test("before the first read the card says nothing is live and shows the page with the loading sign, not a dark box", async () => {
   const restore = installDom();
   try {
     let answer: (v: unknown) => void = () => undefined;
@@ -165,7 +165,8 @@ test("before the first read the card says nothing is live and shows the page wit
     await flush();
     const text = textOf(find(root, "live-card-b5"));
     assert.ok(!/Live/.test(text), text);
-    assert.equal(textOf(find(root, "live-card-waiting-line-b5")), "Opening…");
+    assert.ok(find(root, "live-card-waiting-line-b5"), "the loading sign");
+    assert.doesNotMatch(text, /Opening/);
     assert.ok(textOf(find(root, "live-card-waiting-b5")).includes("harborquotes.com/pricing"), "the page address");
     answer({ profiles: [] });
   } finally {

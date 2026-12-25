@@ -1,1 +1,0 @@
-- A new project asks who can open it: everybody in the company, or only people added. The same choice is under Add people.

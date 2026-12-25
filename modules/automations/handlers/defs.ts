@@ -637,9 +637,9 @@ export async function agentRefusal(
   }
   const name = a.name ?? "That agent";
   if (a.kind === "assistant" && kind === "space")
-    return `${name} is a person's Assistant. A Space automation cannot give work to anyone's Assistant: choose a team agent.`;
+    return `${name} is a person's own agent. A Space automation cannot give work to anyone's own agent: choose a team agent.`;
   if (a.kind === "assistant" && a.ownerId !== builder)
-    return `${name} is someone else's Assistant. Choose your own Assistant or a team agent.`;
+    return `${name} is someone else's agent. Choose your own agent or a team agent.`;
   if (ctx.principal.kind === "person") {
     const u = (await ctx.call("agents.outside.usable", { agentId }).catch(() => null)) as { usable?: boolean } | null;
     if (u?.usable === false)

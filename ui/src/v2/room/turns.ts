@@ -62,6 +62,8 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
   /** the messages that were there when a turn started: only a newer one can be its answer */
   const before = new Map<string, Set<string>>();
   let shown = "";
+  /** the running turn whose words are on screen: only that one needs holding when it ends */
+  let drawn = "";
   /** The answer is saved and on screen already, its turn not yet ended: it is not drawn a second time. */
   const twin = (id: string, t: TurnNow): boolean => {
     const had = before.get(id);
@@ -70,7 +72,9 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
   /** Tells `onLine` only when what is shown is different from before. */
   const line = (): void => {
     const running = [...turns].find(([id, t]) => !twin(id, t));
-    const t = running?.[1] ?? held?.turn;
+    // an ended answer keeps its place until it is saved; the next one is drawn after that, never instead of it
+    const t = held?.turn ?? running?.[1];
+    drawn = held ? "" : (running?.[0] ?? "");
     const l = t ? liveNow(t, nameOf) : turns.size ? null : read;
     if (JSON.stringify(l) === shown) return;
     shown = JSON.stringify(l);
@@ -87,9 +91,10 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
       if (r === "ended") {
         before.delete(id);
         const message = typeof m?.messageId === "string" ? m.messageId : "";
-        const mine = (held = was?.text && !rows.some((x) => x.id === message) ? { turn: was, message } : null);
+        const mine = id === drawn && was?.text && !rows.some((x) => x.id === message) ? { turn: was, message } : null;
+        if (mine) held = mine;
         const drop = (): void => {
-          if (held !== mine) return;
+          if (!mine || held !== mine) return line();
           held = null;
           line();
         };

@@ -1,1 +1,0 @@
-- Opening the mail conversation behind a chat no longer fails.

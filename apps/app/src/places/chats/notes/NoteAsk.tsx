@@ -16,6 +16,8 @@ import { noteFill } from "./look.ts";
 import { askWords, firstLine, noteName } from "./model.ts";
 import type { Note } from "./model.ts";
 import { Btn, IconBtn } from "./parts.tsx";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../../lib/agent-kind.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 const ChatsConversation = lazyPart(() =>
   import("../../../shell/providers/chats.tsx").then((m) => ({ default: m.ChatsConversation })),
@@ -42,13 +44,19 @@ export function NoteAsk({
 }): ReactElement {
   const [thread, setThread] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [noAgent, setNoAgent] = useState(false);
   const name = noteName(note);
   useEffect(() => {
     let live = true;
     setThread(null);
     setError(false);
+    setNoAgent(false);
     void (async () => {
       const agentId = picked ?? (await findAssistant(rt, rt.me.id)) ?? rt.assistant.id;
+      if (agentId === NO_AGENT_ID) {
+        if (live) setNoAgent(true);
+        return;
+      }
       const started = (await rt.call("chat.start", {
         kind: "ask",
         agentIds: [agentId],
@@ -141,16 +149,20 @@ export function NoteAsk({
           <IconBtn icon="note" label="Open the note" iconSize={14} onPress={() => onOpen()} testID="notes-ask-open" />
         </View>
         <View style={s.chat}>
-          {error ? (
+          {noAgent ? (
+            <Text testID="notes-ask-no-agent" style={s.quiet}>
+              {NO_AGENT_LINE}
+            </Text>
+          ) : error ? (
             <Text testID="notes-ask-error" style={s.quiet}>
-              I could not open the assistant. Check your AI account.
+              I could not open your agent. Check your AI account.
             </Text>
           ) : data ? (
             <Suspense fallback={null}>
               <ChatsConversation data={data} compact />
             </Suspense>
           ) : (
-            <Text style={s.quiet}>Opening your assistant</Text>
+            <Quiet />
           )}
         </View>
         <View style={s.vis} testID="notes-ask-vis">

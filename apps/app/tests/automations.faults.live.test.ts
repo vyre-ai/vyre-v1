@@ -84,7 +84,7 @@ test("production Automations: missing input in words, and a step menu with only 
     await shoot("start-offers");
     const first = await page.locator("body").innerText();
     assert.equal(first.includes("Google_DWD"), false, "a setup for Google_DWD is offered");
-    assert.match(first, /Your assistant will be allowed to build connectors/);
+    assert.match(first, /Your agent will be allowed to build connectors/);
 
     // a step missing its file says what to do on its row, as one orange line and one button: never "fileId", never the bare word error
     await page.getByText("Contract to sign", { exact: true }).first().click({ timeout: 30_000 });

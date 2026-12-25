@@ -1,1 +1,0 @@
-The join page for a person who brings an account from another Space names the Space they are joining ("Join Larkin Law Firm"), and says which Space the account is from underneath, instead of titling the page with the other Space's name.

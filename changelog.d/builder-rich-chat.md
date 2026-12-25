@@ -1,1 +1,0 @@
-- Chat: code in an answer is coloured and has a Copy button, names show in place of ids, and a picture someone sent is seen in the chat.

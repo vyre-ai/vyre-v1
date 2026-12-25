@@ -598,6 +598,16 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
     for (const s of [me, ...(others ?? [])])
       if (snap.narrowedOutSubject(at, s.p)) return denied(snap, "no_grant", s.p.name ?? s.p.id, steps);
   }
+  // A private agent's folder steers an agent that reaches its person's own things, so only that person or the agent itself changes what is in it, whatever a grant says: a level raised
+  // later, something shared moved in, a new owner and a share made at the same moment all meet this one rule.
+  if (rankOf(req.action.level) >= rankOf("edit")) {
+    const home = chain.find((c) => c.agent_home !== undefined);
+    if (home && home.agent_home !== me.p.id && snap.isPrivate(home.agent_home!)) {
+      const person = kind === "agent" ? others?.[0] : (others?.[0] ?? me);
+      // the server's own services stand for nobody and keep the files in order
+      if (person && person.p.id !== home.owner_id) return denied(snap, "no_grant", name, steps);
+    }
+  }
   // the effective label: the highest of the resource's own and every folder above it (a new child takes its container's), so a Restricted folder covers what is in it
   let label = snap.effectiveLabel(ref.id ?? ref.parent!);
   if (req.fields)

@@ -13,6 +13,7 @@ import type { TurnCost } from "../../turn-cost.ts";
 import type { ToolTrace, TurnInfo } from "../../../../agent/src/turn-engine/types.ts";
 import { loadTurn } from "./turns.ts";
 import { num, optNum, rows, str } from "./util.ts";
+import { safeReason } from "../../../../lib/engine-said.ts";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS engine_turn_info (
@@ -250,7 +251,7 @@ export function turnOfMessage(ctx: EngineCtx, input: { threadId: string; message
         sameAccount: s.from === s.to,
         ...(full ? { from: s.from, to: s.to } : {}),
       })),
-      ...(err ? { error: { code: err.code, message: err.message } } : {}),
+      ...(err ? { error: { code: err.code, message: safeReason(err.code, err.message) } } : {}),
       private: !full,
       partial: info === null,
     },

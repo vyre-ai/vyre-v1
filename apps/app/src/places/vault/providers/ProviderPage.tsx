@@ -18,6 +18,7 @@ import type { CapMap } from "../../../../../../generated/types.ts";
 import { countWords, tokenWords, userKind } from "./model.ts";
 import { ServerKeyLine } from "./ServerKeyLine.tsx";
 import { InlineConfirm } from "../../../../../../ui/src/InlineConfirm/index.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type HistoryOut = CapMap["vault.item.history"]["out"];
 
@@ -148,10 +149,9 @@ export function ProviderPage({
         <AskButton
           place="vault"
           context={{ kind: "vault_item", id: provider.itemId, title: provider.name, access: "manage" }}
-          agents={[
-            { id: "assistant", name: "Assistant", assistant: true },
-            ...people.all.filter((x) => x.kind === "agent").map((x) => ({ id: x.id, name: x.name })),
-          ]}
+          agents={people.all
+            .filter((x) => x.kind === "agent")
+            .map((x) => ({ id: x.id, name: x.name, ...(x.id === data.assistantId ? { assistant: true } : {}) }))}
           testID="provider-ask"
           onAsk={(agent, mode, about) =>
             data.nav.ask?.(agent.id, mode, { kind: about.kind, id: about.id, title: about.title })
@@ -254,9 +254,9 @@ export function ProviderPage({
             {Array.isArray(models) && models.length ? <Text style={s.dim}>{models.length}</Text> : null}
           </View>
           {models === null ? (
-            <Text style={s.dim} testID="provider-models">
-              Loading
-            </Text>
+            <View testID="provider-models">
+              <Quiet size={16} />
+            </View>
           ) : models === "failed" ? (
             <View style={s.boxRow} testID="provider-models">
               <Text style={[s.dim, { flex: 1 }]}>Could not load the models</Text>

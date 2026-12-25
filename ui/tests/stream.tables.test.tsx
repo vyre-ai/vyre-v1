@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MarkdownBlocks, createIncrementalMarkdown, parseChunk } from "../src/stream/index.ts";
 import { cells, isSeparator } from "../src/stream/markdown.ts";
+import { mdHtml } from "../src/v2/md.ts";
 import { markdownToDoc } from "../src/RichEditor/mdtree.ts";
 
 const clean = (s: string): string =>
@@ -198,4 +199,15 @@ test("a table sorts on its header and copies as CSV: numbers by value with $ and
   assert.ok(
     html.includes('data-testid="sort-b0-0"') && html.includes('data-testid="csv-b0"') && html.includes("Copy as CSV"),
   );
+});
+
+test("a link with a name inside a table stays one cell: the bar in [[Name|id]] does not split the row", () => {
+  assert.deepEqual(cells("| [[Call the bank|tsk_1]] | Dex |"), ["[[Call the bank|tsk_1]]", "Dex"]);
+  assert.deepEqual(cells("| [[Call the bank\\|tsk_1]] | Dex |"), ["[[Call the bank|tsk_1]]", "Dex"], "an escaped bar too");
+  assert.deepEqual(cells("| [[ | b |"), ["[[", "b"], "an opening that never closes is only text");
+  const md = "| Task | Owner |\n|---|---|\n| [[Call the bank|tsk_1]] | Dex |\n";
+  const html = mdHtml(md.replace("tsk_1", "tsk_ai90y9vhfr696h"));
+  assert.ok(html.includes(">Call the bank<") && html.includes("Dex"), "both cells are drawn");
+  assert.ok(!html.includes("tsk_"), "no code on screen");
+  assert.ok(JSON.stringify(markdownToDoc(md)).includes('"cols":2'), "the editor reads two columns too");
 });

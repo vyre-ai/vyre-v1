@@ -185,6 +185,8 @@ export function createSampleData(): SampleData {
         return copy(String(i["project"] ?? "").startsWith("c:") ? threads.filter((t) => t.id === String(i["project"]).slice(2)) : threads);
       case "room.thread":
         return snapshot(view(i["thread"]));
+      case "room.older":
+        return { messages: [], before: null };
       case "room.brief":
         return "# A chat, from Vyre\n\n## The job\n> The sample has no real chat to copy.";
       case "room.hold":
@@ -241,6 +243,10 @@ export function createSampleData(): SampleData {
       }
       case "chatmenu.chat":
         return { threadId: i["threadId"], title: view(i["threadId"]).thread.name, members: [] };
+      case "chatmenu.me":
+        return {};
+      case "chatmenu.channels":
+        return { channels: [] };
       default:
         throw new Error("unknown query " + q);
     }
@@ -309,6 +315,8 @@ export function createSampleData(): SampleData {
             case "room.aside.close":
               return { ok: true };
             case "room.now":
+              return { ok: true };
+            case "room.warm":
               return { ok: true };
             case "room.unqueue":
               return { dropped: true };
@@ -413,8 +421,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.full", "room.composer", "room.people", "room.last"];
-const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
+const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "chatmenu.me", "chatmenu.channels", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.full", "room.composer", "room.people", "room.last"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

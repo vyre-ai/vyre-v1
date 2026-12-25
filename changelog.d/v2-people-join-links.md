@@ -1,1 +1,0 @@
-- The ask-to-join link works at a phone address, and a link whose code was typed in small letters opens its invite.

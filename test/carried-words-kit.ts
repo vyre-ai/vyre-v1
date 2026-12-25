@@ -79,10 +79,11 @@ export async function turn(w: World, threadId: string, ...calls: Call[]): Promis
 
 
 
-export const qs = async (w: World): Promise<Task[]> => ((await ok(w.d, w.owner.token, "tasks.list", { scope: "all", limit: 500 })) as unknown as { tasks: Task[] }).tasks.filter((t) => t.kind === "approve" && !["done", "dropped", "canceled"].includes(t.state));
+/** The questions that wait, as one person sees them: the words of a question are only for the one it is put to. */
+export const qs = async (w: World, token = w.owner.token): Promise<Task[]> => ((await ok(w.d, token, "tasks.list", { scope: "all", limit: 500 })) as unknown as { tasks: Task[] }).tasks.filter((t) => t.kind === "approve" && !["done", "dropped", "canceled"].includes(t.state));
 /** What each open question would do, if allowed. */
-export const asked = async (w: World): Promise<string[]> =>
-  Promise.all((await qs(w)).map(async (t) => String(((await ok(w.d, w.owner.token, "tasks.get" as never, { taskId: t.id } as never)) as unknown as Opened).task.blocks[0]?.data?.cap)));
+export const asked = async (w: World, token = w.owner.token): Promise<string[]> =>
+  Promise.all((await qs(w, token)).map(async (t) => String(((await ok(w.d, token, "tasks.get" as never, { taskId: t.id } as never)) as unknown as Opened).task.blocks[0]?.data?.cap)));
 export async function setup(w: World) {
   const call = async <T = unknown>(cap: string, i: object, token = w.owner.token): Promise<T> => (await ok(w.d, token, cap as never, i as never)) as unknown as T;
   const mia = await join(w.d, as(w.d, w.owner.token), "Member", "mia", "Mia");

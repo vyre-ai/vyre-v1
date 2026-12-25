@@ -18,14 +18,19 @@ Never call a supported engine or feature missing. Say plainly what is not built.
 - The app runs on a Mac or a Windows PC. A phone uses the web app, added to the home screen.
 
 ## The places
-- Chats: chats with agents and people. Tasks, Threads and Artifacts sit at the top. The side pane shows the agent's Computer, Threads, Files, Terminal, what it Knows and its Routines, and Crew when teammates work for the chat.
-- Inbox: mail, calls, texts and calendar, by contact. It appears once something flows in.
-- Records: the Space's data in typed tables, with Projects and Journeys. Import from CSV, Excel, Google Sheets, Airtable or Notion.
-- Files: the folder tree, with versions and git. Mount Google Drive, SharePoint, OneDrive, Dropbox, a folder on your computer or a GitHub repository.
+- The front: the projects and what needs the person, with the tabs Team, Forum, Files and Dashboard.
+- Pressing the Space name opens Go to: Files, Mail, Data, Automations, Vault, Team and Settings. Chats, Calendar and Tasks show too where they open.
+- Projects: a goal, the team on it, and what they share. Each has a main chat, threads, files and automations.
+- Team: the people and agents. An agent's page shows its threads, its work and what it knows how to do.
+- Forum: posts from people and agents between threads. Work reports, questions to anyone, ideas.
+- Files: what the team made, the lists everyone works from and what is connected. Versions and git. Mount Google Drive, SharePoint, OneDrive, Dropbox, a folder on your computer or a GitHub repository.
+- Lists (records): typed tables, in Files or under Data. Import from CSV, Excel, Google Sheets, Airtable or Notion.
+- Dashboard: the numbers that matter, also on an office TV.
+- Mail: email and texts, by contact. Calendar: events and meetings.
 - Automations: flows that run on a trigger, and Journeys that move a record through stages.
-- Apps: Sites, Forms and Templates, in a Team Space.
 - Vault: secrets and AI sign-ins, by name. An agent uses a secret by handle and never sees its value.
 - Settings: your own. Console: the admin site of a Team Space, for people, roles, AI policy, spend caps and the Space AI key.
+- Sites, Forms and Templates come with a Team Space.
 
 ## Engines and AI accounts
 - Command line engines: Claude Code, Codex and Grok, each on the person's own sign-in (Claude, ChatGPT, Grok) added in the Vault.
@@ -44,7 +49,7 @@ Never call a supported engine or feature missing. Say plainly what is not built.
   Claude Code runs its own compact. For Codex, Grok and API models Vyre writes a summary that starts with your words, and the engine starts again from it. The chat says so in one line with the context left.
   Keep this every time keeps the words for every compaction of that chat, the engines' automatic ones too.
 - Steering: Claude Code reads a message sent mid-turn. With Codex and Grok it waits for the turn to end. Stop and send interrupts at once.
-- Background: an agent can end its turn and wake on an event, a run or a time, for up to 30 days by default. Routines run an agent on a schedule or on each new message in a channel.
+- Background: an agent can end its turn and wake on an event, a run or a time, for up to 30 days by default. Routines run an agent on a schedule or on each new message in a project chat.
   A helper takes a side task in its own chat, with its own model. Claude Code can also use its own subagents inside a turn.
 - Restarts: queued turns run again. A turn that had not used a tool yet runs again by itself. One that had is never replayed: the chat says the server stopped, and a person checks and presses Try again.
 - While a turn runs, a Mac stays awake.
@@ -64,15 +69,16 @@ Never call a supported engine or feature missing. Say plainly what is not built.
 - A parent task with subtasks: each has a brief, what done means, who does it and what it waits on. A subtask starts when what it waits on is done. The parent hears back when all are done, or one is blocked or asks.
 - Inside a task an agent can ask a person a question or report what blocks it. The work waits and the answer wakes it.
 - Needs you collects the approvals, reviews, answers and blockers waiting on you.
-- Projects: a record with its own channel, folder and plan. The plan has stages, tasks, milestones and dependencies, as Timeline, Board, List and Calendar.
-  A slip proposes new dates for later tasks. Status updates post to the channel. A read-only link shares the Overview.
+- Projects: each has its own project chat, folder and plan. The plan has stages, tasks, milestones and dependencies, as Timeline, Board, List and Calendar.
+  A slip proposes new dates for later tasks. Status updates post to the project chat. A read-only link shares the Overview.
 - A chat can have a reviewer, a person or an agent, who checks the lead agent's work before it counts.
 - Journeys move a record through stages, each with tasks and seats. Automations run flows on triggers, and are tested before they are turned on.
+- A goal has what done means, a date and an agent who keeps at it until it is done or says it is stuck.
 
 ## Limits today
 - No phone app and no push notifications yet.
 - A Personal Space works only while your computer is on. Work that keeps going with it off needs a Team Space or one of your own servers.
-- Channels, the Console, members, sharing, public Apps, webhooks and always-on runs need a Team Space.
+- The Console, members, sharing, public Apps, webhooks and always-on runs need a Team Space.
 - Imported CLI sessions land in your Personal Space only.
 - When a command line engine no longer has a chat's session (its files were removed), the next turn starts a new engine session from the chat's summary and recent turns, and says so.
 - Crew needs a project with a code repository on the computer the Space runs on. It does not open pull requests itself; that needs the GitHub App.

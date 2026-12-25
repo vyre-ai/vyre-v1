@@ -421,3 +421,21 @@ test("the first start of a new Space, where no turn was ever saved: there is not
   assert.deepEqual(await settleRoutineRuns(h.ctx, w.host), []);
   assert.deepEqual(finishes(w), []);
 });
+
+test("a routine's failed Run says none of the program's words, live or when it is ended at the next start", async () => {
+  const PRIVATE = "Could not read /home/agent/private/salary.txt: SECRETSECRET is what Olivia earns";
+  const safe = { code: "engine.cli_error", message: "The AI program gave a reason that can not be shown here.", step: "agent turn" };
+  const live = harness();
+  const w = world(base);
+  await onRoutineRun(live.ctx, w.host, w.engine, w.open, due);
+  await finishRoutineRun(live.ctx, w.host, { ...WENT_WELL, type: "turn.failed", code: "engine.cli_error", message: PRIVATE }, () => 1);
+  assert.deepEqual(w.calls.find((c) => c.cap === "runs.finish")!.input["error"], safe);
+
+  const later = harness();
+  const w2 = world(base);
+  await onRoutineRun(later.ctx, w2.host, w2.engine, w2.open, due);
+  leftOver(later, "done", "failed");
+  later.ctx.db.run("UPDATE engine_turns SET error = ?", JSON.stringify({ code: "engine.cli_error", message: PRIVATE }));
+  await settleRoutineRuns(later.ctx, w2.host);
+  assert.deepEqual(w2.calls.find((c) => c.cap === "runs.finish")!.input["error"], safe);
+});

@@ -1,5 +1,5 @@
 // The data surface, part D: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
-import { newRow, withRowIds } from "./writes.ts";
+import { newRow, rowId, withRowIds } from "./writes.ts";
 import { CastName, castName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
@@ -7,7 +7,7 @@ import type { Col, DataAct, DRow, Opts, Prov, TState, Table } from "./types.ts";
 import { NAMES, addDays, fdate, money, nf } from "./format.ts";
 import type { Row, Source, TableDef } from "./queries.ts";
 
-const WRITES = new Set(["edit-cells", "add-row", "add-column", "save-view", "move-table", "make-table", "dnc-add", "note", "restore", "mount"]);
+const WRITES = new Set(["edit-cells", "add-row", "add-column", "save-view", "move-table", "dnc-add", "note", "restore"]);
 export function installD(Z: Scope): void {
   const { TABLES, LOADED, SRC, SRCASK } = Z;
   const V = Z.v;
@@ -90,18 +90,27 @@ function saveView(o: Opts, id: string, s: TState) {
   s.saved = `Saved as ${name}. It stays current as the rows change.`; s.undo = null;
   act(o, { type: 'save-view', id, name }); render(o);
 }
-function bulkSend(o: Opts, id: string, s: TState) {
-  const text = s.bdraft.trim(), n = s.sel.size; if (!text || !n) return;
-  const m = text.match(/^(?:ask|tell|have)\s+(mira|otto|sage|rook)\s+(?:to\s+)?(.+)$/i);
-  const ag = m ? (m[1] ?? '').toLowerCase() : 'mira', task = (m ? m[2] ?? '' : text).replace(/[.\s]+$/, '');
-  act(o, { type: 'ask', agent: ag, text: task, count: n, table: id, rows: [...s.sel] });
-  s.saved = `One ask sent to ${NAMES[ag]}, for ${nf(n)} ${NOUN1(TB(id), n)}: ${task}.`; s.undo = null;
-  s.sel.clear(); s.bdraft = ''; render(o);
+/** The words and the rows they are about, by id: what a row says is somebody else's text and never goes into an instruction. */
+function tell(id: string, rows: string[], words: string): boolean {
+  const ask = V.ctx.askAgent; if (!ask) return false;
+  ask(`${words}\n\nTable: ${TB(id).name} (${id}). ${nf(rows.length)} ${rows.length === 1 ? 'row' : 'rows'}: ${rows.join(', ')}`);
+  return true;
 }
-function mAdd(o: Opts) {
-  const t = ST.mounts, v = t.draft.trim(); if (!v) return;
-  t.draft = ''; t.sent = 'Reading it now. It will appear in this list when it can be reached.';
-  act(o, { type: 'mount', text: v }); render(o);
+async function bulkSend(o: Opts, id: string, s: TState): Promise<void> {
+  const text = s.bdraft.trim(), picked = [...s.sel]; if (!text || !picked.length) return;
+  const ids = (await Promise.all(picked.map((i) => { const r = s.rows[i]; return r ? rowId(r, String(i)) : undefined; }))).filter((x): x is string => !!x);
+  if (V.dead) return;
+  s.undo = null;
+  if (ids.length < picked.length) s.saved = 'Not asked. One of these rows is not saved yet.';
+  else if (tell(id, ids, text)) { s.saved = ''; s.sel.clear(); s.bdraft = ''; }
+  render(o);
+}
+/** Taking someone off the Do not contact list needs a person's yes, so it is asked for and never done here. */
+async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<void> {
+  const r = s.rows[i], rid = r && (await rowId(r, String(i)));
+  if (!rid || V.dead) return;
+  if (tell(id, [rid], 'Ask for this person to be taken off the list.')) { s.saved = ''; s.undo = null; s.open = null; }
+  render(o);
 }
 
 
@@ -120,26 +129,27 @@ function mAdd(o: Opts) {
       notes: (r) => String(r.text || r.link || ""),
       leads: (r) => `${r.stage}, ${r.seats} seats`,
     };
-    const line = lines[id] ?? ((r: DRow) => String(r[first] ?? ""));
-    if (id === "dnc") {
+    const line = (def.drawn ? lines[id] : undefined) ?? ((r: DRow) => String(r[first] ?? ""));
+    if (def.drawn && id === "dnc") {
       o.lead = (s: TState) => `${nf(s.rows.length)} people are never contacted. Every send is checked against this list first, and <button class="dt-wd" data-a="held" aria-expanded="${!!s.held}">${V.HELD.length} were held back this week</button>.`;
       o.detail = (r: DRow) => `${r.why} on ${fdate(String(r.added))}. ${DNCWHY[String(r.why)] ?? ""}`;
     }
-    if (id === "notes") o.lead = () => "Yours alone. Take a note, paste a link, or keep one from a chat.";
+    if (def.drawn && id === "notes") o.lead = () => "Yours alone. Take a note, paste a link, or keep one from a chat.";
     if (def.newPh) {
       o.newRow =
-        id === "customers"
+        def.drawn && id === "customers"
           ? (name: string) => ({ name, plan: "Starter", seats: 1, owner: `${CastName("jordan")}`, spoke: V.TODAY, renew: addDays(V.TODAY, 365) })
-          : id === "deals"
+          : def.drawn && id === "deals"
             ? (name: string) => ({ name, stage: "Talking", seats: 1, amount: 348, owner: `${CastName("jordan")}`, close: addDays(V.TODAY, 30) })
             : (name: string) => ({ [first]: name });
     }
     return { ...o, line };
   }
   function buildTable(def: TableDef): Table {
-    const t: Table = { ...def, cols: def.cols.map((x) => ({ ...x })), ...display(def) };
+    const t: Table = { ...def, cols: def.cols.map((x) => ({ ...x, ...(def.drawn ? { drawn: 1 as const } : {}) })), ...display(def) };
     t.cols.forEach((x) => {
-      { const ty = COLTY[x.k]; if (!x.ty && ty) x.ty = ty; }
+      const ty = x.drawn ? COLTY[x.k] : undefined;
+      if (!x.ty && ty) x.ty = ty;
     });
     t.noun = t.noun || "rows";
     t.demo = t.demo || { f: [], g: "" };
@@ -191,7 +201,7 @@ function mAdd(o: Opts) {
     const h = s.hist[r._i + ":" + x.k],
       last = h && h[h.length - 1],
       hs = hist(id, r, x);
-    if (last && last.by !== "src" && !x.outside) return { lines: [last.by === "jordan" ? `Typed by ${castName("jordan")}, ${whenWord(last.at)}.` : `Written by ${NAMES[last.by]}, ${whenWord(last.at)}.`], hist: hs };
+    if (last && last.by !== "src" && !x.outside) return { lines: [last.by === "jordan" ? `Typed by ${TB(id).drawn ? castName("jordan") : "you"}, ${whenWord(last.at)}.` : `Written by ${NAMES[last.by]}, ${whenWord(last.at)}.`], hist: hs };
     const got = SRC[srcKey(id, r, x)];
     if (got) return { lines: got.lines, outside: got.outside, main: got.main && { label: got.main.label, src: got.main.open }, hist: got.history };
     return { lines: ["Reading where this came from."], hist: hs };
@@ -276,5 +286,5 @@ function mAdd(o: Opts) {
     }
   }
   }
-  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, mAdd, display, buildTable, loadTable, act, srcKey, provOf, askSource, applyTokens });
+  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, askRemove, display, buildTable, loadTable, act, srcKey, provOf, askSource, applyTokens });
 }

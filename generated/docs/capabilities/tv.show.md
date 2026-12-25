@@ -17,7 +17,7 @@ The TV's slides in order, each with its figure as it is now
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/tv/show |
-| MCP tool | none |
+| MCP tool | tv_show (records, deferred) |
 | CLI | none |
 | Emits | none |
 

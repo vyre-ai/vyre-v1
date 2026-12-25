@@ -92,6 +92,7 @@ export interface ViewFile {
   sheet?: { tabs: SheetTab[]; accepted?: SheetTab[]; hint?: string };
   image?: { src: string; w: number; h: number; crop?: { y: number; h: number } };
   html?: { srcdoc?: string; url?: string};
+  other?: { what: string; google: boolean; link?: { url: string; app: string } }; // a file the page has no content for
 }
 
 /* ---------- the canvas ---------- */

@@ -1,4 +1,5 @@
 // The model and the AI account the agent you are writing to answers with, in this chat: read when a chat opens, written when one is picked (engine.set_model).
+import { usedModel } from "../recent-models.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Brain } from "./queries.ts";
 import type { RoomState } from "./view.ts";
@@ -22,7 +23,12 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
 export async function chooseBrain(data: SurfaceData, state: RoomState, kind: "model" | "account", id: string, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
   const agent = state.composer?.lead ?? "";
-  if (kind === "model") state.model = id;
+  if (kind === "model") {
+    // the one left is remembered too, so going back to it is one press
+    usedModel(state.model);
+    usedModel(id);
+    state.model = id;
+  }
   else state.account = id;
   redraw();
   if (!thread) return;

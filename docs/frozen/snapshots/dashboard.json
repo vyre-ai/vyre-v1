@@ -1,10 +1,10 @@
 {
   "module": "dashboard",
   "capabilities": {
-    "dashboard.discard@1": "a4ce07c2222de4c6a034207c1275300488862075f1f8fdee6f2a825f2365b0cb",
-    "dashboard.get@1": "92ef332d0c46f88ceecaef1fa01b3be16aa033034042fadb080fbce410355e27",
-    "dashboard.publish@1": "c4ff2ec97e0d14d17095c62b4d89475f974d9541a622eac7d2e055d87c2ed2ff",
-    "dashboard.save@1": "ddd9fb777c642a8acd94513e8ec14a37f1cd257e145fd74d184f193ad37275e6"
+    "dashboard.discard@1": "d58979e6cf381d17791dbea394e4b8e504fee50f696d56c76c255005ab2d3a00",
+    "dashboard.get@1": "422ec2ccbaf7510345394dad5e70e08f0efbc303272ebbc599b635bd0b288c30",
+    "dashboard.publish@1": "e306f17d3013b81abf3cf595bb5e19056c499d6a545f68641c16df0d062931ac",
+    "dashboard.save@1": "8fb787df2aabc6c70a661f4daf27bbfd5fd5d87fccb7b656914b91832915fdc6"
   },
   "events": {
     "dashboard.published": "a2c3906b99fffdf666ea7429966ff3c8fc1321662c3209709b145d300236c528"

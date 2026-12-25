@@ -383,7 +383,9 @@ button.dt-cl:hover:where(.v2-data,.v2-data *){color:var(--ink)}
 .v2-data .dt-ncrow{display:flex;justify-content:flex-end;min-height:0}
 .v2-data .tb-td.hot{color:var(--amber)}
 .v2-data .tb-td.fx{font-variant-numeric:tabular-nums}
-.v2-data .dt-gridhost{display:block}
+/* a table with more columns than fit is as wide as its columns, and the page scrolls sideways to them (the lists that open from a cell would be cut off if only the table scrolled) */
+.v2-data .dt-gridhost{display:block;width:max-content;min-width:100%}
+.v2-data.v2-data:has(.dt-gridhost){overflow-x:auto}
 
 /* a row page (design: "A row's page"), in the look of the prototype's record page */
 .v2-data .rw{max-width:1040px;margin:0 auto;padding:22px 36px 64px}

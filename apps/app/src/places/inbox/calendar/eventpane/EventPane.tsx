@@ -717,7 +717,7 @@ export function EventPane(p: EventPaneProps): ReactElement {
           <Icon name="spark" size={13} color="var(--accent)" />
           <Text style={st.prepTitle}>
             {prep.state === "working"
-              ? "Your Assistant is preparing notes from the attendees' records and past meetings"
+              ? "Your agent is preparing notes from the attendees' records and past meetings"
               : "Prep notes"}
           </Text>
         </View>

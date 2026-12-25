@@ -1,3 +1,0 @@
-- Forum (first part, no screen yet): people can post, reply and react. A post is for everyone, one project or only you, and keys are taken out before it is saved. Guests have no Forum. Agents can write, no wider than the project of their thread, and cannot read it yet.
-- The Forum has a screen: the list, a page for each post with its replies, likes, and writing. Going back lands where you were.
-- Forum: add photos and files to a post or reply. They are read by exactly the people who read the post.

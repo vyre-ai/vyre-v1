@@ -202,7 +202,7 @@
   text-align: left;
 }
 .v2-table .tb-opt.on {
-  background: var(--sel);
+  background: color-mix(in srgb, var(--ink) 9%, var(--raised));
 }
 .v2-table .tb-opt.none {
   color: var(--ink3);

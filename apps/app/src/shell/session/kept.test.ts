@@ -293,3 +293,40 @@ test("forgetting everything also wins over a write in flight", async () => {
   await tick();
   assert.equal(store.rows.size, 0);
 });
+
+test("saved chats and their lists are gone on sign-out and never reach another person", async () => {
+  const a = keeper();
+  const s = a.k.session(ILIAN);
+  const reads: [string, Record<string, unknown>][] = [["threads.get", { threadId: "thr_1" }], ["threads.list", {}], ["threads.list_with_state", { projectId: "prj_1" }], ["chat.messages.list", { threadId: "thr_1" }]];
+  for (const [cap, input] of reads) s.wrote(cap, input, { said: "the price is 40 a seat" }, 40);
+  a.run();
+  await tick();
+  const next = keeper({ store: a.store, local: a.local });
+  await next.k.warm(ILIAN);
+  await next.k.warm(ANDREA);
+  for (const [cap, input] of reads) {
+    assert.ok(next.k.session(ILIAN).read(cap, input), cap);
+    assert.equal(next.k.session(ANDREA).read(cap, input), undefined, cap);
+  }
+  next.k.forget(ILIAN);
+  const after = keeper({ store: a.store, local: a.local });
+  await after.k.warm(ILIAN);
+  for (const [cap, input] of reads) assert.equal(after.k.session(ILIAN).read(cap, input), undefined, cap);
+});
+
+test("what was saved about an agent leaves when the whole list of agents no longer names it", async () => {
+  const s = createKept({ store: null, local: undefined }).session({ baseUrl: "https://x", personId: "usr_a", spaceId: "spc" });
+  const about = ["agents.get", "agents.instruction.list", "gate.agent_lines.get", "skills.list"];
+  for (const cap of about) for (const agentId of ["agt_gone", "agt_here"]) s.wrote(cap, { agentId }, { of: agentId }, 10);
+  s.wrote("skills.list", {}, { skills: [] }, 10);
+  s.wrote("agents.list", { kind: "x" }, { agents: [] }, 10);
+  assert.ok(s.read("agents.get", { agentId: "agt_gone" }), "a narrowed list says nothing about who is gone");
+  s.wrote("agents.list", { limit: 1 }, { agents: [{ agentId: "agt_here" }] }, 10);
+  assert.ok(s.read("agents.get", { agentId: "agt_gone" }), "a list cut off at its limit says nothing either");
+  s.wrote("agents.list", { limit: 500 }, { agents: [{ agentId: "agt_here" }] }, 10);
+  for (const cap of about) {
+    assert.equal(s.read(cap, { agentId: "agt_gone" }), undefined, cap);
+    assert.ok(s.read(cap, { agentId: "agt_here" }), cap);
+  }
+  assert.ok(s.read("skills.list", {}), "a read about nobody stays");
+});

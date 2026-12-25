@@ -15,6 +15,7 @@ import type { SignData } from "../../places/files/sign/data.tsx";
 import { notices } from "../noticeslot/model.ts";
 import { GATE, allows } from "../session/gates.ts";
 import type { ShellRuntime } from "./runtime.tsx";
+import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 
 export function FileDetail({ rt, fileId }: { rt: ShellRuntime; fileId: string }): ReactElement {
   const [error, setError] = useState("");
@@ -28,7 +29,7 @@ export function FileDetail({ rt, fileId }: { rt: ShellRuntime; fileId: string })
             .filter((p) => p.kind === "agent" && p.id !== rt.assistant.id)
             .map((p) => ({ id: p.id, name: p.name }))
         : [];
-    return [{ ...rt.assistant, assistant: true }, ...others];
+    return rt.assistant.id === NO_AGENT_ID ? others : [{ ...rt.assistant, assistant: true }, ...others];
   }, [live, rt.assistant]);
   const data = useMemo<FilesViewerData>(
     () => ({

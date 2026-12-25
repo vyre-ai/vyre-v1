@@ -2677,6 +2677,30 @@
       "toolset": "chats"
     },
     {
+      "deferred": true,
+      "name": "dashboard_discard",
+      "summary": "Drop your own draft of the Dashboard page",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "dashboard_get",
+      "summary": "The Dashboard page you see: your own draft if you have one, else the company's",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "dashboard_publish",
+      "summary": "Make your draft everyone's Dashboard page; only for who manages the Space",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "dashboard_save",
+      "summary": "Keep your own draft of the Dashboard page; nobody else sees it",
+      "toolset": "records"
+    },
+    {
       "deferred": false,
       "name": "devices_get",
       "summary": "One device with its sessions",
@@ -4227,7 +4251,7 @@
     {
       "deferred": false,
       "name": "goals_extend",
-      "summary": "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner began with their own message)",
+      "summary": "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner's own message began)",
       "toolset": "tasks"
     },
     {
@@ -4263,7 +4287,7 @@
     {
       "deferred": false,
       "name": "goals_pause",
-      "summary": "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner began with their own message)",
+      "summary": "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)",
       "toolset": "tasks"
     },
     {
@@ -4305,7 +4329,7 @@
     {
       "deferred": false,
       "name": "goals_stop",
-      "summary": "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner began with their own message)",
+      "summary": "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)",
       "toolset": "tasks"
     },
     {
@@ -7327,6 +7351,18 @@
       "toolset": "meta"
     },
     {
+      "deferred": true,
+      "name": "numbers_approve",
+      "summary": "A person who manages the Space makes a suggested meaning the company's",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "numbers_dismiss",
+      "summary": "Turn down a suggested meaning (a person who manages the Space, or who suggested it)",
+      "toolset": "records"
+    },
+    {
       "deferred": false,
       "name": "numbers_get",
       "summary": "What one number means: the company's rule, a suggestion waiting, your own meaning",
@@ -7339,6 +7375,12 @@
       "toolset": "records"
     },
     {
+      "deferred": true,
+      "name": "numbers_mine",
+      "summary": "Your own meaning for a number, used only for your own answers; leave sentence and rule out to drop it",
+      "toolset": "records"
+    },
+    {
       "deferred": false,
       "name": "numbers_suggest",
       "summary": "Suggest what a number or a kind of thing (a customer) means, or a change to it. Nothing changes until a person approves",
@@ -7348,6 +7390,12 @@
       "deferred": false,
       "name": "numbers_things",
       "summary": "What the business is made of: each list is a thing, with how it connects, the kinds the company has named (a meaning that counts rows, such as a customer) and what you may do with it",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "numbers_type",
+      "summary": "A person types in a number that no list holds",
       "toolset": "records"
     },
     {
@@ -9927,7 +9975,7 @@
     {
       "deferred": false,
       "name": "tasks_act",
-      "summary": "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once",
+      "summary": "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on",
       "toolset": "tasks"
     },
     {
@@ -10017,7 +10065,7 @@
     {
       "deferred": false,
       "name": "tasks_index",
-      "summary": "A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
+      "summary": "A scope's long list: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
       "toolset": "tasks"
     },
     {
@@ -10047,7 +10095,7 @@
     {
       "deferred": false,
       "name": "tasks_needs_you",
-      "summary": "Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, overdue or blocking",
+      "summary": "Needs you: requests I must decide; tasks due today, overdue, blocking",
       "toolset": "tasks"
     },
     {
@@ -10083,7 +10131,7 @@
     {
       "deferred": false,
       "name": "tasks_transition",
-      "summary": "Move a task to a new status (the only writer of status); checks the state table and reviewer/approver rules",
+      "summary": "Move a task to a new status; checks the state table and reviewer/approver rules",
       "toolset": "tasks"
     },
     {
@@ -10661,6 +10709,48 @@
       "name": "transcript_search",
       "summary": "Search transcripts the asker may see: keyword, semantic or hybrid (default), snippets with links, never raw files",
       "toolset": "chats"
+    },
+    {
+      "deferred": true,
+      "name": "tv_add",
+      "summary": "Add a slide to the TV",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_change",
+      "summary": "Replace one slide",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_move",
+      "summary": "Put a slide in another place",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_remove",
+      "summary": "Take a slide off the TV",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_screens",
+      "summary": "The TVs that are on",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_show",
+      "summary": "The TV's slides in order, each with its figure as it is now",
+      "toolset": "records"
+    },
+    {
+      "deferred": true,
+      "name": "tv_stop",
+      "summary": "Stop: this TV goes dark and needs a new code",
+      "toolset": "records"
     },
     {
       "deferred": false,

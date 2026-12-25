@@ -12,6 +12,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { DaemonOptions } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -129,25 +130,9 @@ test("a member's Assistant installs a skill for them: preview of dropped files, 
     people.set(body.data.token as string, body.data.personId as string);
     return { id: body.data.personId as string, token: body.data.token as string };
   };
-  const until = async <T>(what: string, look: () => Promise<T | undefined>): Promise<T> => {
-    const end = Date.now() + 20_000;
-    for (;;) {
-      const v = await look();
-      if (v !== undefined) return v;
-      assert.ok(Date.now() < end, `gave up waiting for ${what}`);
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  };
   try {
     const mel = await joinAs("mel", "rol_member");
-    const agentId = String(
-      (
-        await until("an assistant", async () => {
-          const r = await post(mel.token, "agents.assistant_of", { personId: mel.id });
-          return typeof r.body.data.agentId === "string" ? r : undefined;
-        })
-      ).body.data.agentId,
-    );
+    const agentId = await ownAgent(async (cap, input) => (await post(mel.token, cap, input)).body.data);
     agentFor = { id: agentId, person: mel.id };
     const text = "---\nname: tidy-notes\ndescription: Tidy a note.\n---\n\n# Tidy notes\nShorten the note.\n";
     const preview = await post("tok-agent", "skills.preview", { files: { "SKILL.md": text } });

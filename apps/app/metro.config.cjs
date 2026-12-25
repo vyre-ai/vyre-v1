@@ -4,6 +4,7 @@
 // the production export is measured by scripts/shots/startup.mjs (budget: 1 s desktop, 1.5 s phone at 4x CPU).
 // .cjs: this package is "type": "module", and as metro.config.js Metro loaded an empty module and silently ran its defaults, so none of this applied.
 const { getDefaultConfig } = require("expo/metro-config");
+const { withPacks } = require("./pack-files.cjs");
 
 const config = getDefaultConfig(__dirname);
 const base = config.transformer.getTransformOptions;
@@ -29,5 +30,8 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return context.resolveRequest(context, "react-native-screens/lib/module/flags", platform);
   return (upstream ?? context.resolveRequest)(context, moduleName, platform);
 };
+
+// The web export: files that are needed together become one (pack-files.cjs)
+config.serializer.customSerializer = withPacks(config.serializer.customSerializer, require("node:path").resolve(__dirname, "../.."));
 
 module.exports = config;

@@ -163,3 +163,12 @@ test("opening an imported session is a place of its own", () => {
   assert.deepEqual(s.route, { view: "imported", conversationId: "isc_a" });
   assert.deepEqual(step(s, { t: "chat", threadId: "thr_9" }).route, { view: "chat", threadId: "thr_9" });
 });
+
+test("Continue here with no agent says so and asks the server nothing", async () => {
+  let asked = 0;
+  await assert.rejects(
+    continueImported({ spaceId: "spc_me", assistantId: "assistant", call: async () => ({ threadId: `t${++asked}` }) }, "isc_a"),
+    /You have no agent yet\. Make one in Team\./,
+  );
+  assert.equal(asked, 0);
+});

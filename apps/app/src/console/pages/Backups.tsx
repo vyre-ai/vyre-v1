@@ -23,6 +23,7 @@ import {
   Select,
 } from "./shared.tsx";
 import { useConsoleData } from "../shell/data.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 type Config = CapMap["backup.config_get"]["out"];
 type List = CapMap["backup.list"]["out"];
@@ -357,7 +358,7 @@ export function Backups(): ReactElement {
       {restoreState.status === "loading" ? (
         <Section title="Preparing restore preview">
           <Group>
-            <Note>Loading the selected backup. No restore can run before its preview is ready.</Note>
+            <Quiet size={16} />
             <Button label="Cancel preview" onPress={() => restoreLoader.cancel()} />
           </Group>
         </Section>

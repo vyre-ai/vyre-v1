@@ -7,3 +7,12 @@ export interface AgentKindRow {
 
 export const isAssistantRow = (a: AgentKindRow): boolean =>
   a.kind === undefined ? a.role === "assistant" : a.kind === "assistant";
+
+/** What a screen holds as the person's own agent when they have none. Nothing is ever sent to it. */
+export const NO_AGENT_ID = "assistant";
+/** The plain line a screen says then. */
+export const NO_AGENT_LINE = "You have no agent yet. Make one in Team.";
+
+/** The agent a screen means by "your agent": their Chief of Staff, else (an older server says no chief) the row of kind assistant. Pass only the person's own rows. */
+export const chiefRow = <T extends AgentKindRow & { chief?: boolean | undefined }>(rows: readonly T[]): T | undefined =>
+  rows.find((a) => a.chief === true) ?? rows.find(isAssistantRow);

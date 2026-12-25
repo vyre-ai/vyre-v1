@@ -3,13 +3,9 @@
 import { whoName } from "../../../../lib/who.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { signMaps } from "../sign/calls.ts";
-import type { Cell, ColDef, ListItem, MountRow, Row, Source, SourceIn, TableDef } from "./queries.ts";
+import { colOf, lockedOf, type FieldDef } from "./field-cols.ts";
+import type { Cell, ListItem, MountRow, Row, Source, SourceIn, TableDef } from "./queries.ts";
 
-interface FieldDef {
-  key: string;
-  type: string;
-  title: string;
-}
 interface TypeDetail {
   key: string;
   title: string;
@@ -41,24 +37,6 @@ interface ValueSource {
   at: number;
 }
 
-const NUM = /^(num|int|float|decimal|money|currency|rating|count)/i;
-const DATE = /^(date|datetime|time|timestamp)/i;
-const CHOICE = /^(select|enum|choice|status|stage|person|user|owner)/i;
-
-const colOf = (f: FieldDef, first: boolean): ColDef => {
-  const c: ColDef = { k: f.key, t: f.title, w: first ? "minmax(150px,1.7fr)" : "96px", source: "typed" };
-  if (NUM.test(f.type)) {
-    c.num = 1;
-    c.ty = "num";
-    if (/money|currency/i.test(f.type)) c.money = 1;
-  } else if (DATE.test(f.type)) {
-    c.date = "abs";
-    c.ty = "ahead";
-    c.r = 1;
-  } else if (CHOICE.test(f.type)) c.ty = "enum";
-  return c;
-};
-
 const stateWords: Record<string, string> = { idle: "Current", syncing: "Reading it now", paused: "Paused", failing: "Not answering", device_offline: "The computer is off" };
 
 function defOf(raw: unknown, input: unknown): TableDef | null {
@@ -77,10 +55,11 @@ function defOf(raw: unknown, input: unknown): TableDef | null {
     note: d.syncedFrom ?? "Vyre",
     rows: 0, // the row count comes with data.table.rows
     users: [],
-    fresh: "Current",
+    fresh: d.syncedFrom ? "" : "Current",
     saved: "Saved",
     own: d.syncedFrom ? 0 : 1,
     cols: [lead, ...cols.filter((c) => c !== lead)],
+    locked: lockedOf(d.fields),
     sort: [lead.k, 1],
     tot: ["count", lead.k],
     noun: d.plural.toLowerCase(),
@@ -173,7 +152,7 @@ export const maps: LiveMaps = {
           where: t.syncedFrom ?? "This Space",
           rows: t.rowCount.toLocaleString("en-US"),
           users: [],
-          st: "Current",
+          st: t.syncedFrom ? "" : "Current",
         })),
     },
     "data.table.def": { cap: "schema.describe", input: (i) => ({ type: (i as { id: string }).id }), out: defOf },

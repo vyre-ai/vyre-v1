@@ -279,7 +279,7 @@ test("(b) a Space Automation that names someone's Assistant is refused when save
           confirm: true,
           replaceKeys: [{ stepId: "work", keyId: w.keyId }],
         })),
-      /promote: .*A Space automation cannot give work to anyone's Assistant/,
+      /promote: .*A Space automation cannot give work to anyone.s own agent/,
     );
     const space = await spaceAutomation(w, { key: "webhook" }, helper.id);
     assert.match(
@@ -288,7 +288,7 @@ test("(b) a Space Automation that names someone's Assistant is refused when save
           automationId: space,
           definition: { triggers: [{ key: "webhook" }], nodes: [taskNode(assistant.id, { keyId: w.keyId })] },
         })),
-      /update: .*A Space automation cannot give work to anyone's Assistant/,
+      /update: .*A Space automation cannot give work to anyone.s own agent/,
     );
     // at run: the agent it names became an Assistant after the save
     {
@@ -315,7 +315,7 @@ test("(b) a Space Automation that names someone's Assistant is refused when save
     );
     assert.match(
       failed.error_message,
-      /A Space automation cannot give work to (anyone's Assistant|a person's Assistant)/,
+      /A Space automation cannot give work to (anyone.s own agent|a person.s own agent)/,
     );
     assert.deepEqual(turnsOf(d, helper.id), [], "it never ran");
   } finally {

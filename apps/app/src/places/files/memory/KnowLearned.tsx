@@ -32,6 +32,7 @@ import type { KFact, LearnedItem } from "./know.ts";
 import { each, lands } from "./model.ts";
 import { QuietButton } from "./parts.tsx";
 import { View } from "react-native";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Item = LearnedItem & { fact: KFact };
 type Window = 7 | 30 | 0;
@@ -341,9 +342,7 @@ export function KnowLearned(): ReactElement {
           <Empty title="Nothing new in this window" text="Try a longer window, or clear the filter." />
         ) : null}
         {lq.status === "loading" && !failed ? (
-          <Text style={{ marginTop: 24, fontSize: 13, color: "var(--ink-3)" }} accessibilityRole="progressbar">
-            Loading
-          </Text>
+          <Quiet />
         ) : null}
       </KnowColumn>
       {menu.element}

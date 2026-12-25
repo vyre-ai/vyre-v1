@@ -78,3 +78,17 @@ test("the base stylesheet loads before a surface's own", async () => {
   await r.resolve("c");
   assert.deepEqual(order, ["base", "css"]);
 });
+
+test("the code is asked for together with the stylesheets, and the page waits for both", async () => {
+  let styled = (): void => undefined;
+  let asked = 0;
+  const r = createRegistry({ base: () => new Promise<void>((ok) => (styled = ok)) });
+  r.add("d", "D", { load: async () => (asked++, { mount: () => surface() }) });
+  let there = false;
+  const p = r.resolve("d").then(() => (there = true));
+  await new Promise((x) => setTimeout(x, 0));
+  assert.equal(asked, 1, "the code does not wait for the stylesheet");
+  assert.equal(there, false, "nothing is drawn without its styles");
+  styled();
+  await p;
+});

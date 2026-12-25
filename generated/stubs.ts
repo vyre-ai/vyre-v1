@@ -131,6 +131,10 @@ export function stubs(ctx: CallCtx) {
       draft: call("agents.draft"),
       erased: call("agents.erased"),
       exists: call("agents.exists"),
+      fresh_start: {
+        move_files: call("agents.fresh_start.move_files"),
+        preview: call("agents.fresh_start.preview"),
+      },
       get: call("agents.get"),
       guide: {
         get: call("agents.guide.get"),
@@ -175,6 +179,7 @@ export function stubs(ctx: CallCtx) {
       routines: {
         list: call("agents.routines.list"),
       },
+      set_chief: call("agents.set_chief"),
       set_owner: call("agents.set_owner"),
       share_class: call("agents.share_class"),
       snapshot: {
@@ -531,6 +536,7 @@ export function stubs(ctx: CallCtx) {
       start: call("chat.start"),
       thread: call("chat.thread"),
       title_make: call("chat.title_make"),
+      to_assistant: call("chat.to_assistant"),
       transcript: {
         append: call("chat.transcript.append"),
         brief: call("chat.transcript.brief"),
@@ -1217,11 +1223,13 @@ export function stubs(ctx: CallCtx) {
       did: call("forum.did"),
       feed: call("forum.feed"),
       file: call("forum.file"),
+      follow: call("forum.follow"),
       get: call("forum.get"),
       post: call("forum.post"),
       react: call("forum.react"),
       reply: call("forum.reply"),
       take_skill: call("forum.take_skill"),
+      topics: call("forum.topics"),
     },
     gate: {
       acts: {

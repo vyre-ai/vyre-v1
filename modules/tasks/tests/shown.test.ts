@@ -131,3 +131,23 @@ test("the chat a held act was asked in is named only to someone who may open it,
   });
   assert.equal((await h.call("tasks.get", { taskId: id }, asAlice)).task.askThreadId, undefined);
 });
+
+test("Needs you of one chat lists only what was asked there, and nothing to someone who may not open that chat", async () => {
+  const h = harness();
+  const here = await held(h, card("The fee is 90."));
+  const there = await held(h, card("The fee is 80."));
+  await held(h, card("Asked in no chat."));
+  const gate = { ...svc, callerCap: "gate.hold" } as typeof svc;
+  await h.call("tasks.working_notes.set", { taskId: here, key: "gate.asked_in", value: "thr_1" }, gate);
+  await h.call("tasks.working_notes.set", { taskId: there, key: "gate.asked_in", value: "thr_2" }, gate);
+  h.callee("threads.get", () => ({ result: {} }));
+  const ask = async (input: object) => (await h.call("tasks.needs_you", input, asAlice)) as { items: { task: { id: string; askThreadId?: string } }[]; total: number };
+  const got = await ask({ askedIn: "thr_1" });
+  assert.deepEqual([got.items.map((i) => [i.task.id, i.task.askThreadId]), got.total], [[[here, "thr_1"]], 1]);
+  assert.equal((await ask({ askedIn: "thr_3" })).total, 0);
+  assert.equal((await ask({})).total, 3, "without a chat it is everything, as before");
+  h.callee("threads.get", () => {
+    throw new Error("not yours");
+  });
+  assert.deepEqual(await ask({ askedIn: "thr_1" }), { items: [], total: 0 });
+});

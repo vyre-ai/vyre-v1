@@ -1,0 +1,119 @@
+{
+  "app": [
+    "app.describe",
+    "build.start",
+    "outreach.deal",
+    "outreach.flow",
+    "outreach.gate",
+    "outreach.send",
+    "outreach.undo",
+    "site.ask",
+    "site.fix"
+  ],
+  "chrome": [
+    "chrome.stop",
+    "chrome.thread.new"
+  ],
+  "goal": [
+    "agent",
+    "app",
+    "edbud",
+    "fold",
+    "goal.checkin",
+    "goal.limit",
+    "goal.say",
+    "pfold",
+    "tab",
+    "thread"
+  ],
+  "grow": [
+    "grow.removeRule"
+  ],
+  "huddle": [
+    "agenda.add",
+    "huddle.undo",
+    "plan.answer",
+    "plan.set",
+    "ring.answer",
+    "transcript.fix"
+  ],
+  "learn": [
+    "learn.say",
+    "learn.send",
+    "learn.suggestion",
+    "learn.teach",
+    "learn.tool"
+  ],
+  "ledger": [
+    "ledger.change"
+  ],
+  "library": [
+    "library.fill",
+    "library.import-sessions",
+    "library.share-skill"
+  ],
+  "mail": [
+    "day.add",
+    "day.answer",
+    "day.undo",
+    "mail.heart",
+    "mail.rule"
+  ],
+  "make": [
+    "make.change",
+    "make.tick"
+  ],
+  "phone": [
+    "phone.doorAct",
+    "phone.give",
+    "phone.huddleLeave",
+    "phone.huddleMute",
+    "phone.huddleStep",
+    "phone.huddleUndo",
+    "phone.knowRestore",
+    "phone.knowReview",
+    "phone.knowShare",
+    "phone.knowTool",
+    "phone.mailUnleave",
+    "phone.setSetting",
+    "phone.settingsAct",
+    "phone.signOut",
+    "phone.switchSpace",
+    "phone.undoDone"
+  ],
+  "settings": [
+    "settings.clipboard",
+    "settings.copy-secret",
+    "settings.setup-set",
+    "sys.copy-secret"
+  ],
+  "start": [
+    "start.app-key",
+    "start.back",
+    "start.claim",
+    "start.claim-done",
+    "start.clipboard",
+    "start.recover",
+    "start.send-link",
+    "start.sign-in",
+    "start.sso",
+    "start.try-space",
+    "start.wake-mail"
+  ],
+  "vault": [
+    "vault.discard",
+    "vault.export",
+    "vault.limit",
+    "vault.renew",
+    "vault.site"
+  ],
+  "view": [
+    "canvas.decision",
+    "canvas.make",
+    "canvas.save",
+    "canvas.start",
+    "file.accept",
+    "file.leave",
+    "file.undo"
+  ]
+}

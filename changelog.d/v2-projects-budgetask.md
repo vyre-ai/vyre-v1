@@ -1,2 +1,0 @@
-- When a goal has too little budget for the next step, the card now offers enough to go on, and pressing Done really raises it. After a No, the owner is not asked again until the budget changes.
-- Only the goal's owner can open that card again after a No. Nobody can change its words or hand it to somebody else, and an old card that is opened again closes by itself and says why.

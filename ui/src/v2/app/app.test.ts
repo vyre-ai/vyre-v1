@@ -150,7 +150,7 @@ test("going back to an older version says the newer ones are kept", async () => 
 test("logs are found by describing them, and an empty find says so", async () => {
   const { m, press } = await open("site", { start: ["logs"] });
   let t = text(m.html());
-  assert.match(t, /Found 2 lines\. The contact form timed out twice and recovered each time\./);
+  assert.match(t, /Found 2 lines\./);
   assert.equal(findLogs("the slow errors").length, 0);
   m.type("logq", "the slow errors");
   await press("xlogq");

@@ -1,3 +1,0 @@
-- Allow and Always allow on a stopped act now count for the act on that line only, not for whatever was stopped last.
-- The line says what was stopped and for whom. Always allow is offered for an email, a text, a link, a file or one exact command that the line shows in full.
-- Always-allow rules made before are marked in the hook's row, with Keep and Stop allowing. Rules that covered every act of a kind no longer work.

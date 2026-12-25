@@ -1,16 +1,17 @@
 // An admin governs people's own agents without opening them: agents.list never returns a private agent's name, and the summary and Pause all carry no name, instruction or chat.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { consumers, handlers } from "../impl.ts";
+import { handlers } from "../impl.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
 async function space() {
   const hn = harness();
   // Dana: her Assistant (private), "Contracts" (a private agent with instructions), and "Docs" shared with everyone; Leo is the admin
-  const [assistant] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  const [assistant] = await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   } as never);
   const dana = hn.person(DANA),

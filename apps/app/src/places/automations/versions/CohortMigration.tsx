@@ -13,6 +13,7 @@ import {
   safeRunIds,
 } from "./cohorts.ts";
 import type { Cohort, CohortRun, CohortStep, PreviewGroup } from "./cohorts.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export function CohortMigration({
   automationId,
@@ -178,7 +179,7 @@ export function CohortView({
   return (
     <View testID="version-cohorts" style={c.wrap}>
       <Text style={c.head}>Pinned versions</Text>
-      {phase === "loading" ? <Text style={c.dim}>Loading pinned runs</Text> : null}
+      {phase === "loading" ? <Quiet size={16} /> : null}
       {phase === "error" ? <Text style={c.err}>{message}</Text> : null}
       {phase === "ready" && cohorts.length === 0 && groups.length === 0 ? (
         <Text style={c.dim}>No runs are pinned to a definition version yet.</Text>

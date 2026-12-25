@@ -21,18 +21,18 @@ test("a reply goes through createReply on the message it answers, with our body 
   h.on("POST", `${U}/messages/draft-r1/send`, { status: 202 });
   const out = await mailSend(h.ctx, {
     ...act,
-    to: ["josh@cohenshah.test"],
+    to: ["noel@mercerlane.test"],
     cc: ["andrea@scout.test"],
-    subject: "Re: Welcome to Scout, Josh",
+    subject: "Re: Welcome to Scout, Noel",
     text: "Wednesday works.",
     replyTo: "AAMk-copy",
   });
   assert.deepEqual(out, { sent: true });
   assert.deepEqual(contractErrors("ms.mail.send_message", "out", out), []);
   assert.deepEqual(h.hits(`${U}/messages/draft-r1`, "PATCH")[0]!.body, {
-    subject: "Re: Welcome to Scout, Josh",
+    subject: "Re: Welcome to Scout, Noel",
     body: { contentType: "Text", content: "Wednesday works." },
-    toRecipients: [{ emailAddress: { address: "josh@cohenshah.test" } }],
+    toRecipients: [{ emailAddress: { address: "noel@mercerlane.test" } }],
     ccRecipients: [{ emailAddress: { address: "andrea@scout.test" } }],
   });
   assert.equal(h.hits(`${U}/messages/draft-r1/send`, "POST").length, 1);
@@ -45,7 +45,7 @@ test("when the message answered is gone from the mailbox, the reply still goes, 
   h.on("POST", `${U}/sendMail`, { status: 202 });
   const out = await mailSend(h.ctx, {
     ...act,
-    to: ["josh@cohenshah.test"],
+    to: ["noel@mercerlane.test"],
     subject: "Re: Welcome",
     text: "Hi",
     replyTo: "AAMk-gone",

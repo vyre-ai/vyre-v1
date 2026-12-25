@@ -21,6 +21,8 @@ export interface EngineAccess {
   added: string[];
   /** Read only: single files (configs) and folders (known_hosts lives in a closed folder). */
   roFiles: string[];
+  /** A Mac's developer tools (mac-tools.ts): read, and never written, also inside an rw folder. */
+  tools?: string[];
   /** Never, even inside an rw folder. */
   deny: string[];
   /** Opened again after `deny` (the turn's own folders inside Vyre's data folder). */

@@ -1,5 +1,5 @@
 {
-  "code": 7410,
+  "code": 7427,
   "measuredOn": "2026-12-25",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -53,6 +53,7 @@
     { "code": 7389, "reason": "spending limits: a step of an answer is also held against the limits of the person, the agent and its makers and the Space's day (kernel/src/door/budget.ts also), a hold that ran out is charged to who it was for, and the source may give the words of the refusal" },
     { "code": 7396, "reason": "a role gives no right to change a vault item or folder, so a person who may only use a shared key cannot send it to an address they type (authorize/index.ts)" },
     { "code": 7408, "reason": "one person on their own computer needs no license: the state free, which the host answers on every ask (license/keeper.ts free, license/rule.ts); a license that works, its days after the end and the 30 days after 1.0 come first, and a code that connects a server is refused without a license" },
-    { "code": 7410, "reason": "a folder, calendar, automation or Vault folder somebody closed is not Personal: its person's agent gets in by name only (authorize/index.ts home)" }
+    { "code": 7410, "reason": "a folder, calendar, automation or Vault folder somebody closed is not Personal: its person's agent gets in by name only (authorize/index.ts home)" },
+    { "code": 7427, "reason": "an agent kept private to one person, such as their Chief of Staff, reaches their own things, so only that person or the agent changes what is in its folder, whatever a grant says (authorize/index.ts, snapshot.ts setPrivate)" }
   ]
 }

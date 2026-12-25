@@ -10,6 +10,7 @@ import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { queueHeldNote } from "../held-notes.ts";
 import { ensureExtra } from "./extra/schema.ts";
+import { safeReason } from "../../../lib/engine-said.ts";
 
 type Obj = Record<string, unknown>;
 export interface RoutineRunEvent {
@@ -277,7 +278,7 @@ async function endRun(
         ? {
             error: {
               code: ev.code ?? "turn_failed",
-              message: (ev.message ?? "The agent's turn did not finish.").slice(0, 300),
+              message: ev.message ? safeReason(ev.code, ev.message).slice(0, 300) : "The agent's turn did not finish.",
               step: "agent turn",
             },
           }

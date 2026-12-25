@@ -155,7 +155,7 @@ export function Face({
 }): ReactElement {
   if (kind === "person") return <Avatar name={name} seedId={id} size={size} />;
   if (kind === "agent")
-    return <Avatar name={assistant === true ? "Assistant" : name} seedId={id} kind="agent" size={size} />;
+    return <Avatar name={name} seedId={id} kind="agent" size={size} />;
   if (kind === "outside")
     return (
       <Tile size={size}>
@@ -837,12 +837,12 @@ export function AssistantNotice({
 }): ReactElement {
   return (
     <>
-      <ViewHead title="Share Assistant" sub="Your own agent" onClose={onClose} />
+      <ViewHead title="Share your agent" sub="Your own agent" onClose={onClose} />
       <View style={st.form} testID="as-assistant">
         <View style={st.preview}>
-          <Face kind="agent" id="assistant" name="Assistant" assistant size={44} />
+          <Face kind="agent" id="assistant" name="Your agent" assistant size={44} />
           <View style={{ flex: 1 }}>
-            <Text style={st.name}>Assistant</Text>
+            <Text style={st.name}>Your agent</Text>
             <Text style={st.sub}>Yours, private to you</Text>
           </View>
         </View>

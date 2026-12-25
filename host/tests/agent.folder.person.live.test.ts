@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import { bootOn, KEYS, PASSWORD, SPACE, type Data, type Reply } from "./agent-folder-rig.ts";
 
 test("only the agent's own person approves, hands over, moves out and takes access away", async () => {
@@ -59,8 +60,8 @@ test("only the agent's own person approves, hands over, moves out and takes acce
     type A = { id: string; folderId: string };
     const assistantOf = (): A =>
       d.db!.all(`SELECT id, folderId FROM agents_agent WHERE ownerId = ? AND kind = 'assistant'`, ruby.id)[0] as A;
-    const end = Date.now() + 10_000;
-    while (!assistantOf() && Date.now() < end) await d.hooks!.pump();
+    await ownAgent((cap, input) => ok(cap, input, ruby.token));
+    await d.hooks!.pump();
     const assistant = assistantOf();
 
     const put = async (folderId: string, name: string): Promise<string> =>

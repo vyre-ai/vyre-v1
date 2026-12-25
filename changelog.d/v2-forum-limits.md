@@ -1,2 +1,0 @@
-- An agent's "may not use" and "only these" tool lists now hold on Claude Code, Codex and Grok, not only on an API key: on Vyre's tools, scripts and helpers, in a chat already open, and on the engine's own terminal, files and web tools.
-- A misspelled tool in an agent's lists is now refused, with the right name offered. A script that is already running follows a changed list from its next step. Claude Code's PowerShell counts as a terminal.

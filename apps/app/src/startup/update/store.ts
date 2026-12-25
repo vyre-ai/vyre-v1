@@ -1,9 +1,8 @@
 // The app's one view of updates: the desktop shell's commands (src-tauri/src/updater.rs) and what the last check found, shared by the start, the Settings row and the dot on Settings.
 // In a browser or on a phone there is no shell: the page itself is the new version as soon as it loads (the service worker fetches navigations from the network first), so only What's new applies.
 import type { Progress, Store, UpdateCheck, WhatsNew } from "./model.ts";
-import { deviceNow } from "../../shell/device-now.ts";
 import { parseWhatsNew } from "./model.ts";
-import { askServers, followed, holdFor, markGone } from "./servers.ts";
+import { askServers, followed, holdFor } from "./servers.ts";
 import type { ServerAt } from "./servers.ts";
 import { fetchWhatsNew } from "../../../../../client/src/gateway/whats-new.ts";
 
@@ -85,7 +84,7 @@ export class HeldUpdate extends Error {}
 /** The shell's update commands; undefined in a browser. Every way to an update goes through here, so this is where one that would run ahead of a server is held. */
 export function desktopUpdates(
   tauri: TauriLike | undefined = (globalThis as { __TAURI__?: TauriLike }).__TAURI__,
-  servers: () => Promise<ServerAt[]> = async () => markGone(await askServers(), localStore(), deviceNow()),
+  servers: () => Promise<ServerAt[]> = () => askServers(),
 ): DesktopUpdates | undefined {
   const invoke = tauri?.core?.invoke;
   if (!invoke) return undefined;

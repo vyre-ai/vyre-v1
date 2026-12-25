@@ -12,6 +12,7 @@ import type { FetchFn } from "../../host/src/platform/probes.ts";
 import { loadConfig } from "../../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../../host/src/daemon/daemon.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -323,11 +324,7 @@ export async function claimedSpace(
   await api("providers.set_space_use", { idempotencyKey: "c-spaceuse", providerId: provider, allow: true });
   await api("engine.pool.status", {});
   const owner = (await api("identity.whoami", {})).principal.id as string;
-  const assistant = await waitFor(async () => {
-    await d.hooks?.pump?.();
-    const r = await api("agents.assistant_of", { personId: owner });
-    return typeof r.agentId === "string" ? (r.agentId as string) : null;
-  }, 40_000);
+  const assistant = await ownAgent(api);
   return { d, api, owner, assistant, token, personKey: made.personKey };
 }
 

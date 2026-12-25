@@ -31,6 +31,7 @@ import {
 import { checkServer, fileSkillKey } from "./actions.ts";
 import type { Health } from "./actions.ts";
 import type { Call, Card, MemberSkill, Own, Page, Perms, Preview, SpaceSkill } from "./model.ts";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 
 export type Mode = "settings" | "console";
 export type { Health };
@@ -357,7 +358,7 @@ export function SkillsLists(p: ListsProps): ReactElement {
           <Row
             id="skills-mine-none"
             title="No skills of your own yet"
-            note="Paste a link, drop a folder or a zip, or ask the Assistant"
+            note="Paste a link, drop a folder or a zip, or ask your agent"
           />
         )}
       </Section>
@@ -791,7 +792,7 @@ export function AddSheet(p: AddProps): ReactElement {
     { value: "link", label: "Paste a link" },
     { value: "drop", label: "Folder or zip" },
     { value: "browse", label: "Marketplace" },
-    ...(p.canAsk ? [{ value: "ask", label: "Ask the Assistant" }] : []),
+    ...(p.canAsk ? [{ value: "ask", label: "Ask your agent" }] : []),
   ];
   const allowed = p.browse.filter((b) => b.allowed);
   return (
@@ -820,7 +821,7 @@ export function AddSheet(p: AddProps): ReactElement {
         ...(way === "ask"
           ? [
               {
-                label: "Ask the Assistant",
+                label: "Ask your agent",
                 primary: true,
                 disabled: link.trim() === "",
                 onPress: () => p.onAsk(link.trim()),
@@ -853,7 +854,7 @@ export function AddSheet(p: AddProps): ReactElement {
             />
             {quietText(
               way === "ask"
-                ? "The Assistant reads it beside this page, shows what it can touch, and adds it on your yes."
+                ? "Your agent reads it beside this page, shows what it can touch, and adds it on your yes."
                 : "A link to a SKILL.md, a GitHub repo or a folder in one, or paste the SKILL.md itself. Codex skill folders work too.",
             )}
           </View>
@@ -1045,7 +1046,7 @@ export function SkillsPage({ call, mode, ask, initialAdd = false, addTick = 0 }:
   if (!page)
     return (
       <View testID="skills-loading" style={{ padding: 14 }}>
-        <Text style={t.quiet}>{error ?? "Loading skills"}</Text>
+        {error ? <Text style={t.quiet}>{error}</Text> : <Quiet />}
       </View>
     );
 

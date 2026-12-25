@@ -11,10 +11,13 @@ const MAY_ASK: ReadonlySet<string> = new Set([
   "profile.title",
 ]);
 
+/** The agent's own call in a chat, for the person it works for, and not one a yes already covers. */
+export const asksForItself = (seed: CtxSeed, depth: number): boolean =>
+  depth === 0 && seed.approval === undefined && seed.step === undefined && seed.principal.kind === "agent" && seed.thread !== undefined && seed.actingFor?.startsWith("usr_") === true;
+
 /** The agent's own call in a chat, for the person it works for, with a value the question can show whole. */
 export function asksOwnSetting(cap: string, input: unknown, seed: CtxSeed, depth: number): boolean {
-  if (cap !== "settings.set" || depth !== 0 || seed.approval !== undefined || seed.step !== undefined) return false;
-  if (seed.principal.kind !== "agent" || seed.thread === undefined || !seed.actingFor?.startsWith("usr_")) return false;
+  if (cap !== "settings.set" || !asksForItself(seed, depth)) return false;
   const i = (input ?? {}) as { key?: unknown; value?: unknown };
   return typeof i.key === "string" && MAY_ASK.has(i.key) && typeof i.value === "string" && i.value.length <= 60;
 }

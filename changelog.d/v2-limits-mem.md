@@ -1,2 +1,0 @@
-- An agent that read something private no longer saves it in memory that others can open, and a later chat that finds it in memory keeps it private too, also after memory has been tidied.
-- An AI step in an automation is given only the memories that everybody in the company may open.

@@ -13,6 +13,7 @@ import { Btn, LogoTile } from "../layout/parts.tsx";
 import { Sheet } from "../layout/Sheet.tsx";
 import { formOf, usedForLine, usesOf } from "./space-ai.ts";
 import type { Uses, UsesForm } from "./space-ai.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 interface Row {
   id: string;
@@ -86,7 +87,7 @@ export function SpaceAiAccounts({ mayManage }: { mayManage: boolean }): ReactEle
   return (
     <View testID="space-ai-accounts">
       {rows === null ? (
-        <Text style={[s.quiet, s.pad]}>Loading</Text>
+        <Quiet size={16} />
       ) : rows.length === 0 ? (
         <Text style={[s.quiet, s.pad]} testID="space-ai-empty">
           {mayManage

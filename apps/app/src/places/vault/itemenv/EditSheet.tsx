@@ -21,6 +21,7 @@ import {
 } from "./env.ts";
 import type { Field } from "./env.ts";
 import { ITEM_SCREEN } from "./ItemEnv.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type GetOut = CapMap["vault.item.get"]["out"];
 
@@ -36,7 +37,7 @@ export function EditSheet({ itemId, onClose, onSaved, addField = false }: EditSh
   if (got.status !== "ready")
     return (
       <Sheet title="Edit" onClose={onClose} testID="edit-sheet">
-        <Text style={s.note}>Loading</Text>
+        <Quiet />
       </Sheet>
     );
   return <Body itemId={itemId} item={got.data} onClose={onClose} onSaved={onSaved} addField={addField} />;

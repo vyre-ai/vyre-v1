@@ -26,7 +26,7 @@ test("placeholders are found: example hosts, a bare test, foo and bar, probe ids
 
 test("real calls pass: ordinary words, ids, a search for the word test, an empty field (the schema's to refuse), idempotency keys", () => {
   for (const v of [
-    { url: "https://baileyandgalyen.com/free-consultation" },
+    { url: "https://harlowandfinch.com/free-consultation" },
     { to: ["maya@northwind.com"], subject: "Retainer", body: "Dear Lee, the retainer is attached." },
     { q: "test" },
     { query: "foo" },

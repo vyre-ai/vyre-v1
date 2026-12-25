@@ -1,1 +1,0 @@
-The Activity page shows the day's tasks with how many calls worked, failed or were undone, and each task opens to its calls. An act opens to seven fields: what it was for, what it was given, who allowed it, what came back, how it was checked, what it cost and what it taught. A lesson can be held, put on trial, retired or restored from the page.

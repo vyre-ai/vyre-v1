@@ -23,17 +23,19 @@ test("before anything is read the list and the message box are there, and what i
   assert.ok(!textOf(room.tree()).includes("No open threads"), "not called empty before it was read");
   room.input("field", "are the numbers in?");
   await room.act("send");
-  assert.equal(room.state.draft, "are the numbers in?");
+  assert.equal(room.state.draft, "are the numbers in?\n", "kept, with a new line for what comes next");
   assert.ok(textOf(room.tree()).includes("The chat is still opening."));
   for (const press of ["pop", "thread-new"]) {
     room.input("field", "are the numbers in?");
     await room.act(press);
     assert.ok(textOf(room.tree()).includes("The chat is still opening."), press + " says why nothing opened");
   }
+  // rewritten after the press, so nothing goes by itself
+  room.input("field", "and the costs?");
   answer();
   await room.ready;
   await settle();
-  assert.equal(room.state.draft, "are the numbers in?");
+  assert.equal(room.state.draft, "and the costs?");
   assert.ok(room.state.view, "the messages followed");
   assert.ok(!textOf(room.tree()).includes("The chat is still opening."), "the line goes once the chat is there");
   room.destroy();

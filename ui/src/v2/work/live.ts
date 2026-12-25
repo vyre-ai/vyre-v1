@@ -5,6 +5,7 @@
 import type { ClosedTab, Line, ListRow, Pointer, TabInfo, TermInfo, TermView, Tone, WorkState } from "./queries.ts";
 
 import { SHOWN_LINES, plainLines } from "./term-feed.ts";
+import { ownedBy } from "./kept.ts";
 import type { LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
 export type { LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
 
@@ -88,6 +89,7 @@ function toneOf(p: Profile): Tone {
 
 export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
   const call = (cap: string, input: unknown): Promise<unknown> => client.call(cap, input);
+  ownedBy(client.changes ?? client);
   const names = new Map<string, string>();
   const nameOf = async (agentId: string): Promise<string> => {
     const have = names.get(agentId);
@@ -175,8 +177,8 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
   const answered = (project: string): Promise<WorkState | null | { failed: true }> => state(project).catch((e: unknown) => (client.refused?.(e) ? null : { failed: true as const }));
 
   const term = async (terminalId: string): Promise<TermView> => {
-    const r = (await call("terminal.read", { terminalId, lines: SHOWN_LINES })) as { text: string };
-    const t = (await call("terminal.get", { terminalId }).catch(() => null)) as { terminal: Term } | null;
+    // asked together: on a far line one after the other is the wait twice
+    const [r, t] = (await Promise.all([call("terminal.read", { terminalId, lines: SHOWN_LINES }), call("terminal.get", { terminalId }).catch(() => null)])) as [{ text: string }, { terminal: Term } | null];
     return { lines: plainLines(r.text), running: t ? t.terminal.state === "running" : false };
   };
 

@@ -1,1 +1,0 @@
-The terminal screen scrolled to its end starts on a whole row: the spare part of a row goes under the last line, so the first visible line is no longer cut through at the top edge and the prompt stays whole.

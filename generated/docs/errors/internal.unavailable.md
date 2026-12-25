@@ -6,6 +6,7 @@ HTTP 503. Retryable: yes.
 
 ## Raised by
 
+- agents.set_chief
 - engine.compact
 - engine.complete
 - engine.step_turn

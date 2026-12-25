@@ -3,7 +3,7 @@
 // The service's own refusals are not repeated on every turn of the chat. (A guest cannot be made in this rig; a guest has no more reach than a member here, and is the same check as the second member.)
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { bootHour, say, twoMembers, waitFor } from "./support/member-hour.ts";
+import { assistantReady, bootHour, say, twoMembers, waitFor } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
 
 let h: Hour;
@@ -52,7 +52,7 @@ test("a private chat's words are found by its person alone, and the service is n
   assert.ok(refusalsOf() <= 2, `the service was refused ${refusalsOf()} times over four turns of one private chat`);
 });
 
-test("a person finds the agents they can see by name, and no one else's private ones: a Space agent by every member, an Assistant by its person alone", async () => {
+test("a person finds the agents they can see by name, and no one else's private ones: a Space agent by every member, a person's own by its person alone", async () => {
   const agentId = (await h.owner.call("agents.create", { name: "Quillfeather", role: "Reads the harbor leases." }))
     .agent.agentId as string;
   const titles = async (p: Person, q: string): Promise<string[]> =>
@@ -63,13 +63,13 @@ test("a person finds the agents they can see by name, and no one else's private 
   for (const p of [h.owner, a, b])
     assert.deepEqual(await titles(p, "quillfeather"), ["Quillfeather"], `${p.label} finds the Space agent once`);
   assert.deepEqual(await titles(h.owner, "reads the harbor"), ["Quillfeather"], "and by its role");
-  // an Assistant is private to its person (the service may not read it, so it is never in the shared index): found by its person, by no one else
-  const mine = await titles(h.owner, "assistant");
-  const borisTitles = await titles(b, "assistant");
-  assert.equal(mine.length, 1, `the owner finds their own Assistant: ${JSON.stringify(mine)}`);
-  assert.equal(borisTitles.length, 1, `Boris finds his own Assistant: ${JSON.stringify(borisTitles)}`);
-  assert.notDeepEqual(mine, borisTitles, "and not each other's");
-  assert.ok(!borisTitles.some((t) => mine.includes(t)), "Boris does not find the owner's Assistant");
-  assert.ok(!mine.some((t) => borisTitles.includes(t)), "the owner does not find Boris's");
+  // a person's own agent, made with "only me", is found by its person and by no one else, the Space's owner included
+  await assistantReady(h.owner);
+  await assistantReady(b);
+  const mine = await waitFor(async () => (await titles(h.owner, "juno")).length ? titles(h.owner, "juno") : null, 15_000, "the owner finds their own agent");
+  const borisTitles = await waitFor(async () => (await titles(b, "juno")).length ? titles(b, "juno") : null, 15_000, "Boris finds his own agent");
+  assert.deepEqual(mine, [`Juno for ${h.owner.label}`], "the owner finds their own and nobody else's");
+  assert.deepEqual(borisTitles, [`Juno for ${b.label}`], "Boris finds his own and nobody else's");
+  assert.deepEqual(await titles(a, "juno"), [], "a third person finds neither");
   assert.ok(agentId);
 });

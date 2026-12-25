@@ -1,5 +1,0 @@
-- A goal can work at night: it writes its own plan without waiting for a yes when only the people who can open the goal see it.
-- A mail you ordered yourself to an address is not held back again because the chat had read something private.
-- An agent that has read private words now asks before it writes, only where those words could reach somebody who may not see them. Actions that carry no words of yours go through without asking.
-- An agent you chat with alone saves a file it wrote and puts it into a record without asking you, also when colleagues can not open that chat. It still asks after it read something they may not see, and when a guest could see it.
-- An agent that sets up a helper for a project now gives the helper access to that project without asking a second time.

@@ -1,1 +1,0 @@
-- When an agent changes an automation, the permission a person gave it ends at once. Before, it could stay, and the person's next save could let the changed step send to anyone without asking.

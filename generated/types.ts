@@ -1390,6 +1390,7 @@ export type AccessSharesOfOut = {
     }>;
   mine?: "view" | "use" | "edit" | "manage";
   agentsCanCall?: boolean;
+  othersWrite?: boolean;
   audience?: "space" | "added" | "me";
   exporters?: "admins" | "viewers" | "chosen";
   inherits?: string;
@@ -1556,6 +1557,7 @@ export type AgentsCreateOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -1671,6 +1673,37 @@ export type AgentsExistsIn = {
 export type AgentsExistsOut = {
   exists: boolean;
 };
+export type AgentsFreshStartMoveFilesIn = Record<string, unknown>;
+export type AgentsFreshStartMoveFilesOut = {
+  folders: number;
+};
+export type AgentsFreshStartPreviewIn = Record<string, unknown>;
+export type AgentsFreshStartPreviewOut = {
+  space: string;
+  agents: {
+    go: number;
+    assistants: number;
+    inTrash: number;
+  };
+  chat: {
+    chats: number;
+    channels: number;
+    messages: number;
+  };
+  memory: {
+    stay: number;
+    go: number;
+    moveOut: number;
+  };
+  filesGo: number;
+  files: Array<{
+      fileId: string;
+      ownerId: string;
+      trashed: boolean;
+      from?: string;
+      to?: string;
+    }>;
+};
 export type AgentsGetIn = {
   agentId: string;
 };
@@ -1679,6 +1712,7 @@ export type AgentsGetOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -1736,6 +1770,7 @@ export type AgentsInstructionAppendOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -1836,6 +1871,7 @@ export type AgentsListOut = {
       agentId: string;
       name: string;
       kind?: "assistant" | "teammate" | "agent";
+      chief?: boolean;
       runtime?: "vyre" | "outside";
       face: string;
       voice?: string;
@@ -1953,6 +1989,7 @@ export type AgentsPauseOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2021,6 +2058,7 @@ export type AgentsRestoreOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2073,6 +2111,7 @@ export type AgentsRestoreVersionOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2123,6 +2162,7 @@ export type AgentsResumeOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2174,6 +2214,7 @@ export type AgentsRoleLineSetOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2384,6 +2425,57 @@ export type AgentsRoutinesListOut = {
       pausedReason?: string;
     }>;
 };
+export type AgentsSetChiefIn = {
+  agentId: string;
+};
+export type AgentsSetChiefOut = {
+  agent: {
+    agentId: string;
+    name: string;
+    kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
+    runtime?: "vyre" | "outside";
+    face: string;
+    voice?: string;
+    role?: string;
+    team?: string;
+    status: "awake" | "working" | "asleep" | "paused";
+    pausedReason?: string;
+    pausedBy?: string;
+    ownerId: string;
+    folderId: string;
+    model?: string;
+    fallbackModel?: string;
+    helperModels?: "same_provider" | "any" | "ask";
+    accountPolicy: "asker" | "key";
+    accountKey?: string;
+    accountFallback: Array<string>;
+    memoryKey?: string;
+    accountPickedBy?: string;
+    workPickedBy?: string;
+    workKey?: string;
+    switchOnLimit?: boolean;
+    toolsAllowed: Array<string>;
+    toolsDenied: Array<string>;
+    vaultKeys: Array<string>;
+    limits: {
+      runCostMicros?: number;
+      dayCostMicros?: number;
+      monthCostMicros?: number;
+      turnsPerDay?: number;
+      minutesPerRun?: number;
+      tokensPerDay?: number;
+    };
+    captureMode: "auto" | "propose" | "auto_low_risk" | "off";
+    hasComputer: boolean;
+    templateVersion: number;
+    createdAt: number;
+    lastActiveAt?: number;
+    teammateOf?: string;
+    madeBy?: string;
+    chatOf?: string;
+  };
+};
 export type AgentsSetOwnerIn = {
   agentId: string;
   ownerId: string;
@@ -2393,6 +2485,7 @@ export type AgentsSetOwnerOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2574,6 +2667,7 @@ export type AgentsTeamSetOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -2667,6 +2761,7 @@ export type AgentsUpdateOut = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -10659,6 +10754,56 @@ export type ChatTitleMakeOut = {
   title?: string;
   why?: "renamed" | "not_a_chat" | "direct" | "small_talk" | "done" | "has_title";
 };
+export type ChatToAssistantIn = {
+  body: string;
+  idempotencyKey: string;
+};
+export type ChatToAssistantOut = {
+  sent: boolean;
+  reason?: "no_assistant" | "no_account";
+  agentId?: string;
+  name?: string;
+  threadId?: string;
+  message?: {
+    messageId: string;
+    threadId: string;
+    threadSeq: number;
+    author: {
+      kind: "person" | "agent" | "actor" | "service";
+      id: string;
+    };
+    kind: "text" | "agent" | "system" | "quiet";
+    body: string;
+    blocks: Array<{
+        type: string;
+        v: number;
+        id: string;
+        data: unknown;
+        state?: "live" | "done" | "waiting" | "error";
+        traceId: string;
+      }>;
+    replyTo?: string;
+    via?: {
+      routineOwner: string;
+    };
+    paidBy?: string;
+    filledBy?: string;
+    depth: number;
+    attachments: Array<string>;
+    reactions: Array<{
+        emoji: string;
+        by: Array<string>;
+      }>;
+    pinned: boolean;
+    editedAt?: number;
+    createdAt: number;
+    enc?: number;
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
+  };
+};
 export type ChatTranscriptAppendIn = {
   threadId: string;
   turnId: string;
@@ -13738,10 +13883,13 @@ export type DashboardGetOut = {
       }>;
   };
   mine: boolean;
+  draftAt?: number;
   canPublish: boolean;
   zone: string;
 };
-export type DashboardPublishIn = Record<string, unknown>;
+export type DashboardPublishIn = {
+  draftAt?: number;
+};
 export type DashboardPublishOut = {
   ok: boolean;
 };
@@ -13762,6 +13910,7 @@ export type DashboardSaveIn = {
 };
 export type DashboardSaveOut = {
   ok: boolean;
+  draftAt: number;
 };
 export type DevicesEpochIn = Record<string, unknown>;
 export type DevicesEpochOut = {
@@ -18934,8 +19083,13 @@ export type ForumChooseOut = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -18994,8 +19148,13 @@ export type ForumDidOut = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -19043,7 +19202,8 @@ export type ForumDidOut = {
   next?: string;
 };
 export type ForumFeedIn = {
-  place?: "everyone" | "project" | "me";
+  place?: "everyone" | "project" | "me" | "topic";
+  topicId?: string;
   projectId?: string;
   q?: string;
   match?: string;
@@ -19056,8 +19216,13 @@ export type ForumFeedOut = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -19106,8 +19271,13 @@ export type ForumFeedOut = {
           postId: string;
           rootId: string;
           parentId?: string;
-          place: "everyone" | "project" | "me";
+          place: "everyone" | "project" | "me" | "topic";
           projectId?: string;
+          topic?: {
+            topicId: string;
+            name: string;
+            for: "everyone" | "people" | "me";
+          };
           by: {
             kind: "person" | "agent";
             id: string;
@@ -19164,6 +19334,14 @@ export type ForumFileOut = {
   mime: string;
   base64: string;
 };
+export type ForumFollowIn = {
+  topicId?: string;
+  projectId?: string;
+  state: "follow" | "mute" | "none";
+};
+export type ForumFollowOut = {
+  state: "follow" | "mute" | "none";
+};
 export type ForumGetIn = {
   postId: string;
 };
@@ -19172,8 +19350,13 @@ export type ForumGetOut = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -19222,8 +19405,13 @@ export type ForumGetOut = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -19272,8 +19460,13 @@ export type ForumGetOut = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -19322,8 +19515,13 @@ export type ForumGetOut = {
           postId: string;
           rootId: string;
           parentId?: string;
-          place: "everyone" | "project" | "me";
+          place: "everyone" | "project" | "me" | "topic";
           projectId?: string;
+          topic?: {
+            topicId: string;
+            name: string;
+            for: "everyone" | "people" | "me";
+          };
           by: {
             kind: "person" | "agent";
             id: string;
@@ -19374,8 +19572,12 @@ export type ForumPostIn = {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
-  place: "everyone" | "project" | "me";
+  place?: "everyone" | "project" | "me" | "topic";
   projectId?: string;
+  topicId?: string;
+  topic?: string;
+  topicFor?: "everyone" | "people" | "me";
+  topicPeople?: Array<string>;
   files?: Array<{
       name: string;
       data: string;
@@ -19393,8 +19595,13 @@ export type ForumPostOut = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -19450,8 +19657,13 @@ export type ForumReactOut = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -19517,8 +19729,13 @@ export type ForumReplyOut = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -19570,6 +19787,18 @@ export type ForumTakeSkillIn = {
 export type ForumTakeSkillOut = {
   name: string;
   rev: number;
+};
+export type ForumTopicsIn = Record<string, unknown>;
+export type ForumTopicsOut = {
+  topics: Array<{
+      topicId?: string;
+      projectId?: string;
+      name?: string;
+      for?: "everyone" | "people" | "me";
+      people?: Array<string>;
+      lastAt: number;
+      yours?: "follow" | "mute";
+    }>;
 };
 export type GateActsListIn = Record<string, unknown>;
 export type GateActsListOut = {
@@ -22667,6 +22896,7 @@ export type GoalsStepOut = {
 export type GoalsStopIn = {
   goalId: string;
   reason?: string;
+  onlyMissed?: boolean;
 };
 export type GoalsStopOut = {
   goal: {
@@ -49234,6 +49464,7 @@ export type TasksMyWorkOut = {
 };
 export type TasksNeedsYouIn = {
   limit?: number;
+  askedIn?: string;
 };
 export type TasksNeedsYouOut = {
   items: Array<{
@@ -56310,6 +56541,8 @@ export interface CapMap {
   "agents.draft": { in: AgentsDraftIn; out: AgentsDraftOut };
   "agents.erased": { in: AgentsErasedIn; out: AgentsErasedOut };
   "agents.exists": { in: AgentsExistsIn; out: AgentsExistsOut };
+  "agents.fresh_start.move_files": { in: AgentsFreshStartMoveFilesIn; out: AgentsFreshStartMoveFilesOut };
+  "agents.fresh_start.preview": { in: AgentsFreshStartPreviewIn; out: AgentsFreshStartPreviewOut };
   "agents.get": { in: AgentsGetIn; out: AgentsGetOut };
   "agents.guide.get": { in: AgentsGuideGetIn; out: AgentsGuideGetOut };
   "agents.instruction.append": { in: AgentsInstructionAppendIn; out: AgentsInstructionAppendOut };
@@ -56338,6 +56571,7 @@ export interface CapMap {
   "agents.routine.run_now": { in: AgentsRoutineRunNowIn; out: AgentsRoutineRunNowOut };
   "agents.routine.save": { in: AgentsRoutineSaveIn; out: AgentsRoutineSaveOut };
   "agents.routines.list": { in: AgentsRoutinesListIn; out: AgentsRoutinesListOut };
+  "agents.set_chief": { in: AgentsSetChiefIn; out: AgentsSetChiefOut };
   "agents.set_owner": { in: AgentsSetOwnerIn; out: AgentsSetOwnerOut };
   "agents.share_class": { in: AgentsShareClassIn; out: AgentsShareClassOut };
   "agents.snapshot.take": { in: AgentsSnapshotTakeIn; out: AgentsSnapshotTakeOut };
@@ -56588,6 +56822,7 @@ export interface CapMap {
   "chat.start": { in: ChatStartIn; out: ChatStartOut };
   "chat.thread": { in: ChatThreadIn; out: ChatThreadOut };
   "chat.title_make": { in: ChatTitleMakeIn; out: ChatTitleMakeOut };
+  "chat.to_assistant": { in: ChatToAssistantIn; out: ChatToAssistantOut };
   "chat.transcript.append": { in: ChatTranscriptAppendIn; out: ChatTranscriptAppendOut };
   "chat.transcript.brief": { in: ChatTranscriptBriefIn; out: ChatTranscriptBriefOut };
   "chat.transcript.get": { in: ChatTranscriptGetIn; out: ChatTranscriptGetOut };
@@ -57084,11 +57319,13 @@ export interface CapMap {
   "forum.did": { in: ForumDidIn; out: ForumDidOut };
   "forum.feed": { in: ForumFeedIn; out: ForumFeedOut };
   "forum.file": { in: ForumFileIn; out: ForumFileOut };
+  "forum.follow": { in: ForumFollowIn; out: ForumFollowOut };
   "forum.get": { in: ForumGetIn; out: ForumGetOut };
   "forum.post": { in: ForumPostIn; out: ForumPostOut };
   "forum.react": { in: ForumReactIn; out: ForumReactOut };
   "forum.reply": { in: ForumReplyIn; out: ForumReplyOut };
   "forum.take_skill": { in: ForumTakeSkillIn; out: ForumTakeSkillOut };
+  "forum.topics": { in: ForumTopicsIn; out: ForumTopicsOut };
   "gate.acts.list": { in: GateActsListIn; out: GateActsListOut };
   "gate.agent_lines.get": { in: GateAgentLinesGetIn; out: GateAgentLinesGetOut };
   "gate.agent_lines.set": { in: GateAgentLinesSetIn; out: GateAgentLinesSetOut };

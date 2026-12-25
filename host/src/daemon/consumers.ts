@@ -51,6 +51,13 @@ export const HOST_ONLY_CALL = /^(vault\.signin_refreshed|vault\.mine_(set|remove
  * an agent's workspace from a project at once, so only the projects module's removals may ask it (third look, 12 Nov): any other module's ctx.call could otherwise cut a member agent's workspace.
  */
 export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
+  // what a fresh start would take and move, told only to the printout, which only the Space's owner may read
+  "files.fresh_start": ["agents.fresh_start.preview"],
+  "memory.fresh_start": ["agents.fresh_start.preview"],
+  "chat.fresh_start": ["agents.fresh_start.preview"],
+  "files.fresh_start_plan": ["agents.fresh_start.move_files"],
+  "files.fresh_start_move": ["agents.fresh_start.move_files"],
+  "access.fresh_start_move": ["agents.fresh_start.move_files"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // terminal_run's new tab, opened in a call of its own so it is committed (and its access resource registered) before the command runs
   "terminal.open_tab": ["terminal.run"],
@@ -362,7 +369,7 @@ export interface HookRunner {
 }
 
 /** What the door asks of everybody who calls, a guest too (invoke.ts): may they know of this chat, run or task? A guest has no view on the Space, so asked for that they would be shut out of the one chat they were let into. */
-const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
+const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
 const capName = (kind: "consumer" | "periodic" | "call", name: string): string => `host.hook.${kind}.${name}`;
 
 export function createHookRunner(d: HookRunnerDeps): HookRunner {

@@ -10,7 +10,7 @@ import type http from "node:http";
 import { prepareScripts } from "./artifact-scripts.ts";
 
 /** The sentence under every page. */
-export const CLOSED_WORDS = "This page cannot load from or send to websites.";
+export const CLOSED_WORDS = "This page cannot show anything from a website.";
 
 /** A second policy, and a script must pass both. The browser also takes a listed fingerprint on a script from another website, and asking for it carries data out; this one lets no address through. */
 const NO_ADDRESS = "script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
@@ -74,6 +74,8 @@ export function closeAnswers(res: http.ServerResponse, headOnly = false): void {
     const page = drawing || WEB_PAGE.test(type);
     if (!page && XML.test(type)) type = headers["content-type"] = "text/plain; charset=utf-8";
     headers["content-security-policy"] = FILE_POLICY;
+    // the policy does not stop a page from having the browser visit an address in advance or open a connection. This does, in Chrome; other browsers do not know it
+    headers["connection-allowlist"] = "()";
     headers["x-content-type-options"] = "nosniff";
     headers["x-dns-prefetch-control"] = "off";
     headers["referrer-policy"] = "no-referrer";

@@ -63,7 +63,9 @@ export async function restoreKey(token: string): Promise<boolean> {
 /** If the daemon lost the key (a restart) and the app still has this session's key, hands it back. True when the daemon holds the key afterwards. Silent: no prompt, no error. */
 export async function rehandKey(baseUrl: string, token: string, f?: typeof fetch): Promise<boolean> {
   if (keyDoor(baseUrl) === null) return false;
-  if ((await keyStatusOnOwnNode(baseUrl, token, f)) === "held") return true;
+  const status = await keyStatusOnOwnNode(baseUrl, token, f);
+  if (status === "held") return true;
+  if (status === "refused") return false; // a node that will not take it is not sent it
   const key = kept.get(token);
   if (!key) return false;
   try {

@@ -3,6 +3,7 @@ import { listProjectImports } from "../../places/records/projectpage/data.tsx";
 import type { ImportedSessionTranscript, ProjectPageData } from "../../places/records/projectpage/data.tsx";
 import { nameLookup } from "./records-live.ts";
 import type { ShellRuntime } from "./runtime.tsx";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 export function projectPageData(rt: ShellRuntime): ProjectPageData {
   // admin: the Console is the person's (the same permission that shows the Console on the rail); unknown permissions read as not an admin, so a member never sees an admin control
@@ -21,6 +22,7 @@ export function projectPageData(rt: ShellRuntime): ProjectPageData {
             read: async (conversationId: string) =>
               (await rt.call("sessions.get", { conversationId })) as ImportedSessionTranscript,
             continue: async (conversationId: string) => {
+              if (rt.assistant.id === NO_AGENT_ID) throw new Error(NO_AGENT_LINE);
               const out = (await rt.call("sessions.continue", {
                 conversationId,
                 destinationSpaceId: rt.space.id,

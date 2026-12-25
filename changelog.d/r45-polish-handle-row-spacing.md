@@ -1,1 +1,0 @@
-- Phone Settings: a row with its field stacked under it (Handle) no longer reserves a taller row, so the space above its field matches the other fields.

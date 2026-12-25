@@ -38,6 +38,8 @@ export interface HarnessOptions {
   clock?: { t: number };
   /** Answers to capabilities chat calls, by name. A name that is absent throws, like a capability the host does not have. */
   calls?: Record<string, (input: Record<string, unknown>) => unknown>;
+  /** More of its own actions this test lets run for real. */
+  real?: readonly string[];
 }
 
 /** A real in-memory SQLite, opened through the kernel's projection host (modules never import node:sqlite, boundary B2). */
@@ -88,7 +90,7 @@ export function harness(o: HarnessOptions = {}) {
     async call(this: ChatCtx | undefined, cap, input) {
       callLog.push({ cap, input: input as Record<string, unknown> });
       const f = answers[cap];
-      if (!f && OWN.has(cap)) {
+      if (!f && (OWN.has(cap) || o.real?.includes(cap))) {
         const own = (await import("../impl.ts")).handlers as unknown as Record<string, (c: ChatCtx, i: unknown) => unknown>;
         // the host names who made the call; of these only threads.continue_from looks, and there it is chat itself
         return own[cap]!({ ...(this ?? ctx), callerModule: "chat", callerCap: cap }, input);

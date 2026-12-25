@@ -169,13 +169,14 @@ export function KeyGate({
 export async function gateState(d: {
   own: boolean;
   restored: boolean;
-  status(): Promise<"held" | "locked" | "unreachable" | "signedout">;
+  status(): Promise<"held" | "locked" | "unreachable" | "signedout" | "refused">;
   rehand(): Promise<boolean>;
   passwordKey(): Promise<"yes" | "no" | "unknown">;
 }): Promise<"open" | "nopassword" | "wait" | "ask"> {
   const st = await d.status();
   // signed out: go on, the shell reads the session and shows signing in
-  if (st === "held" || st === "signedout") return "open";
+  // refused: this node will never take the key from here, so there is nothing to wait for or to ask
+  if (st === "held" || st === "signedout" || st === "refused") return "open";
   if (st === "unreachable") return d.own ? "wait" : "open";
   if (d.restored && (await d.rehand())) return "open";
   const pw = await d.passwordKey();

@@ -2,9 +2,10 @@
 import type { SurfaceCtx } from '../surface.ts';
 import { openHit } from './send.ts';
 import { top } from './threads.ts';
+import { shape } from '../shape.ts';
 
 export function viewTalk(note: string): string {
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${note ? '' : '<p class="wempty" role="status">Opening the chat…</p>'}</div></div>${top('Chat', '', '')}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${note ? '' : shape('rows', 4)}</div></div>${top('Chat', '', '')}</div>`;
 }
 
 export interface TalkHost {

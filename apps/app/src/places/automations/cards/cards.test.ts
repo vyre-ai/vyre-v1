@@ -286,13 +286,13 @@ test("a test lead is its own card, marked as a write, naming what it creates and
 
 test("the Allow card is one tap; the Ask-admin card names the person and why", () => {
   assert.deepEqual(allowCard({ app: "Google Workspace", item: "Google Workspace", ctx: "build" }), {
-    title: "Let Assistant use Google Workspace for this Automation?",
+    title: "Let your agent use Google Workspace for this Automation?",
     line: "The draft uses your Google Workspace item from Vault. It works only inside this Automation.",
     actions: ["Allow", "Not now"],
   });
   assert.equal(
     allowCard({ app: "Notely", item: "Notely API key", ctx: "setup" }).title,
-    "Let Assistant use Notely API key to set this up?",
+    "Let your agent use Notely API key to set this up?",
   );
   const a = askAdminCard({ app: "Microsoft 365", admin: "Dana Whitfield" });
   assert.deepEqual([a.title, a.actions], ["Ask Dana Whitfield to allow Microsoft 365?", ["Ask Dana Whitfield"]]);

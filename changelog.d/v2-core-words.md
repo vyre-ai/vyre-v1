@@ -1,2 +1,0 @@
-- An agent can no longer put off, hold back or reword a request that waits for somebody else without asking that person first. A date or a label on it stays free to change.
-- A question or an approval for a whole role is taken by a person. An agent that tried to take one made it disappear from everybody's list, and could not answer it.

@@ -82,23 +82,23 @@ test("the card's own fields from goals.list: faces, readings, the state word, th
   assert.deepEqual([b?.team, b?.traj, b?.ask, b?.spent], [[], undefined, undefined, 0], "nothing invented for a goal with no readings, ask or spend");
 });
 
-test("a project's money is read from engine.spend.by_project by the goal's project id; a goal with no project has no such read", async () => {
+test("the projects' money is one call for all of them, engine.spend.by_space, matched by the goal's project id", async () => {
   const w = world({
     "goals.list": () => ({ goals: [{ id: "g1", projectId: "pr1", title: "Book calls", status: "active", progress: { tasksDone: 0, tasks: 1 } }] }),
-    "engine.spend.by_project": () => ({ totalMicros: 7_500_000 }),
+    "engine.spend.by_space": () => ({ totalMicros: 7_500_000, byProject: [{ projectId: "pr1", name: "Calls", micros: 7_500_000 }] }),
   });
   const [g] = (await w.p.get("shell.projects")) as Project[];
   assert.equal(g?.projectId, "pr1");
-  assert.deepEqual(await w.p.get("shell.spend", { projectId: "pr1" }), { totalMicros: 7_500_000 });
-  assert.deepEqual(w.calls.find((x) => x.cap === "engine.spend.by_project")?.input, { projectId: "pr1" });
+  assert.deepEqual(await w.p.get("shell.spend"), { byProject: { pr1: 7_500_000 } });
+  assert.deepEqual(w.calls.filter((x) => x.cap.startsWith("engine.spend")), [{ cap: "engine.spend.by_space", input: {} }]);
   const none = world();
   const [p] = (await none.p.get("shell.projects")) as Project[];
   assert.equal(p?.projectId, undefined);
 });
 
-test("while engine.spend.by_project is missing the read fails and the goal's own figure stays", async () => {
+test("while engine.spend.by_space cannot answer the read fails and the goal's own figure stays", async () => {
   const w = world();
-  await assert.rejects(w.p.get("shell.spend", { projectId: "pr1" }));
+  await assert.rejects(w.p.get("shell.spend"));
 });
 
 test("a question that needs the person comes from tasks.needs_you with its goal as the project", async () => {
@@ -158,12 +158,12 @@ test("an ask keeps its task kind so the shell can choose; the unread chat comes 
     "chat.recent": () => ({ starred: [], today: [{ threadId: "th_1", title: "Old", unread: 0 }, { threadId: "th_2", title: "Assistant", unread: 2 }], yesterday: [], earlier: [], nextUnread: "th_2", threadsUnread: 0 }),
   });
   assert.deepEqual(((await w.p.get("shell.asks")) as Ask[]).map((a) => [a.id, a.kind]), [["t1", "approve"], ["t2", "work"]]);
-  assert.deepEqual(await w.p.get("shell.unread"), { threadId: "th_2", title: "Assistant" });
+  assert.deepEqual(await w.p.get("shell.unread"), [{ threadId: "th_2", title: "Assistant", unread: 2 }]);
   assert.deepEqual(w.calls.find((x) => x.cap === "chat.recent")?.input, { filter: "unread" });
   const none = world({ "chat.recent": () => ({ starred: [], today: [{ threadId: "th_1", title: "Old", unread: 0 }], yesterday: [], earlier: [], nextUnread: null }) });
   const replies = world({ "chat.recent": () => ({ starred: [], today: [], yesterday: [{ threadId: "th_3", title: "Launch", unread: 0, repliesUnread: 1 }], earlier: [], nextUnread: "th_3" }) });
-  assert.deepEqual(await replies.p.get("shell.unread"), { threadId: "th_3", title: "Launch" }, "an unread reply opens the chat it hangs in");
-  assert.equal(await none.p.get("shell.unread"), null);
+  assert.deepEqual(await replies.p.get("shell.unread"), [{ threadId: "th_3", title: "Launch", unread: 0 }], "an unread reply lists the chat it hangs in");
+  assert.deepEqual(await none.p.get("shell.unread"), []);
 });
 
 test("an empty Space is an empty wall, not the sample", async () => {
@@ -311,6 +311,49 @@ test("Find: a channel, a task, a record and an automation open themselves, not t
   assert.equal(out[0]?.sub, "Channel", "the name is not said twice");
 });
 
+/** The project Launch and everything the index keeps under its name, the record first. */
+const launch = (more: unknown[] = []) => [
+  { kind: "record", id: "rec_1", recordType: "project", title: "Launch" },
+  { kind: "channel", id: "chn_1", title: "Launch" },
+  { kind: "folder", id: "fld_1", title: "Launch" },
+  { kind: "chat", id: "thr_main", title: "Launch" },
+  { kind: "goal", id: "g1", title: "Launch" },
+  { kind: "project", id: "prj_1", title: "Launch" },
+  ...more,
+];
+const launchCaps = {
+  "projects.get": () => ({ project: { projectId: "prj_1", recordId: "rec_1", channelId: "chn_1", folderId: "fld_1" } }),
+  "channels.get": (i: unknown) => ({ channel: { mainThreadId: (i as { channelId: string }).channelId === "chn_1" ? "thr_main" : "thr_other" } }),
+  "goals.get": (i: unknown) => ({ goal: (i as { goalId: string }).goalId === "g_alone" ? {} : { projectId: "prj_1" } }),
+};
+const found = async (hits: unknown[], over: Record<string, (i: unknown) => unknown> = {}): Promise<[string, string][]> =>
+  ((await world({ "search.query": () => ({ hits }), ...launchCaps, ...over }).p.get("shell.search", { q: "launch" })) as Hit[]).map((h) => [h.open?.kind ?? h.kind, h.id]);
+
+test("Find: a project is one row, first where the best of its parts stood", async () => {
+  assert.deepEqual(await found([{ kind: "agent", id: "agt_1", title: "Launcher" }, ...launch()]), [["agent", "agt_1"], ["project", "prj_1"]]);
+});
+
+test("Find: what only shares the project's name stays, and so does a goal of it with a name of its own", async () => {
+  const strangers = [
+    { kind: "folder", id: "fld_2", title: "Launch" },
+    { kind: "chat", id: "thr_2", title: "Launch" },
+    { kind: "channel", id: "chn_2", title: "Launch" },
+    { kind: "record", id: "rec_2", recordType: "deal", title: "Launch" },
+    { kind: "goal", id: "g_alone", title: "Launch" },
+    { kind: "goal", id: "g2", title: "Launch party" },
+  ];
+  assert.deepEqual(await found(launch(strangers)), [["project", "prj_1"], ["files", "fld_2"], ["chat", "thr_2"], ["chat", "chn_2"], ["data", "rec_2"], ["project", "g_alone"], ["project", "g2"]]);
+});
+
+test("Find: the parts stay when their project is not among the hits, or when it may not be read", async () => {
+  assert.equal((await found(launch().filter((h) => (h as { kind: string }).kind !== "project"))).length, 5);
+  const no = () => {
+    throw Object.assign(new Error("not yours"), { code: "permission.not_found" });
+  };
+  assert.equal((await found(launch().filter((h) => (h as { kind: string }).kind !== "channel"), { "projects.get": no, "goals.get": no })).length, 5);
+  await assert.rejects(found(launch(), { "projects.get": () => { throw new TypeError("fetch failed"); } }), "a Space that cannot be reached is said");
+});
+
 test("Find: when the Space cannot be reached, search fails and does not lose results in silence", async () => {
   const w = world({
     "search.query": () => ({ hits: [{ kind: "channel", id: "chn_1", title: "Harborline" }] }),
@@ -409,6 +452,12 @@ test("what the product cannot answer yet is null or refused, never the sample, a
   for (const n of ["shell.screens", "shell.space.switch"]) assert.ok(gaps.includes(n), n);
 });
 
+test("Close on a missed goal's card closes it only while it is missed, so an old card does not stop a goal that runs again", async () => {
+  const w = world({ "goals.stop": () => ({}) });
+  await w.p.act("shell.close", { id: "g1" });
+  assert.deepEqual(w.calls.find((x) => x.cap === "goals.stop")?.input, { goalId: "g1", onlyMissed: true });
+});
+
 test("sign out goes through identity.sign_out", async () => {
   const w = world();
   await w.p.act("shell.signout");
@@ -479,6 +528,17 @@ test("an email whose words may differ from an older card is not approved from th
   assert.deepEqual([held!.action, held!.readIn], ["Open", { threadId: "thr_9" }]);
 });
 
+test("an agent's post for the Forum is not approved from the list: its words stand under it, and its button opens the chat that asked", () => {
+  const input = { body: "The new price is 90.", more: "Why:\nthe old one was wrong.", choices: ["Yes", "No"], mark: "idea" };
+  const post = (data: object) => asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Post on the Forum?", threadId: "thr_task", askThreadId: "thr_ask", blocks: [{ type: "table", v: 1, data }] } }] })[0]!;
+  const held = post({ cap: "forum.post", input });
+  assert.deepEqual([held.action, held.readIn], ["Open", { threadId: "thr_ask" }]);
+  assert.equal(held.goes?.line, "The post that would go on the Forum");
+  for (const words of ["The new price is 90.", "Why:\nthe old one was wrong.", "Yes\nNo", "Idea"]) assert.ok(held.goes?.body.includes(words), words);
+  assert.equal(post({ cap: "forum.post", input: {} }).action, "Open", "also when its words can not be read");
+  assert.equal(post({ cap: "files.share", input }).action, "Approve");
+});
+
 test("Open goes to the chat that asked, where the card is, not to the request's own empty thread", () => {
   const [held, key] = asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Send the fee?", threadId: "thr_task", askThreadId: "thr_ask", digest: "d1" } }, { task: { id: "t2", kind: "approve", title: "Use a key", threadId: "thr_task2", askThreadId: "thr_ask2", blocks: [{ type: "gate.send", v: 1, data: { cap: "terminal.key.allow" } }] } }] });
   assert.deepEqual([held!.readIn, key!.readIn], [{ threadId: "thr_ask" }, { threadId: "thr_ask2" }]);
@@ -545,4 +605,11 @@ test("a waiting plan on Home is named by its title, with its steps one a line", 
   assert.equal(plan!.text, "Send the letters");
   assert.equal(plan!.detail, "1. Write it\n2. Show it to you");
   assert.equal(plan!.action, "Approve");
+});
+
+test("your agent is the Chief of Staff before an older assistant; with no agent there is none, not a guess", async () => {
+  const chief = world({ "agents.list": () => ({ agents: [{ agentId: "agt_old", name: "Old", kind: "assistant" }, { agentId: "agt_chief", name: "Juno", kind: "agent", chief: true }] }) });
+  assert.deepEqual(await chief.p.get("shell.assistant"), { agentId: "agt_chief", name: "Juno" });
+  const none = world({ "agents.list": () => ({ agents: [{ agentId: "agt_1", name: "Scout", kind: "agent" }] }) });
+  assert.equal(await none.p.get("shell.assistant"), null);
 });

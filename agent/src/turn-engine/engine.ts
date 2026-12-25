@@ -265,6 +265,8 @@ async function* guarded<T>(src: AsyncIterable<T>, stop: Promise<never>): AsyncGe
 /** Provider errors that mean this account cannot serve the turn (agent/src/accounts/fallback.ts holds the same list). */
 const KEEP_EVENTS = 20_000;
 const KEEP_TURNS = 5_000;
+/** How many of the asker's own messages count as what they asked for. */
+const SAID_MESSAGES = 10;
 const ACCOUNT_FAILURE: ReadonlySet<string> = new Set([
   "provider.auth_failed",
   "auth.expired",
@@ -1365,13 +1367,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     if (spendRows.length > KEEP_TURNS) spendRows.splice(0, spendRows.length - KEEP_TURNS);
   }
 
-  /** The words people wrote in this chat since the agent last spoke (newest first back to its last message). */
-  function saidSince(st: ThreadState, agentId: string): string {
+  /** The newest messages the person this turn is for typed here, also from before the agent's last reply: after "make a test post", a question and "yes", the request still stands. */
+  function saidBy(st: ThreadState, asker: string): string {
     const out: string[] = [];
-    for (let i = st.messages.length - 1; i >= 0; i--) {
+    for (let i = st.messages.length - 1; i >= 0 && out.length < SAID_MESSAGES; i--) {
       const m = st.messages[i]!;
-      if (m.author.kind === "agent" && m.author.id === agentId) break;
-      if (m.author.kind === "person") out.push(m.body);
+      if (m.author.kind === "person" && m.author.id === asker) out.push(m.body);
     }
     return out.join("\n");
   }
@@ -1503,7 +1504,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             return m ? { messageId: item.messageId!, authorKind: m.author.kind, authorId: m.author.id } : undefined;
           })()
         : undefined;
-    noteTurnStart(st.thread.id, item.agentId, turn.startedAt, cause, startedBy);
+    noteTurnStart(st.thread.id, item.agentId, turn.startedAt, cause, startedBy, { asker, words: saidBy(st, asker) });
     const info = turn.info!;
     // the provider's dollar figure stands only when every call of the turn reported one
     let usages = 0,
@@ -1896,7 +1897,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                   agentId: item.agentId,
                   asker,
                   startedAt: turn.startedAt,
-                  said: saidSince(st, item.agentId),
+                  said: saidBy(st, asker),
                 },
               ).finally(() => {
                 inTool = false;

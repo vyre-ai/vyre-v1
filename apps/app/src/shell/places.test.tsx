@@ -157,10 +157,7 @@ test("before the Space's runtime exists a place draws its loading frame, never a
   for (const p of SHELL_PLACES) {
     const out = await mount(p.id, null);
     if (p.id === "console") {
-      assert.ok(
-        out.includes("Opening the Console") && out.includes('data-testid="state-empty"'),
-        "Console explains that its authenticated frame is opening",
-      );
+      assert.ok(out.includes('data-testid="quiet"'), "Console waits with the one quiet sign");
     } else assert.ok(out.includes("-loading") || out.includes("place-loading"), `${p.id} draws a frame`);
   }
 });

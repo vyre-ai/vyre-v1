@@ -17,7 +17,7 @@ const NOT_IN_A_PROJECT: Record<string, string> = {
   "people, roles, access and signing in":
     "act adr agr arq chl dev enr exc gnt grp inv jrq lft not pac rol rvw scn ses sup usr",
   "the company's own things: keys, connections, mail, phones, calendars, forms, skills, apps, sources, settings":
-    "api bkg bsi cdr cev cld cnv con dgs dlv dom env frm gap gua ins isc jrn kit lnk mat mbx mcs mkt ntf num obx plg prv reg rpt rte snp sko sms spc src srv sub syt tpl vex vfd vit viw vrq wdr whk imp cal",
+    "api bkg bsi cdr cev cld cnv con dgs dlv dom env frm gap gua ins isc jrn kit lnk mat mbx mcs mkt ntf num obx plg prv reg rpt rte snp sko sms spc src srv sub syt top tpl vex vfd vit viw vrq wdr whk imp cal",
   "words, not an id": "host idem match per step vault",
   "an agent, routine, automation, watch or timer: what those do in an archived project is its own step":
     "agt aut rtn sch wat wch sug",

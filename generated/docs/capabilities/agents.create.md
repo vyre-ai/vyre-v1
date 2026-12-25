@@ -62,6 +62,7 @@ type Out = {
     agentId: string;
     name: string;
     kind?: "assistant" | "teammate" | "agent";
+    chief?: boolean;
     runtime?: "vyre" | "outside";
     face: string;
     voice?: string;
@@ -164,6 +165,7 @@ type Out = {
       "agentId": "agt_a1b2c3",
       "captureMode": "auto",
       "chatOf": "thr_a1b2c3",
+      "chief": true,
       "createdAt": 1760000000000,
       "face": "intake",
       "fallbackModel": "example",

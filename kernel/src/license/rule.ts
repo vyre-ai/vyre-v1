@@ -34,7 +34,7 @@ export const ALWAYS_OPEN_PREFIXES: readonly string[] = [
   "members.", "company.", "connections.", "connectors.", "mcp.", "agents.template.", "agents.outside.", "updates.", "backup.",
 ];
 export const ALWAYS_OPEN_NAMES: readonly string[] = [
-  "agents.create", "agents.update", "agents.visibility.set", "agents.set_owner", "agents.assistant_of",
+  "agents.create", "agents.update", "agents.visibility.set", "agents.set_owner", "agents.set_chief", "agents.assistant_of",
   // Calls that leave the Space but are a person's own: a backup of it and an export of their own secrets. A prefix never opens an outward call.
   "backup.run", "vault.export_env", "vault.items.export_mine",
 ];

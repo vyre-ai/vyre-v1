@@ -1,1 +1,0 @@
-- Every row of a list or connected database has its own page: what happened in order, what is next, the facts with where each came from, and who keeps it.

@@ -17,7 +17,7 @@ The Dashboard page you see: your own draft if you have one, else the company's
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/dashboard/get |
-| MCP tool | none |
+| MCP tool | dashboard_get (records, deferred) |
 | CLI | none |
 | Emits | none |
 
@@ -45,6 +45,7 @@ type Out = {
       }>;
   };
   mine: boolean;
+  draftAt?: number;
   canPublish: boolean;
   zone: string;
 };
@@ -65,6 +66,7 @@ type Out = {
   "input": {},
   "output": {
     "canPublish": true,
+    "draftAt": 1760000000000,
     "mine": true,
     "page": {
       "items": [

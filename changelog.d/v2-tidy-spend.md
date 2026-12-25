@@ -1,1 +1,0 @@
-- An agent's daily and monthly money limit now stops it. What the agent and every helper it made spend counts together. The chat says whose limit it is, and the owner is asked once in Needs you.

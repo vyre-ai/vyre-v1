@@ -1,1 +1,0 @@
-- Files: make a folder, rename, move and delete from the new screen. Delete asks first, and every one of them can be taken back with Undo.

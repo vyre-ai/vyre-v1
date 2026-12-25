@@ -1,1 +1,0 @@
-- The open tab is marked in New site and in the tabs at the top.

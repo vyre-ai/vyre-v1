@@ -1,1 +1,0 @@
-- The old automations address opens the Automations screen. The Library counts only connectors that are in use. The phone no longer says all is fine when a run failed.

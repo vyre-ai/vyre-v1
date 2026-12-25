@@ -1,2 +1,0 @@
-- A table that could not be read now says so in the panel, with a Try again button, and reads again when the connection is back.
-- On a phone, pressing a table in the list opens it.

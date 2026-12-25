@@ -11,6 +11,7 @@ import { useConsoleData } from "../../shell/data.tsx";
 import { Dot } from "../../shell/glyphs.tsx";
 import { Empty, Group, Lead, Section } from "../../shell/ui.tsx";
 import { useRead } from "../shared.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export const TEAM_NOW_EVERY_MS = 30_000;
 
@@ -81,7 +82,7 @@ export function TeamNowSection(): ReactElement {
     <Section title="Working now" count={rows.length || ""} testID="team-now">
       <Group testID="team-now-rows">
         {loading ? (
-          <Text style={{ fontSize: 13, color: "var(--ink-3)" as string, padding: 12 }}>Loading</Text>
+          <Quiet size={16} />
         ) : rows.length === 0 ? (
           <Empty testID="team-now-none" icon="people">
             Nobody else is around, and no agent is working

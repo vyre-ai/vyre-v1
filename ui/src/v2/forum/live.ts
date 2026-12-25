@@ -24,6 +24,7 @@ export const maps: LiveMaps = {
   get: {
     "forum.feed": { cap: "forum.feed" },
     "forum.get": { cap: "forum.get" },
+    "forum.topics": { cap: "forum.topics" },
     "forum.file": { cap: "forum.file" },
     "forum.agents": {
       cap: "agents.list",
@@ -49,6 +50,7 @@ export const maps: LiveMaps = {
   },
   act: {
     "forum.post": { cap: "forum.post" },
+    "forum.follow": { cap: "forum.follow" },
     "forum.reply": { cap: "forum.reply" },
     "forum.react": { cap: "forum.react" },
     "forum.choose": { cap: "forum.choose" },

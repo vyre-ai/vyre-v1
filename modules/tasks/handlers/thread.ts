@@ -1,7 +1,9 @@
 // The thread of a task (work baton, item 1). Every task has one thread (chat.start with scopeType 'task'): the one place the work, its brief, its fixes and its answers live.
 // Assigned, Reviewer and Approver are in it: people are members, agents are listeners that run only when woken or mentioned (the engine's baton consumer wakes them).
 // All of it is best effort: a task never fails to exist because its thread could not be made. The thread is made again by the next call that needs it (chat.start is one thread per task).
+import { asksYes } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
+import { REQUEST_CHAT } from "../request-words.ts";
 
 type Slotted = Pick<Task, "assigned" | "reviewer" | "approver"> & { takenBy?: string | undefined };
 
@@ -41,7 +43,8 @@ export async function ensureThread(ctx: TasksCtx, t: Task, origin?: string): Pro
         agentIds: seats.agents,
         scopeType: "task",
         scopeId: t.id,
-        title: t.title,
+        // whoever may open the task may open its chat, also who may not read what a request asks
+        title: asksYes(t) ? REQUEST_CHAT : t.title,
         idempotencyKey: `task-thread:${t.id}`,
       })
       .catch(() => null)) as { thread?: { threadId?: string } } | null;

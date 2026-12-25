@@ -1,1 +1,0 @@
-- Phone Automations: the first screen has the same head as the desktop sidebar (what needs you, and + New automation), so a phone with no automations has a way to make one.

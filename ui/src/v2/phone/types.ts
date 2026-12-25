@@ -21,6 +21,8 @@ export interface Card {
   id: string;
   /** Nobody has started it yet. */
   draft?: boolean;
+  /** Its date passed before it was done. */
+  missed?: boolean;
   /** The goal, as the title. */
   n: string;
   /** The outcome: a number with its line, or a word. */
@@ -156,6 +158,8 @@ export interface AskFull {
   done: string;
   /** A goal that waits for its Start: its id. The one button starts it. */
   start?: string;
+  /** A goal that missed its date: its id. It is given a new date, or closed (../missed.ts). */
+  missed?: string;
 }
 export interface Asks {
   /** Every ask still waiting, in the order they should be read. */

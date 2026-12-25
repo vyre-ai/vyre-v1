@@ -17,7 +17,7 @@ Your own meaning for a number, used only for your own answers; leave sentence an
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/numbers/mine |
-| MCP tool | none |
+| MCP tool | numbers_mine (records, deferred) |
 | CLI | none |
 | Emits | none |
 

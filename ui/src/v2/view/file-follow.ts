@@ -51,6 +51,7 @@ export function follower(k: FileScope, io: Page): Follower {
         if (!hit || hit.n === S.work!.changed?.n) return;
         S.work!.changed = hit;
         S.vers = io.told(vers);
+        S.reveal = ".chg .at"; // the page goes to where the agent worked
         void reload();
       }),
       ctx.data.watch("file.answer", { thread: work.thread, seq: work.seq }, (got) => {

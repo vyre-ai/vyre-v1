@@ -79,10 +79,7 @@ export const sample: SampleSet = {
     { id: "own", name: "Personal", active: st(h).own },
   ],
   "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
-  "shell.spend": (i) => {
-    const p = PROJECTS.find((x) => x.id === (i as { projectId: string }).projectId);
-    return p ? { totalMicros: p.spent * 1_000_000 } : null;
-  },
+  "shell.spend": () => ({ byProject: Object.fromEntries(PROJECTS.map((p) => [p.id, p.spent * 1_000_000])) }),
   "shell.catchup": (_i, h): CatchUp => ({
     asks: st(h).own ? [] : st(h).asks,
     did: st(h).undone.has("u1") ? [] : [{ id: "u1", text: "Mira moved the Tuesday follow-up to 10:00", project: "calls" }],
@@ -90,6 +87,8 @@ export const sample: SampleSet = {
   }),
   "shell.pause": null,
   "shell.start": () => undefined,
+  "shell.extend": () => undefined,
+  "shell.close": () => undefined,
   "shell.approve": (i, h) => {
     st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);
   },
@@ -105,6 +104,7 @@ export const sample: SampleSet = {
   "shell.away.clear": null,
   "shell.dashboard": { has: true },
   "shell.old_work": { work: [] },
+  "shell.file_work": { state: "working" },
   "shell.checklist": { visible: true, items: [{ key: "enter_license", title: "Enter your license code", done: true }, { key: "connect_ai_account", title: "Connect an AI account", done: false }, { key: "photo_and_title", title: "Add your photo and title", done: true }, { key: "connect_mailbox_and_calendar", title: "Connect your mailbox and calendar", done: false }, { key: "meet_assistant", title: "Meet your Assistant", done: false }, { key: "open_first_project", title: "Open your first project", done: false }, { key: "import", title: "Import what you already have", done: false }, { key: "invite_someone", title: "Invite someone", done: false }] },
   "shell.checklist.dismiss": null,
   "shell.project.start": { projectId: "prj_new", recordId: "rec_new" },
@@ -122,7 +122,7 @@ export const sample: SampleSet = {
   "shell.waiting": { listening: false, asks: [] },
   "shell.assistant": { agentId: "mira", name: "Mira" },
   "shell.accounts": { count: 1 },
-  "shell.unread": null,
+  "shell.unread": [],
   "shell.decide": null,
   "shell.reject": (i, h) => {
     st(h).asks = st(h).asks.filter((a) => a.id !== (i as { ask: string }).ask);

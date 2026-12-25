@@ -9,6 +9,7 @@ import type { Data, Ui } from './screens.ts';
 import type { AskUi } from './ask.ts';
 import type { FindResult, Mail, ProjectState, Thread } from './types.ts';
 import type { PauseState } from '../pause.ts';
+import { dayOf, endOf, weekOn } from '../missed.ts';
 import { noteDraft } from '../start.ts';
 import type { MailUi } from './mail.ts';
 import type { SkillsUi } from './skills.ts';
@@ -280,6 +281,35 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
             render();
           });
           break;
+        case 'mdate':
+        case 'mclose': {
+          const goal = D.starts?.find((x) => x.id === id)?.missed;
+          if (!goal || u.ask.hold) break;
+          u.ask.missed = { id: goal, step: b.dataset['a'] === 'mdate' ? 'date' : 'close', day: weekOn(h.ctx().now()), min: dayOf(h.ctx().now()) };
+          render();
+          break;
+        }
+        case 'mback':
+          u.ask.missed = null;
+          render();
+          break;
+        case 'msave':
+        case 'mend': {
+          const m = u.ask.missed;
+          if (!m || u.ask.hold) break;
+          const field = el.querySelector<HTMLInputElement>('input[data-in=mday]');
+          const saving = b.dataset['a'] === 'msave';
+          const deadline = saving ? endOf(m.day) : 0;
+          if (field && !field.checkValidity()) return void field.reportValidity();
+          if (deadline === null) break;
+          u.ask.sent = id;
+          answer(saving ? h.ctx().data.act('phone.goalExtend', { id: m.id, deadline }) : h.ctx().data.act('phone.goalClose', { id: m.id }), () => {
+            u.ask.done = saving ? 'It has a new date and goes on.' : 'It is closed.';
+            u.ask.missed = null;
+            D.starts = D.starts?.filter((x) => x.id !== id) ?? [];
+          });
+          break;
+        }
         case 'approve': {
           if (u.ask.hold) break;
           const start = D.starts?.find((x) => x.id === id);

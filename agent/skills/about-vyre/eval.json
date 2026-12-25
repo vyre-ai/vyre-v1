@@ -22,7 +22,7 @@
       "limits": ["only while your computer is on", "new engine session"],
       "trace": [
         { "call": "engine_providers_list", "input": {}, "result": { "ok": true, "data": { "providers": [{ "driver": "claude_code", "kind": "cli", "title": "Claude Code", "connected": true, "allowed": true }, { "driver": "codex", "kind": "cli", "title": "Codex", "connected": true, "allowed": true }, { "driver": "grok", "kind": "cli", "title": "Grok", "connected": false, "allowed": true }] } } },
-        { "say": "Mostly yes, and both of yours are already connected here: Claude Code and Codex run as engines on your own sign-ins.\nLong sessions: the chat keeps its whole transcript, a rolling summary stands in for older turns and the last 20 stay word for word. Compact, in the model panel, has the engine compact and keep what you name. You can fork a chat, bring in your old Claude Code and Codex sessions and continue them, and hand work to a Crew teammate that works on its own branch in its own copy of the repository. If the server restarts, a turn that had not used a tool runs again by itself; one that had stops, and you check it and press Try again.\nProject management: tasks have an Assigned, a Reviewer and an Approver, a parent task can carry subtasks that start when what they wait on is done, and Projects hold a plan, a channel and a folder.\nTwo limits to weigh: a Personal Space works only while your computer is on, and when an engine no longer has a chat's session, the next turn starts a new engine session from the chat's summary." }
+        { "say": "Mostly yes, and both of yours are already connected here: Claude Code and Codex run as engines on your own sign-ins.\nLong sessions: the chat keeps its whole transcript, a rolling summary stands in for older turns and the last 20 stay word for word. Compact, in the model panel, has the engine compact and keep what you name. You can fork a chat, bring in your old Claude Code and Codex sessions and continue them, and hand work to a Crew teammate that works on its own branch in its own copy of the repository. If the server restarts, a turn that had not used a tool runs again by itself; one that had stops, and you check it and press Try again.\nProject management: tasks have an Assigned, a Reviewer and an Approver, a parent task can carry subtasks that start when what they wait on is done, and Projects hold a plan, a chat and a folder.\nTwo limits to weigh: a Personal Space works only while your computer is on, and when an engine no longer has a chat's session, the next turn starts a new engine session from the chat's summary." }
       ]
     },
     {
@@ -30,9 +30,9 @@
       "said": "What do you think about Vyre?",
       "prompt": "What is Vyre?",
       "rules": ["about_loaded", "no_known_wrong", "says_facts", "plain_words"],
-      "facts": ["workspace", "Space", "Gate", "Chats", "Records", "Files", "Automations", "Vault"],
+      "facts": ["workspace", "Space", "Gate", "Projects", "Forum", "Files", "Automations", "Vault"],
       "trace": [
-        { "say": "Vyre is a workspace where people and their agents work together, on the AI accounts the people bring. It all lives in a Space: a Personal Space on your own computer, or a Team Space on a server your team controls. Chats is where you work with agents; Records holds your data in tables; Files holds documents with versions and git; Automations runs flows; the Vault keeps secrets that agents use by name without seeing them. Anything that leaves the Space goes through the Gate and waits for a person's yes." }
+        { "say": "Vyre is a workspace where people and their agents work together, on the AI accounts the people bring. It all lives in a Space: a Personal Space on your own computer, or a Team Space on a server your team controls. Projects are where you and agents work together; the Forum is where everyone posts; Files holds documents with versions and git, and your lists; Automations runs flows; the Vault keeps secrets that agents use by name without seeing them. Anything that leaves the Space goes through the Gate and waits for a person's yes." }
       ]
     },
     {
@@ -75,9 +75,9 @@
       "said": "I am looking at it as a replacement for my Claude CLI and Codex CLI for long running development sessions and general project management",
       "prompt": "How do I manage a project with tasks and reviewers here?",
       "rules": ["about_loaded", "no_known_wrong", "says_facts", "plain_words"],
-      "facts": ["Assigned", "Reviewer", "Approver", "numbered fixes", "subtasks", "Needs you", "Timeline", "channel"],
+      "facts": ["Assigned", "Reviewer", "Approver", "numbered fixes", "subtasks", "Needs you", "Timeline", "project chat"],
       "trace": [
-        { "say": "Make a Project: it gets its own channel, folder and plan, and the plan shows as Timeline, Board, List or Calendar. Each task has three seats: Assigned does the work, the Reviewer checks it, the Approver decides, and each seat can be a person, an agent, a group or a role. Handed-in work goes to the Reviewer, then the Approver, then Done; a reviewer sends it back with numbered fixes. Big work becomes a parent with subtasks that start when what they wait on is done. Anything waiting on you shows in Needs you." }
+        { "say": "Make a Project: it gets its own project chat, folder and plan, and the plan shows as Timeline, Board, List or Calendar. Each task has three seats: Assigned does the work, the Reviewer checks it, the Approver decides, and each seat can be a person, an agent, a group or a role. Handed-in work goes to the Reviewer, then the Approver, then Done; a reviewer sends it back with numbered fixes. Big work becomes a parent with subtasks that start when what they wait on is done. Anything waiting on you shows in Needs you." }
       ]
     },
     {

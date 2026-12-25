@@ -1,6 +1,7 @@
 // Console assistant thread, toolset and explain (spec 3.10, ARCH 7.10). The thread is the person's own assistant in a chat thread that follows the Console page.
 import { asList, asRow, contextText, ownThread, personOf, raise, str, threadOf, toolsFor } from "../projections.ts";
 import type { AssistCtx } from "../projections.ts";
+import { NO_AGENT_LINE } from "../../../lib/agent-kind.ts";
 
 const LEVELS = new Set(["view", "use", "edit", "manage"]);
 
@@ -8,14 +9,14 @@ const LEVELS = new Set(["view", "use", "edit", "manage"]);
 async function assistantOf(ctx: AssistCtx, personId: string): Promise<string> {
   const out = asRow(await ctx.call("agents.list", { section: "personal", limit: 100 }));
   const mine = asList(out?.["agents"]).filter((a) => str(a["ownerId"]) === personId);
-  const pick = mine.find((a) => a["kind"] === "assistant") ?? mine[0];
+  const pick = mine.find((a) => a["chief"] === true) ?? mine.find((a) => a["kind"] === "assistant") ?? mine[0];
   const id = str(pick?.["agentId"]);
-  // until an AI account is connected there is no assistant yet; the pane shows the locked state from this error
+  // a person with no agent yet: the pane shows this line
   if (!id)
     return raise(
       ctx,
       "validation.precondition_failed",
-      "Your assistant is not set up yet. Connect an AI account first.",
+      NO_AGENT_LINE,
     );
   return id;
 }

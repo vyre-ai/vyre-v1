@@ -8,6 +8,7 @@ import { announcePrivacy } from "../handlers/crud.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { SPEECH_VOICES } from "../../../lib/speech.ts";
 import { isPrivateAgent } from "../projections.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 const connect = async (hn: Harness): Promise<string> =>
@@ -36,7 +37,7 @@ test("an outside agent and an assistant are private; a Space agent is not", () =
 test("another member, even an admin with All in the Space on, gets no row for the owner's outside agent or assistant", async () => {
   const hn = harness(); // everyone may do everything here: the admin case
   const simba = await connect(hn);
-  const [assistant] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  const [assistant] = await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   } as never);
   const plain = (await h["agents.create"]!(hn.ctx, { name: "Docs", idempotencyKey: "d" })).agent.agentId;
@@ -95,7 +96,7 @@ test("an outside agent ends when its app is removed in Console; nobody else can 
 
 test("an admin cannot reach someone's assistant to remove it, and the assistant still stays", async () => {
   const hn = harness();
-  const [assistant] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  const [assistant] = await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   } as never);
   assert.equal(
@@ -107,7 +108,7 @@ test("an admin cannot reach someone's assistant to remove it, and the assistant 
 test("access learns which agents are private: agent.created says so and agent.privacy_set follows; a Space agent says nothing", async () => {
   const hn = harness();
   const simba = await connect(hn);
-  const [assistant] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  const [assistant] = await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   } as never);
   const plain = (await h["agents.create"]!(hn.ctx, { name: "Docs", idempotencyKey: "d" })).agent.agentId;

@@ -11,6 +11,7 @@ import { cardLines } from "./model.ts";
 import type { DetailsContext } from "./model.ts";
 import { peekReplyDetails } from "./read.ts";
 import type { ReadDetails } from "./read.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 /** What a conversation gives its replies for their details. */
 export interface ReplyDetailsActions {
@@ -198,9 +199,7 @@ export function ReplyCard({
             )}
           </>
         ) : (
-          <Text style={st.note}>
-            {read.status === "failed" ? "The details could not be read just now." : "Loading"}
-          </Text>
+          read.status === "failed" ? <Text style={st.note}>The details could not be read just now.</Text> : <Quiet size={16} />
         )}
         <Pressable
           accessibilityRole="button"

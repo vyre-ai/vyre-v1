@@ -26,6 +26,7 @@ export function installB(Z: Scope): void {
   const viewLine: Fns["viewLine"] = (...a) => Z.f.viewLine(...a);
   const srcLine: Fns["srcLine"] = (...a) => Z.f.srcLine(...a);
   const lockMsg: Fns["lockMsg"] = (...a) => Z.f.lockMsg(...a);
+  const nameOf: Fns["nameOf"] = (...a) => Z.f.nameOf(...a);
   const UNIT: Fns["UNIT"] = (...a) => Z.f.UNIT(...a);
   const curText: Fns["curText"] = (...a) => Z.f.curText(...a);
   const saveText: Fns["saveText"] = (...a) => Z.f.saveText(...a);
@@ -46,12 +47,16 @@ function applyOps(o: Opts, id: string, s: TState, ops: Op[], what: string, extra
   s.fsave = { text: (what ? what + ' ' : '') + saveText(id, s), undo: Object.assign({ ops: ops.map((p) => ({ i: p.i, k: p.k, old: p.old })) }, extra || {}) };
   const o0 = ops[0]; if (ops.length) act(o, ops.length === 1 && o0 ? { type: 'edit-cell', id, row: o0.i, key: o0.k, value: o0.v } : { type: 'edit-cells', id, cells: ops.map((p) => ({ row: p.i, key: p.k, value: p.v })) });
 }
+/** What Undo can really take back. A row or a column that was added to a company's own table is already saved there, so no Undo is offered for it. */
+const undoOf = (id: string, s: TState): UndoRec | null => { const u = s.fsave?.undo; return u && (TB(id).drawn || (u.ops?.length && !u.added?.length && !u.col)) ? u : null; };
 function undoLast(o: Opts, id: string, s: TState) {
-  const u = s.fsave && s.fsave.undo; if (!u) return;
+  const u = undoOf(id, s); if (!u) return;
   (u.ops || []).forEach((p) => { const pr = s.rows[p.i]; if (pr) pr[p.k] = p.old; const h = s.hist[p.i + ':' + p.k]; if (h && h.length > 1) h.pop(); });
   (u.added || []).slice().sort((a, b) => b - a).forEach((i) => { if (i === s.rows.length - 1) s.rows.pop(); s.fresh.delete(i); });
   if (u.col) { Object.keys(s.sp).forEach((v) => { const sv = s.sp[v]; if (sv) sv.x = sv.x.filter((x) => x !== u.col); }); delete CUSTOM[u.col]; }
-  s.fsave = null; s.clash = null; s.cur = null; s.blk = null; render(o);
+  s.fsave = null; s.clash = null; s.cur = null; s.blk = null;
+  if (u.ops?.length) act(o, { type: 'edit-cells', id, cells: u.ops.map((p) => ({ row: p.i, key: p.k, value: p.old ?? null })) });
+  render(o);
 }
 function startEdit(o: Opts, id: string, s: TState, i: number, ci: number, seed: string | null): boolean {
   const cols = s.cols || colsOf(id, SP(s)), c = cols[ci]; if (!c) return false;
@@ -85,7 +90,7 @@ function commitEdit(o: Opts, id: string, s: TState, opt: { silent?: boolean }): 
   s.edit = null;
   if (String(res.v) === String(old)) { if (s.pend && s.pend.i === e.i && s.pend.k === e.k) { r[e.k] = s.pend.v; s.pend = null; } return true; }
   applyOps(o, id, s, [{ i: e.i, k: e.k, old, v: res.v }], '');
-  if (s.pend && s.pend.i === e.i && s.pend.k === e.k) { s.clash = { i: e.i, k: e.k, by: s.pend.by, t: c.t, name: r.name }; s.pend = null; }
+  if (s.pend && s.pend.i === e.i && s.pend.k === e.k) { s.clash = { i: e.i, k: e.k, by: s.pend.by, t: c.t, name: nameOf(id, r) }; s.pend = null; }
   return true;
 }
 function finishEdit(o: Opts, id: string, s: TState, mv: string): void {
@@ -140,6 +145,7 @@ function colSource(id: string, x: Col) {
   if (x.outside) return 'outside text';
   if (x.src) return x.src;
   if (x.val) return 'worked out here';
+  if (!TB(id).drawn) return '';
   if (id === 'leads') return ({ stage: 'a loop', last: 'a loop', email: 'Findymail', name: 'Apollo', city: 'Apollo' } as Record<string, string>)[x.k] || 'typed';
   if (id === 'customers') return 'Google Sheets';
   if (id === 'deals') return 'HubSpot';
@@ -152,7 +158,7 @@ function newColHtml(id: string, s: TState) {
 }
 function footSave(id: string, s: TState) {
   let h = '';
-  if (s.fsave) h += `<p class="dt-fs" role="status">${E(s.fsave.text)} <button class="dt-lk" data-a="fundo">Undo</button></p>`;
+  if (s.fsave) h += `<p class="dt-fs" role="status">${E(s.fsave.text)}${undoOf(id, s) ? ' <button class="dt-lk" data-a="fundo">Undo</button>' : ''}</p>`;
   if (s.clash) h += `<p class="dt-fs" role="status">You and ${E(NAMES[s.clash.by])} both changed ${E(s.clash.t)} for ${E(s.clash.name)}. Yours is kept. <button class="dt-lk" data-a="fhers">See hers</button></p>`;
   return h ? `<div class="dt-fsw">${h}</div>` : '';
 }
@@ -165,7 +171,7 @@ function cardHtml(id: string, s: TState, r: DRow, big: boolean) {
   let line: string;
   if (ed && col && s.edit) { const un = UNIT(col); line = `<span class="dt-ce"><input class="dt-ed" data-a="ed" data-i="${r._i}" data-k="${ce}" data-c="-1" value="${E(s.edit.val)}" aria-label="${E(col.t)}" autocomplete="off" spellcheck="false">${un ? `<span class="dt-un suf">${E(un[1])}</span>` : ''}</span>${s.edit.err ? `<span class="dt-err" role="alert">${E(s.edit.err)}</span>` : `<span class="dt-ln2">${E(c.line(r))}</span>`}`; }
   else line = ce ? `<button class="dt-cl" data-a="cedit" data-i="${r._i}">${E(c.line(r))}</button>` : `<span class="dt-cl">${E(c.line(r))}</span>`;
-  return `<div class="dt-card${big ? ' big' : ''}${ed ? ' ed' : ''}" draggable="${!big && c.board ? 'true' : 'false'}" data-i="${r._i}"><button class="dt-cn" data-a="pick" data-n="${E(r.name)}">${E(r.name)}</button>${line}</div>`;
+  return `<div class="dt-card${big ? ' big' : ''}${ed ? ' ed' : ''}" draggable="${!big && c.board ? 'true' : 'false'}" data-i="${r._i}"><button class="dt-cn" data-a="pick" data-n="${E(nameOf(id, r))}">${E(nameOf(id, r))}</button>${line}</div>`;
 }
 function addColumn(o: Opts, id: string, s: TState, name: string): void {
   const t = name.trim(); if (!t) return;
@@ -217,7 +223,8 @@ function savedLine(id: string, s: TState) {
 
 function bulkBar(id: string, s: TState) {
   const c = TB(id), n = s.sel.size; if (!n) return '';
-  return `<div class="dt-bulk" role="region" aria-label="Selected rows"><span class="dt-bn"><b>${nf(n)}</b> selected</span><input data-a="bulk" type="text" value="${E(s.bdraft)}" placeholder="Tell an agent what to do with these" aria-label="Tell an agent what to do with the selected ${E(c.noun)}"><button class="dt-go on" data-a="bsend" aria-label="Ask">${UP}</button><button class="dt-bc" data-a="bclear">Clear</button></div>`;
+  const ask = V.ctx.askAgent ? `<input data-a="bulk" type="text" value="${E(s.bdraft)}" placeholder="Tell an agent what to do with these" aria-label="Tell an agent what to do with the selected ${E(c.noun)}"><button class="dt-go on" data-a="bsend" aria-label="Ask">${UP}</button>` : '';
+  return `<div class="dt-bulk" role="region" aria-label="Selected rows"><span class="dt-bn"><b>${nf(n)}</b> selected</span>${ask}<button class="dt-bc" data-a="bclear">Clear</button></div>`;
 }
 
 function heldPanel(s: TState) {

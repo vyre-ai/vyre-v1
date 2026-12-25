@@ -1,2 +1,0 @@
-- When you answer an agent's message, that agent now gets the turn, also when another one leads the chat. A tag, or words to everyone, still decides first. The agent is told which message you answered and what it said.
-- A yes you give by answering one agent's message counts for that message only, never for what another agent offered.

@@ -253,7 +253,10 @@ test("a text draft that changed since the card read it is not sent, also when on
       return { ...o, message: { ...o.message, to: [{ address: "+1 415 555 0999" }] }, stamp: "mark:new" };
     },
   } as typeof s.data;
-  await assert.rejects(sendAgentDraft(data, { ...card, to: ["+1 415 555 0999"] }, th.conversation, stored.text, "", "key-9", "mark:read"), /changed since you read it/);
+  await assert.rejects(
+    sendAgentDraft(data, { ...card, to: ["+1 415 555 0999"] }, th.conversation, stored.text, "", "key-9", "mark:read"),
+    /changed since you read it/,
+  );
   assert.equal(s.sent.length, 0);
 });
 test("an agent's text draft goes out through telephony.send_sms from its number, and then it is gone", async () => {
@@ -773,50 +776,50 @@ test("an updated agent draft says Updated with the time, and the earlier draft i
 
 test("Edit and Send of an agent draft use the stored draft: every character of a body longer than its preview, its own recipients and Cc, never the thread that is open", async () => {
   const s = createContactTabSample();
-  const FULL = `Hi Osama,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\\n".repeat(12)}Thanks, Ilian`;
+  const FULL = `Hi Omar,\n\nAgenda for the call:\n${"1. Instantly warm-up and sending limits for the new domains.\\n".repeat(12)}Thanks, Ilian`;
   const PREVIEW = `${FULL.slice(0, 40)}...`;
   const rows = s.replica.rows("drafts") as unknown as Record<string, unknown>[];
   s.replica.put("drafts", [
     ...rows,
     {
-      id: "dr_osama",
+      id: "dr_omar",
       mailboxId: "mbx_work",
       inboxIds: ["mbx_work"],
       threadId: "thr_cold",
       direction: "out",
       status: "draft",
       from: { address: "ilian@northwind.example" },
-      to: [{ address: "osama@mail.example", name: "Osama" }],
+      to: [{ address: "omar@mail.example", name: "Omar" }],
       cc: [{ address: "alina@northwind.example", name: "Alina" }],
       subject: "Re: Cold email setup",
       snippet: PREVIEW,
       full: FULL,
       sentAt: SAMPLE_NOW,
-      contactId: "ct_osama",
+      contactId: "ct_omar",
       isPrivate: false,
       draftedByAgent: "agt_intake",
     },
   ] as never);
-  const full = await loadDraft(s.data, "dr_osama");
+  const full = await loadDraft(s.data, "dr_omar");
   assert.equal(full.text, FULL, "every character, not the preview");
   assert.equal(full.threadId, "thr_cold");
   assert.deepEqual(
     full.to.map((p) => p.address),
-    ["osama@mail.example"],
+    ["omar@mail.example"],
   );
   assert.deepEqual(
     full.cc.map((p) => p.address),
     ["alina@northwind.example"],
   );
-  // sent while Josh's thread is the open one: it goes to Osama and Alina, from the draft's own mailbox, filed under Osama, with the whole body
+  // sent while Noel's thread is the open one: it goes to Omar and Alina, from the draft's own mailbox, filed under Omar, with the whole body
   const [card] = draftCards(
-    s.replica.run("mail.drafts.list", {})!.data.drafts.filter((d: { id: string }) => d.id === "dr_osama"),
+    s.replica.run("mail.drafts.list", {})!.data.drafts.filter((d: { id: string }) => d.id === "dr_omar"),
     titles(northwind),
     new Map([["agt_intake", "Intake"]]),
   );
   assert.equal(card!.body, PREVIEW);
-  const josh = thread(s, "elena").conversation;
-  await sendAgentDraft(s.data, card!, josh, "", "", "key-osama");
+  const noel = thread(s, "elena").conversation;
+  await sendAgentDraft(s.data, card!, noel, "", "", "key-omar");
   const sent = s.sent.at(-1)!.input as {
     to: { address: string }[];
     cc?: { address: string }[];
@@ -834,7 +837,7 @@ test("Edit and Send of an agent draft use the stored draft: every character of a
       sent.contactId,
       sent.draftId,
     ],
-    [["osama@mail.example"], ["alina@northwind.example"], FULL, "Re: Cold email setup", "ct_osama", "dr_osama"],
+    [["omar@mail.example"], ["alina@northwind.example"], FULL, "Re: Cold email setup", "ct_omar", "dr_omar"],
   );
 });
 
@@ -851,12 +854,12 @@ test("a body that ends in a cut-off marker the person did not type is never sent
       direction: "out",
       status: "draft",
       from: { address: "ilian@northwind.example" },
-      to: [{ address: "osama@mail.example" }],
+      to: [{ address: "omar@mail.example" }],
       cc: [],
       subject: "Cold",
       snippet: "Agenda for the call: 1. Instantly...",
       sentAt: SAMPLE_NOW,
-      contactId: "ct_osama",
+      contactId: "ct_omar",
       isPrivate: false,
       draftedByAgent: "agt_intake",
     },
@@ -1046,7 +1049,8 @@ test("Inbox draft card: a draft rewritten after it was read is refused, the card
       d={card!}
       load={async () => now}
       onSend={async (_t, _s, stamp) => {
-        if (stamp !== undefined && stamp !== now.stamp) throw new Error("This draft changed since you read it. Nothing was sent.");
+        if (stamp !== undefined && stamp !== now.stamp)
+          throw new Error("This draft changed since you read it. Nothing was sent.");
         return "Sent";
       }}
       onSave={async () => undefined}

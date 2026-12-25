@@ -1,5 +1,7 @@
 // The ask: one decision at a time, with what it would do, the choices, and why it reached the person. Pure functions of the data; every value from data goes through esc().
 import { esc } from '../esc.ts';
+import { CLOSE_SAYS } from '../missed.ts';
+import type { MissedStep } from '../missed.ts';
 import { face } from './home.ts';
 import { I } from './icons.ts';
 import { nameOf } from './threads.ts';
@@ -26,6 +28,8 @@ export interface AskUi {
   done: string;
   /** The server's sentence when it refused; cleared by the next try. */
   err?: string;
+  /** The answer being given to a goal that missed its date. */
+  missed?: (MissedStep & { min: string }) | null;
 }
 
 const reach = (a: AskFull): string => {
@@ -38,6 +42,15 @@ const reach = (a: AskFull): string => {
   if (r.rule) rows.push([I.check, 'Always reaches you', r.rule]);
   return `<div class="how">${rows.map(([ic, t, s]) => `<div class="hw"><span class="ico">${ic}</span><div><b>${E(t)}</b><span class="s">${E(s)}</span></div></div>`).join('')}</div>`;
 };
+
+/** New date picks the day in place; Close asks once first. */
+function missedBar(id: string, goal: string, u: AskUi, off: string): string {
+  const b = (cls: string, act: string, label: string): string => `<button class="${cls}" data-a="${act}" data-id="${E(id)}"${off}>${label}</button>`;
+  const m = u.missed?.id === goal ? u.missed : null;
+  if (!m) return b('ak-go', 'mdate', 'New date') + b('ak-else', 'mclose', 'Close');
+  if (m.step === 'close') return `<p class="ak-mday-s">${E(CLOSE_SAYS)}</p>${b('ak-go', 'mend', 'Close it')}${b('ak-else', 'mback', 'Keep it')}`;
+  return `<div class="ak-say"><input data-in="mday" type="date" required min="${E(m.min)}" value="${E(m.day)}" aria-label="New date"${off}></div>${b('ak-go', 'msave', 'Save')}${b('ak-else', 'mback', 'Cancel')}`;
+}
 
 export function viewAsk(d: Asks, u: AskUi): string {
   const list = d.asks;
@@ -64,7 +77,9 @@ export function viewAsk(d: Asks, u: AskUi): string {
   const words = `<div class="ak-say"><input ${box} type="text" placeholder="Say it in your words" value="${E(note)}" autocomplete="off" aria-label="Say it in your words"><button class="snd" data-a="saysend" data-id="${E(a.id)}"${off} aria-label="Send" title="Send">${I.send}</button></div>`;
   const no = pk === a.no;
   const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="Why not? (optional)" value="${E(note)}" autocomplete="off" aria-label="Why not?"></div>` : '';
-  const bar = a.start
+  const bar = a.missed
+    ? missedBar(a.id, a.missed, u, off)
+    : a.start
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
     : a.open
     ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>`
@@ -74,7 +89,7 @@ export function viewAsk(d: Asks, u: AskUi): string {
       ? `${words}<button class="ak-else" data-a="sayno">Back to the choices</button>`
       : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>'}`;
   return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`)}
-    <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
+    <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
       <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}</h2>
       ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
       ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}

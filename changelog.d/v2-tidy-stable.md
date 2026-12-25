@@ -1,1 +1,0 @@
-- Choosing a channel with `vyre-server update --channel` is kept even when there is nothing to install, and reads that channel's own feed. A server switched back to stable no longer keeps taking betas at night.

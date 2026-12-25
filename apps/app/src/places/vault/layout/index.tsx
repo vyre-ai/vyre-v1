@@ -57,6 +57,7 @@ import { addTarget } from "./sections.ts";
 import type { Section } from "./sections.ts";
 import type { ConnectionKind } from "../providers/index.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export { VaultDataProvider } from "./data.tsx";
 export type { VaultBrowsers, VaultData, VaultNav } from "./data.tsx";
@@ -1014,7 +1015,7 @@ function RequestsView({
           }}
         />
       ) : requests.status !== "ready" ? (
-        <Text style={s.routedSub}>Loading</Text>
+        <Quiet size={16} />
       ) : cards.length === 0 ? (
         <States kind="empty" title="Nothing is waiting" icon="search" />
       ) : (
@@ -1268,7 +1269,7 @@ function ExportSheet({
             }}
           />
         ) : exports.status !== "ready" ? (
-          <Text style={s.routedSub}>Loading</Text>
+          <Quiet size={16} />
         ) : exports.data.exports.length === 0 ? (
           <Text style={s.routedSub}>No open download links</Text>
         ) : (

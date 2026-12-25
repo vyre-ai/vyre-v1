@@ -6,6 +6,7 @@ import { findAsk, resumeOnAnswer } from "./handlers/checkpoint.ts";
 import type { Ask } from "./handlers/checkpoint.ts";
 import { followFold } from "./handlers/fold.ts";
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
+import { eraseAgentRecord } from "./erase-agent.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // engine module entry (lane L2). The host loads the generated stubs while manifests/engine.ts says `status: 'stub'`; the last engine packet flips it to live
 // (host/modules.json, ruling 25) after the contract tests pass against these handlers. Capabilities not listed in `handlers` stay on their stubs until then.
@@ -947,6 +948,8 @@ export const hostCalls = {
     (ctx, i) => {
       // its words as the engine kept them for its turns (the visible messages stay in the chat; this is the engine's own copy)
       if (i.dry === true) return {};
+      // the log of what it read, its summaries and the program's sessions, in its own chats and in shared ones
+      eraseAgentRecord(ctx.db as Db, i.agentId, (i as { ids?: string[] }).ids ?? []);
       tryRun(ctx.db, `DELETE FROM engine_messages WHERE author_kind = 'agent' AND author_id = ?`, i.agentId);
       // what each of its turns recorded: tools used, switches, context (the tool traces and run records behind its messages; the spend rows in engine_usage stay, they are the Space's totals)
       tryRun(

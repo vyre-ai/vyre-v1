@@ -60,6 +60,7 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
         if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
         // a page still saying it is opening has not drawn yet
         await page.getByText(/^Opening /).first().waitFor({ state: "hidden", timeout: 30_000 });
+        await page.locator(".v2-shape").filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 30_000 });
         await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch((e: Error) => console.log(`${id}: never went quiet (${e.name}), read as it is`));
       } catch {
         bad.push(`${label} (${id}) ${address}: ${want ? `"${want}" never showed` : "the page never drew"}`);

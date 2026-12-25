@@ -631,7 +631,7 @@ test("rule 7 and finding 9: the Vault channel says why it refuses a team agent's
     const ch = v.enter(`http://127.0.0.1:${(srv.address() as { port: number }).port}/`, g.fillToken, "agt_dex");
     await assert.rejects(
       () => ch.fillArgs({ value: "#Dana_Private.key" }),
-      /is your own item, and this is a team agent: everyone who can ask it shares its computer\. Share the item with the agent, or ask your own Assistant\. Nothing was typed\./,
+      /is your own item, and this is a team agent: everyone who can ask it shares its computer\. Share the item with the agent, or ask your own agent\. Nothing was typed\./,
     );
     ch.leave();
   } finally {

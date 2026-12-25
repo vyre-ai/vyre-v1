@@ -17,6 +17,7 @@ import { authorize } from "../../../kernel/src/authorize/index.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/index.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import type { ReadQuery, StoredEvent } from "../../../kernel/src/log/types.ts";
+import { safeReason } from "../../../lib/engine-said.ts";
 import { hostAllowed } from "../ctx/http.ts";
 import { fail } from "../routes/errors.ts";
 import { pointer } from "../routes/resource.ts";
@@ -180,6 +181,14 @@ function decode(e: StoredEvent): { payload: unknown; sealed: boolean } {
   }
 }
 
+/** A failed turn told before its words were made safe is made safe as it is read: the log is never rewritten, and what an AI program printed can quote a private file (lib/engine-said.ts). */
+function shown(type: string, payload: unknown): unknown {
+  if (type !== "turn.failed" || payload === null || typeof payload !== "object") return payload;
+  const p = payload as { code?: unknown; message?: unknown };
+  if (typeof p.message !== "string") return payload;
+  return { ...p, message: safeReason(typeof p.code === "string" ? p.code : undefined, p.message) };
+}
+
 function toRow(e: StoredEvent): EventRow {
   const { payload, sealed } = decode(e);
   return {
@@ -196,7 +205,7 @@ function toRow(e: StoredEvent): EventRow {
     ...(e.origin !== undefined ? { origin: e.origin } : {}),
     depth: e.depth,
     ...(e.entity !== undefined && e.entity_id !== undefined ? { subject: { type: e.entity, id: e.entity_id } } : {}),
-    payload,
+    payload: shown(e.type, payload),
     ...(sealed ? { sealed: true } : {}),
   };
 }

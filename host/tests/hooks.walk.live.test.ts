@@ -12,6 +12,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../src/daemon/daemon.ts";
 import type { Daemon } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -174,7 +175,6 @@ test("walk: an assistant adds its own chat hook, cannot set a Space rule, the ho
     );
     const token = (await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data
       .session.token as string;
-    const me = (await call(d, token, "identity.whoami", {})).data.principal.id as string;
     await fetch(`${d.url}/local/vault/key/unlock`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -182,14 +182,7 @@ test("walk: an assistant adds its own chat hook, cannot set a Space rule, the ho
         key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
       }),
     });
-    const assistant = await waitFor(d, async () => {
-      const l = (await call(d, token, "agents.list", { section: "personal", limit: 100 })).data.agents as Array<{
-        agentId: string;
-        ownerId: string;
-        role?: string;
-      }>;
-      return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-    });
+    const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
     const provider = await call(d, token, "providers.add", {
       idempotencyKey: "h-provider",
       providerKey: "openai",

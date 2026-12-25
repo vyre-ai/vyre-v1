@@ -1,1 +1,0 @@
-- On a shared build box, test files take turns (scripts/lib/box-slots.mjs), so a busy box makes a run wait instead of fail.

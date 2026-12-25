@@ -1,1 +1,0 @@
-- When somebody leaves or is removed, their automations get a new owner who can open, change and delete them. The ones that work with a person's access are off until the new owner turns them on, and one task lists them. What an automation did for the person who left stays closed. A company that upgrades gets the same, once, for people who had already left.

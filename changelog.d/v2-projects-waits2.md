@@ -1,1 +1,0 @@
-- An agent that waits for something and is paused meanwhile starts when it is turned on again, once, with the note it left itself. It does not start in an archived channel. When your message is what it waited for, it answers you once and does not do the work a second time.

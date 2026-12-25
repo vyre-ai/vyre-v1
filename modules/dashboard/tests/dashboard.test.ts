@@ -135,3 +135,39 @@ test("a guest, and an agent working for one, get no Dashboard", async () => {
   await assert.rejects(h.call("dashboard.get", {}, { id: "agt_1", kind: "agent", actingFor: GUEST.id }), /people who work here/);
   await assert.rejects(h.call("dashboard.save", { page: { items: [], links: [] } }, GUEST), /people who work here/);
 });
+
+const askedBy = (person: string) => ({ id: "agt_one", kind: "agent" as const, actingFor: person, asked: person });
+const onePage = { items: [{ name: "Leads", x: 0, y: 0, size: 40 }], links: [] };
+
+test("an agent changes and publishes the draft of the person who asked it, naming the draft it saw", async () => {
+  const h = harness();
+  const saved = await h.call("dashboard.save", { page: onePage }, askedBy(ADMIN.id));
+  assert.equal((await h.call("dashboard.get", {}, ADMIN)).mine, true);
+  assert.equal((await h.call("dashboard.get", {}, askedBy(ADMIN.id))).draftAt, saved.draftAt);
+  await assert.rejects(h.call("dashboard.publish", {}, askedBy(ADMIN.id)), /Read it again/);
+  await assert.rejects(h.call("dashboard.publish", { draftAt: saved.draftAt! - 1 }, askedBy(ADMIN.id)), /Read it again/);
+  await h.call("dashboard.publish", { draftAt: saved.draftAt }, askedBy(ADMIN.id));
+  assert.equal(h.sharedRows(), 1);
+});
+
+test("the screen's own publish of a draft that changed since it was shown is refused", async () => {
+  const h = harness();
+  const shown = await h.call("dashboard.save", { page: onePage }, ADMIN);
+  await h.call("dashboard.save", { page: onePage }, askedBy(ADMIN.id));
+  await assert.rejects(h.call("dashboard.publish", { draftAt: shown.draftAt! - 1 }, ADMIN), /Read it again/);
+  assert.equal(h.sharedRows(), 0);
+});
+
+test("an agent asked by a member publishes nothing", async () => {
+  const h = harness();
+  const saved = await h.call("dashboard.save", { page: onePage }, askedBy(BO.id));
+  await assert.rejects(h.call("dashboard.publish", { draftAt: saved.draftAt }, askedBy(BO.id)), /Only an admin/);
+});
+
+test("in a chat somebody else reads, an agent does not read out its person's draft", async () => {
+  const h = harness();
+  await h.call("dashboard.save", { page: onePage }, ADMIN);
+  const got = await h.call("dashboard.get", {}, { ...askedBy(ADMIN.id), alsoReading: [BO.id] });
+  assert.equal(got.mine, false);
+  assert.equal(got.page, undefined);
+});

@@ -542,6 +542,11 @@ test("check, main and release run their shards through the one run-shard action:
     assert.match(t, /ci-select\.ts/);
   }
   assert.doesNotMatch(wf("release").text, /--max \d/, "release uses the same shard plan as check: no --max");
+  // only a beta gives a failed file a second try (scripts/ci-again.mjs); a real release, check and main never do
+  assert.match(action, /^ {8}AGAIN: \$\{\{ inputs\.again == 'true' && 'scripts\/ci-again\.mjs' \|\| '' \}\}$/m);
+  assert.equal(action.match(/node \$AGAIN scripts\/test-run\./g)?.length, 2, "both runners");
+  assert.match(wf("release").text, /^ {10}again: \$\{\{ contains\(needs\.guard\.outputs\.version, '-beta\.'\) \}\}/m);
+  for (const n of ["check", "main"]) assert.doesNotMatch(wf(n).text, /again:/, n);
 });
 
 // Our own runners were deleted (15 Dec 2026), so a job that names one waits forever. The repo is public, so GitHub's machines are free. Only these still name a machine of our own: the signing job
@@ -574,11 +579,19 @@ test("a job on a GitHub machine that runs node sets up node 24 first", () => {
 });
 
 test("release: the jobs that build two-platform images make room and set up the builder first", () => {
-  for (const name of ["agent-images", "package"]) {
-    const t = wf("release").jobs.find((j) => j.name === name)!.text;
-    const order = ["Free disk space", "docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"].map((x) => t.indexOf(x));
+  const rel = wf("release");
+  const text = (name: string) => rel.jobs.find((j) => j.name === name)!.text;
+  for (const [name, steps] of [
+    ["agent-images", ["docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"]],
+    ["package", ["Free disk space", "docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"]],
+  ] as const) {
+    const order = steps.map((x) => text(name).indexOf(x));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `${name}: ${order.join(", ")}`);
   }
+  // agent-images makes its room in the script, and only when it builds
+  const script = fs.readFileSync(path.resolve(dir, "../../scripts/release/release-image.sh"), "utf8");
+  const room = script.indexOf("sudo rm -rf /usr/share/dotnet");
+  assert.ok(room > 0 && room < script.indexOf("docker build -t"), "room is made before the first build");
 });
 
 // P-L11_23: security.yml runs the gates for real, and each scan fails on a seeded bad input.
@@ -752,6 +765,55 @@ test("the app's own updates: the build writes digests, only the digests go throu
   );
 });
 
+// A beta does not wait for the long browser walks (shots.yml). A few of them are the only place where a real browser tries to see what it may not; the suite skips those, because it has no app export (25 Dec 2026).
+test("release: the walks where a browser tries to see too much run on every version, none skipped, and nothing is signed before they are green", () => {
+  const rel = wf("release");
+  const job = (n: string) => rel.jobs.find((j) => j.name === n)!;
+  const walks = job("access-walks");
+  assert.ok(walks, "the job is there");
+  assert.doesNotMatch(walks.text, /^ {4}(if|needs):|continue-on-error/m, "never skipped, never forgiven, and it starts with the build");
+  assert.match(walks.text, /VYRE_APP_DIST: .*apps\/app\/dist/);
+  assert.match(walks.text, /VYRE_REQUIRE_CHROME: "1"/);
+  assert.match(walks.text, /set -o pipefail[\s\S]*test-run\.ts --slow --no-cache --no-skip /);
+  assert.ok(walks.text.includes('grep -q "^ok .*$f"'), "each file has to say that it passed");
+  const named = [...walks.text.matchAll(/^ {12}((?:apps\/app\/tests|test)\/\S+\.live\.test\.ts)$/gm)].map((m) => m[1]!);
+  for (const f of ["guest.v2.walk", "guest.v2.odd.walk", "guest.walk", "kinds-b.guest", "kinds-b.refused", "open-link", "console.records-preview", "console.permissions", "console.access", "recovery.account"])
+    assert.ok(named.includes(`apps/app/tests/${f}.live.test.ts`), f);
+  for (const f of ["mail.personal.journey2", "v2-more-people"]) assert.ok(named.includes(`test/${f}.live.test.ts`), f);
+  for (const f of named) assert.ok(fs.existsSync(path.resolve(dir, "../..", f)), f);
+  assert.ok(job("live").needs.includes("access-walks"));
+  assert.match(job("live").text, /needs\.access-walks\.result == 'success'/);
+  for (const n of ["sign-server", "sign-mac", "sign-beta", "sign"]) assert.ok(job(n).needs.includes("live"), n);
+});
+
+test("release: the new package is tried over the last beta before anything is signed", () => {
+  const rel = wf("release");
+  const job = (n: string) => rel.jobs.find((j) => j.name === n)!;
+  const t = job("try");
+  assert.ok(t, "the job is there");
+  assert.deepEqual(t.needs, ["guard", "package"]);
+  assert.doesNotMatch(t.text, /^ {4}if:|continue-on-error|secrets\./m, "never skipped, never forgiven, and it holds no key");
+  assert.match(t.text, /name: release-files, path: new/, "the very package that is signed later");
+  assert.match(t.text, /gh release download channel-beta .*-p vyre\.tgz -D old/, "the one servers run today");
+  assert.match(t.text, /^ {10}node scripts\/release\/try\.ts --new new --old old$/m);
+  assert.ok(fs.existsSync(path.resolve(dir, "../../scripts/release/try.ts")));
+  assert.ok(job("live").needs.includes("try"));
+  assert.match(job("live").text, /needs\.try\.result == 'success'/);
+  for (const n of ["sign-server", "sign-mac", "sign-beta", "sign"]) assert.ok(job(n).needs.includes("live"), n);
+});
+
+test("release: the long browser walks start by themselves once a beta is out, and nothing waits for them", () => {
+  const rel = wf("release");
+  const after = rel.jobs.find((j) => j.name === "after-walks")!;
+  assert.ok(after, "the job is there");
+  assert.deepEqual(after.needs, ["guard", "publish-server", "publish-mac"], "it leaves the machines to the beta until the beta is out");
+  assert.match(after.text, /^ {4}if: always\(\) && contains\(needs\.guard\.outputs\.version, '-beta\.'\) && needs\.publish-server\.result == 'success'$/m);
+  assert.match(after.text, /^ {4}permissions: \{ actions: write \}$/m, "it may start a run and nothing else");
+  assert.match(after.text, /gh workflow run shots\.yml -R "\$GITHUB_REPOSITORY" --ref "\$TAG"$/m, "every walk, on exactly the version that went out");
+  assert.match(wf("shots").text, /^ {2}workflow_dispatch:$/m);
+  for (const j of rel.jobs) assert.ok(!j.needs.includes("after-walks"), `${j.name} does not wait for it`);
+});
+
 // The release is meant to publish with nobody touching it (11 Nov 2026: rc.21, rc.22 and rc.23 each had to be published by hand). These keep the shape that makes that safe and keep every gate.
 test("release: the suite is the only gate that a finished main.yml run can stand in for, and every other gate always runs on the tag", () => {
   const rel = wf("release");
@@ -760,7 +822,7 @@ test("release: the suite is the only gate that a finished main.yml run can stand
   // select and suite run unless reuse named a run; no other job may have an `if` that can drop a gate
   assert.deepEqual(job("select").needs, ["reuse"]);
   assert.match(job("select").text, /^ {4}if: needs\.reuse\.outputs\.run == ''$/m);
-  assert.deepEqual(job("suite").needs, ["select"]);
+  assert.deepEqual(job("suite").needs, ["guard", "select"]);
   assert.doesNotMatch(job("suite").text, /^ {4}if:/m, "suite is skipped only through select");
   for (const n of [
     "guard",
@@ -895,7 +957,9 @@ test("release: publish runs hosted, holds no signing key, fetches its artifacts 
     "every push goes through retry.sh",
   );
   assert.match(pk.text, /retry\.sh 2 30 docker buildx bake/);
-  assert.equal((pk.text.match(/retry\.sh 3 20 docker push/g) ?? []).length, 1, "the agent computer image push");
+  assert.match(pk.text, /scripts\/release\/release-image\.sh agent-computer "\$VERSION" "\$DRYRUN"/);
+  const script = fs.readFileSync(path.resolve(dir, "../../scripts/release/release-image.sh"), "utf8");
+  assert.doesNotMatch(script, /^\s*docker (push|buildx build)/m, "every push goes through retry.sh");
   // the agent workspace and Space browser images are built for both platforms in a job of their own (an emulated build does not fit package's 20 minutes), and package waits for it
   const ai = rel.jobs.find((j) => j.name === "agent-images")!;
   assert.deepEqual(ai.needs, ["guard"]);
@@ -908,14 +972,10 @@ test("release: publish runs hosted, holds no signing key, fetches its artifacts 
     /^\s*docker (push|buildx build)/m,
     "every push goes through retry.sh",
   );
-  assert.equal(
-    (ai.text.match(/retry\.sh 2 30 docker buildx build --platform linux\/amd64,linux\/arm64 /g) ?? []).length,
-    2,
-    "the workspace and the Space browser image, both platforms (the Word converter builds both through its own script, which reuses the published image)",
-  );
+  // every image goes through the one script, which reuses the published image when nothing in it changed
+  for (const name of ["vyre-browser", "agent-workspace", "doc-converter"]) assert.match(ai.text, new RegExp(`scripts/release/release-image\\.sh ${name} "\\$VERSION" "\\$DRYRUN"`));
   assert.match(pk.text, /VYRE_BROWSER_IMAGE: \$\{\{ needs\.agent-images\.outputs\.browser \}\}/);
   assert.match(pk.text, /VYRE_WORKSPACE_IMAGE: \$\{\{ needs\.agent-images\.outputs\.workspace \}\}/);
-  assert.match(ai.text, /scripts\/release\/doc-converter-image\.sh "\$VERSION" "\$DRYRUN"/);
   assert.match(pk.text, /VYRE_CONVERTER_IMAGE: \$\{\{ needs\.agent-images\.outputs\.converter \}\}/);
   assert.doesNotMatch(
     ai.text,

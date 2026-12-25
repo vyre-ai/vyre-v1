@@ -3,6 +3,7 @@ import type { CapMap } from "../../../../generated/types.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import type { Auto, Keeper } from "./queries.ts";
+import { chiefRow } from "../../../../lib/agent-kind.ts";
 
 type Row = CapMap["automations.list"]["out"]["automations"][number] & Pick<Auto, "missed" | "failedInRow">;
 
@@ -37,14 +38,14 @@ export const maps: LiveMaps = {
       out: (a) => {
         const rows = (a as CapMap["agents.list"]["out"]).agents;
         knowFaces(rows);
-        return { keepers: rows.map((x): Keeper => ({ id: x.agentId, name: x.name, face: x.face, assistant: x.kind === "assistant", ownerId: x.ownerId })) };
+        return { keepers: rows.map((x): Keeper => ({ id: x.agentId, name: x.name, face: x.face, assistant: x.kind === "assistant", chief: x.chief === true, ownerId: x.ownerId })) };
       },
     },
     "autos.assistant": {
       cap: "agents.list",
       input: () => ({ section: "personal", limit: 100 }),
       out: (a) => {
-        const me = (a as CapMap["agents.list"]["out"]).agents.find((x) => x.kind === "assistant");
+        const me = chiefRow((a as CapMap["agents.list"]["out"]).agents);
         return me ? { id: me.agentId, name: me.name } : null;
       },
     },

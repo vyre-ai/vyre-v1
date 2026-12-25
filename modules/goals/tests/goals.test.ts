@@ -331,6 +331,89 @@ test("missed: the deadline passes short of the line, the summary is honest, and 
   assert.equal(back.ended, undefined);
 });
 
+test("missed, then closed: it reads Stopped, its open work is withdrawn, and the lead still writes one retrospective", async () => {
+  const w = world({ count: 200 });
+  const { goal } = await w.call("goals.create", labGoal());
+  await w.call(
+    "goals.plan",
+    { goalId: goal.id, children: [step("a", "Remind Lab 7"), step("b", "Post in Skool")] },
+    lead,
+  );
+  w.at(goal.deadline + 60_000);
+  await w.sweep();
+  const before = getGoal(w.db, goal.id)!;
+  assert.equal(before.status, "missed");
+  const wakes = () => w.db.all("SELECT id FROM goals_wake WHERE goal_id = ? AND state != 'dropped'", goal.id).length;
+  const queued = wakes();
+  const closed = (await w.call("goals.stop", { goalId: goal.id })).goal;
+  assert.equal(closed.status, "stopped");
+  const after = getGoal(w.db, goal.id)!;
+  assert.equal(after.ended, "stopped");
+  assert.equal(after.summary, before.summary, "what it got to is still told as it was");
+  assert.equal(after.endedAt, before.endedAt);
+  assert.equal(wakes(), queued, "no second retrospective, and the first one is not lost");
+  const open = [...w.state.tasks.values()].filter((t) => t.parentTaskId === goal.rootTaskId && t.state !== "canceled");
+  assert.deepEqual(open, []);
+  await assert.rejects(w.call("goals.stop", { goalId: goal.id }), /stopped already/);
+  await assert.rejects(w.call("goals.extend", { goalId: goal.id, deadline: goal.deadline + 3 * DAY }), /cannot be extended/);
+});
+
+test("a Close pressed on an old card does not stop a goal that has a new date and runs again", async () => {
+  const w = world({ count: 200 });
+  const { goal } = await w.call("goals.create", labGoal());
+  w.at(goal.deadline + 60_000);
+  await w.sweep();
+  const newDate = goal.deadline + 3 * DAY;
+  await w.call("goals.extend", { goalId: goal.id, deadline: newDate });
+  await assert.rejects(w.call("goals.stop", { goalId: goal.id, onlyMissed: true }), /has a new date and is running again/);
+  assert.equal(getGoal(w.db, goal.id)!.ended, undefined);
+  w.at(newDate + 60_000);
+  await w.sweep();
+  assert.equal((await w.call("goals.stop", { goalId: goal.id, onlyMissed: true })).goal.status, "stopped", "missed again, it closes");
+});
+
+/** A goal that missed its date, with its main task closed by that. */
+async function missedGoal() {
+  const w = world({ count: 200 });
+  const { goal } = await w.call("goals.create", labGoal());
+  w.at(goal.deadline + 60_000);
+  await w.sweep();
+  const main = () => w.state.tasks.get(getGoal(w.db, goal.id)!.rootTaskId!)!;
+  assert.equal(getGoal(w.db, goal.id)!.status, "missed");
+  assert.equal(main().state, "canceled");
+  return { w, goal, main, newDate: goal.deadline + 3 * DAY };
+}
+
+test("a missed goal with a new date can be planned again", async () => {
+  const { w, goal, main, newDate } = await missedGoal();
+  await w.call("goals.extend", { goalId: goal.id, deadline: newDate });
+  assert.equal(main().state, "todo", "its main task is open again");
+  const { tasks } = await w.call("goals.plan", { goalId: goal.id, children: [step("again", "Remind Lab 7 again")] }, lead);
+  assert.equal(tasks.length, 1);
+  assert.equal(w.state.tasks.get(tasks[0].taskId)!.parentTaskId, main().id);
+});
+
+test("a goal that got its new date before this was repaired is mended by the clock", async () => {
+  const { w, goal, main, newDate } = await missedGoal();
+  await w.call("goals.extend", { goalId: goal.id, deadline: newDate });
+  main().state = "canceled";
+  w.db.run("UPDATE goals_task SET state = NULL WHERE task_id = ?", main().id);
+  await w.sweep();
+  assert.equal(main().state, "todo");
+});
+
+test("the main task a person cancels on a running goal stays canceled until the lead plans again", async () => {
+  const w = world({ count: 200 });
+  const { goal } = await w.call("goals.create", labGoal());
+  await w.sweep();
+  const main = () => w.state.tasks.get(getGoal(w.db, goal.id)!.rootTaskId!)!;
+  main().state = "canceled";
+  await w.sweep();
+  assert.equal(main().state, "canceled");
+  await w.call("goals.plan", { goalId: goal.id, children: [step("a", "Remind Lab 7")] }, lead);
+  assert.equal(main().state, "todo");
+});
+
 test("idempotent steps: a step done before answers its result, so a retried wake-up never sends twice", async () => {
   const w = world({ count: 10 });
   const { goal } = await w.call("goals.create", labGoal());

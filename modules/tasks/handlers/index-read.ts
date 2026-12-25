@@ -13,6 +13,7 @@ import {
   whoIs,
   whoOn,
 } from "../projections.ts";
+import { GATE_PERSON_ONLY, knowsWords, PRIVATE_TITLE } from "../request-words.ts";
 import type { Assignee, Task, TaskKind, TaskSource, TaskState, TasksCtx } from "../projections.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,7 +25,7 @@ const MAX_DONE = 1_000;
 const COLS = `c.id AS id, c.key AS key, m.kind AS kind, c.title AS title, c.state AS state, m.assigned AS assigned, m.reviewer AS reviewer, m.approver AS approver, m.taken_by AS taken_by, m.due AS due, c.start_at AS start_at,
   m.effort AS effort, c.priority AS priority, c.labels AS labels, c.record_id AS record_id, m.parent_task AS parent_task, m.depends_on AS depends_on, m.thread_id AS thread_id, c.worker_thread AS worker_thread,
   m.source_kind AS source_kind, m.source_id AS source_id, m.snoozed_until AS snoozed_until, m.followers AS followers, c.created_by AS created_by, c.created_for AS created_for, c.responsible AS responsible, c.created_at AS created_at, c.updated_at AS updated_at,
-  (m.working_notes LIKE '%"fixes"%') AS has_fixes, (m.working_notes LIKE '%"plan.parent":"1"%') AS plan_parent,
+  (m.working_notes LIKE '%"fixes"%') AS has_fixes, (m.working_notes LIKE '%"plan.parent":"1"%') AS plan_parent, (m.working_notes LIKE '%"gate.person_only":"1"%') AS person_only,
   a.at AS archived_at, a.by AS archived_by, a.code AS archived_code, a.why AS archived_why`;
 
 const parse = <T>(v: unknown, or: T): T => {
@@ -57,10 +58,11 @@ function asTask(
   approver: Assignee | null,
   followers: string[],
 ): Task {
-  // only the two notes the turn rule reads, from flags the query worked out: a row never parses the notes
+  // only the notes the turn rule and the rule for private requests read, from flags the query worked out: a row never parses the notes
   const notes: Record<string, string> = {
     ...(r["has_fixes"] ? { fixes: "[]" } : {}),
     ...(r["plan_parent"] ? { "plan.parent": "1" } : {}),
+    ...(r["person_only"] ? { [GATE_PERSON_ONLY]: "1" } : {}),
   };
   return {
     id: String(r["id"]),
@@ -185,6 +187,8 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
       continue;
     const part = direct || me(String(r["created_by"])) || followers.some(me);
     if (part ? !openTo(ctx, t0, wr) : !visibleTo(ctx, t0)) continue;
+    const known = knowsWords(ctx, t0);
+    if (!known && words.length > 0) continue; // found by its words, so its being here would tell them
     if (!open) {
       if (Number(r["updated_at"]) >= clock - WEEK && state === "done") doneThisWeek += 1;
       if (!wantDone || done >= MAX_DONE) continue;
@@ -203,7 +207,7 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
         id,
         key: str(r["key"]),
         kind: r["kind"],
-        title: r["title"],
+        title: known ? r["title"] : PRIVATE_TITLE,
         state,
         blocked: open && (idx.unblockParents.has(id) || dependsOn.some((d) => idx.open.has(d))),
         assigned,
@@ -214,8 +218,8 @@ export async function index(ctx: TasksCtx, input: In): Promise<unknown> {
         start: num(r["start_at"]),
         effort: num(r["effort"]),
         priority: str(r["priority"]),
-        labels: parse<string[]>(r["labels"], []),
-        recordId: str(r["record_id"]),
+        labels: known ? parse<string[]>(r["labels"], []) : [],
+        recordId: known ? str(r["record_id"]) : undefined,
         parentTaskId: str(r["parent_task"]),
         dependsOn,
         threadId: str(r["thread_id"]),

@@ -1,1 +1,0 @@
-- When the app asks for something your server does not have yet, or cannot reach it, it now says so in plain words and what to do.

@@ -1,1 +1,0 @@
-- A reaction is one emoji. A sentence is refused.

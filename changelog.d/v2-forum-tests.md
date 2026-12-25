@@ -1,1 +1,0 @@
-- An agent that has read something private now posts and replies on the Forum without asking, when everyone who can read that post may already open what it read.

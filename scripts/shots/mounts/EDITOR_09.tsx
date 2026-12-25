@@ -24,7 +24,7 @@ const ROWS: Record<string, string[][]> = {
     ["INV-104", "Rivera Holdings", "$4,200"],
     ["INV-105", "Acme Legal", "$1,150"],
   ],
-  tasks: [["Send Josh the meeting link"], ["Review the fee agreement"], ["Book the venue"]],
+  tasks: [["Send Noel the meeting link"], ["Review the fee agreement"], ["Book the venue"]],
 };
 
 export default function Mount() {

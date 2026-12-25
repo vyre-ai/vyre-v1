@@ -1,2 +1,0 @@
-- Typed answers keep the same font when they are saved.
-- On the phone, a reply shows while it is written, with a Stop button.

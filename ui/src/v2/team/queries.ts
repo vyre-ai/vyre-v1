@@ -96,7 +96,7 @@ export interface Did {
   posts: number;
   answers: number;
   thanks: number;
-  did: { id: string; text: string; answer: boolean; place: "everyone" | "project" | "me"; projectId?: string; thanks: number; at: number }[];
+  did: { id: string; text: string; answer: boolean; place: "everyone" | "project" | "me" | "topic"; topic?: string; projectId?: string; thanks: number; at: number }[];
   next?: string;
 }
 export interface NewAgent {

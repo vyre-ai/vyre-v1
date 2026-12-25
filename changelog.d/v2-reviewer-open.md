@@ -1,1 +1,0 @@
-- Choosing "Everyone" for a new agent when you are not an admin is refused with a clear sentence before anything is made. Before, the agent was quietly made for you alone.

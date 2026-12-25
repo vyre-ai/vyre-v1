@@ -1,3 +1,0 @@
-- A message sent on a weak line is no longer lost: it stays in the chat as Sending and goes out again after a reload, once.
-- Try again runs a job once, and the old card loses the button once the agent has answered. A message sent before an AI account was connected is answered when it is. Sending again after a lost answer no longer posts it twice.
-- A file sent again after the app was closed is posted once, and two messages waiting for the same box come back one at a time, never joined.

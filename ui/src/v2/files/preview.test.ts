@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { folderArt, preview } from "./preview.ts";
 import type { Node } from "./queries.ts";
+import { caption } from "./view.ts";
 
 const file = (name: string, more: Partial<Node> = {}): Node => ({ kind: "file", id: "f1", name, ...more });
 const BAD = '<img src=x onerror="a()">';
@@ -57,4 +58,15 @@ test("a folder never puts a bad colour into its style and shows at most two pict
   const html = folderArt("#abc", ["ONE", "TWO", "THREE"]);
   assert.ok(html.includes('<span class="pk k2">TWO</span><span class="pk k1">ONE</span><i class="fr"></i>'), html);
   assert.ok(!html.includes("THREE"));
+});
+
+test("a connected folder that has not been read does not say it is empty", () => {
+  assert.equal(caption({ kind: "folder", id: "f", name: "Clients", from: "Google Drive", count: 0 }, 0), "");
+  assert.equal(caption({ kind: "folder", id: "f", name: "Clients", count: 0 }, 0), "Empty");
+});
+
+test("an empty file is a blank page with its name", () => {
+  const html = preview(file("notes.md", { type: "markdown" }), { text: "" });
+  assert.ok(html.includes("<b>notes.md</b>"), html);
+  assert.ok(!html.includes("<i "), html);
 });

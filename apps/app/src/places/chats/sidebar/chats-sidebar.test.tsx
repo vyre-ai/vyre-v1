@@ -391,3 +391,19 @@ test("only the open page's row is drawn selected: none on the new-chat page (wit
   )![1]!;
   assert.deepEqual(draw(`t:${first}`), [`row-c:${first}`]);
 });
+
+test("with no agent, New chat sends nothing and draws no row: the first screen opens", async () => {
+  const s = createSampleSidebar();
+  let firstScreen = 0;
+  const data = {
+    ...s.data,
+    space: { ...s.data.space, assistant: { agentId: "assistant", name: "Chief of Staff" } },
+    nav: { ...s.data.nav, openNew: () => void firstScreen++ },
+  };
+  const drawn: unknown[] = [];
+  const api = createSidebarApi(data, (row) => void drawn.push(row), () => undefined);
+  assert.equal(api.newChat(), undefined);
+  await wait(10);
+  assert.equal(firstScreen, 1);
+  assert.deepEqual([s.calls.length, drawn.length, s.opened.length], [0, 0, 0]);
+});

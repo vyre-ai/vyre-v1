@@ -130,6 +130,7 @@ export async function boot(registry: Registry): Promise<void> {
         pickFile,
         copy: createCopy(),
       }),
+      askAgent: (text) => void state.events.push({ action: { type: "asked", text } }),
       onAction: (action) => void state.events.push({ action }),
       onOpen: (open) => void state.events.push({ open }),
     };

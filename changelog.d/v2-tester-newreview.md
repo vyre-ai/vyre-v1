@@ -1,5 +1,0 @@
-- When the text of a file with parts hidden from AI changes, the file waits for a new review. Until a person marks it reviewed, agents keep the last version a person looked at, and nothing of the new text.
-- Mark reviewed counts only for the text on the screen. When newer text came in meanwhile, Vyre shows it and asks to look again.
-- A copy of a file keeps its hidden parts and highlights, and waits for a review when the file it came from does.
-- While a changed file waits for a review, an agent cannot write over what somebody else added to it.
-- After a refused Mark reviewed, or on coming back to an open file by its tab, the viewer shows the newest text. It kept the first one.

@@ -1,1 +1,0 @@
-- Words hidden from AI stay hidden when an agent imports, sends, signs, copies or pushes a file: it gets the blacked-out text, or a clear no.

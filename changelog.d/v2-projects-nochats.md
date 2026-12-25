@@ -1,2 +1,0 @@
-- The new way in no longer says it could not read your chats when there were none to read: it goes straight on to Home.
-- A line you corrected on the page that says what your agent understood no longer stays in Memory beside the new one after a reload. The page also says when AI is paused or your AI account can not be used.

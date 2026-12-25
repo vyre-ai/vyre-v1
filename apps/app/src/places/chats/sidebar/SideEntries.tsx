@@ -24,7 +24,7 @@ type Entry<T extends LayoutEntry["type"]> = Extract<LayoutEntry, { type: T }>;
 export const SHAPE_WORDS: Record<Shape, string> = {
   person: "Person",
   agent: "Agent",
-  assistant: "Your Assistant",
+  assistant: "Chief of Staff",
   group: "Group chat",
   channel: "Channel",
   project: "Project",

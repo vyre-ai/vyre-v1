@@ -1,1 +1,0 @@
-Guests in a huddle are safer: a guest's seat name is random and says nothing about their phone or email, a new link or a finished huddle closes the old guest page at once, the guest page sends no cookies and has a tighter policy, a link can be sent to the same contact only once in ten minutes, and agents' speech stops when the Space's AI budget or a huddle's own limit is reached.

@@ -82,7 +82,7 @@ export function AgentFilePage({
   const text = applied ? applySuggestion(file.saved, applied) : file.saved;
   const version = Math.max(top?.n ?? 0, file.version + (applied ? 1 : 0));
   const matches = query ? text.split(query).length - 1 : 0;
-  const agents = data.agents ?? [{ id: "assistant", name: "Assistant", assistant: true }];
+  const agents = data.agents ?? [];
   const looking = picked !== null && current !== null && picked.id !== current.id;
 
   const toggleHistory = (): void => {

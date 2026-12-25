@@ -311,7 +311,7 @@ test("imported coding history is discoverable inside its Project and never leaks
     />,
   );
   assert.match(transcript, /Please fix the release gate/);
-  assert.match(transcript, /Continue with your assistant/);
+  assert.match(transcript, /Continue with your agent/);
   assert.match(transcript, /Close archive/);
 });
 

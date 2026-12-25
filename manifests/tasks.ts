@@ -503,9 +503,9 @@ export default defineManifest({
     }),
     read(
       "tasks.needs_you",
-      "Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, overdue or blocking",
+      "Needs you: requests I must decide; tasks due today, overdue, blocking",
       {
-        in: { limit: t.opt(t.int({ minimum: 1, maximum: 200 })) },
+        in: { limit: t.opt(t.int({ minimum: 1, maximum: 200 })), askedIn: t.opt(id.thread) },
         out: {
           items: t.arr(
             t.obj({ task: taskRow, reason: readyReason, handledBy: t.opt(t.str()), yourTurn: t.opt(t.bool()) }),
@@ -519,7 +519,7 @@ export default defineManifest({
     ),
     read(
       "tasks.index",
-      "A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
+      "A scope's long list: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
       {
         in: {
           scope: t.enm("mine", "given", "everyone"),
@@ -634,7 +634,7 @@ export default defineManifest({
     ),
     write(
       "tasks.transition",
-      "Move a task to a new status (the only writer of status); checks the state table and reviewer/approver rules",
+      "Move a task to a new status; checks the state table and reviewer/approver rules",
       {
         // Done on a goal's budget card raises the goal's budget, so it is the owner's press as a person: held for any other caller; canceling a request that waits for somebody else, or marking it done, asks first (tasks.move_asks); finishing a review or an approval is refused to an agent, which decides it through tasks.act; every other move is the caller's own work
         gate: { act: "authority", scope: "money", when: "tasks.move_asks(input)" },
@@ -661,7 +661,7 @@ export default defineManifest({
     ),
     write(
       "tasks.act",
-      "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once",
+      "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on",
       {
         gate: { act: "authority", scope: "rules", when: "tasks.act_decides(input)" },
         in: {

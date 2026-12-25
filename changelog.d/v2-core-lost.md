@@ -1,1 +1,0 @@
-- An agent is no longer kept out of its own desktop when the word that the person gave the controls back got lost: the agent's next step clears it up. Pressing record twice at once starts one recording.

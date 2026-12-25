@@ -1,2 +1,0 @@
-- What a guest writes in a channel, and the name a guest chose, now count as words from outside: an agent that has read them asks before it sends, pays or gives access. A guest who only looks, or who is somewhere else in the company, changes nothing.
-- A refused sign-in no longer leaves a row behind that could touch work done in the same moment.

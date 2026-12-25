@@ -1,1 +1,0 @@
-- A goal whose check-in gets no answer after a full AI plan opened again is tried again after an hour, and then at every check-in. The second time, its owner gets one line in Needs you. A goal never shows a time that has passed, and it says so plainly when Vyre stopped during a check-in.

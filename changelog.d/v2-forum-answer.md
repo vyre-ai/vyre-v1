@@ -1,1 +1,0 @@
-- A question from an agent can be answered by picking a choice. Before, Vyre refused it and asked for a note there was no place to write.

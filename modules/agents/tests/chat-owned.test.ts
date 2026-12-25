@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { DANA, LEO, MAYA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 let n = 0;
@@ -148,9 +149,7 @@ test("Can manage (manage): the person who manages the agent renames it, and so d
 
 test("a person's own Assistant is theirs alone: nobody else can see it, open it or be given work for it, whatever level they hold", async () => {
   const hn = harness();
-  const [id] = await (
-    await import("../impl.ts")
-  ).consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  const [id] = await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   });
   const allowAll = hn.person(MAYA);

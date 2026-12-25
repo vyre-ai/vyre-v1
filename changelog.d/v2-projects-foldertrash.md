@@ -1,1 +1,0 @@
-- Projects: when you delete a project, its folder goes to the Trash with it and nobody is asked about the folder. Before, five identical requests appeared. When an agent deletes a project, the folder and its files stay until a person deletes them. Only the project's own folder ever goes, never another folder its record points at.

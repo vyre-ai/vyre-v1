@@ -1,4 +1,4 @@
-// The Forum: the row, the ctx the handlers use, and the one rule for who reads and who writes. A post is for everyone in the Space, for one project's people, or for one person.
+// The Forum: the row, the ctx the handlers use, and the one rule for who reads and who writes. A post is for everyone in the Space, for one project's people, for one person, or in a topic (topics.ts).
 // A person reads it by that place, asked at the moment they read. An agent reads in a chat, and only what everyone who reads that chat may read too: what it reads it can repeat there.
 // So it gets Everyone posts and its chat's project, never a post that is only for one person. An app from outside that is in no chat yet answers only the person who connected it, so it reads what they may, still without those. It writes only where that chat already reads: that project, or the person it works for.
 // What came from outside is labelled and marked by the pipeline when the answer holds the post's id (kernel law 6), so a post is always returned with its own id.
@@ -8,6 +8,7 @@ import { notePlaces, noteRead } from "../../host/src/seams/answer-reads.ts";
 import { projectOfRecord } from "../../lib/record-project.ts";
 import type { Blobs } from "../../packages/contracts/src/ctx.ts";
 import { agentBound } from "../../lib/redact.ts";
+import { mayOpen, topicRow } from "./topics.ts";
 
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
@@ -50,6 +51,7 @@ export interface PostRow {
   parent_id: string | null;
   place: Place;
   project_id: string | null;
+  topic_id: string | null;
   /** The person who wrote it, or whom the agent wrote it for. */
   person: string;
   author_kind: "person" | "agent";
@@ -88,10 +90,20 @@ export interface Reach {
   everyone: boolean;
   project: (projectId: string) => boolean;
   me: string | null;
+  topic: (topicId: string) => boolean;
 }
 
 /** A person at their own screen reads by their own access. An agent reads in its chat; an app from outside without one, by its person's access. A program acting through a person's sign-in reads nothing. */
 export async function reach(ctx: ForumCtx): Promise<Reach> {
+  const may = await places(ctx);
+  const topic = (id: string): boolean => {
+    const t = topicRow(ctx, id);
+    return t !== undefined && mayOpen(ctx, t, may.everyone, may.me);
+  };
+  return { ...may, topic };
+}
+
+async function places(ctx: ForumCtx): Promise<Omit<Reach, "topic">> {
   const person = personOf(ctx);
   if (!agentBound(ctx)) return { everyone: true, project: (id) => seesProject(ctx, id), me: person };
   if (ctx.principal.kind === "agent" && !ctx.thread && (await fromOutside(ctx)))
@@ -143,6 +155,7 @@ export function given(ctx: ForumCtx, rows: readonly PostRow[]): void {
 }
 
 export function maySee(r: PostRow, may: Reach): boolean {
+  if (r.topic_id) return may.topic(r.topic_id);
   if (r.place === "everyone") return may.everyone;
   if (r.place === "me") return r.person === may.me;
   return r.project_id !== null && may.project(r.project_id);

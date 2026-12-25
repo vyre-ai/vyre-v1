@@ -1,5 +1,5 @@
 // Which step comes next, which came before, and what is remembered. No page here, only the rules.
-import type { Facts, How, Saved, StepKey } from "./types.ts";
+import type { Facts, Fix, How, Saved, StepKey } from "./types.ts";
 
 const ORDER: Record<How, readonly StepKey[]> = {
   new: ["door", "you", "key", "license", "face", "ai", "chats", "knows"],
@@ -23,7 +23,7 @@ const open = (k: StepKey, w: World): boolean => w.has(k) && (k !== "license" || 
 /** The step after `at`, or home. A step with nothing left to ask is passed over. */
 export function next(at: StepKey, f: Facts, w: World): StepKey | "home" {
   const order = ORDER[f.how];
-  const settled = (k: StepKey): boolean => (k === "face" && Boolean(f.agent?.id)) || (k === "ai" && f.awake === true) || (k === "knows" && !f.apps?.length && !f.about?.trim());
+  const settled = (k: StepKey): boolean => (k === "face" && Boolean(f.agent?.id)) || (k === "ai" && f.awake === true) || (k === "knows" && !f.known && !f.apps?.length && !f.about?.trim());
   return order.slice(order.indexOf(at) + 1).find((k) => open(k, w) && !settled(k)) ?? "home";
 }
 
@@ -48,7 +48,7 @@ export function first(f: Facts, w: World): StepKey | "home" {
 
 /** Only these facts are kept: no photo, and nothing a step added by mistake. */
 export function keep(at: StepKey | "home", f: Facts): Saved {
-  const { how, name, company, about, agent, awake, apps, work, saving } = f;
+  const { how, name, company, about, agent, awake, apps, work, saving, known, fixes, left } = f;
   return {
     // the recovery key is made in its step and never kept, so a person who closed the app there chooses a password again
     at: at === "key" ? "you" : at,
@@ -62,12 +62,18 @@ export function keep(at: StepKey | "home", f: Facts): Saved {
       ...(apps ? { apps: [...apps] } : {}),
       ...(work ? { work: [...work] } : {}),
       ...(saving?.length ? { saving: [...saving] } : {}),
+      ...(known ? { known } : {}),
+      ...(fixes?.length ? { fixes: fixes.map(({ line, parts }) => ({ line, parts: [...parts] })) } : {}),
+      ...(left?.length ? { left: [...left] } : {}),
     },
   };
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const fixesOf = (v: unknown): Fix[] => (Array.isArray(v) ? v.map(rec).map((x) => ({ line: str(x["line"]), parts: strings(x["parts"]) })).filter((x) => x.line) : []);
 
 function factsOf(v: unknown): Facts {
   const r = rec(v);
@@ -82,7 +88,10 @@ function factsOf(v: unknown): Facts {
     ...(typeof r["awake"] === "boolean" ? { awake: r["awake"] } : {}),
     ...(Array.isArray(r["apps"]) ? { apps: r["apps"].filter((x): x is string => typeof x === "string") } : {}),
     ...(Array.isArray(r["work"]) ? { work: r["work"].filter((x): x is string => typeof x === "string") } : {}),
-    ...(Array.isArray(r["saving"]) ? { saving: r["saving"].filter((x): x is string => typeof x === "string") } : {}),
+    ...(Array.isArray(r["saving"]) ? { saving: strings(r["saving"]) } : {}),
+    ...(r["known"] === true ? { known: true } : {}),
+    ...(Array.isArray(r["fixes"]) ? { fixes: fixesOf(r["fixes"]) } : {}),
+    ...(Array.isArray(r["left"]) ? { left: strings(r["left"]) } : {}),
   };
 }
 

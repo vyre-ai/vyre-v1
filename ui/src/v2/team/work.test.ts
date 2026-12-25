@@ -109,3 +109,8 @@ test("what an agent wrote is only text, and numbers read well", () => {
   assert.equal(sums("Bo", w), "Bo finished 1 job, wrote 1 answer and was thanked once.");
   assert.equal(sums("Bo", noWork()), "");
 });
+
+test("a post in a topic shows the topic's name", () => {
+  const w = { ...noWork(), posts: { posts: 1, answers: 0, thanks: 0, did: [{ id: "p", text: "Hi", answer: false, place: "topic" as const, topic: "Prices <b>", thanks: 0, at: 0 }] } };
+  assert.match(workHtml("Bo", w, 0), /<span class="rd">Prices &lt;b&gt;<\/span>/);
+});

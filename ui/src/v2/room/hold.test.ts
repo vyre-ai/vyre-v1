@@ -25,3 +25,25 @@ test("the same sentence with the longer name of the agent is not shown twice", (
 test("a summary that says more is kept", () => {
   assert.equal(card("Mira wants to add Ben to #kitchen at 9:00").what, "Mira wants to add Ben to #kitchen at 9:00");
 });
+
+test("a request made in your own name asks you plainly, and another person's keeps the name", () => {
+  const ask = (agent: string) => holdView({ title: "", summary: "", blocks: [{ type: "approval", data: { cap: "threads.members.add", act: "access", input: {}, wants: "add Ben to #kitchen" } }] }, { ...words, agent });
+  assert.equal(ask("You").question, "Add Ben to #kitchen?");
+  assert.equal(ask("Dana").question, "Dana wants to add Ben to #kitchen");
+});
+
+test("a request in your own name does not say its sentence twice, and keeps a summary that says more", () => {
+  const what = (summary: string) => holdView({ title: "", summary, blocks: [{ type: "approval", data: { cap: "threads.members.add", act: "access", input: {}, wants: "add Ben to #kitchen" } }] }, { ...words, agent: "You" }).what;
+  assert.equal(what("Add Ben to #kitchen"), "");
+  assert.equal(what("Add Ben to #kitchen?"), "");
+  assert.equal(what("Olivia Park wants to add Ben to #kitchen."), "");
+  assert.equal(what("Add Ben to #kitchen at 9:00"), "Add Ben to #kitchen at 9:00");
+  assert.equal(what("Sent before: no. Olivia wants to add Ben to #kitchen"), "Sent before: no. Olivia wants to add Ben to #kitchen");
+});
+
+test("a request only you may make says what it asks once, though the server begins the act with a capital letter", () => {
+  const summary = "Mira asks you to: Post this in the Forum";
+  const hv = holdView({ title: summary, summary, blocks: [{ type: "approval", data: { cap: "forum.post", act: "approve", input: { body: "Hello" }, ask: { what: "Post this in the Forum" } } }] }, words);
+  assert.equal(hv.question, "Mira asks you to: post this in the Forum");
+  assert.equal(hv.what, "");
+});

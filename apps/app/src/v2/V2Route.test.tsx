@@ -11,6 +11,7 @@ import { ShellRuntimeProvider } from "../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { V2Surface } from "./V2Surface.tsx";
+import type { SurfaceCtx } from "../../../../ui/src/v2/surface.ts";
 
 const at = (pathname: string, search = ""): void => {
   (globalThis as Record<string, unknown>)["location"] = { pathname, search };
@@ -28,7 +29,7 @@ test("with nothing registered the list says so", async () => {
   }
 });
 
-test("the list shows every registered surface with a link to it and to its sample", async () => {
+test("the list shows every registered surface with a link to it, and to no sample data", async () => {
   const undo = installDom();
   try {
     at("/v2");
@@ -38,7 +39,7 @@ test("the list shows every registered surface with a link to it and to its sampl
     await act(async () => r.render(<V2Route registry={reg} />));
     const out = JSON.stringify((r.container as unknown as Node).children, (k, v) => (k === "ref" ? undefined : v));
     assert.match(out, /\/v2\/mail/);
-    assert.match(out, /\/v2\/mail\?data=sample/);
+    assert.doesNotMatch(out, /sample/i);
     assert.match(textOf(r.container as unknown as Node), /Mail/);
   } finally {
     undo();
@@ -98,41 +99,46 @@ test("V2Surface mounts its surface into its own element and unmounts it with the
   }
 });
 
-test("on a live Space a surface gets no start tokens; with ?data=sample it does", async () => {
+test("no address shows invented data: ?data=sample is not heard, on a live Space or with none, and start tokens are dropped", async () => {
   const undo = installDom();
   try {
-    const seen: (string[] | undefined)[] = [];
+    const seen: { start: string[] | undefined; people: unknown }[] = [];
+    const asked: string[] = [];
     const reg = createRegistry();
     reg.add("vault", "Vault", {
       load: async () => ({
-        mount: (_el, ctx): Surface => {
-          seen.push(ctx.start);
+        mount: (_el, ctx: SurfaceCtx): Surface => {
+          const row = { start: ctx.start, people: undefined as unknown };
+          seen.push(row);
+          void ctx.data.get("people").then((v) => (row.people = v)).catch(() => (row.people = "nothing"));
           return { update() {}, unmount() {} };
         },
       }),
+      sample: async () => ({ sample: { people: ["Invented Person"] } }),
+      live: async () => ({ maps: { get: { people: { cap: "members.list" } } } }),
     });
     const rt = {
-      call: async () => null,
+      call: async (cap: string) => {
+        asked.push(cap);
+        return ["Real Person"];
+      },
       clock: () => ({ now: 0, offsetMin: 0 }),
       assistant: { id: "a1", name: "Vyre" },
       me: { id: "p1", name: "Mira" },
-      space: { id: "s1", kind: "team", name: "Northwind" },
+      space: { id: "s1", kind: "team", name: "Fresh Co" },
       principals: { subscribe: () => () => undefined, getSnapshot: () => ({ status: "ready", data: [] }) },
     } as unknown as ShellRuntime;
-    const draw = async (sample: boolean): Promise<void> => {
+    at("/v2/vault", "?data=sample&start=fake-keys");
+    for (const value of [rt, null]) {
       const r = createRoot();
-      await act(async () =>
-        r.render(
-          <ShellRuntimeProvider value={rt}>
-            <V2Surface name="vault" start={["fake-keys"]} registry={reg} sample={sample} />
-          </ShellRuntimeProvider>,
-        ),
-      );
+      const page = <V2Route registry={reg} />;
+      await act(async () => r.render(value ? <ShellRuntimeProvider value={value}>{page}</ShellRuntimeProvider> : page));
       await flush();
-    };
-    await draw(false);
-    await draw(true);
-    assert.deepEqual(seen, [undefined, ["fake-keys"]]);
+      await flush();
+    }
+    assert.equal(seen.length, 2);
+    assert.ok(asked.length > 0, "the live Space was asked");
+    assert.doesNotMatch(JSON.stringify(seen), /Invented|fake-keys/);
   } finally {
     undo();
   }

@@ -1,1 +1,0 @@
-- When somebody who manages a request takes it over or hands it to another person, the request now really moves: the new person answers it, and the one it waited on before no longer can.

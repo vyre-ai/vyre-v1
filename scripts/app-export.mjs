@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { exportEnv } from "./lib/registry-hash.mjs";
 import { precompress } from "./lib/precompress.mjs";
+import { firstVisits, tooMuch } from "./lib/first-visit.mjs";
 import { pagesWithoutScripts } from "./lib/export-pages.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,6 +35,14 @@ if (blank.length) {
   console.error(
     `The export is not usable: ${blank.length} pages load no script and would stay blank, for example ${blank[0]}. Remove ${tmp} and export again.`,
   );
+  process.exit(1);
+}
+// what a first visit asks for, counted: it had grown to 250 files, one after the other
+const visits = firstVisits(path.join(repo, "apps/app/dist"));
+console.log(`first visit: ${visits.map((v) => `${v.name} ${v.files.length} files`).join(", ")}`);
+const over = tooMuch(visits);
+if (over.length) {
+  console.error(`The export is not usable, a first visit would be slow.\n${over.join("\n")}`);
   process.exit(1);
 }
 run(

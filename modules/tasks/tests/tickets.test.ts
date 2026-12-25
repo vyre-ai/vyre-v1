@@ -34,7 +34,7 @@ test("every task gets a short key in the letters of its Space, and it is found b
   assert.equal((await h.call("tasks.by_key", { key: "no-2" }, me)).taskId, b);
   assert.equal((await h.call("tasks.by_key", { key: "#NO-2" }, me)).taskId, b);
   assert.equal((await h.call("tasks.by_key", { key: "NO-99" }, me)).taskId, null);
-  assert.equal(prefixOf("Bailey Galyen Law"), "BG");
+  assert.equal(prefixOf("Birch Grove Law"), "BG");
   assert.equal(prefixOf("Vyre"), "VY");
   assert.equal(prefixOf(""), "VY");
 });
@@ -166,9 +166,15 @@ test("a request is withdrawn by someone on it, by the part of Vyre that made it,
   const h = harness();
   const svc = { id: "svc_host", kind: "service" as const };
   const agent = { id: bot.id, kind: "agent" as const, actingFor: alice.id };
-  const ask = (over: Record<string, unknown> = {}, who: { id: string; kind?: "service" | "person" | "agent" } = me): Promise<string> =>
-    mk(h, { kind: "answer", assigned: alice, ...over }, who);
-  const no = async (id: string, who: { id: string; kind?: "service" | "person" | "agent" }, why = "wrong_actor"): Promise<void> => {
+  const ask = (
+    over: Record<string, unknown> = {},
+    who: { id: string; kind?: "service" | "person" | "agent" } = me,
+  ): Promise<string> => mk(h, { kind: "answer", assigned: alice, ...over }, who);
+  const no = async (
+    id: string,
+    who: { id: string; kind?: "service" | "person" | "agent" },
+    why = "wrong_actor",
+  ): Promise<void> => {
     await refused(h.call("tasks.withdraw", { taskId: id, note: "Not needed" }, who), why);
     assert.notEqual((await get(h, id)).state, "canceled");
   };
@@ -186,7 +192,10 @@ test("a request is withdrawn by someone on it, by the part of Vyre that made it,
   // by its source: only the rows the caller may let go
   const theirs = await ask({ source: { kind: "chat", id: "thr_9" } });
   const own = await ask({ source: { kind: "chat", id: "thr_9" }, assigned: bot });
-  assert.equal((await h.call("tasks.withdraw", { sourceKind: "chat", sourceId: "thr_9", note: "Stopped" }, agent)).withdrawn, 1);
+  assert.equal(
+    (await h.call("tasks.withdraw", { sourceKind: "chat", sourceId: "thr_9", note: "Stopped" }, agent)).withdrawn,
+    1,
+  );
   assert.deepEqual([(await get(h, theirs)).state, (await get(h, own)).state], ["todo", "canceled"]);
 });
 

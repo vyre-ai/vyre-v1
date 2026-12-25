@@ -58,7 +58,7 @@ test("the checklist sits in the Home first-run layout: greeting, date line, the 
       out.indexOf("Add a photo and title") < out.indexOf("Meet your assistant"),
   );
   assert.ok(
-    out.includes("Your assistant stays locked until you do") &&
+    out.includes("Your agent stays locked until you do") &&
       out.includes("Connect an AI account first") &&
       out.includes("Locked"),
   );

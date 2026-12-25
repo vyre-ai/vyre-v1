@@ -10,6 +10,7 @@ import { Mark } from "../mounts/icons.tsx";
 import type { MarkKind } from "../mounts/icons.tsx";
 import { ACTION_LABEL, orderRows, skippedWords, summaryLine } from "./model.ts";
 import type { LiveAction, LiveRow } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface LiveFoldersProps {
   /** null while loading; "error" when the read failed. */
@@ -34,7 +35,7 @@ export function LiveFolders({ rows, busy, said, onAction, onConnect, onRetry }: 
   if (rows === null)
     return (
       <View testID="live-loading" style={st.root}>
-        <Text style={st.quiet}>Loading</Text>
+        <Quiet />
       </View>
     );
   if (rows === "error") {

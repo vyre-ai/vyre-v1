@@ -6,17 +6,17 @@ system: true
 
 # Forms
 
-A Vyre form writes straight into Records, so it is the first choice for collecting answers.
+A Vyre form writes straight into a list, so it is the first choice for collecting answers.
 
 ## Which one
-- Use a Vyre form when the answers belong in Records: a lead, an intake, a survey, a booking. You get consent text, rate limits, one-use links and attribution with no server.
-- Build a site with its own form when the form is one part of a larger page or app, or needs logic a form cannot hold. Send its answers to Records with `records_create` from your own backend.
+- Use a Vyre form when the answers belong in a list: a lead, an intake, a survey, a booking. You get consent text, rate limits, one-use links and attribution with no server.
+- Build a site with its own form when the form is one part of a larger page or app, or needs logic a form cannot hold. Send its answers to a list with `records_create` from your own backend.
 
 ## Build
 1. The answers need a record type. `schema_describe` to find one, or make one first.
 2. `forms_create` on that record type. Every input maps to a field.
 3. `forms_fields_set` chooses Ask, Show or Hide for each field, prefill keys and steps. `forms_design_set` sets the look, conditional logic and thank-you page. `forms_update` sets the name, match rule, consent text and limits.
-4. Show the person the form as a visitor would see it. `forms_publish` is outward, so confirm the audience and consent text first. It returns the link and an embed.
+4. Show the person the form as a visitor would see it. `forms_publish` is outward: call it when they asked for the form to be published, and say who can open it and what the consent text is. Ask only when the audience is not clear. It returns the link and an embed.
 
 ## Where answers go
 - Each answer is a record of that type, with the source "link holder". `forms_submissions` lists them. `forms_survey_results` sums a survey. `forms_attribution_get` says where a person came from.

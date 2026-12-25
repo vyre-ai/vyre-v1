@@ -1,1 +1,0 @@
-- When the owner of a company automation is suspended, its agent can no longer do anything, not even what every member may do.

@@ -1,1 +1,0 @@
-- When an agent reads the answer to a question it asked, it now sees who answered, and whether that was a person or another agent.

@@ -1244,9 +1244,11 @@ test("the shell's review provider: live reads through the runtime, writes throug
     clock: () => ({ now: 5, offsetMin: 0 }),
     open: (t: unknown) => void opened.push(t),
     me: { id: "usr_me", name: "Me" },
+    assistant: { id: "agt_ada", name: "Ada" },
     principals: { name: () => undefined },
   };
   const d = reviewData(rt as never);
+  assert.deepEqual(d.agents, [{ id: "agt_ada", name: "Ada", assistant: true }]);
   const snap = d.live("changesets.get", { changesetId: "cs_1" }).getSnapshot();
   assert.deepEqual(snap, { status: "ready", data: { cap: "changesets.get", input: { changesetId: "cs_1" } } });
   await d.call("changesets.approve", { changesetId: "cs_1", idempotencyKey: "k" });

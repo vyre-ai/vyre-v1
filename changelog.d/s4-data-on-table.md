@@ -1,1 +1,0 @@
-The data surface now draws its table with the shared table: columns that follow the width, editing in place, check boxes, selection blocks with fill and paste, a press held on a cell for its history, and the Source of a value as a popover. Nothing changes on screen until the shell mounts the surface.

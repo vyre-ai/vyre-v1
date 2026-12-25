@@ -1,1 +1,0 @@
-- On a file, what you type now reaches an agent: it goes to their chat with the file attached, and the page only says sent once it is. If it cannot be sent, your words stay in the box and the page says why. Bringing a version back is reported only once it is back.

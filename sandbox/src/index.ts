@@ -78,6 +78,7 @@ export {
   seatbeltProfile,
 } from "./seatbelt.ts";
 export type { SeatbeltOptions } from "./seatbelt.ts";
+export { macDeveloperTools } from "./mac-tools.ts";
 export { bwrapOfflineCommand } from "./bwrap.ts";
 // The unwalled starters (startDockerSandbox, bwrapCommand) are not exported: a sandbox started through them keeps a network path to the host that the wall closes (P-L2_HEAVY found it). The
 // only starters are the walled ones below (ruling: security sign-off S8). Their own unit tests import ./docker.ts and ./bwrap.ts directly.

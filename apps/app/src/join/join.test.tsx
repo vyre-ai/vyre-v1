@@ -435,7 +435,7 @@ test("setup shows a progress bar and the current line; done says welcome and off
   assert.match(done, /Open Northwind/);
   assert.match(
     html({ stage: "done", step: 3, ...FILLED, ai: "none" }),
-    /Your assistant waits until you connect an AI\./,
+    /Your agent waits until you connect an AI\./,
   );
 });
 
@@ -491,7 +491,7 @@ test("the checklist counts what is done, locks the assistant behind the AI accou
     "Get started",
     "1 of 4",
     "Connect an AI account",
-    "Your assistant stays locked until you do",
+    "Your agent stays locked until you do",
     "Add a photo and title",
     "Done",
     "So agents can draft and schedule for you",

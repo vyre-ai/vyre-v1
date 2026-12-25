@@ -754,7 +754,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       if (person)
         input["ask"] = {
           by: { kind: a.seed.principal.kind, id: a.seed.principal.id },
-          what: `${a.seed.closedWords === true ? "Show others words from something not all of them may open. " : ""}${a.cap.summary.split(";")[0]!.trim() || a.cap.name}`,
+          what: `${a.seed.closedWords === true ? "Show others words from something not all of them may open. " : ""}${a.seed.askWhat ?? (a.cap.summary.split(";")[0]!.trim() || a.cap.name)}`,
           ...(a.named ? { named: true } : {}),
         };
       else if (a.seed.actingFor) input["actingFor"] = a.seed.actingFor;
@@ -922,6 +922,25 @@ export function moduleWhens(
     },
     shows: (things, folder, asker) => backShows(saveReach, things, folder, asker),
   }));
+  // A slide shows the moment it is added or changed, so while a TV is on an agent's slide waits for a person too. A list of TVs that cannot be read counts as one being on.
+  out["gate.tv_slide_shown"] = async (input, seed) => {
+    if (!heldCaller(seed) || seed.setupGrant === true) return false;
+    if (await out["gate.after_outside"]!(input, seed)) return true;
+    const at = db();
+    if (!at) return true;
+    if (at.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tv_screen'").length === 0) return false;
+    return at.all("SELECT 1 FROM tv_screen WHERE paired_by IS NOT NULL LIMIT 1").length > 0;
+  };
+  // A person's own draft of the Dashboard is their work: an agent asks before it writes over it or drops it. What cannot be read counts as theirs.
+  out["gate.persons_draft"] = async (_input, seed) => {
+    if (!heldCaller(seed) || seed.setupGrant === true || seed.actingFor === undefined) return false;
+    const at = db();
+    if (!at) return true;
+    const has = (table: string): boolean => at.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table).length > 0;
+    if (!has("dashboard_draft")) return false;
+    const agents = has("dashboard_agent_draft") ? " AND NOT EXISTS (SELECT 1 FROM dashboard_agent_draft a WHERE a.person = d.person AND a.at = d.at)" : "";
+    return at.all(`SELECT 1 FROM dashboard_draft d WHERE d.person = ?${agents} LIMIT 1`, seed.actingFor).length > 0;
+  };
   const saves = saveWidens((seed) => heldCaller(seed) && seed.setupGrant !== true, saveReach && {
     ...saveReach,
     mailboxesOf: (messageId) => {

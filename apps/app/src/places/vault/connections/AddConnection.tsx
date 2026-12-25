@@ -197,7 +197,7 @@ export function AddConnection({
         </>
       )}
       {!data.assistantId ? (
-        <Text style={s.quiet}>Vyre checks each connection through your assistant once it is added.</Text>
+        <Text style={s.quiet}>Vyre checks each connection through your agent once it is added.</Text>
       ) : null}
     </Sheet>
   );

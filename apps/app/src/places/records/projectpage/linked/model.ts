@@ -305,6 +305,6 @@ export function runLine(r: Run, now: number): string {
 /** The first failed run, newest first: the one the fix card talks about. */
 export const failedRun = (runs: readonly Run[]): Run | null => runs.find((r) => runLook(r) === "failed") ?? null;
 
-/** What the fix card asks the Assistant. */
+/** What the fix card asks your agent. */
 export const fixAsk = (projectTitle: string, r: Run): string =>
-  `@Assistant the checks failed in ${projectTitle} (${r.repo}, ${r.jobName}${r.note ? `: ${r.note}` : ""}). Can you read the run and fix it?`;
+  `The checks failed in ${projectTitle} (${r.repo}, ${r.jobName}${r.note ? `: ${r.note}` : ""}). Can you read the run and fix it?`;

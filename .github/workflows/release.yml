@@ -110,15 +110,11 @@ jobs:
       converter: ${{ steps.converter.outputs.image }}
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk space (GitHub's machine comes with about 14 GB free; these tools are not used by an image build)
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          df -h /
       # A GitHub machine starts without the arm64 emulator and the builder the two-platform images need.
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: ./.github/actions/deps
+      # Each image is built only when something in it changed; otherwise the published one is handed on, and this job takes about a minute (scripts/release/release-image.sh, which also makes the disk room and proves what it builds).
       - name: Space browser image with Vyre for Chrome baked in, and the proof it is in there
         id: browser
         env:
@@ -126,44 +122,22 @@ jobs:
         run: |
           node scripts/release/cli.ts stage-chrome
           node scripts/release/cli.ts stage-bridge
-          img="ghcr.io/vyre-ai/vyre-browser:$VERSION"   # the registry copy of images/space-browser (the ghcr name space-browser is held by an unlinked package)
-          docker build -f images/space-browser/Dockerfile -t "$img" images
-          node scripts/release/cli.ts image-has-chrome "$img"
-          if [ "$DRYRUN" != true ]; then
-            bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'
-            # Both platforms, like the server image: a Mac with Apple silicon (a Mac mini as the Space server, or the desktop app with Docker) runs the arm64 one natively.
-            # The amd64-only image ran there under emulation, where Chromium is slow and unstable. The digest written to images.lock is the index, so each computer pulls its own platform.
-            bash scripts/release/retry.sh 2 30 docker buildx build --platform linux/amd64,linux/arm64 -f images/space-browser/Dockerfile -t "$img" --push --metadata-file browser-image.json images
-            digest=$(jq -r '."containerimage.digest"' browser-image.json)
-            case "$digest" in sha256:*) ;; *) echo "no image digest in the build metadata"; exit 1 ;; esac
-            echo "image=ghcr.io/vyre-ai/vyre-browser@$digest" >> "$GITHUB_OUTPUT"
-          fi
+          if [ "$DRYRUN" != true ]; then bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'; fi
+          bash scripts/release/release-image.sh vyre-browser "$VERSION" "$DRYRUN"   # the registry copy of images/space-browser (the ghcr name space-browser is held by an unlinked package)
       - name: Agent workspace image (shell, tmux, git, node, python; no desktop)
         id: workspace
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          img="ghcr.io/vyre-ai/agent-workspace:$VERSION"
-          docker build -t "$img" images/agent-workspace
-          # the proof it holds what an agent's terminal needs: tmux, git, node and python, and a user that is not root
-          docker run --rm --entrypoint sh "$img" -c 'tmux -V && git --version && node --version && python3 --version && test "$(id -u)" != 0'
-          if [ "$DRYRUN" != true ]; then
-            bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'
-            # both platforms, for the same reason as the Space browser image above
-            bash scripts/release/retry.sh 2 30 docker buildx build --platform linux/amd64,linux/arm64 -t "$img" --push --metadata-file workspace-image.json images/agent-workspace
-            digest=$(jq -r '."containerimage.digest"' workspace-image.json)
-            case "$digest" in sha256:*) ;; *) echo "no image digest in the build metadata"; exit 1 ;; esac
-            echo "image=ghcr.io/vyre-ai/agent-workspace@$digest" >> "$GITHUB_OUTPUT"
-          fi
+          if [ "$DRYRUN" != true ]; then bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'; fi
+          bash scripts/release/release-image.sh agent-workspace "$VERSION" "$DRYRUN"
       - name: Word to PDF converter image (LibreOffice, no desktop; fetched by a server the first time a Word file becomes a PDF)
         id: converter
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # a practice run builds and proves it for this platform and pushes nothing; a real release logs in, then reuses the published image when images/doc-converter has not changed (a LibreOffice build for arm64
-          # under qemu takes many minutes) and otherwise builds both platforms (scripts/release/doc-converter-image.sh)
           if [ "$DRYRUN" != true ]; then bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'; fi
-          bash scripts/release/doc-converter-image.sh "$VERSION" "$DRYRUN"
+          bash scripts/release/release-image.sh doc-converter "$VERSION" "$DRYRUN"
   package:
     needs: [guard, agent-images]
     # the multi-arch image build needs docker buildx and qemu, set up in the job
@@ -225,14 +199,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/release/cli.ts stage-chrome
-          img="ghcr.io/vyre-ai/agent-computer:$VERSION"
-          docker build -t "$img" images/agent-computer
-          node scripts/release/cli.ts image-has-chrome "$img"   # fails the release when the extension is not in /opt/vyre-chrome
-          if [ "$DRYRUN" != true ]; then
-            bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'
-            bash scripts/release/retry.sh 3 20 docker push "$img"
-            echo "VYRE_AGENT_IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$img")" >> "$GITHUB_ENV"
-          fi
+          if [ "$DRYRUN" != true ]; then bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'; fi
+          # built, proven (the extension is in /opt/vyre-chrome) and pushed only when it changed
+          ref=$(GITHUB_OUTPUT= bash scripts/release/release-image.sh agent-computer "$VERSION" "$DRYRUN")
+          if [ "$DRYRUN" != true ]; then echo "VYRE_AGENT_IMAGE=${ref#image=}" >> "$GITHUB_ENV"; fi
       - name: Pack the server, the app web export, the Chrome extension and the Kits; write releases.json
         env:
           APP_DIST: apps/app/dist
@@ -261,7 +231,7 @@ jobs:
           node -e 'const r=JSON.parse(require("fs").readFileSync("select.json","utf8"));const n=r.matrix.include.length;if(n===0){console.error("select: an empty matrix on a tag run is an error");process.exit(1)}console.log("select: "+n+" jobs; "+r.files.length+" files");require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"matrix="+JSON.stringify(r.matrix)+"\n")'
   suite:
     name: ${{ matrix.name }}
-    needs: select
+    needs: [guard, select]
     # The same plan and the same machines as check.yml (GitHub's, one job per shard or heavy file), run by the same action.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -275,6 +245,46 @@ jobs:
           files: ${{ matrix.files }}
           slow: ${{ matrix.slow }}
           runner: ${{ matrix.runner }}
+          again: ${{ contains(needs.guard.outputs.version, '-beta.') }}  # a beta gives the listed shaky tests one second try; a release never does
+  access-walks:
+    # The walks in which a real browser tries to see or do what it may not: a guest, a member with somebody else's link, two people's mail, an account got back with a saved code. The suite skips them, because
+    # they need the app export, and a beta does not wait for shots.yml, where they run too. So they run here for every version, beside the build, and `live` needs them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: App web export
+        run: node scripts/app-export.mjs
+      - name: Bubblewrap, in which an agent's CLI runs (this machine refuses it until the limit is lifted)
+        run: |
+          command -v bwrap >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q bubblewrap; }
+          sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The walks, none skipped
+        env:
+          VYRE_APP_DIST: ${{ github.workspace }}/apps/app/dist
+          VYRE_REQUIRE_CHROME: "1"
+          WALKS: >-
+            apps/app/tests/guest.v2.walk.live.test.ts
+            apps/app/tests/guest.v2.odd.walk.live.test.ts
+            apps/app/tests/guest.walk.live.test.ts
+            apps/app/tests/kinds-b.guest.live.test.ts
+            apps/app/tests/kinds-b.refused.live.test.ts
+            apps/app/tests/open-link.live.test.ts
+            apps/app/tests/console.records-preview.live.test.ts
+            apps/app/tests/console.permissions.live.test.ts
+            apps/app/tests/console.access.live.test.ts
+            apps/app/tests/recovery.account.live.test.ts
+            test/mail.personal.journey2.live.test.ts
+            test/v2-more-people.live.test.ts
+        run: |
+          set -o pipefail
+          npx playwright-core install chromium
+          CHROME_BIN="$(node -e 'import("playwright-core").then((p) => console.log((p.chromium ?? p.default.chromium).executablePath()))')"
+          test -x "$CHROME_BIN"
+          export CHROME_BIN
+          node scripts/test-run.ts --slow --no-cache --no-skip --jobs 2 --files $WALKS 2>&1 | tee walks.out
+          for f in $WALKS; do grep -q "^ok .*$f" walks.out || { echo "$f did not pass" >&2; exit 1; }; done
   client:
     uses: ./.github/workflows/client.yml
   kits:
@@ -372,13 +382,36 @@ jobs:
         run: cp desktop-sum-upd/Vyre.app.tar.gz.b2 dist/
       - uses: actions/upload-artifact@v4
         with: { name: release-files-desktop-mac, path: dist, if-no-files-found: error, retention-days: 7 }
+  try:
+    # The new package on a machine of its own, before anything is signed: the server of the last beta starts from its package and gets some data, then the new one starts on that data and a person goes on
+    # working. Three minutes, no secret. The steps with an agent are left out, because a release build lets none work without a license. The script says what it left out.
+    needs: [guard, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions: { contents: read, packages: read }
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: new }
+      - name: The last beta, as servers get it
+        run: bash scripts/release/retry.sh 3 10 gh release download channel-beta -R "$GITHUB_REPOSITORY" -p vyre.tgz -D old --clobber
+      - name: The new version over the last one (a practice run has no images, so there is nothing to start)
+        env:
+          DRYRUN: ${{ needs.guard.outputs.dryrun }}
+        run: |
+          if [ "$DRYRUN" = true ]; then echo "practice run: not tried"; exit 0; fi
+          bash scripts/release/retry.sh 3 10 bash -c 'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'
+          node scripts/release/try.ts --new new --old old
   live:
-    needs: [guard, reuse, shots-gate, package, select, suite, client, kits, images, heavy, security]
+    needs: [guard, reuse, shots-gate, package, try, access-walks, select, suite, client, kits, images, heavy, security]
     # Every gate passed. The suite passed here, or `reuse` named a finished main.yml run that ran the whole suite green on this very commit and select and suite were skipped for it; a skipped suite
     # with no reused run is a failure. Explicit results, not the implied success(): a skipped select or suite would otherwise skip live, sign and deploy with it.
     if: >-
       always() && needs.guard.result == 'success' && needs.reuse.result == 'success' && needs.shots-gate.result == 'success' && needs.package.result == 'success'
-      && needs.client.result == 'success' && needs.kits.result == 'success' && needs.images.result == 'success'
+      && needs.try.result == 'success' && needs.access-walks.result == 'success' && needs.client.result == 'success' && needs.kits.result == 'success' && needs.images.result == 'success'
       && needs.heavy.result == 'success' && needs.security.result == 'success'
       && ((needs.reuse.outputs.run != '' && needs.select.result == 'skipped' && needs.suite.result == 'skipped') || (needs.select.result == 'success' && needs.suite.result == 'success'))
     runs-on: ubuntu-latest
@@ -677,6 +710,18 @@ jobs:
         run: |
           node scripts/release/cli.ts publish dist
           node scripts/release/cli.ts rolling dist beta
+  # A beta does not wait for the long browser walks and pictures (shots.yml). They start here once it is out, on the same tag, and nothing needs this job: red there is a repair in the next beta.
+  after-walks:
+    needs: [guard, publish-server, publish-mac]
+    if: always() && contains(needs.guard.outputs.version, '-beta.') && needs.publish-server.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run shots.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"
   publish:
     needs: [guard, reuse, shots-gate, sign, sign-beta, sign-dryrun, publish-server, publish-mac]
     if: always() && (needs.sign.result == 'success' || needs.sign-beta.result == 'success' || needs.sign-dryrun.result == 'success')

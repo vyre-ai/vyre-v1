@@ -175,7 +175,7 @@ test("the Add sheet: four ways in, then a review that says what each found skill
       />,
     ),
   );
-  assert.match(ways, /Paste a link .*Folder or zip .*Marketplace .*Ask the Assistant/);
+  assert.match(ways, /Paste a link .*Folder or zip .*Marketplace .*Ask your agent/);
   const review = text(
     renderToStaticMarkup(
       <AddSheet

@@ -1,2 +1,0 @@
-- Pick a new lead for a chat or a project, and that agent answers from the next message on, also when another agent already spoke there, and also after a restart.
-- A goal whose check-in keeps failing tells its owner on time: its own planned tries are no longer slowed as if they were a loop.

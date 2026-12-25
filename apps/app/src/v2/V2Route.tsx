@@ -1,5 +1,5 @@
 // /v2: the Vyre 2.0 surfaces over this Space. /v2 opens the shell surface (the phone surface in a narrow window) when one is registered, else a list of every registered surface; /v2/<name> opens that surface full window
-// (?view= &id= &theme= &start=a,b), on the Space's real data, or its sample with ?data=sample. A way to look at and walk each surface while the real shell is built.
+// (?view= &id= &theme= &start=a,b), always on the Space's real data. A way to look at and walk each surface while the real shell is built.
 import { createElement, useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { registry } from "../../../../ui/src/v2/registry.ts";
@@ -13,6 +13,7 @@ import { placeOf } from "../../../../ui/src/v2/shell/place.ts";
 import type { SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
 import { parseV2Path, placePath } from "./path.ts";
 import { RoutedPhone, useIsPhone } from "./PhoneRoute.tsx";
+import { MemberWelcome } from "./door/MemberWelcome.tsx";
 
 /** The list has nothing to wait for: it is ready when it is on the page. */
 function ReadyWhenDrawn({ onReady }: { onReady?: (() => void) | undefined }): null {
@@ -51,7 +52,6 @@ interface Loc {
  */
 function RoutedShell(props: {
   reg: Registry;
-  sample: boolean;
   theme: "light" | "dark" | null;
   onReady: (() => void) | undefined;
   first: string;
@@ -87,7 +87,6 @@ function RoutedShell(props: {
   return createElement(V2Surface, {
     name: "shell",
     registry: props.reg,
-    sample: props.sample,
     place,
     draft,
     onAction,
@@ -114,10 +113,9 @@ export function V2Route({
   const route = parseV2Path(loc.pathname, loc.search);
   const name = route.name ?? (reg.has("shell") ? "shell" : null);
   if (name === "shell" && !route.view && !route.id)
-    return createElement(phone && reg.has("phone") ? RoutedPhone : RoutedShell, {
+    return createElement(MemberWelcome, { reg, onReady, children: createElement(phone && reg.has("phone") ? RoutedPhone : RoutedShell, {
       onAction: hostAction,
       reg,
-      sample: route.sample,
       theme: route.theme,
       onReady,
       onSignOut,
@@ -126,14 +124,13 @@ export function V2Route({
       onAddPhone,
       first: route.place ?? "",
       start: route.start,
-    });
+    }) });
   if (name !== null) {
     return createElement(V2Surface, {
       name,
       onAction: hostAction,
       onOpen: openByAddress,
       registry: reg,
-      sample: route.sample,
       ...(onReady ? { onReady } : {}),
       ...(route.view ? { view: route.view } : {}),
       ...(route.id ? { id: route.id } : {}),
@@ -172,11 +169,6 @@ export function V2Route({
                 "a",
                 { href: `/v2/${e.name}`, style: { color: "var(--ink)", fontWeight: 600, textDecoration: "none" } },
                 e.title,
-              ),
-              createElement(
-                "a",
-                { href: `/v2/${e.name}?data=sample`, style: { color: "var(--ink-3)", fontSize: 13 } },
-                "sample data",
               ),
             ),
           ),

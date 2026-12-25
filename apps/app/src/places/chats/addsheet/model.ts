@@ -95,7 +95,7 @@ export function directoryOf(i: DirectoryInput): AccessDirectory {
   const agents: AccessEntry[] = [
     ...mine.map((a) => ({
       id: a.agentId,
-      name: "Assistant",
+      name: a.name,
       sub: "Yours, private to you",
       kind: "agent" as const,
       assistant: true,

@@ -27,6 +27,7 @@ import { claudeSigninSlot, cliCredential } from "./credentials.ts";
 import type { CredentialKind } from "./credentials.ts";
 import { createFillAuthorizer } from "./fill-authorizer.ts";
 import { createFillLauncher } from "./fill-launcher.ts";
+import { createLastRan } from "./last-ran.ts";
 import { createGuardedFetch } from "../../../../lib/net-guard.ts";
 import type { FillLauncherDeps, FillWho } from "./fill-launcher.ts";
 
@@ -320,11 +321,21 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
       session: spec,
     };
   };
-  const open = poolOpenSession(pool, resolve);
+  const lease = poolOpenSession(pool, resolve);
+  // What each chat's last message ran on, so a warm hint opens that and nothing guessed: the hint knows who and where, not the model, mode or effort.
+  const ran = createLastRan();
+  const open: OpenSession = async (spec) => {
+    const session = await lease(spec);
+    ran.keep(spec as OpenerSpec);
+    return session;
+  };
 
   return {
     openSession: open,
-    warm: (spec) => warmHint(pool, resolve, spec),
+    warm(spec) {
+      const again = ran.again(spec as OpenerSpec);
+      if (again) warmHint(pool, resolve, again);
+    },
     pool,
     models,
     close: () => pool.close(),

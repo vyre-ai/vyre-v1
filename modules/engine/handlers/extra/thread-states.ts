@@ -3,6 +3,7 @@ import { actorOf } from "../../projections.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { ensureExtra } from "./schema.ts";
 import { backgroundCount } from "../../own-subagents.ts";
+import { safeReason } from "../../../../lib/engine-said.ts";
 
 type Row = Record<string, unknown>;
 const MAX = 200;
@@ -12,8 +13,8 @@ export const GENERIC_FAILURE = "Something went wrong.";
 export function failedLineOf(raw: unknown): string {
   if (typeof raw !== "string" || raw === "") return GENERIC_FAILURE;
   try {
-    const v = JSON.parse(raw) as { message?: unknown };
-    const m = typeof v.message === "string" ? v.message.trim() : "";
+    const v = JSON.parse(raw) as { code?: string; message?: unknown };
+    const m = typeof v.message === "string" ? safeReason(v.code, v.message).trim() : "";
     return m === "" ? GENERIC_FAILURE : m.slice(0, 160);
   } catch {
     return GENERIC_FAILURE;

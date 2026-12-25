@@ -47,6 +47,7 @@ import { keysFromAccounts } from "../../places/automations/values/typed.ts";
 import { nameOf } from "./misc-common.ts";
 import { GATE, allows, useOptionalShellRuntime } from "./runtime.tsx";
 import type { ShellRuntime } from "./runtime.tsx";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 export function automationsData(
   rt: ShellRuntime,
@@ -329,6 +330,7 @@ function Body({ rt }: { rt: ShellRuntime }): ReactElement {
             const handle = got?.item?.handle;
             if (!handle) throw new Error("Vyre could not find that Vault item. It may have moved to Trash.");
             // the offer was shown because the assistant could finish it; this checks again and, for a person who may give it, gives the assistant the builder role with this press
+            if (rt.assistant.id === NO_AGENT_ID) throw new Error(NO_AGENT_LINE);
             await readyToBuild(
               (cap, input) => Promise.resolve(rt.call(cap as never, input as never)),
               rt.assistant.id,

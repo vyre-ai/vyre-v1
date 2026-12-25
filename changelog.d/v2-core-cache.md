@@ -1,1 +1,0 @@
-- A test that reads a file from disk, such as the update program, runs again when that file changes. Before, an old pass could be shown.

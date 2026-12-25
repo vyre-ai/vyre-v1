@@ -1,1 +1,0 @@
-- Settings on a phone: your own lines open their own page, owner lines say to change them on a computer, the way back no longer covers the bottom tabs, and a long license key wraps.

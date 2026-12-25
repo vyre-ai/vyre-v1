@@ -1,1 +1,0 @@
-A folder, calendar, automation or Vault folder that somebody closed to "only people I add" now keeps out that person's own agents too, until one is added by name. An agent added with "can view" can view and not change.

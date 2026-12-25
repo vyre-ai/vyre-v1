@@ -1,1 +1,0 @@
-- Onboarding has a step to sign in an AI account: Claude, ChatGPT, Grok or your own key, with one press when it is already signed in on this computer.

@@ -1,1 +1,0 @@
-- A join also runs every test that reads the whole code, so a rule over all files can no longer be broken unseen.

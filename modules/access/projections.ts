@@ -718,7 +718,10 @@ export class AccessStore {
     }
     snap.putResources(batch);
     for (const k of this.fieldLabels.keys())
+    {
       if (k.startsWith("assistant:")) snap.setAssistant(k.slice("assistant:".length), true);
+      if (k.startsWith("private:")) snap.setPrivate(k.slice("private:".length), true);
+    }
     for (const g of this.grants.values()) snap.putGrant(kernelGrant(g));
     for (const [k, n] of this.fieldLabels) {
       const dot = k.indexOf(".");
@@ -1999,6 +2002,7 @@ export function sealStore(store: AccessStore): AccessStore {
 const SNAP_MUTATORS = [
   "putPrincipal",
   "setAssistant",
+  "setPrivate",
   "putRole",
   "addPrincipalRole",
   "removePrincipalRole",

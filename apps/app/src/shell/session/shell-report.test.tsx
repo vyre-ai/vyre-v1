@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf } from "../../../../../ui/src/testing/dom.ts";
 import { ShellHost } from "./ShellHost.tsx";
+import { openSpace } from "./open-space.ts";
 import type { StoredSession } from "./stored.ts";
 import { registerShellPlaces } from "../places.ts";
 import { registerPlace } from "../../startup/places.ts";
@@ -66,6 +67,7 @@ test("with the Space unreachable, the shell's error panel Report a problem opens
     );
     await flush();
     await flush();
+    assert.equal(openSpace.get(), "https://space.test", "the shell says which Space is open, for notices about one Space");
     assert.ok(find(root, "state-error"), `the error panel shows: ${textOf(root).slice(0, 120)}`);
     await press(find(root, "state-details"));
     assert.ok(find(root, "state-report"), "Report a problem is in Details");

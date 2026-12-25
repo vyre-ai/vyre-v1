@@ -60,12 +60,17 @@ test("no list an outsider can ask for names the closed project or its money", { 
     const got = JSON.stringify(await ask(b, cap, input, true));
     assert.ok(!got.includes("Fire Carl") && !got.includes("900000000"), `${cap}: ${got.slice(0, 300)}`);
   }
+  // Home reads the money of all projects with this one call, as any member: it is answered, and not refused
+  const money = await ask(b, "engine.spend.by_space", {}, true);
+  assert.deepEqual(money.data?.byProject, [], JSON.stringify(money));
 });
 
 test("the owner and the person added keep the project; an open project stays open", { timeout: 100_000 }, async () => {
   for (const [who, name] of [[a, "maker"], [h.owner, "Space owner"]] as const) {
     const got = await ask(who, "engine.spend.by_project", { projectId: P.projectId }, true);
     assert.equal(got.data?.totalMicros, 900000000, `${name}: ${JSON.stringify(got)}`);
+    const all = await ask(who, "engine.spend.by_space", {}, true);
+    assert.equal(all.data?.byProject.find((x: Any) => x.projectId === P.projectId)?.micros, 900000000, `${name}, all projects: ${JSON.stringify(all)}`);
   }
   assert.ok((await ask(b, "projects.members.list", { projectId: Open.projectId }, true)).data, "open project members");
   await a.call("projects.members.set", { projectId: P.projectId, principal: b.personId, role: "guest", idempotencyKey: `closed-${++k}` });

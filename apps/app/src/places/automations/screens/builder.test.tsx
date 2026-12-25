@@ -100,7 +100,7 @@ test("the doors the old canvas had still open: History carries the run migration
     ).replaceAll("<!-- -->", "");
   const history = draw("history");
   assert.ok(
-    history.includes("Loading pinned runs") || history.includes("pinned"),
+    history.includes('data-testid="quiet"') || history.includes("pinned"),
     "runs pinned to a version can be moved",
   );
   const settings = draw("settings");

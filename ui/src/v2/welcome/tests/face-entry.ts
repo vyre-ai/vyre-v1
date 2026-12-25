@@ -21,6 +21,7 @@ window.startFace = (o) => {
     "agents.get": { agent: { agentId: o.mine, ...o.has } },
     "agents.create": { agent: { agentId: "agt_new" } },
     "agents.update": { agent: { agentId: o.mine ?? o.facts?.agent?.id } },
+    "agents.set_chief": {},
   };
   const env: Env = {
     place: "my server",

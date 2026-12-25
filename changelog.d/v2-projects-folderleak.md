@@ -1,1 +1,0 @@
-- A folder or a file named in a record no longer opens it to the people who see that record. The server uses a folder only if it is the record's own, and files a named file only if the person who named it may move it.

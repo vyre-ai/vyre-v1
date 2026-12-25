@@ -12,6 +12,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { DaemonOptions } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -152,15 +153,8 @@ test("offer, Set up, Allow, the connector exists and its first read works; a mem
     });
     assert.equal(put.status, 200, put.text);
     const itemId = String(put.body.data.item.id);
-    const assistantOf = async (p: { id: string; token: string }): Promise<string> =>
-      String(
-        (
-          await until("an assistant", async () => {
-            const r = await post(p.token, "agents.assistant_of", { personId: p.id });
-            return typeof r.body.data.agentId === "string" ? r : undefined;
-          })
-        ).body.data.agentId,
-      );
+    const assistantOf = (p: { token: string }): Promise<string> =>
+      ownAgent(async (cap, input) => (await post(p.token, cap, input)).body.data);
     const adaAgent = await assistantOf(ada);
     const melAgent = await assistantOf(mel);
 

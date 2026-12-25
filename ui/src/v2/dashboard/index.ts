@@ -29,6 +29,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let unwatch: () => void = () => {};
   const undo: Step[] = [];
   let zone = "UTC";
+  let draftAt: number | undefined;
   const v: View = {
     state: "loading", today: "", period: "month", against: "before", page: { items: [], links: [] }, numbers: [], now: new Map(), was: new Map(), who: new Map(),
     selected: null, menu: null, mine: false, canPublish: false, canUndo: false, note: "", trend: null,
@@ -98,6 +99,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       v.numbers = (n as NumberInfo[] | null) ?? [];
       v.who = new Map(((who as Who[] | null) ?? []).map((w) => [w.id, w]));
       v.mine = answer.mine;
+      draftAt = answer.draftAt;
       v.canPublish = answer.canPublish;
       zone = answer.zone;
       v.today = todayIn(zone, ctx.now());
@@ -119,7 +121,18 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
   const note = (sentence: string): void => say({ sentence });
   const changes = sender<Step & { undo: Step[] }>(
-    (name, input) => ctx.data.act(name, input),
+    async (name, input) => {
+      // publishing names the draft this screen shows: one that changed elsewhere is refused and read again
+      const sent = name === "dashboard.publish" && draftAt !== undefined ? { draftAt } : input;
+      try {
+        const got = await ctx.data.act(name, sent);
+        if (name === "dashboard.save") draftAt = (got as { draftAt?: number } | null)?.draftAt;
+        return got;
+      } catch (e) {
+        if (name === "dashboard.publish") void load();
+        throw e;
+      }
+    },
     () => ({ page: v.page, mine: v.mine, undo: [...undo] }),
     (kept) => {
       v.page = kept.page;

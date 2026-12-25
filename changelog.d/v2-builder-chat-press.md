@@ -1,5 +1,0 @@
-- Chat: Stop and the other buttons work with a normal press while an agent writes; typing and scrolling stay put.
-- The model menu ticks the model in use, fits the window, and leaves out models that can not chat.
-- The words of an answer no longer drop out for a moment when it is finished.
-- A message that fails keeps one card, Try again comes back if nothing starts, and the card says what the engine said.
-- "Make it a channel" is gone from the chat menu.

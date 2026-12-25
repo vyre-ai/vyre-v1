@@ -12,6 +12,7 @@ import type { SignData } from "../sign/data.tsx";
 import { loadTemplates, makeDocument, readTemplate } from "./actions.ts";
 import { asked, canMake, formatsFor, initial, labelOf, offered, step, usesSigningDate, whyNot } from "./model.ts";
 import type { DocState, ExcerptLine, Kind, TemplateRow } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface DocumentSheetProps {
   call: SignData["call"];
@@ -267,9 +268,7 @@ function FillPage({
     >
       <View style={st.stack}>
         {s.status === "loading" ? (
-          <Text style={st.quiet} testID="doc-opening">
-            Opening the template
-          </Text>
+          <Quiet testID="doc-opening" />
         ) : null}
         {s.preview && s.preview.excerpt.length > 0 ? <PageText lines={s.preview.excerpt} /> : null}
         {s.preview && ask.length > 0 ? (

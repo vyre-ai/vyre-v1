@@ -1,1 +1,0 @@
-- The phone gains the ask (one decision at a time), the lock screen (one grouped notification while away), the Away catch-up on Home, the account sheet and Settings (a page of sentences, a sheet for each part, choices in place).

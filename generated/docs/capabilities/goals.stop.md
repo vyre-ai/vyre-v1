@@ -1,6 +1,6 @@
 # goals.stop
 
-Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner began with their own message)
+Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ Stop a goal for good: its open tasks are withdrawn and its permissions end (the 
 type In = {
   goalId: string;
   reason?: string;
+  onlyMissed?: boolean;
 };
 ```
 
@@ -165,6 +166,7 @@ type Out = {
   "name": "example",
   "input": {
     "goalId": "gol_a1b2c3",
+    "onlyMissed": true,
     "reason": "example"
   },
   "output": {

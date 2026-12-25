@@ -341,6 +341,15 @@ test("with an AI account the Assistant chat sits under the card on a step with s
   };
   assert.equal(await findAssistant(rt as never, "usr_a"), "agt_mine");
   assert.equal(await findAssistant(rt as never, "usr_zzz"), null);
+  const two = {
+    call: async () => ({
+      agents: [
+        { agentId: "agt_old", ownerId: "usr_a", kind: "assistant" },
+        { agentId: "agt_chief", ownerId: "usr_a", kind: "agent", chief: true },
+      ],
+    }),
+  };
+  assert.equal(await findAssistant(two as never, "usr_a"), "agt_chief");
 });
 
 test("the bottom bar is Back (from the second step), Skip for now, Continue (disabled until there is something to do, Done on the last step), and Finish later in the rail", () => {

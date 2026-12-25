@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { assistantReady, bootHour, invite, join } from "./support/member-hour.ts";
 import type { Hour, Person } from "./support/member-hour.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -208,8 +209,7 @@ test(
       "a private chat with her Assistant and a message in it",
       { t: "T-chat", c: "C-chat" },
       async () => {
-        const a = await aina.call("agents.assistant_of", { personId: aina.personId });
-        const agentId = (a.agentId ?? h.agentId) as string;
+        const agentId = await ownAgent((cap, input) => aina.call(cap, input));
         const started = await aina.call("chat.start", {
           kind: "chat",
           agentIds: [agentId],

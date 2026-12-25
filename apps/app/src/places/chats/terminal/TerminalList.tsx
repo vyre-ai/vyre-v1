@@ -19,6 +19,7 @@ import { closeSession, toggleStar } from "./session.ts";
 import { openHostCall } from "./hosts.ts";
 import type { HostChoice } from "./hosts.ts";
 import { NO_HOST, useHostsRead } from "./useHosts.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type ListOut = CapMap["terminal.list"]["out"];
 type StarsOut = CapMap["stars.list"]["out"];
@@ -158,7 +159,7 @@ export function TerminalList({
       });
     }
   } else {
-    entries.push({ key: "loading", type: "empty", text: "Loading", testID: "terminals-loading" });
+    entries.push({ key: "loading", type: "block", node: <Quiet size={16} testID="terminals-loading" /> });
   }
 
   return (

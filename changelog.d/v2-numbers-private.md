@@ -1,2 +1,0 @@
-- A Personal automation, its runs and their results are now open only to its owner and to people it is shared with or who follow it. Ones made before are closed the same way at the next start.
-- A personal copy of a Space automation is its copier's alone. Results from before an automation was shared with the whole Space stay with its owner. Nobody can add a run to an automation they cannot see.

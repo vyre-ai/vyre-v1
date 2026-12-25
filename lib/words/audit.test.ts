@@ -20,8 +20,8 @@ test("known acts read as sentences", () => {
     "Dex changed the working notes of a task, for Andrea",
   );
   assert.equal(
-    auditSentence({ actor: "Omar", action: "tasks.working_notes.set", resource: "Send Josh the link" }),
-    "Omar changed the working notes of Send Josh the link",
+    auditSentence({ actor: "Omar", action: "tasks.working_notes.set", resource: "Send Noel the link" }),
+    "Omar changed the working notes of Send Noel the link",
   );
   assert.equal(auditSentence({ actor: "Sara", action: "records.create" }), "Sara created a record");
   assert.equal(auditSentence({ actor: "Sara", action: "files.delete" }), "Sara deleted a file");

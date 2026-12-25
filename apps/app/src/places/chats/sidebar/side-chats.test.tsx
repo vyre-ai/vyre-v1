@@ -145,7 +145,7 @@ test("loading draws the one quiet mark, a failed read draws Couldn't load chats 
   const f = html("failed");
   assert.match(f, /Couldn(&#x27;|')t load chats/);
   const e = html(EMPTY);
-  assert.match(e, /Ask your Assistant/);
+  assert.match(e, /Ask your agent/);
   assert.match(e, /Start a chat/);
   assert.ok(!e.includes("toggle-") && !e.includes("Tasks"));
 });

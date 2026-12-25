@@ -172,7 +172,7 @@ export function SkillsTab({
   if (groups.length === 0)
     return (
       <View testID="skills-empty" style={st.pad}>
-        <Text style={st.dim}>No skills yet. Give the Assistant a GitHub link and ask it to install it.</Text>
+        <Text style={st.dim}>No skills yet. Give an agent a GitHub link and ask it to install it.</Text>
       </View>
     );
   return (

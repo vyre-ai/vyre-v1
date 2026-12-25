@@ -8,10 +8,10 @@ export const CAP_CHOICES: readonly number[] = [25, 50, 100, 200, 0];
 export const micros = (dollars: number): number => dollars * 1_000_000;
 export const dollars = (m: number): string => `$${Math.round(m / 1_000_000).toLocaleString("en-US")}`;
 
-/** "Assistant + 2 private agents": what exists, counted, never named. */
+/** "Chief of Staff + 2 private agents": what exists, counted, never named. */
 export function whatLine(p: Pick<PersonSummary, "assistant" | "privateAgents">): string {
   const parts = [
-    p.assistant ? "Assistant" : null,
+    p.assistant ? "Chief of Staff" : null,
     p.privateAgents > 0 ? `${p.privateAgents} private agent${p.privateAgents === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" + ") : "No agents";
@@ -32,4 +32,4 @@ export const CAP_OPTIONS: readonly { key: string; title: string }[] = CAP_CHOICE
 export const PAUSE_NOTE = (name: string): string =>
   `Pause every agent of ${name}? ${name.split(" ")[0]} is told that an admin paused them. This is in the audit log.`;
 export const PEOPLE_FOOT =
-  "Each person's Assistant and the agents they keep private are never listed by name here, and admins cannot open, read or edit them. What an admin can do is the governance: the spend cap, and Pause all, which is audited and tells the person.";
+  "Each person's Chief of Staff and the agents they keep private are never listed by name here, and admins cannot open, read or edit them. What an admin can do is the governance: the spend cap, and Pause all, which is audited and tells the person.";

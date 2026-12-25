@@ -1,1 +1,0 @@
-The Vault page lists keys and sign-ins by name, with where each may be used (for example "POST or GET /v1/messages" on api.anthropic.com), who may use it, its limits and when it was last used. It never shows the value of a secret, and a key you paste is sent once and then forgotten by the page.

@@ -1,3 +1,0 @@
-- An agent that names somebody as the lead of a project no longer lets them into its folder. A lead gets the folder when a person wrote the name, or when that lead already manages the record. The same holds for a step of an automation that an agent wrote.
-- What such a step writes in a record now shows the agent as its writer, for the person it ran as.
-- An agent can ask to share a calendar, and the question names it. The question about a new channel names the people it adds and marks guests.

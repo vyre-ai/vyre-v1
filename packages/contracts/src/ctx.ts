@@ -174,6 +174,8 @@ export interface Ctx {
   everyone?(): readonly string[];
   /** Is this principal in the group or role right now (lib/seat.ts)? Being allowed to use a thing is not holding its role. Present on a booted daemon; a hand-built test ctx may omit it. */
   inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
+  /** Was this principal let into this one task by name: in a slot of it, asking, or the one it is asked for? A role they have does not count. */
+  namedOn?(taskId: string, id: string): boolean;
   /**
    * Which fields of one record this person may see, as a test on a field name (the rule `records.get` applies to them), or null when they may not see the record or it is gone, or "later" when the access snapshot does not know the record yet (it waited a bounded while for it: the caller tries again, it does not treat it as not visible). With `deleted` the record is a trashed one (a deletion's event). For a module that hands
    * record values to something that runs for a person without that person's own call (an Automation's trigger). Present on a booted daemon; a hand-built test ctx may omit it.

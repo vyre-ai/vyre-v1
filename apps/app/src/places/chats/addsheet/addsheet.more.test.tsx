@@ -203,7 +203,7 @@ test("settingsOf maps the chat's row to the sheet's words, and Listening is quie
   assert.equal(hereSub({ mode: "listen", quiet: true, owned: true }, false), "Only listens · made for this chat");
 });
 
-test("directoryOf offers the Space's people and agents, the person's Assistant first, and never someone else's Assistant or a chat's own agent", () => {
+test("directoryOf offers the Space's people and agents, the person's own agent first, under its name, and never someone else's or a chat's own agent", () => {
   const row = (agentId: string, name: string, extra: object = {}) =>
     ({ agentId, name, kind: "agent", ownerId: "usr_me", ...extra }) as never;
   const dir = directoryOf({
@@ -233,7 +233,7 @@ test("directoryOf offers the Space's people and agents, the person's Assistant f
   assert.deepEqual(
     dir.agents?.map((a) => [a.id, a.name]),
     [
-      ["agt_mine", "Assistant"],
+      ["agt_mine", "Mine"],
       ["agt_docs", "Docs"],
     ],
   );

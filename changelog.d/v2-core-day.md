@@ -1,4 +1,0 @@
-- A daily routine no longer loses a day when the server stops while it starts one: the day that was still open is started after the restart, once.
-- A routine whose start was cut off by a stopping server is started by the next try, once, instead of being refused.
-- Editing a routine just after the server stopped no longer loses the day that was already due. Switching it off or giving it another hour still does.
-- A routine that went well is no longer marked as failed when the server is slow to write down that the agent finished.

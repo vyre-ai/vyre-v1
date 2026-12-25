@@ -417,10 +417,10 @@ test("discard refuses mail that is not a draft, a draft the caller may not use, 
 });
 
 test("one pending draft per thread per agent: a new draft by the same agent on the thread takes the old one's place, and the earlier text is one click away", async () => {
-  const h = setup({ principal: AGENT, contacts: { "josh@jcs.test": [{ recordId: "rec_josh1", score: 0.9 }] } });
+  const h = setup({ principal: AGENT, contacts: { "noel@birch.test": [{ recordId: "rec_noel1", score: 0.9 }] } });
   const got = await ingest(
     h.ctx,
-    letter("josh@jcs.test", "<j@jcs.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
+    letter("noel@birch.test", "<j@birch.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
   );
   const first = await draft(h.ctx, {
     mailboxId: MBX,
@@ -436,7 +436,7 @@ test("one pending draft per thread per agent: a new draft by the same agent on t
     idempotencyKey: key(),
   });
   assert.equal(second.draftId, first.draftId, "the same draft, updated");
-  const list = await draftsList(h.ctx, { contactId: "rec_josh1" });
+  const list = await draftsList(h.ctx, { contactId: "rec_noel1" });
   assert.equal(list.drafts.length, 1, "one draft for the thread");
   assert.deepEqual(contractErrors("mail.drafts.list", "out", list), []);
   assert.equal(list.drafts[0]!.snippet.includes("2:00 PM"), true);
@@ -452,7 +452,7 @@ test("one pending draft per thread per agent: a new draft by the same agent on t
     idempotencyKey: key(),
   });
   assert.notEqual(other.draftId, first.draftId);
-  assert.equal((await draftsList(h.ctx, { contactId: "rec_josh1" })).drafts.length, 2);
+  assert.equal((await draftsList(h.ctx, { contactId: "rec_noel1" })).drafts.length, 2);
   // a person's own draft is never replaced by an agent's
   h.ctx.principal = PERSON;
   const mine = await draft(h.ctx, {
@@ -468,39 +468,39 @@ test("By contact shows only drafts to or from that contact: a draft to someone e
   const h = setup({
     principal: AGENT,
     contacts: {
-      "josh@jcs.test": [{ recordId: "rec_josh1", score: 0.9 }],
-      "osama@mail.test": [{ recordId: "rec_osama", score: 0.9 }],
+      "noel@birch.test": [{ recordId: "rec_noel1", score: 0.9 }],
+      "omar@mail.test": [{ recordId: "rec_omar", score: 0.9 }],
     },
   });
   const got = await ingest(
     h.ctx,
-    letter("josh@jcs.test", "<j@jcs.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
+    letter("noel@birch.test", "<j@birch.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
   );
-  // the agent was asked in Josh's chat, writes to Osama, and names Josh as the contact
+  // the agent was asked in Noel's chat, writes to Omar, and names Noel as the contact
   const wrong = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "osama@mail.test" }],
+    to: [{ address: "omar@mail.test" }],
     subject: "Cold email setup",
-    text: "Osama, the setup is ready.",
-    contactId: "rec_josh1",
+    text: "Omar, the setup is ready.",
+    contactId: "rec_noel1",
     idempotencyKey: key(),
   });
-  assert.equal(row(h, wrong.draftId).contactId, null, "not filed under Josh");
+  assert.equal(row(h, wrong.draftId).contactId, null, "not filed under Noel");
   const right = await draft(h.ctx, {
     mailboxId: MBX,
     replyToMessageId: got.messageId,
-    text: "Josh, the call is set.",
+    text: "Noel, the call is set.",
     idempotencyKey: key(),
   });
-  assert.equal(row(h, right.draftId).contactId, "rec_josh1");
+  assert.equal(row(h, right.draftId).contactId, "rec_noel1");
   assert.deepEqual(
-    (await draftsList(h.ctx, { contactId: "rec_josh1" })).drafts.map((d) => d.id),
+    (await draftsList(h.ctx, { contactId: "rec_noel1" })).drafts.map((d) => d.id),
     [right.draftId],
   );
   // an older row already filed under the wrong contact is left out of the list as well
-  h.ctx.db.run(`UPDATE mail_message SET "contactId" = ? WHERE id = ?`, "rec_josh1", wrong.draftId);
+  h.ctx.db.run(`UPDATE mail_message SET "contactId" = ? WHERE id = ?`, "rec_noel1", wrong.draftId);
   assert.deepEqual(
-    (await draftsList(h.ctx, { contactId: "rec_josh1" })).drafts.map((d) => d.id),
+    (await draftsList(h.ctx, { contactId: "rec_noel1" })).drafts.map((d) => d.id),
     [right.draftId],
   );
 });
@@ -509,51 +509,51 @@ test("two contacts who share a Cc: each contact's view shows only the drafts add
   const h = setup({
     principal: AGENT,
     contacts: {
-      "josh@jcs.test": [{ recordId: "rec_josh1", score: 0.9 }],
-      "osama@mail.test": [{ recordId: "rec_osama", score: 0.9 }],
+      "noel@birch.test": [{ recordId: "rec_noel1", score: 0.9 }],
+      "omar@mail.test": [{ recordId: "rec_omar", score: 0.9 }],
       "alina@northwind.test": [{ recordId: "rec_alina", score: 0.9 }],
     },
   });
-  const josh = await ingest(
+  const noel = await ingest(
     h.ctx,
-    letter("josh@jcs.test", "<j@jcs.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
+    letter("noel@birch.test", "<j@birch.test>", "g-j", { mailboxId: MBX, subject: "Call", threadKey: "thread-j" }),
   );
-  const osama = await ingest(
+  const omar = await ingest(
     h.ctx,
-    letter("osama@mail.test", "<o@mail.test>", "g-o", {
+    letter("omar@mail.test", "<o@mail.test>", "g-o", {
       mailboxId: MBX,
       subject: "Cold email setup",
       threadKey: "thread-o",
     }),
   );
-  const forJosh = await draft(h.ctx, {
+  const forNoel = await draft(h.ctx, {
     mailboxId: MBX,
-    replyToMessageId: josh.messageId,
+    replyToMessageId: noel.messageId,
     cc: [{ address: "alina@northwind.test", contactId: "rec_alina" } as never],
-    text: "Josh, the call is set.",
+    text: "Noel, the call is set.",
     idempotencyKey: key(),
   });
-  const forOsama = await draft(h.ctx, {
+  const forOmar = await draft(h.ctx, {
     mailboxId: MBX,
-    replyToMessageId: osama.messageId,
+    replyToMessageId: omar.messageId,
     cc: [{ address: "alina@northwind.test", contactId: "rec_alina" } as never],
-    text: "Osama, the setup is ready.",
-    contactId: "rec_josh1",
+    text: "Omar, the setup is ready.",
+    contactId: "rec_noel1",
     idempotencyKey: key(),
   });
-  assert.equal(row(h, forJosh.draftId).contactId, "rec_josh1");
+  assert.equal(row(h, forNoel.draftId).contactId, "rec_noel1");
   assert.equal(
-    row(h, forOsama.draftId).contactId,
-    "rec_osama",
-    "the agent named Josh, the draft is to Osama: it is filed under Osama",
+    row(h, forOmar.draftId).contactId,
+    "rec_omar",
+    "the agent named Noel, the draft is to Omar: it is filed under Omar",
   );
   assert.deepEqual(
-    (await draftsList(h.ctx, { contactId: "rec_josh1" })).drafts.map((d) => d.id),
-    [forJosh.draftId],
+    (await draftsList(h.ctx, { contactId: "rec_noel1" })).drafts.map((d) => d.id),
+    [forNoel.draftId],
   );
   assert.deepEqual(
-    (await draftsList(h.ctx, { contactId: "rec_osama" })).drafts.map((d) => d.id),
-    [forOsama.draftId],
+    (await draftsList(h.ctx, { contactId: "rec_omar" })).drafts.map((d) => d.id),
+    [forOmar.draftId],
   );
   assert.deepEqual(
     (await draftsList(h.ctx, { contactId: "rec_alina" })).drafts.map((d) => d.id),
@@ -568,7 +568,7 @@ test("the same agent writing the same new email twice (naming no message it answ
   const h = setup({ principal: AGENT });
   const first = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "josh@jcs.test" }],
+    to: [{ address: "noel@birch.test" }],
     subject: "Re: Claude in Chrome for Clio Grow",
     text: "Confirmed for Wednesday 4 November, 2:00 PM PST.",
     idempotencyKey: key(),
@@ -576,13 +576,13 @@ test("the same agent writing the same new email twice (naming no message it answ
   h.advance(60_000);
   const second = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "Josh@JCS.test" }],
+    to: [{ address: "Noel@BIRCH.test" }],
     subject: "RE:  claude in chrome for Clio Grow",
     text: "Confirmed for Wednesday, 4 November at 2:00 pm Pacific time.",
     idempotencyKey: key(),
   });
   assert.equal(second.draftId, first.draftId, "the newer wording takes the place of the older");
-  const list = await draftsList(h.ctx, { address: "josh@jcs.test" });
+  const list = await draftsList(h.ctx, { address: "noel@birch.test" });
   assert.equal(list.drafts.length, 1);
   assert.equal(
     list.drafts[0]!.earlier?.text,
@@ -591,15 +591,15 @@ test("the same agent writing the same new email twice (naming no message it answ
   );
   const elsewhere = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "osama@mail.test" }],
+    to: [{ address: "omar@mail.test" }],
     subject: "Re: Claude in Chrome for Clio Grow",
-    text: "For Osama.",
+    text: "For Omar.",
     idempotencyKey: key(),
   });
   assert.notEqual(elsewhere.draftId, first.draftId, "other people in To: another email");
   const other = await draft({ ...h.ctx, principal: { kind: "agent", id: "agt_other01" } } as never, {
     mailboxId: MBX,
-    to: [{ address: "josh@jcs.test" }],
+    to: [{ address: "noel@birch.test" }],
     subject: "Re: Claude in Chrome for Clio Grow",
     text: "A second opinion.",
     idempotencyKey: key(),
@@ -608,7 +608,7 @@ test("the same agent writing the same new email twice (naming no message it answ
   h.ctx.principal = PERSON;
   const mine = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "josh@jcs.test" }],
+    to: [{ address: "noel@birch.test" }],
     subject: "Re: Claude in Chrome for Clio Grow",
     text: "My own words.",
     idempotencyKey: key(),
@@ -627,7 +627,7 @@ test("drafts by address: a conversation with someone who is not a contact yet ge
   });
   const ccUlric = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "josh@jcs.test" }],
+    to: [{ address: "noel@birch.test" }],
     cc: [{ address: "Ulric@Nowhere.test" }],
     subject: "Intro",
     text: "Meet Ulric.",
@@ -635,9 +635,9 @@ test("drafts by address: a conversation with someone who is not a contact yet ge
   });
   await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "osama@mail.test" }],
+    to: [{ address: "omar@mail.test" }],
     subject: "Cold email setup",
-    text: "For Osama only.",
+    text: "For Omar only.",
     idempotencyKey: key(),
   });
   const mine = await draftsList(h.ctx, { address: "ULRIC@nowhere.test" });

@@ -8,6 +8,7 @@ import type { SessionSource } from "../../../../client/src/session-import/parse.
 import { modifiedAt } from "../../../../client/src/session-import/when.ts";
 import { BRAND_MARKS } from "../brand-marks.ts";
 import { esc as E } from "../esc.ts";
+import { remembered } from "./remembered.ts";
 import type { Call, Facts, Step, StepCtx } from "./types.ts";
 
 export interface ChatFinder extends Pick<SessionImporter, "discover" | "preview">, Partial<Pick<SessionImporter, "unreadable">> {
@@ -21,6 +22,7 @@ export interface Brought {
 /** How many the next page waits for, and how many the person's AI reads the start of. */
 export const NEWEST = 80;
 const EAT_MS = 950;
+const TYPED_MS = 400;
 const APPS: readonly SessionApp[] = ["claude", "codex", "cowork", "grok", "opencode"];
 
 let newest: Promise<Brought> = Promise.resolve({ brought: 0, failed: 0 });
@@ -112,8 +114,10 @@ export const chatsStep: Step = {
     let ai = "Your AI";
     let unread = "";
     let view: "look" | "pick" | "tell" | "failed" = "look";
-    let menu = false, leaving = false, told = "";
+    let menu = false, leaving = false, turn = 0, told = c.facts.about ?? "";
 
+    /** An answer given now takes the place of what the last page was going to show. */
+    const fresh = (): Partial<Facts> => (c.facts.known ? { known: false } : {});
     const hello = (): void => {
       const you = c.facts.name.trim().split(/\s+/)[0] ?? "";
       c.head(`Hi${you ? ` ${you}` : ""}, I’m ${c.facts.agent?.name || "your agent"}.`, "Is this the AI you use today?");
@@ -145,13 +149,25 @@ export const chatsStep: Step = {
         const reads = !total ? "" : `${E(ai)} reads how ${total === 1 ? "it" : `the newest ${num(Math.min(total, NEWEST))}`} began, once. Chats between agents stay out.`;
         const rest = APPS.filter((a) => !apps().includes(a)).map((a) => `<p>${E(sessionApp(a).name)}<span>Not on this computer</span></p>`).join("");
         c.under.innerHTML = `${warn}<p class="left">${reads}</p><div class="act"><button type="button" class="go" data-a="bring"${total && !leaving ? "" : " disabled"}>${total ? `Bring ${chats(total)}` : "Nothing picked"}</button>` + // standard-ok: fixed words and counts; the AI's name is escaped
-          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}">Another app</button><div class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
-          '<button type="button" class="lk" data-a="none">None of these</button></div>';
+          `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
+          `<button type="button" class="lk" data-a="none"${leaving ? " disabled" : ""}>None of these</button></div>`;
       }
     }
     const draw = (): void => { drawFloor(); drawUnder(); };
 
-    function tell(): void {
+    /** Nobody is asked what their Memory already says: the last page shows it, to correct. Who comes back from there does get the question. */
+    async function tell(): Promise<void> {
+      if (call && !c.facts.known) {
+        leaving = true; // Memory may be slow to answer: until then a second press would start something else
+        if (view === "look") c.under.innerHTML = ""; // nothing is looked for here (any more)
+        else drawUnder();
+        c.who("thinking");
+        const known = await remembered(call).catch(() => []);
+        if (c.signal.aborted) return;
+        if (known.length) return c.done({ apps: [], about: "", known: true });
+        leaving = false;
+        c.who("awake");
+      }
       view = "tell";
       c.head("What do you do?");
       draw();
@@ -190,12 +206,19 @@ export const chatsStep: Step = {
       for (const tile of Array.from(c.floor.querySelectorAll(".ap"))) if (!off.has((tile as HTMLElement).dataset["k"] ?? "")) tile.classList.add("eat");
       c.who("thinking");
       const names = apps().filter((a) => !off.has(a)).map((a) => sessionApp(a).name);
-      c.after(EAT_MS, () => c.done({ apps: names }));
+      c.after(EAT_MS, () => c.done({ apps: names, ...fresh() }));
     }
 
     function send(): void {
       const words = told.trim();
-      if (words) c.done({ apps: [], about: words } as Partial<Facts>);
+      if (words) c.done({ apps: [], about: words, ...fresh() } as Partial<Facts>);
+    }
+
+    /** What is typed and not sent yet stays with the person's place, so closing the app does not lose it. */
+    function typed(words: string): void {
+      told = words;
+      const mine = ++turn;
+      c.after(TYPED_MS, () => { if (mine === turn) void c.set({ about: told }); });
     }
 
     const press = (e: Ev): void => {
@@ -208,7 +231,7 @@ export const chatsStep: Step = {
         draw();
       } else if (a === "bring") go();
       else if (a === "more") { menu = !menu; drawUnder(); }
-      else if (a === "none") tell();
+      else if (a === "none") void tell();
       else if (a === "send") send();
       else if (a === "again") void look();
       else if (a === "later") c.later();
@@ -216,13 +239,13 @@ export const chatsStep: Step = {
     const on = { signal: c.signal };
     c.floor.addEventListener("click", press as unknown as EventListener, on);
     c.under.addEventListener("click", press as unknown as EventListener, on);
-    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") told = e.target.value ?? ""; }) as unknown as EventListener, on);
+    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") typed(e.target.value ?? ""); }) as unknown as EventListener, on);
     c.under.addEventListener("keydown", ((e: Ev) => {
       if (e.key === "Enter" && !e.isComposing && e.target.dataset?.["k"] === "told") { e.preventDefault?.(); send(); }
       else if (e.key === "Escape" && menu) { menu = false; drawUnder(); }
     }) as unknown as EventListener, on);
 
     if (finder) void look();
-    else tell();
+    else void tell();
   },
 };

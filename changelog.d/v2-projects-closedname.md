@@ -1,1 +1,0 @@
-- A project closed to the company shows its name to the people in it, on Home and on its own page. Before, they saw a card and a page without a name.

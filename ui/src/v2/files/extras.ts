@@ -57,7 +57,7 @@ export async function loadPeeks(data: SurfaceData, nodes: readonly Node[], into:
     files.filter((n) => !into.has(n.id) && (n.type === undefined || TEXT_LIKE.has(n.type))),
     async (n) => {
       const r = (await data.get("files.place.text", { fileId: n.id })) as { text?: string } | null;
-      if (r?.text) into.set(n.id, { text: r.text.slice(0, 600) });
+      if (typeof r?.text === "string") into.set(n.id, { text: r.text.slice(0, 600) });
     },
   );
   return into.size > before;

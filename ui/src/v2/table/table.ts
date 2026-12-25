@@ -12,6 +12,7 @@ import { blockBetween, blockOf, colIndex, derive, HEAD_H, newModel, rowHeight, r
 import { createSelection } from "./select.ts";
 import { createTransfer } from "./transfer.ts";
 import type { SortSpec, SourceContent, TableHandle, TableOptions } from "./types.ts";
+import { shape } from "../shape.ts";
 
 export function mountTable(host: HTMLElement, opts: TableOptions): TableHandle {
   const root = document.createElement("div");
@@ -48,7 +49,11 @@ export function mountTable(host: HTMLElement, opts: TableOptions): TableHandle {
     x.drawMore();
     drawSum(f.sum, m);
     root.dataset["state"] = state;
-    f.msg.textContent = state === "loading" ? (o.loadingText ?? "Loading.") : state === "empty" ? (o.emptyText ?? "Nothing here yet.") : state === "nomatch" ? (o.noMatchText ?? "Nothing matches. Try a shorter word.") : "";
+    const outline = state === "loading" && o.loadingText === undefined;
+    // drawn once, so a redraw while loading does not start its short wait again
+    if (outline) {
+      if (!f.msg.querySelector(".v2-shape")) f.msg.innerHTML = shape("rows", 5); // standard-ok: fixed markup
+    } else f.msg.textContent = state === "loading" ? (o.loadingText ?? "") : state === "empty" ? (o.emptyText ?? "Nothing here yet.") : state === "nomatch" ? (o.noMatchText ?? "Nothing matches. Try a shorter word.") : "";
     f.count.textContent = state === "ready" || state === "nomatch" ? `${total} of ${m.rows.length}` : "";
     f.scroll.setAttribute("aria-rowcount", String(m.shown.length + 1));
     f.scroll.setAttribute("aria-busy", String(state === "loading"));

@@ -768,7 +768,7 @@ function SheetHost({
 function EmptyInvite({ canChat, onStart }: { canChat: boolean; onStart(): void }): ReactElement {
   return (
     <View testID="sidebar-empty" style={st.empty}>
-      <Text style={st.emptyTitle}>Ask your Assistant</Text>
+      <Text style={st.emptyTitle}>Ask your agent</Text>
       <Text style={st.emptyText}>
         Start a chat. It keeps what you decide, and your team joins when you invite them.
       </Text>

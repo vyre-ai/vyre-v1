@@ -1,1 +1,0 @@
-- Adding a video call to an event now says when no link came back, and the event gets no call label.

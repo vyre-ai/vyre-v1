@@ -1,5 +1,7 @@
 // What this screen has been shown before, so that coming back never swaps an empty page for a full one: the last answer is drawn at once and the new one takes its place quietly.
 // It is kept per data source, so nothing of one Space or person is ever drawn for another.
+import type { Who } from "./render.ts";
+import type { SurfaceCtx } from "../surface.ts";
 import type { Branch, Feed, Named, Post, PostPage } from "./queries.ts";
 
 export interface Known {
@@ -30,4 +32,19 @@ export function preview(id: string, posts: Feed["posts"] | null, page: PostPage 
   }
   const found = page ? inPage(page).find((x) => x.postId === id) : undefined;
   return found ? { page: { post: found, above: [], replies: [] }, answers: (found as Partial<Branch>).replies ?? 0 } : null;
+}
+
+/** Who is here: you, the people and agents, and the projects. Kept for the next time as well. */
+export async function readNames(data: SurfaceCtx["data"], known: Known, who: Who): Promise<void> {
+  const [me, principals, projects] = await Promise.all([
+    data.get("session.me").catch(() => null),
+    data.get("session.principals").catch(() => null),
+    data.get("forum.projects").catch(() => null),
+  ]);
+  who.me = (me as Named | null)?.id ?? "";
+  who.names = new Map(((principals as Named[] | null) ?? []).map((p) => [p.id, p]));
+  who.projects = new Map(((projects as { id: string; title: string }[] | null) ?? []).map((p) => [p.id, p.title]));
+  known.me = who.me;
+  known.names = who.names;
+  known.projects = who.projects;
 }

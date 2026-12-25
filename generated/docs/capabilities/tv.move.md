@@ -11,13 +11,13 @@ Put a slide in another place
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (public) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/tv/move |
-| MCP tool | none |
+| MCP tool | tv_move (records, deferred) |
 | CLI | none |
 | Emits | tv.changed |
 

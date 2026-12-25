@@ -1,1 +1,0 @@
-- Records sidebar: on a Space with only Contacts, "Ask Vyre to set it up" is not shown a second time as "Ask Vyre" under Manage.

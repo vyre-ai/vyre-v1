@@ -1,1 +1,0 @@
-- The perf shard exports the web app for test/first-load.perf and test/instant.perf too: they drive a real browser against the export and failed with "VYRE_APP_DIST required" when a change selected them.

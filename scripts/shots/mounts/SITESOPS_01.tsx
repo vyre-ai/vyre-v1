@@ -13,7 +13,7 @@ const site = {
   siteId: "sit_cx",
   name: "Storefront",
   kind: "app",
-  owner: "usr_anem",
+  owner: "usr_amal",
   access: "space",
   blocked: false,
   deployed: true,
@@ -34,7 +34,7 @@ const site = {
     state: "ready",
     at: SAMPLE_NOW - 2 * 60 * M,
     finishedAt: SAMPLE_NOW - 2 * 60 * M + 47_000,
-    by: "usr_anem",
+    by: "usr_amal",
     commit: "a3f9c12e4b7d4c1d8e2f3a4b5c6d7e8f90a1b2c3",
     message: "Annual pricing on the plans page",
     branch: "main",
@@ -285,8 +285,8 @@ export default function Mount(): ReactNode {
       const a = answers[cap];
       return a ? a(input as Record<string, unknown>) : call(cap, input);
     };
-    s.data.nameOf = (id) => (id === "usr_anem" ? "Anem Fatima" : id);
-    s.data.me = { id: "usr_anem", name: "Anem Fatima" };
+    s.data.nameOf = (id) => (id === "usr_amal" ? "Amal Faris" : id);
+    s.data.me = { id: "usr_amal", name: "Amal Faris" };
     (s.data as unknown as { peek?: unknown }).peek = undefined;
     return s.data;
   }, [q, view]);

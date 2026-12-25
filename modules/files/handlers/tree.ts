@@ -234,7 +234,7 @@ export function optInt(ctx: Ctx, o: Record<string, unknown>, key: string): numbe
   return v;
 }
 
-function nid(ctx: Ctx, prefix: string): string {
+export function nid(ctx: Ctx, prefix: string): string {
   return `${prefix}_${mintUuid(ctx.now()).replaceAll("-", "")}`;
 }
 
@@ -481,7 +481,7 @@ function parseContent(ctx: Ctx, value: unknown): Content {
   return { kind: "blob", blobId: o.blobId };
 }
 
-function mustFolder(ctx: Ctx, id: string): Row {
+export function mustFolder(ctx: Ctx, id: string): Row {
   const row = one(ctx, "SELECT * FROM files_folder WHERE id = ?", id);
   if (!row) noFolder(ctx, id);
   return row;
@@ -547,7 +547,7 @@ function childCounts(ctx: Ctx, folderId: string): { fileCount: number; folderCou
   };
 }
 
-function canView(ctx: Ctx, type: "file" | "folder", row: Row): boolean {
+export function canView(ctx: Ctx, type: "file" | "folder", row: Row): boolean {
   return ctx.authorize({ perm: null, level: "view" }, { type, id: String(row.id) }).effect === "allow";
 }
 
@@ -752,7 +752,7 @@ export function folderOut(ctx: Ctx, row: Row): FolderOut {
   return out;
 }
 
-function insertFolder(
+export function insertFolder(
   ctx: Ctx,
   fields: {
     id: string;
@@ -895,7 +895,7 @@ function isRoot(row: Row): boolean {
   return !isNull(row.root_key);
 }
 
-function nameTaken(
+export function nameTaken(
   ctx: Ctx,
   parentId: string,
   name: string,
@@ -2490,12 +2490,17 @@ async function filesDelete(ctx: Ctx, input: unknown): Promise<{ deleted: boolean
   const file = mustFile(ctx, reqStr(ctx, o, "fileId"));
   if (!isNull(file.deleted_at)) return { deleted: true };
   guardAgentFile(ctx, file, "delete");
-  const now = ctx.now();
-  ctx.db.run("UPDATE files_file SET deleted_at = ?, updated_at = ? WHERE id = ?", now, now, file.id);
-  markTrash(ctx, "file", String(file.id), String(file.id), now);
-  dropRecent(ctx.db, String(file.id));
-  ctx.emit("file.deleted", `file/${String(file.id)}`, { fileId: String(file.id), folderId: String(file.folder_id) });
+  fileToTrash(ctx, String(file.id), String(file.folder_id));
   return { deleted: true };
+}
+
+/** One file goes to Trash by itself. Who may do that is settled by the caller. */
+export function fileToTrash(ctx: Ctx, fileId: string, folderId: string): void {
+  const now = ctx.now();
+  ctx.db.run("UPDATE files_file SET deleted_at = ?, updated_at = ? WHERE id = ?", now, now, fileId);
+  markTrash(ctx, "file", fileId, fileId, now);
+  dropRecent(ctx.db, fileId);
+  ctx.emit("file.deleted", `file/${fileId}`, { fileId, folderId });
 }
 
 async function filesRestore(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {

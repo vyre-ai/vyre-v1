@@ -84,7 +84,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const again = el.querySelector<HTMLInputElement>(`input[data-in="${field}"]`);
       again?.focus();
       const moved = (n: number | null): number | null => (n === null ? null : caretAfter(was, again!.value, n));
-      again?.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
+      if (again && again.type !== 'date') again.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
     }
     if (v === 'thread' && !lost && greet(D.thread) && !field) el.querySelector<HTMLInputElement>('input[data-in=draft]')?.focus();
     if (u.oops) {
@@ -265,6 +265,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         u.project.text = t.value;
         return;
       }
+      if (t.dataset['in'] === 'mday') {
+        if (u.ask.missed) u.ask.missed.day = t.value;
+        return;
+      }
       if (t.dataset['in'] === 'note') {
         u.ask.notes[t.dataset['id'] ?? u.ask.id] = t.value;
         return;
@@ -300,7 +304,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('.bs'))) leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !picksAWord(e)) leftName(e.target);
+    if (e.key !== 'Enter' || picksAWord(e)) return;
+    if (u.menu?.step === 'newchannel') el.querySelector<HTMLElement>('[data-a="cmcreate"]')?.click();
+    else leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('mousedown', (e) => {
     if (u.menu?.title && (e.target as Element).closest('.bs') && !(e.target as Element).closest('input')) e.preventDefault();

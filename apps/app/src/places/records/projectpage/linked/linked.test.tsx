@@ -185,7 +185,7 @@ test("CI runs: how each reads, the line under it, and the failure the fix card t
   assert.equal(failedRun([ok!, live!]), null);
   assert.match(
     fixAsk("Rivera account", bad!),
-    /^@Assistant the checks failed in Rivera account \(northwind\/website, Checks · tests: 3 tests failed/,
+    /^The checks failed in Rivera account \(northwind\/website, Checks · tests: 3 tests failed/,
   );
 });
 
@@ -447,7 +447,7 @@ test("the fix card asks the Assistant about the newest failure, and is absent wh
     assert.ok(textOf(find(root, "ci-fix")).includes("Checks failed on northwind/website"));
     await tap(root, "ci-fix-ask");
     assert.equal(asked.length, 1);
-    assert.match(asked[0]!, /^@Assistant the checks failed in Rivera account/);
+    assert.match(asked[0]!, /^The checks failed in Rivera account/);
   } finally {
     restore();
   }
@@ -577,7 +577,7 @@ test("with the page's own doors, a task, a pull request and the fix card go thro
       assert.deepEqual(seen, [
         "item:task:tsk_1",
         "url:https://github.com/northwind/website/pull/214",
-        "ask:@Assistant the checks failed i",
+        "ask:The checks failed in Rivera ac",
       ]);
     } finally {
       await act(async () => {

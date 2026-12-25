@@ -2,6 +2,7 @@
 import { given, raise, reach, visible } from "../projections.ts";
 import type { ForumCtx, Place, PostRow, Reach } from "../projections.ts";
 import { matching } from "../match.ts";
+import { NO_TOPIC, topicRow } from "../topics.ts";
 import { choicesOut } from "./choices.ts";
 import { filesOf } from "./files.ts";
 import { skillOn } from "./teach.ts";
@@ -19,12 +20,14 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
   const names = [...new Set(reactions.map((x) => x.reaction))];
   const files = filesOf(ctx, r.id);
   const skill = skillOn(ctx, r, withText);
+  const topic = r.topic_id ? topicRow(ctx, r.topic_id) : undefined;
   const choices = choicesOut(ctx, r.id);
   return {
     postId: r.id,
     rootId: r.root_id,
     ...(r.parent_id ? { parentId: r.parent_id } : {}),
-    place: r.place,
+    place: topic ? ("topic" as const) : r.place,
+    ...(topic ? { topic: { topicId: topic.id, name: topic.name, for: topic.audience } } : {}),
     ...(r.project_id ? { projectId: r.project_id } : {}),
     by: { kind: r.author_kind, id: r.author_id },
     ...(r.author_kind === "agent" ? { forPerson: r.person } : {}),
@@ -71,16 +74,18 @@ function rootsWith(ctx: ForumCtx, q: string): string[] {
 /** The part of a query that leaves out every post the caller may not read. */
 export function readable(ctx: ForumCtx, may: Reach): { where: string; args: unknown[] } {
   const used = ctx.db.all("SELECT DISTINCT project_id AS id FROM forum_post WHERE place = 'project'") as { id: string }[];
+  const topics = ctx.db.all("SELECT id FROM forum_topic") as { id: string }[];
   return {
-    where: "((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))",
-    args: [may.everyone ? 1 : 0, may.me, JSON.stringify(used.map((p) => p.id).filter(may.project))],
+    where:
+      "((topic_id IS NULL AND ((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))) OR topic_id IN (SELECT value FROM json_each(?)))",
+    args: [may.everyone ? 1 : 0, may.me, JSON.stringify(used.map((p) => p.id).filter(may.project)), JSON.stringify(topics.map((t) => t.id).filter(may.topic))],
   };
 }
 
 /** Posts, the one with the newest answer first. What the caller may not see is left out in the query, so a page is always full. */
 export async function feed(
   ctx: ForumCtx,
-  input: { place?: Place; projectId?: string; q?: string; match?: string; except?: string[]; cursor?: string; limit?: number },
+  input: { place?: Place | "topic"; topicId?: string; projectId?: string; q?: string; match?: string; except?: string[]; cursor?: string; limit?: number },
 ) {
   const may = await reach(ctx);
   if (input.projectId !== undefined && !may.project(input.projectId))
@@ -88,9 +93,15 @@ export async function feed(
   const open = readable(ctx, may);
   const where = ["parent_id IS NULL", open.where];
   const args: unknown[] = [...open.args];
-  if (input.place !== undefined) {
-    where.push("place = ?");
+  if (input.place === "topic") where.push("topic_id IS NOT NULL");
+  else if (input.place !== undefined) {
+    where.push("topic_id IS NULL AND place = ?");
     args.push(input.place);
+  }
+  if (input.topicId !== undefined) {
+    if (!may.topic(input.topicId)) raise(ctx, "validation.not_found", NO_TOPIC);
+    where.push("topic_id = ?");
+    args.push(input.topicId);
   }
   if (input.projectId !== undefined) {
     where.push("project_id = ?");

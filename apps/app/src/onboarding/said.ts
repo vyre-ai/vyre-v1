@@ -26,9 +26,9 @@ export const SAID: Partial<Record<CardKind, string>> = {
 };
 /** A hover note on the lock beside a title, where the step handles a secret. */
 export const LOCK: Partial<Record<CardKind, string>> = {
-  connect_ai: "Your sign-in goes into your Vault. The Assistant never sees it.",
+  connect_ai: "Your sign-in goes into your Vault. Your agents never see it.",
   space_ai: "Nothing crosses Spaces unless you say so.",
-  google_microsoft: "Secrets go into your Vault, restricted. The Assistant never sees them.",
+  google_microsoft: "Secrets go into your Vault, restricted. Your agents never see them.",
 };
 export const saidFor = (card: CardKind, welcome: string | null): string => welcome ?? SAID[card] ?? "";
 

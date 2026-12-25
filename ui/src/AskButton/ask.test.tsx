@@ -126,7 +126,7 @@ test("the picker lists every agent in the prototype's order: Suggested, Recent, 
     "# Recent",
     "Docs",
     "Intake",
-    "# Assistant",
+    "# Chief of Staff",
     "Assistant",
   ]);
   const agents = entries.filter((e) => e.kind === "agent");
@@ -151,7 +151,7 @@ test("the picker lists every agent in the prototype's order: Suggested, Recent, 
 
 test("with no suggestion and no history the picker is the assistant then the rest", () => {
   const entries = pickerEntries({ agents: AGENTS, current: ASSISTANT, suggested: null, recents: [] });
-  assert.deepEqual(names(entries), ["# Assistant", "Assistant", "# Agents", "Billing", "Intake", "Docs"]);
+  assert.deepEqual(names(entries), ["# Chief of Staff", "Assistant", "# Agents", "Billing", "Intake", "Docs"]);
 });
 
 test("a role-less suggested agent has one line; the suggested assistant is not listed twice", () => {
@@ -175,7 +175,7 @@ test("recents skip the shown and the suggested agent, repeats and unknown ids, a
     recents: ["a", "b", "ghost", "c", "d", "d", "e", "f"],
   });
   const list = names(entries);
-  const recent = list.slice(list.indexOf("# Recent") + 1, list.indexOf("# Assistant"));
+  const recent = list.slice(list.indexOf("# Recent") + 1, list.indexOf("# Chief of Staff"));
   assert.deepEqual(
     recent,
     ["C", "D", "E"],
@@ -454,7 +454,7 @@ test("the Assistant row is the real agent when the list has it, under the one na
   );
   assert.equal(out[0]?.assistant, true);
   const entries = pickerEntries({ agents: out, current: null, suggested: null, recents: [] });
-  assert.deepEqual(names(entries), ["# Assistant", "Assistant", "# Agents", "Billing"]);
+  assert.deepEqual(names(entries), ["# Chief of Staff", "Assistant", "# Agents", "Billing"]);
   assert.equal(withRealAssistant(AGENTS), AGENTS, "nothing to fix: the same list");
   const two = [stand, real, { id: "x", name: "Ann's Assistant" }];
   assert.equal(withRealAssistant(two), two, "ambiguous: left alone");

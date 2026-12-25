@@ -1,1 +1,0 @@
-- On a phone, old and reloaded links to Automations, Team and Apps open those screens instead of Home. Saved links to the old calendar and task list open the old Inbox and the old task list.

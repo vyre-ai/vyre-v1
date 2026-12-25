@@ -128,6 +128,7 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
           saved.push({ by: who.id, text, source, ...(keep === undefined ? {} : { keep }) });
           return { skill: { name: "taken", rev: 1 } };
         }
+        if (c === "projects.get") return { project: { title: `Title of ${(input as { projectId: string }).projectId}` } };
         if (c === "projects.list") return { projects: Object.keys(projects).map((p) => ({ projectId: p, recordId: `rec_${p}` })) };
         if (c === "agents.get") return { agent: { runtime: (input as { agentId: string }).agentId === OUTSIDE ? "outside" : "vyre" } };
         if (c === "engine.turns.list")
@@ -160,6 +161,8 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
 
   return {
     call,
+    /** what the host hands a module when it asks one of its own questions */
+    ctx: (cap: string, person: string): ForumCtx => ctxFor(cap, { id: person }),
     saved,
     /** the model the agent's running turn is on */
     model(m: string): void {

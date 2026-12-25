@@ -265,7 +265,7 @@ test("in a project nobody leads, a message naming nobody is answered by the writ
 
     // her Assistant, as her account makes one
     const pip = await newAgent(d, "Pip");
-    d.db!.run("UPDATE agents_agent SET kind = ?, ownerId = ? WHERE id = ?", "assistant", "usr_olivia", pip.id);
+    d.db!.run("UPDATE agents_agent SET kind = ?, ownerId = ?, chiefAt = 1 WHERE id = ?", "assistant", "usr_olivia", pip.id);
     await ok(d, "chat.post", { threadId: main, body: "And the footer, can someone check it?" });
     await waitFor(async () => turnsOf(pip.id) > 0 || null, 40_000, seen);
     assert.equal(turnsOf(pip.id), 1, "answered once");
@@ -292,7 +292,7 @@ test("everybody in a project is answered by their own Assistant, in a new projec
     // each has their own Assistant, as their account makes one
     const assistant = async (name: string, who: string) => {
       const a = await newAgent(d, name);
-      d.db!.run("UPDATE agents_agent SET kind = ?, ownerId = ? WHERE id = ?", "assistant", who, a.id);
+      d.db!.run("UPDATE agents_agent SET kind = ?, ownerId = ?, chiefAt = 1 WHERE id = ?", "assistant", who, a.id);
       return a.id;
     };
     const olivias = await assistant("Pip", "usr_olivia");

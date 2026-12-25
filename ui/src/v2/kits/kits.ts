@@ -3,6 +3,7 @@
 import { esc } from "../esc.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { Change, KitRow, Offer } from "./queries.ts";
+import { shape } from "../shape.ts";
 
 type Row = KitRow & { offer: Offer };
 interface State {
@@ -74,7 +75,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   const listHtml = (): string => {
     if (S.failed) return `<p class="kt-q">The list could not be read. <button class="kt-w" data-a="reload">Try again</button></p>`;
-    if (S.rows === null) return `<p class="kt-q">Loading.</p>`;
+    if (S.rows === null) return shape("rows", 5);
     if (S.rows.length === 0) return `<p class="kt-q">There is nothing ready-made to add yet.</p>`;
     return `<ul class="kt-list">${ordered(S.rows, S.company).map(rowHtml).join("")}</ul>`;
   };

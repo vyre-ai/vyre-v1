@@ -1,1 +1,0 @@
-An agent that tries to change its own open question is told again that the request waits for a person's answer, not that it has no access. It is still stopped, and an agent that cannot read the request learns nothing about it.

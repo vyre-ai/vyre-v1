@@ -181,6 +181,23 @@ test("an agent that has read something closed posts on the Forum without a quest
     assert.doesNotMatch(await posted(w.noah.token), /noted for me/, "Noah does not see what was only for its person");
   }));
 
+test("an agent that has read something closed is never the reason for a question about a Forum topic: the post is refused, or only its person reads it", { timeout: 600_000 }, () =>
+  world(async (w) => {
+    const read: Call = ["tasks_get", { taskId: w.closed }];
+    const open = async (topic: string, more: object): Promise<string> =>
+      ((await ok(w.d, w.owner.token, "forum.post" as never, { place: "topic", topic, body: "First", ...more, ...key() } as never)) as unknown as { post: { topic: { topicId: string } } }).post.topic.topicId;
+    const lunch = await open("Lunch", { topicFor: "everyone" });
+    const shared = await open("Salaries", { topicFor: "people", topicPeople: [w.noah.id] });
+    const say = async (body: string, to: object): Promise<string> => turn(w, await chat(w), read, ["forum_post", { place: "topic", body, ...to, ...key() }]);
+    for (const to of [{ topicId: lunch }, { topic: "Lunch" }, { topic: "Fresh", topicFor: "everyone" }]) assert.match(await say("widezebra", to), /More people would see this/, JSON.stringify(to));
+    assert.match(await say("closedzebra", { topicId: shared }), /There is no such topic/);
+    assert.match(await say("ownzebra", { topic: "Salaries" }), /"for":\s*\\*"me/, "it is told that only its person reads it");
+    const feed = async (token: string): Promise<string> => JSON.stringify(await ok(w.d, token, "forum.feed" as never, {} as never));
+    assert.match(await feed(w.owner.token), /ownzebra/);
+    assert.doesNotMatch(await feed(w.owner.token), /widezebra|closedzebra/);
+    assert.doesNotMatch(await feed(w.noah.token), /zebra/);
+  }));
+
 test("a post in a project waits for a yes when one who sees the project may not open what was read, and goes when all of them may", { timeout: 600_000 }, () =>
   world(async (w) => {
     const read: Call = ["tasks_get", { taskId: w.closed }];

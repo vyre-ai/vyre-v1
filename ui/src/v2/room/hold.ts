@@ -56,10 +56,22 @@ export interface HoldWords {
 export function holdView(raw: RawHold, w: HoldWords): HoldView {
   const view = readHold(raw, w);
   // the server's summary of a hold is often the question itself
-  // (the summary may use the agent's longer name: "Anna's Assistant" for "Assistant")
+  // (the summary may use the agent's longer name: "Anna's Assistant" for "Assistant", and begins the act with a capital letter)
   const said = view.what.replace(/\.$/, "");
-  const longer = said.endsWith(view.question) ? said.slice(0, -view.question.length) : null;
-  return longer !== null && /^([^.:!?]{0,40} )?$/.test(longer) ? { ...view, what: "" } : view;
+  const longer = said.toLowerCase().endsWith(view.question.toLowerCase()) ? said.slice(0, -view.question.length) : null;
+  return longer !== null && /^([^.:!?]{0,40} )?$/.test(longer) ? toYou({ ...view, what: "" }, w) : toYou(view, w);
+}
+
+/** A request made in your own name, by an automation you turned on, asks you plainly: "Send a request to an outside address?" */
+function toYou(hv: HoldView, w: HoldWords): HoldView {
+  const start = "You wants to ";
+  if (w.agent !== "You" || !hv.question.startsWith(start)) return hv;
+  const rest = hv.question.slice(start.length);
+  const question = `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
+  // the summary may be that same sentence, alone or with the person's name before it
+  const said = hv.what.replace(/[.?]$/, "");
+  const again = said === question || (said.endsWith(` wants to ${rest}`) && !/[.:!?]/.test(said.slice(0, -rest.length)));
+  return { ...hv, question: `${question}?`, ...(again ? { what: "" } : {}) };
 }
 
 function readHold(raw: RawHold, w: HoldWords): HoldView {
@@ -152,7 +164,7 @@ export async function loadHold(data: SurfaceData, task: string, words: HoldWords
   }
   if (hv.needsKey) {
     const res = (await read(hv.needsKey.kind === "read" ? "room.hold.key" : "room.hold.bind", { input: hv.needsKey.input })) as KeyRead | KeyBind | null;
-    if (res) onView(keyed(hv, hv.needsKey.kind, res, words), raw);
+    if (res) onView(toYou(keyed(hv, hv.needsKey.kind, res, words), words), raw);
   }
 }
 

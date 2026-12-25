@@ -1,5 +1,6 @@
 // Small helpers the leftover engine handlers share: row access, cursor paging, the contract's turn row.
 import type { EngineCtx } from "../../projections.ts";
+import { safeReason } from "../../../../lib/engine-said.ts";
 
 export type Row = Record<string, unknown>;
 export const rows = (ctx: Pick<EngineCtx, "db">, sql: string, ...args: unknown[]): Row[] =>
@@ -44,6 +45,9 @@ export interface TurnOut {
   ranOn?: Array<{ kind: "computer" | "server" | "space"; name: string; note?: string }>;
 }
 
+/** A row saved before its words were made safe is made safe as it is read (said.ts). */
+const safeError = (e: ErrShape): ErrShape => ({ ...e, message: safeReason(e.code, e.message) });
+
 /** The contract's turn row from an engine_turns row. */
 export function turnOf(r: Row): TurnOut {
   const accountRef = optStr(r["account_ref"]),
@@ -67,7 +71,7 @@ export function turnOf(r: Row): TurnOut {
     tokensIn: num(r["tokens_in"]),
     tokensOut: num(r["tokens_out"]),
     costMicros: num(r["cost_micros"]),
-    ...(error === undefined ? {} : { error: JSON.parse(error) as ErrShape }),
+    ...(error === undefined ? {} : { error: safeError(JSON.parse(error) as ErrShape) }),
     ...(nodeId === undefined ? {} : { nodeId }),
     ...(typeof r["stopped_by"] === "object" && r["stopped_by"] !== null
       ? { stoppedBy: r["stopped_by"] as NonNullable<TurnOut["stoppedBy"]> }

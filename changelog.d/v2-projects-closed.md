@@ -1,4 +1,0 @@
-- The chat of a task follows its task: someone outside a closed project cannot find it, open it, or write in it.
-- A coder can be started again in a chat that belongs to no project.
-- A run, its chat and a task under a task close with the project they belong to, and lists no longer show closed work to someone outside it.
-- A chat in a project can be started for chosen people in one step.

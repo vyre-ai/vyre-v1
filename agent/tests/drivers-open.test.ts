@@ -331,6 +331,42 @@ test("a turn ends by giving its session back warm; the next turn on the thread r
   assert.deepEqual(g.closed, [g.minted[0]?.sessionId], "the token is revoked when the session closes");
 });
 
+test("a warm hint opens exactly what the last message ran on, after the process had gone", async () => {
+  const g = rig({ pool: { idleMs: 0, now: () => clock } });
+  let clock = 1000;
+  const a = agent("#Dana_Claude", { model: "opus" });
+  await ask(g, "hello", a);
+  clock += 10;
+  await g.opener.pool.sweep(); // nobody wrote for a while: the process was closed
+  assert.equal(g.opener.pool.idleCount(), 0);
+
+  // what engine.warm sends: no model, nothing but who and where
+  const bare = { threadId: "T1", agent: { id: "intake", mode: "lead" }, asker: "dana", turnId: "t2", traceId: TRACE, account: ACCOUNTS["#Dana_Claude"] } as SessionSpec;
+  g.opener.warm(bare);
+  await g.opener.pool.settled();
+  assert.equal(g.launches.length, 2, "one process was started ahead of the message");
+
+  g.engine.receive({ threadId: "T1", author: { kind: "person", id: "dana" }, body: "hello" });
+  await g.engine.idle("T1");
+  assert.equal(g.launches.length, 2, "the message ran on the process the hint started");
+  await g.opener.close();
+});
+
+test("a warm hint with nothing to go on starts nothing: a thread never answered, another person, another account", async () => {
+  const g = rig();
+  const bare = (asker: string, threadId: string, ref = "#Dana_Claude"): SessionSpec =>
+    ({ threadId, agent: { id: "intake", mode: "lead" }, asker, turnId: "t", traceId: TRACE, account: { ...ACCOUNTS["#Dana_Claude"], ref } }) as SessionSpec;
+  g.opener.warm(bare("dana", "T1"));
+  await ask(g, "hello", agent("#Dana_Claude"));
+  await g.opener.pool.closeIdle();
+  g.opener.warm(bare("sam", "T1"));
+  g.opener.warm(bare("dana", "T9"));
+  g.opener.warm(bare("dana", "T1", "#Other"));
+  await g.opener.pool.settled();
+  assert.equal(g.launches.length, 1);
+  await g.opener.close();
+});
+
 test("two people never share a warm session, even on the same account and agent", async () => {
   const g = rig();
   const spec = (asker: string): SessionSpec =>

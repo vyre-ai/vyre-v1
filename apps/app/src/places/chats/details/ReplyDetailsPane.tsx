@@ -12,6 +12,7 @@ import { contextOf } from "./ReplyCard.tsx";
 import type { ReplyDetailsActions } from "./ReplyCard.tsx";
 import { peekReplyDetails } from "./read.ts";
 import type { ReadDetails } from "./read.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface ReplyDetailsPaneProps {
   messageId: string;
@@ -119,7 +120,7 @@ export function ReplyDetailsPane(p: ReplyDetailsPaneProps): ReactElement {
   if (read.status !== "ready") {
     return (
       <View testID="reply-details" style={st.wait}>
-        <Text style={st.note}>{read.status === "loading" ? "Loading" : "The details could not be read just now."}</Text>
+        {read.status === "loading" ? <Quiet /> : <Text style={st.note}>The details could not be read just now.</Text>}
         {read.status === "failed" ? (
           <TextButton label="Try again" testID="reply-details-retry" onPress={() => setTries((n) => n + 1)} />
         ) : null}

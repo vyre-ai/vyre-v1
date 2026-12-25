@@ -48,7 +48,7 @@ export function caption(n: Node, now: number): string {
   if (n.kind === "folder") {
     const dirs = n.folders ?? 0;
     const files = (n.count ?? 0) - dirs;
-    return [dirs ? plural(dirs, "folder", "folders") : "", files > 0 ? plural(files, "file", "files") : ""].filter(Boolean).join(", ") || "Empty";
+    return [dirs ? plural(dirs, "folder", "folders") : "", files > 0 ? plural(files, "file", "files") : ""].filter(Boolean).join(", ") || (n.from ? "" : "Empty"); // a connected folder nobody has read yet may not be empty
   }
   if (n.kind === "company") return n.count ? "Lists and shared files" : "Empty";
   if (n.kind === "list") return plural(n.count ?? 0, "row", "rows");

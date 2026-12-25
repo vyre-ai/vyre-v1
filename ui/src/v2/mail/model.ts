@@ -117,6 +117,8 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     const kind: Sent["kind"] = r.status === "held" ? "held" : r.status === "suppressed" ? "suppressed" : "sent";
     s.sent[id] = { kind, at: prev?.at ?? now(), ...(prev?.pin ? { pin: true } : {}), ...(to ? { to } : prev?.to ? { to: prev.to } : {}), ...(ch ? { ch } : {}), ...(r.note ? { note: r.note } : {}), ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}), ...(r.holdUntil !== undefined ? { holdUntil: waitsUntil(r.holdUntil) } : {}), ...(r.status === "sent" ? { gone: true } : {}), undoable: kind === "sent" && (r.undoable === true || r.holdUntil !== undefined) };
   };
+  /** The server would not drop a held send: the line stays, because it can still be approved and go out. */
+  const stillHeld = (id: string, held: Sent): void => { s.sent[id] = { ...held, note: "It could not be dropped, so it still waits for approval." }; s.open = null; };
   const fail = (id: string, note?: string): void => { s.sent[id] = { kind: "failed", at: now(), ...(note ? { note } : {}) }; };
   const said = (e: unknown): string | undefined => { const w = (e as { sentence?: unknown }).sentence; return typeof w === "string" ? w : undefined; };
   // one key for each press of Send; only a try again after a failure, with the same words, reuses it
@@ -195,8 +197,9 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
       case "retry": delete s.sent[id]; s.open = id; break;
       case "undo": {
         const st = s.sent[id]; if (!st) break;
+        if (st.kind === "held" && st.taskId && !(await tryAct("mail.withdraw", { id, taskId: st.taskId }))) { stillHeld(id, st); tell(); break; }
         delete s.sent[id]; if (id === "c1") s.cmp.edit = false; else if (id !== dayId) s.open = id;
-        if (st.kind === "held" && st.taskId) { await tryAct("mail.withdraw", { id, taskId: st.taskId }); act({ type: "undo", id }); tell(); break; }
+        if (st.kind === "held" && st.taskId) { act({ type: "undo", id }); tell(); break; }
         try { await host.data.act("mail.undo", { id, ...(st.messageId ? { messageId: st.messageId } : {}) }); delete keys[id]; act({ type: "undo", id }); await reread(id); }
         catch (e) {
           // the product said no, in plain words ("It has already gone out"): the line comes back, with those words, and no Undo
@@ -214,9 +217,9 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
       }
       case "leave": {
         const held = s.sent[id], n = allNeeds().find((x) => x.id === id);
+        if (held?.kind === "held" && held.taskId) { if (!(await tryAct("mail.withdraw", { id, taskId: held.taskId }))) { stillHeld(id, held); tell(); break; } }
+        else if (!n?.held && !(await tryAct("mail.discard", { id, ...(n?.send ? { send: n.send } : {}) }))) { s.note[id] = "It could not be left. The draft is still there."; s.open = id; changed(); break; }
         s.sent[id] = { kind: "left", at: now() }; s.open = null;
-        if (held?.kind === "held" && held.taskId) await tryAct("mail.withdraw", { id, taskId: held.taskId });
-        else if (!n?.held) await tryAct("mail.discard", { id, ...(n?.send ? { send: n.send } : {}) });
         act({ type: "undo", id, leave: true }); tell(); break;
       }
       case "heart": s.heart[id] = { s: "kept" }; changed(); try { await host.data.act("mail.heart", { id, on: true }); } catch { delete s.heart[id]; } act({ type: "heart", id, on: true }); break;
@@ -285,6 +288,14 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     const v = s.view;
     const askId = Object.keys(s.heart).find((k) => s.heart[k]?.s === "ask");
     const writeVerb = /^(tell|ask|email|write to|text|let|remind)\b/i.test(x);
+    // What the product cannot do for these words is not taken: they stay the message box's, which hands them to the person's own agent.
+    const can = (name: string): boolean => host.data.answers?.(name) ?? true;
+    const need = askId || s.rules ? "mail.rule"
+      : v === "day" ? (day?.ask && !s.sent[day.ask.id] && /thursday|monday|move|keep|yes|instead|rather|prefer/i.test(x) && !/^add\b/i.test(x) ? "day.answer" : "day.find")
+      : !writeVerb && ((s.cmp.draft && !s.sent["c1"]) || (s.open && s.drafts[s.open] && !s.sent[s.open])) ? "mail.reword"
+      : !writeVerb && /^(find|search|where|show|look)\b|\b(last week|sent me|attached)\b/i.test(x) ? "mail.find"
+      : "mail.compose";
+    if (!can(need)) return false;
     const run = async (): Promise<void> => {
       if (askId) { s.heart[askId] = { s: "noted", why: x }; await host.data.act("mail.rule", { id: askId, why: x, from: "not-like-this" }); act({ type: "rule", id: askId, why: x, from: "not-like-this" }); }
       else if (s.rules) { const r = cap(x); mail!.rules.custom.push(r); await host.data.act("mail.rule", { key: "custom", value: r }); act({ type: "rule", key: "custom", value: r }); }

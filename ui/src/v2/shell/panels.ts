@@ -1,4 +1,7 @@
 // Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
+import type { Older, OlderId } from "../older.ts";
+import { missedHtml } from "./missed.ts";
+import type { MissedState } from "./missed.ts";
 import type { Agent, Ask, CatchUp, Hit, Person, Project, SpaceRef } from "./types.ts";
 import { ago } from "../forum/render.ts";
 import { knownName } from "../faces/shapes.ts";
@@ -54,6 +57,8 @@ export interface TrayOpts {
   now?: number | undefined;
   /** The choice picked on each question, not yet approved. */
   picked?: Record<string, string> | undefined;
+  /** The answer being given to a goal that missed its date. */
+  missed?: MissedState;
 }
 /** The need-you panel: one card per question, in one form: a face, the question, the project it belongs to, what waiting costs, then Approve and the project. */
 export function trayHtml(o: TrayOpts): string {
@@ -82,7 +87,7 @@ export function trayHtml(o: TrayOpts): string {
       const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
       const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
       const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Approve" : a.action)}</button>`;
-      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}<div class="nacts">${main}${a.link || a.start ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div></div>`;
+      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
     })
     .join("");
   const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {
@@ -109,15 +114,21 @@ export function paletteHtml(o: PaletteOpts): string {
   const rows = o.hits
     .map((h, i) => `<button class="pal-r${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
     .join("");
-  const ask = o.q.trim() ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b><span class="dim">Vyre picks who</span></button>` : "";
+  const ask = o.q.trim() ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
   return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="Search"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="Ask anyone, or go anywhere" value="${esc(o.q)}" autocomplete="off" aria-label="Search"></label><div class="pal-l" role="listbox">${rows}${ask}</div></div>`;
 }
 
 /** The last places looked at, under the back or forward arrow. */
 /** What + on Home offers. */
-export function addMenuHtml(x: number, y: number, dashboard = false): string {
+export function addMenuHtml(x: number, y: number, dashboard = false, screens = true): string {
   const row = (act: string, icon: string, label: string): string => `<button data-act="${act}" role="menuitem">${ic(icon)}<span>${label}</span></button>`;
-  return `<div class="sg-menu x7-addm" role="menu" aria-label="Add" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${row("add-project", "plus", "New project")}${row("add-screen", "panes", "New screen")}${dashboard ? "" : row("add-dashboard", "panes", "Dashboard")}</div>`;
+  return `<div class="sg-menu x7-addm" role="menu" aria-label="Add" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${row("add-project", "plus", "New project")}${screens ? row("add-screen", "panes", "New screen") : ""}${dashboard ? "" : row("add-dashboard", "panes", "Dashboard")}</div>`;
+}
+
+/** The chats with something not read, under the envelope. Their numbers add up to the one on it; a chat with only new replies has none. */
+export function unreadMenuHtml(rows: ReadonlyArray<{ threadId: string; title: string; unread: number }>, x: number, y: number): string {
+  const body = rows.map((r) => `<button data-act="open-unread" data-id="${esc(r.threadId)}" data-title="${esc(r.title)}" role="menuitem"><span>${esc(r.title)}</span>${r.unread > 0 ? `<b>${r.unread}</b>` : ""}</button>`).join("");
+  return `<div class="sg-menu x7-unread" role="menu" aria-label="New messages" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${body}</div>`;
 }
 
 export function historyHtml(items: Array<{ index: number; title: string; here: boolean }>, x: number, y: number): string {
@@ -125,9 +136,12 @@ export function historyHtml(items: Array<{ index: number; title: string; here: b
   return `<div class="sg-menu x7-hist" role="menu" aria-label="History" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${rows}</div>`;
 }
 
-/** The space-name nav menu: all sections by name, anchored to the button that opened it. */
-export function navHtml(x: number, y: number): string {
-  const row = (k: string, icon: string, label: string): string =>
+/** Sections of the menu that still open on a page of the app as it was. */
+export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { chats: "chat-all", calendar: "calendar", tasks: "tasks" };
+
+/** The space-name nav menu: all sections by name, anchored to the button that opened it. A section this person can not open here is left out. */
+export function navHtml(x: number, y: number, older?: Older): string {
+  const row = (k: string, icon: string, label: string): string => OLD_SECTIONS[k] && typeof older?.(OLD_SECTIONS[k]) !== "function" ? "" :
     `<button data-act="open-tool" data-k="${k}" role="menuitem">${ic(icon)}<span>${label}</span></button>`;
   return `<div class="sg-menu x7-navm" role="menu" aria-label="Go to" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">`
     + row("chats", "compose", "Chats")

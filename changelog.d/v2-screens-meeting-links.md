@@ -1,1 +1,0 @@
-- A meeting planned with Google Meet or Teams now gets its link. With no Google or Microsoft calendar connected, Vyre says so before anything is planned and suggests a huddle. A Zoom invitation carries its link.

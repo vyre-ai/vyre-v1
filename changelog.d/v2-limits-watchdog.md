@@ -1,1 +1,0 @@
-- Watchdog takes rules in plain words, for a project, one chat or the whole Space: "tell me if spending passes $300 in a day", "tell me if more than 5 tasks are late". Vyre shows what it understood, reads only what the writer of the rule may see, and tells them once when the rule is broken. A rule it cannot check yet is refused with examples, not saved.

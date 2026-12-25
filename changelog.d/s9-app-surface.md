@@ -1,1 +1,0 @@
-- The app surface (first slice) is ported from the prototype: the gallery of apps agents built, the proposal for a new one with Build it, and one deployed site or app as its own page with preview, deploys, logs and variables. A secret variable is never shown; the Vault holds it.

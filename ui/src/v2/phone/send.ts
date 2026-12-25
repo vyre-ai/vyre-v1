@@ -1,4 +1,5 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
+import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld } from '../outbox.ts';
 import type { Unsent } from '../outbox.ts';
 import { leadOfProject } from '../room/project-data.ts';
@@ -100,7 +101,7 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
   if (accounts && accounts.count === 0) return h.failed(text, NO_AI);
   const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
-  if (!who) return h.failed(text, 'There is no Assistant in this Space yet.');
+  if (!who) return h.failed(text, NO_AGENT_LINE);
   const started = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
   if (!started?.threadId) throw new Error('no thread');
   await say(h, `c:${started.threadId}`, text, first);

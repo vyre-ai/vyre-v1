@@ -1,1 +1,0 @@
-- When you sign in again, a goal check-in that was waiting for your OK to use a paid key now starts straight away instead of up to an hour later.

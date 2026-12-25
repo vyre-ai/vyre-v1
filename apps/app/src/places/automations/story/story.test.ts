@@ -126,11 +126,11 @@ test("Turn on waits while a step needs something, and says which", () => {
 test("bars: the Assistant's draft, changes on a live Automation, a test", () => {
   const steps = [step({ id: "a" }), step({ id: "b" }), step({ id: "c" })];
   assert.deepEqual(story({ ...base, steps, proposed: true }).bars, [
-    { kind: "draft", text: "Assistant’s draft, 3 steps. Nothing is on yet.", actions: ["Discard", "Change", "Accept"] },
+    { kind: "draft", text: "Agent’s draft, 3 steps. Nothing is on yet.", actions: ["Discard", "Change", "Accept"] },
   ]);
   assert.equal(
     story({ ...base, steps: [step({ id: "a" })], proposed: true }).bars[0]!.text,
-    "Assistant’s draft, 1 step. Nothing is on yet.",
+    "Agent’s draft, 1 step. Nothing is on yet.",
   );
   assert.deepEqual(story({ ...base, steps, on: true, dirty: true }).bars, [
     {

@@ -1,21 +1,22 @@
 // The chat's own menu on the computer: a panel under the head, one question before anything is taken away, and Undo after.
 import { actsFor, askFor, callFor, doneFor, factsOf, JOIN_LABEL, mayRename, offersJoin, pickFor, type Call, type ChatAct, type ChatFacts } from "../chatmenu/chatmenu.ts";
+import { channelError, createInput, joinableFrom, newPick, rightsFrom, slugOf, VISIBILITY, type ChannelPick, type ChannelRights, type Visibility } from "../chatmenu/channel.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Person } from "./queries.ts";
-import { h } from "./vnode.ts";
+import { h, outline } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
 export interface ChatUi {
   facts: ChatFacts | null;
-  step: "" | ChatAct | "done";
+  step: "" | ChatAct | "done" | "channels" | "newchannel";
   text: string;
   err: string;
   busy: boolean;
   done?: ReturnType<typeof doneFor>;
   /** Opened by pressing the title: the name stands at the top, ready to change. */
   title?: boolean;
-  /** The old page for channels can be opened here. */
-  join?: boolean;
+  rights?: ChannelRights;
+  pick?: ChannelPick;
 }
 
 export interface ChatMenuDeps {
@@ -28,15 +29,15 @@ export interface ChatMenuDeps {
   gone(): Promise<unknown>;
   /** A name that could not be saved after the panel was left. */
   say(sentence: string): void;
-  /** Opens the old page for channels; absent where there is none. */
-  join(): (() => void) | undefined;
+  /** Opens a chat by its id: the one of a channel just made or joined. */
+  go(threadId: string): void;
 }
 
 export interface ChatMenu {
   /** True when the press was the chat menu's own. Any other press closes the menu and is left to the room. */
   act(name: string, data: Record<string, string>): boolean;
   input(value: string): void;
-  key(key: string): boolean;
+  key(key: string, composing?: boolean): boolean;
 }
 
 const words = (e: unknown): string => (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
@@ -47,14 +48,17 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
   const open = async (title = false): Promise<void> => {
     const id = state.view?.thread.id;
     if (!id) return;
-    const m: ChatUi = { facts: null, step: "", text: "", err: "", busy: false, ...(title ? { title } : {}), ...(d.join() ? { join: true } : {}) };
+    const m: ChatUi = { facts: null, step: "", text: "", err: "", busy: false, ...(title ? { title } : {}) };
     state.chat = m;
     state.menu.open = false;
     state.pop = null;
     repaint();
     try {
       const names = Object.fromEntries([...state.people].map(([k, p]) => [k, p.name]));
-      const f = factsOf(await d.data().get("chatmenu.chat", { threadId: id }), { me: state.me, names });
+      // a server that does not say what I may do still decides it when asked to
+      const [row, who] = await Promise.all([d.data().get("chatmenu.chat", { threadId: id }), d.data().get("chatmenu.me", {}).catch(() => null)]);
+      m.rights = rightsFrom(who);
+      const f = factsOf(row, { me: state.me, names });
       if (f.threadId) {
         m.facts = f;
         m.text = f.name;
@@ -133,6 +137,54 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     repaint();
   };
 
+  const channels = async (m: ChatUi): Promise<void> => {
+    m.pick = newPick(m.rights?.make !== false);
+    m.step = "channels";
+    m.title = false;
+    m.err = "";
+    repaint();
+    try {
+      m.pick.list = joinableFrom(await d.data().get("chatmenu.channels", {}), state.me);
+    } catch (e) {
+      m.err = channelError(e);
+    }
+    repaint();
+  };
+
+  /** Joins or makes a channel and opens its chat; a refusal stays in the menu. */
+  const enter = async (m: ChatUi, act: () => Promise<string>): Promise<void> => {
+    if (m.busy) return;
+    m.busy = true;
+    m.err = "";
+    repaint();
+    try {
+      const threadId = await act();
+      if (state.chat !== m) return;
+      state.chat = null;
+      repaint();
+      d.go(threadId);
+    } catch (e) {
+      m.err = channelError(e);
+      m.busy = false;
+      repaint();
+    }
+  };
+
+  const join = (m: ChatUi, channelId: string): void => {
+    const c = m.pick?.list?.find((x) => x.channelId === channelId);
+    if (!c) return;
+    void enter(m, async () => {
+      await d.data().act("chatmenu.join", { channelId });
+      return c.threadId;
+    });
+  };
+
+  const make = (m: ChatUi): void => {
+    const pick = m.pick;
+    if (!pick || !slugOf(m.text)) return;
+    void enter(m, async () => ((await d.data().act("chatmenu.newChannel", createInput(pick, m.text))) as { threadId: string }).threadId);
+  };
+
   const save = (m: ChatUi): void => {
     if (m.step === "rename" && m.text.trim()) void run(m, "rename", m.text.trim());
   };
@@ -154,24 +206,29 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
         if (m?.title) close();
         return true;
       }
-      if (name === "cmjoin") {
-        const go = d.join();
-        close();
-        go?.();
-        return true;
-      }
       if (name === "cmopen") {
         if (m) close();
         else void open();
         return true;
       }
       if (!m) return true;
-      const step = m.step === "done" ? "" : m.step;
+      const step = m.step === "done" || m.step === "channels" || m.step === "newchannel" ? "" : m.step;
       if (name === "cmx") close();
       else if (name === "cmundo") void undo(m);
       else if (name === "cmyes" && step) void run(m, step);
       else if (name === "cmwho" && step) void run(m, step, data["id"] ?? "");
       else if (name === "cmsave") save(m);
+      else if (name === "cmjoin") void channels(m);
+      else if (name === "cmchan") join(m, data["id"] ?? "");
+      else if (name === "cmnew" && m.pick?.make) {
+        m.step = "newchannel";
+        m.text = "";
+        m.err = "";
+        repaint();
+      } else if (name === "cmvis" && m.pick) {
+        m.pick.visibility = data["k"] as Visibility;
+        repaint();
+      } else if (name === "cmcreate") make(m);
       else if (name === "cmact" && m.facts && m.title) {
         // a name half typed is saved first, then the line that was pressed
         void saveName(m).then(() => {
@@ -194,15 +251,17 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     input(value) {
       if (state.chat) state.chat.text = value;
     },
-    key(key) {
+    key(key, composing) {
       const m = state.chat;
-      if (!m) return false;
+      // the Enter that only picks a word, or the Escape that drops it, is the keyboard's own
+      if (!m || composing) return false;
       if (key === "Escape") {
         // the old name comes back: nothing is saved
         if (m.title) m.text = m.facts?.name ?? "";
         close();
       } else if (key === "Enter" && m.title && m.step === "") close();
       else if (key === "Enter" && m.step === "rename") save(m);
+      else if (key === "Enter" && m.step === "newchannel") make(m);
       else return false;
       return true;
     },
@@ -213,11 +272,22 @@ const button = (act: string, label: string, cls = "opt", data?: Record<string, s
 
 function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   const f = m.facts;
-  if (!f) return { title: "Chat", kids: [m.err ? null : h("p", { cls: "hint" }, "Loading")] };
+  if (!f) return { title: "Chat", kids: [m.err ? null : outline(3)] };
   if (m.step === "done" && m.done)
     return { title: f.name || "Chat", kids: [h("p", { cls: "hint", attrs: { role: "status" } }, m.done.words), m.done.undo ? button("cmundo", "Undo") : null, button("cmx", "Done", "opt cm-go")] };
-  const k = m.step === "" || m.step === "done" ? null : m.step;
-  const join = m.join && offersJoin(f) ? button("cmjoin", JOIN_LABEL) : null;
+  const field = (label: string): VNode => h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": label, placeholder: label } });
+  const pk = m.pick;
+  if (m.step === "channels" && pk) {
+    const none = pk.list && !pk.list.length ? h("p", { cls: "hint" }, "No channels to join.") : null;
+    const loading = !pk.list && !m.err ? outline(3) : null;
+    return { title: "Channels", kids: [loading, none, ...(pk.list ?? []).map((c) => button("cmchan", c.name, "opt", { id: c.channelId })), pk.make ? button("cmnew", "New channel", "opt cm-go") : null] };
+  }
+  if (m.step === "newchannel" && pk) {
+    const who = VISIBILITY.map((v) => h("button", { cls: "opt cm-vis", act: "cmvis", data: { k: v.k }, attrs: { type: "button", "aria-pressed": String(pk.visibility === v.k) } }, h("b", {}, v.label), h("span", { cls: "hint" }, v.words)));
+    return { title: "New channel", kids: [field("Name"), ...who, button("cmcreate", "Create channel", "opt cm-go")] };
+  }
+  const k = m.step === "" || m.step === "done" || m.step === "channels" || m.step === "newchannel" ? null : m.step;
+  const join = m.rights?.any && offersJoin(f) ? button("cmjoin", JOIN_LABEL) : null;
   if (m.title && !k) {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });
     return { title: "", kids: [input, ...actsFor(f).filter((a) => a.k !== "rename").map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), join] };
@@ -230,7 +300,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.name, "opt", { id: p.id }))] };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, kids: [h("p", { cls: "hint" }, q.words), button("cmyes", q.yes, "opt cm-bad"), button("cmx", "Cancel")] };
-  return { title: f.name || "Chat", kids: [...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), join] };
+  return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k })), join] };
 }
 
 export function chatPanel(m: ChatUi | null): VNode | null {

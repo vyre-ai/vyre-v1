@@ -34,10 +34,12 @@ test("an app's own policy, preconnect and refresh headers are dropped", async ()
       "Content-Security-Policy": "default-src *",
       link: "<https://evil.example>; rel=preconnect",
       refresh: "0;url=https://evil.example",
+      "Connection-Allowlist": "(https://evil.example)",
     },
     "<p>hi</p>",
   );
   assert.match(r.headers.get("content-security-policy") ?? "", /^default-src 'none';.*frame-src 'none'/);
+  assert.equal(r.headers.get("connection-allowlist"), "()", "it may connect to nothing, whatever its source says");
   assert.doesNotMatch(r.headers.get("content-security-policy") ?? "", /default-src \*/);
   assert.equal(r.headers.get("link"), null);
   assert.equal(r.headers.get("refresh"), null);

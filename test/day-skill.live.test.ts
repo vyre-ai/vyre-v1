@@ -4,6 +4,7 @@ import test from "node:test";
 import { as, join } from "./support/people.ts";
 import { modelled, ok, pumped } from "./support/model-space.ts";
 import { obey } from "./support/obey.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -19,7 +20,7 @@ for (const who of ["a team agent", "the owner\x27s Assistant"] as const)
       const agent: string =
         who === "a team agent"
           ? (await call("agents.create", { name: "Hand", role: "Helps", sharing: "everyone" })).agent.agentId
-          : await pumped(d, "the Assistant", async () => ((await call("agents.list", { section: "personal", limit: 100 })).agents as Any[]).find((a) => a.role === "assistant")?.agentId ?? null);
+          : await ownAgent(call);
       await call("schema.apply", { ops: [{ op: "type.create", type: "customer", def: { title: "Customer", plural: "Customers", icon: "table", titleField: "name", fields: [{ key: "name", type: "text", title: "Name" }, { key: "papers", type: "files", title: "Papers" }] } }], ...key() });
       const recordId: string = (await call("records.create", { type: "customer", fields: { name: "Fox Ltd" }, ...key() })).record.id;
       const cards = async (): Promise<string[]> => ((await call("tasks.list", { scope: "all", limit: 500 })).tasks as Any[]).filter((t) => t.kind === "approve").map((t) => `${t.title} | ${t.why} | ${t.blocks?.[0]?.data?.input?.folderId ?? ""}`);

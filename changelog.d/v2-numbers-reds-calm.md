@@ -1,1 +1,0 @@
-- After a task or a chat moves, an open screen reads less again: what you set up (connections, people, numbers, calendars, mailboxes) is left as it is.

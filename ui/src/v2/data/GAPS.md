@@ -23,3 +23,4 @@
 
 - Live answers are empty, never the sample: a query with no capability behind it (data.held, data.edits, and the actions in the list above) returns an empty list, null or { ok: false }. A table that cannot be read says so in words.
 - data.edit-cells maps to records.update_many. Checked on the preview Space as the owner (Jordan): records.update_many and records.update both accepted a write of a Customers cell (the same value, so nothing changed). Both need records.edit, so a person is not refused.
+- `drawn` on a table and its columns is set by `sample.ts` only. Every rule that belongs to the sample tables (whole seats, a rating of 1 to 5, the three owners, sources guessed by table name, the first saved view) asks for it, so a company's own table never meets them. `real.test.ts` holds this. For a real table these are hidden until something answers them: open the source, Vault sign-in, move into this Space, save as a view (rows 7 and 8 above).

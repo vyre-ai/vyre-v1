@@ -114,7 +114,7 @@ export async function openAnswerTask(ctx: CfCtx, c: Conflict, plain: boolean): P
     title: plain ? `Pick the value for ${c.field}` : `Confirm the change to ${c.field}`,
     summary: plain
       ? "Two edits collided on a Restricted field. Pick one; nothing is sent to an AI provider."
-      : "Your assistant compared both edits and proposed a choice. Nothing changes until you confirm.",
+      : "Your agent compared both edits and proposed a choice. Nothing changes until you confirm.",
     blocks: [
       {
         type: "conflict_choice",
@@ -199,7 +199,7 @@ async function runAssistant(ctx: CfCtx, c: Conflict): Promise<{ runId: string }>
     owner: c.person,
   })) as { runId?: string } | null;
   const runId = started?.runId;
-  if (!runId) raise(ctx, "internal.unexpected", "The assistant run was not started.");
+  if (!runId) raise(ctx, "internal.unexpected", "The agent run was not started.");
   ctx.db.run("UPDATE conflicts_detail SET run_id = ? WHERE conflict_id = ?", runId, c.conflictId);
   try {
     const proposal = await portsNow().assistant(ctx, {

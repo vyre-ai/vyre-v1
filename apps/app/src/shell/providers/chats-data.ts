@@ -28,6 +28,7 @@ import { workspaceData } from "./workspace-data.ts";
 import { browserData } from "./browser-data.tsx";
 import { adminPages, adminTarget } from "./settings-admin.ts";
 import { requestChannelSheet } from "../../places/chats/channels/request.ts";
+import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 
 export interface ChatsActions {
   /** Open a chat or channel's thread in the main column. */
@@ -83,6 +84,10 @@ export function composerLists(list: readonly Principal[], meId: string, assistan
   }
   return { people, agents, commands: ["later", "memory", "fork"] };
 }
+
+/** The person's own agent for the composer, or nothing when they have none. */
+export const ownAgent = (rt: { assistant: { id: string; name: string } }): OwnAssistant | undefined =>
+  rt.assistant.id === NO_AGENT_ID ? undefined : { id: rt.assistant.id, name: rt.assistant.name };
 
 let keySeq = 0;
 const newKey = (): string => `k_${Date.now().toString(36)}_${(keySeq++).toString(36)}`;
@@ -281,8 +286,8 @@ export function conversationData(
     workspace: workspaceOf(rt),
     memory: chatMemory(rt, a),
     assistantId: rt.assistant.id,
-    lists: composerLists(principals, rt.me.id, { id: rt.assistant.id, name: rt.assistant.name }),
-    directory: candidates(principals, rt.me.id, { id: rt.assistant.id, name: rt.assistant.name }),
+    lists: composerLists(principals, rt.me.id, ownAgent(rt)),
+    directory: candidates(principals, rt.me.id, ownAgent(rt)),
     newKey,
     mayChat: allows(rt, GATE.newChat),
     ...(rt.typing

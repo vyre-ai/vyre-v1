@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.2",
+  "version": "2.0.1-beta.3",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Press Enter and your words are there at once.",
-    "In Files you can add, rename, move, share and delete.",
-    "Chat: Stop and the other buttons work with a normal press while an agent writes.",
-    "An old chat answers again, also when its saved copy is gone.",
-    "Press the title of a chat to rename it. A chat window has one menu."
+    "Vyre opens much faster, and a chat you opened before is on the screen at once.",
+    "Find words in a chat with Cmd F.",
+    "Agents find the right tool from everyday words far more often.",
+    "A request that waits for your OK now shows in its chat, with Allow and Deny.",
+    "Forum topics are down the side. Start one by typing its name."
   ]
 }

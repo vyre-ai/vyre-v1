@@ -15,6 +15,7 @@ import { useMenu } from "../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../ui/src/Row/index.tsx";
 import { Segmented } from "../../../../ui/src/Segmented/index.tsx";
 import { TextField } from "../../../../ui/src/TextField/index.tsx";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 
 export type Call = (cap: string, input: unknown) => Promise<unknown>;
 export interface HubConnection {
@@ -183,7 +184,7 @@ export function AppHubsView({ connections, servers, onConnect, onDisconnect }: A
     if (!here) continue;
     const server = servers[c.name];
     if (!server) {
-      rows.push(<Row key={`${c.connectionId}-wait`} id={`hub-wait-${c.name}`} title="Loading the apps" />);
+      rows.push(<Quiet key={`${c.connectionId}-wait`} size={16} testID={`hub-wait-${c.name}`} />);
       continue;
     }
     if (!server.ok) {

@@ -85,9 +85,9 @@ export async function mayWrite(ctx: StateCtx): Promise<void> {
   }
   if (!on)
     throw fail("permission.no_grant", ctx.trace.traceId, {
-      message: "This person has not let the assistant mark things for them.",
+      message: "This person has not let their agent mark things for them.",
       next: [
-        { kind: "contact_admin", label: "Ask them to turn on Let my assistant mark things for me, in their settings" },
+        { kind: "contact_admin", label: "Ask them to turn on Let my agent mark things for me, in their settings" },
       ],
     });
 }

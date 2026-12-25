@@ -1,4 +1,0 @@
-- What a number means is now written down once. Agents suggest it, an admin approves it, and everyone gets the same figure. A number nobody has defined is asked about, never made up.
-- A goal can follow a shared number. It reads it as the goal owner, and when someone changes what the number means, it waits for the owner to accept the new meaning.
-- A busy Space is much quicker: the side lists refresh at most every 5 seconds for other people's changes. Your own actions, the open chat and the open table still update at once.
-- A link to a project or chat now opens it at once after a reload, without waiting for the rest of the app to load.

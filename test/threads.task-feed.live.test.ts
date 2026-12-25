@@ -55,6 +55,9 @@ test("a task's feed wakes the agent named and nudges once, and a reply to a pers
     });
     await said(d, mine.threadId, /Reply to: @Lead any thoughts/);
 
+    // the reminder is written for the agent alone, so it is read from what is stored, not from a person's screen
+    const stored = (threadId: string): string[] =>
+      (d.db!.all("SELECT body FROM chat_message WHERE thread = ?", threadId) as Array<{ body: string }>).map((r) => r.body);
     // an agent's task: a turn that ends with no status change is nudged once, then left for the clock
     const theirs = (
       await call(d, "tasks.create", {
@@ -67,15 +70,13 @@ test("a task's feed wakes the agent named and nudges once, and a reply to a pers
       await d.hooks?.pump?.();
       const t = (await call(d, "tasks.get", { taskId: theirs.id })).data.task;
       return t.threadId
-        ? ((await bodies(d, t.threadId)).find((m) =>
-            /Your turn ended without handing the task on/.test(m.body ?? ""),
-          ) ?? null)
+        ? (stored(t.threadId).find((b) => /Your turn ended without handing the task on/.test(b)) ?? null)
         : null;
     });
     assert.ok(nudge);
     const threadOfTask = (await call(d, "tasks.get", { taskId: theirs.id })).data.task.threadId as string;
     const count = async () =>
-      (await bodies(d, threadOfTask)).filter((m) => /Your turn ended without handing/.test(m.body ?? "")).length;
+      stored(threadOfTask).filter((b) => /Your turn ended without handing/.test(b)).length;
     await waitFor(async () => {
       await d.hooks?.pump?.();
       return seen.filter((s) => s.threadId === threadOfTask).length >= 2 ? true : null;

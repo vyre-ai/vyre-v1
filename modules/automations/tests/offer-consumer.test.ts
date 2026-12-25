@@ -159,7 +159,7 @@ test("an offer is shown only when the person's assistant can finish it", async (
   assert.equal(out.find((o) => o.itemId === "vit_ok")!.text, "Set up Acme for Automations?");
   assert.match(
     out.find((o) => o.itemId === "vit_grant")!.text,
-    /Set up Cedar for Automations\?.*assistant.*allowed to build connectors/i,
+    /Set up Cedar for Automations\?.*agent.*allowed to build connectors/i,
     "an admin is told the one thing pressing Set up also does",
   );
 });

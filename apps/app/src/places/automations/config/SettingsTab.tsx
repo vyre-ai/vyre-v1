@@ -30,6 +30,7 @@ import { useSaved } from "./saved.ts";
 import { shareRows } from "../../../share/rows.ts";
 import type { AccessRow, SharesOut } from "../../../share/rows.ts";
 import { copyItemLink, sheetDirectory, withNotify } from "../../../share/rows.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 export { shareRows };
 export type { AccessRow };
 
@@ -157,7 +158,7 @@ export function SettingsTab({
         <>
           <Lab>Provider keys</Lab>
           <View testID="provider-keys">
-            {data.keysStatus === "loading" ? <Text style={t.para}>Loading keys</Text> : null}
+            {data.keysStatus === "loading" ? <Quiet size={16} /> : null}
             {/* ui-rows-lint: not a list (provider key names, values stay in Vault) */}
             {data.keysStatus === "ready"
               ? data.keys.map((key) => (
@@ -243,7 +244,7 @@ export function SettingsTab({
             {shares.phase === "ready" ? (
               <AccessSummary rows={shareRows(shares.out, data.name)} />
             ) : (
-              <SRow last label="Loading access…" />
+              <Quiet size={16} />
             )}
           </Group>
           <Hint>

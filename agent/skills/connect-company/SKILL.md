@@ -1,6 +1,6 @@
 ---
 name: connect-company
-description: Connect the company's Google Workspace or Microsoft 365: Space-wide sign-in, people, and each member's Inbox, Calendar and Files. Use when someone asks to connect them, or to set up company login or SSO.
+description: Connect the company's Google Workspace or Microsoft 365: Space-wide sign-in, people, and each member's Mail, Calendar and Files. Use when someone asks to connect them, or to set up company login or SSO.
 system: true
 ---
 

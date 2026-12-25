@@ -13,8 +13,6 @@ import {
   onClientRemoved,
   onFileVersion,
   onDisplayNameChanged,
-  onPersonCreated,
-  ensureMissingAssistants,
   onPersonLeft,
   onTurn,
   renameOldAssistants,
@@ -29,7 +27,6 @@ import { memoryGuideConsumers } from "./memory-guide.ts";
 import type {
   FileVersionEvent,
   PersonLeftEvent,
-  PrincipalEvent,
   SettingChangedEvent,
   TurnEvent,
 } from "./handlers/crud.ts";
@@ -67,11 +64,6 @@ export const periodic = {
     run: (ctx: AgentsCtx): Promise<string[]> => renameOldAssistants(ctx),
   },
   /** At boot and every 15 minutes: an AGENT.md that is still the untouched old nine-line starter gets today's default as a new version; an edited one is never touched. */
-  /** Hourly, first an hour after start (never at boot, so start-up stays light): a person who has no assistant gets one (their principal.created was skipped or failed, as when a folder name was taken). */
-  "agents.assistants_sweep": {
-    everyMs: 60 * 60_000,
-    run: (ctx: AgentsCtx): Promise<string[]> => ensureMissingAssistants(ctx),
-  },
   /** At boot and hourly: a private agent made before access learnt of privacy is announced once (agent.privacy_set). */
   "agents.privacy": {
     everyMs: 60 * 60_000,
@@ -237,11 +229,6 @@ export const consumers = {
     on: ["turn.completed"],
     run: async (ctx: AgentsCtx, event: { payload: { agentId?: string } }): Promise<string[]> =>
       event.payload.agentId ? resumed(ctx, resumeSelfPaused(ctx.db, ctx.now(), nextRun, event.payload.agentId)) : [],
-  },
-  /** A person's account exists (claim or join): they get their private assistant, with or without an AI account. */
-  "agents.ensure_assistant": {
-    on: ["principal.created"],
-    run: (ctx: AgentsCtx, event: PrincipalEvent): Promise<string[]> => onPersonCreated(ctx, event),
   },
   /** A person left or was removed: their assistant goes with them, what was not handed on pauses and their routines stop. */
   "agents.person_left": {

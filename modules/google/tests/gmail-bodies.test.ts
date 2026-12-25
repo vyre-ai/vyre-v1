@@ -64,8 +64,8 @@ test("a long body Gmail holds as an attachment part is fetched, so the whole mes
   );
   assert.equal(m.threadKey, "18c2a1f04e9b");
   assert.deepEqual(m.headers, {
-    "in-reply-to": "<c3.josh@cohenshah.example>",
-    references: "<j0.josh@cohenshah.example> <c3.josh@cohenshah.example>",
+    "in-reply-to": "<c3.noel@mercerlane.example>",
+    references: "<j0.noel@mercerlane.example> <c3.noel@mercerlane.example>",
   });
 });
 
@@ -88,7 +88,7 @@ test("a Gmail reaction is marked with its emoji for the reader", async () => {
   await pullMailbox(h.ctx, { connectionId: CONN, mailbox: MAYA });
   const m = h.ingests[0]!;
   assert.equal((m.headers as Record<string, string>)["x-vyre-reaction"], "❤️");
-  assert.equal((m.headers as Record<string, string>)["in-reply-to"], "<c3.josh@cohenshah.example>");
+  assert.equal((m.headers as Record<string, string>)["in-reply-to"], "<c3.noel@mercerlane.example>");
   assert.equal(m.direction, "out");
 });
 
@@ -97,17 +97,17 @@ test("a reply carries In-Reply-To and References in the message and the thread i
   h.on("POST", `${BASE}/messages/send`, { body: { id: "m10", threadId: "18c2a1f04e9b", labelIds: ["SENT"] } });
   await sendMessage(h.ctx, {
     ...act,
-    to: ["josh@cohenshah.example"],
+    to: ["noel@mercerlane.example"],
     subject: "Re: Clio Grow",
     text: "11:00 works.",
     threadId: "18c2a1f04e9b",
-    inReplyTo: "<c4@cohenshah.example>",
-    references: "<j0@cohenshah.example> bad\r\nBcc: x@y.test <c4@cohenshah.example>",
+    inReplyTo: "<c4@mercerlane.example>",
+    references: "<j0@mercerlane.example> bad\r\nBcc: x@y.test <c4@mercerlane.example>",
   });
   const req = h.hits(`${BASE}/messages/send`)[0]!.body as { raw: string; threadId: string };
   assert.equal(req.threadId, "18c2a1f04e9b");
   const mime = Buffer.from(req.raw, "base64url").toString("utf8");
-  assert.match(mime, /\r\nIn-Reply-To: <c4@cohenshah\.example>\r\n/);
-  assert.match(mime, /\r\nReferences: <j0@cohenshah\.example> <c4@cohenshah\.example>\r\n/);
+  assert.match(mime, /\r\nIn-Reply-To: <c4@mercerlane\.example>\r\n/);
+  assert.match(mime, /\r\nReferences: <j0@mercerlane\.example> <c4@mercerlane\.example>\r\n/);
   assert.ok(!/^Bcc:/m.test(mime));
 });

@@ -18,6 +18,7 @@ import type { SharesOut } from "../../places/records/sharing/model.ts";
 import { useDirectory } from "./automations-directory.ts";
 import { capLive, nameLookup } from "./records-live.ts";
 import type { ShellRuntime } from "./runtime.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 /** The level a share goes out with. The sheet picks an agent with no level of its own (an agent's role is set elsewhere), and an empty level is refused by the server ("level: not in enum", found 13 Nov 2026
  * when Share with the Assistant failed silently): an agent is given the least that lets it use the item, view (use for a skill). */
@@ -102,7 +103,7 @@ export function FolderShareSheet({
         {state.status === "error" ? (
           <States kind="error" message="This could not be opened." />
         ) : (
-          <States kind="loading" title="Opening" icon="files" />
+          <Quiet />
         )}
       </View>,
     );

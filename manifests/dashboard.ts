@@ -1,7 +1,6 @@
 // dashboard (lane L3): the layout of the company's Dashboard page: which numbers are on it, where they sit and how they are joined. It never works a number out.
-// DECISION: a person's draft is theirs alone. Saving, discarding and publishing are a person's own press, and only who manages the Space publishes.
+// DECISION: a person's draft is theirs alone. Saving, discarding and publishing are theirs, by their own press or through their agent at their asking; only who manages the Space publishes.
 // DECISION: a page is not a kernel resource. Every capability binds to the Space at level member and the handlers decide whose draft is read and who publishes.
-// DECISION: no agent tool.
 import { defineManifest, ev, read, t, write } from "../packages/contracts/src/index.ts";
 
 const M = { level: "member" } as const;
@@ -29,21 +28,26 @@ export default defineManifest({
   capabilities: [
     read("dashboard.get", "The Dashboard page you see: your own draft if you have one, else the company's", {
       ...M,
-      out: { page: t.opt(page), mine: t.bool(), canPublish: t.bool(), zone: t.str() },
+      out: { page: t.opt(page), mine: t.bool(), draftAt: t.opt(t.ts()), canPublish: t.bool(), zone: t.str() },
     }),
     write("dashboard.save", "Keep your own draft of the Dashboard page; nobody else sees it", {
       ...M,
       in: { page },
-      out: { ok: t.bool() },
+      gate: { act: "authority", scope: "data", when: "gate.persons_draft(input)" },
+      out: { ok: t.bool(), draftAt: t.ts() },
       errors: ["validation.precondition_failed", "permission.no_grant"],
     }),
     write("dashboard.discard", "Drop your own draft of the Dashboard page", {
       ...M,
+      gate: { act: "authority", scope: "data", when: "gate.persons_draft(input)" },
       out: { ok: t.bool() },
       errors: ["permission.no_grant"],
     }),
-    write("dashboard.publish", "A person who manages the Space makes their draft everyone's Dashboard page", {
+    write("dashboard.publish", "Make your draft everyone's Dashboard page; only for who manages the Space", {
       ...M,
+      // no `when`: an agent asks every time, so words it put in a draft in one chat never go out unasked from another
+      gate: { act: "authority", scope: "public", when: "gate.by_actor(input)" },
+      in: { draftAt: t.opt({ ...t.ts(), description: "An agent sends the draftAt it last got from dashboard.get or dashboard.save" }) },
       out: { ok: t.bool() },
       emits: ["dashboard.published"],
       audit: "always",

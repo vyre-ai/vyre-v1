@@ -436,20 +436,20 @@ const RAW = /ref\.vyre\.invalid|tsk_|usr_|rec_|\]\(/;
 test("an internal reference address never shows, however the link around it is broken", () => {
   const url = "https://ref.vyre.invalid/task/tsk_sirxsh97mm3gw1";
   const cases = [
-    `RM-9 Send Josh the meeting link... Send Josh the meeting link...](${url})`,
-    `[Send Josh the meeting link](${url})`,
-    `Open [Send Josh the meeting link](${url} and then`,
+    `RM-9 Send Noel the meeting link... Send Noel the meeting link...](${url})`,
+    `[Send Noel the meeting link](${url})`,
+    `Open [Send Noel the meeting link](${url} and then`,
     `See ${url} for the task`,
     `See (${url}) for the task`,
     `Done: ]( ${url} ) x`,
-    `[[RM-9|Send Josh the link]](${url})`,
+    `[[RM-9|Send Noel the link]](${url})`,
   ];
   for (const md of cases) {
     const html = draw(md);
     assert.ok(!RAW.test(html.replace(/data-testid="[^"]*"/g, "")), `no raw address or id in ${JSON.stringify(md)}`);
   }
   // a well formed link keeps its words and carries the address for the page to turn into a chip; a dangling one is a link with no words
-  const good = parseInline(`[Send Josh the link](${url})`)[0];
+  const good = parseInline(`[Send Noel the link](${url})`)[0];
   assert.equal(good?.t === "link" ? good.href : "", url);
   const dangling = parseInline(`broken words](${url}) after`);
   assert.ok(

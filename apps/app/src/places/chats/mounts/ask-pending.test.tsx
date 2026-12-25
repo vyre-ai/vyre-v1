@@ -34,3 +34,14 @@ test("an Ask with no message of his has none to draw: it keeps the loading frame
   assert.doesNotMatch(html, /data-testid="msg-pending"/);
   assert.match(html, /data-testid="conversation-loading"/);
 });
+
+test("an Ask by a person with no agent says so, keeps his words and shows no working mark", () => {
+  const rt = { ...createMountSample().rt, assistant: { id: "assistant", name: "Chief of Staff" } };
+  const html = renderToStaticMarkup(
+    <ChatsMounted rt={rt} initial={shown("Summarise the open tasks")} window={{ start: 0, end: 500 }} />,
+  );
+  assert.match(html, /data-testid="chats-no-agent"/);
+  assert.match(html, /You have no agent yet\. Make one in Team\./);
+  assert.match(html, /Summarise the open tasks/);
+  assert.doesNotMatch(html, /data-testid="working-mark"/);
+});

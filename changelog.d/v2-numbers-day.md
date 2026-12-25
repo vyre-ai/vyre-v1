@@ -1,1 +1,0 @@
-- The new welcome: on a phone, the line at the foot no longer lies over Continue or Back, and the Terms link there can now be pressed.

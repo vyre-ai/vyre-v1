@@ -3,6 +3,7 @@
 import { mountTable } from "../table/index.ts";
 import type { TableHandle, TableRow } from "../table/types.ts";
 import type { SurfaceData } from "../surface.ts";
+import { shape } from "../shape.ts";
 
 interface Page {
   columns: { name: string; type: string; key: boolean }[];
@@ -44,7 +45,10 @@ export function dbTable(doc: Document, data: SurfaceData, databaseId: string, ta
     if (busy) return;
     busy = true;
     offer("");
-    if (!handle) say("Opening.");
+    if (!handle) {
+      note.innerHTML = shape("rows", 5); // standard-ok: fixed markup
+      note.hidden = false;
+    }
     try {
       const page = (await data.get("files.place.dbRows", { databaseId, table, offset: rows.length })) as Page;
       if (gone) return;

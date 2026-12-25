@@ -108,7 +108,7 @@ export interface ToolCtx {
   /** Set only by the API driver's own tool path, where an earlier result stays in the model's view until the driver compacts (agent/src/tools/repeat-read.ts). Never set for a CLI engine. */
   repeatSafe?: true;
   trace?: { traceId: string; spanId: string; parent?: string };
-  /** What the people in the chat said since this agent last spoke: a value they typed themselves passes the probe guard. */
+  /** What the person this turn is for typed in the chat: a word of their own passes the probe guard. Never proof that they asked for anything else. */
   said?: string;
 }
 

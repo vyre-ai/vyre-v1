@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { deployWorld, SKIP } from "./deploy-kit.test.ts";
 
 test("access: public, space, private and password at the site's own address", { skip: SKIP }, async (t) => {
-  const w = deployWorld({ members: ["usr_anem"] });
+  const w = deployWorld({ members: ["usr_amal"] });
   t.after(() => w.cleanup());
   const { site, deployment } = await w.deploy("static");
   assert.equal(deployment.state, "ready", deployment.problem);
@@ -17,16 +17,16 @@ test("access: public, space, private and password at the site's own address", { 
   const anon = await w.get(slug, "/");
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.location, `https://space.test/sites/signin?site=${id}&next=%2F`);
-  const anem = await w.signIn(slug, id, "usr_anem");
-  assert.match(String(anem), /^__vyre_site=[0-9a-f]{48}$/);
-  assert.match((await w.get(slug, "/", { cookie: anem })).body, /static-fixture-ok/);
-  w.members.delete("usr_anem");
-  assert.equal((await w.get(slug, "/", { cookie: anem })).status, 403);
-  w.members.add("usr_anem");
+  const amal = await w.signIn(slug, id, "usr_amal");
+  assert.match(String(amal), /^__vyre_site=[0-9a-f]{48}$/);
+  assert.match((await w.get(slug, "/", { cookie: amal })).body, /static-fixture-ok/);
+  w.members.delete("usr_amal");
+  assert.equal((await w.get(slug, "/", { cookie: amal })).status, 403);
+  w.members.add("usr_amal");
 
   // private: the owner, not a member it is not shared with
   await w.h["sites.update"](w.ctx, { siteId: id, access: "private" });
-  assert.equal((await w.get(slug, "/", { cookie: anem })).status, 403);
+  assert.equal((await w.get(slug, "/", { cookie: amal })).status, 403);
   const owner = await w.signIn(slug, id, "usr_owner");
   assert.equal((await w.get(slug, "/", { cookie: owner })).status, 200);
 

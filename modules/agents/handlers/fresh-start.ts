@@ -1,0 +1,95 @@
+// A fresh start of a Space's agents (Forum #kqz0bpb4): what would go, what stays and where every file moves, for the Space's owner to read before anybody says yes.
+import { agentOf, ensure, raise } from "../projections.ts";
+import type { AgentsCtx } from "../projections.ts";
+import { peopleNamed } from "./erase.ts";
+
+type Files = {
+  files: { fileId: string; ownerId: string; trashed: boolean; from?: string; to?: string }[];
+  go: number;
+};
+type Memory = { stay: number; go: number; moveOut: number };
+type Chat = { chats: number; channels: number; messages: number };
+
+/** Only the Space's owner, signed in as themselves: not an admin, not an agent acting for the owner, not a service. */
+function ownerOnly(ctx: AgentsCtx): void {
+  const owner = ctx.left?.spaceOwner();
+  if (ctx.principal.kind !== "person" || !owner || ctx.principal.id !== owner)
+    raise(ctx, "permission.role_lacks_permission", "Only the owner of this Space can start fresh.");
+}
+
+/** A store that does not answer is an error, never a zero: a person says yes to this list, and a move counts as done by it. */
+async function hook<T>(ctx: AgentsCtx, call: string, input: Record<string, unknown>): Promise<T> {
+  const r = await ctx.call?.(`host.hook.call.${call}`, { input });
+  if (r === undefined || r === null)
+    raise(ctx, "internal.unexpected", "A part of Vyre did not answer, so this stopped. Try again.", { call });
+  return r as T;
+}
+
+/** Every agent of the Space, Trash included, and what Files needs to know of each. */
+async function everyAgent(ctx: AgentsCtx) {
+  const agents = (ctx.db.all("SELECT * FROM agents_agent ORDER BY id") as Record<string, unknown>[]).map(agentOf);
+  const people = await peopleNamed(ctx, [...new Set(agents.map((a) => a.ownerId))].sort());
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  const named = agents.map((a) => ({
+    agentId: a.id,
+    ownerId: a.ownerId,
+    ownerName: nameOf.get(a.ownerId) ?? "Someone",
+    ...(a.folderId ? { folderId: a.folderId } : {}),
+  }));
+  return { agents, named };
+}
+
+export async function freshStartPreview(ctx: AgentsCtx) {
+  ensure(ctx.db);
+  ownerOnly(ctx);
+  const ask = <T>(module: string, input: Record<string, unknown>) => hook<T>(ctx, `${module}.fresh_start`, input);
+  const { agents, named } = await everyAgent(ctx);
+  const files = await ask<Files>("files", {
+    agents: named,
+  });
+  return {
+    space: ctx.space,
+    agents: {
+      go: agents.length,
+      assistants: agents.filter((a) => a.kind === "assistant").length,
+      inTrash: agents.filter((a) => a.deletedAt !== undefined).length,
+    },
+    chat: await ask<Chat>("chat", {}),
+    memory: await ask<Memory>("memory", {}),
+    filesGo: files.go,
+    files: files.files,
+  };
+}
+
+/**
+ * Moves what people kept in the agents' folders to one folder per person. Each step is saved by itself, so they go in an order where the same people can open the files after every one of them, and a
+ * second call finishes what a stop left behind:
+ * 1. the agent lets go of its folder, or the host would close or open it again after the next change (host/src/gateway/agent-homes.ts);
+ * 2. access writes the folder's readers on the folder itself, and refuses if anybody would gain or lose;
+ * 3. Files moves it, and only then takes the agent's mark off it.
+ */
+export async function freshStartMoveFiles(ctx: AgentsCtx): Promise<{ folders: number }> {
+  ensure(ctx.db);
+  ownerOnly(ctx);
+  const { named } = await everyAgent(ctx);
+  // an agent somebody is deleting for good right now takes its folder along, as that person was told
+  const leaving = new Set((ctx.db.all(`SELECT "agentId" AS id FROM agents_erase`) as { id: string }[]).map((r) => r.id));
+  const { moves } = await hook<{ moves: { agentId: string; folderId: string; into: string }[] }>(ctx, "files.fresh_start_plan", {
+    agents: named.filter((a) => !leaving.has(a.agentId)),
+  });
+  let folders = 0;
+  for (const m of moves) {
+    const had = named.find((a) => a.agentId === m.agentId)?.folderId;
+    const setFolder = (to: string | null) => ctx.db.run(`UPDATE agents_agent SET "folderId" = ? WHERE id = ?`, to, m.agentId);
+    setFolder(null);
+    let inProject: boolean;
+    try {
+      ({ inProject } = await hook<{ inProject: boolean }>(ctx, "access.fresh_start_move", m));
+    } catch (e) {
+      setFolder(had ?? null);
+      throw e;
+    }
+    if ((await hook<{ moved: boolean }>(ctx, "files.fresh_start_move", { ...m, inProject })).moved) folders++;
+  }
+  return { folders };
+}

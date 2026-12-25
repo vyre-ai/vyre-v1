@@ -76,6 +76,7 @@ import {
   taskCounts,
   tryCall,
   waits,
+  openRoot,
 } from "./life.ts";
 import { pausedOnBudget } from "./budget.ts";
 import { closeRetired, oweBudgetCard, retire } from "./cards.ts";
@@ -986,11 +987,27 @@ export async function resume(ctx: GoalsCtx, input: In) {
   saveGoal(ctx, g);
   return out(ctx, g);
 }
+/** Closes a goal that missed its date. It ended then, with its summary and the lead's last turn, so only what a missed goal leaves open is closed: a second ending would ask for a second retrospective. */
+async function closeMissed(ctx: GoalsCtx, g: Goal, reason?: string): Promise<void> {
+  g.ended = "stopped";
+  setStatus(ctx, g, "stopped", reason);
+  for (const t of planTasks(ctx, g.id))
+    if (t.state !== "done" && t.state !== "canceled")
+      await tryCall(ctx, "tasks.withdraw", { taskId: t.taskId, note: "The goal was stopped." });
+}
 export async function stop(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
   await mustControl(ctx, g);
+  if (g.status === "missed") {
+    await closeMissed(ctx, g, input.reason);
+    saveGoal(ctx, g);
+    return out(ctx, g);
+  }
   if (ENDED.has(g.status))
     raise(ctx, "validation.precondition_failed", `This goal is ${g.status} already.`, { reason: "ended" });
+  // asked from a card that still showed it as missed: somebody gave it a new date since, and stopping can not be undone
+  if (input.onlyMissed === true)
+    raise(ctx, "validation.precondition_failed", "This goal has a new date and is running again. It was not closed.", { reason: "not_missed" });
   await endGoal(ctx, g, "stopped", input.reason ? `Stopped: ${input.reason}` : undefined);
   dispatch(ctx, g);
   saveGoal(ctx, g);
@@ -1024,6 +1041,7 @@ export async function extend(ctx: GoalsCtx, input: In) {
     delete g.endedAt;
     g.flatCheckins = 0;
     await resumeGoal(ctx, g, "extended");
+    await openRoot(ctx, g);
   }
   if (g.rootTaskId) await tryCall(ctx, "tasks.update", { taskId: g.rootTaskId, due: g.deadline });
   saveGoal(ctx, g);

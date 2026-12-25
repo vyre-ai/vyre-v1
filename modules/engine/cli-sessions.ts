@@ -296,6 +296,14 @@ let warmDrop: ((threadId: string) => void) | null = null;
 export function onConversationErased(fn: ((threadId: string) => void) | null): void {
   warmDrop = fn;
 }
+/** Close the warm engine processes of a chat, best effort: its stored state is already gone. */
+export function closeWarm(threadId: string): void {
+  try {
+    warmDrop?.(threadId);
+  } catch { // standard-ok: best effort by design: what failed is already handled, the comment says how
+    /* the process ends by itself later */
+  }
+}
 let messageHook: ((threadId: string, messageId: string, body?: string) => void) | null = null;
 /**
  * The runtime says how to change the open chat's own copy of the words (the turn engine holds the chat in memory): called with the new body for an edit, with none for a delete or a purge.
@@ -365,13 +373,7 @@ function erase(
     for (const id of ids) eraseMessageRows(db, id);
     if (!("messageIds" in what)) eraseChatTables(db, what.threadId);
   }
-  for (const t of reached) {
-    try {
-      warmDrop?.(t);
-    } catch { // standard-ok: best effort by design: what failed is already handled, the comment says how
-      /* closing a warm process is best effort: its stored state is already gone */
-    }
-  }
+  for (const t of reached) closeWarm(t);
   for (const id of ids) {
     const t = home.get(id) ?? named;
     if (t === undefined) continue;

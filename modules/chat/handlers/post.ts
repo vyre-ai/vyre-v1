@@ -27,7 +27,7 @@ import {
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import { callKey } from "../call-key.ts";
-import { HOST_SERVICE, isTrustedService } from "../../../lib/trust.ts";
+import { HOST_SERVICE, isHostService, isTrustedService } from "../../../lib/trust.ts";
 import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { unarchiveForMention } from "./archive-state.ts";
@@ -65,6 +65,8 @@ const BLOCK_TYPE = /^[a-z][a-z0-9_]*$/;
 const OWN_TOOL = new Set(["question", "plan"]);
 /** Blocks only the server writes: who an agent's message to a teammate speaks for, a line that carries a teammate's reply back, the state of a message that waits (handlers/agent-dm.ts). */
 const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer", "hook"]);
+/** A line the engine writes for the agent alone, such as a reminder how to hand a task on: people are never shown it (handlers/g24c.ts). */
+export const FOR_AGENT = "agent_note";
 /** The quiet status line reads as Vyre speaking ("Reviewed by Dana"), so only the engine's own post of an agent's turn carries one. */
 const ENGINE_ONLY = new Set(["turn_status"]);
 
@@ -115,6 +117,8 @@ function cleanBlocks(ctx: ChatCtx, raw: PostInput["blocks"]): Array<Record<strin
         "That card is written by Vyre itself. Use message_person to write to a teammate for your person.",
         { type: b.type },
       );
+    if (b.type === FOR_AGENT && !isHostService(ctx.principal))
+      raise(ctx, "validation.bad_input", "That line is written by Vyre itself.", { type: b.type });
     if (ENGINE_ONLY.has(b.type) && !ctx.enginePost)
       raise(ctx, "validation.bad_input", "That line is written by Vyre itself.", { type: b.type });
     return {

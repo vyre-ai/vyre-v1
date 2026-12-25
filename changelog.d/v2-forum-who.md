@@ -1,1 +1,0 @@
-- When an agent asks to add or remove somebody, the approval now says who and in which chat, channel or project.

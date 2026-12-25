@@ -12,6 +12,7 @@ import { totpAt } from "../modules/identity/projections.ts";
 import { LICENSE_DAYS, encodeLicense, signLicense } from "../kernel/src/license/file.ts";
 import { ed25519Pair } from "../kernel/src/seal/index.ts";
 import type { FetchFn } from "../host/src/platform/probes.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const [dir = "", port = "0"] = process.argv.slice(2);
 const KEY = "sk-test-fixture-0123456789abcdef"; // secret-scan: fake
@@ -96,14 +97,7 @@ async function firstStart(): Promise<Facts> {
     body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
   });
   if (unlocked.status !== 204) throw new Error("the Vault did not open");
-  let agentId = "";
-  for (let i = 0; i < 200 && agentId === ""; i++) {
-    await d.hooks?.pump?.();
-    const { agents } = await call<{ agents: { agentId: string; ownerId: string; role: string }[] }>(token, "agents.list", { section: "personal", limit: 100 });
-    agentId = agents.find((a) => a.ownerId === me && a.role === "assistant")?.agentId ?? "";
-    if (agentId === "") await new Promise((r) => setTimeout(r, 100));
-  }
-  if (agentId === "") throw new Error("no assistant was made");
+  const agentId = await ownAgent((cap, input) => call(token, cap, input));
   const p = await call<{ provider: { id: string } }>(token, "providers.add", { idempotencyKey: "p", providerKey: "openai", connection: "api_key", apiKey: KEY, scope: "mine" });
   await call(token, "providers.set_space_use", { idempotencyKey: "u", providerId: p.provider.id, allow: true });
   const { spaceKey } = await call<{ spaceKey: string }>(token, "license.status", {});

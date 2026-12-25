@@ -1,5 +1,6 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
 import { compactingLine, fullBlock, nearlyFull } from "./full.ts";
+import { modelMenu } from "./model-menu.ts";
 import { said, unsent } from "../outbox.ts";
 import { firstWords } from "./first.ts";
 import type { PauseState } from "../pause.ts";
@@ -19,6 +20,7 @@ import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
 import { kidsView, nowView, sideView, unaskedView, unledView } from "./side.ts";
 import { draftView, goalButtons, pausedView } from "./start.ts";
+import { emptyView } from "./empty.ts";
 import { asideView } from "./aside.ts";
 import type { Aside } from "./aside.ts";
 import { queuedView } from "./queued.ts";
@@ -29,12 +31,16 @@ import { h, textWithLinks } from "./vnode.ts";
 import { mdNodes } from "../md.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
+import { withOlder, type Back, type Find } from "./find.ts";
 import type { VNode } from "./vnode.ts";
 import { liveBody, workedView, writingDots } from "./work.ts";
 import { crewView } from "./crew.ts";
 
 export interface RoomState {
   chat: ChatUi | null;
+  find?: Find | null;
+  /** older messages read for finding, kept after the bar is closed */
+  back?: Back | null;
   /** The chat whose title may be pressed to rename it. */
   renamable?: string;
   me: string;
@@ -56,6 +62,8 @@ export interface RoomState {
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
   pop: null | "model" | "account" | "plus" | "lead" | "first-lead";
   openNotes: Record<string, boolean>;
+  /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
+  picker?: { find: string; all: boolean };
   /** held cards whose folded text has been opened, by task */
   unfolded?: Record<string, boolean>;
   /** what was just said to a chat that has not been read yet */
@@ -102,6 +110,8 @@ export interface RoomState {
   /** the chats being compacted now */
   compacting?: Set<string>;
   project: ProjectInfo | null;
+  /** the person's own agent, null when they have none; absent until it is read (empty.ts) */
+  mine?: { agentId: string; name: string } | null;
   /** a message that waits for the project's lead, because asking them failed or somebody else picked them first */
   unasked?: { message: string; agent: string } | null;
   /** your message that called an agent who is not in this chat (absent.ts) */
@@ -118,6 +128,8 @@ const ICONS: Record<string, string[]> = {
   reply: ["M9 15l-5-5 5-5", "M4 10h10a6 6 0 016 6v3"],
   down: ["M6 9l6 6 6-6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
+  close: ["M6 6l12 12", "M18 6L6 18"],
+  up1: ["M6 15l6-6 6 6"],
   plus: ["M12 5v14", "M5 12h14"],
   up: ["M12 19V5", "M5 12l7-7 7 7"],
   stop: ["M7 7h10v10H7z"],
@@ -152,7 +164,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 /** What a card reads of the room: enough for another screen to draw the same card. */
 export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets">;
 
-export const nameOf = (s: CardState, id: string): string => (id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
+export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 export const firstName = (s: CardState, id: string): string => {
   const n = nameOf(s, id);
   // "An agent" is not a name to cut down to "An"
@@ -316,7 +328,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -358,7 +370,7 @@ export function listView(s: RoomState): VNode {
   const lastMineId = mine[mine.length - 1]?.id ?? null;
   const waits = waitingForLead(s);
   const out: VNode[] = [];
-  for (const e of layout({ ...v, messages: settled(v.messages, (t) => s.holds[t]?.result) })) {
+  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
@@ -376,8 +388,8 @@ export function listView(s: RoomState): VNode {
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
   const live = v.live ?? s.live;
-  if (live) out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, face(s, live.by, 32, "thinking"), h("div", { cls: "bd" }, live.words ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null, liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, name: refName(s) }, true))));
-  return h("div", { cls: "rm-conv" }, out);
+  if (live) out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, face(s, live.by, 32, "thinking"), h("div", { cls: "bd" }, live.words ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null, liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true))));
+  return h("div", { cls: "rm-conv" }, out.length ? out : emptyView(s));
 }
 
 /* ---------------- the decision card and the composer ---------------- */
@@ -444,8 +456,9 @@ function popView(s: RoomState): VNode | null {
   if (s.pop === "plus") return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": "Add" } }, h("button", { cls: "opt", act: "attach", attrs: { type: "button", role: "menuitem" } }, "Attach a file"));
   if (s.pop === "lead")
     return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
-  const rows = s.pop === "model" ? c.models.map((m) => ({ id: m.id, t: m.name, on: s.model === m.id })) : c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
-  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": s.pop === "model" ? "Model" : "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)), s.pop === "account" ? h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account") : null, s.pop === "model" ? fullBlock(s) : null);
+  if (s.pop === "model") return modelMenu(s, fullBlock(s));
+  const rows = c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
+  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)), h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account"));
 }
 
 export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
@@ -511,8 +524,26 @@ export function composerView(s: RoomState): VNode {
   );
 }
 
+/** The bar Cmd F opens. The count is written by the mount, which is who sees the words on the page. */
+export function findView(s: RoomState): VNode | null {
+  const f = s.find;
+  if (!f) return null;
+  const hd = s.head;
+  const where = "Find in " + (!hd ? "this chat" : hd.solo || !onMain(s) ? hd.thread.name : hd.project.name);
+  return h(
+    "div",
+    { cls: "rm-find", attrs: { role: "search" } },
+    icon("search"),
+    h("input", { attrs: { id: "rm-seek", type: "text", placeholder: where + ": a word, a name, a number", "aria-label": where, autocomplete: "off", spellcheck: "false" } }),
+    h("span", { cls: "n", attrs: { id: "rm-fcount", "aria-live": "polite" }, data: { ...(f.loading ? { loading: "1" } : {}), ...(f.failed ? { failed: "1" } : {}) } }),
+    iconButton("findnext", "Earlier", "up1", { attrs: { id: "rm-fup" } }),
+    iconButton("findprev", "Later", "down", { attrs: { id: "rm-fdown" } }),
+    h("button", { cls: "done", act: "findclose", attrs: { id: "rm-fdone", type: "button" } }, "Done"),
+  );
+}
+
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), composerView(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), composerView(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

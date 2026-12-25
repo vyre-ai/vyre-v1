@@ -1,0 +1,150 @@
+// The way into the welcome for somebody who is signed in and has no agent yet: who gets it, who never does, and that nobody else waits for the question.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { act } from "react";
+import { createRoot } from "test-renderer";
+import { flush, installDom } from "../../../../../ui/src/testing/dom.ts";
+import { createRegistry } from "../../../../../ui/src/v2/registry.ts";
+import type { Surface, SurfaceCtx } from "../../../../../ui/src/v2/surface.ts";
+import { ShellRuntimeProvider } from "../../shell/providers/runtime.tsx";
+import type { ShellRuntime } from "../../shell/providers/runtime.tsx";
+import { V2Route } from "../V2Route.tsx";
+
+const NOTE = "vyre.welcome.member.s1.usr_1";
+const HALF = { at: "ai", facts: { how: "have", name: "Mira", agent: { id: "agt_1", name: "Juno", face: "f.a.b.c" } } };
+
+interface Who {
+  guest?: boolean;
+  permissions?: string[];
+  /** What agents.assistant_of answers; "fails" throws, "never" does not answer. */
+  answer?: { agentId?: string } | "fails" | "never";
+  search?: string;
+  /** What this device kept of this person's first start. */
+  note?: unknown;
+}
+
+async function open(w: Who = {}) {
+  const restore = installDom();
+  const kept = new Map<string, string>();
+  if (w.note !== undefined) kept.set(NOTE, JSON.stringify(w.note));
+  const g = globalThis as Record<string, unknown>;
+  const before = g["localStorage"];
+  g["localStorage"] = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const undo = (): void => {
+    g["localStorage"] = before;
+    restore();
+  };
+  (globalThis as Record<string, unknown>)["location"] = { pathname: "/v2", search: w.search ?? "" };
+  const mounted: string[] = [];
+  const seen: { welcome?: SurfaceCtx["welcome"]; done?: () => void } = {};
+  const reg = createRegistry();
+  for (const name of ["shell", "welcome"])
+    reg.add(name, name, {
+      load: async () => ({
+        mount: (_el: unknown, ctx: SurfaceCtx): Surface => {
+          mounted.push(name);
+          if (name === "welcome") {
+            seen.welcome = ctx.welcome;
+            seen.done = () => ctx.onAction?.({ type: "welcome-done" });
+          }
+          return { update() {}, unmount: () => void mounted.push(`${name} gone`) };
+        },
+      }),
+    });
+  const asked: unknown[] = [];
+  const answer = w.answer ?? {};
+  const rt = {
+    call: async (cap: string, input: unknown) => {
+      if (cap !== "agents.assistant_of") return {};
+      asked.push(input);
+      if (answer === "fails") throw new Error("no line");
+      if (answer === "never") return new Promise(() => undefined);
+      return answer;
+    },
+    clock: () => ({ now: 0, offsetMin: 0 }),
+    assistant: { id: "a1", name: "Vyre" },
+    me: { id: "usr_1", name: "Mira", ...(w.guest ? { guest: true } : {}) },
+    space: { id: "s1", kind: "team", name: "Northwind" },
+    permissions: new Set(w.permissions ?? ["agents.create"]),
+    principals: { subscribe: () => () => undefined, getSnapshot: () => ({ status: "ready", data: [] }) },
+  } as unknown as ShellRuntime;
+  const root = createRoot();
+  await act(async () =>
+    root.render(
+      <ShellRuntimeProvider value={rt}>
+        <V2Route registry={reg} />
+      </ShellRuntimeProvider>,
+    ),
+  );
+  for (let i = 0; i < 4; i++) await act(async () => void (await flush()));
+  return { mounted, asked, seen, kept, undo };
+}
+
+test("a member with no agent lands on the face step, as somebody who has an account", async () => {
+  const o = await open();
+  try {
+    assert.equal(o.mounted.at(-1), "welcome");
+    assert.deepEqual(o.asked, [{ personId: "usr_1" }]);
+    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "have", name: "Mira" } });
+    assert.ok(o.seen.welcome!.call(), "the steps can reach the server");
+  } finally {
+    o.undo();
+  }
+});
+
+test("when the welcome is done the shell comes back", async () => {
+  const o = await open();
+  try {
+    await act(async () => o.seen.done!());
+    await act(async () => void (await flush()));
+    assert.equal(o.mounted.at(-1), "shell");
+  } finally {
+    o.undo();
+  }
+});
+
+test("somebody who closed the page half way comes back to the same step", async () => {
+  const o = await open({ answer: { agentId: "agt_1" }, note: HALF });
+  try {
+    assert.equal(o.mounted.at(-1), "welcome");
+    assert.deepEqual(await o.seen.welcome!.saved(), HALF);
+  } finally {
+    o.undo();
+  }
+});
+
+test("where a person is is kept on the device, for this person at this Space", async () => {
+  const o = await open();
+  try {
+    await o.seen.welcome!.save(HALF as never);
+    assert.deepEqual(JSON.parse(o.kept.get(NOTE)!), HALF);
+  } finally {
+    o.undo();
+  }
+});
+
+test("a note that names an agent which is gone starts again at the face", async () => {
+  const o = await open({ note: HALF });
+  try {
+    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "have", name: "Mira" } });
+  } finally {
+    o.undo();
+  }
+});
+
+for (const [who, w] of [
+  ["somebody with an agent", { answer: { agentId: "agt_1" } }],
+  ["somebody who finished", { answer: { agentId: "agt_1" }, note: { at: "home", facts: HALF.facts } }],
+  ["a guest", { guest: true }],
+  ["somebody who may not make an agent", { permissions: [] }],
+  ["a failed question", { answer: "fails" }],
+  ["a server that does not answer", { answer: "never" }],
+] as Array<[string, Who]>)
+  test(`${who} goes into the shell`, async () => {
+    const o = await open(w);
+    try {
+      assert.deepEqual(o.mounted.filter((m) => m !== "shell gone"), ["shell"]);
+    } finally {
+      o.undo();
+    }
+  });

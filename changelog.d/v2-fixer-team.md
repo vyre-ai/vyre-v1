@@ -1,1 +1,0 @@
-- On the new Team page an owner or admin can invite by email or link, take an invite back, change a role and remove a person. Buttons show only to people who may use them, and Getting started lists inviting again.

@@ -64,6 +64,43 @@ export function ownPlaceGrant(a: {
   };
 }
 
+export interface OwnPlaceAgent {
+  id: string;
+  kind: string;
+  runtime: string | null;
+  chiefAt: number | null;
+  chiefMoves: number | null;
+}
+
+/**
+ * What the reach on the own Files of `owner` should be for one of their agents, as the one event that says so. Of the assistants only the Chief of Staff holds it: a former one has it taken back in a
+ * Team Space. Each time the mark moves away is counted, so giving it back is a new event and not a repeat of the first.
+ */
+export function ownPlaceChange(
+  agent: OwnPlaceAgent,
+  ownerId: string,
+  spaceKind: "personal" | "team",
+  rootId: string,
+): { type: "grant.created" | "grant.revoked"; eventId: string; grantId: string; payload: Record<string, unknown> } | null {
+  const moves = spaceKind === "team" ? (agent.chiefMoves ?? 0) : 0;
+  const assistant = agent.kind === "assistant";
+  const agentKind =
+    agent.runtime === "outside" ? "outside" : agent.chiefAt !== null ? "assistant" : assistant ? "agent" : agent.kind;
+  const grant = ownPlaceGrant({ agentId: agent.id, ownerId, agentKind, spaceKind, rootId });
+  if (grant)
+    return { type: "grant.created", ...grant, ...(moves > 0 ? { eventId: `${grant.eventId}_${moves}` } : {}) };
+  if (moves === 0 || !assistant) return null;
+  const held = ownPlaceGrant({ agentId: agent.id, ownerId, agentKind: "assistant", spaceKind, rootId });
+  return held
+    ? {
+        type: "grant.revoked",
+        eventId: `${held.eventId}_off${moves}`,
+        grantId: held.grantId,
+        payload: { grantId: held.grantId },
+      }
+    : null;
+}
+
 type EventLike = Pick<EventEnvelope, "type" | "payload">;
 const recordOf = (value: unknown): Record<string, unknown> => {
   if (value instanceof Uint8Array) {

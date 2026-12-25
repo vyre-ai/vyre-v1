@@ -1,1 +1,0 @@
-- A contact's page in the new workspace lists its files. A PDF there can be sent for signature, and the page shows who still has to sign.

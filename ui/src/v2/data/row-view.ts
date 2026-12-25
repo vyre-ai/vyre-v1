@@ -2,8 +2,10 @@
 // Writing here is a note on the row that names the keeper: an agent answers under it, a person is asked in Needs you.
 import { esc as E } from "../esc.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
-import { HIDDEN, loadRow, dayWords, type RowEvent, type RowPage } from "./row-load.ts";
+import { dayWords, type RowEvent, type RowPage } from "./row-load.ts";
 import { faceSvg } from "../faces/draw.ts";
+import { shape } from "../shape.ts";
+import { createRowReader } from "./row-first.ts";
 import { BACK } from "./format.ts";
 import { mountFiles } from "./row-files.ts";
 import type { RowFiles } from "./row-files.ts";
@@ -55,21 +57,21 @@ export function mountRow(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint():
   const pane = el.ownerDocument.createElement("div");
   pane.className = "rw-page";
   el.append(pane);
-  let page: RowPage | null = null;
   let files: RowFiles | null = null;
   let dead = false;
-  let problem = "";
-  let missing = false;
   let off: (() => void) | null = null;
   const id = ctx.id ?? "";
   const [type = "", ...rest] = id.split("~");
   const recordId = rest.join("~");
   el.classList.add("v2-data");
+  const reader = createRowReader(ctx.data, id, () => ctx.now(), () => draw());
+  const load = (): Promise<void> => reader.load();
 
-  const hint = (): string => (page?.writable ? (page.keeper ? `Write to ${page.keeper.name}` : "Leave a note") : "");
+  const hint = (): string => (reader.page?.writable ? (reader.page.keeper ? `Write to ${reader.page.keeper.name}` : "Leave a note") : "");
 
   function draw(): void {
     if (dead) return;
+    const { page, problem, missing } = reader;
     const scroll = el.scrollTop;
     const old = el.querySelector<HTMLInputElement>(".rw-box input");
     const typed = old?.value ?? "";
@@ -79,7 +81,7 @@ export function mountRow(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint():
       const stuck = problem
         ? `<p>${missing ? "" : `<button class="lk" data-a="retry">Try again</button> `}<button class="lk" data-a="list">Back to the list</button></p>`
         : "";
-      pane.innerHTML = `<div class="dt-pane"><p class="rw-note"${problem ? ` role="alert"` : ""}>${E(problem || "Opening.")}</p>${stuck}</div>`; // standard-ok: the one value is escaped
+      pane.innerHTML = `<div class="dt-pane">${problem ? `<p class="rw-note" role="alert">${E(problem)}</p>` : shape("rows", 5)}${stuck}</div>`; // standard-ok: the one value is escaped
     } else {
       const back = page.list ? `<button class="dt-back" data-a="back">${BACK}<span>${E(page.list.name)}</span></button>` : "";
       const notes = [
@@ -107,33 +109,20 @@ export function mountRow(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint():
     el.dataset["ready"] = "1";
   }
 
-  async function load(): Promise<void> {
-    try {
-      page = await loadRow(ctx.data, id, ctx.now());
-      problem = problem.startsWith("Not sent") ? problem : "";
-    } catch (e) {
-      const x = e as { sentence?: string; code?: string };
-      // a database's own sentences already say what to do
-      missing = type !== "db" && HIDDEN.test(x.code ?? "");
-      if (!page) problem = missing ? "This is not here, or you may not see it." : (x.sentence ?? "This could not be read. Try again in a moment.");
-    }
-    draw();
-  }
-
   async function write(text: string): Promise<void> {
-    const keeper = page?.keeper;
-    problem = "";
+    const keeper = reader.page?.keeper;
+    reader.problem = "";
     try {
       await ctx.data.act("data.row.write", { type, recordId, text, ...(keeper ? { mentions: [{ kind: keeper.agent ? "agent" : "person", id: keeper.id }] } : {}) });
     } catch (e) {
-      problem = `Not sent: ${(e as { sentence?: string }).sentence ?? "try again in a moment."} You wrote: ${text}`;
+      reader.problem = `Not sent: ${(e as { sentence?: string }).sentence ?? "try again in a moment."} You wrote: ${text}`;
     }
     await load();
   }
 
   const say = (text: string): boolean => {
     const v = text.trim();
-    if (!v || !page?.writable) return false;
+    if (!v || !reader.page?.writable) return false;
     void write(v);
     return true;
   };
@@ -142,13 +131,13 @@ export function mountRow(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint():
     const b = (e.target as Element).closest<HTMLElement>("[data-a]");
     if (!b) return;
     if (b.dataset["a"] === "retry") {
-      problem = "";
+      reader.problem = "";
       draw();
       void load();
     }
     if (b.dataset["a"] === "list") ctx.onOpen(type === "db" ? { kind: "files" } : type ? { kind: "data", id: type } : { kind: "data" });
-    if (b.dataset["a"] === "back" && page?.list) ctx.onOpen({ kind: "data", id: page.list.id });
-    const open = b.dataset["a"] === "ev" ? page?.events[Number(b.dataset["i"])]?.open : undefined;
+    if (b.dataset["a"] === "back" && reader.page?.list) ctx.onOpen({ kind: "data", id: reader.page.list.id });
+    const open = b.dataset["a"] === "ev" ? reader.page?.events[Number(b.dataset["i"])]?.open : undefined;
     if (open) ctx.onOpen(open);
   };
   const submit = (e: Event): void => {
@@ -160,7 +149,7 @@ export function mountRow(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint():
   el.addEventListener("submit", submit);
   draw();
   // an agent answers under the note later: the page follows the notes
-  if (type !== "db") off = ctx.data.watch("data.row.comments", { type, recordId }, () => { if (page) void load(); });
+  if (type !== "db") off = ctx.data.watch("data.row.comments", { type, recordId }, () => { if (reader.page) void load(); });
   void load();
 
   return {

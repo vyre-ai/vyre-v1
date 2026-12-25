@@ -1,5 +1,5 @@
 // The first screen's rules, with no renderer: who a new chat starts with, what starts it, and what the lines under the composer say.
-import { isAssistantRow } from "../../../../../../lib/agent-kind.ts";
+import { chiefRow, NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../../lib/agent-kind.ts";
 import type { AgentKindRow } from "../../../../../../lib/agent-kind.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 
@@ -29,21 +29,21 @@ export function startInput(
 }
 
 /**
- * The Assistant is made a moment after the account, so the id can still be the placeholder when a person sends at once. The first message waits for the real one and is never refused for it.
- * Null only if none appeared in about ten seconds.
+ * An agent made a moment ago may not have reached the screen, so the id can still be the placeholder: the first message asks a few times before it gives up.
+ * Null when the person has no agent.
  */
 export async function realAssistant(
   id: string,
   call: (cap: string, input: unknown) => Promise<unknown> | unknown,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-  tries = 40,
+  tries = 3,
 ): Promise<string | null> {
-  if (id !== "assistant") return id;
+  if (id !== NO_AGENT_ID) return id;
   for (let i = 0; i < tries; i++) {
     const out = (await Promise.resolve(call("agents.list", {})).catch(() => null)) as {
-      agents?: (AgentKindRow & { agentId: string })[];
+      agents?: (AgentKindRow & { agentId: string; chief?: boolean })[];
     } | null;
-    const found = out?.agents?.find(isAssistantRow);
+    const found = out?.agents ? chiefRow(out.agents) : undefined;
     if (found) return found.agentId;
     await wait(250);
   }
@@ -88,7 +88,7 @@ export function chatStartInput(
 /** What the composer says when the first message could not start a chat: plain words, the draft stays. */
 export const startFailure = (e: unknown): string =>
   e instanceof Error && e.message === "no assistant yet"
-    ? "Your Assistant is not ready yet. Try again in a moment."
+    ? NO_AGENT_LINE
     : "Could not start the chat.";
 
 export const moreLine = (total: number, shown: number): string | null =>

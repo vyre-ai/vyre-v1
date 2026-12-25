@@ -1,1 +1,0 @@
-- Copy context: the button now shows in computer chat windows, and an empty chat says there is nothing to copy instead of copying a bare title.

@@ -254,3 +254,23 @@ test("Undo after a failed Show everyone takes back one change, not all of them",
   await s.waitFor(node("ads"));
   await s.close();
 });
+
+test("publishing names the draft on screen, and one changed elsewhere is read again instead of shown to everyone", async () => {
+  const s = await open();
+  await s.waitFor(`${node("referrals")}.sug`);
+  await s.click(node("referrals"));
+  await s.click('.db-cap [data-a="accept"]');
+  await s.waitFor('.db-chg [data-a="publish"]');
+  // the same person's draft is changed somewhere else, and the press comes before this screen has read it
+  await run(s, `(() => {
+    const p = window.__v2.provider, get = p.get.bind(p);
+    const gate = new Promise((r) => { window.__release = r; });
+    p.get = async (n, i) => { if (n === 'dashboard.page') await gate; return get(n, i); };
+    return get('dashboard.page', {}).then((a) => p.act('dashboard.save', { page: { ...a.page, items: a.page.items.filter((i) => i.name !== 'ads') } }));
+  })()`);
+  await s.click('.db-chg [data-a="publish"]');
+  await s.waitFor(".db-chg >> text=The page changed since it was last read");
+  await run(s, "window.__release()");
+  await (s.page as unknown as { waitForSelector(sel: string, o: object): Promise<unknown> }).waitForSelector(node("ads"), { state: "detached" });
+  await s.close();
+});

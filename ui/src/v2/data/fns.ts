@@ -13,7 +13,6 @@ export interface Fns {
   // part A: filters, columns, table pieces
   chgLine(i: number): string;
   changesHtml(i: number): string;
-  ASK_TEXT: string;
   COLTY: Record<string, ColType>;
   dAgo(iso: string): number;
   priceOf(p: Cell): number;
@@ -24,7 +23,9 @@ export interface Fns {
   cval(c: Col, r: Row): Cell;
   ALIAS: Record<string, string>;
   LANES: Record<string, string[]>;
-  distinct(s: TState, k: string): string[];
+  distinct(s: TState, c: Col): string[];
+  /** What a row is called: its first column. */
+  nameOf(id: string, r: Row): string;
   test(c: Col, cl: Clause, r: Row): boolean;
   OPS: Record<string, Array<[string, string]>>;
   opLabel(c: Col, cl: Clause): string;
@@ -105,7 +106,6 @@ export interface Fns {
   addField(id: string, s: TState): string;
   tableView(o: Opts): string;
   // part C: the three views, drawing, events
-  proposal(done: boolean): string;
   tablesView(o: Opts): string;
   mountsView(o: Opts): string;
   render(o: Opts): void;
@@ -122,8 +122,7 @@ export interface Fns {
   LINKT: Record<string, string>;
   addEntry(o: Opts, id: string, s: TState): void;
   saveView(o: Opts, id: string, s: TState): void;
-  bulkSend(o: Opts, id: string, s: TState): void;
-  mAdd(o: Opts): void;
+  bulkSend(o: Opts, id: string, s: TState): Promise<void>;
   display(def: TableDef): Pick<Table, "line" | "lead" | "detail" | "newRow">;
   buildTable(def: TableDef): Table;
   loadTable(id: string): Promise<string>;
@@ -139,7 +138,7 @@ export interface Fns {
   /** Someone else changed a value (an agent): tell the open grid, so a person editing that cell keeps their words and is asked. */
   gridExternal(id: string, i: number, k: string, value: Cell, by: string): void;
   dismiss(): void;
-  askRemove(o: Opts, id: string, s: TState, i: number): void;
+  askRemove(o: Opts, id: string, s: TState, i: number): Promise<void>;
 }
 
 export type { Blk };

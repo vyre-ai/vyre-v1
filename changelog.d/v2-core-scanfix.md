@@ -1,2 +1,0 @@
-- **Removing a computer can take along the phones it let in.** The list of devices knows which one let another in. Only a computer can let a phone in, and only by a scan: the old code for a phone is gone.
-- **A cut-off emoji no longer hides a whole list on the phone.**

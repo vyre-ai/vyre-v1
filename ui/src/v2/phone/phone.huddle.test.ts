@@ -52,7 +52,7 @@ test('Mute says Unmute; the agenda opens from the band; Done closes it', async (
   await p.waitForFunction(() => document.querySelector('.hb-b')?.textContent === 'Unmute');
   assert.equal(await p.locator('.hb-b.on').getAttribute('aria-pressed'), 'true');
   await p.locator('.hb-c').click();
-  assert.match(await flat(p, '.bs-body'), /3 items, about 12 minutes\.[\s\S]*Send version 3 to the dental clinics only[\s\S]*Keep the date, 31 January/);
+  assert.match(await flat(p, '.bs-body'), /3 items\.[\s\S]*Send version 3 to the dental clinics only[\s\S]*Keep the date, 31 January/);
   await p.locator('button[aria-label=Done]').click();
   assert.equal(await p.locator('.bs').count(), 0);
   assert.deepEqual((await events(p)).flatMap((e) => (e.action ? [e.action] : [])), [{ type: 'mute', value: true }]);

@@ -5,7 +5,6 @@ export const CALM_READS: ReadonlySet<string> = new Set([
   "access.principals.list",
   "access.groups.list",
   "agents.erased",
-  "spaces.switcher",
   "spaces.mine",
   "identity.whoami",
   "mail.mailbox.list",

@@ -13,6 +13,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { vendor } from "../fixtures/model-vendor.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve('{"apps":{"http":{}}}') });
@@ -85,18 +86,13 @@ async function scenario(budgetMicros: number, run: (w: World) => Promise<void>):
     const device = { deviceName: "Mac", deviceClass: "desktop" };
     assert.equal((await call(d, null, "identity.claim_owner", { code, spaceId: "spc_bud", username: "dana", displayName: "Dana Reyes", password: PASSWORD, ...device, keys: KEYS })).status, 200);
     const token = (await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data.session.token as string;
-    const me = (await call(d, token, "identity.whoami", {})).data.principal.id as string;
     const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
     });
     assert.equal(unlock.status, 204);
-    const assistant = await waitFor(async () => {
-      await d.hooks?.pump?.();
-      const l = (await call(d, token, "agents.list", { section: "personal", limit: 100 })).data.agents as Array<{ agentId: string; ownerId: string; role?: string }>;
-      return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-    });
+    const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
     const provider = await call(d, token, "providers.add", { idempotencyKey: "bud-provider", providerKey: "openai", connection: "api_key", apiKey: KEY, scope: "mine" });
     assert.equal(provider.status, 200, JSON.stringify(provider.data));
     assert.equal((await call(d, token, "providers.set_space_use", { idempotencyKey: "bud-use", providerId: provider.data.provider.id, allow: true })).status, 200);

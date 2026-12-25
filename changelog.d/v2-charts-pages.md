@@ -1,1 +1,0 @@
-- A page only you can see is published without a question. A change to a page other people can see waits for your yes, and the question names them. A page written from outside words also waits when you share it.

@@ -6,6 +6,7 @@ import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../lib/words/failur
 import { stepWords } from "../../lib/plain-words.ts";
 import { costOf } from "./turn-cost.ts";
 import type { TurnRow } from "../../agent/src/turn-engine/types.ts";
+import { safeReason } from "../../lib/engine-said.ts";
 
 export type Phase = "started" | "waiting" | "completed" | "failed" | "cancelled";
 interface Extra {
@@ -261,7 +262,7 @@ export function createNodeMirror(h: MirrorHost) {
         why: "failed",
         error: {
           code: extra.code ?? "turn_failed",
-          message: (extra.message ?? "The turn did not finish.").slice(0, 500),
+          message: extra.message ? safeReason(extra.code, extra.message).slice(0, 500) : "The turn did not finish.",
         },
       });
       return;

@@ -11,13 +11,13 @@ import type { ComposerLists } from "./index.tsx";
 
 const lists: ComposerLists = {
   agents: [
-    { t: "Alina Cohen", ref: "agt_alina", kind: "Agent" },
+    { t: "Alina Mercer", ref: "agt_alina", kind: "Agent" },
     { t: "Rhoda Kerr", ref: "agt_rhoda", kind: "Agent" },
     { t: "Sol", ref: "agt_sol", kind: "Agent" },
   ],
   people: [],
 };
-const NAMES = ["Alina Cohen", "Rhoda Kerr", "Sol"];
+const NAMES = ["Alina Mercer", "Rhoda Kerr", "Sol"];
 
 /** Ten lines, three mentions, each line long enough to wrap in a narrow field. */
 const LINES = [

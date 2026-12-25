@@ -12,6 +12,7 @@ export function installC(Z: Scope): void {
   const { offs } = Z;
   const chgLine: Fns["chgLine"] = (...a) => Z.f.chgLine(...a);
   const changesHtml: Fns["changesHtml"] = (...a) => Z.f.changesHtml(...a);
+  const nameOf: Fns["nameOf"] = (...a) => Z.f.nameOf(...a);
   const colsOf: Fns["colsOf"] = (...a) => Z.f.colsOf(...a);
   const defClause: Fns["defClause"] = (...a) => Z.f.defClause(...a);
   const TS: Fns["TS"] = (...a) => Z.f.TS(...a);
@@ -37,29 +38,14 @@ export function installC(Z: Scope): void {
   const askFind: Fns["askFind"] = (...a) => Z.f.askFind(...a);
   const addEntry: Fns["addEntry"] = (...a) => Z.f.addEntry(...a);
   const saveView: Fns["saveView"] = (...a) => Z.f.saveView(...a);
-  const bulkSend: Fns["bulkSend"] = (...a) => Z.f.bulkSend(...a);
+  const bulkSend = (...a: Parameters<Fns["bulkSend"]>): void => void Z.f.bulkSend(...a);
   const act: Fns["act"] = (...a) => Z.f.act(...a);
   const askSource: Fns["askSource"] = (...a) => Z.f.askSource(...a);
-  const ASK_TEXT = Z.f.ASK_TEXT;
-  const COLTY = Z.f.COLTY;
   const ST = Z.f.ST;
 /* ---------- tables ---------- */
-function proposal(done: boolean): string {
-  const cols = ['Customer', 'Plan', 'Seats', 'Last spoke', 'Renewal'];
-  if (done) return `<div class="dt-prop done"><p class="dt-made"><span class="dt-okc">${TICK}</span><b>Made. Customers is in your tables.</b></p><button class="dt-open" data-a="go" data-k="customers">Open Customers</button></div>`;
-  return `<div class="dt-prop"><h3>Vyre will make</h3>
-    <div class="dt-pr"><b>A table in this Space</b><span>${cols.map((x) => `<i>${x}</i>`).join('')}</span></div>
-    <div class="dt-pr"><b>A view</b><span>Table, and a board by plan</span></div>
-    <div class="dt-pr"><span class="dt-fc">${face('sage', 22, 'resting')}</span><b>${CastName("sage")} keeps it filled from the inbox</b><span>It reads who writes in, and asks before it adds someone.</span></div>
-    <div class="dt-act"><button class="dt-main" data-a="make">Make it</button><span>Nothing leaves this Space.</span></div></div>`;
-}
 function tablesView(o: Opts) {
-  const t = ST.tables;
-  const proposed = t.plan || t.made;
   return `<div class="dt-pane">
   
-  <section class="dt-askw">
-  ${proposed ? proposal(t.made) : ''}</section>
   <section class="dt-list"><div class="dt-lh"><span>Table</span><span class="dt-lw">Lives in</span><span class="dt-ln">Rows</span><span class="dt-lu">Used by</span><span class="dt-ls">State</span></div>
   ${V.LIST.map((x) => `<button class="dt-lr" data-a="row" data-k="${x.id}"><span class="dt-lt"><b>${E(x.name)}</b><span>${E(x.where)}</span></span><span class="dt-lw">${E(x.where)}</span><span class="dt-ln">${ST.t[x.id] ? nf(ST.t[x.id]?.rows.length ?? 0) : x.rows}</span><span class="dt-lu">${x.users.map((u) => face(u, 22, 'resting')).join('')}</span><span class="dt-ls${x.warn ? ' warn' : ''}">${E(x.st)}</span>${CHEV}</button>`).join('')}</section>
   </div>`;
@@ -71,7 +57,7 @@ function mountsView(o: Opts) {
   return `<div class="dt-pane">
   
   <section class="dt-askw">
-  <p class="dt-note">${E(t.sent) || '<button class="dt-lk" data-a="vault">Sign in to a drive</button>'}</p></section>
+  <p class="dt-note"><button class="dt-lk" data-a="vault">Sign in to a drive</button></p></section>
   <section class="dt-list dt-mounts">${V.MOUNTS.map((m, i) => `<div class="dt-mw"><div class="dt-mr"><span class="dt-lt"><b>${E(m.name)}</b><span>${E(m.what)}</span></span><span class="dt-ls">${E(m.st)}</span><button class="dt-sec sm" data-a="mopen" data-k="${i}">Open</button></div>${CHG[i] ? `<div class="dt-ch"><button class="dt-wd q" data-a="chg" data-i="${i}" aria-expanded="${t.chg === i}">${chgLine(i)}</button></div>${t.chg === i ? changesHtml(i) : ''}` : ''}</div>`).join('')}</section>
   </div>`;
 }
@@ -129,7 +115,7 @@ function fitPops(el: HTMLElement): void {
 const tidOf = (o: Opts) => (TB(o.id) ? o.id : firstId());
 const tableSpec = (s: TState): Sp => { if (isTableKind(s)) return SP(s); s.view = "table"; return SP(s); };
 const suggestName = (id: string, s: TState, sp: Sp) => {
-  const e = sp.f.find((x) => x.op === 'is' && COLTY[x.k] === 'enum'), q = sp.f.some((x) => x.k === 'spoke' && x.op === 'over');
+  const e = sp.f.find((x) => x.op === 'is'), q = TB(id).drawn && sp.f.some((x) => x.k === 'spoke' && x.op === 'over');
   return e ? `${q ? 'Quiet ' : ''}${e.v} ${TB(id).noun === 'customers' ? 'accounts' : TB(id).noun}` : 'New view';
 };
 function afterFilter(s: TState) { s.sel.clear(); s.shown = 40; s.menu = null; }
@@ -153,7 +139,6 @@ function wire(el: HTMLElement): void {
     if (a === 'row') { const x = V.LIST.find((y) => y.id === k); if (x && x.open) o.onOpen && o.onOpen({ kind: x.open[0], id: x.open[1] }); else o.onOpen && o.onOpen({ kind: 'data', id: k }); }
     else if (a === 'go') o.onOpen && o.onOpen({ kind: 'data', id: k });
     else if (a === 'back') o.onOpen && o.onOpen({ kind: 'files', id: 'company' });
-    else if (a === 'make') { ST.tables.made = true; act(o, { type: 'make-table', text: ST.tables.draft || ASK_TEXT }); redo(); }
     else if (a === 'vault') o.onOpen && o.onOpen({ kind: 'vault', id: o.view === 'table' ? (id === 'deals' ? 'hubspot' : id === 'invoices' ? 'postgres' : 'google') : 'drive' });
     else if (a === 'mopen') o.onOpen && o.onOpen({ kind: 'tool', id: 'files' });
     else if (a === 'chg') { const i = +(b.dataset.i ?? ""); ST.mounts.chg = ST.mounts.chg === i ? -1 : i; redo(); }
@@ -272,11 +257,11 @@ function wire(el: HTMLElement): void {
     const lane = tg(e).closest && tg(e).closest<HTMLElement>('.dt-lane'); if (!lane) return; e.preventDefault();
     const o = Z.g; if (!o) return; const id = tidOf(o), s = TS(id), i = s.dragI; s.dragI = null; if (i == null) return;
     const key = (lane.dataset.key ?? ""), to = (lane.dataset.lane ?? ""), r = s.rows[i];
-    if (r && r[key] !== to) applyOps(o, id, s, [{ i, k: key, old: r[key], v: to }], `Moved ${r.name} to ${to}.`);
+    if (r && r[key] !== to) applyOps(o, id, s, [{ i, k: key, old: r[key], v: to }], `Moved ${nameOf(id, r)} to ${to}.`);
     render(o);
   });
   on('dragend', () => { el.querySelectorAll<HTMLElement>('.drag,.drop').forEach((n) => n.classList.remove('drag', 'drop')); });
 }
 /* the find field also takes sentences: a filter, "group by", "add a column: ..." */
-  Object.assign(Z.f, { proposal, tablesView, mountsView, render, visW, revealV, fitPops, tidOf, tableSpec, suggestName, afterFilter, wire });
+  Object.assign(Z.f, { tablesView, mountsView, render, visW, revealV, fitPops, tidOf, tableSpec, suggestName, afterFilter, wire });
 }

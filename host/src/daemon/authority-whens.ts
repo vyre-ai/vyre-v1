@@ -43,6 +43,9 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     return !Array.isArray(found) || found.length > 0;
   };
 
+  // What an agent puts in front of people (the published Dashboard, a TV, a company number) waits for a person once its chat has read a stranger's words.
+  out["gate.after_outside"] = async (_input, seed) => held(seed) && (await readOutside(seed));
+
   const outside = async (ids: readonly string[]): Promise<boolean> => {
     if (ids.length === 0) return false;
     const found = rec(await call("gate.text.outside", { ids: [...ids] })).outside;

@@ -300,6 +300,18 @@ export async function ensureRoot(ctx: GoalsCtx, g: Goal): Promise<string | undef
   addTask(ctx.db, g.id, r.task.id, "root");
   return g.rootTaskId;
 }
+/** The main task was closed when the goal ended. A goal that runs on needs it open, or nothing can be planned under it. When it cannot be opened now, the clock tries again. */
+export async function openRoot(ctx: GoalsCtx, g: Goal): Promise<void> {
+  if (!g.rootTaskId || !LIVE.has(g.status)) return;
+  const taskId = g.rootTaskId;
+  const state = (await tryCall<{ task?: { state?: string } }>(ctx, "tasks.get", { taskId }))?.task?.state;
+  if (state === undefined) return;
+  if ((state === "done" || state === "canceled") && !(await tryCall(ctx, "tasks.transition", { taskId, to: "todo", note: "The goal goes on." }))) return;
+  setTaskState(ctx, taskId, "todo");
+}
+/** Closed by the goal itself, or never looked at. One a person closed is theirs, until the lead plans again. */
+const rootMayBeShut = (ctx: GoalsCtx, taskId: string): boolean =>
+  (ctx.db.all("SELECT state FROM goals_task WHERE task_id = ?", taskId)[0] as { state: string | null } | undefined)?.state !== "todo";
 
 const SUBS = ["Plan", "Drafts", "Research", "Reports"] as const;
 async function childFolder(ctx: GoalsCtx, parentId: string, name: string, key: string): Promise<string | undefined> {
@@ -703,12 +715,14 @@ async function endGoalOnce(ctx: GoalsCtx, g: Goal, outcome: Ended, extra?: strin
     for (const t of planTasks(ctx, g.id))
       if (t.state !== "done" && t.state !== "canceled")
         await tryCall(ctx, "tasks.withdraw", { taskId: t.taskId, note: "The goal was stopped." });
-  if (g.rootTaskId)
+  if (g.rootTaskId) {
     await tryCall(ctx, "tasks.transition", {
       taskId: g.rootTaskId,
       to: outcome === "done" ? "done" : "canceled",
       note: g.summary.slice(0, 300),
     });
+    setTaskState(ctx, g.rootTaskId, outcome === "done" ? "done" : "canceled");
+  }
   const extendTo =
     outcome === "missed"
       ? afterQuiet(nextCheckin({ ...g, rhythm: { every: "day", at: "17:00" } }, now + 2 * DAY), g)
@@ -792,6 +806,7 @@ export async function addPlan(
 ): Promise<Array<{ key: string; taskId: string; created: boolean }>> {
   const root = await ensureRoot(ctx, g);
   if (!root) throw new Error("the plan's parent task could not be made");
+  await openRoot(ctx, g);
   const out = await must<{ children?: Array<{ key: string; taskId: string; shortKey?: string; created: boolean }> }>(
     ctx,
     "tasks.plan",
@@ -889,6 +904,7 @@ async function tickOnce(ctx: GoalsCtx, id: string): Promise<void> {
   if (LIVE.has(g.status)) {
     if (!g.threadId) await ensureThread(ctx, g);
     if (!g.rootTaskId) await ensureRoot(ctx, g);
+    else if (rootMayBeShut(ctx, g.rootTaskId)) await openRoot(ctx, g);
     if (!g.folderId) await ensureFolder(ctx, g);
     if (g.nextCheckinAt !== undefined && now >= g.nextCheckinAt) await checkin(ctx, g);
     else if (g.pollAt === undefined || now >= g.pollAt) await readNow(ctx, g, "poll");

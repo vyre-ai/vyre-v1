@@ -12,7 +12,7 @@ export const title = "Activity and audit wording";
 
 const ACTS: [string, string?][] = [
   ["files.save", "Fee agreement.pdf"],
-  ["tasks.working_notes.set", "Send Josh the meeting link"],
+  ["tasks.working_notes.set", "Send Noel the meeting link"],
   ["records.create"],
   ["access.actors.create"],
   ["google.calendar.create_event"],

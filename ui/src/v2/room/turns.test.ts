@@ -50,3 +50,28 @@ test("a saved answer that arrives before the end of its turn is not drawn a seco
   r.live.saved([{ id: "msg_1", by: "agt_dex", text: "Done." }, { id: "msg_2", by: "agt_dex", text: "Done." }]);
   assert.equal(r.words(), "");
 });
+
+test("a second turn does not take the place of an answer that is not saved yet, and follows it in the same drawing", async () => {
+  const r = rig();
+  r.frame({ type: "start" });
+  r.frame({ type: "text", text: "One." });
+  r.frame({ type: "end", messageId: "msg_1" });
+  r.frame({ turnId: "tu_2", type: "start" });
+  assert.equal(r.words(), "One.");
+  r.frame({ turnId: "tu_2", type: "text", text: "Two" });
+  r.frame({ turnId: "tu_2", type: "end", messageId: "msg_2" });
+  await settle();
+  assert.equal(r.words(), "One.", "the second ending does not push the first out");
+  r.live.saved([{ id: "msg_1", by: "agt_dex", text: "One." }]);
+  assert.equal(r.words(), "");
+});
+
+test("another turn's words that are on screen stay there when a turn that was not shown ends", () => {
+  const r = rig(() => new Promise(() => {}));
+  r.frame({ type: "start" });
+  r.frame({ type: "text", text: "first" });
+  r.frame({ turnId: "tu_2", type: "start" });
+  r.frame({ turnId: "tu_2", type: "text", text: "second" });
+  r.frame({ turnId: "tu_2", type: "end", messageId: "msg_2" });
+  assert.equal(r.words(), "first");
+});

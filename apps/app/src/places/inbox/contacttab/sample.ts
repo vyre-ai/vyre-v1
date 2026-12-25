@@ -236,21 +236,21 @@ export const threads: Record<string, ThreadItem[]> = {
 };
 
 // ---------------------------------------------------------------- email threads (owner, 3 Nov; a live case, anonymised)
-// Josh Cohen is on two threads. "Claude in Chrome for Clio Grow + follow-up": Maya added you later, you answered, Josh replied (you reacted with a heart) and has written twice
-// since you last looked. "Welcome to Scout, Josh": Andrea started it with you on Cc and Josh replied. The Scout thread is one object, so it shows whole under Andrea too.
+// Noel Mercer is on two threads. "Claude in Chrome for Clio Grow + follow-up": Maya added you later, you answered, Noel replied (you reacted with a heart) and has written twice
+// since you last looked. "Welcome to Scout, Noel": Andrea started it with you on Cc and Noel replied. The Scout thread is one object, so it shows whole under Andrea too.
 
 const ME = "ilian@northwind.example",
-  JOSH = "josh@cohenshah.example",
+  NOEL = "noel@mercerlane.example",
   ANDREA = "andrea@scout.example",
   MAYA = "maya@northwind.example";
 const P = {
   me: { address: ME, name: "Ilian Ibarra" },
-  josh: { address: JOSH, name: "Josh Cohen" },
+  noel: { address: NOEL, name: "Noel Mercer" },
   andrea: { address: ANDREA, name: "Andrea Volkov" },
   maya: { address: MAYA, name: "Maya Chen" },
 };
-const JOSH_SIG =
-  "Josh Cohen\nManaging Partner | Cohen & Shah Law\n(404) 555-0187 | cohenshah.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.";
+const NOEL_SIG =
+  "Noel Mercer\nManaging Partner | Mercer & Lane Law\n(404) 555-0187 | mercerlane.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.";
 const msg = (
   id: string,
   minutes: number,
@@ -277,14 +277,14 @@ const msg = (
   ...o,
 });
 const CHROME = "Claude in Chrome for Clio Grow + follow-up",
-  SCOUT = "Welcome to Scout, Josh";
+  SCOUT = "Welcome to Scout, Noel";
 const SCOUT_HTML =
-  '<p>Hi Josh,</p><p>Welcome to Scout. Your workspace for <b>Cohen &amp; Shah Law</b> is ready, and your team can sign in now.</p><p><a href="https://app.scout.example/w/cohen-shah" target="_blank" rel="noopener noreferrer nofollow">Open your workspace</a> <span class="vy-link-host">(app.scout.example)</span></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p>';
+  '<p>Hi Noel,</p><p>Welcome to Scout. Your workspace for <b>Mercer &amp; Lane Law</b> is ready, and your team can sign in now.</p><p><a href="https://app.scout.example/w/mercer-shah" target="_blank" rel="noopener noreferrer nofollow">Open your workspace</a> <span class="vy-link-host">(app.scout.example)</span></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p>';
 const scoutThread = (unread: boolean): MailThread => ({
   threadId: "gm_18c39f7b2d10",
   subject: SCOUT,
   role: "cc",
-  participants: [P.andrea, P.josh, P.me],
+  participants: [P.andrea, P.noel, P.me],
   lastAt: ago(1410),
   messageCount: 2,
   unread: 0,
@@ -295,10 +295,10 @@ const scoutThread = (unread: boolean): MailThread => ({
         "eml_w1",
         1530,
         P.andrea,
-        [P.josh],
+        [P.noel],
         [P.me],
         SCOUT,
-        "Hi Josh,\n\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready, and your team can sign in now.\n\nOpen your workspace (app.scout.example)\n\nIlian is copied here. He will connect Scout to Clio Grow when you meet.\n\nAndrea",
+        "Hi Noel,\n\nWelcome to Scout. Your workspace for Mercer & Lane Law is ready, and your team can sign in now.\n\nOpen your workspace (app.scout.example)\n\nIlian is copied here. He will connect Scout to Clio Grow when you meet.\n\nAndrea",
         { html: SCOUT_HTML, imagesHeld: 1, signature: "Andrea Volkov\nCEO, Scout\nscout.example" },
       ),
     },
@@ -307,27 +307,27 @@ const scoutThread = (unread: boolean): MailThread => ({
       message: msg(
         "eml_w2",
         1410,
-        P.josh,
+        P.noel,
         [P.andrea],
         [P.me],
         `RE: ${SCOUT}`,
         "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
         {
-          signature: JOSH_SIG,
+          signature: NOEL_SIG,
           quoted:
-            "-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Josh\n\nHi Josh,\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready.",
+            "-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Noel Mercer <noel@mercerlane.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Noel\n\nHi Noel,\nWelcome to Scout. Your workspace for Mercer & Lane Law is ready.",
         },
       ),
     },
   ],
 });
 export const mailThreads: Record<string, MailThread[]> = {
-  josh: [
+  noel: [
     {
       threadId: "gm_18c2a1f04e9b",
       subject: CHROME,
       role: "added_later",
-      participants: [P.maya, P.josh, P.me],
+      participants: [P.maya, P.noel, P.me],
       lastAt: ago(61),
       messageCount: 5,
       unread: 2,
@@ -338,14 +338,14 @@ export const mailThreads: Record<string, MailThread[]> = {
             "eml_c1",
             2950,
             P.maya,
-            [P.josh],
+            [P.noel],
             [P.me],
             `Re: ${CHROME}`,
-            "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.",
+            "Hi Noel,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Noel wants the same setup for his intake team, and a follow-up after each consult.",
             {
               signature: "Maya Chen\nClient Success | Northwind\n+1 415 555 0140",
               quoted:
-                "On Tue, Oct 20, 2026 at 4:12 PM Josh Cohen <josh@cohenshah.example> wrote:\n> Hi Maya,\n>\n> Could someone walk us through the Claude in Chrome setup for Clio Grow? Our intake team re-types every web lead by hand.\n>\n> Josh",
+                "On Tue, Oct 20, 2026 at 4:12 PM Noel Mercer <noel@mercerlane.example> wrote:\n> Hi Maya,\n>\n> Could someone walk us through the Claude in Chrome setup for Clio Grow? Our intake team re-types every web lead by hand.\n>\n> Noel",
             },
           ),
         },
@@ -355,10 +355,10 @@ export const mailThreads: Record<string, MailThread[]> = {
             "eml_c2",
             2830,
             P.me,
-            [P.josh],
+            [P.noel],
             [P.maya],
             `Re: ${CHROME}`,
-            "Hi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian",
+            "Hi Noel,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian",
             {
               quoted:
                 "On Thu, Oct 22, 2026 at 11:30 AM Maya Chen <maya@northwind.example> wrote:\n> Adding Ilian, who set up Claude in Chrome for our own Clio Grow intake.",
@@ -370,16 +370,16 @@ export const mailThreads: Record<string, MailThread[]> = {
           message: msg(
             "eml_c3",
             2700,
-            P.josh,
+            P.noel,
             [P.me],
             [P.maya],
             `RE: ${CHROME}`,
             "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us. Rachel Ortiz runs intake and will join.",
             {
-              signature: JOSH_SIG,
+              signature: NOEL_SIG,
               reactions: [{ emoji: "\u2764\ufe0f", from: P.me, at: ago(2660) }],
               quoted:
-                "From: Ilian Ibarra <ilian@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up",
+                "From: Ilian Ibarra <ilian@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Noel Mercer <noel@mercerlane.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up",
             },
           ),
         },
@@ -388,15 +388,15 @@ export const mailThreads: Record<string, MailThread[]> = {
           message: msg(
             "eml_c4",
             96,
-            P.josh,
+            P.noel,
             [P.me],
             [P.maya],
             `RE: ${CHROME}`,
             "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?",
             {
-              signature: JOSH_SIG,
+              signature: NOEL_SIG,
               quoted:
-                "-----Original Message-----\nFrom: Josh Cohen <josh@cohenshah.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Ilian Ibarra <ilian@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
+                "-----Original Message-----\nFrom: Noel Mercer <noel@mercerlane.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Ilian Ibarra <ilian@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
             },
           ),
         },
@@ -405,15 +405,15 @@ export const mailThreads: Record<string, MailThread[]> = {
           message: msg(
             "eml_c5",
             61,
-            P.josh,
+            P.noel,
             [P.me],
             [P.maya],
             `RE: ${CHROME}`,
-            "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nJosh",
+            "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nNoel",
             {
               signature: "Sent from my iPhone",
               quoted:
-                "> On Oct 24, 2026, at 9:04 AM, Josh Cohen <josh@cohenshah.example> wrote:\n>\n> Hi Ilian,\n> Quick one before Wednesday.",
+                "> On Oct 24, 2026, at 9:04 AM, Noel Mercer <noel@mercerlane.example> wrote:\n>\n> Hi Ilian,\n> Quick one before Wednesday.",
             },
           ),
         },
@@ -590,7 +590,7 @@ export function createContactTabSample(
     space.id === "northwind"
       ? [
           ...Object.entries(threads).filter(([k]) => k !== "kai" && k !== "clara"),
-          ["josh", threadItems("josh")] as const,
+          ["noel", threadItems("noel")] as const,
           ["andrea", threadItems("andrea")] as const,
         ]
       : [["kai", threads["kai"]!] as const, ["clara", threads["clara"]!] as const];
@@ -614,17 +614,17 @@ export function createContactTabSample(
         lastPreview: "Studio session for the autumn range",
       },
     ] as unknown as Row[]);
-  // Josh Cohen and Andrea Volkov, the people on the two threads (northwind only)
+  // Noel Mercer and Andrea Volkov, the people on the two threads (northwind only)
   const elenaRow = space.id === "northwind" ? contacts().find((c) => c.id === "elena") : undefined;
   if (elenaRow) {
     replica.put("contacts", [
       ...contacts(),
       {
         ...elenaRow,
-        id: "josh",
-        contactId: "ct_josh",
-        address: JOSH,
-        displayName: "Josh Cohen",
+        id: "noel",
+        contactId: "ct_noel",
+        address: NOEL,
+        displayName: "Noel Mercer",
         lastMessageAt: ago(61),
         lastChannel: "email",
         lastPreview: "Claude in Chrome for Clio Grow + follow-up · One more: Rachel is out Wednesday afternoon.",
@@ -640,7 +640,7 @@ export function createContactTabSample(
         displayName: "Andrea Volkov",
         lastMessageAt: ago(1410),
         lastChannel: "email",
-        lastPreview: "Welcome to Scout, Josh · Josh: Thanks Andrea. I am in and the team is set up.",
+        lastPreview: "Welcome to Scout, Noel · Noel: Thanks Andrea. I am in and the team is set up.",
         unreadCount: 0,
         followed: false,
         mailboxIds: ["mbx_work"],

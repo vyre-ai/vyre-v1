@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { as, join } from "./people.ts";
 import { modelled, ok, pumped } from "./model-space.ts";
 import { obey } from "./obey.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
 export type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,7 +21,7 @@ export const world = (body: (w: Any) => Promise<void>, who: "team" | "assistant"
     const hand: string = (await call("agents.create", { name: "Hand", role: "Helps", sharing: "everyone" })).agent.agentId;
     const agent: string = who === "team"
       ? hand
-      : await pumped(d, "the Assistant", async () => ((await call("agents.list", { section: "personal", limit: 100 })).agents as Any[]).find((a) => a.role === "assistant")?.agentId ?? null);
+      : await ownAgent(call);
     const channel = async (name: string): Promise<Any> => (await call("channels.create", { name, visibility: "public", memberIds: [noah.id], agentIds: [hand] })).channel;
     const bodies = async (threadId: string): Promise<string[]> => ((await call("chat.messages.list", { threadId })).messages as Any[]).map((m) => String(m.body ?? ""));
     const chat = async (): Promise<string> => (await call("chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId;

@@ -791,6 +791,7 @@ export default defineManifest({
           shares: t.arr(t.obj({ grant: grantRow, through: t.enm("direct", "group", "role", "folder", "owner") })),
           mine: t.opt(level),
           agentsCanCall: t.opt(t.bool()),
+          othersWrite: t.opt(t.bool({ description: "An agent: somebody else holds Edit on something in its own folder" })),
           audience: t.opt(audience),
           exporters: t.opt(exporters),
           inherits: t.opt(

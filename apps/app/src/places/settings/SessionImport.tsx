@@ -142,7 +142,7 @@ export function SessionImport(): ReactElement | null {
             <SmallButton label="Close" onPress={() => setTranscript(null)} />
             {data.continueSession ? (
               <SmallButton
-                label="Continue with your assistant"
+                label="Continue with your agent"
                 disabled={busy}
                 testID="sessions-continue"
                 onPress={() => void run(() => data.continueSession!(transcript.session.conversationId))}

@@ -16,7 +16,7 @@ import type { HarnessOptions } from "../fixtures/harness.ts";
 const fx = (name: string): string =>
   readFileSync(fileURLToPath(new URL(`../fixtures/parse/${name}`, import.meta.url)), "utf8");
 const ILIAN = "ilian@northwind.test",
-  JOSH = "josh@cohenshah.test",
+  NOEL = "noel@mercerlane.test",
   ANDREA = "andrea@scout.test",
   MAYA = "maya@northwind.test";
 const ME = { kind: "person" as const, id: "usr_ilian01" };
@@ -46,7 +46,7 @@ const mail = (
     rfcMessageId: rfc,
     from: { address: from },
     to: [],
-    subject: "Welcome to Scout, Josh",
+    subject: "Welcome to Scout, Noel",
     receivedAt: NOW + at,
     ...others,
   };
@@ -55,9 +55,9 @@ const mail = (
   return out;
 };
 
-test("Andrea starts the thread, Josh replies through another mailbox, and later Gmail messages of the same provider thread all land in one thread", async () => {
+test("Andrea starts the thread, Noel replies through another mailbox, and later Gmail messages of the same provider thread all land in one thread", async () => {
   const h = setup();
-  // Andrea's welcome reached the shared inbox; Josh's reply reaches Ilian's Gmail with a Gmail thread key of its own
+  // Andrea's welcome reached the shared inbox; Noel's reply reaches Ilian's Gmail with a Gmail thread key of its own
   const a = await ingest(
     h.ctx,
     mail({
@@ -67,15 +67,15 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
       rfc: "<w1@scout.test>",
       providerId: "rs_w1",
       at: 0,
-      to: [{ address: JOSH }],
+      to: [{ address: NOEL }],
       cc: [{ address: ILIAN }],
     }),
   );
   const j = await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<w2@cohenshah.test>",
+      from: NOEL,
+      rfc: "<w2@mercerlane.test>",
       providerId: "gm_w2",
       at: 60_000,
       threadKey: "gthread9",
@@ -88,13 +88,13 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
   const k = await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<w3@cohenshah.test>",
+      from: NOEL,
+      rfc: "<w3@mercerlane.test>",
       providerId: "gm_w3",
       at: 120_000,
       threadKey: "gthread9",
       to: [{ address: ILIAN }],
-      headers: { "In-Reply-To": "<never-synced@cohenshah.test>" },
+      headers: { "In-Reply-To": "<never-synced@mercerlane.test>" },
     }),
   );
   const threads = h.rows(`SELECT id, "threadId" FROM mail_message`).map((r) => r.threadId);
@@ -106,11 +106,11 @@ test("Andrea starts the thread, Josh replies through another mailbox, and later 
   );
   assert.deepEqual(
     t.messages.map((m) => m.from.address),
-    [ANDREA, JOSH, JOSH],
+    [ANDREA, NOEL, NOEL],
   );
   assert.equal(t.role, "cc");
-  assert.equal(t.subject, "Welcome to Scout, Josh");
-  assert.deepEqual(t.participants.map((p) => p.address).sort(), [ANDREA, ILIAN, JOSH].sort());
+  assert.equal(t.subject, "Welcome to Scout, Noel");
+  assert.deepEqual(t.participants.map((p) => p.address).sort(), [ANDREA, ILIAN, NOEL].sort());
   assert.deepEqual(contractErrors("mail.thread.get", "out", t), []);
   assert.deepEqual(h.rows(`SELECT "mailboxId", "threadKey" FROM mail_copy WHERE "messageId" = ?`, j.messageId), [
     { mailboxId: "mbx_ilian", threadKey: "gthread9" },
@@ -130,15 +130,15 @@ test("the open thread has every word: bodies are never cut, quoted history and s
       threadKey: "t1",
       html: fx("welcome-html.html"),
       text: undefined,
-      to: [{ address: JOSH }],
+      to: [{ address: NOEL }],
       cc: [{ address: ILIAN }],
     }),
   );
   await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<w2@cohenshah.test>",
+      from: NOEL,
+      rfc: "<w2@mercerlane.test>",
       providerId: "gm_2",
       at: 1000,
       threadKey: "t1",
@@ -151,14 +151,14 @@ test("the open thread has every word: bodies are never cut, quoted history and s
   await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<w3@cohenshah.test>",
+      from: NOEL,
+      rfc: "<w3@mercerlane.test>",
       providerId: "gm_3",
       at: 2000,
       threadKey: "t1",
-      text: `Hi Ilian,\n\n${long}\n\nJosh`,
+      text: `Hi Ilian,\n\n${long}\n\nNoel`,
       to: [{ address: ILIAN }],
-      headers: { "in-reply-to": "<w2@cohenshah.test>" },
+      headers: { "in-reply-to": "<w2@mercerlane.test>" },
     }),
   );
   const thread = String(h.rows(`SELECT "threadId" FROM mail_message`)[0]!.threadId);
@@ -171,7 +171,7 @@ test("the open thread has every word: bodies are never cut, quoted history and s
       !welcome.html?.includes("o.gif"),
   );
   assert.equal(welcome.imagesHeld, 1);
-  assert.match(welcome.body, /Welcome to Scout\. Your workspace for Cohen & Shah Law is ready\./);
+  assert.match(welcome.body, /Welcome to Scout\. Your workspace for Mercer & Lane Law is ready\./);
   assert.equal(
     reply.body,
     "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
@@ -179,12 +179,12 @@ test("the open thread has every word: bodies are never cut, quoted history and s
   assert.match(reply.quoted ?? "", /^-----Original Message-----/);
   assert.match(reply.signature ?? "", /CONFIDENTIALITY NOTICE/);
   assert.ok(last.body.includes(long), "the open message holds every word");
-  assert.ok(last.body.endsWith("then we will call on day three.\n\nJosh"));
+  assert.ok(last.body.endsWith("then we will call on day three.\n\nNoel"));
   const stored = h.rows(`SELECT snippet FROM mail_message WHERE "providerId" = ?`, "gm_3")[0]!.snippet as string;
   assert.ok(stored.length <= 160 && stored.endsWith("…"), stored);
   assert.ok(
     long.startsWith(stored.slice(0, -1)),
-    "the preview is the start of what Josh wrote, past the greeting, cut at a word",
+    "the preview is the start of what Noel wrote, past the greeting, cut at a word",
   );
   const shown = await threadGet(h.ctx, { threadId: thread, images: true });
   assert.match(shown.messages[0]?.html ?? "", /cdn\.scout\.example\/mail\/logo\.png/);
@@ -195,8 +195,8 @@ test("a Gmail reaction is not a message: it sits on the message it answers, from
   await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<c3@cohenshah.test>",
+      from: NOEL,
+      rfc: "<c3@mercerlane.test>",
       providerId: "gm_c3",
       at: 0,
       threadKey: "t2",
@@ -216,22 +216,22 @@ test("a Gmail reaction is not a message: it sits on the message it answers, from
       threadKey: "t2",
       subject: "Re: Claude in Chrome for Clio Grow",
       text: "❤️ Ilian Ibarra reacted via Gmail <https://www.google.com/gmail/about/>",
-      headers: { "in-reply-to": "<c3@cohenshah.test>", "x-vyre-reaction": "❤️" },
-      to: [{ address: JOSH }],
+      headers: { "in-reply-to": "<c3@mercerlane.test>", "x-vyre-reaction": "❤️" },
+      to: [{ address: NOEL }],
     }),
   );
   await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<c4@cohenshah.test>",
+      from: NOEL,
+      rfc: "<c4@mercerlane.test>",
       providerId: "gm_c4",
       at: 120_000,
       threadKey: "t2",
       subject: "RE: Claude in Chrome for Clio Grow",
       text: "One more: can we do 11:00?",
       to: [{ address: ILIAN }],
-      headers: { "in-reply-to": "<c3@cohenshah.test>" },
+      headers: { "in-reply-to": "<c3@mercerlane.test>" },
     }),
   );
   const thread = String(h.rows(`SELECT "threadId" FROM mail_message`)[0]!.threadId);
@@ -254,9 +254,9 @@ test("your role: you started it, or you were added later (the first message you 
       threadKey: "t3",
       subject: "Re: Claude in Chrome for Clio Grow",
       text: fx("gmail-reply.txt"),
-      to: [{ address: JOSH }],
+      to: [{ address: NOEL }],
       cc: [{ address: ILIAN }],
-      headers: { "in-reply-to": "<j0@cohenshah.test>", references: "<j0@cohenshah.test>" },
+      headers: { "in-reply-to": "<j0@mercerlane.test>", references: "<j0@mercerlane.test>" },
     }),
   );
   const added = await threadGet(h.ctx, {
@@ -290,8 +290,8 @@ test("a thread you may not read is not found; a bad id is refused", async () => 
   await ingest(
     h.ctx,
     mail({
-      from: JOSH,
-      rfc: "<x1@cohenshah.test>",
+      from: NOEL,
+      rfc: "<x1@mercerlane.test>",
       providerId: "gm_x1",
       at: 0,
       threadKey: "t5",

@@ -21,6 +21,7 @@ import {
   stepActive,
 } from "./model.ts";
 import type { AskAnswer, AskSource, CmdAction, Hit, HitKind, ParsedQuery, RowModel } from "./model.ts";
+import { NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 export interface SkinChoice {
   id: string;
@@ -487,7 +488,7 @@ export class CmdKController {
             phase: "failed",
             note:
               e instanceof Error && e.message === "no assistant yet"
-                ? "Your Assistant is not ready yet. Try again in a moment."
+                ? NO_AGENT_LINE
                 : "Could not start the chat.",
           },
         });

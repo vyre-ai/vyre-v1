@@ -15,6 +15,7 @@ import type { GlyphName } from "./parts.tsx";
 import { PENDING_FILE, collect } from "./model.ts";
 import { BRAND_OF_MOUNT } from "./suggest.ts";
 import type { Message } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type FileRow = CapMap["files.get"]["out"]["file"];
 
@@ -417,13 +418,13 @@ export function LinkPiece({ r, data }: { r: LinkRef; data: Pick<ConversationData
             <Text numberOfLines={2} style={st.cardTitle}>
               {card === undefined ? r.title : (card?.title ?? r.title)}
             </Text>
-            <Text numberOfLines={3} style={st.cardLine}>
-              {card === undefined
-                ? "Loading"
-                : card === null
-                  ? "You cannot open this"
-                  : card.line || "Open beside the chat"}
-            </Text>
+            {card === undefined ? (
+              <Quiet size={14} />
+            ) : (
+              <Text numberOfLines={3} style={st.cardLine}>
+                {card === null ? "You cannot open this" : card.line || "Open beside the chat"}
+              </Text>
+            )}
           </View>
         </Overlay>
       ) : null}

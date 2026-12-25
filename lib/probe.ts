@@ -4,7 +4,7 @@
 export const PROBE_MESSAGE =
   "Don't call tools to test them. Call with the real thing the person asked for, or don't call.";
 export const PROBE_RULE =
-  "Never call a tool to see if it works, and never post placeholder or test content. If you can't do something, say so in one sentence.";
+  "Never call a tool to see if it works, and never post placeholder or test content unless the person asked for a test. If you can't do something, say so in one sentence.";
 
 const WHOLE =
   /^(?:test|testing|tests|test\s?\d*|foo|bar|foo\s+bar|foobar|baz|asdf|qwerty|xxx|placeholder|dummy|sample|example|todo|tbd|n\/a|none|null|undefined|lorem(?:\s+ipsum)?)$/i;

@@ -1,1 +1,0 @@
-- Files: every folder has its own Share button.

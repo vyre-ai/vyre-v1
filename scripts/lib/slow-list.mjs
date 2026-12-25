@@ -33,6 +33,7 @@ export const LONG = new Set([
   "test/connect.services.safe.live.test.ts",
   "test/connector.export.live.test.ts",
   "test/handoffs-thousand.killed.live.test.ts",
+  "test/mail.personal.journey2.live.test.ts",
   "test/message-kept.killed.live.test.ts",
   "test/month-leaver-crash.live.test.ts",
   "test/month-leaver.live.test.ts",

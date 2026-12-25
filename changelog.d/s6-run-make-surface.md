@@ -1,1 +1,0 @@
-- A new "what this project is made of" surface (`ui/src/v2/make/`) lists the nine parts and two guards of a project, each opening to its items, shows a project being set up line by line, and explains the parts in plain words. Automations are called automations here. It reads the live team, tasks, goal line and automations; the rest is in its GAPS.md.

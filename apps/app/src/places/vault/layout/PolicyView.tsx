@@ -13,6 +13,7 @@ import { EXPIRY_CHOICES, expiryLabel } from "./model.ts";
 import { loadVaultPolicy, policyDirty, saveVaultPolicy, toggledRole } from "./policy-actions.ts";
 import type { PolicyLoad, VaultPolicy } from "./policy-actions.ts";
 import { Btn, Glyph, Toggle } from "./parts.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Load = { state: "loading" } | { state: "error"; message: string } | PolicyLoad;
 
@@ -67,7 +68,7 @@ export function PolicyView({ onClose }: { onClose(): void }): ReactElement {
     return (
       <View style={s.page} testID="vault-policy">
         {head}
-        <Text style={s.note}>Loading the policy</Text>
+        <Quiet />
       </View>
     );
   if (load.state === "denied")

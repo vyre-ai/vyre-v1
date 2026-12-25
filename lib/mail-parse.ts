@@ -42,7 +42,7 @@ function quoteStart(lines: string[]): number {
     if (!x) continue;
     if (FORWARD.test(x)) return -1; // what follows a forward marker is the content
     if (WROTE.test(x)) return i;
-    // Gmail wraps a long attribution: "On Tue, Oct 20, 2026 at 4:12 PM Josh Cohen <" then "josh@example.com> wrote:"
+    // Gmail wraps a long attribution: "On Tue, Oct 20, 2026 at 4:12 PM Noel Mercer <" then "noel@example.com> wrote:"
     if (WROTE_START.test(x) && !WROTE_END.test(x)) {
       const two = `${x} ${at(i + 1)}`;
       if (WROTE_END.test(two) && two.length < 300) return i;

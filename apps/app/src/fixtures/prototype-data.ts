@@ -1471,12 +1471,12 @@ export const PROTO_INBOXES: readonly unknown[] = [
 
 export const PROTO_CONTACTS: readonly unknown[] = [
  {
-  "id": "josh",
-  "name": "Josh Cohen",
-  "co": "Cohen & Shah Law",
-  "email": "josh@cohenshah.example",
+  "id": "noel",
+  "name": "Noel Mercer",
+  "co": "Mercer & Lane Law",
+  "email": "noel@mercerlane.example",
   "phone": "+1 404 555 0187",
-  "rec": "Cohen & Shah Law",
+  "rec": "Mercer & Lane Law",
   "owner": "Ilian Ibarra",
   "follow": true,
   "sug": "Assistant",
@@ -1494,17 +1494,17 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "inb": "work",
     "a": 2950,
     "subj": "Re: Claude in Chrome for Clio Grow + follow-up",
-    "body": "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.",
+    "body": "Hi Noel,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Noel wants the same setup for his intake team, and a follow-up after each consult.",
     "from": "maya@northwind.example",
-    "raw": "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.\n\nMaya Chen\nClient Success | Northwind\n+1 415 555 0140\n\nOn Tue, Oct 20, 2026 at 4:12 PM Josh Cohen <josh@cohenshah.example>\nwrote:\n> Hi Maya,\n>\n> Could someone walk us through the Claude in Chrome setup for Clio Grow? Our intake team re-types every web lead by hand.\n>\n> Josh",
+    "raw": "Hi Noel,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Noel wants the same setup for his intake team, and a follow-up after each consult.\n\nMaya Chen\nClient Success | Northwind\n+1 415 555 0140\n\nOn Tue, Oct 20, 2026 at 4:12 PM Noel Mercer <noel@mercerlane.example>\nwrote:\n> Hi Maya,\n>\n> Could someone walk us through the Claude in Chrome setup for Clio Grow? Our intake team re-types every web lead by hand.\n>\n> Noel",
     "th": "gm:18c2a1f04e9b",
     "mid": "<c1.maya@northwind.example>",
-    "irt": "<j0.josh@cohenshah.example>",
+    "irt": "<j0.noel@mercerlane.example>",
     "refs": [
-     "<j0.josh@cohenshah.example>"
+     "<j0.noel@mercerlane.example>"
     ],
     "to": [
-     "josh@cohenshah.example"
+     "noel@mercerlane.example"
     ],
     "cc": [
      "ilian@northwind.example"
@@ -1517,18 +1517,18 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "inb": "work",
     "a": 2830,
     "subj": "Re: Claude in Chrome for Clio Grow + follow-up",
-    "body": "Hi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian",
+    "body": "Hi Noel,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian",
     "from": "ilian@northwind.example",
-    "raw": "Hi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian\n\nOn Thu, Oct 22, 2026 at 11:30 AM Maya Chen <maya@northwind.example> wrote:\n> Adding Ilian, who set up Claude in Chrome for our own Clio Grow intake.",
+    "raw": "Hi Noel,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow, fills the matter fields and leaves a note for your team to check before anything is saved. I can set it up with your intake lead on a 30-minute call. Tuesday or Wednesday afternoon both work.\n\nIlian\n\nOn Thu, Oct 22, 2026 at 11:30 AM Maya Chen <maya@northwind.example> wrote:\n> Adding Ilian, who set up Claude in Chrome for our own Clio Grow intake.",
     "th": "gm:18c2a1f04e9b",
     "mid": "<c2.ilian@northwind.example>",
     "irt": "<c1.maya@northwind.example>",
     "refs": [
-     "<j0.josh@cohenshah.example>",
+     "<j0.noel@mercerlane.example>",
      "<c1.maya@northwind.example>"
     ],
     "to": [
-     "josh@cohenshah.example"
+     "noel@mercerlane.example"
     ],
     "cc": [
      "maya@northwind.example"
@@ -1542,13 +1542,13 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "a": 2700,
     "subj": "RE: Claude in Chrome for Clio Grow + follow-up",
     "body": "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us. Rachel Ortiz runs intake and will join.",
-    "from": "josh@cohenshah.example",
-    "raw": "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us. Rachel Ortiz runs intake and will join.\n\nJosh Cohen\nManaging Partner | Cohen & Shah Law\n(404) 555-0187 | cohenshah.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\nFrom: Ilian Ibarra <ilian@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up\n\nHi Josh,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow...",
+    "from": "noel@mercerlane.example",
+    "raw": "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us. Rachel Ortiz runs intake and will join.\n\nNoel Mercer\nManaging Partner | Mercer & Lane Law\n(404) 555-0187 | mercerlane.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\nFrom: Ilian Ibarra <ilian@northwind.example>\nSent: Thursday, October 22, 2026 1:30 PM\nTo: Noel Mercer <noel@mercerlane.example>\nCc: Maya Chen <maya@northwind.example>\nSubject: Re: Claude in Chrome for Clio Grow + follow-up\n\nHi Noel,\n\nHappy to. The short version: Claude in Chrome reads each new lead in Clio Grow...",
     "th": "gm:18c2a1f04e9b",
-    "mid": "<c3.josh@cohenshah.example>",
+    "mid": "<c3.noel@mercerlane.example>",
     "irt": "<c2.ilian@northwind.example>",
     "refs": [
-     "<j0.josh@cohenshah.example>",
+     "<j0.noel@mercerlane.example>",
      "<c1.maya@northwind.example>",
      "<c2.ilian@northwind.example>"
     ],
@@ -1568,14 +1568,14 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "subj": "Re: Claude in Chrome for Clio Grow + follow-up",
     "body": "❤️ Ilian Ibarra reacted via Gmail <https://www.google.com/gmail/about/?utm_source=gmail-in-product&utm_medium=et&utm_campaign=emojireactionemail#app>",
     "from": "ilian@northwind.example",
-    "raw": "❤️ Ilian Ibarra reacted via Gmail <https://www.google.com/gmail/about/?utm_source=gmail-in-product&utm_medium=et&utm_campaign=emojireactionemail#app>\n\nOn Thu, Oct 22, 2026 at 3:40 PM Josh Cohen <josh@cohenshah.example> wrote:\n> Thanks, I will put in the card for the Clio seat today.",
+    "raw": "❤️ Ilian Ibarra reacted via Gmail <https://www.google.com/gmail/about/?utm_source=gmail-in-product&utm_medium=et&utm_campaign=emojireactionemail#app>\n\nOn Thu, Oct 22, 2026 at 3:40 PM Noel Mercer <noel@mercerlane.example> wrote:\n> Thanks, I will put in the card for the Clio seat today.",
     "th": "gm:18c2a1f04e9b",
     "mid": "<r1.ilian@northwind.example>",
-    "irt": "<c3.josh@cohenshah.example>",
+    "irt": "<c3.noel@mercerlane.example>",
     "ctype": "text/vnd.google.email-reaction+json",
     "rjson": "{\"version\":1,\"emoji\":\"❤️\"}",
     "to": [
-     "josh@cohenshah.example"
+     "noel@mercerlane.example"
     ],
     "cc": [
      "maya@northwind.example"
@@ -1589,15 +1589,15 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "a": 96,
     "subj": "RE: Claude in Chrome for Clio Grow + follow-up",
     "body": "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?",
-    "from": "josh@cohenshah.example",
-    "raw": "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?\n\nJosh Cohen\nManaging Partner | Cohen & Shah Law\n(404) 555-0187 | cohenshah.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Josh Cohen <josh@cohenshah.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Ilian Ibarra <ilian@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
+    "from": "noel@mercerlane.example",
+    "raw": "Hi Ilian,\n\nQuick one before Wednesday. Our lead form also feeds a Google Sheet that Rachel's team works from, so the intake team sees each lead twice. Could Claude in Chrome check the sheet first and skip anything already in Clio Grow? If that is easy, we would also like it to tag the practice area, so the right attorney gets the lead the same morning.\n\nThe second thing is the follow-up. Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them. A short email the next morning, then we will call on day three. Could the same setup draft that email for Rachel to send?\n\nNoel Mercer\nManaging Partner | Mercer & Lane Law\n(404) 555-0187 | mercerlane.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Noel Mercer <noel@mercerlane.example>\nSent: Thursday, October 22, 2026 3:40 PM\nTo: Ilian Ibarra <ilian@northwind.example>\nSubject: RE: Claude in Chrome for Clio Grow + follow-up\n\nThanks, I will put in the card for the Clio seat today.",
     "unread": true,
     "th": "gm:18c2a1f04e9b",
-    "mid": "<c4.josh@cohenshah.example>",
-    "irt": "<c3.josh@cohenshah.example>",
+    "mid": "<c4.noel@mercerlane.example>",
+    "irt": "<c3.noel@mercerlane.example>",
     "refs": [
-     "<j0.josh@cohenshah.example>",
-     "<c3.josh@cohenshah.example>"
+     "<j0.noel@mercerlane.example>",
+     "<c3.noel@mercerlane.example>"
     ],
     "to": [
      "ilian@northwind.example"
@@ -1613,15 +1613,15 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "inb": "work",
     "a": 61,
     "subj": "RE: Claude in Chrome for Clio Grow + follow-up",
-    "body": "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nJosh",
-    "from": "josh@cohenshah.example",
-    "raw": "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nJosh\n\nSent from my iPhone\n\n> On Oct 24, 2026, at 9:04 AM, Josh Cohen <josh@cohenshah.example> wrote:\n>\n> Hi Ilian,\n> Quick one before Wednesday.",
+    "body": "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nNoel",
+    "from": "noel@mercerlane.example",
+    "raw": "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nNoel\n\nSent from my iPhone\n\n> On Oct 24, 2026, at 9:04 AM, Noel Mercer <noel@mercerlane.example> wrote:\n>\n> Hi Ilian,\n> Quick one before Wednesday.",
     "unread": true,
     "th": "gm:18c2a1f04e9b",
-    "mid": "<c5.josh@cohenshah.example>",
-    "irt": "<c4.josh@cohenshah.example>",
+    "mid": "<c5.noel@mercerlane.example>",
+    "irt": "<c4.noel@mercerlane.example>",
     "refs": [
-     "<c4.josh@cohenshah.example>"
+     "<c4.noel@mercerlane.example>"
     ],
     "to": [
      "ilian@northwind.example"
@@ -1636,15 +1636,15 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "dir": "in",
     "inb": "work",
     "a": 1530,
-    "subj": "Welcome to Scout, Josh",
+    "subj": "Welcome to Scout, Noel",
     "body": "",
     "from": "andrea@scout.example",
     "raw": "",
     "th": "gm:18c39f7b2d10",
-    "html": "<div style=\"font-family:Arial,sans-serif;color:#222\"><img src=\"https://cdn.scout.example/mail/logo.png\" width=\"96\" alt=\"Scout\"><p>Hi Josh,</p><p>Welcome to Scout. Your workspace for <b>Cohen &amp; Shah Law</b> is ready, and your team can sign in now.</p><p><a href=\"https://app.scout.example/w/cohen-shah?utm_source=welcome\" style=\"background:#1f6f5c;color:#fff;padding:10px 16px\">Open your workspace</a></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p><div class=\"gmail_signature\"><table><tr><td style=\"font-size:11px;color:#888\">Andrea Volkov<br>CEO, Scout<br>scout.example</td></tr></table></div><img src=\"https://t.scout.example/o.gif?u=josh\" width=\"1\" height=\"1\" alt=\"\"><script>track()</script></div>",
+    "html": "<div style=\"font-family:Arial,sans-serif;color:#222\"><img src=\"https://cdn.scout.example/mail/logo.png\" width=\"96\" alt=\"Scout\"><p>Hi Noel,</p><p>Welcome to Scout. Your workspace for <b>Mercer &amp; Lane Law</b> is ready, and your team can sign in now.</p><p><a href=\"https://app.scout.example/w/mercer-shah?utm_source=welcome\" style=\"background:#1f6f5c;color:#fff;padding:10px 16px\">Open your workspace</a></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p><div class=\"gmail_signature\"><table><tr><td style=\"font-size:11px;color:#888\">Andrea Volkov<br>CEO, Scout<br>scout.example</td></tr></table></div><img src=\"https://t.scout.example/o.gif?u=noel\" width=\"1\" height=\"1\" alt=\"\"><script>track()</script></div>",
     "mid": "<w1.andrea@scout.example>",
     "to": [
-     "josh@cohenshah.example"
+     "noel@mercerlane.example"
     ],
     "cc": [
      "ilian@northwind.example"
@@ -1656,12 +1656,12 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "dir": "in",
     "inb": "work",
     "a": 1410,
-    "subj": "RE: Welcome to Scout, Josh",
+    "subj": "RE: Welcome to Scout, Noel",
     "body": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
-    "from": "josh@cohenshah.example",
-    "raw": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?\n\nJosh Cohen\nManaging Partner | Cohen & Shah Law\n(404) 555-0187 | cohenshah.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Josh\n\nHi Josh,\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready.",
+    "from": "noel@mercerlane.example",
+    "raw": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?\n\nNoel Mercer\nManaging Partner | Mercer & Lane Law\n(404) 555-0187 | mercerlane.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Noel Mercer <noel@mercerlane.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Noel\n\nHi Noel,\nWelcome to Scout. Your workspace for Mercer & Lane Law is ready.",
     "th": "gm:18c39f7b2d10",
-    "mid": "<w2.josh@cohenshah.example>",
+    "mid": "<w2.noel@mercerlane.example>",
     "irt": "<w1.andrea@scout.example>",
     "refs": [
      "<w1.andrea@scout.example>"
@@ -1693,15 +1693,15 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "dir": "in",
     "inb": "work",
     "a": 1530,
-    "subj": "Welcome to Scout, Josh",
+    "subj": "Welcome to Scout, Noel",
     "body": "",
     "from": "andrea@scout.example",
     "raw": "",
     "th": "gm:18c39f7b2d10",
-    "html": "<div style=\"font-family:Arial,sans-serif;color:#222\"><img src=\"https://cdn.scout.example/mail/logo.png\" width=\"96\" alt=\"Scout\"><p>Hi Josh,</p><p>Welcome to Scout. Your workspace for <b>Cohen &amp; Shah Law</b> is ready, and your team can sign in now.</p><p><a href=\"https://app.scout.example/w/cohen-shah?utm_source=welcome\" style=\"background:#1f6f5c;color:#fff;padding:10px 16px\">Open your workspace</a></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p><div class=\"gmail_signature\"><table><tr><td style=\"font-size:11px;color:#888\">Andrea Volkov<br>CEO, Scout<br>scout.example</td></tr></table></div><img src=\"https://t.scout.example/o.gif?u=josh\" width=\"1\" height=\"1\" alt=\"\"><script>track()</script></div>",
+    "html": "<div style=\"font-family:Arial,sans-serif;color:#222\"><img src=\"https://cdn.scout.example/mail/logo.png\" width=\"96\" alt=\"Scout\"><p>Hi Noel,</p><p>Welcome to Scout. Your workspace for <b>Mercer &amp; Lane Law</b> is ready, and your team can sign in now.</p><p><a href=\"https://app.scout.example/w/mercer-shah?utm_source=welcome\" style=\"background:#1f6f5c;color:#fff;padding:10px 16px\">Open your workspace</a></p><p>Ilian is copied here. He will connect Scout to Clio Grow when you meet.</p><p>Andrea</p><div class=\"gmail_signature\"><table><tr><td style=\"font-size:11px;color:#888\">Andrea Volkov<br>CEO, Scout<br>scout.example</td></tr></table></div><img src=\"https://t.scout.example/o.gif?u=noel\" width=\"1\" height=\"1\" alt=\"\"><script>track()</script></div>",
     "mid": "<w1.andrea@scout.example>",
     "to": [
-     "josh@cohenshah.example"
+     "noel@mercerlane.example"
     ],
     "cc": [
      "ilian@northwind.example"
@@ -1713,12 +1713,12 @@ export const PROTO_CONTACTS: readonly unknown[] = [
     "dir": "in",
     "inb": "work",
     "a": 1410,
-    "subj": "RE: Welcome to Scout, Josh",
+    "subj": "RE: Welcome to Scout, Noel",
     "body": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
-    "from": "josh@cohenshah.example",
-    "raw": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?\n\nJosh Cohen\nManaging Partner | Cohen & Shah Law\n(404) 555-0187 | cohenshah.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Josh Cohen <josh@cohenshah.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Josh\n\nHi Josh,\nWelcome to Scout. Your workspace for Cohen & Shah Law is ready.",
+    "from": "noel@mercerlane.example",
+    "raw": "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?\n\nNoel Mercer\nManaging Partner | Mercer & Lane Law\n(404) 555-0187 | mercerlane.example\n\nCONFIDENTIALITY NOTICE: This email and any attachments may contain privileged and confidential information intended only for the named recipient. If you received it in error, please tell the sender and delete it.\n\n-----Original Message-----\nFrom: Andrea Volkov <andrea@scout.example>\nSent: Friday, October 23, 2026 9:10 AM\nTo: Noel Mercer <noel@mercerlane.example>\nCc: Ilian Ibarra <ilian@northwind.example>\nSubject: Welcome to Scout, Noel\n\nHi Noel,\nWelcome to Scout. Your workspace for Mercer & Lane Law is ready.",
     "th": "gm:18c39f7b2d10",
-    "mid": "<w2.josh@cohenshah.example>",
+    "mid": "<w2.noel@mercerlane.example>",
     "irt": "<w1.andrea@scout.example>",
     "refs": [
      "<w1.andrea@scout.example>"

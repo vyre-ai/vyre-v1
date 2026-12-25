@@ -1,1 +1,0 @@
-- A misspelled tool limit in an agent's settings file is now an error that names the wrong word, so the limits you had keep running.

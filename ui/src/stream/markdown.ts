@@ -1,3 +1,4 @@
+import { linkEnd } from "./link-span.ts";
 // Markdown for a message that is still being written. The text grows by a few characters a frame, so re-parsing all of it each time would cost more with every word. This parser works the other
 // way: a block is final once a blank line (or a closing code fence) follows it; it is parsed once, kept as an immutable object, and never looked at again. Only the text after the last final
 // block, the open block, is parsed again on each frame. Unfinished syntax (a `**` with no closing, a link without its `)`) stays plain text until it is finished, so half a word never shows as
@@ -372,7 +373,7 @@ const SAFE_IMG = /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,])/i
 
 // ---- tables
 
-/** The cells of a table row: split on pipes that are not escaped or inside code, without the pipe at either end. */
+/** The cells of a table row: split on pipes that are not escaped, inside code or inside a link, without the pipe at either end. */
 export function cells(row: string): string[] {
   let t = row.trim();
   if (t.startsWith("|")) t = t.slice(1);
@@ -388,6 +389,12 @@ export function cells(row: string): string[] {
       continue;
     }
     if (c === "`") tick = !tick;
+    const end = tick ? -1 : linkEnd(t, i);
+    if (end !== -1) {
+      cur += t.slice(i, end).replaceAll("\\|", "|");
+      i = end - 1;
+      continue;
+    }
     if (c === "|" && !tick) {
       out.push(cur.trim());
       cur = "";

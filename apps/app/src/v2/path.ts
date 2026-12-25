@@ -1,4 +1,4 @@
-// The /v2 address: /v2, /v2/<name>, or a place in the shell (/v2/p/<project>/t/<thread>, /v2/c/<id>, /v2/w/<kind>/<id>), with ?view= &id= &theme=light|dark &start=a,b &data=sample.
+// The /v2 address: /v2, /v2/<name>, or a place in the shell (/v2/p/<project>/t/<thread>, /v2/c/<id>, /v2/w/<kind>/<id>), with ?view= &id= &theme=light|dark &start=a,b.
 export interface V2Address {
   name: string | null;
   /** The shell's place ("" is Home) when the path is one: its segments stay URL-encoded, as the shell gave them. Null for a surface name. */
@@ -7,7 +7,6 @@ export interface V2Address {
   id: string | null;
   theme: "light" | "dark" | null;
   start: string[] | null;
-  sample: boolean;
 }
 
 /** True for /v2 and anything under it (not /v2x). */
@@ -50,7 +49,6 @@ export function parseV2Path(pathname: string, search = ""): V2Address {
     id: q.get("id"),
     theme: theme === "dark" || theme === "light" ? theme : null,
     start: start ? start.split(",").filter(Boolean) : null,
-    sample: q.get("data") === "sample",
   };
 }
 

@@ -1,1 +1,0 @@
-- Security: cross-spawn is 7.1.2 (GHSA-ghv9-86vm-4v8m, published 1 Dec 2026, Windows batch-file command injection; fixed in 7.1.0).

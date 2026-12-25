@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 import type { ReactElement } from "react";
 import { conversationData } from "../shell/providers/chats-data.ts";
@@ -53,12 +54,12 @@ export function Assistant({ rt, page }: { rt: ShellRuntime; page: string }): Rea
       people.status === "ready" ? people.data : [],
     );
   }, [rt, thread]);
-  if (error) return <Note>Couldn’t open the Console assistant. Check your AI account and access.</Note>;
+  if (error) return <Note>Couldn’t open your agent. Check your AI account and access.</Note>;
   return data ? (
-    <Suspense fallback={<Note>Opening your assistant…</Note>}>
+    <Suspense fallback={<Quiet />}>
       <ChatsConversation data={data} />
     </Suspense>
   ) : (
-    <Note>Opening your assistant…</Note>
+    <Quiet />
   );
 }

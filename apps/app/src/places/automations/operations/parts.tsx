@@ -10,6 +10,7 @@ import { AskVyre } from "../ask/AskVyre.tsx";
 import { useAutomationsData } from "../canvas/data.tsx";
 import { Glyph } from "../canvas/icons.tsx";
 import { pointer, webOnly } from "../canvas/parts.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export { Row };
 
@@ -74,9 +75,7 @@ export function Frame({
 export function Status({ state }: { state: Phase<unknown> }): ReactElement | null {
   if (state.phase === "loading")
     return (
-      <Text style={v.dim} accessibilityLiveRegion="polite">
-        Loading
-      </Text>
+      <Quiet />
     );
   if (state.phase === "error") {
     return (

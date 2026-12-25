@@ -1,1 +1,0 @@
-- Vyre's activity log no longer keeps the name of an automation from when it was made, or how many of its planned times passed and when. Once an automation was shared, somebody who may not know these could read them there.

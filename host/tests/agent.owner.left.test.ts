@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { bootCore } from "../../fixtures/seed/core/index.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import { fakePlatform } from "../src/platform/index.ts";
 import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
@@ -115,12 +116,9 @@ test("someone leaves: their team agent goes on under the Space's owner, a collea
     type Row = { id: string; folderId: string; ownerId: string; paused: number };
     const rowOf = (where: string): Row | undefined =>
       d.db!.all(`SELECT id, folderId, ownerId, paused FROM agents_agent WHERE ${where}`)[0] as Row | undefined;
-    const born = Date.now() + 20_000;
+    await ownAgent((cap, input) => ok(leaver.token, `/v1/${cap.replaceAll(".", "/")}`, input));
     const isTheirs = `kind = 'assistant' AND ownerId = '${leaver.id}'`;
-    while (!rowOf(isTheirs) && Date.now() < born) {
-      await d.hooks!.pump();
-      await new Promise((r) => setImmediate(r));
-    }
+    await d.hooks!.pump();
     const assistant = rowOf(isTheirs);
     assert.ok(assistant, "the person has their Assistant");
     const app = (

@@ -1,4 +1,4 @@
-// F76: a new member's Assistant can act the moment it exists. Many members join one after another and each Assistant installs a skill at once, the first instant assistant_of names it: no refusal.
+// F76: a new member's Assistant can act the moment it exists. Many members join one after another and each makes their own agent, which installs a skill at once: no refusal.
 // (the boot of the install test, looped; eight members stay inside the invitation rate limit)
 // Settings, Skills, "ask": the Assistant installs a skill for its person (installing-skills skill): skills_preview of dropped files, then skills_mine_add as the Assistant acting for a MEMBER. Real daemon, real Assistant,
 // no model: the skill lands in the member's own skills, with no script and no admin role.
@@ -14,6 +14,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { DaemonOptions } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -32,7 +33,7 @@ const KEYS = {
 const PASSWORD = "correct horse battery staple 9";
 type Json = { data?: any; error?: { code?: string } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-test("every new member's Assistant can add a skill the instant it exists (F76)", async () => {
+test("every new member's own agent can add a skill the instant it is made (F76)", async () => {
   const dialled: { host: string; key: boolean }[] = [];
   let agentFor: { id: string; person: string } | null = null;
   let ownerToken = "";
@@ -131,28 +132,12 @@ test("every new member's Assistant can add a skill the instant it exists (F76)",
     people.set(body.data.token as string, body.data.personId as string);
     return { id: body.data.personId as string, token: body.data.token as string };
   };
-  const until = async <T>(what: string, look: () => Promise<T | undefined>): Promise<T> => {
-    const end = Date.now() + 20_000;
-    for (;;) {
-      const v = await look();
-      if (v !== undefined) return v;
-      assert.ok(Date.now() < end, `gave up waiting for ${what}`);
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  };
   try {
     for (let n = 0; n < Number(process.env["F76_N"] ?? 8); n++) {
       const mel = await joinAs(`mel${n}`, "rol_member");
       agentFor = null;
-      // the first instant the Assistant exists, ask for what it needs: no waiting for anything else
-      let agentId = "";
-      for (;;) {
-        const r = await post(mel.token, "agents.assistant_of", { personId: mel.id });
-        if (typeof r.body.data.agentId === "string") {
-          agentId = r.body.data.agentId;
-          break;
-        }
-      }
+      // the first instant the agent exists, ask for what it needs: no waiting for anything else
+      const agentId = await ownAgent(async (cap, input) => (await post(mel.token, cap, input)).body.data);
       agentFor = { id: agentId, person: mel.id };
       const text = `---\nname: tidy-notes-${n}\ndescription: Tidy a note.\n---\n\n# Tidy notes\nShorten the note.\n`;
       const added = await post("tok-agent", "skills.mine.add", { text, source: "upload" });

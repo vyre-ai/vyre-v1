@@ -15,6 +15,8 @@ export interface MdOptions {
   copy?: boolean;
   /** What `[[Name]]` or an agent or person id is called here. Null when this screen does not know it: a name then shows as written, an id stays. */
   name?: (target: string) => VNode | string | null;
+  /** A name of a thing that has a window is pressable (act "open-ref", data id and title); only a screen that answers it asks for this. */
+  open?: boolean;
   /** The text is still being written: what is unfinished stays open. */
   streaming?: boolean;
 }
@@ -29,11 +31,31 @@ const link = (href: string, kids: Kids): VNode | Kids => {
 
 const REF = /\[\[([^\][|\n]{1,200})(?:\|([^\][\n]{0,200}))?\]\]|\b(?:agt|usr)_[A-Za-z0-9]+\b/g;
 
+/** An id as the server makes them: a short kind, a bar under it, a long tail. Never something a person wants to read. */
+const ID = /^[a-z]{2,8}_[A-Za-z0-9-]{6,}$/;
+const OPENS_AS: Record<string, string> = { tsk: "task", prj: "project", fil: "file", thr: "chat", gol: "goal", agt: "agent" };
+/** The kind of window an id opens, or null when nothing here opens it. */
+export const opensAs = (id: string): string | null => (ID.test(id) ? (OPENS_AS[id.slice(0, id.indexOf("_"))] ?? null) : null);
+
+/** `[[Name|id]]` (what agents write) and `[[id|words]]`: the words a person reads, and the id behind them. Null when neither side is an id. */
+function named(a: string, b: string): { name: string; id: string } | null {
+  if (ID.test(b)) return { name: a, id: b };
+  return ID.test(a) && b ? { name: b, id: a } : null;
+}
+
 function words(text: string, o: MdOptions): Kids {
   const out: Kids = [];
   let last = 0;
   for (const m of text.matchAll(REF)) {
     const [all, target, label] = m;
+    const ref = target === undefined ? null : named(target.trim(), label?.trim() ?? "");
+    if (ref) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      const face = o.name?.(ref.id) ?? null;
+      out.push(face ?? (o.open && opensAs(ref.id) ? h("button", { cls: "mlink", act: "open-ref", data: { id: ref.id, title: ref.name }, attrs: { type: "button" } }, ref.name) : ref.name));
+      last = m.index + all.length;
+      continue;
+    }
     const shown = o.name?.(target?.trim() ?? all) ?? null;
     if (target === undefined && shown === null) continue;
     if (m.index > last) out.push(text.slice(last, m.index));

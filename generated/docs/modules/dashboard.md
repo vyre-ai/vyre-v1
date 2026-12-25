@@ -8,7 +8,7 @@ Requires: nothing.
 
 - [dashboard.discard](../capabilities/dashboard.discard.md): Drop your own draft of the Dashboard page
 - [dashboard.get](../capabilities/dashboard.get.md): The Dashboard page you see: your own draft if you have one, else the company's
-- [dashboard.publish](../capabilities/dashboard.publish.md): A person who manages the Space makes their draft everyone's Dashboard page
+- [dashboard.publish](../capabilities/dashboard.publish.md): Make your draft everyone's Dashboard page; only for who manages the Space
 - [dashboard.save](../capabilities/dashboard.save.md): Keep your own draft of the Dashboard page; nobody else sees it
 
 ## Events (1)

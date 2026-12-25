@@ -1,3 +1,0 @@
-- Only the server writes an agent's turn: what it said, what it used and how it ended. A person or an agent who knows the id of a chat can no longer do it from outside.
-- Somebody who is not in a private chat can no longer read how an answer in it was made, try it again, or take the outside-words mark off it.
-- Somebody who is not in a private chat can no longer stop its agents, change their model, rewind it, message a helper there, or make an "Always allow" rule for it.

@@ -330,7 +330,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const head = (h: string, sub: string): string => `<div class="rg-t"><div class="rg-f"><span class="rg-p">${personFace(dana, 44)}</span></div><div class="rg-x"><h2>${esc(h)}</h2><p>${esc(sub)}</p></div></div>`;
     const who2 = `${esc(p.who)}`;
     if (p.mode === "incoming") {
-      const row = st === "later" ? fin("Later. It goes to voicemail" + (ag ? ", and " + esc(ag) + " texts " + esc(firstName(p.who)) + " that you will call back." : ".")) : st === "mira" ? fin(esc(ag ?? "Your agent") + " answered. It told " + esc(firstName(p.who)) + " it is an assistant and is taking a message. You will find it in Calls.")
+      const row = st === "later" ? fin("Later. It goes to voicemail" + (ag ? ", and " + esc(ag) + " texts " + esc(firstName(p.who)) + " that you will call back." : ".")) : st === "mira" ? fin(esc(ag ?? "Your agent") + " answered. It told " + esc(firstName(p.who)) + " it is an agent and is taking a message. You will find it in Calls.")
         : `<div class="rg-b"><span class="rg-h">${esc(p.hint ?? "")}</span><span class="rg-a">${ag ? `<button class="rg-q" data-ha="ph-mira">Let ${esc(ag)} take it</button>` : ""}<button class="rg-q" data-ha="ph-later">Later</button><button class="rg-j" data-ha="ph-answer">Answer</button></span></div>`;
       return `<div class="rg"><div class="rg-c">${head(`${co}, is calling.`, p.line)}${row}</div></div>`;
     }

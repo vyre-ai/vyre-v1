@@ -871,7 +871,7 @@ test("rule 7 and finding 9: a refusal for a team agent's shared computer, or for
   };
   assert.match(
     await said("deploy --token #Dana_Private.key"),
-    /#Dana_Private\.key is your own item, and this is a team agent: everyone who can ask it shares its computer\. Share the item with the agent, or ask your own Assistant\./,
+    /#Dana_Private\.key is your own item, and this is a team agent: everyone who can ask it shares its computer\. Share the item with the agent, or ask your own agent\./,
   );
   assert.match(
     await said("deploy --token #Team_Bank.key"),

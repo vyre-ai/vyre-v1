@@ -1,1 +1,0 @@
-- Press the title of a chat to rename it, in a window and on the phone. Enter or leaving saves, Escape puts the old name back. A chat window has one menu with three dots, and it can also make or join a channel.

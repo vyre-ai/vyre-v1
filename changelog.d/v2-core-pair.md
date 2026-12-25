@@ -1,1 +1,0 @@
-- Sign in on your phone by scanning a picture on your computer. The phone shows a number, you type it on the computer, and the phone is in.

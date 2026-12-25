@@ -12,7 +12,7 @@ import {
   one,
   opens,
   raise,
-  requirePerson,
+  requireAsker,
 } from "../projections.ts";
 import type { Meaning, NumbersCtx, Row, Rule } from "../projections.ts";
 
@@ -97,9 +97,12 @@ function waitingFor(ctx: NumbersCtx, input: { name: string; suggestionId: string
 
 export async function approve(ctx: NumbersCtx, input: { name: string; suggestionId: string }) {
   ensure(ctx.db);
-  requirePerson(ctx, "Only a person can approve what a number means.");
+  const person = await requireAsker(ctx, "Only a person, or their agent when they ask, can approve what a number means.");
   if (!managesSpace(ctx)) return raise(ctx, "permission.no_grant", "Only an admin approves a meaning for the company.");
   const s = waitingFor(ctx, input);
+  // what an agent proposed is never put in force by an agent: a person reads it and presses
+  if (ctx.principal.kind !== "person" && !String(s["by_id"]).startsWith("usr_"))
+    return raise(ctx, "permission.no_grant", "An agent suggested this, so a person approves it on the Dashboard.");
   const key = keyOf(input.name);
   const version = Number(inForce(ctx.db, key)?.["version"] ?? 0) + 1;
   ctx.db.run(
@@ -110,7 +113,7 @@ export async function approve(ctx: NumbersCtx, input: { name: string; suggestion
     s["sentence"],
     s["rule"],
     s["keeper"],
-    ctx.principal.id,
+    person,
     ctx.now(),
   );
   ctx.db.run("DELETE FROM numbers_suggestion WHERE id = ?", input.suggestionId);
@@ -123,7 +126,7 @@ export async function dismiss(ctx: NumbersCtx, input: { name: string; suggestion
   const s = waitingFor(ctx, input);
   // your own: made by you, for the same person
   if (s["by_id"] !== ctx.principal.id || s["for_id"] !== asker(ctx)) {
-    requirePerson(ctx, "Only a person can turn down someone else's suggestion.");
+    await requireAsker(ctx, "Only a person can turn down someone else's suggestion.");
     if (!managesSpace(ctx)) return raise(ctx, "permission.no_grant", "Only an admin, or who suggested it, can turn it down.");
   }
   const key = keyOf(input.name);
@@ -134,10 +137,10 @@ export async function dismiss(ctx: NumbersCtx, input: { name: string; suggestion
 
 export async function setMine(ctx: NumbersCtx, input: { name: string; sentence?: string; rule?: Rule }) {
   ensure(ctx.db);
-  requirePerson(ctx, "Only you can set your own meaning.");
+  const person = await requireAsker(ctx, "Only you can set your own meaning.");
   const key = keyOf(input.name);
   if (input.sentence === undefined && input.rule === undefined) {
-    ctx.db.run("DELETE FROM numbers_personal WHERE key = ? AND person = ?", key, ctx.principal.id);
+    ctx.db.run("DELETE FROM numbers_personal WHERE key = ? AND person = ?", key, person);
     return { ok: true };
   }
   if (!input.sentence?.trim() || input.rule === undefined)
@@ -148,7 +151,7 @@ export async function setMine(ctx: NumbersCtx, input: { name: string; sentence?:
   ctx.db.run(
     "INSERT OR REPLACE INTO numbers_personal (key, person, sentence, rule) VALUES (?, ?, ?, ?)",
     key,
-    ctx.principal.id,
+    person,
     input.sentence,
     JSON.stringify(rule),
   );

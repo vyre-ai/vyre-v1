@@ -45,9 +45,11 @@ import {
 import { askTheirWay, keepsPerson, makersWork, ownWork } from "./own-work.ts";
 import { addFailure, FAILURE_OF, isFailureNote } from "./failures.ts";
 import { checkProof } from "./proof.ts";
+import { REQUEST_NOTE } from "./resume.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
+import { knowsWords } from "../request-words.ts";
 import type {
   ActionDef,
   Assignee,
@@ -706,6 +708,7 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
         !k.startsWith("gate.") &&
         !holdsTheAnswer(kind, k) &&
         k !== ASKED_NOTE &&
+        k !== REQUEST_NOTE &&
         (!k.startsWith("chat.") || ctx.callerModule === "chat") &&
         (!k.startsWith("goal.") || mayWriteGoalNote(ctx)) &&
         (!k.startsWith("engine.checkpoint.") || isHostOwnService(ctx.principal)) &&
@@ -728,7 +731,11 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   if (resp !== undefined) t.responsible = resp;
   // a chat or run that one of our own modules names closes the task already, and what the Gate holds stays the Gate's; what an agent names does not count
   const placed = t.source?.kind === "gate" || (ctx.callerModule !== undefined && (t.source?.kind === "chat" || t.source?.kind === "run"));
-  if (stayIn !== null && !placed) t.source = { kind: "chat", id: stayIn };
+  if (stayIn !== null && !placed) {
+    // the card of a request closes when the request is decided, so it still says which one it is
+    if (ctx.callerModule !== undefined && t.source?.kind === "manual" && t.source.id) t.workingNotes = { ...t.workingNotes, [REQUEST_NOTE]: t.source.id };
+    t.source = { kind: "chat", id: stayIn };
+  }
   together(ctx, () => {
     keepRead(ctx, t.id);
     touch(ctx, ctx.db, t);
@@ -787,16 +794,20 @@ export async function get(ctx: TasksCtx, input: In): Promise<unknown> {
   return { task: await withAsk(ctx, t, out(ctx, t)) };
 }
 
+async function mayOpen(ctx: TasksCtx, threadId: string): Promise<boolean> {
+  if (!ctx.call) return false;
+  try {
+    await ctx.call("threads.get", { threadId });
+    return true;
+  } catch {
+    return false; // whatever the reason, the chat is not named
+  }
+}
+
 /** The chat a held act was asked in, so Open leads to its card: handed out only to someone who may open that chat. */
 async function withAsk<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T & { askThreadId?: string }> {
   const threadId = t.workingNotes[ASKED_IN];
-  if (!threadId || !ctx.call) return shown;
-  try {
-    await ctx.call("threads.get", { threadId });
-  } catch {
-    return shown; // not theirs to open, so it is not named
-  }
-  return { ...shown, askThreadId: threadId };
+  return threadId && (await mayOpen(ctx, threadId)) ? { ...shown, askThreadId: threadId } : shown;
 }
 
 export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
@@ -817,7 +828,9 @@ export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
 }
 
 export async function needsYouList(ctx: TasksCtx, input: In): Promise<unknown> {
-  const items = needsYou(ctx);
+  // what was asked in a chat is told only to someone who may open that chat
+  if (input.askedIn !== undefined && !(await mayOpen(ctx, input.askedIn))) return { items: [], total: 0 };
+  const items = needsYou(ctx, input.askedIn);
   const idx = openIndex(ctx.db);
   const limit = input.limit ?? 50;
   return {
@@ -1507,6 +1520,7 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   if (isFailureNote(key)) raise(ctx, "validation.field_locked", "Only the run engine marks that.", { field: key });
   if (holdsTheAnswer(t.kind, key)) raise(ctx, "validation.field_locked", ANSWER_LOCKED, { field: key });
   if (key === ASKED_NOTE) raise(ctx, "validation.field_locked", ASKED_LOCKED, { field: key });
+  if (key === REQUEST_NOTE) raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
   const value = String(input.value ?? "");
   // the person an agent's turns on this task act for: only that person names themselves (or the server does); an agent or an Automation never names anyone (lead 12 Nov)
   if (key === BATON_OWNER && !mayNameBatonOwner(ctx, value))
@@ -1583,7 +1597,7 @@ export async function heldRevise(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const key = String(input.key ?? "");
-  if (key in RESERVED_NOTES || key.startsWith("gate."))
+  if (key in RESERVED_NOTES || key.startsWith("gate.") || key === REQUEST_NOTE)
     raise(ctx, "validation.field_locked", "That value is never removed.", { field: key });
   if (key.startsWith("chat."))
     raise(ctx, "validation.field_locked", "That note belongs to the chat the question was asked in.", { field: key });
@@ -1759,7 +1773,8 @@ export async function history(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   if (!visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
   const p = page(historyOf(ctx.db, t.id), input.cursor, input.limit);
-  return clean({ entries: p.rows, next: p.next, total: p.total });
+  const entries = knowsWords(ctx, t) ? p.rows : p.rows.map(({ note: _note, ...e }) => e);
+  return clean({ entries, next: p.next, total: p.total });
 }
 
 /** The notes that are lists. Two writers changing one do not clash: both changes are kept (the page does the same for people, conflict.ts). */

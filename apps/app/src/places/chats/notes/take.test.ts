@@ -23,8 +23,8 @@ test("the bar opens in place and an empty note is dropped on close", () => {
 test("what is typed, coloured, labelled and pinned goes to notes.create", () => {
   const t = run([
     { t: "open" },
-    { t: "title", v: " JCS Law, Windows setup " },
-    { t: "body", v: "Send Josh the installer link.\n" },
+    { t: "title", v: " Birch Law, Windows setup " },
+    { t: "body", v: "Send Noel the installer link.\n" },
     { t: "color", c: "sky" },
     { t: "pin" },
     { t: "label", name: "Clients" },
@@ -33,8 +33,8 @@ test("what is typed, coloured, labelled and pinned goes to notes.create", () => 
   ]);
   assert.deepEqual(createInput(t, "k2"), {
     idempotencyKey: "k2",
-    title: "JCS Law, Windows setup",
-    body: "Send Josh the installer link.",
+    title: "Birch Law, Windows setup",
+    body: "Send Noel the installer link.",
     color: "sky",
     pinned: true,
     labels: ["Clients"],

@@ -124,6 +124,8 @@ function rig(o: {
   events?: DriverEvent[];
   messages?: StoredMessage[];
   model?: string;
+  throws?: Error;
+  log?: (msg: string, attrs?: Record<string, unknown>) => void;
 }) {
   const h = harness();
   const opened: Array<{ spec: unknown; inputs: TurnInput[]; closed: boolean; cancelled: boolean }> = [];
@@ -142,6 +144,7 @@ function rig(o: {
       warm: true,
       async *send(input: TurnInput) {
         rec.inputs.push(input);
+        if (o.throws) throw o.throws;
         for (const e of o.events ?? [{ type: "done" }]) yield e;
       },
       sendToolResult() {},
@@ -155,6 +158,7 @@ function rig(o: {
     } as EngineSession;
   };
   const compactor = createCompactor({
+    ...(o.log ? { log: o.log } : {}),
     db: h.db,
     engine: () => engine,
     open,
@@ -546,4 +550,15 @@ test("Codex with an API key is an api_key account on the Codex program, not on t
   const r = rig({ account: CODEX_KEY, model: "gpt-5-codex" });
   const out = await r.compactor.run(r.req);
   assert.deepEqual([out.how, out.fellBack, r.opened.length], ["vyre", false, 0]);
+});
+
+test("a compact that throws logs none of the program's words", async () => {
+  const logged: unknown[] = [];
+  const throws = new Error('could not read the chat: "we will let Noah go on Friday"');
+  const r = rig({ account: CLAUDE, throws, log: (m, a) => logged.push([m, a]) });
+  saveResumeId(r.h.db, { threadId: T, agentId: A, driver: "claude_code" }, "7c1e", NOW);
+  // it may answer or throw: only what it logs matters here
+  await Promise.allSettled([r.compactor.run(r.req)]);
+  assert.match(JSON.stringify(logged), /a compact failed/);
+  assert.doesNotMatch(JSON.stringify(logged), /Noah/);
 });

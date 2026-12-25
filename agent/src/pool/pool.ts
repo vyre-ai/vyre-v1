@@ -294,7 +294,8 @@ export function createPool(o: PoolOptions): EnginePool {
       if (!d) return;
       const key = keyString(spec.key);
       const thread = threadOf(d.kind, spec);
-      const have = [...entries.values()].find((e) => e.state === "idle" && matches(e, key, thread, spec.person));
+      // a busy one counts too: it comes back warm when its turn ends, so a second would only be thrown away
+      const have = [...entries.values()].find((e) => matches(e, key, thread, spec.person));
       if (have) {
         have.lastUsed = now();
         return;

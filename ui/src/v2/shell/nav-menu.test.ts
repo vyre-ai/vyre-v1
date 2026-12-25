@@ -15,11 +15,17 @@ test("the space button opens a nav menu, not the wall", () => {
 });
 
 test("navHtml renders all ten sections", () => {
-  const html = navHtml(0, 48);
+  const html = navHtml(0, 48, () => () => {});
   for (const label of ["Chats", "Files", "Mail", "Calendar", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
     assert.match(html, new RegExp(label), label);
   }
   assert.match(html, /data-act="open-tool"/);
   assert.match(html, /role="menu"/);
   assert.match(html, /x7-navm/);
+});
+
+test("a section that only the app as it was can show is left out when it does not open here", () => {
+  const html = navHtml(0, 48, () => null);
+  for (const gone of ["Chats", "Calendar", "Tasks"]) assert.doesNotMatch(html, new RegExp(`>${gone}<`), gone);
+  assert.match(html, />Files</);
 });

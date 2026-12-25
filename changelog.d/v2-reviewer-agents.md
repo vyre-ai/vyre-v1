@@ -1,1 +1,0 @@
-An agent you keep to yourself, give to some people, or make in a private chat does not exist for anybody else: not for an admin, not for the owner of the Space, and not for an automation, a form or a website. They can not open, change or give it work, and no list names it. An admin still sees how many such agents each person has, and can pause them all.

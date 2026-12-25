@@ -1,1 +1,0 @@
-- The phone approves a held act or request with tasks.act and denies it the same way; only a work hand-in is decided with tasks.decide, and shows the server's sentence when it refuses.

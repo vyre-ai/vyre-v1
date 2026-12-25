@@ -9,7 +9,9 @@ import { putSecrets } from "./needs.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
+import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
+import { focusPicker, pickerPress } from "./model-menu.ts";
 import type { Draw, Own } from "./vnode.ts";
 
 export type { Surface, SurfaceCtx } from "../surface.ts";
@@ -22,6 +24,33 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   el.appendChild(root);
 
   let shownThread: string | null = null;
+  const marks = createMarks(doc.defaultView as Window & typeof globalThis);
+  /** which match was last brought into view: a new message does not pull the list back to it */
+  let shownMatch = "";
+
+  /** Lights the found words, writes the count, and brings the shown one into view when it is a different one. */
+  const lightFound = (): void => {
+    const f = room.state.find;
+    const sc = root.querySelector<HTMLElement>("#rm-scroll");
+    const count = root.querySelector<HTMLElement>("#rm-fcount");
+    if (!f || !sc || !count) {
+      shownMatch = "";
+      return marks.clear();
+    }
+    const { total, shown, on, range } = marks.light(sc, f.q, f.at, f.on);
+    // steps go on from the one that is shown; the count runs from the oldest
+    if (on !== undefined) [f.at, f.on] = [shown, on];
+    const words = f.q.trim().length < 2 ? "" : total ? `${total - shown} of ${total}` : count.dataset["loading"] ? "" : "Nothing says that";
+    const more = count.dataset["loading"] ? "Reading further back\u2026" : count.dataset["failed"] ? "Older messages could not be read" : "";
+    count.textContent = [words, more].filter(Boolean).join(" \u00b7 ");
+    const key = [f.q, on].join("|");
+    if (!range || key === shownMatch) return;
+    shownMatch = key;
+    const at = range.getBoundingClientRect();
+    const box = sc.getBoundingClientRect();
+    if (at.top < box.top + 8 || at.bottom > box.bottom - 8) sc.scrollTop += at.top - box.top - box.height / 2;
+  };
+
   /** Where the title is that was pressed, when it is not the room's own (a window's pill). */
   let titleAt: (() => DOMRect | null) | null = null;
   /** True while the room is redrawn: a field taken out by a redraw has not been left. */
@@ -50,6 +79,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const old = root.querySelector<HTMLElement>("#rm-scroll");
     if (old) look(old);
     const top = old?.scrollTop ?? 0;
+    const fromBottom = old ? old.scrollHeight - old.scrollTop : 0;
     const named = !!root.querySelector("#rm-cmname");
     painting = true;
     // only what changed is changed: a button held down and a box being typed in stay the ones they were
@@ -70,6 +100,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const filter = root.querySelector<HTMLInputElement>("#rm-filter");
     if (filter && filter.value !== room.state.menu.filter) filter.value = room.state.menu.filter;
 
+    const finder = root.querySelector<HTMLInputElement>("#rm-seek");
+    if (finder && finder.value !== (room.state.find?.q ?? "")) finder.value = room.state.find?.q ?? "";
+
     const name = root.querySelector<HTMLInputElement>("#rm-cmname");
     const under = root.querySelector<HTMLElement>(".rm-chat.at-title");
     if (under) place(under);
@@ -79,7 +112,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
 
     const want = room.takeFocus();
-    const target = want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    const target = want === "find" ? finder : want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    if (want === "picker") focusPicker(root);
+
     if (target && (want || target !== doc.activeElement)) {
       target.focus({ preventScroll: true });
       if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
@@ -95,8 +130,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         else sc.scrollTop = sc.scrollHeight;
         follow = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48;
       } else if (follow) sc.scrollTop = sc.scrollHeight;
-      // the writing box was measured again, which can have pushed the reader; a place that did not move is not set, so a scroll under way goes on
-      else if (sc.scrollTop !== top) sc.scrollTop = top;
+      else {
+        // older messages arrive above while finding: what is on screen stays on screen
+        // otherwise the writing box was measured again, which can have pushed the reader; a place that did not move is not set, so a scroll under way goes on
+        const stay = room.state.find?.loading ? sc.scrollHeight - fromBottom : top;
+        if (sc.scrollTop !== stay) sc.scrollTop = stay;
+      }
       lastTop = sc.scrollTop;
       // a menu that would run under the writing box opens upwards
       const menu = sc.querySelector<HTMLElement>(".rm-mmenu");
@@ -104,6 +143,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
     // arrow up can edit a message that is scrolled away
     if (want === "edit") edit?.scrollIntoView({ block: "nearest" });
+    lightFound();
   };
 
   /** The panel a title opened hangs under that title, not at the far right of the head. */
@@ -189,6 +229,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     else if (t instanceof HTMLInputElement && t.dataset["secret"]) room.input(`secret:${t.dataset["secret"]}`, t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-filter") room.input("filter", t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-cmname") room.input("cmname", t.value);
+    else if (t instanceof HTMLInputElement && t.id === "rm-find") room.input("find", t.value);
+    else if (t instanceof HTMLInputElement && t.id === "rm-seek") {
+      room.input("seek", t.value);
+      lightFound();
+    }
   });
   // after the room's own input listener: that one redraws the box on the first letter, and a list drawn before it would close with the old box
   const offAt = atList(root, (el) => el.id === "rm-field", atNames(ctx.data), () => room.actions());
@@ -200,7 +245,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (e.key === "Enter" && !picksAWord(e)) void room.act("qsend", { id: own });
       return;
     }
-    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
+    if (pickerPress(root, e)) return void e.preventDefault();
+    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : t?.id === "rm-seek" ? "seek" : "menu";
     // Enter on a line of the panel presses that line
     if (e.key === "Enter" && t instanceof HTMLButtonElement && t.closest(".rm-chat")) return;
     if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e), repeat: e.repeat })) e.preventDefault();
@@ -211,6 +257,19 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   for (const up of ["pointerup", "pointercancel"]) doc.addEventListener(up, () => room.talk.up(), { signal: away.signal });
   doc.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !e.defaultPrevented && (room.state.chat || room.state.pop || room.state.msg?.menu) && !root.contains(e.target as Node)) room.key("menu", "Escape");
+  }, { signal: away.signal });
+
+  // Cmd F (Ctrl F) finds in this chat, when the chat is what is in front
+  doc.addEventListener("keydown", (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f" || e.defaultPrevented) return;
+    const inFront = root.contains(e.target as Node) || e.target === doc.body;
+    if (!inFront || !root.getClientRects().length || !room.state.view) return;
+    e.preventDefault();
+    const open = root.querySelector<HTMLInputElement>("#rm-seek");
+    if (open) {
+      open.focus();
+      open.select();
+    } else void room.act("findopen");
   }, { signal: away.signal });
 
   let ro: ResizeObserver | null = null;
@@ -237,6 +296,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     unmount() {
       ro?.disconnect();
       away.abort();
+      marks.clear();
       offAt();
       offFiles();
       room.destroy();

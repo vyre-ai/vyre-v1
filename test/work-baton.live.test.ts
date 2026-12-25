@@ -149,6 +149,11 @@ async function threadLines(d: Daemon, threadId: string): Promise<string[]> {
     (m) => m.body ?? "",
   );
 }
+/** Every line stored in the thread, also the ones only the agent is given. */
+const storedLines = (d: Daemon, threadId: string): string[] =>
+  (d.db!.all("SELECT body FROM chat_message WHERE thread = ? ORDER BY threadSeq", threadId) as Array<{ body: string }>).map(
+    (m) => m.body,
+  );
 const outputOf = (d: Daemon, runId: string, step: string): any =>
   JSON.parse(
     (
@@ -283,10 +288,19 @@ test("work baton live: an agent that ends its turns without a baton call is nudg
       () => `${hostLog(w.d)} wakes ${m.wakes.length}`,
     );
     const nudged = await waitFor(async () => {
-      const l = (await threadLines(w.d, task.threadId)).filter((x) => /Finish with exactly one baton call/.test(x));
+      const l = storedLines(w.d, task.threadId).filter((x) => /Finish with exactly one baton call/.test(x));
       return l.length > 0 ? l : null;
     }, 20_000);
     assert.equal(nudged.length, 1, "one nudge");
+    // the reminder is for the agent: a person reading the chat, or its line in the list of chats, never sees it
+    const shown = await threadLines(w.d, task.threadId);
+    assert.deepEqual(shown.filter((x) => /Finish with exactly/.test(x)), [], "people are not shown the reminder");
+    const listed = (await ok(w.d, "threads.list", {})).threads as Array<{ threadId: string; preview?: string }>;
+    assert.doesNotMatch(listed.find((t) => t.threadId === task.threadId)?.preview ?? "", /baton call/);
+    await assert.rejects(
+      ok(w.d, "chat.post", { threadId: task.threadId, body: "hide me", blocks: [{ type: "agent_note", v: 1, data: {} }], idempotencyKey: "note-1" }),
+      "a person can not post a line that nobody is shown",
+    );
     assert.match(nudged[0]!, /task_submit when the work is done, task_ask[^\n]*task_block/);
     assert.equal(m.wakes.length, 2);
     assert.equal(await runStatus(w.d, runId), "waiting", "the Run waits; nothing was handed in");

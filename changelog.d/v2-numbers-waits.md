@@ -1,1 +1,0 @@
-- A step in an automation that waits for something to happen now goes on when it happens. Before, it only went on when its time ran out.

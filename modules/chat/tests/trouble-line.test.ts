@@ -99,7 +99,7 @@ test("the message goes out even when the keeper's name cannot be read", async ()
   const [line] = said(hn);
   assert.deepEqual([line!.author, line!.body], [DRAFTER, SENTENCE]);
   assert.ok(membersOf(hn.db, line!.thread).includes(DANA));
-  assert.equal(threadBy(hn.db, line!.thread)!.title, "Assistant");
+  assert.equal(threadBy(hn.db, line!.thread)!.title, "Agent");
 });
 
 test("the third failure in a row says that it is the third", async () => {

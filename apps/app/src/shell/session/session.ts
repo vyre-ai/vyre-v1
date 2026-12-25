@@ -8,7 +8,7 @@ import type { Judge } from "../reach/target.ts";
 import { adminPages } from "../providers/settings-admin.ts";
 import { createLinkPolicy } from "../reach/policy.ts";
 import { watchWorking } from "../tabs/working.ts";
-import { isAssistantRow } from "../../../../../lib/agent-kind.ts";
+import { chiefRow, NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 import { createRecordsPreview } from "../../../../../client/src/gateway/records-preview.ts";
 // A signed-in Space, open (ARCH 7.0): who you are, the Space's name and kind, the capability caller on its gateway, the screen hooks every place reads, the live link that keeps them fresh, and the
 // ShellRuntime the places are handed. `openRealSession` is the only place the shell touches the network; the places only see the runtime. A call that may change something re-reads what is on screen,
@@ -103,6 +103,8 @@ export interface OpenSessionOptions {
    */
   kept?: KeptSession;
   bootFromKept?: boolean;
+  /** The page is 2.0: what only the old screens show (their first lists, the marks on their tabs, the names of agents that are gone) is not asked for. */
+  v2?: boolean;
   /** Start loading a place's code (the shell knows how): a row that leads there is being pointed at or pressed. */
   warmPlace?(place: PlaceId): void;
   /** The facts the session opened from are out of date (the person's roles, the Space's name, kind, Kit or image changed since they were kept): the shell opens the session again from the new ones. */
@@ -333,14 +335,31 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     }
   };
 
+  // A read changes nothing, so it does not re-read the screen. Re-reading after every read made a loop: a screen that reads on render re-rendered on the re-read and read again, every two
+  // seconds, whole screens at a time (about 15 reads a second from an idle Mac). Without the route table every call re-reads.
+  let reads: ReadonlySet<string> | null = null;
+  const readsKnown = import("../../../../../generated/routes.ts").then(
+    (m) => {
+      reads = new Set(m.routes.filter((r) => r.effects === "read").map((r) => r.cap));
+    },
+    () => undefined,
+  );
+  // the same read asked twice while a page opens is one request (shared-reads.ts)
+  const shared = createSharedReads({ read: reach, isRead: (cap) => reads?.has(cap) === true });
+  // no call leaves before the route table is there (caps.ts finds its address in it), so waiting for it here costs nothing, and the first calls of a page are shared too
+  const read: typeof shared.read = async (cap, input, opts) => {
+    if (reads === null) await readsKnown;
+    return shared.read(cap, input, opts);
+  };
+
   // The facts a session opens from. Kept from the last launch (r41), the session is there at once and the Space is asked behind the first screen; otherwise the Space is asked first, as on a sign-in.
   const keptBoot = o.bootFromKept === true ? bootOf(o.kept?.boot() ?? null) : null;
-  const who = keptBoot ? keptBoot.who : ((await reach("identity.whoami", {})) as Out<"identity.whoami">);
+  const who = keptBoot ? keptBoot.who : ((await read("identity.whoami", {})) as Out<"identity.whoami">);
   const [spaceOut, switcher, screens, kitChoice] = keptBoot
     ? [{ space: keptBoot.space }, keptBoot.switcher, await (o.screens ?? loadScreens)(), keptBoot.kit]
     : await Promise.all([
-        reach("spaces.get", {}) as Promise<Out<"spaces.get">>,
-        reach("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
+        read("spaces.get", {}) as Promise<Out<"spaces.get">>,
+        read("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
         (o.screens ?? loadScreens)(),
         reach("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
       ]);
@@ -384,22 +403,11 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
   const offRail: readonly string[] = who.permissions && space.kind === "team" ? hiddenPlaces(who.permissions) : [];
 
-  // A read changes nothing, so it does not re-read the screen. Re-reading after every read made a loop: a screen that reads on render re-rendered on the re-read and read again, every two
-  // seconds, whole screens at a time (about 15 reads a second from an idle Mac). Until the route table has loaded, every call re-reads, as before.
-  let reads: ReadonlySet<string> | null = null;
-  void import("../../../../../generated/routes.ts").then(
-    (m) => {
-      reads = new Set(m.routes.filter((r) => r.effects === "read").map((r) => r.cap));
-    },
-    () => undefined,
-  );
-  // the same read asked twice while a page opens is one request (shared-reads.ts)
-  const shared = createSharedReads({ read: reach, isRead: (cap) => reads?.has(cap) === true });
   // A 401 means signed out (once, to sign-in): it is never a failure state a screen reacts to by asking again.
   const chatHold = createChatHold();
   const hooks = createRemoteScreenHooks({
     screens,
-    read: (cap, input) => shared.read(cap, input),
+    read: (cap, input) => read(cap, input),
     ignoreError: (e) => e instanceof CapError && e.status === 401,
     quietMs: QUIET_MS,
     held: chatHold.left,
@@ -480,6 +488,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   const once: CapCall = async (cap, input, opts) => {
+    if (reads === null) await readsKnown;
     // a read the page makes itself comes before the shell's re-read round (round-coalesce.ts page first)
     const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
     let r: unknown;
@@ -646,7 +655,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
   // Idle warm-up: once the Space is open, read each place's first list one after another so the first visit paints from the session's cache.
   const warmTimers: ReturnType<typeof setTimeout>[] = [];
-  WARM_ORDER.filter((place) => !offRail.includes(place)).forEach((place, i) => {
+  (o.v2 ? [] : WARM_ORDER).filter((place) => !offRail.includes(place)).forEach((place, i) => {
     warmTimers.push(
       setTimeout(() => prefetchPlace(place), o.warmAfterMs === undefined ? 1500 + i * 250 : o.warmAfterMs + i * 250),
     );
@@ -662,14 +671,14 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const connections = hooks.capQuery<Out<"connections.list">>("connections.list", {});
   const principalsList = hooks.capQuery<Out<"access.principals.list">>("access.principals.list", {});
   const groupsList = hooks.capQuery<Out<"access.groups.list">>("access.groups.list", {});
-  const agentsList = hooks.capQuery<Out<"agents.list">>("agents.list", {});
+  const agentsList = hooks.capQuery<Out<"agents.list">>("agents.list", o.v2 ? { limit: 500 } : {}); // 2.0's Home asks for the same list with the same words: one call
   const erasedList = hooks.capQuery<Out<"agents.erased">>("agents.erased", {});
   // Keep the shell's own lists warm for the life of the session.
-  const keep = [connections, principalsList, groupsList, agentsList, erasedList].map((q) =>
+  const keep = [connections, principalsList, groupsList, agentsList, ...(o.v2 ? [] : [erasedList])].map((q) =>
     q.subscribe(() => undefined),
   );
 
-  const principals = derived<Principal[]>([principalsList, groupsList, agentsList, erasedList], ([p, g, ag]) => {
+  const principals = derived<Principal[]>([principalsList, groupsList, agentsList, ...(o.v2 ? [] : [erasedList])], ([p, g, ag]) => {
     const own = assistant();
     const list = new Map<string, Principal>([[me.id, me]]);
     // the agents this person may use are what agents.list answers (the agents module's visibility rule); any other agent is someone else's private one, credited to its person ("Ilian Ibarra (Agent)") and never offered
@@ -700,8 +709,8 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
   const assistant = (): { id: string; name: string } => {
     const s = agentsList.getSnapshot();
-    const a = s.status === "ready" ? s.data.agents.find(isAssistantRow) : undefined;
-    return a ? { id: a.agentId, name: assistantName(a.name, who.name) } : { id: "assistant", name: "Assistant" };
+    const a = s.status === "ready" ? chiefRow(s.data.agents) : undefined;
+    return a ? { id: a.agentId, name: assistantName(a.name, who.name) } : { id: NO_AGENT_ID, name: "Chief of Staff" };
   };
 
   // every click that opens something goes through this one door, and reach decides: the Console page or the item must be one this person can open (shell/reach/target.ts)
@@ -927,10 +936,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const confirm = async (): Promise<Confirmed> => {
     for (let tries = 0; ; tries++) {
       try {
-        const w = (await reach("identity.whoami", {})) as Out<"identity.whoami">;
+        const w = (await read("identity.whoami", {})) as Out<"identity.whoami">;
         const [sp, sw, kit] = await Promise.all([
-          reach("spaces.get", {}) as Promise<Out<"spaces.get">>,
-          reach("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
+          read("spaces.get", {}) as Promise<Out<"spaces.get">>,
+          read("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
           reach("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
         ]);
         const img = sp.space.logoFileId
@@ -998,11 +1007,13 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   // the chats whose agents (or helpers left running in the background) work now: the tab strip marks their tabs
-  const stopWorking = watchWorking({
-    personal: space.kind === "personal",
-    call: (cap, input) => call(cap, input),
-    onInvalidate: (l) => hooks.onInvalidate(l),
-  });
+  const stopWorking = o.v2
+    ? (): void => undefined
+    : watchWorking({
+        personal: space.kind === "personal",
+        call: (cap, input) => call(cap, input),
+        onInvalidate: (l) => hooks.onInvalidate(l),
+      });
 
   return {
     def,

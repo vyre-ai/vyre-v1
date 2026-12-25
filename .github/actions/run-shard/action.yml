@@ -10,6 +10,9 @@ inputs:
   runner:
     description: The matrix entry's runner (hosted, v1 or v1-perf)
     required: true
+  again:
+    description: "true for a beta: a file on the list in ci-again.mjs gets one second try when it fails (scripts/ci-again.mjs)"
+    default: "false"
 runs:
   using: composite
   steps:
@@ -48,8 +51,8 @@ runs:
         if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "could not lift kernel.apparmor_restrict_unprivileged_userns on this runner"; fi
         sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces 2>/dev/null || true
         if bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev /usr/bin/true; then echo "bwrap namespaces: ok"; else echo "bwrap namespaces: FAILED"; fi
-    - name: Export the web app and find Chromium (a perf file under apps/app/tests, and test/first-load.perf and test/instant.perf, drive a real browser against the production export; without it the budget would not run)
-      if: inputs.runner == 'v1-perf' && (contains(inputs.files, 'apps/app/tests/') || contains(inputs.files, 'test/first-load.perf') || contains(inputs.files, 'test/instant.perf'))
+    - name: Export the web app and find Chromium (a perf file under apps/app/tests, and test/first-load.perf, test/first-visit.perf and test/instant.perf, drive a real browser against the production export; without it the budget would not run)
+      if: inputs.runner == 'v1-perf' && (contains(inputs.files, 'apps/app/tests/') || contains(inputs.files, 'test/first-load.perf') || contains(inputs.files, 'test/first-visit.perf') || contains(inputs.files, 'test/instant.perf'))
       shell: bash
       run: |
         H="$(node -e 'import("./scripts/lib/registry-hash.mjs").then((m) => console.log(m.registryHash()))')"
@@ -65,7 +68,8 @@ runs:
       env:
         FILES: ${{ inputs.files }}
         SLOW: ${{ inputs.slow }}
+        AGAIN: ${{ inputs.again == 'true' && 'scripts/ci-again.mjs' || '' }}
         VYRE_PERF_RUN: ${{ inputs.runner == 'v1-perf' && '1' || '' }} # perf files run only on the pinned perf host (test-run skips them elsewhere)
       run: |
         # Two files at a time: every runner of a host (eight, on eight cores) runs a shard at once, and four booted daemons per shard starved each other past the 30 s watchdog (dryrun.9, #676).
-        if [ "$SLOW" = "true" ]; then node scripts/test-run.ts --slow --jobs 2 --files $FILES; else NC=""; [ "$RUNNER_ENVIRONMENT" = "github-hosted" ] && NC="--no-cache"; node scripts/test-run.mjs --jobs 2 --files $FILES $NC; fi   # a hosted VM never reads a shared pass cache
+        if [ "$SLOW" = "true" ]; then node $AGAIN scripts/test-run.ts --slow --jobs 2 --files $FILES; else NC=""; [ "$RUNNER_ENVIRONMENT" = "github-hosted" ] && NC="--no-cache"; node $AGAIN scripts/test-run.mjs --jobs 2 --files $FILES $NC; fi   # a hosted VM never reads a shared pass cache

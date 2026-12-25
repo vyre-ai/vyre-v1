@@ -1,6 +1,6 @@
 // The number itself, and the numbers a person types in.
 import { countRule, dayOf } from "./count.ts";
-import { asker, codeOf, ensure, inForce, keyOf, opens, insider, managesSpace, removed, meaningOf, one, raise, requirePerson } from "../projections.ts";
+import { asker, codeOf, ensure, inForce, keyOf, opens, insider, managesSpace, removed, meaningOf, one, raise, requireAsker } from "../projections.ts";
 import { validZone } from "../../../lib/zones.ts";
 import type { NumbersCtx } from "../projections.ts";
 
@@ -75,14 +75,14 @@ export async function value(ctx: NumbersCtx, input: { name: string; from?: strin
 
 export async function typeIn(ctx: NumbersCtx, input: { name: string; value: number; on?: string }) {
   ensure(ctx.db);
-  requirePerson(ctx, "Only a person can type a number in.");
+  const person = await requireAsker(ctx, "Only a person, or their agent when they ask, can type a number in.");
   checkDays(ctx, input.on);
   const key = keyOf(input.name);
   const row = inForce(ctx.db, key);
   if (!row || meaningOf(row).rule.kind !== "typed")
     return raise(ctx, "validation.precondition_failed", "This number is not one a person types in.");
   const keeper = meaningOf(row).keeper;
-  if (keeper !== ctx.principal.id && !managesSpace(ctx))
+  if (keeper !== person && !managesSpace(ctx))
     return raise(ctx, "permission.no_grant", "Only who keeps this number, or an admin, can type it in.");
   const today = dayOf(ctx.now(), await companyZone(ctx));
   const day = input.on ?? today;
@@ -92,7 +92,7 @@ export async function typeIn(ctx: NumbersCtx, input: { name: string; value: numb
     key,
     day,
     input.value,
-    ctx.principal.id,
+    person,
     ctx.now(),
   );
   ctx.emit("numbers.typed", key, { name: key });

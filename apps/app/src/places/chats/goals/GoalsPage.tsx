@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 import type { Changes } from "../conversation/use-follow.ts";
 import { TextButton } from "../conversation/parts.tsx";
 import { useGoals } from "./data.ts";
@@ -34,7 +35,7 @@ export function GoalsPage({ call, changes, now, me, nameOf, openGoal, agents, as
         </Text>
         <TextButton label="New goal" testID="goals-new" onPress={() => setSheet(true)} />
       </View>
-      {state.status === "loading" ? <Text style={st.quiet}>Loading goals.</Text> : null}
+      {state.status === "loading" ? <Quiet /> : null}
       {state.status === "error" ? (
         <View style={st.line}>
           <Text style={st.quiet}>Goals could not be loaded.</Text>

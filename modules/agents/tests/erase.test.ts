@@ -31,13 +31,15 @@ test("an agent that is not in Trash is refused in one plain sentence, and nothin
   assert.deepEqual(hn.named("agent.erasing"), []);
 });
 
-test("a person's Assistant is refused, in one plain sentence", async () => {
+test("a person's Chief of Staff is refused, in one plain sentence; a former one is not", async () => {
   const hn = world();
   const a = await make(hn, "Dana Assistant");
-  hn.ctx.db.run("UPDATE agents_agent SET kind = 'assistant', deletedAt = 1 WHERE id = ?", a.agentId);
+  hn.ctx.db.run("UPDATE agents_agent SET kind = 'assistant', chiefAt = 0, deletedAt = 1 WHERE id = ?", a.agentId);
   await assert.rejects(h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId }), (e: unknown) =>
-    /Assistant stays with them/.test(String((e as Error).message)),
+    /Chief of Staff stays with them/.test(String((e as Error).message)),
   );
+  hn.ctx.db.run("UPDATE agents_agent SET chiefAt = NULL WHERE id = ?", a.agentId);
+  assert.deepEqual(await h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId }), { erasing: true });
 });
 
 test("delete for good records one job, pressing again changes nothing, and the job clears every store then the agent's own rows, leaving a tombstone", async () => {

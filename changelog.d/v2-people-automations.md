@@ -1,1 +1,0 @@
-- Automations is now one plain list: a sentence each, grouped by the agent who keeps it, saying whether it uses AI and when it runs next. Team has a link to it.

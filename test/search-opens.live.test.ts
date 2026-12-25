@@ -10,6 +10,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import { claimOnEdge, edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
 const PASSWORD = "correct horse battery 9";
@@ -40,7 +41,7 @@ test("what Search finds opens itself, on the computer and on the phone", { timeo
     page.setDefaultTimeout(30_000);
     const broke: string[] = [];
     page.on("pageerror", (e) => broke.push(e.message));
-    await page.goto(claimOnEdge(d.claim!.url, web.origin).replace("/claim/", "/v2/claim/"));
+    await page.goto(claimOnEdge(d.claim!.url, web.origin).replace("/claim/", "/v2/claim/").replace("#", "?welcome=0#"));
     for (const [k, value] of [["cname", "Olivia Owner"], ["cuser", "olivia"], ["cpw", PASSWORD], ["cpw2", PASSWORD]] as const) await page.locator(`[data-k=${k}]`).fill(value);
     await page.locator("[data-a=cgo]").click();
     await page.locator("[data-a=csaved]").click();
@@ -56,6 +57,7 @@ test("what Search finds opens itself, on the computer and on the phone", { timeo
     };
     const make = (cap: string, input: Record<string, unknown>): Promise<Made> => call(cap, { ...input, idempotencyKey: `find-${++n}` });
     token = (await call("identity.sign_in", { username: "olivia", password: PASSWORD, deviceName: "Mac", deviceClass: "desktop" }))["session"]!["token"]!;
+    await ownAgent(async <T>(cap: string, input: Record<string, unknown>) => (await call(cap, input)) as T);
 
     const channel = (await make("channels.create", { name: "Harborline", visibility: "public" }))["channel"]!;
     await make("chat.post", { threadId: channel["mainThreadId"], body: "The words of the channel" });

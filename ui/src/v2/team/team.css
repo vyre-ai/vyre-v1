@@ -258,3 +258,8 @@
 .v2-team .on.mk:has(.nm2) .b1 { order:-1; flex:none; min-height:44px; margin:0; }
 .v2-team .on.mk:has(.nm2) aside>.lk { order:-1; align-self:flex-start; flex:none; margin:12px 0 26px; }
 }
+
+/* the page's shape while it is first read: quiet blocks, never a lone word */
+.v2-team .ghost { display:block; height:14px; border-radius:8px; background:var(--field); }
+.v2-team .pg > .ghost { height:22px; margin:0 0 18px; }
+.v2-team span.big.ghost { width:176px; height:176px; border-radius:50%; }

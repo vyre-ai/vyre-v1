@@ -1549,6 +1549,28 @@
     "repo": "acme/site",
     "number": 1
   },
+  "dashboard_discard": {},
+  "dashboard_get": {},
+  "dashboard_publish": {},
+  "dashboard_save": {
+    "page": {
+      "items": [
+        {
+          "name": "Booked call",
+          "x": 1,
+          "y": 1,
+          "size": 28
+        }
+      ],
+      "links": [
+        {
+          "from": "Booked call",
+          "to": "Booked call",
+          "verb": "brings"
+        }
+      ]
+    }
+  },
   "devices_get": {
     "deviceId": "dev_a1b2c3"
   },
@@ -4078,10 +4100,21 @@
     "kind": "dm"
   },
   "notifications_unseen_by_thread": {},
+  "numbers_approve": {
+    "name": "booked call",
+    "suggestionId": "Quarterly planning"
+  },
+  "numbers_dismiss": {
+    "name": "booked call",
+    "suggestionId": "Quarterly planning"
+  },
   "numbers_get": {
     "name": "booked call"
   },
   "numbers_list": {},
+  "numbers_mine": {
+    "name": "booked call"
+  },
   "numbers_suggest": {
     "name": "booked call",
     "sentence": "A call the client agreed to, counted on the day of the call",
@@ -4090,6 +4123,10 @@
     }
   },
   "numbers_things": {},
+  "numbers_type": {
+    "name": "booked call",
+    "value": 1
+  },
   "numbers_value": {
     "name": "booked call"
   },
@@ -6145,6 +6182,29 @@
   },
   "transcript_search": {
     "q": "quarterly plan"
+  },
+  "tv_add": {
+    "slide": {
+      "kind": "number"
+    }
+  },
+  "tv_change": {
+    "id": "Quarterly planning",
+    "slide": {
+      "kind": "number"
+    }
+  },
+  "tv_move": {
+    "id": "Quarterly planning",
+    "to": 1
+  },
+  "tv_remove": {
+    "id": "Quarterly planning"
+  },
+  "tv_screens": {},
+  "tv_show": {},
+  "tv_stop": {
+    "id": "Quarterly planning"
   },
   "updates_apply": {},
   "updates_channel_set": {

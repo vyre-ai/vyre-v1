@@ -1,1 +1,0 @@
-- A TV draws a face only for an agent the whole company has.

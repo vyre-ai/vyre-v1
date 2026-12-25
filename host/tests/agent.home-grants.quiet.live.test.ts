@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import { fakePlatform } from "../src/platform/index.ts";
 import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
@@ -97,7 +98,7 @@ function lastLogId(d: Daemon): number {
   }
 }
 
-test("assistants made when people join hold their home grants from the start, and the 15 s boot check is quiet when there is nothing to do", async () => {
+test("the assistants people make hold their home grants from the start, and the 15 s boot check is quiet when there is nothing to do", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-home-grants-"));
   const d = await bootOn(dir);
   try {
@@ -148,15 +149,16 @@ test("assistants made when people join hold their home grants from the start, an
     );
     assert.equal(rubyMade.status, 200, JSON.stringify(rubyMade.json));
 
-    // the consumers have made both assistants
+    // each of them makes their own Assistant, as the first start does
+    for (const who of [token, rubyToken])
+      await ownAgent(async (cap, input) => {
+        const r = await post(d, `/v1/${cap.replaceAll(".", "/")}`, input, who);
+        assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.json)}`);
+        return r.json.data;
+      });
     await d.hooks!.pump();
     const agents = (): Array<{ id: string; ownerId: string; folderId: string; kind: string }> =>
       d.db!.all("SELECT id, ownerId, folderId, kind FROM agents_agent WHERE deletedAt IS NULL") as never;
-    const end = Date.now() + 10_000;
-    while (agents().filter((a) => a.kind === "assistant").length < 2 && Date.now() < end) {
-      await d.hooks!.pump();
-      await new Promise((r) => setTimeout(r, 100));
-    }
     assert.equal(agents().filter((a) => a.kind === "assistant").length, 2, "each person has an assistant");
 
     // the first passes may write what a home still lacks; after that the check is quiet

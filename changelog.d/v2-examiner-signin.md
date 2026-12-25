@@ -1,1 +1,0 @@
-- An agent that asks you to sign in to a website in your own browser now opens the page first. Before, the card could send you to a browser that refused you.

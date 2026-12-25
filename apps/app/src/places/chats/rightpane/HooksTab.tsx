@@ -47,7 +47,7 @@ export function HookCard({
   selected,
   nameOf,
   ran,
-  agentName = "the assistant",
+  agentName = "the agent",
   startEditing = false,
   onSaved,
 }: {

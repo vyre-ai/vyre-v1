@@ -10,6 +10,7 @@ import type { WordsLand } from "../../../lib/closed-words.ts";
 import { pastOwnChat, pastOwnProject } from "../../../lib/own-project.ts";
 import { findTask, personOn, raise, visibleTo } from "../projections.ts";
 import type { Assignee, Db, Task, TasksCtx } from "../projections.ts";
+import { titleFor } from "../request-words.ts";
 
 type Row = Record<string, unknown>;
 type Handler = (ctx: TasksCtx, input: never) => Promise<unknown>;
@@ -205,7 +206,7 @@ export async function wordsAlong(ctx: TasksCtx, i: { taskIds: readonly string[];
     for (const who of people) closed ||= await closedTo(ctx, reads, who);
     if (!closed) continue;
     const t = findTask(ctx.db, id);
-    along.push({ id, title: t !== undefined && visibleTo(ctx, t) ? t.title : null, from: reads.map((r) => `${r.type}/${r.id ?? ""}/${r.person}`).sort() });
+    along.push({ id, title: t !== undefined && visibleTo(ctx, t) ? titleFor(ctx, t) : null, from: reads.map((r) => `${r.type}/${r.id ?? ""}/${r.person}`).sort() });
   }
   return along.sort((a, b) => (a.id < b.id ? -1 : 1));
 }

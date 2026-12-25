@@ -70,7 +70,7 @@ export function PhoneWindow({ phase, link, onType, onAgain, onClose }: PhoneWind
     actions = [close, again];
     body = (
       <>
-        <Avatar kind="assistant" name="Assistant" size={64} />
+        <Avatar kind="assistant" name="Chief of Staff" size={64} />
         <Text style={s.line}>{ENDED[phase.why].line}</Text>
       </>
     );
@@ -88,7 +88,7 @@ export function PhoneWindow({ phase, link, onType, onAgain, onClose }: PhoneWind
 function Digits({ phase, onType }: { phase: Extract<Phase, { kind: "number" }>; onType(text: string): void }) {
   return (
     <>
-      <Avatar kind="assistant" name="Assistant" size={64} state="waiting" />
+      <Avatar kind="assistant" name="Chief of Staff" size={64} state="waiting" />
       <Text style={s.line}>Type the number your iPhone shows.</Text>
       <View style={s.digits}>
         {/* ui-rows-lint: not a list (the two boxes of a two-digit number) */}

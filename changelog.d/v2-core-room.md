@@ -1,4 +1,0 @@
-- An update that runs into a full disk goes back to the version before without needing any free room, and never starts one version with the settings of the other. If it can not finish going back, nothing is started and the next start tries again.
-- Before an update stops the server, it says how much room is missing.
-- A full disk can no longer empty the settings of the server.
-- Once the new version is healthy, a disk that runs full can no longer undo the update halfway. Going back by hand on a full disk ends well too, and so does an update whose messages go to a file on that disk.

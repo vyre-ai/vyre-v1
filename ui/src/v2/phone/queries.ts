@@ -80,6 +80,9 @@ export interface Actions {
   'phone.retry': { in: { turn: string }; out: { ok: true } };
   /** Starts a goal that is still a draft. */
   'phone.goalStart': { in: { id: string }; out: { ok: true } };
+  /** A new date for a goal that missed its own; and closing it for good. */
+  'phone.goalExtend': { in: { id: string; deadline: number }; out: void };
+  'phone.goalClose': { in: { id: string }; out: void };
   'phone.askLicense': { in: { thread: string }; out: { ok: true } };
   'phone.reply': { in: { id: string; text: string }; out: { ok: true } };
   /** Reject from the lock screen. */

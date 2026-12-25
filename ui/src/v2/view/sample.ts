@@ -263,7 +263,7 @@ export const FILES: Record<string, ViewFile> = {
     vers: V([["mira", "1 h ago", '<script>window.__pwn=1</script>', 1]], 2),
     blocks: [["h1", "<img src=x onerror=window.__pwn=1>"], ["p", "<script>window.__pwn=1</script>"]],
   }),
-  archive: mk("archive", { name: "archive-2026.zip", kind: "other", size: "48 MB", place: "Files", pid: "files", vers: V([["jordan", "3 weeks ago", "Saved the year", 0]], 2) }),
+  archive: mk("archive", { name: "archive-2026.zip", kind: "other", size: "48 MB", place: "Files", pid: "files", other: { what: "a zip file", google: false }, vers: V([["jordan", "3 weeks ago", "Saved the year", 0]], 2) }),
 };
 
 /* ---------- the canvas ---------- */

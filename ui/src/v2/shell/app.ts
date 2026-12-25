@@ -1,5 +1,6 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
+import type { MissedState } from "./missed.ts";
 import type { Naming } from "./first-project.ts";
 import type { Made } from "../begin.ts";
 import { addHtml, setHtml } from "./dom.ts";
@@ -26,6 +27,8 @@ export interface ShellState {
   raw: Project[];
   projects: Project[];
   screens: Screen[];
+  /** The server keeps a person's own screens; without that, no new one is offered. */
+  screensKept: boolean;
   screen: number;
   counts: Counts;
   asks: Ask[];
@@ -33,8 +36,10 @@ export interface ShellState {
   taskAsks: Ask[];
   taskNeeds: number;
   waiting: Ask[];
-  /** Goals that wait for this person to start them. */
+  /** Goals that wait for this person: to start them, or because they missed their date. */
   starts: Ask[];
+  /** The answer being given to a goal that missed its date. */
+  missed: MissedState;
   /** The project whose amber question is open on its card. */
   openAsk: string | null;
   /** The choice picked on an agent's question, by ask, until Approve sends it. */
@@ -64,7 +69,7 @@ export interface ShellState {
   /** The minimised overlay is open. */
   ov: boolean;
   /** The account menu, a history list, or a window's "More" is open. */
-  menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { nav: { x: number; y: number } } | null;
+  menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
   pal: { q: string; sel: number; hits: Hit[] } | null;
   stage: Stage;
 }
@@ -118,6 +123,8 @@ export interface App {
   tell(name: string, input?: unknown): Promise<string | null>;
   renderTop(): void;
   renderWall(): void;
+  /** stops following the file Home has a line about */
+  dropFileLine(): void;
   renderLayers(): void;
   drawPalette(keepInput: boolean): void;
   renderStage(): void;
@@ -131,7 +138,7 @@ export interface App {
   /** Go to a place the host named (see place.ts). */
   goPlace(place: string): void;
   load(): Promise<void>;
-  /** Read each project's money from the spend log (engine.spend.by_project) and put it on the card; a project the log cannot answer keeps the goal's own figure. */
+  /** Read the projects' money from the spend log, all in one call (engine.spend.by_space), and put it on the cards; while the log cannot answer they keep the goals' own figures. */
   spend(): Promise<void>;
   /** The one composer's sentence: start a real chat with the Assistant, post it, open it. */
   ask(text: string): Promise<void>;
@@ -164,6 +171,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     raw: [],
     projects: [],
     screens: [],
+    screensKept: false,
     screen: 0,
     counts: { running: 0, needs: 0, messages: 0 },
     asks: [],
@@ -171,6 +179,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     taskNeeds: 0,
     waiting: [],
     starts: [],
+    missed: null,
     openAsk: null,
     picked: {},
     account: null,
@@ -225,6 +234,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
         return sentence;
       }
     },
+    dropFileLine: none,
     renderTop: none,
     renderWall: none,
     renderLayers: none,

@@ -129,6 +129,16 @@ test("K6 authority: a none has a real reason, and the unreviewed list is not the
 
 // One capability that does both an agent's own work and a change of authority holds only the second, by a condition on its input (tested with the evaluators in host/tests/gate.authority-split.test.ts).
 const SPLIT: Record<string, string> = {
+  "dashboard.discard": "gate.persons_draft(input)",
+  "dashboard.save": "gate.persons_draft(input)",
+  "numbers.approve": "gate.after_outside(input)",
+  "numbers.dismiss": "gate.after_outside(input)",
+  "numbers.type": "gate.after_outside(input)",
+  "tv.add": "gate.tv_slide_shown(input)",
+  "tv.change": "gate.tv_slide_shown(input)",
+  "tv.move": "gate.after_outside(input)",
+  "tv.remove": "gate.after_outside(input)",
+  "tv.stop": "gate.after_outside(input)",
   "settings.set_space": "settings.agent_changes_held(input)",
   "settings.reset_space": "settings.agent_changes_held(input)",
   "vault.connect": "connect.own_address(input)",

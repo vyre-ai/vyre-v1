@@ -1,2 +1,0 @@
-- Something on legal hold can no longer be deleted for good, whatever the way: by hand, by emptying Trash, by the daily clean-up, or by deleting the agent or the folder it belongs to. It works for files, folders, old versions, records, chats, channels, calls and agents. The rest of the Trash still goes.
-- Only the Owner, in person and with a written reason, can erase a person's data that is on hold. An agent can not, also not the Owner's own.

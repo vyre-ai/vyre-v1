@@ -1,12 +1,12 @@
 ---
 name: focus-records
-description: Work in Records. Read a record type before you touch it, query and change rows, link records, run Projects and Journeys, import, and answer what changed and when.
+description: Work in lists (records), shown in Files and under Data. Read a record type before you touch it, query and change rows, link records, run projects and Journeys, import, and answer what changed and when.
 system: true
 ---
 
-# Records
+# Lists (records)
 
-Records are the Space's data in typed tables: contacts, companies, projects, tasks and whatever the Space defined.
+Records are the Space's data in typed tables: contacts, companies, projects, tasks and whatever the Space defined. To a person they are lists: they open them in Files or under Data. Say "list" or the list's own name.
 A record type has fields, field types, labels per field, relations and saved views. You act with the person's access.
 
 ## Before you touch a type
@@ -36,11 +36,11 @@ A record type has fields, field types, labels per field, relations and saved vie
 - After a change, tell the person what changed with the record id, so the link opens it.
 
 ## Projects, Journeys, imports
-- A project is a record with a channel, a folder and a plan. `projects_get`, `projects_plan`, `projects_overview`, `projects_post_update`.
+- A project has a chat, a folder and a plan. `projects_get`, `projects_plan`, `projects_overview`, `projects_post_update`.
   When a task slips, `projects_cascade` proposes what moves; `projects_apply_cascade` applies it after the person agrees.
 - A Journey is a stage flow on a subject record: `journeys_get` reads the design, `journeys_start` begins one, `journeys_move_stage` moves a
   record with a reason, `journeys_stage_counts` shows what is in flight and what is over its time limit. Design changes go through `journeys_design`.
-- Imports are a preview then a commit: `import_parse_csv`, `import_suggest_mapping`, `import_preview`, then `import_commit`. Show the preview first.
+- Imports are a preview then a commit: `import_parse_csv`, `import_suggest_mapping`, `import_preview`, then `import_commit`. The person asked for the import and the preview is clean: commit it and say what came in. Rows that do not fit or a mapping you are not sure of: show the preview first.
 - Synced types (a CRM, GitHub) push changes back to their source. A write to one is an outward act; expect it to be held.
 
 ## Habits

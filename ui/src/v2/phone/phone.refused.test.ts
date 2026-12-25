@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let own: Browser | null = null;
 after(async () => void (await own?.close()));
 
-const OWN = ["phone.reply", "phone.approve", "phone.decide", "phone.reject", "phone.rejectWork", "phone.retry", "phone.goalStart", "phone.say", "phone.mailSend", "phone.textSend", "phone.chatMain", "phone.chatStart"];
+const OWN = ["phone.reply", "phone.approve", "phone.decide", "phone.reject", "phone.rejectWork", "phone.retry", "phone.goalStart", "phone.goalExtend", "phone.goalClose", "phone.say", "phone.mailSend", "phone.textSend", "phone.chatMain", "phone.chatStart"];
 
 test("every action the phone has is said when refused, unless its own screen already says it", async () => {
   // every name a screen presses, mapped or not

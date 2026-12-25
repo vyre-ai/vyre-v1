@@ -88,6 +88,31 @@ test("a person with no agent gets one that is only theirs; a lost answer does no
   await page.close();
 });
 
+test("the agent becomes the person's Chief of Staff, a new one and one that was there", async () => {
+  for (const [o, id] of [[{}, "agt_new"], [{ mine: "agt_1" }, "agt_1"], [{ facts: { how: "have" as const }, mine: "agt_1" }, "agt_1"]] as const) {
+    const page = await start(o);
+    await page.fill(".nm", "Sage");
+    await page.click(".go");
+    await home(page);
+    assert.deepEqual((await asked(page)).at(-1), { cap: "agents.set_chief", input: { agentId: id } });
+    await page.close();
+  }
+});
+
+test("when the Chief of Staff step is refused, the person reads why, and pressing again does not make a second agent", async () => {
+  const page = await start({ refuse: [{ cap: "agents.set_chief", code: "validation.precondition_failed", message: "Who else uses this agent cannot be checked right now." }] });
+  await page.fill(".nm", "Sage");
+  await page.click(".go");
+  await page.waitForSelector("[role=alert]:not([hidden])");
+  assert.equal(await page.textContent("[role=alert]"), "Who else uses this agent cannot be checked right now.");
+  await page.fill(".nm", "Olive"); // another name after the refusal changes the agent that was made
+  await page.click(".go");
+  await home(page);
+  const did = (await asked(page)).filter((a) => ["agents.create", "agents.update", "agents.set_chief"].includes(a.cap)).map((a) => [a.cap, a.input["agentId"] ?? a.input["name"]]);
+  assert.deepEqual(did, [["agents.create", "Sage"], ["agents.set_chief", "agt_new"], ["agents.update", "agt_new"], ["agents.set_chief", "agt_new"]]);
+  await page.close();
+});
+
 test("a taken name is said in plain words, for a new agent and for one that is there", async () => {
   for (const o of [
     { refuse: [{ cap: "agents.create", code: "validation.duplicate", message: "An agent with that name already exists." }] },
@@ -108,11 +133,11 @@ test("a taken name is said in plain words, for a new agent and for one that is t
 
 test("someone who was here before is welcomed back, and their agent keeps its job", async () => {
   const page = await start({ facts: { how: "have", name: "Maya" }, mine: "agt_1" });
-  assert.equal(await page.textContent("h1"), "Welcome back, Maya. Your Assistant gets a face and a name.");
+  assert.equal(await page.textContent("h1"), "Welcome back, Maya. Your Chief of Staff gets a face and a name.");
   await page.fill(".nm", "Sage");
   await page.click(".go");
   await home(page);
-  assert.deepEqual((await asked(page)).at(-1)?.input, { agentId: "agt_1", patch: { name: "Sage", face: "f.dome.sky.sprout" } });
+  assert.deepEqual((await asked(page)).find((a) => a.cap === "agents.update")?.input, { agentId: "agt_1", patch: { name: "Sage", face: "f.dome.sky.sprout" } });
   await page.close();
 });
 
@@ -123,7 +148,7 @@ test("coming back to this page shows the face and the name that were made, and c
   await page.fill(".nm", "Olive");
   await page.click(".go");
   await home(page);
-  assert.deepEqual((await asked(page)).map((a) => [a.cap, a.input["agentId"]]), [["agents.update", "agt_7"]]);
+  assert.deepEqual((await asked(page)).map((a) => [a.cap, a.input["agentId"]]), [["agents.update", "agt_7"], ["agents.set_chief", "agt_7"]]);
   await page.close();
 });
 

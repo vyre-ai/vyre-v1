@@ -1,4 +1,4 @@
-// Mounts a registered Vyre 2.0 surface by name. Over a signed-in Space it reads and acts through that Space's runtime (the live provider); with no runtime it runs on the surface's sample.
+// Mounts a registered Vyre 2.0 surface by name. Over a signed-in Space it reads and acts through that Space's runtime (the live provider); with no runtime every read is refused, so invented data can never show (the harness has the samples).
 // The surface draws into one element this component owns; React never renders inside it, and it is emptied when the surface goes.
 import { createElement, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -8,7 +8,6 @@ import type { Clock } from "../../../../ui/src/v2/clock.ts";
 import { registry as appRegistry } from "../../../../ui/src/v2/registry.ts";
 import type { Registry } from "../../../../ui/src/v2/registry.ts";
 import { createLiveProvider } from "../../../../ui/src/v2/provider/live.ts";
-import { createSampleProvider } from "../../../../ui/src/v2/provider/sample.ts";
 import type { DataProvider, LiveClient } from "../../../../ui/src/v2/provider/types.ts";
 import type { SurfaceAction, SurfaceCtx, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
 import { errorSentence } from "../errors/details.ts";
@@ -36,14 +35,14 @@ export interface V2SurfaceProps {
   drafts?: Map<string, string>;
   /** See SurfaceCtx.welcome. */
   welcome?: SurfaceCtx["welcome"];
+  /** See SurfaceCtx.ownBox: nothing around this screen has a box to type in. */
+  ownBox?: boolean;
   onAction?: (a: SurfaceAction) => void;
   onOpen?: (t: SurfaceTarget) => void;
   /** Called once, when the surface has drawn or failed to open: the host lifts the app's opening screen then. */
   onReady?: () => void;
   /** Only tests and the harness pass a registry; the app uses its own. */
   registry?: Registry;
-  /** Force the sample data even in a signed-in Space (the /v2 list's "sample" link). */
-  sample?: boolean;
   /** The data a surface gets, for a host that has no signed-in Space to read through (the door and the claim page, before anyone is in). */
   provider?: (clock: Clock) => DataProvider;
   /** Only tests pass a clock; the app uses the runtime's. */
@@ -72,6 +71,9 @@ export function usePageTheme(): "light" | "dark" {
   return pageTheme();
 }
 
+/** What a surface reads through when no Space is open: nothing. */
+const NO_SPACE: LiveClient = { call: () => Promise.reject(new Error("No Space is open.")) };
+
 export function V2Surface(props: V2SurfaceProps): ReactElement {
   const rt = useOptionalShellRuntime();
   const page = usePageTheme();
@@ -88,7 +90,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
   latest.current = props;
   const client = useMemo<LiveClient | null>(
     () =>
-      rt && !props.sample
+      rt
         ? {
             call: (cap, input) => rt.call(cap, input),
             sentence: (e) => errorSentence(e),
@@ -103,7 +105,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
             ...(rt.baseUrl ? { baseUrl: rt.baseUrl } : {}),
           }
         : null,
-    [rt, props.sample],
+    [rt],
   );
   const clock = useMemo<Clock>(() => props.clock ?? createAppClock(rt), [rt, props.clock]);
 
@@ -117,9 +119,9 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(client && rt?.fetchBlobUrl ? { blobUrl: rt.fetchBlobUrl } : {}),
         ...(client && rt?.putBlob ? { putBlob: rt.putBlob } : {}),
         ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
-        allowStart: client === null && !p.provider,
+        allowStart: false,
         ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),
-        providerFor: (r, c) => (p.provider ? p.provider(c) : client ? createLiveProvider(r.client ? r.client(client) : client, r.maps, c) : createSampleProvider(r.sample, c)),
+        providerFor: (r, c) => (p.provider ? p.provider(c) : createLiveProvider(client ? (r.client ? r.client(client) : client) : NO_SPACE, r.maps, c)),
         onState: (s: HostState, e) => {
           setFailure(s === "waiting" ? e : s === "failed" ? `Couldn't open ${p.name}. ${e ?? "This part did not open"}` : null);
           if (s === "mounted" || s === "waiting" || s === "failed") latest.current.onReady?.();
@@ -134,6 +136,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(p.draft ? { draft: p.draft } : {}),
         ...(p.drafts ? { drafts: p.drafts } : {}),
         ...(p.welcome ? { welcome: p.welcome } : {}),
+        ...(p.ownBox ? { ownBox: true } : {}),
         ...(p.place !== undefined ? { place: p.place } : {}),
         ...(p.start !== undefined ? { start: p.start } : {}),
         onAction: (a) => {

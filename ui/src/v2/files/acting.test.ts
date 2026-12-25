@@ -108,13 +108,30 @@ test("a new folder asked for on the front is made in your own folder", async () 
   await s.page.close();
 });
 
+test("a second and a third new folder are made at the first try", async () => {
+  const s = await website();
+  for (const name of ["New folder", "New folder 2", "New folder 3"]) {
+    await s.page.locator('[aria-label="New folder"]').click();
+    await s.page.locator("input.rn").waitFor();
+    assert.equal(await s.page.locator("input.rn").inputValue(), name);
+    await s.page.keyboard.press("Escape");
+    await tile(s, name).waitFor();
+  }
+  assert.equal((await s.calls()).filter((c) => c.name === "files.place.newFolder").length, 3, "no name is tried that is already on the screen");
+  await s.page.close();
+});
+
 test("when the product refuses, its words are shown and nothing changes", async () => {
   const s = await website();
   await menu(s, "Pricing page", "Rename");
   await s.page.keyboard.type("Home page copy");
   await s.page.keyboard.press("Enter");
   await said(s, "That name is already in this folder.");
+  // the field keeps what was typed, to be changed; Escape leaves the old name
+  assert.equal(await s.page.locator("input.rn").inputValue(), "Home page copy");
+  await s.page.keyboard.press("Escape");
   await tile(s, "Pricing page").waitFor();
+  assert.equal(await tile(s, "Home page copy").count(), 1);
   await s.page.close();
 });
 

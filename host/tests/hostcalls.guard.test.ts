@@ -300,3 +300,10 @@ test("a guest's call may ask who reads a Forum post, as the door asks for everyb
   assert.equal(level("forum.readers"), "member");
   assert.equal(level("forum.other"), "view");
 });
+
+test("what a fresh start would take is told only to its printout, which only the Space's owner may read", () => {
+  for (const module of ["files", "memory", "chat"])
+    assert.deepEqual(MODULE_PATH_CALL[`${module}.fresh_start`], ["agents.fresh_start.preview"], module);
+  for (const call of ["files.fresh_start_plan", "files.fresh_start_move", "access.fresh_start_move"])
+    assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.move_files"], call);
+});

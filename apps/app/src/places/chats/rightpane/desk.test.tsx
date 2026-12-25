@@ -595,7 +595,8 @@ test("the scrubbed screen says when it is opening and when it was not kept, and 
     };
     let back = 0;
     const opening = await mount(cr, <Scrubbed step={step} url={undefined} onLive={() => (back += 1)} />);
-    assert.match(textOf(find(opening, "scrubbed")), /Opening the screen/);
+    assert.ok(find(opening, "quiet"), "the loading sign");
+    assert.doesNotMatch(textOf(find(opening, "scrubbed")), /Opening/);
     const none = await mount(cr, <Scrubbed step={step} url={null} onLive={() => (back += 1)} />);
     assert.match(textOf(find(none, "scrubbed")), /was not kept/);
     await press(find(none, "scrub-live"));

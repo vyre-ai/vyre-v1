@@ -67,7 +67,7 @@ export const RUN_STEPS = (space: string): string[] => [
   "Securing your keys",
   `Joining ${space}`,
   "Syncing your projects",
-  "Waking your assistant",
+  "Waking your agent",
 ];
 
 export function initialState(invite: JoinInvite, over: Partial<FlowState> = {}): FlowState {

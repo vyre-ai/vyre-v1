@@ -1260,3 +1260,19 @@ Signed: 27 Nov 2026, lead.
 - Why: whoever had a computer for a minute could let a phone in, and removing the computer left that phone inside. A code for a phone was good for whoever saw it first.
 - Tests: modules/devices/tests/sessions.test.ts, modules/identity/tests/scan.test.ts, modules/identity/tests/signin.test.ts, host/tests/scan.live.test.ts.
 - Asked for by guard, Forum f6t0q51w.
+
+## 25 Dec 2026: agents.fresh_start.preview is new (v2-verifier-fresh)
+
+- `agents.fresh_start.preview@1` (read, level member; the handler answers only the Space's owner, signed in as themselves, anyone else gets `permission.role_lacks_permission`). No input. It gives counts of the agents, chats, channels, messages and memory that a fresh start would take, how much memory stays, and one row for every file that would move. A file the owner may not see is counted and listed by id, without its name or place.
+- It changes nothing and sends no event. It asks files, memory and chat through three host calls that no other capability may use.
+- Tests: test/fresh-start-files.live.test.ts, modules/memory/tests/fresh-start.test.ts, modules/files/tests/fresh-start.test.ts, modules/agents/tests/crud.contract.test.ts, host/tests/hostcalls.guard.test.ts.
+
+## 25 Dec 2026: agents.fresh_start.move_files is new (v2-verifier-move)
+
+- `agents.fresh_start.move_files@1` (write, level manage; the handler answers only the Space's owner, signed in in person) brings every file people kept in an agent's folder to one folder per person. No agent has a tool for it.
+
+## 25 Dec 2026: tasks.needs_you can be asked for one chat (v2-verifier-tray)
+
+- `tasks.needs_you@1` takes an optional `askedIn` (a chat's id) and then lists only the requests that were asked in that chat. Someone who may not open the chat gets an empty list. Without it nothing changes.
+- The open chat reads it to show a waiting request as a card: an agent's reply can end while its request still waits.
+- Tests: modules/tasks/tests/shown.test.ts, ui/src/v2/room/own-ask.test.ts, ui/src/v2/shell/live.test.ts.

@@ -5,6 +5,7 @@ import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { dateWords } from "./model.ts";
 import { useProjectPageData } from "./data.tsx";
 import type { ImportedSessionArchive, ImportedSessionTranscript } from "./data.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 interface ViewProps {
   archives: readonly ImportedSessionArchive[];
@@ -68,7 +69,7 @@ export function ImportedHistoryView({
         </View>
       ) : null}
       {!error && busy && archives.length === 0 ? (
-        <Text style={{ fontSize: 12.5, color: "var(--ink-3)" as string }}>Loading imported history…</Text>
+        <Quiet size={16} />
       ) : null}
       {!error && !busy && archives.length === 0 ? (
         <Text style={{ fontSize: 12.5, color: "var(--ink-3)" as string }}>
@@ -122,7 +123,7 @@ export function ImportedHistoryView({
               />
             ) : (
               <Button
-                label="Continue with your assistant"
+                label="Continue with your agent"
                 onPress={() => onContinue(transcript.session.conversationId)}
                 disabled={busy}
               />

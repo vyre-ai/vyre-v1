@@ -1,1 +1,0 @@
-- Forum: a question can offer choices, and each reader picks one with a press.

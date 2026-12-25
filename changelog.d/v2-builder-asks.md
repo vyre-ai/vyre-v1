@@ -1,3 +1,0 @@
-- Vyre no longer asks you a question you can not answer. When your agent wants to share a key that is yours, your yes now works. When you may not share it, nobody is asked. A question whose yes is refused closes and says why.
-- The question names the key to the people who may see its name.
-- A model named with its company in front now runs on your own key for that company. An ordinary key with no model list keeps the chat's model instead of saying no model is set.

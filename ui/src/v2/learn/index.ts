@@ -117,13 +117,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       case "tab": v.tab = id === "apps" || id === "connections" || id === "connectors" ? "connectors" : id === "skills" ? "skills" : "all"; v.nav = null; return;
       case "fold": v.fold = !v.fold; return;
       case "undo": if (v.undo) { const u = v.undo; v.undo = null; await act(stateAct(get(u.id)!), { id: u.id, state: u.was }); } return;
-      case "keep": await setState("trial"); v.msg = "Saved. It is in testing now, so it is used and counted."; return;
+      case "keep": await setState("trial"); v.msg = "Added. All your agents can use it now."; return;
       case "first": v.msg = "Say what to change in the field below."; return;
       case "notnow": await setState("retired", `Dismissed. ${item!.by.name} keeps what they wrote.`); v.nav = null; return;
       case "trust": await setState("inuse"); return;
-      case "retire": { const was = item!.state; await setState("retired"); v.undo = { id: item!.id, was, text: `${item!.name} is archived.` }; v.nav = null; return; }
+      case "retire": { const was = item!.state; await setState("retired"); if (was !== "held" && was !== "draft") v.undo = { id: item!.id, was, text: `${item!.name} is archived.` }; v.nav = null; return; }
       case "bring": await setState("inuse"); return;
-      case "allow": await setState("trial"); v.msg = "Allowed once. Its sending steps run while it is in testing, and each is counted."; return;
+      case "allow": await setState("trial"); v.msg = "Added. All your agents can use it now."; return;
       case "reach": { const r = await act(reachAct(item!), { id: item!.id, reach: d.v }); if (!r.ok && r.msg === "ask") v.askShare = item!.id; return; }
       case "yesshare": v.askShare = null; await act(reachAct(item!), { id: item!.id, reach: "everyone", confirmed: true }); return;
       case "notyet": v.askShare = null; return;

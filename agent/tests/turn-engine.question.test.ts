@@ -217,7 +217,7 @@ test("a reply that names a tool the way the model sees it (mcp__vyre__terminal_r
   );
 });
 
-test("the tool runner is told what the people said since the agent last spoke, and nothing from before its last message", async () => {
+test("the tool runner is told what the person who asks typed, also before the agent's last message, and never what someone else typed", async () => {
   const seen: string[] = [];
   const p = scriptedProvider({
     script: [
@@ -243,7 +243,10 @@ test("the tool runner is told what the people said since the agent last spoke, a
   await engine.idle("T");
   assert.equal(
     seen.at(-1),
-    "and another one called demo",
-    "words from before the agent's last message are not counted",
+    "and another one called demo\nmake a lead called test",
+    "a request still stands after the agent has answered",
   );
+  engine.receive({ threadId: "T", author: { kind: "person", id: "prn_other" }, body: "yes" });
+  await engine.idle("T");
+  assert.equal(seen.at(-1), "yes", "one person's words never count as another person's request");
 });

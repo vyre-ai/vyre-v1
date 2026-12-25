@@ -1,2 +1,0 @@
-- The terminal no longer offers Take over before its screen has drawn, so the first letters typed are not lost.
-- Pressing Take over with the mouse no longer loses the first letters typed before the terminal answers.

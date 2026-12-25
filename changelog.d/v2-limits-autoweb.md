@@ -1,3 +1,0 @@
-- A company automation can post in the open channels its steps name, from the moment a person turns it on. It can post there and see who is in the channel, not read the messages. This ends when it is turned off or deleted, when its owner leaves, or when anyone but a person changes its steps.
-- Turn on now says when a company automation wants to post in a closed channel, instead of failing at every run.
-- A company automation with a web request or an "ask first" chat post is no longer refused. When a person turns it on, it gets sight of the company, as a mail step already gives it.

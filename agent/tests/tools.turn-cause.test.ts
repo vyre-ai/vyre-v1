@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createToolSession } from "../src/tools/index.ts";
 import { ctx, loadGenerated } from "../src/tools/harness.ts";
-import { noteTurnStart, turnCauseOf, turnTriggerOf } from "../src/tools/turn-start.ts";
+import { clearTurnCause, noteTurnStart, turnCauseOf, turnSaidOf, turnTriggerOf } from "../src/tools/turn-start.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
 
 function rig() {
@@ -215,4 +215,40 @@ test("the engine notes the message that started a message turn, and none for a w
     { cause: "message", by: "dana", kind: "person" },
     { cause: "wake", by: undefined, kind: undefined },
   ]);
+});
+
+test("what the asker typed stands after the agent's question and their yes; another person's words, an agent's words and a turn that ended do not", async () => {
+  const { createTurnEngine, scriptedProvider } = await import("../src/turn-engine/index.ts");
+  const { until } = await import("../src/turn-engine/harness.ts");
+  const seen: string[] = [];
+  const p = scriptedProvider({
+    script: [
+      { type: "text_delta", text: "placeholder: shall I?" },
+      { type: "tool_call", id: "c1", name: "read_prices", input: {} },
+      { type: "done" },
+    ],
+  });
+  const e = createTurnEngine({
+    holder: "host:a",
+    openSession: p.openSession,
+    toolSafety: () => "read",
+    callTool: async () => {
+      seen.push(`${turnSaidOf("TS", "intake", "dana")}|${turnSaidOf("TS", "intake", "leo")}`);
+      return { ok: true, content: {} };
+    },
+  });
+  e.openThread({ id: "TS", kind: "chat", starter: "dana", agents: [{ id: "intake", mode: "lead" }] });
+  e.receive({ threadId: "TS", author: { kind: "person", id: "dana" }, body: "Make a test post" });
+  await e.idle("TS");
+  e.receive({ threadId: "TS", author: { kind: "person", id: "leo" }, body: "call it dummy" });
+  await e.idle("TS");
+  e.receive({ threadId: "TS", author: { kind: "person", id: "dana" }, body: "yes" });
+  await until(() => seen.length === 3);
+  await e.idle("TS");
+  assert.deepEqual(seen, ["Make a test post|", "|call it dummy", "yes\nMake a test post|"]);
+  assert.equal(turnSaidOf("TS", "intake", "dana"), "", "the turn ended: nothing stands");
+  noteTurnStart("TS2", "intake", 1, undefined, undefined, { asker: "dana", words: "test" });
+  assert.equal(turnSaidOf("TS2", "other", "dana"), "", "another agent");
+  clearTurnCause("TS2", "intake");
+  assert.equal(turnSaidOf("TS2", "intake", "dana"), "");
 });

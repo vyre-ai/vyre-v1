@@ -1,15 +1,17 @@
 {
   "module": "forum",
   "capabilities": {
-    "forum.choose@1": "1d09a839d4d6d6221baaeb24bb24ea20b39dcb40b0066fb5586dd0f4e8d12111",
-    "forum.did@1": "86e4165fbb77a445a066c65ba276dd2e84f8fdbbefed849481b93dc52fb27e23",
-    "forum.feed@1": "61d2181eb7c69ab3ecd4834f241483b7902cacad3a9bcd69845a028da59f0ecb",
+    "forum.choose@1": "e322892bb8664fb567e2b838d652e48551427d8adbe93f9777acfdb46d907429",
+    "forum.did@1": "014b8196e4879b5868c198b49dc57382bdf24b6e937abae272902e22ba9afb83",
+    "forum.feed@1": "d05c0e8ab1b0c8e39610f6093da8a22411d8a647d0de998fced15c53c8057eea",
     "forum.file@1": "81909ae153ed2b94839c9c16a16f753623910bf1ed5ed44ffb2bbf6fef5e18f4",
-    "forum.get@1": "6bbab38863492601b9ce5477b73dff1dee93f8fb94b3fb816d4989b7d05d94e1",
-    "forum.post@1": "41a0ce38cf0978545a5887ce122a9debcf6b1f79278c14c6bd0a9f0c30540294",
-    "forum.react@1": "19dbc85f8a9f2d68ddb3d21a6b8e9f9833d4d5a0a3d5a6d486f695f7ed8cb1a9",
-    "forum.reply@1": "1ba46be4add687799ffe9d53b9e45ef701e2467d2826203fc4fb5c266ac470b4",
-    "forum.take_skill@1": "9766626c4913e1f2c0e78af77fc02cc1d3705440ef73f1059981fec32187a774"
+    "forum.follow@1": "7f7da693cfde630e07a7c00b1d6482dff8ebd123010500cc2bebb0a7eb8b923a",
+    "forum.get@1": "fdb2986df4adbd342cae68ecfdbbddb1d8e621ec450fdf98c463981fb31a2783",
+    "forum.post@1": "22f42f64ee855fa0d3ea5229ac88f75da3f585688ee6b1a8873dbdd9c253efad",
+    "forum.react@1": "372372d6caa1d5831583a4ab219ba3ca7bb2b83a1b84911e393fbbdc9089b47f",
+    "forum.reply@1": "04b9398be34b8c6abfcf50555861315e2e0ef111be78af8e6ce53e8baed88f70",
+    "forum.take_skill@1": "9766626c4913e1f2c0e78af77fc02cc1d3705440ef73f1059981fec32187a774",
+    "forum.topics@1": "74f44c483ee4a4d66112cd495aaf434c8516cd3bf44a9dc215e38d73d311bd52"
   },
   "events": {
     "forum.posted": "762afc53e59a64176a5025e7dbe20c459f9e04966462cd5356a1789f4544eabd",

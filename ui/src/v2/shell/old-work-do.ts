@@ -5,6 +5,7 @@ import { startProject } from "./first-project.ts";
 import type { MadeProject } from "./first-project.ts";
 import { idOfWork, openWork } from "./old-work.ts";
 import type { OldWork } from "./old-work.ts";
+import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 
 const said = (e: unknown, otherwise: string): string => (e as { sentence?: string }).sentence ?? otherwise;
 
@@ -82,7 +83,7 @@ export function oldWorkPresses(app: App): Record<string, (b: HTMLElement) => voi
       const title = openWork(S.old)?.name ?? "";
       void once(async () => {
         const [space, who] = await Promise.all([app.get("session.space"), app.get("shell.assistant")]);
-        if (!who) throw Object.assign(new Error("no assistant"), { sentence: "There is no Assistant in this Space yet." });
+        if (!who) throw Object.assign(new Error("no assistant"), { sentence: NO_AGENT_LINE });
         const chat = (await app.ctx.data.act("shell.old_work.continue", { conversationId, spaceId: space.id, agentId: who.agentId })) as { threadId: string };
         if (!chat.threadId) throw new Error("no chat came back");
         app.go({ kind: "chat", id: chat.threadId, title });

@@ -286,3 +286,12 @@
     transition-duration: 0.001s !important;
   }
 }
+
+/* a first visit's outline (shape.ts) */
+.v2-shape{display:grid;gap:12px;margin:12px 0;animation:v2-shape-in .2s ease .15s both}
+.v2-shape i{display:block;background:var(--hover);border-radius:12px}
+.v2-shape.rows i{height:40px}
+.v2-shape.rows i:nth-child(even){width:82%}
+.v2-shape.tiles{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.v2-shape.tiles i{height:150px}
+@keyframes v2-shape-in{from{opacity:0}to{opacity:1}}

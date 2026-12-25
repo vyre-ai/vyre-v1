@@ -27,7 +27,7 @@ import { localClock, readPublicTime } from "../../../lib/presence.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import { eraseOwn } from "../own-subagents.ts";
 import { followDelete, followEdit } from "../cli-sessions.ts";
-import { engineSaid } from "../said.ts";
+import { engineSaid, safeReason } from "../../../lib/engine-said.ts";
 import { carryReads, hasShown } from "../../../host/src/seams/answer-reads.ts";
 import { ANSWER_HELD } from "../../../agent/src/turn-engine/engine.ts";
 import { PRIVATELY } from "../answer-audience.ts";
@@ -645,7 +645,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         e.code === "engine.policy_model" ||
         e.code === AI_PAUSED ||
         e.code === "engine.spend_limit"
-          ? e.message
+          ? e.message && safeReason(e.code, e.message)
           : undefined;
       // how the engine process ended, when it says (an exit code or a signal): a number is no secret, and it is what a person reads out to get help
       // the account whose sign-in is missing (its Vault handle, no secret), so the chat's button opens that account
@@ -836,7 +836,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                   why:
                     e.code === "engine.cli_error"
                       ? (serverCause(e.message) ?? engineSaid(e.message) ?? "no reason given")
-                      : scrub(e.message),
+                      : scrub(safeReason(e.code, e.message)),
                 }
               : {}),
           });

@@ -1,3 +1,0 @@
-- Fixed: a person who may only use a shared password or key can no longer change its address, its allowed websites or its value, so it cannot be sent somewhere they chose. This holds for members, their agents and guests.
-- A changed address now needs the password entered again, and a saved AI key is not sent to an address that differs from the one it was added with.
-- Someone who may only use a shared key can no longer have it sent to a website nobody approved, or replace it. An owner who allows a new website for a saved key types the key again.

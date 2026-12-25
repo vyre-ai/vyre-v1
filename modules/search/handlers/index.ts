@@ -549,9 +549,15 @@ const automationSource: Source = async (ctx, id) => {
   return { doc };
 };
 
+/** A request for a yes that only the people it is about may read: an admin can open the task, so its words are never put where a search finds them. The Tasks search asks for each reader. */
+const onlyItsPeople = (t: Record<string, unknown>): boolean => {
+  const [source, notes] = [t["source"], t["workingNotes"]] as [{ kind?: string; id?: string } | undefined, Record<string, unknown> | undefined];
+  return (source?.kind === "gate" && notes?.["gate.person_only"] === "1") || (source?.kind === "manual" && source.id?.startsWith("prm_") === true);
+};
+
 const taskSource: Source = async (ctx, id) => {
   const t = (await read<{ task?: Record<string, unknown> }>(ctx, "tasks.get", { taskId: id }))?.task;
-  if (!t) return gone;
+  if (!t || onlyItsPeople(t)) return gone;
   const doc: IndexDoc = {
     entity: "task",
     id,

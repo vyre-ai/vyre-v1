@@ -9,6 +9,7 @@ import { CORE_SPACE } from "../../fixtures/seed/core/index.ts";
 import { KEY, boot, connect, hostLog, seededDir, stop, waitFor } from "./eco-live.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../../agent/src/turn-engine/types.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 export const PEOPLE = { owner: "usr_olivia", member: "usr_noah", guest: "usr_tess" } as const;
 export type Who = keyof typeof PEOPLE;
@@ -409,15 +410,12 @@ export async function bootPersonal(): Promise<Reach> {
     const provider = await must("owner", "providers.subscription_complete", { flowId: flow.flowId });
     await must("owner", "providers.set_space_use", { providerId: provider.provider.id, allow: true });
     await d.hooks?.pump?.();
-    const me = /usr_[a-z0-9]+/.exec(JSON.stringify((await as("owner", "identity.whoami", {})).data))?.[0];
-    if (!me) throw new Error("no person id in the sign-in");
-    const a = await must("owner", "agents.assistant_of", { personId: me });
-    if (!a.agentId) throw new Error("the person has no Assistant");
+    const agentId = await ownAgent((cap, input) => must("owner", cap, input));
     const reach: Reach = {
       d,
       as,
       must,
-      assistant: () => a.agentId as string,
+      assistant: () => agentId,
       async act(who, tool, input) {
         return (
           (await this.chain(who, [{ k: "x", tool, input: () => input }]))["x"] ?? {
@@ -431,12 +429,12 @@ export async function bootPersonal(): Promise<Reach> {
         const id = uniq("job");
         const job: Pending = { steps: steps.filter((st) => st.tool !== ""), out: { ...(seed ?? {}) } };
         pending.set(id, job);
-        const thread = (await must(who, "chat.start", { kind: "chat", agentIds: [a.agentId] })).thread
+        const thread = (await must(who, "chat.start", { kind: "chat", agentIds: [agentId] })).thread
           .threadId as string;
         await must(who, "chat.post", {
           threadId: thread,
           body: `REACH-ACT ${id}`,
-          mentions: [{ kind: "agent", id: a.agentId }],
+          mentions: [{ kind: "agent", id: agentId }],
         });
         await waitFor(async () => {
           await d.hooks?.pump?.();

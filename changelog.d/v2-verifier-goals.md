@@ -1,1 +1,0 @@
-- An agent that looked up what a goal could count can write the goal plan again, and one that looked through the Vault and found no key can ask for it. Things that are really closed still count as closed.

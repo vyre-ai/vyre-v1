@@ -43,9 +43,10 @@ function shape(n: Node): string {
 export function preview(n: Node, peek: Peek | undefined): string {
   // a "blob:" address is the host's own, made from a picture it fetched with the person's sign-in
   const src = peek?.url ? (peek.url.startsWith("blob:") ? peek.url : safeHref(peek.url, ["/spaces"])) : null;
+  const blank = peek?.text === "" ? `<div class="pg"><b>${esc(n.name)}</b></div>` : null;
   const inside = src !== null
     ? `<span class="im"><img alt="" loading="lazy" src="${esc(src)}"></span>`
-    : (peek?.text ? (isMarkdown(n.type, n.name) ? drawn(peek.text) : written(peek.text)) : null) ?? shape(n);
+    : blank ?? (peek?.text ? (isMarkdown(n.type, n.name) ? drawn(peek.text) : written(peek.text)) : null) ?? shape(n);
   return `<span class="pv">${inside}</span>`;
 }
 

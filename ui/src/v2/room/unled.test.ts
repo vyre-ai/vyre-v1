@@ -84,7 +84,7 @@ test("a thread with one agent in it is answered by that agent, so it asks for no
   assert.ok(!one.text().includes(LINE));
 });
 
-const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const settle = async (): Promise<void> => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 
 test("a link to one thread of a project opens that thread, and going on to another follows the address", async () => {
   const { room } = await boot({ view: "th_f", threads: [row] });

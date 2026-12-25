@@ -49,6 +49,7 @@ export const owner: Caller = { id: OWNER, kind: "person", origin: "user" };
 export const lead: Caller = { id: LEAD, kind: "agent", actingFor: OWNER };
 export const host: Caller = { id: "svc_host", kind: "service" };
 
+const CLOSED: ReadonlySet<string> = new Set(["done", "canceled"]);
 export function world(
   o: {
     count?: number;
@@ -143,8 +144,10 @@ export function world(
       state.tasks.set(t.id, t);
       return { task: t };
     },
-    "tasks.plan": (i, who) => ({
-      children: (i.children as Obj[]).map((c) => {
+    "tasks.plan": (i, who) => {
+      // as the real one: nothing is planned under a closed task
+      if (CLOSED.has(state.tasks.get(i.parentTaskId)?.state ?? "")) throw new Error("A plan goes under an open work task.");
+      return { children: (i.children as Obj[]).map((c) => {
         const have = [...state.tasks.values()].find(
           (t) => t.parentTaskId === i.parentTaskId && t.workingNotes["plan.key"] === c.key,
         );
@@ -162,8 +165,8 @@ export function world(
         };
         state.tasks.set(t.id, t);
         return { key: c.key, taskId: t.id, shortKey: t.key, created: true };
-      }),
-    }),
+      }) };
+    },
     "tasks.get": (i) => {
       const t = state.tasks.get(i.taskId);
       if (!t) throw new Error("no such task");
@@ -179,8 +182,14 @@ export function world(
       if (t) t.state = "canceled";
       return { withdrawn: t ? 1 : 0 };
     },
-    "tasks.transition": (i) => {
+    "tasks.transition": (i, who) => {
       const t = state.tasks.get(i.taskId);
+      // as the real one: a closed task only goes back to To do, by who it is assigned to, who made it, or the server
+      if (t && CLOSED.has(t.state)) {
+        if (i.to !== "todo") throw new Error(`A ${t.state} task can only be reopened.`);
+        const mine = [who.id, who.actingFor].some((id) => id !== undefined && (id === t.createdBy || id === (t.assigned as Obj | undefined)?.id));
+        if (who.kind !== "service" && !mine) throw new Error("Only the person this step belongs to can do that.");
+      }
       if (t) t.state = i.to;
       return { task: t };
     },

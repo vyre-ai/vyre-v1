@@ -1,1 +1,0 @@
-- An automation from before Vyre kept who wrote its steps can change files behind a shared page again: a person reads its steps and presses "These steps are mine" on its page. What an agent wrote back then stays the agent's.

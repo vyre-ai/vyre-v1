@@ -231,7 +231,7 @@ function Said({ lines }: { lines: readonly ChatLine[] }): ReactElement {
     );
   return (
     <View testID="assistant-said" style={s.group}>
-      <Avatar name="Assistant" kind="agent" size={28} />
+      <Avatar name="Chief of Staff" kind="agent" size={28} />
       <View style={s.groupText}>{out}</View>
     </View>
   );

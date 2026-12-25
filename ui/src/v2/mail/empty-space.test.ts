@@ -46,3 +46,22 @@ test("a row in a real Space names no agent it does not know: the screen says You
   assert.match(t, /Your agent drafted this reply/);
   assert.doesNotMatch(t, NAMES);
 });
+
+test("words the product cannot act on are not taken: the message box keeps them for your own agent, and nothing is asked", async () => {
+  const f = emptySpace({ "inbox.list_by_contact": { rows: [] }, "calendar.list_events": { events: [] } });
+  const clock = createTestClock();
+  const data = createLiveProvider(f.client, maps, clock);
+  const m = createModel({ data, onAction: () => undefined, onOpen: () => undefined, changed: () => undefined, now: () => clock.now(), later: () => undefined }, { view: "mail", start: [] });
+  await m.settle();
+  const asked = f.calls.length;
+  for (const [view, words] of [["mail", "tell Dana the proposal is coming Friday"], ["texts", "text Dana I am late"], ["day", "add a call with Priya"]] as const) {
+    m.setView(view);
+    await m.settle();
+    assert.equal(m.say(words), false, view + ": " + words);
+  }
+  await m.settle();
+  assert.equal(f.calls.length, asked);
+  m.setView("mail");
+  assert.equal(m.say("find the contract"), true, "searching mail is real, so Mail takes that itself");
+  await m.settle();
+});

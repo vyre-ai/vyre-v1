@@ -1,8 +1,10 @@
 // Automations: everything that happens by itself, by the agent who keeps it. A row opens that automation's own page. All state is inside mount().
+import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
 import { listHtml } from "./list.ts";
 import type { Auto, Keeper } from "./queries.ts";
+import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 
 type List = { rows: Auto[]; total: number };
 
@@ -23,7 +25,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   const body = (): string => {
     if (failed) return `<p class="note">Automations could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
-    if (!list) return `<p class="note">Opening Automations.</p>`;
+    if (!list) return `<h1>Automations</h1>${shape("rows", 5)}`;
     if (!list.rows.length) return `<h1>Nothing runs by itself yet.</h1><p class="sub">Say what should happen, and when. For example: every Monday, send me last week's numbers.</p>`;
     return listHtml(list.rows, keepers, people, open, list.total, ctx.now());
   };
@@ -45,7 +47,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     try {
       const me = (await ctx.data.get("autos.assistant")) as { id: string; name: string } | null;
       if (!me) {
-        note = "You have no assistant yet, so there is nobody to set it up.";
+        note = NO_AGENT_LINE;
         return draw();
       }
       const { threadId } = (await ctx.data.act("autos.main", { agentId: me.id })) as { threadId: string };

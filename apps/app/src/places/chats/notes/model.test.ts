@@ -61,11 +61,11 @@ const NOTES: Note[] = [
   }),
   note("n3", { title: "Lab 8 registrations", body: "212 on Luma", labels: ["Lab 8"], hasImage: true }),
   note("n5", {
-    title: "Bailey & Galyen consult page",
+    title: "Harlow & Finch consult page",
     labels: ["Clients", "Reading"],
     hasImage: true,
     clip: {
-      url: "https://baileyandgalyen.com/free-consultation",
+      url: "https://harlowandfinch.com/free-consultation",
       selection: "Se habla espanol.",
       hasShot: true,
       at: T0,
@@ -117,7 +117,7 @@ test("the search reads title, text, labels, a link's title, site and address, an
   assert.deepEqual(ids(visibleNotes(NOTES, [], "county")), ["n2"]);
   assert.deepEqual(ids(visibleNotes(NOTES, [], "LAWMATICS")), ["n4"], "case does not matter");
   assert.deepEqual(ids(visibleNotes(NOTES, [], "habla")), ["n5"]);
-  assert.deepEqual(ids(visibleNotes(NOTES, [], "baileyandgalyen.com")), ["n5"]);
+  assert.deepEqual(ids(visibleNotes(NOTES, [], "harlowandfinch.com")), ["n5"]);
   assert.deepEqual(ids(visibleNotes(NOTES, [], "sales")), ["n7"], "labels count");
   assert.deepEqual(ids(visibleNotes(NOTES, ["Clients"], "field")), ["n4"], "search and filter together");
   assert.equal(matchesQuery(NOTES[0]!, "   "), true);
@@ -185,7 +185,7 @@ test("a change laid over a note, a note put back in its place, and which address
   assert.deepEqual(ids(upsert(NOTES.slice(0, 2), p)), ["n1", "n2"]);
   assert.deepEqual(ids(upsert(NOTES.slice(0, 2), note("n9"))), ["n9", "n1", "n2"]);
   assert.equal(openable("https://a.com/x"), "https://a.com/x");
-  assert.equal(openable("baileyandgalyen.com/free-consultation"), "https://baileyandgalyen.com/free-consultation");
+  assert.equal(openable("harlowandfinch.com/free-consultation"), "https://harlowandfinch.com/free-consultation");
   assert.equal(openable("javascript:alert(1)"), null);
 });
 

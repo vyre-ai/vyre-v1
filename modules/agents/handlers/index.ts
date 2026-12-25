@@ -1,5 +1,6 @@
 // Handler table of the agents module: all the capabilities of manifests/agents.ts. The record, lifecycle, configuration and versions are in crud.ts; routines, suggestions, the Agent template and
 // Vyre's own text are in routines.ts.
+import { freshStartMoveFiles, freshStartPreview } from "./fresh-start.ts";
 import { deleteForGood, deletePreview, erasedList, trashList } from "./erase.ts";
 import {
   assistantOf, line,
@@ -18,6 +19,7 @@ import {
   remove,
   restore,
   setOwner,
+  setChief,
   restoreVersion,
   resume,
   roleLineSet,
@@ -216,9 +218,12 @@ export const handlers = {
   "agents.restore": restore,
   "agents.delete_for_good": deleteForGood,
   "agents.delete_preview": deletePreview,
+  "agents.fresh_start.preview": freshStartPreview,
+  "agents.fresh_start.move_files": freshStartMoveFiles,
   "agents.trash.list": trashList,
   "agents.erased": erasedList,
   "agents.set_owner": setOwner,
+  "agents.set_chief": setChief,
   "agents.visibility.set": visibilitySet,
   "agents.config.get": configGet,
   "agents.config.validate": configValidate,

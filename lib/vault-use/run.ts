@@ -122,7 +122,7 @@ export type Executor = (args: unknown) => Promise<string | AsyncIterable<string>
 /** What the agent is told when the Vault says no, in plain words that say why (a team agent's shared computer; an item that needs approval, which nothing here can ask for yet). */
 export function deniedLine(handle: string, reason: string): string {
   if (reason === "team_agent")
-    return `${handle} is your own item, and this is a team agent: everyone who can ask it shares its computer. Share the item with the agent, or ask your own Assistant.`;
+    return `${handle} is your own item, and this is a team agent: everyone who can ask it shares its computer. Share the item with the agent, or ask your own agent.`;
   if (reason === "team_shared")
     return `This agent cannot use ${handle} while somebody who can ask it, such as a guest, has no access to the item. Share the item with the agent directly, then it works, for everyone who can ask the agent.`;
   if (reason === "team_unknown_agent")

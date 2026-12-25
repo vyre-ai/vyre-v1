@@ -1,1 +1,0 @@
-- What the team already knows now reaches every agent in a group chat, never an agent that is not allowed to read the Forum, and searches every post, also old ones.

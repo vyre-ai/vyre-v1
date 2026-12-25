@@ -186,7 +186,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   };
   const logsBody = (): string => {
     const lr = s.logs;
-    const res = s.qd ? (lr.length ? `<div class="lg-s">Found ${lr.length} ${lr.length === 1 ? "line" : "lines"}.${lr.length > 1 && lr.every((x) => x.error) ? " The contact form timed out twice and recovered each time." : ""}</div>${lr.map((x) => `<div class="lg-r"><span class="w tn">${esc(x.d)} ${esc(x.t)}</span><span class="t">${esc(x.x)}</span></div>`).join("")}` : '<div class="lg-s">Nothing like that in the last 7 days.</div>') : "";
+    const res = s.qd ? (lr.length ? `<div class="lg-s">Found ${lr.length} ${lr.length === 1 ? "line" : "lines"}.</div>${lr.map((x) => `<div class="lg-r"><span class="w tn">${esc(x.d)} ${esc(x.t)}</span><span class="t">${esc(x.x)}</span></div>`).join("")}` : '<div class="lg-s">Nothing like that in the last 7 days.</div>') : "";
     return `<div class="lg-f"><input data-logq placeholder="Describe what to find, like “the errors from the contact form yesterday”" aria-label="Describe what to find" value="${esc(s.q)}" autocomplete="off"><button class="ap-b" data-act="xlogq">Find</button></div>${res}`;
   };
   const varsSentence = (D: Site): string => {

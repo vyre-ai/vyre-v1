@@ -6,6 +6,8 @@ import { allTasks, findTask, isOpen, saveTask } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
 
 export const RESUMED_NOTE = "run.resumed";
+/** The request a card stands for, kept when the card belongs to the chat the request was asked in and so no longer names it as where it came from. Written at create, for our own modules only. */
+export const REQUEST_NOTE = "request.id";
 
 interface TransitionEvent {
   name: string;
@@ -85,7 +87,9 @@ export async function settleFromSource(ctx: TasksCtx, event: SourceEvent): Promi
   const end = REQUEST_ENDS[event.name];
   if (end) {
     const id = typeof p["requestId"] === "string" ? p["requestId"] : "";
-    return id ? closeAll(ctx, allTasks(ctx.db, "m.source_kind = 'manual' AND m.source_id = ?", id), end) : [];
+    if (!id) return [];
+    const ofRequest = allTasks(ctx.db, `(m.source_kind = 'manual' AND m.source_id = ?) OR json_extract(m.working_notes, '$."${REQUEST_NOTE}"') = ?`, id, id);
+    return closeAll(ctx, ofRequest, end);
   }
   const asked = threadId
     ? allTasks(ctx.db, "m.source_kind = 'chat' AND m.source_id = ? AND c.state NOT IN ('done', 'canceled')", threadId)

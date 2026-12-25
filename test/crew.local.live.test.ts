@@ -46,6 +46,7 @@ test("the owner's Assistant makes a project in one go, every read of the id list
       if (!mine && input.agent.id !== spaceAgent) return;
       yield* run("tool_search", { query: "projects create get list members teammates" });
       yield* run("tool_search", { query: "projects get project" });
+      yield* run("tool_search", { query: "list projects" });
       yield* run("tool_search", { query: "computers provision" });
       if (!mine) {
         // a Space agent acting for the owner: it makes a project (it is only edit-level) but is not the owner on it
@@ -143,7 +144,9 @@ test("the owner's Assistant makes a project in one go, every read of the id list
     };
     const agents = async (): Promise<string[]> =>
       (
-        (await s.api("threads.get", { threadId: channel.mainThreadId })).thread as { agents: Array<{ agentId: string }> }
+        (await s.api("threads.get", { threadId: channel.mainThreadId })).thread as {
+          agents: Array<{ agentId: string }>;
+        }
       ).agents
         .map((a) => a.agentId)
         .sort();
@@ -155,8 +158,16 @@ test("the owner's Assistant makes a project in one go, every read of the id list
       body: "hello all",
       idempotencyKey: "plain-in-project",
     });
-    assert.deepEqual(await agents(), [assistant, mateId].sort(), "a plain message brings in the writer's own Assistant");
-    await waitFor(async () => (answered.length ? true : null), 20_000, () => hostLog(d!));
+    assert.deepEqual(
+      await agents(),
+      [assistant, mateId].sort(),
+      "a plain message brings in the writer's own Assistant",
+    );
+    await waitFor(
+      async () => (answered.length ? true : null),
+      20_000,
+      () => hostLog(d!),
+    );
     assert.deepEqual(answered, [assistant], "and it is the only one asked to answer");
     // a Space agent is not the owner's hands: it is refused where the Assistant passes
     assert.equal((out["sa_mate"] as Answer).ok, false, JSON.stringify(out["sa_mate"]));

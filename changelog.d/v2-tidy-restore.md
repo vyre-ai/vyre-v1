@@ -1,1 +1,0 @@
-- A server restored from an old backup no longer sometimes refuses to start with a wrong reason, that another program is reading its file.

@@ -1,1 +1,0 @@
-- A request for access names the project, record, folder, file or channel it is about, for the person who decides. A card inside a chat never gives the name, and an agent that works for several people keeps their requests apart.

@@ -1,1 +1,0 @@
-- Phone You tab: Automations has its own bolt icon, no longer the same check mark as My work.

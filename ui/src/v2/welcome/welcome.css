@@ -28,7 +28,7 @@
 /* the line, and who stands on it */
 .v2-welcome .floor{position:relative;flex:none;width:min(640px,100%);height:270px;margin-top:22px}
 .v2-welcome .floor>em{position:absolute;left:50%;bottom:0;height:3px;width:min(400px,100%);margin-left:calc(min(400px,100%)/-2);border-radius:3px;background:var(--c);transition:background .3s,transform .6s cubic-bezier(.3,.9,.3,1)}
-.v2-welcome .floor,.v2-welcome .under{transition:height .45s cubic-bezier(.3,.8,.3,1)}
+.v2-welcome .floor,.v2-welcome .under{transition:height .45s cubic-bezier(.3,.8,.3,1),min-height .45s cubic-bezier(.3,.8,.3,1)}
 .v2-welcome .who{position:absolute;bottom:0;left:50%;width:220px;height:240px;margin-left:-110px;transform-origin:50% 100%;transition:transform .6s cubic-bezier(.3,1.2,.4,1),opacity .3s;clip-path:inset(-60px -60px 0 -60px);pointer-events:none}
 .v2-welcome .who .v2-faces{position:absolute;left:-30px;bottom:-31px;width:280px;height:280px;background:none}
 .v2-welcome .who :is(.sh,.vf-tr,.vf-sp){display:none}
@@ -44,7 +44,7 @@
 @keyframes wi-hop{0%{transform:scale(1.08,.88)}35%{transform:translateY(-34px) scale(.96,1.05)}65%{transform:translateY(0) scale(1.06,.93)}100%{transform:none}}
 
 /* a step's two places */
-.v2-welcome .under{flex:none;width:min(640px,100%);height:236px;position:relative;margin-top:16px}
+.v2-welcome .under{flex:none;width:min(640px,100%);min-height:236px;position:relative;margin-top:16px}
 .v2-welcome .lay{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s,transform .35s}
 .v2-welcome .floor .lay{position:absolute;inset:0}
 .v2-welcome .under .lay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;transform:translateY(8px)}
@@ -55,12 +55,12 @@
 .v2-welcome:is([data-step=wait],[data-step=door],[data-step=you],[data-step=key],[data-step=license]) .who{opacity:0;transform:translateY(30px) scale(.8)}
 .v2-welcome[data-step=door] .floor{height:200px}.v2-welcome[data-step=door] .floor>em{transform:scaleX(1.5)}
 .v2-welcome[data-step=you] .floor{height:178px}.v2-welcome:is([data-step=door],[data-step=you]) .one{padding-bottom:18px}
-.v2-welcome:is([data-step=key],[data-step=license]) .floor{height:150px}.v2-welcome:is([data-step=you],[data-step=key],[data-step=license]) .under{height:290px}
-.v2-welcome[data-step=face] .under{height:250px}
-.v2-welcome:is([data-step=ai],[data-step=chats]) .floor{height:210px}.v2-welcome:is([data-step=ai],[data-step=chats]) .under{height:270px}.v2-welcome:is([data-step=ai],[data-step=chats]) .floor>em{transform:scaleX(1.86)}
+.v2-welcome:is([data-step=key],[data-step=license]) .floor{height:150px}.v2-welcome:is([data-step=you],[data-step=key],[data-step=license]) .under{min-height:290px}
+.v2-welcome[data-step=face] .under{min-height:250px}
+.v2-welcome:is([data-step=ai],[data-step=chats]) .floor{height:210px}.v2-welcome:is([data-step=ai],[data-step=chats]) .under{min-height:270px}.v2-welcome:is([data-step=ai],[data-step=chats]) .floor>em{transform:scaleX(1.86)}
 .v2-welcome[data-step=ai] .who{transform:translateX(-225px) scale(.72)}.v2-welcome[data-step=chats] .who{transform:translateX(-285px) scale(.72)}
 .v2-welcome:is([data-step=ai],[data-step=chats]) .under .lay{padding-top:76px}
-.v2-welcome[data-step=knows] .floor{height:126px}.v2-welcome[data-step=knows] .who{transform:scale(.5)}.v2-welcome[data-step=knows] .under{height:auto;min-height:330px}.v2-welcome[data-step=knows] .under .lay.on{position:relative;padding-bottom:20px}
+.v2-welcome[data-step=knows] .floor{height:126px}.v2-welcome[data-step=knows] .who{transform:scale(.5)}.v2-welcome[data-step=knows] .under{min-height:330px}.v2-welcome .under .lay.on{position:relative;padding-bottom:20px}
 
 /* pieces every step uses */
 .v2-welcome .nm{all:unset;width:100%;text-align:center;font:600 40px/52px var(--font);letter-spacing:-.03em;color:var(--ink);caret-color:var(--c)}.v2-welcome .nm::placeholder{color:var(--ink4)}
@@ -90,5 +90,5 @@
 .v2-welcome:is([data-step=ai],[data-step=chats]) .floor{height:250px}.v2-welcome:is([data-step=ai],[data-step=chats]) .who{transform:translate(0,-96px) scale(.55)}
 .v2-welcome .ap{width:62px;margin-left:-31px;transform:translateX(calc(var(--n)*66px))}.v2-welcome[data-step=ai] .ap{transform:translateX(calc(var(--n)*80px))}.v2-welcome .ap>i{width:50px;height:50px;border-radius:12px}.v2-welcome .ap>i img{width:59px;height:59px}.v2-welcome .ap .t{width:66px;font-size:12px;line-height:15px}.v2-welcome .ap .t span{font-size:12px}
 .v2-welcome[data-step=chats] .act .go{width:min(320px,100%);text-align:center}}
-@media (max-width:560px){.v2-welcome h1{font-size:25px;line-height:32px;min-height:64px}.v2-welcome .floor{height:230px}.v2-welcome .under{height:270px}.v2-welcome[data-step=face] .who{transform:scale(.86)}}
+@media (max-width:560px){.v2-welcome h1{font-size:25px;line-height:32px;min-height:64px}.v2-welcome .floor{height:230px}.v2-welcome .under{min-height:270px}.v2-welcome[data-step=face] .who{transform:scale(.86)}}
 @media (prefers-reduced-motion:reduce){.v2-welcome.v2-welcome.v2-welcome.v2-welcome.v2-welcome.v2-welcome,.v2-welcome.v2-welcome.v2-welcome.v2-welcome.v2-welcome.v2-welcome *{animation-duration:.01s;animation-delay:0s;animation-iteration-count:1;transition:none}}

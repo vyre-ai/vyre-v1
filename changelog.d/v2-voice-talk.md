@@ -1,1 +1,0 @@
-- You can talk instead of typing in a chat: hold or press the microphone, and the words land in the message box.

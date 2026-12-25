@@ -1,1 +1,0 @@
-- A new chat started inside a project is in that project again, on a computer and a phone, so the people in the project can open it.

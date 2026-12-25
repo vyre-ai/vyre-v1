@@ -240,6 +240,18 @@ test("a watch on what the person set up stays quiet when only work moved, after 
   assert.deepEqual(c.calls.map((x) => x[0]).sort(), ["chats.list", "connections.list"]);
 });
 
+test("the count of new messages follows other people's messages, which arrive as work", async () => {
+  const c = fakeClient();
+  c.answers["spaces.switcher"] = { unread: 0 };
+  const p = createLiveProvider(c, { get: { n: { cap: "spaces.switcher" } } }, clock());
+  p.watch("n", {}, () => undefined);
+  await tick();
+  c.calls.length = 0;
+  c.fire(true);
+  await tick();
+  assert.deepEqual(c.calls.map((x) => x[0]), ["spaces.switcher"]);
+});
+
 test("a change from others re-reads a list at most once in its quiet time, and a person\x27s own action at once", async () => {
   const c = fakeClient();
   const t = clock();
@@ -299,4 +311,13 @@ test("a saved answer stays when the Space only could not be reached", async () =
   p.watch("q", {}, (v) => seen.push(v));
   await tick();
   assert.deepEqual(seen, [["saved"]]);
+});
+
+test("a peek answers from this device alone, and gives nothing when a part was never saved", async () => {
+  const c = fakeClient();
+  c.recall = (cap: string) => (cap === "chats.list" ? [{ id: "saved" }] : undefined);
+  const p = createLiveProvider(c, { get: { q: { cap: "chats.list" }, more: { cap: "chats.list", out: async (a, _i, _also, call) => [a, await call!("chats.get", {})] } } }, clock());
+  assert.deepEqual(await p.peek!("q", {}), [{ id: "saved" }]);
+  assert.equal(await p.peek!("more", {}), undefined);
+  assert.equal(c.calls.length, 0);
 });

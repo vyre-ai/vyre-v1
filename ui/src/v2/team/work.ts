@@ -1,4 +1,5 @@
 // What an agent did: the jobs it finished and what it wrote in the Forum. Read when the tab is opened; each half can fail alone.
+import { shape } from "../shape.ts";
 import { esc } from "../esc.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Did, Job, Jobs } from "./queries.ts";
@@ -74,7 +75,7 @@ const job = (j: Job, now: number): string =>
   j.thread ? row("chat", j.thread, j.title, j.line, "", j.at, now) : `<div class="thr still"><span class="tx2"><b>${esc(j.title)}</b><span>${esc(j.line)}</span></span><span class="rd"></span><time>${esc(ago(j.at, now))}</time></div>`;
 
 function post(p: Did["did"][number], names: Record<string, string>, now: number): string {
-  const place = p.place === "me" ? "Only you" : p.place === "everyone" ? "Everyone" : (names[p.projectId ?? ""] ?? "A project");
+  const place = p.place === "me" ? "Only you" : p.place === "everyone" ? "Everyone" : p.place === "topic" ? (p.topic ?? "A topic") : (names[p.projectId ?? ""] ?? "A project");
   const thanks = p.thanks ? `, thanked ${p.thanks === 1 ? "once" : `${p.thanks} times`}` : "";
   return row("post", p.id, p.text, `${p.answer ? "Answer" : "Post"}${thanks}`, place, p.at, now);
 }
@@ -83,7 +84,7 @@ export function workHtml(name: string, w: Work, now: number): string {
   const waits = (!w.jobs && !w.jobsFailed) || (!w.posts && !w.postsFailed);
   const jobs = w.jobs?.jobs ?? [];
   const posts = w.posts?.did ?? [];
-  if (waits && !jobs.length && !posts.length) return `<p class="bd" role="status">Opening.</p>`;
+  if (waits && !jobs.length && !posts.length) return shape("rows", 3);
   if (!waits && !w.jobsFailed && !w.postsFailed && !jobs.length && !posts.length) return `<p class="bd">${esc(name)} has not finished a job or written in the Forum yet.</p>`;
   const moreJobs = jobs.length > w.shown || !!w.jobs?.next;
   const part = (head: string, rows: string, more: boolean, bad: string, k: string): string =>

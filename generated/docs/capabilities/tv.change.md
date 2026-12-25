@@ -11,13 +11,13 @@ Replace one slide
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (public) when gate.tv_slide_shown(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/tv/change |
-| MCP tool | none |
+| MCP tool | tv_change (records, deferred) |
 | CLI | none |
 | Emits | tv.changed |
 

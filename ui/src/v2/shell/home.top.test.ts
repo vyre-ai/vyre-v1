@@ -22,6 +22,7 @@ test("a company with no Dashboard page has no tab for it, and + offers it beside
   const offered = (dashboard: boolean): string[] => [...addMenuHtml(0, 0, dashboard).matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]!);
   assert.deepEqual(offered(false), ["New project", "New screen", "Dashboard"]);
   assert.deepEqual(offered(true), ["New project", "New screen"]);
+  assert.doesNotMatch(addMenuHtml(0, 0, true, false), /New screen/, "a screen the server does not keep is not offered");
 });
 
 test("a project that needs you does not stop the rest being called moving", () => {

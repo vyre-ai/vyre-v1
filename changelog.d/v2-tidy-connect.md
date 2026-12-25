@@ -1,1 +1,0 @@
-- An agent asked to connect an app on Vyre's own list now shows the connect card at once. An app somebody added still asks the person first, and the ask names the app. With no API, the agent is told to use the browser.

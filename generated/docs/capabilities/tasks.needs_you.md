@@ -1,6 +1,6 @@
 # tasks.needs_you
 
-Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, overdue or blocking
+Needs you: requests I must decide; tasks due today, overdue, blocking
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, o
 ```ts
 type In = {
   limit?: number;
+  askedIn?: string;
 };
 ```
 
@@ -131,6 +132,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "askedIn": "thr_a1b2c3",
     "limit": 1
   },
   "output": {

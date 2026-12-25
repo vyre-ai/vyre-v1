@@ -1,1 +1,0 @@
-- Words that could not be sent stay in the message box, however often Vyre is opened again.

@@ -1,1 +1,0 @@
-- Goals: a file a colleague who helps on a goal drops into its chat is kept in the goal folder. When a file is left out, the goal says why.

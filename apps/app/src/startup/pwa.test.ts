@@ -61,6 +61,29 @@ test("service worker keeps the connection truthful while supporting offline shel
   assert.match(sw, /await self\.skipWaiting\(\)/);
 });
 
+test("the worker keeps the page for later without fetching its files a second time", async () => {
+  const asked: Record<string, string | undefined> = {};
+  let done: Promise<unknown> = Promise.resolve();
+  const on: Record<string, (e: unknown) => void> = {};
+  const answer = (body: string) => ({ ok: true, status: 200, clone: () => answer(body), text: async () => body });
+  const env = {
+    self: { addEventListener: (t: string, f: (e: unknown) => void) => (on[t] = f), skipWaiting: async () => undefined },
+    caches: { open: async () => ({ put: async () => undefined }) },
+    fetch: async (u: string, o?: { cache?: string }) => {
+      asked[u] = o?.cache;
+      return answer('<link href="/_expo/static/css/app-1.css"><script src="/_expo/static/js/web/index-1.js">');
+    },
+  };
+  new Function(...Object.keys(env), fs.readFileSync(path.join(PUBLIC, "sw.js"), "utf8"))(...Object.values(env));
+  on["install"]!({ waitUntil: (p: Promise<unknown>) => void (done = p) });
+  await done;
+  // these never change under their name, and the page has just brought them
+  assert.equal(asked["/_expo/static/js/web/index-1.js"], "default");
+  assert.equal(asked["/_expo/static/css/app-1.css"], "default");
+  assert.equal(asked["/"], "reload", "the page itself is asked for afresh");
+  assert.equal(asked["/chat"], "reload");
+});
+
 test("production export keeps the install contract in the files a browser receives", (t) => {
   const dist = process.env["VYRE_APP_DIST"];
   if (!dist) {

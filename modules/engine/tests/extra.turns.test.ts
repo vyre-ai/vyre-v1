@@ -6,6 +6,7 @@ import { extraHandlers } from "../handlers/extra/index.ts";
 import { assertEventsConform, codeOf, contractErrors, asServer, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
+import { UNSHOWN } from "../../../lib/engine-said.ts";
 
 const T = "thr_intake";
 const A = "agt_intake";
@@ -162,7 +163,7 @@ test("a sign-in failure fails the turn, opens an Unblock task and raises agent.b
   };
   const out = await H["engine.turn.finish"](h.server, { turnId: turn.turnId, outcome: "failed", error });
   assert.equal(out.turn.state, "failed");
-  assert.deepEqual(out.turn.error, error);
+  assert.deepEqual(out.turn.error, { ...error, message: UNSHOWN }, "words under a provider's code are not saved");
   assert.deepEqual(contractErrors("engine.turn.finish", "out", out), []);
   assert.equal(h.named("turn.failed")[0]?.payload["code"], "provider.auth_failed");
   assert.equal(h.named("agent.blocked")[0]?.payload["taskId"], "tsk_card1");

@@ -1,1 +1,0 @@
-Skills and Connectors is one list of two kinds. Each skill or connector shows its description, its steps or tools, what it needs, who has it, how it was used and its versions, and you can archive it, restore it, share it or turn an agent off for it from there.

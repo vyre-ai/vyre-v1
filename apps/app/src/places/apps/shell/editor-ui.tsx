@@ -6,6 +6,7 @@ import { States } from "../../../../../../ui/src/States/index.tsx";
 import { useAppsData } from "./data.tsx";
 import { errorMessage } from "./mutations.ts";
 import type { AppsRoute } from "./routes.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 const ONLINE = { get: () => "online" as const, subscribe: () => () => undefined };
 export function useOnline(): boolean {
   const d = useAppsData(),
@@ -199,7 +200,7 @@ export function Frame({
         <View style={s.column}>
           {offline ? <States kind="offline" title="Reconnect to this Space to save or send." /> : null}
           {error ? <States kind="error" message={error} {...(retry ? { onRetry: retry } : {})} /> : null}
-          {loading ? <Text>Loading…</Text> : children}
+          {loading ? <Quiet /> : children}
         </View>
       </ScrollView>
     </View>

@@ -99,6 +99,16 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
   }
 }
 
+/** A chat with not one word in it says who gets the first one, where that is certain, so nobody writes into the dark (the computer: ../room/empty.ts). */
+function untouched(t: Thread, p: People, still: boolean): string {
+  if (still) return '<p class="wempty">No messages yet.</p>';
+  const to = colleagueOf(t.thread.who, t.thread.people, p.me);
+  const agents = t.thread.who.filter((k) => k.startsWith('agt_'));
+  const only = t.project.id === 'c' && agents.length === 1 ? nameOf(agents[0]!, p) : '';
+  const line = to ? `${nameOf(to, p).split(' ')[0]} gets your message. ` : only && only !== 'An agent' ? `${only} will answer. ` : '';
+  return `<p class="wempty">${E(line)}No messages yet. Start with the box below.</p>`;
+}
+
 export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false): string {
   const agent = t.thread.who.find((k) => AG[k] || k.startsWith('agt_'));
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
@@ -112,7 +122,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
   const line = d ? `<div class="gdl" role="status"><span>${DRAFT_LINE}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, open, i, p, t.drafts ?? {}, t.absent)).join('')}${going}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, open, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

@@ -1,3 +1,0 @@
-- When a goal in a closed project reaches its budget, the card to raise it is now made in that project. Before, Vyre itself was told the project does not exist, so no card came and the person read that spending could not be checked.
-- If the budget card can not be made, the agent still stops with the line about the budget, the reason is in the log, and Vyre tries the card again at the next step.
-- A goal that can not find its project makes no card somewhere else; it says so in its activity.

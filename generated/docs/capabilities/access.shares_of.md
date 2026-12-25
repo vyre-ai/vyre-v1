@@ -71,6 +71,7 @@ type Out = {
     }>;
   mine?: "view" | "use" | "edit" | "manage";
   agentsCanCall?: boolean;
+  othersWrite?: boolean;
   audience?: "space" | "added" | "me";
   exporters?: "admins" | "viewers" | "chosen";
   inherits?: string;
@@ -114,6 +115,7 @@ type Out = {
     "exporters": "admins",
     "inherits": "example",
     "mine": "view",
+    "othersWrite": true,
     "outside": true,
     "shares": [
       {

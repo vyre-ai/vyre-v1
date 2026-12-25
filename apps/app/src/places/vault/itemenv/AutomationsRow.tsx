@@ -221,8 +221,8 @@ export function AutomationsRow({ item }: AutomationsRowProps): ReactElement | nu
     else if (gate.state === "ask_admin" && assistant)
       void data
         .call("tasks.create", {
-          title: "Let the assistant build connectors",
-          summary: `Give ${data.me.name}'s assistant the Connector builder role: Console, People, the assistant, Roles.`,
+          title: "Let your agent build connectors",
+          summary: `Give ${data.me.name}'s agent the Connector builder role: Console, People, the agent, Roles.`,
           assigned: { kind: "role", id: "rol_admin" },
         })
         .then(

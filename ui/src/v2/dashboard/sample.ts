@@ -33,6 +33,7 @@ const PAGE: Page = {
 };
 let draft: Page | null = null;
 let shared: Page = PAGE;
+let draftAt = 0;
 
 function value(input: unknown): Value {
   const { name, from, to } = input as { name: string; from: string; to: string };
@@ -51,18 +52,19 @@ export const sample: SampleSet = {
     { id: "agent_ads", name: "Ads agent", kind: "agent" }, { id: "agent_leads", name: "Leads agent", kind: "agent" }, { id: "agent_mail", name: "Mail agent", kind: "agent" },
     { id: "agent_calls", name: "Calls agent", kind: "agent" }, { id: "p_admin", name: "Admin", kind: "person" },
   ],
-  "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, canPublish: true, zone: "Asia/Bangkok" }),
+  "dashboard.page": (): PageAnswer => ({ page: draft ?? shared, mine: draft !== null, ...(draft ? { draftAt } : {}), canPublish: true, zone: "Asia/Bangkok" }),
   "dashboard.numbers": () => numbers,
   "dashboard.value": value,
   "dashboard.save": (input) => {
     draft = (input as { page: Page }).page;
-    return { ok: true };
+    return { ok: true, draftAt: ++draftAt };
   },
   "dashboard.discard": () => {
     draft = null;
     return { ok: true };
   },
-  "dashboard.publish": () => {
+  "dashboard.publish": (input) => {
+    if ((input as { draftAt?: number }).draftAt !== (draft ? draftAt : undefined)) throw { sentence: "The page changed since it was last read. Read it again, then publish." };
     shared = draft ?? shared;
     draft = null;
     return { ok: true };

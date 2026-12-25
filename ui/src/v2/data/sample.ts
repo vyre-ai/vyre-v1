@@ -206,7 +206,7 @@ const CHG: Record<number, ChgRow[]> = {
     ["priya", "edited", "Price list.xlsx", "Finance", "Yesterday 11:40", "Team plan", "$29 a seat", "$29 a seat, $24 on a yearly plan"],
     ["mira", "edited", "Email version 2.md", "Outreach", "Wednesday 16:20", "Opening line", "Hello, I help clinics with scheduling.", "Hello, I saw your clinic books by phone."],
     ["mira", "renamed", "Leads export.csv", "Outreach", "Wednesday 14:05", "Name", "Leads export.csv", "Leads, 3 Dec.csv"],
-    ["jordan", "edited", "Notes for Andrey.md", "Northwind", "Tuesday 09:12", "Second paragraph", "Three calls booked by the 20th.", "Three calls booked by the 12th."],
+    ["jordan", "edited", "Notes for Anton.md", "Northwind", "Tuesday 09:12", "Second paragraph", "Three calls booked by the 20th.", "Three calls booked by the 12th."],
     ["mira", "edited", "Outreach plan.md", "Outreach", "Monday 17:44", "Daily limit", "30 emails an inbox", "40 emails an inbox"],
     ["mira", "added", "Daily report, Mon.md", "Outreach", "Monday 17:00", "New file", "Not there", "The day in four lines"],
     ["sage", "edited", "Clinic list Dec.csv", "Outreach", "Monday 13:30", "Rows", "81 rows", "94 rows"],
@@ -279,7 +279,7 @@ export const answers: Record<string, (input: unknown) => unknown> = {
   "data.list": () => LIST.map((x) => ({ ...x })),
   "data.table.def": (input) => {
     const def = DEFS[(input as { id: string }).id];
-    return def ? (JSON.parse(JSON.stringify(def)) as TableDef) : null;
+    return def ? { ...(JSON.parse(JSON.stringify(def)) as TableDef), drawn: 1 } : null;
   },
   "data.table.rows": (input) => {
     const id = (input as { id: string }).id;
@@ -296,7 +296,7 @@ export const answers: Record<string, (input: unknown) => unknown> = {
 };
 
 const ok = (): { ok: true } => ({ ok: true });
-const ACTS = ["add-column", "add-row", "dnc-add", "edit-cells", "make-table", "mount", "move-table", "note", "restore", "retry", "save-view"];
+const ACTS = ["add-column", "add-row", "dnc-add", "edit-cells", "move-table", "note", "restore", "retry", "save-view"];
 
 /** What the harness and the tests use: every query, and every action answering `{ ok: true }`. */
 export const sample: SampleSet = { ...answers, ...Object.fromEntries(ACTS.map((a) => ["data." + a, ok])) };

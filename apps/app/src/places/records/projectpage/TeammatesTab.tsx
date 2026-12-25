@@ -9,6 +9,7 @@ import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { useProjectPageData } from "./data.tsx";
 import { ROLE_WORDS } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Teammates = CapMap["projects.teammates.list"]["out"];
 type Role = "lead" | "member" | "reviewer";
@@ -137,7 +138,7 @@ export function TeammatesTab({
           <Text style={s.count}>{list?.teammates.length ?? ""}</Text>
         </View>
         {list === null ? (
-          <Text style={s.dim}>Loading…</Text>
+          <Quiet size={16} />
         ) : rows.length > 0 ? (
           rows
         ) : (

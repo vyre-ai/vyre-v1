@@ -38,7 +38,17 @@ test("a member sees only what they may do, a phone has More and Back, a guest is
       await page.waitForURL((u) => u.pathname.startsWith("/v2"), { timeout: 15_000 });
     };
 
+    // somebody who just joined is met by the first start: they name their agent and leave the AI for later
+    const firstStart = async (page: typeof s.page) => {
+      await page.goto(`${origin}/v2`);
+      await page.locator(".lay.on .nm").fill("Pip", { timeout: 30_000 });
+      await page.locator(".lay.on .go").click();
+      await page.locator(".lay.on [data-a=later]").click({ timeout: 30_000 });
+      await page.locator(".lay.on").waitFor({ state: "detached", timeout: 30_000 });
+    };
+
     const member = await join("Member", "maya", DESKTOP);
+    await firstStart(member);
     await member.goto(`${origin}/v2/w/data`);
     assert.deepEqual(await lines(member, "[data-act=more]"), ["Start a project"], "no delete, export or column lines for a member");
 

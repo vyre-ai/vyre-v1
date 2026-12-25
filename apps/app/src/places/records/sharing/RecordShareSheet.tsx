@@ -29,6 +29,7 @@ import {
 } from "./model.ts";
 import type { SharesOut } from "./model.ts";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 /** The people, groups and agents a Space offers (id and name; a line under the name is optional). */
 export interface ShareDirectory {
@@ -99,7 +100,7 @@ export function RecordShareSheet({
         {state.status === "error" ? (
           <States kind="error" message="This could not be opened." />
         ) : (
-          <States kind="loading" title="Opening" icon="records" />
+          <Quiet />
         )}
       </View>,
     );

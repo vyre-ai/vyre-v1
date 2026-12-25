@@ -1,1 +1,0 @@
-- A held mail that could not leave says the same true reason on every Allow, and goes out once the reason is gone. Before, the second Allow said it may already have gone through.

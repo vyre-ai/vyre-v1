@@ -1,1 +1,0 @@
-- Your own paid AI key now pays only after your own yes when somebody else chose it for a chat or an agent. Nobody else can answer that question, move it to another person or change its words. The same goes for a "sign in again" question and a goal's budget question.

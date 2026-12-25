@@ -106,6 +106,16 @@ test("a hint opens the engine ahead of the first message, once, and the acquire 
   assert.equal(pool.status().sessions[0]?.misses, 0, "a resumed chat never cold-starts its engine");
 });
 
+test("a hint while that engine is busy answering starts no second one", async () => {
+  const d = driver("anthropic", "api");
+  const pool = createPool({ placement: "device", drivers: [d] });
+  const l = await pool.acquire(spec());
+  pool.hint(spec()); // the person types the next message while the reply is still coming
+  await pool.settled();
+  assert.equal(d.opens, 1);
+  await pool.release(l);
+});
+
 test("an acquire that arrives while the hint is still opening waits for it and opens nothing more", async () => {
   const d = driver("anthropic", "api", { openMs: 40 });
   const pool = createPool({ placement: "device", drivers: [d] });

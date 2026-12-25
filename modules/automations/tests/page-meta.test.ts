@@ -8,18 +8,18 @@ import { setDocumentNetwork } from "../document-network.ts";
 import { readDocs } from "../handlers/read-docs.ts";
 import type { AutoCtx } from "../projections.ts";
 
-const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Free consultation | Bailey &amp; Galyen</title>
+const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Free consultation | Harlow &amp; Finch</title>
 <meta property="og:title" content="Hurt in Texas? Talk to a lawyer today.">
-<meta property="og:site_name" content="Bailey &amp; Galyen">
+<meta property="og:site_name" content="Harlow &amp; Finch">
 <meta content="/img/consult-card.jpg" property="og:image">
 <meta name="description" content="Call us 24/7. No fee unless we win."></head><body><h1>Hurt in Texas?</h1></body></html>`;
 
 test("Open Graph tags give the title, site name and an absolute image address", () => {
-  assert.deepEqual(pageMeta(PAGE, new URL("https://baileyandgalyen.com/free-consultation")), {
+  assert.deepEqual(pageMeta(PAGE, new URL("https://harlowandfinch.com/free-consultation")), {
     title: "Hurt in Texas? Talk to a lawyer today.",
-    siteName: "Bailey & Galyen",
+    siteName: "Harlow & Finch",
     description: "Call us 24/7. No fee unless we win.",
-    image: "https://baileyandgalyen.com/img/consult-card.jpg",
+    image: "https://harlowandfinch.com/img/consult-card.jpg",
   });
 });
 
@@ -40,14 +40,14 @@ test("read_link returns the meta beside the text for an HTML page", async () => 
     fetch: (async () => new Response(PAGE, { headers: { "content-type": "text/html" } })) as typeof fetch,
   });
   try {
-    const out = (await readDocs({} as AutoCtx, { url: "https://baileyandgalyen.com/free-consultation" })) as {
+    const out = (await readDocs({} as AutoCtx, { url: "https://harlowandfinch.com/free-consultation" })) as {
       ok: boolean;
       meta?: { title?: string; siteName?: string };
     };
     assert.equal(out.ok, true);
     assert.deepEqual(
       [out.meta?.title, out.meta?.siteName],
-      ["Hurt in Texas? Talk to a lawyer today.", "Bailey & Galyen"],
+      ["Hurt in Texas? Talk to a lawyer today.", "Harlow & Finch"],
     );
   } finally {
     setDocumentNetwork(null);

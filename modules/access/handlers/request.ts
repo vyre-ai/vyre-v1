@@ -8,7 +8,7 @@ import type { Level } from "../../../kernel/src/authorize/index.ts";
 import { grantView, nid, page, raise, storeOf, decisionSnapshot, isPrivateAgent, isTrashed } from "../projections.ts";
 import { thingName } from "../../../lib/thing-name.ts";
 import { chatSaysYes } from "./check.ts";
-import { keptByItsPerson, PRIVATE_AGENT_STAYS } from "./share.ts";
+import { keptByItsPerson, PRIVATE_AGENT_FILES, PRIVATE_AGENT_STAYS, writesPrivateHome } from "./share.ts";
 import { mayReadNote, noteFrom } from "./request-note.ts";
 import type { NoteCtx } from "./request-note.ts";
 import type { AccessCtx, AccessStore, GrantRec, ResourceRef } from "../projections.ts";
@@ -386,6 +386,10 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
   // yes to a request is giving, so the private rule holds here too: a person's Assistant and an outside agent they connected are never given to anyone
   if (resource.type === "agent" && isPrivateAgent(store, resource.id))
     raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_STAYS);
+  const asked = store.resources.get(resource.id);
+  const asker = { kind: row.requester.startsWith("agt_") ? "agent" : "person", id: row.requester } as const;
+  if (asked && writesPrivateHome(store, asked, asker, level))
+    raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_FILES);
   // a delegated grant stays inside the approver's own: a Manage holder may give any level, an admin deciding for the Space gives what the request asked
   const ownLevel =
     resource.type === "space" || allows(ctx, store, me, null, "manage", resource)

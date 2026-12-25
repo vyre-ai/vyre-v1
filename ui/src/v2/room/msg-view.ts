@@ -1,5 +1,6 @@
 // A message's own buttons, its menu, the box for editing it, the words it answers and the Undo where a deleted one was. msg.ts says what they do.
-import { h } from "./vnode.ts";
+import { withOlder } from "./find.ts";
+import { h, outline } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 import type { Message } from "./queries.ts";
 import { icon, nameOf } from "./view.ts";
@@ -32,7 +33,7 @@ function menu(s: RoomState, m: Said, mine: boolean): VNode {
           mine ? opt("msgdel", "Delete", { id }) : null,
         ]
       : chats === null
-        ? [h("p", { cls: "rm-empty" }, "Loading chats\u2026")]
+        ? [outline(3)]
         : chats.length
           ? chats.map((c) => opt("msgsend", c.name, { id, to: c.id, name: c.name }))
           : [h("p", { cls: "rm-empty" }, "No other chats yet.")];
@@ -74,7 +75,7 @@ export function msgBar(s: RoomState, m: Said, mine: boolean): VNode {
 
 /** The words a reply answers, one line above it. */
 export function quoted(s: RoomState, id: string): VNode {
-  const of = s.view?.messages.find((x) => x.id === id);
+  const of = withOlder(s.back, s.view?.messages ?? []).find((x) => x.id === id);
   const words = of?.k === "m" && !s.msg?.gone[id] ? nameOf(s, of.by) + ": " + of.text : "An earlier message";
   return h("div", { cls: "rm-quoted" }, words);
 }

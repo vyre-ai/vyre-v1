@@ -1,1 +1,0 @@
-- Console Home, Needs you: a row whose title already says the problem shows only how long ("For 3 h") under it, not the same sentence again.

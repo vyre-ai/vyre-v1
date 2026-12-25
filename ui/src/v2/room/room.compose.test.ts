@@ -84,6 +84,23 @@ test("a send that fails gives the draft back", async () => {
   assert.equal(room.state.draft, "keep me");
 });
 
+test("typing gets the agent ready: once as the words start, not again for a few minutes", async () => {
+  const { room, sample, clock } = await boot();
+  const warms = () => sample.log.filter((l) => l.a === "room.warm");
+  room.input("field", "H");
+  room.input("field", "He");
+  room.input("field", "");
+  room.input("field", "Hi");
+  await settle();
+  assert.equal(warms().length, 1);
+  assert.deepEqual(warms()[0]?.input, { thread: room.state.view?.thread.id });
+  clock.advance(5 * 60_000);
+  room.input("field", "");
+  room.input("field", "Again");
+  await settle();
+  assert.equal(warms().length, 2);
+});
+
 /* ---- the thread menu ---- */
 test("the thread menu: needs you first with the question, active next, Done folded", async () => {
   const { room } = await boot();
@@ -152,7 +169,13 @@ test("switching threads keeps one conversation on screen and clears 'since' for 
   await settle();
   assert.equal(q(room, "since").length, 0);
   assert.ok(sample.log.some((l) => l.a === "room.seen" && (l.input as { thread: string }).thread === "v3"));
-  assert.equal(await sample.data.get("room.last", { project: "calls" }), "v3");
+  assert.equal(await sample.data.get("room.last", { project: "calls" }), "list", "the chat you are in is the last one you were in");
+});
+
+test("a chat you are looking at is read: it does not wait for you to leave it", async () => {
+  const { sample } = await boot();
+  await settle();
+  assert.deepEqual(sample.log.filter((l) => l.a === "room.seen").map((l) => (l.input as { thread: string }).thread), ["v3"]);
 });
 
 test("opening a project: the thread that needs you, else the last one, else the first that is not done", () => {

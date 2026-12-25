@@ -3,6 +3,7 @@
 import type { Later } from "../../../../lib/later-words.ts";
 import { goalTermLines } from "../../../../lib/goal-terms.ts";
 import { readable } from "../../../../lib/hold-fold.ts";
+import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "../../../../lib/hold-phrases.ts";
 import { appName, hubById } from "../../../../lib/mcp-hubs.ts";
@@ -129,6 +130,7 @@ export function excerptLines(input: Obj, cap?: string): { label: string; text: s
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
   if (cap === "goals.confirm") return goalTermLines(input["shown"]);
   if (cap === KEY_CAP) return keyCommandRows(input);
+  if (cap === "forum.post") return forumPostRows(input);
   const out: { label: string; text: string; whole?: boolean }[] = [];
   const content = obj(input["content"]);
   const body = Object.keys(content).length === 1 ? text(content["text"]) : "";

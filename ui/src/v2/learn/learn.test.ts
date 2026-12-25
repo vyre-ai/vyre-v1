@@ -112,7 +112,7 @@ test("a draft: Save puts it in testing, Dismiss archives it", async () => {
   assert.match(r.el.text, /Mira did this three times the same way/);
   await press(r, "keep", "p-pause");
   assert.match(r.el.text, /Testing: 0 of 5 worked\./);
-  assert.match(r.el.text, /Saved\. It is in testing now/);
+  assert.match(r.el.text, /Added\. All your agents can use it now\./);
   const d = await rig("item", [], "p-pause");
   await press(d, "notnow", "p-pause");
   assert.doesNotMatch(d.el.text, /Pause a campaign/);
@@ -122,7 +122,7 @@ test("a draft: Save puts it in testing, Dismiss archives it", async () => {
   assert.match(d.el.text, /Dismissed\. Mira keeps what they wrote\./);
 });
 
-test("from a link: held until Allow once; the steps are shown and nothing runs here", async () => {
+test("from a link: waits until a person allows it; the steps are shown and nothing runs here", async () => {
   const r = await rig("item", ["outside"]);
   assert.match(r.el.text, /came from outside, from a link: outreach-tools\.example\/skills\/cold-email/);
   assert.match(r.el.text, /Sends: held until you allow it/);
@@ -130,7 +130,7 @@ test("from a link: held until Allow once; the steps are shown and nothing runs h
   assert.ok(r.el.has("allow"));
   assert.ok(!r.el.innerHTML.includes("<script"));
   await press(r, "allow", "x-cold");
-  assert.match(r.el.text, /Allowed once\./);
+  assert.match(r.el.text, /Added\. All your agents can use it now\./);
   assert.match(r.el.text, /Testing:/);
 });
 

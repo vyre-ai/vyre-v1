@@ -12,6 +12,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { Daemon } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -104,6 +105,11 @@ test("the first page offers a setup only when the person's assistant can finish 
   try {
     const ada = await joinAs("ada", "rol_admin");
     const mel = await joinAs("mel", "rol_member");
+    // each makes their own agent: without one nobody is offered a setup, and the member's empty list would prove nothing
+    const agentOf = (token: string): Promise<string> =>
+      ownAgent(async (cap, input) => (await post(token, `/v1/${cap.replaceAll(".", "/")}`, input)).body.data);
+    const agentId = await agentOf(ada.token);
+    await agentOf(mel.token);
     const folder = await post(ada.token, "/v1/vault/folders/create", {
       name: "Keys",
       scope: "shared",
@@ -136,17 +142,12 @@ test("the first page offers a setup only when the person's assistant can finish 
       return found.some((o) => o.appName === "Acme") ? found : undefined;
     });
     assert.deepEqual(seen.map((o) => o.appName).sort(), ["Acme"], JSON.stringify(seen));
-    assert.match(seen[0]!.text, /Set up Acme for Automations\? Your assistant will be allowed to build connectors\./);
+    assert.match(seen[0]!.text, /Set up Acme for Automations\? Your agent will be allowed to build connectors\./);
 
     // a member: nothing. Neither they nor their assistant may build connectors, so no setup is theirs to finish
     assert.deepEqual(await offersFor(mel.token), []);
 
     // the admin allows the assistant (the Vault's Allow): the offer is then just the question
-    const mine = await until("the admin's assistant", async () => {
-      const r = await post(ada.token, "/v1/agents/assistant_of", { personId: ada.id });
-      return typeof r.body.data.agentId === "string" ? r : undefined;
-    });
-    const agentId = String(mine.body.data.agentId);
     const status = async (name: string): Promise<unknown> =>
       (await post(ada.token, "/v1/access/connector_builder/status", { agentId, itemId: ids[name] })).body.data;
     assert.deepEqual(await status("Acme"), { allowed: false, canGrant: true, reaches: true });

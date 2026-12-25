@@ -123,7 +123,7 @@ export function makeDocx(): Buffer {
 <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Review the budget</w:t></w:r></w:p>
 <w:tbl><w:tblPr><w:tblBorders><w:top w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>
 <w:tr><w:tc><w:tcPr><w:shd w:fill="DDEEFF"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Item</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Owner</w:t></w:r></w:p></w:tc></w:tr>
-<w:tr><w:tc><w:p><w:r><w:t>Website</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Casey</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+<w:tr><w:tc><w:p><w:r><w:t>Website</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Corey</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
 <w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/><wp:docPr id="1" name="Picture 1" descr="A small sample picture"/><a:graphic><a:graphicData><a:blip r:embed="rId8"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
 <w:p><w:r><w:br w:type="page"/></w:r><w:r><w:t>Second page text</w:t></w:r></w:p>
 <w:p><w:ins w:id="5" w:author="Sam" w:date="2026-11-01T00:00:00Z"><w:r><w:t>An inserted sentence.</w:t></w:r></w:ins></w:p>

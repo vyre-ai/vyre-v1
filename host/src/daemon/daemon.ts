@@ -1,3 +1,5 @@
+import { forumAsk } from "./forum-ask.ts";
+import type { WiderPost } from "./forum-ask.ts";
 import { peekReads, readPlace } from "../seams/answer-reads.ts";
 import { ownChat } from "../seams/own-chat.ts";
 import { strangersElsewhere } from "../gateway/chat-words.ts";
@@ -429,10 +431,11 @@ import {
   missingAgentHomeEvents,
   oldAgentShareEvents,
   missingAgentPrincipalEvents,
-  ownPlaceGrant,
+  ownPlaceChange,
 } from "../gateway/principals.ts";
+import type { OwnPlaceAgent } from "../gateway/principals.ts";
 import { liveGrants, pendingHomeChanges } from "../gateway/agent-homes.ts";
-import { namedChanges } from "../gateway/task-named.ts";
+import { letInByName, namedChanges } from "../gateway/task-named.ts";
 import { aloneInOf, chatDoor, readsChatOf } from "./chat-door.ts";
 import { closedBoxes, isMail, mailOpen as mailOpenIn } from "../seams/mail-closed.ts";
 import type { LetsIn } from "./chat-door.ts";
@@ -4069,6 +4072,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return authorize(access.snap, r);
         },
         inSeat: (seat, id) => !staleFor(id) && inSeat(access.snap, seat, id),
+        namedOn: (taskId, id) => !staleFor(id) && letInByName(access.snap.grantsOn(taskId) ?? [], id, now()),
         everyone,
         members,
         readsChat,
@@ -4177,6 +4181,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         landsOn: (cap, input, seed, person) =>
           landsOn(db!, (name, x) => invoke(name, x, { space: spaceId, ...behindCall(seed), origin: "hook" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${name} was held for approval`)))), cap, input, [person, seed.principal.id]),
         goalHeld: (goalId) => goalHeld(db!, goalId),
+        widerPost: async (seed, input) => {
+          const { actingFor: person } = seed;
+          if (person === undefined) return null;
+          const w = (await hookRunner.call("forum.wider", { person, agent: seed.principal.id, ...(seed.thread === undefined ? {} : { thread: seed.thread }), input }, behindCall(seed))) as WiderPost | null;
+          return w === null ? null : { input: w.input, readers: w.readers, what: forumAsk(w, person, (id) => access.snap.info(id)?.p.name ?? "someone") };
+        },
         carriedWordsShut: async (seed, ask) => {
           const { id: agent } = seed.principal;
           const { actingFor: asker } = seed;
@@ -4186,7 +4196,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const reads = peekReads(place, agent, asker).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
           if (reads.length === 0) return "open";
           // a Forum post is read by the people of its place, who may be far fewer than the company
-          const forum = ask.post === undefined ? null : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker }, behindCall(seed))) as string[] | null);
+          const forum = ask.post === undefined ? null : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
           const readers = ask.into === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat: ask.into };
           const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
           const verdict = ask.closed ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
@@ -4724,7 +4734,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   await adoptArtifactFolder(row.target_folder, siteId, row.owner ?? "");
               }
             for (const e of b.events)
-              if (e.type === "agent.created") await grantOwnPlaces?.((e.payload as { ownerId?: string }).ownerId ?? "");
+              if (e.type === "agent.created" || e.type === "agent.privacy_set")
+                await grantOwnPlaces?.((e.payload as { ownerId?: string }).ownerId ?? "");
             if (b.audit) recordAudit(b.audit);
             return out;
           }),
@@ -5926,20 +5937,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         )?.id;
         if (!root) return;
         for (const agent of db!.all(
-          `SELECT "id", "kind", "runtime" FROM agents_agent WHERE "ownerId" = ? AND "deletedAt" IS NULL`,
+          `SELECT "id", "kind", "runtime", "chiefAt", "chiefMoves" FROM agents_agent WHERE "ownerId" = ? AND "deletedAt" IS NULL`,
           owner,
-        ) as { id: string; kind: string; runtime: string | null }[]) {
-          const grant = ownPlaceGrant({
-            agentId: agent.id,
-            ownerId: owner,
-            agentKind: agent.runtime === "outside" ? "outside" : agent.kind,
-            spaceKind: cfg.spaceKind ?? "team",
-            rootId: root,
-          });
+        ) as OwnPlaceAgent[]) {
+          const grant = ownPlaceChange(agent, owner, cfg.spaceKind ?? "team", root);
           if (!grant) continue;
           const made = await spaceLog.appendResult({
             id: grant.eventId,
-            type: "grant.created",
+            type: grant.type,
             sv: 1,
             trace_id: "c0".repeat(16),
             actor: "svc_host",

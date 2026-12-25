@@ -1,1 +1,0 @@
-- A new "how the agents are getting better" surface (`ui/src/v2/grow/`) shows each agent with two thin trend lines, what it knows, its skills, what it set up on its own, and the rules you taught it (each can be removed), plus one row per agent. It reads the live agents; trends, skills and rules are in its GAPS.md.

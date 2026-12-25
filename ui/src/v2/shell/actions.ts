@@ -5,6 +5,7 @@ import { startProject } from "./first-project.ts";
 import { readStarts } from "./drafts.ts";
 import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
+import { OLD_SECTIONS } from "./panels.ts";
 import { speaksTo } from "./box.ts";
 import type { App } from "./app.ts";
 import { closePane, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
@@ -16,8 +17,10 @@ import type { Ask, CatchUp, Counts, Hit, Project, Screen, Space, SpaceRef } from
 import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project.ts";
 import { CHECK_STEPS } from "./home.ts";
 import { noOldWork } from "./old-work.ts";
+import { missedPresses } from "./missed.ts";
 import { oldWorkPresses } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
+import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
 /** The width of .sg-menu (shell.css). */
@@ -43,6 +46,8 @@ export function installActions(app: App): Actions {
     /* an agent or a person opens as the chat with them */
     if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
     if (t.kind === "home") return app.goPlace("");
+    /* a task has no window of its own: it opens where it is worked on */
+    if (t.kind === "task" && t.id) return void app.get("shell.task", { taskId: t.id }).then((o) => (o ? app.go(o as Target) : app.lose()), () => app.lose());
     if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
     const p = paneFor(t, known(app));
     if (!p) return;
@@ -89,17 +94,13 @@ export function installActions(app: App): Actions {
       });
   };
   app.spend = async () => {
-    const totals = new Map<string, number>();
-    await Promise.all(
-      S.raw.map(async (p) => {
-        if (!p.projectId) return;
-        /* a project the spend log cannot answer (or no such capability yet) keeps the goal's own figure; zero is shown as nothing (L59) */
-        const r = await app.get("shell.spend", { projectId: p.projectId }).then((v) => v, () => null);
-        if (r && typeof r.totalMicros === "number") totals.set(p.id, r.totalMicros / 1_000_000);
-      }),
-    );
+    /* one answer for every card. When the spend log cannot answer, the goals' own figures stay; a project it does not name has spent nothing, which is shown as nothing (L59) */
+    const got = await app.get("shell.spend").then((v) => v, () => null);
+    if (!got) return;
     /* onto the list as it is now: a newer one may have arrived while the figures were asked, and it must not be put back */
-    S.raw = S.raw.map((p) => (totals.has(p.id) ? { ...p, spent: totals.get(p.id)! } : p));
+    S.raw = S.raw.map((p) => (p.projectId ? { ...p, spent: (got.byProject[p.projectId] ?? 0) / 1_000_000 } : p));
+    app.join();
+    app.renderWall();
   };
   app.merge = () => {
     S.asks = [...S.waiting, ...S.taskAsks, ...S.starts];
@@ -107,7 +108,6 @@ export function installActions(app: App): Actions {
   };
 
   app.load = async () => {
-    let catchNow = false;
     const soft = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
       try {
         return await p;
@@ -121,14 +121,16 @@ export function installActions(app: App): Actions {
       soft(app.get("session.space"), { id: "", kind: "", name: "" }),
       app.get("shell.projects").then((v) => ((S.read.failed = false), v), (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[]))),
       soft(app.get("shell.faces"), null), // before the first drawing, so no chat shows a face that changes a moment later
-    ]);
+    ]).then(([me, sp, goals, faces]) => {
+      S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
+      S.made = faces?.made ?? [];
+      S.raw = S.projects = goals ?? [];
+      return sp;
+    });
     /* a link to one place: it opens as soon as the frame knows the person and the projects, and the rest of the shell is asked after it */
     const pending = app.placeState.pending;
     if (pending) {
-      const [who, space, found, early] = await frame;
-      S.made = early?.made ?? [];
-      S.space = { name: space?.name ?? "", me: personOf(who?.id ?? "", who?.name ?? "") } satisfies Space;
-      S.raw = S.projects = found ?? [];
+      await frame;
       app.placeState.pending = null;
       const t = targetOf(pending);
       if (t && unlisted(t, S.projects) && !(await findProject(app, t.id!))) S.lost = NOT_HERE;
@@ -139,45 +141,49 @@ export function installActions(app: App): Actions {
       }
       app.render();
     }
-    const [[me, sp, goals, faces], screens, asks, run, need, msg, spaces, saved, account, awayState, email, checklist, dashboard, old] = await Promise.all([
-      frame,
+    /* what stands beside the wall or in a menu: asked now, put in place as it comes, and Home does not wait for it */
+    const count = (key: "running" | "messages") => (v: { count: number } | null): void => {
+      S.counts = { ...S.counts, [key]: v?.count ?? 0 };
+      app.renderTop();
+      app.notch.fit();
+    };
+    void soft(app.get("shell.count.running"), { count: 0 }).then(count("running"));
+    void soft(app.get("shell.count.messages"), { count: 0 }).then(count("messages"));
+    void soft(app.get("shell.dashboard"), null).then((dashboard) => {
+      S.dashboard = dashboard?.has === true;
+      app.renderWall();
+    });
+    void Promise.all([frame, soft(app.get("shell.spaces"), null), soft(app.get("session.spaces"), null), soft(app.get("shell.account"), null), soft(app.get("shell.email"), null)]).then(([sp, spaces, saved, account, email]) => {
+      S.account = account;
+      S.email = email?.email ?? null;
+      S.spaces = (spaces ?? ([{ id: sp?.id ?? "", name: sp?.name ?? "", active: true }] as SpaceRef[])) satisfies SpaceRef[];
+      // the Spaces saved on this device join the list: the Space answers only for itself
+      const listed = new Set(S.spaces.map((s) => s.id));
+      S.spaces = [...S.spaces, ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true }))];
+      app.renderTop();
+    });
+    const away = soft(app.get("shell.away.state"), null);
+    /* what the wall itself shows */
+    const [starts, screens, asks, need, checklist, old] = await Promise.all([
+      frame.then(() => {
+        /* the money comes from the spend log, a read of its own: the card shows the goal's figure until it lands */
+        void app.spend();
+        return readStarts(app);
+      }),
       soft(app.get("shell.screens"), null),
       soft(app.get("shell.asks"), [] as Ask[]),
-      soft(app.get("shell.count.running"), { count: 0 }),
       soft(app.get("shell.count.needs"), { count: 0 }),
-      soft(app.get("shell.count.messages"), { count: 0 }),
-      soft(app.get("shell.spaces"), null),
-      soft(app.get("session.spaces"), null),
-      soft(app.get("shell.account"), null),
-      soft(app.get("shell.away.state"), null),
-      soft(app.get("shell.email"), null),
       soft(app.get("shell.checklist"), null),
-      soft(app.get("shell.dashboard"), null),
       soft(app.get("shell.old_work"), null),
     ]);
-    S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
-    S.account = account;
-    S.email = email?.email ?? null;
-    S.dashboard = dashboard?.has === true;
-    S.made = faces?.made ?? [];
     S.old.work = old?.work ?? [];
     S.checklist = checklist && checklist.visible && checklist.items.some((i) => !i.done) ? checklist : null;
-    if (awayState?.catchUp) {
-      catchNow = true; // Away already ended on the server because the person acted: the catch-up is made now
-    } else if (awayState?.away && S.awayOn === null) S.awayOn = awayState.since !== undefined ? hhmm(awayState.since) : "earlier"; // Away was set elsewhere (the phone)
-    S.raw = goals ?? [];
-    S.projects = S.raw;
     S.taskAsks = asks ?? [];
+    S.screensKept = screens !== null;
     S.screens = screens ?? [{ name: "Work", items: S.raw.map((p) => p.id) }];
-    S.spaces = (spaces ?? ([{ id: sp?.id ?? "", name: sp?.name ?? "", active: true }] as SpaceRef[])) satisfies SpaceRef[];
-    // the Spaces saved on this device join the list: the Space answers only for itself
-    const listed = new Set(S.spaces.map((s) => s.id));
-    S.spaces = [...S.spaces, ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true }))];
-    S.counts = { running: run?.count ?? 0, needs: 0, messages: msg?.count ?? 0 } satisfies Counts;
     S.taskNeeds = need?.count ?? 0;
-    S.starts = await readStarts(app);
+    S.starts = starts;
     app.merge();
-    await app.spend();
     app.join();
     /* a place the host asked for before the data was read (a pasted link): open it now, so the first thing drawn is the right one */
     const ps = app.placeState;
@@ -191,7 +197,13 @@ export function installActions(app: App): Actions {
       ps.last = placeOf(first);
     }
     app.render();
-    if (catchNow) app.setAway(false);
+    void away.then((state) => {
+      if (state?.catchUp) app.setAway(false); // Away already ended on the server because the person acted: the catch-up is made now
+      else if (state?.away && S.awayOn === null) {
+        S.awayOn = state.since !== undefined ? hhmm(state.since) : "earlier"; // Away was set elsewhere (the phone)
+        app.renderTop();
+      }
+    });
   };
 
   const goScreen = (i: number, smooth: boolean): void => {
@@ -324,6 +336,7 @@ export function installActions(app: App): Actions {
   };
 
   const table: Record<string, (b: HTMLElement) => void> = {
+    ...missedPresses(app),
     ...oldWorkPresses(app),
     /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */
     "ck-step": (b) => {
@@ -336,7 +349,7 @@ export function installActions(app: App): Actions {
       }
       if (b.dataset["key"] !== "meet_assistant") return app.go(t.open);
       /* which chat is theirs is the product's to say: there is none with the id "assistant" */
-      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }) : notice(app, "There is no Assistant in this Space yet.")));
+      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }) : notice(app, NO_AGENT_LINE)));
     },
     /* the three presses of an empty Home */
     begin: (b) => {
@@ -429,7 +442,13 @@ export function installActions(app: App): Actions {
         if (sentence) notice(app, sentence);
       });
     },
-    "open-tool": (b) => app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) }),
+    "open-tool": (b) => {
+      const old = b.dataset["p"] ? undefined : OLD_SECTIONS[b.dataset["k"] ?? ""];
+      if (!old) return app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
+      app.closeLayers();
+      app.renderLayers();
+      openOld(app.ctx.older, old);
+    },
     screen: (b) => goScreen(Number(b.dataset["s"]), true),
     "wall-again": () => void app.load(),
     "screen-new": (b) => {
@@ -487,9 +506,22 @@ export function installActions(app: App): Actions {
       app.renderStage();
     },
     send,
-    "open-mail": () => {
-      /* "new messages" opens where the message is: the chat with something unread, else Mail */
-      void app.get("shell.unread").then((u) => app.go(u ? { kind: "chat", id: u.threadId, title: u.title } : { kind: "mail" }));
+    "open-mail": (b) => {
+      /* what you have not read is listed under the envelope; with nothing to list, Mail */
+      if (typeof S.menu === "object" && S.menu !== null && "unread" in S.menu) return app.closeLayers();
+      const at = b.getBoundingClientRect();
+      const base = app.root.getBoundingClientRect();
+      void app.get("shell.unread").then((rows) => {
+        app.closeLayers();
+        if (!rows?.length) return app.go({ kind: "mail" });
+        S.menu = { unread: { rows, x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y: at.bottom - base.top + 6 } };
+        app.renderLayers();
+        app.root.querySelector<HTMLElement>(".x7-unread [role^=menuitem]")?.focus();
+      });
+    },
+    "open-unread": (b) => {
+      app.closeLayers();
+      app.go({ kind: "chat", id: b.dataset["id"] ?? "", title: b.dataset["title"] ?? "Chat" });
     },
     "open-running": () => app.go({ kind: "autos" }),
     search: () => void openPalette(),

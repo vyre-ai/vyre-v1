@@ -1,6 +1,0 @@
-- An agent no longer writes what it read into an automation that somebody can open who may not open what it read. It also brings nobody to such an automation, and saves no template from it. A person can still do each of these.
-- The same now holds for tasks. An agent no longer writes what it read into a task, a note or a reason that reaches somebody who may not open what it read, and it hands no such task on. An automation makes no such task either.
-- An automation or a task that already holds such words shows none of them to somebody who may not open what they came from. They can still turn the automation off. When the person it was made for turns it on, everyone who has it can open it.
-- An agent from outside, such as Claude Code, now has its reads remembered too. When it would show others words that not all of them may open, the person it works for is asked first, also when it may set things up by itself.
-- An agent that opens a whole project, record or chat to somebody is held to the words of the tasks inside it.
-- When an agent asks whether a project, record or chat may be opened to somebody, the question names the tasks in it that hold private words. If another such task comes in while the question waits, a yes opens nothing: the question comes back with the new list.

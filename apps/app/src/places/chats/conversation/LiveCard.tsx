@@ -8,6 +8,7 @@ import { Card } from "../../../../../../ui/src/Card/index.tsx";
 import { LiveScreen } from "../computer/LiveScreen.tsx";
 import { BrowserLive } from "../rightpane/BrowserLive.tsx";
 import { placeWord } from "../rightpane/model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface LiveCardConfig {
   call(cap: string, input: unknown): Promise<unknown>;
@@ -130,7 +131,7 @@ export function LiveCard({
     <Waiting
       id={id}
       page={caption}
-      line={frozen && (missing || undrawable) ? "No picture of this step could be taken." : "Opening…"}
+      line={frozen && (missing || undrawable) ? "No picture of this step could be taken." : null}
     />
   );
   return (
@@ -197,15 +198,21 @@ export function LiveCard({
 }
 
 /** The card's picture area before there is a picture: the page, and one quiet line. */
-function Waiting({ id, page, line }: { id: string; page: string; line: string }): ReactElement {
+function Waiting({ id, page, line }: { id: string; page: string; line: string | null }): ReactElement {
   return (
     <View testID={`live-card-waiting-${id}`} style={s.waiting}>
       <Text numberOfLines={1} style={s.page}>
         {page}
       </Text>
-      <Text testID={`live-card-waiting-line-${id}`} style={s.line}>
-        {line}
-      </Text>
+      {line === null ? (
+        <View style={s.sign}>
+          <Quiet size={16} testID={`live-card-waiting-line-${id}`} />
+        </View>
+      ) : (
+        <Text testID={`live-card-waiting-line-${id}`} style={s.line}>
+          {line}
+        </Text>
+      )}
     </View>
   );
 }
@@ -215,6 +222,7 @@ const s = StyleSheet.create({
   waiting: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 16 },
   page: { fontSize: 13, color: "var(--ink-2)" as string, maxWidth: "100%" as unknown as number },
   line: { fontSize: 12, color: "var(--ink-3)" as string },
+  sign: { minHeight: 16, alignSelf: "stretch" },
   fill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
   foot: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "var(--ink-4)" as string },

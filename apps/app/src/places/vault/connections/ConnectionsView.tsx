@@ -23,6 +23,7 @@ import type { BrowserSite } from "./browser.ts";
 import { RulesPanel } from "./RulesPanel.tsx";
 import { ShareSheet } from "./ShareSheet.tsx";
 import { belowPhone } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface ConnectionsData {
   home: Home | null;
@@ -374,9 +375,7 @@ export function ConnectionsView({
             : "Apps and tool servers you and your agents can use. Yours are only yours; the Space's are for everyone or the groups an admin picks. Keys stay in the Vault."}
         </Text>
         {!conns.loaded ? (
-          <Text style={s.quiet} testID="connections-loading">
-            Loading
-          </Text>
+          <Quiet testID="connections-loading" />
         ) : conns.error ? (
           <States
             kind="error"

@@ -5,6 +5,7 @@ import type { TestClock } from "../../clock.ts";
 import { createSampleProvider } from "../../provider/sample.ts";
 import type { Surface, SurfaceCtx } from "../../surface.ts";
 import { mount } from "../index.ts";
+import { remember } from "../../view/file-work.ts";
 import { sample } from "../sample.ts";
 import type { Counts, Project, ShellCtx } from "../types.ts";
 
@@ -23,11 +24,13 @@ export interface Started {
   /** The context a surface was mounted with, by name (the last one). */
   ctxOf: Record<string, SurfaceCtx>;
   clock: TestClock;
+  /** What the file page remembers after somebody asks about a file. */
+  remember: typeof remember;
 }
 
 declare global {
   interface Window {
-    vyreShell: { start(el: HTMLElement, theme: "light" | "dark", patch?: Record<string, Partial<Project>>, counts?: Partial<Counts>, place?: string, spend?: Record<string, number | null>, reads?: Record<string, unknown>, fail?: string[]): Started };
+    vyreShell: { start(el: HTMLElement, theme: "light" | "dark", patch?: Record<string, Partial<Project>>, counts?: Partial<Counts>, place?: string, spend?: Record<string, number>, reads?: Record<string, unknown>, fail?: string[]): Started };
     __shell: Started;
     __second?: Started;
   }
@@ -68,11 +71,7 @@ window.vyreShell = {
         const v = await base.get(q, i);
         if (reads && reads[q] === "test.never") return new Promise<never>(() => {}); // a server that has not answered this one yet
         if (reads && q in reads) return reads[q];
-        if (q === "shell.spend" && spend) {
-          const s = spend[(i as { projectId: string }).projectId];
-          if (s === null) throw new Error("no such capability: engine.spend.by_project");
-          if (s !== undefined) return { totalMicros: s };
-        }
+        if (q === "shell.spend" && spend) return { byProject: { ...(v as { byProject: Record<string, number> }).byProject, ...spend } };
         if (q === "shell.projects" && patch) return (v as Project[]).map((p) => ({ ...p, ...(patch[p.id] ?? {}) }));
         const key = /^shell\.count\.(running|needs|messages)$/.exec(q)?.[1] as keyof Counts | undefined;
         if (key && counts && counts[key] !== undefined) return { count: counts[key] };
@@ -112,6 +111,6 @@ window.vyreShell = {
         };
       },
     };
-    return { surface: mount(el, ctx), actions, opened, acts, log, ctxOf, clock, fail: failing };
+    return { surface: mount(el, ctx), actions, opened, acts, log, ctxOf, clock, fail: failing, remember };
   },
 };

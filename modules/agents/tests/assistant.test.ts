@@ -1,12 +1,13 @@
-// Every person gets a private assistant when their account exists, with or without an AI account; a repeat delivery makes no second one.
+// How the private Assistant of a Space made before 2.0 behaves: it is its owner's alone and keeps its name rules. Nothing makes a new one.
 // @reads /modules/agents/impl.ts
 import test from "node:test";
-import assert from "node:assert/strict";
 import { consumers, periodic } from "../impl.ts";
+import assert from "node:assert/strict";
 import { assistantNames, possessive } from "../handlers/crud.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
-const run = consumers["agents.ensure_assistant"].run;
+const run = oldAssistant;
 const born = (id: string, name: string, kind = "person") => ({ payload: { principalId: id, kind, name } });
 
 test("a person's account makes one private assistant owned by them, and a second delivery finds it", async () => {
@@ -195,53 +196,4 @@ test("the server finds a person's Assistant (the meeting close-out a transcript 
     {},
     "a person with no Assistant has none",
   );
-});
-
-// Larkin, 30 Nov 2026: a removed member's assistant folder was still under Agents/ (its delete waits for an approval), so the new member's assistant could not make a folder of the same name; the
-// consumer failed five times and skipped the event for good, and the person had no assistant. Now the next free name is taken, and a daily sweep makes any assistant that is missing.
-const takeFolder = async (hn: ReturnType<typeof harness>, name: string): Promise<void> => {
-  const found = (await hn.ctx.call!("files.folder.search", { q: "Agents", scope: "folders", limit: 20 })) as {
-    folders: Array<{ folderId: string; name: string }>;
-  };
-  const root = found.folders.find((f) => f.name === "Agents")!.folderId;
-  await hn.ctx.call!("files.folder.create", { parentId: root, name, idempotencyKey: `held-${name}` });
-};
-
-test("a folder that keeps a name does not stop the assistant: the next name is taken", async () => {
-  const hn = harness();
-  await takeFolder(hn, "Dana’s Assistant");
-  const [id] = await run(hn.ctx, born(DANA, "Dana Reyes"));
-  assert.match(id!, /^agt_/, "an assistant was made");
-  const { handlers } = await import("../impl.ts");
-  const mine = (
-    (await handlers["agents.list"]!(hn.person(DANA) as never, { section: "personal", limit: 100 })) as {
-      agents: Array<{ ownerId: string; name: string; role?: string }>;
-    }
-  ).agents.filter((a) => a.ownerId === DANA && a.role === "assistant");
-  assert.equal(mine.length, 1);
-  assert.notEqual(mine[0]!.name, "Dana’s Assistant", "not the taken one");
-});
-
-test("every name taken still ends in an assistant, with a numbered name", async () => {
-  const hn = harness();
-  for (const n of assistantNames(DANA, "Dana Reyes")) await takeFolder(hn, n);
-  const [id] = await run(hn.ctx, born(DANA, "Dana Reyes"));
-  assert.match(id!, /^agt_/);
-});
-
-test("the hourly sweep gives an assistant to an active person who has none, and leaves the rest alone", async () => {
-  const hn = harness();
-  const sweep = periodic["agents.assistants_sweep"];
-  assert.equal(sweep.everyMs, 60 * 60_000);
-  assert.notEqual((sweep as { immediate?: boolean }).immediate, true, "never at boot: the start-up stays light");
-  const had = await run(hn.ctx, born(LEO, "Leo Okafor"));
-  const people = hn.world.principals as unknown as Array<{ id: string; kind: string; name: string; status: string }>;
-  people.push(
-    { id: DANA, kind: "person", name: "Dana Reyes", status: "active" },
-    { id: LEO, kind: "person", name: "Leo Okafor", status: "active" },
-  );
-  const made = await sweep.run(hn.ctx);
-  assert.equal(made.length, 1, "only Dana was missing one");
-  assert.notDeepEqual(made, had);
-  assert.deepEqual(await sweep.run(hn.ctx), [], "a second pass finds nothing to make");
 });

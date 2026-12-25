@@ -235,7 +235,7 @@ export function InstallCard({
             <CardHead
               title={titleOf(plan)}
               meta={`${shortOf(d.from)} to ${shortOf(d.to)} · ${changedCount(d)} ${changedCount(d) === 1 ? "file" : "files"} changed`}
-              lead={<Face name={chat.agentName ?? "Assistant"} size={22} />}
+              lead={<Face name={chat.agentName ?? "Agent"} size={22} />}
             />
             <View style={st.diff}>
               {/* ui-rows-lint: not a list (the lines of one diff) */}
@@ -304,7 +304,7 @@ export function InstallCard({
           : undefined
       }
     >
-      <CardHead title={`Install ${shown}`} lead={<Face name={chat.agentName ?? "Assistant"} size={22} />} />
+      <CardHead title={`Install ${shown}`} lead={<Face name={chat.agentName ?? "Agent"} size={22} />} />
       <Text testID={`install-summary-${id}`} style={st.summary}>
         {plan.summary}
       </Text>

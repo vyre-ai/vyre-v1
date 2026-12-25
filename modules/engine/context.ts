@@ -19,6 +19,7 @@ type Obj = Record<string, unknown>;
 import { CONNECTOR_CHAT, CONNECTOR_SKILL, CRM_CHAT, CRM_SKILL } from "../../lib/connector-chat.ts";
 import { COMPANY_INTENT } from "../../lib/company-flow.ts";
 import { ABOUT_VYRE_INTENT, ABOUT_VYRE_SKILL } from "../../lib/about-vyre.ts";
+import { ASK_RULE } from "../../lib/ask-rule.ts";
 import { REPLY_FORMAT } from "../../lib/reply-format.ts";
 import { READ_LIMIT, isRoom, packText, recentWindow } from "./room-pack.ts";
 import type { RoomMessage } from "./room-pack.ts";
@@ -823,12 +824,14 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     add(
       "identity",
       true,
-      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost.${md ? `\n\nYour AGENT.md:\n${cutTo(md, 6_000)}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always, 8_000)}` : ""}`,
+      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${cutTo(md, 6_000)}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always, 8_000)}` : ""}`,
     );
     add(
       "rules",
       true,
       "You work for the person who asked; their access limits yours. Search Vyre memory before you ask them anything. A secret is used by Vault handle (vault_use), never by value. Anything that leaves the Space goes through the Gate and may come back held: say what is waiting and for whom. Say what you did and what you did not do. When steps do not depend on each other, call their tools together in one step; call one after another only when a later call needs an earlier result. " +
+        ASK_RULE +
+        "\n" +
         NAMING +
         "\n" +
         REPLY_FORMAT +

@@ -129,6 +129,7 @@ import { viewing } from "../../../shell/noticeslot/viewing.ts";
 import { LoadFailed, onBackToStart } from "../../../../../../ui/src/States/Loads.tsx";
 import type { LoadFailure } from "../../../../../../ui/src/States/Loads.tsx";
 import { GoalsPage } from "../goals/GoalsPage.tsx";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../../lib/agent-kind.ts";
 
 /** A channel id; the place shows a channel as its main thread. */
 
@@ -401,6 +402,11 @@ export function ChatsMounted({
     if (asking === null) return undefined;
     let live = true;
     const who = asking.agentId === "assistant" ? rt.assistant.id : asking.agentId;
+    // no agent of their own yet: nothing to ask, and the screen says so
+    if (who === NO_AGENT_ID) {
+      setLine(NO_AGENT_LINE);
+      return undefined;
+    }
     const found =
       asking.scopeType === ""
         ? asking.first
@@ -1224,6 +1230,13 @@ export function ChatsMounted({
     );
   }
   // an Ask or a chat that opens with the person's own first message (Home's Ask, a task, a project, an agent): his words and the working mark are on screen while the thread is found or made
+  else if (asking !== null && (asking.agentId === "assistant" ? rt.assistant.id : asking.agentId) === NO_AGENT_ID)
+    main = (
+      <View style={{ padding: 24, gap: 8 }} testID="chats-no-agent">
+        <Text style={{ color: "var(--ink-2)" as string }}>{NO_AGENT_LINE}</Text>
+        {asking.first ? <Text style={{ color: "var(--ink-3)" as string }}>{asking.first}</Text> : null}
+      </View>
+    );
   else if (asking !== null && asking.first)
     main = (
       <PendingChat
@@ -1488,9 +1501,7 @@ export function ChatsMounted({
             ? "Profile"
             : t.kind === "details" || t.kind === "chat"
               ? t.title
-              : t.kind === "assistant"
-                ? "Assistant"
-                : nameOf(t.id)
+              : nameOf(t.id)
         }
         onBack={() => closeRight(rightOn)}
       >

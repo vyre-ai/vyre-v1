@@ -1,1 +1,0 @@
-- Data: a new row can be opened and edited at once, and a new column saves and shows.

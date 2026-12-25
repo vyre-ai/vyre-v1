@@ -11,6 +11,7 @@ import { Btn, Glyph, LogoTile } from "./parts.tsx";
 import { Sheet } from "./Sheet.tsx";
 import { ADD_CHOICES } from "./sections.ts";
 import type { Section } from "./sections.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 interface Company {
   connected?: boolean;
@@ -178,7 +179,7 @@ export function ConnectionsPage({
       ) : null}
       <View style={s.rows}>
         {list === null ? (
-          <Text style={[s.quiet, { padding: 14 }]}>Loading</Text>
+          <Quiet />
         ) : shown.length === 0 ? (
           <Text style={[s.quiet, { padding: 14 }]} testID="conn-empty">
             {team && tab === "space"

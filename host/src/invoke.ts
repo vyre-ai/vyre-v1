@@ -38,7 +38,7 @@ import { ANSWERED, CHECKED, GUEST_ANSWERED } from "./gateway/words-answered.ts";
 import { accessGate, letIn, liveAct, liveForOthers, putsLive } from "./gateway/gives-access.ts";
 import type { TaskShared, WordsVerdict } from "./gateway/task-shared.ts";
 import type { PageFilesGuard } from "./daemon/page-files-guard.ts";
-import { asksOwnSetting } from "./daemon/own-settings.ts";
+import { asksForItself, asksOwnSetting } from "./daemon/own-settings.ts";
 import { HOST_REPLAYS, isHostOwnService, isHostService } from "../../lib/trust.ts";
 import { NO_RUN, notThere } from "./gateway/not-there.ts";
 import { notOpen } from "../../lib/closed-words.ts";
@@ -215,6 +215,8 @@ export interface CtxSeed {
   closedWords?: boolean | undefined;
   /** The question about this call must say that its words come from something not everyone may open. */
   carriesClosed?: boolean | undefined;
+  /** What the person is asked, when the action's own words do not say it: who will read a Forum post. Set only by the pipeline. */
+  askWhat?: string | undefined;
   /** The agent that asked for a call a person said yes to (the held row names it): the read gate still treats what the call opens as the agent's. */
   askedBy?: string | undefined;
   /** What the action that made this call does: read, write or outward. Set only by ctx.call. */
@@ -403,7 +405,9 @@ export interface InvokeDeps {
    */
   /** Who the agent belongs to: the person asked when its work has nobody behind it. */
   agentOwner?: (agentId: string) => string | undefined;
-  carriedWordsShut?: (seed: CtxSeed, ask: { closed: boolean; guest: boolean; chat: string; into?: string; land: WordsLand | null; seen?: readonly string[]; post?: { cap: string; input: unknown } }) => Promise<WordsVerdict>;
+  carriedWordsShut?: (seed: CtxSeed, ask: { closed: boolean; guest: boolean; chat: string; into?: string; land: WordsLand | null; seen?: readonly string[]; post?: { cap: string; input: unknown; readers?: readonly string[] | null } }) => Promise<WordsVerdict>;
+  /** An agent's Forum post that others would read: the post as it will be written, who reads it, and the question for its person. Null: it needs no yes. It throws what the person's own post would be refused with. */
+  widerPost?: (seed: CtxSeed, input: unknown) => Promise<{ input: unknown; readers: readonly string[] | null; what: string } | null>;
   /** The steps of a saved automation and who may open it (gateway/automation-words.ts). Absent in a hand-built pipeline: starting one with words then asks. */
   savedAutomation?: (id: string) => SavedAutomation | undefined;
   /** What to look at to know where the words of a call land: also a page it finds by title, or records by email (daemon/lands-on.ts). Null: not known, so it counts as a place a guest reads. */
@@ -466,6 +470,8 @@ export interface InvokeDeps {
   authorize(req: AuthReq): KernelDecision;
   /** Is this principal in the group or role now (lib/seat.ts), from the same snapshot authorize reads. */
   inSeat?(seat: SharedSeat, id: string): boolean;
+  /** Was this principal let into this one task by name (gateway/task-named.ts), from the same snapshot. */
+  namedOn?(taskId: string, id: string): boolean;
   /** May this person read this chat or channel, by the chat's own rule (daemon/chat-door.ts)? */
   readsChat?(person: string, chat: { type: string; id: string | null }): boolean;
   /** May this person open this mail message or Inbox conversation, by its mailboxes (seams/mail-closed.ts)? Without it both are closed. */
@@ -1453,9 +1459,15 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       const mustAsk = seed.askPerson === "always" && depth === 0 && seed.approval === undefined;
       // the agent itself must still be a live member that may act for this person: a suspended or removed agent, or a policy on the caller (provider label, spend), stops here as before
       const agentLive = !(d.effect === "deny" && ASK_STOPS.has(d.reason));
-      const ownSetting = asksOwnSetting(c.name, input, seed, depth);
+      // a Forum post others would read waits for the person and is then theirs, in the words and the topic the card shows. Under Never ask nobody is asked: the Forum's own rule for agents answers
+      const widerPost = c.name === "forum.post" && seed.chatMode !== "never" && d.effect === "allow" && agentLive && asksForItself(seed, depth) ? ((await deps.widerPost?.(seed, input)) ?? null) : null;
+      if (widerPost !== null) {
+        input = widerPost.input;
+        seed = { ...seed, askWhat: widerPost.what, setupGrant: undefined };
+      }
+      const ownAsk = widerPost !== null || asksOwnSetting(c.name, input, seed, depth);
       const asks =
-        (seed.askPerson !== undefined || ownSetting) &&
+        (seed.askPerson !== undefined || ownAsk) &&
         seed.principal.kind === "agent" &&
         seed.actingFor !== undefined &&
         seed.actingFor.startsWith("usr_") &&
@@ -1463,7 +1475,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         !approved &&
         seed.approval === undefined &&
         agentLive &&
-        (ownSetting || seed.askPerson === "always" || (d.effect === "deny" && d.reason === "role_lacks_permission"));
+        (ownAsk || seed.askPerson === "always" || (d.effect === "deny" && d.reason === "role_lacks_permission"));
       // fail closed: what the door says only a person does never runs as the agent, whatever authorize said
       if (mustAsk && !asks) {
         await deps.audit?.(audit("deny", d.effect === "deny" ? d.reason : "person_only"));
@@ -1517,7 +1529,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         const typeOf = (id: string): string | undefined => deps.typeOf?.(id);
         const named = on === null ? null : typeof goalId === "string" && deps.goalHeld ? goalLand(on, goalId, deps.goalHeld(goalId), typeOf, deps.meant) : wordsLand(on, resource, typeOf, deps.meant);
         const land = opens ? letIn(c.name, input, named, (id) => deps.siteAccess?.(id)) : named;
-        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" ? { post: { cap: c.name, input } } : {}) }) : "open";
+        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
         // what the person ordered themselves is their yes, in every mode: the Gate still judges the send
         if (verdict === "ask" && (await deps.gate?.said?.(c, input, { ...forPerson, trace })) === true) verdict = "open";
         if (verdict !== "open") {
@@ -2407,6 +2419,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         };
       },
       inSeat: (seat: SharedSeat, id: string): boolean => deps.inSeat?.(seat, id) === true,
+      namedOn: (taskId: string, id: string): boolean => deps.namedOn?.(taskId, id) === true,
       ...(deps.everyone ? { everyone: () => deps.everyone!() } : {}),
       ...(deps.members ? { members: () => deps.members!() } : {}),
       readsChat: (people: readonly string[], chat: { type: string; id: string | null }): boolean => people.every((p) => deps.readsChat?.(p, chat) === true),

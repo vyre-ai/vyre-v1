@@ -135,6 +135,8 @@ export interface Worked {
 export interface ThreadView {
   thread: Thread;
   messages: Message[];
+  /** there is more before these: the number to read before (room.older) */
+  older?: number;
   /** the id of the first item that is new since the person was last here */
   since?: string;
   /** the live line: an agent is working */
@@ -145,7 +147,7 @@ export interface Composer {
   lead: string;
   /** the colleague the box writes to, in a chat between two people */
   to?: string;
-  models: { id: string; name: string; provider?: string }[];
+  models: { id: string; name: string; provider?: string; isDefault?: boolean }[];
   accounts: { id: string; name: string; sub: string; provider?: string }[];
   model: string;
   account: string;
@@ -167,12 +169,16 @@ export interface Queries {
   "room.speaks": { in: undefined; out: boolean };
   "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
   "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
+  /** the person's own agent: it answers them in a project nobody leads */
+  "room.assistant": { in: void; out: { agentId: string; name: string } | null };
   "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
   "room.team": { in: { projectId: string }; out: string[] | null };
   "room.filecount": { in: { folderId: string }; out: number | null };
   "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
   "room.aside": { in: { thread: string }; out: { answer?: string; failed?: boolean } };
   "room.thread": { in: { thread: string }; out: ThreadView };
+  /** what was said before the newest messages, a page at a time, oldest first; `before` is null at the start of the chat */
+  "room.older": { in: { thread: string; before: number }; out: { messages: Message[]; before: number | null } };
   /** the one page of this chat, to paste elsewhere */
   "room.brief": { in: { thread: string }; out: string };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
@@ -213,6 +219,8 @@ export interface Actions {
   "room.aside.close": { in: { aside: string }; out: { ok: boolean } };
   "room.unsay": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.stop": { in: { thread: string }; out: { ok: boolean } };
+  /** get the chat's agent ready while the person is still typing */
+  "room.warm": { in: { thread: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };

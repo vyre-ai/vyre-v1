@@ -19,16 +19,14 @@ test("the address names the surface and its options", () => {
     id: null,
     theme: null,
     start: null,
-    sample: false,
   });
-  assert.deepEqual(parseV2Path("/v2/mail", "?view=list&id=9&theme=dark&start=a,b&data=sample"), {
+  assert.deepEqual(parseV2Path("/v2/mail", "?view=list&id=9&theme=dark&start=a,b"), {
     name: "mail",
     place: null,
     view: "list",
     id: "9",
     theme: "dark",
     start: ["a", "b"],
-    sample: true,
   });
   assert.equal(parseV2Path("/v2/mail", "?theme=purple").theme, null);
 });
@@ -53,7 +51,7 @@ test("a tab that came in by a /v2 link is still a /v2 one after the address is r
 
 test("the old automations board\x27s address opens the Automations screen; one automation still opens its own page", () => {
   assert.equal(parseV2Path("/v2/run").name, "autos");
-  assert.equal(parseV2Path("/v2/run", "?view=project&id=calls&data=sample").name, "run");
+  assert.equal(parseV2Path("/v2/run", "?view=project&id=calls").name, "run");
   assert.equal(parseV2Path("/v2/run", "?view=loop&id=auto_1").name, "run");
   assert.equal(parseV2Path("/v2/run", "?view=loop&id=auto_1").view, "loop");
 });

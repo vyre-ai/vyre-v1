@@ -1,1 +1,0 @@
-- When Vyre stops in the very last step of handing an agent to its next person, the agent no longer stays paused: it starts to work for them after the restart.

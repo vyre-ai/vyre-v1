@@ -84,6 +84,7 @@
     "chat.start@1": "c8e02b130bfee3278b7bd7c495dfd5a64ddecc337ea087e9022f828f552e40c2",
     "chat.thread@1": "65bf2de0d51774bde512542fe88b8f37fdf55763df24081bf268c3370f25f6c4",
     "chat.title_make@1": "d8c69109a41f293f9d685bc9fdff5c8f0fa9842ba076f1b3f02d0c8e77ada2da",
+    "chat.to_assistant@1": "49add9408e16253e07e38f24701780b6cb412430c302b1176a34ce8a0d3c240f",
     "chat.transcript.append@1": "60d04ea7e6059a73ddb176c25112b426f0b381c27be2a8f41e8189f7f547db94",
     "chat.transcript.brief@1": "e46230ebeb90b6ab8a60d7e7be6528ec0a8c6682357ca32d08f55a74b0cc9726",
     "chat.transcript.get@1": "674558cf8f64c86e4ed7e4ad6a59b54870eb5ea9a6c782107014098497ea5aff",

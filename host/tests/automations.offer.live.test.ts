@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { bootCore } from "../../fixtures/seed/core/index.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import { fakePlatform } from "../src/platform/index.ts";
 import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
@@ -25,7 +26,7 @@ const KEYS = {
   privateKeyWrapped: "cHJpdmF0ZS13cmFwcGVk",
   spaceKeys: [{ epoch: 1, wrapped: "c3BhY2Uta2V5LTE=" }],
 };
-/** The token of the admin this test signs in as: an offer is shown only when the person's assistant can finish it, so the person must have one (an invited admin does). */
+/** The token of the admin this test signs in as: an offer is shown only when the person's assistant can finish it, so the admin makes one after they join. */
 let OWNER = "";
 
 function seededDir(): string {
@@ -55,6 +56,11 @@ const boot = async (dir: string): Promise<Daemon> => {
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 200, tick: 200 },
   } satisfies DaemonOptions);
   OWNER = await joinAdmin(d);
+  await ownAgent(async (cap, input) => {
+    const r = await post(d, `/v1/${cap.replaceAll(".", "/")}`, input);
+    assert.equal(r.status, 200, `${cap}: ${r.text}`);
+    return r.data;
+  });
   return d;
 };
 
@@ -143,7 +149,7 @@ test("saving a Vault item offers a connector setup once, and declining is final"
     assert.equal(put.status, 200, put.text);
     const stripe = await untilOffer(daemon, "Stripe");
     // an admin whose assistant may not build connectors yet is told the one thing pressing Set up also does
-    assert.equal(stripe.text, "Set up Stripe for Automations? Your assistant will be allowed to build connectors.");
+    assert.equal(stripe.text, "Set up Stripe for Automations? Your agent will be allowed to build connectors.");
     assert.equal((await offers(daemon)).filter((offer) => offer.itemId === stripe.itemId).length, 1);
 
     const declined = await post(daemon, "/v1/automations/connector_offer/decline", { itemId: stripe.itemId });
@@ -165,7 +171,7 @@ test("saving a Vault item offers a connector setup once, and declining is final"
     });
     assert.equal(second.status, 200, second.text);
     const notion = await untilOffer(daemon, "Notion");
-    assert.equal(notion.text, "Set up Notion for Automations? Your assistant will be allowed to build connectors.");
+    assert.equal(notion.text, "Set up Notion for Automations? Your agent will be allowed to build connectors.");
     assert.equal(
       (await offers(daemon)).some((offer) => offer.itemId === stripe.itemId),
       false,

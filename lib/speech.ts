@@ -17,7 +17,7 @@ export const SPEECH_VOICES: readonly { id: string; name: string }[] = [
   { id: "21m00Tcm4TlvDq8ikWAM", name: "Rachel" },
   { id: "pNInz6obpgDQGcFmaJgB", name: "Adam" },
   { id: "EXAVITQu4vr4xnSDxMaL", name: "Bella" },
-  { id: "TxGEqnHWrfWFTfGW9XjX", name: "Josh" },
+  { id: "TxGEqnHWrfWFTfGW9XjX", name: "Noel" },
   { id: "MF3mGyEYCl7XYWbV9V6O", name: "Elli" },
   { id: "ErXwobaYiN019PkySvjV", name: "Antoni" },
 ];

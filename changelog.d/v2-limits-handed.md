@@ -1,1 +1,0 @@
-- Work that was handed in for your review or approval is on your list, also when something else still blocks it. An agent can no longer make a request of yours wait on another task without your yes, and an answered request comes back on your list when you open it again.

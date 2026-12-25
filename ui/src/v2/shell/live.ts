@@ -1,7 +1,10 @@
 // The shell's queries and actions mapped to capabilities of the product (the shared live provider calls them). A name with no map is a gap: a read answers null, an action
 // rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
+import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
 import { called } from "../room/called.ts";
+import { assistantOf } from "./assistant.ts";
+import { foldProjects } from "./find-fold.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
@@ -12,6 +15,7 @@ import { personOf } from "./util.ts";
 import { dateIn, deviceZone } from "../../../../lib/zones.ts";
 import { measureOf } from "./measure.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
+import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
@@ -59,6 +63,7 @@ export function projectOf(g: Rec): Project {
     ...headOf(g, p, hasNumber, tasks),
     trend: status === "draft" && tasks <= 1 && !hasNumber ? "" : str(g.state) || WORDS[status] || "",
     ...(status === "draft" ? { draft: true } : {}),
+    ...(status === "missed" ? { missed: true } : {}),
     line: str(g.now) || str(rec(g.blocked).short) || str(g.statusReason),
     paused: status === "paused",
     spent: micros > 0 ? micros / 1_000_000 : 0,
@@ -135,9 +140,18 @@ function choicesOf(t: Rec): Ask["choices"] {
   return all.length ? all : undefined;
 }
 
+/** An agent's post for the Forum. It is read whole, in the chat that asked, before a yes. */
+const isPostAsk = (t: Rec): boolean => rec(rec(list(t.blocks)[0]).data).cap === "forum.post";
+
 /** What would go out if the person said yes, read from the held call. Nothing for a request that sends nothing. */
 function goesOf(t: Rec): Ask["goes"] {
-  const o = rec(rec(rec(list(t.blocks)[0]).data).outward);
+  const held = rec(rec(list(t.blocks)[0]).data);
+  if (isPostAsk(t)) {
+    // the words of the post stand alone, each other part under its name
+    const parts = forumPostRows(rec(held.input)).map((r) => (r.label === "Post" ? r.text : `${r.label}:\n${r.text}`));
+    return parts.length ? { line: "The post that would go on the Forum", to: "", subject: "", body: parts.join("\n\n") } : undefined;
+  }
+  const o = rec(held.outward);
   const names = list(o.to).map(rec).map((r) => str(r.name) || str(r.address)).filter(Boolean);
   const body = str(o.body);
   if (!body && !str(o.subject)) return undefined;
@@ -167,11 +181,11 @@ function askOf(t: Rec): Ask {
   // a plan is named by its title, and its steps stand under it, one a line
   if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Approve" };
   const own = isKeyAsk(t) ? undefined : answersOf(t);
-  /* a key request, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
+  /* a key request, a post for the Forum, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
   /* a request with its own answers is named by its title (who is stuck); the reason stands under it */
   if (own && str(t.title)) return { ...base, text: str(t.title), ...(str(t.why) || str(t.summary) ? { detail: str(t.why) || str(t.summary) } : {}), action: own.yes.label, ...own };
   const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE ? str(t.why) : "";
-  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
+  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || isPostAsk(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
 }
 
 /** What waits on the person: the most urgent first, then what has waited longest. A fact nobody recorded leaves its line out. */
@@ -220,18 +234,19 @@ export function hitsOf(answer: unknown): Hit[] {
 }
 
 type Open = NonNullable<Hit["open"]>;
+const taskOpens = (answer: unknown): Open | null => {
+  const t = rec(rec(answer).task);
+  const chat = str(t.workerThread) || askedIn(t);
+  const goal = str(rec(t.workingNotes)["goal.id"]);
+  return chat ? { kind: "chat", id: chat } : goal ? { kind: "goal", id: goal } : null;
+};
 /** The hits that are opened in a chat only the Space knows: a channel in its main one; a task where it is worked on, else where it was asked, else in its own, else in the project it belongs to. */
 const READ: Record<string, (id: string, call: LiveCall) => Promise<Open | null>> = {
   channel: async (channelId, call) => {
     const chat = str(rec(rec(await call("channels.get", { channelId })).channel).mainThreadId);
     return chat ? { kind: "chat", id: chat } : null;
   },
-  task: async (taskId, call) => {
-    const t = rec(rec(await call("tasks.get", { taskId })).task);
-    const chat = str(t.workerThread) || askedIn(t);
-    const goal = str(rec(t.workingNotes)["goal.id"]);
-    return chat ? { kind: "chat", id: chat } : goal ? { kind: "goal", id: goal } : null;
-  },
+  task: async (taskId, call) => taskOpens(await call("tasks.get", { taskId })),
 };
 
 /** What one channel or task opens, for a link that names only the thing. Null when it is worked on nowhere. */
@@ -252,7 +267,8 @@ export async function foundOf(answer: unknown, _input: unknown, _also: unknown, 
       }
     }),
   );
-  return opened.filter((h): h is Hit => h !== null);
+  const shown = opened.filter((h): h is Hit => h !== null);
+  return call ? foldProjects(shown, call) : shown;
 }
 
 /** home.digest to the catch-up: what agents decided for the person (each can be undone) first, then what else changed. What still waits is the asks, which the shell already has. */
@@ -277,14 +293,25 @@ export const maps: LiveMaps = {
     "shell.waiting": { cap: "mcp.oauth.waiting", input: () => ({}), out: waitingOf },
     "shell.count.needs": { cap: "tasks.count_needs_you", out: (a) => ({ count: num(rec(a).count) }) },
     "shell.count.running": { cap: "runs.count", input: () => ({ scope: "mine", statuses: ["running"] }), out: (a) => ({ count: num(rec(a).count) }) },
-    "shell.spend": { cap: "engine.spend.by_project", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ totalMicros: num(rec(a).totalMicros) }) },
+    "shell.spend": { cap: "engine.spend.by_space", input: () => ({}), out: (a) => ({ byProject: Object.fromEntries(list(rec(a).byProject).map(rec).map((p) => [str(p.projectId), num(p.micros)])) }) },
     "shell.count.messages": { cap: "spaces.switcher", out: (a) => ({ count: num(rec(a).unread) }) },
     "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
     "shell.old_work": { cap: "sessions.old_work", input: () => ({}), out: (a) => ({ work: list(rec(a).work) as OldWork[] }) },
     "shell.dashboard": { cap: "dashboard.get", input: () => ({}), out: (a) => ({ has: rec(a).page !== undefined }) },
+    "shell.file_work": {
+      cap: "files.versions",
+      input: (i) => ({ fileId: str(rec(i).file) }),
+      also: { cap: "chat.messages.list", input: (i) => ({ threadId: str(rec(i).thread), limit: 20 }) },
+      out: (a, i, chat) => {
+        const changed = list(rec(a).versions).map(rec).some((v) => Number(v.n) > Number(rec(i).n) && v.by === rec(i).agentId);
+        const said = answerOf(chat as Parameters<typeof answerOf>[0], Number(rec(i).seq));
+        return { state: changed ? "changed" : said.failed ? "failed" : said.answer ? "answered" : "working" };
+      },
+    },
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
     "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: unreadOf },
+    "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: taskOpens },
     "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },
     "shell.faces": {
       cap: "agents.list",
@@ -310,6 +337,8 @@ export const maps: LiveMaps = {
   },
   act: {
     "shell.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(rec(i).id) }) },
+    "shell.extend": { cap: "goals.extend", input: (i) => ({ goalId: str(rec(i).id), deadline: num(rec(i).deadline) }) },
+    "shell.close": { cap: "goals.stop", input: (i) => ({ goalId: str(rec(i).id), onlyMissed: true }) },
     "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...(str(rec(i).pick) ? { answer: { keys: [str(rec(i).pick)] } } : {}) }) },
     "shell.decide": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "approve" }) },
     "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), note: str(rec(i).note) }) },
@@ -355,23 +384,14 @@ function lockItem(n: Rec): LockItem {
   };
 }
 
-/** The person's own assistant among their personal agents: the row whose kind is assistant (an old server says it in the role line). */
-export function assistantOf(answer: unknown): { agentId: string; name: string } | null {
-  const row = list(rec(answer).agents)
-    .map(rec)
-    .find((a) => (a.kind === undefined ? a.role === "assistant" : a.kind === "assistant"));
-  return row && str(row.agentId) ? { agentId: str(row.agentId), name: str(row.name) || "Assistant" } : null;
-}
-
 function threadIdOf(answer: unknown): { threadId: string } {
   return { threadId: str(rec(rec(answer).thread).threadId) };
 }
 
 /** chat.recent (the unread filter) to the chat the person should open: the one it names as next unread, else the first with something unread. threads.list has no unread count for a chat. */
-export function unreadOf(answer: unknown): { threadId: string; title: string } | null {
+export function unreadOf(answer: unknown): Array<{ threadId: string; title: string; unread: number }> {
   const a = rec(answer);
   const rows = ["starred", "today", "yesterday", "earlier"].flatMap((s) => list(a[s]).map(rec)).filter((r) => str(r.threadId));
-  const unread = (r: Rec): boolean => num(r.unread) > 0 || num(r.repliesUnread) > 0;
-  const row = rows.find((r) => str(r.threadId) === str(a.nextUnread) && unread(r)) ?? rows.find(unread);
-  return row ? { threadId: str(row.threadId), title: str(row.title) || "Chat" } : null;
+  return rows.filter((r) => num(r.unread) > 0 || num(r.repliesUnread) > 0)
+    .map((r) => ({ threadId: str(r.threadId), title: str(r.title) || "Chat", unread: num(r.unread) }));
 }

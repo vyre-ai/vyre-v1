@@ -56,6 +56,8 @@ export interface Ask {
   readIn?: { threadId?: string | undefined } | undefined;
   /** A goal that waits for its Start: its id. The one button starts it, and there is nothing to refuse. */
   start?: string | undefined;
+  /** A goal that missed its date: its id. It has two answers of its own (missed.ts). */
+  missed?: string | undefined;
 }
 
 /** Back from Away: decisions waiting first, then what was done without asking (each can be undone), then what changed (L58). */
@@ -118,6 +120,8 @@ export interface Project {
   paused?: boolean | undefined;
   /** Nobody has started it yet. */
   draft?: boolean | undefined;
+  /** Its date passed before it was done. */
+  missed?: boolean | undefined;
   /** Real money spent, in dollars. Nothing is shown at zero. */
   spent: number;
   budget?: number | undefined;
@@ -166,4 +170,13 @@ export interface LockItem {
   decide: "here" | "open";
   /** What the hold is about, so Open can open its card. */
   subject?: { type: string; id: string } | undefined;
+}
+
+export type FileState = "working" | "changed" | "answered" | "failed";
+/** What Home says about the file an agent was last asked about. */
+export interface FileLine {
+  file: string;
+  name: string;
+  agent: string;
+  state: FileState;
 }

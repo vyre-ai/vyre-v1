@@ -14,7 +14,7 @@ type Call = { cap: string; input: any }; // eslint-disable-line @typescript-esli
 
 function world(o: { status?: string; gone?: boolean } = {}) {
   const calls: Call[] = [];
-  const st = { subject: "Re: the lease", text: "Hi **Josh**,\n\nThe lease is attached.", status: o.status ?? "draft" };
+  const st = { subject: "Re: the lease", text: "Hi **Noel**,\n\nThe lease is attached.", status: o.status ?? "draft" };
   const d = {
     call: async (cap: string, input: any) => {
       // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,7 +24,7 @@ function world(o: { status?: string; gone?: boolean } = {}) {
         return {
           message: {
             mailboxId: "mbx_1",
-            to: [{ address: "josh@firm.test", name: "Josh Park" }],
+            to: [{ address: "noel@firm.test", name: "Noel Park" }],
             cc: [],
             subject: st.subject,
             status: st.status,
@@ -61,7 +61,7 @@ test("an agent's draft shows as the held email card: who, subject, the words exa
   const root = await mount(createRoot, <DraftCard draftId="eml_1" agent="Dex" data={w.d} />);
   await flush();
   const t = textOf(root);
-  assert.match(t, /Dex wants to email Josh Park/);
+  assert.match(t, /Dex wants to email Noel Park/);
   assert.match(t, /Re: the lease/);
   assert.match(t, /The lease is attached\./);
   assert.ok(t.includes("**"), "the mail is sent as these characters, so the card shows them all");
@@ -78,17 +78,17 @@ test("Edit then Send: the edited words are saved to the draft and that draft is 
   const root = await mount(createRoot, <DraftCard draftId="eml_1" agent="Dex" data={w.d} editor={editor} />);
   await flush();
   await press(find(root, "draft-eml_1-edit"));
-  await typeInto(find(root, "stub-editor")!, "Hi Josh, short version.");
+  await typeInto(find(root, "stub-editor")!, "Hi Noel, short version.");
   await press(find(root, "draft-eml_1-save"));
   await flush();
-  assert.deepEqual(w.calls.find((c) => c.cap === "mail.draft")!.input.text, "Hi Josh, short version.");
+  assert.deepEqual(w.calls.find((c) => c.cap === "mail.draft")!.input.text, "Hi Noel, short version.");
   assert.equal(w.calls.find((c) => c.cap === "mail.draft")!.input.draftId, "eml_1");
   await press(find(root, "draft-eml_1-send"));
   await flush();
   const sent = w.calls.find((c) => c.cap === "mail.send")!.input;
   assert.equal(sent.draftId, "eml_1");
-  assert.equal(sent.text, "Hi Josh, short version.");
-  assert.match(textOf(root), /Sent to Josh Park \(josh@firm\.test\) · \d\d:\d\d/); // the address is beside the name, so a false name can not pass for it
+  assert.equal(sent.text, "Hi Noel, short version.");
+  assert.match(textOf(root), /Sent to Noel Park \(noel@firm\.test\) · \d\d:\d\d/); // the address is beside the name, so a false name can not pass for it
 });
 
 test("a draft rewritten after it was read is not sent: the card says so and shows the new words; its files are named", async () => {
@@ -118,7 +118,7 @@ test("Don't send discards the draft and says Not sent; a draft that is gone read
   assert.match(textOf(gone), /Not sent/);
   const done = await mount(createRoot, <DraftCard draftId="eml_3" agent="Dex" data={world({ status: "sent" }).d} />);
   await flush();
-  assert.match(textOf(done), /Sent to Josh Park/);
+  assert.match(textOf(done), /Sent to Noel Park/);
 });
 
 test("a drafted email is a work card the chat draws as this card", () => {
@@ -140,19 +140,19 @@ test("Don't send with a reason goes back to the agent as a line in the chat and 
   const root = await mount(createRoot, <DraftCard draftId="eml_1" agent="Dex" agentId="agt_dex" data={w.d} />);
   await flush();
   await press(find(root, "draft-eml_1-drop"));
-  await typeInto(find(root, "draft-eml_1-reason")!, "Josh is on leave, ask Sam");
+  await typeInto(find(root, "draft-eml_1-reason")!, "Noel is on leave, ask Sam");
   await press(find(root, "draft-eml_1-drop-go"));
   await flush();
   const post = w.calls.find((c) => c.cap === "chat.post")!.input;
   assert.equal(post.threadId, "thr_1");
   assert.deepEqual(post.mentions, [{ kind: "agent", id: "agt_dex" }]);
-  assert.match(post.body, /Don't send that email \("Re: the lease"\)\. Josh is on leave, ask Sam/);
+  assert.match(post.body, /Don't send that email \("Re: the lease"\)\. Noel is on leave, ask Sam/);
   assert.deepEqual(w.calls.find((c) => c.cap === "memory.corrections.record")!.input, {
     agentId: "agt_dex",
     how: "refuse",
-    was: "Hi **Josh**,\n\nThe lease is attached.",
+    was: "Hi **Noel**,\n\nThe lease is attached.",
     now: "",
-    note: "Josh is on leave, ask Sam",
+    note: "Noel is on leave, ask Sam",
   });
 });
 
@@ -161,9 +161,9 @@ const gmailCard = () => {
     "google.gmail.create_draft",
     {
       connectionId: "con_1",
-      to: ["josh@firm.test"],
+      to: ["noel@firm.test"],
       subject: "Re: the lease",
-      text: "Hi Josh, the lease is attached.",
+      text: "Hi Noel, the lease is attached.",
       threadId: "t1",
     },
     { draftId: "dr_1" },
@@ -186,7 +186,7 @@ const gmailCard = () => {
 test("a draft kept at Gmail or Outlook is a work card carrying its words and the two calls its buttons make", () => {
   const lc = gmailCard();
   assert.equal(lc.target?.type, "provider_draft");
-  assert.equal(lc.to, "josh@firm.test");
+  assert.equal(lc.to, "noel@firm.test");
   assert.deepEqual(
     lc.actions!.map((a) => [a.key, a.cap]),
     [
@@ -217,11 +217,11 @@ test("the Gmail draft shows as the held email card; Edit then Send sends the edi
     <ProviderDraftCard card={gmailCard()} agent="Dex" agentId="agt_dex" data={w.d} editor={editor} />,
   );
   const t = textOf(root);
-  assert.match(t, /Dex wants to email josh@firm\.test/);
+  assert.match(t, /Dex wants to email noel@firm\.test/);
   assert.match(t, /Re: the lease/);
   assert.match(t, /Saved as a draft in Gmail/);
   await press(find(root, "draft-dr_1-edit"));
-  await typeInto(find(root, "stub-editor")!, "Hi Josh, short version.");
+  await typeInto(find(root, "stub-editor")!, "Hi Noel, short version.");
   await press(find(root, "draft-dr_1-save"));
   await flush();
   assert.equal(
@@ -234,11 +234,11 @@ test("the Gmail draft shows as the held email card; Edit then Send sends the edi
   const sent = w.calls.find((c) => c.cap === "google.gmail.send_message")!.input;
   assert.deepEqual(
     [sent.to, sent.subject, sent.text, sent.threadId, sent.connectionId],
-    [["josh@firm.test"], "Re: the lease", "Hi Josh, short version.", "t1", "con_1"],
+    [["noel@firm.test"], "Re: the lease", "Hi Noel, short version.", "t1", "con_1"],
   );
   assert.ok(sent.idempotencyKey);
   assert.equal(w.calls.find((c) => c.cap === "google.gmail.delete_draft")!.input.draftId, "dr_1");
-  assert.match(textOf(root), /Sent to josh@firm\.test · \d\d:\d\d/);
+  assert.match(textOf(root), /Sent to noel@firm\.test · \d\d:\d\d/);
 });
 
 test("Don't send on a Gmail draft deletes it there, sends nothing, and gives the agent the reason", async () => {

@@ -1,1 +1,0 @@
-- A chat or project that is still opening shows its message box at once, and keeps what you type there.

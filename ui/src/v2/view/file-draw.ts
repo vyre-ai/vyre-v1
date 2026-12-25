@@ -3,6 +3,7 @@ import { mdHtml } from "../md.ts";
 import { castName } from '../cast.ts';
 import { agentName, esc as E, face, mmss, money, scanFaces, setMarkup, w } from "./dom.ts";
 import { changes, textOf, workLine } from "./file-work.ts";
+import { otherHtml } from "./file-other.ts";
 import type { Block, Cell, DocxPara, SheetTab, Slide, Suggestion } from "./types.ts";
 import { COLS, IMG_FALLBACK } from "./file-types.ts";
 import type { SgState, FileScope } from "./file-types.ts";
@@ -283,8 +284,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
 
   const kindHtml = (): string => `<div class="hfx"><div class="hfx-in" data-frame></div></div>`;
 
-  const kindOther = (): string =>
-    `<p class="oth">I cannot show ${/\.zip$/.test(F.name) ? "a zip file" : "this kind of file"} here. It is an archive of 214 files, ${E(F.size)}. I can ${w("ask", "list what is inside", 'data-t="list what is inside"')}, ${w("ask", "open one file from it", 'data-t="open one file from it"')}, or ${w("ask", "unpack it into Files", 'data-t="unpack it into Files"')}.</p>`;
+  const kindOther = (): string => otherHtml(F);
 
   const KIND: Record<string, () => string> = { doc: kindDoc, pdf: kindPdf, docx: kindDocx, pptx: kindPptx, video: kindVideo, audio: kindAudio, code: kindCode, sheet: kindSheet, image: kindImage, html: kindHtml, other: kindOther };
   const lead = (): string => {
@@ -311,7 +311,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   // what the agent changed stands where the text was, old and new, until it is kept or undone
   const now = textOf(F);
   const redline = S.work?.changed && S.look == null && (F.kind === "doc" || F.kind === "code") && now !== null;
-  const body = redline ? changes(S.work!.work.before, now) : (KIND[F.kind] ?? kindOther)();
+  const body = redline ? changes(S.work!.work.before, now, S.work!.work.agentId) : (KIND[F.kind] ?? kindOther)();
   const working = S.work ? workLine(S.work.work, S.work.changed, S.work.said) : "";
   const ld = lead();
   const rest = F.kind === "sheet" || F.kind === "image" ? allRows() : "";

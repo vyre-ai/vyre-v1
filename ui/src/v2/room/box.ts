@@ -33,7 +33,9 @@ export function createBox(state: RoomState, words: Map<string, string>): Box {
       const early = at === undefined ? state.draft : "";
       leave();
       at = id;
-      state.draft = (id && words.get(id)) || early;
+      const kept = id ? (words.get(id) ?? "") : "";
+      // both: what was typed before the chat was there comes first
+      state.draft = early && kept && early !== kept ? `${early}${/\s$/.test(early) ? "" : " "}${kept}` : kept || early;
     },
     get: (id) => (on(id) ? state.draft : (words.get(id) ?? "")),
     set: (id, text) => void (on(id) ? (state.draft = text) : words.set(id, text)),

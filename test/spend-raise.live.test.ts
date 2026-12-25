@@ -5,6 +5,7 @@ import { modelled, ok, pumped, req, me } from "./support/model-space.ts";
 import { as, join } from "./support/people.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { Task, Who } from "./support/model-space.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
 type Db = { all(sql: string, ...a: unknown[]): unknown[]; run(sql: string, ...a: unknown[]): unknown };
@@ -68,7 +69,7 @@ test("the limit of a member is asked of the person who manages the Space, and th
   modelled(async (d, owner) => {
     const { token } = await join(d, as(d, owner.token), "Member", "mia", "Mia");
     const mia = await me(d, "member mia", token);
-    const own = await pumped(d, "their assistant", async () => (await ok(d, mia.token, "agents.list", { section: "personal", limit: 100 })).agents.find((x) => x.ownerId === mia.id && x.role === "assistant")?.agentId ?? null);
+    const own = await ownAgent((cap, input) => ok(d, mia.token, cap, input));
     await withAccount(d, mia);
     await ok(d, owner.token, "engine.spend.caps.set", { scope: "person", scopeId: mia.id, caps: { turnsPerDay: 0 } });
     assert.match(String((await answer(d, mia, own, "Hello")).error), /Someone who can raise it was asked/);
@@ -89,7 +90,7 @@ test("with an admin beside the owner both are asked, once each; when one of them
     const { token: t2 } = await join(d, as(d, owner.token), "Member", "ben", "Ben");
     const ben = await me(d, "member ben", t2);
     await withAccount(d, ben);
-    const own = await pumped(d, "their assistant", async () => (await ok(d, ben.token, "agents.list", { section: "personal", limit: 100 })).agents.find((x) => x.ownerId === ben.id && x.role === "assistant")?.agentId ?? null);
+    const own = await ownAgent((cap, input) => ok(d, ben.token, cap, input));
     await ok(d, owner.token, "engine.spend.caps.set", { scope: "person", scopeId: ben.id, caps: { turnsPerDay: 0 } });
     await answer(d, ben, own, "Hello");
     await answer(d, ben, own, "Hello again");

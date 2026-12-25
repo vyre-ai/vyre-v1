@@ -80,17 +80,6 @@ export function installGrid(Z: Scope): void {
   /** A press elsewhere on the surface: the grid drops its popover and menu. */
   const dismiss = (): void => table?.dismiss();
 
-  /** A person asks to take someone off the Do not contact list: the reason goes with the ask. */
-  function askRemove(o: Opts, id: string, s: TState, i: number): void {
-    const r = s.rows[i];
-    if (!r) return;
-    s.saved = `Asked ${castName("jordan")} to approve taking ${r.name} off the list. Reason on file: ${String(r.why).toLowerCase()}, ${fdate(String(r.added))}.`;
-    s.undo = null;
-    s.open = null;
-    Z.f.act(o, { type: "ask", kind: "dnc-remove", to: "jordan", person: r.name, why: r.why, count: 1, table: id });
-    Z.f.render(o);
-  }
-
   /** An agent changed a cell: the grid patches it and, if a person has that cell open, asks them (Keep mine or Take theirs). */
   function gridExternal(id: string, i: number, k: string, value: Cell, by: string): void {
     const g = Z.g;
@@ -102,5 +91,5 @@ export function installGrid(Z: Scope): void {
     table.external(String(i), k, value, whoName(by, NAMES[by]), shown);
   }
 
-  Object.assign(Z.f, { slot, mountGrid, hadFocus, dismiss, askRemove, gridExternal });
+  Object.assign(Z.f, { slot, mountGrid, hadFocus, dismiss, gridExternal });
 }

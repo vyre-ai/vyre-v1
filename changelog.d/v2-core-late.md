@@ -1,2 +1,0 @@
-- A routine's work is no longer lost when Vyre stops just as it starts: it is done after the restart, once.
-- A routine's run no longer stays busy for ever when Vyre stops just as its agent finished.

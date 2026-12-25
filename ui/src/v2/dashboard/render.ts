@@ -5,6 +5,7 @@ import { againstName, periodName, spanName, comparedSpan, span } from "../../../
 import type { Against, PeriodKey } from "../../../../lib/period.ts";
 import { change, figure, isNew, keyOf, standsOut, title, waiting, withWaiting } from "./model.ts";
 import type { NumberInfo, Page, Value, Who } from "./queries.ts";
+import { shape } from "../shape.ts";
 
 export interface View {
   state: "loading" | "failed" | "ready";
@@ -137,7 +138,7 @@ function caption(v: View): string {
 }
 
 export function render(v: View): string {
-  if (v.state === "loading") return `<div class="db-state" role="status">Loading your numbers…</div>`;
+  if (v.state === "loading") return `<div class="db-state">${shape("tiles")}</div>`;
   if (v.state === "failed") return `<div class="db-state" role="alert"><p>Your numbers did not load.</p><button class="db-b2" data-a="retry">Try again</button></div>`;
   const page = drawn(v);
   if (!page.items.length) {

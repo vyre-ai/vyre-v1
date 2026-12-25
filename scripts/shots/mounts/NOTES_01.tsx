@@ -41,7 +41,7 @@ const SVG: Record<string, string> = {
   bg: (() => {
     const f = (y: number, t: string): string =>
       `<rect x="210" y="${y}" width="86" height="14" rx="3" fill="#F1EFEA"/><text x="214" y="${y + 9.5}" font-size="6.5" fill="#8A877F">${t}</text>`;
-    return `<svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="190" fill="#F7F5F0"/><rect width="320" height="30" fill="#0E2A47"/><text x="14" y="19" font-size="9.5" font-weight="700" letter-spacing="1.2" fill="#fff">BAILEY &amp; GALYEN</text><text x="196" y="19" font-size="7.5" fill="#C9D4E2">Practice areas   Locations   Contact</text><text x="14" y="58" font-size="15" font-weight="700" fill="#0E2A47">Hurt in Texas?</text><text x="14" y="76" font-size="15" font-weight="700" fill="#0E2A47">Talk to a lawyer today.</text><rect x="12" y="88" width="132" height="14" fill="#FFE58A"/><text x="14" y="98" font-size="8.5" fill="#1C2733">Call us 24/7. Se habla español.</text><rect x="12" y="103" width="92" height="14" fill="#FFE58A"/><text x="14" y="113" font-size="8.5" fill="#1C2733">No fee unless we win.</text><rect x="14" y="132" width="92" height="22" rx="4" fill="#C8102E"/><text x="25" y="146" font-size="8.5" font-weight="600" fill="#fff">Free consultation</text><rect x="200" y="44" width="106" height="134" rx="6" fill="#fff" stroke="#E2DED5"/><text x="210" y="60" font-size="8" font-weight="600" fill="#0E2A47">Tell us what happened</text>${f(68, "Type of accident")}${f(88, "When did it happen?")}${f(108, "Were you hurt?")}${f(128, "Phone")}<rect x="210" y="152" width="86" height="16" rx="3" fill="#0E2A47"/><text x="238" y="163" font-size="7" fill="#fff">Continue</text></svg>`;
+    return `<svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="190" fill="#F7F5F0"/><rect width="320" height="30" fill="#0E2A47"/><text x="14" y="19" font-size="9.5" font-weight="700" letter-spacing="1.2" fill="#fff">HARLOW &amp; FINCH</text><text x="196" y="19" font-size="7.5" fill="#C9D4E2">Practice areas   Locations   Contact</text><text x="14" y="58" font-size="15" font-weight="700" fill="#0E2A47">Hurt in Texas?</text><text x="14" y="76" font-size="15" font-weight="700" fill="#0E2A47">Talk to a lawyer today.</text><rect x="12" y="88" width="132" height="14" fill="#FFE58A"/><text x="14" y="98" font-size="8.5" fill="#1C2733">Call us 24/7. Se habla español.</text><rect x="12" y="103" width="92" height="14" fill="#FFE58A"/><text x="14" y="113" font-size="8.5" fill="#1C2733">No fee unless we win.</text><rect x="14" y="132" width="92" height="22" rx="4" fill="#C8102E"/><text x="25" y="146" font-size="8.5" font-weight="600" fill="#fff">Free consultation</text><rect x="200" y="44" width="106" height="134" rx="6" fill="#fff" stroke="#E2DED5"/><text x="210" y="60" font-size="8" font-weight="600" fill="#0E2A47">Tell us what happened</text>${f(68, "Type of accident")}${f(88, "When did it happen?")}${f(108, "Were you hurt?")}${f(128, "Phone")}<rect x="210" y="152" width="86" height="16" rx="3" fill="#0E2A47"/><text x="238" y="163" font-size="7" fill="#fff">Continue</text></svg>`;
   })(),
   skool: `<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="120" fill="#1D1B22"/><rect x="232" y="18" width="70" height="84" rx="10" fill="#2B2833"/><circle cx="267" cy="50" r="16" fill="#F3B33D"/><text x="259" y="56" font-size="16" font-weight="800" fill="#1D1B22">M</text><text x="250" y="86" font-size="8" fill="#A9A4B6">AI Labs</text><text x="16" y="30" font-size="9" font-weight="600" fill="#F3B33D">Northwind AI LABS</text><text x="16" y="56" font-size="17" font-weight="700" fill="#fff">Lab 8: Claude reads</text><text x="16" y="76" font-size="17" font-weight="700" fill="#fff">your intake calls</text><text x="16" y="98" font-size="9" fill="#A9A4B6">Thu 6 Nov · 6:00 PM ET · Zoom</text></svg>`,
   lawm: `<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg" ${F}><rect width="320" height="120" fill="#22304F"/><rect x="200" y="22" width="104" height="10" rx="3" fill="#33446B"/><rect x="200" y="40" width="80" height="10" rx="3" fill="#33446B"/><rect x="200" y="58" width="96" height="10" rx="3" fill="#33446B"/><rect x="200" y="76" width="64" height="10" rx="3" fill="#4C64A0"/><text x="16" y="34" font-size="9" fill="#9FB0D6">Help Center</text><text x="16" y="62" font-size="20" font-weight="700" fill="#fff">Custom fields</text><text x="16" y="84" font-size="9.5" fill="#C9D3EA">Create, map to forms, use in the API</text></svg>`,
@@ -113,10 +113,10 @@ const SINGLE = n("n12", {
 function notes(clipFresh: boolean, part = ""): Note[] {
   if (part.startsWith("single")) return [SINGLE];
   const clip = n("n5", {
-    title: "Bailey & Galyen consult page",
+    title: "Harlow & Finch consult page",
     hasImage: true,
     clip: {
-      url: "https://baileyandgalyen.com/free-consultation",
+      url: "https://harlowandfinch.com/free-consultation",
       title: "Free consultation",
       selection: "Call us 24/7. Se habla español. No fee unless we win.",
       hasShot: true,
@@ -263,7 +263,7 @@ const PEOPLE_NORTHWIND = [
   ...PEOPLE.filter((p) => p.id === ME || p.kind === "agent"),
   { id: "usr_alina", name: "Alina", kind: "person" as const },
   { id: "usr_andrea", name: "Andrea", kind: "person" as const },
-  { id: "usr_jason", name: "Jason", kind: "person" as const },
+  { id: "usr_jonas", name: "Jonas", kind: "person" as const },
 ];
 
 /** The note's own Ask thread, as the prototype shows it: the question, the assistant reading the note, its answer. */
@@ -515,8 +515,8 @@ function notesRuntime(part: string): ShellRuntime {
 const TAKE: Record<string, NotesInitial["take"]> = {
   take: {
     open: true,
-    title: "JCS Law, Windows setup",
-    body: "Josh says the sync runs on his Mac, but the office PCs are Windows 11.\nSend him the installer link and the two settings to change.",
+    title: "Birch Law, Windows setup",
+    body: "Noel says the sync runs on his Mac, but the office PCs are Windows 11.\nSend him the installer link and the two settings to change.",
   },
   paste: {
     open: true,

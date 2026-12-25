@@ -61,6 +61,7 @@ import { BackToNew } from "../../v2/BackToNew.tsx";
 import { keepsOld, leaveOld, toFront } from "../../v2/front.ts";
 import { SignHost } from "./SignHost.tsx";
 import { teamActions } from "./team-actions.ts";
+import { openSpace } from "./open-space.ts";
 import { ReportHost } from "../report/ReportHost.tsx";
 import { useNotificationNotices, useUpdateNotice } from "../noticeslot/bridge.ts";
 import type { NotificationNoticesProps, UpdateSource } from "../noticeslot/bridge.ts";
@@ -133,11 +134,15 @@ export function ShellHost({
   const unreachableRef = useRef(onUnreachable);
   unreachableRef.current = onUnreachable;
   const phoneGo = useRef<((p: PlaceId, hash: string) => void) | null>(null);
+  // 2.0 draws its own lists: what only the old screens show (their rail, tabs, dots and search) is not asked for there
+  const v2 = isV2Path(currentPathname());
+  const shellOs = useMemo(() => osShell(), []);
   const width = useWindowDimensions().width;
   const narrow = width > 0 && width < PHONE_BELOW;
   const registerGo = useCallback((go: ((p: PlaceId, hash: string) => void) | null) => {
     phoneGo.current = go;
   }, []);
+  useEffect(() => openSpace.enter(stored.baseUrl), [stored.baseUrl]);
   const [openedSession, setSession] = useState<RealSession | null>(null);
   const session =
     openedSession?.def.spaceId === stored.def.spaceId && openedSession.baseUrl === stored.baseUrl
@@ -263,6 +268,7 @@ export function ShellHost({
     const options: OpenSessionOptions = {
       baseUrl: stored.baseUrl,
       token: stored.token,
+      v2,
       ...(stored.username ? { username: stored.username } : {}),
       spaceCards: catalogue.map((item) => item.def),
       ...(stored.syncEpoch !== undefined ? { syncEpoch: stored.syncEpoch } : {}),
@@ -444,16 +450,16 @@ export function ShellHost({
       opened?.close("shell effect cleanup");
       setSession(null);
     };
-  }, [open, stored.baseUrl, stored.token, attempt]);
+  }, [open, stored.baseUrl, stored.token, attempt, v2]);
 
   // the reads a place watches are remembered as that place's, so pointing at it in the rail later brings them up to date (remote-hooks scope)
   useEffect(() => {
     session?.shownPlace(location.place);
   }, [session, location.place]);
   // Once the Space is open and the first screen has had its time, the code of every other place in the rail is loaded, one after another while nothing else is going on: the first visit to a
-  // place then waits for its data alone (r41: a first visit took 310 to 350 ms, a second 80 to 100).
+  // place then waits for its data alone (r41: a first visit took 310 to 350 ms, a second 80 to 100). Vyre 2.0 has none of these places: going to the old screens is a new page.
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     let off = false;
     const idle =
       (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number })
@@ -472,10 +478,10 @@ export function ShellHost({
       off = true;
       clearTimeout(start);
     };
-  }, [session, hub]);
+  }, [session, hub, v2]);
 
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     // A Personal Space on several computers (lane l-multidevice): changes made here that no other computer of the Space has taken yet are the ones waiting. While this computer reaches
     // another one they are being sent; when it has reached none for a minute, the title bar says it is offline with them waiting.
     let peers = { waiting: 0, reached: true };
@@ -511,9 +517,9 @@ export function ShellHost({
       clearInterval(t);
       offConn();
     };
-  }, [session, hub, stored.def.kind]);
+  }, [session, hub, stored.def.kind, v2]);
   useEffect(() => {
-    if (!session) return;
+    if (!session || v2) return;
     let off = false;
     void loadRecent(session.runtime).then((hits) => {
       if (!off) recent.current = hits;
@@ -521,14 +527,14 @@ export function ShellHost({
     return () => {
       off = true;
     };
-  }, [session]);
+  }, [session, v2]);
   // Invite People and Set Yourself Away reach the Space: a real link on the clipboard, and away stored where teammates see it (team-actions.ts)
   const team = useMemo(
     () => (session ? teamActions({ call: session.call, hub, space: session.def.name }) : null),
     [session, hub],
   );
   useEffect(() => {
-    if (!team) return undefined;
+    if (!team || v2) return undefined;
     let off = false;
     void team.load().then((a) => {
       if (!off) flags.current.away = a;
@@ -536,7 +542,7 @@ export function ShellHost({
     return () => {
       off = true;
     };
-  }, [team]);
+  }, [team, v2]);
   const setAway = useCallback(
     (on: boolean): void => {
       flags.current.away = on;
@@ -587,7 +593,7 @@ export function ShellHost({
   );
 
   useEffect(() => {
-    if (!session || stored.def.kind !== "team") return undefined;
+    if (!session || v2 || stored.def.kind !== "team") return undefined;
     let off = false;
     session.call("settings.get", { key: "engine.local_runs" }).then(
       (out) => {
@@ -598,7 +604,7 @@ export function ShellHost({
     return () => {
       off = true;
     };
-  }, [session, stored.def.kind]);
+  }, [session, stored.def.kind, v2]);
   const runsOnProp = useMemo(
     () =>
       session && stored.def.kind === "team"
@@ -657,7 +663,7 @@ export function ShellHost({
   // a tab has no title of its own: it reads as the current name of the item it shows, for EVERY tab and not only the selected one, so a chat that gets its real title (or is renamed) while another
   // tab is selected is renamed on its tab at once, and a tab restored from the last launch reads the current name, not the one it was saved with
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     return followAllTabs(
       session,
       { tabs: () => hub.session().tabs.state().tabs, subscribe: (l) => hub.subscribe(l) },
@@ -671,11 +677,11 @@ export function ShellHost({
         }
       },
     );
-  }, [session, hub]);
+  }, [session, hub, v2]);
 
   // Inbox is on the rail once something flows in: the answer follows the mailbox, calendar and number reads (and their change events), and is kept for the next launch
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     const store = tabsStorage();
     const me = session.me.id;
     const space = session.def.spaceId;
@@ -688,7 +694,7 @@ export function ShellHost({
       const joins = has && hub.session().def.inbox === false;
       hub.setInbox(has, joins ? { tip: takeInboxTip(store, me, space) ? INBOX_TIP : null } : undefined);
     });
-  }, [session, hub]);
+  }, [session, hub, v2]);
 
   // the Space image follows Console: the tile's own read (spaces.switcher) names the image file, and only a different file fetches the picture (spaces.image); this device keeps it for the next launch
   useEffect(() => {
@@ -734,7 +740,8 @@ export function ShellHost({
   // the one badge: what waits on this person, from the one count, on the same tick as everything else on screen
   const [needsYou, setNeedsYou] = useState(0);
   useEffect(() => {
-    if (!session) return undefined;
+    // on 2.0 only the dock or taskbar shows it, and only the desktop app has one
+    if (!session || (v2 && !shellOs)) return undefined;
     const q = session.hooks.capQuery<{ count: number }>("tasks.count_needs_you");
     const read = (): void => {
       const s = q.getSnapshot();
@@ -745,11 +752,11 @@ export function ShellHost({
     const off = q.subscribe(read);
     read();
     return off;
-  }, [session, hub]);
+  }, [session, hub, v2, shellOs]);
 
   // the rail's one number: what is addressed to this person in Chats (waiting tasks, mentions, new direct messages), the same sum the sidebar's own marks make, read from the sidebar's own answer so the two cannot disagree
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     const q = session.hooks.capQuery<{ rail: number }>("chats.sidebar", {});
     const read = (): void => {
       const s = q.getSnapshot();
@@ -758,11 +765,11 @@ export function ShellHost({
     const off = q.subscribe(read);
     read();
     return off;
-  }, [session, hub]);
+  }, [session, hub, v2]);
 
   // the quiet dot on Chats: anything unread for this person (a chat, a channel, a thread they are in), from the same live reads the Chats list draws, so it clears when they read it
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || v2) return undefined;
     const recent = session.hooks.capQuery<RecentOut>("chat.recent", { filter: "all" });
     const channels = session.hooks.capQuery<{
       channels: readonly { unread: number; channelId: string; mainThreadId: string }[];
@@ -791,7 +798,7 @@ export function ShellHost({
     return () => {
       for (const off of offs) off();
     };
-  }, [session, hub]);
+  }, [session, hub, v2]);
 
   // the quiet dot on Settings: a newer Vyre waits to install (the person turned automatic updates off, or the start did not hear in time); it clears when it installs
   useEffect(() => {
@@ -946,7 +953,6 @@ export function ShellHost({
   // what needs me (replies, mentions, held approvals, alerts) and an update that is ready are persisting notices in the top bar's slot; pressing one opens what it is about
   // in the desktop app the same notices also reach the operating system's banner while the window is not in front ("<Space> needs you", no content), and the dock or taskbar badge shows the
   // Needs you count
-  const shellOs = useMemo(() => osShell(), []);
   // the kinds the person keeps off the desktop ("Notify me on" without Desktop): no banner for them
   const offDesktop = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -969,7 +975,7 @@ export function ShellHost({
   }, [session, shellOs]);
   const banners = useMemo<NotificationNoticesProps | null>(
     () =>
-      session
+      session && (!v2 || shellOs)
         ? {
             query: (cap, input) => session.hooks.capQuery(cap, input),
             call: (cap, input) => session.call(cap, input),
@@ -993,7 +999,7 @@ export function ShellHost({
               : {}),
           }
         : null,
-    [session, hub, shellOs, stored.baseUrl, stored.def.name],
+    [session, hub, v2, shellOs, stored.baseUrl, stored.def.name],
   );
   useEffect(() => {
     shellOs?.badge(needsYou);

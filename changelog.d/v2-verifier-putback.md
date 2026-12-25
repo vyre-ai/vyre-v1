@@ -1,6 +1,0 @@
-- An agent can no longer skip the question to a person by adding a detail the action does not have. Such details are taken off before anything looks at the call.
-- Replacing a full table by an empty one of the same name now waits for a person, like deleting it does.
-- Bringing a file back from Trash into another folder now waits for a person when more people could then see it, like moving it there does. Bringing it back where it was runs as before.
-- A command an agent hides in the values sent beside it is judged like one written out.
-- An agent that runs a person's automation again counts as the agent, so the run asks where the agent has to ask.
-- When an offline change arrives after a newer one, only the fields that are still free to change are written. The others no longer slip in with them.

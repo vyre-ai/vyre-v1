@@ -1,1 +1,0 @@
-- Team: one sentence says who needs you and who is working, each agent says what they are doing, and a link says how many automations run on their own.

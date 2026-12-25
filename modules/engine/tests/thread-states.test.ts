@@ -50,7 +50,7 @@ test("the latest turn of each chat, in one call; failed says why in words with n
   turn(h, "thr_bad", {
     state: "failed",
     error: {
-      code: "provider.down",
+      code: "engine.timeout",
       message: "The AI provider did not answer.",
       traceId: "0123456789abcdef0123456789abcdef",
       next: [],
@@ -67,7 +67,7 @@ test("the latest turn of each chat, in one call; failed says why in words with n
     failedLine: "The AI provider did not answer.",
   });
   assert.equal(by["thr_none"], undefined, "a chat with no turn is absent");
-  assert.ok(!JSON.stringify(out).includes("provider.down") && !JSON.stringify(out).includes("0123456789abcdef"));
+  assert.ok(!JSON.stringify(out).includes("engine.timeout") && !JSON.stringify(out).includes("0123456789abcdef"));
 });
 
 test("only the latest turn counts: a failure that was retried and finished is done", () => {
@@ -108,7 +108,8 @@ test("bounded and plain: at most 200 ids by the contract; a failure with no word
   assert.equal(failedLineOf(null), GENERIC_FAILURE);
   assert.equal(failedLineOf("{not json"), GENERIC_FAILURE);
   assert.equal(failedLineOf(JSON.stringify({ code: "x" })), GENERIC_FAILURE);
-  assert.equal(failedLineOf(JSON.stringify({ message: "a".repeat(500) })).length, 160);
+  assert.equal(failedLineOf(JSON.stringify({ code: "engine.timeout", message: "a".repeat(500) })).length, 160);
+  assert.doesNotMatch(failedLineOf(JSON.stringify({ message: "Olivia's file is gone" })), /Olivia/, "words without a code are nobody's we know");
 });
 
 test("helpers working in the background keep their chat running and on engine.now after its turn ended, and it stops the moment the last one ends (owner's rc.28 report)", async () => {

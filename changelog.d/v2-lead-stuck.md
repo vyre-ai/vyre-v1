@@ -1,1 +1,0 @@
-- Tests: the stuck page test waits until its page is really stuck, so it no longer fails on a quiet machine.

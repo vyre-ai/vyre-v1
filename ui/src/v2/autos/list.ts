@@ -34,15 +34,17 @@ export function headline(rows: readonly Auto[]): { say: string; sub: string } {
   return { say, sub };
 }
 
-/** Whose it is to look after: the agent the automation names, else its owner's assistant. */
+/** Whose it is to look after: the agent the automation names, else its owner's Chief of Staff. */
 export function keeperFor(a: Auto, keepers: readonly Keeper[]): Keeper | undefined {
-  return keepers.find((k) => k.id === a.keeper) ?? (a.keeper === undefined ? keepers.find((k) => k.assistant && k.ownerId === a.ownerId) : undefined);
+    if (a.keeper !== undefined) return keepers.find((k) => k.id === a.keeper);
+  const own = keepers.filter((k) => k.ownerId === a.ownerId);
+  return own.find((k) => k.chief) ?? own.find((k) => k.assistant);
 }
 
 /** A keeper the person looking may not see (someone else\x27s private agent or assistant): said by whose it is. */
 const hidden = (a: Auto, people: ReadonlyMap<string, string>): string => {
   const owner = people.get(a.ownerId);
-  const what = a.keeper === undefined ? "Assistant" : "agent";
+  const what = a.keeper === undefined ? "Chief of Staff" : "agent";
   return owner ? `${owner}\u2019s ${what}` : `A private ${what}`;
 };
 

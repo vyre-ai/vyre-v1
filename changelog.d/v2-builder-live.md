@@ -1,1 +1,0 @@
-- A chat you open while an agent is still answering shows the answer as it is written again, also in a chat with a guest.

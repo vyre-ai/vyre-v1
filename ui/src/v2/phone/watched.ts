@@ -2,7 +2,7 @@
 import type { SurfaceCtx } from '../surface.ts';
 
 /** These say so where the person pressed, with their own words. */
-const OWN_LINE = new Set(['phone.reply', 'phone.approve', 'phone.decide', 'phone.reject', 'phone.rejectWork', 'phone.retry', 'phone.goalStart', 'phone.say', 'phone.mailSend', 'phone.textSend', 'phone.chatMain', 'phone.chatStart']);
+const OWN_LINE = new Set(['phone.reply', 'phone.approve', 'phone.decide', 'phone.reject', 'phone.rejectWork', 'phone.retry', 'phone.goalStart', 'phone.goalExtend', 'phone.goalClose', 'phone.say', 'phone.mailSend', 'phone.textSend', 'phone.chatMain', 'phone.chatStart']);
 
 export const NOT_DONE = 'That did not work. Nothing was changed.';
 

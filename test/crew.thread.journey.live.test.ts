@@ -13,6 +13,7 @@ import { edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { guardCrashes } from "../apps/app/tests/crash-guard.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { boot, hostLog, scriptedModel, stop, waitFor, KEY } from "./support/eco-live.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const git = (cwd: string, ...args: string[]): string => {
   const r = spawnSync("git", args, {
@@ -176,11 +177,7 @@ test("an agent in a channel thread starts helpers: the strip is in the thread, t
     await api("providers.set_space_use", { idempotencyKey: "j-spaceuse", providerId: provider, allow: true });
     await api("engine.pool.status", {});
 
-    lead = await waitFor(async () => {
-      await d.hooks?.pump?.();
-      const r = await api("agents.assistant_of", { personId: (await api("identity.whoami", {})).principal.id });
-      return typeof r.agentId === "string" ? (r.agentId as string) : null;
-    }, 40_000);
+    lead = await ownAgent(api);
     channel = (
       await api("channels.create", {
         name: "quotes",

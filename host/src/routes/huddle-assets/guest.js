@@ -26,7 +26,7 @@ let events = null; // the AbortController of the stream
 let muted = false;
 let servers = [];
 
-const nameOf = (p) => (p.who === me ? "You" : (names[p.who] ?? p.name ?? (p.kind === "agent" ? "An assistant" : p.kind === "outside" ? "A guest" : "Someone")));
+const nameOf = (p) => (p.who === me ? "You" : (names[p.who] ?? p.name ?? (p.kind === "agent" ? "An agent" : p.kind === "outside" ? "A guest" : "Someone")));
 function draw(huddle) {
   const ul = $("people");
   ul.textContent = "";

@@ -1,1 +1,0 @@
-- An agent's page shows its chats as Main chat, Only you, Shared and In projects, with what waits for you, a Huddle link, and a box that sends to your main chat.

@@ -85,7 +85,7 @@ export function entryFor(place: PlaceId, hash: string): Entry {
   if (t.subject && DESKTOP_KINDS[t.subject.type]) return subjectEntry(tabOf(place), t.subject);
   // an Ask link (chats.conversation or chats.ask with an agent): the hash is the whole route, so it is kept as it is
   if (place === "chats" && (t.screen === "chats.conversation" || t.screen === "chats.ask") && !t.subject)
-    return { tab: "chats", screen: `ask:${encodeURIComponent(hash)}`, title: "Assistant" };
+    return { tab: "chats", screen: `ask:${encodeURIComponent(hash)}`, title: "Chief of Staff" };
   // an agent's page is a screen of its own on the Chats tab, so it has the shell's Back bar like every other opened thing (the owner: "no place to go back from when you open agent details")
   if (place === "chats" && t.screen === "chats.agent-page" && t.args.agentId)
     return { tab: "chats", screen: `agent:${t.args.agentId}`, title: "Agent" };

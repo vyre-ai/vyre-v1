@@ -1,1 +1,0 @@
-- A name missing from the server's answers no longer stops the whole app; the assistant then reads Assistant.

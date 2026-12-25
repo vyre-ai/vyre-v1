@@ -1,1 +1,0 @@
-An agent in a group chat can ask for a missing key when one admin is not in that chat. Only the admins who may read the chat are asked. When it asks again in another chat, that chat shows only the reason given there, and an admin who may read it by now is asked too.

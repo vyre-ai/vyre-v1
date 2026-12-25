@@ -69,7 +69,7 @@ export function sender(k: FileScope, io: Page): { doRestore(n: number): void; no
         S.sent = to?.thread ? { name: to.name ?? "Chat", thread: to.thread } : null;
         if (to?.agentId && to.thread && typeof to.seq === "number") {
           S.note = "";
-          io.asked({ agentId: to.agentId, name: to.name ?? "", thread: to.thread, seq: to.seq, n, before, at: ctx.now() });
+          io.asked({ agentId: to.agentId, name: to.name ?? "", title: F.name, thread: to.thread, seq: to.seq, n, before, at: ctx.now() });
           return;
         }
         S.note = `Sent to ${to?.name ?? "your agent"}. Nothing has changed yet.`;

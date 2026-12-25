@@ -68,6 +68,7 @@ function app(): { reg: ReturnType<typeof createRegistry>; log: string[]; press: 
         const page = el as { drawnBy?: string };
         if (page.drawnBy) log.push(`${name} drawn on the page of ${page.drawnBy}`);
         page.drawnBy = name;
+        if (ctx.ownBox && (name === "view" || name === "phone")) log.push(`${name} shows its own box`);
         if (name === "phone") press.open = (t) => ctx.onOpen(t as never);
         else press.over = (t) => ctx.onOpen(t as never);
         press.act = (a) => ctx.onAction(a as never);
@@ -155,6 +156,9 @@ test("a file found on the phone opens over it, with a Back that returns", async 
     await act(async () => press.open({ kind: "file", id: "f1" }));
     await settle();
     assert.ok(log.some((l) => l.startsWith("view mount")), log.join());
+    // the phone has no box around the page, so the page shows its own; the phone screen under it does not
+    assert.ok(log.includes("view shows its own box"), log.join());
+    assert.ok(!log.includes("phone shows its own box"));
     const back = find(r.container as unknown as Node, "phone-over-back");
     assert.ok(back);
     // the frame and its Back follow the phone's dark setting (the stub window answers yes to every media question)
@@ -172,7 +176,7 @@ test("the bar with Back over a file has the page's own colours, light or dark", 
     await inWindow(true, "/v2", async () => {
       const { reg, press } = app();
       const r = createRoot();
-      await act(async () => r.render(<RoutedPhone reg={reg} sample={false} theme={theme} onReady={undefined} first="" onAction={() => undefined} start={undefined} />));
+      await act(async () => r.render(<RoutedPhone reg={reg} theme={theme} onReady={undefined} first="" onAction={() => undefined} start={undefined} />));
       await settle();
       await act(async () => press.open({ kind: "file", id: "f1" }));
       await settle();

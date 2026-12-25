@@ -9,6 +9,7 @@ import { loadConfig } from "../../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../../host/src/daemon/daemon.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
 import { until } from "./mail-world.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 export type Who = { name: string; id: string; token: string };
 export type Task = { id: string; title: string; kind: string; state: string; summary?: string; why?: string; assigned?: unknown; approver?: unknown; reviewer?: unknown; responsible?: unknown; blocks?: unknown; workingNotes?: Record<string, string> };
@@ -55,8 +56,7 @@ async function fresh(extra: Record<string, unknown>, fn: (d: Daemon, owner: Who,
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-const assistantOf = (d: Daemon, who: Who): Promise<string> =>
-  pumped(d, "their assistant", async () => (await ok(d, who.token, "agents.list", { section: "personal", limit: 100 })).agents.find((a) => a.ownerId === who.id && a.role === "assistant")?.agentId ?? null);
+const assistantOf = (d: Daemon, who: Who): Promise<string> => ownAgent((cap, input) => ok(d, who.token, cap, input));
 
 /** A fresh Space whose owner has a stand-in OpenAI account on their assistant: model turns are real, only the vendor is local. */
 export async function modelled(fn: (d: Daemon, owner: Who, lead: string, v: Awaited<ReturnType<typeof vendor>>) => Promise<void>): Promise<void> {

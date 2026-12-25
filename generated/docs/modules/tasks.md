@@ -6,7 +6,7 @@ Requires: nothing.
 
 ## Capabilities (46)
 
-- [tasks.act](../capabilities/tasks.act.md): Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once
+- [tasks.act](../capabilities/tasks.act.md): Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on
 - [tasks.agent_on_it](../capabilities/tasks.agent_on_it.md): Say an agent is on a task for its assignee: it moves to Doing and reads "<Agent> is on it for you". Only they or the host
 - [tasks.archive](../capabilities/tasks.archive.md): Put away a task that no longer matters, with why; back: true puts it back. Not deleted
 - [tasks.ask](../capabilities/tasks.ask.md): Ask a question while you work: an Answer task opens for the requester or a named person and your work waits. You are woken when it is answered or cancelled
@@ -30,12 +30,12 @@ Requires: nothing.
 - [tasks.get](../capabilities/tasks.get.md): Read one task with blocks, slots, links, notes and followers
 - [tasks.held_revise](../capabilities/tasks.held_revise.md): Rewrite the card of a held act and the hash its approval is bound to (the Gate's edit of a held message; not for a person or an agent to call)
 - [tasks.history](../capabilities/tasks.history.md): Activity of a task: transitions, hand-overs, notes, sends back; newest first
-- [tasks.index](../capabilities/tasks.index.md): A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing
+- [tasks.index](../capabilities/tasks.index.md): A scope's long list: a light row per task, newest first; send the last rev and an unchanged list answers nothing
 - [tasks.links.add](../capabilities/tasks.links.add.md): Link a record or file to a task. In a project, everybody who can open the project sees the task and its chat
 - [tasks.links.remove](../capabilities/tasks.links.remove.md): Remove a record or file link
 - [tasks.list](../capabilities/tasks.list.md): List tasks by scope (mine, given by me, following, a record, a run) and filters
 - [tasks.my_work](../capabilities/tasks.my_work.md): My work: the full list in sections Open, Assigned by me, Done
-- [tasks.needs_you](../capabilities/tasks.needs_you.md): Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, overdue or blocking
+- [tasks.needs_you](../capabilities/tasks.needs_you.md): Needs you: requests I must decide; tasks due today, overdue, blocking
 - [tasks.plan](../capabilities/tasks.plan.md): Break work into a parent (new or existing) and children in one step, each with brief, what done means, owner and dependencies. A child starts when they are done; the parent hears only when all are done or one is blocked or asks
 - [tasks.release](../capabilities/tasks.release.md): Give a taken task back to its group or role
 - [tasks.restore](../capabilities/tasks.restore.md): Bring a deleted task back
@@ -46,7 +46,7 @@ Requires: nothing.
 - [tasks.still_needed](../capabilities/tasks.still_needed.md): The card Still need these?: tasks the Space cannot tell about (a guessed moment passed), each with why it is asked; at most seven, oldest first
 - [tasks.submit](../capabilities/tasks.submit.md): Hand in your part with outputs and a one-line summary; it goes to the Reviewer, else Approver, else Done
 - [tasks.take](../capabilities/tasks.take.md): Take a group or role task; the first Take locks it
-- [tasks.transition](../capabilities/tasks.transition.md): Move a task to a new status (the only writer of status); checks the state table and reviewer/approver rules
+- [tasks.transition](../capabilities/tasks.transition.md): Move a task to a new status; checks the state table and reviewer/approver rules
 - [tasks.unarchive](../capabilities/tasks.unarchive.md): Put an archived task back
 - [tasks.update](../capabilities/tasks.update.md): Edit title, summary, why, due, effort or blocks, or link its thread if none (status: tasks.transition)
 - [tasks.withdraw](../capabilities/tasks.withdraw.md): Withdraw open requests whose source chat or run stopped or whose item changed, or let one task go, with a note

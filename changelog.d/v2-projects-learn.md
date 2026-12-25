@@ -1,1 +1,0 @@
-Work found in your old Claude Code and Codex chats now stands on your own Home as cards. Open one to see what it was about and which chats it came from, continue a chat, or make it a project. Nothing starts by itself.

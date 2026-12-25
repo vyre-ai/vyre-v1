@@ -2,7 +2,7 @@
 // with the file attached and whatever was marked in it quoted. The page says it went only after the server has the message.
 import { DataError } from "../provider/types.ts";
 import type { LiveMap } from "../provider/types.ts";
-import { assistantOf } from "../shell/live.ts";
+import { assistantOf } from "../shell/assistant.ts";
 
 export interface SayIn {
   file: string;

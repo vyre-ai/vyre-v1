@@ -17,6 +17,7 @@ import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { githubEnv } from "../modules/engine/github-session.ts";
 import { fakeGithubGit } from "../host/tests/helpers/fake-github-git.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const KEYS = {
   personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
@@ -168,14 +169,7 @@ test(
           key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
         }),
       });
-      const assistant = await waitFor(d, async () => {
-        const l = (await call(d, token, "agents.list", { section: "personal", limit: 100 })).data.agents as Array<{
-          agentId: string;
-          ownerId: string;
-          role?: string;
-        }>;
-        return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-      });
+      const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
       const threadId = (
         await call(d, token, "chat.start", {
           kind: "chat",

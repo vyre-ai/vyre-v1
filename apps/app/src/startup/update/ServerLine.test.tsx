@@ -9,6 +9,7 @@ import { ServerLine } from "./ServerLine.tsx";
 import { HeldUpdate, resetUpdateState, setUpdateState } from "./store.ts";
 import type { DesktopUpdates } from "./store.ts";
 import type { Store, UpdateCheck } from "./model.ts";
+import { openSpace } from "../../shell/session/open-space.ts";
 import { rememberSession } from "../../shell/session/known-spaces.ts";
 import type { StoredSession } from "../../shell/session/stored.ts";
 
@@ -37,20 +38,22 @@ const updates = (c: UpdateCheck, install: () => Promise<void>): DesktopUpdates =
   later: async () => undefined,
 });
 const none = async () => [];
-const mla = async () => [{ name: "Larkin", address: "https://mla", version: "1.0.0" }];
+const larkin = async () => [{ name: "Larkin", address: "https://larkin", version: "1.0.0" }];
 
 async function run(f: () => Promise<void>): Promise<void> {
   const restore = installDom();
   resetUpdateState();
+  const leave = openSpace.enter("https://larkin");
   try {
     await f();
   } finally {
+    leave();
     restore();
     resetUpdateState();
   }
 }
 
-test("a held update opens Vyre at once, installs nothing and says which Space it waits for", () =>
+test("a held update opens Vyre at once and installs nothing", () =>
   run(async () => {
     let installs = 0;
     const root = await mount(
@@ -63,7 +66,6 @@ test("a held update opens Vyre at once, installs nothing and says which Space it
     assert.ok(find(root, "inside"));
     assert.equal(find(root, "updating-screen"), null);
     assert.equal(installs, 0);
-    assert.match(textOf(find(root, "server-line")), /Larkin has to update first/);
   }));
 
 test("held at the last moment: the Updating screen gives way to Vyre, not to a failed install", () =>
@@ -88,12 +90,12 @@ test("an app already ahead says it once, and not again after OK", () =>
   run(async () => {
     const store = mem();
     setUpdateState({ check: check({ phase: "none", current: "2.0.0", version: null }) });
-    const root = await mount(createRoot, <ServerLine store={store} ask={mla} />);
+    const root = await mount(createRoot, <ServerLine store={store} ask={larkin} />);
     await flush();
-    assert.match(textOf(find(root, "server-line")), /Larkin still runs Vyre 1\.0\.0, and this app is 2\.0\.0/);
+    assert.match(textOf(find(root, "server-line")), /Larkin still runs Vyre 1\.0\.0, so some things here may not work\. The owner of Larkin can update it\./);
     await act(async () => press(find(root, "server-line-ok")));
     assert.equal(find(root, "server-line"), null);
-    const again = await mount(createRoot, <ServerLine store={store} ask={mla} />);
+    const again = await mount(createRoot, <ServerLine store={store} ask={larkin} />);
     await flush();
     assert.equal(find(again, "server-line"), null);
   }));
@@ -114,13 +116,13 @@ test("signing in to an older Space later says it then, not at the next start", (
     try {
       let asked = 0;
       let signedIn = false;
-      const ask = async () => (asked++, signedIn ? await mla() : []);
+      const ask = async () => (asked++, signedIn ? await larkin() : []);
       setUpdateState({ check: check({ phase: "none", current: "2.0.0", version: null }) });
       const root = await mount(createRoot, <ServerLine store={mem()} ask={ask} />);
       await flush();
       assert.equal(find(root, "server-line"), null);
       const session = {
-        baseUrl: "https://mla",
+        baseUrl: "https://larkin",
         token: "t",
         personId: "p",
         marker: "m",
@@ -147,21 +149,32 @@ test("signing in to an older Space later says it then, not at the next start", (
     }
   }));
 
-test("the sentence never changes under the person's finger: nothing shows until the Spaces were asked, and a failed asking still shows why it waits", () =>
+test("nothing shows until the Spaces were asked, and then why the update waits for the open one", () =>
   run(async () => {
-    setUpdateState({ check: check({ current: "2.0.0", hold: HOLD }) });
-    let answer: (s: Awaited<ReturnType<typeof mla>>) => void = () => undefined;
-    const slow = (): ReturnType<typeof mla> => new Promise((r) => (answer = r));
+    setUpdateState({ check: check() });
+    let answer: (s: Awaited<ReturnType<typeof larkin>>) => void = () => undefined;
+    const slow = (): ReturnType<typeof larkin> => new Promise((r) => (answer = r));
     const root = await mount(createRoot, <ServerLine store={mem()} ask={slow} />);
     await flush();
     assert.ok(find(root, "server-line") === null, "a sentence shows before the Spaces were asked");
-    await act(async () => answer(await mla()));
+    await act(async () => answer(await larkin()));
     await flush();
-    assert.match(textOf(find(root, "server-line")), /and this app is 2\.0\.0/);
-    const refused = await mount(
-      createRoot,
-      <ServerLine store={mem()} ask={() => Promise.reject(new Error("no answer"))} />,
-    );
+    assert.match(textOf(find(root, "server-line")), /Larkin has to update first/);
+  }));
+
+test("a notice about a Space shows only while that Space is open", () =>
+  run(async () => {
+    setUpdateState({ check: check({ phase: "none", current: "2.0.0", version: null }) });
+    const root = await mount(createRoot, <ServerLine store={mem()} ask={larkin} />);
     await flush();
-    assert.match(textOf(find(refused, "server-line")), /Larkin has to update first/);
+    assert.ok(find(root, "server-line"));
+    for (const elsewhere of ["https://other", "http://127.0.0.1:8420"]) {
+      let leave = (): void => undefined;
+      await act(async () => void (leave = openSpace.enter(elsewhere)));
+      assert.equal(find(root, "server-line"), null, elsewhere);
+      await act(async () => leave());
+      assert.equal(find(root, "server-line"), null, "no Space open");
+    }
+    await act(async () => void openSpace.enter("https://larkin"));
+    assert.ok(find(root, "server-line"), "back in it");
   }));

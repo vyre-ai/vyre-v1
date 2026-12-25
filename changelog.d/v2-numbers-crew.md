@@ -1,1 +1,0 @@
-- An agent can start a helper in a chat again without asking you first. Since mid-December this waited for an approval, so the helper never started.

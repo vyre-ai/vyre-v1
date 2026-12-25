@@ -9,14 +9,7 @@ import { fileURLToPath } from "node:url";
 import { CALL_PARTS, LOGIC_MODULES } from "./way-lists.ts";
 import { decide, type Change, type Way } from "./way.ts";
 
-const c = (file: string, added: string[] = ["const a = 1;"], removed: string[] = [], more: Partial<Change> = {}): Change => ({
-  file,
-  added,
-  removed,
-  gone: false,
-  link: false,
-  ...more,
-});
+const c = (file: string, added: string[] = ["const a = 1;"], removed: string[] = [], more: Partial<Change> = {}): Change => ({ file, added, removed, gone: false, link: false, ...more });
 const way = (...changes: Change[]): Way => decide(changes).way;
 const each = (want: Way, files: string[]): void => {
   for (const f of files) assert.equal(way(c(f)), want, f);

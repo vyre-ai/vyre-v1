@@ -35,6 +35,7 @@ import type { PostAs } from "./handlers/bridge.ts";
 import { CLI_DRIVERS } from "./node-turns.ts";
 import { mintId } from "./projections.ts";
 import type { Db } from "./projections.ts";
+import { safeReason } from "../../lib/engine-said.ts";
 
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
 
@@ -195,7 +196,7 @@ export function createCompactor(d: CompactDeps) {
       }
     } catch (e) {
       failed = "engine.cli_error";
-      d.log?.("a compact failed", { threadId: req.threadId, error: e instanceof Error ? e.message : String(e) });
+      d.log?.("a compact failed", { threadId: req.threadId, error: safeReason(failed, e instanceof Error ? e.message : String(e)) });
     } finally {
       if (failed !== null && failed !== "engine.nothing_to_compact" && failed !== "engine.compact_unsupported")
         await session.cancel().catch(() => undefined);

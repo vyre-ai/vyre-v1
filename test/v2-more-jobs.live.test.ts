@@ -47,7 +47,7 @@ async function backTo(page: Page, started: string): Promise<void> {
   await page.locator('button[data-act="more"]').last().waitFor({ timeout: 15_000 });
 }
 
-test("jobs behind More: delete a chat, rename a project, export records, change an automation step", { timeout: 100_000 }, async (t) => {
+test("jobs behind More: delete a chat, rename a project, export records, change an automation step", { timeout: 240_000 }, async (t) => {
   const s = await session(t);
   if (!s) return;
   const { page, web } = s;
@@ -59,19 +59,62 @@ test("jobs behind More: delete a chat, rename a project, export records, change 
       if (!agentId) await page.waitForTimeout(100);
     }
 
+    // a chat on its own, and a channel there is to join: one made and then left
+    const solo = async (key: string): Promise<string> => (await s.call("chat.start", { kind: "chat", agentIds: [agentId], title: "Solo chat", idempotencyKey: key })).thread.threadId;
+    const open = (await s.call("channels.create", { name: "harbour-news", visibility: "public", idempotencyKey: "news" })).channel;
+    await s.call("channels.leave", { channelId: open.channelId });
+    const named = async (name: string): Promise<{ mainThreadId: string; visibility: string; members: unknown[] } | undefined> => (await s.call("channels.list", {})).channels.find((c: { name: string }) => c.name === name);
+
+    for (const [wide, width, height] of [["computer", 1440, 900], ["phone", 420, 800]] as const) {
+      const phone = wide === "phone";
+      const menu = phone ? 'button[data-a="chatmenu"]' : 'button[data-act="cmopen"]';
+      const press = (a: string): string => (phone ? `button[data-a="${a}"]` : `button[data-act="${a}"]`);
+      const field = phone ? 'input[data-in="cmname"]' : "#rm-cmname";
+      await job(t, page, `make a channel from the chat menu on the ${wide}`, async () => {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${web.origin}/v2/c/${await solo(`mk-${wide}`)}`);
+        await page.locator(menu).click({ timeout: 20_000 });
+        await page.locator(press("cmjoin")).click({ timeout: 5_000 });
+        await page.locator(press("cmnew")).click({ timeout: 10_000 });
+        await page.locator(field).pressSequentially(`Rivera ${wide}`);
+        await page.locator(`${press("cmvis")}[data-k="invite"]`).click({ timeout: 5_000 });
+        for (const colorScheme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.screenshot({ path: `${SHOTS}/channel-new-${wide}-${colorScheme}.png` });
+        }
+        await page.locator(press("cmcreate")).click({ timeout: 5_000 });
+        const made = await until(async () => (await named(`rivera-${wide}`)) ?? null, "the channel is made");
+        assert.equal(made.visibility, "invite");
+        await page.waitForURL((u: URL) => u.pathname.includes(made.mainThreadId), { timeout: 10_000 });
+        await page.getByText(`rivera-${wide}`, { exact: true }).first().waitFor({ timeout: 10_000 });
+        await page.screenshot({ path: `${SHOTS}/channel-made-${wide}.png` });
+      });
+      await job(t, page, `join a channel from the chat menu on the ${wide}`, async () => {
+        await page.goto(`${web.origin}/v2/c/${await solo(`jn-${wide}`)}`);
+        await page.locator(menu).click({ timeout: 20_000 });
+        await page.locator(press("cmjoin")).click({ timeout: 5_000 });
+        const line = page.locator(`${press("cmchan")}[data-id="${open.channelId}"]`);
+        await line.waitFor({ timeout: 10_000 });
+        await page.screenshot({ path: `${SHOTS}/channel-list-${wide}.png` });
+        await line.click();
+        await page.waitForURL((u: URL) => u.pathname.includes(open.mainThreadId), { timeout: 10_000 });
+        assert.ok((await named("harbour-news"))!.members.length > 0, "joined");
+        await s.call("channels.leave", { channelId: open.channelId });
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
     await job(t, page, "delete a chat", async () => {
       const id = (await s.call("chat.start", { kind: "chat", agentIds: [agentId], title: "Harbour renewal chat", idempotencyKey: "c" })).thread.threadId;
       assert.ok(JSON.stringify(await s.call("threads.list", {})).includes(id), "the new chat is listed");
-      const started = await behindMore(page, web.origin, `/v2/c/${id}`, "Rename, delete or add people");
-      await page.getByTestId("more-button").click({ timeout: 15_000 });
-      await page.getByRole("menuitem", { name: "More", exact: true }).click({ timeout: 5_000 });
-      await page.getByTestId("menu-item-Delete chat").click({ timeout: 5_000 });
+      // the chat's own menu does this now: a chat has no More button
+      await page.goto(`${web.origin}/v2/c/${id}`);
+      await page.locator('button[data-act="cmopen"]').click({ timeout: 20_000 });
+      await page.locator('button[data-act="cmact"][data-k="delete"]').click({ timeout: 5_000 });
       await page.getByText("Delete this chat?").waitFor({ timeout: 5_000 });
-      await page.getByTestId("menu-item-Delete chat").click({ timeout: 5_000 });
+      await page.locator('button[data-act="cmyes"]').click({ timeout: 5_000 });
       await until(async () => (JSON.stringify(await s.call("threads.list", {})).includes(id) ? null : true), "the chat leaves the list");
-      // The chat that was here is gone, so only the way back is checked, not its window.
-      await page.getByTestId("back-to-vyre").click({ timeout: 5_000 });
-      await page.waitForURL((u: URL) => u.pathname + u.search === started, { timeout: 10_000 });
     });
 
     await job(t, page, "rename a project", async () => {

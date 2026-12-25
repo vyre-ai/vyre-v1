@@ -11,7 +11,7 @@ export const title = "Sites ready";
 const M = 60_000;
 const base = {
   kind: "app",
-  owner: "usr_anem",
+  owner: "usr_amal",
   access: "space",
   blocked: false,
   deployed: true,
@@ -23,7 +23,7 @@ const dep = (id: string, o: Record<string, unknown>) => ({
   siteId: "sit_cx",
   env: "production",
   at: SAMPLE_NOW - 5 * M,
-  by: "usr_anem",
+  by: "usr_amal",
   ...o,
 });
 
@@ -104,7 +104,7 @@ function sites(view: string) {
         state: "failed",
         at: SAMPLE_NOW - 50 * M,
         finishedAt: SAMPLE_NOW - 48 * M,
-        by: "usr_anem",
+        by: "usr_amal",
         problem: "It stopped because STRIPE_KEY is not set. Add it from the Vault.",
         fix: "set_env",
       },
@@ -167,7 +167,7 @@ export default function Mount(): ReactNode {
     const rows = sites(view);
     const s = createSampleApps({ deferred: [], sites: rows as never });
     const names: Record<string, string> = {
-      usr_anem: "Anem Fatima",
+      usr_amal: "Amal Faris",
       usr_rhoda: "Rhoda Ali",
       usr_ilian: "Ilian Ibarra",
     };
@@ -299,7 +299,7 @@ export default function Mount(): ReactNode {
       return a ? a(input as Record<string, unknown>) : call(cap, input);
     };
     s.data.nameOf = (id) => names[id] ?? id;
-    s.data.me = { id: "usr_anem", name: "Anem Fatima" };
+    s.data.me = { id: "usr_amal", name: "Amal Faris" };
     (s.data as unknown as { peek?: unknown }).peek = undefined;
     return s.data;
   }, [q, view]);

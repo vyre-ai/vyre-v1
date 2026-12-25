@@ -100,26 +100,35 @@ export function createActing(o: {
           });
       } catch (e) {
         node.name = was;
-        o.note.say(sentence(e));
+        /* after Enter the field comes back with their words; after a press elsewhere it must not pull them back */
+        if (backToTile) typing = { node, typed: name, sel: [0, name.length], made, fresh: true };
+        o.note.say(backToTile ? sentence(e) : `${sentence(e)} It is still called ${was}.`);
       }
       await o.refresh();
     }
-    if (backToTile) tileOf(node.id)?.focus();
+    if (backToTile && !typing) tileOf(node.id)?.focus();
   }
 
   async function newFolder(): Promise<void> {
     const to = o.target();
     if (!to) return;
+    // asked for on the front: it is made in the person's own folder, which opens at once so they can name it
+    if (!o.path().length) {
+      o.open("folder", to.id, to.name);
+      await o.refresh();
+    }
+    // names already on the screen are passed over, so a press is one call; the server still refuses a name taken meanwhile
+    const taken = new Set(o.nodes().map((x) => x.name));
     let made: { folder: { folderId: string; name: string } } | null = null;
-    for (let n = 1; !made; n++) {
+    for (let n = 1, tries = 0; !made; n++) {
+      const name = n === 1 ? "New folder" : `New folder ${n}`;
+      if (taken.has(name)) continue;
       try {
-        made = await act<{ folder: { folderId: string; name: string } }>("files.place.newFolder", { parentId: to.id, name: n === 1 ? "New folder" : `New folder ${n}` });
+        made = await act<{ folder: { folderId: string; name: string } }>("files.place.newFolder", { parentId: to.id, name });
       } catch (e) {
-        if ((e as { code?: string }).code !== "validation.duplicate" || n >= 20) return o.note.say(sentence(e));
+        if ((e as { code?: string }).code !== "validation.duplicate" || ++tries >= 20) return o.note.say(sentence(e));
       }
     }
-    // asked for on the front: it is made in the person's own folder, which opens so they can name it
-    if (!o.path().length) o.open("folder", to.id, to.name);
     await o.refresh();
     const id = made.folder.folderId;
     const node = o.nodes().find((x) => x.id === id);

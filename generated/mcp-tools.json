@@ -19081,6 +19081,163 @@
     },
     {
       "blocks": [],
+      "cap": "dashboard.discard",
+      "deferred": true,
+      "description": "Drop your own draft of the Dashboard page",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "dashboard_discard",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "dashboard.get",
+      "deferred": true,
+      "description": "The Dashboard page you see: your own draft if you have one, else the company's",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "dashboard_get",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "dashboard.publish",
+      "deferred": true,
+      "description": "Make your draft everyone's Dashboard page; only for who manages the Space",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "draftAt": {
+            "description": "An agent sends the draftAt it last got from dashboard.get or dashboard.save",
+            "examples": [
+              1760000000000
+            ],
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "dashboard_publish",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "dashboard.save",
+      "deferred": true,
+      "description": "Keep your own draft of the Dashboard page; nobody else sees it",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "page": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "examples": [
+                        "Booked call"
+                      ],
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "size": {
+                      "maximum": 84,
+                      "minimum": 28,
+                      "type": "integer"
+                    },
+                    "x": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "y": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "x",
+                    "y",
+                    "size"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              "links": {
+                "items": {
+                  "properties": {
+                    "from": {
+                      "examples": [
+                        "Booked call"
+                      ],
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "to": {
+                      "examples": [
+                        "Booked call"
+                      ],
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "verb": {
+                      "examples": [
+                        "brings"
+                      ],
+                      "maxLength": 40,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "verb"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 120,
+                "type": "array"
+              }
+            },
+            "required": [
+              "items",
+              "links"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "type": "object"
+      },
+      "name": "dashboard_save",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "devices.get",
       "deferred": false,
       "description": "One device with its sessions",
@@ -26282,7 +26439,8 @@
             "enum": [
               "everyone",
               "project",
-              "me"
+              "me",
+              "topic"
             ],
             "type": "string"
           },
@@ -26295,6 +26453,13 @@
           },
           "q": {
             "maxLength": 200,
+            "type": "string"
+          },
+          "topicId": {
+            "examples": [
+              "top_a1b2c3"
+            ],
+            "pattern": "^top_[a-z0-9]+$",
             "type": "string"
           }
         },
@@ -26424,7 +26589,8 @@
             "enum": [
               "everyone",
               "project",
-              "me"
+              "me",
+              "topic"
             ],
             "type": "string"
           },
@@ -26439,11 +26605,41 @@
             "description": "Your skill to share; needs jobs",
             "maxLength": 100,
             "type": "string"
+          },
+          "topic": {
+            "description": "Topic; made if new",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "topicFor": {
+            "enum": [
+              "everyone",
+              "people",
+              "me"
+            ],
+            "type": "string"
+          },
+          "topicId": {
+            "examples": [
+              "top_a1b2c3"
+            ],
+            "pattern": "^top_[a-z0-9]+$",
+            "type": "string"
+          },
+          "topicPeople": {
+            "items": {
+              "examples": [
+                "usr_a1b2c3"
+              ],
+              "pattern": "^usr_[a-z0-9]+$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
           }
         },
         "required": [
           "body",
-          "place",
           "idempotencyKey"
         ],
         "type": "object"
@@ -29607,7 +29803,7 @@
       "blocks": [],
       "cap": "goals.extend",
       "deferred": false,
-      "description": "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner began with their own message)",
+      "description": "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner's own message began)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -29829,7 +30025,7 @@
       "blocks": [],
       "cap": "goals.pause",
       "deferred": false,
-      "description": "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner began with their own message)",
+      "description": "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -30173,7 +30369,7 @@
       "blocks": [],
       "cap": "goals.stop",
       "deferred": false,
-      "description": "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner began with their own message)",
+      "description": "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -30183,6 +30379,9 @@
             ],
             "pattern": "^gol_[a-z0-9]+$",
             "type": "string"
+          },
+          "onlyMissed": {
+            "type": "boolean"
           },
           "reason": {
             "type": "string"
@@ -50631,6 +50830,68 @@
     },
     {
       "blocks": [],
+      "cap": "numbers.approve",
+      "deferred": true,
+      "description": "A person who manages the Space makes a suggested meaning the company's",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "suggestionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "suggestionId"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_approve",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.dismiss",
+      "deferred": true,
+      "description": "Turn down a suggested meaning (a person who manages the Space, or who suggested it)",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "suggestionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "suggestionId"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_dismiss",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "numbers.get",
       "deferred": false,
       "description": "What one number means: the company's rule, a suggestion waiting, your own meaning",
@@ -50668,6 +50929,75 @@
       },
       "name": "numbers_list",
       "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.mine",
+      "deferred": true,
+      "description": "Your own meaning for a number, used only for your own answers; leave sentence and rule out to drop it",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rule": {
+            "properties": {
+              "by": {
+                "description": "records: the date field that says when it happened. With it the number is how many happened in a period; without it, how many there are today",
+                "type": "string"
+              },
+              "filter": {
+                "description": "Any JSON value"
+              },
+              "kind": {
+                "enum": [
+                  "records",
+                  "typed"
+                ],
+                "type": "string"
+              },
+              "sum": {
+                "description": "records: add up this number or money field in place of counting rows",
+                "type": "string"
+              },
+              "type": {
+                "description": "records: the list it is counted from",
+                "examples": [
+                  "meeting"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "sentence": {
+            "description": "What it means, in words a person reads",
+            "examples": [
+              "A call the client agreed to, counted on the day of the call"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_mine",
+      "planMode": "blocked",
       "toolset": "records",
       "v": 1
     },
@@ -50757,6 +51087,46 @@
       },
       "name": "numbers_things",
       "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "numbers.type",
+      "deferred": true,
+      "description": "A person types in a number that no list holds",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "examples": [
+              "booked call"
+            ],
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "on": {
+            "description": "A day, YYYY-MM-DD",
+            "examples": [
+              "2026-12-01"
+            ],
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "numbers_type",
+      "planMode": "blocked",
       "toolset": "records",
       "v": 1
     },
@@ -69686,7 +70056,7 @@
       "blocks": [],
       "cap": "tasks.act",
       "deferred": false,
-      "description": "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on at once",
+      "description": "Act on a request at its source: approve, reject, send back, answer or resolve, with a note; the chat or run goes on",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -70521,7 +70891,7 @@
       "blocks": [],
       "cap": "tasks.index",
       "deferred": false,
-      "description": "A scope's long list in one read: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
+      "description": "A scope's long list: a light row per task, newest first; send the last rev and an unchanged list answers nothing",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -70810,10 +71180,17 @@
       "blocks": [],
       "cap": "tasks.needs_you",
       "deferred": false,
-      "description": "Needs you: my Ready Approve, Review, Answer and Unblock tasks, plus due today, overdue or blocking",
+      "description": "Needs you: requests I must decide; tasks due today, overdue, blocking",
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "askedIn": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          },
           "limit": {
             "maximum": 200,
             "minimum": 1,
@@ -70966,7 +71343,7 @@
       "blocks": [],
       "cap": "tasks.transition",
       "deferred": false,
-      "description": "Move a task to a new status (the only writer of status); checks the state table and reviewer/approver rules",
+      "description": "Move a task to a new status; checks the state table and reviewer/approver rules",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -75033,6 +75410,341 @@
       "name": "transcript_search",
       "planMode": "allowed",
       "toolset": "chats",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.add",
+      "deferred": true,
+      "description": "Add a slide to the TV",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "slide": {
+            "properties": {
+              "as": {
+                "enum": [
+                  "number",
+                  "bar",
+                  "places"
+                ],
+                "type": "string"
+              },
+              "by": {
+                "description": "A day, YYYY-MM-DD",
+                "examples": [
+                  "2026-12-31"
+                ],
+                "maxLength": 10,
+                "minLength": 10,
+                "type": "string"
+              },
+              "colour": {
+                "enum": [
+                  "coral",
+                  "tangerine",
+                  "honey",
+                  "peach",
+                  "moss",
+                  "lagoon",
+                  "sky",
+                  "rose",
+                  "cocoa",
+                  "berry",
+                  "stone"
+                ],
+                "type": "string"
+              },
+              "date": {
+                "description": "A day, YYYY-MM-DD",
+                "examples": [
+                  "2026-12-31"
+                ],
+                "maxLength": 10,
+                "minLength": 10,
+                "type": "string"
+              },
+              "goal": {
+                "minimum": 1,
+                "type": "number"
+              },
+              "kind": {
+                "enum": [
+                  "number",
+                  "text",
+                  "clock",
+                  "countdown"
+                ],
+                "type": "string"
+              },
+              "number": {
+                "description": "number: which number",
+                "examples": [
+                  "booked call"
+                ],
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              "period": {
+                "enum": [
+                  "today",
+                  "week",
+                  "month",
+                  "quarter",
+                  "year"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "maximum": 600,
+                "minimum": 5,
+                "type": "integer"
+              },
+              "text": {
+                "description": "text: the words; countdown: what it counts to",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 60,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "slide"
+        ],
+        "type": "object"
+      },
+      "name": "tv_add",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.change",
+      "deferred": true,
+      "description": "Replace one slide",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slide": {
+            "properties": {
+              "as": {
+                "enum": [
+                  "number",
+                  "bar",
+                  "places"
+                ],
+                "type": "string"
+              },
+              "by": {
+                "description": "A day, YYYY-MM-DD",
+                "examples": [
+                  "2026-12-31"
+                ],
+                "maxLength": 10,
+                "minLength": 10,
+                "type": "string"
+              },
+              "colour": {
+                "enum": [
+                  "coral",
+                  "tangerine",
+                  "honey",
+                  "peach",
+                  "moss",
+                  "lagoon",
+                  "sky",
+                  "rose",
+                  "cocoa",
+                  "berry",
+                  "stone"
+                ],
+                "type": "string"
+              },
+              "date": {
+                "description": "A day, YYYY-MM-DD",
+                "examples": [
+                  "2026-12-31"
+                ],
+                "maxLength": 10,
+                "minLength": 10,
+                "type": "string"
+              },
+              "goal": {
+                "minimum": 1,
+                "type": "number"
+              },
+              "kind": {
+                "enum": [
+                  "number",
+                  "text",
+                  "clock",
+                  "countdown"
+                ],
+                "type": "string"
+              },
+              "number": {
+                "description": "number: which number",
+                "examples": [
+                  "booked call"
+                ],
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              "period": {
+                "enum": [
+                  "today",
+                  "week",
+                  "month",
+                  "quarter",
+                  "year"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "maximum": 600,
+                "minimum": 5,
+                "type": "integer"
+              },
+              "text": {
+                "description": "text: the words; countdown: what it counts to",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 60,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "slide"
+        ],
+        "type": "object"
+      },
+      "name": "tv_change",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.move",
+      "deferred": true,
+      "description": "Put a slide in another place",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "to": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "to"
+        ],
+        "type": "object"
+      },
+      "name": "tv_move",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.remove",
+      "deferred": true,
+      "description": "Take a slide off the TV",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "tv_remove",
+      "planMode": "blocked",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.screens",
+      "deferred": true,
+      "description": "The TVs that are on",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "tv_screens",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.show",
+      "deferred": true,
+      "description": "The TV's slides in order, each with its figure as it is now",
+      "effects": "read",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "tv_show",
+      "planMode": "allowed",
+      "toolset": "records",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "tv.stop",
+      "deferred": true,
+      "description": "Stop: this TV goes dark and needs a new code",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "tv_stop",
+      "planMode": "blocked",
+      "toolset": "records",
       "v": 1
     },
     {

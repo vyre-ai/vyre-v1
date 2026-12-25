@@ -50,7 +50,7 @@ test("an Off Automation: the proposal shows with its bar, the Automation is unto
   assert.ok(find(root, "sv-bar-Accept"), "the bar offers Accept");
   assert.ok(find(root, "sv-bar-Change"));
   assert.ok(find(root, "sv-bar-Discard"));
-  assert.match(textOf(root), /Assistant’s draft, 2 steps\. Nothing is on yet\./);
+  assert.match(textOf(root), /Agent’s draft, 2 steps\. Nothing is on yet\./);
   assert.match(textOf(root), /Call back/, "the proposed steps are on the page");
   assert.equal(JSON.stringify(stored(s, "aut_lead").definition), was, "nothing proposed is saved");
   assert.equal(

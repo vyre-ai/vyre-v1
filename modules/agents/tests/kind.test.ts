@@ -2,11 +2,12 @@
 // @reads /modules/agents/impl.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { consumers, handlers, hostCalls } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const H = handlers as unknown as Record<string, (c: unknown, i: unknown) => Promise<any>>;
-const ensureAssistant = consumers["agents.ensure_assistant"].run;
+const ensureAssistant = oldAssistant;
 const born = (id: string, name: string) => ({ payload: { principalId: id, kind: "person", name } });
 const code = (e: any): string => e?.error?.code ?? e?.code;
 

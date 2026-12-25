@@ -130,3 +130,7 @@ export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLEl
   else if (n.draw) draw?.(el as HTMLElement, n.draw);
   return el;
 }
+
+/** The rows outline of ../shape.ts, as a node. */
+export const outline = (many: number): VNode =>
+  h("div", { cls: "v2-shape rows", attrs: { role: "status", "aria-label": "Loading", "aria-busy": "true" } }, ...Array.from({ length: many }, () => h("i", null)));

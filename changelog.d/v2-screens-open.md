@@ -1,1 +1,0 @@
-- Team and Files open at once with what this device already has, and fill in from the server.

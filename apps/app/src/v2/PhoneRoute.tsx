@@ -54,7 +54,6 @@ const entryOf = (state: unknown): Entry | null => {
 
 export function RoutedPhone(props: {
   reg: Registry;
-  sample: boolean;
   theme: "light" | "dark" | null;
   onReady: (() => void) | undefined;
   first: string;
@@ -126,7 +125,6 @@ export function RoutedPhone(props: {
   const over = at.screen.surface === "phone" ? null : at.screen;
   const shared = {
     registry: props.reg,
-    sample: props.sample,
     ...(props.theme ? { theme: props.theme } : {}),
   };
   return createElement(
@@ -182,6 +180,8 @@ export function RoutedPhone(props: {
               // a page of its own each: one surface's classes would otherwise style the next
               key: over.surface,
               name: over.surface,
+              // the phone has no box of its own around these pages: each shows its own
+              ownBox: true,
               ...(over.view ? { view: over.view } : {}),
               // the tables page is told the empty name too: that is how Back returns to its list
               ...(over.id || over.surface === "data" ? { id: over.id } : {}),

@@ -1,1 +1,0 @@
-- Work, terminal: when more than one command is lost while the line to the Space is cut, all of them come back, the oldest first, and they go out in that order. At a hidden prompt the letters are dots, and what was typed there never comes back into the line.

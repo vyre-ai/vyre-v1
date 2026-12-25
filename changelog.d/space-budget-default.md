@@ -1,1 +1,0 @@
-A Space that never set an AI budget now has $100 a month, shown in Settings and on the Space key line ("Your agents can spend up to $100 a month on the Space key. Change it."); a budget the owner sets wins, and 0 is still no budget.

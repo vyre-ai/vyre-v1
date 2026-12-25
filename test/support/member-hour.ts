@@ -751,26 +751,18 @@ export async function join(
 }
 
 /**
- * A person's private Assistant is made by a consumer of principal.created, after the join has answered (agents.ensure_assistant, modules/agents/impl.ts), so a read taken the moment a join returns can come before it.
- * A test that compares one read of agents with another waits here first: it polls agents.list until the person's own Assistant is in it, and throws after 15 s saying so.
+ * Vyre makes no agent for anybody, so a test that needs a person's own agent has the person make one and mark it their Chief of Staff, as the first start does. Safe to call twice.
  */
-export async function assistantReady(p: Person, ceilingMs = 15_000): Promise<void> {
-  const until = Date.now() + ceilingMs;
-  for (;;) {
-    const out = await p.attempt("agents.list", { section: "personal", limit: 100 });
-    if (
-      out.ok &&
-      (out.data.agents as Array<{ ownerId: string; role?: string }>).some(
-        (a) => a.ownerId === p.personId && a.role === "assistant",
-      )
-    )
-      return;
-    if (Date.now() > until)
-      throw new Error(
-        `${p.label} has no Assistant in agents.list ${ceilingMs} ms after joining: the join is not finished`,
-      );
-    await new Promise((r) => setTimeout(r, 25));
+export async function assistantReady(p: Person): Promise<void> {
+  const has = await p.attempt("agents.assistant_of", { personId: p.personId });
+  // a guest has no grant for agents, so there is nothing to make for them
+  if (!has.ok) {
+    assert.equal(has.error.code, "permission.no_grant", `${p.label} could not be asked about their own agent`);
+    return;
   }
+  if ((has.data as { agentId?: string }).agentId) return;
+  const made = (await p.call("agents.create", { name: `Juno for ${p.label}`, role: "Chief of Staff", sharing: "me", idempotencyKey: `own-agent-${p.personId}` })) as { agent: { agentId: string } };
+  await p.call("agents.set_chief", { agentId: made.agent.agentId });
 }
 
 export async function signOut(p: Person): Promise<void> {

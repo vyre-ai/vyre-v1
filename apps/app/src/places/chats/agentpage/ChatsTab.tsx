@@ -8,6 +8,7 @@ import type { Entry } from "../rightpane/parts.tsx";
 import { useAgentPageData, useScreenQuery } from "./data.tsx";
 import { chatNote, chatsOf } from "./model.ts";
 import type { Summary } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type ThreadsOut = CapMap["threads.list"]["out"];
 
@@ -32,7 +33,7 @@ export function ChatsTab({ summary, window }: { summary: Summary; window?: Virtu
   }
   entries.push({ key: "l-chats", type: "label", text: "Chats", right: list.length > 0 ? String(list.length) : "" });
   if (chats.status === "loading")
-    entries.push({ key: "chats-loading", type: "empty", text: "Loading…", testID: "chats-loading" });
+    entries.push({ key: "chats-loading", type: "block", node: <Quiet size={16} testID="chats-loading" /> });
   else if (list.length === 0)
     entries.push({
       key: "no-chats",

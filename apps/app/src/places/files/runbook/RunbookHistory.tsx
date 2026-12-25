@@ -19,6 +19,7 @@ import {
 } from "./model.ts";
 import type { Parse, RunRow, TargetRow } from "./model.ts";
 import { Dot, OutputPre, Spinner } from "./parts.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Targets = CapMap["runbooks.targets"]["out"];
 type RunsOut = CapMap["runbooks.runs.list"]["out"];
@@ -73,7 +74,7 @@ function RunOutput({ runId }: { runId: string }): ReactElement {
   const text = out.status === "ready" ? outputText(out.data.output) : "";
   return (
     <View style={s.out} testID={`run-output-${runId}`}>
-      {out.status === "loading" ? <Text style={s.quiet}>Loading output</Text> : <OutputPre text={text} small />}
+      {out.status === "loading" ? <Quiet size={16} /> : <OutputPre text={text} small />}
     </View>
   );
 }

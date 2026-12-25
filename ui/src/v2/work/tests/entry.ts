@@ -87,6 +87,8 @@ window.__boot = (o = {}) => {
   cur = { s, sample, calls: () => data.calls(), stop: () => clearInterval(clock) };
 };
 window.__calls = () => (cur ? cur.calls() : []);
+const listeners = new Set<() => void>();
+const changes = { subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)) };
 window.__bootLive = (o) => {
   if (cur) {
     cur.stop();
@@ -101,9 +103,9 @@ window.__bootLive = (o) => {
   const host = document.createElement("div");
   host.id = "host";
   document.body.appendChild(host);
-  const listeners = new Set<() => void>();
   window.__fire = () => listeners.forEach((l) => l());
-  const client = workClient({ call: (c, i) => window.__call(c, i), changes: { subscribe: (l) => (listeners.add(l), () => void listeners.delete(l)) } }, o.me ? { me: o.me } : {});
+  // one runtime for every live mount of this page, as in the app, where it outlives the surface
+  const client = workClient({ call: (c, i) => window.__call(c, i), changes }, o.me ? { me: o.me } : {});
   const sample = createSample();
   const s = mount(host, {
     view: "work",

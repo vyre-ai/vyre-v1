@@ -1,2 +1,0 @@
-- After an agent opened one of its own skills, it may write in a channel again when everyone there may ask that agent. Before, any skill of its own kept its next message out.
-- What an agent read in a person's skill, or in the skill of a private agent, stays out of chats that others read.

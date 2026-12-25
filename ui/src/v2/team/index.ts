@@ -1,10 +1,12 @@
 // Team: everyone, one agent, one person, making a new agent and letting an outside one join. All state is inside mount().
 import { esc } from "../esc.ts";
 import { fromSaved } from "../saved.ts";
+import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { mountJoin } from "./join.ts";
 import { listHtml } from "./list.ts";
 import { loadEveryone, loadSheet } from "./model.ts";
+import { agentShape, fromDevice } from "./device-first.ts";
 import type { Everyone, Sheet } from "./model.ts";
 import { mountNew } from "./new.ts";
 import type { Child } from "./new.ts";
@@ -57,11 +59,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   function body(): string {
     if (failed) return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
-    if (!everyone) return `<p class="undo">Opening Team.</p>`;
+    if (!everyone) return at ? agentShape("") : `<div class="tl"><h1>Team</h1>${shape("tiles")}</div>`;
     const p = person();
     if (p) return personHtml(p, everyone, asking);
     if (at && isAgent()) {
-      if (!sheet) return `<p class="undo">Opening.</p>`;
+      if (!sheet) return agentShape(agent(), everyone.members.find((m) => m.id === at)?.face);
       const teams = [...new Set(everyone.members.flatMap((m) => (m.team ? [m.team] : [])))];
       const manage = everyone.admin || sheet.who.ownerId === everyone.me;
       return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, models, teams, work });
@@ -104,10 +106,23 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         : mountJoin(box, ctx, { members, back: () => go("") });
   }
 
+  /** What this device saved, on the page before the Space answers; what it answers then replaces it. */
+  async function early(g: number): Promise<void> {
+    const saved = await fromDevice(ctx.data, isAgent() || !everyone ? at : "", everyone);
+    // the Space was quicker, or another page was opened
+    if (!saved || gone || g !== gen || failed || (everyone && (sheet || !saved.sheet))) return;
+    everyone ??= saved.everyone;
+    if (at === "new" || at === "join") return;
+    if (at && isAgent()) sheet ??= saved.sheet;
+    tell();
+    draw();
+  }
+
   /** `quiet`: read again behind a page that already shows the team, so a read that fails leaves it as it is */
   async function load(quiet = false): Promise<void> {
     const g = ++gen;
     failed = false;
+    if (!quiet) void early(g);
     if (!everyone) {
       const was = await fromSaved(ctx.data, loadEveryone);
       if (g !== gen) return;
@@ -124,6 +139,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       everyone = all;
       tell();
       if (at === "new" || at === "join") return childScreen();
+      // an agent taken away leaves the list, so its page is never read and its refusal never heard: ask once, and the refused reads leave the device
+      if (at && !isAgent() && !person()) void ctx.data.peek?.("team.profile", { id: at }).then((kept) => (kept ? loadSheet(ctx.data, at) : null)).catch(() => null); // standard-ok: the answer is for the saved copy, not the screen
       if (at && isAgent()) {
         draw();
         const s = await loadSheet(ctx.data, at);

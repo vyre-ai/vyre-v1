@@ -1,1 +1,0 @@
-- The shell's one automatic try again after a failed first open is taken back when the shell is replaced (sign out, another Space, an invite opened), so a late timer never re-opens the session the person left.

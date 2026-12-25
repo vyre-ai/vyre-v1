@@ -21,8 +21,12 @@ export interface SurfaceData {
   /** One read. A name the product cannot answer yet resolves to null (the surface leaves that part out). A failure rejects with a DataError whose `sentence` is plain words. */
   get<K extends string>(q: K, input?: unknown): Promise<unknown>;
   watch<K extends string>(q: K, input: unknown, on: (v: unknown) => void): () => void;
+  /** The same read answered from what this device saved alone, undefined when it did not; no request leaves. Absent where nothing is saved. */
+  peek?<K extends string>(q: K, input?: unknown): Promise<unknown>;
   /** What this device already holds for a read, without asking the Space: undefined when nothing is saved. Read through saved.ts. */
   saved?<K extends string>(q: K, input?: unknown): unknown;
+  /** Whether the product has anything behind this name. A screen that takes typed words asks first, so it never takes words it can only drop. Absent: yes. */
+  answers?(name: string): boolean;
   /** One effect. An action the product cannot do yet rejects with a NotAvailableError, never pretends it worked. */
   act<K extends string>(a: K, input?: unknown): Promise<unknown>;
   stream<K extends string>(name: K, input: unknown, on: StreamHandlers): StreamHandle;
@@ -78,6 +82,8 @@ export interface SurfaceCtx {
   blobUrl?: ((path: string) => Promise<string>) | undefined;
   /** Host-owned: put words on the clipboard, on a person's gesture. Absent where the host has none. */
   copy?: import("./copy.ts").Copy | undefined;
+  /** Shell-owned: say this to the person's own agent, in their own chat with it, which opens. Words that did not go come back to the message box. Absent where nobody can be asked: a surface then shows no way to ask. */
+  askAgent?: ((text: string) => void) | undefined;
   /** Host-owned: open a screen of the app as it was, for what 2.0 does not do yet. Absent where there is none (sample data). */
   older?: import("./older.ts").Older | undefined;
   /** Host-owned: send bytes to a one-time upload address the Space handed out, with the person's sign-in. Absent where there is no Space. */

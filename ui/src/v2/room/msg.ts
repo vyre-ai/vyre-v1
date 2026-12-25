@@ -1,5 +1,6 @@
 // What a person does to one message: heart, reply, edit, delete with undo, forward, pin, make a task, copy. It changes the screen at once and tells the server;
 // a refusal puts it back and says why in one line. msg-view.ts draws it.
+import { withOlder } from "./find.ts";
 import { doom, doomed, spare } from "../outbox.ts";
 import { waiting } from "./queued.ts";
 import { messageAddress } from "../message-link.ts";
@@ -50,7 +51,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
   const { state, repaint } = d;
   const ui = (): MsgUi => (state.msg ??= { gone: {} });
   const here = (): string => state.view?.thread.id ?? "";
-  const find = (id: string): Said | undefined => state.view?.messages.find((m): m is Said => m.k === "m" && m.id === id);
+  const find = (id: string): Said | undefined => withOlder(state.back?.thread === here() ? state.back : null, state.view?.messages ?? []).find((m): m is Said => m.k === "m" && m.id === id);
 
   const tell = (action: string, input: unknown, back: (why: string) => void, done = ""): void => {
     d.ctx().data.act(action, input).then(

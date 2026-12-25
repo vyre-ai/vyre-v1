@@ -1,1 +1,0 @@
-- Connect a mailbox: the provider choice (Gmail, Outlook, Other email) is a list with a dot on the chosen one, no longer a row of rounded chips.

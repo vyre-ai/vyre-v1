@@ -482,7 +482,7 @@ function ShellBody({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Assistant"
+            accessibilityLabel="Agent"
             accessibilityState={{ selected: assistantOn }}
             aria-pressed={assistantOn}
             testID="console-assistant-toggle"
@@ -492,7 +492,7 @@ function ShellBody({
             <Glyph name="assistant" size={14} color={assistantOn ? "var(--accent)" : "var(--ink-2)"} />
             {narrow ? null : (
               <>
-                <Text style={s.chipText}>Assistant</Text>
+                <Text style={s.chipText}>Agent</Text>
                 <Text style={s.kbd}>{"⌘"}J</Text>
               </>
             )}
@@ -649,8 +649,8 @@ function ShellBody({
           </ScrollView>
         </View>
         {assistantOn ? (
-          <View style={s.assistant} testID="console-assistant" accessibilityLabel="Assistant">
-            {assistant ?? <Text style={s.soon}>Your assistant opens here, with the page you are on as context.</Text>}
+          <View style={s.assistant} testID="console-assistant" accessibilityLabel="Agent">
+            {assistant ?? <Text style={s.soon}>Your agent opens here, with the page you are on as context.</Text>}
           </View>
         ) : null}
       </View>

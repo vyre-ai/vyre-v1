@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat, engine, mcp, memory, notes, runs, terminal.
 
-## Capabilities (121)
+## Capabilities (124)
 
 - [agents.assistant_of](../capabilities/agents.assistant_of.md): A person's own Assistant, for the server's modules that work for them; only the server and the person themself are answered
 - [agents.builtin_skill.get](../capabilities/agents.builtin_skill.get.md): Read one built-in skill by name, the full SKILL.md: Working in Vyre, the focus skill of a place (focus-records, focus-files, focus-automations, focus-vault, focus-inbox, focus-apps, focus-console), agent-loops, agent-computer
@@ -19,6 +19,8 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.draft](../capabilities/agents.draft.md): Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing
 - [agents.erased](../capabilities/agents.erased.md): The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant
 - [agents.exists](../capabilities/agents.exists.md): Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them
+- [agents.fresh_start.move_files](../capabilities/agents.fresh_start.move_files.md): Bring every file people kept in an agent's folder to one folder per person, before the agents go. The same people can open them afterwards. Only the owner may do it; pressing again finishes a move that stopped
+- [agents.fresh_start.preview](../capabilities/agents.fresh_start.preview.md): What starting fresh would remove from this Space, what stays, and where every file people kept in an agent's folder would go. Only the owner may read it, and it changes nothing
 - [agents.get](../capabilities/agents.get.md): Read one agent: record, status, limits and the effective configuration
 - [agents.guide.get](../capabilities/agents.guide.get.md): The Vyre agent guide (.vyre/guide.md): version and text, rewritten by app updates, loaded into every chat before VYRE.md
 - [agents.instruction.append](../capabilities/agents.instruction.append.md): Make a lesson an instruction: one line added to the agent's AGENT.md under Lessons from corrections, as a new version with an inline Undo; needs Edit on the agent
@@ -47,6 +49,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
 - [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"
 - [agents.routines.list](../capabilities/agents.routines.list.md): Routines of an agent (schedules set by the owner)
+- [agents.set_chief](../capabilities/agents.set_chief.md): Make one of your own agents your Chief of Staff: it becomes private to you, and the former one stays private without the role
 - [agents.set_owner](../capabilities/agents.set_owner.md): Hand an agent to another active person: its home folder and the agent change owner with it and the previous owner keeps nothing on them
 - [agents.share_class](../capabilities/agents.share_class.md): How an agent is shared, for the modules that decide who may watch its work (its browser): private to its person (an Assistant or an outside agent), personal (shared with nobody), shared with named people, or with the whole Space. Only for an agent the caller can see
 - [agents.snapshot.take](../capabilities/agents.snapshot.take.md): Take the file snapshot a run uses; changes to the files apply between runs

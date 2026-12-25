@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useAutomationsData } from "../canvas/data.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Io = { input?: unknown; output?: unknown; hidden: number; truncated: boolean };
 
@@ -53,7 +54,7 @@ export function RunStepIo({
   return (
     <View testID="run-step-io" style={r.wrap}>
       <Text style={r.head}>In the run shown</Text>
-      {state.phase === "loading" ? <Text style={r.hint}>Loading...</Text> : null}
+      {state.phase === "loading" ? <Quiet size={16} /> : null}
       {state.phase === "none" ? (
         <Text testID="run-step-io-none" style={r.hint}>
           This step has no log in that run.

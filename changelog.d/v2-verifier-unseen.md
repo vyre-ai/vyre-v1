@@ -1,1 +1,0 @@
-- When Vyre refuses a call before anything happened, the same call can be made again, also when it names a message the caller may not see. Before, it stayed blocked as "may already have happened".

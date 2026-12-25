@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { routes } from "../../../generated/routes.ts";
+import { ownAgent } from "../../../fixtures/own-agent.ts";
 
 const APP = process.env["VYRE_SHELL_APP"];
 const ON = process.platform === "darwin" && APP !== undefined && process.env["VYRE_PERSONAL_PROOF"] === "1";
@@ -31,7 +32,13 @@ const FAKE_CLI = path.join(REPO, "host/tests/fixtures/fake-cli-driver/fake-cli.m
 
 // the staged server says which kind of build it is (scripts/release/license-stamp.ts rewrites this file on a tag)
 const RELEASE =
-  ON && fs.readFileSync(path.join(path.dirname(APP as string), "..", "Resources", "runtime", "kernel/src/license/build.ts"), "utf8").includes(`kind: "release"`);
+  ON &&
+  fs
+    .readFileSync(
+      path.join(path.dirname(APP as string), "..", "Resources", "runtime", "kernel/src/license/build.ts"),
+      "utf8",
+    )
+    .includes(`kind: "release"`);
 const ANSWER = "Hello from the fake engine.";
 
 const KEYS = {
@@ -225,12 +232,21 @@ const ok = (r: Reply, what: string): any => {
 
 /** Why an answer never came, for a failure message: the last lines of the chat, then the newest rows of the server's log at any level (a turn that was held or failed is often logged below an error). */
 async function quiet(state: { url: string; token: string }, threadId: string, appOut: string): Promise<string> {
-  const listed = await post(state.url, state.token, "chat.messages.list", { threadId }).catch((e: unknown) => String(e));
+  const listed = await post(state.url, state.token, "chat.messages.list", { threadId }).catch((e: unknown) =>
+    String(e),
+  );
   let rows: string;
   try {
     const db = new DatabaseSync(path.join(data, "logs.db"), { readOnly: true });
     try {
-      rows = (db.prepare("SELECT level, cap, msg, attrs FROM logs ORDER BY id DESC LIMIT 40").all() as { level: number; cap: string | null; msg: string; attrs: string | null }[])
+      rows = (
+        db.prepare("SELECT level, cap, msg, attrs FROM logs ORDER BY id DESC LIMIT 40").all() as {
+          level: number;
+          cap: string | null;
+          msg: string;
+          attrs: string | null;
+        }[]
+      )
         .map((r) => `  ${r.level} ${r.cap ?? ""} ${r.msg} ${String(r.attrs ?? "").slice(0, 400)}`)
         .join("\n");
     } finally {
@@ -558,21 +574,10 @@ test(
         60_000,
         () => quiet(state, state.chatThread, first.out()),
       );
-      // The person's own assistant answers too. It was made at the claim, before this AI account existed, and has to hold what any agent holds to read the key and to speak.
-      const me = ok(await post(state.url, state.token, "identity.whoami"), "identity.whoami").principal.id as string;
-      // a consumer makes it when the account exists, so on a slow runner it can still be a moment away
-      const assistant = await until(
-        "the person's private assistant",
-        async () => {
-          const listed = ok(
-            await post(state.url, state.token, "agents.list", { section: "personal", limit: 100 }),
-            "agents.list",
-          ).agents as { agentId: string; ownerId: string; role?: string }[];
-          return listed.find((x) => x.ownerId === me && x.role === "assistant") ?? null;
-        },
-        30_000,
-        first.out,
-      );
+      // The person's own agent answers too, the one the first start makes with them (Vyre makes none by itself). It has to hold what any agent holds to read the key and to speak.
+      const assistant = {
+        agentId: await ownAgent(async (cap, input) => ok(await post(state.url, state.token, cap, input), cap)),
+      };
       const assistantThread = ok(
         await post(state.url, state.token, "chat.start", {
           idempotencyKey: "pp-assistant-chat",

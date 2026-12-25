@@ -1,0 +1,123 @@
+// A hundred everyday requests in a person's own words, across every area, each with the tools that would do it (any one counts). Written before the tool descriptions were read: they are not to be
+// reworded to fit a description. A miss is repaired in the tool's search words (agent/src/tools/search-words.ts), never here.
+export type Request = readonly [ask: string, tools: string];
+
+export const REQUESTS: readonly Request[] = [
+  // to-dos
+  ["remind me to call Sam on Friday", "tasks_create"],
+  ["what is on my plate today", "tasks_my_work tasks_list tasks_needs_you home_digest"],
+  ["mark the invoice to-do as done", "tasks_transition tasks_update"],
+  ["give this job to Alina instead", "tasks_assign tasks_delegate"],
+  ["push the deadline of that task to next week", "tasks_update tasks_snooze projects_reschedule"],
+  ["do this every Monday morning at 9", "automations_create automations_draft_propose agents_routine_save scheduler_reschedule"],
+  // projects and goals
+  ["start a new project for the website redesign", "projects_create"],
+  ["how is the onboarding project going", "projects_overview projects_get"],
+  ["add Priya to this project", "projects_members_set projects_teammates_create"],
+  ["put this project away, it is finished", "projects_archive"],
+  ["we want 50 new customers by March, set that up as a goal", "goals_create"],
+  ["how close are we to our target this quarter", "goals_get goals_list goals_progress_read numbers_value"],
+  ["log this week's progress on the sales goal", "goals_checkin_post"],
+  // chat and forum
+  ["make a new channel for the marketing team", "channels_create threads_make_channel"],
+  ["tell everyone in the team chat that lunch is at one", "chat_post channels_stream"],
+  ["catch me up on what I missed in this chat", "chat_catch_up notifications_unseen_by_thread home_away_digest"],
+  ["find where we talked about the pricing change", "chat_search chat_history_search transcript_search search_query"],
+  ["pin that message so people see it", "chat_pin"],
+  ["post this to the forum", "forum_post"],
+  ["react with a thumbs up", "chat_react forum_react"],
+  ["rename this conversation", "threads_update sessions_rename"],
+  // files and documents
+  ["find the signed contract from Acme", "files_list files_folder_search search_query files_knowledge"],
+  ["make a folder for the 2027 budget", "folders_create files_folder_create"],
+  ["share this file with the accountant", "files_share access_share google_drive_share_file"],
+  ["send me a link to that document that people outside can open", "files_share files_external_links views_share_external"],
+  ["bring back the version of this file from yesterday", "files_restore_version files_versions"],
+  ["I deleted a file by mistake, get it back", "files_restore files_trash_list"],
+  ["leave a comment on the proposal document", "files_comments_add records_comments_add"],
+  ["turn this into a PDF", "documents_make_pdf documents_make"],
+  ["fill in the offer letter template for the new hire", "documents_fill documents_make templates_use"],
+  ["get this contract signed by the client", "esign_send"],
+  ["has the client signed yet", "esign_status"],
+  // lists and records
+  ["add a new lead: Jane Doe from Globex", "records_create"],
+  ["show all deals over ten thousand", "records_query records_search"],
+  ["change Jane's phone number", "records_update"],
+  ["import this spreadsheet of contacts", "import_parse_csv import_parse_excel import_preview import_commit"],
+  ["export the customer list to a file", "records_export logs_export"],
+  ["add a column for renewal date to the clients list", "schema_apply schema_types_set"],
+  ["there are two entries for the same person, combine them", "records_merge crew_merge contacts_duplicates_list"],
+  ["who changed this record and when", "records_history records_activity"],
+  ["save this filtered list as a view", "views_save records_views"],
+  // mail
+  ["email the client the meeting notes", "mail_send mail_draft google_gmail_create_draft ms_mail_create_draft"],
+  ["write a reply but do not send it yet", "mail_draft google_gmail_create_draft ms_mail_create_draft"],
+  ["any new email from the bank", "mail_message_search mail_message_list google_gmail_list_messages ms_mail_list_messages"],
+  ["connect my work mailbox", "mail_connect mail_mailbox_create connections_create"],
+  ["stop this person from getting our emails", "contacts_suppression_add contacts_preferences_set"],
+  ["design a newsletter", "email_builder_create"],
+  // calendar and meetings
+  ["what meetings do I have tomorrow", "calendar_list_events google_calendar_list_events ms_calendar_list_events"],
+  ["book half an hour with Omar next week", "calendar_create_event meetings_schedule calendar_find_time"],
+  ["find a time when all three of us are free", "calendar_find_time calendar_availability meetings_schedule"],
+  ["move the standup to 10", "calendar_update_event"],
+  ["accept the invite", "calendar_respond"],
+  ["give people a page where they can book time with me", "bookings_page_create"],
+  ["summarise yesterday's call", "meetings_summarize meetings_transcript_get meetings_get"],
+  // phone
+  ["call the supplier", "telephony_dial"],
+  ["text the courier that we are ready", "telephony_send_sms"],
+  ["get us a new phone number", "telephony_number_search telephony_number_buy"],
+  // numbers, dashboard, tv
+  ["put revenue for this month on the dashboard", "numbers_suggest numbers_value numbers_list dashboard_get dashboard_save"],
+  ["what was our churn last month", "numbers_value numbers_get numbers_list"],
+  ["type in this week's cash balance", "numbers_type"],
+  ["make a chart of signups by week", "numbers_suggest records_query artifact_publish dashboard_save"],
+  ["show the dashboard on the office TV", "tv_save tv_set tv_show tv_pair tv_publish"],
+  // automations
+  ["when a form comes in, send a welcome email", "automations_create automations_draft_propose"],
+  ["why did the invoice automation fail last night", "automations_runs runs_list runs_get automations_why_not"],
+  ["pause the follow-up automation", "automations_set_enabled"],
+  ["try the automation without sending anything", "automations_test automations_try_read automations_would_run"],
+  // forms and sites
+  ["make a signup form for the event", "forms_create"],
+  ["how many people answered the survey", "forms_submissions forms_survey_results"],
+  ["build a landing page for the launch", "sites_create sites_build"],
+  ["put the website live", "sites_publish sites_deploy sites_promote sites_ship"],
+  ["undo the last website change", "sites_rollback"],
+  // team, agents, models
+  ["hire a research agent", "agents_create"],
+  ["make this agent always answer in French", "agents_instruction_append agents_update"],
+  ["which agents do we have", "agents_list"],
+  ["give the writer agent a smarter model", "agents_update engine_set_model models_catalog"],
+  ["stop all the agents right now", "engine_stop_all engine_spend_pause_all agents_pause"],
+  ["how much have we spent on AI this month", "engine_usage_get engine_spend_get engine_usage_query"],
+  ["set a monthly limit on AI spending", "engine_spend_caps_set"],
+  ["invite a new colleague to the company", "members_invites_create members_join_link_create"],
+  ["remove John, he has left", "members_remove members_suspend"],
+  ["let the finance group see the budget folder", "access_share access_grants_update"],
+  ["who can see this file", "access_shares_of files_agent_access_get access_reach files_access access_check"],
+  // keys, connections, apps
+  ["save this API key somewhere safe", "vault_request vault_item_put vault_connect"],
+  ["connect Slack", "vault_connect connections_create plugins_connection_add connectors_list"],
+  ["install the accounting add-on", "plugins_install kits_install install_apply"],
+  ["add an app for tracking equipment", "kits_builder_open kits_publish schema_apply plugins_install"],
+  // memory
+  ["remember that our fiscal year starts in April", "memory_remember memory_propose memory_profile_add"],
+  ["forget what I told you about my home address", "memory_forget memory_erase"],
+  ["what do you know about the Globex account", "memory_search memory_questions facts_as_of search_query"],
+  // notifications and settings
+  ["do not disturb me until tomorrow", "notifications_away_set notifications_mute_set"],
+  ["stop notifying me about this chat", "notifications_mute_set chat_read_floor inbox_follow_set follows_toggle"],
+  ["I am on holiday next week, send my things to Sara", "notifications_delegate_set notifications_away_set"],
+  ["change the company timezone", "spaces_timezone_set settings_set_space"],
+  ["switch to dark mode", "settings_set settings_kit_set_mine"],
+  // computer and browser
+  ["open this website and fill in the form for me", "chrome_open chrome_act chrome_fill open_tab"],
+  ["run this command on the server", "terminal_run"],
+  ["take a picture of what is on the screen", "screen_screenshot chrome_screenshot"],
+  // a few more of the kind a day brings
+  ["who is in the office chat right now", "chats_presence notifications_away_who devices_presence"],
+  ["cancel tomorrow's meeting", "calendar_delete_event meetings_cancel calendar_update_event"],
+  ["block out two hours for focus time", "calendar_create_event"],
+];

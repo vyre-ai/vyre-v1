@@ -9,6 +9,8 @@ export interface PauseState {
   paused: boolean;
   /** written down but not started: nothing runs until somebody presses Start */
   draft: boolean;
+  /** its date passed before it was done: it waits for a new date, or to be closed */
+  missed?: boolean;
   /** who pressed Pause; empty when the budget paused it */
   by: string;
   at: number;
@@ -32,6 +34,7 @@ export function pauseOf(goal: unknown): PauseState {
     live: LIVE.has(str(g["status"])),
     paused: g["status"] === "paused",
     draft: g["status"] === "draft",
+    ...(g["status"] === "missed" ? { missed: true } : {}),
     by: str(g["pausedBy"]),
     at: typeof g["pausedAt"] === "number" ? g["pausedAt"] : 0,
     budget,

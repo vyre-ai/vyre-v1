@@ -1,3 +1,0 @@
-- Grok is offered as a key to paste, not as a sign-in, where the Grok command line is not on the server.
-- Home no longer says an agent is ready while no AI account is connected.
-- A chat opens with the message box ready at once, and what you type before it has loaded is kept and sent. Sending or opening a chat no longer makes Home's lists reload first.

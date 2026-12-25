@@ -1,1 +1,0 @@
-- Copy context: the page holds every message people wrote, also where no agent has worked, as edited and without deleted ones.

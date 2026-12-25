@@ -23,6 +23,8 @@ export interface HostInput {
   drafts?: Map<string, string>;
   /** See SurfaceCtx.welcome. */
   welcome?: SurfaceCtx["welcome"];
+  /** See SurfaceCtx.ownBox. */
+  ownBox?: boolean;
   /** The shell's place (see SurfaceCtx.place). */
   place?: string;
   /** The clock the surface reads through ctx.now and ctx.later. */
@@ -38,7 +40,7 @@ export interface HostDeps {
   registry: Registry;
   /** The data a surface gets: the live provider over the Space's runtime when there is one, else the sample. Called once per mount. */
   providerFor(resolved: ResolvedSurface, clock: Clock): DataProvider;
-  /** Start tokens reach a surface only on sample data (the harness and ?data=sample). On a live Space they are dropped, all but the one that says which part to open (startFor): a start flag can fill a page with invented content that a button then saves. */
+  /** Start tokens reach a surface only on sample data (the harness). On a live Space they are dropped, all but the one that says which part to open (startFor): a start flag can fill a page with invented content that a button then saves. */
   allowStart: boolean;
   /** The one file picker every surface of this host shares. Default: the page's. */
   pickFile?: PickFile;
@@ -115,6 +117,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
     if (input.draft) ctx.draft = input.draft;
     if (input.drafts) ctx.drafts = input.drafts;
     if (input.welcome) ctx.welcome = input.welcome;
+    if (input.ownBox) ctx.ownBox = true;
     if (input.place !== undefined) ctx.place = input.place;
     const opening = startFor(deps.allowStart, input.start);
     if (opening !== undefined) ctx.start = opening;

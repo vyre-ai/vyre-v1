@@ -1,5 +1,0 @@
-- Recording what a turn cost: anyone but the engine is now refused before Vyre looks whether the turn exists.
-- After a backup is restored, an erased person's words are no longer left in the unused space of the server's database files.
-- Your own Chrome: a send waiting for your approval no longer disappears after 20 seconds, and once you approve it, it goes out instead of being held a second time.
-- The release license check accepts our own desktop app under the Elastic License.
-- Pushing a release name no longer starts the full check and the browser tests by itself, so they do not hold up the release.

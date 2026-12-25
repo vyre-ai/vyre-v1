@@ -1,3 +1,0 @@
-- A new owner can start a first project and find it again on Home.
-- The Team settings show the join link and the people asking to join, with Allow and Deny.
-- Opening a join link now shows a page where a person asks to join.

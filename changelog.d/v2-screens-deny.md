@@ -1,2 +1,0 @@
-- Deny in a chat now closes the request.
-- A request that was allowed or denied no longer stays in the chat with its buttons.

@@ -1,12 +1,12 @@
-// What a visit will load next, told to the browser in the page itself (r39). The export splits the app into an entry and some hundred small chunks that a place pulls in when it opens (Expo's granular chunking:
-// the entry holds the list of files each async import needs). Left alone, the browser finds out one wave at a time: the entry runs, asks for the shell and its shared chunks, runs those, asks for the place and
-// its chunks, then for the route table. This reads those lists from the files themselves and puts them in the page: a visit that already has a session preloads the shell, the place it will open (the address,
-// else the last one) and the route table at once, then prefetches the pages that place opens on request; a visitor with no session gets them prefetched after the page is up, so the first screen after signing in finds them in the cache.
-// Nothing here is needed to run: a page whose entry has no such lists is sent as it is.
+// What a visit will load next, told to the browser in the page itself. The export (apps/app/pack-files.cjs) holds the app in a few files by what they are for; left alone, the browser finds out one after the other:
+// the entry runs, asks for the app behind the sign-in, runs that, asks for the first screen. This reads the names from the files themselves and puts them in the page, and the page asks for all of them at once:
+// the way in for somebody with no session here, the first screen for somebody with one, on a phone or a computer, in Vyre 2.0 or, where a tab is kept there, on the old screens. When the first screen is up, the
+// parts opened next are fetched quietly.
+// Nothing here is needed to run: a page whose entry names no such files is sent as it is.
 import fs from "node:fs";
 import path from "node:path";
 
-/** The chunk each place's loader (apps/app/src/shell/places.ts) imports, by place id: Metro names a chunk after its first module. */
+/** The file each old place's loader (apps/app/src/shell/places.ts) imports, by place id: Metro names a file after its first module. */
 export const PLACE_CHUNKS: Readonly<Record<string, string>> = {
   chat: "chats",
   mail: "inbox",
@@ -18,22 +18,20 @@ export const PLACE_CHUNKS: Readonly<Record<string, string>> = {
   settings: "settings",
   console: "console",
 };
-const SHELL_CHUNKS = ["ShellHost", "routes", "screens"];
-/** The pages of Chats that load when they are opened (apps/app/src/shell/providers/detail-lazy.tsx, places/chats/mounts/lazy-pages.tsx): fetched quietly once the first screen is up. */
-const IDLE_CHUNKS = [
-  "file-detail",
-  "record-detail",
-  "GoalPage",
-  "ProjectScreen",
-  "TaskDetail",
-  "TasksPage",
-  "AgentForm",
-];
+/** The files of each visit, by the names pack-files.cjs gives them; one that is not in the export is left out. */
+export const VISITS = {
+  door: ["first", "door"],
+  claim: ["first", "door", "page-welcome", "pages"],
+  computer: ["first", "home", "computer"],
+  phone: ["first", "home", "talk", "phone"],
+  /** Beside those of the computer or the phone: a chat or a project is open in the address. And what is fetched quietly after the first screen. */
+  chat: ["pages", "talk", "page-room"],
+} as const;
 const URL_LIST = /"(\/_expo\/static\/js\/web\/[^"]+\.js)"(?:,"\/_expo\/static\/js\/web\/[^"]+\.js")*/g;
 const URL_IN = /"(\/_expo\/static\/js\/web\/[^"]+\.js)"/g;
 const nameOf = (url: string): string => (/\/([^/]+?)-[0-9a-f]{16,}\.js$/.exec(url) ?? [])[1] ?? "";
 
-/** Every list of chunk files in a chunk's code, by the name of the first file in it (that chunk, then the shared chunks it needs). */
+/** Every list of files in a file's code, by the name of the first one in it (that part, then what it shares with others). */
 export function listsIn(js: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const m of js.matchAll(URL_LIST)) {
@@ -45,10 +43,10 @@ export function listsIn(js: string): Map<string, string[]> {
 }
 
 export interface Hints {
-  shell: string[];
+  /** The files of each first screen of Vyre 2.0. */
+  visits: Record<keyof typeof VISITS, string[]>;
+  /** The files of each old place. */
   places: Record<string, string[]>;
-  /** Files of the pages a place opens on request, not already in the lists above. */
-  idle: string[];
 }
 
 const read = (dir: string, url: string): string => {
@@ -59,43 +57,45 @@ const read = (dir: string, url: string): string => {
   }
 };
 
-/** The lists the page's scripts hold for the shell and each place, followed one step into the chunks they name (the route table is asked for from the shell, not the entry). Null when there are none. */
+/** The files of each visit, found in the page's scripts and one step further, in the files those name for a first screen. Null when there are none. */
 export function hintsFor(dir: string, scripts: string[]): Hints | null {
-  const found = new Map<string, string[]>();
+  const lists = new Map<string, string[]>();
+  const byName = new Map<string, string>();
   const take = (js: string): void => {
-    for (const [k, v] of listsIn(js)) if (!found.has(k)) found.set(k, v);
+    for (const [k, v] of listsIn(js)) if (!lists.has(k)) lists.set(k, v);
+    for (const m of js.matchAll(URL_IN)) byName.set(nameOf(m[1]!), m[1]!);
   };
   for (const s of scripts) take(read(dir, s));
-  const wanted = [...SHELL_CHUNKS, ...Object.values(PLACE_CHUNKS)];
-  for (const name of wanted) {
-    const own = found.get(name)?.[0];
-    if (own) take(read(dir, own));
-  }
-  const shell = [...new Set(SHELL_CHUNKS.flatMap((n) => found.get(n) ?? []))];
-  if (!found.has("ShellHost")) return null;
+  if (!byName.has("home")) return null;
+  // the pages of 2.0 are named by the list of pages, which is in one of these
+  for (const name of ["first", "home"]) if (byName.has(name)) take(read(dir, byName.get(name)!));
+  const files = (names: readonly string[]): string[] => names.flatMap((n) => byName.get(n) ?? []);
+  const visits = Object.fromEntries(Object.entries(VISITS).map(([k, names]) => [k, files(names)])) as Hints["visits"];
   const places: Record<string, string[]> = {};
   for (const [id, chunk] of Object.entries(PLACE_CHUNKS)) {
-    const l = found.get(chunk);
-    if (l) places[id] = l;
+    const l = lists.get(chunk);
+    if (l) places[id] = [...new Set([...files(["first", "home"]), ...l])];
   }
-  // the pages a place opens later are named in the place's own files: read those too
-  for (const l of Object.values(places)) for (const f of l) take(read(dir, f));
-  const have = new Set([...shell, ...Object.values(places).flat()]);
-  const idle = [...new Set(IDLE_CHUNKS.flatMap((n) => found.get(n) ?? []))].filter((f) => !have.has(f));
-  return { shell, places, idle };
+  return { visits, places };
 }
 
-const SCRIPT = `(function(){try{var H=JSON.parse(document.getElementById("vyre-hints").textContent),d=document,seen={},P=H.places;
-function put(rel,l,hi){for(var i=0;i<l.length;i++){var u=l[i];if(seen[u])continue;seen[u]=1;var e=d.createElement("link");e.rel=rel;e.as="script";e.href=u;if(hi)e.setAttribute("fetchpriority","high");d.head.appendChild(e)}}
-var seg=location.pathname.split("/")[1]||"",ui=null,S=null;
-try{ui=JSON.parse(localStorage.getItem("vyre.ui.v1")||"null")}catch(e){}
-try{S=JSON.parse(localStorage.getItem("vyre.session.v1")||"null")}catch(e){}
-var pl=P[seg]?seg:(ui&&P[ui.lastPlace]?ui.lastPlace:"chat");
-if(S&&S.sessions&&S.sessions[location.origin]){put("preload",H.shell,1);put("preload",P[pl]||[]);addEventListener("load",function(){(window.requestIdleCallback||setTimeout)(function(){put("prefetch",H.idle||[])})})}
-else addEventListener("load",function(){(window.requestIdleCallback||setTimeout)(function(){put("prefetch",H.shell);put("prefetch",P[pl]||[])})});
-}catch(e){}})();`;
+// Which screen an address opens is settled by apps/app/src/v2/front.ts and phone-nav.ts; this follows them closely enough to fetch the right files, and a wrong guess costs time, never the page.
+const SCRIPT = `(function(){try{var H=JSON.parse(document.getElementById("vyre-hints").textContent),d=document,seen={},V=H.visits,P=H.places;
+function put(rel,l){for(var i=0;i<l.length;i++){var u=l[i];if(seen[u])continue;seen[u]=1;var e=d.createElement("link");e.rel=rel;e.as="script";e.href=u;if(rel==="preload")e.setAttribute("fetchpriority","high");d.head.appendChild(e)}}
+function later(l){addEventListener("load",function(){(window.requestIdleCallback||setTimeout)(function(){put("prefetch",l)})})}
+var at=location.pathname.split("/"),seg=at[1]||"",ui=null,S=null,kept=null,app;
+try{ui=JSON.parse(localStorage.getItem("vyre.ui.v1")||"null")}catch(e){ui=null}
+try{S=JSON.parse(localStorage.getItem("vyre.session.v1")||"null")}catch(e){S=null}
+try{kept=sessionStorage.getItem("vyre.old")}catch(e){kept=null}
+if(seg==="v2"){at.shift();seg=at[1]||""}
+app=matchMedia("(max-width: 640px)").matches?V.phone:V.computer;
+if(seg==="claim")put("preload",V.claim);
+else if(!(S&&S.sessions&&S.sessions[location.origin])){put("preload",V.door);later(app)}
+else if(kept==="1"||/[?&]old\\b/.test(location.search)||seg==="console"||(kept==="page"&&P[seg]))put("preload",P[seg]||P[ui&&ui.lastPlace]||P.chat||[]);
+else{put("preload",app);if(seg==="c"||seg==="p")put("preload",V.chat);else later(V.chat)}
+}catch(e){app=null}})();`;
 
-/** The page with its hints, or the page as it is when it names no entry chunk or the entry has no lists. */
+/** The page with its hints, or the page as it is when it names no entry or the entry names no such files. */
 export function injectHints(html: string, dir: string): string {
   const scripts = [...html.matchAll(/<script[^>]+src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/g)].map((m) => m[1]!);
   if (scripts.length === 0) return html;
@@ -103,6 +103,7 @@ export function injectHints(html: string, dir: string): string {
   if (!h) return html;
   const json = JSON.stringify(h).replace(/</g, "\\u003c");
   const tag = `<script id="vyre-hints" type="application/json">${json}</script><script>${SCRIPT}</script>`;
-  // at the end of the head, after the links the export puts there for the entry: the entry is asked for before the hints are
-  return html.includes("</head>") ? html.replace("</head>", `${tag}</head>`) : html;
+  // before the stylesheet: a script that stands after one runs only when the stylesheet has arrived, which was one wait more. The links the export puts before it ask for the entry first
+  const at = /<link[^>]+rel="stylesheet"/.exec(html)?.index ?? html.indexOf("</head>");
+  return at < 0 ? html : html.slice(0, at) + tag + html.slice(at);
 }

@@ -188,6 +188,34 @@ test("the surface routes Leave it and Undo by what the send became: held goes to
   assert.equal(b.data.log.at(-1)?.a, "mail.discard");
 });
 
+test("Drop it, Leave it and Undo never say a send was dropped when the server refused to drop it", async () => {
+  const refusing = async (send?: () => unknown): Promise<Awaited<ReturnType<typeof open>>> => {
+    const data = sampleData(send ? { send: send as never } : {});
+    const real = data.act;
+    data.act = (async (name: string, input: unknown) => {
+      if (name === "mail.withdraw" || name === "mail.discard") throw new Error("no");
+      return real(name, input);
+    }) as typeof data.act;
+    return open({ data });
+  };
+  const held = (): { status: "held"; taskId: string; note: string } => ({ status: "held", taskId: "t1", note: "waits" });
+  for (const way of ["leave", "undo"]) {
+    const a = await refusing(held);
+    await a.press("topen", { id: "n3" });
+    await a.press("send", { id: "n3" });
+    await a.press(way, { id: "n3" });
+    const h = text(a.m.html());
+    assert.doesNotMatch(h, /Nothing will be sent|Dropped\./, way);
+    assert.match(h, /Held for approval\..*It could not be dropped, so it still waits for approval\./, way);
+  }
+  const b = await refusing();
+  await b.press("topen", { id: "n1" });
+  await b.press("leave", { id: "n1" });
+  const h = text(b.m.html());
+  assert.doesNotMatch(h, /Left as it is/);
+  assert.match(h, /It could not be left\. The draft is still there\./);
+});
+
 /* ---------- Undo send on the product's names: holdUntil, messageId, mail.send_cancel ---------- */
 import { DataError } from "../provider/types.ts";
 

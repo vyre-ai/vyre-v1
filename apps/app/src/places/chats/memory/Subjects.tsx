@@ -16,6 +16,7 @@ import { hasSubject, linkSubjects, splitSubjects, subjectKey, subjectOfHref } fr
 import type { ChatFact } from "./model.ts";
 import { LinkButton, webProps } from "./parts.tsx";
 import { useThreadMemory } from "./thread.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 interface PageOut {
   page: {
@@ -228,7 +229,7 @@ export function SubjectCard({
           </View>
         </View>
         {page?.blurb ? <Text style={st.blurb}>{page.blurb}</Text> : null}
-        {read.status === "loading" ? <Text style={st.mute}>Loading</Text> : null}
+        {read.status === "loading" ? <Quiet size={16} /> : null}
         {read.status === "ready" && facts.length === 0 ? <Text style={[st.fact, st.mute]}>No facts yet</Text> : null}
         {each(facts, (f) => (
           <Text key={f.factId} testID={`subject-fact-${f.factId}`} style={st.fact}>

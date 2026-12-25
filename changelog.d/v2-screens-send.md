@@ -1,1 +1,0 @@
-- Home: Send stays off until there are words or a file to send.

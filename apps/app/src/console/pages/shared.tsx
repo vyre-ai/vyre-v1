@@ -22,6 +22,7 @@ import { Lead, PageHelpContext, useInGroup } from "../shell/ui.tsx";
 import { detailsOf, detailsText, errorSentence } from "../../errors/details.ts";
 import { Row } from "../../../../../ui/src/Row/index.tsx";
 import { Glyph } from "../shell/glyphs.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 export function useRead<T>(
   cap: string,
@@ -413,7 +414,7 @@ export function ReadState({ error, retry }: { error?: string | undefined; retry:
   return error ? (
     <States kind="error" message={error} retryable onRetry={retry} />
   ) : (
-    <Text accessibilityRole="progressbar">Loading…</Text>
+    <Quiet />
   );
 }
 /** `loading`: the options come from a read that has not arrived; the open list says Loading and fills in place when they do, and never reads as empty. */

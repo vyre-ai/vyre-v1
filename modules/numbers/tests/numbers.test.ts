@@ -98,3 +98,40 @@ test("a suggestion has an id that carries its time, so one written after outside
   const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "one", rule: typed }, ADMIN);
   assert.notEqual(madeAt(suggestionId), null);
 });
+
+const agentOf = (person: string) => ({ id: "agt_one", kind: "agent" as const, actingFor: person });
+const askedBy = (person: string) => ({ ...agentOf(person), asked: person });
+
+test("an agent approves, types and turns down when the person it works for asked it to", async () => {
+  const h = harness();
+  const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "Team mood", rule: typed }, BO);
+  await h.call("numbers.approve", { name: "Mood", suggestionId }, askedBy(ADMIN.id));
+  await h.call("numbers.type", { name: "Mood", value: 8 }, askedBy(ADMIN.id));
+  assert.equal((await h.call("numbers.value", { name: "Mood" }, BO)).value, 8);
+  const next = await h.call("numbers.suggest", { name: "Mood", sentence: "Another", rule: typed }, BO);
+  await h.call("numbers.dismiss", { name: "Mood", suggestionId: next.suggestionId }, askedBy(ADMIN.id));
+});
+
+test("an agent gets no more than the person who asked: a member's agent approves and types nothing for the company", async () => {
+  const h = harness();
+  await approved(h, "Mood", typed);
+  const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "Another", rule: typed }, ADMIN);
+  await assert.rejects(h.call("numbers.approve", { name: "Mood", suggestionId }, askedBy(BO.id)), /Only an admin/);
+  await assert.rejects(h.call("numbers.type", { name: "Mood", value: 8 }, askedBy(BO.id)), /Only who keeps/);
+});
+
+test("an agent whose turn the person did not start, and an agent asked by somebody else, decide nothing", async () => {
+  const h = harness();
+  const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "Team mood", rule: typed }, BO);
+  const { actingFor: _nobody, ...forNobody } = askedBy(ADMIN.id);
+  for (const who of [agentOf(ADMIN.id), { ...agentOf(ADMIN.id), asked: BO.id }, forNobody]) {
+    await assert.rejects(h.call("numbers.approve", { name: "Mood", suggestionId }, who), /Only a person/);
+    await assert.rejects(h.call("numbers.type", { name: "Mood", value: 1 }, who), /Only a person/);
+  }
+});
+
+test("an agent can not put its own suggestion in force, even when asked", async () => {
+  const h = harness();
+  const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "Mine", rule: typed }, agentOf(ADMIN.id));
+  await assert.rejects(h.call("numbers.approve", { name: "Mood", suggestionId }, askedBy(ADMIN.id)), /person/i);
+});

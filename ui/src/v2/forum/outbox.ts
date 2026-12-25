@@ -3,7 +3,7 @@
 import type { Picked } from "./queries.ts";
 
 /** A send that did not get through. It keeps its own words, files and request key. */
-export type Lost = { text: string; files: Picked[]; key: string };
+export type Lost = { text: string; files: Picked[]; key: string; where?: object | undefined };
 
 export const sameFiles = (a: Picked[], b: Picked[]): boolean => a.length === b.length && a.every((x) => b.some((y) => y.name === x.name && y.data === x.data));
 

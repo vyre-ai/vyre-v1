@@ -1,22 +1,24 @@
 // The Forum: the list, and a page for each post. One surface, so that going back from a post lands on the exact spot it was opened from.
 // ctx.id is empty (everything you may read), a project's id (that project's Forum) or a post's id (its page).
-import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
+import type { Feed, PostPage, Actions, Picked } from "./queries.ts";
 import { add, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
 import { atList, atNames } from "../at-list.ts";
-import { knownFor, preview } from "./known.ts";
+import { knownFor, preview, readNames } from "./known.ts";
+import { createRail, RAIL } from "./rail.ts";
+import { isFresh, SHEET } from "./topics.ts";
 import { patch } from "../morph.ts";
 import { beat, measure, rise, settle } from "./motion.ts";
 import { authorOf, composer, idsOnPage, render, sameRows, type View } from "./render.ts";
 import { createSender, keyOf, type Held, type To } from "./send.ts";
-import { pick } from "./choices.ts";
+import { like, pick } from "./choices.ts";
+import { inputs } from "./input.ts";
 import { hint, openers } from "./says.ts";
 import { createNow } from "./now.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
 export type { Surface, SurfaceCtx };
-
-/** The shell's box asks this surface who could open what it is about to send. */
+// the shell's box asks this surface who could open what it is about to send
 type TakesFiles = Surface & { files(): string | null };
 
 const PAGE = 30;
@@ -42,7 +44,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     allReplies: false,
     sending: [],
     liking: new Map(),
+    side: { list: new Map(), fresh: null },
   };
+  /** what the shell opened: "" for the whole Forum, where the topics stand beside the list; a project's id for its own */
+  let home = v.who.scope;
   // what was here last time is drawn at once; what is read now takes its place quietly
   const known = knownFor(ctx.data);
   v.who.me = known.me;
@@ -62,7 +67,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   let centre = false; // a reply's page has just arrived, with what it answers above it
 
   el.classList.add("v2-forum");
-  el.innerHTML = `<div class="f-fd"><div class="f-now" hidden></div><div class="f-jobs" hidden></div><div class="f-find"><input type="search" aria-label="Search the Forum" placeholder="Search" maxlength="200"></div><div class="f-body"></div><div class="f-comp" hidden>${composer}</div></div>`; // standard-ok: constant markup
+  el.innerHTML = `<div class="f-wrap">${RAIL}<div class="f-fd"><div class="f-now" hidden></div><div class="f-jobs" hidden></div><div class="f-find">${SHEET}<input type="search" aria-label="Search the Forum" placeholder="Search" maxlength="200"></div><div class="f-body"></div><div class="f-comp" hidden>${composer}</div></div></div>`; // standard-ok: constant markup
   const body = el.querySelector(".f-body") as HTMLElement;
   const box = el.querySelector(".f-comp") as HTMLElement;
   const field = box.querySelector("textarea") as HTMLTextAreaElement;
@@ -93,8 +98,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     field.value = kept?.text ?? "";
     picked = kept?.files ?? [];
   };
-  const find = el.querySelector(".f-find") as HTMLElement;
-  const search = find.querySelector("input") as HTMLInputElement;
+  const find = el.querySelector(".f-find") as HTMLElement, search = find.querySelector("input") as HTMLInputElement;
   let cancelSearch: () => void = () => {};
 
   const draw = (to?: number) => {
@@ -108,6 +112,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     // measured where the person saw it, before anything is scrolled or changed
     const before = measure(el, body);
     now.draw(!v.at, v.who.scope ? new Set((v.posts ?? []).flatMap((p) => [p.by.id, ...p.latest.map((x) => x.by.id)])) : null);
+    rail.draw(!home);
     patch(body, render(v));
     files.fill();
     if (held) body.querySelector<HTMLElement>(held)?.focus({ preventScroll: true });
@@ -162,7 +167,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     const at = v.at;
     const q = at ? "forum.get" : "forum.feed";
     const words = search.value.trim();
-    const input = at ? { postId: at } : { limit, ...(v.who.scope ? { projectId: v.who.scope } : {}), ...(words ? { q: words } : {}) };
+    // a new topic has nothing to read until its first post
+    if (!at && isFresh(v.who.scope)) { v.posts = []; v.more = false; v.failed = ""; return draw(); }
+    const { projectId, topicId } = rail.place(v.who.scope);
+    const input = at ? { postId: at } : { limit, ...(projectId ? { projectId } : {}), ...(topicId ? { topicId } : {}), ...(words ? { q: words } : {}) };
     const take = (answer: unknown) => {
       if (!alive || v.at !== at || (!at && words !== search.value.trim())) return;
       v.failed = answer ? "" : "The Forum did not answer.";
@@ -243,6 +251,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       setBox,
       fail: (what, e, retry) => void fail(what, e, retry),
       show: () => show(),
+      place: (scope) => rail.place(scope),
+      saved: (scope, post) => rail.saved(scope, post),
       started: (g) => {
         g.before = idsOnPage(v);
         v.sending!.push(g);
@@ -261,28 +271,30 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     here,
   );
 
-  const sendBox = () => {
+  const sendBox = () => { // the box\x27s own words and files
     const text = field.value.trim();
     if (text || picked.length) void write(text, picked, here(), "box");
   };
 
-  /** The heart answers the press, and goes back if Vyre says no. */
-  const like = async (k: string, on: boolean): Promise<void> => {
-    v.liking!.set(k, on);
-    draw();
-    beat(body.querySelector(`[data-a="like"][data-k="${CSS.escape(k)}"] svg`), on);
-    try {
-      await ctx.data.act("forum.react", { postId: k, reaction: "agree", on } satisfies Actions["forum.react"]["in"]);
-      await show();
-    } catch (e) {
-      fail("like", e);
-    }
-    // a later press on the same heart has its own answer coming
-    if (v.liking!.get(k) === on) v.liking!.delete(k);
-    draw();
-  };
+  const rail = createRail(el.querySelector(".f-wrap") as HTMLElement, {
+    ctx: () => ctx,
+    view: v,
+    go(key) {
+      const left = v.at;
+      trail.length = 0;
+      limit = PAGE;
+      move("", key);
+      v.page = null;
+      v.stamp = v.failed = search.value = "";
+      if (left) ctx.onAction({ type: "at", surface: "forum", id: "" });
+      draw(0);
+      void show();
+    },
+    draw: () => draw(), fail: (what, e) => void fail(what, e),
+  });
 
   const press = async (a: string, k: string, on: boolean): Promise<void> => {
+    if (rail.press(a, k)) return;
     switch (a) {
       case "back": return back();
       case "retry": return show();
@@ -292,7 +304,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       case "stamp": v.stamp = v.stamp === k ? "" : k; break;
       case "link": return go(k);
       case "face": return ctx.onOpen({ kind: "team", id: authorOf(v, k), view: "work" });
-      case "like": return like(k, on);
+      case "like": return like(v.liking!, { send: (i) => ctx.data.act("forum.react", i), draw: () => draw(), beat: (id, is) => beat(body.querySelector(`[data-a="like"][data-k="${CSS.escape(id)}"] svg`), is), show, failed: (e) => void fail("like", e) }, k, on);
       case "pick": return pick(v, { send: (i) => ctx.data.act("forum.choose", i), draw: () => draw(), show, failed: (e) => void fail("pick", e) }, k, on);
       case "reply":
         await go(k);
@@ -305,61 +317,40 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     draw();
   };
 
-  const click = (e: Event) => {
-    const t = e.target as Element;
-    const b = t.closest("[data-a]") as HTMLElement | null;
-    if (b?.dataset["a"] === "save") { e.preventDefault(); return void files.save(b.dataset["k"]!, b.dataset["f"]!).catch((x) => fail("download", x)); }
-    if (b) { e.preventDefault(); return void press(b.dataset["a"]!, b.dataset["k"] ?? "", b.dataset["on"] === "1"); }
-    const op = t.closest("[data-open]") as HTMLElement | null;
-    if (op && !t.closest(".f-card") && !String(el.ownerDocument.getSelection() ?? "")) return void go(op.dataset["open"]!);
-    if (v.stamp && !t.closest(".f-card")) { v.stamp = ""; draw(); }
-  };
-  const key = (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement;
-    if (e.isComposing) return; // Enter that picks a word in Japanese or Chinese typing is not ours
-    if (t === field && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); return sendBox(); }
-    if (e.key === "Enter" && t.dataset["open"] && t.tagName !== "BUTTON") { e.preventDefault(); return void go(t.dataset["open"]); }
-    if (e.key !== "Escape") return;
-    if (t === search && search.value) { search.value = ""; typed(); e.stopPropagation(); return e.preventDefault(); }
-    if (v.stamp) { v.stamp = ""; draw(); }
-    else if (v.at) void back();
-    else return;
-    e.stopPropagation();
-  };
   const typed = () => {
     cancelSearch();
     cancelSearch = ctx.later(250, () => { limit = PAGE; void show(); });
   };
   // names after "@" in this surface's own box; the shell's box has its own list
   const offAt = atList(el, (t) => t === field, atNames(ctx.data));
+  const { click, key } = inputs(el, field, search, {
+    v,
+    press: (a, k, on) => void press(a, k, on),
+    save: (post, file) => void files.save(post, file).catch((x) => fail("download", x)),
+    go: (id) => void go(id),
+    back: () => void back(),
+    send: sendBox,
+    typed: () => typed(),
+    draw: () => draw(),
+  });
   search.addEventListener("input", typed);
   el.addEventListener("click", click);
   el.addEventListener("keydown", key);
 
-  const names = async () => {
-    const [me, principals, projects] = await Promise.all([
-      ctx.data.get("session.me").catch(() => null),
-      ctx.data.get("session.principals").catch(() => null),
-      ctx.data.get("forum.projects").catch(() => null),
-    ]);
-    v.who.me = (me as Named | null)?.id ?? "";
-    v.who.names = new Map(((principals as Named[] | null) ?? []).map((p) => [p.id, p]));
-    v.who.projects = new Map(((projects as { id: string; title: string }[] | null) ?? []).map((p) => [p.id, p.title]));
-    known.me = v.who.me;
-    known.names = v.who.names;
-    known.projects = v.who.projects;
-  };
+  const names = (): Promise<void> => readNames(ctx.data, known, v.who);
   draw();
   const offNames = ctx.data.watch("session.principals", {}, () => { void names().then(() => draw()); });
-  void names().then(show);
+  void names().then(() => { void rail.start(); return show(); });
 
   return {
     update(next) {
       ctx = { ...ctx, ...next };
       // compared with what is in front, not with the last id the shell named: a post opened in here never changed that
-      if ("id" in next && (isPost(next.id) ? next.id !== v.at : v.at !== "" || (next.id ?? "") !== v.who.scope)) {
+      if ("id" in next && (isPost(next.id) ? next.id !== v.at : v.at !== "" || (next.id ?? "") !== home)) {
         const at = isPost(next.id) ? next.id : "";
-        const scope = isPost(next.id) ? v.who.scope : (next.id ?? "");
+        // the shell naming the same place again keeps the topic that is open in it
+        const scope = isPost(next.id) || (next.id ?? "") === home ? v.who.scope : (next.id ?? "");
+        if (!isPost(next.id)) home = next.id ?? "";
         if (at !== v.at) {
           if (trail.at(-1)?.at === at) void back(false, scope);
           else { trail.push({ at: v.at, top: el.scrollTop }); open(at, scope); draw(0); void show(); }
@@ -398,6 +389,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       offNames();
       offAt();
       now.stop();
+      rail.stop();
       search.removeEventListener("input", typed);
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", key);

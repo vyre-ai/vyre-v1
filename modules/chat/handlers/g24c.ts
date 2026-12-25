@@ -5,6 +5,7 @@
 //   chat.recent / chat.composer.suggest                      the sidebar and the @ # / tables, built from chat rows only
 //   chat.open_tab                                            an agent opens a side tab for the person it acts for and leaves a line
 // Private chats and Ask panes (enc=2) hold what the device gave the server: edit stores the new text as given, reads return it as stored, and Recent shows no preview of it.
+import { FOR_AGENT } from "./post.ts";
 import { theirMain } from "./agent-main.ts";
 import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
 import { refuseClosedWords } from "./card-check.ts";
@@ -21,6 +22,7 @@ import {
   ensure,
   insertMessage,
   lastMessage,
+  lastMessages,
   membersOf,
   messageBy,
   messageOf,
@@ -60,6 +62,8 @@ function messageIn(ctx: ChatCtx, t: ThreadRec, messageId: string): MessageRec {
 
 // ---- reads ------------------------------------------------------------------------------------------------------------------------------------------
 
+const forAgent = (m: { blocks: ReadonlyArray<{ type?: unknown }> }): boolean => m.blocks.some((b) => b.type === FOR_AGENT);
+
 export async function messagesList(
   ctx: ChatCtx,
   input: { threadId: string; before?: number; after?: number; limit?: number },
@@ -93,7 +97,9 @@ export async function messagesList(
     limit + 1,
   ) as Row[];
   const hasMore = rows.length > limit;
-  const page = rows.slice(0, limit).map(messageOf);
+  // the screen of a person leaves out what is written for the agent; the turn of an agent reads it (origin engine)
+  const screen = ctx.principal.kind === "person" && ctx.origin !== "engine";
+  const page = rows.slice(0, limit).map(messageOf).filter((m) => !(screen && forAgent(m)));
   if (!forward) page.reverse();
   const enc = encOf(ctx.db, t);
   // each message's chips (chat.post kept them), so the app reads who it really mentioned, never names in its words
@@ -310,7 +316,8 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     if (filter === "unread") continue;
     if (filter === "people" && people.length < 2) continue;
     if (filter === "agents" && agents.length === 0) continue;
-    const last = lastMessage(ctx.db, t.id);
+    let last = lastMessage(ctx.db, t.id);
+    if (last && forAgent(last)) last = lastMessages(ctx.db, t.id, 5).filter((m) => !forAgent(m)).pop() ?? null;
     // a chat nobody has written in is not a chat yet: opening an agent makes the thread, and it should not pile up as "New chat" rows
     if (t.kind === "chat" && t.title === undefined && last === null && agents.length > 0 && people.length < 2) continue;
     const lastAt = last?.createdAt ?? t.createdAt;

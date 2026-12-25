@@ -12,6 +12,7 @@ import { useIsPersonal, useScreenQuery, useSettingsData } from "./data.tsx";
 import { useSaved } from "./saved.tsx";
 import { suiteSections, throughFirm } from "./suites.ts";
 import { Glyph, Section, SettingsRow, SmallButton, Value, s as ui } from "./ui.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 type MailboxesOut = CapMap["mail.mailbox.list"]["out"];
 type CalendarsOut = CapMap["calendar.list_calendars"]["out"];
@@ -188,9 +189,7 @@ export function MailPage(): ReactElement {
     return (
       <>
         {firm}
-        <Text style={ui.sTitle} accessibilityRole="progressbar">
-          Loading
-        </Text>
+        <Quiet />
       </>
     );
   if (has === false)

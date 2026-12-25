@@ -170,7 +170,7 @@ test("Going?, Prepare, Ask and Copy Link call what they say; Escape closes", asy
   assert.ok(
     s.calls.some((c) => c.cap === "meetings.prep.start" && (c.input as { eventId: string }).eventId === "e_lease_call"),
   );
-  assert.match(textOf(find(root, "event-prep")), /Your Assistant is preparing/);
+  assert.match(textOf(find(root, "event-prep")), /Your agent is preparing/);
   await press(find(root, "event-ask"));
   assert.equal(opened.at(-1), "ask:e_lease_call");
   await key(find(root, "calendar"), "Escape");

@@ -239,7 +239,8 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
     if (personId !== undefined)
       raise(ctx, "validation.bad_input", "An Ask pane is private. Start a chat to talk to a person.");
     if (agentIds.length === 0) raise(ctx, "validation.bad_input", "Pick the agent to ask.");
-  } else if (agentIds.length === 0 && personId === undefined && !isTask) {
+  } else if (agentIds.length === 0 && personId === undefined && !isTask && project === undefined) {
+    // a thread of a project may start with nobody in it: its first message is answered as in the main chat (no-lead.ts)
     raise(ctx, "validation.bad_input", "Pick an agent or a person to talk to.");
   }
   if (isRun) {

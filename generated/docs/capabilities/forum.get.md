@@ -37,8 +37,13 @@ type Out = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -87,8 +92,13 @@ type Out = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -137,8 +147,13 @@ type Out = {
       postId: string;
       rootId: string;
       parentId?: string;
-      place: "everyone" | "project" | "me";
+      place: "everyone" | "project" | "me" | "topic";
       projectId?: string;
+      topic?: {
+        topicId: string;
+        name: string;
+        for: "everyone" | "people" | "me";
+      };
       by: {
         kind: "person" | "agent";
         id: string;
@@ -187,8 +202,13 @@ type Out = {
           postId: string;
           rootId: string;
           parentId?: string;
-          place: "everyone" | "project" | "me";
+          place: "everyone" | "project" | "me" | "topic";
           projectId?: string;
+          topic?: {
+            topicId: string;
+            name: string;
+            for: "everyone" | "people" | "me";
+          };
           by: {
             kind: "person" | "agent";
             id: string;
@@ -315,7 +335,12 @@ type Out = {
           ],
           "text": "example"
         },
-        "threadId": "thr_a1b2c3"
+        "threadId": "thr_a1b2c3",
+        "topic": {
+          "for": "everyone",
+          "name": "example",
+          "topicId": "top_a1b2c3"
+        }
       }
     ],
     "post": {
@@ -378,7 +403,12 @@ type Out = {
         ],
         "text": "example"
       },
-      "threadId": "thr_a1b2c3"
+      "threadId": "thr_a1b2c3",
+      "topic": {
+        "for": "everyone",
+        "name": "example",
+        "topicId": "top_a1b2c3"
+      }
     },
     "replies": [
       {
@@ -499,10 +529,20 @@ type Out = {
               ],
               "text": "example"
             },
-            "threadId": "thr_a1b2c3"
+            "threadId": "thr_a1b2c3",
+            "topic": {
+              "for": "everyone",
+              "name": "example",
+              "topicId": "top_a1b2c3"
+            }
           }
         ],
-        "threadId": "thr_a1b2c3"
+        "threadId": "thr_a1b2c3",
+        "topic": {
+          "for": "everyone",
+          "name": "example",
+          "topicId": "top_a1b2c3"
+        }
       }
     ]
   }

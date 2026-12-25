@@ -8,7 +8,7 @@ import { send } from "../handlers/send.ts";
 import { contractErrors, NOW } from "../fixtures/harness.ts";
 import { rig, row, sendIn } from "./send.rig.test.ts";
 
-const JOSH = "josh@cohenshah.test";
+const NOEL = "noel@mercerlane.test";
 
 test("a reply from Gmail goes into this mailbox's Gmail thread with In-Reply-To and the References chain", async () => {
   const r = rig();
@@ -16,18 +16,18 @@ test("a reply from Gmail goes into this mailbox's Gmail thread with In-Reply-To 
     source: "google",
     mailboxId: "mbx_maya",
     providerId: "gm_c4",
-    rfcMessageId: "<c4@cohenshah.test>",
+    rfcMessageId: "<c4@mercerlane.test>",
     threadKey: "18c2a1f04e9b",
-    from: { address: JOSH },
+    from: { address: NOEL },
     to: [{ address: "maya@vyre.test" }],
     subject: "RE: Clio Grow setup",
     text: "Can we do 11:00?",
     receivedAt: NOW,
-    headers: { References: "<j0@cohenshah.test> <c3@cohenshah.test>", "In-Reply-To": "<c3@cohenshah.test>" },
+    headers: { References: "<j0@mercerlane.test> <c3@mercerlane.test>", "In-Reply-To": "<c3@mercerlane.test>" },
   });
   const input = sendIn({
     mailboxId: "mbx_maya",
-    to: [{ address: JOSH }],
+    to: [{ address: NOEL }],
     subject: "Re: Clio Grow setup",
     text: "11:00 works.",
     replyToMessageId: parent.messageId,
@@ -37,8 +37,8 @@ test("a reply from Gmail goes into this mailbox's Gmail thread with In-Reply-To 
   const call = r.calls("google.gmail.send_message")[0]!.input;
   assert.deepEqual(contractErrors("google.gmail.send_message", "in", call), []);
   assert.equal(call.threadId, "18c2a1f04e9b");
-  assert.equal(call.inReplyTo, "<c4@cohenshah.test>");
-  assert.equal(call.references, "<j0@cohenshah.test> <c3@cohenshah.test> <c4@cohenshah.test>");
+  assert.equal(call.inReplyTo, "<c4@mercerlane.test>");
+  assert.equal(call.references, "<j0@mercerlane.test> <c3@mercerlane.test> <c4@mercerlane.test>");
   const m = row(r, out.messageId ?? "")!;
   assert.equal(m.threadId, row(r, parent.messageId)!.threadId, "the reply is stored in the thread it answers");
   assert.deepEqual(
@@ -53,11 +53,11 @@ test("a reply from Outlook answers this mailbox's copy through createReply", asy
     source: "microsoft",
     mailboxId: "mbx_sam",
     providerId: "AAMkAD-sam-copy",
-    rfcMessageId: "<w2@cohenshah.test>",
+    rfcMessageId: "<w2@mercerlane.test>",
     threadKey: "AAQkAD-conv",
-    from: { address: JOSH },
+    from: { address: NOEL },
     to: [{ address: "sam@vyre.test" }],
-    subject: "RE: Welcome to Scout, Josh",
+    subject: "RE: Welcome to Scout, Noel",
     text: "Thanks Andrea.",
     receivedAt: NOW,
   });
@@ -65,8 +65,8 @@ test("a reply from Outlook answers this mailbox's copy through createReply", asy
     r.ctx,
     sendIn({
       mailboxId: "mbx_sam",
-      to: [{ address: JOSH }],
-      subject: "Re: Welcome to Scout, Josh",
+      to: [{ address: NOEL }],
+      subject: "Re: Welcome to Scout, Noel",
       text: "Wednesday works.",
       replyToMessageId: parent.messageId,
     }),
@@ -80,7 +80,7 @@ test("a new email (no reply target) starts its own thread and carries no reply h
   const r = rig();
   const out = await send(
     r.ctx,
-    sendIn({ mailboxId: "mbx_maya", to: [{ address: JOSH }], subject: "Separate topic", text: "A new question." }),
+    sendIn({ mailboxId: "mbx_maya", to: [{ address: NOEL }], subject: "Separate topic", text: "A new question." }),
   );
   const call = r.calls("google.gmail.send_message")[0]!.input;
   assert.deepEqual([call.threadId, call.inReplyTo, call.references], [undefined, undefined, undefined]);
@@ -93,16 +93,16 @@ test("a Space domain reply carries In-Reply-To and the whole References chain", 
     source: "resend",
     mailboxId: "mbx_hello",
     providerId: "rs_1",
-    rfcMessageId: "<c4@cohenshah.test>",
-    from: { address: JOSH },
+    rfcMessageId: "<c4@mercerlane.test>",
+    from: { address: NOEL },
     to: [{ address: "hello@vyre.test" }],
     subject: "Question",
     text: "Hi",
     receivedAt: NOW,
-    headers: { References: "<j0@cohenshah.test>" },
+    headers: { References: "<j0@mercerlane.test>" },
   });
   await send(r.ctx, sendIn({ replyToMessageId: parent.messageId, subject: "Re: Question" }));
   const headers = r.calls("resend.send_email")[0]!.input.headers as Record<string, string>;
-  assert.equal(headers["In-Reply-To"], "<c4@cohenshah.test>");
-  assert.equal(headers.References, "<j0@cohenshah.test> <c4@cohenshah.test>");
+  assert.equal(headers["In-Reply-To"], "<c4@mercerlane.test>");
+  assert.equal(headers.References, "<j0@mercerlane.test> <c4@mercerlane.test>");
 });

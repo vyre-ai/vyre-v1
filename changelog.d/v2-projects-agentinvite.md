@@ -1,1 +1,0 @@
-- Somebody an agent invited can now join. Before, accepting such an invitation failed with an error on our side. The agent still needs a yes from a person before the invitation goes out.

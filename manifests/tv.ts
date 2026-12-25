@@ -1,7 +1,7 @@
 // tv (lane L3): the slides of the company's TV. A slide is data, never code: what it shows, how, for which time. Every figure comes from the numbers engine (DESIGN-AGENTS-2.0 part 21).
 // DECISION: only a person who manages the Space changes the slides, by their own press. Members read them; guests do not.
 // DECISION: a figure is worked out as whoever asks, through numbers.value, so a slide never shows more than the asker may count.
-// DECISION: a slide is not a kernel resource. Every capability binds to the Space at level member and the handlers decide. No agent tool yet.
+// DECISION: a slide is not a kernel resource. Every capability binds to the Space at level member and the handlers decide. An agent changes slides for who asked it; letting a new screen in is the person's own press.
 import { type CapOpts, defineManifest, ev, read, t, write } from "../packages/contracts/src/index.ts";
 
 const M = { level: "member" } as const;
@@ -53,6 +53,7 @@ export default defineManifest({
     }),
     write("tv.add", "Add a slide to the TV", {
       ...M,
+      gate: { act: "authority", scope: "public", when: "gate.tv_slide_shown(input)" },
       in: { slide },
       out: { id: t.str() },
       emits: ["tv.changed"],
@@ -60,6 +61,7 @@ export default defineManifest({
     }),
     write("tv.change", "Replace one slide", {
       ...M,
+      gate: { act: "authority", scope: "public", when: "gate.tv_slide_shown(input)" },
       in: { id: t.str(), slide },
       out: { ok: t.bool() },
       emits: ["tv.changed"],
@@ -67,6 +69,7 @@ export default defineManifest({
     }),
     write("tv.move", "Put a slide in another place", {
       ...M,
+      gate: { act: "authority", scope: "public", when: "gate.after_outside(input)" },
       in: { id: t.str(), to: t.int({ minimum: 0 }) },
       out: { ok: t.bool() },
       emits: ["tv.changed"],
@@ -74,6 +77,7 @@ export default defineManifest({
     }),
     write("tv.remove", "Take a slide off the TV", {
       ...M,
+      gate: { act: "authority", scope: "public", when: "gate.after_outside(input)" },
       in: { id: t.str() },
       out: { ok: t.bool() },
       emits: ["tv.changed"],
@@ -105,6 +109,7 @@ export default defineManifest({
     }),
     write("tv.stop", "Stop: this TV goes dark and needs a new code", {
       ...M,
+      gate: { act: "authority", scope: "public", when: "gate.after_outside(input)" },
       in: { id: t.str() },
       out: { ok: t.bool() },
       emits: ["tv.changed", "tv.stopped"],

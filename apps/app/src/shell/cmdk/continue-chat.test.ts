@@ -43,3 +43,26 @@ test("an answer too long for a link still waits for its chat, as before", () => 
   assert.equal(w.opened.length, 0);
   assert.deepEqual(w.calls, ["chat.start"]);
 });
+
+test("with no agent, an answer too long for a link says so and starts no chat", () => {
+  const flashed: string[] = [];
+  const calls: string[] = [];
+  const data = createGateSearch({
+    runtime: {
+      space: { name: "Northwind", kind: "team" },
+      connection: { get: () => "online" },
+      assistant: { id: "assistant", name: "Chief of Staff" },
+      open: () => undefined,
+      call: (cap: string) => {
+        calls.push(cap);
+        return new Promise(() => undefined);
+      },
+    } as never,
+    nav: { go: () => undefined, newTab: () => undefined, flash: (t: string) => void flashed.push(t) } as never,
+    state: { away: false, offline: false },
+    recent: () => [],
+  });
+  data.continueInChat!({ question: "Long?", answer: "x".repeat(4000) });
+  assert.deepEqual(flashed, ["You have no agent yet. Make one in Team."]);
+  assert.deepEqual(calls, []);
+});

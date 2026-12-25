@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 export async function provisionScripted(dist) {
   void dist;
@@ -122,11 +123,7 @@ export async function provisionScripted(dist) {
   const me = (await api("identity.whoami", {})).principal.id;
   state.owner = me;
   console.log("scripted: state.lead = await");
-  state.lead = await waitFor(async () => {
-    await d.hooks?.pump?.();
-    const r = await api("agents.assistant_of", { personId: me });
-    return typeof r.agentId === "string" ? r.agentId : null;
-  }, 40_000);
+  state.lead = await ownAgent(api);
   for (const flowName of ["team", "personal", "member"])
     await api("spaces.onboarding.seen", { flow: flowName }).catch(() => undefined);
   console.log("scripted: state.rec =");

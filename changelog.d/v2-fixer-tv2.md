@@ -1,3 +1,0 @@
-- A number with a goal that goes up takes the whole TV for five seconds, with the face of its keeper.
-- A sentence such as "add booked calls" adds or changes a TV slide.
-- Show on a TV is on the Dashboard.

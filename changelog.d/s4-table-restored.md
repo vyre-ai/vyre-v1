@@ -1,1 +1,0 @@
-A grid can narrow the choices as you type, show a quiet note under the current cell, and keep your words when someone else changes the cell you are editing (with Keep mine and Take theirs). The history of a cell opens from the keyboard too. Not yet in the app shell.

@@ -1,3 +1,0 @@
-- Before a release, a real browser now saves a key in the Vault on the 2.0 page: hidden until Show, and still there after a reload.
-- Before a release, a real browser now makes a project from Home on the 2.0 page and finds it again after a reload.
-- Before a release, a real browser now adds a small and a large file on the 2.0 page and checks that not one byte changed.

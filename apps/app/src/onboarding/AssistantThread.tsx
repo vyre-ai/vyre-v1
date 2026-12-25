@@ -2,7 +2,7 @@
 // onboarding screen, tells the Ask door where the person is (setScreenContext with the focus skill for this flow), and draws the same conversation component as every other chat.
 // It is drawn only when an AI account is connected, and only on a step that has something to ask (said.ts ASK); before that the screen speaks the scripted words and the cards still work.
 // The top of the chat is the step's own line and suggestions (StepAsk), in place of the chat's empty state and kind note, so no placeholder words show.
-import { isAssistantRow } from "../../../../lib/agent-kind.ts";
+import { chiefRow } from "../../../../lib/agent-kind.ts";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 import type { ReactElement } from "react";
@@ -15,17 +15,18 @@ import type { FlowKind, Progress } from "./flow.ts";
 import { onboardingScreen } from "./screen-context.ts";
 import type { StepAsk as Ask } from "./said.ts";
 import { StepAsk } from "./StepAsk.tsx";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 
 const ChatsConversation = lazyPart(() =>
   import("../shell/providers/chats.tsx").then((m) => ({ default: m.ChatsConversation })),
 );
 
-/** The person's private assistant, found the way the Console assistant finds it: their own personal agent of kind assistant. */
+/** The person's Chief of Staff among their own agents, found the way the Console chat finds it. */
 export async function findAssistant(rt: Pick<ShellRuntime, "call">, person: string): Promise<string | null> {
   const out = (await rt.call("agents.list", { section: "personal", limit: 100 })) as {
-    agents: { agentId: string; ownerId: string; kind?: string; role?: string }[];
+    agents: { agentId: string; ownerId: string; kind?: string; role?: string; chief?: boolean }[];
   };
-  return out.agents.find((a) => a.ownerId === person && isAssistantRow(a))?.agentId ?? null;
+  return chiefRow(out.agents.filter((a) => a.ownerId === person))?.agentId ?? null;
 }
 
 export function AssistantThread({
@@ -116,6 +117,6 @@ export function AssistantThread({
       <ChatsConversation data={data} compact />
     </Suspense>
   ) : (
-    <Text style={{ fontSize: 13, color: "var(--ink-3)" as string }}>Opening your assistant</Text>
+    <Quiet />
   );
 }

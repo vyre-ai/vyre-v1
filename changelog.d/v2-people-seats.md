@@ -1,1 +1,0 @@
-- A license now limits how many people are in the company, at every way in: accepting an invitation, a guest being made a member, and switching a suspended person back on. Guests and agents do not count.

@@ -15,6 +15,7 @@ import {
   WIN_SSH_AGENT_PIPE,
   accessFromEnv,
   engineAccess,
+  macDeveloperTools,
   ruleFromEnv,
 } from "../../sandbox/src/index.ts";
 import type { AccessAsked, EgressEvent, EgressRule, EngineAccess } from "../../sandbox/src/index.ts";
@@ -27,7 +28,7 @@ import { CLI_NAME, findProgram, isOwned, ownedDirs } from "./cli-programs.ts";
 import type { NodeCliProbe } from "./cli-programs.ts";
 import { sandboxWrap, scratchFolder, workFolder, workParts } from "./sandbox.ts";
 import { ensureWorkspace } from "./handlers/crew.ts";
-import { engineHome, placeCredentialFiles, takeCredentialFiles } from "./credential-files.ts";
+import { CredentialFilesError, engineHome, placeCredentialFiles, takeCredentialFiles } from "./credential-files.ts";
 import { removeGoneSessions } from "./keep-sessions.ts";
 import type { Placed } from "./credential-files.ts";
 import type { CliProcess, LaunchSpec, Launcher } from "../../agent/src/drivers/cli/types.ts";
@@ -381,7 +382,7 @@ export async function spawnCli(
     } catch (e) {
       throw new LaunchError(
         "engine.account_unavailable",
-        e instanceof Error ? e.message : "The sign-in files could not be put in place.",
+        e instanceof CredentialFilesError ? e.message : "The sign-in files could not be put in place.",
       );
     }
   }
@@ -496,7 +497,7 @@ export function accessHere(
   const sock = Object.hasOwn(o, "sshAuthSock")
     ? o.sshAuthSock
     : (process.env["SSH_AUTH_SOCK"] ?? (platform === "win32" ? WIN_SSH_AGENT_PIPE : undefined));
-  return engineAccess({
+  const access = engineAccess({
     where: asked.where,
     home: o.home ?? os.homedir(),
     dataDir: data,
@@ -507,6 +508,7 @@ export function accessHere(
     ...(asked.where === "own" && sock ? { sshAuthSock: sock } : {}),
     exists: fs.existsSync,
   });
+  return platform === "darwin" ? { ...access, tools: macDeveloperTools([data, ...access.deny]) } : access;
 }
 
 /**

@@ -1,1 +1,0 @@
-- Huddles: the Huddle button shows in the chat window again, a reload puts you back in the huddle, closing the tab takes you out after a minute, and a missing voice key is now said on the call.

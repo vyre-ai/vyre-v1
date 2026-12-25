@@ -15,7 +15,8 @@ const page = {
   mine: [{ skillId: "sko_1", name: "pdf", description: "Read a PDF.", source: "upload", origin: "me", agents: ["*"], enabled: true, perms, sharedWith: [], updatedAt: 1700000000000 },
     { skillId: "sko_2", name: "old", description: "Old one.", source: "upload", origin: "me", agents: ["agt_1"], enabled: false, perms, sharedWith: ["*"], updatedAt: 1700000000000 }],
   waiting: [{ skillId: "sko_3", name: "cold", description: "From a link.", sharerName: "Sage", toSpace: false, source: "link:https://x.example/s", perms, state: "waiting", growth: [], agents: [], enabled: false, updatedAt: 1 }],
-  shared: [], space: [{ skillId: "sko_4", name: "voice", description: "How we sound.", source: "upload", enabled: true, perms }],
+  shared: [{ skillId: "sko_5", name: "brief", description: "Write a brief.", sharerName: "Sage", toSpace: false, source: "upload", perms, state: "added", growth: [], agents: ["*"], enabled: true, updatedAt: 1 },
+    { skillId: "sko_6", name: "noise", description: "Dismissed.", sharerName: "Sage", toSpace: false, source: "upload", perms, state: "not_now", growth: [], agents: ["*"], enabled: true, updatedAt: 1 }], space: [{ skillId: "sko_4", name: "voice", description: "How we sound.", source: "upload", enabled: true, perms }],
 };
 const home = { mine: [{ key: "notion", kind: "mcp", name: "notion", title: "Notion", scope: "mine", connectionId: "mcs_1", owner: "You", share: [], address: "https://mcp.notion.com/mcp", enabled: true, health: "needs_signin", tools: 12, usedBy: ["agt_1"], keys: ["#Notion_key"], canManage: true }], space: [], agents: [] };
 
@@ -54,6 +55,31 @@ test("the skills and the connectors are two reads, with state from enabled and f
   assert.deepEqual(by("mcs_1").needs.keys, ["#Notion_key"]);
   assert.match(by("mcs_1").line, /needs signin/);
   assert.equal(by("sko_1").agents.every((a) => a.on), true);
+});
+
+test("a skill somebody shared stays in the list after it was added, and a dismissed one does not", async () => {
+  const items = (await fake().data.get("learn.skills", {})) as Item[];
+  const added = items.find((x) => x.id === "sko_5");
+  assert.equal(added?.state, "inuse");
+  assert.equal(added?.by.name, "Sage");
+  assert.ok(!items.some((x) => x.id === "sko_6"));
+});
+
+test("a skill from a link says what it asks for, nothing it does not know, and Deny leaves no Undo that would add it", async () => {
+  const { data, calls } = fake();
+  const el = new FakeEl();
+  mount(el as unknown as HTMLElement, { ...ctxOf(data), view: "know" });
+  await flush();
+  el.press("open", "sko_3");
+  await flush();
+  assert.match(el.text, /came from outside, from a link: https:\/\/x\.example\/s/);
+  assert.match(el.text, /It asks to reach api\.example\.com and to use the key #Notion_key\./);
+  assert.match(el.text, /all your agents can use it/);
+  assert.doesNotMatch(el.text, /Leads table|held|once|Not used yet|testing/i);
+  el.press("retire", "sko_3");
+  await flush();
+  assert.deepEqual(calls.filter((c) => c.cap === "skills.shared.decide").map((c) => c.input), [{ skillId: "sko_3", decision: "not_now" }]);
+  assert.ok(!el.has("undo"));
 });
 
 test("one skill's versions come from skills.history", async () => {
@@ -129,7 +155,7 @@ test("the surface renders and works from the live provider", async () => {
   const el = new FakeEl();
   mount(el as unknown as HTMLElement, { ...ctxOf(data), view: "know" });
   await flush();
-  assert.match(el.text, /follows 2 skills and has 1 connector\s?: 0 apps its agents learned and 1 MCP server\./);
+  assert.match(el.text, /follows 3 skills and has 1 connector\s?: 0 apps its agents learned and 1 MCP server\./);
   assert.match(el.text, /Cold email checklist|cold/);
   el.press("open", "sko_1");
   await flush();

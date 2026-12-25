@@ -1,1 +1,0 @@
-The project and Space spend reads (engine.spend.by_project, engine.spend.by_space) default to the current calendar month in the Space time zone (UTC when none is set) when no dates are given, so the screens can say this month honestly; dates still choose another period.

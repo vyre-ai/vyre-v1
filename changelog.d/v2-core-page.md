@@ -1,1 +1,0 @@
-- When an agent deletes a page and somebody says yes, the people it was shared with lose it at once. Nobody is asked a second time.

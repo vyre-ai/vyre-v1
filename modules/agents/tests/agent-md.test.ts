@@ -3,7 +3,7 @@
 // @reads /modules/agents/impl.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { consumers, handlers, periodic } from "../impl.ts";
+import { handlers, periodic } from "../impl.ts";
 import { upgradeStarterAgentMd } from "../handlers/crud.ts";
 import {
   AGENT_MD_DEFAULT,
@@ -17,6 +17,7 @@ import {
 } from "../projections.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let n = 0;
@@ -127,7 +128,7 @@ test("both defaults are instructions to the agent: the sections in order, second
   const a = ASSISTANT_AGENT_MD("Ilian’s Assistant");
   for (const must of [
     "Act without asking on reversible work inside Vyre",
-    "Ask once, with the draft ready",
+    "A clear request from your owner is the yes",
     "Never go past your owner's own permissions",
     "one source of truth",
     "search_query",
@@ -256,13 +257,13 @@ test("a Learned line that Files refuses to save waits for review instead of bein
 test("a person's assistant starts with the chief-of-staff AGENT.md under its possessive name, not the role word, and not the Space's starter", async () => {
   const hn = harness();
   hn.world.templateFile("AGENT.md", "# {{name}}\n\nInherits: VYRE.md\n\n## Use me when\n{{role}}\n");
-  const [id] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), born(DANA, "Dana Reyes"));
+  const [id] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
   const text = hn.world.text(mdOf(hn, id!));
   assert.equal(text, ASSISTANT_AGENT_MD("Dana’s Assistant"));
   assert.match(text, /^# Dana’s Assistant\n/);
   assert.match(section(text, "Who you are and who you serve"), /^- You are the private assistant of one person/);
   assert.ok(!text.split("\n").includes("assistant"), "the bare role word is not a line of it");
-  const [james] = await consumers["agents.ensure_assistant"].run(hn.person(LEO), born(LEO, "James Cross"));
+  const [james] = await oldAssistant(hn.person(LEO), born(LEO, "James Cross"));
   assert.match(hn.world.text(mdOf(hn, james!)), /^# James’ Assistant\n/);
 });
 
@@ -319,7 +320,7 @@ test("boot upgrade: a file a person edited is left alone, even when the edit put
 
 test("boot upgrade: an assistant still called by the old name waits for its rename, then gets the possessive title", async () => {
   const hn = harness();
-  const [dana] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), born(DANA, "Dana Reyes"));
+  const [dana] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
   await h["agents.update"]!(hn.person(DANA), { agentId: dana!, patch: { name: "Dana Assistant" } });
   makeOld(hn, dana!, "Dana Assistant", "assistant");
   assert.deepEqual(await upgradeStarterAgentMd(hn.ctx), [], "the old name first becomes the possessive one");
@@ -372,4 +373,12 @@ test("one agents.create with instructions makes a working agent: they are in its
     names.includes("house-style"),
     "the Space skill is in the new agent's list without any step for that agent",
   );
+});
+
+test("neither starter tells an agent to ask again for what the person asked for; both leave the stop for a press to Vyre", () => {
+  for (const text of [ASSISTANT_AGENT_MD("Ilian’s Assistant"), AGENT_MD_DEFAULT("Intake", "Researcher")]) {
+    assert.doesNotMatch(text, /only after a|Ask once|ask first/i);
+    assert.match(text, /A clear request (?:from your owner )?is the yes/);
+    assert.match(text, /Vyre stops itself, with one card/);
+  }
 });

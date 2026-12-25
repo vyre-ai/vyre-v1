@@ -534,7 +534,7 @@ const accessId = (person: string, type: string, id: string): string =>
 // ---- levels: who may do what to a resource ---------------------------------------------------------------------------
 
 const rank = (type: string, l: Level): number => ladderFor(type as ResourceType).indexOf(l);
-function atLeast(type: string, have: Level | null, need: Level): boolean {
+export function atLeast(type: string, have: Level | null, need: Level): boolean {
   return have !== null && levelIncludes(type as ResourceType, have, need);
 }
 function higher(type: string, a: Level | null, b: Level): Level {
@@ -1384,15 +1384,38 @@ function assertNarrower(ctx: ShareCtx, store: AccessStore, res: ResourceRec, nex
 }
 
 /** The agent folder this thing is, or is in, when that folder is closed. For an agent: its own folder. */
-function privateHome(store: AccessStore, res: ResourceRec): { ownerId: string | null } | undefined {
+function privateHome(store: AccessStore, res: ResourceRec): { ownerId: string | null; agentId?: string | undefined } | undefined {
   if (res.type === "agent") return [...store.resources.values()].find((r) => r.row?.["agentHome"] === res.id);
   if (res.type !== "folder" && res.type !== "file") return undefined;
   const at = store.snapshot().chain(res.id)?.find((c) => c.agent_home !== undefined);
-  return at && { ownerId: at.owner_id };
+  return at && { ownerId: at.owner_id, agentId: at.agent_home };
+}
+
+export const PRIVATE_AGENT_FILES =
+  "This is the folder of a private agent: only you can change what is in it. Others may be given View.";
+
+/** Would this let somebody else write a private agent's instructions, settings or files? That agent may reach its person's own things, so what steers it is as closed as the agent. Returns the agent. */
+export function writesPrivateHome(store: AccessStore, res: ResourceRec, subject: SubjectRef, level: Level): string | undefined {
+  if (res.type === "agent" || !atLeast(res.type, level, "edit")) return undefined;
+  const home = privateHome(store, res);
+  if (!home?.agentId || !isPrivateAgent(store, home.agentId)) return undefined;
+  const own = (subject.kind === "person" && subject.id === home.ownerId) || subject.id === home.agentId;
+  return own ? undefined : home.agentId;
+}
+
+/** Does anybody but its person and itself hold Edit or more on something in this agent's folder? Asked before the agent becomes its person's Chief of Staff. */
+function othersWrite(store: AccessStore, agentId: string): boolean {
+  return [...store.grants.values()].some((g) => {
+    const res = g.resource.id === "*" ? undefined : store.resources.get(g.resource.id);
+    if (!res || res.type === "agent" || !atLeast(res.type, g.level, "edit")) return false;
+    const home = privateHome(store, res);
+    if (home?.agentId !== agentId) return false;
+    return !(g.subject.kind === "person" && g.subject.id === home.ownerId) && g.subject.id !== agentId;
+  });
 }
 
 export const PRIVATE_AGENT_STAYS =
-  "This agent is private: it is your Assistant or an outside agent you connected, and it stays yours alone. Share a shared agent instead.";
+  "This agent is private: it is your own agent or an outside agent you connected, and it stays yours alone. Share a shared agent instead.";
 
 /** The one person a private agent belongs to: nobody else says who may open it, approves a request for it or hands it over. It stays theirs while they are suspended and after they leave. Null when it is not private. */
 export function keptByItsPerson(store: AccessStore, res: ResourceRec): string | null {
@@ -1744,6 +1767,8 @@ function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
       "validation.precondition_failed",
       PRIVATE_AGENT_STAYS,
     );
+  if (writesPrivateHome(store, res, input.subject, input.level))
+    raise(trace, "validation.precondition_failed", PRIVATE_AGENT_FILES);
   checkSubject(ctx, store, input.subject);
   let cond = checkConditions(ctx, input.conditions);
   if (input.subject.kind === "link") cond = checkLink(ctx, store, res, input.subject, input.level, cond);
@@ -2293,6 +2318,7 @@ export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) 
       shares,
       ...(mine ? { mine } : {}),
       ...(agentsCanCall === undefined ? {} : { agentsCanCall }),
+      ...(res.type === "agent" && othersWrite(store, res.id) ? { othersWrite: true } : {}),
       ...(follows ? { inherits: follows } : {}),
       // who a Files folder is open to (the record or the Space follows by default; "added" once it is closed to the people added)
       ...(res.type === "folder" ? { audience: audienceOf(res) } : {}),
@@ -2568,6 +2594,7 @@ export async function makeOwner(ctx: ShareCtx, input: { resource: ResourceRef; p
   if (!to || to.kind !== "person" || to.status !== "active")
     raise(trace, "validation.bad_input", "Pick an active person in this Space.");
   if (input.personId === ctx.principal.id) raise(trace, "validation.bad_input", "It is already yours.");
+  if (writesPrivateHome(store, res, { kind: "person", id: input.personId }, "manage")) raise(trace, "permission.not_contained", PRIVATE_AGENT_FILES);
   checkSpaceGiven(ctx as AccessCtx, store, res.type, { kind: "person", id: input.personId });
   const wasFresh = isFresh(ctx, store, ss);
   const from = res.ownerId;

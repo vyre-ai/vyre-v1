@@ -210,20 +210,12 @@ export interface CellEdit {
 export type DataAct = SurfaceAction & { id?: string; cells?: CellEdit[]; row?: number; key?: string; value?: Cell };
 
 export interface Mounts {
-  draft: string;
-  sent: string;
   chg: number;
   more: Record<string, number>;
   see: Record<string, boolean>;
   back: Record<string, boolean>;
 }
-export interface Tables {
-  draft: string;
-  plan: boolean;
-  made: boolean;
-}
 export interface Store {
-  tables: Tables;
   mounts: Mounts;
   t: Record<string, TState>;
 }

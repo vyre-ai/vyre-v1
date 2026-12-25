@@ -14,6 +14,7 @@ import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { boundWorkspaces } from "../modules/terminal/impl.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the workspace is a real container)";
@@ -135,12 +136,7 @@ async function scenario(t: import("node:test").TestContext, roles: string): Prom
   });
   await ok(d, token, "providers.subscription_complete", { flowId: flow.flowId });
   // the Personal Space's own Assistant, as the gate used it
-  const me = (await call(d, token, "identity.whoami", {})).data.principal.id as string;
-  const agent = await waitFor(async () => {
-    await d.hooks?.pump?.();
-    const r = await call(d, token, "agents.assistant_of", { personId: me });
-    return typeof r.data?.agentId === "string" ? (r.data.agentId as string) : null;
-  }, 40_000);
+  const agent = await ownAgent((cap, input) => ok(d, token, cap, input));
   name = `vyre-ws-${agent}`;
   const threadId = (await ok(d, token, "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId as string;
   await ok(d, token, "threads.set_mode", { threadId, mode: "auto" });

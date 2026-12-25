@@ -102,7 +102,7 @@ test("a call: pressing a line jumps there; the track and the player say the time
   await h.close();
 });
 
-test("code: Run it opens the process; the archive line sends the words to the agent", async () => {
+test("code: Run it opens the process; a zip file says what it is, and a download that fails says so", async () => {
   let h = await open({ id: "checkprices" });
   await h.ready();
   await word(h, /^Run it$/).click();
@@ -110,9 +110,9 @@ test("code: Run it opens the process; the archive line sends the words to the ag
   await h.close();
   h = await open({ id: "archive" });
   await h.ready();
-  await h.page.locator('[data-a="ask"]').first().click();
-  assert.ok((await h.acts()).some((a) => a.a === "file.say"));
-  assert.match(await text(h, ".oth"), /cannot show a zip file/);
+  assert.match((await h.page.locator(".oth").first().textContent()) ?? "", /This is a zip file, 48 MB\. Vyre can not show it here yet\./);
+  await word(h, /^Download$/).click();
+  await h.page.locator("[data-got]", { hasText: "That did not download. Try again." }).waitFor();
   await h.close();
 });
 

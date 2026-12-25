@@ -350,7 +350,7 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
     share?.agentsBlocked !== undefined && isAgentKind(e.kind) && share.agentsBlocked.ids.includes(e.id);
   const entryRow = (e: AccessEntry): ReactElement => {
     const key = entryKey(e.kind, e.id);
-    const name = e.assistant === true ? "Assistant" : e.name;
+    const name = e.name;
     const sub =
       e.sub ?? (e.assistant === true ? "Yours, private to you" : e.kind === "outside" ? "Outside agent" : undefined);
     // F35: listed so a person sees who is affected, but not a button: there is nothing to press and no plus
@@ -495,7 +495,7 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
         </View>
         {each(hereRows, (e) => {
           const agent = isAgentKind(e.kind);
-          const name = e.assistant === true ? "Assistant" : e.name;
+          const name = e.name;
           return (
             <View key={entryKey(e.kind, e.id)} style={st.row}>
               <View style={st.rowMain}>
@@ -831,7 +831,7 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
     main
   );
 
-  const labelFor = assistantItem ? "Share Assistant" : add ? "Add people and agents" : `Share ${share?.itemName ?? ""}`;
+  const labelFor = assistantItem ? "Share your agent" : add ? "Add people and agents" : `Share ${share?.itemName ?? ""}`;
   return (
     <Overlay>
       <View style={[st.veil, phone && st.veilPhone]}>

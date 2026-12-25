@@ -1,1 +1,0 @@
-- The event-loop guard (a Larkin-sized Space started and driven through its start-up and two scheduler ticks; no block of the main thread over 100 ms) runs on the pinned perf host in the check workflow and runs on every check and keeps its report (it will gate check once three full-scale runs show 0 blocks).

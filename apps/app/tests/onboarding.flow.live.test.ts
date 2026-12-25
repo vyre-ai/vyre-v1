@@ -1,6 +1,6 @@
-// The owner's onboarding flowchart, walked on booted daemons (each its own process, as a person runs them): a Personal Space is claimed and gets its private assistant; AI is connected
+// The owner's onboarding flowchart, walked on booted daemons (each its own process, as a person runs them): a Personal Space is claimed and its person makes their private assistant; AI is connected
 // (a key into Mine; the scripted path needs none); the memory interview is saved; a Team Space is created and claimed; "use the same AI account" copies the one key only with a yes; a
-// member is invited, joins on the web, gets their own assistant, sees only their own data and keeps their own progress. Every step is the same capability call the screen makes.
+// member is invited, joins on the web, makes their own assistant, sees only their own data and keeps their own progress. Every step is the same capability call the screen makes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bootFreshSpace } from "./real-app-harness.test.ts";
@@ -10,6 +10,7 @@ import { saveInterview } from "../src/onboarding/interview.ts";
 import { saveApiKey } from "../src/onboarding/connect-ai.ts";
 import { loadFlow, markStep } from "../src/onboarding/store.ts";
 import type { CapCall } from "../src/shell/session/caps.ts";
+import { ownAgent } from "../../../fixtures/own-agent.ts";
 
 const KEYS = {
   personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
@@ -71,33 +72,32 @@ async function claim(d: Space, username: string, name: string): Promise<string> 
   return signedIn.json.data.session.token as string;
 }
 
-/** The person's private assistants as the Console finds them: their own personal agent with the assistant role. */
+/** The person's private assistants as the Console finds them: their own agent of the kind assistant. */
 const assistantsOf = async (call: CapCall): Promise<{ agentId: string; ownerId: string }[]> => {
   const out = (await call("agents.list", { section: "personal", limit: 100 })) as {
-    agents: { agentId: string; ownerId: string; role?: string }[];
+    agents: { agentId: string; ownerId: string; kind?: string }[];
   };
-  return out.agents.filter((a) => a.role === "assistant");
+  return out.agents.filter((a) => a.kind === "assistant");
 };
-const untilAssistant = async (call: CapCall, who: string): Promise<{ agentId: string; ownerId: string }> => {
-  const end = Date.now() + 15_000;
-  for (;;) {
-    const mine = (await assistantsOf(call)).filter((a) => a.ownerId === who);
-    if (mine[0]) return mine[0];
-    assert.ok(Date.now() < end, "the assistant exists by the time the person's account does");
-    await new Promise((r) => setTimeout(r, 150));
-  }
+/** Vyre makes no agent for anybody: the person makes their own in the first start, and it is theirs. */
+const makeAssistant = async (call: CapCall, who: string): Promise<{ agentId: string; ownerId: string }> => {
+  assert.deepEqual(await assistantsOf(call), [], "nobody is given an agent they did not make");
+  await ownAgent(call as unknown as Parameters<typeof ownAgent>[0]);
+  const mine = (await assistantsOf(call)).filter((a) => a.ownerId === who);
+  assert.equal(mine.length, 1, "the person has the one they made");
+  return mine[0]!;
 };
 const whoami = async (call: CapCall): Promise<string> =>
   ((await call("identity.whoami", {})) as { principal: { id: string } }).principal.id;
 
-test("a Personal Space is claimed and gets its assistant; progress, AI, the memory interview", async () => {
+test("a Personal Space is claimed and its person makes their assistant; progress, AI, the memory interview", async () => {
   const d = await bootFreshSpace("personal");
   try {
     const token = await claim(d, "dana", "Ilian Ibarra");
     await unlock(d, token);
     const call = caller(d, token);
     const me = await whoami(call);
-    await untilAssistant(call, me); // before any AI account exists
+    await makeAssistant(call, me); // before any AI account exists
 
     // the screen opens on a fresh person: nothing done, not yet seen
     assert.deepEqual(await loadFlow(call, "personal"), { seen: false, progress: {}, fresh: true });
@@ -154,7 +154,7 @@ test("a Team Space: the same AI account is copied only with a yes; a member join
     await unlock(team, tTok);
     const tCall = caller(team, tTok);
     const owner = await whoami(tCall);
-    await untilAssistant(tCall, owner);
+    const ownerAssistant = await makeAssistant(tCall, owner);
     assert.deepEqual(await loadFlow(tCall, "team"), { seen: false, progress: {}, fresh: true });
 
     // Q4: nothing is copied by itself. The offer only reads the Personal side; the team side stays empty until a yes.
@@ -206,11 +206,10 @@ test("a Team Space: the same AI account is copied only with a yes; a member join
     const mCall = caller(team, joined.json.data.token as string);
     const member = await whoami(mCall);
     assert.notEqual(member, owner);
-    const theirs = await untilAssistant(mCall, member);
+    const theirs = await makeAssistant(mCall, member);
     assert.equal(theirs.ownerId, member, "the member's assistant is their own");
 
     // the owner's assistant is private to the owner: another member cannot see it, @mention it or open a chat with it
-    const ownerAssistant = await untilAssistant(tCall, owner);
     for (const section of ["personal", "shared", "space"]) {
       const seen = ((await mCall("agents.list", { section, limit: 100 })) as { agents: { agentId: string }[] }).agents;
       assert.ok(
@@ -243,7 +242,7 @@ test("a Team Space: the same AI account is copied only with a yes; a member join
       "the member cannot @mention the owner's assistant",
     );
 
-    // the Console assistant finds the owner's own assistant by its role, so the old "connect an AI account first" error is gone for the right reason
+    // the Console assistant finds the owner's own assistant, so the old "connect an AI account first" error is gone for the right reason
     const opened = await tCall("console.assistant_open", { page: "console.home", idempotencyKey: "live-console" }).then(
       () => "opened",
       (e: Error) => e.message,

@@ -43,6 +43,7 @@ const agentRow = t.obj({
   agentId: id.agent,
   name: t.str(),
   kind: t.opt(t.enm("assistant", "teammate", "agent")),
+  chief: t.opt(t.bool()),
   runtime: t.opt(t.enm("vyre", "outside")),
   face: t.str({ description: "DiceBear Notionists seed tinted per Space", examples: ["intake"] }),
   voice: t.opt(t.str({ description: "The voice chosen for this agent in huddles; without one it takes a voice no other agent has" })),
@@ -688,6 +689,53 @@ export default defineManifest({
       },
     ),
     write(
+      "agents.fresh_start.move_files",
+      "Bring every file people kept in an agent's folder to one folder per person, before the agents go. The same people can open them afterwards. Only the owner may do it; pressing again finishes a move that stopped",
+      {
+        in: {},
+        out: { folders: t.int({ minimum: 0 }) },
+        level: "manage",
+        idem: "natural",
+        errors: ["permission.role_lacks_permission"],
+        audit: "always",
+      },
+    ),
+    read(
+      "agents.fresh_start.preview",
+      "What starting fresh would remove from this Space, what stays, and where every file people kept in an agent's folder would go. Only the owner may read it, and it changes nothing",
+      {
+        in: {},
+        out: {
+          space: t.str(),
+          agents: t.obj({
+            go: t.int({ minimum: 0 }),
+            assistants: t.int({ minimum: 0 }),
+            inTrash: t.int({ minimum: 0 }),
+          }),
+          chat: t.obj({
+            chats: t.int({ minimum: 0 }),
+            channels: t.int({ minimum: 0 }),
+            messages: t.int({ minimum: 0 }),
+          }),
+          memory: t.obj({ stay: t.int({ minimum: 0 }), go: t.int({ minimum: 0 }), moveOut: t.int({ minimum: 0 }) }),
+          filesGo: t.int({ minimum: 0 }),
+          files: t.arr(
+            t.obj({
+              fileId: t.id("fil"),
+              ownerId: id.user,
+              trashed: t.bool(),
+              from: t.opt(t.str({ description: "Left out when the owner may not see the file" })),
+              to: t.opt(t.str()),
+            }),
+          ),
+        },
+        // no permission means "the owner": the handler checks it
+        level: "member",
+        errors: ["permission.role_lacks_permission"],
+        label: "check",
+      },
+    ),
+    write(
       "agents.delete_for_good",
       "Delete an agent in Trash for good: its memory, its one-to-one chats, its computer, its folder, its access and what it ran are erased; what others built that names it asks them to choose another agent. Not an Assistant",
       {
@@ -720,6 +768,17 @@ export default defineManifest({
         errors: ["validation.bad_input", "internal.unexpected"],
       },
     ),
+    write("agents.set_chief", "Make one of your own agents your Chief of Staff: it becomes private to you, and the former one stays private without the role", {
+      in: target,
+      out: { agent: agentRow },
+      on: ["agent", "/agentId"],
+      level: "manage",
+      emits: ["agent.privacy_set"],
+      gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
+      idem: "natural",
+      audit: "sensitive",
+      errors: ["permission.no_grant", "validation.precondition_failed", "internal.unavailable"],
+    }),
     write("agents.restore", "Restore an agent from Trash", {
       gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
       in: target,
@@ -1298,7 +1357,7 @@ export default defineManifest({
     ),
     atool(
       "ask_question",
-      "Ask the person a structured question (single, multi or free text) instead of guessing; the turn parks until answered. To ask them to connect a folder you cannot see, use options keyed mount:google_drive, mount:onedrive, mount:sharepoint or mount:github",
+      "Ask the person a question (single, multi or free text) when you can't tell what they want; never to confirm what they already asked for. The turn parks until answered. To ask them to connect a folder you cannot see, use options keyed mount:google_drive, mount:onedrive, mount:sharepoint or mount:github",
       {
         in: {
           prompt: t.str(),

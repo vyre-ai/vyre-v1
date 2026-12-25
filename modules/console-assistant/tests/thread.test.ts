@@ -237,3 +237,23 @@ test("explain_access falls back to the reason when the checker lists no steps, a
     (e: unknown) => codeOf(e) === "internal.unexpected",
   );
 });
+
+test("the Console chat goes to the Chief of Staff before an older assistant, and with no agent says where to make one", async () => {
+  const h = harness({
+    "agents.list": {
+      agents: [
+        { agentId: "agt_old", ownerId: BOSS, kind: "assistant" },
+        { agentId: "agt_chief", ownerId: BOSS, kind: "agent", chief: true },
+      ],
+    },
+    "chat.start": { threadId: "thr_console1" },
+    "threads.update": { threadId: "thr_console1" },
+  });
+  await handlers["console.assistant_open"](h.as(BOSS), { page: "console.overview", idempotencyKey: "idem_1" });
+  assert.deepEqual((h.calls.find((c) => c.cap === "chat.start")!.input as { agentIds: string[] }).agentIds, ["agt_chief"]);
+  const none = harness({ "agents.list": { agents: [] } });
+  await assert.rejects(
+    handlers["console.assistant_open"](none.as(BOSS), { page: "console.overview", idempotencyKey: "idem_2" }),
+    /You have no agent yet\. Make one in Team\./,
+  );
+});

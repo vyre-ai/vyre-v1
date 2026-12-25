@@ -6,7 +6,12 @@ export interface TurnTrigger {
   authorKind: string;
   authorId: string;
 }
-const starts = new Map<string, { at: number; cause?: string; trigger?: TurnTrigger }>();
+/** What the person a turn runs for typed themselves, noted with the turn. */
+export interface TurnSaid {
+  asker: string;
+  words: string;
+}
+const starts = new Map<string, { at: number; cause?: string; trigger?: TurnTrigger; said?: TurnSaid }>();
 const MAX = 2000;
 
 /**
@@ -18,10 +23,11 @@ export function noteTurnStart(
   at: number,
   cause?: string,
   trigger?: TurnTrigger,
+  said?: TurnSaid,
 ): void {
   const k = `${threadId}|${agentId}`;
   starts.delete(k);
-  starts.set(k, { at, ...(cause ? { cause } : {}), ...(cause && trigger ? { trigger } : {}) });
+  starts.set(k, { at, ...(cause ? { cause } : {}), ...(cause && trigger ? { trigger } : {}), ...(said ? { said } : {}) });
   if (starts.size > MAX) starts.delete(starts.keys().next().value as string);
 }
 
@@ -34,6 +40,15 @@ export function turnTriggerOf(threadId: string, agentId: string): TurnTrigger | 
   return starts.get(`${threadId}|${agentId}`)?.trigger;
 }
 
+/**
+ * What this person typed in the chat, while the turn that runs for them lasts; nothing for anyone else. Only for the check on placeholder words (lib/probe.ts), so "make a test post" may be called test.
+ * Never proof that somebody asked for a send, a delete or a wider audience: a mail pasted into a message is in it too.
+ */
+export function turnSaidOf(threadId: string, agentId: string, asker: string): string {
+  const said = starts.get(`${threadId}|${agentId}`)?.said;
+  return said !== undefined && said.asker === asker ? said.words : "";
+}
+
 export function turnCauseOf(threadId: string, agentId: string): string | undefined {
   return starts.get(`${threadId}|${agentId}`)?.cause;
 }
@@ -42,5 +57,5 @@ export function turnCauseOf(threadId: string, agentId: string): string | undefin
 export function clearTurnCause(threadId: string, agentId: string): void {
   const k = `${threadId}|${agentId}`;
   const s = starts.get(k);
-  if (s?.cause) starts.set(k, { at: s.at });
+  if (s?.cause || s?.said) starts.set(k, { at: s.at });
 }

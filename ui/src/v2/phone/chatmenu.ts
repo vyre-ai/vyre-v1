@@ -1,40 +1,52 @@
 // The chat's own menu on the phone: a sheet with what can be done to this chat, one question before anything is taken away, and Undo after.
 import { esc as E } from '../esc.ts';
 import { actsFor, askFor, callFor, doneFor, factsOf, JOIN_LABEL, mayRename, offersJoin, pickFor, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
+import { channelError, createInput, joinableFrom, newPick, rightsFrom, slugOf, VISIBILITY, type ChannelPick, type ChannelRights, type Visibility } from '../chatmenu/channel.ts';
 import { I } from './icons.ts';
 import type { Host } from './click.ts';
+import { shape } from '../shape.ts';
 
 export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
   at: string;
   facts: ChatFacts | null;
-  step: '' | ChatAct | 'done';
+  step: '' | ChatAct | 'done' | 'channels' | 'newchannel';
   text: string;
   err: string;
   busy: boolean;
   done?: ReturnType<typeof doneFor>;
   /** Opened by pressing the title: the name stands at the top, ready to change. */
   title?: boolean;
-  /** The old page for channels can be opened here. */
-  join?: boolean;
+  rights?: ChannelRights;
+  pick?: ChannelPick;
 }
 
 const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
 
 function body(m: MenuUi): { title: string; html: string } {
   const f = m.facts;
-  if (!f) return { title: 'Chat', html: m.err ? '' : '<p class="hint">Loading</p>' };
+  if (!f) return { title: 'Chat', html: m.err ? '' : shape('rows', 3) };
   if (m.step === 'done' && m.done) {
     const undo = m.done.undo ? '<button class="ak-else" data-a="cmundo">Undo</button>' : '';
     return { title: f.name || 'Chat', html: `<p class="hint big" role="status">${E(m.done.words)}</p>${undo}<button class="ak-go" data-a="cmx">Done</button>` };
   }
-  const k = m.step === '' || m.step === 'done' ? null : m.step;
+  const field = (label: string): string => `<input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="${label}" placeholder="${label}">`;
+  const pk = m.pick;
+  if (m.step === 'channels' && pk) {
+    const list = !pk.list ? (m.err ? '' : shape('rows', 3)) : pk.list.length ? pk.list.map((c) => row('cmchan', `data-id="${E(c.channelId)}"`, c.name)).join('') : '<p class="hint">No channels to join.</p>';
+    return { title: 'Channels', html: list + (pk.make ? '<button class="ak-go" data-a="cmnew">New channel</button>' : '') };
+  }
+  if (m.step === 'newchannel' && pk) {
+    const who = VISIBILITY.map((v) => `<button class="rw" data-a="cmvis" data-k="${v.k}" aria-pressed="${pk.visibility === v.k}"><span class="rw-t"><b>${E(v.label)}</b><span>${E(v.words)}</span></span></button>`).join('');
+    return { title: 'New channel', html: `<div class="fld">${field('Name')}</div>${who}<button class="ak-go" data-a="cmcreate">Create channel</button>` };
+  }
+  const k = m.step === '' || m.step === 'done' || m.step === 'channels' || m.step === 'newchannel' ? null : m.step;
   if (k === 'rename') return { title: f.channelId ? 'Rename channel' : 'Rename', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"><button class="go2" data-a="cmsave">Save</button></div>` };
   const pick = k ? pickFor(k, f) : null;
   if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"`, p.name)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
-  const join = m.join && offersJoin(f) ? row('cmjoin', '', JOIN_LABEL) : '';
+  const join = m.rights?.any && offersJoin(f) ? row('cmjoin', '', JOIN_LABEL) : '';
   const lines = (skip: ChatAct | ''): string => actsFor(f).filter((a) => a.k !== skip).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('') + join;
   if (m.title) return { title: 'Chat', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"></div>${lines('rename')}` };
   return { title: f.name || 'Chat', html: lines('') };
@@ -66,12 +78,14 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
   const here = (): string => h.ctx().id ?? '';
 
   const open = async (title = false): Promise<void> => {
-    const join = typeof h.ctx().older?.('chat-all') === 'function';
-    const m: MenuUi = { at: here(), facts: null, step: '', text: '', err: '', busy: false, ...(title ? { title } : {}), ...(join ? { join } : {}) };
+    const m: MenuUi = { at: here(), facts: null, step: '', text: '', err: '', busy: false, ...(title ? { title } : {}) };
     u.menu = m;
     render();
     try {
-      m.facts = factsOf(await h.ctx().data.get('chatmenu.chat', { threadId: m.at.split(':')[1] ?? '' }), h.D.people);
+      // a server that does not say what I may do still decides it when asked to
+      const [chat, who] = await Promise.all([h.ctx().data.get('chatmenu.chat', { threadId: m.at.split(':')[1] ?? '' }), h.ctx().data.get('chatmenu.me', {}).catch(() => null)]);
+      m.rights = rightsFrom(who);
+      m.facts = factsOf(chat, h.D.people);
       if (!m.facts.threadId) m.err = 'This chat could not be read.';
       if (!m.facts.threadId) m.facts = null;
       if (m.facts) m.text = m.facts.name;
@@ -151,6 +165,54 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     render();
   };
 
+  const channels = async (m: MenuUi): Promise<void> => {
+    m.pick = newPick(m.rights?.make !== false);
+    m.step = 'channels';
+    m.title = false;
+    m.err = '';
+    render();
+    try {
+      m.pick.list = joinableFrom(await h.ctx().data.get('chatmenu.channels', {}), h.D.people.me);
+    } catch (e) {
+      m.err = channelError(e);
+    }
+    render();
+  };
+
+  /** Joins or makes a channel and opens its chat; a refusal stays on the sheet. */
+  const enter = async (m: MenuUi, act: () => Promise<string>): Promise<void> => {
+    if (m.busy) return;
+    m.busy = true;
+    m.err = '';
+    render();
+    try {
+      const id = await act();
+      if (u.menu !== m) return;
+      u.menu = null;
+      render();
+      h.ctx().onOpen({ kind: 'chat', id });
+    } catch (e) {
+      m.err = channelError(e);
+      m.busy = false;
+      render();
+    }
+  };
+
+  const join = (m: MenuUi, channelId: string): void => {
+    const c = m.pick?.list?.find((x) => x.channelId === channelId);
+    if (!c) return;
+    void enter(m, async () => {
+      await h.ctx().data.act('chatmenu.join', { channelId });
+      return c.threadId;
+    });
+  };
+
+  const make = (m: MenuUi): void => {
+    const pick = m.pick;
+    if (!pick || !slugOf(m.text)) return;
+    void enter(m, async () => ((await h.ctx().data.act('chatmenu.newChannel', createInput(pick, m.text))) as { threadId: string }).threadId);
+  };
+
   return (e: MouseEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!b || !h.el.contains(b)) return;
@@ -159,12 +221,20 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (a === 'retitle') return void open(true);
     const m = u.menu;
     if (!m) return;
-    const step = m.step === 'done' ? '' : m.step;
+    const step = m.step === 'done' || m.step === 'channels' || m.step === 'newchannel' ? '' : m.step;
     if (a === 'cmx') return close();
-    if (a === 'cmjoin') {
-      const go = h.ctx().older?.('chat-all');
-      close();
-      return typeof go === 'function' ? go() : undefined;
+    if (a === 'cmjoin') return void channels(m);
+    if (a === 'cmchan') return join(m, b.dataset['id'] ?? '');
+    if (a === 'cmcreate') return make(m);
+    if (a === 'cmnew' && m.pick?.make) {
+      m.step = 'newchannel';
+      m.text = '';
+      m.err = '';
+      return render();
+    }
+    if (a === 'cmvis' && m.pick) {
+      m.pick.visibility = b.dataset['k'] as Visibility;
+      return render();
     }
     if (a === 'cmundo') return void undo(m);
     if (a === 'cmyes' && step) return void run(m, step);

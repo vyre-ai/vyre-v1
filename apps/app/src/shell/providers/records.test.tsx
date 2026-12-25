@@ -209,7 +209,7 @@ test("an incoming record hash opens a detail route instead of drawing the table"
       </PlaceHashProvider>
     </ShellRuntimeProvider>,
   );
-  assert.match(out, /Opening record/);
+  assert.match(out, /data-testid="quiet"/);
   assert.doesNotMatch(out, /data-testid="records-table"/);
 });
 

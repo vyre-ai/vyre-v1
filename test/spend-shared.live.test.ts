@@ -5,6 +5,7 @@ import { modelled, ok, pumped, me } from "./support/model-space.ts";
 import { as, join } from "./support/people.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { Task, Who } from "./support/model-space.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
 type Row = Record<string, unknown>;
@@ -60,7 +61,7 @@ test("the money runs out in the middle of a long answer: the next request does n
 const colleague = async (d: Daemon, owner: Who): Promise<{ who: Who; agent: string }> => {
   const { token } = await join(d, as(d, owner.token), "Member", "mia", "Mia");
   const mia = await me(d, "member mia", token);
-  const agent = await pumped(d, "their assistant", async () => (await ok(d, mia.token, "agents.list", { section: "personal", limit: 100 })).agents.find((x) => x.ownerId === mia.id && x.role === "assistant")?.agentId ?? null);
+  const agent = await ownAgent((cap, input) => ok(d, mia.token, cap, input));
   const u = await fetch(`${d.url}/local/vault/key/unlock`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${mia.token}` }, body: JSON.stringify({ key: Buffer.alloc(32, 7).toString("base64") }) });
   assert.equal(u.status, 204);
   await ok(d, mia.token, "providers.add", { providerKey: "openai", connection: "api_key", apiKey: "sk-test-fixture-0123456789abcdef", scope: "mine" }); // secret-scan: fake

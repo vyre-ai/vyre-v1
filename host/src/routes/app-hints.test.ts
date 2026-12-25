@@ -1,4 +1,4 @@
-// What a visit will load next is told in the page (app-hints.ts, r39): the lists of chunk files the export's own scripts hold are read, put in the page, and a visit with a session preloads them while one without prefetches them.
+// What a visit will load next is told in the page (app-hints.ts): the names the export's own scripts hold are read and put in the page, and each visit asks at once for the files of its own first screen.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,62 +19,93 @@ function exportDir(withLists = true): string {
   fs.mkdirSync(web, { recursive: true });
   fs.writeFileSync(path.join(web, `__expo-metro-runtime-${H}.js`), "runtime();");
   const entry = withLists
-    ? `a=_r(d[1])(d[2],{"7":[${list(u("ShellHost"), sh(1), sh(2))}]});b=lazy(()=>_r(d[3])(d[4],{"9":[${list(u("chats"), sh(2), sh(3))}]}));c=[${list(u("records"), sh(4))}]`
+    ? `a=_r(d[1])(d[2],{"7":[${list(u("home"), u("first"))}]});b=lazy(()=>_r(d[3])(d[4],{"9":[${list(u("chats"), u("old"), u("home"))}]}));c=[${list(u("door"), u("first"))}]`
     : "nothing();";
   fs.writeFileSync(path.join(web, `index-${H}.js`), entry);
-  // the shell's own code asks for the route table and the screens
-  fs.writeFileSync(path.join(web, `ShellHost-${H}.js`), `r=[${list(u("routes"), sh(5))}];s=[${list(u("screens"))}]`);
-  // the Chats place's own file names a page it opens on request
-  fs.writeFileSync(path.join(web, `chats-${H}.js`), `p=[${list(u("TaskDetail"), sh(3), sh(6))}]`);
+  fs.writeFileSync(path.join(web, `home-${H}.js`), `r=[${list(u("home"), u("first"))}]`);
+  // the list of the pages of 2.0 is in here
+  fs.writeFileSync(path.join(web, `first-${H}.js`), `p=[${list(u("computer"), u("home"))}];q=[${list(u("phone"), u("talk"))}];r=[${list(u("page-room"), u("pages"), sh(3))}];s=[${list(u("page-welcome"))}]`);
   fs.writeFileSync(
     path.join(dir, "index.html"),
-    `<!DOCTYPE html><html><head><meta charSet="utf-8"/><script defer="" src="/_expo/static/js/web/__expo-metro-runtime-${H}.js"></script><script defer="" src="/_expo/static/js/web/index-${H}.js"></script></head><body></body></html>`,
+    `<!DOCTYPE html><html><head><meta charSet="utf-8"/><link rel="preload" href="/_expo/static/js/web/index-${H}.js" as="script"/><link rel="stylesheet" href="/_expo/static/css/app-${H}.css"/></head><body><script defer="" src="/_expo/static/js/web/__expo-metro-runtime-${H}.js"></script><script defer="" src="/_expo/static/js/web/index-${H}.js"></script></body></html>`,
   );
   return dir;
 }
 
-test("the lists of files a chunk needs are read from its code, by the name of the chunk that heads each", () => {
-  const got = listsIn(`x=[${list(u("ShellHost"), sh(1))}];y=[${list(u("chats"), sh(2), sh(3))}]`);
-  assert.deepEqual(got.get("ShellHost"), [u("ShellHost"), sh(1)]);
+/** What a browser would be told to fetch: the page's own script, run with what that browser holds. */
+function told(address: string, o: { session?: boolean; phone?: boolean; kept?: string; ui?: string } = {}): { now: string[]; later: string[] } {
+  const dir = exportDir();
+  const out = injectHints(fs.readFileSync(path.join(dir, "index.html"), "utf8"), dir);
+  const json = /id="vyre-hints" type="application\/json">(.*?)<\/script>/.exec(out)![1]!;
+  const script = /<\/script><script>(\(function\(\).*?)<\/script>/s.exec(out)![1]!;
+  const links: { rel: string; href: string }[] = [];
+  const at = new URL(address, "https://space.example");
+  const loaded: (() => void)[] = [];
+  const store = (kv: Record<string, string>) => ({ getItem: (k: string) => kv[k] ?? null });
+  const env = {
+    document: {
+      getElementById: () => ({ textContent: json }),
+      createElement: () => ({ setAttribute: () => undefined }),
+      head: { appendChild: (e: { rel: string; href: string }) => links.push(e) },
+    },
+    location: at,
+    localStorage: store({
+      ...(o.session ? { "vyre.session.v1": JSON.stringify({ sessions: { [at.origin]: {} } }) } : {}),
+      ...(o.ui ? { "vyre.ui.v1": JSON.stringify({ lastPlace: o.ui }) } : {}),
+    }),
+    sessionStorage: store(o.kept ? { "vyre.old": o.kept } : {}),
+    matchMedia: () => ({ matches: o.phone === true }),
+    addEventListener: (_: string, f: () => void) => loaded.push(f),
+    window: { requestIdleCallback: (f: () => void) => f() },
+  };
+  new Function(...Object.keys(env), script)(...Object.values(env));
+  for (const f of loaded) f();
+  const names = (rel: string): string[] => links.filter((l) => l.rel === rel).map((l) => /([^/]+)-[0-9a-f]{32}\.js$/.exec(l.href)![1]!);
+  return { now: names("preload"), later: names("prefetch") };
+}
+
+test("the lists of files a file needs are read from its code, by the name of the file that heads each", () => {
+  const got = listsIn(`x=[${list(u("home"), sh(1))}];y=[${list(u("chats"), sh(2), sh(3))}]`);
+  assert.deepEqual(got.get("home"), [u("home"), sh(1)]);
   assert.deepEqual(got.get("chats"), [u("chats"), sh(2), sh(3)]);
   assert.equal(listsIn("no lists here").size, 0);
 });
 
-test("the shell, the route table and each place's files are found, following the shell's own code one step", () => {
-  const dir = exportDir();
-  const h = hintsFor(dir, [`/_expo/static/js/web/index-${H}.js`])!;
-  assert.deepEqual(h.shell, [u("ShellHost"), sh(1), sh(2), u("routes"), sh(5), u("screens")]);
-  assert.deepEqual(h.places["chat"], [u("chats"), sh(2), sh(3)]);
-  assert.deepEqual(h.places["records"], [u("records"), sh(4)]);
+test("the files of each visit are found, following the first screen's own files one step", () => {
+  const h = hintsFor(exportDir(), [`/_expo/static/js/web/index-${H}.js`])!;
+  assert.deepEqual(h.visits.door, [u("first"), u("door")]);
+  assert.deepEqual(h.visits.computer, [u("first"), u("home"), u("computer")]);
+  assert.deepEqual(h.visits.phone, [u("first"), u("home"), u("talk"), u("phone")]);
+  assert.deepEqual(h.places["chat"], [u("first"), u("home"), u("chats"), u("old")]);
   assert.equal(h.places["vault"], undefined, "a place with no list gets none");
-  assert.deepEqual(
-    h.idle,
-    [u("TaskDetail"), sh(6)],
-    "the pages a place opens later, less what is already in the lists",
-  );
   assert.ok(Object.values(PLACE_CHUNKS).includes("chats"));
 });
 
-test("a page gets its hints and the script that uses them; a page whose scripts hold no lists is sent as it is", () => {
+test("each visit asks for its own first screen at once and for nothing of the old screens", () => {
+  // the plain address opened Vyre 2.0 while the page still fetched the old Chats, 114 files nobody saw
+  for (const at of ["/", "/v2", "/chat", "/v2/w/files", "/settings"]) assert.deepEqual(told(at, { session: true, ui: "chat" }).now, ["first", "home", "computer"], at);
+  assert.deepEqual(told("/", { session: true }).later, ["pages", "talk", "page-room"], "what is opened next comes after the first screen");
+  assert.deepEqual(told("/", { session: true, phone: true }).now, ["first", "home", "talk", "phone"]);
+  assert.deepEqual(told("/v2/c/thr_1", { session: true }).now, ["first", "home", "computer", "pages", "talk", "page-room"], "an address of a chat needs the chat at once");
+  assert.deepEqual(told("/"), { now: ["first", "door"], later: ["home", "computer"] });
+  assert.deepEqual(told("/v2/claim/abc").now, ["first", "door", "page-welcome", "pages"]);
+});
+
+test("a tab that is kept on the old screens gets their files", () => {
+  for (const [at, o] of [["/chat?old", {}], ["/chat", { kept: "1" }], ["/chat", { kept: "page" }]] as const)
+    assert.deepEqual(told(at, { session: true, ...o }).now, ["first", "home", "chats", "old"], at);
+  assert.deepEqual(told("/", { session: true, kept: "page" }).now, ["first", "home", "computer"], "the plain address leaves the old page");
+});
+
+test("a page gets its hints before the stylesheet, which would hold their script back; a page whose scripts name no such files is sent as it is", () => {
   const dir = exportDir();
   const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   const out = injectHints(html, dir);
-  assert.match(out, /<script id="vyre-hints" type="application\/json">.*<\/head>/s);
-  assert.match(out, /vyre\.session\.v1/);
-  assert.match(out, /"preload"/);
-  assert.match(out, /"prefetch"/);
-  const json = JSON.parse(/id="vyre-hints" type="application\/json">(.*?)<\/script>/.exec(out)![1]!) as {
-    shell: string[];
-    places: Record<string, string[]>;
-  };
-  assert.equal(json.shell.length, 6);
-  assert.match(out, /prefetch/);
-  assert.equal(injectHints(html, exportDir(false)), html, "no lists, no change");
-  assert.equal(
-    injectHints("<html><head></head></html>", dir),
-    "<html><head></head></html>",
-    "a page with no scripts is left alone",
-  );
+  const at = (s: string): number => out.indexOf(s);
+  assert.ok(at('rel="preload"') > 0 && at('rel="preload"') < at('id="vyre-hints"'), "the entry is asked for first");
+  assert.ok(at('id="vyre-hints"') < at('rel="stylesheet"'));
+  assert.equal(injectHints(html, exportDir(false)), html, "no such files, no change");
+  assert.equal(injectHints("<html><head></head></html>", dir), "<html><head></head></html>", "a page with no scripts is left alone");
 });
 
 test("the server sends the page with its hints, compressed and with an ETag that changes with them, and answers 304", async () => {

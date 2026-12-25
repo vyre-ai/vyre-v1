@@ -1,6 +1,6 @@
 # dashboard.publish
 
-A person who manages the Space makes their draft everyone's Dashboard page
+Make your draft everyone's Dashboard page; only for who manages the Space
 
 | | |
 |---|---|
@@ -11,20 +11,22 @@ A person who manages the Space makes their draft everyone's Dashboard page
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (public) when gate.by_actor(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/dashboard/publish |
-| MCP tool | none |
+| MCP tool | dashboard_publish (records, deferred) |
 | CLI | none |
 | Emits | dashboard.published |
 
 ## Input
 
 ```ts
-type In = Record<string, unknown>;
+type In = {
+  draftAt?: number;
+};
 ```
 
 ## Output
@@ -48,7 +50,9 @@ type Out = {
 ```json
 {
   "name": "example",
-  "input": {},
+  "input": {
+    "draftAt": 1760000000000
+  },
   "output": {
     "ok": true
   }

@@ -1,4 +1,0 @@
-- Huddle: when a voice service is missing, Vyre says so before the room opens, with a button to connect it.
-- Voice: "Connect voice" in a huddle now asks for an ElevenLabs key, so agents can speak once it is saved (it asked for a Deepgram key, and the warning came back).
-- Voice: resizing the window while the voice warning shows no longer says the huddle ended.
-- Voice: the buttons in the huddle's messages look like buttons, and the "+" sits level with the other call buttons.

@@ -107,7 +107,8 @@ test("the composer's words filter the rows, and nothing matching says so in plai
 test("loading and empty say so in plain words and draw no rows", async () => {
   const l = await open({ start: ["loading"] });
   await l.page.waitForSelector('.v2-table[data-state="loading"]');
-  assert.equal(await text(l, ".v2 .tb-msg"), "Loading.");
+  assert.equal(await count(l, '.v2 .tb-msg .v2-shape.rows[aria-busy="true"] i'), 5);
+  assert.equal(await text(l, ".v2 .tb-msg"), "");
   assert.equal(await count(l, ".v2 .tb-tr"), 0);
   await l.close();
   const e = await open({ start: ["empty"] });

@@ -2,17 +2,18 @@
 // does a sign-out (stored.ts). Null: there is no storage, so nothing can be kept.
 import type { KeyValueStore } from "./stored.ts";
 
-/** Four boxes: your chat with the Assistant, messages on their way, deletes that wait for Undo (all ui/src/v2/outbox.ts), and words typed and not sent (ui/src/v2/kept-words.ts). */
-type Kind = "unsent" | "deleting" | "drafts" | "main";
+/** Five boxes: your chat with the Assistant, messages on their way, deletes that wait for Undo (all ui/src/v2/outbox.ts), words typed and not sent (ui/src/v2/kept-words.ts), and the models picked lately (ui/src/v2/recent-models.ts). */
+type Kind = "unsent" | "deleting" | "drafts" | "main" | "models";
 const name = (spaceId: string, kind: Kind): string => `vyre.${kind}.${spaceId}`;
 export const dropUnsent = (store: KeyValueStore | undefined, spaceId: string): void => {
   store?.removeItem(name(spaceId, "unsent"));
   store?.removeItem(name(spaceId, "deleting"));
   store?.removeItem(name(spaceId, "drafts"));
   store?.removeItem(name(spaceId, "main"));
+  store?.removeItem(name(spaceId, "models"));
 };
 
-export function unsentBox(store: KeyValueStore | undefined, spaceId: string, personId: string, kind: "unsent" | "drafts" = "unsent"): Pick<KeyValueStore, "getItem" | "setItem"> | null {
+export function unsentBox(store: KeyValueStore | undefined, spaceId: string, personId: string, kind: "unsent" | "drafts" | "models" = "unsent"): Pick<KeyValueStore, "getItem" | "setItem"> | null {
   if (!store) return null;
   // the outbox keeps two lists in what it is given: in one place, the one would be read as the other
   const at = (k: string): string => name(spaceId, k === "vyre.deleting" ? "deleting" : k === "vyre.main" ? "main" : kind);

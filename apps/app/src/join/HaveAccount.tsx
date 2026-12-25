@@ -235,7 +235,7 @@ export function HaveAccount({
           </Step>
         ) : stage === "password" ? (
           <Step id={`${prefix}-password`}>
-            {/* the page is about the Space being joined; the account is the one from the Space the person is signed in to (30 Nov: it said "Sign in to Redwood Meridian" on Larkin's invite) */}
+            {/* the page is about the Space being joined; the account is the one from the Space the person is signed in to (30 Nov: it said "Sign in to Cedar Harbor" on Larkin's invite) */}
             <Title
               title={space ? `Join ${space}` : `Sign in to ${at}`}
               sub={space ? `Sign in to ${at} with your Vyre account` : "With your Vyre account"}

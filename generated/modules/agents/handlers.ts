@@ -18,6 +18,8 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "agents.draft": Handler<"agents.draft", X>;
   "agents.erased": Handler<"agents.erased", X>;
   "agents.exists": Handler<"agents.exists", X>;
+  "agents.fresh_start.move_files": Handler<"agents.fresh_start.move_files", X>;
+  "agents.fresh_start.preview": Handler<"agents.fresh_start.preview", X>;
   "agents.get": Handler<"agents.get", X>;
   "agents.guide.get": Handler<"agents.guide.get", X>;
   "agents.instruction.append": Handler<"agents.instruction.append", X>;
@@ -46,6 +48,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "agents.routine.run_now": Handler<"agents.routine.run_now", X>;
   "agents.routine.save": Handler<"agents.routine.save", X>;
   "agents.routines.list": Handler<"agents.routines.list", X>;
+  "agents.set_chief": Handler<"agents.set_chief", X>;
   "agents.set_owner": Handler<"agents.set_owner", X>;
   "agents.share_class": Handler<"agents.share_class", X>;
   "agents.snapshot.take": Handler<"agents.snapshot.take", X>;

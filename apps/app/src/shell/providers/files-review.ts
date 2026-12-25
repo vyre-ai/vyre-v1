@@ -5,6 +5,7 @@ import type { ReviewData } from "../../places/files/review/index.ts";
 import { capLive, nameLookup } from "./records-live.ts";
 import { openAsk } from "./ask.ts";
 import type { ShellRuntime } from "./runtime.tsx";
+import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 
 let counter = 0;
 
@@ -23,7 +24,7 @@ export function reviewData(rt: ShellRuntime): ReviewData {
       openIn(background ? "behind" : "tab", () => rt.open({ subject: { type: "file", id } })),
     key: attemptKey,
     clock: () => ({ now: rt.clock().now }),
-    agents: [{ ...rt.assistant, assistant: true }],
+    agents: rt.assistant.id === NO_AGENT_ID ? [] : [{ ...rt.assistant, assistant: true }],
     nav: {
       openChangeset: (changesetId) => rt.open({ screen: "files.diff", args: { changesetId } }),
       compare: (fileId, from, to) => rt.open({ screen: "files.diff", args: { fileId, from, to } }),

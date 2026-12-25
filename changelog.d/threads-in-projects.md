@@ -1,1 +1,0 @@
-A thread can belong to a project: it is started there, listed with one line of what is happening in it, narrowed to some of the project's people by a person, and marked done by a person or by an agent whose work is done. Writing in a done thread of a project opens it again, and the talk under a message of a project carries on in a thread of the project instead of a reply thread.

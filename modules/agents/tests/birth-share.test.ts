@@ -2,9 +2,10 @@
 // An Assistant and an outside agent are their person's, a project teammate and a chat's agent follow their own rules, an agent made by an agent is its person's, and `sharing: "me"` keeps it to its maker.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { consumers, handlers } from "../impl.ts";
+import { handlers } from "../impl.ts";
 import { DANA, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 const born = (hn: Harness): Array<Record<string, unknown>> => hn.named("agent.created").map((e) => e.payload);
@@ -23,7 +24,7 @@ test("sharing me keeps it to its maker", async () => {
 
 test("an Assistant, an outside agent, a teammate and an agent made by an agent are not born shared", async () => {
   const hn = harness();
-  await consumers["agents.ensure_assistant"].run(hn.person(DANA), {
+  await oldAssistant(hn.person(DANA), {
     payload: { principalId: DANA, kind: "person", name: "Dana Reyes" },
   } as never);
   await h["agents.outside.connect"]!({ ...hn.ctx, depth: 1 }, { clientName: "Claude Code" });

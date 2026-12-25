@@ -59,6 +59,7 @@ import { CLOSED, barStep, createInput, fromDataUri, pasteKind, takeStep } from "
 import { ACTION_NOTICE_MS, PASSING_MS } from "../../../shell/noticeslot/model.ts";
 import { useLineNotice } from "../../../shell/noticeslot/use-notice.ts";
 import type { Bar, LinkPreview, Take, TakeAct } from "./take.ts";
+import { NO_AGENT_ID } from "../../../../../../lib/agent-kind.ts";
 
 /** Under this width the page is the phone's: two columns, Take a note at the foot, a note opens as a page. */
 export const NOTES_PHONE = 560;
@@ -1257,10 +1258,10 @@ export function NotesPage({
   const phoneNote = noteOf(phoneOpen);
   const sheetNoteFor = noteOf(phoneSheet);
   const edited = (n: Note): string => editedWords(n, clock.now, clock.offsetMin);
-  // every agent this person may ask, the Assistant first as itself (never as an outside agent credited to a person)
+  // every agent this person may ask, their Chief of Staff first as itself (never as an outside agent credited to a person)
   const askAgents = useMemo(
     (): AskAgent[] => [
-      { id: rt.assistant.id, name: rt.assistant.name, assistant: true },
+      ...(rt.assistant.id === NO_AGENT_ID ? [] : [{ id: rt.assistant.id, name: rt.assistant.name, assistant: true }]),
       ...people
         .filter((p) => p.kind === "agent" && p.id !== rt.assistant.id && !namesItsPerson(p.name))
         .map((p) => ({ id: p.id, name: p.name })),
@@ -1270,7 +1271,9 @@ export function NotesPage({
   const choices: Person[] = useMemo(
     () => [
       me,
-      { id: rt.assistant.id, name: rt.assistant.name, kind: "agent" as const },
+      ...(rt.assistant.id === NO_AGENT_ID
+        ? []
+        : [{ id: rt.assistant.id, name: rt.assistant.name, kind: "agent" as const }]),
       ...people.filter((p) => p.id !== me.id && p.id !== rt.assistant.id),
     ],
     [me, rt.assistant.id, rt.assistant.name, people],

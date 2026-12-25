@@ -15,7 +15,7 @@ Public things are outward acts. Build and preview freely; publish only with the 
 - To show the person something private, use `artifact_publish` (the `artifacts` skill).
 
 ## Forms
-- Load the `forms` skill. `forms_create` on a record type, `forms_fields_set`, `forms_design_set`, `forms_publish` (outward, so confirm the audience and the consent text first), `forms_submissions`.
+- Load the `forms` skill. `forms_create` on a record type, `forms_fields_set`, `forms_design_set`, `forms_publish` (outward: call it when they asked to publish, ask only when the audience is not clear), `forms_submissions`.
 - To change a form's source (HTML, CSS, JavaScript) with the person watching, use `forms_ask_diff`: it returns a per-field diff they accept one by one. Nothing saves until they do.
 
 ## Email designs

@@ -131,6 +131,10 @@ export function createClient(transport: Transport) {
       draft: call("agents.draft", 1),
       erased: call("agents.erased", 1),
       exists: call("agents.exists", 1),
+      fresh_start: {
+        move_files: call("agents.fresh_start.move_files", 1),
+        preview: call("agents.fresh_start.preview", 1),
+      },
       get: call("agents.get", 1),
       guide: {
         get: call("agents.guide.get", 1),
@@ -175,6 +179,7 @@ export function createClient(transport: Transport) {
       routines: {
         list: call("agents.routines.list", 1),
       },
+      set_chief: call("agents.set_chief", 1),
       set_owner: call("agents.set_owner", 1),
       share_class: call("agents.share_class", 1),
       snapshot: {
@@ -531,6 +536,7 @@ export function createClient(transport: Transport) {
       start: call("chat.start", 1),
       thread: call("chat.thread", 1),
       title_make: call("chat.title_make", 1),
+      to_assistant: call("chat.to_assistant", 1),
       transcript: {
         append: call("chat.transcript.append", 1),
         brief: call("chat.transcript.brief", 1),
@@ -1217,11 +1223,13 @@ export function createClient(transport: Transport) {
       did: call("forum.did", 1),
       feed: call("forum.feed", 1),
       file: call("forum.file", 1),
+      follow: call("forum.follow", 1),
       get: call("forum.get", 1),
       post: call("forum.post", 1),
       react: call("forum.react", 1),
       reply: call("forum.reply", 1),
       take_skill: call("forum.take_skill", 1),
+      topics: call("forum.topics", 1),
     },
     gate: {
       acts: {

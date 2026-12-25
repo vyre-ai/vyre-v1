@@ -88,6 +88,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "chat.start": async (ctx) => { throw new VyreErr(notImplemented("chat.start", ctx.trace)); },
   "chat.thread": async (ctx) => { throw new VyreErr(notImplemented("chat.thread", ctx.trace)); },
   "chat.title_make": async (ctx) => { throw new VyreErr(notImplemented("chat.title_make", ctx.trace)); },
+  "chat.to_assistant": async (ctx) => { throw new VyreErr(notImplemented("chat.to_assistant", ctx.trace)); },
   "chat.transcript.append": async (ctx) => { throw new VyreErr(notImplemented("chat.transcript.append", ctx.trace)); },
   "chat.transcript.brief": async (ctx) => { throw new VyreErr(notImplemented("chat.transcript.brief", ctx.trace)); },
   "chat.transcript.get": async (ctx) => { throw new VyreErr(notImplemented("chat.transcript.get", ctx.trace)); },

@@ -45,7 +45,8 @@ test("somebody taken out of a closed channel: what was read for them there stays
   assert.notEqual((await as(w.d, mia.token)("chat.messages.list", { threadId: src.mainThreadId })).status, 200, "Mia is out");
   await mine("906", carry(w, "sourcewords after leaving"));
   assert.ok(!(await noah()).includes("sourcewords after leaving"), "Noah got the words with no question about them");
-  assert.ok((await asked(w)).includes("chat.start"), "the write is asked about");
+  assert.ok((await asked(w, mia.token)).includes("chat.start"), "Mia is asked about the write");
+  assert.deepEqual((await qs(w)).map((t) => t.title), ["A private request"], "the owner sees that it waits, not what it asks");
 }));
 
 test("words passed on through two chats are still closed", { timeout: 400_000 }, () => world(async (w) => {

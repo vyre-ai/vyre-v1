@@ -1729,7 +1729,7 @@ async function targetForRun(
 
 // What is true for each kind of Space (12 Nov, the browser's voice, lane f-desktop): a Personal Space runs on the person's own computer; a Team Space on its server, which is not the computer the person is on.
 export const NO_WORKSPACE_PERSONAL =
-  "Your Assistant runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Console > Computers.";
+  "Your agent runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Console > Computers.";
 /** What opening an agent's terminal says when no computer can run it now (lane f-wire's review, 12 Nov): the agent's name when the caller may see it, else "this agent". */
 export function noComputerLine(name?: string): string {
   const whose = (name !== undefined && name.trim() !== "" ? name.trim() : "this agent") + "'s";

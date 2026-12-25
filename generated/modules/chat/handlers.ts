@@ -88,6 +88,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.start": Handler<"chat.start", X>;
   "chat.thread": Handler<"chat.thread", X>;
   "chat.title_make": Handler<"chat.title_make", X>;
+  "chat.to_assistant": Handler<"chat.to_assistant", X>;
   "chat.transcript.append": Handler<"chat.transcript.append", X>;
   "chat.transcript.brief": Handler<"chat.transcript.brief", X>;
   "chat.transcript.get": Handler<"chat.transcript.get", X>;

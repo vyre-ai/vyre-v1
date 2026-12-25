@@ -1,1 +1,0 @@
-- The desktop app no longer leaves old servers running: its server ends with the app, also after a crash, and the next start on a Mac or Linux ends what an older version left on the same data folder.

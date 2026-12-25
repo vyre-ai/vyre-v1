@@ -894,7 +894,7 @@ function DesktopJoinScreen({
         </Panel>
       </JoinFrame>
     );
-  if (!join) return <Opening title="Opening your invite" testID="step-invite-loading" />;
+  if (!join) return <Opening testID="step-invite-loading" />;
   const required = join.preview.ssoRequired ?? [];
   if (required.length > 0 && !sso)
     return (

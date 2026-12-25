@@ -304,12 +304,12 @@ export function testLeadCard(i: { app: AppRef; noun: string; testName: string; w
 export function allowCard(i: { app: string; item: string; ctx: "build" | "setup" }) {
   return i.ctx === "setup"
     ? {
-        title: `Let Assistant use ${i.item} to set this up?`,
+        title: `Let your agent use ${i.item} to set this up?`,
         line: `It reads the key once to connect ${i.app}. Nobody sees the key.`,
         actions: ["Allow", "Not now"],
       }
     : {
-        title: `Let Assistant use ${i.app} for this Automation?`,
+        title: `Let your agent use ${i.app} for this Automation?`,
         line: `The draft uses your ${i.item} item from Vault. It works only inside this Automation.`,
         actions: ["Allow", "Not now"],
       };

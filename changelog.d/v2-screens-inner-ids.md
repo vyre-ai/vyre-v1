@@ -1,1 +1,0 @@
-- Project lists and tables no longer show internal channel and folder codes.

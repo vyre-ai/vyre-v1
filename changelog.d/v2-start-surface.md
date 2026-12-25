@@ -1,1 +1,0 @@
-Start for Vyre 2.0 as one surface: the first minute, the join room and the door (signed out, an invite, a new device, a Space that is not answering), one line and one action to a screen. No key, token or code is drawn or kept by the page; sign-in is the app's own.

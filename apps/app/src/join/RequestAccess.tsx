@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { createCapCaller } from "../shell/session/caps.ts";
 import { Bar, Button, ErrorLine, FieldRow, Group, JoinFrame, Panel, Step, Title } from "./kit.tsx";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 
 export type RequestCall = (cap: string, input: unknown) => Promise<unknown>;
 
@@ -101,7 +102,7 @@ function RequestBody({ code, fingerprint, call = requestCall }: Props): ReactEle
     return (
       <Panel>
         <Step id="request-loading">
-          <Title title="Opening the link" />
+          <Quiet size={40} />
         </Step>
       </Panel>
     );

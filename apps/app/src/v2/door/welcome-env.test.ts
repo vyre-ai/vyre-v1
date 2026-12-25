@@ -96,12 +96,12 @@ test("a server on this computer is this computer", () => {
   assert.equal(env({ address: "http://127.0.0.1:7777" }).e.place, "this computer");
 });
 
-test("the new welcome pages show only when the switch is on", () => {
+test("a claim link opens the new welcome, unless it was turned off for the old claim page", () => {
   const none = { getItem: () => null, setItem: () => undefined };
-  assert.equal(welcomeOn("", none), false);
-  assert.equal(welcomeOn("?welcome=1", none), true);
-  assert.equal(welcomeOn("", { ...none, getItem: (k: string) => (k === "vyre.welcome" ? "1" : null) }), true);
+  assert.equal(welcomeOn("", none), true);
+  assert.equal(welcomeOn("", undefined), true);
   assert.equal(welcomeOn("?welcome=0", none), false);
+  assert.equal(welcomeOn("", { ...none, getItem: (k: string) => (k === "vyre.welcome" ? "0" : null) }), false);
 });
 
 test("a claim link opens the welcome for a new owner, and for one who stopped half way, and for nobody else", () => {

@@ -821,7 +821,7 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
       kind: "unblock",
       title: `Connect ${svc.title}`,
       summary: block.data.reason,
-      why: `Connect ${svc.title} and the Assistant carries on.`,
+      why: `Connect ${svc.title} and your agent carries on.`,
       ...(row.thread_id ? { notes: { thread: row.thread_id } } : {}),
       assigned: { kind: "person", id: pick },
       source: { kind: "manual", id: row.id },

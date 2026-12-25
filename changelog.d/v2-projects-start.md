@@ -1,2 +1,0 @@
-- A goal that is still a draft can be started where you read about it: in the message that wrote it, above the message box, and on its page, on a computer and on a phone. Only its owner sees the button.
-- A goal reached by a list of conditions counts those conditions, and a goal without a number no longer says "0 of 0".

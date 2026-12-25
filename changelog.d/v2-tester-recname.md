@@ -1,3 +1,0 @@
-- Show Vyre how: on a page that has or had a password or code field, nothing typed is kept, also after "Show password", in a pause, or when the page swaps the field. Anything that is not part of the sign-in is asked for each time.
-- Show Vyre how: the username of a sign-in is not kept in a finished recording, whatever the button after it is called.
-- Show Vyre how: no picture is kept of a page that asks for a password or code, of the page before it, or of the page right after it.

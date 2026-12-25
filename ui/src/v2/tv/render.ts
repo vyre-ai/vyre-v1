@@ -3,6 +3,7 @@ import { esc } from "../esc.ts";
 import { dress, nameOf, slideHtml, tintOf } from "./slides.ts";
 import type { When } from "./slides.ts";
 import type { Slide } from "./queries.ts";
+import { shape } from "../shape.ts";
 
 export interface View {
   slides: Slide[];
@@ -29,7 +30,7 @@ const ic = (d: string, size = 18, stroke = 1.8): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 export const stateHtml = (state: "loading" | "failed" | "refused"): string => {
-  if (state === "loading") return '<div class="tv-state" role="status">Loading the TV…</div>';
+  if (state === "loading") return shape("tiles");
   const why = state === "refused" ? "You can no longer see the TV." : "The TV could not be loaded.";
   return `<div class="tv-state" role="alert"><p>${why}</p><button class="b2" data-a="retry">Try again</button></div>`;
 };

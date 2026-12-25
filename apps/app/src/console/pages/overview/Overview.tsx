@@ -12,6 +12,7 @@ import type { Tone } from "../../shell/glyphs.tsx";
 import { Empty, Group, Lead, LinkButton, Section, pointer } from "../../shell/ui.tsx";
 import { Button, useAction, useRead } from "../shared.tsx";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Out = CapMap["console.overview"]["out"];
 type Attention = Out["attention"][number];
@@ -198,9 +199,7 @@ export function Overview(): ReactElement {
   const computerCount = (fleet.data?.machines ?? []).filter((m) => m.kind === "computer").length;
   if (q.status !== "ready")
     return (
-      <Text style={s.loading} accessibilityRole="progressbar">
-        Loading
-      </Text>
+      <Quiet />
     );
   // the two kinds a press here settles: a stuck join is retried now, and #general is renamed to #vyre or kept (never renamed without asking)
   const fix = (a: Attention, i: number): ReactElement | null => {

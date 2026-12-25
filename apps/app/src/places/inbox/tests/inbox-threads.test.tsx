@@ -1,6 +1,6 @@
 // Inbox > a contact's email threads (owner, 3 Nov; a live case, anonymised): one card per thread at its last activity, subject once, who is on it, the count, what is new
 // and your role; open, older messages one line each and the newest and new ones in full with quoted text and signatures folded; a Gmail reaction on its message; the same
-// Scout thread whole under Josh and under Andrea; the composer replies in the thread you are in, Reply or Reply all, or starts a New email.
+// Scout thread whole under Noel and under Andrea; the composer replies in the thread you are in, Reply or Reply all, or starts a New email.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -53,10 +53,10 @@ const at = (s: string, needle: string): number => {
   assert.ok(i >= 0, `expected ${needle}`);
   return i;
 };
-const josh = (): MailThread[] => mailThreads["josh"]!;
+const noel = (): MailThread[] => mailThreads["noel"]!;
 
-test("screen: Josh's email is two thread cards, not a flat stream; each subject shows once", () => {
-  const { out } = tab("josh");
+test("screen: Noel's email is two thread cards, not a flat stream; each subject shows once", () => {
+  const { out } = tab("noel");
   assert.ok(
     at(out, `data-testid="thread:${SCOUT}"`) < at(out, `data-testid="thread:${CHROME}"`),
     "cards sit at their last activity, the newest nearest the composer",
@@ -66,16 +66,16 @@ test("screen: Josh's email is two thread cards, not a flat stream; each subject 
     !has(out, "RE: Claude in Chrome") && !has(out, "Re: Claude in Chrome"),
     "the subject is the thread's, said once, not repeated on every message",
   );
-  assert.ok(has(out, "With Maya Chen and Josh Cohen") && has(out, "5 messages") && has(out, "You were added later"));
+  assert.ok(has(out, "With Maya Chen and Noel Mercer") && has(out, "5 messages") && has(out, "You were added later"));
   assert.ok(
-    has(out, "With Andrea Volkov and Josh Cohen") &&
+    has(out, "With Andrea Volkov and Noel Mercer") &&
       has(out, "2 messages") &&
       has(out, `data-testid="thread-role:${SCOUT}"`),
   );
 });
 
 test("screen: the open thread shows older messages as one line, then New since you last looked, then the new ones in full, every word", () => {
-  const { out } = tab("josh");
+  const { out } = tab("noel");
   assert.ok(has(out, `data-testid="thread-fresh:${CHROME}"`) && has(out, "2 new"));
   assert.ok(has(out, `data-testid="thread-added:${CHROME}"`), "the note on being added later");
   const line = at(out, 'data-testid="email:eml_c3"'),
@@ -85,7 +85,7 @@ test("screen: the open thread shows older messages as one line, then New since y
   const c3 = out.slice(out.lastIndexOf("<", line), out.indexOf(">", line));
   assert.ok(
     has(c3, 'type="button"') &&
-      has(c3, 'aria-label="Josh Cohen: Thanks, I will put in the card for the Clio seat today.'),
+      has(c3, 'aria-label="Noel Mercer: Thanks, I will put in the card for the Clio seat today.'),
     "an older message is one line that opens on a press",
   );
   assert.ok(
@@ -103,7 +103,7 @@ test("screen: the open thread shows older messages as one line, then New since y
     "the quoted history is folded",
   );
   assert.ok(!has(out, "reacted via Gmail"), "a reaction is never a message");
-  assert.ok(has(out, "❤️"), "the heart sits on Josh's message line");
+  assert.ok(has(out, "❤️"), "the heart sits on Noel's message line");
   assert.ok(!has(out, `data-testid="email:${"eml_w1"}"`), "the older Scout thread is closed");
 });
 
@@ -144,7 +144,7 @@ test("screen: under Andrea the same Scout thread shows whole; his HTML welcome i
   assert.ok(has(out, `data-testid="thread:${SCOUT}"`));
   assert.ok(
     at(out, 'data-testid="email:eml_w1"') < at(out, 'data-testid="email:eml_w2"'),
-    "both messages, Andrea's then Josh's reply",
+    "both messages, Andrea's then Noel's reply",
   );
   assert.ok(has(out, "Thanks Andrea. I am in and the team is set up."));
   const scout = mailThreads["andrea"]![0]!;
@@ -179,7 +179,7 @@ test("screen: under Andrea the same Scout thread shows whole; his HTML welcome i
 });
 
 test("screen: the composer replies in the thread you are in, to everyone on it, and says so", () => {
-  const { out } = tab("josh");
+  const { out } = tab("noel");
   const bar = out.slice(at(out, 'data-testid="reply-in"'));
   assert.ok(bar.indexOf("Replying in") >= 0 && bar.indexOf("Claude in Chrome for Clio Grow + follow-up") > 0);
   assert.ok(has(out, 'data-testid="reply-mode-all"') && has(out, 'data-testid="reply-mode-one"'));
@@ -192,37 +192,37 @@ test("screen: the composer replies in the thread you are in, to everyone on it, 
 });
 
 test("model: Reply goes to the sender, Reply all keeps Cc, never you; New Email is a separate thread", () => {
-  const chrome = josh()[0]!;
+  const chrome = noel()[0]!;
   assert.deepEqual(replyTarget(chrome, "one", ME), {
-    to: ["josh@cohenshah.example"],
+    to: ["noel@mercerlane.example"],
     cc: [],
     subject: "Re: Claude in Chrome for Clio Grow + follow-up",
   });
   assert.deepEqual(replyTarget(chrome, "all", ME), {
-    to: ["josh@cohenshah.example"],
+    to: ["noel@mercerlane.example"],
     cc: ["maya@northwind.example"],
     subject: "Re: Claude in Chrome for Clio Grow + follow-up",
   });
-  const scout = josh()[1]!;
+  const scout = noel()[1]!;
   assert.deepEqual(replyTarget(scout, "all", ME), {
-    to: ["josh@cohenshah.example", "andrea@scout.example"],
+    to: ["noel@mercerlane.example", "andrea@scout.example"],
     cc: [],
-    subject: "Re: Welcome to Scout, Josh",
+    subject: "Re: Welcome to Scout, Noel",
   });
-  const entries = threadMenuEntries(josh(), CHROME, () => undefined);
+  const entries = threadMenuEntries(noel(), CHROME, () => undefined);
   assert.deepEqual(
     entries.filter(isItem).map((e) => [e.label, e.checked === true]),
     [
       ["Claude in Chrome for Clio Grow + follow-up", true],
-      ["Welcome to Scout, Josh", false],
+      ["Welcome to Scout, Noel", false],
       ["New Email", false],
     ],
   );
   const d = initialDraft(
     {
-      id: "josh",
-      address: "josh@cohenshah.example",
-      displayName: "Josh Cohen",
+      id: "noel",
+      address: "noel@mercerlane.example",
+      displayName: "Noel Mercer",
       lastMessageAt: 0,
       lastChannel: "email",
       lastPreview: "",
@@ -234,7 +234,7 @@ test("model: Reply goes to the sender, Reply all keeps Cc, never you; New Email 
     },
     "email",
     [],
-    josh(),
+    noel(),
     ME,
   );
   assert.deepEqual(
@@ -242,7 +242,7 @@ test("model: Reply goes to the sender, Reply all keeps Cc, never you; New Email 
     [
       CHROME,
       "all",
-      ["josh@cohenshah.example"],
+      ["noel@mercerlane.example"],
       ["maya@northwind.example"],
       "Re: Claude in Chrome for Clio Grow + follow-up",
     ],
@@ -251,8 +251,8 @@ test("model: Reply goes to the sender, Reply all keeps Cc, never you; New Email 
 
 test("send: the reply goes to the selected thread, answering the newest message the sending mailbox holds", async () => {
   const s = createContactTabSample(northwind);
-  const th = s.replica.run("inbox.thread", { conversationId: "josh" })!.data as ThreadOut;
-  const scout = josh()[1]!;
+  const th = s.replica.run("inbox.thread", { conversationId: "noel" })!.data as ThreadOut;
+  const scout = noel()[1]!;
   const inbox: InboxChoice = {
     id: "mbx_work",
     kind: "mailbox",
@@ -279,14 +279,14 @@ test("send: the reply goes to the selected thread, answering the newest message 
   await sendEmail(s.data, d, inbox, th.conversation, th.items, "key-t1");
   const sent = s.sent[0]!.input as { replyToMessageId?: string; subject: string; to: { address: string }[] };
   assert.equal(sent.replyToMessageId, "eml_w2", "the Scout thread, not the newest email of the contact");
-  assert.equal(sent.subject, "Re: Welcome to Scout, Josh");
+  assert.equal(sent.subject, "Re: Welcome to Scout, Noel");
   assert.deepEqual(
     sent.to.map((x) => x.address),
-    ["josh@cohenshah.example", "andrea@scout.example"],
+    ["noel@mercerlane.example", "andrea@scout.example"],
   );
   await sendEmail(
     s.data,
-    { ...d, th: null, replyTo: null, subject: "A separate question", to: ["josh@cohenshah.example"], cc: [] },
+    { ...d, th: null, replyTo: null, subject: "A separate question", to: ["noel@mercerlane.example"], cc: [] },
     inbox,
     th.conversation,
     th.items,
@@ -301,24 +301,24 @@ test("send: the reply goes to the selected thread, answering the newest message 
 
 test("model: the feed has one card per thread and no email twice; previews end at a word", () => {
   const items = (
-    createContactTabSample(northwind).replica.run("inbox.thread", { conversationId: "josh" })!.data as ThreadOut
+    createContactTabSample(northwind).replica.run("inbox.thread", { conversationId: "noel" })!.data as ThreadOut
   ).items;
-  const feed = buildFeed(items, SAMPLE_NOW, 0, josh());
+  const feed = buildFeed(items, SAMPLE_NOW, 0, noel());
   assert.deepEqual(
     feed.filter((f) => f.kind === "thread").map((f) => f.key),
     [`thread:${SCOUT}`, `thread:${CHROME}`],
   );
   assert.equal(feed.filter((f) => f.kind === "email").length, 0);
   const fresh = new Set(["eml_c4", "eml_c5"]);
-  const chrome = josh()[0]!;
-  assert.equal(threadOpen(chrome, josh(), fresh, {}), true);
-  assert.equal(threadOpen(josh()[1]!, josh(), fresh, {}), false);
+  const chrome = noel()[0]!;
+  assert.equal(threadOpen(chrome, noel(), fresh, {}), true);
+  assert.equal(threadOpen(noel()[1]!, noel(), fresh, {}), false);
   assert.deepEqual(
     chrome.messages.map((m) => messageOpen(chrome, m.message, fresh, {})),
     [false, false, false, true, true],
   );
   assert.equal(roleLine("added_later"), "You were added later");
-  assert.equal(withLine(chrome, ME), "With Maya Chen and Josh Cohen");
+  assert.equal(withLine(chrome, ME), "With Maya Chen and Noel Mercer");
   const p = cutWords(
     "Right now nobody writes after the consult, so the lead goes quiet and we lose about a third of them.",
     50,
@@ -335,23 +335,23 @@ test("list: an email thread row opens in its conversation; a text thread opens a
   const row = {
     threadId: SCOUT,
     channel: "email" as const,
-    subject: "Welcome to Scout, Josh",
+    subject: "Welcome to Scout, Noel",
     mailboxId: "mbx_work",
     lastAt: SAMPLE_NOW,
-    participants: ["josh@cohenshah.example"],
+    participants: ["noel@mercerlane.example"],
     unread: 0,
-    conversationId: "cnv_josh",
+    conversationId: "cnv_noel",
   };
-  assert.equal(threadEntry(row, northwind.mailboxes, new Map()).conversationId, "cnv_josh");
+  assert.equal(threadEntry(row, northwind.mailboxes, new Map()).conversationId, "cnv_noel");
   assert.equal(threadEntry({ ...row, channel: "sms" }, northwind.mailboxes, new Map()).conversationId, undefined);
 });
 
 test("a link to an email thread opens its conversation on that thread: open, marked for a moment, and the scroll lands on it", () => {
   const s = createContactTabSample(northwind);
-  const plain = wrap(s, <ContactTab conversationId="josh" contactId="rec_josh" />);
+  const plain = wrap(s, <ContactTab conversationId="noel" contactId="rec_noel" />);
   assert.ok(!has(plain, `data-marked="1"`), "no thread is marked without a link");
   assert.ok(!has(plain, 'data-testid="email:eml_w1"'), "the older Scout thread is closed by default");
-  const linked = wrap(s, <ContactTab conversationId="josh" contactId="rec_josh" threadId={SCOUT} />);
+  const linked = wrap(s, <ContactTab conversationId="noel" contactId="rec_noel" threadId={SCOUT} />);
   assert.ok(has(linked, `data-marked="1"`), "the asked thread is marked");
   const tagOf = (id: string): string => {
     const i = linked.indexOf(`data-testid="thread:${id}"`);
@@ -366,8 +366,8 @@ test("a link to an email thread opens its conversation on that thread: open, mar
 
 test("the scroll lands on the asked thread when the conversation holds it, else on the first with something new", async () => {
   const { askedThread, landsOn, MARK_MS } = await import("../contacttab/model.ts");
-  assert.equal(askedThread(SCOUT, josh()), SCOUT);
-  assert.equal(askedThread("not_here", josh()), undefined, "a thread the conversation does not hold is ignored");
+  assert.equal(askedThread(SCOUT, noel()), SCOUT);
+  assert.equal(askedThread("not_here", noel()), undefined, "a thread the conversation does not hold is ignored");
   assert.equal(landsOn(SCOUT, SCOUT, false), true);
   assert.equal(landsOn(SCOUT, CHROME, true), false, "the asked thread wins over the one with new mail");
   assert.equal(landsOn(undefined, CHROME, true), true);

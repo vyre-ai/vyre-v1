@@ -86,6 +86,7 @@ export const GIVES_ACCESS: readonly string[] = [
   "access.automation_senders",
   "spaces.transfer_ownership",
   "agents.set_owner",
+  "agents.set_chief",
   "automations.set_owner",
   "notes.set_owner",
   "agents.visibility.set",
@@ -254,5 +255,6 @@ export const NOT_CARRYING: Readonly<Record<string, string>> = {
   "projects.open_task_thread": "opens the thread of a task that already exists",
   "threads.start": "starts a thread for the person it acts for; a task or a project it names already exists, and the mark is carried by what makes them",
   "threads.continue_from": "carries on from a message of a thread the caller may already speak in, in the same project",
+  "chat.to_assistant": "a person writes to their own Assistant from the screen; agents are refused, and nothing of an automation goes into it",
   "threads.main": "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
 };

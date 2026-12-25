@@ -34,7 +34,7 @@ async function keeper(ctx: ChatCtx, t: About): Promise<{ id: string; name: strin
   if (id === undefined) return null;
   // An Assistant is private to its owner, so the host is refused its name. The name only titles a new chat, so a plain one stands in.
   const got = (await ctx.call!("agents.get", { agentId: id }).catch(() => null)) as { agent?: { name?: string } } | null;
-  return { id, name: got?.agent?.name || "Assistant" };
+  return { id, name: got?.agent?.name || "Agent" };
 }
 
 function projectChat(ctx: ChatCtx, t: About): ThreadRec | null {

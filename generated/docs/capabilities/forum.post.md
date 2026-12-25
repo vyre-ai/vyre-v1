@@ -28,8 +28,12 @@ type In = {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
-  place: "everyone" | "project" | "me";
+  place?: "everyone" | "project" | "me" | "topic";
   projectId?: string;
+  topicId?: string;
+  topic?: string;
+  topicFor?: "everyone" | "people" | "me";
+  topicPeople?: Array<string>;
   files?: Array<{
       name: string;
       data: string;
@@ -52,8 +56,13 @@ type Out = {
     postId: string;
     rootId: string;
     parentId?: string;
-    place: "everyone" | "project" | "me";
+    place: "everyone" | "project" | "me" | "topic";
     projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
     by: {
       kind: "person" | "agent";
       id: string;
@@ -137,7 +146,13 @@ type Out = {
     "more": "example",
     "place": "everyone",
     "projectId": "prj_a1b2c3",
-    "skill": "example"
+    "skill": "example",
+    "topic": "example",
+    "topicFor": "everyone",
+    "topicId": "top_a1b2c3",
+    "topicPeople": [
+      "usr_a1b2c3"
+    ]
   },
   "output": {
     "post": {
@@ -200,7 +215,12 @@ type Out = {
         ],
         "text": "example"
       },
-      "threadId": "thr_a1b2c3"
+      "threadId": "thr_a1b2c3",
+      "topic": {
+        "for": "everyone",
+        "name": "example",
+        "topicId": "top_a1b2c3"
+      }
     }
   }
 }

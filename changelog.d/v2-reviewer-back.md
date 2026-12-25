@@ -1,1 +1,0 @@
-- Adding a guest to a channel is enough again: whoever adds them also gives them access, to read and write or only to read, as picked. They read from that moment on. There is no need to share the channel with them as well.

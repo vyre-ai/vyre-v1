@@ -243,7 +243,7 @@ export function healthFromTest(
   r: { ok: boolean; error?: string; tools: readonly unknown[] } | undefined,
   oauth: boolean,
 ): { health: Health; tools?: number; note?: string } {
-  if (!r) return { health: "unknown", note: "This connection is not available to your assistant." };
+  if (!r) return { health: "unknown", note: "This connection is not available to your agent." };
   if (r.ok) return { health: "ok", tools: r.tools.length };
   const e = r.error ?? "";
   if (/needs to be signed in|sign(ed)? in first/i.test(e)) return { health: "needs_signin", note: e };

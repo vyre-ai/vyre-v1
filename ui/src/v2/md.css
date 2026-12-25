@@ -17,7 +17,8 @@
 .v2 .md li.done .box{background:var(--ink);border-color:var(--ink)}
 .v2 .md li.done .box::after{content:"";position:absolute;left:.29em;top:.08em;width:.22em;height:.48em;border:solid var(--main);border-width:0 .12em .12em 0;transform:rotate(45deg)}
 .v2 .md strong{font-weight:650}
-.v2 .md a{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.v2 .md a,.v2 .md .mlink{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.v2 .md .mlink{display:inline;background:none;border:0;padding:0;font:inherit;text-align:left;cursor:pointer}
 .v2 .md code{font:.88em var(--mono);background:var(--field);border-radius:5px;padding:.08em .32em}
 .v2 .md pre{background:var(--field);border-radius:var(--r-10);padding:.8em 1em;overflow-x:auto;white-space:pre}
 .v2 .md pre code{background:none;padding:0}

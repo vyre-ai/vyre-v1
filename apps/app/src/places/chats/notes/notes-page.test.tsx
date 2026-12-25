@@ -151,17 +151,17 @@ test("Take a note saves what was typed; an empty one is dropped; the search narr
   assert.ok(find(root, "take-closed"));
 
   await press(find(root, "take-closed"));
-  await typeInto(find(root, "take-title"), "JCS Law, Windows setup");
+  await typeInto(find(root, "take-title"), "Birch Law, Windows setup");
   // the note text is the shared Markdown editor; its Markdown view is the field a test can type into
   assert.ok(find(find(root, "take-body")!, "markdown-editor-host"), "the note body is the shared Markdown editor");
   await press(find(root, "md-view-raw"));
-  await typeInto(find(root, "markdown-editor-raw-text"), "Send Josh the installer link.");
+  await typeInto(find(root, "markdown-editor-raw-text"), "Send Noel the installer link.");
   await press(find(root, "take-close"));
   await flush();
   const made = calls.filter((c) => c.cap === "notes.create");
   assert.equal(made.length, 1);
-  assert.equal(made[0]!.input["title"], "JCS Law, Windows setup");
-  assert.equal(made[0]!.input["body"], "Send Josh the installer link.");
+  assert.equal(made[0]!.input["title"], "Birch Law, Windows setup");
+  assert.equal(made[0]!.input["body"], "Send Noel the installer link.");
   assert.equal(typeof made[0]!.input["idempotencyKey"], "string");
   assert.ok(ids(root, "note-").includes("note-n9"), "the new note is in the grid");
 
@@ -226,10 +226,7 @@ test("the opened note says where it was saved from, with a way to the message; a
   const now = Date.UTC(2026, 10, 3, 12, 0);
   const at = Date.UTC(2026, 10, 3, 9, 12);
   assert.deepEqual(
-    fromLine(
-      { from: { threadId: "thr_1", messageId: "msg_1", title: "Halloway Law prep", at, readable: true } },
-      now,
-    ),
+    fromLine({ from: { threadId: "thr_1", messageId: "msg_1", title: "Halloway Law prep", at, readable: true } }, now),
     { text: "From: Halloway Law prep, 9:12", open: { threadId: "thr_1", messageId: "msg_1" } },
   );
   assert.deepEqual(fromLine({ from: { at, readable: false } }, now), {

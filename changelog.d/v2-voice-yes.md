@@ -1,2 +1,0 @@
-- A typed line counts as your yes only when it is nothing but a yes. "Please do not send that" or "Ok, but later" leaves the card waiting. With several cards waiting, press the one you mean.
-- A typed yes counts only in a chat of you and your agents. In a channel, a group, or any chat with another person, press Allow on the card. A yes that was not sent because you were offline goes back to the box instead of going out by itself.

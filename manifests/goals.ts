@@ -599,7 +599,7 @@ export default defineManifest({
     ),
     write(
       "goals.pause",
-      "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner began with their own message)",
+      "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)",
       {
         in: { ...target, reason: t.opt(t.str()) },
         out: { goal: goalRow },
@@ -619,9 +619,9 @@ export default defineManifest({
     }),
     write(
       "goals.stop",
-      "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner began with their own message)",
+      "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)",
       {
-        in: { ...target, reason: t.opt(t.str()) },
+        in: { ...target, reason: t.opt(t.str()), onlyMissed: t.opt(t.bool()) },
         out: { goal: goalRow },
         level: "member",
         emits: EMITS,
@@ -639,7 +639,7 @@ export default defineManifest({
     }),
     write(
       "goals.extend",
-      "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner began with their own message)",
+      "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner's own message began)",
       {
         in: { ...target, deadline: t.ts() },
         out: { goal: goalRow },

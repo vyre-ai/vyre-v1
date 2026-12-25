@@ -18,6 +18,7 @@ import { CONNECTION_NOTE, connectionList, kindNote, kindTitle, normalizeAddress,
 import { AI_ACCOUNTS, SYSTEM_FOLDERS, pickSpaceFolder } from "../../../../../../lib/space-folder.ts";
 import { itemName } from "../connections/model.ts";
 import type { Catalog, ConnectionKind } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export interface AddProviderProps {
   onClose(): void;
@@ -394,9 +395,7 @@ export function AddProvider({ onClose, onAdded, initial, initialFlow, initialSco
       ) : !pick ? (
         <View testID="provider-gallery" accessibilityLabel="Providers">
           {catalog === null ? (
-            <Text style={s.quiet} testID="provider-loading">
-              Loading
-            </Text>
+            <Quiet testID="provider-loading" />
           ) : (
             catalog.map((c) => (
               <Row

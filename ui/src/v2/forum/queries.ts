@@ -21,13 +21,27 @@ export interface Picked {
   data: string;
 }
 
+export type TopicFor = "everyone" | "people" | "me";
+
+/** A topic or a project as the list at the side knows it. Only those with a post are told. */
+export interface Topic {
+  topicId?: string | undefined;
+  projectId?: string | undefined;
+  name?: string | undefined;
+  for?: TopicFor | undefined;
+  people?: string[] | undefined;
+  lastAt: number;
+  yours?: "follow" | "mute" | undefined;
+}
+
 export interface Post {
+  topic?: { topicId: string; name: string; for: TopicFor } | undefined;
   files?: FileMeta[] | undefined;
   skill?: { name: string; results: { model?: string | undefined; passed: number; total: number; tried: number; failed: number }[] } | undefined;
   postId: string;
   rootId: string;
   parentId?: string | undefined;
-  place: "everyone" | "project" | "me";
+  place: "everyone" | "project" | "me" | "topic";
   projectId?: string | undefined;
   by: { kind: "person" | "agent"; id: string };
   model?: string | undefined;
@@ -80,13 +94,15 @@ export interface Doing {
 export type Queries = {
   "forum.doing": { in: Record<string, never>; out: Doing[] };
   "forum.agents": { in: Record<string, never>; out: AgentNow[] };
-  "forum.feed": { in: { projectId?: string; q?: string; limit?: number }; out: Feed };
+  "forum.feed": { in: { projectId?: string; topicId?: string; q?: string; limit?: number }; out: Feed };
+  "forum.topics": { in: Record<string, never>; out: { topics: Topic[] } };
   "forum.get": { in: { postId: string }; out: PostPage };
   "forum.file": { in: { postId: string; fileId: string }; out: { name: string; mime: string; base64: string } };
   "forum.projects": { in: Record<string, never>; out: { id: string; title: string }[] };
 };
 export type Actions = {
-  "forum.post": { in: { body: string; place: "everyone" | "project" | "me"; projectId?: string; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
+  "forum.follow": { in: { topicId?: string; projectId?: string; state: "follow" | "mute" | "none"; idempotencyKey: string }; out: unknown };
+  "forum.post": { in: { body: string; place: "everyone" | "project" | "me" | "topic"; projectId?: string; topicId?: string; topic?: string; topicFor?: TopicFor; topicPeople?: string[]; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
   "forum.reply": { in: { postId: string; body: string; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
   "forum.choose": { in: { postId: string; choice: number; on: boolean }; out: unknown };
   "forum.react": { in: { postId: string; reaction: string; on: boolean }; out: unknown };

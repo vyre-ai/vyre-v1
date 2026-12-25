@@ -1,13 +1,19 @@
-// Goals nobody has started yet, on the phone: those this person may start wait among the questions.
+// Goals that wait for this person, on the phone: one nobody has started yet, and one that missed its date. They stand among the questions.
 import type { SurfaceData } from '../surface.ts';
+import { MISSED, readMissed } from '../missed.ts';
 import { DRAFT_LINE, READY, readDrafts } from '../start.ts';
-import type { AskFull, Asks, Home, Piece, ProjectState } from './types.ts';
+import type { AskFull, Asks, Card, Home, Piece, ProjectState } from './types.ts';
 
 export async function readStarts(data: SurfaceData, home: Home | null): Promise<AskFull[]> {
   const cards = (home?.cards ?? []).filter((c) => c.draft);
-  const may = await readDrafts(data, 'phone.pause', cards.map((c) => c.id));
-  return Promise.all(cards.filter((c) => may[c.id]).map((c) => startOf(data, c.id, c.n)));
+  const late = (home?.cards ?? []).filter((c) => c.missed);
+  const [may, missed] = await Promise.all([readDrafts(data, 'phone.pause', cards.map((c) => c.id)), readMissed(data, 'phone.pause', late.map((c) => c.id))]);
+  const starts = await Promise.all(cards.filter((c) => may[c.id]).map((c) => startOf(data, c.id, c.n)));
+  return [...starts, ...late.filter((c) => missed.includes(c.id)).map(missedOf)];
 }
+
+/** A goal that missed its date, with how far it got. */
+const missedOf = (c: Card): AskFull => ({ id: `missed:${c.id}`, missed: c.id, by: '', job: c.id, jobN: c.n, q: MISSED, evS: c.word ? '' : `${c.num} ${c.of}`.trim(), more: [], reach: {}, ch: [], reply: 'none', done: '' });
 
 /** What Start will begin: who leads, the steps, and the budget when there is one. What cannot be read is left out. */
 async function startOf(data: SurfaceData, id: string, name: string): Promise<AskFull> {

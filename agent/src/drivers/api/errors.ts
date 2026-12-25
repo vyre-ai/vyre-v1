@@ -1,4 +1,5 @@
 // Provider failures as codes the engine and the accounts module understand (accounts/fallback.ts): auth and rate limits move a turn to the backup key, the rest is surfaced.
+import { REFUSED_PICTURES, SESSION_MISSING, TOO_LARGE_PICTURES } from "../../../../lib/engine-said.ts";
 export interface ApiError {
   code: string;
   message: string;
@@ -41,11 +42,11 @@ const PICTURES_TOO_LARGE = /too large|too big|request_too_large|payload too larg
 /** `pictures`: the request carried pictures. Only then is a refusal read as being about them, and a picture too large is told apart from a model that cannot see. */
 export function plainRefusal(status: number, text: string, o: { pictures?: boolean } = {}): string | null {
   if (o.pictures === true && (status === 400 || status === 413 || status === 422) && PICTURES_TOO_LARGE.test(text))
-    return "The pictures in this message were too large for the model on this chat to take. Send smaller pictures, or fewer at a time, or send the message again without them.";
+    return TOO_LARGE_PICTURES;
   if (o.pictures === true && (status === 400 || status === 422) && PICTURES_REFUSED.test(text))
-    return "The model on this chat turned the pictures away: it cannot see them. Pick a model that can in the chat's model menu, or send the message again without the pictures.";
+    return REFUSED_PICTURES;
   if (status === 400 && OPENCODE_SESSION_MISSING.test(text))
-    return "OpenCode Go turned the chat away because it carried no session id, which this version of Vyre should send. Update Vyre, or use another AI account until then.";
+    return SESSION_MISSING;
   return null;
 }
 

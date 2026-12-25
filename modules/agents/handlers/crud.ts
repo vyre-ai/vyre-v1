@@ -27,6 +27,7 @@ import {
   teammateOf,
   chatOf,
   isAssistant,
+  isChief,
   LIMIT_KEYS,
   LIMIT_TOML,
   MAX_NAME,
@@ -126,6 +127,8 @@ export async function list(
       const p = teammateOf(a);
       return (p !== undefined || chatOf(a) !== undefined) && (input.projectId === undefined || p === input.projectId);
     });
+  const first = (a: AgentRec): number => (a.ownerId === asker && isChief(a) ? 0 : 1);
+  rows.sort((a, b) => first(a) - first(b)); // a screen that takes the first assistant takes the Chief of Staff
   const offset = input.cursor !== undefined && /^\d+$/.test(input.cursor) ? Number(input.cursor) : 0;
   const limit = input.limit ?? 100;
   const page = rows.slice(offset, offset + limit);
@@ -137,18 +140,26 @@ export async function list(
 }
 
 export type ShareClass = "private" | "personal" | "shared" | "space";
+type Subject = { kind?: string; id?: string };
+/** Who holds a share on an agent, and whether somebody else can change what is in its folder. Throws when it cannot be read: each caller says what that means. */
+async function sharingOf(ctx: AgentsCtx, a: AgentRec): Promise<{ subjects: Subject[]; othersWrite: boolean }> {
+  if (!ctx.call) throw new Error("shares cannot be read");
+  const r = (await ctx.call("access.shares_of", { resource: { type: "agent", id: a.id } })) as {
+    shares?: Array<{ grant?: { subject?: Subject } }>;
+    othersWrite?: boolean;
+  };
+  return { subjects: (r.shares ?? []).map((s) => s.grant?.subject ?? {}), othersWrite: r.othersWrite === true };
+}
+const subjectsOf = async (ctx: AgentsCtx, a: AgentRec): Promise<Subject[]> => (await sharingOf(ctx, a)).subjects;
 /**
  * How an agent is shared, the one rule the Space browser (and anything else that decides who may watch an agent's work) uses: `private` an Assistant or an outside agent (its person only), `space` an agent shared with
  * the whole Space (the built-in Everyone group holds a grant on it, like Dex), `shared` an agent shared with named people, `personal` an agent nobody else was given. `people` are the named people, without the owner.
  */
 export async function classifyAgent(ctx: AgentsCtx, a: AgentRec): Promise<{ class: ShareClass; people: string[] }> {
   if (isPrivateAgent(a)) return { class: "private", people: [] };
-  let subjects: Array<{ kind?: string; id?: string }> = [];
+  let subjects: Subject[] = [];
   try {
-    const r = (await ctx.call?.("access.shares_of", { resource: { type: "agent", id: a.id } })) as
-      | { shares?: Array<{ grant?: { subject?: { kind?: string; id?: string } } }> }
-      | undefined;
-    subjects = (r?.shares ?? []).map((s) => s.grant?.subject ?? {});
+    subjects = await subjectsOf(ctx, a);
   } catch {
     /* what cannot be read is not shared: the narrower answer */
   }
@@ -202,9 +213,7 @@ export async function memoryKeyGet(ctx: AgentsCtx, input: { agentId: string }) {
 export async function assistantOf(ctx: AgentsCtx, input: { personId: string }) {
   ensure(ctx.db);
   if (!isHostService(ctx.principal) && askerOf(ctx) !== input.personId) return {};
-  const a = allAgents(ctx.db).find(
-    (x) => x.ownerId === input.personId && isAssistant(x) && teammateOf(x) === undefined,
-  );
+  const a = allAgents(ctx.db).find((x) => x.ownerId === input.personId && isChief(x));
   return a ? { agentId: a.id } : {};
 }
 
@@ -391,7 +400,7 @@ type CreateInput = {
   idempotencyKey?: string;
 };
 
-/** agents.create: a teammate when it names a project, otherwise an agent of the Space. A private assistant is never asked for: only a person's account makes one (onPersonCreated). */
+/** agents.create: a teammate when it names a project, otherwise an agent of the Space. Nothing makes an agent for a person: they make their own. */
 export const create = (ctx: AgentsCtx, input: CreateInput) =>
   make(ctx, input, input.projectId !== undefined || input.threadId !== undefined ? "teammate" : "agent");
 
@@ -410,7 +419,8 @@ export async function connectOutside(ctx: AgentsCtx, input: { clientName: string
   return { agentId: agent.agentId, name: agent.name };
 }
 
-const make = (ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime = "vyre") =>
+/** Makes an agent of any kind, one at a time per name. */
+export const make = (ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime = "vyre") =>
   oneAtATime(ctx, input.name.trim().replace(/\s+/g, " "), () => makeOne(ctx, input, kind, runtime));
 
 async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runtime: AgentRuntime) {
@@ -504,6 +514,7 @@ async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runt
     face: input.face?.trim() || (kind === "assistant" ? slug(name) : faceFor(ctx.db, name, team)),
     ...(team !== undefined ? { team } : {}),
     ownerId: owner,
+    ...(kind === "assistant" ? { chiefAt: now } : {}),
     folderId: tree.folderId,
     tomlFileId: tree.tomlFileId,
     agentMdFileId: tree.agentMdFileId,
@@ -773,12 +784,12 @@ export async function retire(ctx: AgentsCtx, a: AgentRec, who: string): Promise<
 
 export async function remove(ctx: AgentsCtx, input: { agentId: string }) {
   const a = visible(ctx, input.agentId);
-  // every person has one assistant for as long as they are here; it ends with them (onPersonLeft), never by a press or by an agent
-  if (isAssistant(a))
+  // every person has one Chief of Staff for as long as they are here; it ends with them (onPersonLeft), never by a press or by an agent
+  if (isChief(a))
     raise(
       ctx,
       "validation.precondition_failed",
-      "Your assistant stays with you. Rename it or change what it does instead.",
+      "Your Chief of Staff stays with you. Choose another one first, or rename it.",
       { reason: "assistant_stays" },
     );
   await retire(ctx, a, by(ctx));
@@ -808,7 +819,7 @@ export async function setOwner(ctx: AgentsCtx, input: { agentId: string; ownerId
     raise(
       ctx,
       "validation.precondition_failed",
-      "An Assistant stays with its person. Make a team agent to hand over instead.",
+      "This agent stays with its person. Make a team agent to hand over instead.",
       { reason: "assistant_stays" },
     );
   const who = await tolerant<{ principal?: { status?: string; kind?: string; name?: string } }>(
@@ -892,6 +903,61 @@ export async function setOwner(ctx: AgentsCtx, input: { agentId: string; ownerId
   ctx.emit("agent.owner_changed", a.id, { agentId: a.id, from, to: input.ownerId, by: by(ctx) });
   takeOver();
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
+}
+
+/**
+ * A person makes one of their own agents their Chief of Staff. The new one becomes a private assistant for good; the former one keeps every rule of a private assistant and loses only the mark and
+ * the powers that go with it. Only the person, in person: no agent gives itself or another the mark.
+ */
+export async function setChief(ctx: AgentsCtx, input: { agentId: string }) {
+  if (ctx.principal.kind !== "person")
+    raise(ctx, "permission.no_grant", "Only you can choose your Chief of Staff.", { reason: "person_only" });
+  const a = visible(ctx, input.agentId);
+  const person = ctx.principal.id;
+  if (a.ownerId !== person)
+    raise(ctx, "permission.no_grant", "Your Chief of Staff has to be one of your own agents.", { reason: "not_yours" });
+  if (isChief(a)) return { agent: agentView(a, ctx.now()) };
+  if (isOutside(a))
+    raise(ctx, "validation.precondition_failed", "An agent from another program cannot be your Chief of Staff.", {
+      reason: "outside",
+    });
+  if (a.kind === "teammate")
+    raise(ctx, "validation.precondition_failed", "An agent made for a project or a chat cannot be your Chief of Staff.", {
+      reason: "teammate",
+    });
+  // it becomes private and reaches its person's own Files, so nobody else may be using it or writing what steers it: what cannot be read is not guessed
+  const sharing = await sharingOf(ctx, a).catch(() =>
+    raise(ctx, "internal.unavailable", "Who else uses this agent cannot be checked right now. Try again."),
+  );
+  if (!isAssistant(a) && sharing.subjects.some((s) => !(s.kind === "person" && s.id === person)))
+    raise(ctx, "validation.precondition_failed", "Other people use this agent. Stop sharing it first.", {
+      reason: "shared",
+    });
+  if (sharing.othersWrite)
+    raise(ctx, "validation.precondition_failed", "Others can change this agent's instructions or files. Stop sharing them first.", {
+      reason: "shared",
+    });
+  const now = ctx.now();
+  const former = allAgents(ctx.db).find((x) => x.ownerId === person && isChief(x));
+  if (former) {
+    ctx.db.run(
+      "UPDATE agents_agent SET chiefAt = NULL, chiefMoves = COALESCE(chiefMoves, 0) + 1, updatedAt = ? WHERE id = ?",
+      now,
+      former.id,
+    );
+    ctx.db.run("DELETE FROM agents_meta WHERE key = ?", `assistant:${former.id}`);
+    ctx.emit("agent.privacy_set", former.id, { agentId: former.id, ownerId: person, private: true });
+  }
+  ctx.db.run(
+    "UPDATE agents_agent SET kind = 'assistant', chiefAt = ?, madeBy = NULL, updatedAt = ? WHERE id = ?",
+    now,
+    now,
+    a.id,
+  );
+  ctx.emit("agent.privacy_set", a.id, { agentId: a.id, ownerId: person, private: true, assistant: true });
+  setMeta(ctx.db, `privacy:${a.id}`, "1");
+  setMeta(ctx.db, `assistant:${a.id}`, "1");
+  return { agent: agentView(agentBy(ctx.db, a.id)!, now) };
 }
 
 export async function restore(ctx: AgentsCtx, input: { agentId: string }) {
@@ -1435,79 +1501,6 @@ export async function onDisplayNameChanged(ctx: AgentsCtx, event: SettingChanged
   return a && (await renameFollowing(ctx, a, text(before), text(after))) ? [a.id] : [];
 }
 
-export interface PrincipalEvent {
-  payload: { principalId?: string; kind?: string; name?: string };
-}
-
-/**
- * Every person has a private assistant from the moment their account exists (the owner at claim, a member at join), whether or not an AI account is connected yet.
- * Without one the assistant is still there and answers with "Connect an AI account to talk to me"; the scripted onboarding cards work either way. It is owned by that person alone.
- * The consumer is at-least-once, so a second delivery finds the assistant and does nothing.
- */
-export async function onPersonCreated(ctx: AgentsCtx, event: PrincipalEvent): Promise<string[]> {
-  ensure(ctx.db);
-  const person = event.payload.principalId;
-  if (event.payload.kind !== "person" || typeof person !== "string" || !person.startsWith("usr_")) return [];
-  const have = allAgents(ctx.db).find((a) => a.ownerId === person && isAssistant(a));
-  if (have) return [have.id];
-  const names = assistantNames(person, event.payload.name);
-  // After the three names, numbered ones: a folder under Agents/ can outlive its agent (a removed member's assistant folder waits for an approval to be deleted), and its name is then taken in Files
-  // though no agent has it. The assistant takes the next name that is free in both, rather than failing and being skipped for good (Larkin, 30 Nov: five tries, then no assistant).
-  const base = names[names.length - 1] as string;
-  const candidates = [...names, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base} ${n}`)];
-  let tried = 0;
-  for (const name of candidates) {
-    if (agentByName(ctx.db, name)) continue;
-    try {
-      // the person is the asker, so the maker and the owner are the same and no one is asked to manage access
-      const made = await make(
-        { ...ctx, actingFor: person },
-        {
-          name,
-          role: "assistant",
-          ownerId: person,
-          idempotencyKey: tried === 0 ? `assistant-${person}` : `assistant-${person}-${tried}`,
-        },
-        "assistant",
-      );
-      return [made.agent.agentId];
-    } catch (e) {
-      if (codeOf(e) !== "validation.duplicate") throw e;
-      tried++;
-    }
-  }
-  return [];
-}
-
-/**
- * Every active person has their assistant: made at boot and once a day for anyone whose principal.created was skipped or failed (a consumer gives up after a few tries). The people are read from
- * access; a person with an assistant is left alone, and a failure for one person never stops the rest.
- */
-export async function ensureMissingAssistants(ctx: AgentsCtx): Promise<string[]> {
-  ensure(ctx.db);
-  const listed = await tolerant<{ principals?: Array<{ id: string; kind: string; name: string; status: string }> }>(
-    ctx,
-    "access.principals.list",
-    { kind: "person", limit: 500 },
-    {},
-  );
-  const made: string[] = [];
-  for (const p of listed.principals ?? []) {
-    if (p.kind !== "person" || !p.id.startsWith("usr_") || p.status !== "active") continue;
-    if (allAgents(ctx.db).some((a) => a.ownerId === p.id && isAssistant(a))) continue;
-    try {
-      made.push(
-        ...(await onPersonCreated(ctx, {
-          payload: { principalId: p.id, kind: "person", name: p.name },
-        } as PrincipalEvent)),
-      );
-    } catch (e) {
-      ctx.log.warn("agents: an assistant could not be made", { person: p.id, code: codeOf(e) });
-    }
-  }
-  return made;
-}
-
 export interface PersonLeftEvent {
   payload: { personId?: string };
 }
@@ -1885,16 +1878,16 @@ export async function announcePrivacy(ctx: AgentsCtx): Promise<string[]> {
   const told: string[] = [];
   for (const a of allAgents(ctx.db)) {
     // an Assistant told before access learnt which agents are Assistants is told once more, so it can be its person's hands
-    const toldAssistant = !isAssistant(a) || meta(ctx.db, `assistant:${a.id}`) !== undefined;
+    const toldAssistant = !isChief(a) || meta(ctx.db, `assistant:${a.id}`) !== undefined;
     if (!isPrivateAgent(a) || (meta(ctx.db, `privacy:${a.id}`) !== undefined && toldAssistant)) continue;
     ctx.emit("agent.privacy_set", a.id, {
       agentId: a.id,
       ownerId: a.ownerId,
       private: true,
-      ...(isAssistant(a) ? { assistant: true } : {}),
+      ...(isChief(a) ? { assistant: true } : {}),
     });
     setMeta(ctx.db, `privacy:${a.id}`, "1");
-    if (isAssistant(a)) setMeta(ctx.db, `assistant:${a.id}`, "1");
+    if (isChief(a)) setMeta(ctx.db, `assistant:${a.id}`, "1");
     told.push(a.id);
   }
   return told;

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { consumers, handlers, hostCalls } from "../impl.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
+import { oldAssistant } from "../fixtures/old-assistant.ts";
 
 function ctxOf(rows: Record<string, unknown[]>) {
   const ran: { sql: string; args: unknown[] }[] = [];
@@ -68,7 +69,7 @@ const left = consumers["agents.person_left"].run;
 
 test("a person who owned nothing else still loses their assistant: it ends with them, with the event everything downstream listens for", async () => {
   const hn = harness();
-  const [id] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), born(DANA, "Dana Reyes"));
+  const [id] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
   assert.equal(
     hostCalls["agents.owned_by"](hn.ctx as never, { person: DANA }).agents.count,
     0,
@@ -111,7 +112,7 @@ test("an agent that was not handed on when its owner left pauses with the reason
 
 test("the wizard's delete goes the one way: the agents leave with agent.deleted, and a private assistant is never among those it moves", async () => {
   const hn = harness();
-  const [assistant] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), born(DANA, "Dana Reyes"));
+  const [assistant] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
   const a = (await H["agents.create"]!(hn.person(DANA), { name: "Bookkeeper" })).agent;
   hn.clear();
   assert.equal(
@@ -145,7 +146,7 @@ test("the wizard's delete goes the one way: the agents leave with agent.deleted,
 
 test("a person cannot delete their own assistant: they have one for as long as they are here", async () => {
   const hn = harness();
-  const [id] = await consumers["agents.ensure_assistant"].run(hn.person(DANA), born(DANA, "Dana Reyes"));
+  const [id] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
   await assert.rejects(
     () => H["agents.delete"]!(hn.person(DANA), { agentId: id }),
     (e: any) => e?.error?.code === "validation.precondition_failed",

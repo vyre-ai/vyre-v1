@@ -27,25 +27,25 @@ test("Gmail: the 'On … wrote:' history folds away, even when Gmail wraps it ov
   const c = cleanText(fx("gmail-reply.txt"), "Maya Chen");
   assert.equal(
     c.body,
-    "Hi Josh,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Josh wants the same setup for his intake team, and a follow-up after each consult.",
+    "Hi Noel,\n\nAdding Ilian, who set up Claude in Chrome for our own Clio Grow intake. Ilian, Noel wants the same setup for his intake team, and a follow-up after each consult.",
   );
-  assert.match(c.quoted, /^On Tue, Oct 20, 2026 at 4:12 PM Josh Cohen/);
+  assert.match(c.quoted, /^On Tue, Oct 20, 2026 at 4:12 PM Noel Mercer/);
   assert.match(c.quoted, /re-types every web lead by hand/);
   assert.equal(c.signature, "Maya Chen\nClient Success | Northwind\n+1 415 555 0140");
 });
 
 test("Outlook: the From/Sent header block starts the history; the name block and the confidentiality notice are the signature", () => {
-  const c = cleanText(fx("outlook-reply.txt"), "Josh Cohen");
+  const c = cleanText(fx("outlook-reply.txt"), "Noel Mercer");
   assert.match(c.body, /^Hi Ilian,\n\nQuick one before Wednesday\./);
   assert.match(c.body, /we will call on day three\. Could the same setup draft that email for Rachel to send\?$/);
-  assert.match(c.signature, /^Josh Cohen\nManaging Partner/);
+  assert.match(c.signature, /^Noel Mercer\nManaging Partner/);
   assert.match(c.signature, /CONFIDENTIALITY NOTICE/);
   assert.match(c.quoted, /^From: Ilian Ibarra/);
   assert.ok(!c.body.includes("From:"));
 });
 
 test("Outlook: '-----Original Message-----' starts the history", () => {
-  const c = cleanText(fx("outlook-original.txt"), "Josh Cohen");
+  const c = cleanText(fx("outlook-original.txt"), "Noel Mercer");
   assert.equal(
     c.body,
     "Thanks Andrea. I am in and the team is set up.\n\nIlian, can you connect it to Clio Grow when we meet Wednesday?",
@@ -54,10 +54,10 @@ test("Outlook: '-----Original Message-----' starts the history", () => {
 });
 
 test("Apple Mail: 'Sent from my iPhone' is the signature and the '> On …, at …, wrote:' block is the history; a one-word sign-off stays", () => {
-  const c = cleanText(fx("apple-reply.txt"), "Josh Cohen");
-  assert.equal(c.body, "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nJosh");
+  const c = cleanText(fx("apple-reply.txt"), "Noel Mercer");
+  assert.equal(c.body, "One more: Rachel is out Wednesday afternoon. Can we do 11:00 instead?\n\nNoel");
   assert.equal(c.signature, "Sent from my iPhone");
-  assert.match(c.quoted, /^> On Oct 24, 2026, at 9:04 AM, Josh Cohen/);
+  assert.match(c.quoted, /^> On Oct 24, 2026, at 9:04 AM, Noel Mercer/);
 });
 
 test("the '-- ' delimiter starts a signature", () => {
@@ -81,18 +81,18 @@ test("a forwarded message is the content and is not folded", () => {
 
 test("Gmail HTML: gmail_signature and gmail_quote come out of the body", () => {
   const h = sanitizeHtml(fx("gmail-html.html"));
-  assert.match(h.text, /^Hi Josh,\n+Tuesday at 10:00 works\. I sent the invite\.\n+--$/);
+  assert.match(h.text, /^Hi Noel,\n+Tuesday at 10:00 works\. I sent the invite\.\n+--$/);
   assert.equal(h.signature, "Ilian Ibarra\nNorthwind | +1 415 555 0132");
-  assert.match(h.quoted, /On Mon, Oct 26, 2026 at 9:02 AM Josh Cohen <josh@cohenshah.example> wrote:/);
+  assert.match(h.quoted, /On Mon, Oct 26, 2026 at 9:02 AM Noel Mercer <noel@mercerlane.example> wrote:/);
   assert.match(h.quoted, /Can we meet Tuesday morning\?/);
   const m = cleanMessage({ html: fx("gmail-html.html") }, "Ilian Ibarra");
-  assert.equal(m.body, "Hi Josh,\n\nTuesday at 10:00 works. I sent the invite.");
+  assert.equal(m.body, "Hi Noel,\n\nTuesday at 10:00 works. I sent the invite.");
 });
 
 test("Outlook HTML: the Signature block and everything from divRplyFwdMsg on are folded", () => {
   const h = sanitizeHtml(fx("outlook-html.html"));
   assert.equal(h.text, "Thanks, I will put in the card for the Clio seat today. Wednesday at 2 works for us.");
-  assert.match(h.signature, /^Josh Cohen\nManaging Partner \| Cohen & Shah Law$/);
+  assert.match(h.signature, /^Noel Mercer\nManaging Partner \| Mercer & Lane Law$/);
   assert.match(h.quoted, /From: Ilian Ibarra <ilian@northwind\.example>/);
   assert.match(h.quoted, /Happy to\. The short version/);
   assert.ok(!h.html.includes("style"));
@@ -119,7 +119,7 @@ test("HTML is sanitised: no scripts, styles, frames, forms or handlers; links ar
     assert.ok(!h.html.toLowerCase().includes(bad.toLowerCase()), `kept ${bad}: ${h.html}`);
   assert.match(
     h.html,
-    /<a href="https:\/\/app\.scout\.example\/w\/cohen-shah\?utm_source=welcome" target="_blank" rel="noopener noreferrer nofollow">Open your workspace<\/a> <span class="vy-link-host">\(app\.scout\.example\)<\/span>/,
+    /<a href="https:\/\/app\.scout\.example\/w\/mercer-shah\?utm_source=welcome" target="_blank" rel="noopener noreferrer nofollow">Open your workspace<\/a> <span class="vy-link-host">\(app\.scout\.example\)<\/span>/,
   );
   assert.match(h.html, /<a>this<\/a>/, "a javascript: link loses its href");
   assert.match(
@@ -130,7 +130,7 @@ test("HTML is sanitised: no scripts, styles, frames, forms or handlers; links ar
   assert.equal(h.imagesHeld, 1);
   assert.equal(h.pixels, 1);
   assert.ok(!h.html.includes("cdn.scout.example"));
-  assert.match(h.html, /<b>Cohen &amp; Shah Law<\/b>/);
+  assert.match(h.html, /<b>Mercer &amp; Lane Law<\/b>/);
   const shown = sanitizeHtml(fx("welcome-html.html"), { images: true });
   assert.match(shown.html, /<img src="https:\/\/cdn\.scout\.example\/mail\/logo\.png" alt="Scout">/);
   assert.ok(!shown.html.includes("o.gif"), "a tracking pixel never loads");
@@ -147,8 +147,8 @@ test("HTML output is balanced even when the mail is not", () => {
 
 test("HTML to text keeps every word, with line breaks for blocks", () => {
   assert.equal(
-    htmlToText("<p>Hi&nbsp;Josh,</p><p>Line one<br>Line two</p><ul><li>a</li><li>b</li></ul>"),
-    "Hi Josh,\n\nLine one\nLine two\n\n- a\n- b",
+    htmlToText("<p>Hi&nbsp;Noel,</p><p>Line one<br>Line two</p><ul><li>a</li><li>b</li></ul>"),
+    "Hi Noel,\n\nLine one\nLine two\n\n- a\n- b",
   );
   assert.equal(htmlToText("<style>x{}</style><script>bad()</script>Caf&eacute; &#233; &#xE9;"), "Café é é");
 });
@@ -178,10 +178,10 @@ test("previews end at a word with an ellipsis and never break a word", () => {
   assert.equal(previewOf("Short.", 80), "Short.");
   assert.equal(previewOf(`${"x".repeat(300)}`, 50).length, 50, "one long word is cut at the limit, with the ellipsis");
   assert.equal(
-    previewOfMessage({ text: fx("outlook-reply.txt") }, "Josh Cohen", 60),
+    previewOfMessage({ text: fx("outlook-reply.txt") }, "Noel Mercer", 60),
     "Quick one before Wednesday. Our lead form also feeds a…",
   );
-  assert.equal(previewOfMessage({ html: "<p>Hello Josh,</p><p>Tuesday works.</p>" }), "Tuesday works.");
+  assert.equal(previewOfMessage({ html: "<p>Hello Noel,</p><p>Tuesday works.</p>" }), "Tuesday works.");
 });
 
 test("parts decode by charset and transfer encoding", () => {
@@ -207,6 +207,9 @@ test("parts decode by charset and transfer encoding", () => {
 });
 
 test("accented letters and money signs read as themselves, capitals too", () => {
-  assert.equal(decodeEntities("Caf&eacute; &Eacute;mile &uuml;ber &ccedil;a &euro;5 &amp; &pound;3 &nosuch;"), "Café Émile über ça €5 & £3 &nosuch;");
+  assert.equal(
+    decodeEntities("Caf&eacute; &Eacute;mile &uuml;ber &ccedil;a &euro;5 &amp; &pound;3 &nosuch;"),
+    "Café Émile über ça €5 & £3 &nosuch;",
+  );
   assert.equal(htmlToText(sanitizeHtml("<p>Caf&eacute;</p>").html), "Café");
 });

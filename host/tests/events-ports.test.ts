@@ -94,6 +94,23 @@ function world(events: NewEvent[]) {
 const maya = { principal: "usr_maya" };
 const types = (r: { events: { type: string }[] }): string[] => r.events.map((e) => e.type);
 
+test("events-ports: a failure told long ago reads without the AI program's own words, by every read; Vyre's own sentence stays", async () => {
+  const secret = "Could not read /home/agent/private/salary.txt: SECRETSECRET";
+  const w = world([
+    ev({ type: "turn.failed", payload: { threadId: "thr_1", code: "engine.cli_error", message: secret } }),
+    ev({ type: "turn.failed", payload: { threadId: "thr_1", message: secret, code: "provider.bad_request" } }),
+    ev({ type: "turn.failed", payload: { threadId: "thr_1", code: "provider.network", message: "Could not reach the provider." } }),
+  ]);
+  const sam = { principal: "usr_sam" };
+  const listed = await w.port.list(sam),
+    since = await w.port.since(sam, 0),
+    one = await w.port.get(sam, listed.events[0]!.id);
+  assert.equal(listed.events.length, 3);
+  assert.doesNotMatch(JSON.stringify([listed, since, one]), /SECRET|salary/);
+  assert.equal((one!.payload as { code: string }).code, "engine.cli_error");
+  assert.equal((listed.events[2]!.payload as { message: string }).message, "Could not reach the provider.");
+});
+
 test("events-ports: list reads from a cursor in order, filters by type, pattern, actor, run, trace and time, and pages", async () => {
   const w = world([
     ev({ type: "record.created", entity: "record", entity_id: "rec_1" }),

@@ -11,6 +11,7 @@ import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
 import type { DaemonOptions } from "../src/daemon/daemon.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -147,15 +148,8 @@ test("a refused connector or connection call says which thing was missing and wh
   try {
     const ada = await joinAs("ada", "rol_admin");
     const mel = await joinAs("mel", "rol_member");
-    const agentOf = async (p: { id: string; token: string }): Promise<string> => {
-      const end = Date.now() + 20_000;
-      for (;;) {
-        const r = await post(p.token, "agents.assistant_of", { personId: p.id });
-        if (typeof r.body.data?.agentId === "string") return r.body.data.agentId as string;
-        assert.ok(Date.now() < end, "gave up waiting for an assistant");
-        await new Promise((x) => setTimeout(x, 200));
-      }
-    };
+    const agentOf = (p: { token: string }): Promise<string> =>
+      ownAgent(async (cap, input) => (await post(p.token, cap, input)).body.data);
     const adaAgent = await agentOf(ada);
     const melAgent = await agentOf(mel);
 

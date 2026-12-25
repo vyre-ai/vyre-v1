@@ -1,1 +1,0 @@
-- An agent can change a memory page of the whole company, and go on working after opening one, without asking a person first. A personal page, an agent's or project's page, and a page made from something closed still ask, and so does a place where a guest reads.

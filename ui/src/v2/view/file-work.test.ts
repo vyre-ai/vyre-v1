@@ -20,11 +20,12 @@ test("the answer is what the agent said after our message, and a failed turn is 
 });
 
 test("a change shows the old line struck and the new one marked, and text is never markup", () => {
-  const html = changes("# Title\nTwo\nSame", "# Title\n<img src=x>\nSame");
+  const html = changes("# Title\nTwo\nSame", "# Title\n<img src=x>\nSame", "agt_mira");
   assert.match(html, /<h2>Title<\/h2>/);
   assert.match(html, /<del>Two<\/del>/);
   assert.match(html, /<ins>&lt;img src=x&gt;<\/ins>/);
   assert.match(html, /<p>Same<\/p>/);
+  assert.equal(html.split('class="atf"').length - 1, 1, "the agent stands at one place, the first change");
 });
 
 after(async () => {
@@ -86,6 +87,7 @@ test("after asking, the agent stays on the page; its change is shown old and new
   assert.match(await line(h), /Mira changed this\.\s+Keep\s+Undo/);
   assert.match(await h.page.locator(".chg del").first().innerText(), /\w/);
   assert.match(await h.page.locator(".chg ins").last().innerText(), /A much shorter top line/);
+  assert.equal(await h.page.locator(".chg .at .atf").count(), 1);
   await h.page.locator('[data-a="unwork"]').click();
   await h.page.waitForFunction(() => !document.querySelector(".wk") && !document.querySelector(".chg"));
   assert.equal(await h.page.evaluate(() => (window as unknown as Win).__restored), 1);

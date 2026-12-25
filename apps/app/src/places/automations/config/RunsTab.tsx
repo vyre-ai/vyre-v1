@@ -13,6 +13,7 @@ import type { Run } from "../runs/model.ts";
 import { useConfigExtras } from "./data.tsx";
 import { Lab } from "./parts.tsx";
 import { useSaved } from "./saved.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type RunsOut = CapMap["runs.list"]["out"];
 const LATEST = 10;
@@ -57,7 +58,7 @@ export function RunsTab({ automationId, version }: { automationId: string; versi
     <View testID="runs-tab" accessibilityLabel="Runs" style={t.body}>
       <Lab first>Latest runs</Lab>
       {q.status === "loading" ? (
-        <Text style={t.dim}>Loading</Text>
+        <Quiet />
       ) : latest.length === 0 ? (
         <Text testID="runs-empty" style={t.dim}>
           None yet.

@@ -547,7 +547,7 @@ test("no skills yet says how to get one", async () => {
   );
   await flush();
   await flush();
-  assert.match(textOf(find(root!, "skills-empty")!), /Give the Assistant a GitHub link/);
+  assert.match(textOf(find(root!, "skills-empty")!), /Give an agent a GitHub link/);
 });
 
 test("the right pane draws the Skills tab once (a merge once left two copies of the line)", async () => {

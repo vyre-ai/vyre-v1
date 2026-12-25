@@ -278,7 +278,10 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .nt.ab:is(.v2-phone *){display:flex;justify-content:flex-end;align-items:center;gap:8px}
 .acr.lk3:is(.v2-phone *){justify-content:flex-start} .hm-lk:is(.v2-phone *){display:flex;gap:4px;padding:6px 8px 0;margin-top:6px;border-top:1px solid var(--line)} .hm-lk button.mi:is(.v2-phone *){width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--ink2)} .hm-lk button.mi.on:is(.v2-phone *){color:var(--ink)}
 .lk3 .mi.on:is(.v2-phone *),.hm-lk .mi.on:is(.v2-phone *){background:var(--hover);border-radius:999px}
+.v2-phone .ak-mday-s{margin:0 0 10px;font-size:15px;line-height:1.4;color:var(--ink2)}
+.v2-phone[data-theme=dark] .ak-say input[type=date]{color-scheme:dark}
 .v2-phone .at-top button.cap-rename{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.rw[aria-pressed="true"]:is(.v2-phone *){background:var(--field)}
 /* the reply being written, and Stop where the microphone stands while the box is empty */
 .v2-phone .cm .stp{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .v2-phone .cm .stp .ic{width:20px;height:20px}
 .v2-phone .cm.working .mic,.v2-phone .cm.working.has .stp{display:none} .v2-phone .cm.working.listen .mic{display:grid}

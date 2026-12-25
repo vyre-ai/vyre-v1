@@ -13,6 +13,11 @@ export interface FirstAgent {
   face: string;
 }
 
+export interface Fix {
+  line: string;
+  parts: string[];
+}
+
 /** What the steps found out so far. Never a password, a recovery key or an AI key: those stay inside the step that asked for them. */
 export interface Facts {
   how: How;
@@ -29,6 +34,12 @@ export interface Facts {
   work?: string[];
   /** The lines the last page is putting into Memory. After a reload it still knows which ones to take out when the person changed them. */
   saving?: string[];
+  /** The person's Memory already says what they do: the last page shows that, and the question is left out. */
+  known?: boolean;
+  /** What was typed over on the last page and is not said yes to yet: the line as it stood, and its parts as they are now. */
+  fixes?: Fix[];
+  /** The work left out on the last page, before the yes. */
+  left?: string[];
 }
 
 /** What is kept so that closing the app comes back to the same step. */

@@ -19,7 +19,7 @@ Requires: nothing.
 - [goals.create](../capabilities/goals.create.md): Give an agent a goal with a finish line: it plans the work as tasks, works across days, posts progress, asks for approvals and says when it is stuck. Drafted by an agent, it waits for its owner to press Start
 - [goals.criteria.check](../capabilities/goals.criteria.check.md): Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece
 - [goals.criteria.set](../capabilities/goals.criteria.set.md): Write what done means for one piece of the plan, before the work. Only the writer or the owner changes it later, never the one doing the work
-- [goals.extend](../capabilities/goals.extend.md): Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner began with their own message)
+- [goals.extend](../capabilities/goals.extend.md): Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner's own message began)
 - [goals.finish](../capabilities/goals.finish.md): The owner says a goal is done (the finish line of an owner-says-done goal, or done early)
 - [goals.folder](../capabilities/goals.folder.md): The Files folder of a goal, where its plan, drafts, research and reports go; asking for a subfolder makes it the first time it is needed
 - [goals.get](../capabilities/goals.get.md): One goal: its finish line and progress, the plan as tasks, who is helping, what waits on whom, budget used and the latest activity
@@ -28,7 +28,7 @@ Requires: nothing.
 - [goals.list](../capabilities/goals.list.md): Goals by scope: mine, the ones I help with, a project, a record, a task, or all I can see
 - [goals.mark_stuck](../capabilities/goals.mark_stuck.md): Say plainly that the goal cannot move: the reason and two options for the owner. The owner hears once; the goal shows Stuck until the number moves or the owner picks
 - [goals.number.set](../capabilities/goals.number.set.md): The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered
-- [goals.pause](../capabilities/goals.pause.md): Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner began with their own message)
+- [goals.pause](../capabilities/goals.pause.md): Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)
 - [goals.pending_raise](../capabilities/goals.pending_raise.md): System: the goal and the exact amount its budget would rise to when this budget card is moved to Done, read from the goal's own record, for the words of the approval. Only the server may ask
 - [goals.plan](../capabilities/goals.plan.md): Add tasks to the plan of a goal: each with its brief, what done means, who does it (an agent, a person, a group) and what it waits on. They are tasks like any other and show "Part of" the goal
 - [goals.progress](../capabilities/goals.progress.md): Where a goal stands: the number from its source, read now when asked, and its history
@@ -39,7 +39,7 @@ Requires: nothing.
 - [goals.search_past](../capabilities/goals.search_past.md): Past goals in this Space with their outcome and retrospective, to learn what worked before planning
 - [goals.sources](../capabilities/goals.sources.md): What a goal could count, for drafting a measurable finish line: record types with their counts, connections, and the outside MCP servers the lead can read
 - [goals.step](../capabilities/goals.step.md): Before a step with an effect (a send, a post, a record change), claim it by id; a step already done answers done with its result, so a retried wake-up never repeats it. Finish it with finish true
-- [goals.stop](../capabilities/goals.stop.md): Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner began with their own message)
+- [goals.stop](../capabilities/goals.stop.md): Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)
 - [goals.update](../capabilities/goals.update.md): Change a goal: its title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or an agent acting for the owner in a turn the owner began with their own message; the change is logged with that message)
 - [goals.wake_claim](../capabilities/goals.wake_claim.md): System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. Only the server may call it
 

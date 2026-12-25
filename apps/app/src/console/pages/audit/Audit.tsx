@@ -27,6 +27,7 @@ import {
 import type { AuditClass, AuditFilter, AuditRow } from "./model.ts";
 import { errorSentence } from "../../../errors/details.ts";
 import { Note } from "../shared.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type ListOut = CapMap["audit.list"]["out"];
 type VerifyOut = CapMap["audit.verify"]["out"];
@@ -194,9 +195,7 @@ export function Audit({ initialFilter = NO_FILTER, initialOpen = null }: AuditPr
         {note ? <Note testID="audit-note">{note}</Note> : null}
         <View style={s.listWrap}>
           {list.status !== "ready" ? (
-            <Text style={s.loading} accessibilityRole="progressbar">
-              Loading
-            </Text>
+            <Quiet />
           ) : rows.length === 0 ? (
             <Empty testID="audit-none">No events match</Empty>
           ) : (
@@ -274,9 +273,7 @@ function EntrySheet({
         </Pressable>
       </View>
       {r === null ? (
-        <Text style={s.loading} accessibilityRole="progressbar">
-          Loading
-        </Text>
+        <Quiet />
       ) : (
         <View style={s.sheetBody}>
           <Line k="Who" v={data.name(r.actor.id)} />

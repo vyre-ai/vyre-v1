@@ -20,6 +20,7 @@ import { notices } from "../noticeslot/model.ts";
 import { GATE, allows } from "../session/gates.ts";
 import type { ShellRuntime } from "./runtime.tsx";
 import { resolveRecordType } from "./record-type.ts";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 /** The record page's Ask: the pane opens beside the page, about the record, the same thread the Inbox continues for a contact. */
 export function askAboutRecord(type: string, id: string, title: string): void {
@@ -111,7 +112,7 @@ export function RecordDetail({
             id: x.id,
             name: x.name,
             kind: x.kind as "person" | "agent",
-            ...(x.id === rt.assistant.id ? { sub: "Assistant" } : x.kind === "agent" ? { sub: "Agent" } : {}),
+            ...(x.id === rt.assistant.id ? { sub: "Chief of Staff" } : x.kind === "agent" ? { sub: "Agent" } : {}),
           }));
       },
       files: {
@@ -185,7 +186,7 @@ export function RecordDetail({
   const projectData = useMemo<ProjectPageData>(() => projectPageData(rt), [rt]);
   if (actionError) return <States kind="error" message={actionError} retryable onRetry={() => setActionError("")} />;
   if (resolved.error) return <States kind="error" message={resolved.error} />;
-  if (!resolved.type) return <States kind="empty" title="Opening record…" icon="records" />;
+  if (!resolved.type) return <Quiet />;
   if (!fields && resolved.type === "agent")
     return <AgentRecord key={recordId} rt={rt} recordId={resolved.recordId ?? recordId} />;
   return !fields && resolved.projectId !== undefined ? (

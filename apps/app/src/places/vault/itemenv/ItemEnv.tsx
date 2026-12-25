@@ -21,6 +21,7 @@ import { moveChoices, moveEntries, useAgentsThatCannot } from "./restricted.ts";
 import { createRevealStore } from "./reveal.ts";
 import type { RevealStore } from "./reveal.ts";
 import { InlineConfirm } from "../../../../../../ui/src/InlineConfirm/index.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type GetOut = CapMap["vault.item.get"]["out"];
 type HistoryOut = CapMap["vault.item.history"]["out"];
@@ -227,8 +228,7 @@ export function ItemEnv({
   const subjectName = (sub: Share["subject"]): string => names.name(sub.id);
   const askAgents: AskAgent[] = names.all
     .filter((p) => p.kind === "agent")
-    .map((p) => ({ id: p.id, name: p.name, ...(p.id === "agt_assistant" ? { assistant: true } : {}) }));
-  if (!askAgents.some((a) => a.assistant)) askAgents.unshift({ id: "assistant", name: "Assistant", assistant: true });
+    .map((p) => ({ id: p.id, name: p.name, ...(p.id === data.assistantId ? { assistant: true } : {}) }));
   const suggested = (shares ?? []).find(
     (x) => x.subject.kind === "agent" && askAgents.some((a) => a.id === x.subject.id),
   )?.subject.id;
@@ -616,7 +616,7 @@ export function ItemEnv({
             <Text style={s.h2}>Recent use</Text>
           </View>
           {hist.status !== "ready" ? (
-            <Text style={s.note}>Loading</Text>
+            <Quiet size={16} />
           ) : entries.length === 0 ? (
             <Text style={s.note} testID="history-empty">
               Nothing has used this item yet.

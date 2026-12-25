@@ -1,2 +1,0 @@
-- After an agent read something closed, Vyre asks you before the agent lets somebody in, moves something to a folder others can open, or puts a site live. This also holds when you gave a lasting yes for it. It stays quiet when everybody who gets in could already open what the agent read.
-- An agent asks you every time before it puts a site live that somebody else can open, or changes what such a site shows. The question names the site and says who can open it.

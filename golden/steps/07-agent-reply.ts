@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { bootFlowSpace, expectStatus, short, Trail } from "./02-space.ts";
 import type { Observed } from "../harness/index.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 export const LIVE_FOR_REPLY = ["vault", "engine", "agents", "files", "access", "devices", "tasks", "runs", "chat"];
 
@@ -203,26 +204,10 @@ export async function runAgentReply(
       },
       ["the agent's streamed reply lands in the thread"],
     );
-    // The same for her own private assistant: every person has one, made when their account came to exist, before any AI account. It has to hold what an agent holds to read her key and to speak.
+    // The same for her own private assistant: she makes it herself, as in the first start, before any AI account. It has to hold what an agent holds to read her key and to speak.
     const assistant = await trail.step(
-      "she has a private assistant",
-      async () => {
-        const me = expectStatus(await s.call("identity.whoami", admin, {}), 200, "identity.whoami").principal
-          .id as string;
-        const end = Date.now() + 20_000;
-        for (;;) {
-          await s.d.hooks?.pump?.();
-          const l = expectStatus(
-            await s.call("agents.list", admin, { section: "personal", limit: 100 }),
-            200,
-            "agents.list",
-          ).agents as { agentId: string; ownerId: string; role?: string }[];
-          const mine = l.find((a) => a.ownerId === me && a.role === "assistant");
-          if (mine) return mine.agentId;
-          if (Date.now() > end) throw new Error(`no private assistant for ${me} after 20 s: ${short(l)}`);
-          await new Promise((r) => setTimeout(r, 200));
-        }
-      },
+      "she makes her own private agent",
+      async () => ownAgent(async (cap, input) => expectStatus(await s.call(cap, admin, input), 200, cap)),
       ["the agent's streamed reply lands in the thread"],
     );
     const aThread = await trail.step(
@@ -237,7 +222,7 @@ export async function runAgentReply(
           200,
           "chat.start (assistant)",
         ).thread.threadId as string,
-      ["she has a private assistant"],
+      ["she makes her own private agent"],
     );
     await trail.step(
       "her assistant's streamed reply lands in the thread",

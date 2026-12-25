@@ -71,7 +71,7 @@ test("two that do the same thing are told apart by their names, and someone else
   const s = await boot();
   const all = await s.page.locator(".rw").allInnerTexts();
   assert.ok(all.some((t) => /Create a task[\s\S]*Priya\u2019s follow-up\./.test(t)), "the name is on the row, not only under the mouse");
-  assert.match(await s.page.locator(".kr", { has: s.page.locator(".nof") }).locator(".kf b").innerText(), /Priya\u2019s Assistant/);
+  assert.match(await s.page.locator(".kr", { has: s.page.locator(".nof") }).locator(".kf b").innerText(), /Priya\u2019s Chief of Staff/);
   await s.page.close();
 });
 

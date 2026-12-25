@@ -49,7 +49,7 @@ export const TASKS: Task[] = [
   {
     id: "inbox-summarise-thread",
     area: "inbox",
-    prompt: "Summarise the thread with Josh.",
+    prompt: "Summarise the thread with Noel.",
     place: inInbox,
     steps: [
       { tool: "inbox_thread", natural: "conversation with contact", refined: "inbox thread contact history" },
@@ -172,7 +172,7 @@ export const TASKS: Task[] = [
   {
     id: "tasks-create",
     area: "tasks",
-    prompt: "Create a task to send Josh the meeting link, due Friday.",
+    prompt: "Create a task to send Noel the meeting link, due Friday.",
     place: chat,
     steps: [{ tool: "tasks_create", natural: "create task", refined: "tasks create" }],
   },

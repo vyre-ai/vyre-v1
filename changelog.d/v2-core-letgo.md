@@ -1,1 +1,0 @@
-- An agent can no longer take a question, a review or an approval off somebody else's list unasked. When it wants to delete, put away or cancel one, or mark a question done, it asks first, and the card names the request. It still tidies up what waits for itself and what it asked for.

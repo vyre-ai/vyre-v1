@@ -118,6 +118,17 @@ export class AccessSnapshot {
   }
 
   private assistants = new Set<string>();
+  private privates = new Set<string>();
+  /** Marks an agent as private to its person, or clears it. */
+  setPrivate(id: string, on: boolean): void {
+    if (on === this.privates.has(id)) return;
+    if (on) this.privates.add(id);
+    else this.privates.delete(id);
+    this.changed();
+  }
+  isPrivate(id: string): boolean {
+    return this.privates.has(id);
+  }
   putPrincipal(p: PrincipalRow): void {
     this.principals.set(p.id, this.assistants.has(p.id) ? { ...p, assistant: true } : p);
     this.changed();

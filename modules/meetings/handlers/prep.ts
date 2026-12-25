@@ -21,6 +21,7 @@ import {
   text,
 } from "../projections.ts";
 import type { Json, MeetCtx } from "../projections.ts";
+import { NO_AGENT_LINE } from "../../../lib/agent-kind.ts";
 
 type PrepState = "none" | "working" | "ready";
 interface Prep {
@@ -96,7 +97,7 @@ export async function prepStart(ctx: MeetCtx, input: { eventId: string }) {
   const had = readPrep(ctx, key);
   if (had?.state === "working") return { state: had.state, ...(had.taskId ? { taskId: had.taskId } : {}) };
   const agentId = await assistantFor(ctx, me);
-  if (!agentId) return refuse(ctx, "Your Assistant is not set up yet. Connect an AI account first.");
+  if (!agentId) return refuse(ctx, NO_AGENT_LINE);
   const title = text(event["title"]) || "the event";
   const startsAt = typeof event["startsAt"] === "number" ? event["startsAt"] : ctx.now();
   const guests = list(event["attendees"])
@@ -213,9 +214,9 @@ export async function prepSave(ctx: MeetCtx, input: { eventId: string; notes: st
     );
     key = row ? str(row, "key") : null;
   }
-  if (!key) return refuse(ctx, "Nobody asked this Assistant to prepare for that event.");
+  if (!key) return refuse(ctx, "Nobody asked this agent to prepare for that event.");
   const had = readPrep(ctx, key);
-  if (!me && !had) return refuse(ctx, "Nobody asked this Assistant to prepare for that event.");
+  if (!me && !had) return refuse(ctx, "Nobody asked this agent to prepare for that event.");
   setState(ctx, key, JSON.stringify({ ...(had ?? { n: 0 }), state: "ready", notes, at: ctx.now() } as Prep));
   return { state: "ready" as const };
 }

@@ -1,5 +1,6 @@
 /* The Forum: one flowing column, ported from the approved prototype and scoped under .v2-forum. Colours come from the shared tokens. */
 @import url("../faces/faces.css");
+@import url("./topics.css");
 .v2-forum{font:16px/1.5 var(--font);color:var(--ink);background:var(--floor);height:100%;overflow-y:auto;overflow-x:hidden;container-type:inline-size;-webkit-font-smoothing:antialiased;--vf-ring:var(--main)}
 .v2-forum *{box-sizing:border-box}
 .v2-forum p{margin:0}

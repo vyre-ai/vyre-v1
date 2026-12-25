@@ -5,50 +5,19 @@ import { spaceVersionAt } from "../../../../../client/src/gateway/space-probe.ts
 import { yourSpaces } from "../../shell/session/known-spaces.ts";
 import type { SpaceRow } from "../../shell/session/known-spaces.ts";
 import { deviceNow } from "../../shell/device-now.ts";
-import { isNewer, isVersion, keep } from "./model.ts";
-import type { Store } from "./model.ts";
+import { isNewer, isVersion } from "./model.ts";
 
 /** One Space the person uses in this app and the version its server says it runs; null when it did not say. */
 export interface ServerAt {
   name: string;
   address: string;
   version: string | null;
-  /** Silent for so long that it no longer holds an update. */
-  gone?: boolean;
 }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
-/** A Space that was closed for good keeps its saved sign-in here, and must not keep this app old forever. It no longer counts after this many different days on which it was asked and never answered.
- * Days the app did not ask are not counted: a computer that was off for a week has not heard a week of silence. */
-export const GONE_AFTER_DAYS = 7;
 /** A Space the person is signed out of still counts this long after they last opened it: a sign-in that ended is often made again. Not forever, because a company they left may never update. */
 export const SIGNED_OUT_COUNTS_MS = 30 * DAY_MS;
 const SILENT = "vyre.update.silent";
-
-/** On which days each silent server was asked for nothing, kept on this device. One answer starts it over. Without a place to keep it nobody is ever gone. */
-export function markGone(servers: readonly ServerAt[], store: Store | null, now: number): ServerAt[] {
-  let was: Record<string, unknown> = {};
-  try {
-    const v: unknown = JSON.parse(store?.getItem(SILENT) ?? "{}");
-    if (v !== null && typeof v === "object") was = v as Record<string, unknown>;
-  } catch {
-    // unreadable: every count starts now, so an update waits longer, never shorter
-    was = {};
-  }
-  const today = Math.floor(now / DAY_MS);
-  const silent: Record<string, number[]> = {};
-  const out = servers.map((s) => {
-    if (s.version !== null) return s;
-    const from = was[s.address];
-    const before = Array.isArray(from) ? from.filter((d): d is number => typeof d === "number") : [];
-    const days = [...new Set([...before, today])].slice(-GONE_AFTER_DAYS);
-    silent[s.address] = days;
-    return days.length >= GONE_AFTER_DAYS ? { ...s, gone: true } : s;
-  });
-  // a store that refuses: the silence is not counted and the update waits
-  keep(store, SILENT, JSON.stringify(silent));
-  return out;
-}
 
 type Row = Pick<SpaceRow, "name" | "address" | "usedAt"> & { state: string };
 
@@ -81,38 +50,37 @@ export function askServers(
 const comesWithTheApp = (s: ServerAt, current: string): boolean =>
   isLoopbackUrl(s.address) && (s.version === null || !isNewer(current, s.version));
 
-/** The Spaces this app may not run ahead of. */
-const others = (servers: readonly ServerAt[], current: string): ServerAt[] =>
-  servers.filter((s) => !s.gone && !comesWithTheApp(s, current));
+/** The Spaces an update could newly break: the app can talk to them today, so they answer and are not behind it. One that does not answer, or that the app is already ahead of, has nothing to lose by waiting
+ * (owner, 25 Dec: one old Space must not keep the app old). */
+const inStep = (servers: readonly ServerAt[], current: string): (ServerAt & { version: string })[] =>
+  servers.filter(
+    (s): s is ServerAt & { version: string } =>
+      s.version !== null && !comesWithTheApp(s, current) && !isNewer(s.version, current),
+  );
 
 const isBeta = (version: string): boolean => version.includes("-");
 
-/** The version this app goes to together with its Spaces, or null when it reads its own channel as always. It is the oldest one a Space runs, so the app is never ahead of any of them.
- * An app on a release takes a beta only when every Space runs one. An app on a beta goes with its Spaces wherever they go, also back to a release. One Space that does not answer and nobody is followed. */
+/** The version this app goes to together with its Spaces, or null when it reads its own channel as always. It is the oldest one among the Spaces in step with the app, so it never runs past one of them.
+ * An app on a release takes a beta only when every such Space runs one. An app on a beta goes with them wherever they go, also back to a release. */
 export function followed(current: string, servers: readonly ServerAt[]): string | null {
-  const versions = others(servers, current).map((s) => s.version);
   let oldest: string | null = null;
-  for (const v of versions) {
-    if (v === null) return null;
-    if (!isBeta(current) && !isBeta(v)) return null;
-    if (oldest === null || isNewer(v, oldest)) oldest = v;
+  for (const { version } of inStep(servers, current)) {
+    if (!isBeta(current) && !isBeta(version)) return null;
+    if (oldest === null || isNewer(version, oldest)) oldest = version;
   }
   return oldest !== null && isNewer(current, oldest) ? oldest : null;
 }
 
-/** Why an update to `to` has to wait, in one sentence; null when it may go on. An older server is named before one that did not answer. */
+/** Why an update to `to` has to wait, in one sentence; null when it may go on: a Space in step with the app today would be behind it after. */
 export function holdFor(to: string, current: string, servers: readonly ServerAt[]): string | null {
-  const count = others(servers, current);
-  const older = count.find((s) => s.version !== null && isNewer(s.version, to));
-  if (older) return `${older.name} has to update first. It still runs Vyre ${older.version}.`;
-  const silent = count.find((s) => s.version === null);
-  return silent ? `${silent.name} did not answer, so Vyre waits with the update.` : null;
+  const s = inStep(servers, current).find((x) => isNewer(x.version, to));
+  return s ? `${s.name} has to update first. It still runs Vyre ${s.version}.` : null;
 }
 
-/** The sentence for an app that is already ahead of one of its servers; null when it is not. */
+/** The sentence for a Space the app is already ahead of; null when there is none. It does not name the app version, so it is said once for that Space and not again after every app update. */
 export function aheadOf(current: string, servers: readonly ServerAt[]): string | null {
-  const s = others(servers, current).find((x) => x.version !== null && isNewer(x.version, current));
+  const s = servers.find((x) => x.version !== null && !comesWithTheApp(x, current) && isNewer(x.version, current));
   return s
-    ? `${s.name} still runs Vyre ${s.version}, and this app is ${current}. Some things may not work until ${s.name} updates.`
+    ? `${s.name} still runs Vyre ${s.version}, so some things here may not work. The owner of ${s.name} can update it.`
     : null;
 }

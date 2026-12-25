@@ -106,9 +106,9 @@ export function createWelcomeEnv(d: WelcomeDeps): Env {
   };
 }
 
-/** The switch while the new pages are being finished: `?welcome=1` on the claim link, or `vyre.welcome` set to "1" on this device. Off, the claim page is the one it was. */
+/** The claim link opens the welcome. `?welcome=0`, or `vyre.welcome` set to "0" on this device, gives the old claim page, which the browser walks still use. */
 export function welcomeOn(search: string, store: KeyValueStore | undefined): boolean {
-  return new URLSearchParams(search).get("welcome") === "1" || store?.getItem("vyre.welcome") === "1";
+  return new URLSearchParams(search).get("welcome") !== "0" && store?.getItem("vyre.welcome") !== "0";
 }
 
 /** Whether a claim link opens the welcome here: a device with no session at this Space yet, or one that stopped half way through it. */

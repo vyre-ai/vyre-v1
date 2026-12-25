@@ -56,3 +56,9 @@ test("local key: a sign-in that ran out is not a daemon still starting", async (
   assert.equal(await keyStatusOnOwnNode("http://127.0.0.1:7777", "t", answer(401)), "signedout");
   assert.equal(await keyStatusOnOwnNode("http://127.0.0.1:7777", "t", answer(503)), "unreachable");
 });
+
+test("local key: a clear no from the server is a no, not a daemon still starting", async () => {
+  const answer = (status: number) => (async () => new Response("{}", { status })) as unknown as typeof fetch;
+  for (const s of [403, 404, 405]) assert.equal(await keyStatusOnOwnNode("http://localhost:7777", "t", answer(s)), "refused", String(s));
+  for (const s of [408, 429, 500, 502, 503]) assert.equal(await keyStatusOnOwnNode("http://localhost:7777", "t", answer(s)), "unreachable", String(s));
+});

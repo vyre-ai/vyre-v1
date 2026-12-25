@@ -27,6 +27,8 @@ export const KEPT: Record<string, string> = {
   "agent/tests/sandbox.net.heavy.test.ts": "the port is handed to a sandboxed program that binds it itself",
   "modules/engine/tests/access.heavy.test.ts": "the port is handed to sshd, which binds it itself",
   "modules/esign/tests/documenso.heavy.test.ts": "the port is handed to a Documenso container, which binds it itself",
+  "scripts/release/try.ts":
+    "the port is written into the settings of the release package under test, whose containers bind it themselves; a lost race fails the start step, and the try is red",
   "sandbox/tests/bridge-status.test.ts": "the port is handed to the bridge process under test, which binds it itself",
 };
 

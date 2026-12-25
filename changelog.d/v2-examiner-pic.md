@@ -1,1 +1,0 @@
-- The live picture of an agent's browser shows again on the work screen.

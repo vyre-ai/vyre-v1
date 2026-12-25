@@ -1,3 +1,0 @@
-- A booking page now mails the confirmation and puts the booking in the host's calendar. When no mail can go out, the page says only that the booking is saved and the host is told why.
-- A booking page uses a calendar or a mail address only if the person who published it may. A link in a page name is left out of the mail, and two people pressing one time leave nothing behind for the one who loses.
-- A page or form that is live can now be changed only by somebody who may publish it.

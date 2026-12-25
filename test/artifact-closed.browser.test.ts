@@ -151,7 +151,7 @@ describe("a hostile page", { concurrency: true }, () => {
             .frames()
             .find((x) => x.url().includes("/sit_one/"))!
             .textContent("footer");
-          assert.match(under ?? "", /cannot load from or send to websites/, "what it may do is written under it");
+          assert.match(under ?? "", /cannot show anything from a website/, "what it may do is written under it");
 
           // a try the browser refuses may end in an error; what counts is that nothing reaches the listener
           const stopped = (e: unknown) => t.diagnostic(`the browser refused: ${String(e).split("\n")[0]}`);
@@ -333,7 +333,7 @@ test(
         await page.mouse.click(100, 100);
         await pause(page, 700);
         assert.deepEqual(seen, []);
-        assert.equal(await page.locator("footer", { hasText: "cannot load from or send to" }).count(), 1);
+        assert.equal(await page.locator("footer", { hasText: "cannot show anything from a website" }).count(), 1);
       });
     } finally {
       evil.closeAllConnections();

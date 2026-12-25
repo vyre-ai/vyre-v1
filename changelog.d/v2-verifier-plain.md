@@ -1,1 +1,0 @@
-- An agent that asks to archive or delete a question only one person may answer is told no at once. Before, the person it works for got a card whose Allow could only fail.

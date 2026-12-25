@@ -1,1 +1,0 @@
-- Many steps in one go: an agent can write one short script that works through many records and hands back only the answer. Each call inside is checked like a single one. At a step that needs a yes it stops, and goes on after the answer without doing anything twice.

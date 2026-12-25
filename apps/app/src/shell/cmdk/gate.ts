@@ -20,6 +20,7 @@ import { activePlace, openAskPane, placeTitle, thingOfScreen } from "../ask/pane
 import { currentScreen } from "../ask/screen.ts";
 import { PAGES, PAGE_SUB, pageByKey, searchRows } from "../../places/settings/model.ts";
 import type { ScreenContext } from "../ask/screen.ts";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 /** The slice of the hub the search drives. */
 export interface GateNav {
@@ -524,6 +525,10 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       // the chat opens at once on the person's own words (the question and the answer he is carrying on from) and is made behind them; a very long answer cannot ride in a link, so that one waits for its chat as before
       if (first.length <= CARRIED_MAX) {
         rt.open({ screen: "chats.ask", args: { with: "assistant", first, heading } });
+        return;
+      }
+      if (rt.assistant.id === NO_AGENT_ID) {
+        nav.flash(NO_AGENT_LINE);
         return;
       }
       const key = `askchat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;

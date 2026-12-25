@@ -8,6 +8,7 @@ import { createPointer } from "./pointer.ts";
 import { createLiveView } from "./liveview.ts";
 import type { LiveHandle } from "./liveview.ts";
 import { followTerm } from "./term-feed.ts";
+import { forget, keepState, keepTerm, seenState, seenTerm } from "./kept.ts";
 import { agentName, capOf as capOfV, face as faceV, listHtml as listHtmlV, mainHtml as mainHtmlV, pageHtml, stripHtml as stripHtmlV, termLinesHtml, typesIn } from "./html.ts";
 import type { Item, Vw } from "./html.ts";
 import type { ListRow, Pointer, TermView, WorkState } from "./queries.ts";
@@ -211,11 +212,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     termKey = key;
     offTerm?.();
     offTerm = null;
-    termView = null;
+    termView = key && t ? seenTerm(t.id) : null;
     if (!key || !t) return;
     offTerm = followTerm(ctx.data, { project: project(), term: t.id }, (v) => {
       if (gone || key !== termKey) return;
       termView = v;
+      keepTerm(t.id, v);
       line.prompt(t.id, v.hidden);
       paint();
     });
@@ -263,6 +265,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     failed = false;
     heard = true;
     state = (v ?? null) as WorkState | null;
+    if (state) keepState(project(), state);
+    else forget(project());
     if (!state) {
       lastSig = "";
       return paint();
@@ -294,6 +298,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         paint();
       });
       return;
+    }
+    const seen = state ? null : seenState(project());
+    if (seen) {
+      state = seen;
+      heard = true;
+      ui.active = items()[0]?.id ?? null;
+      watchTerm();
     }
     offState = ctx.data.watch("work.state", { project: project(), start: start() }, onState);
   };

@@ -550,7 +550,7 @@ async function prepareCore(
     return { meetingId, state: shown(had.state), ...(had.taskId ? { taskId: had.taskId } : {}) };
   const owner = had?.owner || ownerOf(ctx, rec.fields, meetingId);
   if (!owner)
-    return system ? null : refuse(ctx, "This meeting belongs to nobody yet, so there is no Assistant to close it out.");
+    return system ? null : refuse(ctx, "This meeting belongs to nobody yet, so there is no agent to close it out.");
   const link = linkFor(ctx, meetingId);
   const title = text(rec.fields["title"]) || "Meeting";
   const startsAt = msOf(rec.fields["starts_at"]) ?? link?.startsAt ?? ctx.now();
@@ -754,7 +754,7 @@ async function proposeCore(
   if (!owner) return refuse(ctx, "This meeting belongs to nobody yet.");
   // the owner's Assistant, the owner, someone the meeting is shared with, or the host may hand in the package; any other agent may not
   if (ctx.principal.kind === "agent" && had?.agentId && ctx.principal.id !== had.agentId && !ctx.actingFor)
-    refuse(ctx, "Only the Assistant that was asked prepares this close-out.");
+    refuse(ctx, "Only the agent that was asked prepares this close-out.");
   const link = linkFor(ctx, input.meetingId);
   const title = text(rec.fields["title"]) || "Meeting";
   const related = await relatedOf(ctx, rec.fields);

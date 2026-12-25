@@ -8,6 +8,7 @@ import type { KnowsItem, KnowsKind, KnowsState } from "../../../../../../ui/src/
 import { useProjectPageData } from "./data.tsx";
 import { ago } from "./model.ts";
 import type { ProjectTabProps } from "./tabs.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 interface PlaceFact {
   factId: string;
@@ -71,7 +72,7 @@ export function KnowsTab({ projectId, canEdit }: ProjectTabProps): ReactElement 
   if (facts === null)
     return (
       <View testID="project-knows-loading" style={s.pad}>
-        <Text style={s.dim}>Loading</Text>
+        <Quiet />
       </View>
     );
   const items = knowsItems(facts, d.nameOf, d.now(), canEdit);

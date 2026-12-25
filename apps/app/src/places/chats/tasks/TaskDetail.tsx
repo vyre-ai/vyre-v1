@@ -17,6 +17,7 @@ import { SidePane, usePaneTab } from "../../../../../../ui/src/SidePane/index.ts
 import { Timeline } from "../../../../../../ui/src/Timeline/index.tsx";
 import { actionTimeline } from "../../../../../../lib/words/timeline.ts";
 import { States } from "../../../../../../ui/src/States/index.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 import {
   deliverableOf,
   fixesFromText,
@@ -264,7 +265,7 @@ export function TaskDetail({
         {failed ? (
           <States kind="error" message="This task is not available" cause={failed.message} />
         ) : (
-          <Text style={st.quiet}>Opening task…</Text>
+          <Quiet />
         )}
       </View>
     );

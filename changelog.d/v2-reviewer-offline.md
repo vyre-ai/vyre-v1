@@ -1,2 +1,0 @@
-- A chat or page opened while the connection is down now says so in plain words and opens by itself when the connection is back. Before, a chat stayed blank or said it was not there, and a page showed a technical error.
-- On a phone, a page opened while the connection is down says so, keeps Back, and opens by itself when the connection is back. A late answer for a chat you left no longer shows in the chat you are in.

@@ -1,1 +1,0 @@
-- Change: when an agent in an automation is refused its hand-in because it read something not everyone on the task may open, the run now ends as failed at once and its owner gets a card that says why. Before, the run waited for ever.

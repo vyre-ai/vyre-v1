@@ -13,6 +13,7 @@ import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { fakePlatform } from "../host/src/platform/index.ts";
 import { claimOnEdge, edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { KEY, call, connect } from "./support/live.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
@@ -56,7 +57,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
     page.on("pageerror", (e) => broke.push(e.message));
     const shot = async (name: string): Promise<void> => void (shots && (await page.screenshot({ path: `${shots}/${name}.png` })));
 
-    await page.goto(claimOnEdge(d.claim!.url, web.origin).replace("/claim/", "/v2/claim/"));
+    await page.goto(claimOnEdge(d.claim!.url, web.origin).replace("/claim/", "/v2/claim/").replace("#", "?welcome=0#"));
     for (const [k, value] of [["cname", "Olivia Owner"], ["cuser", "olivia"], ["cpw", PASSWORD], ["cpw2", PASSWORD]] as const) await page.locator(`[data-k=${k}]`).fill(value);
     await page.locator("[data-a=cgo]").click();
     await page.locator("[data-a=csaved]").click();
@@ -70,6 +71,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
       assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
       return r.data as T;
     };
+    await ownAgent(ask);
     if (o.model) await connect(mine);
     try {
       await steps({ page, origin: web.origin, ask, shot });

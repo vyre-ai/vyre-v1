@@ -1,5 +1,6 @@
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
+import { shape } from '../shape.ts';
 
 /** The words a person is told when the claim cannot go on. A refusal from the product is shown as it says it; these are for what is wrong before anything is sent. */
 const DSTATES = ['out', 'other', 'mail', 'expired', 'invite', 'invite-in', 'used', 'asleep', 'device', 'password', 'second', 'unclaimed'];
@@ -61,7 +62,7 @@ export function makePartsDoor(c: Dyn) {
     const field = (key: string, label: string, type = "text", extra = "", val = "") =>
       `<div class="sr-fld"><input data-k="${key}" type="${type}" placeholder="${label}" aria-label="${label}" ${extra} value="${E(val)}"></div>`;
     const err = k.err ? `<p class="sr-g">${E(k.err)}</p>` : "";
-    if (k.stage === "saved") return `<div class="sr-in mid">${topH(false, sp)}<div class="sr-col dr"><h1 class="sr-one">Opening ${E(sp)}.</h1></div></div>`;
+    if (k.stage === "saved") return `<div class="sr-in mid">${topH(false, sp)}<div class="sr-col dr">${shape("rows", 3)}</div></div>`;
     if (k.stage === "recovery")
       return `<div class="sr-in mid">${topH(false, sp)}<div class="sr-col dr"><h1 class="sr-one">Save your recovery code.</h1><p class="sr-g">If you forget your password, this code lets you set a new one. This is the only time you will see it. Do not close this page until you have saved it. If you lose it, a new one can be made later in Settings, under Security.</p><p class="sr-g"><code class="sr-code" data-r="recovery">${E(k.code)}</code> ${ib("ccopy", IC.copy, "Copy the code")}</p><div class="sr-act"><button class="sr-btn" data-a="csaved">I saved it, continue</button></div></div></div>`;
     return `<div class="sr-in mid">${topH(false, sp)}<div class="sr-col dr"><h1 class="sr-one">Set up ${E(sp)}.</h1>${ST.opt && !ST.opt.name ? field("cco", "Company name", "text", 'autocomplete="organization"', k.co || "") : ""}${field("cname", "Your name", "text", 'autocomplete="name"', k.name)}${field("cuser", "Username", "text", 'autocomplete="username" autocapitalize="none" spellcheck="false"', k.user)}${field("cpw", "Password", "password", 'autocomplete="new-password"')}${field("cpw2", "Type it again", "password", 'autocomplete="new-password"')}${err}<div class="sr-act"><button class="sr-btn" data-a="cgo"${k.busy ? " disabled" : ""}>${k.busy ? "Setting up" : "Continue"}</button></div>${ST.opt && ST.opt.code ? `<p class="sr-g" data-claim-code>Check this code matches the one your server printed: ${E(ST.opt.code)}</p>` : ""}</div></div>`;

@@ -1,1 +1,0 @@
-- Settings page list: the two rows under the pages (Connect your company, Console) sit under one short gap each, not a header-sized hole.

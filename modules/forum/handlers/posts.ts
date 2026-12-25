@@ -2,7 +2,9 @@
 import { mintId } from "../../../lib/ids.ts";
 import { redact } from "../../../lib/secret-scrub.ts";
 import { agentBound } from "../../../lib/redact.ts";
-import { mayWriteTo, personOf, raise, seesProject, visible } from "../projections.ts";
+import { mayWriteTo, personOf, raise, reach, seesProject, visible } from "../projections.ts";
+import { choose as chooseTopic } from "../topics.ts";
+import type { Chosen, Named, TopicRow } from "../topics.ts";
 import type { ForumCtx, PostRow, Where } from "../projections.ts";
 import { postOut } from "./read.ts";
 import { checkFiles, keepFiles } from "./files.ts";
@@ -12,7 +14,7 @@ import { cleanChoices, keepChoices } from "./choices.ts";
 import { checkedJobs, hasSkill, keep, ownSkill, writtenBy } from "./teach.ts";
 import type { Job, Teaching } from "./teach.ts";
 
-interface Words {
+export interface Words {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
@@ -21,14 +23,14 @@ interface Words {
 }
 
 /** Keys and passwords are removed here, before the text reaches the database. */
-function words(ctx: ForumCtx, input: Words): { body: string; more: string | null } {
+export function words(ctx: ForumCtx, input: Words): { body: string; more: string | null } {
   const body = redact(input.body.trim()).text;
   if (body === "" && !input.files?.length) raise(ctx, "validation.bad_input", "Write something first.");
   const more = input.more?.trim() ? redact(input.more.trim()).text : null;
   return { body, more };
 }
 
-async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Words, teaching: Teaching) {
+async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, under: PostRow | null, input: Words, teaching: Teaching, made?: () => string) {
   const person = personOf(ctx);
   await mayWriteTo(ctx, to);
   const text = words(ctx, input);
@@ -43,18 +45,21 @@ async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Word
     parent_id: under?.id ?? null,
     place: to.place,
     project_id: to.projectId,
+    topic_id: to.topicId ?? null,
     person,
     author_kind: ctx.principal.kind === "agent" ? "agent" : "person",
     author_id: ctx.principal.id,
     ...by,
     mark: input.mark ?? null,
-    thread_id: ctx.thread ?? null,
+    // a post an agent asked for and a person said yes to is that person's: it does not point others at their chat
+    thread_id: ctx.principal.kind === "agent" ? (ctx.thread ?? null) : null,
     ...text,
     created_at: at,
     active_at: at,
   };
+  if (made) r.topic_id = made();
   ctx.db.run(
-    "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark, topic_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     r.id,
     r.root_id,
     r.parent_id,
@@ -71,6 +76,7 @@ async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Word
     r.created_at,
     r.active_at,
     r.mark,
+    r.topic_id,
   );
   await keepFiles(ctx, r.id, files);
   keepChoices(ctx, r.id, choices);
@@ -80,23 +86,44 @@ async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Word
   return { post: postOut(ctx, r) };
 }
 
-export async function post(ctx: ForumCtx, input: Words & { place: Where["place"]; projectId?: string; skill?: string; jobs?: Job[] }) {
+export type Aimed = Named & { place: Where["place"] | "topic"; projectId?: string };
+
+/** The place of a post, read from what it names. An agent that names nobody writes for its person alone; a person says who reads it. */
+export function placed(ctx: ForumCtx, input: Partial<Aimed>): Aimed["place"] {
+  if (input.place !== undefined) return input.place;
+  if (input.topicId !== undefined || input.topic !== undefined) return "topic";
+  if (input.projectId !== undefined) return "project";
+  return agentBound(ctx) ? "me" : raise(ctx, "validation.bad_input", "Say who the post is for.");
+}
+
+/** Where a new post goes, refused when the caller may not name that place. Nothing is saved: `make` creates a topic of a new name. */
+export async function aim(ctx: ForumCtx, input: Aimed): Promise<Where & { topicId: string | null; topic?: TopicRow; make?: () => string }> {
+  const named = input.topicId !== undefined || input.topic !== undefined;
+  if ((input.place === "topic") !== named || (input.topicId !== undefined && input.topic !== undefined))
+    raise(ctx, "validation.bad_input", "A topic post names its topic, and only a topic post does.");
   if ((input.place === "project") !== (input.projectId !== undefined))
     raise(ctx, "validation.bad_input", "A project post names its project, and only a project post does.");
   if (input.projectId !== undefined && !seesProject(ctx, input.projectId))
     raise(ctx, "validation.not_found", "There is no such project.");
+  if (input.place !== "topic") return { place: input.place, projectId: input.projectId ?? null, topicId: null };
+  const { topic, make }: Chosen = chooseTopic(ctx, await reach(ctx), input);
+  return { place: topic.audience === "everyone" ? "everyone" : "me", projectId: null, topicId: topic.id, topic, ...(make ? { make } : {}) };
+}
+
+export async function post(ctx: ForumCtx, input: Words & Partial<Aimed> & { skill?: string; jobs?: Job[] }) {
+  const { make, ...to } = await aim(ctx, { ...input, place: placed(ctx, input) });
   if ((input.skill === undefined) !== !input.jobs?.length)
     raise(ctx, "validation.bad_input", "A skill comes with its results on past jobs, and only a skill does.");
   const teaching: Teaching =
     input.skill === undefined ? { jobs: [] } : { jobs: await checkedJobs(ctx, input.jobs!, ctx.principal.id), skill: await ownSkill(ctx, input.skill) };
-  return save(ctx, { place: input.place, projectId: input.projectId ?? null }, null, input, teaching);
+  return save(ctx, to, null, input, teaching, make);
 }
 
 export async function reply(ctx: ForumCtx, input: Words & { postId: string; jobs?: Job[] }) {
   const under = await visible(ctx, input.postId);
   if (input.jobs?.length && !hasSkill(ctx, under.root_id)) raise(ctx, "validation.bad_input", "There is no skill on that post to give results for.");
   const jobs = input.jobs?.length ? await checkedJobs(ctx, input.jobs, (await visible(ctx, under.root_id)).author_id) : [];
-  return save(ctx, { place: under.place, projectId: under.project_id }, under, input, { jobs });
+  return save(ctx, { place: under.place, projectId: under.project_id, topicId: under.topic_id }, under, input, { jobs });
 }
 
 export async function react(ctx: ForumCtx, input: { postId: string; reaction: string; on?: boolean }) {

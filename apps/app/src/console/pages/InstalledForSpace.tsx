@@ -14,6 +14,7 @@ import type { Plan } from "../../places/chats/install/model.ts";
 import { errorSentence } from "../../errors/details.ts";
 import { Note } from "./shared.tsx";
 import { isPhoneWidth } from "../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 type Call = (cap: string, input: Record<string, unknown>) => Promise<unknown>;
 export interface Install {
@@ -290,7 +291,7 @@ export function InstalledForSpace({
         }
       >
         {rows === null ? (
-          <Text style={quiet}>Loading…</Text>
+          <Quiet />
         ) : list.length === 0 ? (
           <View testID="installed-empty" style={{ gap: 8, padding: 12, alignItems: "flex-start" }}>
             <Text style={quiet}>Nothing installed yet. Install a skill, plugin or tool server from a link.</Text>

@@ -48,6 +48,9 @@ const NOUN: Readonly<Record<string, readonly [string, string]>> = {
   projects: ["a project", "projects"],
   contacts: ["a contact", "contacts"],
   search: ["the Space", "the Space"],
+  numbers: ["a number", "numbers"],
+  dashboard: ["the Dashboard", "the Dashboard"],
+  tv: ["a TV slide", "TV slides"],
   vault: ["a key", "keys"],
 };
 const PAST: Record<Kind, string> = {
@@ -69,12 +72,29 @@ const WANTS: Record<Kind, string> = {
   restore: "restore",
 };
 
+// Names whose last word says nothing to the patterns above. Listed one by one, so no other capability changes its words.
+const EXACT_KIND: Readonly<Record<string, Kind>> = {
+  "numbers.approve": "change",
+  "numbers.mine": "change",
+  "numbers.type": "add",
+  "numbers.dismiss": "remove",
+  "dashboard.discard": "remove",
+  "dashboard.publish": "change",
+  "tv.screens": "read",
+  "tv.show": "read",
+  "tv.stop": "change",
+};
+const EXACT_NOUN: Readonly<Record<string, readonly [string, string]>> = {
+  "tv.screens": ["a TV", "TVs"],
+  "tv.stop": ["a TV", "TVs"],
+};
+
 /** The kind of act a capability is, and the thing it is about; null when neither is known. */
 export function actOf(cap: string | undefined): { kind: Kind; noun: readonly [string, string] | null } | null {
   if (!cap) return null;
-  const kind = KIND.find(([re]) => re.test(cap))?.[1];
+  const kind = EXACT_KIND[cap] ?? KIND.find(([re]) => re.test(cap))?.[1];
   if (!kind) return null;
-  return { kind, noun: NOUN[cap.split(".")[0] as string] ?? null };
+  return { kind, noun: EXACT_NOUN[cap] ?? NOUN[cap.split(".")[0] as string] ?? null };
 }
 
 /**

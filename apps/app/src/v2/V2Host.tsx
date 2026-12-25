@@ -13,9 +13,11 @@ import { browserStore } from "../shell/session/stored.ts";
 import { unsentBox } from "../shell/session/unsent-box.ts";
 import { keepIn } from "../../../../ui/src/v2/outbox.ts";
 import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
+import { keepModelsIn } from "../../../../ui/src/v2/recent-models.ts";
 import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { forgetBack } from "./older.ts";
+import { takeClaimLook } from "./door/claim-theme.ts";
 import { FindRoute } from "./FindRoute.tsx";
 import { TalkHost } from "../shell/talk/TalkHost.tsx";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
@@ -27,11 +29,13 @@ const lift = (): void => mark("app.usable");
 
 export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
   useEffect(forgetBack, []);
+  useEffect(() => takeClaimLook(runtime), [runtime.space.id, runtime.me.id]);
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
   useState(() => {
     keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id));
     keepDraftsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "drafts"));
+    keepModelsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "models"));
   });
   useState(() => linkMessagesWith(messageLink));
   const [upgraded] = useState(() =>
@@ -56,7 +60,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
         </FindRoute>
       ) : (
         // every surface below can ask for a voice key (huddle, chat); the sheet opens over it
-        <TalkHost rt={runtime}>
+        <TalkHost rt={runtime} early={false}>
           <FindRoute onReady={lift}>
             <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} />
           </FindRoute>

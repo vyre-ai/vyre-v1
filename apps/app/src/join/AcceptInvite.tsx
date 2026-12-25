@@ -418,7 +418,7 @@ function RunStep({ invite, state }: Pick<AcceptInviteProps, "invite" | "state">)
       <Step id="done">
         <Title
           title="You're all set"
-          sub={`Welcome, ${state.first.trim()}.${state.ai === "none" ? " Your assistant waits until you connect an AI." : ""}`}
+          sub={`Welcome, ${state.first.trim()}.${state.ai === "none" ? " Your agent waits until you connect an AI." : ""}`}
         />
       </Step>
     );

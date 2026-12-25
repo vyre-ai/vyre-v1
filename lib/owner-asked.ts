@@ -6,6 +6,8 @@ export interface AskedBy {
   messageIds: string[];
   at: number;
 }
+import { isOwnPress } from "./trust.ts";
+
 interface AskCtx {
   principal: { kind: string; id: string };
   actingFor?: string | undefined;
@@ -25,4 +27,18 @@ export async function ownerAsked(ctx: AskCtx, ownerId: string): Promise<AskedBy 
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whose say this call carries: the person pressing, or the person whose own message started the turn their agent is in. A yes on a card is a press too.
+ * The agent gets that person's say and no more, so whoever asks this checks the person named here. A routine, an outside tool and an agent working for nobody are nobody.
+ */
+export async function pressedOrAsked(
+  ctx: AskCtx & { origin?: string | undefined; forwarded?: boolean | undefined; approvedBy?: string | undefined },
+): Promise<string | undefined> {
+  if (isOwnPress(ctx)) return ctx.principal.id;
+  const person = ctx.actingFor;
+  if (ctx.principal.kind !== "agent" || !person?.startsWith("usr_")) return undefined;
+  if (ctx.approvedBy !== undefined) return person;
+  return (await ownerAsked(ctx, person))?.person;
 }

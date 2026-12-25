@@ -1,4 +1,0 @@
-- A task that was being made or moved when the server stopped is now kept whole or not at all. Before, it could stay in the list and nobody could open it.
-- When the server stops while an agent works and the request can not go on, the agent is told at its next answer in that chat what it had done, and which step may already be done.
-- A plan is saved with all its tasks or not at all when the server stops, and every other change to a task is kept together with its news and its history.
-- After a stop or an account limit an agent always hears of each step that may already be done, however many finished steps came after it.

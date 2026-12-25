@@ -35,6 +35,7 @@ import type { Drawn, PointerView } from "./desk-pointer.ts";
 import type { DeskKey, DeskMode, DeskRoom } from "./desk-model.ts";
 import { deskDispatch, useDesk } from "./desk-store.ts";
 import type { DeskSession } from "./desk-store.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 /** How many times the desk asks for the browser to start before it gives up and offers Try again. */
 export const WAKE_TRIES = 6;
@@ -745,7 +746,7 @@ export function Scrubbed({
         />
       ) : (
         <View style={st.scrubEmpty}>
-          <Text style={st.scrubEmptyText}>{url === null ? "That screen was not kept." : "Opening the screen"}</Text>
+          {url === null ? <Text style={st.scrubEmptyText}>That screen was not kept.</Text> : <Quiet />}
         </View>
       )}
       <View style={st.scrubPill}>
@@ -834,7 +835,7 @@ function FilesInner({ agentId, deps }: { agentId: string; deps: PaneDeps }): Rea
           <FilesTab deps={deps} folderId={folderId} />
         )
       ) : (
-        <Text style={st.roomNote}>Opening the folder</Text>
+        <Quiet />
       )}
     </View>
   );

@@ -1,1 +1,0 @@
-- Mail, Texts and Today (and a Waiting list of what needs you from all three) are ported from the prototype as one surface: a thread, a drafted reply with Send, Edit and Undo, a send the gate holds shown as held, and an HTML mail drawn only in a frame that runs nothing and loads no pictures until you press Show pictures.

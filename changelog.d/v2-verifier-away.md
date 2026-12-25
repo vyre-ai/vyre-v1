@@ -1,1 +1,0 @@
-- While a person is suspended, a question only they may answer stays theirs, and nobody answers it for them. Whoever made it and the owner of the Space can archive or delete it, if they can see it, and bring it back. Before, it stayed open until the person came back or left.

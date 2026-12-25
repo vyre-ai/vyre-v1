@@ -9,6 +9,7 @@
 // The stored copy is in IndexedDB (the answers are too large for localStorage, which also holds the sign-in), encrypted with AES-GCM under a key the browser holds and cannot export
 // (a copy of the profile's files on disk does not read as answers; a page script of this origin still can, as it can read anything the app reads). A browser without it keeps nothing and the app opens as it did before.
 import { stableJson } from "./stable-json.ts";
+import { dropGoneAgents } from "./kept-agents.ts";
 
 export interface KeptRead {
   cap: string;
@@ -65,6 +66,8 @@ export const KEPT_CAPS: readonly string[] = [
   "access.groups.list",
   "access.principals.list",
   "agents.erased",
+  "agents.get",
+  "agents.instruction.list",
   "agents.list",
   "automations.groups.list",
   "automations.home",
@@ -90,6 +93,7 @@ export const KEPT_CAPS: readonly string[] = [
   "files.tree",
   "folders.list",
   "follows.list",
+  "gate.agent_lines.get",
   "goals.",
   "notes.list",
   "notifications.kinds.list",
@@ -100,6 +104,7 @@ export const KEPT_CAPS: readonly string[] = [
   "records.view",
   "schema.",
   "settings.kit.get",
+  "skills.list",
   "spaces.onboarding.flow",
   "spaces.switcher",
   "state.layout.get",
@@ -108,6 +113,9 @@ export const KEPT_CAPS: readonly string[] = [
   "tasks.list",
   "tasks.my_work",
   "tasks.needs_you",
+  "threads.get",
+  "threads.list",
+  "threads.list_with_state",
 ];
 
 /** Did the Space answer and refuse (access taken away, the thing gone)? One it could not be asked about is not a refusal. */
@@ -486,6 +494,7 @@ export function createKept(o: KeptOptions = {}): Kept {
         wrote(cap, input, data, size) {
           if (!mine() || !mayKeep(cap) || size > KEPT_MAX_READ_BYTES) return;
           record(key).reads[readKey(cap, input)] = { cap, input, data, at: now(), size };
+          dropGoneAgents(record(key).reads, cap, input, data);
           touch(key);
         },
         drop(cap, input) {

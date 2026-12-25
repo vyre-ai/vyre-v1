@@ -65,6 +65,8 @@ export interface HarnessOptions {
   authorize?: Authorize;
   /** a task the door knows and closes to this person, as one in a closed project is */
   closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
+  /** let into the task by name */
+  namedOn?: (taskId: string, id: string) => boolean;
   /** every active person of the company; left out, nobody can say */
   everyone?: () => readonly string[];
   /** capabilities a handler may call, by name */
@@ -157,6 +159,7 @@ export function harness(o: HarnessOptions = {}) {
       },
       // this harness has no roles of its own: whoever it lets use a task is in the task's group or role
       inSeat: (seat, id) => authorize({ id }, { perm: null, level: "use" }, { type: "task", id: seat.id }),
+      ...(o.namedOn ? { namedOn: o.namedOn } : {}),
       ...(o.everyone ? { everyone: o.everyone } : {}),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
       mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource) === true),

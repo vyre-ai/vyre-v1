@@ -29,6 +29,7 @@ import { PAGES as CONSOLE_PAGES } from "../../console/shell/nav.ts";
 import { useOptionalShellRuntime } from "./runtime.tsx";
 import { addServerAsked, useAddServerNonce } from "../computers-available.ts";
 import type { ShellRuntime } from "./runtime.tsx";
+import { NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 // the Console's pages load the first time one opens, so Settings itself stays light
 
@@ -75,6 +76,7 @@ export function settingsData(
     desktopUpdater: desktopUpdates(),
     async continueSession(conversationId) {
       if (rt.space.kind !== "personal") throw new Error("Open your Personal Space to continue this session.");
+      if (rt.assistant.id === NO_AGENT_ID) throw new Error(NO_AGENT_LINE);
       const out = (await rt.call("sessions.continue", {
         conversationId,
         destinationSpaceId: rt.space.id,

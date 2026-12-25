@@ -17,6 +17,7 @@ import { num, optStr, pageOf, rows, str, turnOf } from "./util.ts";
 import { isInChat } from "../../../../lib/in-chat.ts";
 import { isSystemCall } from "../../../../lib/trust.ts";
 import type { ErrShape, Row, TurnOut, TurnState } from "./util.ts";
+import { safeReason } from "../../../../lib/engine-said.ts";
 
 type Kind = "message" | "interrupt" | "wake" | "handoff";
 /** A completed turn this long raises agent.task_finished (a long agent task, the "it finished" notification). */
@@ -323,6 +324,8 @@ export async function turnFinish(
     costMicros?: number;
   },
 ): Promise<{ turn: TurnOut }> {
+  // made safe once, before it is saved, told or put on a card (said.ts)
+  const error = input.error && { ...input.error, message: safeReason(input.error.code, input.error.message) };
   const t = loadTurn(ctx, input.turnId);
   const state = str(t["state"]);
   if (!isOpen(state)) {
@@ -353,7 +356,7 @@ export async function turnFinish(
     tokensIn,
     tokensOut,
     costMicros,
-    input.error === undefined ? null : JSON.stringify(input.error),
+    error === undefined ? null : JSON.stringify(error),
     input.turnId,
   );
   ctx.db.run("DELETE FROM engine_turn_parks WHERE turn_id = ?", input.turnId);
@@ -393,18 +396,18 @@ export async function turnFinish(
       turnId: input.turnId,
       threadId,
       agentId,
-      code: input.error?.code ?? "unknown",
-      message: input.error?.message ?? "The turn failed.",
+      code: error?.code ?? "unknown",
+      message: error?.message ?? "The turn failed.",
     });
-    if (input.error !== undefined && BLOCKING_CODES.has(input.error.code)) {
-      const taskId = await unblockCard(ctx, t, input.error);
+    if (error !== undefined && BLOCKING_CODES.has(error.code)) {
+      const taskId = await unblockCard(ctx, t, error);
       if (taskId !== undefined)
         ctx.emit("agent.blocked", threadId, {
           agentId,
           threadId,
           turnId: input.turnId,
           taskId,
-          what: input.error.message,
+          what: error.message,
         });
     }
   } else {
@@ -553,7 +556,7 @@ export async function turnRecord(
     input.phase === "failed"
       ? {
           code: input.code ?? "unknown",
-          message: input.message ?? "The turn failed.",
+          message: safeReason(input.code ?? "unknown", input.message ?? "The turn failed."),
           next: [],
           traceId: str(row["trace_id"]),
         }

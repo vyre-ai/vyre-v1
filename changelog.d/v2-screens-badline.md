@@ -1,1 +1,0 @@
-- On a phone with a poor connection, going Back from a chat that is still opening now drops it, and Talk to and Message try again.

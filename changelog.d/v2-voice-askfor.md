@@ -1,2 +1,0 @@
-- In a shared chat, a request an agent put to someone else no longer shows you Allow and Deny. A line that leads to another chat takes the address with it, so a reload stays there.
-- If you call an agent that is not in a channel or project chat, your message now says so under it, with Add for who may add it, on computer and phone. Nobody is added without the press, and the agent does not answer the old message.

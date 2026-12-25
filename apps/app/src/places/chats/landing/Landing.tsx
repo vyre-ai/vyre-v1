@@ -25,7 +25,7 @@ import { useAddSheet, runAfterStart } from "../addsheet/index.ts";
 import { useAccounts } from "../conversation/brain.tsx";
 import { draftOf, scopeOf, setDraft } from "../conversation/drafts.ts";
 import { mentionsIn } from "../conversation/model.ts";
-import { candidates, composerLists } from "../../../shell/providers/chats-data.ts";
+import { candidates, composerLists, ownAgent } from "../../../shell/providers/chats-data.ts";
 import { NewChatBrain, newChatStrip } from "../conversation/new-chat-brain.tsx";
 import type { NewChoice } from "../conversation/new-chat-brain.tsx";
 import { commandItems } from "../conversation/commands.ts";
@@ -341,7 +341,7 @@ export function Landing(p: LandingProps): ReactElement {
             lead={lead.name}
             mode={choice.mode}
             onMode={(mode: ChatMode) => setChoice((c) => ({ ...c, mode }))}
-            lists={{ ...composerLists(principals ?? [], rt.me.id, mine), commands: commandItems(undefined) }}
+            lists={{ ...composerLists(principals ?? [], rt.me.id, ownAgent(rt)), commands: commandItems(undefined) }}
             agentChat
             renderPanel={(agent, close, narrow) => (
               <NewChatBrain

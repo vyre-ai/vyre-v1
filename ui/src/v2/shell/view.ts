@@ -1,10 +1,11 @@
 // Markup for the frame's static parts: the top line, the wall, the composer. Pure functions of state.
 // Every value from data goes through esc(); the rest is fixed markup copied from the prototype's host (next-b b8zz4-stage, b8zz5-seven).
 import type { Naming } from "./first-project.ts";
-import type { Checklist, Counts, Project, Screen, Space } from "./types.ts";
+import type { Checklist, Counts, Project, Screen, Space, FileLine } from "./types.ts";
 
 import { panelHtml } from "./card.ts";
-import { blockingHtml, checklistHtml, headlineHtml } from "./home.ts";
+import type { MissedState } from "./missed.ts";
+import { blockingHtml, checklistHtml, fileLineHtml, headlineHtml } from "./home.ts";
 import { beginHtml, type Made } from "../begin.ts";
 import { namingHtml } from "./first-project.ts";
 import { oldCardsHtml, oldLeftHtml, oldOfferHtml, oldPageHtml, openWork } from "./old-work.ts";
@@ -66,10 +67,13 @@ export interface WallState {
   made?: readonly Omit<Made, "face">[];
   /** Work found in the person's old chats, and the time its days are counted from. */
   old?: OldState; now?: number;
+  /** The answer being given to a goal that missed its date. */
+  missed?: MissedState;
   /** This person may open the task list. */
   tasks?: boolean;
   /** How many things need the person; null until both they and the projects have been read, so the headline never claims what it does not know. */
   needs?: number | null;
+  fileLine?: FileLine | null;
   /** Why the thing a link asked for is not on the screen. */
   lost?: string;
   /** The projects could not be read, and why, so a screen is never called empty when nothing is known. */
@@ -111,12 +115,13 @@ export function wallHtml(w: WallState): string {
   const screens = w.screens
     .map((sc, k) => {
       const ids = k === 0 ? loose.concat(sc.items) : sc.items;
-      const ours = wallOrder(ids, byId).map((p) => `<div class="x7-wg p" data-w="p:${esc(p.id)}">${panelHtml(p, w.openAsk)}</div>`).join("");
+      const ours = wallOrder(ids, byId).map((p) => `<div class="x7-wg p" data-w="p:${esc(p.id)}">${panelHtml(p, w.openAsk, w.missed, w.now)}</div>`).join("");
       /* no project yet, and we know it: the one beginning stands where the headline and the first steps would */
       const begin = k === 0 && !w.down && w.needs != null && !w.projects.length;
       const cards = ours + (k === 0 && old ? oldCardsHtml(old, now, begin) : "");
       const lead = k !== 0 ? "" : (w.lost ? `<p class="x7-scre" role="status">${esc(w.lost)}</p>` : "")
         + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects }) : "")
+        + (w.fileLine ? fileLineHtml(w.fileLine) : "")
         + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
         + (w.naming ? namingHtml(w.naming) : "")
         + (begin ? blockingHtml(w.checklist ?? null) + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false));

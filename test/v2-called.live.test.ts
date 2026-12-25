@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { api, connectClaude } from "./member-key-kit.ts";
 import { world } from "./guest-channel-kit.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 import { hostLog, waitFor } from "./memory-live-kit.ts";
 import { createLiveProvider } from "../ui/src/v2/provider/live.ts";
 import { createTestClock } from "../ui/src/v2/clock.ts";
@@ -33,7 +34,8 @@ test("a colleague, an agent and your own Assistant are reached when typed with @
     const me = w.maya.personId;
     // the member's own sign-in pays for the answers; the model itself is the stand-in
     await connectClaude(w.d, w.maya.token, "Claude of the member");
-    // the Assistant is made in the background after somebody joins
+    // Maya makes their own Assistant, as the first start does
+    await ownAgent(callMaya);
     const mine = await waitFor(
       async () => {
         await w.d.hooks?.pump?.();

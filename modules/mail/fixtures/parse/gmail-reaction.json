@@ -15,7 +15,7 @@
    },
    {
     "name": "To",
-    "value": "Josh Cohen <josh@cohenshah.example>"
+    "value": "Noel Mercer <noel@mercerlane.example>"
    },
    {
     "name": "Subject",
@@ -27,11 +27,11 @@
    },
    {
     "name": "In-Reply-To",
-    "value": "<c3.josh@cohenshah.example>"
+    "value": "<c3.noel@mercerlane.example>"
    },
    {
     "name": "References",
-    "value": "<c2.ilian@northwind.example> <c3.josh@cohenshah.example>"
+    "value": "<c2.ilian@northwind.example> <c3.noel@mercerlane.example>"
    }
   ],
   "parts": [

@@ -97,10 +97,10 @@ test("a link to a kind the chat cannot open shows its name, never the raw form",
 
 test("an id inside a reference address is named by lookup and never rewritten; a bare person, note or task id is a chip or hidden", () => {
   const url = "https://ref.vyre.invalid/task/tsk_sirxsh97mm3gw1";
-  assert.deepEqual(idsIn(`Open [Send Josh the link](${url}) now`), [{ id: "tsk_sirxsh97mm3gw1", kind: "task" }]);
+  assert.deepEqual(idsIn(`Open [Send Noel the link](${url}) now`), [{ id: "tsk_sirxsh97mm3gw1", kind: "task" }]);
   assert.equal(
-    withNames(`Open [Send Josh the link](${url}) now`, new Map([["tsk_sirxsh97mm3gw1", "Send Josh the meeting link"]])),
-    `Open [Send Josh the link](${url}) now`,
+    withNames(`Open [Send Noel the link](${url}) now`, new Map([["tsk_sirxsh97mm3gw1", "Send Noel the meeting link"]])),
+    `Open [Send Noel the link](${url}) now`,
     "the address is left whole",
   );
   assert.deepEqual(

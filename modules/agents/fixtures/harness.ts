@@ -127,6 +127,11 @@ export function fakeFiles(clock: { t: number }) {
     "host.hook.call.chat.erase_agent": () => ({}),
     "host.hook.call.files.erase_agent": () => ({}),
     "host.hook.call.memory.erase_agent": () => ({}),
+    // what a fresh start would take: an empty Space unless a test says otherwise
+    "host.hook.call.files.fresh_start": () => ({ files: [], go: 0 }),
+    "host.hook.call.files.fresh_start_plan": () => ({ moves: [] }),
+    "host.hook.call.memory.fresh_start": () => ({ stay: 0, go: 0, moveOut: 0 }),
+    "host.hook.call.chat.fresh_start": () => ({ chats: 0, channels: 0, messages: 0 }),
     // the Vault's list of what the caller may use, asked before a key is named in an address: no items unless a test says otherwise
     "vault.items.list": () => ({ items: [] }),
     // agents.create shares the new folder to an owner who is not the asker (ruling 88): the share is recorded in `calls`

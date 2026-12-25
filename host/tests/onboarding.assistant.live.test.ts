@@ -14,6 +14,7 @@ import { loadConfig } from "../src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../src/daemon/daemon.ts";
 import type { Daemon } from "../src/daemon/daemon.ts";
 import { onboardingScreen } from "../../apps/app/src/onboarding/screen-context.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -115,7 +116,6 @@ test(
       );
       const token = (await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data
         .session.token as string;
-      const me = (await call(d, token, "identity.whoami", {})).data.principal.id as string;
       const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -125,17 +125,9 @@ test(
       });
       assert.equal(unlock.status, 204);
 
-      // the assistant exists before any AI account; the screen finds it by role, as the Console does
+      // the person has made their own agent before any AI account, as in the first start
       await d.hooks?.pump?.();
-      const assistant = await waitFor(async () => {
-        await d.hooks?.pump?.();
-        const l = (await call(d, token, "agents.list", { section: "personal", limit: 100 })).data.agents as Array<{
-          agentId: string;
-          ownerId: string;
-          role?: string;
-        }>;
-        return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-      });
+      const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
 
       // connect an AI account the way the Connect AI card does (Claude subscription sign-in), and let the Space run it
       const folder = await call(d, token, "vault.folders.create", {

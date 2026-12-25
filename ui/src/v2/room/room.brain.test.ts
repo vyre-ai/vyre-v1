@@ -88,13 +88,15 @@ test("the model button lists what the chat may use and marks the one in use; a p
   await room.act("choose", { kind: "model", id: "sonnet" });
   assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "sonnet", provider: "anthropic", accountRef: "acc_work" }]);
   await room.act("pop", { kind: "model" });
-  assert.equal(options(room.tree())[1]?.attrs?.["aria-checked"], "true");
+  assert.deepEqual(options(room.tree()).map(textOf), ["Sonnet", "Opus"]);
+  assert.equal(options(room.tree())[0]?.attrs?.["aria-checked"], "true");
 });
 
 test("a model picked earlier is the one ticked when the chat is opened", async () => {
   const { room } = await open((runs) => (runs.model = "sonnet"));
   await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map((o) => o.attrs?.["aria-checked"]), ["false", "true"]);
+  assert.deepEqual(options(room.tree()).map((o) => o.attrs?.["aria-checked"]), ["true", "false"]);
+  assert.equal(textOf(options(room.tree())[0]!), "Sonnet");
 });
 
 test("another account of another maker gets that account's own model, and its list follows", async () => {
@@ -104,7 +106,7 @@ test("another account of another maker gets that account's own model, and its li
   await room.act("choose", { kind: "account", id: "acc_oai" });
   assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "gpt-b", provider: "openai", accountRef: "acc_oai" }]);
   await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["GPT A", "GPT B"]);
+  assert.deepEqual(options(room.tree()).map(textOf), ["GPT B", "GPT A"]);
 });
 
 test("Connect another account opens the AI accounts screen", async () => {
@@ -118,5 +120,5 @@ test("an agent on an account this person does not have still has its model butto
   const { room } = await open((runs) => ((runs.accountRef = "acc_of_a_teammate"), (runs.model = "their-model")));
   assert.ok(labels(room.tree()).includes("Model"), labels(room.tree()).join(", "));
   await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["Opus", "Sonnet"]);
+  assert.deepEqual(options(room.tree()).map(textOf), ["Sonnet", "Opus"]);
 });

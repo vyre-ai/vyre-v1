@@ -1,1 +1,0 @@
-- Chats have a third level, Never ask: the agent works on without stopping. What it may not do is refused at once with the reason. Only a person turns it on, and only for themselves.

@@ -13,6 +13,7 @@ import { vendor } from "../../fixtures/model-vendor.ts";
 import { ed25519Pair } from "../../kernel/src/seal/index.ts";
 import { DAY_MS, GRACE_DAYS, LICENSE_DAYS, encodeLicense, signLicense } from "../../kernel/src/license/file.ts";
 import type { Send } from "../src/license-activate.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve('{"apps":{"http":{}}}') });
@@ -84,18 +85,13 @@ async function world(send: Send) {
     200,
   );
   const token = pick<string>((await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data, "session", "token");
-  const me = pick<string>((await call(d, token, "identity.whoami", {})).data, "principal", "id");
   const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
   });
   assert.equal(unlock.status, 204);
-  const assistant = await waitFor(async () => {
-    await d.hooks?.pump?.();
-    const l = pick<Array<{ agentId: string; ownerId: string; role?: string }>>((await call(d, token, "agents.list", { section: "personal", limit: 100 })).data, "agents");
-    return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-  });
+  const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
   // first run needs no license: connecting an AI account is open
   const provider = await call(d, token, "providers.add", { idempotencyKey: "lic-provider", providerKey: "openai", connection: "api_key", apiKey: KEY, scope: "mine" });
   assert.equal(provider.status, 200, JSON.stringify(provider.data));

@@ -1,1 +1,0 @@
-- An invitation puts somebody into a closed channel only if its sender may add people there, both when it is sent and when it is accepted. Naming a closed channel you can not see gives the same answer as one that does not exist.

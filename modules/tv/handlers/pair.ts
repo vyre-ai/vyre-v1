@@ -1,5 +1,5 @@
 // The code on the screen. A TV with no sign-in asks for a code and a key of its own; an admin types the code; the key then lets that TV look, and only look, until Stop.
-import { ensure, raise, requireAdminPress } from "../projections.ts";
+import { ensure, raise, requireAdmin, requireAdminPress } from "../projections.ts";
 import type { TvCtx } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { tvService } from "../../../lib/tv-service.ts";
@@ -107,7 +107,7 @@ export async function screen(ctx: TvCtx, input: { secret: string }) {
 }
 
 export async function screens(ctx: TvCtx) {
-  requireAdminPress(ctx);
+  await requireAdmin(ctx);
   sweep(ctx);
   const rows = ctx.db.all(
     "SELECT id, paired_at FROM tv_screen WHERE paired_by IS NOT NULL ORDER BY paired_at, id",
@@ -119,12 +119,13 @@ export async function screens(ctx: TvCtx) {
 }
 
 export async function stop(ctx: TvCtx, input: { id: string }) {
-  requireAdminPress(ctx);
+  await requireAdmin(ctx);
   ensure(ctx.db);
   if (!ctx.db.all("SELECT 1 FROM tv_screen WHERE id = ? AND paired_by IS NOT NULL", input.id).length)
     return raise(ctx, "validation.not_found", "That TV is already off.");
   ctx.db.run("DELETE FROM tv_screen WHERE id = ?", input.id);
-  await ctx.call("access.tv_lists", { screenId: input.id, lists: [] });
+  // Only a person's press changes what a TV may read. After an agent stops one, the row above is gone, so nothing answers to that TV's grants.
+  if (ctx.principal.kind !== "agent") await ctx.call("access.tv_lists", { screenId: input.id, lists: [] });
   ctx.emit("tv.stopped", input.id, { id: input.id });
   changed(ctx, input.id);
   return { ok: true };

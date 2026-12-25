@@ -12,6 +12,7 @@ import { Face, PaneList, TextButton } from "../rightpane/parts.tsx";
 import type { Entry } from "../rightpane/parts.tsx";
 import { LayerHead, Popover } from "./Layers.tsx";
 import { useLive } from "./live.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export const ALL_AGENTS_SCREEN = "chats.all-agents";
 
@@ -85,7 +86,7 @@ export function AllAgents({
 
   const entries: Entry[] = [];
   if (q.status === "loading")
-    entries.push({ key: "loading", type: "empty", text: "Loading", testID: "all-agents-loading" });
+    entries.push({ key: "loading", type: "block", node: <Quiet size={16} testID="all-agents-loading" /> });
   else if (shown.length === 0)
     entries.push({
       key: "none",

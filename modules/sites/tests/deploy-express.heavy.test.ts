@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { deployWorld, SKIP } from "./deploy-kit.test.ts";
 
 test("express: an API with env from the Vault, its log, and who is asking", { skip: SKIP }, async (t) => {
-  const w = deployWorld({ vault: { "#Greeting": "hi-express" }, members: ["usr_anem"] });
+  const w = deployWorld({ vault: { "#Greeting": "hi-express" }, members: ["usr_amal"] });
   t.after(() => w.cleanup());
   const site = await w.create("express");
   await w.h["sites.env_set"](w.ctx, { siteId: site.siteId, entries: [{ name: "GREETING", vaultHandle: "#Greeting" }] });
@@ -19,10 +19,10 @@ test("express: an API with env from the Vault, its log, and who is asking", { sk
     ["GREETING"],
   );
   assert.deepEqual(env.wanted, ["DATABASE_URL"], "what .env.example names and nothing gives yet");
-  const cookie = await w.signIn(site.slug, site.siteId, "usr_anem");
+  const cookie = await w.signIn(site.slug, site.siteId, "usr_amal");
   assert.deepEqual(JSON.parse((await w.get(site.slug, "/api/env", { cookie })).body), { greeting: "hi-express" });
   assert.deepEqual(JSON.parse((await w.get(site.slug, "/api/whoami", { cookie: `${cookie}; theirs=1` })).body), {
-    user: "usr_anem",
+    user: "usr_amal",
   });
   assert.equal(JSON.parse((await w.get(site.slug, "/api/db", { cookie })).body).db, "none");
   const running = await w.h["sites.logs"](w.ctx, { siteId: site.siteId, tail: 50 });

@@ -536,6 +536,29 @@ export default defineManifest({
       errors: ["validation.not_found", "validation.precondition_failed"],
     }),
     create(
+      "chat.to_assistant",
+      "Say something to my own Assistant in our main chat, in one go: finds the Assistant and the chat, and posts the message there",
+      {
+        in: { body: t.str() },
+        out: {
+          sent: t.bool({
+            description: "False when nothing was posted; `reason` says why, and the words stay with whoever sent them",
+          }),
+          reason: t.opt(t.enm("no_assistant", "no_account")),
+          agentId: t.opt(id.agent),
+          name: t.opt(t.str({ description: "What the Assistant is called" })),
+          threadId: t.opt(id.thread),
+          message: t.opt(messageRow),
+        },
+        perm: "chats.private",
+        emits: ["thread.started", "agent.engaged"],
+        dedupes: true,
+        agent: false,
+        rate: { n: 120, perSeconds: 60, scope: "principal" },
+        errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed"],
+      },
+    ),
+    create(
       "threads.continue_from",
       "Carry on from a message in a new thread of its project; the source keeps one quiet line",
       {

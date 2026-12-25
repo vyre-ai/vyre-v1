@@ -16,6 +16,7 @@ import { artifactAddress, artifactHostAnswers } from "./artifact-address.ts";
 import { copyLinkText, itemLink } from "../../../share/rows.ts";
 import { available, DesktopArtifactFrame } from "./desktop-frame.tsx";
 import { InlineConfirm } from "../../../../../../ui/src/InlineConfirm/index.tsx";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type Site = CapMap["sites.get"]["out"]["site"];
 let seq = 0;
@@ -344,7 +345,7 @@ export function ArtifactView({
                 accessibilityLabel={`Loading ${name}`}
                 style={s.loading}
               >
-                <Text style={s.stateLine}>{`Loading ${name}`}</Text>
+                <Quiet />
               </View>
             ) : null}
           </>

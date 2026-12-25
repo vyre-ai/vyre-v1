@@ -137,7 +137,7 @@ test("a held send that is not email shows who it goes to and the words, never th
       act: "send",
       cap: "chat.message_person",
       input: {
-        to: { name: "Alina Cohen", handle: "alina" },
+        to: { name: "Alina Mercer", handle: "alina" },
         subject: "Agency token",
         body: "Hi Alina, can you send it?",
       },
@@ -145,7 +145,7 @@ test("a held send that is not email shows who it goes to and the words, never th
   } as never);
   assert.equal(v.type, "quote");
   const lines = v.type === "quote" ? v.lines : [];
-  assert.ok(lines.includes("To: Alina Cohen"));
+  assert.ok(lines.includes("To: Alina Mercer"));
   assert.ok(lines.includes("Subject: Agency token"));
   assert.ok(lines.includes("Hi Alina, can you send it?"));
   const bare = blockView({

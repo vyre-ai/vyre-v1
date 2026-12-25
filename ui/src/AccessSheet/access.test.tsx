@@ -673,7 +673,7 @@ test("a person's own Assistant cannot be shared: a plain notice with Close and N
   );
   assert.match(
     html,
-    /Your Assistant can't be shared\. It holds your sign-ins, your memory and what you ask it, and only you see those\./,
+    /Your agent can't be shared\. It holds your sign-ins, your memory and what you ask it, and only you see those\./,
   );
   assert.match(html, /To give others an agent like it, make a new agent for the Space and share that one\./);
   assert.doesNotMatch(html, /Who has access/);

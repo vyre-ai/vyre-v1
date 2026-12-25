@@ -1,1 +1,0 @@
-- A beta reaches its server as soon as the tests are green, without waiting for the Mac and Windows apps.

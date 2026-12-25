@@ -34,6 +34,11 @@ export function attach(app: App, a: Actions): () => void {
     /* an Enter that only picks a word, as when typing Japanese or Chinese, sends nothing */
     if (t === field && e.key === "Enter") return picksAWord(e) ? undefined : a.send();
     if (t.classList.contains("x7-newname") && e.key === "Enter") return picksAWord(e) ? undefined : a.table["ck-start"]?.(t);
+    if (t.classList.contains("x7-mday") && (e.key === "Enter" || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopPropagation(); // Escape leaves the day, not the whole list
+      return a.table[e.key === "Enter" ? "missed-save" : "missed-back"]?.(t);
+    }
     if (t.classList.contains("x7-palq") && S.pal) {
       const n = S.pal.hits.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -49,7 +54,7 @@ export function attach(app: App, a: Actions): () => void {
       }
     }
     /* arrow keys in the account menu */
-    const menu = t.closest(".x7-acct, .x7-more, .x7-addm");
+    const menu = t.closest(".x7-acct, .x7-more, .x7-addm, .x7-unread");
     if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       const items = Array.from(menu.querySelectorAll<HTMLElement>("[role^=menuitem]"));
@@ -65,6 +70,7 @@ export function attach(app: App, a: Actions): () => void {
   const onInput = (e: Event): void => {
     const t = e.target as HTMLElement;
     if (t.classList.contains("x7-newname") && S.naming) S.naming.name = (t as HTMLInputElement).value;
+    if (t.classList.contains("x7-mday") && S.missed) S.missed.day = (t as HTMLInputElement).value;
     const piece = t.classList.contains("x7-olddone") ? openWork(S.old) : undefined;
     if (piece) S.old.done[idOfWork(piece)] = (t as HTMLTextAreaElement).value;
     if (t.classList.contains("x7-palq")) void a.palQuery((t as HTMLInputElement).value);

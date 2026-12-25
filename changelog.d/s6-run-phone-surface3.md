@@ -1,1 +1,0 @@
-- The phone gains Mail and Texts, Find anything, Running (automations), Skills and Connectors, the project browser and terminals, and the huddle band with its call screen.

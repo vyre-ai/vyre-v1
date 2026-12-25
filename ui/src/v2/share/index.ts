@@ -3,6 +3,7 @@ import { esc } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { EVERYONE, line, outcome, readShares } from "./model.ts";
 import type { Direct, Mode, Shares, Subject } from "./model.ts";
+import { shape } from "../shape.ts";
 
 export interface ShareOf {
   resource: { type: "file" | "folder" | "record" | "thread" | "automation"; id: string };
@@ -68,7 +69,7 @@ export function openShare(o: {
     const head = `<h2>${esc(`Share ${name}`)}</h2><p class="sub">Choose who can open it. You can change this any time.</p>`;
     const foot = `<div class="ft">${link && o.ctx().copy ? '<button class="bt" data-s="link">Copy link</button>' : ""}<span></span><button class="bt" data-s="close">${changed ? "Done" : "Cancel"}</button></div>`;
     const alert = failed ? `<p class="bad" role="alert">${esc(failed)}</p>` : "";
-    if (!shares) return head + (alert || '<p class="sub">Looking.</p>') + foot;
+    if (!shares) return head + (alert || shape("rows", 3)) + foot;
     const why = shares.canShare ? (shares.fromFolder ? "Some get in through its folder. Change that on the folder." : "") : "Only the owner can change who sees it.";
     const list = picking || shares.mode === "people";
     return (
@@ -132,7 +133,7 @@ export function openShare(o: {
     for (const d of now.direct) if (!was.some((w) => same(w, d))) await remove(d);
     for (const w of was) if (!now.direct.some((d) => same(w, d))) await add(w.subject, w.level);
     const then = await read();
-    return then.mode === "only" ? `Only you can see ${name} again.` : `${name} is shared as it was before.`;
+    return then.mode === "only" && !then.others.length ? `Only you can see ${name} again.` : `${name} is shared as it was before.`;
   }
 
   function close(): void {

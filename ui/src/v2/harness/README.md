@@ -37,7 +37,7 @@ A script a test only spawns needs `// @reads /path` in the test so the coverage 
 ## Rules the host enforces
 
 - Built-in reads: `session.me` (id, name), `session.space` (id, kind, name), `session.principals` (id, name, kind, and `private` or `hidden` on an agent this person is never offered). Never map these in live.ts; they come from the runtime and follow its changes.
-- Start tokens (`ctx.start`) reach a surface only on sample data (this harness and `/v2/<mod>?data=sample`). On a live Space they are dropped.
+- Start tokens (`ctx.start`) reach a surface only on sample data (this harness). In the app they are dropped, and the app has no address that shows sample data.
 - `ctx.data.act` input is never kept: the call log holds the name only, errors carry the server's sentence and not the input. Do not put a secret in a name or a start token.
 - A stream connects only to the Space's own host over wss (ws only for 127.0.0.1 or localhost in development). A ticket naming another host opens nothing and the stream says `unavailable`.
 - Link text from data: pass it through `stripBidi`. Links and attributes from data: `safeHref`, `setAttr` (names are matched case-insensitively; href, src, action, formaction, poster, ping and background are checked; on*, style, srcdoc and srcset are refused).

@@ -13,6 +13,7 @@ import { holdKeyOnOwnNode } from "../client/src/gateway/local-key.ts";
 import { edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { boot, hostLog, scriptedModel, stop, waitFor, KEY } from "./support/eco-live.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 
 const git = (cwd: string, ...args: string[]): string => {
   const r = spawnSync("git", args, {
@@ -137,11 +138,7 @@ test("a person watches a crew build in a plain chat in the real app: the Crew ta
     await api("providers.set_space_use", { idempotencyKey: "j-spaceuse", providerId: provider, allow: true });
     await api("engine.pool.status", {});
 
-    lead = await waitFor(async () => {
-      await d.hooks?.pump?.();
-      const r = await api("agents.assistant_of", { personId: (await api("identity.whoami", {})).principal.id });
-      return typeof r.agentId === "string" ? (r.agentId as string) : null;
-    }, 40_000);
+    lead = await ownAgent(api);
     owner = (await api("agents.get", { agentId: lead })).agent.ownerId as string;
     const chat = (
       await api("chat.start", { kind: "chat", agentIds: [lead], title: "Build the site", idempotencyKey: "j-chat" })

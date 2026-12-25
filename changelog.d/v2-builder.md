@@ -1,6 +1,0 @@
-- Fixed: a person whose own computer answers a chat keeps their own sign-in, instead of being moved to another paid account without a word.
-- Fixed: "Ask an admin" when adding a permission, and a chat's browser panel when the browser did not start, no longer crash.
-- The type check now refuses any name, export or file that does not exist, however far the error count is under its limit.
-- The new screens ask who an AI key is for ("Everyone in the company" or "Only me") everywhere a key is added, and a saved key has a switch that shares it with the company.
-- "New space" on the new screens opens Add a space, on a computer and on a phone, instead of doing nothing.
-- A website key given for a site or a plugin is no longer passed on when the address sends the visitor somewhere else. A renamed GitHub project needs its new address.

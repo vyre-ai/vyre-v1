@@ -9,6 +9,7 @@ import type { TypeDef } from "../recordpage/model.ts";
 import { PaneEmpty } from "./Empty.tsx";
 import { KIND_LABEL, loadEverything } from "./everything.ts";
 import type { Item } from "./everything.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export function EverythingTab({
   type,
@@ -42,9 +43,7 @@ export function EverythingTab({
   }, [data, type, recordId, def]);
   if (items === null)
     return (
-      <Text style={s.quiet} testID="pane-everything-loading">
-        Loading
-      </Text>
+      <Quiet testID="pane-everything-loading" />
     );
   if (items.length === 0) return <PaneEmpty icon="activity" text="Nothing yet" testID="pane-everything-empty" />;
   const now = data.now();

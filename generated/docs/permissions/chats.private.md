@@ -16,6 +16,7 @@ Area: chats. Risk: low. Applies to: space.
 
 - chat.fork
 - chat.start
+- chat.to_assistant
 - sessions.archive
 - sessions.continue
 - sessions.delete

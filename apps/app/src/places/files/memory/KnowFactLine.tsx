@@ -15,6 +15,7 @@ import type { KFact } from "./know.ts";
 import { SourceChip, TextButton } from "./KnowParts.tsx";
 import { Icon, pointOf } from "./parts.tsx";
 import { each } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 /** What a fact needs to know about the page it is on, to offer the layers it could be promoted to. */
 export interface FactPage {
@@ -122,7 +123,7 @@ function History({
       {q.status === "ready" && older.length === 0 ? (
         <Text style={s.none}>No earlier versions. Edits are kept here, never overwritten.</Text>
       ) : null}
-      {q.status === "loading" ? <Text style={s.none}>Loading</Text> : null}
+      {q.status === "loading" ? <Quiet size={16} /> : null}
     </View>
   );
 }

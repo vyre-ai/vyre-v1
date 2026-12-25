@@ -1,11 +1,12 @@
 // Drawing the frame's parts: the top line, the wall, and the layers over them (account menu, need-you panel, history list, search).
+import { fileLines } from "./file-line.ts";
 import { moreHtml } from "../more.ts";
 import { moreWindow } from "./stage.ts";
 import type { App } from "./app.ts";
 import { addHtml, setHtml } from "./dom.ts";
 import { recent, step } from "./nav.ts";
 import { lookNow } from "../look.ts";
-import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml } from "./panels.ts";
+import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
 import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
 import type { TopState } from "./view.ts";
@@ -41,33 +42,40 @@ export function installRender(app: App): void {
     top.querySelector(".sg-me")?.setAttribute("aria-expanded", String(S.menu === "me"));
     top.querySelector(".sg-space")?.setAttribute("aria-expanded", String(typeof S.menu === "object" && S.menu !== null && "nav" in S.menu));
   };
+  const files = fileLines(app);
+  app.dropFileLine = files.stop;
   app.renderWall = () => {
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
     const left = sc ? sc.scrollLeft : 0;
     /* the field being typed in keeps the focus and the place in the words */
     const at = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
     const typing = [".x7-newname", ".x7-olddone"].find((c) => at?.matches(c));
+    const day = !!at?.matches(".x7-mday") && flIn.contains(at); // a day has no place in the words
     const [from, to] = typing && at ? [at.selectionStart, at.selectionEnd] : [null, null];
-    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming, lost: S.lost, made: S.made, old: S.old, now: app.ctx.now(), dashboard: S.dashboard, tasks: typeof app.ctx.older?.("tasks") === "function", needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
+    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming, lost: S.lost, fileLine: files.read(), made: S.made, old: S.old, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: typeof app.ctx.older?.("tasks") === "function", needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
     const next = flIn.querySelector<HTMLElement>(".x7-screens");
     if (next) next.scrollLeft = left;
     const field = typing ? flIn.querySelector<HTMLInputElement | HTMLTextAreaElement>(typing) : null;
     field?.focus();
     field?.setSelectionRange(from, to);
+    if (day) flIn.querySelector<HTMLElement>(".x7-mday")?.focus();
   };
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {
-    sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-navm").forEach((n) => n.remove());
+    const day = !!document.activeElement?.matches(".sg-tray .x7-mday");
+    sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm").forEach((n) => n.remove());
     if (S.tray) {
-      addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, now: app.ctx.now(), picked: S.picked }));
+      addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
+      if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
     }
     if (S.menu && typeof S.menu === "object" && "more" in S.menu) {
       const { key, x, y } = S.menu.more;
       const p = S.stage.panes.find((q) => q.key === key);
       if (p) addHtml(sg, "beforeend", moreHtml(moreWindow(p, S.projects), app.ctx.older, x, y));
     }
-    if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard));
-    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y));
+    if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
+    if (S.menu && typeof S.menu === "object" && "unread" in S.menu) addHtml(sg, "beforeend", unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
+    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y, app.ctx.older));
     if (S.menu && typeof S.menu === "object" && "hist" in S.menu) {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));
       addHtml(sg, "beforeend", historyHtml(items, S.menu.hist.x, S.menu.hist.y));

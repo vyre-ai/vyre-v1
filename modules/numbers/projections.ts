@@ -1,13 +1,16 @@
 // numbers (lane L3): the tables, the part of the host Ctx the handlers use, and who may change what.
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
-import { isOwnPress } from "../../lib/trust.ts";
+import { pressedOrAsked } from "../../lib/owner-asked.ts";
 
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
 }
 export interface NumbersCtx {
+  approvedBy?: string | undefined;
+  thread?: string | undefined;
+  mayAll?(people: string[], action: { perm: string | null; level: "view" | "manage" }, resource: { type: string; id: string }): boolean;
   space: string;
   principal: { kind: string; id: string };
   actingFor?: string | undefined;
@@ -65,11 +68,16 @@ type Code = Parameters<typeof fail>[0];
 export function raise(ctx: NumbersCtx, code: Code, message: string): never {
   throw fail(code, ctx.trace.traceId, { message });
 }
-export const managesSpace = (ctx: NumbersCtx): boolean =>
-  ctx.authorize({ perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
-/** The person themself, in the app or the API: not an agent, a schedule or an outside tool speaking as them. */
-export function requirePerson(ctx: NumbersCtx, message: string): void {
-  if (!isOwnPress(ctx)) raise(ctx, "permission.no_grant", message);
+const MANAGE = { perm: "policy.manage", level: "manage" } as const;
+/** An agent is asked about by its person, so it manages what they manage and nothing else. */
+export const managesSpace = (ctx: NumbersCtx): boolean => {
+  const space = { type: "space", id: ctx.space } as const;
+  if (ctx.principal.kind !== "agent") return ctx.authorize(MANAGE, space).effect === "allow";
+  return ctx.actingFor !== undefined && ctx.mayAll?.([ctx.actingFor], MANAGE, space) === true;
+};
+/** Who asked: the person pressing, or the person their agent does this for. */
+export async function requireAsker(ctx: NumbersCtx, message: string): Promise<string> {
+  return (await pressedOrAsked(ctx)) ?? raise(ctx, "permission.no_grant", message);
 }
 export const asker = (ctx: NumbersCtx): string => ctx.actingFor ?? ctx.principal.id;
 

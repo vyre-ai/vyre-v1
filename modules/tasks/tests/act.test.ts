@@ -349,6 +349,17 @@ test("only answering writes the answer: nobody puts one on a question that waits
   await h.call("tasks.working_notes.set", { taskId: work, key: "answer", value: "42" }, { id: alice.id });
 });
 
+test("which request a card stands for is written by the server: nobody ties another task to a request, at the start or later", async () => {
+  const h = harness();
+  const bot = { id: "agt_helper", kind: "agent" as const, actingFor: alice.id };
+  const made = await h.call("tasks.create", newTask({ assigned: alice, notes: { "request.id": "vrq_1", client: "Lee" } }), bot);
+  assert.deepEqual([made.task.workingNotes["request.id"], made.task.workingNotes.client], [undefined, "Lee"]);
+  const taskId = made.task.id as string;
+  for (const who of [bot, { id: alice.id }, svc])
+    await refused(h.call("tasks.working_notes.set", { taskId, key: "request.id", value: "vrq_1" }, who), "validation.field_locked");
+  await refused(h.call("tasks.working_notes.delete", { taskId, key: "request.id" }, { id: alice.id }), "validation.field_locked");
+});
+
 test("the list of questions a task asked is written by asking alone: nobody puts another task on it, at the start or later", async () => {
   const h = harness();
   const bot = { id: "agt_helper", kind: "agent" as const, actingFor: alice.id };

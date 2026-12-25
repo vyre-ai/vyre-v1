@@ -46,7 +46,7 @@ export function pickerAgents(
     const name = m?.name ?? nameOf(a.agentId);
     // someone else's Assistant or outside agent: named as its person's ("Maya’s Assistant", "Maya Lin (Agent)"), never offered
     if ((assistant && !mine) || (!assistant && namesItsPerson(name))) continue;
-    out.push({ id: a.agentId, label: assistant ? "Assistant" : name, mine, assistant });
+    out.push({ id: a.agentId, label: name, mine, assistant });
   }
   return [
     ...out.filter((a) => a.assistant),

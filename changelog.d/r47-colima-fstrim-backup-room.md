@@ -1,1 +1,0 @@
-- On a Mac whose Docker runs in Colima, update and doctor give the VM's freed disk blocks back (fstrim) before checking room for the backup, and a refusal says how many MB more must be free (#943).

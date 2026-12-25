@@ -30,6 +30,7 @@ import {
 } from "./newModel.ts";
 import type { Issues, TypeChoice } from "./newModel.ts";
 import type { Stage } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 type TypesOut = CapMap["schema.types.list"]["out"];
 export interface NewSheetProps {
@@ -283,7 +284,7 @@ export function JourneyNewSheet({
             </Pressable>
           )}
         </View>
-        {types === null ? <Text style={s.hint}>Loading your record types</Text> : null}
+        {types === null ? <Quiet size={16} /> : null}
         {newType ? (
           <View style={s.inline} testID="new-type-form">
             <TextInput

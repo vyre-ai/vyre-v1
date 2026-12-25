@@ -1,1 +1,0 @@
-- Delete for good now also clears the words of a long note from the search index, and rewrites the files, so nothing is left in their unused space.

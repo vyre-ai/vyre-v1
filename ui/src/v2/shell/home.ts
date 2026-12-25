@@ -1,5 +1,5 @@
 // The top of Home: one sentence on how things stand, and the first-run checklist as one line. Pure markup.
-import type { Checklist, Project } from "./types.ts";
+import type { Checklist, FileLine, Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
 const COUNT = ["", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things"];
@@ -25,6 +25,12 @@ export function headlineHtml({ needs, projects }: Headline): string {
   return `<h1 class="x7-say">Nothing needs you.${moving ? ` <span>${all}</span>` : ""}</h1>`;
 }
 
+const DID: Record<FileLine["state"], string> = { working: "is working on", changed: "changed", answered: "answered about", failed: "could not finish on" };
+/** One line about the file an agent was asked about; pressing it opens the file. */
+export function fileLineHtml(l: FileLine): string {
+  return `<div class="x7-first"><p class="x7-firsth"><button class="x7-next" data-act="open-tool" data-k="file" data-p="${esc(l.file)}">${esc(`${l.agent || "Your agent"} ${DID[l.state]} ${l.name || "your file"}`)}</button></p></div>`;
+}
+
 /** The first steps of a new owner, in sentences, and where each is done. The words are ours; which steps exist and which are done is the product's (home.checklist).
  *  Only a step a person can really do from here is listed: a photo, a mailbox and an import have no screen yet. */
 export const CHECK_STEPS: Record<string, { text: string; open: { kind: string; id?: string; view?: string; title?: string } }> = {
@@ -32,7 +38,7 @@ export const CHECK_STEPS: Record<string, { text: string; open: { kind: string; i
   // its words are the license's own, with the day and how long is left: they come from home.checklist
   license_grace: { text: "", open: { kind: "settings", view: "general" } },
   connect_ai_account: { text: "Connect an AI account. Nothing else works without one.", open: { kind: "ai" } },
-  meet_assistant: { text: "Meet your Assistant and say what you want done.", open: { kind: "chat", id: "assistant", title: "Your Assistant" } },
+  meet_assistant: { text: "Meet your agent and say what you want done.", open: { kind: "chat", id: "assistant", title: "Your agent" } },
   open_first_project: { text: "Open your first project.", open: { kind: "goal", view: "new" } },
   invite_someone: { text: "Invite someone to your company.", open: { kind: "settings", view: "team" } },
 };

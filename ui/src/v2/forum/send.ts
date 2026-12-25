@@ -1,4 +1,5 @@
 // Sending: your words are on the page the moment you press send, and they are only let go once they are saved.
+import type { Place } from "./rail.ts";
 import { createOutbox, newKey, refused, sameFiles, type Lost } from "./outbox.ts";
 import type { Actions, Picked, Post } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -33,6 +34,10 @@ export interface SendHost {
   fail(what: string, e: unknown, retry: () => void): void;
   /** read the page again */
   show(): Promise<void>;
+  /** where a new post goes while this list is in front */
+  place(scope: string): Place;
+  /** the post is saved */
+  saved(scope: string, post: Post): Promise<void>;
   started(ghost: Ghost): void;
   ended(ghost: Ghost): void;
 }
@@ -89,6 +94,8 @@ export function createSender(host: SendHost, here: () => To) {
     const key = again?.key ?? newKey();
     const replaces = from === "box" ? waitingAt(place).find((r) => r.key === shown.get(place) && r.key !== key) : undefined;
     if (replaces || shown.get(place) === key) shown.delete(place);
+    // where it goes is decided the first time, so Try again never sends it anywhere else
+    const where = under ? undefined : (again?.where ?? host.place(to.scope));
     const mine = { place, text, files: sent, key };
     flying.add(mine);
     const before = host.boxAt(to);
@@ -105,10 +112,11 @@ export function createSender(host: SendHost, here: () => To) {
             body: text,
             ...withFiles,
             idempotencyKey: key,
-            ...(to.scope ? { place: "project" as const, projectId: to.scope } : { place: "everyone" as const }),
+            ...(where as Place),
           } satisfies Actions["forum.post"]["in"]);
       const saved = (answer as { post?: Post } | null)?.post?.postId;
       if (saved) ghost.as = saved;
+      if (!under && saved) await host.saved(to.scope, (answer as { post: Post }).post);
       flying.delete(mine);
       // an old Try again dies once what it would send has gone, or its waiting words have been sent in another form
       const had = failed.get(place)?.length ?? 0;
@@ -123,7 +131,7 @@ export function createSender(host: SendHost, here: () => To) {
       // the words and files wait where they were written for, and Try again sends them there and nowhere else
       flying.delete(mine);
       host.ended(ghost);
-      const lost: Lost = { text, files: sent, key };
+      const lost: Lost = { text, files: sent, key, where };
       const list = without(place, replaces?.key);
       failed.set(place, list.some((r) => r.key === key) ? list.map((r) => (r.key === key ? lost : r)) : [...list, lost]);
       offer(to);

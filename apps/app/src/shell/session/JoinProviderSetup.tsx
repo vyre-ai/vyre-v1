@@ -100,7 +100,7 @@ export function JoinProviderSetup({
         setError(
           e instanceof Error
             ? e.message
-            : "The sign-in could not start. Try again. Your assistant stays locked until a provider connects.",
+            : "The sign-in could not start. Try again. Your agent stays locked until a provider connects.",
         );
     } finally {
       if (alive.current) setBusy(false);

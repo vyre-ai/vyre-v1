@@ -1,1 +1,0 @@
-- A chat or channel on the computer has its own menu in the head: rename, add or remove people, make it a channel, archive, leave or delete, with Undo.

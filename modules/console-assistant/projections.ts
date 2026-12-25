@@ -62,7 +62,7 @@ export const str = (v: unknown): string | undefined => (typeof v === "string" &&
 export function personOf(ctx: AssistCtx): string {
   if (ctx.principal.kind === "person") return ctx.principal.id;
   if (ctx.principal.kind === "agent" && ctx.actingFor) return ctx.actingFor;
-  return raise(ctx, "permission.no_grant", "The Console assistant works for a person.");
+  return raise(ctx, "permission.no_grant", "The Console chat works for a person.");
 }
 
 export const threadOf = (ctx: AssistCtx, personId: string): ThreadRec | undefined =>
@@ -75,7 +75,7 @@ export const diffOf = (ctx: AssistCtx, diffId: string): DiffRec | undefined =>
 /** The thread must exist and belong to the person; anyone else gets "not found" so a thread id leaks nothing. */
 export function ownThread(ctx: AssistCtx, threadId: string): ThreadRec {
   const t = threadById(ctx, threadId);
-  if (!t || t.person_id !== personOf(ctx)) return raise(ctx, "validation.not_found", "No such assistant chat.");
+  if (!t || t.person_id !== personOf(ctx)) return raise(ctx, "validation.not_found", "No such chat.");
   return t;
 }
 

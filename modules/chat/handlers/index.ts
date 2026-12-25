@@ -4,6 +4,7 @@ import { refuseClosedWords } from "./card-check.ts";
 import { archiveHandlers } from "./archive.ts";
 import { messagePerson, mute as agentDmMute, peopleStatus } from "./agent-dm.ts";
 import { threadsMain } from "./agent-main.ts";
+import { toAssistant } from "./to-assistant.ts";
 import { catchUp } from "./catch-up.ts";
 import { chaptersRead, chaptersWrite } from "./chapters.ts";
 import { paceOfPerson } from "./pace.ts";
@@ -58,6 +59,7 @@ const all = {
   "chat.start": start,
   "threads.start": startSeated,
   "threads.main": threadsMain,
+  "chat.to_assistant": toAssistant,
   "threads.continue_from": continueSeated,
   "threads.set_reach": setReach,
   "threads.read_summary": readSummary,

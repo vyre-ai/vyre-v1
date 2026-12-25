@@ -1,1 +1,0 @@
-Somebody invited straight into a project is now in it as soon as they accept: a colleague as a Member, a guest as a Guest. The person who invited them adds them, so an invitation never gives more than they could give by hand at that moment. A guest invited to a project gets that project only, no longer the Everyone group or the first channel.

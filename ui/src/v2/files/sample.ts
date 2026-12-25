@@ -118,7 +118,7 @@ export const sample: SampleSet = {
   "files.place.databases": { databases: [{ databaseId: "mdb_shop", name: "Shop" }] },
   "files.place.dbTables": { tables: [{ id: "public.orders", schema: "public", name: "orders" }, { id: "public.customers", schema: "public", name: "customers" }] },
   "files.place.dbRows": { columns: [{ name: "id", type: "integer", key: true }, { name: "status", type: "text", key: false }], rows: [["1", "new"], ["2", "paid"]], more: false },
-  "files.place.folderName": (input) => ({ folder: { name: (input as { folderId: string }).folderId === "f_calls" ? "Demo calls" : "Folder" } }),
+  "files.place.folderName": (input) => ({ folder: { name: ({ f_web: "Website", f_calls: "Demo calls", f_projects: "Projects" } as Record<string, string>)[(input as { folderId: string }).folderId] ?? "Folder" } }),
   "files.place.findFolders": (input) => ({ folders: [folder("f_calls", "Demo calls", 2)].filter((f) => f.name.toLowerCase().includes((input as { q: string }).q.toLowerCase())).map((f) => ({ ...f, path: "Projects/Demo calls" })) }),
   "files.place.findFiles": (input) => ({ hits: every().filter((f) => f.name.toLowerCase().includes((input as { q: string }).q.toLowerCase())).map((f) => ({ id: f.fileId, title: f.name, updatedAt: f.updatedAt, path: `Projects/Website/${f.name}` })) }),
   "files.place.thumbs": { items: [] },

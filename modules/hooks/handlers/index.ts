@@ -120,10 +120,10 @@ async function nameOf(ctx: HooksCtx, agentId: string): Promise<string> {
   try {
     return (
       ((await ctx.call?.("agents.get", { agentId })) as { agent?: { name?: string } } | undefined)?.agent?.name ||
-      "Assistant"
+      "Agent"
     );
   } catch {
-    return "Assistant";
+    return "Agent";
   }
 }
 /** A person's display name, as the rest of the Space reads it (access.principals.get); undefined when it cannot be read, and the line then keeps its old words. */

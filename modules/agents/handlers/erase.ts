@@ -5,7 +5,7 @@
 // person who pressed, because the person may not hold the permissions of every store (only whoever manages the agent may press it). The press only writes the row and says "Deleting".
 // DECISION: what stays, on purpose: the audit log, this row as the tombstone (id, name at the time, who, when), and backups made before.
 // DECISION: a person's Assistant is refused here in one sentence; it goes only with its person (agents.person_left) and, when Trash has kept it as long as Trash keeps things, by the same job.
-import { agentBy, agentOf, allows, canSee, ensure, raise, tolerant } from "../projections.ts";
+import { agentBy, agentOf, allows, canSee, ensure, isChief, raise, tolerant } from "../projections.ts";
 import type { AgentRec, AgentsCtx } from "../projections.ts";
 import { eraseWhere, tryAll, tryRun } from "../../../lib/erase-agent.ts";
 import { dateIn } from "../../../lib/zones.ts";
@@ -68,8 +68,8 @@ export function refuseKind(ctx: AgentsCtx, a: AgentRec): void {
   // erases it, so nothing of it is kept for ever.
   if (a.kind === "teammate")
     raise(ctx, "validation.precondition_failed", "A teammate goes with its project or chat.", { reason: "teammate" });
-  if (a.kind === "assistant")
-    raise(ctx, "validation.precondition_failed", "A person's Assistant stays with them and cannot be deleted.", {
+  if (isChief(a))
+    raise(ctx, "validation.precondition_failed", "A person's Chief of Staff stays with them and cannot be deleted.", {
       reason: "assistant_stays",
     });
 }
@@ -205,8 +205,8 @@ export async function deletePreview(ctx: AgentsCtx, input: { agentId: string }) 
         ? "Backups made before today still hold a copy until they are rotated out."
         : `Backups made before today still hold a copy for ${days} days.`,
     ...(days !== undefined ? { backupsKeptDays: days } : {}),
-    ...(a.kind === "assistant"
-      ? { refused: "A person's Assistant stays with them and cannot be deleted." }
+    ...(isChief(a)
+      ? { refused: "A person's Chief of Staff stays with them and cannot be deleted." }
       : (await agentHeld(ctx, a))
         ? { refused: "This agent is on legal hold and can't be deleted" }
         : {}),
@@ -246,7 +246,7 @@ export async function trashList(ctx: AgentsCtx) {
       ...(a.folderId !== undefined ? { folderId: a.folderId } : {}),
       ...failedOf(ctx, a.id),
       ...(typeof keep === "number" && a.deletedAt !== undefined ? { erasesAt: a.deletedAt + keep } : {}),
-      canDelete: a.kind !== "assistant" && (a.ownerId === asker || mayManage(ctx, a)),
+      canDelete: !isChief(a) && (a.ownerId === asker || mayManage(ctx, a)),
     });
   }
   return { agents: out };
@@ -524,7 +524,7 @@ function failedOf(ctx: AgentsCtx, id: string): { failed?: string } {
 // ---- the people who lose something, and are told --------------------------------------------------------------------------------------------------
 
 /** People by id with the name they have in this Space. */
-async function peopleNamed(ctx: AgentsCtx, ids: string[]): Promise<Array<{ id: string; name: string }>> {
+export async function peopleNamed(ctx: AgentsCtx, ids: string[]): Promise<Array<{ id: string; name: string }>> {
   const out: Array<{ id: string; name: string }> = [];
   for (const id of ids) {
     const who = await tolerant<{ principal?: { name?: string } }>(

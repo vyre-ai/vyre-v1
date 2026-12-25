@@ -3,7 +3,7 @@
 // outside agent ("<person> (Agent)"); people as usual; nothing that is not a mention. Picking Assistant names the viewer's own. A guest sees only the agents the chat allows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { candidates, composerLists } from "./chats-data.ts";
+import { candidates, composerLists, ownAgent } from "./chats-data.ts";
 import { mentionable } from "../../places/chats/conversation/model.ts";
 import { popupFor } from "../../../../../ui/src/Composer/index.tsx";
 import type { Principal } from "../session/runtime-data.ts";
@@ -98,4 +98,11 @@ test("the menu lists the viewer's own Assistant first, as Yours, even when it is
     group: string;
   };
   assert.deepEqual([first.label, first.note, first.group], ["Assistant", "Yours", "Agents in this chat"]);
+});
+
+test("a person with no agent is offered none as their own", () => {
+  assert.equal(ownAgent({ assistant: { id: "assistant", name: "Chief of Staff" } }), undefined);
+  assert.deepEqual(ownAgent({ assistant: ASSISTANT }), ASSISTANT);
+  const none = composerLists([], ME, ownAgent({ assistant: { id: "assistant", name: "Chief of Staff" } }));
+  assert.deepEqual(names(none.agents), []);
 });

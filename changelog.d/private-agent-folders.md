@@ -1,1 +1,0 @@
-- The folder of your Assistant, of an app you connected and of an agent you keep to yourself is now open to you and that agent only. Folders you already have close by themselves at the next start.

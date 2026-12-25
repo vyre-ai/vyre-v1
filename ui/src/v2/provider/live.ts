@@ -14,6 +14,7 @@ import type {
   SocketLike,
 } from "./types.ts";
 import { CALM_READS } from "./calm.ts";
+import { createPeek } from "./device.ts";
 import { openFramesStream } from "./frames.ts";
 import { openTurnsStream } from "./turns.ts";
 import type { SoFar } from "./turns.ts";
@@ -132,6 +133,8 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
   };
 
   return {
+    answers: (name) => !!(maps.get?.[name] || maps.act?.[name]),
+    peek: createPeek(client, maps),
     saved(q, input) {
       if (isSession(q) && client.session) return client.session.read(sessionKey(q));
       const m = maps.get?.[q];

@@ -1,1 +1,0 @@
-- A release now runs its full tests again: the job list stays within what GitHub can start, and a practice release is red when the tests did not pass.

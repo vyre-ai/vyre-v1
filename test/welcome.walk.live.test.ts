@@ -27,6 +27,26 @@ test("a new owner goes from the claim link to an account, and a reload comes bac
   assert.deepEqual(w.broke, []);
 });
 
+test("dark chosen on the welcome is still dark on Home, and after a reload", async (t) => {
+  const w = await open(t);
+  if (!w) return;
+  const { page } = w;
+  await page.goto(w.on);
+  await step(page, "door");
+  await page.click('[data-a="sun"]');
+  await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark", undefined, { timeout: 8000 });
+  await toKey(page);
+  await page.click('.lay.on [data-a="kept"]');
+  await step(page, "face");
+  for (const visit of [1, 2]) {
+    await page.goto(new URL("/v2", w.link).href);
+    await page.waitForSelector('[data-testid="v2-surface"]', { timeout: 60_000 });
+    await page.waitForTimeout(2000); // the saved settings of this person have been read by now
+    assert.equal(await page.$eval('[data-testid="v2-surface"]', (e) => e.getAttribute("data-theme")), "dark", `visit ${visit}`);
+  }
+  assert.deepEqual(w.broke, []);
+});
+
 test("the answer is lost on the way back: no second key is offered, and the password signs in", async (t) => {
   const w = await open(t);
   if (!w) return;

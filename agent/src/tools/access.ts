@@ -131,21 +131,4 @@ export function toolsFor(deps: AccessDeps, ctx: ToolCtx): ToolSet {
   return { level, listed, searchable };
 }
 
-/** tool_search: rank the deferred tools the asker may use by how many query words hit the name, toolset or summary. Names and schemas come back; calling them is then allowed. */
-export function searchTools(searchable: readonly ToolDef[], query: string, limit = 8): ToolDef[] {
-  const words = query
-    .toLowerCase()
-    .split(/[^a-z0-9_]+/)
-    .filter((w) => w.length > 1);
-  if (words.length === 0) return [];
-  const scored: Array<{ t: ToolDef; s: number }> = [];
-  for (const t of searchable) {
-    const name = t.name.toLowerCase(),
-      rest = `${t.toolset} ${t.summary}`.toLowerCase();
-    let s = 0;
-    for (const w of words) s += (name.includes(w) ? 3 : 0) + (rest.includes(w) ? 1 : 0);
-    if (s > 0) scored.push({ t, s });
-  }
-  scored.sort((a, b) => b.s - a.s || a.t.name.localeCompare(b.t.name));
-  return scored.slice(0, limit).map((x) => x.t);
-}
+export { searchTools } from "./search.ts";

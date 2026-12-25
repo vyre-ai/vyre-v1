@@ -11,13 +11,13 @@ Keep your own draft of the Dashboard page; nobody else sees it
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.persons_draft(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/dashboard/save |
-| MCP tool | none |
+| MCP tool | dashboard_save (records, deferred) |
 | CLI | none |
 | Emits | none |
 
@@ -46,6 +46,7 @@ type In = {
 ```ts
 type Out = {
   ok: boolean;
+  draftAt: number;
 };
 ```
 
@@ -82,6 +83,7 @@ type Out = {
     }
   },
   "output": {
+    "draftAt": 1760000000000,
     "ok": true
   }
 }

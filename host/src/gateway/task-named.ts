@@ -41,6 +41,10 @@ const isChat = (home: ResourceRow | undefined): boolean => home?.type === "threa
 /** the keys the access snapshot files this subject's grants under */
 const keysOf = (n: Named): string[] => (n.kind === "person" || n.kind === "agent" ? [`actor:${n.id}`, `${n.kind}:${n.id}`] : [`${n.kind}:${n.id}`]);
 
+/** Do these grants on a task let this one in by name, now: as the one in a slot, the one who asks or the one it is asked for? A role they have, or a grant somebody gave for another reason, does not count. */
+export const letInByName = (grants: readonly { key: string; nb: number; na: number; exp: number; row: { source?: string | null | undefined } }[], id: string, now: number): boolean =>
+  grants.some((g) => g.row.source === ON_TASK && now < g.exp && now >= g.nb && now <= g.na && keysOf({ kind: id.startsWith("agt_") ? "agent" : "person", id }).includes(g.key));
+
 /** Everybody a request for a yes is about, beside its slots. An agent that asks for nobody asks for the person it belongs to. */
 function aboutRequest(world: NamedWorld, asking: Asking): LetIn[] {
   const people = asking.person !== null ? [asking.person] : asking.from.map((id) => world.resource(id)?.owner_id);

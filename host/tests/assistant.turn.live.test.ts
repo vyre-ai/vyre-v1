@@ -11,6 +11,7 @@ import { loadConfig } from "../src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../src/daemon/daemon.ts";
 import type { Daemon } from "../src/daemon/daemon.ts";
 import { vendor } from "../../fixtures/model-vendor.ts";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -103,7 +104,6 @@ async function assistantAnswers(kind: "personal" | "team"): Promise<void> {
     );
     const token = (await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data
       .session.token as string;
-    const me = (await call(d, token, "identity.whoami", {})).data.principal.id as string;
     const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -112,16 +112,8 @@ async function assistantAnswers(kind: "personal" | "team"): Promise<void> {
       }),
     });
     assert.equal(unlock.status, 204);
-    // the assistant is made the moment the account exists: before any AI account, as in every real claim
-    const assistant = await waitFor(async () => {
-      await d.hooks?.pump?.();
-      const l = (await call(d, token, "agents.list", { section: "personal", limit: 100 })).data.agents as Array<{
-        agentId: string;
-        ownerId: string;
-        role?: string;
-      }>;
-      return l.find((a) => a.ownerId === me && a.role === "assistant") ?? null;
-    });
+    // the person makes their own agent before any AI account, as in the first start
+    const assistant = { agentId: await ownAgent((cap, input) => call(d, token, cap, input).then((r) => r.data)) };
     // then the person connects an AI key and lets the Space use it
     const provider = await call(d, token, "providers.add", {
       idempotencyKey: "as-provider",

@@ -320,7 +320,7 @@ test("terminal.workspace: the state, where it is and whether this person may att
     [
       "unavailable",
       false,
-      "Your Assistant runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Console > Computers.",
+      "Your agent runs commands on this computer for now. For a computer of its own, install Docker here or add a server in Console > Computers.",
     ],
   );
   bindTeamFor(() => true);

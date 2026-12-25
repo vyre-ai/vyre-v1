@@ -1,1 +1,0 @@
-- When Vyre stops right after the agent of somebody who left was paused or got its next person, everybody hears of it after the restart. Before, that news was lost.

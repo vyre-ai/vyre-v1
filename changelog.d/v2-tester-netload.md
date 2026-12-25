@@ -1,1 +1,0 @@
-- When the connection changes while Vyre opens, for example another Wi-Fi, the page loads itself once more as soon as Vyre answers, instead of staying empty. When that does not help, it says so and offers Try again.

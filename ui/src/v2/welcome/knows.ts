@@ -1,9 +1,11 @@
 // "Here is what I understood": the newest chats are read once on the person's own AI (sessions.learn), and what it says stands here to be corrected or left out. Only what the person says yes to is kept in their Memory.
 // A person who had no chats said what they do instead: their own words stand here and nothing is read.
 import { esc } from "../esc.ts";
-import type { Call, Step } from "./types.ts";
+import { MOST, remembered } from "./remembered.ts";
+import type { Call, Fix, Step } from "./types.ts";
 
 const LINE_MS = 900;
+const TYPED_MS = 400;
 const LINES = 40;
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -24,8 +26,14 @@ export function mine(line: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : "";
 }
 
-const fixable = (line: string): string =>
-  esc(line).replace(/\{([^{}]+)\}/g, `<span contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Fix this">$1</span>`).replace(/[{}]/g, "");
+/** `parts` is what the person typed over it before the app was closed. */
+const fixable = (line: string, parts?: readonly string[]): string => {
+  let i = 0;
+  return esc(line).replace(/\{([^{}]+)\}/g, (_, was: string) => {
+    const typed = parts?.[i++];
+    return `<span contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Fix this">${typed === undefined ? was : esc(typed.replace(/[{}]/g, ""))}</span>`;
+  }).replace(/[{}]/g, "");
+};
 const named = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}` : (names[0] ?? ""));
 const words = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
 
@@ -43,26 +51,29 @@ async function learn(call: Call): Promise<Known> {
 export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
   key: "knows",
   open(c) {
-    const told = c.facts.apps?.length ? "" : (c.facts.about ?? "").trim();
-    const own = !!told && !aboutI(told);
-    const off = new Set<string>(), tried = new Set<string>(c.facts.saving), kept = new Set<string>();
+    const memory = c.facts.known === true;
+    const told = memory || c.facts.apps?.length ? "" : (c.facts.about ?? "").trim();
+    const own = memory || (!!told && !aboutI(told));
+    const off = new Set<string>(c.facts.left), tried = new Set<string>(c.facts.saving), kept = new Set<string>();
     let known: Known["work"] = [];
-    let busy = false;
+    /** Corrections of lines that are not shown, because the corrected line stands there already. */
+    let aside: Fix[] = [];
+    let busy = false, turn = 0, unsaved = false;
     const under = (html: string): void => {
       c.under.innerHTML = html; // standard-ok: every caller escapes what is not ours
     };
     const q = <T extends HTMLElement>(s: string): T | null => c.under.querySelector<T>(s);
 
-    function show(k: Known): void {
+    function show(k: Known, more = 0): void {
       known = k.work;
       c.who("awake", told ? undefined : "pop");
       if (told) c.head("Got it.", "I\u2019ll learn the rest as we work.");
-      else c.head("Here is what I understood.", "Fix what is wrong.");
-      const work = k.work.map(({ name: n }) => `<button type="button" aria-pressed="true" title="Leave out" data-w="${esc(n)}">${esc(n)}</button>`);
-      const lines = [...k.about.map((a) => `<p data-line>${fixable(a)}</p>`), ...(work.length ? [`<p>You are working on ${named(work)}.</p>`] : [])];
-      const from = told ? "From what you told me." : k.read === 1 ? "From the first words of your newest chat." : `From the first words of your ${k.read} newest chats.`;
+      else c.head(memory ? "Here is what I know about you." : "Here is what I understood.", "Fix what is wrong.");
+      const work = k.work.map(({ name: n }) => `<button type="button" aria-pressed="${!off.has(n)}" title="${off.has(n) ? "Put back" : "Leave out"}" data-w="${esc(n)}">${esc(n)}</button>`);
+      const lines = [...k.about.map((a) => `<p data-line="${esc(a)}">${fixable(a, c.facts.fixes?.find((f) => f.line === a)?.parts)}</p>`), ...(work.length ? [`<p>You are working on ${named(work)}.</p>`] : [])];
+      const from = memory ? "From your Memory." : told ? "From what you told me." : k.read === 1 ? "From the first words of your newest chat." : `From the first words of your ${k.read} newest chats.`;
       under(
-        `<div class="kn">${lines.join("")}</div><p class="src">${from} Kept in Memory, only you see it.</p><p class="hint" role="alert" hidden></p>` +
+        `<div class="kn">${lines.join("")}</div><p class="src">${from} ${more ? `${more} more ${more === 1 ? "line stays" : "lines stay"} there as ${more === 1 ? "it is" : "they are"}. ` : ""}${memory ? "Only you see it." : "Kept in Memory, only you see it."}</p><p class="hint" role="alert" hidden></p>` +
           `<div class="act"><button type="button" class="go" data-a="yes">That\u2019s me</button>${c.canBack ? `<button type="button" class="lk" data-a="back">Go back</button>` : ""}</div>`,
       );
       c.under.querySelectorAll<HTMLElement>(".kn p").forEach((p, i) => p.style.setProperty("--i", String(i)));
@@ -84,6 +95,26 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
         c.after(LINE_MS, () => next(i + 1));
       };
       if (!c.signal.aborted) next(0);
+    }
+
+    /** Somebody who was here before sees what they said then. Those lines count as kept: one that is changed or wiped goes. */
+    async function recall(): Promise<void> {
+      c.who("thinking");
+      try {
+        const lines = await remembered(c.call!);
+        if (c.signal.aborted) return;
+        const first = lines.filter((t) => t === t.replace(/[{}]/g, "").replace(/\s+/g, " ").trim()).slice(0, MOST); // one this page would write differently counts with the rest
+        for (const t of first) { tried.add(t); kept.add(t); }
+        // a connection that dropped after the corrected line was kept left the old one beside it: only the corrected one is shown, and the old one goes with the yes
+        const fixOf = (t: string): Fix | undefined => c.facts.fixes?.find((f) => f.line === `{${t}}`);
+        const now = (t: string): string => fixOf(t)?.parts[0] ?? t;
+        const twice = first.filter((t) => now(t) !== t && lines.includes(now(t)) && now(now(t)) === now(t));
+        aside = twice.map((t) => fixOf(t)!);
+        if (first.length) show({ about: first.filter((t) => !twice.includes(t)).map((t) => `{${t}}`), work: [], read: 0 }, lines.length - first.length);
+        else c.done();
+      } catch {
+        if (!c.signal.aborted) failed(); // the page says it, with a way on
+      }
     }
 
     async function read(): Promise<void> {
@@ -115,6 +146,13 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
     async function keep(call: Call, lines: readonly string[]): Promise<void> {
       // kept with the person's place before the first line: a reload in the middle must not leave an old line beside a corrected one
       if (!(await c.set({ saving: [...new Set([...tried, ...lines])] }))) throw new Error("The place was not kept.");
+      for (const text of lines) {
+        if (kept.has(text)) continue; // pressed again after one of them was not saved
+        tried.add(text);
+        await call("memory.profile.add", { text, to: "private" });
+        kept.add(text);
+      }
+      // last, so a connection that drops in between loses nothing
       const gone = [...tried].filter((t) => !lines.includes(t));
       if (gone.length) {
         const there = list(rec(await call("memory.profile.get", {}))["private"]).map(rec);
@@ -122,17 +160,25 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
         if (factIds.length) await call("memory.forget", { factIds });
         for (const t of gone) if (tried.delete(t)) kept.delete(t);
       }
-      for (const text of lines) {
-        if (kept.has(text)) continue; // pressed again after one of them was not saved
-        tried.add(text);
-        await call("memory.profile.add", { text, to: "private" });
-        kept.add(text);
-      }
+    }
+
+    /** What is typed and not said yes to yet stays with the person's place, so closing the app does not lose it. */
+    function typed(): void {
+      const mine = ++turn;
+      unsaved = true;
+      c.after(TYPED_MS, () => { if (mine === turn && !busy) save(); });
+    }
+    function save(): void {
+      if (!unsaved) return;
+      unsaved = false;
+      const fixes = Array.from(c.under.querySelectorAll<HTMLElement>("[data-line]")).map((p) => ({ line: p.dataset["line"]!, parts: Array.from(p.querySelectorAll("[contenteditable]")).map(words) }));
+      void c.set({ fixes: [...fixes, ...aside], left: [...off] });
     }
 
     async function yes(): Promise<void> {
       const call = c.call, go = q<HTMLButtonElement>("[data-a=yes]"), hint = q(".hint");
       if (busy || !go || !hint) return;
+      save();
       busy = true;
       go.disabled = true;
       hint.hidden = true;
@@ -141,12 +187,13 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
       const about = Array.from(c.under.querySelectorAll("[data-line]")).filter((p) => Array.from(p.querySelectorAll("[contenteditable]")).every((s) => words(s))).map((p) => (own ? words(p) : mine(words(p))));
       try {
         if (!call) throw new Error("There is no account yet.");
-        await keep(call, [...about, ...(work.length ? [`I am working on ${named(work)}.`] : [])]);
+        await keep(call, [...new Set(about), ...(work.length ? [`I am working on ${named(work)}.`] : [])]);
         const conversationIds = known.filter((w) => off.has(w.name)).flatMap((w) => w.chats);
         if (conversationIds.length) await call("sessions.settle_work", { conversationIds }); // left out here: Home does not offer it again
-        c.done({ work, saving: [] });
+        c.done({ work, saving: [], fixes: [], left: [], known: false });
       } catch (e) {
         busy = false;
+        save(); // what was typed while it was on its way
         go.disabled = false;
         hint.textContent = (e as { code?: unknown }).code === "network" ? "Couldn\u2019t reach Vyre. Try again." : "That was not saved. Try again.";
         hint.hidden = false;
@@ -161,11 +208,13 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
         if (!off.delete(w)) off.add(w);
         b.setAttribute("aria-pressed", String(!off.has(w)));
         b.title = off.has(w) ? "Put back" : "Leave out";
+        typed();
       } else if (a === "yes") void yes();
-      else if (a === "back") c.back();
-      else if (a === "again") void read();
+      else if (a === "back") { save(); c.back(); }
+      else if (a === "again") void (memory ? recall() : read());
       else if (a === "without") c.later();
     }, { signal: c.signal });
+    c.under.addEventListener("input", typed, { signal: c.signal });
     c.under.addEventListener("keydown", (e) => {
       const t = e.target as HTMLElement;
       if (e.key !== "Enter" || e.isComposing || !t.isContentEditable) return;
@@ -173,7 +222,8 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
       t.blur();
     }, { signal: c.signal });
 
-    if (told) show({ about: [own ? `{${told.replace(/[{}]/g, "")}}${/[.!?]$/.test(told) ? "" : "."}` : `{${you(told)}}.`], work: [], read: 0 });
+    if (memory) void recall();
+    else if (told) show({ about: [own ? `{${told.replace(/[{}]/g, "")}}${/[.!?]$/.test(told) ? "" : "."}` : `{${you(told)}}.`], work: [], read: 0 });
     else void read();
   },
 });

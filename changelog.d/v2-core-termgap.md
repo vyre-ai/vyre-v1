@@ -1,2 +1,0 @@
-- You can type in a terminal the moment you press the hand. A command waits until you have control and is then sent whole. When control can not be had, nothing is sent and it says so.
-- Commands reach a terminal in the order you typed them. When one may not have arrived, those waiting behind it are not sent and it says so.

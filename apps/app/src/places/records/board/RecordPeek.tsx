@@ -9,6 +9,7 @@ import { cellText } from "../table/model.ts";
 import { each, laneOfRow } from "../views-a/model.ts";
 import type { Board } from "./ctx.ts";
 import { daysIn, limitWords } from "./stats.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 const TABS = [
   { key: "details", title: "Details" },
@@ -131,7 +132,7 @@ export function RecordPeek({
         ) : (
           <View style={p.kv} testID="peek-activity">
             {entries === null ? (
-              <Text style={p.empty}>Loading</Text>
+              <Quiet size={16} />
             ) : entries.length === 0 ? (
               <Text style={p.empty}>Nothing yet</Text>
             ) : (

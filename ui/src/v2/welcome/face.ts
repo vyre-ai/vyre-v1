@@ -29,8 +29,8 @@ function another(r: Recipe): Recipe {
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** The agent this person has already gets the name and the face; only a person who has none gets a new one, so nobody ends up with two. */
-export async function giveFace(call: Call, how: How, want: { id: string; name: string; face: string }, key: string): Promise<FirstAgent> {
+/** The agent this person has already gets the name and the face; only a person who has none gets a new one, so nobody ends up with two. Either way it is then their Chief of Staff. */
+export async function giveFace(call: Call, how: How, want: { id: string; name: string; face: string }, key: string, keep: (id: string) => void = () => {}): Promise<FirstAgent> {
   const { name, face } = want;
   let id = want.id;
   if (!id) {
@@ -45,6 +45,8 @@ export async function giveFace(call: Call, how: How, want: { id: string; name: s
       await call("agents.create", { name, face, role: "Chief of Staff", sharing: "me", idempotencyKey: key });
   const made = str(rec(rec(answer)["agent"])["agentId"]) || id;
   if (!made) throw new Error("The answer names no agent.");
+  keep(made); // a press after a refusal below changes this agent and does not make another
+  await call("agents.set_chief", { agentId: made });
   return { id: made, name, face };
 }
 
@@ -63,14 +65,14 @@ function sentence(e: unknown, name: string): string {
   const { code, message } = e as { code?: unknown; message?: unknown };
   const said = str(message);
   if (code === "validation.duplicate" || (code === "validation.bad_input" && /already exists/.test(said))) return `The name ${name} is taken. Try another one.`;
-  if (code === "validation.bad_input" && said) return said;
+  if ((code === "validation.bad_input" || code === "validation.precondition_failed") && said) return said;
   return code === "network" ? "Couldn\u2019t reach Vyre. Try again." : "That was not saved. Try again.";
 }
 
 function ask(c: StepCtx): void {
     const was = c.facts.agent;
-    let r = recipeOf(was?.face ?? FIRST_FACE), busy = false, tried = "", key = "";
-    if (c.facts.how === "have") c.head(c.facts.name ? `Welcome back, ${c.facts.name}.` : "Welcome back.", "Your Assistant gets a face and a name.");
+    let r = recipeOf(was?.face ?? FIRST_FACE), busy = false, tried = "", key = "", mine = was?.id ?? "";
+    if (c.facts.how === "have") c.head(c.facts.name ? `Welcome back, ${c.facts.name}.` : "Welcome back.", "Your Chief of Staff gets a face and a name.");
     else c.head("Meet your Chief of Staff.", "Make it yours.");
     c.floor.innerHTML = FLOOR; // standard-ok: our own fixed markup
     c.under.innerHTML = UNDER; // standard-ok: our own fixed markup
@@ -95,7 +97,7 @@ function ask(c: StepCtx): void {
       draw("pop");
     };
     const save = async (): Promise<void> => {
-      const call = c.call, want = { id: was?.id ?? "", name: name(), face: faceSeed(r) };
+      const call = c.call, want = { id: mine, name: name(), face: faceSeed(r) };
       if (busy || !want.name) return;
       busy = true;
       input.readOnly = true;
@@ -108,7 +110,7 @@ function ask(c: StepCtx): void {
       }
       try {
         if (!call) throw new Error("There is no account yet.");
-        c.done({ agent: await giveFace(call, c.facts.how, want, key) });
+        c.done({ agent: await giveFace(call, c.facts.how, want, key, (id) => { mine = id; }) });
       } catch (e) {
         busy = false;
         input.readOnly = false;

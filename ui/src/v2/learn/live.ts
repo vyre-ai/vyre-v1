@@ -9,7 +9,7 @@ interface Perms { scripts: string[]; mcpServers: { name: string; target: string;
 interface Own { skillId: string; name: string; label?: string; description: string; source: string; origin: string; version?: string; projectId?: string; agents: string[]; enabled: boolean; perms: Perms; sharedWith: string[]; updatedAt: number }
 interface Card { skillId: string; name: string; label?: string; description: string; sharerName: string; toSpace: boolean; source: string; perms: Perms; state: "waiting" | "added" | "not_now"; growth: string[]; agents: string[]; enabled: boolean; updatedAt: number }
 interface Space { skillId: string; name: string; label?: string; description: string; source: string; version?: string; enabled: boolean; perms: Perms; updatedAt?: number }
-interface Page { mine: Own[]; waiting: Card[]; space: Space[]; agents: { agentId: string; name: string }[]; me: string }
+interface Page { mine: Own[]; waiting: Card[]; shared?: Card[]; space: Space[]; agents: { agentId: string; name: string }[]; me: string }
 interface Row { key: string; kind: string; name: string; title: string; scope: "mine" | "space" | "agent"; connectionId?: string; owner?: string; agentId?: string; share: string[]; address: string; enabled: boolean; health: string; healthNote?: string; tools?: number; usedAt?: number; usedBy: string[]; keys: string[] }
 interface Home { mine: Row[]; space: Row[]; agents: Row[] }
 
@@ -40,6 +40,7 @@ function skillItem(base: { id: string; name: string; line: string; by: Who; reac
   return {
     id: base.id, kind: "skill", name: base.name, line: base.line, by: base.by, reach: base.reach, who: REACH_WORDS[base.reach], state: base.state,
     used: 0, worked: 0, failed: 0, last: base.last, parts: [], needs: { keys: base.perms.vaultKeys, hosts, knows: [] }, agents: base.agents, versions: [], suggestions: [],
+    ...(base.perms.scripts.length ? { scripts: base.perms.scripts.length } : {}),
     ...(base.origin ? { origin: "outside" as const, ...(base.link ? { link: base.link } : {}) } : {}),
   };
 }
@@ -61,6 +62,8 @@ export function skillsOut(answer: unknown): Item[] {
   const out: Item[] = [];
   for (const s of p.mine ?? []) out.push(skillItem({ id: s.skillId, name: s.label || s.name, line: s.description, by: me, reach: reachOf(s.sharedWith, s.projectId), state: s.enabled ? "inuse" : "retired", perms: s.perms, agents: agentsOf(s.agents, agents), last: ago(s.updatedAt) }));
   for (const c of p.waiting ?? []) out.push(skillItem({ id: c.skillId, name: c.label || c.name, line: c.description, by: who(c.sharerName, c.sharerName), reach: "me", state: fromLink(c.source) ? "held" : "draft", perms: c.perms, agents: agentsOf(c.agents, agents), last: "not yet", origin: fromLink(c.source), ...(fromLink(c.source) ? { link: c.source.replace(/^[a-z]+:/, "") } : {}) }));
+  // added ones only: a dismissed one stays away, as before
+  for (const c of p.shared ?? []) if (c.state === "added") out.push(skillItem({ id: c.skillId, name: c.label || c.name, line: c.description, by: who(c.sharerName, c.sharerName), reach: "me", state: c.enabled ? "inuse" : "retired", perms: c.perms, agents: agentsOf(c.agents, agents), last: ago(c.updatedAt) }));
   for (const s of p.space ?? []) out.push(skillItem({ id: s.skillId, name: s.label || s.name, line: s.description, by: who("space", "An admin"), reach: "everyone", state: s.enabled ? "inuse" : "retired", perms: s.perms, agents: agentsOf(["*"], agents), last: ago(s.updatedAt) }));
   return out;
 }

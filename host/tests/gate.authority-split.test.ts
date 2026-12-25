@@ -700,3 +700,31 @@ test("files.move: the agent doing the move and the person it works for are not n
   assert.equal(await m({ folderId: "fld_from", toParentId: "fld_to" }, seed), true, "somebody else");
 });
 
+
+test("Dashboard, TV and numbers: an agent's change waits for a person once the chat has read outside words", async () => {
+  const after = w("gate.after_outside");
+  const read = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread: "thr_read" } as never;
+  const clean = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread: "thr_clean" } as never;
+  assert.equal(await after({}, read), true);
+  assert.equal(await after({}, clean), false);
+  assert.equal(await after({}, person), false, "a person's own press");
+  assert.equal(await after({}, setup), false);
+});
+
+test("a TV slide: an agent's waits for a person while a TV is on, or when the TVs can not be read", async () => {
+  const clean = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread: "thr_clean" } as never;
+  const tvs = (table: boolean, on: boolean) =>
+    moduleWhens(new Map(), () => ({ all: (sql: string) => (sql.includes("sqlite_master") ? (table ? [1] : []) : on ? [1] : []) }) as never, answers)["gate.tv_slide_shown"]!;
+  assert.equal(await tvs(true, true)({}, clean), true);
+  assert.equal(await tvs(true, false)({}, clean), false);
+  assert.equal(await tvs(false, false)({}, clean), false);
+  assert.equal(await tvs(true, true)({}, person), false);
+  assert.equal(await w("gate.tv_slide_shown")({}, clean), true, "nothing to read the TVs from");
+});
+
+test("the Dashboard draft: a person's own press passes, an agent's change does not pass as theirs", async () => {
+  const own = w("gate.persons_draft");
+  const agent = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread: "thr_clean" } as never;
+  assert.equal(await own({}, person), false);
+  assert.equal(await own({}, agent), true);
+});

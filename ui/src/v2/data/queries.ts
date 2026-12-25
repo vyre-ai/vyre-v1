@@ -15,6 +15,8 @@ export interface ColDef {
   money?: Flag;
   date?: "rel" | "abs";
   ty?: ColType; // what a filter may say about it; absent: not filterable
+  choices?: ReadonlyArray<{ key: string; title: string }>; // what a choice may be: the key is saved, the title is shown
+  yesno?: Flag; // a checkbox: saved as true or false
   lo?: Flag; // hidden when the table is narrow
   lo2?: Flag;
   lo3?: Flag;
@@ -30,6 +32,7 @@ export interface ColDef {
   fresh?: string;
   custom?: Flag;
   only?: string;
+  drawn?: Flag; // a column of the sample tables, which have rules of their own (seats are whole, a rating is 1 to 5); never set on a company's own
 }
 
 export interface Filter {
@@ -49,6 +52,7 @@ export interface TableDef {
   fresh: string;
   saved: string;
   own?: Flag; // lives in this Space
+  drawn?: Flag; // one of the sample tables; set by sample.ts only
   down?: Flag; // the source is not answering: Vyre's copy is shown
   readonly?: string; // why it cannot be changed here
   locked?: Record<string, string>; // columns that cannot be changed here, and why
@@ -173,11 +177,9 @@ export type Queries = SignQueries & {
   "data.add-column": Q<{ id: string; key: string; name?: string; agent: string; text?: string }, { ok: boolean }>;
   "data.save-view": Q<{ id: string; name: string }, { ok: boolean }>;
   "data.move-table": Q<{ id: string }, { ok: boolean }>;
-  "data.make-table": Q<{ text: string }, { ok: boolean }>;
   "data.dnc-add": Q<{ name: string; why: string }, { ok: boolean }>;
   "data.note": Q<{ text: string }, { ok: boolean }>;
   "data.restore": Q<{ mount: string; file: string; when: string }, { ok: boolean }>;
-  "data.mount": Q<{ text: string }, { ok: boolean }>;
   "data.retry": Q<{ id: string }, { ok: boolean }>;
 };
 export type QueryName = keyof Queries;

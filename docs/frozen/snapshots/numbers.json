@@ -1,14 +1,14 @@
 {
   "module": "numbers",
   "capabilities": {
-    "numbers.approve@1": "ce86b728404b68ef11afa65fa3e7714a3bfc48aad416a105aae278dccf337b87",
-    "numbers.dismiss@1": "6604479c9289b327cb107a8d86d2c0b44d368404ca4a627ce639349167ef536c",
+    "numbers.approve@1": "3a92c179611e03f83b600bd33bb6e669ca0a0495672df22c31ece0cd5cae2fb9",
+    "numbers.dismiss@1": "e3589722e9d9f8bdc20afb7e3ad605d9116cf0e43830d3a7d6b4692f07cfa38c",
     "numbers.get@1": "f06a11f7619836ae15f5b2eedd06a5d906e46c426bbd3797afe51bc7a3a08e32",
     "numbers.list@1": "51d8d6fbf6eaceee647545fde17e90c330d080a8a8ac388086136bc7a535eb44",
-    "numbers.mine@1": "0394d8d27bb96d440db616b490d2a96047c770a523c93c7e8c8114d3b7add9be",
+    "numbers.mine@1": "6f8f48c8a81ace895b2a3d682dbf18eda4cd9e285015649b614f1e209ab780da",
     "numbers.suggest@1": "1395064e23ff15449df2c926f4459b13ebc09cb937b5cfc94492cb9b32a3eb86",
     "numbers.things@1": "90c89e7f36c8bc6f0ed07f437d932ce7a14c989c03ce151d73b50cf854c42257",
-    "numbers.type@1": "db9aedb3c7f0cfc92f98e1c5769b7bf596a09ce286380ead0d09d02212fcdab4",
+    "numbers.type@1": "2a618bf85ba9e2e8e54c582450ae85570dfd3b7f8288dffa79cfc2c815b6bebc",
     "numbers.value@1": "80d31fe38a3f085bf58f5c97d669210098969abc16fdf9b1832a98eb9d00c62a"
   },
   "events": {

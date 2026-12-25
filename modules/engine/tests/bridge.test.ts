@@ -508,6 +508,19 @@ test("a failed reply carries why the engine failed, and nothing when the engine 
   );
 });
 
+test("the program's words under another code are on no card and in no log line either", async () => {
+  for (const code of ["engine.model_unavailable", "provider.rate_limited"]) {
+    const warns: unknown[] = [];
+    const s = setup({
+      script: [{ type: "error", code, message: 'selected model not found: "we will let Noah go on Friday"' }],
+      log: { warn: (m, a) => warns.push([m, a]) },
+    });
+    await s.say("Go");
+    assert.match(JSON.stringify(warns), /a turn failed/, code);
+    assert.doesNotMatch(JSON.stringify([warns, s.chat]), /Noah/, code);
+  }
+});
+
 test("what the engine's program printed is in no message and no log line of a failed reply: it can quote what only one person may read", async () => {
   const warns: unknown[] = [];
   const s = setup({

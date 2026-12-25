@@ -34,7 +34,7 @@ export const brain: LiveMap = {
     // a pick may be saved under the short name (sonnet) of the row it runs
     const inUse = models.find((m) => m.model === picked?.model || (picked?.model !== undefined && m.alias === picked.model))?.model;
     return {
-      models: models.map((m) => ({ id: m.model, name: m.title, provider: m.provider })),
+      models: models.map((m) => ({ id: m.model, name: m.title, provider: m.provider, ...(m.isDefault ? { isDefault: true } : {}) })),
       accounts: accounts.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", ...(a.provider ? { provider: a.provider } : {}) })),
       model: inUse ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? "",
       account,

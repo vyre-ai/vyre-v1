@@ -1,2 +1,0 @@
-- When a person's plan is full, the paid key they chose as backup is used at once, also when they have other keys. The work no longer stops to ask about a key they did not choose. An account chosen as backup waits until the person's other plans are full.
-- Work that may not use a person's plan, such as a routine or an automation, uses their main key first and the backup after it.

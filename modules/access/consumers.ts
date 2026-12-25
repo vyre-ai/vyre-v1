@@ -12,6 +12,7 @@ import { ON_TASK } from "../../lib/trust.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { keptByItsPerson, ownerRowAfterHandover } from "./handlers/share.ts";
+import { freshStartAccess } from "./handlers/fresh-start.ts";
 import { takenOut } from "./taken-out.ts";
 import {
   AccessStore,
@@ -1064,6 +1065,8 @@ function handOnWhatLivedUnder(ctx: AccessCtx, agentId: string): void {
   );
 }
 export const hostCalls = {
+  /** A fresh start moves an agent's folder: see handlers/fresh-start.ts. */
+  "access.fresh_start_move": (ctx: Ctx, i: Parameters<typeof freshStartAccess>[1]) => freshStartAccess(ctx, i),
   /**
    * Delete for good (F77): every grant where the agent is the one given access or the thing access is given to, its group memberships and role assignments, its own folder's resource row, and its principal row.
    * The tombstone in the agents module keeps its id from being used again; the audit log keeps who did what.

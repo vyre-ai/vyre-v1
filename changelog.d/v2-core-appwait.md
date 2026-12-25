@@ -1,1 +1,0 @@
-- The desktop app no longer updates ahead of your Spaces. When a Space still runs an older Vyre, the app waits and says which Space it waits for; an app that is already ahead says so once.

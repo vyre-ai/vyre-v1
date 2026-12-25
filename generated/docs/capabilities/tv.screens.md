@@ -17,7 +17,7 @@ The TVs that are on
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/tv/screens |
-| MCP tool | none |
+| MCP tool | tv_screens (records, deferred) |
 | CLI | none |
 | Emits | none |
 

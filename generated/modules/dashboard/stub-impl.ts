@@ -5,7 +5,7 @@ import type { Handlers } from './handlers.ts';
 /** Example answers: the first example output of each capability (used when the host serves a stub module). */
 export const handlers: Handlers<HandlerCtx> = {
   "dashboard.discard": async () => ({"ok":true} as unknown) as never,
-  "dashboard.get": async () => ({"canPublish":true,"mine":true,"page":{"items":[{"name":"Booked call","size":28,"x":1,"y":1}],"links":[{"from":"Booked call","to":"Booked call","verb":"brings"}]},"zone":"example"} as unknown) as never,
+  "dashboard.get": async () => ({"canPublish":true,"draftAt":1760000000000,"mine":true,"page":{"items":[{"name":"Booked call","size":28,"x":1,"y":1}],"links":[{"from":"Booked call","to":"Booked call","verb":"brings"}]},"zone":"example"} as unknown) as never,
   "dashboard.publish": async () => ({"ok":true} as unknown) as never,
-  "dashboard.save": async () => ({"ok":true} as unknown) as never,
+  "dashboard.save": async () => ({"draftAt":1760000000000,"ok":true} as unknown) as never,
 };

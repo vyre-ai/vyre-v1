@@ -7,6 +7,7 @@ import { when } from "../files/view.ts";
 import { closestEl, esc as E, motionOK, setMarkup } from "./dom.ts";
 import { w } from "./dom.ts";
 import type { LivePage, PageVersion } from "./types.ts";
+import { shape } from "../shape.ts";
 
 /** Only an address a server of this product hands out: https, or a Space on this computer. No sign-in in it. */
 export function pageUrlOk(raw: string): boolean {
@@ -45,7 +46,7 @@ export function mountLivePage(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hi
     root.classList.toggle("dark", ctx.theme === "dark");
     if (failed || !page) {
       stage.hidden = true;
-      setMarkup(head, failed ? `<p class="oth">${E(failed)} ${w("retry", "Try again")}</p>` : `<p class="grey">Opening the page.</p>`);
+      setMarkup(head, failed ? `<p class="oth">${E(failed)} ${w("retry", "Try again")}</p>` : shape("rows", 3));
       return;
     }
     stage.hidden = false;

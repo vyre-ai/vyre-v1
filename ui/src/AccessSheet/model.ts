@@ -482,7 +482,7 @@ export function pickFromEntry(e: AccessEntry, c: RoleContext): AccessPick {
     key: ek(e),
     kind,
     id: e.id,
-    name: e.assistant === true ? "Assistant" : e.name,
+    name: e.name,
     ...(sub === undefined ? {} : { sub }),
     ...(e.assistant === true ? { assistant: true } : {}),
     role: defaultRole(kind, c),
@@ -984,7 +984,7 @@ export function accessSubtitle(type: ShareItemType, count: number, label?: strin
 }
 
 export const ASSISTANT_NOTICE = [
-  "Your Assistant can't be shared. It holds your sign-ins, your memory and what you ask it, and only you see those.",
+  "Your agent can't be shared. It holds your sign-ins, your memory and what you ask it, and only you see those.",
   "To give others an agent like it, make a new agent for the Space and share that one.",
 ] as const;
 

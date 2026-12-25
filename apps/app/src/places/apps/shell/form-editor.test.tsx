@@ -32,7 +32,7 @@ test("an editor whose saved form is already in hand does not draw the name field
     </AppsDataProvider>,
   );
   assert.doesNotMatch(html, /Form name/, "the first draw is the loading state, not an empty field");
-  assert.match(html, /Loading/);
+  assert.match(html, /data-loading="1"/);
 });
 
 test("a new form, which has nothing to load, draws its fields at once", () => {

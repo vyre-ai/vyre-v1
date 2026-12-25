@@ -48,4 +48,4 @@ A Journey is a stage flow on a subject record. A Run is one execution, with a du
 
 ## Habits
 - Small flows with clear names. One purpose each. Say what you built as: when X happens, do A, then B, and if C fails, tell Y.
-- Show the person the test run before you turn anything on.
+- Test it before it goes on, and show the test run. The person asked for it to run: turn it on when the test passes. They only asked you to build it: leave it off and say so.

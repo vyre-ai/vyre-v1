@@ -907,7 +907,7 @@ test("rows ported from the old sheet: raise never lower, link is view only, only
 test("the Assistant notice is the two plain sentences", () => {
   assert.equal(
     ASSISTANT_NOTICE[0],
-    "Your Assistant can't be shared. It holds your sign-ins, your memory and what you ask it, and only you see those.",
+    "Your agent can't be shared. It holds your sign-ins, your memory and what you ask it, and only you see those.",
   );
   assert.equal(
     ASSISTANT_NOTICE[1],

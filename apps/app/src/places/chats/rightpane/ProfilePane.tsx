@@ -28,7 +28,8 @@ export interface ProfileTab {
 
 /** The tab for a face: one per person or agent, opening it again finds it. */
 export function profileTab(id: string, name: string, kind: ProfileTab["kind"]): ProfileTab {
-  return { key: `profile:${id}`, id, title: kind === "assistant" ? "Assistant" : (name.split(/\s+/)[0] ?? name), kind };
+  // your own agent goes by its whole name; anyone else by the first word
+  return { key: `profile:${id}`, id, title: kind === "assistant" ? name : (name.split(/\s+/)[0] ?? name), kind };
 }
 
 /** Adds a tab, or finds the one already open. */
@@ -117,7 +118,7 @@ export function ProfilePane({
       />
     );
   if (agentPane) return <ChatRightPane data={agentPane} embedded open onToggle={() => undefined} />;
-  const shown = tab.kind === "assistant" ? "Assistant" : name;
+  const shown = name;
   const line = "Member";
   const row = (label: string, value: string | number | undefined): ReactElement | null =>
     value === undefined || value === "" ? null : (
@@ -140,7 +141,7 @@ export function ProfilePane({
           person
             ? line
             : roleLine(
-                tab.kind === "assistant" ? "Assistant" : "Agent",
+                tab.kind === "assistant" ? "Chief of Staff" : "Agent",
                 agent?.role ?? (tab.kind === "assistant" ? "Yours, private to you" : undefined),
               )
         }

@@ -14,6 +14,7 @@ import { fileEventWords } from "../../../../../../lib/words/files.ts";
 import type { FileWords } from "../../../../../../lib/words/files.ts";
 import { agentForPerson, markedAgent, namesItsPerson } from "../../../../../../lib/words/agent-name.ts";
 import { belowPhone } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 export type Access = "on" | "redact" | "off";
 export interface LayerMarkRow {
@@ -494,7 +495,7 @@ export function RedactPanel({
   if (!l)
     return (
       <View style={[s.panel, narrow && s.sheet]} testID="rx-panel">
-        <Text style={s.quiet}>Loading…</Text>
+        <Quiet />
       </View>
     );
   const needs = l.state === "needs_review",

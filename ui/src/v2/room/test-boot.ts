@@ -13,7 +13,7 @@ export const settle = async (): Promise<void> => {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 };
 
-export async function boot(opts: { start?: string[]; data?: SurfaceCtx["data"]; id?: string } = {}): Promise<{ room: Room; sample: SampleData; paints: () => number; actions: { type: string; [k: string]: unknown }[]; opened: unknown[] }> {
+export async function boot(opts: { start?: string[]; data?: SurfaceCtx["data"]; id?: string } = {}): Promise<{ room: Room; sample: SampleData; paints: () => number; actions: { type: string; [k: string]: unknown }[]; opened: unknown[]; clock: ReturnType<typeof createTestClock> }> {
   const sample = createSampleData();
   const clock = createTestClock();
   const actions: { type: string; [k: string]: unknown }[] = [];
@@ -22,7 +22,7 @@ export async function boot(opts: { start?: string[]; data?: SurfaceCtx["data"]; 
   let n = 0;
   const room = createRoom(ctx, () => n++);
   await room.ready;
-  return { room, sample, paints: () => n, actions, opened };
+  return { room, sample, paints: () => n, actions, opened, clock };
 }
 
 export const q = (room: Room, cls: string): VNode[] => findAll(room.tree(), (v) => hasCls(v, cls));

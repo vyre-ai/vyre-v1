@@ -9,6 +9,7 @@ import { useProjectPageData } from "../data.tsx";
 import { SPEC_CHOICES, VIEWS, kindOf, liveDescription, liveReady, liveTitle, revisionLine } from "./model.ts";
 import type { PageTemplate, Revision, TypeName, View as LiveView } from "./model.ts";
 import type { LiveAttrs } from "./LiveBlockView.tsx";
+import { Quiet } from "../../../../../../../ui/src/States/Quiet.tsx";
 
 /** One choice among a few: a select (the owner banned pill filters). Off the web, where there is no select element, the choices are a short column of radio rows. */
 function Select<T extends string>({
@@ -283,7 +284,7 @@ export function HistorySheet({
       </Text>
       <ScrollView style={s.hist} testID="overview-history-list">
         {rows === null ? (
-          <Text style={s.note}>Loading…</Text>
+          <Quiet size={16} />
         ) : (
           rows.map((r, i) => {
             const who = r.by === me ? "you" : d.nameOf(r.by);
@@ -387,7 +388,7 @@ export function TemplateSheet({
     >
       <Text style={s.note}>This replaces the blocks on this page. The current page stays in the history.</Text>
       {list === null ? (
-        <Text style={s.note}>Loading…</Text>
+        <Quiet size={16} />
       ) : (
         list.map((t) => (
           <Row

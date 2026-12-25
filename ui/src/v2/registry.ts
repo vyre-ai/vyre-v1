@@ -69,9 +69,12 @@ export function createRegistry(opts: RegistryOptions = {}): Registry {
       const entry = map.get(name);
       if (!entry) return Promise.reject(new Error(`no surface named ${name}`));
       const p = (async (): Promise<ResolvedSurface> => {
-        await opts.base?.();
-        await entry.css?.();
-        const [module, sample, live] = await Promise.all([entry.load(), entry.sample?.(), entry.live?.()]);
+        const styles = async (): Promise<void> => {
+          await opts.base?.();
+          await entry.css?.();
+        };
+        // asked for together: one after the other, each was one more wait on a slow line
+        const [module, sample, live] = await Promise.all([entry.load(), entry.sample?.(), entry.live?.(), styles()]);
         return {
           entry,
           module,

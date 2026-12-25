@@ -3,6 +3,7 @@
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
 import { called, ownAssistant } from "./called.ts";
 import { pauseOf } from "../pause.ts";
+import { assistantOf } from "../shell/assistant.ts";
 import { plainAnswer, questionMessage, questionTasks } from "./question.ts";
 import { planMessage, planTasks } from "./plan.ts";
 import { accessMessage } from "./access.ts";
@@ -11,6 +12,7 @@ import { needMessage, newestNeeds } from "./needs.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
 import { withReplies } from "./replies.ts";
+import { ownAsk, rememberScope } from "./own-ask.ts";
 import { uploadAttachments } from "../chat-upload.ts";
 import { size } from "../forum/files.ts";
 import type { CapMap } from "../../../../generated/types.ts";
@@ -153,6 +155,7 @@ const threads: LiveMap = {
   out: (raw, input, _also, call) => {
     const project = str(obj(input)["project"]);
     const rows = (raw as CapMap["threads.list"]["out"]).threads;
+    rows.forEach(rememberScope);
     // an id that is no project (project-data.ts): only the chats that carry it, never anyone else's
     const own = rows.filter((t) => t.scopeId === project || t.projectId === project);
     // a chat that belongs to no project is opened as "c:<thread>": its own row alone
@@ -203,20 +206,46 @@ async function withFiles(client: LiveClient, rows: Row[], messages: Message[]): 
   return messages.map((m) => (m.k === "m" && files.has(m.id) ? { ...m, blocks: [...(m.blocks ?? []), ...(files.get(m.id) ?? [])] } : m));
 }
 
+const byTime = (raw: unknown): Row[] => [...(raw as CapMap["chat.messages.list"]["out"]).messages].sort((a, b) => a.threadSeq - b.threadSeq);
+
+/** The messages as a person reads them, before their files and replies are read. */
+function shown(rows: Row[]): Message[] {
+  // a waiting question or plan is its own card: the turn parked on it is not also an Allow or Deny
+  const asked = new Set([...questionTasks(rows), ...planTasks(rows)]);
+  return newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => (m.k === "m" ? { ...m, text: plainAnswer(m.text, rows) } : m));
+}
+
+const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => {
+  const out = raw as CapMap["chat.messages.list"]["out"];
+  const rows = byTime(raw);
+  const messages = shown(rows);
+  // the thread's own row (name, faces) is filled in by the room from the thread list
+  const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages, ...(out.hasMore && rows[0] ? { older: rows[0].threadSeq } : {}) };
+  const filed = client && rows.some((r) => r.attachments?.length) ? withFiles(client, rows, messages) : null;
+  if (!call) return filed ? filed.then((m) => ({ ...view, messages: m })) : view;
+  return Promise.resolve(filed ?? messages).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
+};
+
 const thread: LiveMap = {
   cap: "chat.messages.list",
   input: (i) => ({ threadId: str(obj(i)["thread"]), limit: 80 }),
-  out: (raw, i, _also, call, client) => {
-    const out = raw as CapMap["chat.messages.list"]["out"];
-    const rows = [...out.messages].sort((a, b) => a.threadSeq - b.threadSeq);
-    // a waiting question or plan is its own card: the turn parked on it is not also an Allow or Deny
-    const asked = new Set([...questionTasks(rows), ...planTasks(rows)]);
-    const messages = newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => (m.k === "m" ? { ...m, text: plainAnswer(m.text, rows) } : m));
-    // the thread's own row (name, faces) is filled in by the room from the thread list
-    const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages };
-    const filed = client && rows.some((r) => r.attachments?.length) ? withFiles(client, rows, messages) : null;
-    if (!call) return filed ? filed.then((m) => ({ ...view, messages: m })) : view;
-    return Promise.resolve(filed ?? messages).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
+  out: (raw, i, also, call, client) => {
+    const view = threadOut(raw, i, also, call, client);
+    if (!call) return view;
+    // read side by side: a chat opens no later for it
+    const rows = byTime(raw);
+    const own = ownAsk(call, str(obj(i)["thread"]), shown(rows), [...questionTasks(rows), ...planTasks(rows)]);
+    return Promise.all([view, own]).then(([v, o]) => ({ ...(v as ThreadView), messages: [...(v as ThreadView).messages, ...o] }));
+  },
+};
+
+/** A page further back, made the same way as the newest one. */
+const older: LiveMap = {
+  cap: "chat.messages.list",
+  input: (i) => ({ threadId: str(obj(i)["thread"]), before: Number(obj(i)["before"]), limit: 200 }),
+  out: async (...a) => {
+    const view = (await threadOut(...a)) as ThreadView;
+    return { messages: view.messages, before: view.older ?? null };
   },
 };
 
@@ -401,7 +430,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...messageMaps.act,
@@ -436,6 +465,7 @@ export const maps: LiveMaps = {
     "room.aside.close": { cap: "threads.delete", input: (i) => ({ threadId: str(obj(i)["aside"]) }), out: () => ({ ok: true }) },
     "room.unsay": { cap: "chat.delete_message", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: () => ({ ok: true }) },
     "room.retry": { cap: "engine.turn.retry", input: (i) => ({ turnId: str(obj(i)["turn"]) }), out: () => ({ ok: true }) },
+    "room.warm": { cap: "engine.warm", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => ({ ok: (raw as CapMap["engine.warm"]["out"]).warm }) },
     "room.stop": { cap: "engine.stop", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },
     "room.thread.new": {
       // threads.start and not chat.start: chat.start does not know projectId, and the chat would land outside the project

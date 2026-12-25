@@ -86,9 +86,9 @@ export const GATE_TEXT: Readonly<Record<Exclude<Gate["state"], "ready">, { text:
   no_use: { text: "You can see this item but not use it. Ask for use access first.", fix: "Ask for access" },
   no_ai: { text: "Building a connector runs on your own AI account. Connect one first.", fix: "Connect an AI account" },
   ai_signin: { text: "Your AI account needs signing in again before it can build a connector.", fix: "Sign in again" },
-  no_builder: { text: "Your assistant needs permission to build connectors.", fix: "Allow" },
+  no_builder: { text: "Your agent needs permission to build connectors.", fix: "Allow" },
   ask_admin: {
-    text: "Your assistant needs permission to build connectors. An admin can allow it.",
+    text: "Your agent needs permission to build connectors. An admin can allow it.",
     fix: "Ask an admin",
   },
   asked: { text: "An admin has been asked. This turns on when they allow it.", fix: "Check again" },
@@ -172,7 +172,7 @@ export function blockedNote(u: UsedBy): string | undefined {
 }
 
 /** Said before any press that also allows the assistant to build connectors (the first-page card says it on the server side with the same words). */
-export const ALLOW_BUILD_LINE = "Your assistant will be allowed to build connectors.";
+export const ALLOW_BUILD_LINE = "Your agent will be allowed to build connectors.";
 
 /** The gate for a setup that needs the assistant to build connectors, as the one function every door asks: the Vault row, the first page's Set up and the Records and picker doors all end here (gateFor). */
 export function builderGateFor(st: BuilderStatus | null): Gate {
@@ -200,12 +200,12 @@ export async function readyToBuild(
     agentId,
     ...(itemId === undefined ? {} : { itemId }),
   })) as BuilderStatus | null;
-  if (st?.reaches === false) throw new Error("Your assistant cannot open that Vault item, so it cannot set it up.");
+  if (st?.reaches === false) throw new Error("Your agent cannot open that Vault item, so it cannot set it up.");
   const gate = builderGateFor(st);
   if (gate.state === "ready") return;
   if (gate.state === "no_builder") {
     await call("access.connector_builder.grant", { agentId });
     return;
   }
-  throw new Error("Your assistant needs permission to build connectors. An admin can allow it.");
+  throw new Error("Your agent needs permission to build connectors. An admin can allow it.");
 }

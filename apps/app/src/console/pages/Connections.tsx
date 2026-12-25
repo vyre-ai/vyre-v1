@@ -12,6 +12,7 @@ import { Help, Button, TextBox, Note, ReadState, Select, attempt, useAction, use
 import { safeProviderUrl, useIntegrationRows } from "./integration-data.ts";
 import { scopeTokens, selectedVaultHandles } from "./integration-model.ts";
 import { IntegrationObject } from "./integration-object.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 type Connection = CapMap["connections.get"]["out"]["connection"];
 type Connector = CapMap["connectors.get"]["out"]["connector"];
 type VaultItem = CapMap["vault.items.list"]["out"]["items"][number];
@@ -372,7 +373,7 @@ export function ConnectionObject({ id, onBack }: { id: string; onBack(): void })
       >
         <ObjectSection title="Account">
           <Group>
-            <Row title="Connector" note={connector.data?.connector.title ?? "Loading connector…"} />
+            {connector.data ? <Row title="Connector" note={connector.data.connector.title} /> : <Quiet size={16} />}
             <Row title="Owner" note={row.owner.kind === "space" ? data.space.name : owner} />
             <Row title="Scopes" note={row.scopes.join(", ") || "Provider defaults"} />
             <Row title="Last sync" note={row.lastSyncAt ? new Date(row.lastSyncAt).toLocaleString() : "Never"} />

@@ -69,7 +69,9 @@ export const maps: LiveMaps = {
       out: (raw) => {
         const rows = (raw as CapMap['agents.list']['out']).agents;
         knowFaces(rows);
-        return { agents: rows.map((r) => ({ id: r.agentId, name: r.name, assistantOf: r.kind === 'assistant' ? r.ownerId : undefined })) };
+        // whose Chief of Staff each one is: a person who has one marked is not also answered for by an older private agent
+        const chiefOwners = new Set(rows.filter((r) => r.chief === true).map((r) => r.ownerId));
+        return { agents: rows.map((r) => ({ id: r.agentId, name: r.name, assistantOf: r.chief === true || (r.kind === 'assistant' && !chiefOwners.has(r.ownerId)) ? r.ownerId : undefined })) };
       },
     },
     'run.steps': {

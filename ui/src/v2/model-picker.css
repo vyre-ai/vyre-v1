@@ -1,0 +1,9 @@
+/* The list of models (model-picker.ts), in a page or in a popup. Shared tokens only. */
+.v2-model-picker { display: flex; flex-direction: column; min-width: 0; }
+.v2-model-picker .opt { display: flex; flex-shrink: 0; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; scroll-margin-top: 48px; }
+.v2-model-picker .opt:hover { background: var(--hover); }
+.v2-model-picker .opt svg.i { width: 16px; height: 16px; margin-left: auto; flex-shrink: 0; }
+.v2-model-picker .mp-find { box-sizing: border-box; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--hover); color: inherit; font: inherit; font-size: 14px; }
+.v2-model-picker .mp-head { margin: 0; padding: 10px 10px 4px; font-size: 13px; opacity: .7; }
+.v2-model-picker .mp-none { margin: 0; padding: 8px 10px; font-size: 14px; opacity: .7; }
+.v2-model-picker .mp-all { opacity: .7; }

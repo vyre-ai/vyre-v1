@@ -1,1 +1,0 @@
-- Cmd-K: a place found by its name (Vault, Files, Records, Automations, Apps) shows its own icon, not the Settings sliders.

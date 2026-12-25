@@ -2,7 +2,7 @@
 // All state lives inside mountFile. Values from data go through esc(); the preview of an HTML file or a site is a sandboxed frame set by property, never markup.
 import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
-import { AGN, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
+import { AGN, INITIAL, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
 import type { Suggestion, Version, ViewFile } from "./types.ts";
 import { COLS, IMG_FALLBACK } from "./file-types.ts";
 import { loadPeople } from "../files/extras.ts";
@@ -12,9 +12,11 @@ import { canSignFile } from "../sign/model.ts";
 import { mountStrip } from "../sign/strip.ts";
 import type { SignStrip } from "../sign/strip.ts";
 import { drawFile } from "./file-draw.ts";
+import { bindOther, withLink } from "./file-other.ts";
 import { follower } from "./file-follow.ts";
 import { recall } from "./file-work.ts";
 import { DataError } from "../provider/types.ts";
+import { fileBox } from "./file-box.ts";
 import { bindFrame } from "./file-frame.ts";
 import { sender } from "./file-send.ts";
 import { bindImage, stopTimer as stopT, startTimer as startT, paintPlay as paintP, total as totalOf } from "./file-media.ts";
@@ -31,6 +33,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   let paintImg: (() => void) | null = null;
   let sign: SignStrip | null = null;
   let me = "";
+  const box = fileBox((text) => surface.say(text));
   const k: FileScope = {
     get ctx() {
       return ctx;
@@ -69,6 +72,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   const draw = (): void => {
     const at = document.activeElement;
     drawFile(k, { bindImage: () => bindImage(k), bindFrame: () => bindFrame(k) });
+    box.place(root, ctx.ownBox === true);
     // the signing line is its own piece: it goes back under the head as it was
     if (!sign) return;
     root?.querySelector(".sub")?.after(sign.node);
@@ -81,7 +85,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
 
   const fileId = (): string => ctx.id ?? ctx.start?.find((x) => /^[a-z0-9-]+$/.test(x) && !["suggest", "versions", "still", "light", "dark"].includes(x)) ?? "pricing";
   const act = (a: { type: string; [k: string]: unknown }): void => {
-    ctx.onAction(a);
+    if (a.type !== "unsent" || !box.back(String(a["text"]))) ctx.onAction(a);
   };
   const open = (x: { kind: string; id?: string; title?: string }): void => {
     ctx.onOpen(x);
@@ -103,16 +107,9 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     return st;
   };
 
-
   /* ---------- say it ---------- */
   const applyCrop = (g: Suggestion | undefined): void => {
-    if (g?.crop && s) {
-      s.cropped = true;
-      s.zoom = 1;
-      s.px = 0;
-      s.py = 0;
-      s.fitMode = true;
-    }
+    if (g?.crop && s) Object.assign(s, { cropped: true, zoom: 1, px: 0, py: 0, fitMode: true });
   };
   const follow = follower(k, {
     draw,
@@ -326,6 +323,8 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
         if (gone) return;
         for (const [id, p] of people) AGN[id] ??= p.name;
         me = (who as { id?: string } | null)?.id ?? "";
+        /* "You" wears the first letter of the person's own name */
+        if (people.has(me)) INITIAL["jordan"] = (people.get(me)!.name[0] ?? "").toUpperCase();
         f = { ...f, vers: told(f.vers, me, ctx.now()) };
       }
     }
@@ -342,6 +341,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       el.append(none);
       return;
     }
+    if ((f = await withLink(ctx, f)) && gone) return;
     follow.stop();
     s = fresh(f);
     act({ type: "title", title: f.name });
@@ -353,6 +353,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     root.className = "vvw" + (ctx.theme === "dark" ? " dark" : "") + (motionOK() && !(ctx.start ?? []).includes("still") ? "" : " still");
     el.append(root);
     wire();
+    bindOther(root, () => ctx, f, ac.signal);
     if (canSignFile(f.name)) sign = mountStrip(el, () => ctx, { fileId: f.id, name: f.name });
     draw();
     if (s.playing && f.media) startTimer();
@@ -362,12 +363,13 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   };
   void load();
 
-  return {
+  const surface: Required<Pick<Surface, "say">> & Surface & { hint(): string } = {
     update(p: Partial<SurfaceCtx>): void {
       const idBefore = fileId();
       ctx = { ...ctx, ...p };
       if (root) root.classList.toggle("dark", ctx.theme === "dark");
       if (fileId() !== idBefore) void load();
+      else box.place(root, ctx.ownBox === true);
     },
     say(text: string, files?: File[]): boolean {
       // files cannot be added from here yet: they stay on the box, with the words
@@ -394,5 +396,5 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       el.replaceChildren();
     },
   };
+  return surface;
 }
-

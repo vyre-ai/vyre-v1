@@ -22,8 +22,10 @@ export interface Keeper {
   id: string;
   name: string;
   face: string;
-  /** a person's own assistant, and whose */
+  /** a person's own agent (kind assistant), and whose */
   assistant: boolean;
+  /** their Chief of Staff; a server from before says none */
+  chief?: boolean;
   ownerId: string;
 }
 export interface Actions {

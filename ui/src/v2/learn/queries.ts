@@ -49,6 +49,8 @@ export interface AgentSwitch {
   on: boolean;
 }
 export interface Item {
+  /** How many scripts a shared skill brings */
+  scripts?: number | undefined;
   id: string;
   kind: Kind;
   name: string;

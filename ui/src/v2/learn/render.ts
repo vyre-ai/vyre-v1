@@ -61,20 +61,20 @@ const openSug = (v: View, it: Item) => (it.suggestions || []).filter((s) => !v.s
 
 export function doneWords(it: Item): string {
   switch (it.state) {
-    case "inuse": return it.used ? `used ${it.used} times, ${LW(it.last)}` : "Active, no use counted yet";
+    case "inuse": return it.used ? `used ${it.used} times, ${LW(it.last)}` : "Active";
     case "trial": return `Testing: ${it.worked} of ${it.tries || it.used} worked`;
     case "draft": return "Draft, not active yet";
-    case "held": return "Testing, sending steps held";
+    case "held": return "Waiting for you";
     case "stale": return `Outdated: not used in ${it.idle || 60} days`;
     default: return `Archived ${it.retiredOn || ""}`.trim();
   }
 }
 export function stateWords(it: Item): string {
   switch (it.state) {
-    case "inuse": return it.used ? `Active. Used ${it.used} times, ${LW(it.last)}.` : "Active. No use counted yet.";
+    case "inuse": return it.used ? `Active. Used ${it.used} times, ${LW(it.last)}.` : "Active.";
     case "trial": return `Testing: ${it.worked} of ${it.tries || it.used} worked.`;
-    case "draft": return `Draft. ${it.by.name} wrote it and it is not active yet.`;
-    case "held": return "Testing, and its sending steps are held until you allow them once.";
+    case "draft": return it.by.agent ? `Draft. ${it.by.name} wrote it and it is not active yet.` : "Waiting for you. Your agents do not use it yet.";
+    case "held": return "Waiting for you. Your agents do not use it yet.";
     case "stale": return `Outdated. Not used in ${it.idle || 60} days.`;
     default: return `Archived${it.retiredOn ? " on " + it.retiredOn : ""}. Kept, never loaded.`;
   }
@@ -120,12 +120,24 @@ export function viewKnow(v: View): string {
 const agentsLine = (it: Item) => it.agents.map((a) => `<button class="ag${a.on ? "" : " off"}" data-a="agtog" data-id="${esc(it.id)}" data-v="${esc(a.id)}" aria-pressed="${a.on}">${face({ id: a.id, name: a.name, agent: true })}<span>${esc(a.name)}${a.on ? "" : " is off"}</span></button>`).join("");
 const tool = (t: string, e: string) => `<div class="tl two"><span class="nm">${esc(t)}</span><span class="ef${e === "sends" || e === "spends" ? " am" : ""}">${esc(e)}</span></div>`;
 
+const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
+/** What a skill from somebody else asks for, only from what it lists itself */
+function asks(it: Item): string {
+  const { hosts, keys } = it.needs, n = it.scripts ?? 0;
+  const parts = [
+    ...(hosts.length ? [`to reach ${listed(hosts)}`] : []),
+    ...(keys.length ? [`to use the ${keys.length > 1 ? "keys" : "key"} ${listed(keys)}`] : []),
+    ...(n ? [`to run ${n > 1 ? `${n} scripts` : "a script"} it brings`] : []),
+  ];
+  return `${parts.length ? `It asks ${listed(parts)}.` : "It lists no key, no address and no script."} If you add it, all your agents can use it.`;
+}
+
 function moment(v: View, it: Item): string {
   void v;
   const by = it.by.name;
-  if (it.state === "draft") return `<p class="gist big">${esc(by)} did this three times the same way, then wrote it down. It is a draft until you decide.</p><div class="acts">${btn("keep", "Save", it.id, "pri")}${btn("first", "Edit", it.id)}${btn("notnow", "Dismiss", it.id)}</div>`;
+  if (it.state === "draft") return `<p class="gist big">${it.by.agent ? `${esc(by)} did this three times the same way, then wrote it down. It is a draft until you decide.` : `${esc(by)} shared this with you. ${esc(asks(it))}`}</p><div class="acts">${btn("keep", "Save", it.id, "pri")}${btn("first", "Edit", it.id)}${btn("notnow", "Dismiss", it.id)}</div>`;
   if (it.state === "trial") return `<p class="gist big">${esc(by)} uses it and Vyre counts how it goes. You can ${pw("trust", "Mark as active", it.id)} or ${pw("retire", "Archive", it.id)}.</p>`;
-  if (it.state === "held") return `<p class="gist big">This came from outside, from a link: ${esc(stripBidi(it.link))}. It reads your Leads table and writes first emails. It could also send email and post to one outside address. Both of those are held.</p><div class="acts">${btn("allow", "Allow", it.id, "pri")}${btn("retire", "Deny", it.id)}</div>`;
+  if (it.state === "held") return `<p class="gist big">This came from outside, from a link: ${esc(stripBidi(it.link))}. ${esc(asks(it))}</p><div class="acts">${btn("allow", "Allow", it.id, "pri")}${btn("retire", "Deny", it.id)}</div>`;
   if (it.state === "stale") return `<p class="gist big">${esc(stateWords(it))} ${esc(it.why || "")}</p><div class="acts">${btn("retire", "Archive", it.id, "pri")}${btn("bring", "Mark as active", it.id)}${btn("first", "Ask " + by + " to update it", it.id)}</div>`;
   if (it.state === "retired") return `<p class="gist big">${esc(stateWords(it))} ${esc(it.why || "")} ${pw("bring", "Restore", it.id)}.</p>`;
   const ch = it.versions.find((x) => x.before);
@@ -160,7 +172,7 @@ export function itemPage(v: View, it: Item): string {
   const sent = v.sentTo && v.sentTo.id === it.id ? ` ${esc(v.sentTo.text)}` : peer ? ` ${pw("sendto", "Send it to " + peer, it.id)}.` : "";
   const who = `<p class="wh">${esc(whoSays(it))} Change to ${reachBtns}.${sent}</p>${shareAsk}${sendTo}${it.projectCopy ? `<p class="wh dim">${esc(it.projectCopy)}. ${pw("dif", "See the difference", it.id + ":proj")}.</p>${v.diff[it.id + ":proj"] ? diffBox("Write two lines that answer what they said", "Write one line, then the booking link") : ""}` : ""}<div class="ags">${agentsLine(it)}</div>`;
   const recent = (it.recent || []).map((r) => `<button class="lg" data-a="ledger" data-id="${esc(r.ref)}"><span>${esc(r.when)}</span><span>${esc(r.who)}: ${esc(r.what)}</span><span class="dim">${r.ok ? "worked" : "failed"}</span></button>`).join("");
-  const usage = it.used ? `<p class="wh">Used ${it.used} times. ${it.worked} worked${it.failed ? `, ${it.failed} failed` : ""}. ${esc(cap(LW(it.last)))}, by ${esc(it.by.name)}.</p>${recent}` : '<p class="wh dim">Not used yet.</p>';
+  const usage = it.used ? `<p class="wh">Used ${it.used} times. ${it.worked} worked${it.failed ? `, ${it.failed} failed` : ""}. ${esc(cap(LW(it.last)))}, by ${esc(it.by.name)}.</p>${recent}` : "";
   const vs = it.versions.map((x, i) => `<div class="vr"><div class="v1"><b>${esc(x.id)}</b> ${esc(x.when)}, ${esc(x.by.name)}. ${esc(x.why)}</div><div class="v2">${x.before ? pw("dif", v.diff[it.id + ":" + x.id] ? "Hide the difference" : "See the difference", it.id + ":" + x.id) : ""}${i > 0 ? " " + pw("restore", "Restore", it.id + ":" + x.id) : '<span class="dim">current</span>'}</div>${x.before && v.diff[it.id + ":" + x.id] ? diffBox(x.before, x.after || "") : ""}</div>`).join("");
   const sugs = sug.map((s) => `<div class="vr sg"><div class="v1"><b>Suggested</b> by ${esc(s.by.name)}: ${esc(s.line)}</div><div class="v2">${pw("dif", "See the difference", it.id + ":" + s.id)}</div>${v.diff[it.id + ":" + s.id] ? diffBox(s.before, s.after) : ""}<div class="acts">${btn("take", "Accept", it.id + ":" + s.id, "pri")}${btn("nosug", "Reject", it.id + ":" + s.id)}</div></div>`).join("");
   const lead = /^Brought in/.test(it.line) ? "Read first by" : it.kind === "connection" ? "Connected by" : it.kind === "app" ? "Learned by" : "Written by";
@@ -172,7 +184,7 @@ export function itemPage(v: View, it: Item): string {
     ${sec(it.kind === "skill" ? "Steps" : "Tools", partsOf(v, it) + (it.kind === "app" ? `<div class="more">${pw("learn", "See how it was learned", it.id)}.</div>` : ""))}
     ${sec("Requires", needs)}
     ${sec("Shared with", who)}
-    ${sec("Usage", usage)}
+    ${usage ? sec("Usage", usage) : ""}
     ${sec("Version history", sugs + vs)}
     ${v.msg ? `<div class="find-n">${esc(v.msg)}</div>` : ""}<div class="padb"></div>`;
 }

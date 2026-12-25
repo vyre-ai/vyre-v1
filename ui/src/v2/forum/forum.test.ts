@@ -6,7 +6,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
 import type { Named, Post } from "./queries.ts";
-import { one } from "./render.ts";
+import { one, type View } from "./render.ts";
+import { hint, openers } from "./says.ts";
 
 test.after(closeBrowser);
 const NOW = "2026-12-17T09:00:00Z";
@@ -432,4 +433,17 @@ test("the box beside a chat lists names after @, and Enter picks one without pos
   assert.deepEqual((await s.calls()).filter((c) => c.kind === "act"), []);
   assert.deepEqual(s.errors(), []);
   await s.close();
+});
+
+test("a post in a topic says who reads it, and never names a project", () => {
+  const says = (audience: "everyone" | "people" | "me") => {
+    const post = { postId: "pst_a", rootId: "pst_a", place: "topic", topic: { topicId: "top_1", name: "Prices", for: audience }, by: { kind: "person", id: "ada" }, body: "Hi", createdAt: 0, reactions: [] } as Post;
+    const who = { me: "ada", names: new Map([["ada", { id: "ada", name: "Ada", kind: "person" } as Named]]), pages: new Set<string>(), projects: new Map<string, string>(), now: 0, scope: "" };
+    const v: View = { side: { list: new Map(), fresh: null }, who, at: "pst_a", posts: null, more: false, page: { post, above: [], replies: [] }, failed: "", open: new Set(), stamp: "pst_a", allReplies: false };
+    assert.match(one(v, post), /in Prices/);
+    return [hint(v), openers(v)];
+  };
+  assert.deepEqual(says("everyone"), ["Reply to Ada. Everyone sees it.", "Everyone who works here can open this. Guests cannot."]);
+  assert.deepEqual(says("people"), ["Reply to Ada. Only the people in this topic see it.", "Only the people in this topic can open this."]);
+  assert.deepEqual(says("me"), ["Reply to Ada. Only you see it.", "Only you can open this."]);
 });

@@ -7,7 +7,7 @@ export const STORAGE_PREFIX = "vyre-ui:";
 export const RECENT_KEY = "ask:recent";
 export const RECENT_MAX = 4;
 export const NARROW_PARENT_PX = 230;
-export const ASSISTANT_NOTE = "Your assistant in this Space";
+export const ASSISTANT_NOTE = "Your Chief of Staff";
 export const SUGGESTED_NOTE = "Tied to this";
 
 /** In-memory storage; also the fallback when the browser blocks localStorage. */
@@ -191,7 +191,7 @@ export function pickerEntries(input: PickerInput): PickerEntry[] {
     out.push({ kind: "head", label: "Recent" }, ...recent.map((agent) => entry(agent, "")));
   }
   if (assistant !== null && assistant !== input.suggested) {
-    out.push({ kind: "head", label: "Assistant" }, entry(assistant, ""));
+    out.push({ kind: "head", label: "Chief of Staff" }, entry(assistant, ""));
   }
   if (rest.length > 0) {
     out.push({ kind: "head", label: "Agents" }, ...rest.map((agent) => entry(agent, "")));

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ownAgent } from "../../fixtures/own-agent.ts";
 import { bootOn, KEYS, PASSWORD, SPACE, type Data, type Reply } from "./agent-folder-rig.ts";
 
 test("a private agent's folder is open to its person and that agent only, and a team agent's folder stays as it is", async () => {
@@ -68,8 +69,8 @@ test("a private agent's folder is open to its person and that agent only, and a 
     type A = { id: string; folderId: string };
     const assistantOf = (person: string): A =>
       d.db!.all(`SELECT id, folderId FROM agents_agent WHERE ownerId = ? AND kind = 'assistant'`, person)[0] as A;
-    const end = Date.now() + 10_000;
-    while (!assistantOf(ruby.id) && Date.now() < end) await d.hooks!.pump();
+    await ownAgent((cap, input) => ok(cap, input, ruby.token));
+    await d.hooks!.pump();
     const privateOnes: [string, A][] = [
       ["Assistant", assistantOf(ruby.id)],
       ["only me agent", { id: diary.agentId, folderId: diary.folderId }],

@@ -1,3 +1,0 @@
-- An automation can no longer change what stands on a page others can see when an agent wrote any part of it, changed what starts it or the way through its steps, or started it. That also goes for taking a file away from such a page. The run stops there and says why. An automation a person wrote and started works as before. If an agent changed the start, set it yourself and the automation is yours again.
-- An agent that read a mail, page or file from outside now also asks first when it gives somebody access through an automation it wrote. Before, only doing it directly asked. It asks once.
-- When an agent changed something around a step of your automation and you put the step back as you wrote it, the step is yours again.

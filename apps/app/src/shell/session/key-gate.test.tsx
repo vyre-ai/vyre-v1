@@ -349,3 +349,15 @@ test("the hand-over after a password sign-in says why it failed instead of hidin
   );
   assert.equal(kept, 1);
 });
+
+test("a server that refuses the key (Docker reached as localhost) opens the app at the first look, and the key is not sent to it", async () => {
+  const { gateState } = await import("./KeyGate.tsx");
+  const never = async (): Promise<never> => assert.fail("nothing more is asked after a no");
+  assert.equal(await gateState({ own: true, restored: true, status: async () => "refused", rehand: never, passwordKey: never }), "open");
+  const sent: string[] = [];
+  const f = (async (url: string) => (sent.push(url), new Response("{}", { status: 403 }))) as unknown as typeof fetch;
+  await keepKey(new Uint8Array(32).fill(5), "t");
+  assert.equal(await rehandKey("http://localhost:7777", "t", f), false);
+  assert.deepEqual(sent, ["http://localhost:7777/local/vault/key/status"]);
+  forgetKey();
+});

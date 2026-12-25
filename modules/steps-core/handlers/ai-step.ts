@@ -268,7 +268,7 @@ async function taskStep(env: StepEnv, node: StepNode, cfg: Rec, call: StepCall, 
       if (u?.usable === false)
         throw stepError(
           "validation.precondition_failed",
-          `A Space automation cannot give work to a person's Assistant or to an agent on someone's own computer: choose a team agent in "${title}".`,
+          `A Space automation cannot give work to a person's own agent or to an agent on someone's own computer: choose a team agent in "${title}".`,
           false,
         );
       continue;
@@ -277,13 +277,13 @@ async function taskStep(env: StepEnv, node: StepNode, cfg: Rec, call: StepCall, 
     if (p.kind !== "person")
       throw stepError(
         "validation.precondition_failed",
-        `${a.name ?? "That agent"} is a person's Assistant. A Space automation cannot give work to anyone's Assistant: choose a team agent in "${title}".`,
+        `${a.name ?? "That agent"} is a person's own agent. A Space automation cannot give work to anyone's own agent: choose a team agent in "${title}".`,
         false,
       );
     if (a.ownerId !== p.id)
       throw stepError(
         "validation.precondition_failed",
-        `${a.name ?? "That agent"} is someone else's Assistant. Choose your own Assistant or a team agent in "${title}".`,
+        `${a.name ?? "That agent"} is someone else's agent. Choose your own agent or a team agent in "${title}".`,
         false,
       );
   }

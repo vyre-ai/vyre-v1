@@ -687,10 +687,10 @@ test("the real app on a booted daemon: sign-in screen, then Home, Chats, Records
           await joined.goto(`${secureWeb.origin}/chat`, { waitUntil: "load" });
           await joined.getByTestId("first").waitFor({ timeout: 15000 });
           assert.equal(await joined.getByTestId("web").count(), 0, "native invite goes directly to account setup");
-          await joined.getByTestId("first").fill("Casey");
+          await joined.getByTestId("first").fill("Corey");
           await joined.getByTestId("last").fill("Builder");
           await joined.getByTestId("next").click();
-          await joined.getByTestId("username").fill("casey.provider");
+          await joined.getByTestId("username").fill("corey.provider");
           await joined.getByTestId("password").fill("correct horse provider 9");
           await joined.getByTestId("confirm").fill("correct horse provider 9");
           await joined.getByTestId("next").click();

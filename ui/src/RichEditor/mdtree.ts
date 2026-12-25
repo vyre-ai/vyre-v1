@@ -4,6 +4,7 @@
 // whether its items were spaced, text is escaped only where it would otherwise read as markup, and anything the editor has no block for (a table, HTML, front matter, a link
 // reference) is kept as a raw block, byte for byte. A file written the way this serializer writes it comes back identical.
 
+import { linkEnd } from "../stream/link-span.ts";
 import { criticAt } from "./doc/critic.ts";
 import { hunks } from "./diff.ts";
 
@@ -713,6 +714,12 @@ function splitRow(line: string): string[] {
     if (ch === "\\" && i + 1 < s.length) {
       cur += ch + (s[i + 1] ?? "");
       i += 1;
+      continue;
+    }
+    const end = linkEnd(s, i);
+    if (end !== -1) {
+      cur += s.slice(i, end);
+      i = end - 1;
       continue;
     }
     if (ch === "|") {

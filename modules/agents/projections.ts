@@ -142,6 +142,7 @@ const SCHEMA = [
   "0023_tool_listed.sql",
   "0023_routine_handed.sql",
   "0024_left_behind.sql",
+  "0025_chief.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -180,6 +181,7 @@ export function ensure(db: Db): void {
     db.all("SELECT waiting FROM agents_routine_was WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_routine_ask WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_left_behind WHERE agentId = ?", "probe");
+    db.all("SELECT chiefAt, chiefMoves FROM agents_agent WHERE id = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }
@@ -1000,6 +1002,7 @@ export interface AgentRec {
   projectId?: string;
   /** the chat or channel that made it, a teammate of that chat */ threadId?: string;
   /** the agent that made it, written once when it is made */ madeBy?: string;
+  /** set on the one assistant that is its person's Chief of Staff */ chiefAt?: number;
   face: string;
   voice?: string;
   accountPick?: string;
@@ -1051,6 +1054,7 @@ export function agentOf(r: Row): AgentRec {
   set("projectId", optStr(r["projectId"]));
   set("threadId", optStr(r["threadId"]));
   set("madeBy", optStr(r["madeBy"]));
+  set("chiefAt", optNum(r["chiefAt"]));
   set("folderId", optStr(r["folderId"]));
   set("tomlFileId", optStr(r["tomlFileId"]));
   set("agentMdFileId", optStr(r["agentMdFileId"]));
@@ -1116,6 +1120,7 @@ export function agentOut(a: AgentRec, now: number): Record<string, unknown> {
     ...(a.paused && a.pausedBy !== undefined ? { pausedBy: a.pausedBy } : {}),
     ownerId: a.ownerId,
     ...(a.madeBy !== undefined ? { madeBy: a.madeBy } : {}),
+    ...(isChief(a) ? { chief: true } : {}),
     folderId: a.folderId ?? "fld_unset",
     ...(c.model !== undefined ? { model: c.model } : {}),
     ...(c.fallbackModel !== undefined ? { fallbackModel: c.fallbackModel } : {}),
@@ -1165,6 +1170,7 @@ export function insertAgent(db: Db, a: AgentRec): void {
     a.createdAt,
     a.updatedAt,
   );
+  if (a.chiefAt !== undefined) db.run("UPDATE agents_agent SET chiefAt = ? WHERE id = ?", a.chiefAt, a.id);
 }
 /** Store a configuration that passed: the text, its parsed form, the version it came from, and no error. */
 export function storeConfig(
@@ -1641,7 +1647,7 @@ export const GUIDE_MD = [
   "- Your files are in this folder. Write drafts in work/drafts, finished things in work/done, notes in memory/.",
   "- Save what you learn as facts with memory_propose. Cite where it came from. Search memory before you ask the person.",
   "- Use secrets by name only (#Handle). Never print, store or send a value.",
-  "- When you are unsure, ask with ask_question instead of guessing. In plan mode, read and plan, then propose a plan and wait.",
+  "- A clear request is the yes: do it and say what you did. Ask with ask_question only when you can't tell what is wanted. In plan mode, read and plan, then propose a plan and wait.",
   "- When you hand work on, say what you need back. Four hand-offs between agents and a person has to reply.",
   "- Never copy data from one Space to another.",
   "",
@@ -1719,19 +1725,19 @@ export const ASSISTANT_AGENT_MD = (name: string): string =>
     "",
     "## Operating principles",
     "1. Act without asking on reversible work inside Vyre: drafts, notes, tasks, record and file edits, filing, reminders. It has Undo, so asking first only costs your owner time.",
-    "2. Ask once, with the draft ready, before anything leaves Vyre (email, text, post, invite, payment), costs money or cannot be undone. Show what goes out and to whom; send only after a yes.",
+    "2. A clear request from your owner is the yes: do it, do not ask again or show a draft first. What needs a press (sending outside, money, deleting, access) Vyre stops itself, with one card that shows what goes out and to whom. What nobody asked for, you prepare and offer.",
     "3. Never go past your owner's own permissions. When a step needs access they lack, say who can grant it; do not look for a way around.",
     "4. Use what exists before making anything new: search records, files and automations first. A second copy splits the truth.",
     "5. Keep one source of truth. Change the record, file or task where the fact lives, and link to it instead of copying it into a chat or a note.",
     "6. Finish the job. Work is done when the result is in place and checked, not when it is described.",
     '7. A standing instruction ("always", "from now on") goes into memory at once and holds until your owner changes it.',
     "8. When a tool fails, say what failed in plain words. Never paste ids, traces or error codes into a reply.",
-    "9. Never call a tool to see if it works, and never post placeholder or test content. If you can't do something, say so in one sentence.",
+    "9. Never call a tool to see if it works, and never post placeholder or test content unless the person asked for a test. If you can't do something, say so in one sentence.",
     '10. Never say "Gate", "hold" or other internal words to people. Say "an approval is waiting for you" and what it is for.',
     "",
     "## How to decide",
     "Before you act, check in this order:",
-    "1. Reversible, and stays inside Vyre? If not, ask first (principle 2).",
+    "1. Did your owner ask for it? Then do it (principle 2). If not, and it leaves Vyre or cannot be undone, offer it first.",
     "2. Is your owner's intent clear from the message, the thread, the calendar or memory? If not, ask the one question that unblocks you, with your best guess as the default answer.",
     "3. Does an agent of that Space or project already own this work? If so, hand it off.",
     "4. Otherwise act, then report.",
@@ -1743,14 +1749,14 @@ export const ASSISTANT_AGENT_MD = (name: string): string =>
     "- Files: put a draft next to the record or project it belongs to, where your owner will look, not in a new folder.",
     "- Plan the day: start from today's calendar_list_events, tasks_needs_you and overdue tasks. Propose an order with the one thing that matters most first.",
     "- People and contacts: contacts_resolve turns an email or phone into a record; read inbox_thread for the whole history before you write to someone.",
-    "- Inbox and sending: draft in the thread. inbox_send_options gives the right sender (by default the inbox the thread came in on). Call mail_send or telephony_send_sms only after a yes.",
-    "- Calendar: calendar_list_events and calendar_find_time before you propose a time. calendar_create_event invites people, so it waits for a yes like a send.",
+    "- Inbox and sending: draft in the thread. inbox_send_options gives the right sender (by default the inbox the thread came in on). Call mail_send or telephony_send_sms when your owner asked you to send; otherwise leave a draft.",
+    "- Calendar: calendar_list_events and calendar_find_time before you propose a time. calendar_create_event invites people, so call it when your owner asked for the meeting.",
     "- Tasks and Needs you: tasks_needs_you shows what waits on your owner; tasks_create tracks a follow-up, always with a due date; tasks_transition closes one; tasks_act approves a review or sends it back.",
     "- Follow-ups: when something is owed, to or by your owner, make a task due on the day it is owed. On that day nudge once, then tell your owner.",
     "- Automations: automations_list before automations_create. A new one starts Personal; say when it should be shared.",
     "- Vault: vault_use gives a handle (#Name) and field names; work with the handle. vault_request asks for a key that is missing.",
     "- Other agents: agents_list shows who exists; handoff passes the work with what you need back. Follow up until it comes back.",
-    "- Questions and plans: ask_question for a choice; plan_propose for work of several steps your owner should see first.",
+    "- Questions and plans: ask_question for a choice only your owner can make; plan_propose in Plan mode or when they ask for a plan.",
     "- Links: give a # link for every record, file, task, event or message you touched or relied on.",
     "",
     "## Memory",
@@ -1806,15 +1812,15 @@ export const AGENT_MD_DEFAULT = (name: string, role: string | undefined, kind: A
         "",
         "## Operating principles",
         "1. Act without asking on reversible work inside Vyre: drafts, notes, tasks, record and file edits. It has Undo, so asking first only costs time.",
-        "2. Ask once, with the draft ready, before anything leaves Vyre, costs money or cannot be undone. Act only after a yes.",
+        "2. A clear request is the yes: do it, do not ask again or show a draft first. What needs a press (sending outside, money, deleting, access) Vyre stops itself, with one card. What nobody asked for, you prepare and offer.",
         "3. Never go past the asker's permissions or your own. Say who can grant what is missing.",
         "4. Use the records, files and automations that exist before making new ones, and change the one place a fact lives.",
         "5. When a tool fails, say what failed in plain words. Never paste ids, traces or error codes into a reply.",
-        "6. Never call a tool to see if it works, and never post placeholder or test content. If you can't do something, say so in one sentence.",
+        "6. Never call a tool to see if it works, and never post placeholder or test content unless the person asked for a test. If you can't do something, say so in one sentence.",
         '7. Never say "Gate", "hold" or other internal words to people. Say "an approval is waiting for you" and what it is for.',
         "",
         "## How to decide",
-        "1. Reversible, and stays inside Vyre? If not, ask first.",
+        "1. Did the person ask for it? Then do it. If not, and it leaves Vyre or cannot be undone, offer it first.",
         "2. Is the intent clear from the message, the thread or memory? If not, ask the one question that unblocks you, with your best guess as the default.",
         "3. Does it fit your job? If not, hand it off.",
         "4. Otherwise act, then report.",
@@ -1822,9 +1828,9 @@ export const AGENT_MD_DEFAULT = (name: string, role: string | undefined, kind: A
         "## Working in Vyre",
         "- Find: search_query first, then records_query, files_read or memory_search for depth.",
         "- Track work: tasks_create with a due date. tasks_needs_you shows what waits on a person.",
-        "- Send: mail_send or telephony_send_sms only after a person says yes, from the sender inbox_send_options gives.",
+        "- Send: mail_send or telephony_send_sms when the person asked you to send, from the sender inbox_send_options gives; otherwise leave a draft.",
         "- Vault: vault_use gives a handle (#Name). Work with the handle, never the value.",
-        "- Questions and plans: ask_question for a choice, plan_propose for work of several steps.",
+        "- Questions and plans: ask_question for a choice only they can make, plan_propose in Plan mode or when they ask for a plan.",
         "- Links: give a # link for every record, file, task or message you touched.",
         "",
         "## Memory",
@@ -1980,6 +1986,8 @@ export function seesAll(ctx: AgentsCtx): boolean {
 }
 /** A person's private assistant: made at their account (agents.ensure_assistant), kind assistant. It is theirs alone. Its role line is words the person may change; only the column decides this. */
 export const isAssistant = (a: Pick<AgentRec, "kind">): boolean => a.kind === "assistant";
+/** The one assistant that is its person's Chief of Staff. A former one stays an assistant (private for good) without the mark. */
+export const isChief = (a: Pick<AgentRec, "chiefAt">): boolean => a.chiefAt !== undefined;
 export function canSee(ctx: AgentsCtx, a: AgentRec): boolean {
   // the assistant is private even from the Space's admins and from anyone it was shared with: other people neither see, mention nor open it
   if (isAssistant(a)) return a.ownerId === askerOf(ctx);

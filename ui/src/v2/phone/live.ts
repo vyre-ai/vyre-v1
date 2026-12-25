@@ -44,7 +44,7 @@ const roomThreads = get(roomMaps, 'room.threads');
 const roomThread = get(roomMaps, 'room.thread');
 const roomBrief = get(roomMaps, 'room.brief');
 
-const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}) });
+const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}) });
 
 const licenseOf = (c: Checklist): LicenseLine | null => {
   const open = (...keys: string[]) => c.items.find((x) => !x.done && keys.includes(x.key));
@@ -363,6 +363,8 @@ export const maps: LiveMaps = {
     'room.channel.agent.add': act(roomMaps, 'room.channel.agent.add'),
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
+    'phone.goalExtend': act(shellMaps, 'shell.extend'),
+    'phone.goalClose': act(shellMaps, 'shell.close'),
     'phone.askLicense': { cap: 'chat.post', input: (i) => ({ threadId: (i as { thread: string }).thread, body: ASK_FOR_LICENSE, idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },
     'phone.say': {
       cap: act(roomMaps, 'room.send').cap,

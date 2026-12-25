@@ -6,6 +6,9 @@ import type { CanvasKit, CanvasPage, LivePage, Version, ViewFile } from "./types
 export type Queries = SignQueries & {
   // the file viewer
   "file.get": Q<{ id: string }, ViewFile | null>;
+  // a file the page can not show: the provider's address for it, and its bytes to save
+  "file.link": Q<{ id: string }, { url: string; app: string } | null>;
+  "file.bytes": Q<{ id: string }, { base64?: string; mime?: string } | null>;
   "file.versions": Q<{ id: string }, Version[] | null>;
   "file.accept": Q<{ file: string; n: number }, { ok: true }>;
   "file.leave": Q<{ file: string; n: number }, { ok: true }>;

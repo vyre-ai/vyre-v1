@@ -38,11 +38,11 @@ const PEOPLE = [
 ];
 
 test("the words of a row: what exists counted, spend against the cap, Paused", () => {
-  assert.equal(whatLine(PEOPLE[0]!), "Assistant + 2 private agents");
-  assert.equal(whatLine({ assistant: true, privateAgents: 1 }), "Assistant + 1 private agent");
+  assert.equal(whatLine(PEOPLE[0]!), "Chief of Staff + 2 private agents");
+  assert.equal(whatLine({ assistant: true, privateAgents: 1 }), "Chief of Staff + 1 private agent");
   assert.equal(whatLine({ assistant: false, privateAgents: 0 }), "No agents");
-  assert.equal(summaryNote(PEOPLE[0]!), "Assistant + 2 private agents · $12 this month of $50");
-  assert.equal(summaryNote(PEOPLE[1]!), "Paused · Assistant · $5 this month, no cap");
+  assert.equal(summaryNote(PEOPLE[0]!), "Chief of Staff + 2 private agents · $12 this month of $50");
+  assert.equal(summaryNote(PEOPLE[1]!), "Paused · Chief of Staff · $5 this month, no cap");
   assert.equal(spendPct(PEOPLE[0]!), 24);
   assert.equal(capKey(PEOPLE[0]!), "50");
   assert.equal(capKey(PEOPLE[1]!), "0");
@@ -55,7 +55,7 @@ test("the words of a row: what exists counted, spend against the cap, Paused", (
 
 test("one row per person with a cap and Pause all, and nothing that names or opens an agent", () => {
   const out = draw({ "agents.people_summary": { people: PEOPLE } });
-  assert.ok(out.includes("People&#x27;s own agents") && out.includes("Assistant + 2 private agents"));
+  assert.ok(out.includes("People&#x27;s own agents") && out.includes("Chief of Staff + 2 private agents"));
   assert.ok(
     out.includes('data-testid="row-person-agents-usr_maya"') && out.includes('data-testid="person-pause-usr_maya"'),
   );

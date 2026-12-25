@@ -33,7 +33,7 @@ export type Step = "photo_title" | "connect_mailbox" | "meet_assistant" | "first
 export const STEPS: { key: Step; title: string }[] = [
   { key: "photo_title", title: "Add a photo and your title" },
   { key: "connect_mailbox", title: "Connect your mailbox and calendar" },
-  { key: "meet_assistant", title: "Meet your assistant" },
+  { key: "meet_assistant", title: "Meet your agent" },
   { key: "first_project", title: "Open your first project" },
   { key: "import", title: "Import your mailboxes, drives, CRM or spreadsheets" },
 ];

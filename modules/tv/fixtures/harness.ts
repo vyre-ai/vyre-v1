@@ -16,6 +16,10 @@ export interface Who {
   id: string;
   kind?: "person" | "agent" | "service";
   actingFor?: string;
+  /** The person whose own message started the turn this agent is in. */
+  asked?: string;
+  /** Who else reads that chat. */
+  alsoReading?: string[];
   origin?: string;
 }
 export interface Asked {
@@ -37,7 +41,9 @@ export interface Answer {
   slides: Array<Record<string, unknown> & { id: string; figure?: Record<string, unknown> }>;
 }
 
-export function harness(o: { numbers?: (a: Asked) => Record<string, unknown>; now?: string; zone?: string; keeper?: string } = {}) {
+export function harness(
+  o: { numbers?: (a: Asked) => Record<string, unknown>; now?: string; zone?: string; keeper?: string; listOfNumber?: Record<string, string> } = {},
+) {
   const sqlite = new DatabaseSync(":memory:");
   const norm = (a: unknown): unknown => (a === undefined ? null : a);
   const raw: Db = {
@@ -46,6 +52,7 @@ export function harness(o: { numbers?: (a: Asked) => Record<string, unknown>; no
   };
   const db = scopedDb("tv", raw, TRACE);
   const asked: Asked[] = [];
+  const shared: string[][] = [];
   let keys = 0;
   let later = 0;
   let demoted = false;
@@ -58,6 +65,7 @@ export function harness(o: { numbers?: (a: Asked) => Record<string, unknown>; no
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
       actingFor: who.actingFor,
+      thread: who.asked ? "thr_1" : undefined,
       origin: who.origin ?? "user",
       trace: { traceId: TRACE },
       now: () => Date.parse(o.now ?? "2026-12-22T05:00:00Z") + later,
@@ -68,10 +76,19 @@ export function harness(o: { numbers?: (a: Asked) => Record<string, unknown>; no
         return {};
       },
       async call(c, i) {
+        if (c === "engine.turn.asked_by") return who.asked ? { askedBy: { person: who.asked, messageIds: ["msg_1"], at: 0 } } : {};
+        if (c === "threads.get") return { thread: { members: [who.asked, ...(who.alsoReading ?? [])].map((id) => ({ kind: "person", id })) } };
         if (c === "spaces.get") return { space: { timezone: o.zone ?? "Asia/Bangkok" } };
         // no number is defined here unless a test names who keeps it, so no list is named
+        const list = o.listOfNumber?.[(i as { name?: string }).name ?? ""];
+        if (c === "numbers.get" && list) return { number: { meaning: { rule: { kind: "records", type: list } } } };
         if (c === "numbers.get") return o.keeper ? { number: { meaning: { keeper: o.keeper, rule: { kind: "typed" } } } } : {};
-        if (c === "access.tv_lists") return {};
+        if (c === "access.tv_lists") {
+          // as the real one: only a person's press gives a TV anything
+          if ((who.kind ?? "person") !== "person") throw new Error("A person gives a TV its lists.");
+          shared.push((i as { lists: string[] }).lists);
+          return {};
+        }
         if (c === "agents.exists") return { exists: (i as { agentId: string }).agentId.startsWith("agt_") };
         if (c !== "numbers.value") throw new Error(`unexpected call to ${c}`);
         const a = { ...(i as Omit<Asked, "by">), by: who.id };
@@ -91,5 +108,5 @@ export function harness(o: { numbers?: (a: Asked) => Record<string, unknown>; no
   const advance = (ms: number): void => void (later += ms);
   const rows = (sql: string): unknown[] => raw.all(sql);
   const demoteAdmin = (): void => void (demoted = true);
-  return { call, asked, advance, rows, demoteAdmin };
+  return { shared, call, asked, advance, rows, demoteAdmin };
 }

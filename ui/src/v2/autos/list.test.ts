@@ -1,7 +1,9 @@
 // A row says when something did not run: planned times that passed, and runs that keep failing.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listHtml } from "./list.ts";
+import { keeperFor, listHtml } from "./list.ts";
+import { maps } from "./live.ts";
+import { maps as runMaps } from "../run/live.ts";
 import type { Auto } from "./queries.ts";
 
 const auto = (id: string, more: Partial<Auto> = {}): Auto => ({ id, name: id, ownerId: "p1", status: "on", when: "Every day at 09:00", does: "", usesAi: false, next: [], last: "succeeded", ...more });
@@ -32,4 +34,19 @@ test("one that did not run is never behind the more button", () => {
 
 test("switched off, nothing is said", () => {
   assert.doesNotMatch(text([auto("a", { status: "off", failedInRow: 4, missed: { count: 2, why: "x" } })]), /Missed|Failed/);
+});
+
+test("an automation with no named agent is looked after by its owner's Chief of Staff; with no agent, by nobody", () => {
+  const keepers = [{ id: "old", name: "Old", ownerId: "p1", assistant: true }, { id: "chief", name: "Juno", ownerId: "p1", assistant: false, chief: true }];
+  assert.equal(keeperFor(auto("a"), keepers)?.id, "chief");
+  assert.equal(keeperFor(auto("a", { ownerId: "p2" }), keepers), undefined);
+  assert.match(text([auto("a", { ownerId: "p9" })]), /A private Chief of Staff/);
+});
+
+test("the live reads mark the Chief of Staff: the keeper to ask, and whose agent each one is on a run", () => {
+  const answer = { agents: [{ agentId: "old", name: "Old", kind: "assistant", ownerId: "p1" }, { agentId: "chief", name: "Juno", kind: "agent", chief: true, ownerId: "p1" }] };
+  assert.deepEqual(maps.get!["autos.assistant"]!.out!(answer as never), { id: "chief", name: "Juno" });
+  assert.equal(maps.get!["autos.assistant"]!.out!({ agents: [] } as never), null);
+  const run = runMaps.get!["run.agents"]!.out!(answer as never) as { agents: { id: string; assistantOf?: string }[] };
+  assert.deepEqual(run.agents.map((a) => [a.id, a.assistantOf]), [["old", undefined], ["chief", "p1"]]);
 });

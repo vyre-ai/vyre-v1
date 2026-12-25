@@ -3,10 +3,12 @@ import { esc } from "../esc.ts";
 import { choicesHtml } from "./choices.ts";
 import { modelName } from "../../../../lib/model-names.ts";
 import { filesHtml } from "./files.ts";
+import { isFresh, LOCK, needsMe, topicFace, type Side } from "./topics.ts";
 import { faceSvg } from "../faces/draw.ts";
 import { personHtml, personOf } from "../shell/util.ts";
 import type { Branch, Listed, Named, Post, PostPage } from "./queries.ts";
 import type { Ghost } from "./send.ts";
+import { shape } from "../shape.ts";
 
 export interface Who {
   me: string;
@@ -42,6 +44,10 @@ export interface View {
   picking?: Map<string, number>;
   /** how many answers the post on a page had, while the page is still being read */
   answers?: number | undefined;
+  /** the topics, and a new one being started */
+  side: Side;
+  /** the top of the list, where the topics stand beside it */
+  head?: string;
 }
 
 const svg = (d: string, filled = false): string =>
@@ -83,11 +89,19 @@ function words(w: Who, text: string): string {
 }
 
 const placeWord = (w: Who, p: Post): string =>
-  p.place === "me" ? "Only you" : p.place === "everyone" ? "Everyone" : (w.projects.get(p.projectId ?? "") ?? "A project");
+  p.place === "me" ? "Only you" : p.place === "everyone" ? "Everyone" : p.place === "topic" ? (p.topic?.name ?? "A topic") : (w.projects.get(p.projectId ?? "") ?? "A project");
+
+/** Which topic a post is in, pressed to go there. A post to everyone or to yourself is in none. */
+function whereTag(w: Who, p: Post): string {
+  const key = p.topic?.topicId ?? p.projectId;
+  const name = placeWord(w, p);
+  const lock = p.topic && p.topic.for !== "everyone" ? LOCK : "";
+  return key ? `<button class="f-where" data-a="topic" data-k="${esc(key)}">${topicFace(name, 16)}${esc(name)}${lock}</button>` : `<span class="f-where">${esc(name)}</span>`;
+}
 
 function card(v: View, p: Post): string {
   const w = v.who;
-  const where = p.place === "project" ? ` in ${placeWord(w, p)}` : "";
+  const where = p.place === "project" || p.place === "topic" ? ` in ${placeWord(w, p)}` : "";
   const d = new Date(p.createdAt);
   const when = `${d.getDate()} ${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   return `<div class="f-card" role="dialog" aria-label="Who wrote this"><p>${esc(nameOf(w, p.by.id))} wrote this${p.model ? ` with ${esc(p.model)}` : ""}${esc(where)}.</p><p class="f-when">${esc(when)}, stamped by Vyre</p><a data-a="link" data-k="${esc(p.postId)}" href="/v2/w/forum/at/${esc(encodeURIComponent(p.postId))}">Link to this post</a></div>`;
@@ -136,7 +150,7 @@ export function one(v: View, p: Post, o: One = {}): string {
   const w = v.who;
   const name = esc(nameOf(w, p.by.id));
   const link = o.big ? "" : `data-open="${esc(p.postId)}" tabindex="0" role="link" aria-label="Open ${name}'s ${o.root ? "post" : "reply"}"`;
-  const where = o.root && !w.scope ? `<span class="f-where">${esc(placeWord(w, p))}</span>` : "";
+  const where = o.root && !w.scope ? whereTag(w, p) : "";
   const long = !p.more
     ? ""
     : v.open.has(p.postId)
@@ -202,12 +216,18 @@ function ghost(v: View, g: Ghost): string {
 }
 
 function list(v: View): string {
-  if (!v.posts) return v.failed ? failed(v.failed) : `<div class="f-pt f-note" role="status">Loading</div>`;
+  if (!v.posts) return v.failed ? failed(v.failed) : shape("rows", 5);
   const sent = v.searched ? [] : waiting(v, "").filter((g) => g.scope === v.who.scope);
   const ghosts = sent.map((g) => `<article class="f-pt" data-key="t:~${esc(g.key)}">${ghost(v, g)}</article>`).join("");
-  const title = v.who.scope ? `<div class="f-here" data-key="here"><b>${esc(v.who.projects.get(v.who.scope) ?? "Project")}</b></div>` : "";
-  if (!v.posts.length && !sent.length) return `${title}<div class="f-pt f-note" data-key="note"><p>${v.searched ? "Nothing found." : "Nothing here yet."}</p></div>`;
-  return `${title}${ghosts}${v.posts.map((p) => listed(v, p)).join("")}${v.more ? `<div class="f-pt f-rs" data-key="older"><button class="f-mo all" data-a="older">Show more</button></div>` : ""}`;
+  const title = v.head || (v.who.scope ? `<div class="f-here" data-key="here"><b>${esc(v.who.projects.get(v.who.scope) ?? "Project")}</b></div>` : "");
+  // what you muted stays out of everything, and in its own topic
+  const posts = v.who.scope ? v.posts : v.posts.filter((p) => v.side.list.get(p.topic?.topicId ?? p.projectId ?? "")?.yours !== "mute");
+  if (!posts.length && !sent.length) return isFresh(v.who.scope) ? title : `${title}<div class="f-pt f-note" data-key="note"><p>${v.searched ? "Nothing found." : "Nothing here yet."}</p></div>`;
+  const first = (v.who.names.get(v.who.me)?.name ?? "").split(" ")[0]!;
+  const need = v.searched ? [] : posts.filter((p) => needsMe(p, v.who.me, first));
+  const rest = posts.filter((p) => !need.includes(p));
+  const sec = (key: string, word: string): string => (need.length ? `<h3 class="f-sec" data-key="${key}">${word}</h3>` : "");
+  return `${title}${ghosts}${sec("need", "Needs you")}${need.map((p) => listed(v, p)).join("")}${rest.length ? sec("rest", "The rest") : ""}${rest.map((p) => listed(v, p)).join("")}${v.more ? `<div class="f-pt f-rs" data-key="older"><button class="f-mo all" data-a="older">Show more</button></div>` : ""}`;
 }
 
 /** The part that is redrawn. The box you write in stays outside it, so typing is never interrupted. */

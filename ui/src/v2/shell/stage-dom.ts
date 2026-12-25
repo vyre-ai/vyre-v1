@@ -105,6 +105,7 @@ export function installStage(app: App): void {
     later: (ms, fn) => ctx.later(ms, fn),
     speechSocket: ctx.speechSocket,
     voiceSetup: ctx.voiceSetup,
+    askAgent: (text) => void app.ask(text),
     onAction: (a) => {
       if (a.type === "away") return app.setAway(Boolean(a["on"]));
       // a page that is written into through the one box: the cursor goes there, if that page's window is the one in use
@@ -162,6 +163,7 @@ export function installStage(app: App): void {
     const whole = st.panes.length === 0 || st.wallOver;
     const over = st.panes.length > 0 && st.wallOver;
     const { sg, stageEl, floor, home, panesEl, dock } = app;
+    const came = whole && !sg.classList.contains("whole");
     sg.classList.toggle("whole", whole);
     sg.classList.toggle("staged", !whole);
     sg.classList.toggle("x7-over", over);
@@ -237,6 +239,8 @@ export function installStage(app: App): void {
     boxWords(app);
     app.root.querySelector(".x7-ovl")?.remove();
     if (S.ov) addHtml(sg, "beforeend", overlayHtml(st));
+    /* coming back to Home: what a window did meanwhile (a file asked about) is on it */
+    if (came) app.renderWall();
     app.attach.sync();
     app.syncNav();
     app.renderTop();

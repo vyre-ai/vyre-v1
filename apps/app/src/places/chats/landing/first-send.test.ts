@@ -39,6 +39,27 @@ test("the Assistant picked while it was still the placeholder starts the chat wi
     agentIds: [],
     personId: "usr_maya",
   });
-  assert.match(startFailure(new Error("no assistant yet")), /not ready yet/);
+  assert.match(startFailure(new Error("no assistant yet")), /You have no agent yet\. Make one in Team\./);
   assert.equal(startFailure(new Error("422")), "Could not start the chat.");
+});
+
+test("a person with no agent: the first message gives up after a few looks; the Chief of Staff wins over an older assistant", async () => {
+  let looks = 0;
+  const none = await realAssistant(
+    "assistant",
+    () => {
+      looks++;
+      return { agents: [{ agentId: "agt_scout", kind: "agent" }] };
+    },
+    () => Promise.resolve(),
+  );
+  assert.equal(none, null);
+  assert.equal(looks, 3);
+  const chief = await realAssistant("assistant", () => ({
+    agents: [
+      { agentId: "agt_old", kind: "assistant" },
+      { agentId: "agt_chief", kind: "agent", chief: true },
+    ],
+  }));
+  assert.equal(chief, "agt_chief");
 });

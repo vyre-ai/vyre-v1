@@ -32,6 +32,7 @@ import {
 import type { Id, Request, Response } from "./jsonrpc.ts";
 import { outsideAllows, outsideDoor, setupCovers, setupRefusal } from "./outside.ts";
 import { shortResult } from "../tools/short-result.ts";
+import { turnSaidOf } from "../tools/turn-start.ts";
 import { searchTools } from "../tools/access.ts";
 import { HostError } from "../../../host/src/routes/errors.ts";
 import { heldCard, workCardOf } from "../tools/work-cards.ts";
@@ -461,7 +462,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     if (!t) return { invalid: `Unknown tool: ${p.name}` };
     const traceId = s.ctx.trace?.traceId ?? hex(16);
     // no tool is called to see if it works, and none with placeholder content: refused before it reaches the chat, a hold, a task or a person's list
-    if (probeIn(args, "", "", fullSchema(t.name, t.inputSchema)) !== null) {
+    // an engine Vyre runs works in the person's own turn, so a word they typed there is theirs to ask for; an agent from outside shows no such words
+    const said =
+      s.caller.kind === "driver" ? turnSaidOf(s.ctx.thread.threadId, s.ctx.agentId, s.ctx.asker) : "";
+    if (probeIn(args, "", said, fullSchema(t.name, t.inputSchema)) !== null) {
       const error = makeError("validation.bad_input", traceId, {
         message: PROBE_MESSAGE,
         details: { tool: t.name, reason: "placeholder" },
@@ -553,7 +557,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     // the session can end while the call runs (Remove on the agent's profile): it fails here at once, whatever the call is still waiting on
     if (s.caller.kind === "outside" && !deps.defaults.has(t.name)) s.tools.preload(s.ctx.thread.threadId, [t.name]);
     const call = (): ReturnType<ToolSession["call"]> =>
-      s.tools.call(callId ? { ...s.ctx, callId } : s.ctx, t.name, args);
+      s.tools.call({ ...s.ctx, said, ...(callId ? { callId } : {}) }, t.name, args);
     const nextJob = s.caller.kind === "outside" && t.cap === "agents.next";
     const waits = nextJob && args["wait"] === true;
     type Out = Awaited<ReturnType<typeof call>>;

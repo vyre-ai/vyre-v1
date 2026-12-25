@@ -949,6 +949,7 @@ export async function onTurnEnded(
       await host.call("chat.post", {
         threadId: ev.threadId,
         body: `Your turn ended without handing the task on. Finish with exactly one baton call: ${finishOf(on.task, on.role)}.`,
+        blocks: [{ type: "agent_note", v: 1, data: {} }],
         idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
       });
       engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig) });
@@ -1006,6 +1007,7 @@ export async function sweepBaton(
         await host.call("chat.post", {
           threadId: row.threadId,
           body: `Still waiting on this. Finish with exactly one call: ${finishOf(task, holder.role)}.`,
+          blocks: [{ type: "agent_note", v: 1, data: {} }],
           idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
         });
         for (const agentId of row.woken)

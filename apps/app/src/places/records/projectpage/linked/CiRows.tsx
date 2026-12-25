@@ -79,7 +79,7 @@ export function CiGroup({
             onPress={() => askAssistant(fixAsk(projectTitle, bad))}
             style={st.ask}
           >
-            <Text style={st.askText}>Ask Assistant to fix</Text>
+            <Text style={st.askText}>Ask your agent to fix</Text>
           </Pressable>
         </View>
       ) : null}

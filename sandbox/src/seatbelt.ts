@@ -1,6 +1,8 @@
 // The Mac's sandbox (S8): a Seatbelt profile per session, run with sandbox-exec. Deny by default; the process may read the system and the program it runs, read and write the person's work folders
 // and one scratch folder, and reach the network only at the egress proxy's port on loopback. The kernel enforces that last rule, so a process that ignores the proxy variables has nowhere to go.
 // Paths in a profile are strings in a language that has quotes and parentheses; validateSpec has already refused a path with either, and sbplString escapes anyway.
+import fs from "node:fs";
+import path from "node:path";
 import { proxyEnv } from "./docker.ts";
 import { validateSpec } from "./policy.ts";
 import type { Checked, PolicyOptions } from "./policy.ts";
@@ -37,6 +39,29 @@ export function sbplString(s: string): string {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** Where a path really is: links followed, capitals as on the disk. What is not there, or does not say where it is, is taken from the folder above it. */
+function realPlace(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    const up = path.posix.dirname(p);
+    return up === p ? p : path.posix.join(realPlace(up), path.posix.basename(p));
+  }
+}
+
+/** The closed folders by their name, and where a name leads into something open: the kernel looks at the real place, not at the link. */
+function closedPlaces(a: EngineAccess): string[] {
+  const real = a.deny.map(realPlace).filter((d) => a.rw.some((r) => d === r || d.startsWith(`${r}/`)));
+  return [...new Set([...a.deny, ...real])];
+}
+
+/** Every folder above these. */
+function above(closed: readonly string[]): string[] {
+  const all = new Set<string>();
+  for (const c of closed) for (let d = path.posix.dirname(c); d !== "/" && d !== "."; d = path.posix.dirname(d)) all.add(d);
+  return [...all];
+}
+
 export interface SeatbeltOptions {
   /** Where the egress proxy listens on loopback. */
   proxyPort: number;
@@ -67,6 +92,8 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
     '(allow file-write* (literal "/dev/null") (literal "/dev/tty"))',
   ];
   const a = o.access;
+  const closed = a ? closedPlaces(a) : [];
+  const tools = a?.tools ?? [];
   if (a) {
     // later rules win: the folders and package locations open, then what stays closed inside them, then the configs read inside a closed folder (known_hosts), then the turn's own folders below
     if (a.rw.length > 0)
@@ -74,15 +101,21 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
         ";; the person's added folders and package locations",
         `(allow file-read* file-write* ${a.rw.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
       );
-    if (a.deny.length > 0)
+    if (closed.length > 0)
       lines.push(
         ";; closed whatever else is open: Vyre's data folder, key stores, credential stores, browser profiles",
-        `(deny file-read* file-write* ${a.deny.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+        `(deny file-read* file-write* ${closed.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
       );
     if (a.roFiles.length > 0)
       lines.push(
         ";; configs, read only",
         `(allow file-read* ${a.roFiles.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+      );
+    if (tools.length > 0)
+      lines.push(
+        ";; Apple's developer tools: read and run, never changed, also when the person added the folder they are in",
+        `(allow file-read* ${tools.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+        `(deny file-write* ${tools.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
       );
     if (a.sshAuthSock)
       lines.push(
@@ -99,6 +132,13 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
     );
   if (checked.scratch !== undefined)
     lines.push(`(allow file-read* file-write* (subpath ${sbplString(checked.scratch)}))`);
+  // The rules go by name. Renamed, swapped or cloned, the folder above a closed one would carry it to a name nobody closed, and the next turn could read it.
+  const held = above([...closed, ...tools]);
+  if (held.length > 0)
+    lines.push(
+      ";; no folder above a closed one, or above the tools, is renamed, removed or cloned",
+      `(deny file-write-unlink file-clone ${held.map((p) => `(literal ${sbplString(p)})`).join(" ")})`,
+    );
   // A unix socket in the scratch folder is how the engine reaches Vyre's MCP endpoint from inside (ruling 61): no network hole, one path.
   if (checked.scratch !== undefined)
     lines.push(

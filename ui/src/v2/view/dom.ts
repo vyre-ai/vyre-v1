@@ -13,11 +13,15 @@ interface HostFaces {
 }
 const hostFaces = (): HostFaces | undefined => (globalThis as { VyFaces?: HostFaces }).VyFaces;
 
+/** A letter known better than the id's own: the signed-in person's. */
+export const INITIAL: Record<string, string> = {};
+
 /** An agent's face. The host may supply the drawn face (VyFaces); without it the face is a quiet disc with the first letter, set as text. */
 export const face = (agent: string, size: number, state = "idle"): string => {
   const hf = hostFaces();
   const inner = hf?.face ? hf.face(agent, { size, state }) : "";
-  const fallback = inner ? "" : esc(agent.slice(0, 1).toUpperCase());
+  /* the letter is the name's, not the id's */
+  const fallback = inner ? "" : esc((INITIAL[agent] ?? (AGN[agent] && agent !== "jordan" ? AGN[agent] : agent)).slice(0, 1).toUpperCase());
   return `<span class="vf" data-agent="${esc(agent)}" data-size="${size}" data-state="${esc(state)}" style="--s:${size}px">${inner}${fallback ? `<span class="vf-l" aria-hidden="true">${fallback}</span>` : ""}</span>`;
 };
 /** A word that does something: every press on these pages is one of these. */

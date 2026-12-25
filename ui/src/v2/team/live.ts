@@ -129,7 +129,7 @@ function didOf(answer: unknown): Did {
     posts: a.posts,
     answers: a.answers,
     thanks: a.thanks,
-    did: a.did.map((p) => ({ id: p.postId, text: p.body, answer: !!p.parentId, place: p.place, ...(p.projectId ? { projectId: p.projectId } : {}), thanks: p.reactions.find((r) => r.reaction === "thanks")?.count ?? 0, at: p.createdAt })),
+    did: a.did.map((p) => ({ id: p.postId, text: p.body, answer: !!p.parentId, place: p.place, ...(p.topic ? { topic: p.topic.name } : {}), ...(p.projectId ? { projectId: p.projectId } : {}), thanks: p.reactions.find((r) => r.reaction === "thanks")?.count ?? 0, at: p.createdAt })),
     ...(a.next ? { next: a.next } : {}),
   };
 }

@@ -122,6 +122,7 @@ export default defineManifest({
     }),
     write("numbers.approve", "A person who manages the Space makes a suggested meaning the company's", {
       ...M,
+      gate: { act: "authority", scope: "rules", when: "gate.after_outside(input)" },
       in: { name, suggestionId: t.str() },
       out: { version: t.int() },
       emits: ["numbers.approved"],
@@ -130,6 +131,7 @@ export default defineManifest({
     }),
     write("numbers.dismiss", "Turn down a suggested meaning (a person who manages the Space, or who suggested it)", {
       ...M,
+      gate: { act: "authority", scope: "rules", when: "gate.after_outside(input)" },
       in: { name, suggestionId: t.str() },
       out: { ok: t.bool() },
       emits: ["numbers.dismissed"],
@@ -143,6 +145,7 @@ export default defineManifest({
     }),
     write("numbers.type", "A person types in a number that no list holds", {
       ...M,
+      gate: { act: "authority", scope: "data", when: "gate.after_outside(input)" },
       in: { name, value: t.num(), on: t.opt(day) },
       out: { ok: t.bool() },
       emits: ["numbers.typed"],

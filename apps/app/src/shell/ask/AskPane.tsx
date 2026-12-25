@@ -10,7 +10,7 @@ import { SidePane } from "../../../../../ui/src/SidePane/index.tsx";
 import { ResizableColumn } from "../../../../../ui/src/SidePane/resize.tsx";
 import { MenuIcon, useMenu } from "../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../ui/src/Menu/index.tsx";
-import { isAssistantRow } from "../../../../../lib/agent-kind.ts";
+import { isAssistantRow, NO_AGENT_ID, NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 import { createComposerFill } from "../../places/chats/conversation/data.tsx";
 import { TextButton } from "../../places/chats/conversation/parts.tsx";
 import { conversationData } from "../providers/chats-data.ts";
@@ -31,6 +31,7 @@ import {
 } from "./pane.ts";
 import type { AskPaneState } from "./pane.ts";
 import { openAskInChats, resolveAskThread } from "./thread.ts";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 // the conversation alone, not the whole Chats place (providers/chats.tsx pulls in ChatsMounted: the sidebar, the agent pane, the computer popup): the pane's lazy chunk stays small, so
 // the first Ask loads in a fraction of the time (askpane tests sat at the 30 s watchdog on a loaded CI shard compiling the whole place)
@@ -54,7 +55,8 @@ interface AgentChoice {
 
 /** The agents this person may ask: their own Assistant first, then every other agent; another person's Assistant is theirs alone and never offered. */
 function useAgents(rt: ShellRuntime): readonly AgentChoice[] {
-  const [list, setList] = useState<readonly AgentChoice[]>([{ id: rt.assistant.id, name: rt.assistant.name }]);
+  const own = rt.assistant.id === NO_AGENT_ID ? [] : [{ id: rt.assistant.id, name: rt.assistant.name }];
+  const [list, setList] = useState<readonly AgentChoice[]>(own);
   useEffect(() => {
     let live = true;
     void Promise.resolve(rt.call("agents.list", {})).then(
@@ -65,7 +67,7 @@ function useAgents(rt: ShellRuntime): readonly AgentChoice[] {
         const others = rows
           .filter((a) => a.agentId !== rt.assistant.id && !(isAssistantRow(a) && a.ownerId !== rt.me.id))
           .map((a) => ({ id: a.agentId, name: a.name }));
-        if (live) setList([{ id: rt.assistant.id, name: rt.assistant.name }, ...others]);
+        if (live) setList([...own, ...others]);
       },
       () => undefined,
     );
@@ -88,11 +90,13 @@ export function AskPane({ rt, state }: { rt: ShellRuntime; state: AskPaneState }
   const [failed, setFailed] = useState(false);
   const fill = useRef(createComposerFill());
   const key = threadKey({ ...state, agentId });
+  const noAgent = agentId === NO_AGENT_ID;
   // the thread for this thing with this agent: the newest of the person's own, else a new one; New and another agent find another
   useEffect(() => {
     let live = true;
     setThread(null);
     setFailed(false);
+    if (noAgent) return undefined;
     void resolveAskThread(rt.call, state, agentId).then((id) => {
       if (!live) return;
       if (id === null) {
@@ -228,16 +232,20 @@ export function AskPane({ rt, state }: { rt: ShellRuntime; state: AskPaneState }
         {askLine(state)}
       </Text>
       <View style={st.chat} testID="ask-pane-chat">
-        {failed ? (
+        {noAgent ? (
+          <Text testID="ask-pane-no-agent" style={st.wait}>
+            {NO_AGENT_LINE}
+          </Text>
+        ) : failed ? (
           <Text testID="ask-pane-error" style={st.wait}>
-            I could not open the assistant here. Check your AI account, or that you can see this.
+            I could not open your agent here. Check your AI account, or that you can see this.
           </Text>
         ) : data ? (
           <Suspense fallback={null}>
             <ChatsConversation key={thread ?? ""} data={data} compact />
           </Suspense>
         ) : (
-          <Text style={st.wait} testID="ask-pane-opening">{`Opening ${agentName}`}</Text>
+          <Quiet testID="ask-pane-opening" />
         )}
       </View>
       {menu.element}

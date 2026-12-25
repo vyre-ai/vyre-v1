@@ -11,13 +11,13 @@ Drop your own draft of the Dashboard page
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.persons_draft(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/dashboard/discard |
-| MCP tool | none |
+| MCP tool | dashboard_discard (records, deferred) |
 | CLI | none |
 | Emits | none |
 

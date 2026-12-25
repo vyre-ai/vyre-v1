@@ -34,7 +34,7 @@ export async function open(t: import("node:test").TestContext) {
     p.on("pageerror", (e) => broke.push(e.message));
     return p;
   };
-  return { page, other, broke, link, on: link.replace("#", "?welcome=1#") };
+  return { page, other, broke, space, link, on: link.replace("#", "?welcome=1#") };
 }
 
 export const step = (page: Page, name: string) => page.waitForSelector(`.v2-welcome[data-step="${name}"]`, { timeout: 60_000 });

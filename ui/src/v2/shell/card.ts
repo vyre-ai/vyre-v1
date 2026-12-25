@@ -1,6 +1,8 @@
 // A project's card on Home (next-b r127): the name, the number as the headline, one sentence or the one question, and a line edge to edge in the lead
 // agent's colour with their face where the work is now. Pure markup; every value from data goes through esc().
 import { COLOURS, recipe } from "../faces/shapes.ts";
+import { missedHtml } from "./missed.ts";
+import type { MissedState } from "./missed.ts";
 import type { Project } from "./types.ts";
 import { esc, faceHtml, ic, isStill, moneyOf } from "./util.ts";
 
@@ -64,10 +66,11 @@ export function roadHtml(p: Project): string {
 }
 
 /** A card says four things: what, how far, one sentence, and (only when it needs you, in amber) the question, which takes the sentence's place. */
-export function panelHtml(p: Project, openAsk: string | null): string {
+export function panelHtml(p: Project, openAsk: string | null, missed: MissedState = null, now = 0): string {
   const ask = p.ask;
-  /* a goal that waits for Start shows its button at once: it is the one thing to do with it */
-  const open = !!ask && (openAsk === p.id || !!ask.start);
+  /* a goal that waits for Start or missed its date shows its buttons at once: they are what there is to do with it */
+  const own = !!ask && !!(ask.start || ask.missed);
+  const open = !!ask && (openAsk === p.id || own);
   const names = p.steps;
   const step = names ? Math.min(Math.max(p.stepAt ?? 0, 0), names.length - 1) : 0;
   const big = names && names.length
@@ -83,7 +86,7 @@ export function panelHtml(p: Project, openAsk: string | null): string {
   const lead = ask?.start ? p.team[0] : undefined;
   const behind = lead ? `<span class="x7-who">${faceHtml(lead, 24)}<span>${esc(p.line)}</span></span>` : "";
   const foot = open && ask
-    ? `<span class="x7-pask on${ask.start ? " go" : ""}">${behind}<b>${esc(ask.text)}</b>${ask.detail ? `<span>${esc(ask.detail)}</span>` : ""}<span class="x7-paskb"><span class="x7-b1" data-act="approve" data-ask="${esc(ask.id)}" data-stop="1" role="button" tabindex="0">${esc(ask.action)}</span><span class="x7-b2 x7-bi" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Details" title="Details">${ic("right")}</span></span></span>`
+    ? `<span class="x7-pask on${own ? " go" : ""}">${behind}<b>${esc(ask.text)}</b>${ask.detail ? `<span>${esc(ask.detail)}</span>` : ""}${ask.missed ? missedHtml("card", ask.missed, missed, now) : `<span class="x7-paskb"><span class="x7-b1" data-act="approve" data-ask="${esc(ask.id)}" data-stop="1" role="button" tabindex="0">${esc(ask.action)}</span><span class="x7-b2 x7-bi" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Details" title="Details">${ic("right")}</span></span>`}</span>`
     : (ask
       ? `<span class="x7-pask" data-act="card-ask" data-id="${esc(p.id)}" role="button" tabindex="0">${esc(ask.text)}</span>`
       : `<span class="x7-pline">${esc(p.line)}</span>`) + roadHtml(p);

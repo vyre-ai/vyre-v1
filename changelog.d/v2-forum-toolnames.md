@@ -1,1 +1,0 @@
-Tool limits written with old or misspelled names now hold: what an agent may not use is obeyed however it is spelled, and the owner is asked once before an 'only these' list opens anything it did not open before.

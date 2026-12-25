@@ -11,13 +11,13 @@ A person types in a number that no list holds
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/numbers/type |
-| MCP tool | none |
+| MCP tool | numbers_type (records, deferred) |
 | CLI | none |
 | Emits | numbers.typed |
 

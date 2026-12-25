@@ -364,6 +364,17 @@ test("in a project nobody leads, a message that names nobody goes to the writer'
   assert.deepEqual(await posted(lead, led.mainThreadId as string, "Hello"), [], "with a lead, the lead has it");
 });
 
+test("in a project nobody leads, a thread starts with nobody in it, and its first message goes to the writer's own agent; outside a project somebody must be picked", async () => {
+  const hn = world({ "agents.assistant_of": () => ({ agentId: "agt_mine" }) });
+  const { thread } = await h["threads.start"]!(hn.ctx, { kind: "chat", projectId: PRJ, agentIds: [], title: "Contact form", idempotencyKey: k() });
+  assert.equal(threadBy(hn.db, thread.threadId)!.projectId, PRJ);
+  await h["chat.post"]!(hn.ctx, { threadId: thread.threadId, body: "Who drafts it?", idempotencyKey: k() });
+  assert.deepEqual(hn.named("message.received").at(-1)!.payload["mentions"], [{ kind: "agent", id: "agt_mine" }]);
+  assert.equal(await failure(() => h["threads.start"]!(hn.ctx, { kind: "chat", agentIds: [], idempotencyKey: k() })), "validation.bad_input");
+  const outside = world({ "projects.get": () => { throw new Error("not yours"); } });
+  assert.equal(await failure(() => h["threads.start"]!(outside.ctx, { kind: "chat", projectId: PRJ, agentIds: [], idempotencyKey: k() })), "validation.not_found", "who cannot open the project starts nothing in it");
+});
+
 test("a thread from before the project had a lead is answered by the lead once somebody picks one", async () => {
   const hn = world({ "agents.assistant_of": () => ({}) });
   const { channel } = await h["channels.create"]!(hn.ctx, { name: "Site", visibility: "invite", recordId: "rec_alpha", idempotencyKey: k() });

@@ -1,1 +1,0 @@
-- Giving a question from your own chat to a colleague no longer locks you out of the chat. They answer from the task and do not see the chat. A chat owner who was locked out this way gets back in.

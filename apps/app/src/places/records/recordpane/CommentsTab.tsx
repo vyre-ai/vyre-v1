@@ -10,6 +10,7 @@ import type { CommentApi } from "./Comments.tsx";
 import { PaneEmpty } from "./Empty.tsx";
 import { threadsOf } from "./model.ts";
 import type { Mention } from "./model.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 
 const key = (): string => `cmt:${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
 
@@ -85,7 +86,7 @@ export function CommentsTab({ type, recordId }: { type: string; recordId: string
       ) : null}
       <ScrollView style={s.list} testID="comment-threads">
         {!ready ? (
-          <Text style={s.quiet}>Loading</Text>
+          <Quiet size={16} />
         ) : rows.length ? (
           rows
         ) : (

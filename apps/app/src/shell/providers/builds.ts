@@ -5,6 +5,7 @@ import type { ShellRuntime } from "./runtime.tsx";
 import { openAskPane } from "../ask/pane.ts";
 import { ALLOW_BUILD_LINE, builderGateFor, readyToBuild } from "../../places/vault/itemenv/automations.ts";
 import type { BuilderStatus } from "../../places/vault/itemenv/automations.ts";
+import { NO_AGENT_LINE } from "../../../../../lib/agent-kind.ts";
 
 export interface Builds {
   /** Known, and the assistant either may build connectors or its person may give it that. */
@@ -40,7 +41,7 @@ export function useAssistantBuilds(rt: ShellRuntime | null): Builds {
   const prepare = (): Promise<void> =>
     rt && agentId
       ? readyToBuild((cap, input) => Promise.resolve(rt.call(cap as never, input as never)), agentId)
-      : Promise.reject(new Error("Your assistant is not ready yet."));
+      : Promise.reject(new Error(NO_AGENT_LINE));
   return {
     builds: st !== null && ["ready", "no_builder"].includes(builderGateFor(st).state),
     note: st !== null && builderGateFor(st).state === "no_builder" ? ALLOW_BUILD_LINE : null,
@@ -50,7 +51,7 @@ export function useAssistantBuilds(rt: ShellRuntime | null): Builds {
         openAskPane(
           {
             thing: null,
-            hint: e instanceof Error && e.message ? e.message : "Your assistant could not be allowed to do that.",
+            hint: e instanceof Error && e.message ? e.message : "Your agent could not be allowed to do that.",
           },
           place as never,
         ),

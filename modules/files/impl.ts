@@ -1,3 +1,5 @@
+import { freshStartFiles } from "./handlers/fresh-start.ts";
+import { freshStartMove, freshStartPlan } from "./handlers/fresh-start-move.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { eraseFolderTree, folderTreeBytes } from "./handlers/tree.ts";
 import { heldAmong, refuseHeld } from "../../packages/contracts/src/legal-hold.ts";
@@ -58,6 +60,10 @@ const ownedKept = (r: OwnedRow[], type: string, title: string) => ({
   ids: r.slice(0, 500).map((x) => String(x["id"])),
 });
 export const hostCalls = {
+  /** The printout of a fresh start: see handlers/fresh-start.ts. */
+  "files.fresh_start": (ctx: Ctx, i: Parameters<typeof freshStartFiles>[1]) => freshStartFiles(ctx, i),
+  "files.fresh_start_plan": (ctx: Ctx, i: Parameters<typeof freshStartPlan>[1]) => freshStartPlan(ctx, i),
+  "files.fresh_start_move": (ctx: Ctx, i: Parameters<typeof freshStartMove>[1]) => freshStartMove(ctx, i),
   /** Delete for good (F77): the agent's folder, its versions and Trash copy, and what Files keeps for it. The access tree and the search index follow the file.purged events and the access step. */
   "files.erase_agent": async (ctx: Ctx, i: { agentId: string; folderId?: string; dry?: boolean }) => {
     const folder = i.folderId ? holdRowOf(ctx, "files_folder", i.folderId) : undefined;

@@ -1,1 +1,0 @@
-- When another admin adds or declines a key an agent asked for, the chat names that admin instead of writing the line as the person who asked.

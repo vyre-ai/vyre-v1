@@ -137,7 +137,7 @@ export function sourceLine(s: { origin: string; version?: string | undefined; so
         : s.source === "zip"
           ? "From a zip"
           : s.source === "assistant"
-            ? "Added by the Assistant"
+            ? "Added by an agent"
             : `From ${s.origin}`;
   return s.version ? `${from}, version ${s.version}` : from;
 }

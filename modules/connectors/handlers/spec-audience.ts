@@ -106,7 +106,7 @@ export function audienceStep(
     const names = and(stops.map((s) => s.type));
     const next = asks
       ? `That is waiting for a yes. Once it is given, bring this in again.`
-      : `That could not be set (${stops.at(-1)!.message}). Ask an admin who can manage ${names} to run this, or to give the assistant that right, then try again.`;
+      : `That could not be set (${stops.at(-1)!.message}). Ask an admin who can manage ${names} to run this, or to give the agent that right, then try again.`;
     const left = await undo();
     return refuse(
       ctx,

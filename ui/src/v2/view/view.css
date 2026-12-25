@@ -1,6 +1,7 @@
 @import "./canvas.css";
 @import "../sign/sign.css";
 @import "../md.css";
+@import "./file-box.css";
 /* ported from view; scoped under .v2-view */
 /* File viewer module (lane next-view). Scoped under .vvw at build time. */
 .vvw:where(.v2-view,.v2-view *){--side:var(--strip);--ink4:color-mix(in srgb,var(--ink3) 65%,transparent);--field:color-mix(in srgb,var(--ink) 5%,transparent);--paper:var(--tile);--ins:color-mix(in srgb,var(--ink) 7%,transparent);--card:var(--shadow);--work:var(--act);--sh:var(--shadow);--ui:var(--font);--vf-live:var(--act);--vf-ring:var(--raised);--vf-surf:var(--raised);
@@ -225,4 +226,5 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 .wk:where(.v2-view,.v2-view *){display:flex;gap:9px;align-items:center;margin:14px 0 0;padding:10px 0 0;box-shadow:0 -1px 0 var(--line);font-size:14px;color:var(--ink2)}
 .wk:where(.v2-view,.v2-view *) b{color:var(--ink);font-weight:600}.wk:where(.v2-view,.v2-view *) .wkt{display:flex;flex-wrap:wrap;gap:4px 14px}
 .ans:where(.v2-view,.v2-view *){max-width:640px;margin:8px 0 0;padding:0 0 0 29px;font-size:14px;line-height:1.55;color:var(--ink2);white-space:pre-wrap}
+.chg:where(.v2-view,.v2-view *) .at{position:relative}.chg:where(.v2-view,.v2-view *) .atf{position:absolute;right:calc(100% + 1px);top:4px;display:flex}
 .chg:where(.v2-view,.v2-view *) .gone{margin-bottom:4px}

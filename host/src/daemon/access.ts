@@ -39,6 +39,7 @@ export function foldEvent(snap: AccessSnapshot, e: FoldableEvent): void {
     }
     case "agent.privacy_set": {
       const b = body<{ agentId: string; private?: boolean; assistant?: boolean }>(e);
+      snap.setPrivate(b.agentId, b.private === true);
       snap.setAssistant(b.agentId, b.private === true && b.assistant === true);
       return;
     }

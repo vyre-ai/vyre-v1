@@ -1,2 +1,0 @@
-- On a phone, Team opens your agents and New agent, also from the Team line in Settings ("Your agents").
-- Your initial on the phone Home sits in a round face.

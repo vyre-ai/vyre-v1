@@ -1,1 +1,0 @@
-- In Home and project chats, words you have typed are still there after a reload, @ offers people and agents, and a picture or file can be pasted or dropped in.

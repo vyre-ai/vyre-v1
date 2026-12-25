@@ -169,3 +169,30 @@ test("a record page's Ask opens the pane beside the record, about it, and the pa
     restore();
   }
 });
+
+test("with no agent the pane says so and starts nothing", async () => {
+  const restore = installDom();
+  try {
+    resetAskPanes();
+    const { rt, calls } = runtime((cap) => {
+      throw new Error(`${cap} is not part of this test`);
+    });
+    const list = rt.call;
+    const none: ShellRuntime = {
+      ...rt,
+      assistant: { id: "assistant", name: "Chief of Staff" },
+      call: (cap, input) => (cap === "agents.list" ? Promise.resolve({ agents: [] }) : list(cap, input)),
+    };
+    const root = await mount(createRoot, host(none, "records", <View />));
+    openAskPane({ thing: null }, "records");
+    await settle();
+    assert.equal(textOf(find(root, "ask-pane-no-agent")).trim(), "You have no agent yet. Make one in Team.");
+    assert.deepEqual(
+      calls.filter((c) => c.cap.startsWith("chat.")),
+      [],
+    );
+  } finally {
+    await unmountAll();
+    restore();
+  }
+});

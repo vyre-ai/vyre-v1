@@ -1,7 +1,7 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
 import type { PauseState } from "../pause.ts";
-import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef } from "./types.ts";
+import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
 import type { Made } from "../begin.ts";
 import type { OldWork } from "./old-work.ts";
 
@@ -36,8 +36,7 @@ export type Queries = {
   /** How many AI accounts can answer. Null: the product cannot say (the shell then just tries). */
   "shell.accounts": { in: void; out: { count: number } | null };
   /** The chat with something unread in it, newest first, so "new messages" opens where the message is. Null: none, or the product cannot say. */
-  "shell.unread": { in: void; out: { threadId: string; title: string } | null };
-  /** What a project has really cost, from the spend log (engine.spend.by_project). Null: the log cannot say, so the goal's own figure stays. */
+  "shell.unread": { in: void; out: Array<{ threadId: string; title: string; unread: number }> };
   /** The person's role here, for the account menu's head. Null: the head shows only the name. */
   "shell.account": { in: void; out: Account | null };
   /** Is the person Away already (set on another device)? `until` when the product knows it. */
@@ -47,11 +46,14 @@ export type Queries = {
   "shell.email": { in: void; out: { email?: string } | null };
   /** The urgent things, grouped, for the phone's lock screen (L58). */
   "shell.lock": { in: void; out: { items: LockItem[] } | null };
-  "shell.spend": { in: { projectId: string }; out: { totalMicros: number } | null };
+  /** What each project has really cost this month, from the spend log: only the projects this person may read, and none that spent nothing. Null: the log cannot say, so the goals' own figures stay. */
+  "shell.spend": { in: void; out: { byProject: Record<string, number> } | null };
   /** The first-run checklist a new owner sees on home. Null: none (nothing is drawn). */
   "shell.checklist": { in: void; out: Checklist | null };
   /** Work understood from the person's own old chats and not yet made a project or left out. Never asks the AI. */
   "shell.old_work": { in: void; out: { work: OldWork[] } | null };
+  /** How the thing asked about a file stands: a version the agent saved, what it answered, or neither yet. */
+  "shell.file_work": { in: { file: string; n: number; agentId: string; thread: string; seq: number }; out: { state: FileState } | null };
   /** Does the company have a dashboard page? Null: nothing can say, so the tab is left out. */
   "shell.dashboard": { in: void; out: { has: boolean } | null };
   /** The conversation that belongs to a project's channel. */
@@ -70,6 +72,9 @@ export type Actions = {
   /** Approve a held act or request (tasks.act). */
   "shell.pause": { in: { project: string }; out: PauseState | null };
   "shell.start": { in: { id: string }; out: void };
+  /** A new date for a goal that missed its own; and closing it for good. */
+  "shell.extend": { in: { id: string; deadline: number }; out: void };
+  "shell.close": { in: { id: string }; out: void };
   "shell.approve": { in: { ask: string; key?: string }; out: void };
   /** Approve a work hand-in (tasks.decide): work tasks only. */
   "shell.decide": { in: { ask: string }; out: void };

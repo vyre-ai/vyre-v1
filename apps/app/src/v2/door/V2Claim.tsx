@@ -13,6 +13,7 @@ import { FAILURE_LINE, fingerprintOf, spaceIdOf, spaceNameOf } from "../../claim
 import { makeRecoveryCode } from "../../join/JoinFlow.tsx";
 import { browserStore, clearStored, readStoredSpace, spaceAddress } from "../../shell/session/stored.ts";
 import { V2Surface } from "../V2Surface.tsx";
+import { chooseClaimTheme } from "./claim-theme.ts";
 import { createWelcomeEnv, welcomeFits, welcomeOn } from "./welcome-env.ts";
 
 const go = (path: string): void => (globalThis as { location?: { assign(u: string): void } }).location?.assign(path);
@@ -38,7 +39,9 @@ export function V2ClaimRoute({ token }: { token: string }): ReactElement | null 
       forget: () => clearStored(browserStore(), baseUrl),
       reload: () => (globalThis as { location?: { reload(): void } }).location?.reload(),
       claim: async (c) => {
-        await claimWithPassword(baseUrl, { token, spaceId, ...c });
+        // "just me" types no name, and a server that has none (the link carries none) would stay "your Space": it is called after the person
+        const spaceName = c.spaceName ?? (spaceNameOf(hash) ? undefined : `${c.name.trim().split(/\s+/)[0]}'s Space`);
+        await claimWithPassword(baseUrl, { token, spaceId, ...c, ...(spaceName ? { spaceName } : {}) });
       },
       signIn: async (v) => (await passwordSignIn(baseUrl, openRealSession, v)).status,
       copy: copyText,
@@ -65,7 +68,10 @@ export function V2ClaimRoute({ token }: { token: string }): ReactElement | null 
     [baseUrl, spaceId, token, hash],
   );
   if (!baseUrl) return null;
-  if (welcome) return createElement(V2Surface, { name: "welcome", provider, welcome, onAction: (a) => (a.type === "welcome-done" ? go("/v2") : undefined), onOpen: () => undefined });
+  if (welcome) return createElement(V2Surface, { name: "welcome", provider, welcome, onAction: (a) => {
+    if (a.type === "welcome-done") go("/v2");
+    else if (a.type === "theme" && (a.theme === "light" || a.theme === "dark")) chooseClaimTheme(spaceId!, a.theme);
+  }, onOpen: () => undefined });
   // a link for a Space this device is already in, or one with no Space id, is not a claim: go to the door
   if (spent || !spaceId) {
     go("/v2");

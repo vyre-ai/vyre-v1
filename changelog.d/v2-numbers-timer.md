@@ -1,2 +1,0 @@
-- A reminder is asked about with its next three times, is refused before anyone is asked if it could never run, and one yes covers a reminder for another agent.
-- A routine question now names the chat it posts in (never an invite-only one), shows the year for a time far off, and is no longer cut short. 29 February is accepted.

@@ -39,6 +39,7 @@ import {
 import type { MachineOut, MachineRow, MachinesOut, Range } from "./model.ts";
 import { fixMachine, loadMachine, loadMachines, pinMachine, setMachine } from "./api.ts";
 import { InlineConfirm } from "../../../../ui/src/InlineConfirm/index.tsx";
+import { Quiet } from "../../../../ui/src/States/Quiet.tsx";
 
 export type Call = (cap: string, input: Record<string, unknown>) => Promise<unknown>;
 export interface MachinesViewProps {
@@ -131,9 +132,13 @@ export function MachinesView(props: MachinesViewProps): ReactElement {
   const body = ((): ReactElement => {
     if (!data)
       return (
-        <Text style={s.note} testID="machines-loading">
-          {error ? "Couldn't load the computers. Check access and try again." : "Loading computers"}
-        </Text>
+        error ? (
+          <Text style={s.note} testID="machines-loading">
+            Couldn't load the computers. Check access and try again.
+          </Text>
+        ) : (
+          <Quiet testID="machines-loading" />
+        )
       );
     const m = open ? data.machines.find((x) => x.serverId === open) : undefined;
     if (m)
@@ -918,7 +923,7 @@ export function MachineDetail({
                 </View>
               ))
             ) : (
-              <Text style={s.note}>Loading history</Text>
+              <Quiet size={16} />
             )}
           </View>
           <Block
@@ -1044,7 +1049,7 @@ function HealthTab({
   fixed?: string | undefined;
 }): ReactElement {
   const [sure, setSure] = useState(false);
-  if (!detail) return <Text style={s.note}>Loading</Text>;
+  if (!detail) return <Quiet />;
   if (detail.privacy === "vyre_only")
     return (
       <Text style={s.empty} testID="machine-health-private">

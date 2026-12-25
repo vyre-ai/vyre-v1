@@ -76,6 +76,7 @@ import { onConsoleHost, useConsoleAlone } from "../console-host.ts";
 import { nameLookup } from "./records-live.ts";
 import { useOptionalShellRuntime } from "./runtime.tsx";
 import type { ShellRuntime } from "./runtime.tsx";
+import { Quiet } from "../../../../../ui/src/States/Quiet.tsx";
 
 export function consolePagesFromNav(out: { groups: Array<{ pages: Array<{ key: string }> }> }): ReadonlySet<string> {
   return new Set(out.groups.flatMap((group) => group.pages.map((page) => page.key)));
@@ -333,7 +334,7 @@ export default function ConsolePlace(): ReactElement {
   if (!rt || !data)
     return (
       <OutsideShell rt={rt ?? null}>
-        <States kind="empty" title="Opening the Console…" icon="search" />
+        <Quiet />
       </OutsideShell>
     );
   // console.page opens any page by name, machines~<id> with a machine selected; any other screen opens the page that draws it

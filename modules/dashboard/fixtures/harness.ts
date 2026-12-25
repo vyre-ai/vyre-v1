@@ -13,6 +13,7 @@ export const GUEST = { id: "usr_guest" };
 /** The fields a test reads from any dashboard answer. */
 export interface Answer {
   ok?: boolean;
+  draftAt?: number;
   page?: Page;
   mine: boolean;
   canPublish: boolean;
@@ -23,6 +24,10 @@ export interface Who {
   id: string;
   kind?: "person" | "agent";
   actingFor?: string;
+  /** The person whose own message started the turn this agent is in. */
+  asked?: string;
+  /** Who else reads that chat. */
+  alsoReading?: string[];
   origin?: string;
 }
 
@@ -45,6 +50,7 @@ export function harness(o: { zone?: unknown } = {}) {
       space: "spc_test",
       principal: { kind: who.kind ?? "person", id: who.id },
       actingFor: who.actingFor,
+      thread: who.asked ? "thr_1" : undefined,
       origin: who.origin ?? "user",
       trace: { traceId: TRACE },
       now: () => Date.parse("2026-12-22T05:00:00Z"),
@@ -56,10 +62,12 @@ export function harness(o: { zone?: unknown } = {}) {
         return {};
       },
       async call(c) {
+        if (c === "engine.turn.asked_by") return who.asked ? { askedBy: { person: who.asked, messageIds: ["msg_1"], at: 0 } } : {};
+        if (c === "threads.get") return { thread: { members: [who.asked, ...(who.alsoReading ?? [])].map((id) => ({ kind: "person", id })) } };
         if (c !== "spaces.get") throw new Error(`unexpected call to ${c}`);
         return { space: { timezone: "zone" in o ? o.zone : "Asia/Bangkok" } };
       },
-      mayAll: (people) => !people.includes(GUEST.id),
+      mayAll: (people, action) => (action.level === "view" ? !people.includes(GUEST.id) : people.every((p) => p === ADMIN.id)),
       authorize: () => ({ effect: who.id === ADMIN.id ? "allow" : "deny" }),
     };
     const h = (handlers as Record<string, (ctx: DashboardCtx, input: never) => Promise<unknown>>)[cap]!;

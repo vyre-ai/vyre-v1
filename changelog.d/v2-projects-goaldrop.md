@@ -1,3 +1,0 @@
-- A file dropped into the chat of a goal is now kept in the goal's folder too. Before, it never arrived and nobody was told. A file its sender may not open is left out, and the goal says so.
-- A goal in a project that cannot be opened no longer gets a folder among somebody's own files. Vyre tries again and says so once a day.
-- The plan of a goal in a project for chosen people gets its task list at a later look, when it could not be made at the start.

@@ -147,7 +147,7 @@ export async function check(
   row: { key: string; connectionId?: string | undefined; oauth: boolean },
   assistantId: string | undefined,
 ): Promise<{ health: Health; tools?: number; note?: string }> {
-  if (!assistantId) return { health: "unknown", note: "There is no assistant to check it with." };
+  if (!assistantId) return { health: "unknown", note: "There is no agent to check it with." };
   try {
     const r = (await call("engine.mcp.tools", { agentId: assistantId, server: row.key })) as {
       servers: { key: string; ok: boolean; error?: string; tools: unknown[] }[];

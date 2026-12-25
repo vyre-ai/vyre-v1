@@ -1,1 +1,0 @@
-Huddles use the Space's own relay for people who cannot reach each other directly, and no one else's. It starts the first time a huddle needs it, hands each person short-lived credentials for that huddle, and refuses to pass anything to a private or internal address. The audio stays encrypted between the two devices, so the relay sees packets and never sound.

@@ -33,7 +33,8 @@ self.addEventListener("install", (event) => {
           .filter((u) => u !== "/")
           .map(async (u) => {
             try {
-              const res = await fetch(u, { cache: "reload" });
+              // the page has just fetched the files with a hash in their name, and those never change: no second time over the line
+              const res = await fetch(u, { cache: u.startsWith("/_expo/static/") ? "default" : "reload" });
               if (res.ok) await cache.put(u, res);
             } catch {
               /* a route or optional asset can be fetched on demand later */

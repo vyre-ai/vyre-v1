@@ -29,7 +29,7 @@ const BLOCK = {
     act: "send",
     cap: "chat.message_person",
     input: {
-      to: { name: "Alina Cohen", handle: "alina" },
+      to: { name: "Alina Mercer", handle: "alina" },
       subject: "Agency token",
       body: "Hi Alina, can you send the agency token when you have a minute? Thanks.",
     },
@@ -39,7 +39,7 @@ const task = (o: Row): Row => ({
   id: "tsk_held",
   key: "NW-52",
   kind: "approve",
-  title: "Send a message to Alina Cohen",
+  title: "Send a message to Alina Mercer",
   state: "awaiting_approval",
   blocked: false,
   blocks: [BLOCK],

@@ -1,1 +1,0 @@
-- On the phone, press your initial on Home to reach your agents, your team and Settings. "Invite a person" now opens the Team page, and one screen's styles no longer stay on the next.

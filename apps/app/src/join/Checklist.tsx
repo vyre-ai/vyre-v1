@@ -72,7 +72,7 @@ export function Checklist({
     {
       key: "ai",
       title: "Connect an AI account",
-      sub: "Your assistant stays locked until you do",
+      sub: "Your agent stays locked until you do",
       done: !assistantLocked,
       locked: false,
       action: "Connect",

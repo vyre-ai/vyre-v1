@@ -246,7 +246,7 @@ test("the phone, incoming: Answer puts the call on and lists what Mira keeps; La
   const b = await open("phone");
   assert.match(text(await b.press("ph-later")), /Later\. It goes to voicemail, and Mira texts Dana that you will call back\./);
   const c = await open("phone");
-  assert.match(text(await c.press("ph-mira")), /Mira answered\. It told Dana it is an assistant/);
+  assert.match(text(await c.press("ph-mira")), /Mira answered\. It told Dana it is an agent/);
   assert.deepEqual(c.actions.at(-1), { type: "agent-answer", agent: "mira" });
 });
 

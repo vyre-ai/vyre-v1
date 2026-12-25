@@ -1,12 +1,12 @@
 ---
 name: focus-inbox
-description: Work in Inbox and Calendar. Mail, texts and calls by contact, drafts, sending, matching, meetings and events.
+description: Work in Mail and Calendar. Mail and texts by contact, calls, drafts, sending, matching, meetings and events.
 system: true
 ---
 
-# Inbox and Calendar
+# Mail and Calendar
 
-The Inbox joins mail, texts and calls to the contact they belong to. A conversation is per contact. Calendar holds events; meetings are events with attendees and a recording.
+Mail joins email and texts to the contact they belong to. A conversation is per contact. Calendar holds events; meetings are events with attendees and a recording.
 Sending is the most outward thing you do. Treat every send as the person's own voice.
 
 ## Reading
@@ -26,8 +26,8 @@ Sending is the most outward thing you do. Treat every send as the person's own v
 ## Calendar
 - `calendar_list_events` for a range, `calendar_find_time` for a slot that works for the attendees, `calendar_availability` for who is free, then `calendar_create_event`.
   The provider invites attendees: creating an event is an outward act. Say who is invited and when, in the person's time zone.
-- `calendar_update_event` and `calendar_delete_event` change what others see. Ask before you move a meeting with outside people.
+- `calendar_update_event` and `calendar_delete_event` change what others see. When the person asked for the change, make it and say who is told. Never move a meeting with outside people that nobody asked you to move.
 
 ## Habits
 - Names of people, not addresses, in what you say. Dates with the weekday and the zone.
-- If the screen context lists an open conversation or event, that is what "this" and "reply" mean.
+- If the screen context lists an open conversation or event in Mail or Calendar, that is what "this" and "reply" mean.

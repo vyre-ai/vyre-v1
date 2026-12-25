@@ -1,12 +1,13 @@
 // The writes the Chats sidebar makes, each one capability. Plain functions over the data context, so the tests drive them without a renderer.
+import { NO_AGENT_ID } from "../../../../../../lib/agent-kind.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import type { ChatsSidebarData } from "./data.tsx";
 import { newLocalRow, startKey } from "./model.ts";
 import type { ChatRow, NeedsItem } from "./model.ts";
 
 export interface SidebarApi {
-  /** A new chat with `agent` (default: your assistant). Returns the local row at once; chat.start answers behind it. */
-  newChat(agent?: { agentId: string; name: string }): ChatRow;
+  /** A new chat with `agent` (default: your Chief of Staff). Returns the local row at once; chat.start answers behind it. With no agent nothing is sent: the first screen opens instead. */
+  newChat(agent?: { agentId: string; name: string }): ChatRow | undefined;
   /** Your chat with a person: found or started, then opened. */
   chatWithPerson(personId: string): Promise<void>;
   star(type: "thread" | "agent" | "channel", id: string, on: boolean): Promise<void>;
@@ -46,6 +47,10 @@ export function createSidebarApi(
     },
     newChat(agent) {
       const who = agent ?? data.space.assistant;
+      if (who.agentId === NO_AGENT_ID) {
+        data.nav.openNew?.();
+        return undefined;
+      }
       const row = newLocalRow(who.name, "agent", data.clock().now);
       onLocal(row);
       data.nav.openChat(row.threadId);

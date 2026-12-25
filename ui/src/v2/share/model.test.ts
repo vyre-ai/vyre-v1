@@ -1,7 +1,7 @@
 // What the Share window says about who can see a thing, from the product's own answer.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readShares, line } from "./model.ts";
+import { readShares, line, outcome } from "./model.ts";
 
 const names = new Map([["usr_me", "Alex Kim"], ["usr_maya", "Maya Chen"], ["agt_1", "Docs"], ["usr_sam", "Sam Lee"]]);
 const g = (kind: string, id: string, through: string, level = "view") => ({ grant: { id: `g_${id}_${through}`, subject: { kind, id }, level }, through });
@@ -47,4 +47,11 @@ test("when the thing is not yours, the owner is named", () => {
 test("a folder that only lets in you and your own assistant is not something to change there", () => {
   const s = readShares({ shares: [g("person", "usr_me", "folder"), g("agent", "agt_mine", "folder")] }, "usr_me", names, new Set(["agt_mine"]));
   assert.equal(s.fromFolder, false);
+});
+
+test("when others still see it through something else, neither line says only you", () => {
+  const s = read(g("agent", "agt_1", "folder"));
+  assert.equal(s.mode, "only");
+  assert.equal(outcome(s, "Plans", "Northwind"), "You and Docs can see Plans.");
+  assert.equal(outcome(read(), "Plans", "Northwind"), "Only you can see Plans now.");
 });

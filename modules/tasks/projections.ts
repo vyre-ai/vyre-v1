@@ -7,6 +7,7 @@ import { isHostService, isTrustedService } from "../../lib/trust.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { makeId } from "../../packages/contracts/src/ids.ts";
+import { knowsWords, withoutWords } from "./request-words.ts";
 import { shownDigest } from "./shown.ts";
 
 export type TaskKind = "work" | "approve" | "review" | "answer" | "unblock" | "signature";
@@ -178,6 +179,8 @@ export interface TasksCtx {
   members?(): readonly string[];
   /** Is this principal in the group or role now (lib/seat.ts)? Being allowed on the task says nothing about that. Absent: nobody is. */
   inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
+  /** Was this one let into this one task by name (host/src/gateway/task-named.ts), not by a role they have? Absent: nobody was. */
+  namedOn?(taskId: string, id: string): boolean;
   seal?: {
     seal(v: Uint8Array, scope: string): { keyId: string; nonce: string; bytes: string };
     unseal(s: { keyId: string; nonce: string; bytes: string }): Uint8Array;
@@ -687,13 +690,9 @@ export function toOut(t: Task, idx: OpenIndex): Record<string, unknown> {
   });
 }
 /** The row a caller reads: the task, and whether the next move is theirs. */
-export const out = (ctx: TasksCtx, t: Task): Record<string, unknown> => {
-  const idx = openIndex(ctx.db);
-  const o = toOut(t, idx);
-  return isMyTurn(ctx, t, idx) ? { ...o, yourTurn: true } : o;
-};
+export const out = (ctx: TasksCtx, t: Task): Record<string, unknown> => outFor(ctx, t, openIndex(ctx.db));
 export const outFor = (ctx: TasksCtx, t: Task, idx: OpenIndex): Record<string, unknown> => {
-  const o = toOut(t, idx);
+  const o = knowsWords(ctx, t) ? toOut(t, idx) : withoutWords(toOut(t, idx));
   return isMyTurn(ctx, t, idx) ? { ...o, yourTurn: true } : o;
 };
 
@@ -956,8 +955,9 @@ export function needsScore(reason: Reason, due: number | undefined, startOfToday
 }
 
 /** The Needs you rule of spec 2.8: my Ready requests (Approve, Review, Answer, Unblock), or tasks due today or overdue, or tasks that block someone.
- *  Snoozed requests are hidden until their time. Requests I did not get to because a role-mate acted show "handled by". */
-export function needsYou(ctx: TasksCtx): NeedsItem[] {
+ *  Snoozed requests are hidden until their time. Requests I did not get to because a role-mate acted show "handled by".
+ *  `askedIn`: only what was asked in that chat. The open chat reads it at every change, so nothing else is loaded for it. */
+export function needsYou(ctx: TasksCtx, askedIn?: string): NeedsItem[] {
   const now = ctx.now();
   const idx = openIndex(ctx.db);
   const who = whoIs(ctx);
@@ -971,7 +971,9 @@ export function needsYou(ctx: TasksCtx): NeedsItem[] {
       (r) => r.task_id,
     ),
   );
-  for (const t of allTasks(ctx.db, `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED}`)) {
+  const here = askedIn === undefined ? [] : [askedIn];
+  const only = here.length ? ` AND CASE WHEN json_valid(m.working_notes) THEN json_extract(m.working_notes, '$."${ASKED_IN}"') END = ?` : "";
+  for (const t of allTasks(ctx.db, `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED}${only}`, ...here)) {
     if (asked.has(t.id)) continue;
     const mine =
       actionableByMe(ctx, t) ||
@@ -990,8 +992,9 @@ export function needsYou(ctx: TasksCtx): NeedsItem[] {
   // role-addressed requests resolved by someone else in the last day
   for (const t of allTasks(
     ctx.db,
-    "c.state IN ('done', 'canceled') AND c.handled_by IS NOT NULL AND c.handled_at >= ?",
+    `c.state IN ('done', 'canceled') AND c.handled_by IS NOT NULL AND c.handled_at >= ?${only}`,
     now - DAY,
+    ...here,
   )) {
     if (!isRequest(t.kind) || t.handledBy === undefined || t.handledBy === who.id) continue;
     // "handled by" is for the others of that group or role, not for everybody who may read the task

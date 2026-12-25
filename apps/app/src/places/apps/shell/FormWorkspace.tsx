@@ -8,6 +8,7 @@ import { States } from "../../../../../../ui/src/States/index.tsx";
 import { Button, s } from "./editor-ui.tsx";
 import { FormCode } from "./FormCode.tsx";
 import { belowPhone } from "../../../../../../ui/src/SidePane/layout.ts";
+import { Quiet } from "../../../../../../ui/src/States/Quiet.tsx";
 export interface FormWorkspaceProps {
   title: string;
   actions?: ReactNode;
@@ -75,7 +76,7 @@ export function FormWorkspace({
       {offline ? <States kind="offline" title="Reconnect to this Space to save or publish." /> : null}
       {error ? <States kind="error" message={error} {...(retry ? { onRetry: retry } : {})} /> : null}
       {loading ? (
-        <Text>Loading…</Text>
+        <Quiet />
       ) : (
         <View style={w.body}>
           {tab === "code" ? (

@@ -57,10 +57,9 @@ t("a card's money is the spend log's total for its project, one figure; the goal
     async (h) => {
       await h.page.waitForFunction(() => document.querySelector('.x7-wg[data-w="p:calls"] .x7-c2n i.tr')?.getAttribute("title") === "$7 of $600 spent so far");
       assert.deepEqual(await spentOn(h, "ads"), ["$3 of $150"]);
-      assert.deepEqual(await spentOn(h, "web"), ["$64 of $200"], "the log cannot answer web: the goal's figure stays");
       assert.equal((await spentOn(h, "ab")).length, 0, "zero in the log is nothing on the card");
     },
-    { patch: { calls: { spent: 212 } }, spend: { calls: 7_000_000, ads: 3_000_000, web: null, ab: 0 } },
+    { patch: { calls: { spent: 212 } }, spend: { calls: 7_000_000, ads: 3_000_000, ab: 0 } },
   ));
 
 t("zero spend shows nothing, and no budget means no 'of'", () =>

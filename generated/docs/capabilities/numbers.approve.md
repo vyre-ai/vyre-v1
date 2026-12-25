@@ -11,13 +11,13 @@ A person who manages the Space makes a suggested meaning the company's
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (rules) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/numbers/approve |
-| MCP tool | none |
+| MCP tool | numbers_approve (records, deferred) |
 | CLI | none |
 | Emits | numbers.approved |
 

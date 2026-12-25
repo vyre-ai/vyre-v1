@@ -198,7 +198,7 @@ export function AllowScreen({ call, me, onDone }: AllowProps): ReactElement {
       </JoinFrame>
     );
   }
-  if (!req) return <Opening title="Opening" testID="allow-loading" />;
+  if (!req) return <Opening testID="allow-loading" />;
   const choice = req.canSetup === true ? (mode ?? "ask") : "ask";
   if (answered === "allowed")
     return (

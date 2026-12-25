@@ -1,1 +1,0 @@
-- Taking the controls of an agent's computer can fail at the last moment. The agent can then go on with its work. Before, its screen could stay closed to it until somebody took the controls and gave them back once more.

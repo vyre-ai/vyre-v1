@@ -112,6 +112,7 @@ import { usePulse } from "./pulse.ts";
 import { SideChats } from "./SideChats.tsx";
 import { GATE, allows, useOptionalShellRuntime } from "../../../shell/providers/runtime.tsx";
 import type { ChannelSheetKind } from "../channels/request.ts";
+import { NO_AGENT_ID } from "../../../../../../lib/agent-kind.ts";
 
 /** This device's storage, where there is one (a test renderer or a native shell may have none). */
 const localStore = (): { getItem(k: string): string | null; setItem(k: string, v: string): void } | null => {
@@ -600,7 +601,9 @@ function LegacySidebar({
         notes: data.nav.openNotes !== undefined,
         agentUnread: byAgent,
         waitingThreads,
-        ...(canChat ? { assistant: { agentId: data.space.assistant.agentId, name: data.space.assistant.name } } : {}),
+        ...(canChat && data.space.assistant.agentId !== NO_AGENT_ID
+          ? { assistant: { agentId: data.space.assistant.agentId, name: data.space.assistant.name } }
+          : {}),
         people: canChat ? people : [],
         moreRecent: more.recent === true,
         morePeople: more.people === true,

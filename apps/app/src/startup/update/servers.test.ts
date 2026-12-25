@@ -3,13 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DAY_MS,
-  GONE_AFTER_DAYS,
   SIGNED_OUT_COUNTS_MS,
   aheadOf,
   askServers,
   followed,
   holdFor,
-  markGone,
 } from "./servers.ts";
 import type { ServerAt } from "./servers.ts";
 import { HeldUpdate, desktopUpdates, resetUpdateState, setUpdateState, updateState, updateWaiting } from "./store.ts";
@@ -24,20 +22,16 @@ const at = (name: string, version: string | null, address = `https://${name.toLo
   version,
 });
 
-test("an update waits for a server that is older, and for one that does not answer", () => {
+test("an update waits only for a Space it would newly break: one in step with the app today and behind it after", () => {
   assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", "1.0.0")]), "Larkin has to update first. It still runs Vyre 1.0.0.");
-  assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", null)]), "Larkin did not answer, so Vyre waits with the update.");
-  assert.match(
-    holdFor("2.0.0", "1.0.0", [at("Larkin", null), at("Larkin", "1.0.0")]) ?? "",
-    /^Larkin has to update/,
-    "the older one is named first",
-  );
   assert.match(holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]) ?? "", /^Larkin/, "one is enough");
   assert.match(
     holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0-beta.3")]) ?? "",
     /beta\.3/,
     "a beta is older than its release",
   );
+  assert.equal(holdFor("2.0.0", "1.5.0", [at("Old", "1.0.0")]), null, "the app is already ahead of it");
+  assert.equal(holdFor("2.0.0", "1.0.0", [at("Quiet", null)]), null, "one that does not answer");
   assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "2.1.0")]), null);
   assert.equal(holdFor("2.0.0", "1.0.0", []), null, "signed in nowhere: nothing to wait for");
 });
@@ -66,31 +60,6 @@ const mem = () => {
     removeItem: (k: string) => void d.delete(k),
   };
 };
-
-test("a Space stops holding after seven days on which it was asked and never answered; one answer starts over", () => {
-  const store = mem();
-  const hold = (day: number, version: string | null = null, s: typeof store | null = store): string | null =>
-    holdFor("2.0.0", "1.0.0", markGone([at("Old", version)], s, day * DAY_MS + 1000));
-  for (let day = 1; day < GONE_AFTER_DAYS; day++) {
-    for (let i = 0; i < 9; i++) assert.match(hold(day) ?? "", /did not answer/, "asking often on one day is one day");
-  }
-  assert.equal(hold(GONE_AFTER_DAYS), null);
-  assert.match(hold(GONE_AFTER_DAYS, "1.0.0") ?? "", /has to update first/, "back, and older: it counts again");
-  assert.match(hold(GONE_AFTER_DAYS + 1) ?? "", /did not answer/, "the count starts over");
-  store.setItem("vyre.update.silent", "{broken");
-  assert.match(hold(90) ?? "", /did not answer/);
-  store.setItem("vyre.update.silent", JSON.stringify({ "https://old.example": 5 }));
-  assert.match(hold(91) ?? "", /did not answer/);
-  for (let day = 100; day < 120; day++)
-    assert.match(hold(day, null, null) ?? "", /did not answer/, "nothing kept: it waits");
-});
-
-test("a computer that was off for a long time does not count the days it did not ask", () => {
-  const store = mem();
-  const row = [at("Larkin", null)];
-  assert.ok(holdFor("2.0.0", "1.0.0", markGone(row, store, DAY_MS)));
-  assert.ok(holdFor("2.0.0", "1.0.0", markGone(row, store, 60 * DAY_MS)), "two missed answers are not a week");
-});
 
 test("every Space opened in this app is asked, all at once, and an unreadable version is no answer", async () => {
   const asked: string[] = [];
@@ -128,7 +97,7 @@ test("every Space opened in this app is asked, all at once, and an unreadable ve
 });
 
 const session = {
-  baseUrl: "https://mla.example",
+  baseUrl: "https://larkin.example",
   token: "t",
   personId: "p",
   marker: "m",
@@ -156,7 +125,7 @@ test("a Space whose sign-in ended still holds the update: signing in again must 
 test("an app that is already ahead says so, and one that is not says nothing", () => {
   assert.equal(
     aheadOf("2.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]),
-    "Larkin still runs Vyre 1.0.0, and this app is 2.0.0. Some things may not work until Larkin updates.",
+    "Larkin still runs Vyre 1.0.0, so some things here may not work. The owner of Larkin can update it.",
   );
   assert.equal(aheadOf("2.0.0", [at("Larkin", "2.0.0"), at("Larkin", null)]), null);
 });
@@ -238,7 +207,7 @@ test("as it is wired in the app: a saved sign-in, its server on 1.0.0, and nothi
     assert.match((await u.startup(0)).hold ?? "", /^Larkin has to update first/);
     await assert.rejects(u.install(), HeldUpdate);
     assert.ok(!calls.includes("install_desktop_update"));
-    assert.ok(asked.length > 0 && asked.every((x) => x.startsWith("https://mla.example/")));
+    assert.ok(asked.length > 0 && asked.every((x) => x.startsWith("https://larkin.example/")));
   } finally {
     globalThis.fetch = realFetch;
     if (had) Object.defineProperty(globalThis, "localStorage", had);
@@ -256,7 +225,11 @@ test("whom an app follows: a beta only when every Space runs one, and then the o
   );
   assert.equal(followed("2.0.0", [at("Larkin", "2.1.0-beta.4"), at("Larkin", "2.0.0")]), null, "one is on the release");
   assert.equal(followed("2.0.0", [at("Larkin", "2.1.0-beta.4"), at("Larkin", "2.1.0")]), null, "also when it is newer");
-  assert.equal(followed("2.0.0", [at("Larkin", "2.1.0-beta.4"), at("Larkin", null)]), null, "one does not answer");
+  assert.equal(
+    followed("2.0.0", [at("Larkin", "2.1.0-beta.4"), at("Larkin", null), at("Old", "1.0.0")]),
+    "2.1.0-beta.4",
+    "a silent one and an old one do not stop it",
+  );
   assert.equal(followed("2.0.0", [at("Larkin", "2.0.1")]), null, "releases go the way they always did");
   assert.equal(followed("2.0.0", []), null);
   assert.equal(followed("2.1.0-beta.4", [at("Larkin", "2.1.0-beta.4")]), null, "already there");
@@ -265,9 +238,8 @@ test("whom an app follows: a beta only when every Space runs one, and then the o
   assert.equal(followed("2.1.0-beta.4", [at("Larkin", "2.1.0"), at("Larkin", "2.1.0-beta.6")]), "2.1.0-beta.6");
 });
 
-test("a Space closed for good and the app's own server on this computer do not decide which way the app goes", () => {
+test("the app's own server on this computer does not decide which way the app goes", () => {
   const beta = at("Larkin", "2.1.0-beta.4");
-  assert.equal(followed("2.0.0", [beta, { ...at("Old", null), gone: true }]), "2.1.0-beta.4");
   assert.equal(followed("2.0.0", [beta, at("Mine", "2.0.0", "http://127.0.0.1:4317")]), "2.1.0-beta.4");
   assert.equal(followed("2.0.0", [at("Mine", "2.0.0", "http://127.0.0.1:4317")]), null);
 });

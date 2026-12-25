@@ -5,6 +5,7 @@ import { MAIL_FRAME_CSP_PICTURES, UNDO_MS, VIEWS, I, cap, face, firstName, hhmm,
 import type { Sent, State } from "./parts.ts";
 import type { Answered, DayEvent, DayOverview, MailOverview, Msg, Need, TextsOverview } from "./queries.ts";
 import { headLine } from "./head-line.ts";
+import { shape } from "../shape.ts";
 
 export interface ViewCtx {
   s: State;
@@ -246,7 +247,7 @@ export function createViews(c: ViewCtx): { html(): string } {
 
 
   const html = (): string => {
-    const body = s.error ? `<h1 class="hs">${esc(s.error)}</h1>` : !mail ? `<h1 class="hs grey">Loading mail.</h1>` : s.view === "texts" ? textsMain() : s.view === "day" ? dayMain() : s.view === "wait" ? waitMain() : mailMain();
+    const body = s.error ? `<h1 class="hs">${esc(s.error)}</h1>` : !mail ? shape("rows", 5) : s.view === "texts" ? textsMain() : s.view === "day" ? dayMain() : s.view === "wait" ? waitMain() : mailMain();
     return `<div class="sc"><div class="col">${topRow()}${personCard()}${body}<div class="pad"></div></div></div>`;
   };
 

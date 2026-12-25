@@ -322,6 +322,8 @@ export function sandboxWrap(
     const own = {
       HOME: home,
       TMPDIR: tmp,
+      // where Apple's tools remember their programs; without it they ask macOS for a folder the wall hides, and git warns on every call
+      xcrun_db: path.join(tmp, "xcrun_db"),
       CLAUDE_CODE_TMPDIR: tmp,
       CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
       CODEX_HOME: path.join(home, ".codex"),

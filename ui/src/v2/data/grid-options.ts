@@ -2,6 +2,7 @@
 import { rowId } from "./writes.ts";
 import { whoName } from "../../../../lib/who.ts";
 import type { CellBlock, CellMark, SourceContent, TableColumn, TableHandle, TableOptions, TableRow } from "../table/index.ts";
+import { labelOf } from "./field-cols.ts";
 import { NAMES } from "./format.ts";
 import type { Cell } from "./queries.ts";
 import { NO_TABLE, type Scope } from "./scope.ts";
@@ -19,7 +20,8 @@ export interface GridParts {
 }
 
 const tid = (r: DRow): string => String(r._i);
-const toRow = (r: DRow): TableRow => ({ ...r, id: tid(r) });
+/** A choice goes to the grid by its title, so the box that opens says what the cell said. */
+const toRow = (r: DRow, cols: readonly Col[]): TableRow => ({ ...r, ...Object.fromEntries(cols.filter((c) => c.choices && r[c.k] != null).map((c) => [c.k, labelOf(c, r[c.k])])), id: tid(r) });
 
 /** The rows the grid shows: one page of them (and the new ones last), or all of them when grouped. */
 function gridRows(p: GridParts, all: DRow[], sp: Sp): DRow[] {
@@ -48,7 +50,7 @@ function historyContent(p: GridParts, r: DRow, x: Col): SourceContent {
   const list = h.slice().reverse();
   const shown = (v: Cell): string => F.cell(x, { ...r, [x.k]: v });
   return {
-    title: `${x.t} for ${String(r.name)}`,
+    title: `${x.t} for ${F.nameOf(id, r)}`,
     lines: list.map((en, j) => `${shown(en.v)}, ${F.who(en.by, id)}, ${en.at}${j === 0 ? " (now)" : ""}`),
     actions: list.slice(1).map((en, j) => ({
       label: `Bring back ${shown(en.v)}`,
@@ -56,7 +58,7 @@ function historyContent(p: GridParts, r: DRow, x: Col): SourceContent {
         const n = h.length - 2 - j;
         const was = s.rows[r._i];
         const back = h[n];
-        if (was && back) F.applyOps(o, id, s, [{ i: r._i, k: x.k, old: was[x.k] as Cell, v: back.v }], `Brought back ${x.t} ${shown(back.v)} for ${String(was.name)}.`);
+        if (was && back) F.applyOps(o, id, s, [{ i: r._i, k: x.k, old: was[x.k] as Cell, v: back.v }], `Brought back ${x.t} ${shown(back.v)} for ${F.nameOf(id, was)}.`);
         p.redo();
       },
     })),
@@ -131,7 +133,7 @@ export function gridOptions(p: GridParts): TableOptions {
         const r = byId.get(row.id);
         return r ? F.cell(x, r) : "";
       },
-      menuNote: `Source: ${F.colSource(id, x)}${how}`,
+      ...(F.colSource(id, x) ? { menuNote: `Source: ${F.colSource(id, x)}${how}` } : {}),
     };
   });
 
@@ -187,7 +189,7 @@ export function gridOptions(p: GridParts): TableOptions {
     if (!r || !x) return null;
     const ag = s.ag[`${r._i}:${x.k}`];
     const lock = F.lockMsg(id, x);
-    const cls = [x.k === "status" && r[x.k] !== "Paid" ? "hot" : "", x.val ? "fx" : "", ag ? "ag" : ""].filter(Boolean).join(" ");
+    const cls = [x.drawn && x.k === "status" && r[x.k] !== "Paid" ? "hot" : "", x.val ? "fx" : "", ag ? "ag" : ""].filter(Boolean).join(" ");
     const title = lock || (ag ? `${whoName(ag.by, NAMES[ag.by])}, ${ag.at}` : "");
     if (!cls && !title && !ag) return null;
     return { ...(cls ? { className: cls } : {}), ...(title ? { title } : {}), ...(ag ? { face: ag.by, faceName: whoName(ag.by, NAMES[ag.by]) } : {}) };
@@ -196,7 +198,7 @@ export function gridOptions(p: GridParts): TableOptions {
   const opts: TableOptions = {
     label: tb.name || "Table",
     columns,
-    rows: rows.map(toRow),
+    rows: rows.map((r) => toRow(r, cols)),
     local: false,
     height: "auto",
     pressToEdit: true,
@@ -252,8 +254,8 @@ export function gridOptions(p: GridParts): TableOptions {
     },
   };
   if (sp.g) {
-    const keys = F.distinct(s, sp.g).filter((k) => rows.some((r) => String(r[sp.g]) === k));
     const gc = F.colsOf(id, sp).find((x) => x.k === sp.g);
+    const keys = (gc ? F.distinct(s, gc) : []).filter((k) => rows.some((r) => String(r[sp.g]) === k));
     const tc = F.colsOf(id, sp).find((x) => x.k === s.tot[1]);
     opts.group = {
       key: sp.g,
@@ -283,10 +285,11 @@ export function gridOptions(p: GridParts): TableOptions {
         ask.textContent = "Ask to remove";
         ask.addEventListener("click", () => F.askRemove(o, id, s, r._i));
         const note = document.createElement("span");
-        note.textContent = " Removing someone needs a person. The reason above goes with the ask.";
+        note.textContent = " Removing someone needs a person.";
         const why = document.createElement("p");
         why.textContent = tb.detail?.(r) ?? "";
-        into.append(why, ask, note);
+        into.append(why);
+        if (Z.v.ctx.askAgent) into.append(ask, note);
       },
     };
     opts.onOpen = (row) => p.table()?.toggleDetail(row.id);

@@ -137,7 +137,7 @@ test("the builder page: When, numbered sentences with chips, one orange line wit
     "Name",
     "Choose the file to send",
     "Choose the file",
-    "Assistant’s draft, 2 steps. Nothing is on yet.",
+    "Agent’s draft, 2 steps. Nothing is on yet.",
     "Create a task",
   ])
     assert.ok(t.includes(w), w);

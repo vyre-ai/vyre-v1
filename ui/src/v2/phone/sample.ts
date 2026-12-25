@@ -184,8 +184,12 @@ export const sample: SampleSet = {
     const id = String((input as { threadId: string }).threadId);
     return { threadId: id, title: Object.values(T.list).flat().find((t) => t.id === id)?.n ?? '', members: [] };
   },
+  'chatmenu.me': () => ({}),
+  'chatmenu.channels': () => ({ channels: [] }),
   'phone.retry': () => ({ ok: true }),
   'phone.goalStart': () => ({ ok: true }),
+  'phone.goalExtend': () => undefined,
+  'phone.goalClose': () => undefined,
   'phone.pause': () => null,
   'phone.newThread': (input) => ({ id: 'new-' + String((input as { project: string }).project) }),
   'phone.home': (input) => {

@@ -166,7 +166,8 @@ export function TalkSheet({
   );
 }
 
-export function TalkHost({ rt, children }: { rt: ShellRuntime | null; children: ReactNode }): ReactElement {
+/** `early`: ask at once whether a voice key covers this person, for the mic in the composers inside. 2.0 has none of those composers: there it is asked when the sheet opens. */
+export function TalkHost({ rt, early = true, children }: { rt: ShellRuntime | null; early?: boolean; children: ReactNode }): ReactElement {
   const [status, setStatus] = useState<TalkStatus | null>(null);
   const [off, setOff] = useState(false);
   const [sheet, setSheet] = useState<{ only?: KeyScope } | null>(null);
@@ -208,8 +209,8 @@ export function TalkHost({ rt, children }: { rt: ShellRuntime | null; children: 
     } // a server that cannot say keeps the mic; the press says what is wrong
   }, [rt]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (early) void refresh();
+  }, [refresh, early]);
   const close = useCallback(
     (saved: boolean) => {
       const done = settle.current;

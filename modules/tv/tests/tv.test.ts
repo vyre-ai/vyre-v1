@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN, BO, GUEST, harness } from "../fixtures/harness.ts";
+import { ADMIN, BO, GUEST, harness, HOST } from "../fixtures/harness.ts";
 
 const text = (words: string) => ({ slide: { kind: "text", text: words } });
 const words = async (h: ReturnType<typeof harness>) => (await h.call("tv.show", {})).slides.map((s) => s["text"]);
@@ -92,4 +92,43 @@ test("a number slide says who keeps the number", async () => {
   await h.call("tv.add", { slide: { kind: "number", number: "booked calls" } });
   const [slide] = (await h.call("tv.show", {})).slides;
   assert.equal((slide!["figure"] as { keeper?: string }).keeper, "agt_mira");
+});
+
+const askedBy = (person: string) => ({ id: "agt_vy", kind: "agent" as const, actingFor: person, asked: person });
+
+test("an agent adds, changes, moves and takes off slides for the admin who asked it", async () => {
+  const h = harness();
+  const a = await h.call("tv.add", text("one"), askedBy(ADMIN.id));
+  const b = await h.call("tv.add", text("two"), askedBy(ADMIN.id));
+  await h.call("tv.change", { id: a.id, ...text("first") }, askedBy(ADMIN.id));
+  await h.call("tv.move", { id: b.id, to: 0 }, askedBy(ADMIN.id));
+  assert.deepEqual(await words(h), ["two", "first"]);
+  await h.call("tv.remove", { id: b.id }, askedBy(ADMIN.id));
+  assert.deepEqual(await words(h), ["first"]);
+  await assert.rejects(h.call("tv.add", text("no"), askedBy(BO.id)), /Only an admin/);
+  await assert.rejects(h.call("tv.add", text("no"), { id: "agt_vy", kind: "agent", actingFor: ADMIN.id, asked: BO.id }), /Only an admin/);
+});
+
+test("with a TV on, an agent changes slides without touching what the TV may read, and adds no new list", async () => {
+  const h = harness({ listOfNumber: { calls: "rtp_call", leads: "rtp_lead", booked: "rtp_call" } });
+  const { code } = await h.call("tv.code", {}, HOST);
+  await h.call("tv.pair", { code });
+  const num = (number: string) => ({ slide: { kind: "number", number } });
+  const calls = await h.call("tv.add", num("calls"));
+  const note = await h.call("tv.add", text("hello"));
+  const before = h.shared.length;
+  await assert.rejects(h.call("tv.add", num("leads"), askedBy(ADMIN.id)), /does not show this list/);
+  await assert.rejects(h.call("tv.change", { id: note.id, ...num("leads") }, askedBy(ADMIN.id)), /does not show this list/);
+  await h.call("tv.add", num("booked"), askedBy(ADMIN.id));
+  await h.call("tv.remove", { id: calls.id }, askedBy(ADMIN.id));
+  assert.equal(h.shared.length, before, "the lists are a person's to set");
+});
+
+test("an agent turns a TV off for the admin who asked it", async () => {
+  const h = harness();
+  const { code, secret } = await h.call("tv.code", {}, HOST);
+  await h.call("tv.pair", { code });
+  const [screen] = (await h.call("tv.screens", {}, askedBy(ADMIN.id))).screens;
+  await h.call("tv.stop", { id: screen!.id }, askedBy(ADMIN.id));
+  assert.equal((await h.call("tv.screen", { secret }, HOST)).state, "off");
 });

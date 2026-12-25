@@ -89,10 +89,7 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
         app.renderLayers();
       });
       /* the money comes from the spend log, a read of its own: the card shows the goal's figure until it lands */
-      void app.spend().then(() => {
-        app.join();
-        app.renderWall();
-      });
+      void app.spend();
     }),
     ctx.data.watch("shell.checklist", undefined, (v) => {
       const c = v as Checklist | null;
@@ -138,6 +135,7 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
       for (const l of app.live.values()) l.surface?.unmount();
       app.live.clear();
       app.notch.destroy();
+      app.dropFileLine();
       detach();
       app.root.remove();
     },
