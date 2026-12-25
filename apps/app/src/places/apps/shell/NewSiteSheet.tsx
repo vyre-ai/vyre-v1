@@ -232,6 +232,7 @@ export function NewSiteSheet({ onClose, onMade }: { onClose(): void; onMade(site
       key={k}
       accessibilityRole="tab"
       accessibilityState={{ selected: way === k }}
+      aria-selected={way === k}
       testID={`new-site-${k}`}
       onPress={() => {
         setWay(k);
