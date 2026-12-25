@@ -538,7 +538,7 @@ export function sourceOf(where: Where): {
       return { cap: "files.recent", input: { limit: 50 } };
     // Starred reads the starred flag on the files the copy holds; the list keeps the flagged ones
     case "starred":
-      return { cap: "files.recent", input: { limit: 500 } };
+      return { cap: "files.recent", input: { limit: 200 } };
     case "shared":
       return { cap: "files.shared_with_me", input: {} };
     case "trash":

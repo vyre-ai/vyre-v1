@@ -3,7 +3,7 @@ import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { Registry } from "../../../../ui/src/v2/registry.ts";
 import type { SurfaceAction, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
-import { V2Surface, pageTheme } from "./V2Surface.tsx";
+import { V2Surface, usePageTheme } from "./V2Surface.tsx";
 import { useCarriedGoal } from "./use-carried-goal.ts";
 import { placePath } from "./path.ts";
 import { PHONE_HOME, PHONE_QUERY, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
@@ -62,6 +62,7 @@ export function RoutedPhone(props: {
   start: string[] | undefined;
 }): ReactElement {
   const [start] = useState(props.start);
+  const page = usePageTheme();
   const [at, setAt] = useState<Entry>(
     () => entryOf(win().history?.state) ?? { screen: screenFrom(win().location?.search ?? "") ?? screenOfPlace(props.first), depth: 0 },
   );
@@ -146,7 +147,7 @@ export function RoutedPhone(props: {
           "div",
           {
             className: "v2",
-            "data-theme": props.theme ?? pageTheme(),
+            "data-theme": props.theme ?? page,
             "data-testid": "phone-over",
             style: { position: "absolute", inset: 0, zIndex: 10, display: "flex", flexDirection: "column", background: "var(--main)" },
           },

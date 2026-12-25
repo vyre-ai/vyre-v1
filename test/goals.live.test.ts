@@ -183,6 +183,20 @@ const queueOf = (d: Daemon): string => {
     return `no queue: ${String(e)}`;
   }
 };
+/** Both finished tasks woke the lead, and nothing it was woken for is still open. */
+const settled = (d: Daemon): boolean => {
+  const db = new DatabaseSync(d.paths.modules, { readOnly: true });
+  try {
+    const wakes = db.prepare("SELECT state, due_at FROM goals_wake").all() as Array<{ state: string; due_at: number }>;
+    const queue = db.prepare("SELECT state FROM engine_thread_queue").all() as Array<{ state: string }>;
+    return (
+      wakes.every((x) => !["sent", "claimed"].includes(x.state) && !(x.state === "pending" && x.due_at <= clock.t)) &&
+      queue.every((x) => x.state === "done")
+    );
+  } finally {
+    db.close();
+  }
+};
 const activityOf = async (d: Daemon, goalId: string): Promise<string> =>
   JSON.stringify(
     ((await ok(d, "goals.activity", { goalId, limit: 80 })).activity as Array<{ kind: string; text: string }>)
@@ -288,6 +302,10 @@ test(
         /^0 of 3 registrations\. 0 so far\. Planned two steps/,
         "the check-in carries the number Vyre read",
       );
+
+      // the lead still answers for the task it just handed in: let it end first. A restart in the middle of that answer asks it again together with the next check-in, one turn for both, and this test
+      // counts one turn for each (goals.resume.live.test.ts is the one that stops the server in the middle of an answer)
+      await waitFor(async () => (settled(w.d) ? true : null), 30_000, () => `wakes ${wakesOf(w.d)} queue ${queueOf(w.d)}`);
 
       // the server restarts: the goal goes on from its tables
       await w.stop();

@@ -18,7 +18,7 @@ Requires: agents, records, tasks.
 - [projects.get](../capabilities/projects.get.md): Read one project: record fields, channel, folder and counts
 - [projects.link_tasks](../capabilities/projects.link_tasks.md): Add a dependency arrow between two tasks
 - [projects.links.link](../capabilities/projects.links.link.md): Link something to a project; an agent that may edit the project can too. A web address or CI run may bring its own state, label and address
-- [projects.links.list](../capabilities/projects.links.list.md): What is linked to a project (records, files, chats, tasks, artifacts, mail threads, calendar events, pull requests, commits, CI runs, web addresses), each with its state read live from the source, and the rules that link by themselves
+- [projects.links.list](../capabilities/projects.links.list.md): What is linked to a project (records, files, chats, tasks, mail, events, pull requests, CI runs, web addresses), each with its live state, and the rules that link by themselves
 - [projects.links.rules.set](../capabilities/projects.links.rules.set.md): Set the rules that link matching new items to the project: a repository, a record filter or an email domain
 - [projects.links.unlink](../capabilities/projects.links.unlink.md): Take a link off a project; an item a rule linked is remembered as an exception and never comes back by rule
 - [projects.list](../capabilities/projects.list.md): List the projects the caller is in (Agents, Projects and Journeys show only those you are in)
@@ -32,18 +32,18 @@ Requires: agents, records, tasks.
 - [projects.overview_doc.get](../capabilities/projects.overview_doc.get.md): The Overview page: its blocks (text, headings and live blocks that hold only a spec), its revision and the project's custom fields for the page header
 - [projects.overview_doc.history](../capabilities/projects.overview_doc.history.md): The Overview's revisions, newest first, each with who made it and what changed
 - [projects.overview_doc.restore](../capabilities/projects.overview_doc.restore.md): Bring an older version of the Overview back: its blocks become the page again, as a new revision (so the restore can be undone)
-- [projects.overview_doc.save](../capabilities/projects.overview_doc.save.md): Save the whole Overview page from the editor, as Markdown (or blocks); baseRev is the revision it was opened at, and a page changed since says so instead of overwriting
+- [projects.overview_doc.save](../capabilities/projects.overview_doc.save.md): Save the whole Overview page, as Markdown (or blocks); baseRev is the revision it was opened at; a page changed since is not overwritten
 - [projects.overview_doc.templates.list](../capabilities/projects.overview_doc.templates.list.md): The Space's Overview page templates: Client account, Software project and Hiring, and any saved since
 - [projects.overview_doc.templates.save](../capabilities/projects.overview_doc.templates.save.md): Save a page template for the Space, from a project's Overview or from blocks; an agent can too
 - [projects.overview_doc.undo](../capabilities/projects.overview_doc.undo.md): Undo the latest change to the Overview: the blocks and any property it set go back as they were; the undo is a revision too
-- [projects.overview_edit](../capabilities/projects.overview_edit.md): Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author; an agent's edit leaves one quiet line in the project channel
+- [projects.overview_edit](../capabilities/projects.overview_edit.md): Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author
 - [projects.overview_get](../capabilities/projects.overview_get.md): Read the Overview as Markdown with every block led by its id, the project's custom fields and the kinds of live block, so overview_edit can name what to change
 - [projects.pin_file](../capabilities/projects.pin_file.md): Pin a file to the Overview
 - [projects.plan](../capabilities/projects.plan.md): The plan: stages, tasks, milestones, dependency links and a today marker; one payload for Timeline, Board, List and Calendar
 - [projects.post_update](../capabilities/projects.post_update.md): Post the status update (by the lead, or drafted weekly by an agent) to the project channel and keep it on the Overview
 - [projects.reschedule](../capabilities/projects.reschedule.md): Move a task bar or resize it on the timeline; if it slips, the response carries a cascade proposal
 - [projects.roles_of](../capabilities/projects.roles_of.md): The projects where one person holds a role, and which role, limited to the projects the asker can see
-- [projects.set](../capabilities/projects.set.md): Set how the project stands (On track, At risk, Off track, On hold or Done) by hand, or null to go back to the reading from the late tasks; audited, and the Overview says who set it
+- [projects.set](../capabilities/projects.set.md): Set how the project stands (null: from its late tasks), or its mark, a small picture (null: none)
 - [projects.share_out](../capabilities/projects.share_out.md): Make a read-only link to the project Overview for a client; it expires in 30 days unless expiresAt or expiresInDays says otherwise
 - [projects.shared_view](../capabilities/projects.shared_view.md): System: what a shared link shows a client (title, status, goal, status update, next milestones; no people, threads or files). Only the host calls it, for /share/project/<token>
 - [projects.stages.set](../capabilities/projects.stages.set.md): Create, rename, reorder or remove the stages of a plan
@@ -58,7 +58,7 @@ Requires: agents, records, tasks.
 - [projects.update.draft](../capabilities/projects.update.draft.md): Draft the status update again from the project facts, on the asker's own AI account; it is kept as the draft and posted only by Post
 - [projects.update.edit](../capabilities/projects.update.edit.md): Edit the status update's draft in place
 
-## Events (27)
+## Events (28)
 
 - [project.archived](../events/project.archived.md): A project was archived: it left the lists and stays readable
 - [project.cascade_applied](../events/project.cascade_applied.md): A cascade proposal was applied
@@ -73,6 +73,7 @@ Requires: agents, records, tasks.
 - [project.item_linked](../events/project.item_linked.md): Something was linked to a project, by a person, an agent or a rule
 - [project.item_unlinked](../events/project.item_unlinked.md): A link was taken off a project
 - [project.link_rules_set](../events/project.link_rules_set.md): The rules that link matching new items to a project changed
+- [project.mark_set](../events/project.mark_set.md): A manager picked the project's mark, or took it off
 - [project.member_removed](../events/project.member_removed.md): A project role was removed and its grants revoked
 - [project.member_set](../events/project.member_set.md): A person or agent was given a project role
 - [project.overview_edited](../events/project.overview_edited.md): The Overview page changed (an edit, a save, an applied template or an undo), by a person or an agent

@@ -277,12 +277,12 @@ export const consumers = keptWhileStopping({
       return [id];
     },
   },
-  /** A license code was entered: what waited for it is answered now (license-line.ts). */
+  /** A license code was entered, or none is needed any more: what waited for it is answered now (license-line.ts). */
   "engine.license_in": {
     on: ["license.changed"],
     run: async (ctx: EngineCtx, event: { payload: { state: string } }): Promise<string[]> => {
       const h = engineHost();
-      if (!h || (event.payload.state !== "active" && event.payload.state !== "grace")) return [];
+      if (!h || !["active", "grace", "free"].includes(event.payload.state)) return [];
       // no engine here means no turn ever ran, so nothing waited (and there is no turn table to read)
       if (!(await ensureRuntime(ctx))) return [];
       // a code entered before the first reply: the turn table is made here
@@ -480,6 +480,7 @@ export const consumers = keptWhileStopping({
       ctx: EngineCtx,
       event: {
         name: string;
+        actor?: string;
         payload: {
           requestId: string;
           name?: string;
@@ -495,6 +496,8 @@ export const consumers = keptWhileStopping({
       const p = event.payload;
       const host = engineHost();
       if (!host || !p.threadId || !p.agentId || !p.asker) return [];
+      // somebody else answered: the chat tells the agent, naming them (chat keyAnsweredByOther), so no words appear under the asker's name
+      if (!p.service && event.actor?.startsWith("usr_") && event.actor !== p.asker) return [];
       await ensureRuntime(ctx);
       const key = (p.name ?? "")
         .replace(/_+/g, " ")

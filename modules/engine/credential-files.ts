@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { scratchFolder, workParts } from "./sandbox.ts";
+import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { compareFresh, providerOfFiles, readSignin } from "../../host/src/seams/signin-refresh.ts";
 
 export const CRED_FILES_ENV = "VYRE_CRED_FILES";
@@ -79,6 +80,14 @@ export interface Placed {
 
 /** Placed files by absolute path, and how many live engines hold each: the first to end must not remove a file another still runs on. */
 const holders = new Map<string, number>();
+/** The live placements on each file, so one sign-in put over another still running can be told from both. */
+const running = new Map<string, Set<{ no: string; mixed: boolean }>>();
+/** Files two sign-ins have run on while still held: either may have rewritten them, so they are never carried over to another reply. */
+const tainted = new Set<string>();
+/** Beside the files: the number of the sign-in they belong to. A Claude file names no account, so this is how a renewed one is known to belong to it. */
+const MARK = ".vyre-signin";
+// with no number given, the files themselves name the sign-in
+const markOf = (files: Readonly<Record<string, string>>): string => sha256Hex(JSON.stringify(files));
 
 /** A regular file's text, never through a link and never larger than a sign-in file may be; null for anything else or nothing. */
 function readPlain(p: string): string | null {
@@ -117,8 +126,8 @@ function wipe(p: string): void {
   }
 }
 
-/** The files already in the home, when they are a sign-in of the same account as `files` and newer by its own clock: then they are kept. Null otherwise. */
-function newerOnDisk(home: string, files: Readonly<Record<string, string>>): Record<string, string> | null {
+/** The files already in the home, when they are of sign-in `no`, of the same account as `files` and newer by its own clock: then they are kept. Null otherwise. */
+function newerOnDisk(home: string, files: Readonly<Record<string, string>>, no: string): Record<string, string> | null {
   const disk: Record<string, string> = {};
   for (const rel of Object.keys(files)) {
     const t = readPlain(path.join(home, rel));
@@ -129,26 +138,34 @@ function newerOnDisk(home: string, files: Readonly<Record<string, string>>): Rec
   const want = readSignin(provider, files),
     have = readSignin(provider, disk);
   if (!want.ok || !have.ok || want.identity !== have.identity) return null;
+  // marked as another sign-in of it: not carried over. With no mark, only files that name their account can be
+  const mark = readPlain(path.join(home, MARK));
+  if (mark !== no && (mark !== null || want.identity === null)) return null;
   return compareFresh(have.fresh, want.fresh) > 0 ? disk : null;
 }
 
 /** Write the files, 0600, in folders 0700 (or keep a newer sign-in of the same account already there). `release` overwrites each with zeros and removes it; safe to call twice. */
-export function placeCredentialFiles(dataDir: string, cwd: string, json: string): Placed {
+export function placeCredentialFiles(dataDir: string, cwd: string, json: string, signinNo?: string): Placed {
   const files = parseCredentialFiles(json);
   const home = engineHome(dataDir, cwd);
   const written: string[] = [];
+  const me = { no: signinNo ?? markOf(files), mixed: false };
   const release = (): void => {
     for (const p of written.splice(0)) {
+      running.get(p)?.delete(me);
       const left = (holders.get(p) ?? 1) - 1;
       if (left > 0) {
         holders.set(p, left);
         continue;
       }
       holders.delete(p);
+      running.delete(p);
+      tainted.delete(p);
       wipe(p);
     }
   };
   const changed = (): Record<string, string | null> | null => {
+    if (me.mixed) return null;
     const now: Record<string, string | null> = {};
     let differs = false;
     for (const [rel, text] of Object.entries(files)) {
@@ -159,7 +176,23 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string)
     return differs ? now : null;
   };
   try {
-    const keep = newerOnDisk(home, files);
+    const paths = Object.keys(files).map((rel) => path.join(home, rel));
+    // another sign-in's reply still runs on these files: neither's read-back is trusted, and they are not carried over
+    for (const p of paths)
+      for (const other of running.get(p) ?? [])
+        if (other.no !== me.no) {
+          other.mixed = me.mixed = true;
+          tainted.add(p);
+        }
+    const shared = paths.some((p) => tainted.has(p));
+    if (shared) me.mixed = true;
+    const keep = shared ? null : newerOnDisk(home, files, me.no);
+    if (!keep) {
+      const m = path.join(home, MARK);
+      fs.rmSync(m, { force: true });
+      // no mark on shared files, so a restart can not carry them over either
+      if (!shared) fs.writeFileSync(m, me.no, { mode: 0o600, flag: "wx" });
+    }
     for (const [rel, text] of Object.entries(files)) {
       const p = path.join(home, rel);
       fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
@@ -181,6 +214,7 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string)
         fs.chmodSync(p, 0o600);
       }
       holders.set(p, (holders.get(p) ?? 0) + 1);
+      running.set(p, (running.get(p) ?? new Set()).add(me));
       written.push(p);
     }
   } catch (e) {

@@ -5,10 +5,12 @@
 import { checkSpaceGiven } from "./places.ts";
 import { authorize } from "../../../kernel/src/authorize/index.ts";
 import type { Level } from "../../../kernel/src/authorize/index.ts";
-import { grantView, nid, page, raise, storeOf, decisionSnapshot, isPrivateAgent } from "../projections.ts";
+import { grantView, nid, page, raise, storeOf, decisionSnapshot, isPrivateAgent, isTrashed } from "../projections.ts";
 import { thingName } from "../../../lib/thing-name.ts";
 import { chatSaysYes } from "./check.ts";
 import { keptByItsPerson, PRIVATE_AGENT_STAYS } from "./share.ts";
+import { mayReadNote, noteFrom } from "./request-note.ts";
+import type { NoteCtx } from "./request-note.ts";
 import type { AccessCtx, AccessStore, GrantRec, ResourceRef } from "../projections.ts";
 
 /** The part of the host Ctx these handlers use besides AccessCtx. */
@@ -32,6 +34,8 @@ export interface RequestRow {
   resource_id: string;
   level: Level;
   note: string | null;
+  /** What an agent had read when it wrote the note (request-note.ts); null when a person wrote it. */
+  note_from?: string | null;
   state: "waiting" | "granted" | "declined";
   idem_key: string;
   approvers_json: string;
@@ -54,11 +58,18 @@ export const asRow = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 export const strOf = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
+/** The note of an ask, for the places that many read or that keep it: only what a person wrote. An agent's is read in the list, where each reader is checked. */
+export const plainNote = (r: RequestRow): string | null => (r.note_from ? null : r.note);
+
 /** An agent is always told that the ask is its person's. Told the truth, it would learn from its own name there that its person has the thing. */
 const seenBy = (ctx: AskCtx, r: RequestRow, me: string) =>
   ctx.principal.kind === "agent" && r.requester === ctx.principal.id
     ? { ...requestOut(r, r.requester), requester: me }
     : requestOut(r, me);
+
+/** The same without the note, when this reader may not have it. */
+const shownTo = async (ctx: AskCtx & NoteCtx, r: RequestRow, me: string) =>
+  seenBy(ctx, (await mayReadNote(ctx, r.note_from, me)) ? r : { ...r, note: null }, me);
 
 /** An own ask of `me`: made by them, or made for them by the agent that calls. What the same agent asked for somebody else is not theirs. */
 const isOwn = (ctx: AskCtx, r: RequestRow, me: string): boolean =>
@@ -174,7 +185,7 @@ async function sees(ctx: AccessCtx, store: AccessStore, who: string, level: Leve
 }
 
 export async function requestCreate(
-  ctx: AskCtx,
+  ctx: AskCtx & NoteCtx,
   input: { resource: ResourceRef; level: Level; note?: string; idempotencyKey: string },
 ) {
   const store = storeOf(ctx);
@@ -200,7 +211,7 @@ export async function requestCreate(
     .flatMap((who) => ctx.db.all(`SELECT * FROM access_requests WHERE requester = ?`, who) as RequestRow[])
     .filter((r) => isOwn(ctx, r, asker));
   const again = mine.find((r) => r.idem_key === input.idempotencyKey);
-  if (again) return { request: seenBy(ctx, again, asker) };
+  if (again) return { request: await shownTo(ctx, again, asker) };
   countAsk(ctx, asker);
   const resource = { type: input.resource.type, id: input.resource.id };
   const waiting = mine.find(
@@ -235,12 +246,12 @@ export async function requestCreate(
     ctx.db.run(`UPDATE access_requests SET approvers_json = ? WHERE id = ?`, JSON.stringify(all), waiting.id);
     const row = requestById(ctx, waiting.id)!;
     tell(row);
-    return { request: seenBy(ctx, row, asker) };
+    return { request: await shownTo(ctx, row, asker) };
   }
 
   const id = nid("arq");
   ctx.db.run(
-    `INSERT INTO access_requests (id, requester, asked_for, resource_type, resource_id, level, note, state, idem_key, approvers_json, task_ids_json, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO access_requests (id, requester, asked_for, resource_type, resource_id, level, note, note_from, state, idem_key, approvers_json, task_ids_json, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     requester,
     asker,
@@ -248,6 +259,7 @@ export async function requestCreate(
     resource.id,
     input.level,
     input.note ?? null,
+    noteFrom(ctx, asker),
     "waiting",
     input.idempotencyKey,
     JSON.stringify(approvers),
@@ -268,7 +280,7 @@ export async function requestCreate(
       });
     }
   }
-  return { request: seenBy(ctx, row, asker) };
+  return { request: await shownTo(ctx, row, asker) };
 }
 
 /** The card of a request, in Needs you and in the chat it was asked in. */
@@ -285,14 +297,14 @@ export const requestBlock = (
     resource: { type: r.resource_type, id: r.resource_id },
     resourceTitle,
     level: r.level,
-    ...(r.note ? { note: r.note } : {}),
+    ...(plainNote(r) ? { note: plainNote(r)! } : {}),
     state: "waiting",
     ...inChat,
   },
 });
 
 export async function requestsList(
-  ctx: AskCtx,
+  ctx: AskCtx & NoteCtx,
   input: { mine?: boolean; state?: "waiting" | "granted" | "declined"; cursor?: string; limit?: number },
 ) {
   const me = personOf(ctx);
@@ -303,10 +315,10 @@ export async function requestsList(
         : r.requester !== ctx.principal.id && (JSON.parse(r.approvers_json) as string[]).includes(me),
     )
     .filter((r) => !input.state || r.state === input.state)
-    .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
-    .map((r) => seenBy(ctx, r, me));
+    .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
   const p = page(all, input.cursor, input.limit);
-  return { requests: p.rows, total: p.total, ...(p.next ? { next: p.next } : {}) };
+  const requests = await Promise.all(p.rows.map((r) => shownTo(ctx, r, me)));
+  return { requests, total: p.total, ...(p.next ? { next: p.next } : {}) };
 }
 
 /** Load a waiting request the caller may decide. Anyone else gets "not found", so request ids leak nothing. */
@@ -365,6 +377,12 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
   const level = input.level ?? row.level;
   if (!LEVELS.includes(level)) raise(ctx.trace.traceId, "validation.bad_input", "level is view, use, edit or manage");
   const resource = { type: row.resource_type, id: row.resource_id };
+  // the ask can be older than the Trash, and something deleted for good keeps the same mark (consumers.ts): a yes to something nobody can open would say "given" and mean nothing
+  const that = `That ${resource.type === "thread" ? "chat" : resource.type}`;
+  if (!exists(ctx, store, resource))
+    raise(ctx.trace.traceId, "validation.precondition_failed", `${that} is not there any more.`);
+  if (isTrashed(store.resources.get(resource.id)))
+    raise(ctx.trace.traceId, "validation.precondition_failed", `${that} was deleted.`);
   // yes to a request is giving, so the private rule holds here too: a person's Assistant and an outside agent they connected are never given to anyone
   if (resource.type === "agent" && isPrivateAgent(store, resource.id))
     raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_STAYS);

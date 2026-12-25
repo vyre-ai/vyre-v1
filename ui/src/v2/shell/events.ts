@@ -1,7 +1,12 @@
 // What the person does with the keyboard and the pointer: presses, keys, the drag handle between two windows, Away after 15 minutes. `attach` returns how to take it all off again.
+import { filesIn } from "../drop-files.ts";
+import { atList, atNames } from "../at-list.ts";
+import { keep } from "./box.ts";
 import { picksAWord } from '../keys.ts';
 import type { Actions } from "./actions.ts";
 import type { App } from "./app.ts";
+import { idOfWork, openWork } from "./old-work.ts";
+import { closeOldWork } from "./old-work-do.ts";
 import { fill, toggleWall } from "./stage.ts";
 
 /** After this long without the person at the computer, Away turns on by itself (L58). */
@@ -60,7 +65,10 @@ export function attach(app: App, a: Actions): () => void {
   const onInput = (e: Event): void => {
     const t = e.target as HTMLElement;
     if (t.classList.contains("x7-newname") && S.naming) S.naming.name = (t as HTMLInputElement).value;
+    const piece = t.classList.contains("x7-olddone") ? openWork(S.old) : undefined;
+    if (piece) S.old.done[idOfWork(piece)] = (t as HTMLTextAreaElement).value;
     if (t.classList.contains("x7-palq")) void a.palQuery((t as HTMLInputElement).value);
+    if (t === field) keep(app);
   };
   const onContext = (e: MouseEvent): void => {
     const n = (e.target as HTMLElement).closest<HTMLElement>(".x7-nav");
@@ -96,6 +104,7 @@ export function attach(app: App, a: Actions): () => void {
         app.renderStage();
         return;
       }
+      if ((S.stage.wallOver || !S.stage.panes.length) && !(t === field && field.value) && closeOldWork(app)) return;
       if (S.stage.wallOver && !(t === field && field.value)) {
         toggleWall(S.stage, false);
         return app.renderStage();
@@ -135,7 +144,7 @@ export function attach(app: App, a: Actions): () => void {
   const onGround = (e: MouseEvent): void => {
     if (!S.stage.wallOver || !S.stage.panes.length) return;
     const t = e.target as HTMLElement;
-    if (t.closest(".x7-wg, .x7-sh, button, a, input, textarea, [data-act]") || !t.closest(".sg-floor")) return;
+    if (t.closest(".x7-wg, .x7-sh, .x7-old, button, a, input, textarea, [data-act]") || !t.closest(".sg-floor")) return;
     toggleWall(S.stage, false);
     app.renderStage();
   };
@@ -201,7 +210,11 @@ export function attach(app: App, a: Actions): () => void {
   const activity = ["pointermove", "keydown", "pointerdown"];
   for (const ev of activity) document.addEventListener(ev, active, { passive: true });
   active();
+  const offAt = atList(root, (el) => el === field, atNames(ctx.data));
+  const offFiles = filesIn(root, (chosen) => app.attach.add(chosen));
   return () => {
+    offFiles();
+    offAt();
     stopIdle?.();
     root.removeEventListener("click", onClick);
     root.removeEventListener("click", onGround);

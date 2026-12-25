@@ -15,6 +15,12 @@ withOutsideSpace("held stands", async (s, owner, mcp) => {
   const folderId = roots.find((r: Json) => r.key === "personal" && r.folderId).folderId;
   const card = async (taskId: string): Promise<string> => JSON.stringify((await s.call("tasks.get", owner, { taskId })).body);
   const allow = (taskId: string) => s.call("tasks.act", owner, { taskId, action: "approve" });
+  // as the app does it: read the card again, and say with the Allow which version was read
+  const readAndAllow = async (taskId: string) => {
+    const { digest } = ((await s.call("tasks.get", owner, { taskId })).body as Json).data.task;
+    assert.ok(digest, "a card that was written again says which version it is");
+    return s.call("tasks.act", owner, { taskId, action: "approve", digest });
+  };
   const share = async (type: string, id: string): Promise<void> => {
     await s.call("access.share", owner, { idempotencyKey: "g" + id, resource: { type, id }, subject: { kind: "agent", id: agentId }, level: "manage" });
   };
@@ -48,7 +54,10 @@ withOutsideSpace("held stands", async (s, owner, mcp) => {
   const first = await allow(held.taskId);
   assert.equal(first.status, 422, JSON.stringify(first.body));
   assert.match(await card(held.taskId), /changed while it waited.*Record: Someone Else|Record: Someone Else.*changed while it waited/);
-  assert.equal((await allow(held.taskId)).status, 200);
+  const unread = await allow(held.taskId);
+  assert.equal(unread.status, 422, "an Allow that does not say the new words were read sends nothing: " + JSON.stringify(unread.body));
+  const second = await readAndAllow(held.taskId);
+  assert.equal(second.status, 200, JSON.stringify(second.body));
 
   // a site published from a folder: the site and the folder stay as they are, a file inside is rewritten
   const dir = (await s.call("files.folder.create", owner, { parentId: folderId, name: "shop", idempotencyKey: "dir" })).body as Json;
@@ -76,5 +85,6 @@ withOutsideSpace("held stands", async (s, owner, mcp) => {
   assert.equal((await s.call("forms.update", owner, { formId, name: "Give us your password" })).status, 200);
   assert.equal((await allow(pub.taskId)).status, 422, "a changed form is not published");
   assert.equal(((await s.call("forms.get", owner, { formId })).body as Json).data.form.state === "published", false);
-  assert.equal((await allow(pub.taskId)).status, 200);
+  const published = await readAndAllow(pub.taskId);
+  assert.equal(published.status, 200, JSON.stringify(published.body));
 }, ["files", "forms", "records", "sites"]);

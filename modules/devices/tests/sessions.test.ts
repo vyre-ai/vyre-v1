@@ -346,12 +346,7 @@ test("the list says which device let another in, and says nothing where none did
   const w = await guests();
   const mine = (await handlers["devices.mine"](w.at, {})).devices;
   const by = Object.fromEntries(mine.map((d) => [d.id, d.letInBy]));
-  assert.deepEqual(by, {
-    [w.mac.id]: undefined,
-    [w.ipad.id]: undefined,
-    [w.first.id]: w.mac.id,
-    [w.second.id]: w.first.id,
-  });
+  assert.deepEqual(by, { [w.mac.id]: undefined, [w.ipad.id]: undefined, [w.first.id]: w.mac.id, [w.second.id]: w.first.id });
 });
 
 test("removing a device takes along everything it let in, only when asked to, and nothing else", async () => {
@@ -361,10 +356,7 @@ test("removing a device takes along everything it let in, only when asked to, an
   await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
   assert.deepEqual(await w.live(), [w.ipad.id], "asked later, about a device that is already gone");
   const omar = (await handlers["devices.mine"](w.h.as("usr_omar", { device: w.laptop.id }), {})).devices;
-  assert.deepEqual(
-    omar.map((d) => d.id),
-    [w.laptop.id],
-  );
+  assert.deepEqual(omar.map((d) => d.id), [w.laptop.id]);
 });
 
 test("what was let in by a device removed before still goes", async () => {
@@ -376,12 +368,7 @@ test("what was let in by a device removed before still goes", async () => {
 
 test("removing my computer never reaches into another person's devices, even if one was let in by it", async () => {
   const w = await guests();
-  const theirs = await register(w.h.host(), {
-    person: "usr_omar",
-    name: "Omar's tablet",
-    class: "web",
-    letInBy: w.mac.id,
-  });
+  const theirs = await register(w.h.host(), { person: "usr_omar", name: "Omar's tablet", class: "web", letInBy: w.mac.id });
   await handlers["devices.revoke"](w.at, { deviceId: w.mac.id, andLetIn: true });
   const omar = (await handlers["devices.mine"](w.h.as("usr_omar", { device: w.laptop.id }), {})).devices;
   assert.deepEqual(omar.map((d) => d.id).sort(), [w.laptop.id, theirs.device.id].sort());

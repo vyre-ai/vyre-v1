@@ -3,6 +3,7 @@ import { CastName, castName } from '../cast.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import type { Board, Fail, HistRow, Loop, Project, RestItem, Step } from './types.ts';
 import { E, I, P, PRESET, wtLine, agName, assistantOf, knownAgent, plainOf, stepsSentence, wordsOf, WORD } from './words.ts';
+import { homeWords } from "../../../../client/src/computer-words.ts";
 const AGENTS = ['mira', 'otto', 'sage', 'rook'];
 
 /** Everything the person has open or typed; the data itself is in `b`. Kept inside one mount. */
@@ -54,7 +55,7 @@ const who0 = (): string => {
   const two = `${CastName("jordan")} and ${castName("mira")}`;
   return `Shared with {${two}|${two}|Everyone in ${castName("northwind")}|Only ${castName("jordan")}}. Everyone else can read.`;
 };
-const SLEEP0 = 'If this Mac was sleeping: {run once on waking|run once on waking|skip it|run each missed time}.';
+const SLEEP0 = `If ${homeWords().this} was sleeping: {run once on waking|run once on waking|skip it|run each missed time}.`;
 export { who0, SLEEP0 };
 
 export const face = (k: string, s = 22, state = 'idle'): string =>

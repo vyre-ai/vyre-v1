@@ -11,6 +11,7 @@ import { payLine } from "../../agent/src/accounts/paid.ts";
 import { modelName } from "./model-fallback.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
+import { answeredMessages } from "./answered-message.ts";
 
 type Call = ChatCall;
 type Obj = Record<string, unknown>;
@@ -174,7 +175,7 @@ const cutTo = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(
 /** The line every agent gets in a group chat, a discussion or a channel. */
 export const GROUP_STYLE =
   "This is a group conversation: keep replies very short, like a person writing in Slack. Stay conversational and follow how the discussion flows; a note is short and to the point unless someone asks for detail.";
-const one = (s: unknown, n = 140): string =>
+export const one = (s: unknown, n = 140): string =>
   cutTo(
     String(s ?? "")
       .replace(/\s+/g, " ")
@@ -976,7 +977,14 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     if (typeof floor?.["fromAt"] === "number" && floor["fromAt"] > 0)
       where.push(joinedLine(who(asker), floor["fromAt"]));
     add("where", true, where.join("\n"));
-    add("here", false, hereLine);
+    const answered = await answeredMessages(
+      [...(input.waiting ?? []), input.trigger],
+      [input.threadId, str(th?.["parentThreadId"])].filter((t) => t !== undefined),
+      async (threadId, messageId) => (await read<{ message?: Obj }>("chat.message.get", { threadId, messageId }, asker))?.message,
+      who,
+      one,
+    );
+    add("here", false, answered === "" ? hereLine : `${hereLine}\n\n${answered}`);
 
     // the person: their profile as this chat's audience allows (public always, private only when nobody else reads the chat), and the public profile of the others here
     add(

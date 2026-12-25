@@ -37,6 +37,7 @@ export interface Post {
   mark?: "idea" | "fun" | undefined;
   createdAt: number;
   reactions: Reaction[];
+  choices?: { text: string; count: number; mine: boolean; who: string[] }[] | undefined;
 }
 
 /** A post in the list: how many answers are under it, and the latest ones. */
@@ -62,7 +63,23 @@ export interface Named {
   kind: string;
 }
 
+/** An agent the viewer may see, and whether it is at work. */
+export interface AgentNow {
+  id: string;
+  name: string;
+  status: string;
+}
+
+/** A job an agent is on, only ever one the viewer may open. */
+export interface Doing {
+  agentId: string;
+  taskId: string;
+  title: string;
+}
+
 export type Queries = {
+  "forum.doing": { in: Record<string, never>; out: Doing[] };
+  "forum.agents": { in: Record<string, never>; out: AgentNow[] };
   "forum.feed": { in: { projectId?: string; q?: string; limit?: number }; out: Feed };
   "forum.get": { in: { postId: string }; out: PostPage };
   "forum.file": { in: { postId: string; fileId: string }; out: { name: string; mime: string; base64: string } };
@@ -71,5 +88,6 @@ export type Queries = {
 export type Actions = {
   "forum.post": { in: { body: string; place: "everyone" | "project" | "me"; projectId?: string; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
   "forum.reply": { in: { postId: string; body: string; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
+  "forum.choose": { in: { postId: string; choice: number; on: boolean }; out: unknown };
   "forum.react": { in: { postId: string; reaction: string; on: boolean }; out: unknown };
 };

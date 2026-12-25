@@ -89,6 +89,8 @@ export interface TermView {
   /** p: a command typed (with its prompt), d: dim, o: output, empty: plain */
   lines: Array<["p" | "d" | "o" | "", string]>;
   running: boolean;
+  /** The program is reading a hidden prompt (a password); left out where the read can not say. */
+  hidden?: boolean;
 }
 
 export interface ListRow {
@@ -128,4 +130,6 @@ export type Actions = {
 /** Streams: the live picture of a tab. Frames are binary JPEG; text frames are `{ t: "refused", reason }`. Messages up are `{ t: "move" | "down" | "up" | "key" | "type" | "scroll", ... }`. Asked again with a new `control` when control changes hands. */
 export type Streams = {
   "work.frames": { in: { project: string; tab: string; control: boolean } };
+  /** One terminal's screen as numbered changes (term-feed.ts). Up: `{ t: "resync" }` asks for the whole screen. */
+  "work.term.live": { in: { project: string; term: string } };
 };

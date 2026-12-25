@@ -9,7 +9,7 @@ import { id, pageIn, pageOut, runStarted } from "./_common.ts";
 const importId = t.id("imp");
 const fieldKey = t.str({ pattern: "^[a-z][a-z0-9_]*$", examples: ["email"] });
 const sourceKind = t.enm("csv", "excel", "airtable", "notion", "google_sheets");
-const sessionProvider = t.enm("codex", "claude_code");
+const sessionProvider = t.enm("codex", "claude_code", "cowork", "grok", "opencode");
 const importedTool = t.obj({
   id: t.str(),
   name: t.str(),
@@ -43,6 +43,14 @@ const importedConversation = t.obj({
   }),
 });
 
+const oldWork = t.obj({
+  name: t.str(),
+  done: t.opt(t.str({ description: "What finished looks like" })),
+  next: t.opt(t.str()),
+  last: t.ts(),
+  quiet: t.bool({ description: "Nothing was said in its chats for six days" }),
+  chats: t.arr(t.obj({ conversationId: t.id("isc"), at: t.ts(), provider: sessionProvider, say: t.str() })),
+});
 const archiveSession = t.obj({
   conversationId: t.id("isc"),
   provider: sessionProvider,
@@ -359,7 +367,7 @@ export default defineManifest({
     }),
     write(
       "sessions.import",
-      "Copy previewed local Codex or Claude Code sessions into immutable owner-private Vyre conversations; provider adapters supply visible user and assistant text and, on assistant messages, the tool calls with their one-line summaries and the start of their results (credentials removed)",
+      "Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
       {
         in: {
           provider: sessionProvider,
@@ -437,6 +445,41 @@ export default defineManifest({
         errors: ["validation.not_found", "validation.bad_input"],
       },
     ),
+    write(
+      "sessions.learn",
+      "What the owner's own AI account understood from the first words of their newest imported chats: what they do, and three or four pieces of work with their chats. Read once and kept until the chats change; dates and counts are Vyre's own",
+      {
+        in: {},
+        out: {
+          about: t.arr(t.str({ description: "A sentence about the owner; the part they may want to correct stands in {braces}" })),
+          work: t.arr(oldWork),
+          offer: t.opt(t.obj({ work: t.str(), next: t.str() }, { description: "Quiet work with a clear next step" })),
+          read: t.int({ description: "How many chats the AI was shown the first words of" }),
+          total: t.int(),
+        },
+        perm: "chats.private",
+        idem: "none",
+        risk: "low",
+        offline: "online",
+        agent: false,
+        errors: ["validation.precondition_failed", "provider.unavailable"],
+      },
+    ),
+    read(
+      "sessions.old_work",
+      "The pieces of work that sessions.learn found in the owner's imported chats, without those they settled. It only repeats what is kept and never asks an AI; outside the Personal Space it is empty",
+      { in: {}, out: { work: t.arr(oldWork) }, perm: "chats.private", agent: false },
+    ),
+    write("sessions.settle_work", "Leave these imported chats out of the owner's old work: they made a project of it, or do not want to see it", {
+      in: { conversationIds: t.arr(t.id("isc"), { minItems: 1, maxItems: 80 }) },
+      out: { settled: t.bool() },
+      perm: "chats.private",
+      idem: "natural",
+      risk: "low",
+      offline: "online",
+      agent: false,
+      errors: ["validation.not_found", "validation.precondition_failed"],
+    }),
   ],
   screens: [
     screen("records.import", "records", "ui:ImportWizard", {

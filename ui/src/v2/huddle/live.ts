@@ -83,6 +83,7 @@ export const maps: LiveMaps = {
   },
   act: {
     "voice.set": { cap: "agents.update", input: (i) => ({ agentId: str(rec(i)["agent"]), patch: { voice: SPEECH_VOICES.find((v) => v.name === rec(i)["voice"])?.id ?? "" }, idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },
+    "huddle.voice": { cap: "talk.status", input: () => ({}), out: (a) => a },
     "huddle.listen": { cap: "talk.session", input: () => ({}), out: (a) => a },
     "huddle.listened": { cap: "talk.session_end", input: (i) => i, out: () => ({ ok: true }) },
     "huddle.heard": { cap: "huddles.heard", input: (i) => ({ huddleId: str(rec(i)["id"]), text: str(rec(i)["text"]), idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },

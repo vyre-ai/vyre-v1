@@ -117,3 +117,28 @@ test("when the product refuses, its words are shown and nothing changes", async 
   await tile(s, "Pricing page").waitFor();
   await s.page.close();
 });
+
+test("each file has a More button that opens its menu, so nobody has to know the right click", async () => {
+  const s = await website();
+  const dots = s.page.locator(`[aria-label="More for Pricing page"]`);
+  const [t, d] = [await tile(s, "Pricing page").boundingBox(), await dots.boundingBox()];
+  assert.ok(t && d && d.x > t.x && d.x + d.width <= t.x + t.width, "the button sits on its own file");
+  await dots.click();
+  const items = await s.page.locator(".mn7 [role=menuitem]").allInnerTexts();
+  assert.deepEqual(items, ["Open", "Rename", "Move to", "Share", "Delete"]);
+  await s.page.locator(".mn7 [role=menuitem]", { hasText: "Rename" }).click();
+  await s.page.locator("input.rn").waitFor();
+  assert.deepEqual(s.errors(), []);
+  await s.page.close();
+});
+
+test("the folder you are in has a Share button, and the front page has none", async () => {
+  const s = await front();
+  const share = s.page.locator("[aria-label=\"Share this folder\"]");
+  assert.equal(await share.count(), 0);
+  await s.click(".fo[data-name=\"Website\"]");
+  await share.click();
+  await s.page.getByRole("dialog").getByText("Website").first().waitFor();
+  assert.deepEqual(s.errors(), []);
+  await s.page.close();
+});

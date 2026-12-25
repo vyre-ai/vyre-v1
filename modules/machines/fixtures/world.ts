@@ -164,7 +164,7 @@ export function world(f: Fakes = {}, file = ":memory:", fast = false) {
     const r = (
       await call(
         "machines.rooms",
-        { ids: ids ?? ["space", "srv_berlin1", "device:dev_imranmac", "device:dev_mayaair"] },
+        { ids: ids ?? ["space", "srv_berlin1", "device:dev_ilianmac", "device:dev_mayaair"] },
         who,
       )
     ).rooms as Array<{ machineId: string; score: number; why: string; name: string }>;

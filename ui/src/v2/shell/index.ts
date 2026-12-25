@@ -2,6 +2,7 @@
 // resource right), the notch with Vyre's mark, the one composer, the account menu, the need-you panel, search, back and forward, and Away.
 // Ported from the prototype's host (next-b). All state is in one App made inside mount; a window's body is another surface, mounted by name through
 // ctx.mountSurface, and the shell never imports those modules.
+import { bringBack } from "./box.ts";
 import { readStarts } from "./drafts.ts";
 import { installActions } from "./actions.ts";
 import { createApp } from "./app.ts";
@@ -27,6 +28,7 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
   if (typeof first === "string") app.placeState.pending = first;
   void app.load();
   app.field.value = ctx.draft ?? "";
+  bringBack(app);
   /* an app asking to join writes nothing to the Space, so no change announces it: look while the person is waiting for one */
   let stop: () => void = () => undefined;
   let closed = false;

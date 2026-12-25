@@ -155,57 +155,27 @@ test("the port uses it only when the daemon gave it a reader (a Personal Space),
   );
 });
 
+const there = (read: (p: string) => string | null) => (p: string): boolean => read(p) !== null;
+
 test("which sign-ins are on this computer: present, absent, and a CLI that is there but not signed in; yes or no only", () => {
   const both = localSigninsPresent({
     home: "/h",
     env: {},
     platform: "linux",
-    readFile: disk({ "/h/.codex/auth.json": CODEX, "/h/.claude/.credentials.json": CLAUDE }),
+    exists: there(disk({ "/h/.codex/auth.json": CODEX, "/h/.claude/.credentials.json": CLAUDE })),
   });
   assert.deepEqual(both, { claudeCode: true, codex: true });
   assert.deepEqual(Object.keys(both).sort(), ["claudeCode", "codex"], "nothing but a yes or no for each engine");
   assert.deepEqual(
-    localSigninsPresent({ home: "/h", env: {}, platform: "linux", readFile: disk({ "/h/.codex/auth.json": CODEX }) }),
+    localSigninsPresent({ home: "/h", env: {}, platform: "linux", exists: there(disk({ "/h/.codex/auth.json": CODEX })) }),
     { claudeCode: false, codex: true },
     "one of them",
   );
-  assert.deepEqual(localSigninsPresent({ home: "/h", env: {}, platform: "linux", readFile: () => null }), {
+  assert.deepEqual(localSigninsPresent({ home: "/h", env: {}, platform: "linux", exists: () => false }), {
     claudeCode: false,
     codex: false,
   });
-  // the program is installed and ran once (its files are there) but nobody signed in: no token, so no
-  assert.deepEqual(
-    localSigninsPresent({
-      home: "/h",
-      env: {},
-      platform: "linux",
-      readFile: disk({
-        "/h/.codex/auth.json": '{"OPENAI_API_KEY":null,"tokens":{}}',
-        "/h/.claude/.credentials.json": "{}",
-      }),
-    }),
-    { claudeCode: false, codex: false },
-  );
-  // a Mac: Claude Code's Keychain entry is asked about, never read, so the Mac shows no prompt
-  let read = 0;
-  const mac = localSigninsPresent({
-    home: "/h",
-    env: {},
-    platform: "darwin",
-    readFile: () => null,
-    keychain: () => {
-      read++;
-      return CLAUDE;
-    },
-    keychainHas: () => true,
-  });
-  assert.deepEqual(mac, { claudeCode: true, codex: false });
-  assert.equal(read, 0, "the Keychain secret is not read to answer");
-  assert.equal(
-    localSigninsPresent({ home: "/h", env: {}, platform: "darwin", readFile: () => null, keychainHas: () => false })
-      .claudeCode,
-    false,
-  );
+
 });
 
 test("the port answers the same yes or no from the daemon's reader, and no for both where it was not given one (a Team Space)", () => {
@@ -220,4 +190,17 @@ test("the port answers the same yes or no from the daemon's reader, and no for b
     },
   );
   assert.deepEqual(createProviderSignin({ fetch }).localPresent(), { claudeCode: false, codex: false });
+});
+
+test("asking which sign-ins are here opens no file", () => {
+  const opened: string[] = [];
+  const got = localSigninsPresent({
+    home: "/h",
+    env: {},
+    platform: "linux",
+    readFile: (p) => (opened.push(p), null),
+    exists: () => true,
+  });
+  assert.deepEqual(got, { claudeCode: true, codex: true });
+  assert.deepEqual(opened, []);
 });

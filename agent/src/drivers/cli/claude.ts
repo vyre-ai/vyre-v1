@@ -465,12 +465,18 @@ export function createClaudeDecoder(): CliDecoder {
       return out;
     }
     const subtype = str(j["subtype"]);
+    // Claude Code 2.1 gives the reason in `errors` and leaves the result text out when it could not run the turn at all (a saved chat that is gone, seen on 2.1.358)
+    // `startup_failure_reason` is its fixed word for that, the sentence may change: the word is put in the sentence errors.ts knows (sessionGone)
+    const gone =
+      str(j["startup_failure_reason"]) === "resume_target_not_found" ? ["No conversation found with session ID"] : [];
+    const reasons = [...gone, ...arr(j["errors"]).map(str)].filter((e) => e !== "").join("\n");
     const code = subtype === "error_max_turns" ? "engine.step_limit" : undefined;
     out.push({
       type: "end",
       error: {
         ...(code ? { code } : {}),
-        message: text !== "" ? text : subtype !== "" ? subtype : "the engine reported an error",
+        message:
+          text !== "" ? text : reasons !== "" ? reasons : subtype !== "" ? subtype : "the engine reported an error",
       },
     });
     return out;
@@ -616,7 +622,8 @@ export const claudeCode: CliAdapter = {
       ...(tools ? ["--mcp-config", mcpConfigJson(o.mcpUrl, o.mcpStdio, o.plugins)] : []),
       "--strict-mcp-config",
       // the hooks layer reaches the CLI's own built-in tools and subagents (hooks-config.ts)
-      ...(tools && o.mcpStdio ? ["--settings", claudeSettings(o.mcpStdio)] : []),
+      "--settings",
+      claudeSettings(tools ? o.mcpStdio : null),
       // installed plugins load natively: their commands, skills and agents come from the plugin folder in the work folder
       ...(tools ? (o.plugins?.dirs ?? []).flatMap((d) => ["--plugin-dir", d]) : []),
       "--permission-mode",

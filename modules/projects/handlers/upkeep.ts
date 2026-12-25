@@ -1,5 +1,5 @@
 // Projects, what the project screen needs besides the plan (owner, 4 Nov 2026):
-//  - projects.set: a manager's override of how the project stands, one value, audited; "Set by <name>" shows while it holds.
+//  - projects.set: a manager's override of how the project stands, one value, audited, and its mark; "Set by <name>" shows while it holds.
 //  - projects.update.draft / projects.update.edit: the status update's draft, written from the project's facts on the asker's own AI account, then edited in place; Post (projects.post_update) sends it.
 //  - projects.crew: the helpers and teammates working for the project with a live state, read from the crews of the project's chats.
 //  - projects.for_channel: the project a channel belongs to.
@@ -23,9 +23,13 @@ import {
   updateOf,
   visible,
   healthOf,
+  markOf,
+  saveMark,
   projectRow,
   allows,
 } from "../projections.ts";
+import { PROJECT_MARKS } from "../../../lib/project-marks.ts";
+import type { ProjectMark } from "../../../lib/project-marks.ts";
 import { aiPaused } from "../../../packages/contracts/src/errors.ts";
 import type { Health, In, ProjectsCtx } from "../projections.ts";
 import { teammatesList } from "./teammates.ts";
@@ -36,19 +40,24 @@ export async function set(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = visible(ctx, input.projectId, "manage");
   const health = input.health as Health | null | undefined;
-  if (health !== null && health !== undefined && !HEALTHS.includes(health))
+  const mark = input.mark as ProjectMark | null | undefined;
+  if (health === undefined && mark === undefined)
+    raise(ctx, "validation.bad_input", "Say how the project stands or which mark it gets, or null to take it back.");
+  if (health != null && !HEALTHS.includes(health))
     raise(ctx, "validation.bad_input", "Pick On track, At risk, Off track, On hold or Done.", { health });
-  if (health === undefined)
-    raise(ctx, "validation.bad_input", "Say how the project stands, or null to go back to the automatic reading.");
-  const before = healthOf(ctx.db, p.projectId);
-  const at = ctx.now();
-  saveHealth(ctx.db, p.projectId, health === null ? null : { health, by: me(ctx), at });
-  emitP(ctx, "project.health_set", p.projectId, { health: health ?? undefined, previous: before?.health, by: me(ctx) });
-  return clean({
-    health: health ?? undefined,
-    setBy: health === null ? undefined : me(ctx),
-    at: health === null ? undefined : at,
-  });
+  if (mark != null && !PROJECT_MARKS.includes(mark))
+    raise(ctx, "validation.bad_input", `Pick one of these marks: ${PROJECT_MARKS.join(", ")}.`, { mark });
+  if (mark !== undefined && mark !== (markOf(ctx.db, p.projectId) ?? null)) {
+    saveMark(ctx.db, p.projectId, mark);
+    emitP(ctx, "project.mark_set", p.projectId, { mark: mark ?? undefined, by: me(ctx) });
+  }
+  if (health !== undefined) {
+    const before = healthOf(ctx.db, p.projectId);
+    saveHealth(ctx.db, p.projectId, health === null ? null : { health, by: me(ctx), at: ctx.now() });
+    emitP(ctx, "project.health_set", p.projectId, { health: health ?? undefined, previous: before?.health, by: me(ctx) });
+  }
+  const now = healthOf(ctx.db, p.projectId);
+  return clean({ health: now?.health, setBy: now?.by, at: now?.at, mark: markOf(ctx.db, p.projectId) });
 }
 
 // ---- the status update's draft ----

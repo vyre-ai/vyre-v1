@@ -23,6 +23,9 @@ export interface Pane {
   conv: boolean;
   /** The project a window belongs to. */
   project?: string | undefined;
+  /** The chat in this window may be renamed by pressing its title; `shown` is which chat said so. */
+  renamable?: boolean | undefined;
+  shown?: string | undefined;
   /** The one thing open inside the window (a post in the Forum): it has its own place, and the window stays the same. */
   at?: string | undefined;
   /** What opens it again (history uses this when the window was closed). */
@@ -76,7 +79,7 @@ const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: s
   sys: { title: "Settings", icon: "gear", col: "read", surface: "settings" },
 };
 /** Every screen there is (registry.ts, which the shell cannot import: it brings the stylesheets). The stage test keeps the two the same. */
-export const SCREENS = new Set(["forum", "shell", "room", "library", "files", "data", "run", "make", "grow", "work", "view", "goal", "chrome", "learn", "vault", "ledger", "mail", "huddle", "phone", "app", "team", "autos", "settings", "start", "dashboard", "tv", "kits"]);
+export const SCREENS = new Set(["forum", "shell", "room", "library", "files", "data", "run", "make", "grow", "work", "view", "goal", "chrome", "learn", "vault", "ledger", "mail", "huddle", "phone", "app", "team", "autos", "settings", "start", "dashboard", "tv", "kits", "welcome"]);
 /** Every kind of window there is: the tools above, and every screen that needs no entry there. */
 export const WINDOW_KINDS: readonly string[] = [...new Set([...Object.keys(TOOLS), ...SCREENS])];
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

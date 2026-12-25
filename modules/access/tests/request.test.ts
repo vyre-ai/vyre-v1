@@ -28,6 +28,7 @@ const outputOk = (cap: string, out: unknown): void => {
 
 const FOLDER = { type: "folder", id: "fld_1" };
 type H = ReturnType<typeof world>["h"];
+type Things = ReturnType<typeof world>["store"]["resources"];
 const askOnly = (h: H, who: string, extra: Record<string, unknown> = {}) =>
   handlers["access.request"](h.as(who), {
     resource: FOLDER,
@@ -325,6 +326,37 @@ test("a request decided before its cards were made gets none", async () => {
   assert.equal(cardsMade(h).length, 0);
 });
 
+for (const [where, change, said] of [
+  ["in Trash", (r: Things) => r.set("fld_1", { ...r.get("fld_1")!, row: { name: "Rivera matters", trashRoot: "fld_1" } }), /That folder was deleted/],
+  ["gone for good", (r: Things) => r.delete("fld_1"), /That folder is not there any more/],
+] as const)
+  test(`a thing that is ${where} is not given: Allow says why and gives nothing, Deny still works`, async () => {
+    resetAskLimit();
+    const { h, store } = world();
+    const { request } = await ask(h, "usr_other");
+    const grants = store.grants.size;
+    change(store.resources);
+    store.bump();
+    await assert.rejects(handlers["access.requests.approve"](h.as("usr_mgr"), { requestId: request.id }), said);
+    assert.equal(store.grants.size, grants);
+    assert.equal(h.events.filter((e) => e.name === "access.granted").length, 0);
+    assert.deepEqual(await handlers["access.requests.decline"](h.as("usr_mgr"), { requestId: request.id }), { ok: true });
+  });
+
+test("a folder taken out of Trash can be given again", async () => {
+  resetAskLimit();
+  const { h, store } = world();
+  const { request } = await ask(h, "usr_other");
+  const before = store.resources.get("fld_1")!;
+  store.resources.set("fld_1", { ...before, row: { ...before.row, trashRoot: "fld_1" } });
+  store.bump();
+  await assert.rejects(handlers["access.requests.approve"](h.as("usr_mgr"), { requestId: request.id }));
+  store.resources.set("fld_1", before);
+  store.bump();
+  await handlers["access.requests.approve"](h.as("usr_mgr"), { requestId: request.id });
+  assert.equal(can(h, store, "usr_other", "edit", FOLDER), true);
+});
+
 test("approve gives the level the approver chooses, never more than they hold", async () => {
   const { h, store } = world();
   const { request } = await ask(h, "usr_other", { level: "manage" });
@@ -529,15 +561,20 @@ test("two people share an agent: neither gets the ask or the note of the other, 
   const asked = async (ctx: typeof forMaya, id: string, idempotencyKey: string, note: string) =>
     (await handlers["access.request"](ctx, { resource: { type: "folder", id }, level: "view", note, idempotencyKey }))
       .request;
-  const mine = async (ctx: typeof forMaya) =>
-    (await handlers["access.requests.list"](ctx, { mine: true })).requests.map((r) => r.note).sort();
+  // An agent is not given a reason back that an agent wrote (request-note.ts), so the asks are told apart by their ids.
+  const mine = async (ctx: typeof forMaya) => (await handlers["access.requests.list"](ctx, { mine: true })).requests;
+  const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id).sort();
 
   const first = await asked(forMaya, FOLDER.id, "one", "for Maya only");
-  assert.equal((await asked(forOther, FOLDER.id, "two", "real")).note, "real", "the same thing: their own ask");
-  assert.equal((await asked(forOther, "fld_made_up", "three", "made up")).note, "made up");
-  assert.equal((await asked(forOther, "fld_2", "one", "same key")).resource.id, "fld_2", "the same key: their own ask");
-  assert.deepEqual(await mine(forOther), ["made up", "real", "same key"]);
-  assert.deepEqual(await mine(forMaya), ["for Maya only"]);
+  const real = await asked(forOther, FOLDER.id, "two", "real");
+  assert.notEqual(real.id, first.id, "the same thing: their own ask");
+  const madeUp = await asked(forOther, "fld_made_up", "three", "made up");
+  const sameKey = await asked(forOther, "fld_2", "one", "same key");
+  assert.equal(sameKey.resource.id, "fld_2", "the same key: their own ask");
+  assert.deepEqual(ids(await mine(forOther)), ids([real, madeUp, sameKey]));
+  assert.deepEqual(ids(await mine(forMaya)), [first.id]);
+  assert.doesNotMatch(JSON.stringify([real, madeUp, sameKey, await mine(forOther)]), /for Maya only/);
+  assert.doesNotMatch(JSON.stringify(await mine(forMaya)), /real|made up|same key/);
   assert.equal((await asked(forMaya, FOLDER.id, "four", "again")).id, first.id, "Maya asks again and gets her own");
   await cards(h);
   const told = cardsMade(h).filter((c) => (c.input["assigned"] as { id: string }).id === "usr_mgr");

@@ -71,7 +71,10 @@ test("the words: who wants what, the excerpt without ids and keys, the done line
   assert.equal(doneLine("allowed", "files.write", "Q4 pricing.docx"), "Allowed · edit Q4 pricing.docx");
   assert.equal(doneLine("denied", "mail.send"), "Denied · send an email");
   assert.equal(denyNote("  "), "Not allowed.");
-  assert.equal(wantsLine("Intake", "access.share", "the key Shop_Key with Bo"), "Intake wants to share the key Shop_Key with Bo");
+  assert.equal(
+    wantsLine("Intake", "access.share", "the key Shop_Key with Bo"),
+    "Intake wants to share the key Shop_Key with Bo",
+  );
   assert.equal(denyNote(" too early "), "too early");
   assert.equal(outcomeOf("done"), "allowed");
   assert.equal(outcomeOf("canceled"), "denied");
@@ -84,10 +87,23 @@ test("a yes to mail that is only queued reads when it leaves, not Sent", async (
       id: "tsk_1",
       state: "done",
       workingNotes: { "gate.leaves_at": String(Date.parse("2099-01-05T08:00:00Z")) },
-      blocks: [{ type: "doc_excerpt", v: 1, data: { act: "send", cap: "mail.send", input: { to: ["alina@example.test"], subject: "Terms", text: "Hello" } } }],
+      blocks: [
+        {
+          type: "doc_excerpt",
+          v: 1,
+          data: {
+            act: "send",
+            cap: "mail.send",
+            input: { to: ["alina@example.test"], subject: "Terms", text: "Hello" },
+          },
+        },
+      ],
     },
   };
-  const d = { call: async (cap: string) => (cap === "tasks.get" ? mail : {}), nav: { openBeside: () => undefined } } as never;
+  const d = {
+    call: async (cap: string) => (cap === "tasks.get" ? mail : {}),
+    nav: { openBeside: () => undefined },
+  } as never;
   const root = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={d} />);
   await flush();
   const line = textOf(find(root, "approval-done-tsk_1"));
@@ -183,16 +199,23 @@ test("a change through an outside hub reads as the app and the action, with wher
   ]);
   assert.equal(doneLine("allowed", "engine.mcp.call", undefined, input), "Allowed · send a message in Slack");
   // emptying a field is a change too: the person sees it before they allow it
-  const wipe = { server: "composio", tool: "CRM_UPDATE", input: { record: "REC1", notes: "", owner: null, tags: [], extra: {}, more: { phone: "" } } };
-  assert.deepEqual(excerptLines(wipe, "engine.mcp.call").map((l) => `${l.label}=${l.text}`), [
-    "Record=REC1",
-    "Notes=empty",
-    "Owner=empty",
-    "Tags=empty",
-    "Extra=empty",
-    "More=phone: empty",
-    "Runs through=Composio",
-  ]);
+  const wipe = {
+    server: "composio",
+    tool: "CRM_UPDATE",
+    input: { record: "REC1", notes: "", owner: null, tags: [], extra: {}, more: { phone: "" } },
+  };
+  assert.deepEqual(
+    excerptLines(wipe, "engine.mcp.call").map((l) => `${l.label}=${l.text}`),
+    [
+      "Record=REC1",
+      "Notes=empty",
+      "Owner=empty",
+      "Tags=empty",
+      "Extra=empty",
+      "More=phone: empty",
+      "Runs through=Composio",
+    ],
+  );
 });
 
 test("a name with no wording of its own never reaches the person as a raw capability or tool name", () => {
@@ -224,8 +247,8 @@ test("Always allow keeps a rule for this agent in this chat, then allows; an act
   await flush();
   assert.deepEqual(
     calls.map((c) => c.cap).filter((c) => c === "gate.allow.set" || c === "tasks.act"),
-    ["gate.allow.set", "tasks.act"],
-    "the rule is kept first, then this one is allowed",
+    ["tasks.act", "gate.allow.set"],
+    "this one is allowed first: a refused yes leaves no rule",
   );
   assert.deepEqual(calls.find((c) => c.cap === "gate.allow.set")!.input, {
     act: "approve",
@@ -442,7 +465,7 @@ test("a held install draws as a card: what it is, what it does, what it needs, t
           needs: { domains: [], vaultKeys: [], files: [] },
         },
       },
-      
+
       "install.apply",
     )[3]!.text,
     "Not pinned. It is their server.",
@@ -1066,7 +1089,9 @@ test("the older chat card offers no yes while part of a long text is folded", as
         ? {
             task: {
               ...task().task,
-              blocks: [{ type: "doc_excerpt", v: 1, data: { cap: "scheduler.schedule", act: "approve", input: { prompt } } }],
+              blocks: [
+                { type: "doc_excerpt", v: 1, data: { cap: "scheduler.schedule", act: "approve", input: { prompt } } },
+              ],
             },
           }
         : {},
@@ -1093,7 +1118,10 @@ test("a plan to do something later says what and when, and offers no Always allo
     },
   });
   const show = async (t: unknown) => {
-    const d = { call: async (c: string) => (c === "tasks.get" ? t : {}), nav: { openBeside: () => undefined } } as never;
+    const d = {
+      call: async (c: string) => (c === "tasks.get" ? t : {}),
+      nav: { openBeside: () => undefined },
+    } as never;
     const root = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={d} />);
     await flush();
     return root;
@@ -1107,4 +1135,78 @@ test("a plan to do something later says what and when, and offers no Always allo
   const repeat = await show(card("mail.send", mail, { cron: "0 9 * * 1" }));
   assert.match(textOf(repeat), /Sends every Monday at 9 am UTC/);
   assert.doesNotMatch(textOf(repeat), /Always allow/);
+});
+
+/** A server whose question changes once: the first Allow meets the change and is refused, the way the real one does it. */
+function changing(first: unknown, second: unknown, texts: string[] = []) {
+  const allowed: unknown[] = [];
+  let reads = 0;
+  const data = {
+    call: async (cap: string, input: unknown) => {
+      if (cap === "tasks.get") return allowed.length === 0 ? first : second;
+      if (cap === "files.get") return { file: { name: "Q4 pricing.docx" } };
+      if (cap === "files.read") return { text: texts[Math.min(reads++, texts.length - 1)] };
+      if (cap === "tasks.act") {
+        allowed.push(input);
+        if (allowed.length === 1)
+          throw new Error("This changed since you read it, so nothing was sent. Read it again, then allow it.");
+      }
+      return {};
+    },
+    nav: { openBeside: () => undefined },
+  } as never;
+  return { data, allowed };
+}
+
+test("Allow names the version on the card; when that changed, the card shows the new one and the next Allow is on it", async () => {
+  const at = (digest: string) => ({ task: { ...task().task, digest } });
+  const w = changing(at("1.a"), at("2.b"), ["Q4 pricing\nBasic 39", "Q4 pricing\nBasic 44"]);
+  const root = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={w.data} />);
+  await flush();
+  assert.match(textOf(find(root, "approval-diff-tsk_1")), /Basic 39/);
+  await press(find(root, "approval-allow-tsk_1"));
+  await flush();
+  assert.match(textOf(root), /changed since you read it/);
+  assert.match(textOf(find(root, "approval-diff-tsk_1")), /Basic 44/, "the comparison is made again");
+  assert.doesNotMatch(textOf(find(root, "approval-diff-tsk_1")), /Basic 39/);
+  await press(find(root, "approval-read-tsk_1"));
+  await press(find(root, "approval-allow-tsk_1"));
+  await flush();
+  assert.deepEqual(w.allowed, [
+    { taskId: "tsk_1", action: "approve", digest: "1.a" },
+    { taskId: "tsk_1", action: "approve", digest: "2.b" },
+  ]);
+});
+
+test("a held message does the same: the new words are on the card before the next Allow", async () => {
+  const mail = (digest: string, text: string) => ({
+    task: {
+      id: "tsk_1",
+      state: "awaiting_approval",
+      digest,
+      workingNotes: {},
+      blocks: [
+        {
+          type: "doc_excerpt",
+          v: 1,
+          data: { act: "send", cap: "mail.send", input: { to: ["alina@example.test"], subject: "Terms", text } },
+        },
+      ],
+    },
+  });
+  const w = changing(mail("1.a", "Old words"), mail("2.b", "New words"));
+  const root = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={w.data} />);
+  await flush();
+  assert.match(textOf(root), /Old words/);
+  await press(find(root, "approval-tsk_1-send"));
+  await flush();
+  assert.match(textOf(root), /New words/);
+  assert.match(textOf(find(root, "approval-tsk_1-error")), /changed since you read it/);
+  await press(find(root, "approval-tsk_1-read"));
+  await press(find(root, "approval-tsk_1-send"));
+  await flush();
+  assert.deepEqual(w.allowed, [
+    { taskId: "tsk_1", action: "approve", digest: "1.a" },
+    { taskId: "tsk_1", action: "approve", digest: "2.b" },
+  ]);
 });

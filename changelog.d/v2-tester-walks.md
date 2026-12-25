@@ -1,0 +1,1 @@
+- Before a release, a real browser now walks a new owner through their first chat on the 2.0 page, on a computer and at phone size: write, read the answer, reply, reload, and find all of it again.

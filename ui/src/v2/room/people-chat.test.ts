@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { plainComposer } from "./project-data.ts";
 import { placeholderFor } from "./view.ts";
+import { threadOf } from "./live.ts";
 import type { RoomState } from "./view.ts";
 
 const state = (faces: string[], people: string[]) =>
@@ -32,4 +33,18 @@ test("somebody else's Assistant is not the one to write to", () => {
   const s = state(["agt_anna"], ["usr_anna"]);
   s.people.set("agt_anna", { id: "agt_anna", name: "Cara\u2019s Assistant", agent: true, closed: true });
   assert.deepEqual(box(s), { lead: "", says: "Message the team" });
+});
+
+test("two agents and nobody leads: the box names neither, somebody else may answer", () => {
+  const s = state(["agt_own", "agt_iris"], ["usr_anna"]);
+  s.people.set("agt_iris", { id: "agt_iris", name: "Iris", agent: true });
+  assert.deepEqual(box(s), { lead: "", says: "Message the team" });
+});
+
+test("two agents and the second leads: the box names the lead", () => {
+  const s = state(["agt_own", "agt_iris"], ["usr_anna"]);
+  s.people.set("agt_iris", { id: "agt_iris", name: "Iris", agent: true });
+  const row = threadOf({ threadId: "th_1", agents: [{ agentId: "agt_own", mode: "listen" }, { agentId: "agt_iris", mode: "lead" }], createdAt: 1 } as never);
+  s.threads = [{ ...s.threads[0]!, ...row, id: "th_1" }];
+  assert.deepEqual(box(s), { lead: "agt_iris", says: "Message Iris" });
 });

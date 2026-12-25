@@ -51,3 +51,8 @@ test("with a project under way only what stops the agents is said, not the other
   assert.doesNotMatch(html, /Meet your Assistant|Hide this|See all/);
   assert.doesNotMatch(wall({ checklist: { visible: true, items: [steps.items[0]] } }), /Getting started/);
 });
+
+test("the open screen tab says it is the current one, and only that one", () => {
+  const html = wall({ screens: [{ name: "Work", items: [] }, { name: "Today", items: [] }], screen: 1 });
+  assert.deepEqual([...html.matchAll(/<button[^>]*aria-current="page"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]), ["Today"]);
+});

@@ -4,6 +4,7 @@ import test from "node:test";
 import { unsent, keepIn } from "../outbox.ts";
 import type { App } from "./app.ts";
 import { installAsk } from "./ask.ts";
+import { newNav } from "./nav.ts";
 
 test("after a reload it finds the chat and posts the sentence with the key it had", async () => {
   const m = new Map<string, string>([["vyre.unsent", JSON.stringify([{ key: "the-same-try", me: "usr_a", thread: "", text: "Draft the Friday email", at: 1000 }])]]);
@@ -29,7 +30,7 @@ test("a browser that cannot keep it leaves the sentence in the Home bar until it
   const notes: string[] = [];
   const sg = { querySelector: () => null, insertAdjacentHTML: (_w: string, html: string) => void notes.push(html) };
   const answers: Record<string, unknown> = { "session.me": { id: "usr_a" }, "shell.assistant": { agentId: "agt_a", name: "Mira" }, "shell.accounts": { count: 1 } };
-  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field, sg, S: { stage: { panes: [], focus: null } }, go: () => undefined } as unknown as App;
+  const app = { ctx: { now: () => 2000, data: { act } }, get: async (q: string) => answers[q] ?? null, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
   installAsk(app);
   const going = app.ask("Draft the Friday email");
   for (let i = 0; i < 50; i++) await Promise.resolve();
@@ -48,7 +49,7 @@ test('a sentence written with no line is still in the Home bar after a reload', 
   const get = async (q: string): Promise<unknown> => { if (q === 'session.me') return { id: 'usr_a' }; if (!line) throw new Error('offline'); return null; };
   const sg = { querySelector: () => null, insertAdjacentHTML: () => undefined };
   const boot = (field: { value: string }): App => {
-    const app = { ctx: { now: () => 2000, data: { act: async () => assert.fail('nothing can be sent') } }, get, field, sg, S: { stage: { panes: [], focus: null } }, go: () => undefined } as unknown as App;
+    const app = { ctx: { now: () => 2000, data: { act: async () => assert.fail('nothing can be sent') } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined } as unknown as App;
     installAsk(app);
     return app;
   };

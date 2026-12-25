@@ -8,6 +8,8 @@ import { isSpaceBlob } from "./address.ts";
 
 const root = new URL("../../../", import.meta.url).pathname;
 const ALLOW: Record<string, string> = {
+  "ui/src/v2/welcome/you.ts":
+    "the person's own photo before there is an account: an object address made on this page from the file they chose (URL.createObjectURL), never a Space blob address",
   "ui/src/AppLogo/index.tsx":
     "an app's own icon address (the app's site, or the icon the Space fetched once and keeps at its own address), never a Space blob address",
   "apps/app/src/places/automations/cards/Cards.tsx":
@@ -51,6 +53,8 @@ const ALLOW: Record<string, string> = {
     "a picture of a PowerPoint file: an object address made on this page from the file's own bytes (URL.createObjectURL in places/files/viewer/office.ts), never a Space blob address",
   "ui/src/v2/forum/files.ts":
     "a photo on a Forum post: a data address made from the bytes forum.file returns after asking who may read the post now, never a Space blob address",
+  "ui/src/v2/welcome/frame.ts":
+    "the photo the person just picked on this device: an object address made on this page from that file (URL.createObjectURL), never a Space blob address",
 };
 const DRAWS = /<Image\b|<img\b|createElement\(\s*"img"/;
 

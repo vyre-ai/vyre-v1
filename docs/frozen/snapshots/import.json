@@ -16,10 +16,13 @@
     "sessions.archive@1": "f454f1deed9a5e11c9e12d1cac73005725df85ed1276490a478939e01ec0e38e",
     "sessions.continue@1": "2e11d13df52b4be6f26ecd14941012f1f4bc2c05087d1acc84d8a97e48990356",
     "sessions.delete@1": "019c9a8430417161a84238be712a1bdad7eec147c83564635221bb1df12ab7c0",
-    "sessions.get@1": "73e7e2ba055ecd64d6220cef2ab0309a8acf7276dcca890b44327682327b604a",
-    "sessions.import@1": "f4a0585c3604d30f87b18bfa2cf213c9758dc095486355daf0d958cc34136e77",
-    "sessions.list@1": "142720981d9e6d35a7cc906ba26abba04027cec9101b8f387bd40605a47c2c7e",
-    "sessions.rename@1": "966c3f6b156f43e5f6338b2076b93ca3a427a9a6dd4594bd4b5c670e9a2b6f7c"
+    "sessions.get@1": "b27925a526db1ba6ccef3910c7962a724c05ccb0363dc61352d8e1bad4e72a35",
+    "sessions.import@1": "bfabd8c5a9cf1c0d50a197f69695842580c776c3df1ddc85f613391bcfcaa5ef",
+    "sessions.learn@1": "b6bdcadc843c0278c93dd94b1485357c9438f02124cb029081d218527c559388",
+    "sessions.list@1": "52f86cde0e0b7ecfad36ca78d4a0e012e41d80294e71afbc9ce6f3fca4137a39",
+    "sessions.old_work@1": "3b3ac67d0b1b6a81afe0557108a41d2da68df1d445a67fe963677c95a685f914",
+    "sessions.rename@1": "f45ead3d9f30c7e55cd833044f49f6ae3bcbf7bdccdf3eb98de5d4bc884f74bd",
+    "sessions.settle_work@1": "1ecbfa2113c83a19f506c588868b0bfcc3484fb8e9558b0c2dbe1887a8e43450"
   },
   "events": {
     "import.completed": "af8f528fad05968638bc0cc2a531eba090429492ff7c7b64011f2846bb4106ec",
@@ -28,7 +31,7 @@
     "sessions.archived": "c4d64584ee2f6ebf1774555b370311bbf5e6057fa258956283ce2721b476af56",
     "sessions.continued": "cca8ee893a592b7f18903f78e276dd09d5afe288f7b244f6d470ba7844ad3cac",
     "sessions.deleted": "a0ba119c89afafea5f0f6efd92cde2d4b3684f364960b56b8cd72dd73afa0634",
-    "sessions.imported": "c7746e6c1f3ebfead9342d34400429bfdf0016b23bc82f47c50ab42ae884b834",
+    "sessions.imported": "3f9c743229ddd8e13d9295348f4f448ed583b362512538da11b1d963048db2bd",
     "sessions.renamed": "6eda2aad20acd10ea82fcbb1265a1192d30d7b56913a1bf11df09f4838e96133"
   }
 }

@@ -31,7 +31,7 @@ type In = Record<string, unknown>;
 
 ```ts
 type Out = {
-  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  state: "none" | "active" | "grace" | "lapsed" | "dev" | "free";
   customer?: string;
   seats?: number;
   features: Array<string>;

@@ -94,6 +94,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
       files: () => inner?.files?.() ?? null,
       addFiles: () => inner?.addFiles?.() ?? false,
       hint: () => inner?.hint?.() ?? "",
+      rename: (anchor) => inner?.rename?.(anchor),
       unmount() {
         stop();
         clear();

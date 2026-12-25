@@ -13,6 +13,8 @@ const html = (props: Partial<Parameters<typeof OnboardingScreen>[0]> = {}): stri
     <OnboardingScreen flow="personal" spaceName="Personal" progress={{}} onStep={noop} device="mac" {...props} />,
   );
 
+// The desktop app these cards stand for is on a Mac.
+Object.defineProperty(globalThis, "navigator", { value: { platform: "MacIntel", userAgent: "Macintosh" }, configurable: true });
 test("the screen has a rail, a chat and a preview, and opens on the first open step", () => {
   const out = html();
   for (const id of [

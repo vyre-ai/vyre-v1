@@ -12,6 +12,7 @@ import { historyFacts } from "./history.ts";
 import { envLines } from "./envlines.ts";
 import type { Past } from "./queries.ts";
 import type { Asks } from "./asks.ts";
+import { homeWords } from "../../../../client/src/computer-words.ts";
 
 
 const P = (d: string, w = 1.6) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -150,7 +151,7 @@ function result(v: View): string {
   if (!c) {
     if (!v.provHint) return "";
     const names = ["Anthropic", "OpenAI", "Gemini", "xAI", "OpenRouter"];
-    return `<p class="vt-hint">Vyre reads keys from ${names.map((n, i, a) => `<button class="vt-word" data-a="sample" data-w="${n}">${n}</button>${i < a.length - 2 ? ", " : i === a.length - 2 ? " and " : ""}`).join("")}, and <button class="vt-word" data-a="sample" data-w="local">a model on this Mac</button> by its address.</p>`;
+    return `<p class="vt-hint">Vyre reads keys from ${names.map((n, i, a) => `<button class="vt-word" data-a="sample" data-w="${n}">${n}</button>${i < a.length - 2 ? ", " : i === a.length - 2 ? " and " : ""}`).join("")}, and <button class="vt-word" data-a="sample" data-w="local">a model on ${homeWords().this}</button> by its address.</p>`;
   }
   if (c.t === "find") {
     const m = search(v.page.items, c.q);
@@ -163,7 +164,7 @@ function result(v: View): string {
   }
   if (c.t === "local") {
     if (v.added) return got("Added to AI accounts", `Agents can use the model at ${esc(c.addr)}.`, btn("aiopen", "Open AI accounts"));
-    return got(`A model on this Mac at ${esc(c.addr)}`, "No key needed. Nothing leaves this computer.", btn("addkey", "Add it to AI accounts", data("w", "local") + data("addr", c.addr), "pri"));
+    return got(`A model on ${homeWords().this} at ${esc(c.addr)}`, "No key needed. Nothing leaves this computer.", btn("addkey", "Add it to AI accounts", data("w", "local") + data("addr", c.addr), "pri"));
   }
   if (c.t === "key") {
     if (v.added) return got("Added to AI accounts", `The ${esc(v.added)} key is stored here. It never reaches a model.`, btn("aiopen", "Open AI accounts"));

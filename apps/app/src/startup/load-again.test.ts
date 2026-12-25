@@ -28,11 +28,7 @@ class Element {
 /** One browser tab: every `page()` is a load of the page in it, and what the tab remembers stays. The time stands still until `pass`. */
 function tab(o: { storage?: "blocked" } = {}) {
   const kept = new Map<string, string>();
-  const server: { answers: number | null; files: number | null | "silent"; take: number } = {
-    answers: 200,
-    files: 200,
-    take: 0,
-  };
+  const server: { answers: number | null; files: number | null | "silent"; take: number } = { answers: 200, files: 200, take: 0 };
   const fresh: string[] = [];
   let reloads = 0;
   let stops = 0;
@@ -69,14 +65,7 @@ function tab(o: { storage?: "blocked" } = {}) {
           kept.set(k, v);
         },
       },
-      document: {
-        documentElement: { style: { setProperty() {} }, setAttribute() {}, appendChild: () => void (built = body) },
-        createElement: () => new Element(),
-        querySelectorAll: () => [...pending],
-        get body() {
-          return built;
-        },
-      },
+      document: { documentElement: { style: { setProperty() {} }, setAttribute() {}, appendChild: () => void (built = body) }, createElement: () => new Element(), querySelectorAll: () => [...pending], get body() { return built; } },
       addEventListener: (type: string, f: (e?: unknown) => void) => on.set(type, [...(on.get(type) ?? []), f]),
       setTimeout: (f: () => void, ms: number) => due.push({ at: now + ms, f }),
       clearTimeout: (n: number) => void (due[n - 1] = { at: Infinity, f() {} }),
@@ -89,7 +78,7 @@ function tab(o: { storage?: "blocked" } = {}) {
     const pass = async (ms: number): Promise<void> => {
       const end = now + ms;
       for (; now <= end && !left; now += 100) {
-        for (const d of due) if (d.at <= now) ((d.at = Infinity), d.f());
+        for (const d of due) if (d.at <= now) (d.at = Infinity), d.f();
         await settle();
       }
     };

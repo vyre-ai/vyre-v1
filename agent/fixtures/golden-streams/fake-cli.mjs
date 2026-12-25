@@ -19,7 +19,7 @@
 //                   env table's plain values and the variables env_vars names) and answers with what each server printed: the environment the server process actually saw
 //   skills          lists the skills in the work folder where the CLI looks for its own (Claude Code .claude/skills, Codex .agents/skills): name, description line, supporting files
 //   anything else   answers with the prompt it was given
-// A session id to resume that starts with "gone-" is one the CLI no longer has: it says so on stderr in the CLI's own words and exits 1 before reading anything.
+// A session id to resume that starts with "gone-" is one the CLI no longer has: it says so in the CLI's own words and exits 1 before reading anything. Claude Code (recorded on 2.1.358) says it in a result line with a list of errors and no result text; the others on stderr.
 // Claude Code and Grok read their MCP server from --mcp-config (JSON, the token expanded from the environment); Codex from -c mcp_servers.vyre.* overrides.
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +49,18 @@ if (resume !== undefined && resume.startsWith("gone-")) {
     codex: `Error: No saved session found with ID ${resume}`,
     grok: "Error: Session does not exist",
   };
+  if (bin === "claude")
+    out(
+      JSON.stringify({
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        num_turns: 0,
+        session_id: resume,
+        startup_failure_reason: "resume_target_not_found",
+        errors: [words.claude],
+      }),
+    );
   process.stderr.write(`${words[bin] ?? words.claude}\n`);
   process.exit(1);
 }

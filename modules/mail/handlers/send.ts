@@ -65,7 +65,7 @@ import { cleanCall } from "../../../lib/clean-mail.ts";
 import { draft } from "./drafts.ts";
 import { keepForUndo } from "./undo.ts";
 import { refusedSend } from "./shown-all.ts";
-import { noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { isMarkedNoEffect, noEffect } from "../../../kernel/src/idempotency/index.ts";
 
 // ---- shapes
 
@@ -73,6 +73,8 @@ export interface SendCtx extends MailCtx {
   /** Where the call came from: 'user' for a person at a screen, anything else for automations and other engines. */
   origin?: string;
   schedule?(at: number, cap: string, input: unknown): Promise<string>;
+  /** An automation's step made this call: the same mark every time the step is tried, so who already has the message is not mailed again. */
+  once?: string;
 }
 
 export type Route = "mailbox" | "space_domain";
@@ -208,8 +210,9 @@ const addressesOf = (input: { to?: unknown; cc?: unknown; bcc?: unknown }): stri
   [input.to, input.cc, input.bcc]
     .flatMap((l) => (Array.isArray(l) ? l : []))
     .flatMap((p) => (typeof (p as Party)?.address === "string" ? [(p as Party).address] : []));
+/** Every refusal here is made before the provider is asked: nothing left, so the same yes may be given again once the reason is gone. */
 const refuse = (ctx: SendCtx, message: string): never => {
-  throw fail("validation.precondition_failed", ctx.trace.traceId, { message });
+  throw noEffect(fail("validation.precondition_failed", ctx.trace.traceId, { message }));
 };
 const domainOf = (address: string): string => address.split("@")[1] ?? "";
 
@@ -271,10 +274,10 @@ async function reserveSlot(
     bulk: mayHold && !ownRetry && p.actor !== "person", // our own retry of a message that already passed the window is not made to wait again
   });
   if (!plan.ok) {
-    throw fail("validation.precondition_failed", ctx.trace.traceId, {
+    throw noEffect(fail("validation.precondition_failed", ctx.trace.traceId, {
       message: capMessage(plan.limit, plan.resetAt, zone),
       details: { reason: plan.reason, limit: plan.limit, resetAt: plan.resetAt },
-    });
+    }));
   }
   ctx.db.run(`INSERT INTO mail_send_tick (id, at) VALUES (?, ?)`, id, plan.at);
   return { at: plan.at, note: plan.held ? heldText(plan.held, plan.at, zone) : null };
@@ -475,7 +478,7 @@ function authorizeSender(ctx: SendCtx, box: Row): void {
   // `direct` counts only a grant on this inbox itself (or owning it): the Space role a Member holds reaches every inbox under the Space, and type-wide grants reach all of them, so without it
   // every Member could send as every shared inbox. A share to one address therefore never lets anyone send as another.
   if (ctx.authorize({ perm: null, level: "use", direct: true }, resource).effect === "allow") return;
-  throw fail("permission.no_grant", ctx.trace.traceId, { details: { perm } });
+  throw noEffect(fail("permission.no_grant", ctx.trace.traceId, { details: { perm } }));
 }
 
 const memberProvider = (box: Row): boolean => ["google", "microsoft"].includes(str(box, "provider"));
@@ -637,6 +640,11 @@ export async function sendPreview(ctx: SendCtx, input: PreviewIn): Promise<Previ
 // ---- mail.send
 
 export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
+  return sendIt(ctx, input, false);
+}
+
+/** `single`: one person's own copy of a message that goes out once per recipient. */
+async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<SendOut> {
   ensureSend(ctx);
   if (typeof input.idempotencyKey !== "string" || input.idempotencyKey.length === 0)
     bad(ctx, "Idempotency key is required.");
@@ -748,14 +756,37 @@ export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
   if (p.route === "space_domain" && !p.domain)
     refuse(ctx, `No verified ${PROVIDER_NAME[p.provider]} sending domain. Add and verify one in Console, Comms.`);
 
-  // a link is one person's, so a message that carries links goes out once per recipient
-  if (input.unsubscribe === true && p.allowed.length > 1 && !pending) {
-    if (!hasPublicAddress())
+  // a link is one person's, so a message that carries links goes out once per recipient. Tried again it may have one person left, so one is looked up too: they may have it from the first try
+  const own = (party: Party) => `${input.idempotencyKey}:${party.address}`;
+  if (
+    input.unsubscribe === true &&
+    !pending &&
+    !single &&
+    (p.allowed.length > 1 || ctx.once !== undefined || p.allowed.some((a) => answered(ctx, own(a), "send") !== null))
+  ) {
+    if (p.allowed.length > 1 && !hasPublicAddress())
       refuse(ctx, "This Space has no public address yet, so its emails could not carry an unsubscribe link.");
     const { cc: _cc, bcc: _bcc, ...one } = input;
     const each: SendOut[] = [];
-    for (const party of p.allowed)
-      each.push(await send(ctx, { ...one, to: [party], idempotencyKey: `${input.idempotencyKey}:${party.address}` }));
+    for (const party of p.allowed) {
+      const had = hasIt(ctx, party.address);
+      if (had) {
+        each.push(had);
+        continue;
+      }
+      const went = await sendIt(ctx, { ...one, to: [party], idempotencyKey: own(party) }, true).catch((e: unknown) => {
+          const gone = p.allowed.slice(0, each.length).map((a) => a.address);
+          if (gone.length === 0 || !(e instanceof HostError)) throw e;
+          // a new error without the promise that nothing left: some of them have it, so the same yes may not send again
+          throw fail(e.error.code, ctx.trace.traceId, {
+            message: `Already on its way to ${gone.join(", ")}. Not sent to ${party.address}: ${e.error.message}`,
+            ...(e.error.details ? { details: e.error.details } : {}),
+          });
+        });
+      noteHasIt(ctx, party.address, went);
+      each.push(went);
+    }
+    if (each.length === 1) return remember(ctx, input.idempotencyKey, { ...(each[0] as SendOut), suppressed: refused });
     const lead = each.find((e) => e.messageId !== undefined)?.messageId;
     return remember(ctx, input.idempotencyKey, {
       ...(lead ? { messageId: lead } : {}),
@@ -824,6 +855,26 @@ export async function send(ctx: SendCtx, input: SendIn): Promise<SendOut> {
     ownRetry(ctx, input.idempotencyKey) ? input.idempotencyKey : undefined,
   );
   return remember(ctx, input.idempotencyKey, { messageId: sent.messageId, status: "sent", suppressed: refused });
+}
+
+function answered(ctx: SendCtx, key: string, kind: string): SendOut | null {
+  const kept = strOrNull(first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, key, kind)), "refId");
+  return kept === null ? null : (JSON.parse(kept) as SendOut);
+}
+
+/** What this person got from an earlier try of the same automation step. A message that failed, was called back or went back to a draft never reached them. One that was erased since did. */
+function hasIt(ctx: SendCtx, address: string): SendOut | null {
+  const out = ctx.once === undefined ? null : answered(ctx, `${ctx.once}:${address}`, "once");
+  if (!out?.messageId) return null;
+  const row = first(ctx.db.all(`SELECT status FROM mail_message WHERE id = ?`, out.messageId));
+  return row && ["failed", "cancelled", "draft"].includes(str(row, "status")) ? null : out;
+}
+
+function noteHasIt(ctx: SendCtx, address: string, out: SendOut): void {
+  if (ctx.once === undefined || out.messageId === undefined || (out.status !== "sent" && out.status !== "queued")) return;
+  const key = `${ctx.once}:${address}`;
+  ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, key, "once");
+  ctx.db.run(`INSERT INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, key, "once", JSON.stringify(out));
 }
 
 function narrow(c: Composed, allowed: Party[]): Composed {
@@ -1304,8 +1355,10 @@ export async function sendAs(ctx: SendCtx, input: SendAsIn): Promise<{ messageId
     return out;
   } catch (e) {
     // mail.send_as declares bad_input but not precondition_failed: the caller gets the same message under the declared code
-    if (e instanceof HostError && e.error.code === "validation.precondition_failed")
-      throw fail("validation.bad_input", ctx.trace.traceId, { message: e.error.message });
+    if (e instanceof HostError && e.error.code === "validation.precondition_failed") {
+      const said = fail("validation.bad_input", ctx.trace.traceId, { message: e.error.message });
+      throw isMarkedNoEffect(e) ? noEffect(said) : said;
+    }
     throw e;
   }
 }

@@ -7,11 +7,12 @@ import { maps } from "./live.ts";
 import { loadEveryone } from "./model.ts";
 import type { Everyone, Sheet } from "./model.ts";
 import { agentHtml } from "./profile.ts";
+import { noWork } from "./work.ts";
 
 const who = { id: "agt_kit", name: "Kit", role: "Developer", face: "f.drop.rose.cap", ownerId: "usr_olivia", status: "asleep", outside: false, assistant: false, computer: false, tools: { allowed: [], denied: [] }, vaultKeys: [] };
 const sheet: Sheet = { who, lines: [{ act: "send", title: "Send email", asks: true }], skills: [], taught: [], chats: [] };
 const everyone: Everyone = { members: [who], people: [], me: "usr_maya", admin: false };
-const page = (manage: boolean): string => agentHtml(sheet, everyone, { tab: "about", now: 0, me: "usr_maya", manage, asking: false, editing: "", teams: [] });
+const page = (manage: boolean): string => agentHtml(sheet, everyone, { tab: "about", now: 0, me: "usr_maya", manage, asking: false, editing: "", teams: [], work: noWork() });
 
 test("a member who may not look after an agent is offered no change, and is told nothing about what it was taught", () => {
   const seen = page(false);
@@ -33,7 +34,7 @@ test("once the agents are read, an agent id draws the face that is saved for it"
 
 test("two models with one name are shown by their ids, the others by their names", () => {
   const models = ["gpt-4o", "gpt-4o-mini", "claude-sonnet-4", "claude-sonnet-4-20250514"].map((id) => ({ id }));
-  const html = agentHtml(sheet, everyone, { tab: "about", now: 0, me: "usr_maya", manage: true, asking: false, editing: "model", models: models as never, teams: [] });
+  const html = agentHtml(sheet, everyone, { tab: "about", now: 0, me: "usr_maya", manage: true, asking: false, editing: "model", models: models as never, teams: [], work: noWork() });
   const shown = [...html.matchAll(/data-a="model" data-id="[^"]*" aria-pressed="[a-z]+">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(shown, ["The usual model", "GPT-4o", "GPT-4o Mini", "claude-sonnet-4", "claude-sonnet-4-20250514"]);
 });

@@ -265,8 +265,16 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
     if (!(CLI_IDS as readonly string[]).includes(account.driver))
       throw new DriverError("engine.unknown_driver", `${account.driver} is not a CLI engine.`);
     const id = account.driver as CliId;
-    const cred = cliCredential(id, account.kind, account.ref);
-    if (!cred) throw new DriverError("engine.account_unsupported", `${id} cannot run on this kind of account yet.`);
+    const slot = cliCredential(id, account.kind, account.ref);
+    if (!slot) throw new DriverError("engine.account_unsupported", `${id} cannot run on this kind of account yet.`);
+    const cred =
+      id === "claude_code" && account.kind === "subscription"
+        ? await claudeSigninSlot(slot, account.ref, async (handle) => {
+            const who = { agentId: "model-list", asker, where, traceId: "0".repeat(32) };
+            const got = await d.source.lookup(handle, { ...who, account: true }).catch(() => ({ kind: "unknown" as const }));
+            return got.kind === "value";
+          })
+        : slot;
     const spec = {
       threadId: LIST_THREAD,
       asker,

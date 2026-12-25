@@ -411,6 +411,8 @@ export interface TurnEngine {
   ): Promise<StopResult>;
   /** Take a message that is waiting in the queue out of it (it stays in the chat; the agent will not answer it). Returns how many queued rows were cancelled: 0 when it is not waiting, as when its turn has started. */
   dropQueued(threadId: string, messageId: string): number;
+  /** Was this message taken out of the queue before any turn read it? Then asking to take it out again has what it wanted. */
+  droppedUnread(threadId: string, messageId: string): boolean;
   /**
    * Stop one turn by its queue row (a routine's Run stopped by its owner): queued, the row is cancelled; starting or running, it is stopped and its row marked stopping before this answers.
    * Answers what it found, or null when that row is not waiting or running here.
@@ -489,6 +491,8 @@ export interface TurnEngine {
   releaseHeld(threadId: string, who?: { agentId?: string; from?: string }): number;
   /** Run what is queued in a thread that is open here (a retry queued by a capability). */
   kick(threadId: string): void;
+  /** A person pressed Try again: work held because the same failure repeated may run. What waits for a Vault, a sign-in or an approval keeps waiting. */
+  personTries(threadId: string, agentId: string): void;
   idle(threadId: string): Promise<void>;
   events(threadId?: string): EngineEvent[];
   subscribe(fn: (e: EngineEvent) => void): () => void;
@@ -553,13 +557,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       /** the row of the turn that waits: what was to be read with it goes along when it is tried again */ qseq: number;
       /** the Gate task a held key use waits on (code engine.key_held): its answer wakes this turn */ taskId?: string;
       /** what the failure said, so a routine folded into the wait ends with the same words */ message?: string;
-      /** parked for repeating, not for a lock: a person's own message gets through again after a minute */ repeat: boolean;
+      /** parked for repeating, not for a lock: a person's own message or Try again gets through at once */ repeat: boolean;
     }
   >();
   /** Failures in a row of one reason, per chat and agent: three of the same ones park the turn instead of trying each message again. */
   const failStreak = new Map<string, { code: string; n: number }>();
   const STREAK_PARK = 3;
-  const PERSON_RETRY_MS = 60_000;
   /** Failures that need the person to act (the Vault is locked, a sign-in is missing): the turn waits once instead of failing again for every message. */
   const PARK_CODES: ReadonlySet<string> = new Set([
     "engine.vault_locked",
@@ -1149,10 +1152,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         if (
           parked &&
           (now() - parked.since >= PARK_MAX_MS ||
-            (parked.repeat &&
-              next.from.startsWith("usr_") &&
-              next.kind !== "wake" &&
-              now() - parked.since >= PERSON_RETRY_MS))
+            // what a person writes or presses is never dropped without a word: it is tried, and answered or failed where they see it
+            (parked.repeat && next.from.startsWith("usr_") && next.kind !== "wake"))
         )
           lockedPark.delete(`${id}|${next.agentId}`);
         else if (parked) {
@@ -2612,6 +2613,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       need(threadId);
       return dropRows(threadId, messageId);
     },
+    droppedUnread(threadId, messageId) {
+      need(threadId);
+      const rows = queue.list(threadId).filter((r) => r.messageId === messageId);
+      // a row a Stop ended carries its reason; one dropped unrun has none
+      return rows.length > 0 && rows.every((r) => r.state === "cancelled" && r.stopReason === undefined);
+    },
     async stopTurn(threadId, qseq, reason = "stop", by) {
       const st = need(threadId);
       const run = [...st.running.values()].find((r) => r.qseq === qseq);
@@ -2948,6 +2955,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       return () => {
         listeners.delete(fn);
       };
+    },
+    personTries(threadId, agentId) {
+      const key = `${threadId}|${agentId}`;
+      if (lockedPark.get(key)?.repeat) lockedPark.delete(key);
     },
     parkedLocked: () =>
       [...lockedPark.values()]

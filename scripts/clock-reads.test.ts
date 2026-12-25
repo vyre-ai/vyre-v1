@@ -1,12 +1,11 @@
-// @nocache  (the tree is read by the script it runs)
+// @nocache  (it reads the whole tree)
 // K10 guard: the count of direct clock reads may only go down.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { countReads, overBaseline } from "./clock-reads.ts";
+import { countReads, main, overBaseline } from "./clock-reads.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,8 +29,7 @@ test("a folder above its baseline, or a new folder with any read, is reported", 
 });
 
 test("the real tree is not above scripts/clock-baseline.json", () => {
-  const r = spawnSync("node", [join(ROOT, "scripts/clock-reads.ts"), "--check"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(main(["--check"]), 0, "a folder reads the clock more often than its baseline, named above");
   const base = JSON.parse(readFileSync(join(ROOT, "scripts/clock-baseline.json"), "utf8")) as { total: Record<string, number> };
   assert.ok(Object.keys(base.total).length > 3);
 });

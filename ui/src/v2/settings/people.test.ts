@@ -21,9 +21,10 @@ const PREVIEW = { items: [
   { kind: "vault_mine", count: 3, defaultAction: "export", options: ["export", "delete"] },
 ], exportUntil: Date.UTC(2027, 0, 16), pausesPrivateAgents: 1 };
 
-async function open(whoami: unknown, over: Record<string, unknown> = {}, act: (a: string, input: unknown) => unknown = () => ({})) {
+async function open(whoami: unknown, over: Record<string, unknown> = {}, act: (a: string, input: unknown) => unknown = () => ({}), older?: unknown) {
   const el = fakeEl();
   const k = fakeCtx({ "settings.people": PEOPLE, "settings.roles": ROLES, "settings.whoami": whoami, "settings.invites": { invites: [] }, "settings.removal": PREVIEW, "settings.agents": { principals: [] }, ...over }, { view: "settings", start: ["still", "page=members"] });
+  if (older) (k.ctx as { older?: unknown }).older = older;
   k.ctx.data.act = async (a: string, input?: unknown) => { k.acts.push({ a, input }); return act(a, input); };
   mount(el as unknown as HTMLElement, k.ctx);
   await flush(); await flush();
@@ -268,4 +269,30 @@ test("the person inviting is shown the code the new person is asked to match", a
   press(o.el, "tm-make");
   await settle();
   assert.ok(words(o.el).includes("5600 69b0 24a6 7c66"), words(o.el));
+});
+
+test("with no license the invite line says so and offers the code, before anything is made", async () => {
+  for (const state of ["none", "lapsed", "free"]) {
+    const { el, sent } = await open(OWNER, { "settings.license": { state } });
+    assert.ok(words(el).includes("To add another person, this workspace needs a license."), words(el));
+    assert.ok(can(el, "tm-license"));
+    assert.ok(!can(el, "tm-invite"));
+    assert.deepEqual(sent(), []);
+  }
+});
+
+test("the button opens General with the field for the code", async () => {
+  // an owner reaches the older Workspace page too, which is what lets the page offer the code
+  const { el } = await open(OWNER, { "settings.license": { state: "none" } }, undefined, () => () => {});
+  press(el, "tm-license");
+  await settle();
+  assert.match(el.innerHTML, /data-in="liccode"/);
+});
+
+test("a license, one that is in its last days, or one that could not be read leaves inviting as it was", async () => {
+  for (const state of ["active", "grace", "dev", null]) {
+    const { el } = await open(OWNER, { "settings.license": state ? { state } : null });
+    assert.ok(can(el, "tm-invite"), String(state));
+    assert.ok(!words(el).includes("needs a license"), String(state));
+  }
 });

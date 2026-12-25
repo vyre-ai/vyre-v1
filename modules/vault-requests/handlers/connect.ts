@@ -12,6 +12,7 @@ import { keptUsable, madeByService } from "../kept.ts";
 import type { FolderRef } from "../kept.ts";
 import { TABLE, asRow, nid, raise, requestById, strOf } from "../projections.ts";
 import type { RequestRow, VaultReqCtx } from "../projections.ts";
+import { reasonIn, reasonsOf } from "./reason.ts";
 import { decidable, finishFulfil, managersFor, personOf, storeKey, visible } from "./request.ts";
 import type { KeyAudience } from "./request.ts";
 
@@ -297,7 +298,7 @@ function blockOf(row: RequestRow, ctx: VaultReqCtx, threadId: string) {
       requestId: row.id,
       name: row.name,
       fields: JSON.parse(row.fields_json) as string[],
-      reason: row.reason,
+      reason: reasonIn(row, threadId || undefined),
       requester: { kind: row.requester_kind, id: row.requester_id },
       service: row.service,
       threadId,
@@ -381,8 +382,10 @@ export async function connectService(
   if (again && again.state === "declined")
     return { status: "declined", requestId: again.id, tell: TELL.declined(svc.title) };
   if (again) {
-    if (ctx.thread && ctx.thread !== again.thread_id)
-      ctx.db.run(`UPDATE ${TABLE} SET thread_id = ? WHERE id = ?`, ctx.thread, again.id);
+    if (ctx.thread && ctx.thread !== again.thread_id) {
+      const reasons = { ...reasonsOf(again), [ctx.thread]: input.reason?.trim() || `${svc.title} is needed to answer.` };
+      ctx.db.run(`UPDATE ${TABLE} SET thread_id = ?, reasons_json = ? WHERE id = ?`, ctx.thread, JSON.stringify(reasons), again.id);
+    }
     const row = requestById(ctx, again.id)!;
     await drawIn(ctx, row);
     return statusOf(ctx, row, svc);
@@ -817,7 +820,7 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
     await ctx.call("tasks.create", {
       kind: "unblock",
       title: `Connect ${svc.title}`,
-      summary: row.reason,
+      summary: block.data.reason,
       why: `Connect ${svc.title} and the Assistant carries on.`,
       ...(row.thread_id ? { notes: { thread: row.thread_id } } : {}),
       assigned: { kind: "person", id: pick },
@@ -830,12 +833,13 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
   const taskId = strOf(asRow(made?.["task"])?.["id"]);
   if (!taskId) raise(trace, "internal.unexpected", "The ask was not sent.");
   ctx.db.run(
-    `UPDATE ${TABLE} SET phase = ?, admin_id = ?, admin_asked_at = ?, managers_json = ?, task_ids_json = ? WHERE id = ?`,
+    `UPDATE ${TABLE} SET phase = ?, admin_id = ?, admin_asked_at = ?, managers_json = ?, task_ids_json = ?, reasons_json = ? WHERE id = ?`,
     "asked",
     pick,
     ctx.now(),
     JSON.stringify([...new Set([pick, ...admins])]),
     JSON.stringify([taskId]),
+    JSON.stringify({ ...reasonsOf(row), [pick]: block.data.reason }),
     row.id,
   );
   return { card: await cardOf(ctx, row.id) };

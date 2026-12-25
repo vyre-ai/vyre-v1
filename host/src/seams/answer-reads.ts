@@ -38,7 +38,7 @@ const notes = new Map<string, Map<string, ReadResource & { cleared?: boolean; fr
 
 /** Reads whose handler gives only what every reader of the chat may open, and notes what it gave itself. The pipeline does not note them: it cannot tell an empty answer from a full one. */
 /** files.resolve is here for the other reason: it answers a path the caller typed with an id and nothing else. An agent asks it where to save, and saving a file is not reading its folder. */
-export const NOTES_ITSELF: ReadonlySet<string> = new Set(["forum.feed", "forum.get", "files.resolve"]);
+export const NOTES_ITSELF: ReadonlySet<string> = new Set(["forum.feed", "forum.get", "forum.did", "files.resolve"]);
 /** Reads that can answer with nothing but "fine", and how that looks. Such an answer holds only what the caller sent, so it is not something it read. Any other answer of theirs counts as always:
  *  a check of an automation's steps that finds something may name a skill, a Journey value or a record type it looked up. */
 export const ONLY_FINE: Readonly<Record<string, (answer: unknown) => boolean>> = {

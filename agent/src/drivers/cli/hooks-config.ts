@@ -31,7 +31,12 @@ export function hooksJson(s: Stdio): HooksJson {
     ),
   };
 }
-export const claudeSettings = (s: Stdio): string => JSON.stringify(hooksJson(s));
+/**
+ * What every Claude Code start gets as `--settings`. Claude removes its own saved chats after 30 days, and a Vyre chat lives longer: so its clean-up is off (100 years; it refuses 0). CHECKED with the
+ * real 2.1.358: a 60 days old file went without this and stayed with it. Vyre removes the files of a chat that is gone itself (modules/engine/keep-sessions.ts).
+ */
+export const claudeSettings = (s?: Stdio | null): string =>
+  JSON.stringify({ cleanupPeriodDays: 36_500, ...(s ? hooksJson(s) : {}) });
 
 const snake: Record<string, string> = {
   PreToolUse: "pre_tool_use",

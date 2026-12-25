@@ -21,6 +21,7 @@ test("Home empties its box once its words have arrived from the chat", async () 
       const data = {
         get: async (q, i) => q === "phone.thread" ? chat : q === "phone.accounts" ? { count: 1 } : q === "phone.assistant" ? { agentId: "a" } : base.get(q, i),
         watch: (q, i, on) => q === "phone.thread" ? () => {} : base.watch(q, i, on),
+        stream: (n, i, on) => base.stream(n, i, on),
         act: async (n) => {
           if (n === "phone.chatMain") return { threadId: "calls" };
           if (n === "phone.say" && lost) throw new Error("no answer");

@@ -270,6 +270,24 @@ test("two projects may share a name; each still gets its own folder and channel"
   assert.match(h.world.folders.get(b.folderId)!.name, /^Intake [a-z0-9]{4}$/);
 });
 
+test("a name no folder can have still makes a project: it keeps the name, its folder gets the nearest one", async () => {
+  const h = harness();
+  const a = await mkProject(h, { title: "Q3/Q4 <b>taxes</b>" });
+  const b = await mkProject(h, { title: "Q3/Q4 <b>taxes</b>" });
+  assert.equal(h.world.folders.get(a.folderId)!.name, "Q3-Q4 <b>taxes<-b>");
+  assert.match(h.world.folders.get(b.folderId)!.name, /^Q3-Q4 <b>taxes<-b> [a-z0-9]{4}$/);
+  assert.equal(h.only("records.create")[0]!.input.fields.title, "Q3/Q4 <b>taxes</b>");
+});
+
+test("a long name still makes a project: it keeps the name, its chat gets a shorter one", async () => {
+  const h = harness();
+  const title = `#1 ${"long name ".repeat(11)}end`;
+  const a = await mkProject(h, { title });
+  const chat = h.world.channels.get(a.channelId)!.name;
+  assert.ok(chat.length <= 80 && chat.startsWith("1 long name"), chat);
+  assert.equal(h.only("records.create")[0]!.input.fields.title, title);
+});
+
 test("create refuses what is not a project: no name, a type that is not a project type, dates the wrong way round, a role nobody can hold", async () => {
   const h = harness();
   await refused(run(h, "projects.create", { type: "project", title: "  " }), "validation.bad_input");

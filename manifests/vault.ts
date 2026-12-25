@@ -1043,8 +1043,8 @@ export default defineManifest({
     ),
     read(
       "providers.local_signins",
-      'Which Claude Code and Codex sign-ins are on the computer this Space runs on: yes or no for each, never a path or an account name. The AI card shows its "on this computer" rows only for a yes.',
-      { ...V, in: {}, out: { claudeCode: t.bool(), codex: t.bool() }, tool: "vault" },
+      'Which Claude Code and Codex sign-in files are on the Space computer: yes or no each, unopened, never a path or account name. The AI card shows its "on this computer" rows only for a yes.',
+      { ...V, in: {}, out: { claudeCode: t.bool(), codex: t.bool(), grokSignIn: t.opt(t.bool()) }, tool: "vault" },
     ),
     write(
       "providers.subscription_start",

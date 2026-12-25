@@ -20,7 +20,7 @@ export interface ChatFacts {
   project?: { id: string; add: Who[] };
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'channel' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel';
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel';
 
 export interface MenuItem {
   k: ChatAct;
@@ -60,9 +60,15 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const remove = f.people.length ? [item('remove', 'Remove people')] : [];
   if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave channel')];
   if (f.channelId) return [item('rename', 'Rename channel'), ...add, ...remove, last('leave', 'Leave channel'), last('closechannel', 'Archive channel')];
-  const channel = f.people.length || f.others.length ? [item('channel', 'Make it a channel')] : [];
-  return [item('rename', 'Rename'), ...add, ...remove, ...channel, item('archive', 'Archive'), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat')];
+  return [item('rename', 'Rename'), ...add, ...remove, item('archive', 'Archive'), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat')];
 }
+
+/** Whether this person may give the chat a name: a guest never, a channel only when they may manage it. */
+export const mayRename = (f: ChatFacts): boolean => actsFor(f).some((a) => a.k === 'rename');
+
+/** A chat that is in no project and is not a channel also leads to the channels there are (the old page, until 2.0 has its own). */
+export const JOIN_LABEL = 'Make or join a channel';
+export const offersJoin = (f: ChatFacts): boolean => !f.channelId && !f.project;
 
 /** The question before an action that takes something away; null for the ones that just happen. */
 export function askFor(k: ChatAct, f: ChatFacts): { title: string; words: string; yes: string } | null {
@@ -85,8 +91,6 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
       return ch ? call('addChannel', { ...ch, personIds: [value] }) : call('add', { ...thread, personId: value });
     case 'remove':
       return ch ? call('removeChannel', { ...ch, personId: value }) : call('remove', { ...thread, personId: value });
-    case 'channel':
-      return call('makeChannel', { ...thread, personId: value });
     case 'leave':
       return ch ? call('leaveChannel', ch) : call('leave', thread);
     case 'join':
@@ -103,7 +107,6 @@ export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: strin
   if (k === 'add' && f.project) return { title: 'Add people', words: 'They join the project and can open its chats.', list: f.project.add };
   if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read the whole channel.' : 'The chat becomes a group chat.', list: f.others };
   if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: f.people };
-  if (k === 'channel') return { title: 'Make it a channel', words: 'Pick who to add. This chat stays and links to the new channel.', list: [...f.people, ...f.others] };
   return null;
 }
 
@@ -120,8 +123,6 @@ export function doneFor(k: ChatAct, f: ChatFacts): { words: string; closes: bool
       return { words: 'Channel archived.', closes: true, undo: { act: 'unarchiveChannel', input: ch } };
     case 'leave':
       return { words: f.channelId ? 'You left this channel.' : 'You left this chat.', closes: true };
-    case 'channel':
-      return { words: 'It is a channel now. This chat links to it.', closes: false };
     case 'join':
       return { words: 'You joined.', closes: false };
     case 'add':

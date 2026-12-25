@@ -231,6 +231,7 @@ function evalSubject(
     root !== undefined &&
     root.type === "vault_folder" &&
     root.parent_id === null &&
+    root.home === undefined &&
     root.owner_id === req.actingFor &&
     rankOf(req.action.level) <= rankOf("use");
   // The person's own private root outside the Space (their Personal files, their Personal calendar): an agent acting for them works in it up to Edit, which is how what it makes for them lands there.
@@ -241,6 +242,8 @@ function evalSubject(
     req.actingFor !== undefined &&
     privateRoot !== undefined &&
     privateRoot.parent_id === null &&
+    // a thing somebody closed (Only people added, Only me) also has nothing above it, but it is not Personal: an agent gets in there by name only
+    privateRoot.home === undefined &&
     (privateRoot.type === "folder" || privateRoot.type === "calendar" || privateRoot.type === "automation") &&
     privateRoot.owner_id === req.actingFor &&
     // a calendar connected to Google or Outlook is not a private root for this rule: writing to it reaches an outside service, an outward act with its own gate

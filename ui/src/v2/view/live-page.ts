@@ -5,7 +5,7 @@ import { artifactAddress } from "../../../../apps/app/src/places/chats/mounts/ar
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { when } from "../files/view.ts";
 import { closestEl, esc as E, motionOK, setMarkup } from "./dom.ts";
-import { w } from "./file-draw.ts";
+import { w } from "./dom.ts";
 import type { LivePage, PageVersion } from "./types.ts";
 
 /** Only an address a server of this product hands out: https, or a Space on this computer. No sign-in in it. */

@@ -167,7 +167,8 @@ export async function dropQueued(
 ): Promise<{ dropped: boolean }> {
   const engine = await open(ctx, input.threadId);
   const n = engine.dropQueued(input.threadId, input.messageId);
-  return { dropped: n > 0 };
+  // an answer that got lost on the way back is asked again: "already out" must not read as "already read"
+  return { dropped: n > 0 || engine.droppedUnread(input.threadId, input.messageId) };
 }
 
 // ---- interrupt, stop, stop_all
@@ -312,6 +313,20 @@ export const stopAll = (ctx: EngineCtx, input: { threadId: string; reason?: "upd
   stopWith(ctx, input.threadId, { all: true, ...(input.reason === "update" ? { reason: "update" as const } : {}) });
 
 // ---- set_mode, set_model, switch
+
+/** The model and account an agent of a chat runs on: what was picked for it here, else what it started with. */
+export async function runsOn(
+  ctx: EngineCtx,
+  threadId: string,
+  agentId: string,
+): Promise<{ model?: string; accountRef?: string }> {
+  const engine = await open(ctx, threadId);
+  const agent = engine.agents(threadId).find((a) => a.id === agentId);
+  const saved = stateOf(ctx, threadId, agentId);
+  const model = saved?.model ?? agent?.model;
+  const accountRef = saved?.accountRef ?? agent?.accountRef;
+  return { ...(model === undefined ? {} : { model }), ...(accountRef === undefined ? {} : { accountRef }) };
+}
 
 export async function setMode(
   ctx: EngineCtx,

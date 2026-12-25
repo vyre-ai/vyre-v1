@@ -66,6 +66,8 @@ export interface RequestRow {
   saved_json?: string | null;
   /** the key this card saved in the try still open, before its connection exists; the only one that can be taken back */
   try_item?: string | null;
+  /** the reason of each ask, once there was a second one (migrations/0007_reasons.sql); read with handlers/reason.ts */
+  reasons_json?: string | null;
 }
 
 type Code = Parameters<typeof fail>[0];

@@ -1,7 +1,8 @@
 // Mounts a registered Vyre 2.0 surface by name. Over a signed-in Space it reads and acts through that Space's runtime (the live provider); with no runtime it runs on the surface's sample.
 // The surface draws into one element this component owns; React never renders inside it, and it is emptied when the surface goes.
-import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { TalkContext } from "../../../../ui/src/Composer/index.tsx";
 import { LOAD_PLACE } from "../../../../ui/src/v2/keep-loading.ts";
 import type { Clock } from "../../../../ui/src/v2/clock.ts";
 import { registry as appRegistry } from "../../../../ui/src/v2/registry.ts";
@@ -9,7 +10,7 @@ import type { Registry } from "../../../../ui/src/v2/registry.ts";
 import { createLiveProvider } from "../../../../ui/src/v2/provider/live.ts";
 import { createSampleProvider } from "../../../../ui/src/v2/provider/sample.ts";
 import type { DataProvider, LiveClient } from "../../../../ui/src/v2/provider/types.ts";
-import type { SurfaceAction, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
+import type { SurfaceAction, SurfaceCtx, SurfaceTarget } from "../../../../ui/src/v2/surface.ts";
 import { errorSentence } from "../errors/details.ts";
 import { refusedBySpace } from "../shell/session/kept.ts";
 import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
@@ -19,6 +20,7 @@ import { createSurfaceHost } from "./host.ts";
 import { createOlder } from "./older.ts";
 import type { HostController, HostState } from "./host.ts";
 import { sessionOf } from "./session.ts";
+import { chooseLook, followLook } from "../shell/providers/look-mode.ts";
 
 export interface V2SurfaceProps {
   name: string;
@@ -32,6 +34,8 @@ export interface V2SurfaceProps {
   draft?: string;
   /** See SurfaceCtx.drafts. */
   drafts?: Map<string, string>;
+  /** See SurfaceCtx.welcome. */
+  welcome?: SurfaceCtx["welcome"];
   onAction?: (a: SurfaceAction) => void;
   onOpen?: (t: SurfaceTarget) => void;
   /** Called once, when the surface has drawn or failed to open: the host lifts the app's opening screen then. */
@@ -55,12 +59,31 @@ export function pageTheme(): "light" | "dark" {
   return mm?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** pageTheme(), and again whenever the page's own mark changes: an open screen repaints the moment the person picks light or dark, or the computer changes. */
+export function usePageTheme(): "light" | "dark" {
+  const [, setSeen] = useState(0);
+  useEffect(() => {
+    const root = (globalThis as { document?: Document }).document?.documentElement;
+    if (!root || typeof MutationObserver === "undefined") return undefined;
+    const watch = new MutationObserver(() => setSeen((n) => n + 1));
+    watch.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
+  return pageTheme();
+}
+
 export function V2Surface(props: V2SurfaceProps): ReactElement {
   const rt = useOptionalShellRuntime();
-  const theme = props.theme ?? pageTheme();
+  const page = usePageTheme();
+  const theme = props.theme ?? page;
+  useEffect(() => {
+    if (rt) followLook(rt);
+  }, [rt?.me.id, rt?.space.id]);
   const [failure, setFailure] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<HostController | null>(null);
+  const talk = useRef(useContext(TalkContext));
+  talk.current = useContext(TalkContext);
   const latest = useRef(props);
   latest.current = props;
   const client = useMemo<LiveClient | null>(
@@ -95,6 +118,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(client && rt?.putBlob ? { putBlob: rt.putBlob } : {}),
         ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
         allowStart: client === null && !p.provider,
+        ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),
         providerFor: (r, c) => (p.provider ? p.provider(c) : client ? createLiveProvider(r.client ? r.client(client) : client, r.maps, c) : createSampleProvider(r.sample, c)),
         onState: (s: HostState, e) => {
           setFailure(s === "waiting" ? e : s === "failed" ? `Couldn't open ${p.name}. ${e ?? "This part did not open"}` : null);
@@ -109,9 +133,14 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(p.id !== undefined ? { id: p.id } : {}),
         ...(p.draft ? { draft: p.draft } : {}),
         ...(p.drafts ? { drafts: p.drafts } : {}),
+        ...(p.welcome ? { welcome: p.welcome } : {}),
         ...(p.place !== undefined ? { place: p.place } : {}),
         ...(p.start !== undefined ? { start: p.start } : {}),
-        onAction: (a) => latest.current.onAction?.(a),
+        onAction: (a) => {
+          // light or dark is the app's own business, the same on every screen
+          if (a.type === "look-mode" && rt && (a.mode === "light" || a.mode === "dark" || a.mode === "device")) return void chooseLook(rt, a.mode);
+          latest.current.onAction?.(a);
+        },
         onOpen: (t) => latest.current.onOpen?.(t),
       },
     );

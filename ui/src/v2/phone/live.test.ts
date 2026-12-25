@@ -94,7 +94,7 @@ test('an ask keeps its task kind so the click can choose', async () => {
 test('a message about a drafted goal keeps the goal, so the phone can open it', async () => {
   const w = world({ 'chat.messages.list': () => ({ messages: [{ messageId: 'm1', kind: 'text', author: { id: 'mira', kind: 'agent' }, body: 'I wrote the plan.', blocks: [{ type: 'goal', v: 1, data: { kind: 'draft', goalId: 'gol_9' } }], createdAt: 2, threadSeq: 1 }] }) });
   const th = (await w.p.get('phone.thread', { id: 'g1:th1' })) as Thread;
-  assert.deepEqual(th.messages, [{ k: 'm', by: 'mira', at: '', t: 'I wrote the plan.', goal: 'gol_9' }]);
+  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', t: 'I wrote the plan.', goal: 'gol_9' }]);
 });
 
 test('threads and a thread are the room\'s maps; a new thread and a say go through the room\'s actions', async () => {
@@ -103,7 +103,7 @@ test('threads and a thread are the room\'s maps; a new thread and a say go throu
   assert.equal(t.threads[0]!.n, 'Version 3 copy');
   assert.deepEqual(t.threads[0]!.who, ['mira']);
   const th = (await w.p.get('phone.thread', { id: 'g1:th1' })) as Thread;
-  assert.deepEqual(th.messages, [{ k: 'm', by: 'mira', at: '', t: 'Drafting it now.' }]);
+  assert.deepEqual(th.messages, [{ k: 'm', id: 'm1', by: 'mira', at: '', t: 'Drafting it now.' }]);
   assert.equal((w.calls.find((c) => c.cap === 'chat.messages.list')?.input as { threadId: string }).threadId, 'th1');
   assert.deepEqual(await w.p.act('phone.newThread', { project: 'g1' }), { id: 'th2' });
   await w.p.act('phone.say', { text: 'Hold it', thread: 'g1:th1' });

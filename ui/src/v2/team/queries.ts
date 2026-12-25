@@ -77,6 +77,28 @@ export interface Chat {
   /** what waits for this person in it */
   ask?: string;
 }
+/** A job this agent finished. */
+export interface Job {
+  id: string;
+  title: string;
+  line: string;
+  at: number;
+  /** the chat it was done in, when there is one */
+  thread?: string;
+}
+export interface Jobs {
+  jobs: Job[];
+  total: number;
+  next?: string;
+}
+/** What this agent wrote in the Forum, newest first, and how much there is of it: only what this person may read. */
+export interface Did {
+  posts: number;
+  answers: number;
+  thanks: number;
+  did: { id: string; text: string; answer: boolean; place: "everyone" | "project" | "me"; projectId?: string; thanks: number; at: number }[];
+  next?: string;
+}
 export interface NewAgent {
   /** empty: the agent goes by its role */
   name: string;
@@ -109,6 +131,8 @@ export interface Queries {
   "team.models": { in: { id: string }; out: { models: Model[] } };
   "team.taught": { in: { id: string }; out: { lines: string[] } };
   "team.chats": { in: { id: string }; out: { chats: Chat[] } };
+  "team.jobs": { in: { id: string; cursor?: string }; out: Jobs };
+  "team.did": { in: { id: string; cursor?: string }; out: Did };
   "team.projects": { in: Record<string, never>; out: { names: Record<string, string> } };
   /** what waits for this person, by the chat it is asked in */
   "team.asks": { in: Record<string, never>; out: { asks: Waiting[] } };

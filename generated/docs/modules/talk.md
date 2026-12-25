@@ -4,12 +4,13 @@ Lane L7a. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (13)
+## Capabilities (14)
 
 - [talk.ask_key](../capabilities/talk.ask_key.md): Post the secret card that asks for a Talk key in this chat: their own, or the Space's. The value goes straight to the Vault and never into the chat
 - [talk.configure](../capabilities/talk.configure.md): Change a person's Talk: on or off, provider, language, model. An agent may do this for the person it acts for. Keys go through talk_ask_key
 - [talk.connect](../capabilities/talk.connect.md): A person adds or replaces their own Talk key: it is checked with the provider at once, then kept in their Mine folder. A person does this, never an agent
 - [talk.disconnect](../capabilities/talk.disconnect.md): A person removes their own Talk key from the Vault
+- [talk.read_aloud](../capabilities/talk.read_aloud.md): Read one sentence of a chat message aloud to the person asking, from the Space's ElevenLabs key, as 16 kHz mono 16-bit audio. Ask part by part; stop asking to stop. The key never leaves the server
 - [talk.session](../capabilities/talk.session.md): Open one Talk session: mints a short-lived provider token and the socket address. Own key first, then the Space key. Audited per person; the key itself never leaves the server
 - [talk.session_end](../capabilities/talk.session_end.md): Close a Talk session: its minutes are counted once at the provider's list price, in the chat it was opened from
 - [talk.space.check](../capabilities/talk.space.check.md): Check the Space key now: a real one-second grant against the provider the Space picked, with the key from the Vault

@@ -5,7 +5,7 @@ import { createWatcher } from "../watch.ts";
 import type { Screen, ScreenMsg } from "../watch.ts";
 import { applyDiff } from "../screen-diff.ts";
 
-function rig(first: string[]) {
+function rig(first: string[], number?: number) {
   let now = 0;
   const timers: Array<{ at: number; f: () => void }> = [];
   let screen: Screen = {
@@ -34,6 +34,7 @@ function rig(first: string[]) {
       },
     },
     {
+      ...(number === undefined ? {} : { first: number }),
       set: (f, ms) => {
         const t = { at: now + ms, f };
         timers.push(t);
@@ -46,6 +47,13 @@ function rig(first: string[]) {
     captures: () => captures,
     stopped: () => stopped,
     watching: () => trigger !== null,
+    /** The screen changes with no print to report it. */
+    unseen: (lines: string[]) => void (screen = { ...screen, text: lines.join("\n") }),
+    pass: async () => {
+      now += 30;
+      for (const t of timers.splice(0)) t.f();
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    },
     print: async (lines: string[], x = 0) => {
       screen = { ...screen, text: lines.join("\n"), cursor: { x, y: lines.length - 1 } };
       trigger?.();
@@ -139,4 +147,26 @@ test("a cursor move alone is a change that is sent", async () => {
   await r.print(["$ ab"], 3);
   assert.equal(got.length, 2, "the cursor moved");
   assert.deepEqual((got[1] as { cursor: unknown }).cursor, { x: 3, y: 0 });
+});
+
+test("what was printed while the view was opening, before the live frames began, still arrives", async () => {
+  const r = rig(["$ "]);
+  const got: ScreenMsg[] = [];
+  const opening = r.w.subscribe((m) => got.push(m));
+  r.unseen(["$ ", "late"]);
+  await opening;
+  await r.pass();
+  const text = JSON.stringify(got);
+  assert.match(text, /late/);
+});
+
+test("a viewer that comes back to a watcher made anew gets the whole screen, never the word that it is current", async () => {
+  const before = rig(["$ "], 1_000);
+  const first: ScreenMsg[] = [];
+  await before.w.subscribe((m) => first.push(m));
+  const had = first[0]!.rev;
+  const after = rig(["$ ", "printed while away"], 2_000);
+  const got: ScreenMsg[] = [];
+  await after.w.subscribe((m) => got.push(m), had);
+  assert.equal(got[0]!.t, "screen");
 });

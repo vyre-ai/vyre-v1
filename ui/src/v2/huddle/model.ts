@@ -26,6 +26,8 @@ export interface Host {
   onLeave?(): void;
   /** Join was pressed on a window that had left: the surface opens the microphone and the links again. */
   onRejoin?(): void;
+  /** this app has a sheet to add a voice key */
+  canConnect?: boolean;
 }
 
 const P = (d: string, w = 1.6): string => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -44,7 +46,7 @@ const I = {
   pen: P('<path d="M3 13l1-3.4L10.8 2.8a1.4 1.4 0 0 1 2 2L6 11.6z"/>'),
 };
 
-const face = (k: string, s: number, state: string): string => `<span class="vf" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, normState(state))}</span>`;
+const face = (k: string, s: number, state: string): string => `<span class="vf v2-faces" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, normState(state))}</span>`;
 /** A person has no agent face: a quiet disc the size of the face, never a letter in a circle. */
 const personFace = (m: Member, s: number): string => `<span class="vf person" role="img" aria-label="${esc(m.name)}" style="display:block;width:${s}px;height:${s}px;border-radius:50%;background:var(--sel)"></span>`;
 const who = (m: Member, s: number, state = "idle"): string => (m.agent ? face(m.id, s, state) : personFace(m, s));
@@ -109,11 +111,22 @@ interface State {
   huddleId: string | null;
   /** one line on the call itself: why nobody hears you, or what a press could not do */
   note: string | null;
+  /** agents can not hear me: no voice key covers me. `connect` is false where this app has no sheet to add one */
+  voiceless: { connect: boolean } | null;
+  /** a voice service is missing: said before any room is made. `anyway` once the person chose to go in without it */
+  gate: { hears: boolean; speaks: boolean; mayManage: boolean } | null;
+  anyway: boolean;
   me: string;
   /** the relay credentials the product handed out with the room, for the audio links */
   ice: Ice | null;
   names: Map<string, string>;
 }
+
+/** A raw id (usr_, agt_, per_, svc_): never shown to a person. */
+const isId = (x: string): boolean => /^[a-z]{2,5}_[A-Za-z0-9]{4,}/.test(x);
+
+/** chats where the voice question shows and nobody has answered it, for as long as the page lives: a window drawn anew asks it again */
+const unanswered = new Set<string>();
 
 export function createModel(host: Host, init: { view?: string; id?: string; start?: string[] | undefined }): Model {
   const t = init.start ?? [];
@@ -122,7 +135,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const later = host.later;
   const s: State = {
     view: asView(init.view), call: null, lines: [], after: null, ended: has("after"), left: false, bring: has("bringin"), inVoices: false, read: false, listen: false, voices: null, menu: null, play: null,
-    ring: null, ringData: null, plan: null, planMenu: null, tr: null, trFix: null, trPlay: null, trRich: has("rich"), calls: null, phone: null, phoneState: null, onCall: false, error: null, width: 1000, zoomLink: "", huddleId: null, me: "", ice: null, names: new Map(), note: null,
+    ring: null, ringData: null, plan: null, planMenu: null, tr: null, trFix: null, trPlay: null, trRich: has("rich"), calls: null, phone: null, phoneState: null, onCall: false, error: null, width: 1000, zoomLink: "", huddleId: null, me: "", ice: null, names: new Map(), note: null, voiceless: null, gate: null, anyway: false,
   };
   const changed = (): void => host.changed();
   /** The last thing the shell threw from a callback; a surface does not stop for the shell's mistakes, and a test can read it. */
@@ -138,10 +151,30 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
 
   const watchCall = (): void => {
     if (stopWatch) return;
-    stopWatch = host.data.watch("huddle.call", { id }, (v) => { s.call = s.huddleId ? named(v as Call) : (v as Call); changed(); });
-    stopLines = host.data.watch("huddle.lines", { id }, (v) => { s.lines = Array.isArray(v) ? (v as Line[]) : []; changed(); });
+    stopWatch = host.data.watch("huddle.call", { id }, (v) => { s.call = v ? named(v as Call) : null; changed(); });
+    // a chat's huddle reads what was said from the chat (watchSaid); only a call with an id of its own has a transcript
+    if (!id.startsWith("thr_")) stopLines = host.data.watch("huddle.lines", { id }, (v) => { s.lines = Array.isArray(v) ? (v as Line[]) : []; changed(); });
   };
+  /** Who I am and what everyone is called, read beside the join and never in its way: a slow or refused read costs a name, not the call. */
+  let reading: Promise<unknown> | null = null;
+  const sought = new Set<string>();
+  /** People and agents by their names: the room knows them by id. A name not known yet is "Someone" and is looked up again, once per id. */
+  const named = (c: Call): Call => ({ ...c, cast: c.cast.map((m) => {
+    if (s.me && m.id === s.me) return { ...m, name: "You", role: "You" };
+    const name = s.names.get(m.id) ?? m.name;
+    if (!isId(name)) return { ...m, name };
+    if (!sought.has(m.id)) { sought.add(m.id); if (!reading) void Promise.resolve().then(readNames); }
+    return { ...m, name: "Someone" };
+  }) });
+  const redraw = (): void => { if (s.call) s.call = named(s.call); changed(); };
+  const read = async (capability: string, take: (v: unknown) => void): Promise<void> => { take(await host.data.get(capability)); redraw(); };
+  const readNames = (): Promise<unknown> => (reading ??= Promise.allSettled([
+    read("session.me", (v) => { s.me = (v as { id?: string } | null)?.id ?? s.me; }),
+    read("voices.list", (v) => { for (const a of (v as Voices).agents) if (a.name) s.names.set(a.id, a.name); }),
+    read("huddle.people", (v) => { for (const p of v as { id: string; name: string }[]) if (p.name) s.names.set(p.id, p.name); }),
+  ]).finally(() => { reading = null; }));
   const load = async (): Promise<void> => {
+    if (s.view === "huddle") void readNames();
     try {
       if (s.view === "phone" && !has("oncall")) s.phone = (await host.data.get("phone.get", { id: ["outgoing", "voicemail"].find(has) ?? "incoming" })) as PhoneState;
       else if (s.view === "phone" || s.view === "huddle") {
@@ -168,7 +201,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const media = m.agent ? `<button class="ph" data-ha="agent" data-k="${esc(m.id)}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${face(m.id, size, st)}</button>` : `<span class="ph">${personFace(m, size)}</span>`;
     return `<div class="hd-p${on ? " on" : ""}" data-k="${esc(m.id)}" style="--ps:${size}px">${media}<span class="hd-lv"><i></i><i></i><i></i></span><div class="nm">${esc(m.name)}${sub}</div></div>`;
   };
-  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(m ? m.name : l.who)}:</b> ${esc(l.text)}</p>`; }).join(""); };
+  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? (l.who.startsWith("svc_") ? "Vyre" : isId(l.who) ? "Someone" : l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${esc(l.text)}</p>`; }).join(""); };
   const keeps = (c: Call): string => {
     const who = c.cast.find((x) => x.agent)?.name ?? "Your agent";
     const head = c.mode === "phone" ? who + " keeps" : c.mode === "zoom" ? who + "’s notes" : "So far";
@@ -188,8 +221,9 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const size = px(c.cast.length), z = c.mode === "zoom", ph = c.mode === "phone";
     const top = z ? `<div class="hd-zoom">${I.video}<b>In a Zoom meeting with ${esc(c.zoomWith ?? "a guest")}</b></div>`
       : ph ? `<div class="hd-zoom"><span>${c.recorded ? 'This call is <button class="pw" data-ha="rec">recorded</button>, and the guest was told.' : 'This call is <button class="pw" data-ha="rec">not recorded</button>.'}</span></div>` : "";
-    return `<div class="hd${c.page ? " pt" : ""}"><div class="hd-top">${ph ? `<button class="t" data-ha="open" data-kind="person" data-k="dana">${esc(c.project)}</button>` : `<button class="t" data-ha="goal">${esc(c.project)}</button>`}${c.sub === c.project ? "" : `<div class="s">${esc(c.sub)}</div>`}${top}</div>
-      <div class="hd-main"><div class="hd-stage"><div class="hd-faces">${c.cast.map((m) => cell(c, m, c.page ? px(c.cast.length) : size)).join("")}</div>${c.page ? pageHtml(c) : ""}<div class="hd-cap" data-cap aria-live="polite">${caps(c)}</div>${z ? '<div class="hd-note">Guests are told an AI is on the call.</div>' : ""}${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}</div>
+    const plain = !z && !ph && c.project === "Huddle" && c.sub === "Huddle"; // the window already says it
+    return `<div class="hd${c.page ? " pt" : ""}"><div class="hd-top">${plain ? "" : ph ? `<button class="t" data-ha="open" data-kind="person" data-k="dana">${esc(c.project)}</button>` : `<button class="t" data-ha="goal">${esc(c.project)}</button>`}${plain || c.sub === c.project ? "" : `<div class="s">${esc(c.sub)}</div>`}${top}</div>
+      <div class="hd-main"><div class="hd-stage"><div class="hd-faces">${c.cast.map((m) => cell(c, m, c.page ? px(c.cast.length) : size)).join("")}</div>${c.page ? pageHtml(c) : ""}<div class="hd-cap" data-cap aria-live="polite">${caps(c)}</div>${z ? '<div class="hd-note">Guests are told an AI is on the call.</div>' : ""}${s.note ? `<div class="hd-note" role="status">${esc(s.note)}</div>` : ""}${s.voiceless ? `<div class="hd-note hd-voice" role="status">Agents can not hear you without a voice key.${s.voiceless.connect ? ' <button class="btn" data-ha="connect">Connect voice</button>' : " An admin can add one in Console, Voice."}</div>` : ""}</div>
       <aside class="hd-so" data-so>${keeps(c)}</aside></div>
       <div class="hd-bar" role="toolbar" aria-label="Call">
         <button class="hd-b${c.muted ? " on" : ""}" data-ha="mute" aria-pressed="${c.muted}" aria-label="${c.muted ? "Unmute" : "Mute"}" title="${c.muted ? "Unmute" : "Mute"}">${c.muted ? I.micoff : I.mic}</button>
@@ -313,8 +347,17 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
 
   const leftView = (): string => `<div class="ha"><div class="ha-c"><h2>You left the huddle.</h2><p class="sub">It is still going. Nothing is heard from you.</p><button class="btn" data-ha="rejoin">Join</button> <button class="btn" data-ha="chat">Open the chat</button></div></div>`;
 
+  const gateView = (g: NonNullable<typeof s.gate>): string => {
+    const title = !g.hears && !g.speaks ? "Voice is not connected" : g.hears ? "Agents can not speak yet" : "Agents can not hear you yet";
+    const why = !g.hears && !g.speaks ? "Agents can not hear you or speak without a voice key." : g.hears ? "They would answer in writing." : "Add a voice key of your own, and they can.";
+    const admin = !g.speaks && !g.mayManage ? " An admin can add an ElevenLabs key in Console, Voice." : "";
+    const add = host.canConnect && (!g.hears || g.mayManage) ? '<button class="btn" data-ha="connect">Connect voice</button> ' : "";
+    return `<div class="ha"><div class="ha-c"><h2>${title}</h2><p class="sub">${why}${admin}</p>${add}<button class="btn" data-ha="voiceless-join">${g.hears ? "Join anyway" : "Join without voice"}</button></div></div>`;
+  };
+
   const html = (): string => {
     if (s.left) return leftView();
+    if (s.gate) return gateView(s.gate);
     if (s.error) return `<div class="hd"><div class="hd-top"><div class="t">${esc(s.error)}</div></div></div>`;
     switch (s.view) {
       case "voices": return voicesView();
@@ -337,6 +380,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     switch (a) {
       case "chat": open({ kind: "chat", id }); return;
       case "rejoin": s.left = false; watchCall(); host.onRejoin?.(); break;
+      case "voiceless-join": s.gate = null; s.anyway = true; changed(); host.onRejoin?.(); break;
       case "goal": open({ kind: "goal", id: id }); return;
       case "agent": open({ kind: "agent", id: k }); return;
       case "open": open({ kind: d["kind"] ?? "", id: k }); return;
@@ -415,32 +459,44 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     end();
     return false;
   };
+  /** Is a voice service missing? A server that can not say keeps nobody out. */
+  const unvoiced = async (): Promise<boolean> => {
+    type Voice = { source?: unknown; speaks?: unknown; mayManage?: unknown } | null;
+    let v: Voice;
+    try { v = (await host.data.act("huddle.voice", undefined)) as Voice; } catch { return false; }
+    const hears = v?.source !== "none", speaks = v?.speaks !== false;
+    s.gate = hears && speaks ? null : { hears, speaks, mayManage: v?.mayManage === true };
+    if (s.gate) unanswered.add(id); else unanswered.delete(id);
+    changed();
+    return s.gate !== null;
+  };
   const joinLive = async (again = false): Promise<HuddleRoom | null> => {
     let r: unknown;
     if (again) {
       try {
         const h = await running();
-        if (h === null) { end(); return null; }
+        // the voice question was still open when the window was drawn anew: no huddle was started, so none has ended
+        if (h === null && unanswered.has(id)) { if (await unvoiced()) return null; }
+        else if (h === null) { end(); return null; }
         if (h && !(await seated(h))) { s.left = true; unwatch(); changed(); return null; }
       }
       catch { s.error = "This could not be loaded. Nothing was changed."; changed(); return null; }
-    }
+    } else if (!s.anyway && (await unvoiced())) return null;
     try { r = await host.data.act("huddle.join", { threadId: id }); }
     catch (e) { const why = (e as { sentence?: unknown }).sentence; s.error = typeof why === "string" ? why : "The huddle could not be joined. Nothing was changed."; changed(); return null; }
     const ans = r as { huddle?: HuddleRoom; ice?: Ice } | null;
     const room = ans?.huddle;
     s.ice = ans?.ice && Array.isArray(ans.ice.servers) ? ans.ice : null;
     if (!room || !Array.isArray(room.parties)) return null; // a sample has no room to join
-    try { const me = (await host.data.get("session.me")) as { id?: string } | null; s.me = me?.id ?? ""; } catch { s.me = ""; }
-    s.huddleId = room.huddleId; s.call = callFromHuddle(room, s.me, s.call); stopLines?.(); stopLines = null; s.lines = []; watchSaid();
-    try { s.names = new Map(((await host.data.get("voices.list")) as Voices).agents.map((a) => [a.id, a.name])); } catch { s.names = new Map(); }
-    try { for (const p of (await host.data.get("huddle.people")) as { id: string; name: string }[]) s.names.set(p.id, p.name); } catch (e) { shellError = e instanceof Error ? e.message : String(e); }
-    s.call = named(s.call); changed();
+    unanswered.delete(id);
+    s.huddleId = room.huddleId; s.call = named(callFromHuddle(room, s.me, s.call)); stopLines?.(); stopLines = null; s.lines = []; watchSaid(); changed();
+    // who I am decides which seat is mine (mute, the audio links), so it is waited for, but never for long
+    const names = readNames();
+    if (!s.me) await Promise.race([names, new Promise<void>((done) => later(done, 4000))]);
+    s.call = named(callFromHuddle(room, s.me, s.call)); changed();
     return room;
   };
   const setRoster = (h: HuddleRoom): void => { if (s.huddleId && h.huddleId !== s.huddleId) return; s.call = named(callFromHuddle(h, s.me, s.call)); changed(); };
-  /** agents by their names: the room knows them by id */
-  const named = (c: Call): Call => ({ ...c, cast: c.cast.map((m) => (m.id === s.me ? { ...m, name: "You", role: "You" } : { ...m, name: s.names.get(m.id) ?? m.name })) });
 
   const hint = (): string => (s.view === "calls" ? "Describe a call to find it" : s.view === "plan" ? "Add a line to the agenda" : "Ask or change this call");
 

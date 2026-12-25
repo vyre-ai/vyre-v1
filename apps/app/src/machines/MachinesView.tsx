@@ -118,6 +118,8 @@ export function MachinesView(props: MachinesViewProps): ReactElement {
     ...(props.clock ? { clock: props.clock } : {}),
   });
   const now = (props.clock ?? Date.now)();
+  const at = (globalThis as { location?: { assign?(url: string): void } }).location;
+  const toLicense = at?.assign ? () => at.assign!("/v2/settings?start=page%3Dgeneral,license") : undefined;
   useEffect(() => {
     if (props.initialId !== undefined) setOpen(props.initialId ?? null);
   }, [props.initialId]);
@@ -168,6 +170,8 @@ export function MachinesView(props: MachinesViewProps): ReactElement {
       {add.sheet ? (
         <AddServerSheet
           sheet={add.sheet}
+          needsLicense={add.needsLicense}
+          {...(toLicense ? { onLicense: toLicense } : {})}
           servers={[
             ...(data?.waiting ?? []).map((w) => ({
               serverId: w.serverId,

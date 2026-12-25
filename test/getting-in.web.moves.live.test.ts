@@ -22,6 +22,7 @@ import { browserOrSkip } from "./support/mail-browser.ts";
 import { createRelayWorkerRoute } from "../host/src/routes/relay-worker.ts";
 import { RETIRING_APP_WORKER } from "../relay/worker/phone.js";
 import { PASSWORD, SHOTS, shoot } from "./getting-in-kit.test.ts";
+import { pageUntil } from "./page-until.ts";
 
 /** The relay's worker, reduced to what matters here: it is in charge of the page and carries every request but the relay's own files, marked so the address in front can tell. A page it can no longer carry comes from whatever answers at the address (the real worker does the same: relay/client/shell/sw.js asleep). */
 const CARRYING_WORKER = `
@@ -171,30 +172,23 @@ test("a Space that moves between the relay and its own address is found where it
             await page.reload().catch((e: unknown) => {
               if (!/ERR_ABORTED|frame was detached/.test(String(e))) throw e;
             });
-            await page.waitForFunction(
+            await pageUntil(
+              page,
+              "the sign-in is there, and the relay's worker is neither registered nor in charge of the page",
               async () =>
                 !/\/__vyre\/sw\.js$/.test(navigator.serviceWorker.controller?.scriptURL ?? "") &&
                 !(await navigator.serviceWorker.getRegistrations()).some((r) =>
                   /\/__vyre\/sw\.js$/.test((r.active ?? r.waiting ?? r.installing)?.scriptURL ?? ""),
                 ) &&
                 !!document.querySelector('[data-testid="si-user"]'),
-              null,
-              { timeout: 30_000 },
+              30_000,
             );
             console.log(`getting-in: moved to its own address, sign-in ready ${Date.now() - t0} ms after the load`);
             assert.equal(await page.getByTestId("step-not-answering").count(), 0);
             assert.deepEqual(seen, [], "the person never saw a line saying the Space could not be reached");
             // the stale app worker retires itself and moves the page once: let that finish before the second visit, or the reload below is cut off by it (net::ERR_ABORTED). The page is moved only after the
-            // worker is unregistered, and until then it still boots through the unregistered worker (two public /v1 reads, answered 503 by the address in front, nothing of the Space), so the wait ends
-            // when no worker is registered AND none controls the page: from there a request through the relay's worker would be a fault
-            await page.waitForFunction(
-              async () =>
-                (await navigator.serviceWorker.getRegistrations()).length === 0 && !navigator.serviceWorker.controller,
-              null,
-              {
-                timeout: 20_000,
-              },
-            );
+            // worker is unregistered, and until then it still boots through the unregistered worker (two public /v1 reads, answered 503 by the address in front, nothing of the Space). The wait above
+            // ended with the relay's worker neither registered nor in charge; the app's own worker may be there by now, as it should be at the Space's own address
             // The page stops being the old one in steps: the worker is unregistered (this wait ends), then it sends the page to the address again, and the old document's public boot reads through the worker
             // being removed reach the address a moment after that. So the baseline is taken once nothing has moved for 300 ms, neither the page (no new navigation) nor the count; from there, anything the
             // relay's worker carries fails the assertion below.
@@ -230,10 +224,11 @@ test("a Space that moves between the relay and its own address is found where it
         await page.goto(`${origin}/`);
         await page.getByTestId("si-user").waitFor({ timeout: 30_000 });
         // the app's own worker is in charge of this browser's pages, as it is for anyone who used the Space at its own address
-        await page.waitForFunction(
+        await pageUntil(
+          page,
+          "the app's own worker is active",
           async () => (await navigator.serviceWorker.getRegistrations()).some((r) => !!r.active),
-          null,
-          { timeout: 30_000 },
+          30_000,
         );
         mode = "relay";
         // as in subtest 2: this reload makes the browser ask for the app's worker script, the relay answers with the worker that retires itself and sends the open pages to the address again, and that

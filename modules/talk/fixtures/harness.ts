@@ -14,6 +14,7 @@ function memory(): TalkDb & { rows: Map<string, Map<string, Row>> } {
     ["talk_space", new Map()],
     ["talk_space_pick", new Map()],
     ["talk_session", new Map()],
+    ["talk_read", new Map()],
   ]);
   return {
     rows,

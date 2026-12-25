@@ -6,20 +6,8 @@ import { viewThread, type People } from "./threads.ts";
 import { greets } from "./typing.ts";
 import type { Thread } from "./types.ts";
 
-const fail = {
-  k: "fail",
-  id: "m1",
-  day: "",
-  at: "",
-  ts: "",
-  text: "The license has ended.",
-  fix: "usr_o",
-} as unknown as Parameters<typeof msgOf>[0];
-const thread = (messages: Thread["messages"]): Thread => ({
-  project: { id: "p", n: "p" },
-  thread: { id: "t", n: "Chat", who: [], line: "", at: "", st: "active", q: "", asks: [], live: null, only: null },
-  messages,
-});
+const fail = { k: "fail", id: "m1", day: "", at: "", ts: "", text: "The license has ended.", fix: "usr_o" } as unknown as Parameters<typeof msgOf>[0];
+const thread = (messages: Thread["messages"]): Thread => ({ project: { id: "p", n: "p" }, thread: { id: "t", n: "Chat", who: [], line: "", at: "", st: "active", q: "", asks: [], live: null, only: null }, messages });
 const me = (id: string): People => ({ me: id, names: {} });
 
 test("the person who can enter the code gets the button; nobody else does", () => {

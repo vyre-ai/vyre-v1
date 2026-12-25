@@ -172,13 +172,13 @@ const PEOPLE = {
   ],
 } as const;
 
-function runtime(): { rt: ShellRuntime; calls: Call[] } {
+function runtime(task: Record<string, unknown> = TASK): { rt: ShellRuntime; calls: Call[] } {
   const conv = createSample("idle");
   const calls: Call[] = [];
   const screens: ScreenHooks = {
     query: (_id, name) =>
       fixed(
-        name === "task" ? { status: "ready", data: { task: TASK } } : { status: "ready", data: { entries: [] } },
+        name === "task" ? { status: "ready", data: { task } } : { status: "ready", data: { entries: [] } },
       ) as never,
   };
   const call = async (cap: string, input: unknown): Promise<unknown> => {
@@ -358,6 +358,92 @@ test("adding to Done means while someone else added too keeps both, with no card
     assert.equal(find(root, "task-conflict"), null);
     assert.equal(NOTES["done_means"], '["theirs","mine"]');
     delete NOTES["done_means"];
+  } finally {
+    off();
+  }
+});
+
+test("Allow on the task page names the version the page shows; Deny and a task without one do not", async () => {
+  const off = installDom();
+  try {
+    const ask = {
+      ...TASK,
+      kind: "approve",
+      state: "awaiting_approval",
+      actions: [
+        { key: "approve", label: "Approve" },
+        { key: "reject", label: "Send back" },
+      ],
+    };
+    const sent = async (task: Record<string, unknown>, key: string): Promise<unknown> => {
+      const { rt, calls } = runtime(task);
+      const root = await mount(createRoot, page(rt));
+      await flush();
+      await press(find(root, `task-act-${key}`));
+      await flush();
+      return calls.find((c) => c.cap === "tasks.act")?.input;
+    };
+    assert.deepEqual(await sent({ ...ask, digest: "2.b" }, "approve"), {
+      taskId: "tsk_1",
+      action: "approve",
+      digest: "2.b",
+    });
+    assert.deepEqual(await sent({ ...ask, digest: "2.b" }, "reject"), { taskId: "tsk_1", action: "reject" });
+    assert.deepEqual(await sent(ask, "approve"), { taskId: "tsk_1", action: "approve" });
+  } finally {
+    off();
+  }
+});
+
+test("a request that changes on the open task page says so, and Allow comes back only after the person read it", async () => {
+  const off = installDom();
+  try {
+    const at = (digest: string, id = "tsk_1") => ({
+      ...TASK,
+      id,
+      kind: "approve",
+      state: "awaiting_approval",
+      digest,
+      actions: [
+        { key: "approve", label: "Approve" },
+        { key: "reject", label: "Send back" },
+      ],
+    });
+    const { rt, calls } = runtime();
+    let snap: unknown = { status: "ready", data: { task: at("1.a") } };
+    const ears = new Set<() => void>();
+    const live = {
+      subscribe: (l: () => void) => {
+        ears.add(l);
+        return () => void ears.delete(l);
+      },
+      getSnapshot: () => snap as never,
+    };
+    const rest = rt.screens;
+    (rt as { screens: ScreenHooks }).screens = {
+      query: (id, name, state) => (name === "task" ? live : rest.query(id, name, state)) as never,
+    };
+    const change = (digest: string) =>
+      act(async () => {
+        snap = { status: "ready", data: { task: at(digest) } };
+        for (const l of [...ears]) l();
+      });
+    const root = await mount(createRoot, page(rt));
+    await flush();
+    assert.ok(find(root, "task-act-approve"));
+    await change("2.b");
+    assert.ok(!find(root, "task-act-approve"), "no yes under the finger");
+    assert.ok(find(root, "task-act-reject"));
+    assert.match(textOf(root), /This changed while you had it open/);
+    await press(find(root, "task-act-read"));
+    assert.equal(calls.filter((c) => c.cap === "tasks.act").length, 0);
+    await press(find(root, "task-act-approve"));
+    await flush();
+    assert.deepEqual(calls.find((c) => c.cap === "tasks.act")?.input, {
+      taskId: "tsk_1",
+      action: "approve",
+      digest: "2.b",
+    });
   } finally {
     off();
   }

@@ -42,7 +42,7 @@ test("a window that comes back after I left, with others still in, waits for a p
 test("pressing Huddle starts one when none is running", async () => {
   const p = await page(() => null);
   assert.ok(await p.m.joinLive());
-  assert.equal(p.asked[0], "huddle.join");
+  assert.deepEqual(p.asked.slice(0, 2), ["huddle.voice", "huddle.join"]);
 });
 
 test("a page whose seat was taken away ends the call and stops listening", async () => {

@@ -1,4 +1,5 @@
 // The shell's live maps through the shared live provider, with a fake client answering the shapes the modules return. No browser.
+import type { CapMap } from "../../../../generated/types.ts";
 import { startProject } from "./first-project.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -450,8 +451,21 @@ test("a request with its own answers shows them and sends the one pressed: a use
 
 test("starting the first project makes a real project and answers the project's id", async () => {
   const w = world({ "projects.create": () => ({ projectId: "prj_1", recordId: "rec_1", channelId: "chn_1", folderId: "f" }) });
-  assert.equal(await startProject(w.p, "  Move the office ", "k1"), "prj_1");
+  assert.deepEqual(await startProject(w.p, "  Move the office ", "k1"), { projectId: "prj_1", recordId: "rec_1" });
   assert.deepEqual(w.calls.map((x) => [x.cap, x.input]), [["projects.create", { type: "project", title: "Move the office", idempotencyKey: "k1" }]]);
+});
+
+test("what finished looks like is saved on the project's record, which has an id of its own", async () => {
+  const w = world({ "projects.create": () => ({ projectId: "prj_1", recordId: "rec_1" }), "records.update": () => ({}) });
+  const { recordId } = await startProject(w.p, "Tea shop", "k1");
+  await w.p.act("shell.project.goal", { recordId, goal: "It sells tea" });
+  assert.deepEqual(w.calls.at(-1), { cap: "records.update", input: { type: "project", recordId: "rec_1", patch: { goal: "It sells tea" } } });
+});
+
+test("Continue on an old chat answers the id of the chat the server made", async () => {
+  const answer: CapMap["sessions.continue"]["out"] = { threadId: "thr_9", linkedFrom: "isc_1" };
+  const w = world({ "sessions.continue": () => answer });
+  assert.deepEqual(await w.p.act("shell.old_work.continue", { conversationId: "isc_1", spaceId: "spc_1", agentId: "agt_1" }), { threadId: "thr_9" });
 });
 
 test("a project without a name is not made", async () => {

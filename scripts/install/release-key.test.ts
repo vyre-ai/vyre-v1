@@ -18,11 +18,7 @@ for (const file of [
   test(`${file} pins the v1 release key and the beta key`, () => {
     const text = fs.readFileSync(path.join(repo, file), "utf8");
     const pinned = (name: string): string => {
-      const pems = [
-        ...text.matchAll(
-          new RegExp(`^${name}='-----BEGIN PUBLIC KEY-----\\s*([A-Za-z0-9+/=\\s]+?)\\s*-----END PUBLIC KEY-----`, "gm"),
-        ),
-      ];
+      const pems = [...text.matchAll(new RegExp(`^${name}='-----BEGIN PUBLIC KEY-----\\s*([A-Za-z0-9+/=\\s]+?)\\s*-----END PUBLIC KEY-----`, "gm"))];
       assert.equal(pems.length, 1, `exactly one ${name}`);
       const der = Buffer.from(pems[0]![1]!.replace(/\s+/g, ""), "base64");
       assert.equal(der.length, 44, "an Ed25519 SPKI key is 44 bytes");
@@ -30,15 +26,7 @@ for (const file of [
       return der.subarray(der.length - 32).toString("hex");
     };
     assert.equal([...text.matchAll(/-----BEGIN PUBLIC KEY-----/g)].length, 2, "no third key");
-    assert.equal(
-      pinned("RELEASE_KEY_PEM"),
-      RELEASE_PUBLIC_KEY_HEX,
-      "the pinned key is RELEASE_PUBLIC_KEY_HEX in host/src/seams/updates.ts",
-    );
-    assert.equal(
-      pinned("RELEASE_BETA_KEY_PEM"),
-      RELEASE_BETA_PUBLIC_KEY_HEX,
-      "the pinned beta key is RELEASE_BETA_PUBLIC_KEY_HEX",
-    );
+    assert.equal(pinned("RELEASE_KEY_PEM"), RELEASE_PUBLIC_KEY_HEX, "the pinned key is RELEASE_PUBLIC_KEY_HEX in host/src/seams/updates.ts");
+    assert.equal(pinned("RELEASE_BETA_KEY_PEM"), RELEASE_BETA_PUBLIC_KEY_HEX, "the pinned beta key is RELEASE_BETA_PUBLIC_KEY_HEX");
   });
 }

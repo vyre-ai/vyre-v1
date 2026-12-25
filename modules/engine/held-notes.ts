@@ -3,6 +3,7 @@
 // input only, never a chat message, so nothing is put in a person's name; the chat gets a quiet line from the agent's turn status ("Approved by Olivia").
 // A turn that parked on the hold itself (an API engine's, engine_waits) is resumed by the engine and is not touched here.
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../../agent/src/turn-engine/types.ts";
+import { answeredNote } from "./answered-message.ts";
 import type { Db } from "./projections.ts";
 
 const pending = new Map<string, string[]>();
@@ -104,7 +105,11 @@ export function withHeldNotes(open: OpenSession): OpenSession {
     const out: EngineSession = {
       send,
       sendToolResult: (id, r) => s.sendToolResult(id, r),
-      inject: (m) => s.inject(m),
+      inject: (m) => {
+        const answers = answeredNote(m);
+        if (answers) s.inject(answers);
+        s.inject(m);
+      },
       cancel: () => s.cancel(),
       close: () => s.close(),
       get warm() {

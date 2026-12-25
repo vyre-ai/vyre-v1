@@ -421,13 +421,14 @@ Events:
 
 ### talk
 
-Capabilities to implement: 13. Events to emit: 5. Contract tests that must go green: `generated/tests/talk/`.
+Capabilities to implement: 14. Events to emit: 5. Contract tests that must go green: `generated/tests/talk/`.
 
 Capabilities:
 - talk.ask_key (write, grant only, level edit)
 - talk.configure (write, grant only, level edit, gate authority)
 - talk.connect (write, grant only, level edit, gate authority)
 - talk.disconnect (write, grant only, level edit)
+- talk.read_aloud (write, grant only, level member)
 - talk.session (write, grant only, level edit)
 - talk.session_end (write, grant only, level edit)
 - talk.space.check (write, policy.manage, level edit)

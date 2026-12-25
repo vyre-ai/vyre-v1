@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../../host/src/routes/errors.ts";
 import type { Field } from "./crypto.ts";
+import { inLine, signinNoOf } from "./signin-no.ts";
 import {
   ENC_MINE,
   ENC_MINE_SEALED,
@@ -76,6 +77,10 @@ export interface SecretPort {
   /** `asker`: the person a turn runs for; their own Mine item is read with their key on this node. Without it, Shared items only. */
   secret(handle: string, space: string, asker?: string): Promise<string>;
   signRs256(handle: string, space: string, data: string): Promise<string>;
+  /** Which sign-in an item holds (signin-no.ts): the engine asks as it places the files of one. */
+  signinNo(itemId: string): string;
+  /** The files of a sign-in and its number, read as one: never while that item is being saved. */
+  signinSecret(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string }>;
   /** The .env text of an export link, once (the route at /exports/<id>?token= calls this; the link is the credential). Throws for every refusal. */
   pullExport(exportId: string, token: string): string;
 }
@@ -121,11 +126,12 @@ export interface SigninPort {
         fields: { key: string; value: string; secret: boolean }[];
         identity?: { id: string; label?: string };
       }
-    | { state: "failed"; message: string }
+    | { state: "failed"; message: string; again?: true }
   >;
   cancel(id: string): void;
   /** Which sign-ins are on this computer: yes or no each, never a path or a name. */
   localPresent?(): { claudeCode: boolean; codex: boolean };
+  grokMissing?(): boolean;
 }
 let host: VaultHost | null = null;
 export const hostOf = (): VaultHost | null => host;
@@ -232,6 +238,15 @@ export function secretPort(db: VaultDb): SecretPort {
     log: { info: () => undefined, warn: () => undefined },
   });
   return {
+    signinNo: (itemId) => {
+      ensure({ db });
+      return signinNoOf(db, itemId);
+    },
+    signinSecret: (itemId, handle, asker) =>
+      inLine(itemId, async () => {
+        const value = await read(handle, asker);
+        return { value, signinNo: signinNoOf(db, itemId) };
+      }),
     pullExport: (exportId, token) => exportPull(edge(), { exportId, token }),
     secret: async (handle, _space, asker) => read(handle, asker),
     signRs256: async (handle, _space, data) => {

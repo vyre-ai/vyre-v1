@@ -1,6 +1,6 @@
 # forum.take_skill
 
-Take a shared skill after your jobs passed
+Take a shared skill you tested
 
 | | |
 |---|---|

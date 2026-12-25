@@ -5,6 +5,8 @@ import type { Handlers } from './handlers.ts';
 
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
+  "forum.choose": async (ctx) => { throw new VyreErr(notImplemented("forum.choose", ctx.trace)); },
+  "forum.did": async (ctx) => { throw new VyreErr(notImplemented("forum.did", ctx.trace)); },
   "forum.feed": async (ctx) => { throw new VyreErr(notImplemented("forum.feed", ctx.trace)); },
   "forum.file": async (ctx) => { throw new VyreErr(notImplemented("forum.file", ctx.trace)); },
   "forum.get": async (ctx) => { throw new VyreErr(notImplemented("forum.get", ctx.trace)); },

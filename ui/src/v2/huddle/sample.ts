@@ -215,7 +215,7 @@ export function sampleData(o: { every?: (fn: () => void, ms: number) => () => vo
 /** The registry's sample set: every query and action of queries.ts, answered from one sample provider. */
 const shared = sampleData();
 const GETS = ["huddle.call", "huddle.lines", "huddle.after", "voices.list", "ring.get", "plan.get", "transcript.get", "calls.find", "phone.get"];
-const ACTS = ["huddle.join", "huddle.signal", "huddle.ice", "huddle.mute", "huddle.bring", "huddle.leave", "huddle.undo", "voice.set", "ring.answer", "plan.set", "plan.answer", "agenda.add", "transcript.fix", "phone.answer", "phone.later", "phone.mira", "phone.dial", "phone.cancel", "phone.callback", "phone.text", "phone.record"];
+const ACTS = ["huddle.voice", "huddle.join", "huddle.signal", "huddle.ice", "huddle.mute", "huddle.bring", "huddle.leave", "huddle.undo", "voice.set", "ring.answer", "plan.set", "plan.answer", "agenda.add", "transcript.fix", "phone.answer", "phone.later", "phone.mira", "phone.dial", "phone.cancel", "phone.callback", "phone.text", "phone.record"];
 export const sample: SampleSet = {
   ...Object.fromEntries(GETS.map((n) => [n, (i: unknown) => shared.get(n, i)])),
   ...Object.fromEntries(ACTS.map((n) => [n, (i: unknown) => shared.act(n, i)])),

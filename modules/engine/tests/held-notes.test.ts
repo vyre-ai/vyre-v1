@@ -3,10 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bindHeldNotes, chatOfHold, queueHeldNote, takeHeldNotes, withHeldNotes } from "../held-notes.ts";
+import { noteAnswered } from "../answered-message.ts";
 import { eraseConversation } from "../cli-sessions.ts";
 import { harness } from "../fixtures/harness.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
-import type { SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
+import type { SessionSpec, StoredMessage, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 
 test("a note survives a restart, is given once, and only to the person it was for", () => {
   const h = harness();
@@ -67,4 +68,20 @@ test("an answer whose agent was erased meanwhile wakes nobody; any other failure
   assert.equal(await chatOfHold(async () => ({ threadId: "thr_1" }), "hld_1"), "thr_1");
   assert.equal(await chatOfHold(failing("permission.not_found"), "hld_1"), undefined);
   await assert.rejects(chatOfHold(failing("internal.unexpected"), "hld_1"));
+});
+
+test("an agent that is told a message in the middle of its work is told first which message it answers, as an agent's words", async () => {
+  const p = scriptedProvider({ script: () => [{ type: "done" }] });
+  const s = await withHeldNotes(p.openSession)({ threadId: "thr_1" } as SessionSpec);
+  const said = (id: string): StoredMessage => ({ id, threadId: "thr_1", threadSeq: 4, author: { kind: "person", id: "usr_ana" }, mentions: [], depth: 0, body: "Shorter please" });
+  noteAnswered("msg_2", { agentId: "agt_docs", text: "It answers the lease draft." });
+  for (const id of ["msg_1", "msg_2"]) s.inject(said(id));
+  const other = await withHeldNotes(p.openSession)({ threadId: "thr_1" } as SessionSpec);
+  other.inject(said("msg_2"));
+  const got = p.sessions[0]!.injected;
+  assert.deepEqual(got.map((m) => m.id), ["msg_1", "answers:msg_2", "msg_2"]);
+  assert.equal(p.sessions[1]!.injected.length, 2, "a second agent at work is told too");
+  assert.deepEqual(got[1]!.author, { kind: "agent", id: "agt_docs" }, "never the person's own words");
+  assert.equal(got[1]!.body, "It answers the lease draft.");
+  assert.equal(got[2]!.body, "Shorter please", "the person's words stay as they wrote them");
 });

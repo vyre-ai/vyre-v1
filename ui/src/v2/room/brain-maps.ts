@@ -1,4 +1,4 @@
-// The model and account buttons on the product: the chat says who is in it and what each runs on, the engine says which accounts and models there are.
+// The model and account buttons on the product: the chat says who is in it, the engine says what each runs on and which accounts and models there are.
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveMap } from "../provider/types.ts";
 import type { Brain } from "./queries.ts";
@@ -7,22 +7,13 @@ type Model = CapMap["engine.models.list"]["out"]["models"][number];
 interface Member {
   agentId: string;
   mode?: string;
-  model?: string;
-  provider?: string;
-  accountRef?: string;
 }
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 const modelsFor = async (call: LiveCall, threadId: string, accountRef: string, refresh: boolean): Promise<Model[]> =>
-  (
-    (await call("engine.models.list", {
-      threadId,
-      ...(accountRef ? { accountRef } : {}),
-      ...(refresh ? { refresh: true } : {}),
-    })) as CapMap["engine.models.list"]["out"]
-  ).models.filter((m) => m.allowed);
+  ((await call("engine.models.list", { threadId, ...(accountRef ? { accountRef } : {}), ...(refresh ? { refresh: true } : {}) })) as CapMap["engine.models.list"]["out"]).models.filter((m) => m.allowed);
 
 export const brain: LiveMap = {
   cap: "threads.get",
@@ -33,22 +24,19 @@ export const brain: LiveMap = {
     const member = members.find((m) => m.agentId === want) ?? members.find((m) => m.mode === "lead") ?? members[0];
     // nobody in the chat who could be set: no buttons
     if (!member || !call) return null;
-    const accounts = (
-      (await call("engine.accounts.list", {})) as CapMap["engine.accounts.list"]["out"]
-    ).accounts.filter((a) => a.status === "ok" || a.status === "untested");
-    // with none chosen yet, the first account of the agent's provider (else the first) is the one in use
-    const account =
-      member.accountRef ?? accounts.find((a) => a.provider === member.provider)?.ref ?? accounts[0]?.ref ?? "";
-    const models = await modelsFor(call, str(obj(i)["thread"]), account, true);
+    const accounts = ((await call("engine.accounts.list", { place: "chat" })) as CapMap["engine.accounts.list"]["out"]).accounts.filter((a) => (a.status === "ok" || a.status === "untested") && a.usable !== false);
+    const threadId = str(obj(i)["thread"]);
+    // what this agent runs on here; asking it asks no vendor
+    const picked = ((await call("engine.models.list", { threadId, agentId: member.agentId, probe: false })) as CapMap["engine.models.list"]["out"]).picked;
+    // with none chosen yet, or one this person does not have (a teammate picked theirs, or it was removed), their first account is shown
+    const account = (accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
+    const models = await modelsFor(call, threadId, account, true);
+    // a pick may be saved under the short name (sonnet) of the row it runs
+    const inUse = models.find((m) => m.model === picked?.model || (picked?.model !== undefined && m.alias === picked.model))?.model;
     return {
       models: models.map((m) => ({ id: m.model, name: m.title, provider: m.provider })),
-      accounts: accounts.map((a) => ({
-        id: a.ref,
-        name: a.title,
-        sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone",
-        ...(a.provider ? { provider: a.provider } : {}),
-      })),
-      model: member.model ?? models.find((m) => m.isDefault)?.model ?? "",
+      accounts: accounts.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", ...(a.provider ? { provider: a.provider } : {}) })),
+      model: inUse ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? "",
       account,
     };
   },
@@ -67,13 +55,7 @@ export const brainSet: LiveMap = {
       const has = await modelsFor(call, threadId, accountRef, false);
       model = (has.find((m) => m.isDefault) ?? has[0])?.model ?? "";
     }
-    return {
-      threadId,
-      agentId: str(q["agent"]),
-      ...(model ? { model } : {}),
-      ...(provider ? { provider } : {}),
-      ...(accountRef ? { accountRef } : {}),
-    };
+    return { threadId, agentId: str(q["agent"]), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(accountRef ? { accountRef } : {}) };
   },
   out: () => ({ ok: true }),
 };

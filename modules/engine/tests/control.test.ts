@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngineRuntime, handlers } from "../impl.ts";
 import { interrupt, setMode, setModel, stop, stopAll, switchEngine } from "../handlers/control.ts";
+import { modelsList } from "../handlers/extra/models.ts";
 import { bindEngine, mintEngineId, sqlMessages } from "../projections.ts";
 import { assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
@@ -398,6 +399,22 @@ test("set_model keeps the provider, effort and account, and tells the thread", a
   assert.deepEqual(assertEventsConform(h), []);
   const none = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_docs", effort: "low" }).catch((e: unknown) => e);
   assert.equal(codeOf(none), "validation.precondition_failed", "an agent with no model yet needs one named");
+});
+
+test("the model list says what an agent of the chat runs on: what it started with, then what was picked", async () => {
+  const h = harness({ threads: [THREAD_SPEC] });
+  h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });
+  const ctx: typeof h.ctx = {
+    ...h.ctx,
+    call: (cap, input) => (cap === "providers.list" ? Promise.resolve({ providers: [] }) : h.ctx.call(cap, input)),
+  };
+  const before = await modelsList(ctx, { threadId: THREAD, agentId: "agt_intake", probe: false });
+  assert.deepEqual(before.picked, { model: "claude-sonnet-5-5" });
+  await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", model: "gpt-5", accountRef: "#Team_OpenAI_Key" });
+  const after = await modelsList(ctx, { threadId: THREAD, agentId: "agt_intake", probe: false });
+  assert.deepEqual(after.picked, { model: "gpt-5", accountRef: "#Team_OpenAI_Key" });
+  assert.deepEqual(contractErrors("engine.models.list", "out", after), []);
+  assert.equal((await modelsList(ctx, { threadId: THREAD, probe: false })).picked, undefined);
 });
 
 test("switch changes the engine from the next turn and says so in one quiet line", async () => {

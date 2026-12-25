@@ -57,12 +57,12 @@ test("a chat turn does not run on a Space with no license or a lapsed one, and r
   }) as typeof fetch;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-license-turn-"));
   let clock = Date.now();
-  const d = await startDaemon({
+  const boot = (system: "linux" | "darwin") => startDaemon({
     config: loadConfig(["--data-dir", dir, "--port", "0", "--space", "spc_lic", "--space-name", "Space", "--space-kind", "team"], {}, "1.2.3"),
     codeRoot: CODE_ROOT,
     now: () => clock,
     platform: fakePlatform({
-      os: "linux",
+      os: system,
       hostname: "lic-turn",
       free: 80e9,
       commands: {
@@ -76,6 +76,7 @@ test("a chat turn does not run on a Space with no license or a lapsed one, and r
     vault: { secret: async () => KEY, signRs256: async () => "" },
     license: { build: { kind: "development", vyreKey: vyre.pub }, send: async () => Promise.reject(new Error("offline")), env: {} },
   });
+  let d = await boot("linux");
   try {
     const code = decodeURIComponent(new URL(d.claim!.url).pathname.split("/").pop() ?? "");
     const device = { deviceName: "Mac", deviceClass: "desktop" };
@@ -83,14 +84,17 @@ test("a chat turn does not run on a Space with no license or a lapsed one, and r
       (await call(d, null, "identity.claim_owner", { code, spaceId: "spc_lic", username: "dana", displayName: "Dana Reyes", password: PASSWORD, ...device, keys: KEYS })).status,
       200,
     );
-    const token = pick<string>((await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data, "session", "token");
+    const signIn = async () => pick<string>((await call(d, null, "identity.sign_in", { username: "dana", password: PASSWORD, ...device })).data, "session", "token");
+    let token = await signIn();
     const me = pick<string>((await call(d, token, "identity.whoami", {})).data, "principal", "id");
-    const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
-    });
-    assert.equal(unlock.status, 204);
+    const vaultKey = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+    const unlock = async () =>
+      (await fetch(`${d.url}/local/vault/key/unlock`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ key: vaultKey }),
+      })).status;
+    assert.equal(await unlock(), 204);
     const assistant = await waitFor(async () => {
       await d.hooks?.pump?.();
       const l = pick<Array<{ agentId: string; ownerId: string; role?: string }>>((await call(d, token, "agents.list", { section: "personal", limit: 100 })).data, "agents");
@@ -143,6 +147,20 @@ test("a chat turn does not run on a Space with no license or a lapsed one, and r
     const reply = await answered("Hi Dana.");
     assert.ok(reply, "after renewal the turn runs and the assistant answers");
     assert.equal(v.requests.length, 2, "the waiting message and the new one, once each");
+    // 4. it lapses again, and the same Space is then one person alone on their own computer: what waited is answered with no license, and so is the next one
+    clock += (LICENSE_DAYS + GRACE_DAYS) * DAY_MS + 60_000;
+    assert.equal((await say("four")).status, 200);
+    await failedWith(second.length + 1);
+    assert.equal(v.requests.length, 2);
+    v.script.push({ text: "Hi, about four." }, { text: "Still here." });
+    await d.stop();
+    d = await boot("darwin");
+    token = await signIn();
+    assert.equal(await unlock(), 204);
+    assert.equal(pick<string>((await call(d, token, "license.status", {})).data, "state"), "free");
+    assert.ok(await answered("Hi, about four."), "the waiting message is answered by itself");
+    assert.equal((await say("five")).status, 200);
+    assert.ok(await answered("Still here."));
   } finally {
     globalThis.fetch = realFetch;
     v.close();

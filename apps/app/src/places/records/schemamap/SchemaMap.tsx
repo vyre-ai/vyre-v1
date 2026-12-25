@@ -103,8 +103,10 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
   const hot = hover ?? sel;
   const canvas = useRef<unknown>(null);
   const last = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const live = useRef({ view: null as Viewport | null, dim });
+  const live = useRef({ view: null as Viewport | null, dim, real: {} as Record<string, number> });
   const [real, setReal] = useState<Record<string, number>>({});
+  // While a press is down the map is held as it was drawn: a card measured in between would move the button away from the pointer and lose the press.
+  const [held, setHeld] = useState<{ view: Viewport; real: Record<string, number> } | null>(null);
 
   // rows of every card, then the layout, then each card's rectangle
   const rowsOf = new Map<string, FieldRow[]>();
@@ -118,7 +120,7 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
   for (const n of nodes)
     drawn.set(
       n.type,
-      Math.max(cardHeight((rowsOf.get(n.type) as FieldRow[]).length, exp[n.type] === true), real[n.type] ?? 0),
+      Math.max(cardHeight((rowsOf.get(n.type) as FieldRow[]).length, exp[n.type] === true), (held?.real ?? real)[n.type] ?? 0),
     );
   let nodeKey = `#${edges.length}`;
   for (const n of nodes)
@@ -135,8 +137,8 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
     });
   }
   const rectList: Rect[] = [...rects.values()];
-  const v: Viewport = view ?? fitView(rectList, dim.width, dim.height);
-  live.current = { view: v, dim };
+  const v: Viewport = view ?? held?.view ?? fitView(rectList, dim.width, dim.height);
+  live.current = { view: v, dim, real: held?.real ?? real };
 
   // web: drag to pan, wheel to pan or zoom
   useEffect(() => {
@@ -145,6 +147,7 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
     if (!host || typeof host.addEventListener !== "function") return;
     let drag: { x: number; y: number } | null = null;
     const down = (e: Pt): void => {
+      setHeld({ view: live.current.view as Viewport, real: live.current.real });
       if (insideControl(e.target)) return;
       drag = { x: e.clientX, y: e.clientY };
     };
@@ -155,8 +158,11 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
       drag = { x: e.clientX, y: e.clientY };
       setView(panBy(live.current.view as Viewport, dx, dy));
     };
+    let letGo: ReturnType<typeof setTimeout> | undefined;
     const up = (): void => {
       drag = null;
+      // after this turn: the click that ends the press is aimed first
+      letGo = setTimeout(() => setHeld(null), 0);
     };
     const wheel = (e: Pt): void => {
       e.preventDefault?.();
@@ -168,14 +174,15 @@ export function SchemaMap({ selected = null, expanded = [], details: preload, si
     };
     host.addEventListener("pointerdown", down);
     host.addEventListener("pointermove", move);
-    host.addEventListener("pointerup", up);
-    host.addEventListener("pointercancel", up);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
     host.addEventListener("wheel", wheel, { passive: false });
     return () => {
       host.removeEventListener("pointerdown", down);
       host.removeEventListener("pointermove", move);
-      host.removeEventListener("pointerup", up);
-      host.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      clearTimeout(letGo);
       host.removeEventListener("wheel", wheel);
     };
   }, []);

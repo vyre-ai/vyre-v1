@@ -55,6 +55,44 @@ test("only a manager sets the health, one of the five values", async () => {
   await refused(run(h, "projects.set", { projectId: "prj_none", health: "on" }), "validation.not_found");
 });
 
+// ---- its mark ----
+
+test("a manager picks the project's mark; every read shows it, the health stays as it was, and null takes it off", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  const other = await mkProject(h, { title: "Another" });
+  await run(h, "projects.set", { projectId: p.projectId, health: "risk" });
+  h.clear();
+  assert.equal((await run(h, "projects.get", { projectId: p.projectId })).project.mark, undefined);
+  const out = await run(h, "projects.set", { projectId: p.projectId, mark: "phone" });
+  assert.deepEqual([out.mark, out.health, out.setBy], ["phone", "risk", DANA]);
+  await run(h, "projects.set", { projectId: p.projectId, mark: "phone" });
+  assert.deepEqual(h.named("project.mark_set").map((e) => e.payload), [{ projectId: p.projectId, mark: "phone", by: DANA }], "the same mark again is no news");
+  assert.equal(h.named("project.health_set").length, 0);
+  const row = (await run(h, "projects.get", { projectId: p.projectId })).project;
+  assert.deepEqual([row.mark, row.health], ["phone", "risk"]);
+  assert.deepEqual(contractErrors("projects.get", "out", { project: row }), []);
+  const listed = await run(h, "projects.list", {});
+  const marks = Object.fromEntries(listed.projects.map((x: { projectId: string; mark?: string }) => [x.projectId, x.mark]));
+  assert.deepEqual([marks[p.projectId], marks[other.projectId]], ["phone", undefined]);
+  await run(h, "projects.set", { projectId: p.projectId, health: null });
+  assert.equal((await run(h, "projects.get", { projectId: p.projectId })).project.mark, "phone");
+  await run(h, "projects.set", { projectId: p.projectId, mark: null });
+  assert.equal((await run(h, "projects.get", { projectId: p.projectId })).project.mark, undefined);
+});
+
+test("only a manager picks the mark, and only one the apps can draw", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  await refused(run(h, "projects.set", { projectId: p.projectId, mark: "<svg onload=x>" }), "validation.bad_input");
+  await refused(run(h, "projects.set", { projectId: p.projectId }), "validation.bad_input");
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: LEO, role: "member" });
+  h.allowOnly((a) => a.level !== "manage");
+  await refused(run(h, "projects.set", { projectId: p.projectId, mark: "globe" }), "permission.no_grant");
+  h.allowOnly(() => true);
+  assert.equal((await run(h, "projects.get", { projectId: p.projectId })).project.mark, undefined);
+});
+
 // ---- the status update ----
 
 const withAi = (h: Harness, text = "The letter is drafted. Two tasks are late.") => {

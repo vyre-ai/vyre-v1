@@ -28,9 +28,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   let media: HuddleMedia | null = null;
   let ears: Ears | null = null;
   let replies: ReturnType<typeof createReplies> | null = null;
-  const quiet = (): void => { ears?.stop(); ears = null; replies?.stop(); replies = null; media?.leave(); media = null; };
+  let listen: (() => void) | null = null; // opens my microphone to the agents, again after a key is added
+  const quiet = (): void => { listen = null; ears?.stop(); ears = null; replies?.stop(); replies = null; media?.leave(); media = null; };
   const model = createModel(
-    { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), later: (fn, ms) => { live.later(ms, fn); }, onMute: (on) => { media?.setMuted(on); ears?.setMuted(on); }, onLeave: quiet, onRejoin: () => void startLive(false), onSaid: (lines) => replies?.see(lines), changed: () => { if (!dead && booted) render(); } },
+    { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), later: (fn, ms) => { live.later(ms, fn); }, onMute: (on) => { media?.setMuted(on); ears?.setMuted(on); }, onLeave: quiet, onRejoin: () => void startLive(false), canConnect: ctx.voiceSetup !== undefined, onSaid: (lines) => replies?.see(lines), changed: () => { if (!dead && booted) render(); } },
     { view: ctx.view, id: ctx.id ?? "calls", start: ctx.start },
   );
 
@@ -53,8 +54,18 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   root.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("[data-ha]") as HTMLElement | null;
     if (!b) { if (model.state.bring && !(e.target as HTMLElement).closest(".hd-menu")) void model.press("bringtoggle", {}); return; }
+    if (b.dataset["ha"] === "connect") { void connect(); return; }
     void model.press(b.dataset["ha"] ?? "", { ...b.dataset } as Record<string, string>);
   }, sig);
+  const connect = async (): Promise<void> => {
+    const g = model.state.gate;
+    // agents speak only with the company key: whoever may add it is taken straight there
+    if (!(await live.voiceSetup?.(g && !g.speaks && g.mayManage ? "space" : undefined)) || dead) return;
+    if (g) { model.state.gate = null; void startLive(false); return; } // checked again before any room is made
+    model.state.voiceless = null;
+    render();
+    listen?.();
+  };
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-fx]")) model.type("fx", t.value);
@@ -96,11 +107,15 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       onRoster: (h) => model.setRoster(h),
       ice: model.state.ice,
       onIce: (ice) => { model.state.ice = ice; },
+      onError: (what) => { if (what === "microphone") { model.state.note = "Vyre can not use your microphone. Allow it in your computer's settings, then leave and join again."; render(); } },
     });
-    await media.start(room);
-    if (dead || !media) return;
-    // a closed tab sends no goodbye: the server takes out a page that stops saying it is here
+    // the microphone question stays open as long as the person leaves it: the seat is kept meanwhile and the screen says what it waits for
     const here = media;
+    const ask = "Allow the microphone to talk. Vyre is waiting for your answer.";
+    let opened = false;
+    live.later(6000, () => { if (!opened && !dead && media === here) { model.state.note = ask; render(); } });
+    const starting = media.start(room);
+    // a closed tab sends no goodbye: the server takes out a page that stops saying it is here
     let missed = 0;
     const lost = "Vyre can not be reached. You may be taken out of this huddle.";
     const miss = (): void => { if (++missed === 3 && media === here) { model.state.note = lost; render(); } };
@@ -115,9 +130,16 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       live.later(20_000, beat);
     };
     beat();
+    await starting;
+    opened = true;
+    if (dead || media !== here) return;
+    if (model.state.note === ask) { model.state.note = null; render(); }
     const socket = ctx.speechSocket;
     if (!socket) return;
+    listen = (): void => {
+    ears?.stop();
     ears = createEars({
+      needsKey: () => { model.state.voiceless = { connect: live.voiceSetup !== undefined }; render(); },
       session: async () => (await ctx.data.act("huddle.listen", undefined)) as TalkSession & { sessionId?: string },
       openMic: (on) => openWebMic(on),
       openSocket: socket,
@@ -137,6 +159,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       ended: (sessionId) => void tell("huddle.listened", { sessionId }),
     });
     ears.setMuted(model.state.call?.muted === true);
+    };
+    listen();
   };
   void model.ready.then(() => { if (!dead) { render(); void startLive(); } });
 

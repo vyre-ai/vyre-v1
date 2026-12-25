@@ -492,35 +492,38 @@ test("the channel's address is https and in its own folder", () => {
 test("the shell registers the tray, notification and dialog plugins and exposes exactly the native commands the bridge calls", () => {
   const lib = read("src", "lib.rs");
   const native = read("src", "native.rs");
+  // reading the chats of other apps is in files of its own
+  const find = read("src", "session_find.rs"), sessionRead = read("src", "session_read.rs"), repo = read("src", "session_repo.rs");
   assert.match(lib, /tauri_plugin_notification::init\(\)/);
   assert.match(lib, /tauri_plugin_dialog::init\(\)/);
   assert.match(
     lib,
-    /native::notify,\s*native::discover_codex_sessions,\s*native::discover_session_sources,\s*native::read_session_source,\s*native::pick_paths,\s*native::set_badge/,
+    /native::notify,\s*session_find::discover_codex_sessions,\s*session_find::discover_session_sources,\s*session_read::read_session_source,\s*session_find::session_apps,\s*session_find::session_unreadable,\s*native::pick_paths,\s*native::set_badge/,
   );
   assert.doesNotMatch(lib, /native::on_focus/, "a window coming forward opens nothing");
   assert.match(lib, /native::setup_tray/);
-  for (const fn of ["notify", "discover_codex_sessions", "discover_session_sources", "pick_paths", "set_badge"])
-    assert.match(native, new RegExp(`#\\[tauri::command\\]\\s*pub (async )?fn ${fn}\\(`), fn);
+  const commands = { notify: native, pick_paths: native, set_badge: native, discover_codex_sessions: find, discover_session_sources: find, session_apps: find, session_unreadable: find, read_session_source: sessionRead };
+  for (const [fn, file] of Object.entries(commands))
+    assert.match(file, new RegExp(`#\\[tauri::command\\]\\s*pub (async )?fn ${fn}\\(`), fn);
   const bridge = fs.readFileSync(path.join(DESKTOP, "src", "bridge.ts"), "utf8");
   for (const c of ["notify", "discover_codex_sessions", "discover_session_sources", "pick_paths", "set_badge"])
     assert.ok(bridge.includes(`"${c}"`), `the bridge calls ${c}`);
   assert.match(
-    native,
+    find,
     /pub async fn discover_session_sources\(\) -> Result<Vec<SessionSource>, String>/,
     "fixed-root discovery leaves the Tauri UI thread",
   );
   assert.match(
-    native,
+    find,
     /pub async fn discover_codex_sessions\(\) -> Result<Vec<SessionSource>, String>/,
     "legacy fixed-root discovery also leaves the Tauri UI thread",
   );
-  assert.match(native, /spawn_blocking/, "filesystem and Git discovery run on a blocking worker");
-  assert.match(native, /MAX_REPO_PROBES/, "one bounded probe budget covers large provider stores");
+  assert.match(find, /spawn_blocking/, "filesystem and Git discovery run on a blocking worker");
+  assert.match(repo, /MAX_REPO_PROBES/, "one bounded probe budget covers large provider stores");
   assert.match(
-    native,
+    find,
     /#\[serde\(skip_serializing\)\]\s*pub transcript_path:/,
-    "native transcript paths remain opaque to the renderer",
+    "transcript paths remain opaque to the renderer",
   );
   // "unstable" carries the child webview an artifact opens in (l-engine21, 175152bb5)
   assert.match(read("Cargo.toml"), /tauri = \{ version = "2", features = \["tray-icon", "unstable"\] \}/);

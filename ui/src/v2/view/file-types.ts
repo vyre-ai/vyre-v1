@@ -1,5 +1,6 @@
 // The viewer's state shapes (split from file.ts).
 import type { SurfaceCtx } from "../surface.ts";
+import type { Following } from "./file-work.ts";
 import type { Version, ViewFile } from "./types.ts";
 
 export type SgState = "open" | "accepted" | "left";
@@ -12,6 +13,12 @@ export interface FState {
   look: number | null;
   popen: boolean;
   note: string;
+  /** what the person marked in the file, to go with what they type */
+  marked: string;
+  /** who has the last thing typed, once the server has it */
+  sent: { name: string; thread: string } | null;
+  /** what was asked about the file and is still being followed */
+  work: Following | null;
   tab: number;
   cell: { tab: number; r: number; c: number } | null;
   zoom: number;
@@ -25,7 +32,6 @@ export interface FState {
   more: boolean;
   reveal: string | null;
   shown: Set<number>;
-  asked: string;
 }
 
 export const COLS = "ABCDEFGHIJ";

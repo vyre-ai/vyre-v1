@@ -36,6 +36,8 @@ export interface Who {
   thread?: string;
   origin?: string;
   forAgent?: string;
+  /** where what an app from outside has read is kept */
+  readIn?: string;
 }
 export interface ThreadDef {
   projectId?: string;
@@ -73,6 +75,7 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
       ...(who.thread ? { thread: who.thread } : {}),
       ...(who.origin ? { origin: who.origin } : {}),
       ...(who.forAgent ? { forAgent: who.forAgent } : {}),
+      ...(who.readIn ? { readIn: who.readIn } : {}),
       trace: { traceId: TRACE },
       now: () => clock,
       db: scopedDb("forum", raw, TRACE),

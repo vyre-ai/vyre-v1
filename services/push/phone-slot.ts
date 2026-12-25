@@ -22,8 +22,7 @@ type Op =
 
 export const SENDS_PER_MINUTE = 30;
 
-const reply = (status: number, body: Record<string, unknown> = {}): Response =>
-  new Response(JSON.stringify(body), { status });
+const reply = (status: number, body: Record<string, unknown> = {}): Response => new Response(JSON.stringify(body), { status });
 
 export class PhoneSlot {
   private readonly state: SlotState;

@@ -36,8 +36,11 @@ export function capHtml(p: Project): string {
   return `<span class="x7-capslot"><button class="x7-cap vg" data-act="overview" data-id="${esc(p.id)}" aria-label="${esc(p.title)}" title="${esc(p.title)}, ${esc(said)}">${stackHtml(shown, 20)}${more > 0 ? `<span class="x7-capmore">+${more}</span>` : ""}<span class="x7-capx"><span class="x7-capnm"><b>${esc(p.title)}</b></span><span class="x7-capn">${esc(said)}</span><span class="x7-capt">${esc(p.trend)}</span>${spark ? `<span class="x7-caps">${spark}</span>` : ""}</span>${ic("down")}</button></span>`;
 }
 /** The pill of a chat that is not a project (a person, an agent, a group): its name, and nothing else that is not true of it. */
-export function chatCapHtml(p: Pane): string {
-  return `<span class="x7-capslot"><span class="x7-cap vg" role="img" aria-label="${esc(p.title)}"><span class="x7-capx"><span class="x7-capnm"><b>${esc(p.title)}</b></span></span></span></span>`;
+export function chatCapHtml(p: Pane, i = 0): string {
+  const name = `<span class="x7-capx"><span class="x7-capnm"><b>${esc(p.title)}</b></span></span>`;
+  // a title this person may change is a button; to anyone else it is plain text
+  if (p.renamable) return `<span class="x7-capslot"><button class="x7-cap vg x7-retitle" data-act="retitle" data-id="${i}" aria-label="${esc(p.title)}" title="Rename">${name}</button></span>`;
+  return `<span class="x7-capslot"><span class="x7-cap vg" role="img" aria-label="${esc(p.title)}">${name}</span></span>`;
 }
 function sparkHtml(v: number[]): string {
   const W = 44, H = 16, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;

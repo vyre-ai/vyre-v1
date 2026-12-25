@@ -3,11 +3,12 @@ import { heldPress } from "./press.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { COMPANY_ID, isDatabase } from "./place.ts";
 import { openShare } from "../share/index.ts";
-import { menuHtml, movable } from "./menu.ts";
+import { menuHtml } from "./menu.ts";
+import { movable } from "./view.ts";
 import type { MenuState } from "./menu.ts";
 import { sentence } from "./note.ts";
 import type { Note } from "./note.ts";
-import { PLUS } from "./view.ts";
+import { PLUS, SHARE } from "./view.ts";
 import type { Node } from "./queries.ts";
 import type { Folder } from "./adding.ts";
 
@@ -183,9 +184,15 @@ export function createActing(o: {
       said: (text, back) => o.note.say(text, back),
       closed: () => {
         sharing = null;
-        tileOf(n.id)?.focus({ preventScroll: true });
+        (tileOf(n.id) ?? el.querySelector<HTMLElement>("[data-a=share]"))?.focus({ preventScroll: true });
       },
     });
+  }
+
+  /** The folder that is open, where it is one a person can share: not Company, a database or a place made up of several. */
+  function here(): { id: string; name: string } | undefined {
+    const f = o.finding() ? undefined : o.path().at(-1);
+    return f && f.id !== COMPANY_ID && !isDatabase(f.id) && !f.id.includes("|") ? f : undefined;
   }
 
   function press(a: string, b: HTMLElement): void {
@@ -244,8 +251,15 @@ export function createActing(o: {
     (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
       const a = b?.dataset["a"] ?? "";
+      const inside = here();
       if (a === "new-folder") void newFolder();
+      else if (a === "share" && inside) share({ kind: "folder", id: inside.id, name: inside.name });
       else if (b && a.startsWith("m-")) press(a, b);
+      else if (b && a === "dots") {
+        const tile = b.parentElement?.querySelector<HTMLElement>("[data-a=open]");
+        const r = b.getBoundingClientRect();
+        if (tile) openMenu(tile, "main", { x: r.left, y: r.bottom + 4 });
+      }
     },
     { signal },
   );
@@ -306,7 +320,9 @@ export function createActing(o: {
   );
 
   return {
-    bar: () => (o.target() ? `<button class="ib" data-a="new-folder" title="New folder" aria-label="New folder">${PLUS}</button>` : ""),
+    bar: () =>
+      (here() ? `<button class="ib" data-a="share" title="Share this folder" aria-label="Share this folder">${SHARE}</button>` : "") +
+      (o.target() ? `<button class="nw" data-a="new-folder" title="New folder" aria-label="New folder">${PLUS}<span>New folder</span></button>` : ""),
     renaming: () => typing?.node.id,
     before() {
       drawing = true;

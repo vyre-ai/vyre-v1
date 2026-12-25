@@ -147,6 +147,7 @@ test("Rust crates stay on the audited MIT/Apache allowlist, and the package is E
     "flate2",
     "objc2",
     "rusqlite",
+    "ruzstd",
     "serde",
     "serde_json",
     "tauri",

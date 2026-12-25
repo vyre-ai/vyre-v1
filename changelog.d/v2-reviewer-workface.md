@@ -1,0 +1,1 @@
+Team: an agent's Work stays open after a reload and has its own address. In the Forum, the face of an agent whose page is not open to you is only a picture; it used to open the whole Team list. On a phone a face opens the agent on Work too.

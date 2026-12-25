@@ -1,6 +1,6 @@
 # threads.archive
 
-Archive a chat for me: it leaves my list and waits in my Archived section; the others in a group chat still see it. New messages do not bring it back, an @mention of me does
+Archive a chat for me only: it leaves my list until someone @mentions me
 
 | | |
 |---|---|

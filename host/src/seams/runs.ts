@@ -7,7 +7,9 @@
 // and only for a listed error code when codes is set. Stop, a missing route, and a code that is not listed fail the run.
 // Parallel and Loop are coordinators. Each lane and each iteration is its own child Run. Inner nodes are not on the parent plan.
 import { registry } from "../../../generated/registry.ts";
+import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { idsIn } from "./text-source.ts";
+import { stableJson } from "../../../lib/stuck-rule.ts";
 import { definitionHash } from "../../../lib/grants.ts";
 import { clampRetry, failureResult } from "../../../lib/step-failure.ts";
 import type { StepOnError } from "../../../lib/step-failure.ts";
@@ -33,6 +35,8 @@ interface Scope {
   iterationKey?: string;
   item?: unknown;
   held?: boolean;
+  /** the mark of this round or lane, the same when the loop is tried again (StepCall.once) */
+  once?: string;
 }
 interface PlanLink {
   principal: { kind: "person" | "agent" | "service"; id: string };
@@ -90,7 +94,36 @@ interface StepResult {
   prepare?: { iterations: LoopIteration[] };
   notes?: string[];
 }
-type Call = Row & { attempt: number; prepare?: boolean; children?: ChildReport[]; item?: unknown; index?: number };
+type Call = Row & { attempt: number; once?: string; redone?: boolean; prepare?: boolean; children?: ChildReport[]; item?: unknown; index?: number };
+
+/**
+ * What each round of a loop is about, for its mark: never its place in the list, for a list read again may have somebody else in that place. An item goes by its own id, one without an id (or with an id that is
+ * there twice) by what it says. Items that say the same are counted, with how many there are: when that number changed nobody can tell which one is left, so it is a new act. Better twice than never.
+ */
+export function roundMarks(items: readonly unknown[]): string[] {
+  const idOf = (item: unknown): string | undefined => {
+    const id = item && typeof item === "object" && !Array.isArray(item) ? (item as { id?: unknown }).id : undefined;
+    return typeof id === "string" && id.length > 0 ? id : undefined;
+  };
+  const count = (of: readonly (string | undefined)[]) => {
+    const n = new Map<string | undefined, number>();
+    for (const x of of) n.set(x, (n.get(x) ?? 0) + 1);
+    return n;
+  };
+  const ids = items.map(idOf);
+  const perId = count(ids);
+  const says = items.map((item) => sha256Hex(stableJson(item)));
+  const alike = count(says);
+  const met = new Map<string, number>();
+  return items.map((_, n) => {
+    const id = ids[n];
+    if (id !== undefined && perId.get(id) === 1) return `id:${id}`;
+    const said = says[n]!;
+    const nth = (met.get(said) ?? 0) + 1;
+    met.set(said, nth);
+    return `is:${said}:${nth}/${alike.get(said)}`;
+  });
+}
 
 export type HostCall = (
   name: string,
@@ -548,7 +581,7 @@ export function createRunsHost(d: {
         await spawn(
           run.id,
           `child:${run.id}:${node.id}:lane:${lane.id}`,
-          { ...carryItem(scope), containerNodeId: node.id, laneId: lane.id },
+          { ...carryItem(scope), containerNodeId: node.id, laneId: lane.id, ...(call.once ? { once: `${call.once}:${lane.id}` } : {}) },
           false,
         );
       }
@@ -618,7 +651,9 @@ export function createRunsHost(d: {
       if (!started && !prep.prepare) return finish(node, prep);
       const have = new Set(kids.map((k) => k.iterationKey));
       let room = concurrencyOf(node.input) - kids.filter((k) => !k.held && !TERMINAL.has(k.status)).length;
-      for (const it of prep.prepare?.iterations ?? []) {
+      const rounds = prep.prepare?.iterations ?? [];
+      const marks = roundMarks(rounds.map((it) => it.item));
+      for (const [n, it] of rounds.entries()) {
         if (have.has(it.iterationKey)) continue;
         const hold = room <= 0;
         if (!hold) room -= 1;
@@ -631,6 +666,7 @@ export function createRunsHost(d: {
             iterationIndex: it.iterationIndex,
             iterationKey: it.iterationKey,
             item: it.item,
+            ...(call.once ? { once: `${call.once}:${marks[n]}` } : {}),
             ...(hold ? { held: true } : {}),
           },
           hold,
@@ -643,7 +679,9 @@ export function createRunsHost(d: {
     const exec = async (step: PlanStep, call: never): Promise<StepResult> => {
       const node = by.get(step.id.replace(/#\d+$/, ""));
       if (!node) throw new Error(`The plan has no step ${step.id}.`);
-      const c = call as unknown as Call;
+      const given = call as unknown as Call;
+      // a round tried again is a new Run, so its steps go by the round's own mark; a step repeated on purpose goes by the engine's
+      const c: Call = scope?.once && !given.redone ? { ...given, once: `${scope.once}:${step.id}` } : given;
       try {
         if (node.key === "parallel") return runParallel(node, c);
         if (node.key === "loop") return runLoop(node, c);

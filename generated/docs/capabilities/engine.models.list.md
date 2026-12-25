@@ -1,6 +1,6 @@
 # engine.models.list
 
-Models the account can reach; models that the open labels or policy forbid are listed greyed with the reason
+An account's models; forbidden ones greyed, with why
 
 | | |
 |---|---|
@@ -31,6 +31,7 @@ type In = {
   refresh?: boolean;
   wait?: boolean;
   probe?: boolean;
+  agentId?: string;
 };
 ```
 
@@ -52,6 +53,10 @@ type Out = {
       efforts?: Array<string>;
       defaultEffort?: string;
     }>;
+  picked?: {
+    model?: string;
+    accountRef?: string;
+  };
   listed?: {
     source: "live" | "saved" | "shipped";
     updatedAt?: number;
@@ -75,6 +80,7 @@ type Out = {
   "name": "example",
   "input": {
     "accountRef": "#Team_Anthropic_Key",
+    "agentId": "agt_a1b2c3",
     "probe": true,
     "recordLabel": "public",
     "refresh": true,
@@ -105,7 +111,11 @@ type Out = {
         "resetsAt": 1760000000000,
         "title": "example"
       }
-    ]
+    ],
+    "picked": {
+      "accountRef": "#Team_Anthropic_Key",
+      "model": "example"
+    }
   }
 }
 ```

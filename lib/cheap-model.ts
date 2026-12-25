@@ -3,6 +3,8 @@
 // Go, OpenRouter and API keys with the cheapest model by the catalog's price fields. A free OpenRouter model (":free") is never picked: those may keep what they are sent, and this is personal.
 // No list and no table entry for the driver means no model: learning stays on the free rules for that pass rather than guess at something that may cost more.
 
+import { NOT_CHAT } from "./chat-model.ts";
+
 /** One row of engine.models.list, with the price fields a live catalog may carry (lane l-livemodels). Prices are compared within one list, so their unit does not matter. */
 export interface ListedModel {
   model: string;
@@ -13,10 +15,6 @@ export interface ListedModel {
   price?: { in?: number; out?: number };
   pricing?: { prompt?: number | string; completion?: number | string };
 }
-
-/** Not a chat model: embeddings, speech, images, moderation and the like. */
-const NOT_CHAT =
-  /embed|tts|whisper|dall-?e|image|audio|realtime|moderation|transcri|speech|rerank|computer-use|search-preview/i;
 
 /** Cost tiers by name, cheapest first; the first pattern that matches wins, so "o3-mini" is a mini and "gemini-flash-lite" is a lite. Unknown names sit in the middle (3). */
 const TIERS: ReadonlyArray<readonly [RegExp, number]> = [

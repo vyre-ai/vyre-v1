@@ -36,12 +36,10 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
       [`thread:${thread}`, "Harbour renewal chat"],
       [`project:${project}`, "Harbour renewal project"],
       [`file:${file}`, "Harbour terms.pdf"],
-      [`folder:${s.folderId}`, "Viewers"],
       [`automation:${automation}`, "Harbour digest"],
     ]);
     const windows = [
-      ...["mail", "files", "data", "autos", "vault", "team", "settings", "apps"].map((kind) => ({ kind, surface: kind })),
-      { kind: "files", surface: "files", id: s.folderId },
+      ...["mail", "data", "autos", "vault", "team", "settings", "apps"].map((kind) => ({ kind, surface: kind })),
       { kind: "file", surface: "file", id: file },
       { kind: "loop", surface: "loop", id: automation },
       { kind: "room", surface: "room", id: `c:${thread}` },

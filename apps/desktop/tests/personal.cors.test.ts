@@ -35,6 +35,7 @@ test("Actual packaged preflight and authenticated API work; malicious origin get
       });
       assert.equal(pre.status, 204);
       assert.equal(pre.headers.get("access-control-allow-origin"), origin);
+      assert.equal(pre.headers.get("access-control-max-age"), "600", "remembered, or each question to a server far away takes two visits");
       assert.equal(pre.headers.get("access-control-allow-credentials"), null);
       assert.match(pre.headers.get("vary") ?? "", /Origin/);
       const read = await fetch(space.url + "/v1/spaces/get", {
@@ -76,6 +77,7 @@ test("Actual packaged preflight and authenticated API work; malicious origin get
         headers: { origin: "tauri://localhost", ...headers },
       });
       assert.equal(response.status, 403);
+      assert.equal(response.headers.get("access-control-max-age"), null, "a no is never remembered");
       assert.equal(response.headers.get("access-control-allow-origin"), null);
     }
     const stop = await fetch(space.url + "/local/daemon/stop", {

@@ -14,6 +14,8 @@ import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
 import { askedIn, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
 import { changedIn, endsIn, namedIn } from "../../../lib/named.ts";
 import { withFiling } from "../filing-asks.ts";
+import { answeredMessages, noteAnswered } from "../answered-message.ts";
+import { one } from "../context.ts";
 import { fileBase, stepWords, testCounts } from "../../../lib/plain-words.ts";
 import { engineToolBringsIn } from "../../../lib/outside.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
@@ -25,6 +27,7 @@ import { localClock, readPublicTime } from "../../../lib/presence.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import { eraseOwn } from "../own-subagents.ts";
 import { followDelete, followEdit } from "../cli-sessions.ts";
+import { engineSaid } from "../said.ts";
 import { carryReads, hasShown } from "../../../host/src/seams/answer-reads.ts";
 import { ANSWER_HELD } from "../../../agent/src/turn-engine/engine.ts";
 import { PRIVATELY } from "../answer-audience.ts";
@@ -250,6 +253,8 @@ export interface BridgeOptions {
   licenseLine?: (threadId: string, at: { turnId: string; code: string; asker?: string }) => Promise<void>;
   /** Vyre's own line in a chat, for a rule refusal the agent cannot post (a confidential chat it may not open). */
   ruleLine?: (threadId: string, body: string) => Promise<unknown>;
+  /** The engine's own rows, to say which try a failed turn was made from. */
+  db?: EngineCtx["db"];
   /** Live turn events for the host to fan out over the live socket. A throw here never touches the turn. */
   stream?: (e: StreamEvent) => void;
   /** Reads of the chat run as the person whose message started the turn. A private chat answers only to its members, so the host's system principal cannot read it. Without it the consumer's own ctx reads. */
@@ -611,6 +616,8 @@ export function createBridge(o: BridgeOptions): Bridge {
   type Ended =
     | Extract<EngineEvent, { type: "turn.failed" | "turn.cancelled" }>
     | Extract<EngineEvent, { type: "turn.waiting"; reason: "approval" }>;
+  const retryOf = (turnId: string): string | undefined =>
+    (o.db?.all("SELECT retry_of FROM engine_turns WHERE turn_id = ?", turnId)[0] as { retry_of?: string | null } | undefined)?.retry_of ?? undefined;
   const status = (e: Ended): PostBlock => {
     if (e.type === "turn.waiting")
       return { type: "turn_status", v: 1, data: { state: "waiting", turnId: e.turnId, taskId: e.taskId } };
@@ -669,6 +676,8 @@ export function createBridge(o: BridgeOptions): Bridge {
           : null;
       // a server setup cause in the engine's own words (the sandbox could not start, the image is not there): a fixed word, never the text, so the card can say it will keep failing until fixed
       const why = e.code === "engine.cli_error" ? serverCause(e.message ?? "") : undefined;
+      // any other reason, said in Vyre's words (said.ts); absent when the engine gave none, and only then may the card say so
+      const said = e.code === "engine.cli_error" && why === undefined ? engineSaid(e.message) : undefined;
       return {
         type: "turn_status",
         v: 1,
@@ -676,7 +685,10 @@ export function createBridge(o: BridgeOptions): Bridge {
           state: "failed",
           turnId: e.turnId,
           code: e.code,
+          // a try made from an earlier one says which, so the chat keeps one card for one message
+          ...(retryOf(e.turnId) ? { retryOf: retryOf(e.turnId) } : {}),
           ...(why ? { why } : {}),
+          ...(said ? { said } : {}),
           ...(detail ? { detail } : {}),
           ...(program ? { program } : {}),
           ...(setup ? { setup } : {}),
@@ -818,7 +830,15 @@ export function createBridge(o: BridgeOptions): Bridge {
             turnId: e.turnId,
             agentId: e.agentId,
             code: e.code,
-            ...(e.message ? { why: scrub(e.message) } : {}),
+            // the engine's program can quote a private file or mail, and the log has other readers: its words are not written down
+            ...(e.message
+              ? {
+                  why:
+                    e.code === "engine.cli_error"
+                      ? (serverCause(e.message) ?? engineSaid(e.message) ?? "no reason given")
+                      : scrub(e.message),
+                }
+              : {}),
           });
         const parked = e.type === "turn.waiting";
         // a full AI plan: the work goes on by itself, and the chat hears that once
@@ -1603,10 +1623,20 @@ export function createBridge(o: BridgeOptions): Bridge {
         } catch {
           /* the proposal could not be read: the person's own words still count */
         }
+        // a yes to one message is no yes to another: an answer is read against the message it answers, not against the newest
+        let offer = lastAgent?.body;
+        if (got.message.replyTo) {
+          try {
+            const { message: to } = (await ask("chat.message.get", { threadId: home, messageId: got.message.replyTo })) as { message: Row };
+            offer = to.author.kind === "agent" ? to.body : undefined;
+          } catch {
+            offer = undefined; // the message it answers is gone: a yes to it opens nothing
+          }
+        }
         const own = askedIn(str(got.message.body));
         const yes =
-          lastAgent && isGoAhead(str(got.message.body))
-            ? proposedIn(lastAgent.body).filter((p) => !own.some((o) => o.act === p.act))
+          offer !== undefined && isGoAhead(str(got.message.body))
+            ? proposedIn(offer).filter((p) => !own.some((o) => o.act === p.act))
             : [];
         const asks = await withTeammates(ask, [...own, ...yes]);
         // an answer to another message, or one with a file, says more than its words: no yes to open a task is read from it
@@ -1633,6 +1663,27 @@ export function createBridge(o: BridgeOptions): Bridge {
     const mentions = ((p["mentions"] ?? []) as RouteMention[]).map((m) => ({ kind: m.kind, id: m.id }));
     // a reply to a person is for that person: the engine routes it past the lead
     let replyToPerson: string | undefined;
+    if (got.message.replyTo && a.kind === "person") {
+      // for an agent that is working and gets this message in the middle: read as the person who wrote it, the only one whose turn it can join
+      const asWriter = reader(ctx, authorId, threadId);
+      let to: Row | undefined;
+      const text = await answeredMessages(
+        [{ id: messageId, threadId, threadSeq: 0, author: { kind: "person", id: authorId }, mentions: [], depth: 0, body: str(got.message.body) }],
+        [home],
+        async (t, id) => {
+          try {
+            const { message } = (await asWriter("chat.message.get", { threadId: t, messageId: id })) as { message: Row };
+            if (id !== messageId) to = message;
+            return message;
+          } catch {
+            return undefined; // gone, or not theirs to read: it is not told
+          }
+        },
+        (id) => id,
+        one,
+      );
+      if (text !== "" && to) noteAnswered(messageId, { agentId: to.author.id, text });
+    }
     if (got.message.replyTo) {
       try {
         const parent = (

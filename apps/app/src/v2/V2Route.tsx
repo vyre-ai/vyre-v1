@@ -22,12 +22,7 @@ function ReadyWhenDrawn({ onReady }: { onReady?: (() => void) | undefined }): nu
 
 /** What the host does for any surface on its own: follow an open-space action, and sign out (the app forgets this device's keys and stored copies, not only the session). */
 const hostActions =
-  (
-    onSignOut: (() => void) | undefined,
-    onAddSpace: (() => void) | undefined,
-    onSwitchSpace: ((id: string) => void) | undefined,
-    onAddPhone: (() => void) | undefined,
-  ) =>
+  (onSignOut: (() => void) | undefined, onAddSpace: (() => void) | undefined, onSwitchSpace: ((id: string) => void) | undefined, onAddPhone: (() => void) | undefined) =>
   (a: SurfaceAction): void => {
     if (a.type === "signout") return onSignOut?.();
     if (a.type === "add-phone") return onAddPhone?.();
@@ -41,8 +36,7 @@ const hostActions =
   };
 
 /** A surface on its own has no shell to open things in, so it goes to the place's own address, where the shell opens it; Back returns. */
-const openByAddress = (t: SurfaceTarget): void =>
-  goHere(placePath(placeOf({ target: t } as Parameters<typeof placeOf>[0])));
+const openByAddress = (t: SurfaceTarget): void => goHere(placePath(placeOf({ target: t } as Parameters<typeof placeOf>[0])));
 
 interface Loc {
   location?: { pathname: string; search: string };
@@ -79,20 +73,17 @@ function RoutedShell(props: {
     g.addEventListener?.("popstate", back);
     return () => g.removeEventListener?.("popstate", back);
   }, []);
-  const onAction = useCallback(
-    (a: SurfaceAction): void => {
-      if (a.type === "signout") return props.onSignOut?.();
-      if (a.type === "add-phone") return props.onAddPhone?.();
-      if (a.type === "space-add") return props.onAddSpace?.();
-      if (openSpace(a, goHere, props.onSwitchSpace)) return;
-      if (a.type !== "history" || typeof a.place !== "string") return;
-      const g = globalThis as Loc;
-      const path = placePath(a.place);
-      if (g.location && g.location.pathname !== path) g.history?.pushState({}, "", `${path}${g.location.search}`);
-      setPlace(a.place);
-    },
-    [props.onSignOut, props.onAddSpace, props.onSwitchSpace, props.onAddPhone],
-  );
+  const onAction = useCallback((a: SurfaceAction): void => {
+    if (a.type === "signout") return props.onSignOut?.();
+    if (a.type === "add-phone") return props.onAddPhone?.();
+    if (a.type === "space-add") return props.onAddSpace?.();
+    if (openSpace(a, goHere, props.onSwitchSpace)) return;
+    if (a.type !== "history" || typeof a.place !== "string") return;
+    const g = globalThis as Loc;
+    const path = placePath(a.place);
+    if (g.location && g.location.pathname !== path) g.history?.pushState({}, "", `${path}${g.location.search}`);
+    setPlace(a.place);
+  }, [props.onSignOut, props.onAddSpace, props.onSwitchSpace, props.onAddPhone]);
   return createElement(V2Surface, {
     name: "shell",
     registry: props.reg,
@@ -113,14 +104,7 @@ export function V2Route({
   onAddSpace,
   onSwitchSpace,
   onAddPhone,
-}: {
-  registry?: Registry;
-  onReady?: () => void;
-  onSignOut?: () => void;
-  onAddSpace?: () => void;
-  onSwitchSpace?: (id: string) => void;
-  onAddPhone?: () => void;
-} = {}): ReactElement {
+}: { registry?: Registry; onReady?: () => void; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void; onAddPhone?: () => void } = {}): ReactElement {
   const hostAction = hostActions(onSignOut, onAddSpace, onSwitchSpace, onAddPhone);
   const phone = useIsPhone();
   const loc = (globalThis as { location?: { pathname: string; search: string } }).location ?? {

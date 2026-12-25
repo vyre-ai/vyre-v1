@@ -133,10 +133,18 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           box?.setSelectionRange(u.draft.length, u.draft.length);
           break;
         }
-        // the Space name opens your Spaces where there is more than one to choose from, else this Space's page
         case 'space':
-          void h.ctx().data.get('session.spaces', {}).then((s) => (Array.isArray(s) && s.length > 1 ? 'spaces' : 'space'), () => 'space').then((kind) => h.ctx().onOpen({ kind }));
+          u.navOpen = !u.navOpen;
+          if (u.navOpen) u.meOpen = false;
+          render();
           break;
+        case 'nav-go': {
+          const to = b.dataset['to'] ?? '';
+          u.navOpen = false;
+          render();
+          h.ctx().onOpen({ kind: to });
+          break;
+        }
         case 'send':
           send();
           break;
@@ -432,6 +440,10 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           void h.ctx().data.act(on ? 'phone.setAway' : 'phone.clearAway', on ? { away: true } : {});
           break;
         }
+        case 'look':
+          h.ctx().onAction({ type: 'look-mode', mode: b.dataset['to'] });
+          render();
+          break;
         case 'signout':
           h.ctx().onAction({ type: 'signout' });
           void h.ctx().data.act('phone.signOut', {});

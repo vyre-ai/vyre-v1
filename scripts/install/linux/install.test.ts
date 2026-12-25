@@ -680,6 +680,12 @@ test("the default release feed is the GitHub feed of the chosen channel (no depe
   );
 });
 
+test("the macOS installer says that Vyre Server needs a license before it checks or changes anything", () => {
+  const out = sh(path.join(HERE, "../macos/install.sh"), "is_user() { return 0; }; need_tools() { die stopped; }; main --dry-run", { HOME: os.tmpdir() });
+  assert.match(out.stdout, /needs a Vyre license, also for one person\. The Vyre app for Mac is free for one person/);
+  assert.match(out.stderr, /stopped/);
+});
+
 // ---- the compute role: --role compute --server ADDRESS with VYRE_JOIN in the environment
 
 test("the compute-role block is the same text in both installers", () => {

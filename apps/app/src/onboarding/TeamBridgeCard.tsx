@@ -4,9 +4,10 @@ import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CARD } from "./card-style.ts";
 import { RADIUS } from "../../../../ui/src/tokens/radius.ts";
+import { computerWords, sentenceStart } from "../../../../client/src/computer-words.ts";
 
 export const MAC_WARNING =
-  "This Mac must be on and Vyre open for your team to connect. For always-on, install on a server.";
+  `${sentenceStart(computerWords().this)} must be on and Vyre open for your team to connect. For always-on, install on a server.`;
 
 export function TeamBridgeCard({
   onCreate,

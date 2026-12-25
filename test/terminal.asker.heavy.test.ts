@@ -239,12 +239,33 @@ test(
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.data));
     const routineId = saved.data.routine.routineId as string;
+    // to run it by hand she needs Edit on the agent
+    const shared = await w.owner.call("access.share", {
+      resource: { type: "agent", id: w.agent },
+      subject: { kind: "person", id: w.ana.id },
+      level: "edit",
+    });
+    assert.equal(shared.status, 200, JSON.stringify(shared.data));
     const handed = await w.owner.call("agents.routine.delegate", {
       agentId: w.agent,
       routineId,
       to: { kind: "person", id: w.ana.id },
     });
     assert.equal(handed.status, 200, JSON.stringify(handed.data));
+    // it arrives off: Ana finds an item for it under Needs you and switches it on
+    type Item = { task: { id: string; title: string } };
+    let seen: unknown = null;
+    const item = await waitFor(
+      async () => {
+        await w.d.hooks?.pump?.();
+        seen = (await w.ana.call("tasks.needs_you", {})).data;
+        return (seen as { items?: Item[] }).items?.find((i) => i.task.title.startsWith("Switch on ")) ?? null;
+      },
+      90_000,
+      () => JSON.stringify(seen),
+    );
+    const yes = await w.ana.call("tasks.transition", { taskId: item.task.id, to: "done" });
+    assert.equal(yes.status, 200, JSON.stringify(yes.data));
     const ran = await w.ana.call("agents.routine.run_now", { agentId: w.agent, routineId });
     assert.equal(ran.status, 200, JSON.stringify(ran.data));
     const got = await w.waitFor("routine-ana");
@@ -310,7 +331,15 @@ async function oldImage(): Promise<string> {
   );
   assert.equal(tar.code, 0, `the tag ${OLD_TAG} is not in this checkout (the job fetches tags): ${tar.out}`);
   const tag = `vyre/agent-workspace:rc28-${process.pid}`;
-  const built = await docker(["build", "-t", tag, path.join(dir, "images/agent-workspace")]);
+  // a machine that never built it needs minutes: longer than docker() waits for the short commands
+  const built = await new Promise<{ code: number; out: string }>((resolve) =>
+    execFile(
+      "docker",
+      ["build", "-t", tag, path.join(dir, "images/agent-workspace")],
+      { timeout: 600_000, maxBuffer: 16 * 1024 * 1024 },
+      (err, so, se) => resolve({ code: err ? 1 : 0, out: `${so}${se}` }),
+    ),
+  );
   assert.equal(built.code, 0, built.out.slice(-600));
   return tag;
 }

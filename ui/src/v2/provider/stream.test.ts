@@ -181,3 +181,34 @@ test("an action's input leaves no trace: not in the call log, the errors, the ga
   s.h.send({ key: KEY });
   assert.equal(JSON.stringify(s.p.calls()).includes(KEY), false);
 });
+
+test("a ticket that goes in the first message is sent as soon as the socket opens, a new one each time; a refusal makes the next try wait longer", async () => {
+  let n = 0;
+  const s = streamSetup({ path: () => "/live/x", hello: () => ({ t: "hello", ticket: `k${++n}` }) });
+  await tick();
+  assert.equal(s.socks[0]!.url, "wss://space.example/live/x");
+  s.socks[0]!.onopen?.();
+  assert.deepEqual(s.socks[0]!.sent, ['{"t":"hello","ticket":"k1"}']);
+  s.socks[0]!.onmessage?.({ data: '{"t":"refused"}' });
+  s.socks[0]!.onclose?.();
+  s.clk.advance(500);
+  await tick();
+  assert.equal(s.socks.length, 2);
+  s.socks[1]!.onopen?.();
+  assert.deepEqual(s.socks[1]!.sent, ['{"t":"hello","ticket":"k2"}']);
+  s.socks[1]!.onmessage?.({ data: '{"t":"refused"}' });
+  s.socks[1]!.onclose?.();
+  s.clk.advance(999);
+  await tick();
+  assert.equal(s.socks.length, 2, "the second wait is longer");
+  s.clk.advance(1);
+  await tick();
+  assert.equal(s.socks.length, 3);
+  // a good answer starts the waits over
+  s.socks[2]!.onopen?.();
+  s.socks[2]!.onmessage?.({ data: '{"t":"screen"}' });
+  s.socks[2]!.onclose?.();
+  s.clk.advance(500);
+  await tick();
+  assert.equal(s.socks.length, 4);
+});

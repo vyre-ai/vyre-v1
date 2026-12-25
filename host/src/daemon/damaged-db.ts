@@ -106,8 +106,8 @@ function damagedOne(file: string): boolean {
   }
 }
 
-/** Answer every request 503 with the line until SIGTERM or SIGINT. Resolves with the exit code. */
-export function hold(line: string, host: string, port: number): Promise<number> {
+/** Answer every request 503 with the line until SIGTERM or SIGINT, or until `gone` (the app that started it is no longer there). Resolves with the exit code. */
+export function hold(line: string, host: string, port: number, gone?: Promise<void>): Promise<number> {
   const body = JSON.stringify({
     ok: false,
     status: "damaged",
@@ -127,6 +127,7 @@ export function hold(line: string, host: string, port: number): Promise<number> 
       clearInterval(keep);
       server.close(() => resolve(0));
     };
+    void gone?.then(stop);
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
   });

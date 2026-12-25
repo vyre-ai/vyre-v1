@@ -1056,7 +1056,7 @@ export async function openScreen(
         return screenOf(r, clean(scope, r.text));
       },
       frames: (on) => host.stream!(terminalId, () => on()),
-    });
+    }, { first: now });
     watchers.set(terminalId, { host, w });
   }
   const sub = await w.subscribe((m) => send(JSON.stringify(m)), since).catch(() => null);

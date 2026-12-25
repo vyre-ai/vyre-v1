@@ -77,6 +77,7 @@ type Out = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -188,6 +189,7 @@ type Out = {
         }
       ],
       "replyCount": 1,
+      "result": "example",
       "scopeId": "example",
       "scopeType": "record",
       "sharedAt": 1760000000000,

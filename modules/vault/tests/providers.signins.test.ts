@@ -552,3 +552,23 @@ test("an account the engine found unopenable is marked in the Vault list: Can't 
     u.configureVault({ sinks: {} });
   }
 });
+
+test("a provider that could not be asked just now keeps the sign-in: the same code is tried again, on the same flow", async () => {
+  const h = harness();
+  const steps = [{ state: "failed", message: "The provider could not be reached. Try again.", again: true }, claude("sk-ant-oat01-a-0123456789")];
+  let started = "";
+  u.configureVault({
+    sinks: {},
+    signin: {
+      has: () => true,
+      active: (id: string) => id === started,
+      start: async ({ id }: { id: string }) => ((started = id), { url: "https://claude.ai/oauth/authorize?state=s", needsCode: true, expiresInSec: 900 }),
+      step: async () => steps.shift()!,
+      cancel: () => void (started = ""),
+    } as never,
+  });
+  const flow = out(await p.subscriptionStart(h.ctx, { providerKey: "claude-code", idempotencyKey: key() }));
+  const again = () => p.subscriptionComplete(h.ctx, { flowId: String(flow.flowId), code: "CODE#STATE" });
+  await assert.rejects(again(), (e: { error?: { code?: string } }) => e.error?.code === "provider.network");
+  assert.ok(out(out(await again()).provider).id);
+});

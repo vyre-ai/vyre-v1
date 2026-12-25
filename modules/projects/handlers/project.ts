@@ -3,6 +3,7 @@
 // by that source: Lead manage, Member edit, Reviewer and Guest view.
 // DECISION: the Overview's recent decisions and linked records come from modules this one does not call yet; both lists are empty until those modules offer a read, never made up.
 // DECISION: a read-only link is a token the host serves at /share/project/<token>; it lives in projects_share until it expires or is revoked.
+import { chatNameOf, folderNameOf } from "./names.ts";
 import {
   isoOf,
   msOf,
@@ -573,7 +574,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
         await call<{ folder: FolderOut }>(
           ctx,
           "files.folder.create",
-          { parentId: root, name: o.title, idempotencyKey: `prj-folder:${o.key}` },
+          { parentId: root, name: folderNameOf(o.title), idempotencyKey: `prj-folder:${o.key}` },
           { idempotencyKey: `prj-folder:${o.key}` },
         )
       ).folder.folderId;
@@ -584,7 +585,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
         await call<{ folder: FolderOut }>(
           ctx,
           "files.folder.create",
-          { parentId: root, name: `${o.title} ${recordId.slice(-4)}`, idempotencyKey: `prj-folder2:${o.key}` },
+          { parentId: root, name: `${folderNameOf(o.title)} ${recordId.slice(-4)}`, idempotencyKey: `prj-folder2:${o.key}` },
           { idempotencyKey: `prj-folder2:${o.key}` },
         )
       ).folder.folderId;
@@ -598,7 +599,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
       ctx,
       "channels.create",
       {
-        name: o.title,
+        name: chatNameOf(o.title),
         visibility: "invite",
         recordId,
         folderId,

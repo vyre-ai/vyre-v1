@@ -73,7 +73,7 @@ function fakeWorld(first: Record<string, unknown>, after: Record<string, unknown
   const page = {
     evaluate: async () => (n++ === 0 ? after : after),
     keyboard: { press: async (k: string) => void keys.push(k) },
-    getByTestId: () => ({ or: () => ({ first: () => ({ waitFor: async () => undefined }) }) }),
+    locator: () => ({ first: () => ({ waitFor: async () => undefined }) }),
   };
   return { w: { page, clicksSinceLoad: 1 } as never, keys, first };
 }

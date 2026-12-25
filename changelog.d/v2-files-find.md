@@ -1,0 +1,1 @@
+- Bringing your old AI chats now finds Claude Code, Codex, Cowork, Grok and OpenCode, leaves out chats agents had with each other, brings very large chats without their long outputs, and cuts more kinds of passwords before anything is kept.

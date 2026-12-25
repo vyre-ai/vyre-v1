@@ -1,6 +1,6 @@
 // The chat's own menu on the phone: a sheet with what can be done to this chat, one question before anything is taken away, and Undo after.
 import { esc as E } from '../esc.ts';
-import { actsFor, askFor, callFor, doneFor, factsOf, pickFor, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
+import { actsFor, askFor, callFor, doneFor, factsOf, JOIN_LABEL, mayRename, offersJoin, pickFor, type Call, type ChatAct, type ChatFacts } from '../chatmenu/chatmenu.ts';
 import { I } from './icons.ts';
 import type { Host } from './click.ts';
 
@@ -13,6 +13,10 @@ export interface MenuUi {
   err: string;
   busy: boolean;
   done?: ReturnType<typeof doneFor>;
+  /** Opened by pressing the title: the name stands at the top, ready to change. */
+  title?: boolean;
+  /** The old page for channels can be opened here. */
+  join?: boolean;
 }
 
 const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
@@ -30,7 +34,10 @@ function body(m: MenuUi): { title: string; html: string } {
   if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"`, p.name)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
-  return { title: f.name || 'Chat', html: actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('') };
+  const join = m.join && offersJoin(f) ? row('cmjoin', '', JOIN_LABEL) : '';
+  const lines = (skip: ChatAct | ''): string => actsFor(f).filter((a) => a.k !== skip).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('') + join;
+  if (m.title) return { title: 'Chat', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"></div>${lines('rename')}` };
+  return { title: f.name || 'Chat', html: lines('') };
 }
 
 export function viewChatMenu(m: MenuUi | null, at: string): string {
@@ -40,24 +47,43 @@ export function viewChatMenu(m: MenuUi | null, at: string): string {
   return `<div class="bsl"><div class="scrim2 on" data-a="cmx"></div><div class="bs open" role="dialog" aria-label="Chat options"><div class="bs-g"><i></i></div><div class="bs-h"><b>${E(b.title)}</b><button class="dn ic-only" data-a="cmx" aria-label="Close" title="Close">${I.x}</button></div><div class="bs-body"${m.busy ? ' aria-busy="true"' : ''}>${err}${b.html}</div></div></div>`;
 }
 
+/** Whether the title of this chat may be pressed to rename it; asked once for each chat that is opened. */
+export function askRename(h: Pick<Host, 'u' | 'D' | 'ctx' | 'render'>, at: string): void {
+  if (!at || h.u.asked === at) return;
+  h.u.asked = at;
+  void h.ctx().data.get('chatmenu.chat', { threadId: at.split(':')[1] ?? '' }).then((row) => {
+    const f = factsOf(row, h.D.people);
+    if (!f.threadId || !mayRename(f)) return;
+    h.u.renamable = at;
+    h.render();
+  }, () => undefined);
+}
+
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
   const { u, render } = h;
   const here = (): string => h.ctx().id ?? '';
 
-  const open = async (): Promise<void> => {
-    const m: MenuUi = { at: here(), facts: null, step: '', text: '', err: '', busy: false };
+  const open = async (title = false): Promise<void> => {
+    const join = typeof h.ctx().older?.('chat-all') === 'function';
+    const m: MenuUi = { at: here(), facts: null, step: '', text: '', err: '', busy: false, ...(title ? { title } : {}), ...(join ? { join } : {}) };
     u.menu = m;
     render();
     try {
       m.facts = factsOf(await h.ctx().data.get('chatmenu.chat', { threadId: m.at.split(':')[1] ?? '' }), h.D.people);
       if (!m.facts.threadId) m.err = 'This chat could not be read.';
       if (!m.facts.threadId) m.facts = null;
+      if (m.facts) m.text = m.facts.name;
     } catch (e) {
       m.err = words(e);
     }
     render();
+    if (m.title && u.menu === m) {
+      const field = h.el.querySelector<HTMLInputElement>('input[data-in="cmname"]');
+      field?.focus();
+      field?.select();
+    }
   };
 
   const send = async (c: Call): Promise<void> => void (await h.ctx().data.act('chatmenu.' + c.act, c.input));
@@ -81,7 +107,31 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     render();
   };
 
+  /** The name in the field under the title, saved once. */
+  const saving = new Set<MenuUi>();
+  const saveName = async (m: MenuUi): Promise<boolean> => {
+    const name = m.text.trim();
+    const facts = m.facts;
+    if (!m.title || !facts || !name || name === facts.name || saving.has(m)) return true;
+    saving.add(m);
+    try {
+      await send(callFor('rename', facts, name));
+      m.facts = { ...facts, name };
+      const shown = h.D.thread;
+      if (shown && m.at === here()) h.D.thread = { ...shown, thread: { ...shown.thread, n: name } };
+    } catch (e) {
+      m.err = words(e);
+      u.oops = m.err;
+      return false;
+    } finally {
+      saving.delete(m);
+    }
+    render();
+    return true;
+  };
+
   const close = (): void => {
+    if (u.menu?.title) void saveName(u.menu);
     const gone = u.menu?.done?.closes === true;
     u.menu = null;
     render();
@@ -106,15 +156,30 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (!b || !h.el.contains(b)) return;
     const a = b.dataset['a'];
     if (a === 'chatmenu') return void open();
+    if (a === 'retitle') return void open(true);
     const m = u.menu;
     if (!m) return;
     const step = m.step === 'done' ? '' : m.step;
     if (a === 'cmx') return close();
+    if (a === 'cmjoin') {
+      const go = h.ctx().older?.('chat-all');
+      close();
+      return typeof go === 'function' ? go() : undefined;
+    }
     if (a === 'cmundo') return void undo(m);
     if (a === 'cmyes' && step) return void run(m, step);
     if (a === 'cmwho' && step) return void run(m, step, b.dataset['id'] ?? '');
     if (a === 'cmsave' && m.text.trim()) return void run(m, 'rename', m.text.trim());
     if (a === 'cmact' && m.facts) {
+      // a name half typed is saved first, then the line that was pressed
+      if (m.title) {
+        return void saveName(m).then((saved) => {
+          if (!saved || u.menu !== m) return;
+          m.title = false;
+          if (b.isConnected) b.click();
+          else h.el.querySelector<HTMLElement>(`[data-a="cmact"][data-k="${b.dataset['k']}"]`)?.click();
+        });
+      }
       const k = b.dataset['k'] as ChatAct;
       m.err = '';
       if (k !== 'rename' && !askFor(k, m.facts) && !pickFor(k, m.facts)) return void run(m, k);

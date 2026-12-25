@@ -6,6 +6,8 @@
 //   snapshot.take / versions / restore_version             the files a run uses, and rolling back
 // A broken agent.toml never stops an agent: the last good configuration stays in agents_agent.config and is what every read here returns.
 import { accountPick } from "../../../lib/account-pick.ts";
+import { fail } from "../../../host/src/routes/errors.ts";
+import { noEffect } from "../../../kernel/src/idempotency/index.ts";
 import { capped, lineFor } from "../maker-line.ts";
 import { SPEECH_VOICES } from "../../../lib/speech.ts";
 import { loopYield } from "../../../lib/loop-budget.ts";
@@ -422,8 +424,9 @@ async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runt
     );
   if (input.role !== undefined && (input.role.length > MAX_ROLE || input.role.includes("\n")))
     raise(ctx, "validation.bad_input", `The role line is one line of up to ${MAX_ROLE} characters.`);
+  // nothing is made yet, so the same request may come again once the other agent has another name
   if (agentByName(ctx.db, name))
-    raise(ctx, "validation.duplicate", "An agent with that name already exists.", { name });
+    throw noEffect(fail("validation.duplicate", ctx.trace.traceId, { message: "An agent with that name already exists.", details: { name } }));
   if (input.projectId !== undefined && input.threadId !== undefined)
     raise(ctx, "validation.bad_input", "An agent belongs to a project or to a chat, not both.");
   // a teammate is born inside its project, so the project must be one the maker can open (closed and missing are answered alike)

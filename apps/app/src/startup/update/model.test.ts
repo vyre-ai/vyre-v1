@@ -13,6 +13,7 @@ import {
   installFailureWords,
   isNoSpace,
   NEEDS_SPACE,
+  needsSpaceWords,
   isNewer,
   markSeen,
   noteLines,
@@ -226,7 +227,10 @@ test("the wait: the countdown clock, the chats it names, and the lines for waiti
 test("a full disk gets one plain line, whatever way the shell words it; any other failure keeps its own words", () => {
   const unpack =
     "The update did not install: failed to unpack `Vyre.app/Contents/Resources/runtime/node_modules/es-toolkit/dist/set/keyBy.js` into `/private/var/folders/x`: No space left on device (os error 28)";
-  assert.equal(NEEDS_SPACE, "Your Mac needs about 1 GB free to update. Free some space and press Update now.");
+  const tail = " needs about 1 GB free to update. Free some space and press Update now.";
+  assert.equal(needsSpaceWords({ platform: "MacIntel" }), `Your Mac${tail}`);
+  assert.equal(needsSpaceWords({ platform: "Win32" }), `Your PC${tail}`);
+  assert.equal(needsSpaceWords({ platform: "Linux x86_64" }), `Your Linux computer${tail}`);
   assert.equal(installFailureWords(new Error(unpack), "x"), NEEDS_SPACE);
   assert.equal(installFailureWords(unpack, "x"), NEEDS_SPACE);
   assert.equal(

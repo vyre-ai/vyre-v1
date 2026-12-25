@@ -21,5 +21,6 @@ type Payload = {
   mailboxId: string;
   kind: "personal" | "shared" | "agent" | "service";
   address: string;
+  private?: boolean;
 };
 ```

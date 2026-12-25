@@ -2648,6 +2648,11 @@ export const syncEntities: SyncEntityConfig[] = [
         "label": null,
         "required": false
       },
+      "result": {
+        "type": "text",
+        "label": null,
+        "required": false
+      },
       "foldedInto": {
         "type": "text",
         "label": null,

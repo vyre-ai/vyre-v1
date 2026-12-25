@@ -48,7 +48,8 @@ const MESSAGES = [
     ],
   }),
   row(3, { blocks: [block("b2", { state: "waiting_approval", turnId: "tr_2", taskId: "tsk_1" })] }),
-  row(4, { author: { kind: "person", id: "usr_me" }, kind: "text", body: "Thanks, both." }),
+  row(4, { blocks: [{ type: "vault_request", v: 1, id: "b3", traceId: "t", data: { requestId: "vrq_1", name: "Stripe" } }] }),
+  row(5, { author: { kind: "person", id: "usr_me" }, kind: "text", body: "Thanks, both." }),
 ];
 
 async function open(level: string | null, guest = true, drafts?: Map<string, string>, sends = true) {
@@ -131,6 +132,9 @@ test("a guest who may write is offered sending and their own say on messages, no
   assert.deepEqual(c.acts(), ["heart", "mcopy", "msgmenu", "reply", "send"]);
   assert.equal(c.has("askc").length, 0, "a request for an OK is not theirs to answer");
   assert.equal(c.asked.includes("tasks.get"), false, "nor is it read");
+  assert.equal(c.asked.includes("engine.crew.status"), false, "who is helping is never asked for a guest: the server refuses it");
+  assert.match(c.text(), /Needs a key: Stripe/, "a missing key is a line to them, never nothing");
+  assert.equal(c.asked.some((x) => x.startsWith("vault.")), false, "and the Vault is not asked");
   assert.match(c.text(), /I wrote the plan\./);
   assert.equal(c.asked.includes("goals.get"), false, "a goal is not theirs to start, so it is not read either");
   c.room.input("field", "Hello");
@@ -142,10 +146,10 @@ test("a guest who may write is offered sending and their own say on messages, no
 test("a guest has More only on their own message: on anybody else's it would open an empty box", async () => {
   const c = await open("use");
   const more = () => findAll(c.room.tree(), (v) => v.act === "msgmenu").map((v) => v.data?.["id"]);
-  assert.deepEqual(more(), ["m4"]);
+  assert.deepEqual(more(), ["m5"]);
   await c.room.act("msgmenu", { id: "m1" });
   assert.equal(c.has("rm-mmenu").length, 0, "nor by a right click");
-  await c.room.act("msgmenu", { id: "m4" });
+  await c.room.act("msgmenu", { id: "m5" });
   const rows = findAll(c.has("rm-mmenu")[0]!, (v) => v.tag === "button").map(textOf);
   assert.deepEqual(rows, ["Edit"], "no Delete: the server refuses a guest that today");
 });
@@ -275,4 +279,15 @@ test("a message that could not be sent waits in its chat, also when the guest ha
   c.room.destroy();
   await settle();
   assert.equal((await open("use", true, drafts)).room.state.draft, "Keep me");
+});
+
+test("a file a guest pastes or drops is refused and said, and their words still send", async () => {
+  const c = await open("use");
+  assert.equal(c.room.addFiles([{ name: "shot.png" } as File]), false);
+  assert.match(c.text(), /Guests can.t send files/);
+  assert.doesNotMatch(c.text(), /shot\.png/);
+  c.room.input("field", "hello");
+  await c.room.act("send");
+  await settle();
+  assert.deepEqual(c.posted, ["hello"]);
 });

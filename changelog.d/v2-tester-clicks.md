@@ -1,0 +1,1 @@
+- The check that presses every button now knows the new home: it closes a window it opened there before it presses what is behind it, and no longer waits for a frame that page does not have.

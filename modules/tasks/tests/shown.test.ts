@@ -7,21 +7,41 @@ import { alice, newTask, owner } from "../fixtures/seed.ts";
 
 const svc = { id: "svc_host", kind: "service" as const };
 const asAlice = { id: alice.id, device: "dev_1" };
-const card = (body: string, over: Record<string, unknown> = {}) => [{ type: "email_preview", v: 1, data: { input: { draftId: "eml_1" }, outward: { subject: "Fee", body }, ...over } }];
+const card = (body: string, over: Record<string, unknown> = {}) => [
+  { type: "email_preview", v: 1, data: { input: { draftId: "eml_1" }, outward: { subject: "Fee", body }, ...over } },
+];
 
 async function held(h: Harness, blocks: unknown[]): Promise<string> {
   h.callee("gate.release", () => ({ result: {} }));
-  const made = await h.call("tasks.create", newTask({ kind: "approve", title: "Send the email?", assigned: alice, approver: alice, source: { kind: "gate", id: "hld_1" }, blocks }), svc);
+  const made = await h.call(
+    "tasks.create",
+    newTask({
+      kind: "approve",
+      title: "Send the email?",
+      assigned: alice,
+      approver: alice,
+      source: { kind: "gate", id: "hld_1" },
+      blocks,
+    }),
+    svc,
+  );
   const id = made.task.id as string;
   await h.call("tasks.working_notes.set", { taskId: id, key: "decision_id", value: "dec_1" }, svc);
   await h.call("tasks.working_notes.set", { taskId: id, key: "payload_hash", value: "h_1" }, svc);
   return id;
 }
-const read = async (h: Harness, id: string): Promise<string | undefined> => (await h.call("tasks.get", { taskId: id }, asAlice)).task.digest;
-const allow = (h: Harness, id: string, digest?: string) => h.call("tasks.act", { taskId: id, action: "approve", ...(digest ? { digest } : {}) }, asAlice);
+const read = async (h: Harness, id: string): Promise<string | undefined> =>
+  (await h.call("tasks.get", { taskId: id }, asAlice)).task.digest;
+const allow = (h: Harness, id: string, digest?: string) =>
+  h.call("tasks.act", { taskId: id, action: "approve", ...(digest ? { digest } : {}) }, asAlice);
 const released = (h: Harness): number => h.calls.filter((c) => c.cap === "gate.release").length;
-const changed = (e: unknown): boolean => (assert.equal(codeOf(e), "validation.precondition_failed"), assert.equal(reasonOf(e), "changed"), true);
-const revise = (h: Harness, id: string, body: string, payloadHash: string) => h.call("tasks.held_revise", { taskId: id, blocks: card(body), payloadHash }, svc);
+const changed = (e: unknown): boolean => (
+  assert.equal(codeOf(e), "validation.precondition_failed"),
+  assert.equal(reasonOf(e), "changed"),
+  true
+);
+const revise = (h: Harness, id: string, body: string, payloadHash: string) =>
+  h.call("tasks.held_revise", { taskId: id, blocks: card(body), payloadHash }, svc);
 
 test("a held draft carries a digest on the task and in Needs you, and Allow with it sends", async () => {
   const h = harness();
@@ -29,7 +49,10 @@ test("a held draft carries a digest on the task and in Needs you, and Allow with
   const digest = await read(h, id);
   assert.ok(digest);
   const needs = await h.call("tasks.needs_you", {}, asAlice);
-  assert.equal((needs.items as { task: { id: string; digest?: string } }[]).find((i) => i.task.id === id)!.task.digest, digest);
+  assert.equal(
+    (needs.items as { task: { id: string; digest?: string } }[]).find((i) => i.task.id === id)!.task.digest,
+    digest,
+  );
   assert.equal((await allow(h, id, digest)).task.state, "done");
   assert.equal(released(h), 1);
 });
@@ -68,10 +91,37 @@ test("a held act whose words cannot change has no digest and is allowed as befor
   assert.equal(released(h), 1);
 });
 
+test("a question that is not a message, once redrawn, is allowed only by a page that shows it as it is now", async () => {
+  const h = harness();
+  const ask = (rows: string[][]) => [{ type: "table", data: { rows }, v: 1 }];
+  const id = await held(h, ask([["Share", "Price list"]]));
+  assert.equal(await read(h, id), undefined);
+  await h.call(
+    "tasks.held_revise",
+    { taskId: id, blocks: ask([["Share", "Price list, changed"]]), payloadHash: "h_1" },
+    svc,
+  );
+  await assert.rejects(allow(h, id), changed, "a second page that still shows the first card");
+  const second = await read(h, id);
+  assert.ok(second);
+  await h.call(
+    "tasks.held_revise",
+    { taskId: id, blocks: ask([["Share", "Price list, changed twice"]]), payloadHash: "h_1" },
+    svc,
+  );
+  await assert.rejects(allow(h, id, second), changed, "read once, changed again");
+  assert.equal(released(h), 0);
+  await allow(h, id, await read(h, id));
+  assert.equal(released(h), 1);
+});
+
 test("the chat a held act was asked in is named only to someone who may open it, and the note itself is never handed out", async () => {
   const h = harness();
   const id = await held(h, card("The fee is 90."));
-  await h.call("tasks.working_notes.set", { taskId: id, key: "gate.asked_in", value: "thr_1" }, { ...svc, callerCap: "gate.hold" } as typeof svc);
+  await h.call("tasks.working_notes.set", { taskId: id, key: "gate.asked_in", value: "thr_1" }, {
+    ...svc,
+    callerCap: "gate.hold",
+  } as typeof svc);
   h.callee("threads.get", () => ({ result: {} }));
   const open = (await h.call("tasks.get", { taskId: id }, asAlice)).task;
   assert.equal(open.askThreadId, "thr_1");

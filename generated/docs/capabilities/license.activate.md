@@ -33,7 +33,7 @@ type In = {
 
 ```ts
 type Out = {
-  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  state: "none" | "active" | "grace" | "lapsed" | "dev" | "free";
 };
 ```
 

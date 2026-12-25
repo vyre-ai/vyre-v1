@@ -4,12 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { appGone, endLeftBehind, takeAppPid } from "./app-server.ts";
 import { bootReport } from "./boot-timing.ts";
 import { CaddyAdmin, CaddyRouter } from "../caddy/index.ts";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import type { DaemonConfig } from "./config.ts";
 import { startDaemon } from "./daemon.ts";
+import { cacheVersion } from "./compile-cache.ts";
 import {
   DAMAGED_EXIT,
   damagedDatabase,
@@ -21,7 +23,8 @@ import {
 } from "./damaged-db.ts";
 import type { Daemon } from "./daemon.ts";
 
-const version = process.env["VYRE_VERSION"] ?? "0.0.0-dev";
+// a server image says its version in VYRE_VERSION; the desktop app says its own in VYRE_CACHE_VERSION only, because VYRE_VERSION would also pick the server's images
+const version = cacheVersion();
 
 /** `vyred --role compute --server <address> --join <code>`: a guest computer for a Space (host/src/compute/node.ts). It holds no Space of its own. */
 async function runCompute(config: DaemonConfig): Promise<number> {
@@ -188,6 +191,7 @@ async function runCompute(config: DaemonConfig): Promise<number> {
 
 /** The start. `announce` writes the one line the desktop shell and the supervisors read once the server listens (host/src/daemon/main.ts holds its text). */
 export async function run(announce: (d: Daemon) => void): Promise<number> {
+  const app = takeAppPid();
   let config: DaemonConfig;
   try {
     config = loadConfig(process.argv.slice(2), process.env, version);
@@ -196,11 +200,14 @@ export async function run(announce: (d: Daemon) => void): Promise<number> {
     return 2;
   }
   if (config.roles.includes("compute")) return runCompute(config);
+  // before anything in the data folder is read or moved: no server of an earlier app may still work in it
+  if (app) await endLeftBehind(config.dataDir, (line) => process.stderr.write(`vyred: ${line}\n`));
+  const gone = app ? appGone(app) : undefined;
   // a database an earlier start found damaged, and still damaged: hold (damaged-db.ts) instead of starting, so nothing re-opens it in a restart loop
   const held = stillDamaged(config.dataDir);
   if (held) {
     process.stderr.write(`${held}\n`);
-    return hold(held, config.host, config.port);
+    return hold(held, config.host, config.port, gone);
   }
   let resolveStopped: () => void = () => {};
   const stopped = new Promise<void>((resolve) => {
@@ -270,6 +277,7 @@ export async function run(announce: (d: Daemon) => void): Promise<number> {
         stopping = true;
         void d.stop().finally(resolve);
       };
+      void gone?.then(stop);
       process.once("SIGTERM", stop);
       process.once("SIGINT", stop);
       // SIGBREAK is Windows' console-control signal; unlike a forced taskkill it lets

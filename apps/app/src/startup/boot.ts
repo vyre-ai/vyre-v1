@@ -18,8 +18,11 @@ export function bootScript(): string {
     `(function(){try{performance.mark("app.start");var T=${JSON.stringify(data)};var q=new URLSearchParams(location.search);var dark=false;try{dark=matchMedia("(prefers-color-scheme: dark)").matches===true;}catch(e){}` +
     `var d=null;try{d=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||"null");}catch(e){d=null;}` +
     `var sid=d&&typeof d.spaceId==="string"?d.spaceId:"";var row=d&&d.spaces&&Object.prototype.hasOwnProperty.call(d.spaces,sid)?d.spaces[sid]:null;var sk=d&&d.spaceSkin&&Object.prototype.hasOwnProperty.call(d.spaceSkin,sid)?d.spaceSkin[sid]:null;` +
-    `var id=q.get("skin")||(row&&row.skin)||sk||"system";if(!Object.prototype.hasOwnProperty.call(T,id))id=T.system?"system":"paper";var k=T[id];` +
-    `var m=q.get("mode")||(row&&(row.mode==="light"||row.mode==="dark")?row.mode:null)||k.base||(dark?"dark":"light");if(m!=="light"&&m!=="dark")m=dark?"dark":"light";` +
+    `var L=null;try{L=d&&typeof d.personId==="string"?JSON.parse(localStorage.getItem("vyre.look."+d.personId)||"null"):null;}catch(e){L=null;}` +
+    // the look this person picked on this device (Settings > Appearance, and light or dark from the menu) wins over the Space's skin
+    `var ls=L?(L.mode==="light"?L.light:L.mode==="dark"?L.dark:(dark?L.night:L.day)):null;var own=null;if(L&&Array.isArray(L.mine))for(var i=0;i<L.mine.length;i++)if(L.mine[i]&&L.mine[i].id===ls)own=L.mine[i];` +
+    `var id=q.get("skin")||(ls&&Object.prototype.hasOwnProperty.call(T,ls)?ls:null)||(row&&row.skin)||sk||"system";if(!Object.prototype.hasOwnProperty.call(T,id))id=T.system?"system":"paper";var k=T[id];` +
+    `var m=q.get("mode")||(own?own.base:null)||(!L&&row&&(row.mode==="light"||row.mode==="dark")?row.mode:null)||k.base||(dark?"dark":"light");if(m!=="light"&&m!=="dark")m=dark?"dark":"light";` +
     `var v=k[m];var r=document.documentElement,s=r.style;for(var n in v)s.setProperty(n,v[n]);s.backgroundColor=v["--rail"]||v["--win"];s.colorScheme=m;r.setAttribute("data-skin",id);r.setAttribute("data-mode",m);r.setAttribute("data-theme",m);var tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute("content",v["--rail"]||v["--win"]);window.__VYRE_THEME_AT__=performance.now();}catch(e){}})();`;
   // The load event comes before the app is usable (the deferred scripts have run, React is still hydrating), and the worker's install fetches every place and caches the scripts,
   // which compiled them again alongside startup. So the worker waits for load and for app.usable (the "vyre:usable" event mark() sends), or 5 s after load at the latest.

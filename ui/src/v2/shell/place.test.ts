@@ -21,6 +21,14 @@ test("tools and chats have places too", () => {
   assert.equal(placeOf(pane({ kind: "chat", id: "sam", title: "Sam" })), "c/sam");
 });
 
+test("an agent's page keeps that its work is open, also when it was opened from the Team list", () => {
+  assert.equal(placeOf(pane({ kind: "team", id: "agt_1", view: "work" })), "w/team/agt_1/on/work");
+  assert.deepEqual(targetOf("w/team/agt_1/on/work"), { kind: "team", id: "agt_1", view: "work" });
+  assert.deepEqual(targetOf("w/team/at/agt_1/on/work"), { kind: "team", at: "agt_1", view: "work" });
+  assert.equal(placeOf(paneFor({ kind: "team", at: "agt_1", view: "work" }, projects)), "w/team/at/agt_1/on/work");
+  assert.equal(placeOf(pane({ kind: "team", id: "agt_1" })), "w/team/agt_1");
+});
+
 test("a place opens what it names, and a place that names nothing is Home", () => {
   assert.deepEqual(targetOf("p/calls"), { kind: "project", id: "calls" });
   assert.deepEqual(targetOf("/p/calls/t/t9/"), { kind: "project", id: "calls", view: "t9" });

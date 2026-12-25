@@ -30,11 +30,13 @@ export function threadOfTab(tab: { hash?: string }): string | undefined {
 export const WORKING_REFRESH_MS = 15_000;
 export const WORKING_QUIET_MS = 1_000;
 
-/** Fill the store from engine.now: once, again a second after the Space changes, and every 15 s. Returns how to stop. */
+/** Fill the store from engine.now: once, again a second after the Space changes, and every 15 s. Returns how to stop. A Personal Space is never asked: engine.now is for teams only there. */
 export function watchWorking(src: {
+  personal: boolean;
   call(cap: string, input: unknown): Promise<unknown>;
   onInvalidate(l: () => void): () => void;
 }): () => void {
+  if (src.personal) return () => undefined;
   let stopped = false;
   let wait: ReturnType<typeof setTimeout> | null = null;
   const read = (): void => {

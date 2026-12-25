@@ -458,7 +458,7 @@ const stoppedByOf = (v: unknown): StoppedBy | undefined => {
 
 export function statusView(
   b: MessageBlock,
-  opts?: { admin?: boolean; meId?: string; nameOf?: (id: string) => string },
+  opts?: { admin?: boolean; details?: boolean; meId?: string; nameOf?: (id: string) => string },
 ): StatusView {
   const admin = opts?.admin;
   const d = dataOf(b);
@@ -599,18 +599,23 @@ export function statusView(
         retryable: false,
       };
     else {
+      // a screen with no Details to open (the new chat) says neither sentence
       const help =
-        admin === true
+        opts?.details === false
+          ? ""
+          : admin === true
           ? "If it keeps happening, open Details and use Report to send it to Vyre."
           : "If it keeps happening, open Details and tell the Space owner or an admin.";
       w = {
         ...w,
         message: "The engine stopped before it replied.",
         cause:
-          str(d.exit) !== "" ? `It stopped with an error. Try again. ${help}` : `It gave no reason. Try again. ${help}`,
+          str(d.exit) !== "" ? `It stopped with an error. Try again. ${help}`.trim() : `It gave no reason. Try again. ${help}`.trim(),
       };
     }
   }
+  // the engine's own short words, when the server sends them: they are the reason, and only without them is there none
+  if (str(d.said) !== "") w = { ...w, cause: str(d.said) };
   return {
     kind: "error",
     block: {

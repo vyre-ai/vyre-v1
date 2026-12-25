@@ -412,3 +412,45 @@ test("a link left where a sign-in file was is removed, never followed: the file 
   assert.throws(() => fs.lstatSync(f), "the link is gone");
   fs.rmSync(w.dir, { recursive: true, force: true });
 });
+
+const claudeFiles = (who: string, expiresAt: number): string =>
+  JSON.stringify({
+    ".claude/.credentials.json": JSON.stringify({
+      claudeAiOauth: { accessToken: `access-${who}`, refreshToken: `refresh-${who}`, expiresAt },
+    }),
+  });
+
+test("another Claude sign-in never starts on the file an older reply still runs on, and neither hands a mixed file back", () => {
+  const w = plan();
+  const a = placeCredentialFiles(w.dir, w.cwd, claudeFiles("A", 2_000_000_005_000));
+  const b = placeCredentialFiles(w.dir, w.cwd, claudeFiles("B", 2_000_000_000_000));
+  const f = path.join(a.home, ".claude", ".credentials.json");
+  assert.equal(fs.readFileSync(f, "utf8"), JSON.parse(claudeFiles("B", 2_000_000_000_000))[".claude/.credentials.json"]);
+  // the older reply renews, over the file the new one runs on
+  fs.writeFileSync(f, JSON.parse(claudeFiles("A2", 2_000_000_009_000))[".claude/.credentials.json"] as string);
+  assert.equal(b.changed(), null, "the new reply does not hand the old account back");
+  assert.equal(a.changed(), null);
+  a.release();
+  b.release();
+  assert.equal(fs.existsSync(f), false);
+  fs.rmSync(w.dir, { recursive: true, force: true });
+});
+
+test("a Claude sign-in renewed by one reply is kept for the next one on the same sign-in, also after the daemon died", () => {
+  const w = plan();
+  const filled = claudeFiles("A", 2_000_000_000_000);
+  const renewed = JSON.parse(claudeFiles("A2", 2_000_000_009_000))[".claude/.credentials.json"] as string;
+  const a = placeCredentialFiles(w.dir, w.cwd, filled);
+  const f = path.join(a.home, ".claude", ".credentials.json");
+  fs.writeFileSync(f, renewed);
+  const b = placeCredentialFiles(w.dir, w.cwd, filled);
+  assert.equal(fs.readFileSync(f, "utf8"), renewed);
+  assert.deepEqual(b.changed(), { ".claude/.credentials.json": renewed });
+  // nothing released, as after a crash; a newer sign-in of another account then takes its place
+  const other = placeCredentialFiles(w.dir, w.cwd, claudeFiles("B", 2_000_000_000_000));
+  assert.match(fs.readFileSync(f, "utf8"), /access-B/);
+  other.release();
+  b.release();
+  a.release();
+  fs.rmSync(w.dir, { recursive: true, force: true });
+});

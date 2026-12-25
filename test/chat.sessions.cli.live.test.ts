@@ -1,6 +1,6 @@
 // A CLI engine's own session survives a daemon restart (lane l-sessions), on the real engine, the real CLI driver and the real sandbox around a CLI process: the fake claude of
 // host/tests/fixtures/fake-cli-driver, which keeps its sessions as files in its home the way Claude Code does. A turn, a restart, and the next turn resumes the engine session the first one left;
-// a session whose files are gone starts a new one from the chat's summary and recent messages and says so in one line.
+// a session whose files are gone starts a new one from the chat's summary and recent messages, and the person sees only the answer.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -34,7 +34,7 @@ async function unlock(d: Daemon): Promise<void> {
 }
 
 test(
-  "after a daemon restart the chat's next turn resumes the engine's own session; a session whose files are gone starts a new one and says so",
+  "after a daemon restart the chat's next turn resumes the engine's own session; a session whose files are gone starts a new one, and the person sees only the answer",
   { timeout: 120_000 },
   async () => {
     const dir = seededDir();
@@ -71,7 +71,7 @@ test(
         "the same session file, still there after the restart, holds both turns",
       );
 
-      // the CLI loses the session (its files went): the next turn starts a new one and says so, once
+      // the CLI loses the session (its files went): the next turn starts a new one, and nothing about it is shown in the chat
       await d.stop();
       fs.rmSync(files[0]!);
       d = await boot(dir, null, { engineCli: cli });
@@ -91,17 +91,15 @@ test(
           .filter((b) => b.type === "turn_status" && b.data?.state === "note")
           .map((b) => b.data?.text ?? ""),
       );
-      assert.deepEqual(said, [
-        "Claude Code no longer had this chat's session, so it started a new one from the chat's summary and recent messages.",
-      ]);
+      assert.deepEqual(said, [], "no line about sessions: it is nothing a person can act on");
       const reply = msgs.filter((m) => m.author?.kind === "agent").at(-1);
-      assert.equal(reply?.body, third, "the line sits with the answer it belongs to");
+      assert.equal(reply?.body, third, "the answer is the last thing in the chat");
 
       const fourth = await post(d, threadId, agentId, "resumecheck", "ses-4");
       assert.equal(
         fourth,
         `resumed=none session=${m3[1]}`,
-        "the warm process goes on in the new session, and nothing more is said",
+        "the warm process goes on in the new session",
       );
       const later = (await call(d, "chat.messages.list", { threadId })).data.messages as Array<{
         blocks?: Array<{ type: string; data?: { state?: string } }>;
@@ -109,7 +107,7 @@ test(
       assert.equal(
         later.flatMap((m) => (m.blocks ?? []).filter((b) => b.type === "turn_status" && b.data?.state === "note"))
           .length,
-        1,
+        0,
       );
     } finally {
       await d.stop();

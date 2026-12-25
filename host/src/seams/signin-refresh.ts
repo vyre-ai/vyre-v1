@@ -56,7 +56,8 @@ const expOf = (token: string): number | undefined => {
 };
 
 /** Which CLI a file map belongs to when the caller does not know: Codex keeps `.codex/auth.json`; anything else is read the generic way (Grok). */
-export function providerOfFiles(files: Readonly<Record<string, unknown>>): "codex" | "grok" {
+export function providerOfFiles(files: Readonly<Record<string, unknown>>): "codex" | "grok" | "claude-code" {
+  if (Object.keys(files).some((k) => k.endsWith(".claude/.credentials.json"))) return "claude-code";
   return Object.keys(files).some((k) => k === ".codex/auth.json" || k.endsWith("/.codex/auth.json")) ? "codex" : "grok";
 }
 
@@ -78,6 +79,18 @@ function readCodex(files: Readonly<Record<string, string>>): SigninRead {
     identity: codexIdentity(str(tokens?.["id_token"]))?.id ?? null,
     fresh: { ...(exp !== undefined ? { exp } : {}), ...(at !== undefined ? { at } : {}) },
   };
+}
+
+/** Claude Code's own file. It names no account. */
+function readClaude(files: Readonly<Record<string, string>>): SigninRead {
+  const key = Object.keys(files).find((k) => k.endsWith(".claude/.credentials.json"));
+  if (key === undefined) return { ok: false, why: "unreadable" };
+  const j = rec(parse(files[key] ?? ""));
+  if (!j) return { ok: false, why: "unreadable" };
+  const oauth = rec(j["claudeAiOauth"]);
+  if (str(oauth?.["accessToken"]) === "" || str(oauth?.["refreshToken"]) === "") return { ok: false, why: "signed_out" };
+  const exp = ms(oauth?.["expiresAt"]);
+  return { ok: true, identity: null, fresh: exp !== undefined ? { exp } : {} };
 }
 
 const TOKEN_KEY = /token|secret|session|credential|cookie|key/i;
@@ -143,7 +156,8 @@ export function readSignin(provider: string | null, files: ReadBack): SigninRead
   if (entries.length === 0) return { ok: false, why: "unreadable" };
   if (entries.some(([, t]) => t === null)) return { ok: false, why: "signed_out" };
   const texts = files as Readonly<Record<string, string>>;
-  return (provider ?? providerOfFiles(files)) === "codex" ? readCodex(texts) : readGeneric(texts);
+  const which = provider ?? providerOfFiles(files);
+  return which === "codex" ? readCodex(texts) : which === "claude-code" ? readClaude(texts) : readGeneric(texts);
 }
 
 /** Above 0 when `a` is the newer sign-in, below 0 when it is older, 0 when the two cannot be told apart. The expiry decides first, the refresh time next. */

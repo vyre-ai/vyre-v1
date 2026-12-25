@@ -8,6 +8,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { createRelayWorkerRoute } from "../host/src/routes/relay-worker.ts";
 import { bootScript } from "../apps/app/src/startup/boot.ts";
+import { pageUntil } from "./page-until.ts";
 
 /** What the relay's phone shell registers, reduced to what matters here: it controls the page and carries every request but its own files to "the relay" (marked with a header). */
 const RELAY_WORKER = `
@@ -52,6 +53,11 @@ test("a name that moved from the relay to its own server ends up served directly
       res.end(JSON.stringify({ name: "northwind" }));
       return;
     }
+    // the moved server answers this late, as a busy one does: until then the relay's worker is still in charge, so a wait below that does not really wait fails here every time
+    if (mode === "direct" && p === "/__vyre/info.json") {
+      setTimeout(() => res.writeHead(404).end(), 300);
+      return;
+    }
     if (p === "/" || p === "/index.html") {
       res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
       res.end(mode === "relay" && !req.headers["x-via-relay"] ? relayShell : page.replace("{{M}}", mode));
@@ -78,13 +84,15 @@ test("a name that moved from the relay to its own server ends up served directly
     seen.length = 0;
     await tab.goto(`${origin}/`);
     // the old worker may still carry this first load; the page's boot retires it and reloads once
-    await tab.waitForFunction(
-      async () => {
-        const rs = await navigator.serviceWorker.getRegistrations();
-        return rs.length === 0 && !navigator.serviceWorker.controller;
-      },
-      null,
-      { timeout: 20000 },
+    // (the worker lets go of the page only with that reload, so once this is true the reload is behind us and cannot meet the one below)
+    await pageUntil(
+      tab,
+      "no worker is registered, none controls the page, and the page has loaded",
+      async () =>
+        (await navigator.serviceWorker.getRegistrations()).length === 0 &&
+        !navigator.serviceWorker.controller &&
+        document.readyState === "complete",
+      20_000,
     );
     await tab.reload();
     await tab.waitForLoadState("load");

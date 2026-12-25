@@ -1,0 +1,98 @@
+// One command cuts a beta: the next number, the What's new from what went in since the last beta, and no push line unless the public copy is good.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { BETA_LINE, cardFor, nextBeta, refusals, wentIn } from "./cut-beta.ts";
+
+test("the next beta is one more than the last published one", () => {
+  assert.deepEqual(nextBeta(["v1.9.0", "v2.0.0", "v2.0.1-beta.1", "v2.0.1-beta.2", "channel-beta"]), {
+    version: "2.0.1-beta.3",
+    previous: "2.0.1-beta.2",
+  });
+});
+
+test("after a release the next beta is the first of the next patch", () => {
+  assert.deepEqual(nextBeta(["v2.0.1-beta.3", "v2.0.1"]), { version: "2.0.2-beta.1", previous: "2.0.1" });
+  assert.throws(() => nextBeta(["channel-beta"]), /no published version/);
+});
+
+function repo(): { root: string; write: (name: string, text: string) => void; commit: (at: number) => string } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cut-"));
+  const git = (args: string[], env: Record<string, string> = {}): string =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+  git(["init", "-q"]);
+  fs.mkdirSync(path.join(root, "changelog.d"));
+  return {
+    root,
+    write: (name, text) => fs.writeFileSync(path.join(root, "changelog.d", name), text),
+    commit: (at) => {
+      const date = `${1_700_000_000 + at} +0000`;
+      git(["add", "-A"]);
+      git(["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x", "--allow-empty"], {
+        GIT_AUTHOR_DATE: date,
+        GIT_COMMITTER_DATE: date,
+      });
+      return git(["rev-parse", "HEAD"]);
+    },
+  };
+}
+
+test("only what went in since the last beta is told, newest first, also a line added to an older note", () => {
+  const r = repo();
+  r.write("README.md", "- not a note\n");
+  r.write("old.md", "- Old work.\n\n## What's new\n\n- Told last time.\n");
+  r.write("grown.md", "- Grown.\n\n## What's new\n\n- Told last time too.\n");
+  const since = r.commit(1);
+  r.write("grown.md", "- Grown.\n\n## What's new\n\n- Told last time too.\n- A line added since.\n");
+  r.commit(2);
+  r.write("files.md", "- Files: upload works.\n\n## What's new\n\n- Drop a file on a chat to send it.\n");
+  r.write("quiet.md", "- Server: a slow read is faster.\n");
+  const to = r.commit(3);
+  assert.deepEqual(wentIn(r.root, since, to), [
+    { name: "files", whatsNew: ["Drop a file on a chat to send it."], entry: "Files: upload works." },
+    { name: "quiet", whatsNew: [], entry: "Server: a slow read is faster." },
+    { name: "grown", whatsNew: ["A line added since."], entry: "" },
+  ]);
+});
+
+test("the card says it is a beta, takes one line from each piece before a second, and names what has no line", () => {
+  const piece = (name: string, ...whatsNew: string[]) => ({ name, whatsNew, entry: `${name} entry.` });
+  const card = cardFor([
+    piece("a", "A one.", "A two.", "A three."),
+    piece("b", "B one."),
+    { name: "c", whatsNew: [], entry: "Tests clean up." },
+    piece("d", "D one.", "x".repeat(141)),
+    piece("e", "E one."),
+    piece("f", "F one."),
+  ]);
+  assert.deepEqual(card.lines, [BETA_LINE, "A one.", "B one.", "D one.", "E one.", "F one."]);
+  assert.deepEqual(card.left, ["A two.", "x".repeat(141), "A three."]);
+  assert.deepEqual(card.silent, ["c"]);
+});
+
+test("a piece without a line gives the first sentence of its change note, unless it is about our own checks", () => {
+  const note = (name: string, entry: string) => ({ name, whatsNew: [], entry });
+  const card = cardFor([
+    note("a", "Chat: Stop works with a normal press. The rest is for engineers."),
+    note("b", "Tests now clean up after themselves."),
+    note("c", "Before a release, a browser walks the first chat."),
+    { name: "d", whatsNew: ["Upload a file by dropping it."], entry: "Files: upload." },
+    note("e", `${"y".repeat(141)}.`),
+  ]);
+  assert.deepEqual(card.lines, [BETA_LINE, "Upload a file by dropping it.", "Chat: Stop works with a normal press."]);
+  assert.deepEqual(card.borrowed, ["Chat: Stop works with a normal press."]);
+  assert.deepEqual(card.silent, ["b", "c", "e"]);
+});
+
+test("no push line for a copy that failed a check or does not follow the last published one", () => {
+  const good = "== 4. public commit abc\n8 files, 4 cached, 0 failed, 0 with skipped tests\n";
+  assert.deepEqual(refusals(good, "prev1", "prev1"), []);
+  assert.match(refusals(good, "older", "prev1").join(), /does not follow/);
+  assert.match(refusals("FAIL standard\n", "p", "p").join(), /a check failed/);
+  assert.match(refusals("standard     FAIL     6s\n8 files, 0 failed\n", "p", "p").join(), /a check failed/);
+  assert.match(refusals("8 files, 0 cached, 2 failed, 0 with\n", "p", "p").join(), /a check failed/);
+  assert.match(refusals("== 7. release tests\n", "p", "p").join(), /did not report/);
+});

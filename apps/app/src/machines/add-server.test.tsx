@@ -1,8 +1,11 @@
 // Add a server, the one flow (Console, Machines and Settings, This device): the one command, the steps of the sheet, and which capabilities each scope calls.
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AddServerSheet, addCalls } from "./AddServer.tsx";
+import { createRoot } from "test-renderer";
+import { AddServerSheet, addCalls, lacksLicense, useAddServer } from "./AddServer.tsx";
 import {
   addressKind,
   emptySheet,
@@ -213,4 +216,48 @@ test("one flow, two scopes: an admin adds a server the Space holds, a person add
     "network.server_join_code",
     "the Console of a Team Space is never a Personal Space",
   );
+});
+
+test("without a license the sheet says what the server said, and any other failure says to try again", async () => {
+  const refused = async (e: Error): Promise<string> => {
+    let add!: ReturnType<typeof useAddServer>;
+    const call = async (): Promise<unknown> => Promise.reject(e);
+    const Host = (): null => {
+      add = useAddServer({ call, scope: "mine", personal: true, reload: noop, startOpen: true, clock: () => 0 });
+      return null;
+    };
+    const root = createRoot();
+    await act(async () => root.render(<Host />));
+    await act(async () => add.setNickname("home-box"));
+    await act(async () => add.make());
+    const { error, busy } = add;
+    await act(async () => root.unmount());
+    assert.equal(busy, false);
+    return error;
+  };
+  const said = "Connecting a server needs a license.";
+  assert.equal(await refused(Object.assign(new Error(said), { code: "permission.license_required" })), said);
+  assert.equal(
+    await refused(Object.assign(new Error("ECONNRESET"), { code: "network.offline" })),
+    "Couldn't make a command. Try again.",
+  );
+});
+
+test("with no license the sheet is one sentence and one button: no name, no command", () => {
+  const html = renderToStaticMarkup(
+    <AddServerSheet sheet={emptySheet()} servers={[]} busy={false} error="" now={0} needsLicense onLicense={noop}
+      onNickname={noop} onMake={noop} onApprove={noop} onDecline={noop} onCopy={noop} onClose={noop} />,
+  );
+  assert.ok(html.includes("To add a server, this workspace needs a license."), html);
+  assert.ok(html.includes("Enter a license code"));
+  assert.ok(!html.includes("add-nickname") && !html.includes("add-make"), html);
+});
+
+test("only no license or a lapsed one asks for it", () => {
+  assert.deepEqual(["none", "lapsed", "free", "active", "grace", "dev", undefined].map((s) => lacksLicense(s)), [true, true, true, false, false, false, false]);
+});
+
+test("the license button opens Settings where the code is typed", () => {
+  const src = readFileSync(new URL("./MachinesView.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("/v2/settings?start=page%3Dgeneral,license"));
 });

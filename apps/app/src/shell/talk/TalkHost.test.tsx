@@ -292,3 +292,19 @@ test("the page hiding ends the open session; a new session first closes the one 
     assert.equal(h.ends().length, 2, "nothing open, nothing more to end");
   });
 });
+
+test("asked for the voice agents speak with, the sheet asks for an ElevenLabs key, whatever Talk listens with", async () => {
+  await withDom(async () => {
+    const w = rt("team");
+    const two = status({ mayManage: true });
+    two.providers = [...two.providers, { ...two.providers[0]!, key: "elevenlabs", name: "ElevenLabs", keyUrl: "https://elevenlabs.io/app/settings/api-keys" }];
+    const root = await mount(createRoot, <TalkSheet rt={w.rt} status={two} only="space" onDone={() => undefined} onCancel={() => undefined} />);
+    assert.match(textOf(find(root, "talk-provider")!), /ElevenLabs/);
+    assert.doesNotMatch(textOf(find(root, "talk-provider")!), /Deepgram/);
+    await typeInto(find(root, "talk-key"), KEY);
+    await press(find(root, "talk-turn-on"));
+    await flush();
+    assert.equal(w.calls[0]!.cap, "talk.space.connect");
+    assert.equal((w.calls[0]!.input as { provider: string }).provider, "elevenlabs");
+  });
+});

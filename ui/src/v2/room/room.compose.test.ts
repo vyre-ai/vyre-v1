@@ -24,10 +24,7 @@ test("the composer: the lead's face, a placeholder that names them, icon control
     assert.equal(b.attrs?.["title"], b.attrs?.["aria-label"]);
     assert.equal(textOf(b), "", "no words on an icon control");
   }
-  assert.deepEqual(
-    buttons.map((b) => b.attrs?.["aria-label"]),
-    ["Add", "Model", "AI account", "Send"],
-  );
+  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add", "Model", "AI account", "Send"]);
 });
 
 test("narrow: the lead's name leaves the composer, the face stays", async () => {
@@ -54,12 +51,7 @@ test("send posts with the chosen model and account, clears the draft, and an emp
   assert.equal(sent.length, 1);
   const { key, ...said } = sent[0]?.input as { key: string };
   assert.match(key, /^[0-9a-f]{32}$/, "the server can tell a second try from a new message");
-  assert.deepEqual(said, {
-    thread: "v3",
-    text: "Go ahead with the second wave too",
-    model: "careful",
-    account: "openai",
-  });
+  assert.deepEqual(said, { thread: "v3", text: "Go ahead with the second wave too", model: "careful", account: "openai" });
   assert.equal(room.state.draft, "");
   await settle();
   assert.match(textOf(room.tree()), /Go ahead with the second wave too/);
@@ -85,10 +77,7 @@ test("say and hint: the one composer speaks to the room", async () => {
 
 test("a send that fails gives the draft back", async () => {
   const sample = createSampleData();
-  const bad: SurfaceCtx["data"] = {
-    ...sample.data,
-    act: (a, i) => (a === "room.send" ? Promise.resolve({ ok: false }) : sample.data.act(a, i)),
-  };
+  const bad: SurfaceCtx["data"] = { ...sample.data, act: (a, i) => (a === "room.send" ? Promise.resolve({ ok: false }) : sample.data.act(a, i)) };
   const { room } = await boot({ data: bad });
   room.input("field", "keep me");
   await room.act("send");
@@ -103,11 +92,7 @@ test("the thread menu: needs you first with the question, active next, Done fold
   const heads = findAll(m, (v) => hasCls(v, "rm-sec")).map((v) => textOf(v).replace(/\d+$/, ""));
   assert.deepEqual(heads, ["Needs you", "Active", "Done"]);
   const rows = findAll(m, (v) => hasCls(v, "rm-trow"));
-  assert.deepEqual(
-    rows.map((r) => r.data?.["id"]),
-    ["v3", "replies", "list", "followup"],
-    "Done is folded away",
-  );
+  assert.deepEqual(rows.map((r) => r.data?.["id"]), ["v3", "replies", "list", "followup"], "Done is folded away");
   assert.match(textOf(rows[0] as VNode), /Send version 3 to 120 dental clinics\?/, "the question is the state line");
   assert.ok(hasCls(rows[0] as VNode, "needs"));
   assert.match(textOf(rows[2] as VNode), /Sage checking, 61 of 94/);
@@ -121,17 +106,11 @@ test("type to filter; a match in Done unfolds it", async () => {
   const { room } = await boot();
   await room.act("menu");
   room.input("filter", "bounce");
-  assert.deepEqual(
-    findAll(q(room, "rm-menu")[0] as VNode, (v) => hasCls(v, "rm-trow")).map((r) => r.data?.["id"]),
-    ["bounce"],
-  );
+  assert.deepEqual(findAll(q(room, "rm-menu")[0] as VNode, (v) => hasCls(v, "rm-trow")).map((r) => r.data?.["id"]), ["bounce"]);
   room.input("filter", "zzz");
   assert.match(textOf(q(room, "rm-menu")[0] as VNode), /No thread matches/);
   room.input("filter", "DANA");
-  assert.deepEqual(
-    findAll(q(room, "rm-menu")[0] as VNode, (v) => hasCls(v, "rm-trow")).map((r) => r.data?.["id"]),
-    ["replies"],
-  );
+  assert.deepEqual(findAll(q(room, "rm-menu")[0] as VNode, (v) => hasCls(v, "rm-trow")).map((r) => r.data?.["id"]), ["replies"]);
 });
 
 test("keyboard: arrows move, Enter opens, Escape closes and returns to the thread's name", async () => {
@@ -155,10 +134,7 @@ test("keyboard: arrows move, Enter opens, Escape closes and returns to the threa
   assert.equal(room.state.view?.thread.id, "replies");
   assert.equal(room.state.menu.open, false);
   assert.equal(room.takeFocus(), "field");
-  assert.deepEqual(
-    actions.filter((a) => a.type === "thread").map((a) => a["id"]),
-    ["v3", "replies"],
-  );
+  assert.deepEqual(actions.filter((a) => a.type === "thread").map((a) => a["id"]), ["v3", "replies"]);
   assert.equal(textOf(q(room, "rm-thread")[0] as VNode), "Replies and bookings");
 });
 
@@ -180,14 +156,7 @@ test("switching threads keeps one conversation on screen and clears 'since' for 
 });
 
 test("opening a project: the thread that needs you, else the last one, else the first that is not done", () => {
-  const t = (id: string, status: "needs" | "active" | "done") => ({
-    id,
-    name: id,
-    status,
-    state: "",
-    faces: [],
-    moved: "",
-  });
+  const t = (id: string, status: "needs" | "active" | "done") => ({ id, name: id, status, state: "", faces: [], moved: "" });
   assert.equal(pickInitial([t("a", "active"), t("b", "needs")], "a"), "b");
   assert.equal(pickInitial([t("a", "active"), t("b", "active")], "b"), "b");
   assert.equal(pickInitial([t("a", "done"), t("b", "active")], null), "b");
@@ -211,10 +180,7 @@ test("the plus starts a thread; its first message names it; it joins the list", 
   await settle();
   const names = (await sample.data.get("room.threads", { project: "calls" })) as { name: string }[];
   const name = names[0]?.name as string;
-  assert.ok(
-    name.startsWith("Plan the autumn follow-up") && name.endsWith("…") && name.length === 40,
-    "named by code from its first message",
-  );
+  assert.ok(name.startsWith("Plan the autumn follow-up") && name.endsWith("…") && name.length === 40, "named by code from its first message");
   await settle();
   assert.equal(textOf(q(room, "rm-thread")[0] as VNode), name, "the head is re-read when the thread changes");
 });
@@ -242,8 +208,7 @@ test("Continue in a new thread: under more on every message, one level only", as
 /* ---- outside text ---- */
 test("text from data is text: markup stays literal, links are made safe", async () => {
   const sample = createSampleData();
-  const evil =
-    "<img src=x onerror=alert(1)> <script>alert(2)</script> [x](javascript:alert(3)) javascript:alert(4) https://ok.example/a?b=1. data:text/html,hi";
+  const evil = '<img src=x onerror=alert(1)> <script>alert(2)</script> [x](javascript:alert(3)) javascript:alert(4) https://ok.example/a?b=1. data:text/html,hi';
   const wrapped: SurfaceCtx["data"] = {
     ...sample.data,
     get: async (q2, i) => {
@@ -263,15 +228,9 @@ test("text from data is text: markup stays literal, links are made safe", async 
   assert.equal(findAll(tree, (v) => v.tag === "img" || v.tag === "script").length, 0);
   assert.match(textOf(tree), /<img src=x onerror=alert\(1\)> <script>alert\(2\)<\/script>/);
   const links = findAll(tree, (v) => v.tag === "a");
-  assert.deepEqual(
-    links.map((a) => a.attrs?.["href"]),
-    ["https://ok.example/a?b=1"],
-  );
+  assert.deepEqual(links.map((a) => a.attrs?.["href"]), ["https://ok.example/a?b=1"]);
   assert.equal(links[0]?.attrs?.["rel"], "noopener noreferrer nofollow");
-  assert.deepEqual(
-    linkify("see javascript:alert(1) and data:text/html,x").map((s) => s.t),
-    ["text"],
-  );
+  assert.deepEqual(linkify("see javascript:alert(1) and data:text/html,x").map((s) => s.t), ["text"]);
   assert.equal(safeHref("javascript:alert(1)"), null);
   assert.equal(safeHref("//evil.example"), null);
   assert.equal(safeColor("url(javascript:1)"), null);
@@ -282,56 +241,18 @@ test("materialize: data is only ever text nodes, on* and style never pass, unsaf
   class N {
     children: unknown[] = [];
     attrs: Record<string, string> = {};
-    style = {
-      props: {} as Record<string, string>,
-      setProperty(k: string, v: string) {
-        this.props[k] = v;
-      },
-    };
+    style = { props: {} as Record<string, string>, setProperty(k: string, v: string) { this.props[k] = v; } };
     tag: string;
     text: string | undefined;
     constructor(tag: string, text?: string) {
       this.tag = tag;
       this.text = text;
     }
-    setAttribute(k: string, v: string) {
-      this.attrs[k] = v;
-    }
-    appendChild(c: unknown) {
-      this.children.push(c);
-      return c;
-    }
+    setAttribute(k: string, v: string) { this.attrs[k] = v; }
+    appendChild(c: unknown) { this.children.push(c); return c; }
   }
-  const doc = {
-    createElement: (t: string) => new N(t),
-    createElementNS: (_: string, t: string) => new N(t),
-    createTextNode: (t: string) => new N("#text", t),
-  } as unknown as Document;
-  const tree = h(
-    "div",
-    {
-      attrs: {
-        onclick: "x()",
-        ONCLICK: "x()",
-        STYLE: "background:url(x)",
-        SRCDOC: "<b>",
-        HREF: "javascript:1",
-        SRC: "https://t.example/p.gif",
-        formaction: "javascript:1",
-        poster: "x",
-        srcset: "x",
-        ping: "x",
-        background: "x",
-        "data-x": "ok",
-        class2: "ok",
-        viewBox: "0 0 1 1",
-        "ARIA-label": "ok",
-      },
-      vars: { "--face": "red", "--x": "#fff" },
-      data: { a: "1", "bad name": "2" },
-    },
-    h("a", { attrs: { href: "https://ok.example" } }, "<b>hi</b>"),
-  );
+  const doc = { createElement: (t: string) => new N(t), createElementNS: (_: string, t: string) => new N(t), createTextNode: (t: string) => new N("#text", t) } as unknown as Document;
+  const tree = h("div", { attrs: { onclick: "x()", ONCLICK: "x()", STYLE: "background:url(x)", SRCDOC: "<b>", HREF: "javascript:1", SRC: "https://t.example/p.gif", formaction: "javascript:1", poster: "x", srcset: "x", ping: "x", background: "x", "data-x": "ok", class2: "ok", viewBox: "0 0 1 1", "ARIA-label": "ok" }, vars: { "--face": "red", "--x": "#fff" }, data: { a: "1", "bad name": "2" } }, h("a", { attrs: { href: "https://ok.example" } }, "<b>hi</b>"));
   const n = materialize(doc, tree) as unknown as N;
   assert.deepEqual(Object.keys(n.attrs).sort(), ["aria-label", "class2", "data-a", "data-x", "src", "viewbox"]);
   assert.deepEqual(n.style.props, { "--x": "#fff" });
@@ -363,22 +284,14 @@ test("after destroy a room hears nothing", async () => {
 test("addresses: no credentials, no bidi controls in shown text, and the room never loads an outside picture", async () => {
   assert.equal(safeHref("https://user:pw@evil.example/x"), null);
   assert.equal(safeHref("https://user@evil.example/x"), null);
-  assert.deepEqual(linkify("go https://ok.example/‮gpj.exe now"), [
-    { t: "text", v: "go " },
-    { t: "link", v: "https://ok.example/gpj.exe", href: "https://ok.example/gpj.exe" },
-    { t: "text", v: " now" },
-  ]);
+  assert.deepEqual(linkify("go https://ok.example/‮gpj.exe now"), [{ t: "text", v: "go " }, { t: "link", v: "https://ok.example/gpj.exe", href: "https://ok.example/gpj.exe" }, { t: "text", v: " now" }]);
   assert.deepEqual(linkify("a‮b⁦c⁩d"), [{ t: "text", v: "abcd" }]);
   const sample = createSampleData();
   const wrapped: SurfaceCtx["data"] = {
     ...sample.data,
     get: async (q2, i) => {
       const r = await sample.data.get(q2, i);
-      if (q2 === "room.thread")
-        for (const m of (r as ThreadView).messages)
-          if (m.k === "m")
-            for (const b of m.blocks ?? [])
-              if (b.kind === "pictures") b.items[0] = { label: "pixel", src: "https://t.example/p.gif" };
+      if (q2 === "room.thread") for (const m of (r as ThreadView).messages) if (m.k === "m") for (const b of m.blocks ?? []) if (b.kind === "pictures") b.items[0] = { label: "pixel", src: "https://t.example/p.gif" };
       return r;
     },
   };
@@ -392,10 +305,7 @@ test("the live line follows the turns stream word by word, and the saved message
   const sample = createSampleData();
   let on: { frame(f: unknown): void } | null = null;
   const streams: string[] = [];
-  const data: SurfaceCtx["data"] = {
-    ...sample.data,
-    stream: (name, _input, h) => ((on = h), streams.push(name), { send() {}, close() {} }),
-  };
+  const data: SurfaceCtx["data"] = { ...sample.data, stream: (name, _input, h) => ((on = h), streams.push(name), { send() {}, close() {} }) };
   const { room } = await boot({ data });
   assert.deepEqual(streams, ["session.turns"]);
   assert.equal(q(room, "live").length, 0);
@@ -407,7 +317,18 @@ test("the live line follows the turns stream word by word, and the saved message
   push({ type: "text", turnId: "t1", text: "Sending the first 40 now", delta: " 40 now" });
   assert.match(textOf(q(room, "livet")[0] as VNode), /^Sending the first 40 now/);
   assert.equal(findAll(room.tree(), (v) => v.act === "stop").length, 1, "the composer offers stop while a turn writes");
-  push({ type: "end", turnId: "t1", messageId: "m" });
+  const stops = (): number => sample.log.filter((l) => l.a === "room.stop").length;
+  room.input("field", "half a thought");
+  assert.equal(room.key("field", "Escape", { repeat: true }), true, "a held key stops once, not again and again");
+  assert.equal(stops(), 0);
+  assert.equal(room.key("field", "Escape"), true);
+  await settle();
+  assert.equal(stops(), 1, "Esc stops the work");
+  assert.equal(room.state.draft, "half a thought", "and leaves what is in the box");
+  // the answer it made is in the chat as read
+  const saved = room.state.view?.messages.filter((m) => m.k === "m").at(-1)?.id;
+  push({ type: "end", turnId: "t1", messageId: saved });
   await settle();
   assert.equal(q(room, "live").length, 0);
+  assert.equal(room.key("field", "Escape"), false, "with nothing running Esc does nothing here");
 });

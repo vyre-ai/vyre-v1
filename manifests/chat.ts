@@ -81,6 +81,7 @@ const threadRow = t.obj({
   reach: t.opt(t.enm("project", "people")),
   closedBy: t.opt(t.str({ description: "Who marked it done: a person or agent id" })),
   closedHow: t.opt(t.enm("person", "work_done")),
+  result: t.opt(t.str()), // what came out of it, for a done thread; gone when it opens again
   foldedInto: t.opt(id.thread),
   // threads.list_with_state only
   line: t.opt(t.str({ maxLength: 60, description: "One line of state, in the asker's words and time" })),
@@ -385,6 +386,7 @@ export default defineManifest({
         closedAt: "datetime",
         closedBy: "text",
         closedHow: "text",
+        result: "text",
         foldedInto: "text",
       },
       "thread",
@@ -723,7 +725,7 @@ export default defineManifest({
     ),
     write("threads.close", "Mark a thread done", {
       idem: "natural",
-      in: { ...threadT, how: t.opt(t.enm("person", "work_done")) },
+      in: { ...threadT, how: t.opt(t.enm("person", "work_done")), result: t.opt(t.str({ maxLength: 300, description: "What came out, in a line" })) },
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
       emits: ["thread.closed", "message.received"],
@@ -738,7 +740,7 @@ export default defineManifest({
     }),
     write(
       "threads.archive",
-      "Archive a chat for me: it leaves my list and waits in my Archived section; the others in a group chat still see it. New messages do not bring it back, an @mention of me does",
+      "Archive a chat for me only: it leaves my list until someone @mentions me",
       {
         in: threadT,
         out: { archived: t.bool() },

@@ -531,6 +531,8 @@ export interface RunScope {
   iterationKey?: string;
   item?: unknown;
   held?: boolean;
+  /** the mark of this round or lane, the same when the loop is tried again (runs StepCall.once) */
+  once?: string;
 }
 export interface RunLink {
   runId: string;

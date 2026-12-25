@@ -24,7 +24,14 @@ const NO_ADDRESS =
   "This Space has no address another computer can reach. Set up Phone access (a vyre.run address) first, then add the server.";
 export const POLL_MS = 2000;
 
+/** No license, or one that is over: a server needs one (LICENSING.md). A state not known asks for nothing; the server is the gate. */
+export const lacksLicense = (state: unknown): boolean => state === "none" || state === "lapsed" || state === "free";
+
 export interface AddSheetProps {
+  /** The Space has no license: the sheet says so instead of making a command. */
+  needsLicense?: boolean;
+  /** Opens the place for the license code. Absent where there is no way there. */
+  onLicense?: () => void;
   sheet: Sheet;
   servers: readonly ServerInfo[];
   busy: boolean;
@@ -53,6 +60,8 @@ export function AddServerSheet({
   onCopy,
   onClose,
   onPhoneAccess,
+  needsLicense,
+  onLicense,
 }: AddSheetProps): ReactElement {
   const { phase, arrived } = phaseOf(sheet, servers);
   const reach = sheet.peer ? "public" : addressKind(sheet.address);
@@ -91,6 +100,24 @@ export function AddServerSheet({
               },
             ]
           : [{ label: "Done", testID: "add-done", primary: true, onPress: onClose }];
+  if (needsLicense)
+    return (
+      <Dialog
+        title="Add a server"
+        testID="add-server-sheet"
+        width={520}
+        onClose={onClose}
+        actions={
+          onLicense
+            ? [{ label: "Enter a license code", testID: "add-license", primary: true, onPress: onLicense }]
+            : [{ label: "Done", testID: "add-done", primary: true, onPress: onClose }]
+        }
+      >
+        <Text testID="add-needs-license" style={st.name}>
+          To add a server, this workspace needs a license.
+        </Text>
+      </Dialog>
+    );
   return (
     <Dialog title="Add a server" testID="add-server-sheet" width={520} onClose={onClose} actions={actions}>
       {error ? (
@@ -238,6 +265,7 @@ export const addCalls = (scope: AddScope, personal: boolean): { code: string; ap
         decline: "network.my_computer_decline",
       };
 export interface AddServerState {
+  needsLicense: boolean;
   sheet: Sheet | null;
   busy: boolean;
   error: string;
@@ -275,6 +303,18 @@ export function useAddServer(o: {
     },
     [],
   );
+  const [needsLicense, setNeedsLicense] = useState(false);
+  const isOpen = sheet !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    void call("license.status", {}).then(
+      (l) => {
+        if (alive.current) setNeedsLicense(lacksLicense((l as { state?: unknown } | null)?.state));
+      },
+      // not known: the sheet stays as it was, and the server refuses what may not be done
+      () => setNeedsLicense(false),
+    );
+  }, [isOpen, call]);
   useEffect(() => {
     if (!sheet?.code || sheet.approved) return undefined;
     const t = setInterval(() => {
@@ -288,8 +328,10 @@ export function useAddServer(o: {
     setError("");
     try {
       await run();
-    } catch {
-      if (alive.current) setError(fail);
+    } catch (e) {
+      // without a license trying again does not help: the server's own sentence says what does
+      const license = e instanceof Error && (e as { code?: string }).code === "permission.license_required";
+      if (alive.current) setError(license ? e.message : fail);
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -330,6 +372,7 @@ export function useAddServer(o: {
     }, "Couldn't decline it.");
   return {
     sheet,
+    needsLicense,
     busy,
     error,
     now,

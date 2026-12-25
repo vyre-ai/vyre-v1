@@ -6,6 +6,7 @@
 // and leaves the Space key epoch rotation to the admin's device, which is the only place that can wrap a new key (the server holds ciphertext only).
 import type { MembersCtx, OwnedItem, RemovalAction, RemovalKind } from "../projections.ts";
 import { DAY_MS, EXPORT_DAYS, OWNER_ROLE, me, raise, statusOf } from "../projections.ts";
+import { noPlace } from "../../../lib/words/no-place.ts";
 
 const ok = { ok: true } as const;
 
@@ -166,7 +167,7 @@ export async function reactivate(ctx: MembersCtx, input: { personId: string }) {
   if (st.status === "removed")
     raise(tid, "validation.precondition_failed", "a removed person is invited again, not reactivated");
   const covered = ctx.places?.fullFor(input.personId) ?? null;
-  if (covered !== null) raise(tid, "permission.limit", `All ${covered} places your license covers are taken. Ask Vyre to add more people, or remove someone first.`);
+  if (covered !== null) raise(tid, ...noPlace(covered, `All ${covered} places your license covers are taken. Ask Vyre to add more people, or remove someone first.`));
   ctx.db.run(`DELETE FROM members_status WHERE person_id = ?`, input.personId);
   ctx.emit("principal.reactivated", input.personId, { principalId: input.personId });
   return ok;

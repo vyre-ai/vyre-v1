@@ -13,6 +13,8 @@
 //                    in gets ONE line the first time they reply ("Connected with <name>. <Agent> is talking with <name> directly."), no words of theirs, and nothing more for that direct chat. Nothing a teammate writes counts as the person asking for anything (it is never a typed message).
 //   privacy          the message is checked against the person's private profile facts and their Mine Vault values before it leaves (the direct chat's audience is two people, so nothing private of one
 //                    goes in unless that person said it themselves in the chat they asked in).
+import { callOf, personBy } from "./people-names.ts";
+import type { Call } from "./people-names.ts";
 import { readFileSync } from "node:fs";
 import { isGoAhead } from "../../../lib/asked.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
@@ -208,26 +210,6 @@ export function decide(
 
 // ---- names ------------------------------------------------------------------------------------------------------------------------------------------
 
-type Call = (cap: string, input: unknown) => Promise<unknown>;
-const callOf =
-  (ctx: ChatCtx): Call =>
-  (cap, input) =>
-    ctx.call ? ctx.call(cap, input) : Promise.reject(new Error("no calls here"));
-
-async function person(call: Call, id: string): Promise<{ name: string; status: string } | null> {
-  try {
-    const p = (
-      (await call("access.principals.get", { principal: { kind: "person", id } })) as {
-        principal?: { name?: string; status?: string; kind?: string };
-      } | null
-    )?.principal;
-    return p && (p.kind === undefined || p.kind === "person")
-      ? { name: p.name || "A teammate", status: p.status ?? "active" }
-      : null;
-  } catch {
-    return null;
-  }
-}
 const first = (name: string): string => name.split(" ")[0] || name;
 
 /**
@@ -540,11 +522,11 @@ export async function peopleStatus(ctx: ChatCtx, input: { personIds?: string[]; 
   const call = callOf(ctx);
   const agent = ctx.principal.kind === "agent" ? ctx.principal.id : undefined;
   const self = agent !== undefined && !(await writesForPerson(call, agent));
-  const mine = (await person(call, me))?.name ?? "the person you work for";
+  const mine = (await personBy(call, me))?.name ?? "the person you work for";
   let people: Array<{ id: string; name: string }> = [];
   if (input.personIds && input.personIds.length > 0) {
     for (const id of [...new Set(input.personIds)]) {
-      const p = id === me ? null : await person(call, id);
+      const p = id === me ? null : await personBy(call, id);
       if (p && p.status === "active") people.push({ id, name: p.name });
     }
   } else {
@@ -735,7 +717,7 @@ export async function messagePerson(ctx: ChatCtx, rawInput: MessageIn) {
       agent,
       input.idempotencyKey,
     )[0];
-    if (had) return answer(ctx, had, (await person(callOf(ctx), had.teammate))?.name ?? "them", null);
+    if (had) return answer(ctx, had, (await personBy(callOf(ctx), had.teammate))?.name ?? "them", null);
   }
 
   // the same words to the same teammate a moment ago (a parked call released by a plain "send it", then asked again in the next turn) are that message, never a second one
@@ -749,12 +731,12 @@ export async function messagePerson(ctx: ChatCtx, rawInput: MessageIn) {
       body,
       ctx.now() - TWIN_MS,
     )[0];
-    if (twin) return answer(ctx, twin, (await person(callOf(ctx), twin.teammate))?.name ?? "them", null);
+    if (twin) return answer(ctx, twin, (await personBy(callOf(ctx), twin.teammate))?.name ?? "them", null);
   }
   const call = callOf(ctx);
-  const them = await person(call, input.to);
+  const them = await personBy(call, input.to);
   if (!them || them.status !== "active") raise(ctx, "validation.not_found", "That person is not in this Space.");
-  const mine = (await person(call, me))?.name ?? "Your person";
+  const mine = (await personBy(call, me))?.name ?? "Your person";
   const origin = ctx.thread && threadBy(ctx.db, ctx.thread) ? ctx.thread : null;
 
   const refusal = await privacyRefusal(ctx, {
@@ -900,7 +882,7 @@ export async function mute(ctx: ChatCtx, input: { personId: string; undo?: boole
     me,
   )[0];
   if (last) {
-    const name = (await person(callOf(ctx), me))?.name ?? "Your teammate";
+    const name = (await personBy(callOf(ctx), me))?.name ?? "Your teammate";
     quietLine(
       ctx,
       last.origin,
@@ -950,7 +932,7 @@ export async function sendDue(ctx: ChatCtx): Promise<string[]> {
     }
     sendNow(ctx, row);
     sent.push(row.id);
-    const name = (await person(call, row.teammate))?.name ?? "them";
+    const name = (await personBy(call, row.teammate))?.name ?? "them";
     quietLine(ctx, row.origin, row.agent, `Sent to ${name}: ${clip(row.body || row.card?.title || "", 120)}`, {
       dmId: row.id,
       state: "sent",
@@ -1004,7 +986,7 @@ export async function onDirectReply(
       ).length > 0
     )
       return [];
-    const who = first((await person(callOf(ctx), row.teammate))?.name ?? "your teammate");
+    const who = first((await personBy(callOf(ctx), row.teammate))?.name ?? "your teammate");
     const agentName =
       (
         (await callOf(ctx)("agents.get", { agentId: row.agent }).catch(() => null)) as {
@@ -1020,7 +1002,7 @@ export async function onDirectReply(
     ctx.db.run("UPDATE chat_agent_dm SET replied_at = ? WHERE dm = ? AND mode = 'self'", now, row.dm);
     return [m.id];
   }
-  const name = (await person(callOf(ctx), row.teammate))?.name ?? "Your teammate";
+  const name = (await personBy(callOf(ctx), row.teammate))?.name ?? "Your teammate";
   const said = m.body.trim() || (m.attachments.length > 0 ? "(sent a file)" : "");
   if (said === "") return [];
   const id = relay(ctx, row, `${first(name)} replied: ${clip(said, MAX_RELAY)}`, {
@@ -1047,7 +1029,7 @@ export async function onCardAnswered(
   if (!row || row.answeredAt !== null) return [];
   // a key request made in the person's chat is told to the agent there by the engine already (engine.key_request_answered)
   if (row.request && row.origin) return [];
-  const name = first((await person(callOf(ctx), row.teammate))?.name ?? "Your teammate");
+  const name = first((await personBy(callOf(ctx), row.teammate))?.name ?? "Your teammate");
   const title = row.card?.title ?? "your request";
   // as itself the agent's chat with the teammate is theirs: the outcome goes back to the asker's chat, never the words they typed with it (owner ruling 6 Nov, bug 34)
   const note = row.mode !== "self" && p.note?.trim() ? ` "${clip(p.note.trim(), 500)}"` : "";

@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { createSampleProvider } from "../provider/sample.ts";
 import { makeSample } from "./sample.ts";
-import type { GoalSnap } from "./queries.ts";
+import type { Activity, GoalSnap } from "./queries.ts";
 import { rig, settle } from "./rig.ts";
 
 test("the tile shows the number, the sentence, the lit line and the money in one line", async () => {
@@ -32,17 +32,10 @@ test("the tile opens the goal", async () => {
 test("the overview reads each objective against its target, the threads, what waits, what needs a person and the money", async () => {
   const r = await rig("goal");
   const h = r.html();
-  assert.match(
-    h,
-    /<dt>Progress<\/dt><dd><p>Read from the calendar\.<\/p>/,
-    "the big number says 3 of 10, so it is not said twice",
-  );
+  assert.match(h, /<dt>Progress<\/dt><dd><p>Read from the calendar\.<\/p>/, "the big number says 3 of 10, so it is not said twice");
   assert.equal(h.split("calls booked").length - 1, 1);
   assert.match(h, /<b>7\.9% of emails replied<\/b> \(19 of 240\), read from Instantly\. The line is 5%\./);
-  assert.match(
-    h,
-    /Sage is checking 94 new emails, step 6 of 10\. Otto is reading version 3 of the email, step 2 of 5\./,
-  );
+  assert.match(h, /Sage is checking 94 new emails, step 6 of 10\. Otto is reading version 3 of the email, step 2 of 5\./);
   assert.match(h, /Mira’s follow-ups are waiting for this Mac, 59 to go\./);
   assert.match(h, /You: 3 decisions\. Version 3 holds Mira\./);
   assert.match(h, /<dt>Spent<\/dt>/);
@@ -89,11 +82,7 @@ test("the funnel, an agent and an automation open where the prototype opens them
   await r.press("app", "replies");
   await r.press("agent", "mira");
   await r.press("open", "automations");
-  assert.deepEqual(r.opens, [
-    { kind: "app", id: "outreach", view: "replies" },
-    { kind: "agent", id: "mira" },
-    { kind: "tool", id: "automations" },
-  ]);
+  assert.deepEqual(r.opens, [{ kind: "app", id: "outreach", view: "replies" }, { kind: "agent", id: "mira" }, { kind: "tool", id: "automations" }]);
   r.unmount();
 });
 
@@ -120,12 +109,7 @@ test("an agent's notes open read only, and saying something to the agent sends i
   assert.match(r.html(), /Written by Mira for this goal\. You can read them, not edit them\./);
   assert.match(r.html(), /Tried subject A against B on 300 sends each/);
   await r.press("say", "mira", { i: "0" });
-  assert.deepEqual(r.actions.at(-1), {
-    type: "say",
-    to: "mira",
-    about:
-      "Tried subject A against B on 300 sends each. Expect A to keep winning until version 3 goes out. When it arrives, try it on the first 40 sends, not all 120.",
-  });
+  assert.deepEqual(r.actions.at(-1), { type: "say", to: "mira", about: "Tried subject A against B on 300 sends each. Expect A to keep winning until version 3 goes out. When it arrives, try it on the first 40 sends, not all 120." });
   assert.match(r.html(), /Sent to Mira/);
   r.unmount();
 });
@@ -143,11 +127,71 @@ test("a note about finished work is marked out of date by the data", async () =>
   r.unmount();
 });
 
-test("Activity lists what happened in plain words", async () => {
+test("Activity tells the days: a turning point stands out, quiet check-ins are one line that opens", async () => {
   const r = await rig("goal", ["tab=activity"]);
   const h = r.html();
-  assert.match(h, /Wrote version 3 of the email and asked for your OK/);
-  assert.match(h, /Monday 1 December, 09:00/);
+  assert.match(h, /<h2 class="tl-d">Today<\/h2>/);
+  assert.match(h, /<b>5 check-ins,<\/b> nothing moved/);
+  assert.match(h, /The list moves to dental clinics/);
+  assert.match(h, /Decided by you/);
+  assert.match(h, /<p><span class="v2-faces vf" data-agent="agt_helper"[^>]*title="Jordan’s Assistant"(?:(?!<\/p>).)*By you<\/p>/, "the person's change, with the face of the agent that made it");
+  assert.doesNotMatch(h, /No answer/);
+  await r.press("fold", `act:quiet:${Date.UTC(2026, 11, 16, 8)}`);
+  assert.match(r.html(), /<span>No answer<\/span>/);
+  r.unmount();
+});
+
+test("Show earlier adds the older days, and then there is nothing more to show", async () => {
+  const r = await rig("goal", ["tab=activity"]);
+  assert.doesNotMatch(r.html(), /<b>Started<\/b>/);
+  await r.press("earlier");
+  const h = r.html();
+  assert.match(h, /<b>Started<\/b>/);
+  assert.match(h, /It was 24 December/, "the first deadline is known now");
+  assert.match(h, /<b>5 check-ins,<\/b>/);
+  assert.doesNotMatch(h, /Show earlier/);
+  r.unmount();
+});
+
+test("a history that cannot be read says so, and Try again reads it", async () => {
+  const sample = makeSample();
+  const good = sample["goal.activity"] as () => unknown;
+  let down = true;
+  sample["goal.activity"] = () => {
+    if (down) throw new Error("down");
+    return good();
+  };
+  const r = await rig("goal", ["tab=activity"], "light", createSampleProvider(sample));
+  assert.match(r.html(), /The history could not be read\./);
+  down = false;
+  await r.press("again");
+  assert.match(r.html(), /The list moves to dental clinics/);
+  r.unmount();
+});
+
+test("the earlier days that cannot be read keep what is on screen and can be asked for again", async () => {
+  const sample = makeSample();
+  sample["goal.activity.earlier"] = () => {
+    throw new Error("down");
+  };
+  const r = await rig("goal", ["tab=activity"], "light", createSampleProvider(sample));
+  await r.press("earlier");
+  assert.match(r.html(), /The earlier days could not be read\. Try again\./);
+  assert.match(r.html(), /The list moves to dental clinics/);
+  assert.match(r.html(), /data-ga="earlier">Show earlier/);
+  r.unmount();
+});
+
+test("the head has the short name on every tab, the finish line opens, and the bar shows where the page does not draw it", async () => {
+  const r = await rig("goal");
+  assert.match(r.html(), /<h1>Demo calls with clinics<\/h1>/);
+  assert.match(r.html(), /Mira leads\. Ends on 31 January\./);
+  assert.doesNotMatch(r.html(), /class="g-got/);
+  assert.doesNotMatch(r.html(), /class="g-full"/);
+  await r.press("fold", "full");
+  assert.match(r.html(), /<p class="g-full">Book 10 demo calls with clinic owners by 31 January<\/p>/);
+  await r.press("tab", "plan");
+  assert.match(r.html(), /<b>3<\/b> of 10/);
   r.unmount();
 });
 
@@ -162,21 +206,16 @@ test("dark mode is the host element's data-theme", async () => {
 test("text from data never becomes markup", async () => {
   const sample = makeSample();
   const base = sample["goal.snap"] as () => GoalSnap;
-  sample["goal.snap"] = () => ({
-    ...base(),
-    sentence: "<img src=x onerror=alert(1)>",
-    names: { ...base().names, mira: "<b>Mira</b>" },
-  });
+  sample["goal.snap"] = () => ({ ...base(), sentence: "<img src=x onerror=alert(1)>", names: { ...base().names, mira: "<b>Mira</b>" } });
   const pieces = sample["goal.pieces"] as () => { title: string }[];
   const p = pieces();
   p[0]!.title = "<script>alert(1)</script>";
   sample["goal.pieces"] = () => p;
-  for (const [view, start] of [
-    ["tile", []],
-    ["goal", []],
-    ["goal", ["tab=plan"]],
-    ["goal", ["tab=board"]],
-  ] as [string, string[]][]) {
+  const history = (sample["goal.activity"] as () => Activity)();
+  const bad = "<img src=x>";
+  sample["goal.activity"] = () => ({ ...history, unit: bad, tasks: { inboxes: { title: bad, who: "agt_rook" } }, rows: [...history.rows, { at: 1, kind: "edit", text: bad }, { at: 0, kind: "board", text: `x wrote a decision: ${bad}` }] });
+  sample["session.principals"] = () => [{ id: "agt_mira", name: "<b>Mira</b>" }, { id: "agt_rook", name: bad }];
+  for (const [view, start] of [["tile", []], ["goal", []], ["goal", ["tab=activity"]], ["goal", ["tab=plan"]], ["goal", ["tab=board"]]] as [string, string[]][]) {
     const r = await rig(view, start, "light", createSampleProvider(sample));
     assert.doesNotMatch(r.html(), /<img|<script|<b>Mira<\/b>/, `${view} ${start.join(",")}`);
     r.unmount();
@@ -224,5 +263,22 @@ test("the open=spend token opens the money breakdown", async () => {
   const r = await rig("goal", ["open=spend"]);
   assert.match(r.html(), /By tool/);
   assert.match(r.html(), /By thread/);
+  r.unmount();
+});
+
+test("an open fold of quiet check-ins stays open when one more joins it", async () => {
+  const sample = makeSample();
+  const base = sample["goal.activity"] as () => Activity;
+  let one = false;
+  const day = (n: number): number => Date.UTC(2026, 11, n, 8);
+  sample["goal.activity"] = () => ({ ...base(), more: false, rows: [...(one ? [16] : []), 15, 14].map((n) => ({ at: day(n), kind: "checkin", text: "Check-in: 4 of 10. No progress for 2 check-ins.", by: "svc_goals" })) });
+  const r = await rig("goal", ["tab=activity"], "light", createSampleProvider(sample));
+  await r.press("fold", `act:quiet:${day(15)}`);
+  assert.equal(r.html().match(/<li><time>/g)?.length, 2);
+  one = true;
+  await r.press("tab", "activity");
+  assert.equal(r.html().match(/<li><time>/g)?.length, 3);
+  await r.press("fold", `act:quiet:${day(15)}`);
+  assert.doesNotMatch(r.html(), /<li><time>/, "one press closes it");
   r.unmount();
 });

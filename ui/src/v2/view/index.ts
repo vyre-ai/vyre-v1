@@ -29,7 +29,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       }
       cur.update(p);
     },
-    say: (text: string): boolean => cur.say?.(text) ?? false,
+    say: (text: string, files?: File[]): boolean => cur.say?.(text, files) ?? false,
     hint: (): string => cur.hint(),
     unmount(): void {
       cur.unmount();

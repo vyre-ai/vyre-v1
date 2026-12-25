@@ -24,10 +24,10 @@ export interface Made {
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const doing = (a: Made): string => (a.status === "working" ? `${a.name} is working.` : a.status === "paused" ? `${a.name} is paused.` : `${a.name} is ready. Tell ${a.name} what to do.`);
+const doing = (a: Made, noAi: boolean): string => (noAi ? `${a.name} is asleep. It needs an AI account.` : a.status === "working" ? `${a.name} is working.` : a.status === "paused" ? `${a.name} is paused.` : `${a.name} is ready. Tell ${a.name} what to do.`);
 const SHOWN = 3;
 
-export function beginHtml(attr: "data-act" | "data-a", made: readonly Made[] = []): string {
+export function beginHtml(attr: "data-act" | "data-a", made: readonly Made[] = [], noAi = false): string {
   const press = (k: string, t: string): string => `<button type="button" ${attr}="begin" data-b="${k}">${t}</button>`;
   const agent = press("agent", "Make an agent that\u2026");
   const goal = press("goal", "Set a goal");
@@ -35,7 +35,7 @@ export function beginHtml(attr: "data-act" | "data-a", made: readonly Made[] = [
   const head = !made.length
     ? "Tell Vyre what you want done. <span>Your agents do the work, and ask you first when it matters.</span>"
     : `Now give ${made.length === 1 ? esc(made[0]!.name) : "your agents"} a goal. <span>Say what should be true, and by when. You are asked first when it matters.</span>`;
-  const who = made.slice(0, SHOWN).map((a) => `<button type="button" class="v2-begin-who" ${attr}="begin" data-b="meet" data-id="${esc(a.id)}">${a.face}<span><b>${esc(a.name)}</b><span>${esc(doing(a))}</span></span></button>`).join("");
+  const who = made.slice(0, SHOWN).map((a) => `<button type="button" class="v2-begin-who" ${attr}="begin" data-b="meet" data-id="${esc(a.id)}">${a.face}<span><b>${esc(a.name)}</b><span>${esc(doing(a, noAi))}</span></span></button>`).join("");
   const more = made.length > SHOWN ? press("team", `All ${made.length} agents`) : "";
   const ways = made.length ? goal + agent + files : agent + goal + files;
   return `<section class="v2-begin" aria-label="Start here"><h1>${head}</h1>${who ? `<div class="v2-begin-made">${who}${more}</div>` : ""}<div>${ways}</div></section>`;

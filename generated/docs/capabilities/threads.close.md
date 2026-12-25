@@ -27,6 +27,7 @@ Mark a thread done
 type In = {
   threadId: string;
   how?: "person" | "work_done";
+  result?: string;
 };
 ```
 
@@ -78,6 +79,7 @@ type Out = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -120,6 +122,7 @@ type Out = {
   "name": "example",
   "input": {
     "how": "person",
+    "result": "example",
     "threadId": "thr_a1b2c3"
   },
   "output": {
@@ -190,6 +193,7 @@ type Out = {
         }
       ],
       "replyCount": 1,
+      "result": "example",
       "scopeId": "example",
       "scopeType": "record",
       "sharedAt": 1760000000000,

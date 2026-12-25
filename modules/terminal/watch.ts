@@ -29,6 +29,8 @@ export interface WatcherOptions {
   debounceMs?: number;
   /** How many numbered changes are kept for a viewer that was away. Default 32. */
   ring?: number;
+  /** The number the first screen gets. A watcher made anew must start above every number an earlier one gave out, or a viewer that comes back is told it is current when it is not. Default 0. */
+  first?: number;
   set?(f: () => void, ms: number): () => void;
 }
 
@@ -63,7 +65,7 @@ export function createWatcher(src: ScreenSource, o: WatcherOptions = {}): Watche
   const debounce = o.debounceMs ?? 30;
   const keep = o.ring ?? 32;
   const subs = new Set<(m: ScreenMsg) => void>();
-  let rev = 0;
+  let rev = o.first ?? 0;
   let lines: string[] | null = null;
   let meta: Meta | null = null;
   let ring: Array<{ rev: number; msg: ScreenMsg }> = [];
@@ -164,6 +166,8 @@ export function createWatcher(src: ScreenSource, o: WatcherOptions = {}): Watche
         else send(whole());
       }
       subs.add(send);
+      // what was printed between the first look and the start of the live frames has no print of its own to report it
+      if (subs.size === 1) trigger();
       return {
         stop() {
           if (!subs.delete(send)) return;

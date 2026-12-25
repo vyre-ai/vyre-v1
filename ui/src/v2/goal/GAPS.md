@@ -22,6 +22,7 @@ Status: slice 2 (the goal lane, `modules/goals`) built plan criteria and the Dec
 | 12 | `goal.snap.draft` before Go (`estimate`, `access` to learn, `rehearsal`) | an estimate of the money before Start: `{ total, parts, free }` | goals | `goals.get.draftPlan` has the steps only |
 | 13 | `goal.snap.report` | the latest `goals.report` post as `{ by, when, text }` | goals | read from `activity` of kind `report`, when one exists |
 | 14 | agent names | the surface asks `agents.list` once for the names of the lead and helpers; people show as "You" | agents, members | works: the live provider hands each answer its `call`; an agent whose name cannot be read shows as "An agent" |
+| 15 | the deadline before an edit, in `goal.activity` | the old deadline on an `extended` or `edit` row | goals | only the first deadline is kept (the `started` row), so "It was 24 December" shows only when nothing in between changed it |
 
 ## Actions
 

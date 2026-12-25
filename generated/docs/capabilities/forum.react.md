@@ -1,6 +1,6 @@
 # forum.react
 
-React or undo it. Wakes nobody
+React or undo. Wakes nobody
 
 | | |
 |---|---|
@@ -72,6 +72,12 @@ type Out = {
           failed: number;
         }>;
     };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
     reactions: Array<{
         reaction: "thanks" | "agree" | "got_it" | "funny";
         count: number;
@@ -107,6 +113,16 @@ type Out = {
         "id": "usr_a1b2c3",
         "kind": "person"
       },
+      "choices": [
+        {
+          "count": 1,
+          "mine": true,
+          "text": "example",
+          "who": [
+            "example"
+          ]
+        }
+      ],
       "createdAt": 1760000000000,
       "engine": "example",
       "files": [

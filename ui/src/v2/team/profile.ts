@@ -1,12 +1,15 @@
-// One agent's page: Threads first when there are any, About otherwise. A person's page. Every string from data goes through esc().
+// One agent's page: Threads first when there are any, About otherwise, and Work: what it did. A person's page. Every string from data goes through esc().
 import { modelName } from "../../../../lib/model-names.ts";
 import { esc } from "../esc.ts";
 import { face } from "./face.ts";
 import { initials, stateOf, statusWord } from "./list.ts";
 import type { Everyone, Person, Sheet } from "./model.ts";
 import type { Chat, Line, Model } from "./queries.ts";
+import { ago } from "./when.ts";
+import { workHtml } from "./work.ts";
+import type { Work } from "./work.ts";
 
-export type Tab = "threads" | "about";
+export type Tab = "threads" | "work" | "about";
 export interface Look {
   tab: Tab;
   now: number;
@@ -20,18 +23,11 @@ export interface Look {
   /** the models to pick from: none while they are read, "failed" when they could not be */
   models?: Model[] | "failed" | null;
   teams: string[];
+  /** what the agent did, read when Work is opened */
+  work: Work;
 }
 
 export const tabOf = (sheet: Sheet, picked: Tab | undefined): Tab => picked ?? (sheet.chats.length ? "threads" : "about");
-
-export function ago(at: number, now: number): string {
-  const min = Math.max(0, Math.round((now - at) / 60_000));
-  if (min < 1) return "Now";
-  if (min < 60) return `${min} min`;
-  if (min < 24 * 60) return `${Math.round(min / 60)} h`;
-  const d = new Date(at);
-  return `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]}`;
-}
 
 /** At the right of a row: the project it is in, else the other people in it. */
 function where(c: Chat, people: Everyone["people"]): string {
@@ -141,9 +137,9 @@ export function agentHtml(sheet: Sheet, everyone: Everyone, l: Look): string {
   const paused = w.status === "paused";
   const need = !paused && sheet.chats.some((c) => c.ask);
   const state = paused ? (w.pausedReason ? `Paused: ${w.pausedReason}` : "Paused") : need ? "Waiting for you" : statusWord(w);
-  const tabs = (["threads", "about"] as const).map((t) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? "on2" : ""}" data-a="tab" data-k="${t}">${t === "threads" ? "Threads" : "About"}</button>`).join("");
+  const tabs = (["threads", "work", "about"] as const).map((t) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? "on2" : ""}" data-a="tab" data-k="${t}">${{ threads: "Threads", work: "Work", about: "About" }[t]}</button>`).join("");
   const talk = l.tab === "threads" && !sheet.chats.length ? "" : `<button class="b1" data-a="talk">Talk to ${esc(w.name)}</button><button class="lk sm hu" data-a="huddle">Huddle</button>`;
-  return `<div class="on"><aside><span class="big">${face(w.face, 176, stateOf(w.status))}</span><span class="nmp">${esc(w.name)}</span><span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : about(sheet, everyone, l)}</div></div>`;
+  return `<div class="on"><aside><span class="big">${face(w.face, 176, stateOf(w.status))}</span><span class="nmp">${esc(w.name)}</span><span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
 }
 
 function standing(p: Person, everyone: Everyone, asking: boolean): string {

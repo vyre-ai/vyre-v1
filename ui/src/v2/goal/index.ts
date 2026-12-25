@@ -1,8 +1,10 @@
 // The goal surface: mount(el, ctx) draws the tile, the goal pane (Overview, Plan, Decisions, Activity) or the plan before Go.
 // All state lives inside mount; every effect goes through ctx.data.act; text from data is escaped in view.ts.
 import type { Surface, SurfaceCtx, SurfaceTarget } from "../surface.ts";
+import { keep } from "./keep.ts";
 import { CHECKIN } from "./queries.ts";
-import type { ActRow, Board, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
+import type { Activity, Board, Earlier, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
+import { addEarlier, joinPages } from "./timeline.ts";
 import { goalPane, newUi, planView, tile, typedDollars, typedNumber } from "./view.ts";
 import type { Data, Tab, Ui } from "./view.ts";
 
@@ -18,8 +20,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let alive = true;
   let stops: (() => void)[] = [];
   let loadedId = "";
-  let actLoaded = false;
+  let me = "";
+  let people: Record<WhoId, string> = {};
+  let reading = 0;
   let tookPending = false;
+  let drawing = false; // a field that goes because the page is drawn again was not left by the person
   let toBudget = ctx.view === "budget"; // opened by a "Raise the budget" button elsewhere
 
   const id = (): string => ctx.id ?? "calls";
@@ -30,14 +35,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   // a read the product cannot answer yet is null: the goal itself is what must be there; the rest draws as empty
   const ready = (): Data | null =>
     data.snap
-      ? ({
-          ...data,
-          now: ctx.now(),
-          pieces: data.pieces ?? [],
-          notes: data.notes ?? {},
-          board: data.board ?? { facts: [], decisions: [], questions: [] },
-          act: data.act ?? [],
-        } as Data)
+      ? ({ ...data, now: ctx.now(), pieces: data.pieces ?? [], notes: data.notes ?? {}, board: data.board ?? { facts: [], decisions: [], questions: [] }, me: me || data.snap.owner, people } as Data)
       : null;
 
   /* ---------- start tokens ---------- */
@@ -81,15 +79,16 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       el.innerHTML = loaded ? EMPTY : ""; // standard-ok: a fixed string
       return;
     }
+    const giveBack = keep(el);
+    drawing = true;
     el.innerHTML = view() === "tile" ? tile(d, ui) : view() === "plan" ? planView(d, ui) : goalPane(d, ui); // standard-ok: view.ts escapes every value from data with esc()
+    drawing = false;
     el.scrollTop = top;
+    giveBack();
   };
 
   /** Start, Pause, Carry on, the budget and the number say why when they are refused; every other action is put right by the read that follows. */
-  const control = async (
-    name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number",
-    input: Record<string, unknown> = {},
-  ): Promise<void> => {
+  const control = async (name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number", input: Record<string, unknown> = {}): Promise<void> => {
     ui.notice = "";
     try {
       await ctx.data.act(name, { id: id(), ...input });
@@ -105,38 +104,67 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     "goal.pieces": (v) => (data.pieces = v as Piece[]),
     "goal.notes": (v) => (data.notes = v as Record<WhoId, Note[]>),
     "goal.board": (v) => (data.board = v as Board),
-    "goal.activity": (v) => (data.act = v as ActRow[]),
   };
-  const names = (): string[] => [
-    "goal.snap",
-    "goal.pieces",
-    "goal.notes",
-    "goal.board",
-    ...(ui.tab === "activity" ? ["goal.activity"] : []),
-  ];
+  const names = ["goal.snap", "goal.pieces", "goal.notes", "goal.board"];
+
+  /** Who is reading, and what the people of the Space are called; without them a line says "Someone". */
+  const readPeople = async (): Promise<void> => {
+    const [who, all] = await Promise.all([ctx.data.get("session.me").catch(() => null), ctx.data.get("session.principals").catch(() => null)]); // standard-ok: the history reads without names
+    me = (who as { id?: string } | null)?.id ?? "";
+    if (Array.isArray(all)) people = Object.fromEntries((all as { id: string; name: string }[]).map((p) => [p.id, p.name]));
+  };
+  const readActivity = async (): Promise<void> => {
+    const g = id();
+    const mine = ++reading;
+    try {
+      const [v] = await Promise.all([ctx.data.get("goal.activity", { id: g }), me ? undefined : readPeople()]);
+      if (!alive || g !== id() || mine !== reading) return;
+      if (!v) throw new Error("no history");
+      data.act = joinPages(data.act, v as Activity);
+      ui.history = "";
+    } catch { // standard-ok: the page says it could not be read and offers another try
+      if (alive && g === id() && mine === reading) ui.history = "failed";
+    }
+  };
+  const showEarlier = async (): Promise<void> => {
+    const g = id();
+    const before = data.act?.rows.at(-1)?.at;
+    if (before === undefined || ui.history === "busy") return;
+    ui.history = "busy";
+    ui.notice = "";
+    draw();
+    try {
+      const page = (await ctx.data.get("goal.activity.earlier", { id: g, before })) as Earlier;
+      // when a newer page came in between and dropped the rows this one follows, it would leave a hole
+      if (alive && g === id() && data.act?.rows.at(-1)?.at === before) data.act = addEarlier(data.act, page);
+    } catch (e) {
+      if (g === id()) ui.notice = (e as { sentence?: string }).sentence ?? "The earlier days could not be read. Try again.";
+    }
+    if (g !== id()) return;
+    ui.history = "";
+    draw();
+  };
 
   async function reload(): Promise<void> {
     if (!alive) return;
     const g = id();
-    await Promise.all(
-      names().map(async (q) => {
+    await Promise.all([
+      ...(ui.tab === "activity" ? [readActivity()] : []),
+      ...names.map(async (q) => {
         try {
           const v = await ctx.data.get(q, { id: g });
           if (alive && g === id()) apply[q]!(v);
-        } catch {
-          // standard-ok: a failed read keeps what was shown
+        } catch { // standard-ok: a failed read keeps what was shown
         }
       }),
-    );
-    if (ui.tab === "activity") actLoaded = true;
+    ]);
     if (tookPending && data.snap) {
       tookPending = false;
       try {
         await ctx.data.act("goal.assign", { id: g, piece: "follow", to: data.snap.owner });
         const v = await ctx.data.get("goal.pieces", { id: g });
         if (alive) data.pieces = v as Piece[];
-      } catch {
-        // standard-ok: the token is a test affordance; a failure leaves the plan as read
+      } catch { // standard-ok: the token is a test affordance; a failure leaves the plan as read
       }
     }
     // only while it still waits for money: a window brought back later opens as it always does
@@ -158,6 +186,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         if (!alive) return;
         apply[q]!(v);
         draw();
+        // something happened in the goal while its history is open: the new rows come on top
+        if (q === "goal.snap" && ui.tab === "activity" && data.act && ui.history !== "busy") void readActivity().then(draw);
       }),
     );
     loadedId = id();
@@ -169,8 +199,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const act = async (name: string, input: Record<string, unknown>): Promise<void> => {
     try {
       await ctx.data.act(name, { id: id(), ...input });
-    } catch {
-      // standard-ok: a failed action is followed by a read that puts back what is true
+    } catch { // standard-ok: a failed action is followed by a read that puts back what is true
     }
     await reload();
   };
@@ -186,9 +215,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     if (a === "goal") open({ kind: "goal", id: id() });
     else if (a === "tab") {
       ui.tab = k as Tab;
-      if (k === "activity" && !actLoaded) void reload();
-      else draw();
-    } else if (a === "fold") {
+      draw();
+      if (k === "activity") void readActivity().then(draw);
+    } else if (a === "earlier") void showEarlier();
+    else if (a === "again") void readActivity().then(draw);
+    else if (a === "fold") {
       ui.open[k] = !ui.open[k];
       draw();
     } else if (a === "pfold") {
@@ -204,7 +235,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         ui.tab = "plan";
         draw();
       }
-    } else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
+    }
+    else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
     else if (a === "check") {
       const i = Number(k);
       if (b.dataset.scope === "plan") {
@@ -274,12 +306,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const number = ui.budEdit === "number";
     const v = number ? typedNumber(i.value) : typedDollars(i.value);
     ui.budEdit = "";
-    ui.notice =
-      save && v === null && i.value.trim()
-        ? number
-          ? "That is not a number. Type one like 3."
-          : "That is not an amount. Type one like 20."
-        : "";
+    ui.notice = save && v === null && i.value.trim() ? (number ? "That is not a number. Type one like 3." : "That is not an amount. Type one like 20.") : "";
     if (number) {
       if (save && v !== null) void control("goal.number", { value: v });
       return draw();
@@ -291,16 +318,17 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   const onKey = (e: KeyboardEvent): void => {
+    const save = e.key === "Enter";
+    if (!save && e.key !== "Escape") return;
     const t = e.target as Element | null;
-    if (t?.matches?.("[data-bud]")) {
-      if (e.key === "Enter") saveBudget(true);
-      else if (e.key === "Escape") saveBudget(false);
-    } else if (t?.matches?.("[data-lim]")) {
-      if (e.key === "Enter") saveRule(true);
-      else if (e.key === "Escape") saveRule(false);
-    }
+    const close = t?.matches?.("[data-bud]") ? saveBudget : t?.matches?.("[data-lim]") ? saveRule : undefined;
+    if (!close) return;
+    // the field closes and its button has the keyboard: the same press must not open it again
+    e.preventDefault();
+    close(save);
   };
   const onFocusOut = (e: Event): void => {
+    if (drawing) return;
     const t = e.target as Element | null;
     if (t?.matches?.("[data-bud]") && ui.budEdit) saveBudget(true);
     else if (t?.matches?.("[data-lim]") && ui.edit >= 0) saveRule(true);
@@ -311,7 +339,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     e.preventDefault();
     const i = f.querySelector("[data-addf]") as HTMLInputElement | null;
     const text = i?.value.trim() ?? "";
-    if (!text) return;
+    if (!i || !text) return;
+    i.value = "";
     const kind = /\?$/.test(text) ? "question" : /^decided\b/i.test(text) ? "decision" : "fact";
     void act("goal.board.add", { kind, text: kind === "decision" ? text.replace(/^decided:?\s*/i, "") : text });
     tell({ type: "board", kind, text });
@@ -343,7 +372,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       if (next.start) applyStart();
       if (id() !== prevId || loadedId !== id()) {
         for (const k of Object.keys(data)) delete (data as Record<string, unknown>)[k];
-        actLoaded = false;
+        ui.history = "";
+        ui.notice = "";
         loaded = false;
         subscribe();
         void reload();

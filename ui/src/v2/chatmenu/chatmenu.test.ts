@@ -9,11 +9,11 @@ const withSam = { members: [{ kind: 'person', id: 'usr_me' }, { kind: 'person', 
 const channel = { kind: 'channel', channelId: 'ch1', title: 'intake', ...withSam };
 
 test('a chat only I am in can be deleted, never left', () => {
-  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Make it a channel', 'Archive', 'Delete chat']);
+  assert.deepEqual(actsFor(facts()).map((a) => a.label), ['Rename', 'Add people', 'Archive', 'Delete chat']);
 });
 
 test('a chat with other people can be left, never deleted', () => {
-  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Make it a channel', 'Archive', 'Leave chat']);
+  assert.deepEqual(actsFor(facts(withSam)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Archive', 'Leave chat']);
 });
 
 test('a channel I am in, and one I am not in', () => {
@@ -39,7 +39,6 @@ test('each action calls the right thing', () => {
   assert.deepEqual(callFor('add', facts(withSam), 'usr_ari'), { act: 'add', input: { threadId: 'th1', personId: 'usr_ari' } });
   assert.deepEqual(callFor('add', facts(channel), 'usr_ari'), { act: 'addChannel', input: { channelId: 'ch1', personIds: ['usr_ari'] } });
   assert.deepEqual(callFor('remove', facts(channel), 'usr_sam'), { act: 'removeChannel', input: { channelId: 'ch1', personId: 'usr_sam' } });
-  assert.deepEqual(callFor('channel', facts(), 'usr_ari'), { act: 'makeChannel', input: { threadId: 'th1', personId: 'usr_ari' } });
   assert.deepEqual(callFor('delete', facts()), { act: 'delete', input: { threadId: 'th1' } });
   assert.deepEqual(callFor('join', facts(channel)), { act: 'join', input: { channelId: 'ch1' } });
 });

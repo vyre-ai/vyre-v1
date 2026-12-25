@@ -87,6 +87,10 @@ export interface HeldCardProps {
   editSubject?: boolean;
   /** "Scout stopped before Send". */
   stoppedNote?: string | undefined;
+  /** What the card says is still being read: no yes yet. */
+  waiting?: boolean;
+  /** The words changed while the card was open: a line that says so, and a button in place of Allow until they are read. */
+  changed?: { line: string; label: string; onRead(): void };
   onSend(): Promise<void>;
   onSave?(saved: HeldSaved): Promise<void>;
   /** Edit was pressed: the words in the editor are the card's words as they are now. */
@@ -128,7 +132,9 @@ export function HeldCard(p: HeldCardProps): ReactElement {
   const [denying, setDenying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [all, setAll] = useState(false);
+  /** The words "Show all" was pressed on: other words are folded again. */
+  const [allOf, setAllOf] = useState<string | null>(null);
+  const all = allOf === p.body;
   const [menu, setMenu] = useState(false);
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [agenda, setAgenda] = useState(false);
@@ -228,7 +234,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
                 Edited by you
               </Text>
             ) : null}
-            {p.onAlways && !folded && p.alwaysLabel && !editing && !denying ? (
+            {p.onAlways && !folded && !p.waiting && p.alwaysLabel && !editing && !denying ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="More"
@@ -241,7 +247,7 @@ export function HeldCard(p: HeldCardProps): ReactElement {
           </>
         }
       />
-      {menu && p.onAlways && !folded && p.alwaysLabel && !editing && !denying ? (
+      {menu && p.onAlways && !folded && !p.waiting && p.alwaysLabel && !editing && !denying ? (
         <View style={st.menu}>
           <Pressable
             accessibilityRole="button"
@@ -375,7 +381,11 @@ export function HeldCard(p: HeldCardProps): ReactElement {
             <Body text={p.body} />
           </View>
           {long ? (
-            <Pressable accessibilityRole="button" onPress={() => setAll((x) => !x)} testID={`${p.testID}-all`}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setAllOf(all ? null : p.body)}
+              testID={`${p.testID}-all`}
+            >
               <Text style={st.link}>{all ? "Show less" : "Show all"}</Text>
             </Pressable>
           ) : null}
@@ -413,11 +423,11 @@ export function HeldCard(p: HeldCardProps): ReactElement {
       ) : !editing ? (
         <CardActions
           busy={busy}
-          {...(p.stoppedNote
+          {...(p.changed || p.stoppedNote
             ? {
                 note: (
-                  <Text style={st.sub} testID={`${p.testID}-stopped`}>
-                    {p.stoppedNote}
+                  <Text style={st.sub} testID={`${p.testID}-${p.changed ? "changed" : "stopped"}`}>
+                    {p.changed?.line ?? p.stoppedNote}
                   </Text>
                 ),
               }
@@ -441,13 +451,23 @@ export function HeldCard(p: HeldCardProps): ReactElement {
           ]}
           primary={
             folded
-              ? { label: "Show all", onPress: () => setAll(true), testID: `${p.testID}-showall` }
-              : {
-                  label: "Allow",
-                  icon: <Glyph name="check" size={13} color="var(--accent-ink)" />,
-                  onPress: () => run(p.onSend, () => setDone("sent")),
-                  testID: `${p.testID}-send`,
-                }
+              ? { label: "Show all", onPress: () => setAllOf(p.body), testID: `${p.testID}-showall` }
+              : p.changed
+                ? {
+                    label: p.changed.label,
+                    onPress: () => {
+                      setError("");
+                      p.changed!.onRead();
+                    },
+                    testID: `${p.testID}-read`,
+                  }
+                : {
+                    label: "Allow",
+                    icon: <Glyph name="check" size={13} color="var(--accent-ink)" />,
+                    onPress: () => run(p.onSend, () => setDone("sent")),
+                    testID: `${p.testID}-send`,
+                    disabled: p.waiting === true,
+                  }
           }
         />
       ) : null}

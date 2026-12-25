@@ -2,8 +2,7 @@
 import { PhoneSlot, type SlotState } from "../phone-slot.ts";
 import { handle, type Env } from "../worker.ts";
 
-export const b64url = (b: ArrayBuffer | Uint8Array): string =>
-  Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
+export const b64url = (b: ArrayBuffer | Uint8Array): string => Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
 
 export interface Server {
   key: string;
@@ -14,16 +13,12 @@ async function newServer(): Promise<Server> {
   const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
   return {
     key: b64url(await crypto.subtle.exportKey("raw", pair.publicKey)),
-    sign: async (text) =>
-      b64url(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(text))),
+    sign: async (text) => b64url(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(text))),
   };
 }
 
 export async function world(o: { noAppleKey?: boolean; limiter?: (key: string) => boolean } = {}) {
-  const apns = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
+  const apns = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
   // a key made for this run; the header is put together so the secret scan does not take this file for a real key
   const fence = (end: string) => `-----${end} ${["PRIVATE", "KEY"].join(" ")}-----`;
   const pem = `${fence("BEGIN")}\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", apns.privateKey)).toString("base64")}\n${fence("END")}\n`;
@@ -68,9 +63,7 @@ export async function world(o: { noAppleKey?: boolean; limiter?: (key: string) =
     now: () => clock.now,
     fetch: async (url: string, init: RequestInit) => {
       apple.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
-      return new Response(w.answer.status === 200 ? null : JSON.stringify({ reason: w.answer.reason }), {
-        status: w.answer.status,
-      });
+      return new Response(w.answer.status === 200 ? null : JSON.stringify({ reason: w.answer.reason }), { status: w.answer.status });
     },
   };
   const text = async (path: string, body: string) => {
@@ -83,8 +76,7 @@ export async function world(o: { noAppleKey?: boolean; limiter?: (key: string) =
     const message = JSON.stringify({ at: clock.now, nonce: `nonce-${++n}-abcdefgh`, ...fields });
     return { message, signature: await server.sign(`vyre-push-v1\n${path}\n${message}`) };
   };
-  const signed = async (path: string, server: Server, fields: Record<string, unknown>) =>
-    raw(path, await wire(path, server, fields));
+  const signed = async (path: string, server: Server, fields: Record<string, unknown>) => raw(path, await wire(path, server, fields));
   return Object.assign(w, {
     raw,
     text,

@@ -3,6 +3,7 @@
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef } from "./types.ts";
 import type { Made } from "../begin.ts";
+import type { OldWork } from "./old-work.ts";
 
 export type Queries = {
   /** The runtime's: who is using the Space. */
@@ -49,6 +50,8 @@ export type Queries = {
   "shell.spend": { in: { projectId: string }; out: { totalMicros: number } | null };
   /** The first-run checklist a new owner sees on home. Null: none (nothing is drawn). */
   "shell.checklist": { in: void; out: Checklist | null };
+  /** Work understood from the person's own old chats and not yet made a project or left out. Never asks the AI. */
+  "shell.old_work": { in: void; out: { work: OldWork[] } | null };
   /** Does the company have a dashboard page? Null: nothing can say, so the tab is left out. */
   "shell.dashboard": { in: void; out: { has: boolean } | null };
   /** The conversation that belongs to a project's channel. */
@@ -81,7 +84,13 @@ export type Actions = {
   "shell.away.clear": { in: void; out: void };
   "shell.checklist.dismiss": { in: void; out: void };
   /** Start a project from its name (projects.create). */
-  "shell.project.start": { in: { name: string; key: string }; out: { projectId: string } };
+  "shell.project.start": { in: { name: string; key: string }; out: { projectId: string; recordId: string } };
+  /** What finished looks like, written on the record of a project that is already there: its own id, not the project's. */
+  "shell.project.goal": { in: { recordId: string; goal: string }; out: { ok: boolean } };
+  /** The chats of a piece of old work are dealt with: it is not offered again. */
+  "shell.old_work.settle": { in: { conversationIds: string[] }; out: void };
+  /** Go on with an old chat in a live one with the Assistant. */
+  "shell.old_work.continue": { in: { conversationId: string; spaceId: string; agentId: string }; out: { threadId: string } };
   /** The catch-up was read. */
   "shell.catchup.seen": { in: { id: string }; out: void };
   /** Answer a notification on the lock screen with the word on its button ("Allow" or "Deny"). */

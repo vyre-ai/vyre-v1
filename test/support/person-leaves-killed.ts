@@ -76,7 +76,10 @@ export function leavesKilled(point: string, what: string): void {
     const up = (next = await boot(dir, standIn, undefined, { now: () => Date.now() }));
     assert.equal((await api(up, dana.token, "devices.sessions.list", {})).status === 200, false, "still signed in after the restart");
     assert.notEqual((await person(up, dana.personId)).status, "active", "could sign in again");
-    const again = await call(up, "tasks.act", { taskId: h["task_id"], action: "approve", idempotencyKey: "leave-yes-2" });
+    // the restart wrote on the card that it may have been done already, so the second yes says that this card was read
+    const { digest } = (await ok(up, up.token, "tasks.get", { taskId: h["task_id"] })).task;
+    assert.ok(digest, "the card was written again after the restart");
+    const again = await call(up, "tasks.act", { taskId: h["task_id"], action: "approve", digest, idempotencyKey: "leave-yes-2" });
     assert.equal(again.status, 200, `the question can be answered again: ${JSON.stringify(again.data)}`);
     const owner = rows(dir, "agents_agent").find((x) => x["id"] === agent.id)!["ownerId"];
     await waitFor(

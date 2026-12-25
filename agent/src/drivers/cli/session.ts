@@ -123,9 +123,9 @@ interface Run {
 }
 
 const ENGINE_NAME: Readonly<Record<string, string>> = { claude_code: "Claude Code", codex: "Codex", grok: "Grok" };
-/** The one line a turn says when the engine's own session was gone and it started a new one. */
-export const goneLine = (engine: string): string =>
-  `${ENGINE_NAME[engine] ?? engine} no longer had this chat's session, so it started a new one from the chat's summary and recent messages.`;
+/** What a compaction answers when the engine's own session was gone: the caller compacts from the chat itself. */
+const goneLine = (engine: string): string =>
+  `${ENGINE_NAME[engine] ?? engine} no longer had this chat's session, so the next reply starts a new one from the chat's summary and recent messages.`;
 
 const IDLE_MS = 10 * 60_000;
 const GRACE_MS = 1_500;
@@ -710,13 +710,12 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       for (;;) {
         let outcome = yield* turn(prompt, input.asker, ac.signal, false, input.wake === true);
         if (outcome === "gone") {
-          // The engine's own session is not there any more (its files went, or it never was): start a new one from the chat's summary and recent messages, and say so once.
+          // The engine's own session is not there any more (its files went, or it never was): start a new one from the chat's summary and recent messages. The person sees nothing but the answer.
           sessionId = null;
           remember(null);
           systemSent = false;
           sentContext.clear();
           fresh = true;
-          yield { type: "block", kind: "turn_status", payload: { state: "note", text: goneLine(a.id) } };
           prompt = build(first);
           outcome = yield* turn(prompt, input.asker, ac.signal);
         }

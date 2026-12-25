@@ -27,6 +27,7 @@ export type VaultLookup =
       allowedPaths?: readonly string[];
       allowedMethods?: readonly string[];
       allowedPlaces?: readonly string[];
+      signinNo?: string;
     }
   | { kind: "unknown" }
   | {
@@ -451,9 +452,18 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
       const itemId = (r.output as { itemId?: unknown } | null)?.itemId;
       if (typeof itemId !== "string") return { kind: "unknown" };
       const asker = service ? undefined : who.asker;
+      // files of a sign-in carry its number to the engine (credential-files.ts), read with them in one step
+      let signinNo: string | undefined;
+      const read = async (): Promise<string> => {
+        const both = field === "credentials" ? d.vault.signinSecret : undefined;
+        if (!both) return d.vault.secret(handle, d.space, asker);
+        const got = await both(itemId, handle, asker);
+        signinNo = got.signinNo;
+        return got.value;
+      };
       let value: string;
       try {
-        value = await d.vault.secret(handle, d.space, asker);
+        value = await read();
       } catch (first) {
         // The key is not on this node (the app was updated or restarted and has not handed it over yet): try to get it back once and read again, before the turn waits or fails
         const missing = vaultLocked(first) || (asker !== undefined && d.keyHeld !== undefined && !d.keyHeld(asker));
@@ -467,7 +477,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
           throw Object.assign(first instanceof Error ? first : new Error(String(first)), {
             details: { reason: "vault_locked" },
           });
-        value = await d.vault.secret(handle, d.space, asker);
+        value = await read();
       }
       // where the item says its key may be sent from a sandbox (vault.use names them; the sandbox proxy fills the key only toward these)
       const named = (r.output as { allowedHosts?: unknown } | null)?.allowedHosts;
@@ -481,6 +491,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
         kind: "value",
         itemId,
         value,
+        ...(signinNo ? { signinNo } : {}),
         spaceOnly: false,
         injectIntoDeployments: false,
         ...(allowedHosts.length > 0 ? { allowedHosts } : {}),

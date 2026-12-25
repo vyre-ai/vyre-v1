@@ -23,6 +23,7 @@ import { NOT_AN_INVITE, RECONNECTING } from "./failure.ts";
 import { ADDRESS_PLACEHOLDER, AddressHint } from "./Welcome.tsx";
 import { entryTarget } from "../shell/session/entry.ts";
 import type { EntryTarget } from "../shell/session/entry.ts";
+import { computerWords, sentenceStart } from "../../../../client/src/computer-words.ts";
 
 export function SpaceEntry({
   onTarget,
@@ -160,7 +161,7 @@ function SpaceEntryBody({
       setError(
         failure instanceof Error && failure.message
           ? failure.message
-          : "Couldn’t start the server on this Mac. Try again.",
+          : `Couldn’t start the server on ${computerWords().this}. Try again.`,
       );
       setWhere(null);
     } finally {
@@ -184,7 +185,7 @@ function SpaceEntryBody({
     return (
       <Panel wait>
         <Step id="space-entry-mac-starting">
-          <Working testID="space-entry-starting" title="Starting the server" line="Starting on this Mac" />
+          <Working testID="space-entry-starting" title="Starting the server" line={`Starting on ${computerWords().this}`} />
         </Step>
       </Panel>
     );
@@ -318,7 +319,7 @@ function SpaceEntryBody({
             <Choice
               testID="space-where-mac"
               icon="laptop"
-              title="This Mac"
+              title={sentenceStart(computerWords().this)}
               help="While Vyre is open"
               onPress={() => {
                 setWhere("mac");
@@ -376,11 +377,11 @@ export function MacServerOffer({ busy, onPress }: { busy: boolean; onPress(): vo
     <View>
       <Button
         testID="create-mac-server"
-        label={busy ? "Starting the server" : "Run this Mac as the Space server"}
+        label={busy ? "Starting the server" : `Run ${computerWords().this} as the Space server`}
         busy={busy}
         onPress={onPress}
       />
-      <Foot top={12}>Your team reaches it through Vyre’s relay while Vyre is open on this Mac.</Foot>
+      <Foot top={12}>Your team reaches it through Vyre’s relay while Vyre is open on {computerWords().this}.</Foot>
     </View>
   );
 }

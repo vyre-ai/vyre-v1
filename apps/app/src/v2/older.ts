@@ -46,7 +46,6 @@ const WHERE: Record<Page1, Where> = {
   "mail-new": { page: "/mail" },
   dial: { page: "/mail" },
   calendar: { page: "/mail#main=calendar" },
-  "files-all": { page: "/files" },
   records: { page: "/records", needs: ["records.delete", "records.export"] },
   "record-types": { page: "/records#screen=records.types", needs: ["schema.manage"] },
   "new-project": { page: "/records#screen=records.projects&create=true" },

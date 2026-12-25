@@ -44,6 +44,8 @@ export function desktopCors(req: IncomingMessage, res: ServerResponse): boolean 
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("access-control-allow-methods", method);
     if (list.length) res.setHeader("access-control-allow-headers", list.join(", "));
+    // the app remembers this yes for ten minutes, the most its browser keeps; without it every question to a server far away takes two visits
+    res.setHeader("access-control-max-age", "600");
     res.setHeader("vary", "Origin, Access-Control-Request-Method, Access-Control-Request-Headers");
     res.writeHead(204);
     res.end();

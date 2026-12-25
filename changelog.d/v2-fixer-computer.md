@@ -1,0 +1,1 @@
+- When a computer is too full to update, the message names the kind of computer you are on, not always a Mac.

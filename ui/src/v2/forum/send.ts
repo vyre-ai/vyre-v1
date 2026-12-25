@@ -51,8 +51,7 @@ export function createSender(host: SendHost, here: () => To) {
     host.setBox(to, next.text, [...next.files]);
     shown.set(keyOf(to), next.key);
   };
-  const without = (place: string, ...keys: (string | undefined)[]): Lost[] =>
-    (failed.get(place) ?? []).filter((r) => !keys.includes(r.key));
+  const without = (place: string, ...keys: (string | undefined)[]): Lost[] => (failed.get(place) ?? []).filter((r) => !keys.includes(r.key));
   /** The person emptied the box a failed send was waiting in: that send is given up. */
   const giveUp = (to: To, what: string): void => {
     const place = keyOf(to);
@@ -77,12 +76,7 @@ export function createSender(host: SendHost, here: () => To) {
   };
 
   /** Post, or reply on a post's page. The words are only cleared once they are saved. Files leave with their send, and wait with it if it fails. */
-  const write = async (
-    text: string,
-    files: Picked[] = [],
-    to: To = here(),
-    from: "box" | "shell" | "again" = "again",
-  ): Promise<"sent" | "refused" | "down"> => {
+  const write = async (text: string, files: Picked[] = [], to: To = here(), from: "box" | "shell" | "again" = "again"): Promise<"sent" | "refused" | "down"> => {
     const place = keyOf(to);
     const under = to.at;
     const what = under ? "reply" : "post";
@@ -90,43 +84,23 @@ export function createSender(host: SendHost, here: () => To) {
     if (from === "shell") giveUp(to, what);
     // the same words sent again after a failure are the same request: if the first one did arrive, Vyre saves it once.
     // The shell's box forgets the files of a send, so its words alone mean that send, files and all.
-    const again = waitingAt(place).find(
-      (r) => r.text === text && ((from === "shell" && !files.length) || sameFiles(files, r.files)),
-    );
+    const again = waitingAt(place).find((r) => r.text === text && ((from === "shell" && !files.length) || sameFiles(files, r.files)));
     const sent = again?.files ?? files;
     const key = again?.key ?? newKey();
-    const replaces =
-      from === "box" ? waitingAt(place).find((r) => r.key === shown.get(place) && r.key !== key) : undefined;
+    const replaces = from === "box" ? waitingAt(place).find((r) => r.key === shown.get(place) && r.key !== key) : undefined;
     if (replaces || shown.get(place) === key) shown.delete(place);
     const mine = { place, text, files: sent, key };
     flying.add(mine);
     const before = host.boxAt(to);
-    host.setBox(
-      to,
-      before.text,
-      before.files.filter((f) => !sent.includes(f)),
-    );
+    host.setBox(to, before.text, before.files.filter((f) => !sent.includes(f)));
     const withFiles = sent.length ? { files: sent.map(({ name, data }) => ({ name, data })) } : {};
-    const ghost: Ghost = {
-      key,
-      at: under,
-      scope: to.scope,
-      text,
-      files: sent.map((f) => f.name),
-      sentAt: host.ctx().now(),
-      before: new Set(),
-    };
+    const ghost: Ghost = { key, at: under, scope: to.scope, text, files: sent.map((f) => f.name), sentAt: host.ctx().now(), before: new Set() };
     // the words leave the box as they appear on the page; a box that says something else by now is left alone
     if (host.boxAt(to).text.trim() === text) host.setBox(to, "", host.boxAt(to).files);
     host.started(ghost);
     try {
       const answer = under
-        ? await act("forum.reply", {
-            postId: under,
-            body: text,
-            ...withFiles,
-            idempotencyKey: key,
-          } satisfies Actions["forum.reply"]["in"])
+        ? await act("forum.reply", { postId: under, body: text, ...withFiles, idempotencyKey: key } satisfies Actions["forum.reply"]["in"])
         : await act("forum.post", {
             body: text,
             ...withFiles,
@@ -151,10 +125,7 @@ export function createSender(host: SendHost, here: () => To) {
       host.ended(ghost);
       const lost: Lost = { text, files: sent, key };
       const list = without(place, replaces?.key);
-      failed.set(
-        place,
-        list.some((r) => r.key === key) ? list.map((r) => (r.key === key ? lost : r)) : [...list, lost],
-      );
+      failed.set(place, list.some((r) => r.key === key) ? list.map((r) => (r.key === key ? lost : r)) : [...list, lost]);
       offer(to);
       host.fail(what, e, () => void sendFailed(to));
       return refused(e) ? "refused" : "down";

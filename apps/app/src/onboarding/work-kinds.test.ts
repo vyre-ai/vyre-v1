@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// @reads ./ProviderLogo.tsx
+// @reads ../../../../ui/src/v2/brand-marks.ts
 import { POPULAR_ROLES, POPULAR_TOOLS, ROLES, TOOLS, TOOL_FILES, suggest } from "./work-kinds.ts";
 
 test("the list of kinds of work is broad: well over 150, across industries", () => {
@@ -37,10 +39,10 @@ test("every tool carries its own mark: an inline mark or a brand icon file that 
   assert.ok(TOOLS.length >= 250, String(TOOLS.length));
   assert.deepEqual(suggest(TOOLS, "slack", [])[0], ["Slack", "slack"]);
   const here = path.dirname(fileURLToPath(import.meta.url));
+  // the AI providers' marks live in the shared file that ProviderLogo and ui both draw from
+  const marks = ["ProviderLogo.tsx", "../../../../ui/src/v2/brand-marks.ts"].map((f) => readFileSync(path.join(here, f), "utf8"));
   const inline = new Set(
-    [
-      ...readFileSync(path.join(here, "ProviderLogo.tsx"), "utf8").matchAll(/(?:^|\s)"?([a-z0-9]+)"?:\s*\[\s*"[Mm]/g),
-    ].map((m) => m[1]),
+    marks.flatMap((text) => [...text.matchAll(/(?:^|\s)"?([a-z0-9]+)"?:\s*\[\s*"[Mm]/g)].map((m) => m[1])),
   );
   for (const [name, key] of TOOLS) {
     assert.notEqual(key, "", `${name} has no mark`);

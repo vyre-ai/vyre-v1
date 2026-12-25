@@ -4,6 +4,7 @@
 // A browser belongs to one agent (one browser per project does not exist yet: GAPS.md 1). So a project or a goal shows the browsers and terminals of the agents on it, and an agent's id shows its own.
 import type { ClosedTab, Line, ListRow, Pointer, TabInfo, TermInfo, TermView, Tone, WorkState } from "./queries.ts";
 
+import { SHOWN_LINES, plainLines } from "./term-feed.ts";
 import type { LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
 export type { LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
 
@@ -51,6 +52,13 @@ export const maps: LiveMaps = {
   },
   stream: {
     "work.frames": { cap: "work:view", path: (a) => String((a as { ws?: string }).ws ?? ""), ping: { everyMs: 5000, message: { t: "ping", seq: 0 } } },
+    "work.term.live": {
+      cap: "terminal.stream",
+      input: (i) => ({ terminalId: (i as { term: string }).term }),
+      path: (a) => (a as { ws: string }).ws,
+      hello: (a) => ({ t: "hello", ticket: (a as { ticket: string }).ticket }),
+      ping: { everyMs: 5000, message: { t: "ping", seq: 0 } },
+    },
   },
   act: {
     "work.control": { cap: "work:control" },
@@ -167,14 +175,9 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
   const answered = (project: string): Promise<WorkState | null | { failed: true }> => state(project).catch((e: unknown) => (client.refused?.(e) ? null : { failed: true as const }));
 
   const term = async (terminalId: string): Promise<TermView> => {
-    const r = (await call("terminal.read", { terminalId, lines: 400 })) as { text: string };
+    const r = (await call("terminal.read", { terminalId, lines: SHOWN_LINES })) as { text: string };
     const t = (await call("terminal.get", { terminalId }).catch(() => null)) as { terminal: Term } | null;
-    // the module hands back the screen's text: colour codes are dropped, each line is plain output
-    // eslint-disable-next-line no-control-regex
-    const plain = r.text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-    const lines: TermView["lines"] = plain.split("\n").map((l) => ["", l]);
-    while (lines.length && lines[lines.length - 1]![1] === "") lines.pop();
-    return { lines, running: t ? t.terminal.state === "running" : false };
+    return { lines: plainLines(r.text), running: t ? t.terminal.state === "running" : false };
   };
 
   const list = async (): Promise<{ line: string; rows: ListRow[] }> => {

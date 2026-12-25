@@ -1,4 +1,5 @@
 // The hooks layer around Vyre's own tools, the turn and each kind of driver (lane l-hooks). Fakes only: a recording port, a scripted provider.
+import { claudeDialog } from "../src/drivers/cli/models.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTurnEngine, scriptedProvider } from "../src/turn-engine/index.ts";
@@ -244,13 +245,21 @@ test("Claude Code is handed a generated hooks config whose commands call the vyr
   assert.deepEqual(Object.keys(cfg.hooks), ["PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"]);
   assert.equal(cfg.hooks["PreToolUse"]![0]!.hooks[0]!.command, shimCommand(stdio, "PreToolUse"));
   assert.match(cfg.hooks["PreToolUse"]![0]!.hooks[0]!.command, /mcp-shim\.mjs" "\/work\/mcp\.sock" hook PreToolUse$/);
-  assert.equal(
-    claudeCode.command({ ...opts, noTools: true }).includes("--settings"),
-    false,
-    "no tools, no hooks config",
-  );
+  const bare = claudeCode.command({ ...opts, noTools: true });
+  assert.equal("hooks" in JSON.parse(bare[bare.indexOf("--settings") + 1]!), false, "no tools, no hooks config");
   assert.equal(claudeCode.command({ ...opts, lean: true }).includes("--settings"), false);
   assert.ok(!argv.join(" ").includes("VYRE_MCP_TOKEN="), "no token in the command line");
+});
+
+test("Claude Code never throws a saved chat away by its age, however Vyre starts it", () => {
+  const days = (argv: readonly string[]): unknown => {
+    const i = argv.indexOf("--settings");
+    return i < 0 ? null : (JSON.parse(argv[i + 1]!) as { cleanupPeriodDays?: number }).cleanupPeriodDays;
+  };
+  assert.equal(days(claudeCode.command(opts)), 36500);
+  assert.equal(days(claudeCode.command({ ...opts, mcpStdio: null })), 36500, "without the hooks");
+  assert.equal(days(claudeCode.command({ ...opts, noTools: true })), 36500, "without tools");
+  assert.equal(days(claudeDialog().argv), 36500, "the list of models");
 });
 
 test("Codex gets the same file and a trusted hash for each hook, as Codex records it", () => {

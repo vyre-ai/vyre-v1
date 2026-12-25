@@ -1,0 +1,1 @@
+- Settings: Escape closes the sign-in windows of the AI accounts and a word menu right after opening them, and the focus goes back where you pressed.

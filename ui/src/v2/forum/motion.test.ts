@@ -1,7 +1,7 @@
 // How the Forum moves, seen in a real browser: what you read stays put, what you do shows at once, and "reduce motion" only fades.
 import test from "node:test";
 // @reads /ui/src/v2/forum/index.ts
-// @reads /ui/src/v2/forum/morph.ts
+// @reads /ui/src/v2/morph.ts
 // @reads /ui/src/v2/forum/motion.ts
 // @reads /ui/src/v2/forum/known.ts
 // @reads /ui/src/v2/forum/send.ts
@@ -28,16 +28,12 @@ const open = async (o: Parameters<typeof openSurface>[1] = {}) => {
   })()`);
   return s;
 };
-const hold = (s: Awaited<ReturnType<typeof open>>, fail = false) =>
-  s.page.evaluate(`Object.assign(window.__hold, { on: true, fail: ${fail} })`);
+const hold = (s: Awaited<ReturnType<typeof open>>, fail = false) => s.page.evaluate(`Object.assign(window.__hold, { on: true, fail: ${fail} })`);
 const letGo = (s: Awaited<ReturnType<typeof open>>) => s.page.evaluate("window.__hold.go()");
 /** The kinds of movement running now: "move" for anything that travels or grows, "fade" otherwise. */
 const moving = (s: Awaited<ReturnType<typeof open>>) =>
-  s.page.evaluate<string[]>(
-    `document.querySelector('.f-body').getAnimations({subtree:true}).filter((a) => a.id === "vf").map((a) => a.effect.getKeyframes().some((k) => (k.transform && k.transform !== "none") || k.clipPath) ? "move" : "fade")`,
-  );
-const top = (s: Awaited<ReturnType<typeof open>>, sel: string) =>
-  s.page.evaluate<number>(`document.querySelector('${sel}').getBoundingClientRect().top`);
+  s.page.evaluate<string[]>(`document.querySelector('.f-body').getAnimations({subtree:true}).filter((a) => a.id === "vf").map((a) => a.effect.getKeyframes().some((k) => (k.transform && k.transform !== "none") || k.clipPath) ? "move" : "fade")`);
+const top = (s: Awaited<ReturnType<typeof open>>, sel: string) => s.page.evaluate<number>(`document.querySelector('${sel}').getBoundingClientRect().top`);
 
 test("your own post is on the page as soon as you press send, and stays one post once saved", async () => {
   const s = await open({ motion: true });
@@ -80,9 +76,7 @@ test("the heart fills before the server answers, and empties again if it says no
 
 test("a redraw keeps the rows that were there, and what you are reading does not move", async () => {
   const s = await open({ size: { width: 1000, height: 420 } });
-  await s.page.evaluate(
-    "(() => { const f = document.querySelector('.v2-forum'); f.scrollTop = 200; window.__row = document.querySelector('[data-key=\"t:pst_4\"]'); })()",
-  );
+  await s.page.evaluate("(() => { const f = document.querySelector('.v2-forum'); f.scrollTop = 200; window.__row = document.querySelector('[data-key=\"t:pst_4\"]'); })()");
   const at = await top(s, '[data-key="t:pst_4"]');
   // someone else posts while you are further down
   await s.page.evaluate("window.__v2.provider.act('forum.post', { body: 'News from elsewhere', place: 'everyone' })");
@@ -109,15 +103,9 @@ test("with reduce motion nothing travels", async () => {
   const s = await open();
   await s.page.evaluate("document.querySelector('[data-open=\"pst_4\"]').click()");
   await s.waitFor(".f-br");
-  assert.deepEqual(
-    (await moving(s)).filter((k) => k === "move"),
-    [],
-  );
+  assert.deepEqual((await moving(s)).filter((k) => k === "move"), []);
   await s.say("A quiet reply.");
   await s.waitFor(".f-br:last-child");
-  assert.deepEqual(
-    (await moving(s)).filter((k) => k === "move"),
-    [],
-  );
+  assert.deepEqual((await moving(s)).filter((k) => k === "move"), []);
   await s.close();
 });

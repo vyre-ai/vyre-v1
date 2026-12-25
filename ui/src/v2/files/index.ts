@@ -1,6 +1,7 @@
 // Files: what changed lately, the folders, the connected places; open a folder; find by name. Ported from prototypes/next-things.
 // All state is inside mount(). The screen reads through ctx.data and opens things through ctx.onOpen.
 import { esc } from "../esc.ts";
+import { fromSaved } from "../saved.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { Peek } from "./preview.ts";
 import { COMPANY_NAME, COMPANY_ID, isDatabase, loadFind, loadFront, loadInside, loadName } from "./place.ts";
@@ -8,7 +9,7 @@ import { dbTable } from "./db-table.ts";
 import type { DbTable } from "./db-table.ts";
 import { loadPeople, loadPeeks, loadInsidePictures } from "./extras.ts";
 import type { Front, Inside, Node } from "./queries.ts";
-import { drives, headRow, row, sorted, tile, views } from "./view.ts";
+import { drives, headRow, noneChanged, row, sorted, tile, views } from "./view.ts";
 import { createAdding } from "./adding.ts";
 import { createActing } from "./acting.ts";
 import { createNote } from "./note.ts";
@@ -65,7 +66,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   };
 
   const bar = (title: string, many: number): string =>
-    `<div class="fbar"><div class="cr">${title}</div>${note.html()}${acting.bar()}${adding.bar()}${views(rows(many))}</div>`;
+    `<div class="fbar"><div class="cr">${title}</div>${note.html()}${views(rows(many))}${adding.bar()}${acting.bar()}</div>`;
 
   /** Where an added file goes from here: the folder that is open, else the person's own. Nowhere while finding, in a database or a list. */
   function target(): Folder | null {
@@ -96,7 +97,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const inRows = asRows.get("") ?? false;
     const list = (ns: readonly Node[], cls: string): string => (inRows ? `<div class="fl">${ns.map((n) => row(n, l)).join("")}</div>` : `<div class="${cls}">${ns.map((n) => tile(n, l)).join("")}</div>`);
     const missing = front.missing.length ? `<p class="ds7">Could not read ${front.missing.map((m) => (m === "changed" ? "what changed" : m === "pages" ? "published pages" : m)).join(" or ")}. <button class="lk" data-a="retry">Try again</button></p>` : "";
-    const changed = front.changed.length ? list(front.changed, "fg one") : `<p class="ds7">Nothing has changed yet. What your agents make shows up here.</p>`;
+    const changed = front.changed.length ? list(front.changed, "fg one") : noneChanged(front.missing);
     return `${bar("<h1>Just changed</h1>", 0)}${missing}${changed}<h2>Folders</h2>${list(front.folders, "fg")}${front.drives.length ? `<h2>Connected</h2>${drives(front.drives)}` : ""}`;
   }
 
@@ -163,6 +164,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       }
       if (step) {
         folder = null;
+        if (step.name && !step.id.includes("|")) folder = await fromSaved(ctx.data, (d) => loadInside(d, step.id));
+        if (g !== gen) return;
         draw();
         if (step.id.includes("|")) return;
         if (!step.name) step.name = await loadName(ctx.data, step.id);
@@ -173,7 +176,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         pictures(r.nodes, r.nodes.filter((n) => n.kind === "folder"), g);
         return;
       }
-      if (!front) draw();
+      if (!front) {
+        const was = await fromSaved(ctx.data, loadFront);
+        if (g !== gen) return;
+        // a part that is not saved is not a part that failed: it arrives with the Space's answer
+        if (was) front = { ...was, missing: [] };
+        draw();
+      }
       const r = await loadFront(ctx.data);
       if (g !== gen) return;
       front = r;

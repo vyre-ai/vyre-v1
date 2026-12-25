@@ -47,3 +47,6 @@ const { run } = await import("./run.ts");
 process.exitCode = await run((d) => {
   process.stdout.write(`vyred ${version} ${d.roles.join(",")} ${d.space ?? "-"} listening on ${d.url}\n`);
 });
+// everything is closed and signed off here. What a module left open (a port, a timer) would keep this empty process alive for ever, so it is ended; the unref lets one with nothing open end at once
+const { realClock } = await import("../../../kernel/src/clock/index.ts");
+realClock.setTimer(2_000, () => process.exit()).unref?.();

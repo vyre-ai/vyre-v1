@@ -27,7 +27,7 @@ export function wireHooks(h: {
           // Fail closed, as the door does: a state that cannot be read is not an active license.
           try {
             const s = (await h.call("license.status", {})) as { state?: string; notice?: string };
-            if (s.state === "active" || s.state === "grace" || s.state === "dev") return null;
+            if (s.state === "active" || s.state === "grace" || s.state === "dev" || s.state === "free") return null;
             if (s.state === "none" || s.state === "lapsed")
               return { code: s.state === "none" ? ("engine.no_license" as const) : ("engine.license" as const), reason: s.notice ?? "This Space has no active Vyre license." };
             throw new Error("the license answered with no known state");

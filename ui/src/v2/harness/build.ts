@@ -67,7 +67,7 @@ export async function build({ out }: { out?: string } = {}): Promise<{ html: str
     lines.push(`r.add(${JSON.stringify(s.name)}, ${JSON.stringify(s.name)}, { ${parts.join(", ")} });`);
   }
   lines.push("void boot(r);");
-  lines.unshift(`import ${JSON.stringify(path.join(V2, "tokens.css"))};`, `import ${JSON.stringify(path.join(V2, "file-chips.css"))};`, `import ${JSON.stringify(path.join(V2, "key-who.css"))};`, `import ${JSON.stringify(path.join(V2, "copy-context.css"))};`);
+  lines.unshift(`import ${JSON.stringify(path.join(V2, "tokens.css"))};`, `import ${JSON.stringify(path.join(V2, "file-chips.css"))};`, `import ${JSON.stringify(path.join(V2, "key-who.css"))};`, `import ${JSON.stringify(path.join(V2, "copy-context.css"))};`, `import ${JSON.stringify(path.join(V2, "at-list.css"))};`);
   const entry = path.join(cache, "entry.ts");
   fs.writeFileSync(entry, lines.join("\n") + "\n");
   const t0 = process.hrtime.bigint();

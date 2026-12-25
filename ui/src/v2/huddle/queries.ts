@@ -202,6 +202,7 @@ export type Queries = {
   "huddle.heard": { in: { id: string; text: string }; out: { ok: boolean } };
   "huddle.speaking": { in: { id: string; on: boolean }; out: { ok: boolean } };
   "huddle.read": { in: { id: string; messageId: string }; out: { ok: boolean } };
+  "huddle.voice": { in: undefined; out: { source?: "own" | "space" | "none"; speaks?: boolean; mayManage?: boolean } };
   "huddle.join": { in: { threadId: string }; out: { huddle: HuddleRoom; ice?: Ice } };
   /** Fresh relay credentials (they last 30 minutes): asked for again at half their life. null: the Space has no relay. */
   "huddle.ice": { in: { huddleId: string }; out: { ice: Ice | null } };

@@ -19,6 +19,7 @@ HTTP 502. Retryable: yes.
 - ms.user.send_message
 - resend.send_email
 - talk.connect
+- talk.read_aloud
 - talk.session
 - talk.space.connect
 - talk.speak

@@ -516,6 +516,34 @@ test("Try again runs now, not whenever the next message arrives, and a second pr
   hostSeams.setEngineHost(null);
 });
 
+test("after three failures in a row a person's Try again still runs, also for work that started by itself", async () => {
+  bindEngine(null);
+  const h = harness({ threads: THREADS });
+  const p = scriptedProvider({ script: [{ type: "error", code: "provider.down", message: "boom" }] });
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  hostSeams.setEngineHost(recording(f, p, h));
+  const engine = (await ensureRuntime(h.ctx))!;
+  engine.openThread({ id: THREAD, kind: "chat", starter: "usr_dana", agents: [{ id: "agt_intake", mode: "lead" }] });
+  for (let i = 1; i <= 3; i++) {
+    engine.wake(THREAD, "agt_intake", { about: "test", from: "usr_dana" });
+    await engine.idle(THREAD);
+  }
+  const tried = p.sessions.length;
+  engine.wake(THREAD, "agt_intake", { about: "test", from: "usr_dana" });
+  await engine.idle(THREAD);
+  assert.equal(p.sessions.length, tried, "held: a wake does not repeat the failure");
+  const last = engine.turns(THREAD).at(-1)!;
+  await until(() =>
+    h.db
+      .all("SELECT state FROM engine_turns WHERE turn_id = ?", last.id)
+      .some((r) => (r as { state: string }).state === "failed"),
+  );
+  await handlers["engine.turn.retry"]!(h.ctx as never, { turnId: last.id } as never);
+  await engine.idle(THREAD);
+  assert.equal(p.sessions.length, tried + 1, "the press is tried at once");
+  hostSeams.setEngineHost(null);
+});
+
 test("a parked turn still goes on after a restart: the Gate's answer opens the thread again, read as the person it was for", async () => {
   bindEngine(null);
   const h = harness({ threads: THREADS });

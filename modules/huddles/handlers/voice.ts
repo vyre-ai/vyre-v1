@@ -1,5 +1,5 @@
 // An agent speaks in a huddle: the floor, the budget, a sentence at a time, and the cut when a person talks over it.
-import { priceMicros } from "../../../lib/tool-prices.ts";
+import { spaceVoiceRoom } from "../../../lib/voice-budget.ts";
 import { SPEECH_MAX_CHARS, frames, fromBase64, pcmMs, sentences, speakable, toBase64, voiceFor, voicesFor } from "../../../lib/speech.ts";
 import { addSpoken, huddleById, huddleOut, liveOfThread, markSaid, needLive, partyBy, refuse, setFloor, upsertParty } from "../projections.ts";
 import type { HuddleRec, HuddlesCtx, PartyRec } from "../projections.ts";
@@ -11,20 +11,9 @@ import { speaking } from "./rooms.ts";
 export async function voiceBudget(ctx: HuddlesCtx, h: HuddleRec, chars: number): Promise<void> {
   if ((huddleById(ctx.db, h.id)?.spokenChars ?? 0) + chars > HUDDLE_SPEECH_CAP)
     refuse(ctx, "validation.precondition_failed", "This huddle has used all the speech it may. Put the rest on the screen.", "speech_cap");
-  try {
-    const at = ctx.now();
-    const limit = (await ctx.call("engine.spend.limit", { scope: "space", atMs: at })) as { micros: number | null } | null;
-    if (limit?.micros != null) {
-      const used = (await ctx.call("engine.spend.used", { scope: "space", atMs: at })) as { micros: number } | null;
-      if ((used?.micros ?? 0) + priceMicros("elevenlabs_tts", chars) > limit.micros)
-        refuse(ctx, "validation.precondition_failed", "The Space has used its AI budget for this month, so agents cannot speak now.", "over_budget");
-    }
-  } catch (e) {
-    if ((e as { error?: { details?: { reason?: string } } })?.error?.details?.reason === "over_budget") throw e;
-    // a budget that cannot be read is not a budget that has room: no voice is made until it can be
-    ctx.log.warn("huddles.say.budget_unreadable", { why: e instanceof Error ? e.message : "failed" });
-    refuse(ctx, "validation.precondition_failed", "The Space's AI budget could not be read, so agents cannot speak now.", "budget_unreadable");
-  }
+  const room = await spaceVoiceRoom((cap, input) => ctx.call(cap, input), ctx.now(), chars, (why) => ctx.log.warn("huddles.say.budget_unreadable", { why }));
+  if (room === "over_budget") refuse(ctx, "validation.precondition_failed", "The Space has used its AI budget for this month, so agents cannot speak now.", "over_budget");
+  if (room === "unreadable") refuse(ctx, "validation.precondition_failed", "The Space's AI budget could not be read, so agents cannot speak now.", "budget_unreadable");
 }
 
 

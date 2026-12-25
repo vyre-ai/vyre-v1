@@ -43,6 +43,10 @@ let port = 0;
 /** The one terminal of the Space, when a test opens one; the surface hears of a take-over only `hearAfter` ms later, as in the real app. */
 let term: { terminalId: string; name: string; host: string; agentId: string; state: string; exitCode: null; heldBy?: string } | undefined;
 let hearAfter = 0;
+/** The news of a take-over never comes: the line to the Space is slow or broken. */
+let deaf = false;
+/** A second terminal, when a test needs one. */
+let other: typeof term;
 /** How long the Space takes to answer a take-over, and whether it refuses it. */
 let takeAfter = 0;
 let refuseTake = false;
@@ -54,6 +58,9 @@ const lost = new Set<string>();
 let sageTabs = 3;
 const fire = (after = 0): void => void setTimeout(() => void page.evaluate(() => window.__fire?.()), after);
 let tickets = 0;
+/** What an ordinary read of the terminal answers, and whether the Space offers it as a live line. */
+let reads = "$ ";
+let lineOpen = false;
 
 test.before(async () => {
   const html = await buildPage();
@@ -71,16 +78,19 @@ test.before(async () => {
       case "agents.get":
         return { agent: { agentId: "agt_sage", name: "Sage" } };
       case "terminal.list":
-        return { terminals: term ? [term] : [] };
+        return { terminals: [term, other].filter((x) => x) };
       case "terminal.read":
-        return { text: "$ " };
+        return { text: reads };
+      case "terminal.stream":
+        if (!lineOpen) throw new Error("no live line");
+        return { ws: `ws://127.0.0.1:${port}/s`, ticket: `one-use-${++tickets}`, expiresAt: 1 };
       case "terminal.get":
         return { terminal: term };
       case "terminal.take_over":
         await ms(takeAfter);
         if (refuseTake) throw new Error("held by someone else");
         term!.heldBy = "usr_me";
-        fire(hearAfter);
+        if (!deaf) fire(hearAfter);
         return { terminal: term };
       case "terminal.input":
         if (term?.heldBy !== "usr_me") throw new Error("not held");
@@ -104,7 +114,16 @@ test.before(async () => {
         throw new Error("no " + cap);
     }
   });
+  page.setDefaultTimeout(5000);
   await page.goto(`http://127.0.0.1:${port}/`);
+});
+/** One test that fails leaves nothing behind for the next. */
+test.beforeEach(() => {
+  deaf = refuseTake = false;
+  hearAfter = takeAfter = 0;
+  slow.clear();
+  lost.clear();
+  term = other = undefined;
 });
 test.after(async () => {
   await browser?.close();
@@ -290,7 +309,7 @@ test("when a command does not arrive, those waiting behind it are not sent and i
   await page.click("[data-a=whand]");
   await enter("cd old");
   await enter("rm *");
-  await until(async () => /A command may not have arrived\. Check before you go on\./.test((await page.textContent(".w-cap")) ?? ""), "the words");
+  await until(async () => /2 commands may not have arrived\. Check before you go on\./.test((await page.textContent(".w-cap")) ?? ""), "the words");
   await enter("pwd");
   await until(() => sent.length > 0, "the next line");
   assert.deepEqual(sent, ["pwd\r"]);
@@ -298,6 +317,171 @@ test("when a command does not arrive, those waiting behind it are not sent and i
   slow.clear();
   lost.clear();
   term = undefined;
+});
+
+const box = (): Promise<{ value: string; from: number | null; to: number | null }> =>
+  page.evaluate(() => {
+    const i = document.querySelector<HTMLInputElement>("[data-in=term]")!;
+    return { value: i.value, from: i.selectionStart, to: i.selectionEnd };
+  });
+const warned = async (): Promise<boolean> => /A command may not have arrived\. Check before you go on\./.test((await page.textContent(".w-cap").catch(() => "")) ?? "");
+
+test("the Space said yes to the hand: it says so without waiting for the news, and a command that is lost then is told and comes back", async () => {
+  deaf = true;
+  lost.add("make\r");
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  assert.match((await page.textContent(".w-cap")) ?? "", /You have control/);
+  await enter("make");
+  await until(warned, "the words");
+  assert.deepEqual(await box(), { value: "make", from: 0, to: 4 }, "the words are back, all selected");
+  assert.deepEqual(sent, [], "it is not sent again by itself");
+  sageTabs = 6; // the panel is painted again: the words stay selected, so the next key replaces them
+  await page.evaluate(() => (document.querySelector<HTMLElement>("[data-in=term]")!.dataset["old"] = "1"));
+  await page.evaluate(() => document.querySelector<HTMLElement>("[data-a=wplus]")!.click());
+  await page.waitForSelector("[data-in=term]:not([data-old])");
+  assert.deepEqual(await box(), { value: "make", from: 0, to: 4 });
+  await page.evaluate(() => document.querySelector<HTMLElement>("[data-a=wplus]")!.click());
+  await enter("pwd");
+  await until(() => sent.length > 0, "the next line");
+  assert.deepEqual(sent, ["pwd\r"]);
+  assert.match((await page.textContent(".w-cap")) ?? "", /You have control/);
+  await page.click("[data-a=whand]");
+  await until(async () => (await page.locator("[data-a=whand].on").count()) === 0, "handed back");
+  assert.equal(await page.locator("[data-in=term]").count(), 0, "the hand gives back, it does not take again");
+});
+
+test("a lost command never replaces what is being typed", async () => {
+  slow.set("make\r", 300);
+  lost.add("make\r");
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await enter("make");
+  await page.keyboard.type("ls -");
+  await until(warned, "the words");
+  assert.deepEqual(await box(), { value: "ls -", from: 4, to: 4 });
+});
+
+const caption = async (): Promise<string> => (await page.textContent(".w-cap").catch(() => "")) ?? "";
+const holdTerminal = async (): Promise<void> => {
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+};
+
+test("two commands lost in one cut both come back, the first one first, and go out in that order however quickly Enter is pressed", async () => {
+  slow.set("cd old\r", 200);
+  lost.add("cd old\r").add("rm x\r");
+  await holdTerminal();
+  await enter("cd old");
+  await enter("rm x");
+  await until(async () => /2 commands may not have arrived\. Check before you go on\./.test(await caption()), "both are told");
+  assert.deepEqual(await box(), { value: "cd old", from: 0, to: 6 });
+  await page.keyboard.press("Enter"); // the line is still cut
+  assert.equal((await box()).value, "rm x", "the next one waits in the line");
+  await until(async () => (await box()).value === "cd old", "the first one is lost again, so it is first again");
+  assert.deepEqual(sent, []);
+  lost.clear();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await until(() => sent.length === 2, "both lines");
+  assert.deepEqual(sent, ["cd old\r", "rm x\r"]);
+  await until(async () => /You have control/.test(await caption()), "nothing is owed");
+  assert.equal((await box()).value, "");
+});
+
+test("a second command typed over the first lost one, and lost too, does not take its place; one that arrives does", async () => {
+  lost.add("cd old\r").add("rm x\r");
+  await holdTerminal();
+  await enter("cd old");
+  await until(async () => (await box()).value === "cd old", "the first one is back");
+  await enter("rm x");
+  await until(async () => /2 commands may/.test(await caption()), "both are told");
+  assert.equal((await box()).value, "cd old");
+  await enter("pwd");
+  await until(async () => sent.length === 1 && /You have control/.test(await caption()), "the new one");
+  assert.deepEqual(sent, ["pwd\r"]);
+  assert.equal((await box()).value, "", "the others do not come back behind it");
+});
+
+test("at a hidden prompt the letters are dots, are sent as typed and never come back; also while the line to the Space is away and in another tab", async () => {
+  const screen = (rev: number, hidden: boolean): string => JSON.stringify({ t: "screen", rev, text: "Password: ", cols: 80, rows: 24, cursor: null, history: 0, hidden });
+  const type = (): Promise<string> => page.evaluate(() => document.querySelector<HTMLInputElement>("[data-in=term]")!.type);
+  lineOpen = true;
+  const from = conns.length;
+  const lines = (): WsServer["conns"] => conns.slice(from).filter((c) => c.messages[0]?.["t"] === "hello");
+  try {
+    await holdTerminal();
+    await until(() => lines().length === 1, "the live line");
+    assert.equal(await type(), "text");
+    lines()[0]!.sendText(screen(1, true));
+    await until(async () => (await type()) === "password", "dots");
+
+    await enter(" pass one ");
+    await until(() => sent.length === 1, "the password");
+    assert.deepEqual(sent, [" pass one \r"], "the spaces belong to it");
+
+    lost.add("hunter2\r");
+    await enter("hunter2");
+    await until(async () => /What you typed may not have arrived\. Check before you go on\./.test(await caption()), "the words");
+    assert.equal((await box()).value, "");
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerHTML), /hunter2/);
+
+    // the live line goes away and the ordinary read, which knows nothing of the prompt, answers
+    await page.keyboard.type("hun");
+    reads = "read while the line is away";
+    lines()[0]!.terminate();
+    await until(async () => /read while the line is away/.test((await page.textContent(".g-tout")) ?? ""), "the ordinary read");
+    assert.equal(await type(), "password");
+
+    // half a password, another tab and back
+    await page.locator(".w-tab").first().click();
+    await page.waitForSelector("[data-in=term]", { state: "detached" });
+    await page.locator('.w-tab[data-id="trm_1"]').click();
+    await page.waitForSelector("[data-in=term]");
+    assert.deepEqual([await type(), (await box()).value], ["password", "hun"]);
+
+    // the prompt goes away: the half password does not turn into letters; an empty line does
+    const n = lines().length;
+    await until(() => lines().length > n || lines().length > 1, "the line again");
+    await page.click("[data-in=term]");
+    lines().at(-1)!.sendText(screen(9, false));
+    await until(async () => /Password: /.test((await page.textContent(".g-tout")) ?? ""), "the new screen");
+    assert.deepEqual([await type(), (await box()).value], ["password", "hun"]);
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Backspace");
+    assert.equal(await type(), "text");
+  } finally {
+    reads = "$ ";
+    lineOpen = false;
+  }
+});
+
+test("what is typed for one terminal stays with it, and so does a command that was lost", async () => {
+  slow.set("make\r", 300);
+  lost.add("make\r");
+  await terminalInFront();
+  other = { ...term!, terminalId: "trm_other", name: "other", heldBy: "usr_me" };
+  fire();
+  const tab = (id: string): string => `.w-tab[data-id="${id}"]`;
+  await page.waitForSelector(tab("trm_other"));
+  const first = term!.terminalId;
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await enter("make");
+  await page.click(tab("trm_other"));
+  await page.waitForSelector("[data-in=term]");
+  assert.equal((await box()).value, "");
+  await page.click("[data-in=term]");
+  await page.keyboard.type("ls");
+  await ms(400);
+  assert.equal((await box()).value, "ls", "the lost command does not land in the other terminal");
+  await page.click(tab(first));
+  await until(async () => (await box()).value === "make", "the lost command, where it was typed");
+  assert.equal(await warned(), true);
+  await page.click(tab("trm_other"));
+  await until(async () => (await box()).value === "ls", "what was typed for the other one");
 });
 
 test("a slow command does not pull the cursor back: who goes on writing in the chat stays there; who stays in the terminal keeps the cursor", async () => {
@@ -329,5 +513,44 @@ test("a slow command does not pull the cursor back: who goes on writing in the c
   assert.equal(await page.inputValue("[data-in=term]"), "ls");
   await page.evaluate(() => document.getElementById("chat")!.remove());
   slow.clear();
+  term = undefined;
+});
+
+test("a terminal's new lines appear by themselves, with no other change in the Space; a gap asks for the whole screen; when the line drops, the read answers and the line comes back", async () => {
+  const meta = { cols: 80, rows: 24, cursor: null, history: 0, hidden: false };
+  const shows = (what: RegExp) => async (): Promise<boolean> => what.test((await page.textContent(".g-tout")) ?? "");
+  const readsAsked = (): number => calls.filter((c) => c.cap === "terminal.read").length;
+  lineOpen = true;
+  const from = conns.length;
+  await terminalInFront();
+  // the browser's picture has a socket of its own: the terminal's is the one that says hello
+  const lines = (): WsServer["conns"] => conns.slice(from).filter((c) => c.messages[0]?.["t"] === "hello");
+  await until(() => lines().length === 1, "the first message");
+  const one = lines()[0]!;
+  assert.equal(one.messages[0]!["t"], "hello");
+  assert.match(String(one.messages[0]!["ticket"]), /^one-use-/);
+  assert.equal(one.ticket, "", "no ticket in the address");
+
+  one.sendText(JSON.stringify({ t: "screen", rev: 7, text: "$ make\n\u001b[32mstep 1\u001b[0m\n", ...meta }));
+  await until(shows(/step 1/), "the first screen");
+  const asked = readsAsked();
+  // nothing else changes in the Space: only the line speaks
+  one.sendText(JSON.stringify({ t: "diff", rev: 8, base: 7, top: 0, at: 2, drop: 0, ins: ["step 2 <b>bold</b>"], ...meta }));
+  await until(shows(/step 1.*step 2 <b>bold<\/b>/), "the next line, as plain text");
+  assert.equal(readsAsked(), asked, "nothing was read again");
+
+  // a change that does not follow is never drawn
+  one.sendText(JSON.stringify({ t: "diff", rev: 11, base: 10, top: 0, at: 0, drop: 0, ins: ["out of order"], ...meta }));
+  await until(() => one.messages.some((m) => m["t"] === "resync"), "the ask for the whole screen");
+  assert.equal(await shows(/out of order/)(), false);
+
+  reads = "$ make\nread while the line is away";
+  one.terminate();
+  await until(shows(/read while the line is away/), "the ordinary read");
+  await until(() => lines().length === 2, "the line again");
+  lines()[1]!.sendText(JSON.stringify({ t: "screen", rev: 20, text: "$ make\nall done", ...meta }));
+  await until(shows(/all done/), "the screen after the line came back");
+  reads = "$ ";
+  lineOpen = false;
   term = undefined;
 });

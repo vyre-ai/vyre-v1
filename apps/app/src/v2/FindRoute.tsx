@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { useShellRuntime } from "../shell/providers/runtime.tsx";
-import { pageTheme } from "./V2Surface.tsx";
+import { usePageTheme } from "./V2Surface.tsx";
 import { findPlace, notFoundWords, toFind } from "./found.ts";
 import { currentPathname } from "./path.ts";
 
@@ -15,6 +15,7 @@ export function FindRoute({ onReady, children }: { onReady: () => void; children
   const rt = useShellRuntime();
   const [thing, setThing] = useState(() => toFind(currentPathname()));
   const [failed, setFailed] = useState<string | null>(null);
+  const theme = usePageTheme();
   const find = useCallback((): (() => void) | undefined => {
     if (!thing) return undefined;
     let gone = false;
@@ -38,7 +39,7 @@ export function FindRoute({ onReady, children }: { onReady: () => void; children
   useEffect(find, [find]);
   if (!thing) return <>{children}</>;
   return (
-    <div className="v2" data-theme={pageTheme()} style={{ position: "absolute", inset: 0, padding: 28, fontSize: 14 }}>
+    <div className="v2" data-theme={theme} style={{ position: "absolute", inset: 0, padding: 28, fontSize: 14 }}>
       {failed !== null && (
         <p role="alert">
           {failed}{" "}

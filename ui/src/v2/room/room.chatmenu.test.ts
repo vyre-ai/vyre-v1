@@ -101,3 +101,73 @@ test("opening the thread list or pressing outside closes the chat menu", async (
   await press(room, "dismiss");
   assert.equal(panel(room), "");
 });
+
+const SOLO = 'Rename this chat';
+const id = (room: Room): string => room.state.view!.thread.id;
+const renames = (): unknown[] => calls.filter((c) => c.name === "chatmenu.rename").map((c) => c.input["title"]);
+
+test("pressing the title opens the name ready to change, and leaving it saves once", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmtitle");
+  const chat = room.state.chat!;
+  assert.equal(chat.title, true);
+  assert.equal(chat.text, "Version 3 copy");
+  assert.ok(acts(room, "cmact").some((n) => n.data?.["k"] === "delete"), "the other things stay below the name");
+  assert.ok(!acts(room, "cmact").some((n) => n.data?.["k"] === "rename"), "the name itself is the rename");
+  chat.text = "  Launch plan  ";
+  void room.act("cmleft");
+  await press(room, "cmleft");
+  assert.deepEqual(renames(), ["Launch plan"]);
+  assert.equal(panel(room), "");
+});
+
+test("Enter saves the name, Escape puts the old one back", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmtitle");
+  room.state.chat!.text = "Kept";
+  room.key("menu", "Enter", {});
+  await settle();
+  assert.deepEqual(renames(), ["Kept"]);
+  await press(room, "cmtitle");
+  room.state.chat!.text = "Thrown away";
+  room.key("menu", "Escape", {});
+  await settle();
+  assert.deepEqual(renames(), ["Kept"]);
+  assert.equal(panel(room), "");
+});
+
+test("a name that was not changed, or was emptied, is not sent", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmtitle");
+  await press(room, "cmleft");
+  await press(room, "cmtitle");
+  room.state.chat!.text = "   ";
+  await press(room, "cmleft");
+  assert.deepEqual(renames(), []);
+});
+
+test("a name half typed is saved before the line pressed below it", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmtitle");
+  room.state.chat!.text = "Old campaign";
+  await press(room, "cmact", { k: "delete" });
+  assert.deepEqual(renames(), ["Old campaign"]);
+  assert.match(panel(room), /Delete this chat\?/);
+  assert.equal(room.state.view !== null, true);
+  assert.equal(calls.length, 1, "nothing is deleted before the yes");
+});
+
+test("who may rename sees the title as a button, and a project chat has the line in its list", async () => {
+  const { room } = await menuRoom();
+  assert.equal(room.state.renamable, id(room));
+  await press(room, "menu");
+  assert.equal(q(room, "rm-rename").map((n) => textOf(n as VNode)).join(), SOLO);
+});
+
+test("someone who may not rename sees plain text", async () => {
+  const { room } = await menuRoom({ kind: 'channel', channelId: 'ch1', members: [], mayManage: false });
+  assert.equal(room.state.renamable, undefined);
+  assert.equal(acts(room, "cmtitle").length, 0);
+  await press(room, "menu");
+  assert.equal(q(room, "rm-rename").length, 0);
+});

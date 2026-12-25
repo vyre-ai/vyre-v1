@@ -1,0 +1,1 @@
+- A message in the new chat can be read aloud, when the company has a voice.

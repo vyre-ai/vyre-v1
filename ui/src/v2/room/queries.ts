@@ -74,7 +74,7 @@ export interface RoomHead {
 }
 
 export type Block =
-  | { kind: "file"; name: string; meta: string; id?: string }
+  | { kind: "file"; name: string; meta: string; id?: string; /** a picture, as a data: address, seen in the chat itself */ src?: string }
   | { kind: "table"; title: string; head: string[]; rows: string[][] }
   | { kind: "email"; title: string; subject: string; body: string[] }
   | { kind: "pictures"; title: string; items: { label: string; src?: string }[] }
@@ -90,54 +90,47 @@ export interface Item {
 }
 
 export type Message =
-  | (Item & {
-      k: "m";
-      by: string;
-      text: string;
-      blocks?: Block[];
-      /** the drafted goal this message is about: it opens it, where Start is */ goal?: string;
-      seenBy?: string[];
-      /** the answers in the thread under it */ replies?: Replies;
-      /** the agents this message calls by name */ calls?: string[];
-      /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean;
-      /** who gave it a heart */ hearts?: string[];
-      pinned?: boolean;
-      edited?: boolean;
-      /** the message it answers */ replyTo?: string;
-    })
-  | (Item & {
-      k: "note";
-      by?: string;
-      text: string;
-      facts: { why: string; used: string; allowedBy: string; checked: string };
-    })
-  | (Item & {
-      k: "ask";
-      by: string;
-      question: string;
-      what: string;
-      yes: string;
-      no: string;
-      price?: string;
-      task?: string;
-      answered?: "yes" | "no";
-      q?: Question;
-      /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] };
-    })
+  | (Item & { k: "m"; work?: Worked; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
+  | (Item & { k: "note"; by?: string; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
   | (Item & { k: "line"; text: string; thread?: string })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
-  | (Item & {
-      k: "fail";
-      text: string;
-      why?: string;
-      turn?: string;
-      fix?: string;
-      ask?: string;
-      askName?: string;
-      ai?: true;
-    });
+  | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
+
+/** A reply being written: the line that says what is going on, the words so far, and the steps so far. */
+export interface LiveNow {
+  by: string;
+  text: string;
+  words?: string;
+  steps?: { label: string; state: "live" | "done" | "failed" }[];
+}
+
+/** One helper or teammate still at it; `chat` when it has a chat of its own to open. */
+export interface CrewMember {
+  id: string;
+  agent: string;
+  title: string;
+  state: "working" | "needs_you";
+  step?: string;
+  chat: boolean;
+}
+
+/** Everything working under a chat: the counts are of all of them, the members only those still at it. */
+export interface Crew {
+  total: number;
+  done: number;
+  working: number;
+  needs: number;
+  members: CrewMember[];
+}
+
+/** A finished reply's work: how long it took, and each step with what it did. */
+export interface Worked {
+  secs: number;
+  steps: { title: string; did: string }[];
+}
 
 export interface ThreadView {
   thread: Thread;
@@ -145,7 +138,7 @@ export interface ThreadView {
   /** the id of the first item that is new since the person was last here */
   since?: string;
   /** the live line: an agent is working */
-  live?: { by: string; text: string };
+  live?: LiveNow;
 }
 
 export interface Composer {
@@ -168,19 +161,21 @@ export interface Queries {
   "room.threads": { in: { project: string }; out: Thread[] };
   /** the project behind a window's id, and what hangs off it (project-data.ts) */
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
-  "room.record": {
-    in: { projectId: string };
-    out: { name: string; channelId?: string; folderId?: string; lead?: string } | null;
-  };
+  "room.record": { in: { projectId: string }; out: { name: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.talk": { in: undefined; out: boolean };
+  /** is there a voice that speaks: Read aloud is offered only then */
+  "room.speaks": { in: undefined; out: boolean };
   "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
   "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
   "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
   "room.team": { in: { projectId: string }; out: string[] | null };
   "room.filecount": { in: { folderId: string }; out: number | null };
   "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
+  "room.aside": { in: { thread: string }; out: { answer?: string; failed?: boolean } };
   "room.thread": { in: { thread: string }; out: ThreadView };
   /** the one page of this chat, to paste elsewhere */
   "room.brief": { in: { thread: string }; out: string };
+  "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
   "room.composer": { in: { project: string }; out: Composer };
   "room.people": { in: { project: string }; out: Person[] };
@@ -189,6 +184,10 @@ export interface Queries {
   "room.forward_to": { in: Record<string, never>; out: { id: string; name: string }[] | null };
   /** what a held approval asks, from its task: the question and what happens; null when not available */
   "room.hold": { in: { task: string }; out: RawHold | null };
+  /** a key an agent asked for, from the Vault; fails when this person may not read it */
+  "room.need.key": { in: { id: string }; out: KeyNeed };
+  /** what somebody asks access to, as the server has it; null when it is nothing to this person */
+  "room.need.access": { in: { id: string }; out: AccessNeed | null };
   /** the current text of a file a held edit would change, to show the lines that change; null when not available */
   "room.hold.text": { in: { fileId: string }; out: string | null };
   /** the key a held test read would send and to which host, as the server resolves them; null when not available */
@@ -197,32 +196,36 @@ export interface Queries {
   "room.hold.bind": { in: { input: unknown }; out: KeyBind | null };
   /** the turns being written in a thread now: who, and what it is on (may be empty; the room writes "Otto is writing: ..."); null when not available */
   "room.live": { in: { thread: string }; out: { by: string; text: string }[] | null };
+  /** the helpers and teammates working under a chat; null when none, or not this person's to see */
+  "room.crew": { in: { thread: string }; out: Crew | null };
 }
 
 export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
-  "room.send": {
-    in: {
-      files?: File[];
-      thread: string;
-      text: string;
-      key: string;
-      replyTo?: string;
-      model?: string;
-      account?: string;
-    };
-    out: { ok: boolean };
-  };
+  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean; message?: string } };
+  "room.now": { in: { thread: string; message: string }; out: { ok: boolean } };
+  "room.crew.stop": { in: { thread: string }; out: { stopped: number } };
+  "room.unqueue": { in: { thread: string; message: string }; out: { dropped: boolean } };
+  "room.aside.ask": { in: { thread: string; question: string; key: string }; out: { aside: string } };
+  "room.aside.keep": { in: { aside: string; key: string }; out: { ok: boolean } };
+  "room.aside.close": { in: { aside: string }; out: { ok: boolean } };
+  "room.unsay": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.stop": { in: { thread: string }; out: { ok: boolean } };
-  "room.answer.question": {
-    in: { thread: string; block: string; keys: string[]; text?: string };
-    out: { ok: boolean };
-  };
+  "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean } };
+  /** gives a missing key; the values go to the Vault and nowhere else */
+  "room.key.give": { in: { id: string; values: { key: string; value: string }[]; audience: "asker" | "anyone"; folder?: string }; out: { ok: boolean } };
+  /** gives the access asked for, at the level the card says */
+  "room.access.give": { in: { id: string; level: AccessNeed["level"] }; out: { ok: boolean } };
+  "room.access.no": { in: { id: string }; out: { ok: boolean } };
+  "room.key.no": { in: { id: string }; out: { ok: boolean } };
+  /** makes the shared folder an agent's keys can be kept in */
+  "room.key.folder": { in: { id: string; name: string }; out: { ok: boolean } };
+  "room.turnon": { in: { task: string }; out: { ok: boolean } };
   "room.thread.new": { in: { project: string; lead?: string }; out: { thread: string } };
   "room.thread.fork": { in: { thread: string; message: string }; out: { thread: string } };
   /** the same in a project: the new thread is one of the project's threads */
@@ -231,10 +234,7 @@ export interface Actions {
   /** the agent leads the project, where nobody did */
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** asks an agent, by name, to answer one message */
-  "room.ask": {
-    in: { thread: string; message: string; agent: string; name: string; me: string };
-    out: { ok: boolean };
-  };
+  "room.ask": { in: { thread: string; message: string; agent: string; name: string; me: string }; out: { ok: boolean } };
   "room.message.heart": { in: { thread: string; message: string; remove: boolean }; out: { ok: boolean } };
   "room.message.edit": { in: { thread: string; message: string; text: string }; out: { ok: boolean } };
   "room.message.delete": { in: { thread: string; message: string }; out: { ok: boolean } };
@@ -242,6 +242,10 @@ export interface Actions {
   "room.message.unpin": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.message.task": { in: { thread: string; message: string; key: string }; out: { ok: boolean } };
   "room.message.forward": { in: { thread: string; message: string; to: string; key: string }; out: { ok: boolean } };
+  "room.talk.session": { in: Record<string, never>; out: { sessionId?: string } };
+  "room.talk.end": { in: { sessionId: string }; out: { ok: boolean } };
+  /** one sentence of one message as sound */
+  "room.read_aloud": { in: { threadId: string; messageId: string; seq: number; part: number }; out: { part: number; parts: number; audio: string; cut: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
 }
@@ -251,10 +255,45 @@ export interface RawHold {
   title: string;
   /** the request is already decided (allowed, denied or called off): there is nothing left to ask */
   closed?: boolean;
+  /** it closed because it was done, not called off */
+  done?: boolean;
+  /** the one it is asked of. Others in the chat may read it too */
+  assigned?: string;
   summary?: string;
   blocks: { type: string; data: unknown }[];
   /** the mark of the words as read now; sent back with Allow, so the server refuses anything else */
   digest?: string;
+}
+
+/** A key an agent asked for, as the Vault has it. Never a value. */
+export interface AccessNeed {
+  /** who would get it: an agent or a person */
+  by: string;
+  /** what sort of thing it is, in a word: folder, file, chat */
+  kind: string;
+  /** what it is called, for somebody who may decide; "this folder" for anybody else */
+  name: string;
+  level: "view" | "use" | "edit" | "manage";
+  note: string;
+  state: "waiting" | "granted" | "declined";
+  /** this person may decide it */
+  mine: boolean;
+}
+
+export interface KeyNeed {
+  name: string;
+  reason: string;
+  /** the agent that asked */
+  by: string;
+  /** the values it is made of, by name */
+  fields: string[];
+  state: "waiting" | "fulfilled" | "declined" | "canceled";
+  /** it was asked of this person, so it may go into their own Vault */
+  own: boolean;
+  /** this person may answer it */
+  mine: boolean;
+  /** the shared folder it can be kept in: one the agent can use */
+  folder?: string;
 }
 
 /** What the server says a held test read of a Vault key would send: the item and the host. */
@@ -273,9 +312,4 @@ export interface KeyBind {
 }
 
 /** An agent's question in a chat: its choices, and whether words of one's own are taken. */
-export interface Question {
-  block: string;
-  mode: "single" | "multi" | "free";
-  options: { key: string; label: string }[];
-  other: boolean;
-}
+export interface Question { block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean }

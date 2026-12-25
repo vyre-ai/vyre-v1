@@ -19,7 +19,7 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "agents.create", "agents.update", "agents.instruction.append", "agents.role_line.set", "skills.save", "skills.mine.add", "skills.mine.set", "skills.space.update",
   "schema.apply", "schema.layout.set", "settings.set_space", "spaces.update", "email_builder.create", "email_builder.save",
   // proven by Guard: a colleague who may not open the source read the words there
-  "goals.update", "goals.report", "projects.stages.set", "notes.update", "email_builder.snippets.save", "notifications.send", "engine.incident.open", "access.request", "chat.open_tab", "numbers.suggest",
+  "goals.update", "goals.report", "projects.stages.set", "notes.update", "email_builder.snippets.save", "notifications.send", "engine.incident.open", "chat.open_tab", "numbers.suggest",
   "vault.folders.create", "projects.links.link",
   "goals.board.add", "goals.mark_stuck",
   "meetings.schedule",
@@ -34,6 +34,7 @@ export const ANSWERED: ReadonlyMap<string, "checks" | "person"> = new Map<string
   ["chat.make_task", "checks"],
   ["chat.noted", "checks"],
   ["chat.post", "checks"],
+  ["threads.close", "checks"],
   ["threads.poke", "checks"],
   ["threads.update", "checks"],
   // automations: held to who can open the automation or the folder (modules/automations/shown-to.ts)
@@ -41,6 +42,8 @@ export const ANSWERED: ReadonlyMap<string, "checks" | "person"> = new Map<string
   ["automations.groups.create", "checks"],
   ["automations.groups.rename", "checks"],
   ["automations.set_owner", "checks"],
+  // an ask for access: the reason is shown only to whoever may open what it was made from (modules/access/handlers/request-note.ts)
+  ["access.request", "checks"],
   // templates: held to the whole company (modules/templates/handlers/gallery.ts)
   ["templates.save", "checks"],
   // memory: held to who can open that memory, and what the words were made from is kept with them (modules/memory/read-words.ts)
@@ -63,4 +66,4 @@ export const ANSWERED: ReadonlyMap<string, "checks" | "person"> = new Map<string
 ]);
 
 // The actions that already hold a guest's words back from leaving the guest's chat, for an agent from outside (test/outside-post.live.test.ts). Our own agents are not asked about a guest's words.
-export const GUEST_ANSWERED: ReadonlySet<string> = new Set(["chat.edit", "chat.post", "threads.update"]);
+export const GUEST_ANSWERED: ReadonlySet<string> = new Set(["chat.edit", "chat.post", "threads.close", "threads.update"]);

@@ -137,3 +137,10 @@ test("the draft\x27s own file goes out even when the request does not name it", 
   assert.match(JSON.stringify(r.sent()), /fil_contract01|contract/);
   unpin();
 });
+
+test("a send refused before the provider is asked frees the yes: no sending domain, and a reply to someone who may not be emailed", async () => {
+  const markOf = (p: Promise<unknown>) => p.then(() => "went", isMarkedNoEffect);
+  const input = { to: [{ address: "pat@acme.test" }], subject: "Hello", text: "Hi" };
+  assert.equal(await markOf(send(rig({ noDomain: true }).ctx, sendIn({ ...input, idempotencyKey: "early-1" }))), true);
+  assert.equal(await markOf(sendAs(rig({ suppressed: { "pat@acme.test": "unsubscribed" } }).ctx, { ...input, mailboxId: "mbx_maya", idempotencyKey: "early-2" } as never)), true);
+});

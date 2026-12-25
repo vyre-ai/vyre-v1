@@ -1,0 +1,1 @@
+- Forum: who said got it, thanks or funny now shows beside the heart, and no longer counts as a like.

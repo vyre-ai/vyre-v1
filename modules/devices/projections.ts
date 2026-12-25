@@ -78,9 +78,7 @@ const byOf = (ctx: DevicesCtx): string => ctx.principal?.id ?? "system";
 
 export function deviceOut(ctx: DevicesCtx, r: DeviceRec) {
   const current = ctx.device;
-  const by = ctx.db.all(`SELECT by_device_id FROM devices_let_in WHERE device_id = ?`, r.id)[0] as
-    | { by_device_id: string }
-    | undefined;
+  const by = ctx.db.all(`SELECT by_device_id FROM devices_let_in WHERE device_id = ?`, r.id)[0] as { by_device_id: string } | undefined;
   return {
     id: r.id,
     person: r.person,
@@ -129,9 +127,7 @@ export function devicesOf(ctx: DevicesCtx, person: string, live: boolean): Devic
 export function letInThrough(ctx: DevicesCtx, d: DeviceRec): DeviceRec[] {
   const seen = new Map<string, DeviceRec>([[d.id, d]]);
   for (const from of seen.values())
-    for (const r of ctx.db.all(`SELECT device_id FROM devices_let_in WHERE by_device_id = ?`, from.id) as {
-      device_id: string;
-    }[]) {
+    for (const r of ctx.db.all(`SELECT device_id FROM devices_let_in WHERE by_device_id = ?`, from.id) as { device_id: string }[]) {
       const one = deviceById(ctx, r.device_id);
       if (one && one.person === d.person && !seen.has(one.id)) seen.set(one.id, one);
     }

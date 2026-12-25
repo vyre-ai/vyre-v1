@@ -38,7 +38,7 @@ test("Team: a member's agent asks for a key in her chat; the admin adds it; the 
         type: "text",
         text: r.ok ? "I asked for the Fathom key." : `FAILED ${JSON.stringify(r.content).slice(0, 200)}`,
       };
-    } else if (/Carry on/.test(ask)) yield { type: "text", text: "Thanks, carrying on with Fathom." };
+    } else if (/ added the Fathom key/.test(ask)) yield { type: "text", text: "Thanks, carrying on with Fathom." };
   });
   // memory learns after every turn (l-memlearn) and reads the account's model list once, which asks the vendor with the key (providers.test): answer that here, so the scripted key is not
   // refused by the real vendor and the account marked failing before the agent carries on

@@ -9,6 +9,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "talk.configure": async (ctx) => { throw new VyreErr(notImplemented("talk.configure", ctx.trace)); },
   "talk.connect": async (ctx) => { throw new VyreErr(notImplemented("talk.connect", ctx.trace)); },
   "talk.disconnect": async (ctx) => { throw new VyreErr(notImplemented("talk.disconnect", ctx.trace)); },
+  "talk.read_aloud": async (ctx) => { throw new VyreErr(notImplemented("talk.read_aloud", ctx.trace)); },
   "talk.session": async (ctx) => { throw new VyreErr(notImplemented("talk.session", ctx.trace)); },
   "talk.session_end": async (ctx) => { throw new VyreErr(notImplemented("talk.session_end", ctx.trace)); },
   "talk.space.check": async (ctx) => { throw new VyreErr(notImplemented("talk.space.check", ctx.trace)); },

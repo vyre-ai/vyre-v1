@@ -38,7 +38,11 @@ export function QrCode({
   if (m === null || Platform.OS !== "web") return null;
   const box = m.length + QUIET * 2;
   return (
-    <View testID="pair-qr" accessibilityLabel={label} style={[s.tile, { width: size, height: size }]}>
+    <View
+      testID="pair-qr"
+      accessibilityLabel={label}
+      style={[s.tile, { width: size, height: size }]}
+    >
       {createElement(
         "svg",
         {

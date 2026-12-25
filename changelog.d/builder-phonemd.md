@@ -1,0 +1,1 @@
+- On the phone, an agent\x27s answer now shows bold words, lists, tables and code the way the computer does, not raw signs.

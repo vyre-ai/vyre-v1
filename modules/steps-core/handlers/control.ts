@@ -82,6 +82,8 @@ export interface StepCall {
   attempt: number;
   /** run:step:attempt */
   key: string;
+  /** the same for every try of this step (runs StepCall.once) */
+  once?: string;
   outputs: Readonly<Record<string, unknown>>;
   sandbox: boolean;
   resumed: boolean;
@@ -965,7 +967,7 @@ async function capabilityStep(env: StepEnv, node: StepNode, i: In, call: StepCal
     const step = stepRef(env, node, yesOf);
     const opts = {
       ...(def.effects === "outward" && !asks(node) ? { gate: "admin_only" as const } : {}),
-      ...(step ? { step } : {}),
+      ...(step ? { step: call.once === undefined ? step : { ...step, once: call.once } } : {}),
     };
     const out = await env.ctx.call(cap, input, Object.keys(opts).length > 0 ? opts : undefined);
     return { output: ad?.output ? ad.output(out, i) : out };

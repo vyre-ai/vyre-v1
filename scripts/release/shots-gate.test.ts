@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { shotsMain } from "./cli.ts";
 import { findShotsRun, whyShotsNotGreen, WALK_JOBS } from "./shots-gate.ts";
 import type { ShotsJob, ShotsRun } from "./shots-gate.ts";
 import type { Getter } from "../lib/gh-api.ts";
@@ -222,4 +226,46 @@ test("the search stops at the first run that proves the commit: older runs are n
   const exact = fakeApi({ exact: [redRun()], recent: o.recent, jobs: { 10: buttonsRed() }, trees: {} });
   await findShotsRun({ ...common, get: exact.get });
   assert.equal(exact.urls.filter((u) => u.includes("/compare/") || u.includes("status=completed&per_page=100")).length, 0);
+});
+
+/** The gate's command as the release runs it. GitHub answers 404 to everything: there is no walk run at all. */
+async function gate(version: string | undefined, dryrun = "false"): Promise<{ code: number; asked: number; notes: string }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shots-gate-"));
+  const output = path.join(dir, "out");
+  const set: Record<string, string | undefined> = {
+    GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: undefined, DRYRUN: dryrun, VERSION: version,
+  };
+  const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+  const put = (o: Record<string, string | undefined>) => {
+    for (const [k, v] of Object.entries(o)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  };
+  const realFetch = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = (async () => { asked++; return new Response("{}", { status: 404 }); }) as typeof fetch;
+  put(set);
+  try {
+    const code = await shotsMain(["shots", SHA]);
+    return { code, asked, notes: fs.readFileSync(output, "utf8") };
+  } finally {
+    globalThis.fetch = realFetch;
+    put(before);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a beta goes out without the walks, does not even look for them, and its notes say they were not waited for", async () => {
+  const r = await gate("2.0.1-beta.2");
+  assert.equal(r.code, 0);
+  assert.equal(r.asked, 0, "a slow or failing lookup can not hold a beta");
+  assert.match(r.notes, /^run=$/m);
+  assert.match(r.notes, /^tests=Browser walks: not waited for, this is a beta\./m);
+  assert.doesNotMatch(r.notes, /succeeded|green/);
+});
+
+test("everything that is not a beta still stops without green walks: a release, a release candidate, and a version that is missing or only looks like a beta", async () => {
+  for (const v of ["2.0.1", "2.0.1-rc.3", "", undefined, "2.0.1-beta", "2.0.1-beta.2x", "2.0.1-rc.1-beta.2", "x2.0.1-beta.2", "2.0.1\n2.0.1-beta.2"]) {
+    const r = await gate(v);
+    assert.equal(r.code, 1, `${JSON.stringify(v)} must stop`);
+    assert.ok(r.asked > 0, `${JSON.stringify(v)} must be looked up`);
+  }
 });

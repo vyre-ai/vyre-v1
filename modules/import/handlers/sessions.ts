@@ -4,7 +4,8 @@ import { call, clean, ensure, me, newId, raise } from "../projections.ts";
 import type { ImportCtx, In } from "../projections.ts";
 import { sanitizeImportedText } from "../../../lib/import-text.ts";
 
-type Provider = "codex" | "claude_code";
+const PROVIDERS = ["codex", "claude_code", "cowork", "grok", "opencode"] as const;
+type Provider = (typeof PROVIDERS)[number];
 type Role = "user" | "assistant";
 interface Repo {
   remote?: string;
@@ -27,7 +28,7 @@ interface SourceMessage {
 
 const MAX_TOOLS = 100;
 const cap = (v: unknown, n: number): string =>
-  typeof v === "string" ? sanitizeImportedText(v.slice(0, n * 2)).slice(0, n) : "";
+  typeof v === "string" ? sanitizeImportedText(v).slice(0, n) : "";
 /** Tool calls as they are stored: a bounded list, every string cut and cleaned of credentials. A malformed entry is dropped. */
 function cleanTools(raw: unknown): SourceTool[] {
   if (!Array.isArray(raw)) return [];
@@ -91,7 +92,7 @@ function checked(
   ) {
     raise(ctx, "validation.precondition_failed", "Open the preview and confirm before importing local history.");
   }
-  if (input.provider !== "codex" && input.provider !== "claude_code")
+  if (!PROVIDERS.includes(input.provider as Provider))
     raise(ctx, "validation.bad_input", "That session provider is not supported.");
   if (typeof input.sourceKey !== "string" || input.sourceKey.trim() === "")
     raise(ctx, "validation.bad_input", "A source key is required.");
@@ -135,15 +136,15 @@ function checked(
       })
       .filter((m) => m.text.length > 0 || (m.tools?.length ?? 0) > 0),
   }));
-  return { provider: input.provider, sourceKey: input.sourceKey, sessions, scope };
+  return { provider: input.provider as Provider, sourceKey: input.sourceKey, sessions, scope };
 }
 
-async function isPersonal(ctx: ImportCtx): Promise<boolean> {
+export async function isPersonal(ctx: ImportCtx): Promise<boolean> {
   const matrix = (await ctx.call?.("spaces.matrix", {})) as { kind?: string } | undefined;
   return matrix?.kind === "personal";
 }
 
-async function personal(ctx: ImportCtx): Promise<void> {
+export async function personal(ctx: ImportCtx): Promise<void> {
   if (!(await isPersonal(ctx)))
     raise(ctx, "validation.precondition_failed", "Open your Personal Space to import or read local history.");
 }
@@ -260,9 +261,10 @@ function appendMessages(
 
 export async function sessionsImport(ctx: ImportCtx, raw: In): Promise<unknown> {
   ensure(ctx.db);
+  // asked first: cleaning a large batch is work, and a Space that takes no chats does none of it
+  await personal(ctx);
   const { provider, sourceKey, sessions, scope } = checked(ctx, raw);
   const owner = me(ctx);
-  await personal(ctx);
   const target = { spaceId: ctx.space };
   ctx.db.run(
     "INSERT OR IGNORE INTO import_session_source (spaceId, owner, destinationScope, sourceKey, provider, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
@@ -507,7 +509,7 @@ export async function sessionsGet(ctx: ImportCtx, input: In): Promise<unknown> {
 }
 
 /** The signed-in owner's imported session in this Space, a deleted one's tombstone included; undefined when there is none. */
-function owned(ctx: ImportCtx, conversationId: unknown): Record<string, unknown> | undefined {
+export function owned(ctx: ImportCtx, conversationId: unknown): Record<string, unknown> | undefined {
   return (
     ctx.db.all(
       "SELECT * FROM import_conversation WHERE conversationId = ? AND owner = ? AND spaceId = ? AND destinationScope = ?",
@@ -565,6 +567,9 @@ export async function sessionsArchive(ctx: ImportCtx, input: In): Promise<unknow
  * person's computer is read or written, and a chat continued from it is a separate live chat that stays. A second delete answers the same.
  */
 export async function sessionsDelete(ctx: ImportCtx, input: In): Promise<unknown> {
+  // it can not be brought back, so an agent never does it: one fooled by a page could remove every old chat
+  if (ctx.principal.kind === "agent")
+    raise(ctx, "permission.role_lacks_permission", "Only a person removes a brought chat. Ask them to do it.");
   ensure(ctx.db);
   await personal(ctx);
   const row = owned(ctx, input.conversationId);
@@ -577,6 +582,8 @@ export async function sessionsDelete(ctx: ImportCtx, input: In): Promise<unknown
     ctx.db.run("DELETE FROM import_message_tool WHERE messageId = ?", m.messageId);
   ctx.db.run("DELETE FROM import_message WHERE conversationId = ?", id);
   ctx.db.run("DELETE FROM import_session_conflict WHERE conversationId = ?", id);
+  ctx.db.run("DELETE FROM import_learned WHERE spaceId = ? AND owner = ?", ctx.space, me(ctx));
+  ctx.db.run("DELETE FROM import_settled WHERE conversationId = ?", id);
   ctx.db.run(
     "UPDATE import_conversation SET deletedAt = ?, title = NULL, shownTitle = NULL, archivedAt = NULL WHERE conversationId = ?",
     ctx.now(),

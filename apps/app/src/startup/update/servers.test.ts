@@ -25,24 +25,14 @@ const at = (name: string, version: string | null, address = `https://${name.toLo
 });
 
 test("an update waits for a server that is older, and for one that does not answer", () => {
-  assert.equal(
-    holdFor("2.0.0", "1.0.0", [at("Larkin", "1.0.0")]),
-    "Larkin has to update first. It still runs Vyre 1.0.0.",
-  );
-  assert.equal(
-    holdFor("2.0.0", "1.0.0", [at("Larkin", null)]),
-    "Larkin did not answer, so Vyre waits with the update.",
-  );
+  assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", "1.0.0")]), "Larkin has to update first. It still runs Vyre 1.0.0.");
+  assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", null)]), "Larkin did not answer, so Vyre waits with the update.");
   assert.match(
     holdFor("2.0.0", "1.0.0", [at("Larkin", null), at("Larkin", "1.0.0")]) ?? "",
     /^Larkin has to update/,
     "the older one is named first",
   );
-  assert.match(
-    holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]) ?? "",
-    /^Larkin/,
-    "one is enough",
-  );
+  assert.match(holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]) ?? "", /^Larkin/, "one is enough");
   assert.match(
     holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0-beta.3")]) ?? "",
     /beta\.3/,
@@ -169,6 +159,12 @@ test("an app that is already ahead says so, and one that is not says nothing", (
     "Larkin still runs Vyre 1.0.0, and this app is 2.0.0. Some things may not work until Larkin updates.",
   );
   assert.equal(aheadOf("2.0.0", [at("Larkin", "2.0.0"), at("Larkin", null)]), null);
+});
+
+test("the app says nothing about its own server on this computer, whatever that one reports", () => {
+  const own = at("Personal", "0.0.0-dev", "http://127.0.0.1:8420");
+  assert.equal(aheadOf("2.0.0", [own]), null);
+  assert.match(aheadOf("2.0.0", [own, at("Larkin", "1.0.0")]) ?? "", /^Larkin still runs Vyre 1\.0\.0/);
 });
 
 const shell = (version: string | null = "2.0.0", phase = "available") => {
@@ -332,11 +328,7 @@ test("a beta that is not signed for a release app takes nothing away: the releas
     assert.equal(held.version, "2.0.1", "the shell installs what it holds");
   }
   const { tauri } = channels("2.0.0", null, [], ["2.1.0-beta.4"]);
-  assert.equal(
-    (await desktopUpdates(tauri, async () => [at("Larkin", "2.1.0-beta.4")])!.check()).phase,
-    "none",
-    "and it is not moved to the beta",
-  );
+  assert.equal((await desktopUpdates(tauri, async () => [at("Larkin", "2.1.0-beta.4")])!.check()).phase, "none", "and it is not moved to the beta");
   resetUpdateState();
 });
 

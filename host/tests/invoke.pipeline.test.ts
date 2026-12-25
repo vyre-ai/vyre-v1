@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AccessSnapshot, authorize } from "../../kernel/src/authorize/index.ts";
-import { createIdempotency } from "../../kernel/src/idempotency/index.ts";
+import { createIdempotency, noEffect } from "../../kernel/src/idempotency/index.ts";
 import { createInvoke, createRateLimiter, indexCapabilities, MAX_DEPTH } from "../src/invoke.ts";
 import type { AuditRow, CommitBatch, CtxSeed, GateHook, Handler, InvokeDeps, SpanRecord } from "../src/invoke.ts";
 import { HostError, VyreErr, makeError, fail } from "../src/routes/errors.ts";
@@ -974,4 +974,28 @@ test("a call held because its agent read a stranger's words keeps its own act, s
     { cap: "sites.signin_link", act: "approve" },
   ]);
   assert.ok(!r.order.includes("handler"), "nothing ran");
+});
+
+test("a refusal inside another call does not free the outer call's key: what the outer call did is not done twice", async () => {
+  const kept = new Map<string, { hash: string; result: unknown }>();
+  const put = (k: string, _p: string, _c: string, rec: unknown) => void kept.set(k, rec as { hash: string; result: unknown });
+  const idem = createIdempotency({ get: (k: string) => kept.get(k) ?? null, put, settle: put, release: (k: string) => kept.delete(k) } as never);
+  let saved = 0;
+  const w = rig(
+    [cap({ name: "outer.save", idempotency: "key" }), cap({ name: "inner.no" })],
+    {
+      "outer.save": (ctx) => {
+        saved++;
+        return ctx.call("inner.no" as never, { id: "rec_1" } as never);
+      },
+      "inner.no": (ctx) => {
+        throw noEffect(fail("validation.precondition_failed", ctx.trace.traceId, { message: "Not now." }));
+      },
+    },
+    { idem: idem as never },
+  );
+  const press = (key: string, name = "outer.save") => w.invoke(name, { id: "rec_1", idempotencyKey: key }, seed()).then(() => "went", () => "refused");
+  assert.equal(await press("k1"), "refused");
+  assert.equal(await press("k1"), "refused");
+  assert.equal(saved, 1);
 });

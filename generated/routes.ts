@@ -16034,6 +16034,42 @@ const routes2: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/forum/choose",
+    "cap": "forum.choose",
+    "v": 1,
+    "module": "forum",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": "patch",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/forum/did",
+    "cap": "forum.did",
+    "v": 1,
+    "module": "forum",
+    "effects": "read",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/forum/feed",
     "cap": "forum.feed",
     "v": 1,
@@ -16627,7 +16663,10 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes3: Route[] = [
   {
     "method": "POST",
     "path": "/v1/gate/release",
@@ -16664,10 +16703,7 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes3: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/gate/rules/list",
@@ -22108,7 +22144,10 @@ const routes3: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes4: Route[] = [
   {
     "method": "POST",
     "path": "/v1/import/list",
@@ -22144,10 +22183,7 @@ const routes3: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes4: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/import/parse_csv",
@@ -27588,7 +27624,10 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes5: Route[] = [
   {
     "method": "POST",
     "path": "/v1/memory/promotion/approve",
@@ -27624,10 +27663,7 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes5: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/memory/promotion/undo",
@@ -33105,7 +33141,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/projects/templates/list",
@@ -33142,10 +33181,7 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/projects/unlink_tasks",
@@ -36758,6 +36794,24 @@ const routes6: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/sessions/learn",
+    "cap": "sessions.learn",
+    "v": 1,
+    "module": "import",
+    "effects": "write",
+    "permission": "chats.private",
+    "level": "edit",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "none",
+    "risk": "low",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/sessions/list",
     "cap": "sessions.list",
     "v": 1,
@@ -36776,8 +36830,44 @@ const routes6: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/sessions/old_work",
+    "cap": "sessions.old_work",
+    "v": 1,
+    "module": "import",
+    "effects": "read",
+    "permission": "chats.private",
+    "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/sessions/rename",
     "cap": "sessions.rename",
+    "v": 1,
+    "module": "import",
+    "effects": "write",
+    "permission": "chats.private",
+    "level": "edit",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sessions/settle_work",
+    "cap": "sessions.settle_work",
     "v": 1,
     "module": "import",
     "effects": "write",
@@ -38610,7 +38700,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/skills/load",
@@ -38700,10 +38793,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/skills/mine/update",
@@ -41178,6 +41268,24 @@ const routes7: Route[] = [
     "effects": "write",
     "permission": null,
     "level": "edit",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": "online",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/talk/read_aloud",
+    "cap": "talk.read_aloud",
+    "v": 1,
+    "module": "talk",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
     "resource": {
       "type": "space"
     },
@@ -44095,7 +44203,10 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes8: Route[] = [
   {
     "method": "POST",
     "path": "/v1/threads/remove_agent",
@@ -44209,10 +44320,7 @@ const routes7: Route[] = [
     "offline": "queue",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes8: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/threads/set_plan_mode",

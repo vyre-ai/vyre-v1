@@ -570,7 +570,7 @@ test("the command line: tag checks the version against package.json, and pack ma
   }
 });
 
-function fakeGithub(existing: string[] = []) {
+function fakeGithub(existing: string[] = [], remembers = false) {
   const calls: string[] = [];
   const uploads: string[] = [];
   const tags = new Map<string, { id: number; assets: Array<{ id: number; name: string }> }>(
@@ -595,8 +595,13 @@ function fakeGithub(existing: string[] = []) {
     }
     if (init.method === "POST" && url.includes("/assets?name=")) {
       uploads.push(decodeURIComponent(url.split("name=")[1] ?? ""));
+      // with `remembers`, the release keeps what was put on it, as GitHub does
+      const id = Number(/releases\/(\d+)\/assets/.exec(url)?.[1]);
+      if (remembers) [...tags.values()].find((r) => r.id === id)?.assets.push({ id: ++next, name: uploads.at(-1) ?? "", size: (init.body as Buffer).length } as { id: number; name: string });
       return { status: 201, json: async () => ({}) };
     }
+    const gone = init.method === "DELETE" ? Number(url.split("/").at(-1)) : 0;
+    for (const r of tags.values()) r.assets = r.assets.filter((a) => a.id !== gone);
     return { status: 204, json: async () => ({}) };
   };
   return { fetch, calls, uploads };
@@ -710,7 +715,12 @@ function statefulGithub(opts: { failAfter?: number; halfWritten?: string } = {})
     live = 0,
     peak = 0;
   const log: string[] = [];
+  const bodies = new Map<number, string>();
   const fetch: ApiFetch = async (url, init) => {
+    if (init.method === "GET" && url.includes("/releases/assets/")) {
+      const body = bodies.get(Number(url.split("/").pop()));
+      return { status: body === undefined ? 404 : 200, json: async () => JSON.parse(body ?? "null") };
+    }
     if (init.method === "GET" && url.includes("/releases/tags/"))
       return { status: exists ? 200 : 404, json: async () => ({ ...rel, assets: rel.assets.map((a) => ({ ...a })) }) };
     if (init.method === "POST" && url.endsWith("/releases")) {
@@ -737,6 +747,7 @@ function statefulGithub(opts: { failAfter?: number; halfWritten?: string } = {})
       }
       sent++;
       log.push(`UP ${name}`);
+      bodies.set(ids + 1, Buffer.from(body).toString("utf8"));
       rel.assets.push({
         id: ++ids,
         name,
@@ -907,6 +918,53 @@ test("the rolling release leaves unchanged files alone and refreshes the channel
   assert.ok(r.skipped.includes("vyre.tgz"));
 });
 
+function betaDir(server: string | null, app: string | null): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "roll-"));
+  const put = (f: string, t: string): void => fs.writeFileSync(path.join(dir, f), t);
+  if (server !== null) {
+    put("beta.json", JSON.stringify({ v: 1, channel: "beta", server: { version: server } }));
+    put("beta.json.sig", `server ${server}`);
+    put("vyre.tgz", `server bytes ${server}`);
+  }
+  if (app !== null) {
+    put("desktop-beta.json", JSON.stringify({ version: app }));
+    put("Vyre.app.tar.gz", `app bytes ${app}`);
+    put("VyreSetup.exe", `setup bytes ${app}`);
+    put("SHA256SUMS", `sums ${app}`);
+  }
+  return dir;
+}
+
+test("the rolling release never goes back: an older server or app is left out, each on its own", async () => {
+  const gh = statefulGithub();
+  const roll = async (dir: string): Promise<string[]> => {
+    gh.log.length = 0;
+    await updateRolling({ repo: "o/r", token: "tok", dir, channel: "beta", fetch: gh.fetch });
+    return gh.log.filter((l) => l.startsWith("UP ")).map((l) => l.slice(3)).sort();
+  };
+  await roll(betaDir("2.0.1-beta.4", "2.0.1-beta.4"));
+  assert.deepEqual(await roll(betaDir("2.0.1-beta.3", "2.0.1-beta.3")), [], "a slow older run sends nothing");
+  assert.deepEqual(await roll(betaDir("2.0.1-beta.5", null)), ["beta.json", "beta.json.sig", "vyre.tgz"], "a newer server alone goes out");
+  assert.deepEqual(
+    await roll(betaDir("2.0.1-beta.4", "2.0.1-beta.5")),
+    ["SHA256SUMS", "Vyre.app.tar.gz", "VyreSetup.exe", "desktop-beta.json"],
+    "the newer app goes out, the older server does not",
+  );
+});
+
+test("the rolling release is not written over when what is there can not be read", async () => {
+  const gh = statefulGithub();
+  await updateRolling({ repo: "o/r", token: "tok", dir: betaDir("2.0.1-beta.4", null), channel: "beta", fetch: gh.fetch });
+  const blind: ApiFetch = async (url, init) =>
+    init.method === "GET" && url.includes("/releases/assets/") ? { status: 500, json: async () => null } : gh.fetch(url, init);
+  gh.log.length = 0;
+  await assert.rejects(
+    updateRolling({ repo: "o/r", token: "tok", dir: betaDir("2.0.1-beta.5", null), channel: "beta", fetch: blind }),
+    /beta\.json/,
+  );
+  assert.deepEqual(gh.log, []);
+});
+
 test("a release bump covers the desktop app files and the lockfiles, and a mismatch is reported", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bump-desktop-"));
   const put = (f: string, t: string): void => {
@@ -979,4 +1037,21 @@ test("a release bump covers the desktop app files and the lockfiles, and a misma
     ["1.0.0-rc.22", "1.0.0-rc.22", "1.0.0-rc.22", "9.9.9"],
   );
   fs.rmSync(dir, { recursive: true });
+});
+
+test("a beta's list of apps can be written again when Windows arrives, and nothing else on the release can", async () => {
+  const gh = fakeGithub([], true);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-grow-"));
+  const put = (name: string, text: string) => fs.writeFileSync(path.join(dir, name), text);
+  const send = (prerelease: boolean) => publishRelease({ repo: "o/r", token: "tok", tag: "v1.0.0-beta.1", dir, prerelease, notes: "n", fetch: gh.fetch });
+  put("desktop-beta.json", "mac");
+  put("Vyre.app.tar.gz", "mac bundle");
+  await send(true);
+  put("desktop-beta.json", "mac and windows");
+  await send(true);
+  put("desktop-beta.json", "a release that is not a beta may not");
+  await assert.rejects(send(false), /already has a release/);
+  put("desktop-beta.json", "mac and windows");
+  put("Vyre.app.tar.gz", "another bundle");
+  await assert.rejects(send(true), /already has a release/);
 });

@@ -4,6 +4,8 @@ import type { Naming } from "./first-project.ts";
 import type { Made } from "../begin.ts";
 import { addHtml, setHtml } from "./dom.ts";
 import { newNav } from "./nav.ts";
+import { noOldWork } from "./old-work.ts";
+import type { OldState } from "./old-work.ts";
 import type { Nav, Vis } from "./nav.ts";
 import { createNotch } from "./notch.ts";
 import type { Notch } from "./notch.ts";
@@ -52,6 +54,8 @@ export interface ShellState {
   checklistOpen: boolean;
   /** The first project is being named, under the checklist line. */
   naming: Naming | null;
+  /** Work found in the person's old chats. */
+  old: OldState;
   /** One line on Home when what was asked for could not be opened. */
   lost: string;
   /** Which of the two reads behind Home's headline have answered. */
@@ -60,7 +64,7 @@ export interface ShellState {
   /** The minimised overlay is open. */
   ov: boolean;
   /** The account menu, a history list, or a window's "More" is open. */
-  menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | null;
+  menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { nav: { x: number; y: number } } | null;
   pal: { q: string; sel: number; hits: Hit[] } | null;
   stage: Stage;
 }
@@ -178,6 +182,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     checklist: null,
     checklistOpen: false,
     naming: null,
+    old: noOldWork(),
     lost: "",
     read: { projects: false, needs: false, failed: false },
     tray: false,

@@ -2,6 +2,7 @@
 // @reads /modules/projects/migrations/0002_links.sql
 // @reads /modules/projects/migrations/0003_overview.sql
 // @reads /modules/projects/migrations/0004_archive.sql
+// @reads /modules/projects/migrations/0005_mark.sql
 // Projects: rows, ports to the modules a project works through, and the plan arithmetic (spec 3.4, 2.12; ARCH 7.4).
 // A project is a record of the `project` type (or a type cloned from it): its fields live in records. This module keeps what only the project knows (channel, folder, roles, stages, the start of a
 // task, dependency arrows, cascade proposals, the status update, pins). Tasks are owned by module tasks and are read through tasks.list; the due date is the task's own.
@@ -10,6 +11,8 @@
 // DECISION: a dependency arrow (from, to) means `to` cannot start before `from` is due.
 // DECISION: a cascade is proposed by reschedule (when a due date moves later) or by projects.cascade, stored as a proposal, and applied only by a person with decision `apply`; an agent or an
 // automation proposes, never applies.
+import { PROJECT_MARKS } from "../../lib/project-marks.ts";
+import type { ProjectMark } from "../../lib/project-marks.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintId as mint } from "../../lib/ids.ts";
@@ -79,7 +82,7 @@ export const isPerson = (ctx: Pick<ProjectsCtx, "principal" | "actingFor">): boo
 
 // ---- schema ----
 
-const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql"].flatMap((file) =>
+const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql"].flatMap((file) =>
   readFileSync(new URL(`./migrations/${file}`, import.meta.url), "utf8")
     .split("\n")
     .filter((l) => !l.trimStart().startsWith("--"))
@@ -98,6 +101,7 @@ export function ensure(db: Db): void {
     db.all("SELECT ruleId FROM projects_rule WHERE ruleId = ?", "probe");
     db.all("SELECT templateId FROM projects_page_template WHERE templateId = ?", "probe");
     db.all("SELECT projectId FROM projects_archived WHERE projectId = ?", "probe");
+    db.all("SELECT projectId FROM projects_mark WHERE projectId = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }
@@ -802,6 +806,7 @@ export interface ProjectRowOut {
   health?: "on" | "risk" | "off" | "hold" | "done";
   healthSetBy?: string;
   healthSetAt?: number;
+  mark?: ProjectMark;
 }
 const fstr = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 /** A datetime field of the record store holds an ISO date and refuses a number; this module and its contract work in milliseconds. */
@@ -841,6 +846,7 @@ export function projectRow(
     openTasks: open.length,
     lateTasks: open.filter((t) => t.due !== undefined && t.due < now).length,
     ...healthFields(ctx.db, p.projectId),
+    mark: markOf(ctx.db, p.projectId),
     ...(archivedAt(ctx.db, p.projectId) !== undefined ? { archivedAt: archivedAt(ctx.db, p.projectId) } : {}),
   }) as ProjectRowOut;
 }
@@ -886,6 +892,20 @@ export function saveHealth(db: Db, projectId: string, h: HealthRow | null): void
     h.by,
     h.at,
   );
+}
+/** The project's mark. One a newer version knew and this one does not is no mark. */
+export function markOf(db: Db, projectId: string): ProjectMark | undefined {
+  const r = (db.all("SELECT mark FROM projects_mark WHERE projectId = ?", projectId) as Row[])[0];
+  return PROJECT_MARKS.find((m) => m === r?.["mark"]);
+}
+export function saveMark(db: Db, projectId: string, mark: ProjectMark | null): void {
+  if (mark === null) db.run("DELETE FROM projects_mark WHERE projectId = ?", projectId);
+  else
+    db.run(
+      "INSERT INTO projects_mark (projectId, mark) VALUES (?, ?) ON CONFLICT(projectId) DO UPDATE SET mark = excluded.mark",
+      projectId,
+      mark,
+    );
 }
 /** The row's health fields: present only while a manager's override is set ("Set by <name>"). */
 function healthFields(db: Db, projectId: string): { health?: Health; healthSetBy?: string; healthSetAt?: number } {

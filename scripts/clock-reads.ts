@@ -63,19 +63,20 @@ function readTree(root: string): Record<string, string> {
   return files;
 }
 
-function main(): number {
+/** The test calls this directly: a second program started for it now and then never ended, and a good join went red. */
+export function main(args: readonly string[]): number {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const counts = countReads(readTree(root));
   const path = resolve(root, "scripts/clock-baseline.json");
   const sum = Object.values(counts.total).reduce((a, b) => a + b, 0);
   for (const [k, v] of Object.entries(counts.total).sort((a, b) => b[1] - a[1])) console.log(`  ${k.padEnd(12)} ${v}`);
   console.log(`direct clock reads: ${sum}`);
-  if (process.argv.includes("--write")) {
+  if (args.includes("--write")) {
     writeFileSync(path, `${JSON.stringify({ _comment: "Direct reads of the system clock per top-level folder, product code only (scripts/clock-reads.ts). May only go down; the one clock is kernel/src/clock.", total: counts.total, byFolder: counts.byFolder }, null, 2)}\n`);
     console.log("baseline written");
     return 0;
   }
-  if (!process.argv.includes("--check")) return 0;
+  if (!args.includes("--check")) return 0;
   const base = JSON.parse(readFileSync(path, "utf8")) as { total: Record<string, number> };
   const over = overBaseline(counts.total, base.total);
   if (over.length === 0) return (console.log("clock reads: not above the baseline"), 0);
@@ -83,4 +84,4 @@ function main(): number {
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href) process.exit(main());
+if (process.argv[1] && import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href) process.exit(main(process.argv));

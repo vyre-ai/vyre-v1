@@ -44,13 +44,26 @@ function drawNotice(app: App, key: string, art: HTMLElement): void {
   if (head) addHtml(head, "afterend", html);
 }
 
+/** The chat on screen may be renamed by this person: its window's title becomes a button. */
+function renamableChat(app: App, p: Pane, id: string): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  if (!mine || p.target.kind !== "chat" || mine.shown !== id || mine.renamable) return;
+  mine.renamable = true;
+  app.renderStage();
+}
 /** The room says which thread it shows and what it is called (onAction type "thread"): a chat window takes that name, never the raw id. A project's window keeps the project's own name. */
 export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   const title = typeof a["title"] === "string" ? a["title"].trim() : "";
-  if (!title || p.target.kind !== "chat" || p.title === title) return;
+  if (!title || p.target.kind !== "chat") return;
   const st = app.S.stage;
   const mine = [...st.panes, ...st.shelf].find((x) => x.key === p.key);
   if (!mine) return;
+  // another chat in the window starts as plain text until it says it may be renamed
+  const id = String(a["id"] ?? "");
+  const other = mine.shown !== id;
+  if (mine.title === title && !(other && mine.renamable)) return void (mine.shown = id);
+  if (other) mine.renamable = false;
+  mine.shown = id;
   mine.title = title;
   mine.target = { ...mine.target, title };
   app.renderStage();
@@ -65,13 +78,14 @@ export function nameWindow(app: App, key: string, title: string): void {
   app.renderStage();
 }
 
-/** A window moved to something inside itself (the Forum to a post, or back to its list with ""): the address follows, and the window stays. */
-export function moveWithin(app: App, key: string, id: string): void {
+/** A window moved to something inside itself (the Forum to a post, or back to its list with ""): the address follows, and the window stays. `view`: the part of an agent's page that is open. */
+export function moveWithin(app: App, key: string, id: string, view?: string): void {
   const st = app.S.stage;
   const p = [...st.panes, ...st.shelf].find((x) => x.key === key);
   if (!p) return;
   p.at = id && id !== p.id ? id : undefined;
   p.target = { ...p.target, at: p.at };
+  if (p.kind === "team") p.view = p.target.view = view;
   app.attach.sync();
   app.syncNav();
 }
@@ -90,14 +104,18 @@ export function installStage(app: App): void {
     now: () => ctx.now(),
     later: (ms, fn) => ctx.later(ms, fn),
     speechSocket: ctx.speechSocket,
+    voiceSetup: ctx.voiceSetup,
     onAction: (a) => {
       if (a.type === "away") return app.setAway(Boolean(a["on"]));
+      // a page that is written into through the one box: the cursor goes there, if that page's window is the one in use
+      if (a.type === "type-here") return void (S.stage.panes[S.stage.focus ?? 0]?.key === p.key && app.field.focus());
       if (a.type === "failed") return noticeFor(app, p, a);
       if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
       if (a.type === "thread") return nameChat(app, p, a);
+      if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
       if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
       if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
-      if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""));
+      if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""), a["view"] === "work" ? "work" : undefined);
       ctx.onAction(a);
     },
     onOpen: (t) => {
@@ -125,7 +143,7 @@ export function installStage(app: App): void {
     if (surface) mountEl.classList.add("v2-sf");
     if (!surface) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
     /* mounted on the whole of it first, so that Back inside the window has somewhere to go */
-    if (p.at) surface?.update({ id: p.at });
+    if (p.at) surface?.update({ id: p.at, ...(p.view === "work" ? { view: p.view } : {}) });
     const l: Live = { pane: p, article, mount: mountEl, surface };
     app.live.set(p.key, l);
     followWords(app, l);
@@ -178,7 +196,7 @@ export function installStage(app: App): void {
         const proj = projectOf(p.project);
         const rv = a.querySelector(".x7-roomv") as HTMLElement;
         rv.querySelector(".x7-capslot")?.remove();
-        addHtml(rv, "afterbegin", proj ? capHtml(proj) : chatCapHtml(p));
+        addHtml(rv, "afterbegin", proj ? capHtml(proj) : chatCapHtml(p, i));
         /* the pill stops short of the head's icons (40 px each); on the first window its left edge clears the notch (see footer.css) */
         const icons = a.querySelectorAll(".sg-ph button").length;
         /* the thread picker and the chat's own buttons sit between the pill and the icons, so the pill stops short of them too (footer.css) */

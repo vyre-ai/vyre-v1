@@ -81,7 +81,8 @@ export async function pushRegister(
       errors: ["/token: 1 to 4096 characters"],
     });
   // or anyone could name another person's device and take its pushes over
-  if (ctx.device !== input.device) raise(ctx, "permission.no_grant", "A device can only register itself for pushes.");
+  if (ctx.device !== input.device)
+    raise(ctx, "permission.no_grant", "A device can only register itself for pushes.");
   const person = meOf(ctx);
   // a device belongs to whoever signed in on it last: the row is replaced, never shared
   ctx.db.run(
@@ -150,10 +151,7 @@ export async function deliverPush(
     "SELECT device, platform, token FROM notifications_push WHERE person = ? ORDER BY registered_at DESC, device",
     person,
   ) as { device: string; platform: Platform; token: string }[];
-  const phonesFirst = [
-    ...devices.filter((d) => PHONES.has(d.platform)),
-    ...devices.filter((d) => !PHONES.has(d.platform)),
-  ];
+  const phonesFirst = [...devices.filter((d) => PHONES.has(d.platform)), ...devices.filter((d) => !PHONES.has(d.platform))];
   let target: (typeof devices)[number] | undefined;
   for (const d of phonesFirst) {
     // "unknown": the check failed, so nothing is pushed there and the token is kept

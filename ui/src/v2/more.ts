@@ -27,7 +27,6 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     job("dial", "Call a number"),
     job("calendar", "Open the calendar"),
   ],
-  files: (id) => [job(id ? `folder:${id}` : "files-all", "Upload, make a folder or share")],
   file: (id) => (id ? [job(`file:${id}`, "Rename, move, share or edit")] : []),
   data: () => [job("records", "Delete records or export"), job("record-types", "Add or rename columns"), job("new-project", "Start a project")],
   autos: () => AUTOMATIONS,
@@ -45,7 +44,8 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
 
 export function jobsFor(w: MoreWindow): Job[] {
   if (w.surface !== "room") return BY_KIND[w.kind]?.(w.id) ?? [];
-  if (w.id?.startsWith("c:")) return [job(`thread:${w.id.slice(2)}`, "Rename, delete or add people"), job("chat-all", "Make or join a channel")];
+  // a chat window has no "More": the chat's own menu does these (chatmenu/)
+  if (w.id?.startsWith("c:")) return [];
   if (!w.projectId) return [];
   return [job(`project:${w.projectId}`, "Archive, or add people"), job("new-project", "Start another project"), job("tasks", "See your tasks")];
 }

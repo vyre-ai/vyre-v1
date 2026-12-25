@@ -3,13 +3,8 @@
 import { BLOCK, DROP, decodeEntities, mailTokens, safeHref } from "./mail-parse.ts";
 
 /** Signs that turn text around or take no room. The joiners emoji and some scripts need are kept. */
-const UNSEEN =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
-const seen = (s: string): string =>
-  s
-    .replace(/\r\n?|\u2028|\u2029/g, "\n")
-    .replace(/\u2800/g, " ")
-    .replace(UNSEEN, "");
+const UNSEEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
+const seen = (s: string): string => s.replace(/\r\n?|\u2028|\u2029/g, "\n").replace(/\u2800/g, " ").replace(UNSEEN, "");
 /** True when a person would see something: unseen signs, spaces and joiners are not words. */
 export const hasWords = (s: string): boolean => seen(s).replace(/[\s\u200C\u200D\uFE0E\uFE0F]/g, "") !== "";
 
@@ -79,8 +74,7 @@ export function wordsOf(html: string): string {
     .trim();
 }
 
-const esc = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** One line of the words with its web addresses made into links, each to exactly the address it shows. */
 function linked(line: string): string {
@@ -98,21 +92,12 @@ function linked(line: string): string {
 
 /** The formatted copy, made from the words and nothing else. */
 const htmlOf = (words: string): string =>
-  words === ""
-    ? ""
-    : words
-        .split("\n\n")
-        .map((p) => `<p>${p.split("\n").map(linked).join("<br>")}</p>`)
-        .join("");
+  words === "" ? "" : words.split("\n\n").map((p) => `<p>${p.split("\n").map(linked).join("<br>")}</p>`).join("");
 
 const STR = (v: unknown): string => (typeof v === "string" ? v : "");
 const people = (v: unknown): unknown =>
   Array.isArray(v)
-    ? v.map((r: unknown) =>
-        r && typeof r === "object" && typeof (r as { name?: unknown }).name === "string"
-          ? { ...r, name: oneLine((r as { name: string }).name) }
-          : r,
-      )
+    ? v.map((r: unknown) => (r && typeof r === "object" && typeof (r as { name?: unknown }).name === "string" ? { ...r, name: oneLine((r as { name: string }).name) } : r))
     : v;
 
 /** A mail send with its words written out again, or the very same object when there is nothing to change. */

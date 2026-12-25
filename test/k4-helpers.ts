@@ -26,7 +26,7 @@ import { fakeHost, fakeValues, harness, reset } from "../modules/terminal/fixtur
 import type { Harness } from "../modules/terminal/fixtures/harness.ts";
 // @nocache  (starts real processes and a real local server) // standard-ok: one planted value shared by every path
 // Law K4 (DESIGN-kernel.md part 0): a model never holds a secret, nor does an agent's process. This plants one made-up, high-entropy value in a test Vault, then uses it by handle down every path
-// docs/security/secret-paths.md lists as a path into something an agent runs, and looks for the value in the places a model or an agent can reach:
+// the secret path list names as a path into something an agent runs, and looks for the value in the places a model or an agent can reach:
 //   the environment of every process the path starts, every file in the folder that process works in, the body of any request to a model, and every stored log, journal row, event and error.
 // A path that does not yet hold is a test with `todo`: it runs, its failure is printed, and it does not fail the suite. When the path is closed its `todo` is removed, so it can never go back.
 

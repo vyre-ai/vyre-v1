@@ -3,7 +3,7 @@
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 
-export type LicenseState = "none" | "active" | "grace" | "lapsed" | "dev";
+export type LicenseState = "none" | "active" | "grace" | "lapsed" | "dev" | "free";
 
 export interface LicenseView {
   state: LicenseState;

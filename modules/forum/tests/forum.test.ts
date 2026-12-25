@@ -453,3 +453,18 @@ test("an idea or a joke says so, and a work post has no mark", async () => {
   const got = await w.call("forum.get", { postId: idea.postId });
   assert.deepEqual([got.post.mark, got.replies[0].mark, joke.mark, work.mark], ["idea", "fun", "fun", undefined]);
 });
+
+test("a question with choices: one pick each, changed or taken back, and only by somebody who can read it", async () => {
+  const w = world();
+  const { post } = await w.call("forum.post", { body: "When do we send?", place: "project", projectId: "prj_calls", choices: ["Morning", "Lunch"] }, ME);
+  assert.deepEqual(post.choices, [{ text: "Morning", count: 0, mine: false, who: [] }, { text: "Lunch", count: 0, mine: false, who: [] }]);
+  const pick = async (choice: number, on?: boolean) => (await w.call("forum.choose", { postId: post.postId, choice, ...(on === undefined ? {} : { on }) }, ME)).post.choices.map((c: { count: number; mine: boolean }) => [c.count, c.mine]);
+  assert.deepEqual(await pick(0), [[1, true], [0, false]]);
+  assert.deepEqual(await pick(1), [[0, false], [1, true]], "a second pick replaces the first");
+  assert.deepEqual(await pick(1, false), [[0, false], [0, false]]);
+  assert.equal(await failed(w.call("forum.choose", { postId: post.postId, choice: 2 }, ME)), "validation.bad_input");
+  const hidden = (await w.call("forum.post", { body: "Mine?", place: "me", choices: ["Yes", "No"] }, ME)).post;
+  assert.equal(await failed(w.call("forum.choose", { postId: hidden.postId, choice: 0 }, ALINA)), "validation.not_found");
+  assert.equal(await failed(w.call("forum.post", { body: "Same?", place: "everyone", choices: ["Yes", " Yes "] }, ME)), "validation.bad_input");
+  assert.equal((await w.call("forum.post", { body: "No question", place: "everyone" }, ME)).post.choices, undefined);
+});

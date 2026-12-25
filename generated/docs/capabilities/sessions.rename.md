@@ -36,7 +36,7 @@ type In = {
 type Out = {
   session: {
     conversationId: string;
-    provider: "codex" | "claude_code";
+    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
     sourceKey: string;
     sourceSessionId: string;
     title: string;

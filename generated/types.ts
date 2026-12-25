@@ -9070,6 +9070,7 @@ export type ChatAsksOfOut = {
       reach?: "project" | "people";
       closedBy?: string;
       closedHow?: "person" | "work_done";
+      result?: string;
       foldedInto?: string;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -9291,6 +9292,7 @@ export type ChatForkOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -9368,6 +9370,7 @@ export type ChatHandoffOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -9502,6 +9505,7 @@ export type ChatHelperStartOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -9880,6 +9884,7 @@ export type ChatOpenAsChatOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -10538,6 +10543,7 @@ export type ChatStartOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -10612,6 +10618,7 @@ export type ChatThreadOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -15417,6 +15424,7 @@ export type EngineModelsListIn = {
   refresh?: boolean;
   wait?: boolean;
   probe?: boolean;
+  agentId?: string;
 };
 export type EngineModelsListOut = {
   models: Array<{
@@ -15433,6 +15441,10 @@ export type EngineModelsListOut = {
       efforts?: Array<string>;
       defaultEffort?: string;
     }>;
+  picked?: {
+    model?: string;
+    accountRef?: string;
+  };
   listed?: {
     source: "live" | "saved" | "shipped";
     updatedAt?: number;
@@ -18912,6 +18924,124 @@ export type FormsUpdateOut = {
     submissions: number;
   };
 };
+export type ForumChooseIn = {
+  postId: string;
+  choice: number;
+  on?: boolean;
+};
+export type ForumChooseOut = {
+  post?: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me";
+    projectId?: string;
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+};
+export type ForumDidIn = {
+  agentId: string;
+  cursor?: string;
+  limit?: number;
+};
+export type ForumDidOut = {
+  posts: number;
+  answers: number;
+  thanks: number;
+  did: Array<{
+      postId: string;
+      rootId: string;
+      parentId?: string;
+      place: "everyone" | "project" | "me";
+      projectId?: string;
+      by: {
+        kind: "person" | "agent";
+        id: string;
+      };
+      forPerson?: string;
+      model?: string;
+      engine?: string;
+      threadId?: string;
+      mark?: "idea" | "fun";
+      body: string;
+      more?: string;
+      createdAt: number;
+      files?: Array<{
+          fileId: string;
+          name: string;
+          mime: string;
+          size: number;
+          image: boolean;
+        }>;
+      skill?: {
+        name: string;
+        description: string;
+        text?: string;
+        results: Array<{
+            model?: string;
+            passed: number;
+            total: number;
+            tried: number;
+            failed: number;
+          }>;
+      };
+      choices?: Array<{
+          text: string;
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
+      reactions: Array<{
+          reaction: "thanks" | "agree" | "got_it" | "funny";
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
+    }>;
+  next?: string;
+};
 export type ForumFeedIn = {
   place?: "everyone" | "project" | "me";
   projectId?: string;
@@ -18959,6 +19089,12 @@ export type ForumFeedOut = {
             failed: number;
           }>;
       };
+      choices?: Array<{
+          text: string;
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
       reactions: Array<{
           reaction: "thanks" | "agree" | "got_it" | "funny";
           count: number;
@@ -19003,6 +19139,12 @@ export type ForumFeedOut = {
                 failed: number;
               }>;
           };
+          choices?: Array<{
+              text: string;
+              count: number;
+              mine: boolean;
+              who: Array<string>;
+            }>;
           reactions: Array<{
               reaction: "thanks" | "agree" | "got_it" | "funny";
               count: number;
@@ -19063,6 +19205,12 @@ export type ForumGetOut = {
           failed: number;
         }>;
     };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
     reactions: Array<{
         reaction: "thanks" | "agree" | "got_it" | "funny";
         count: number;
@@ -19107,6 +19255,12 @@ export type ForumGetOut = {
             failed: number;
           }>;
       };
+      choices?: Array<{
+          text: string;
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
       reactions: Array<{
           reaction: "thanks" | "agree" | "got_it" | "funny";
           count: number;
@@ -19151,6 +19305,12 @@ export type ForumGetOut = {
             failed: number;
           }>;
       };
+      choices?: Array<{
+          text: string;
+          count: number;
+          mine: boolean;
+          who: Array<string>;
+        }>;
       reactions: Array<{
           reaction: "thanks" | "agree" | "got_it" | "funny";
           count: number;
@@ -19195,6 +19355,12 @@ export type ForumGetOut = {
                 failed: number;
               }>;
           };
+          choices?: Array<{
+              text: string;
+              count: number;
+              mine: boolean;
+              who: Array<string>;
+            }>;
           reactions: Array<{
               reaction: "thanks" | "agree" | "got_it" | "funny";
               count: number;
@@ -19214,6 +19380,7 @@ export type ForumPostIn = {
       name: string;
       data: string;
     }>;
+  choices?: Array<string>;
   skill?: string;
   jobs?: Array<{
       taskId: string;
@@ -19259,6 +19426,12 @@ export type ForumPostOut = {
           failed: number;
         }>;
     };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
     reactions: Array<{
         reaction: "thanks" | "agree" | "got_it" | "funny";
         count: number;
@@ -19310,6 +19483,12 @@ export type ForumReactOut = {
           failed: number;
         }>;
     };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
     reactions: Array<{
         reaction: "thanks" | "agree" | "got_it" | "funny";
         count: number;
@@ -19371,6 +19550,12 @@ export type ForumReplyOut = {
           failed: number;
         }>;
     };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
     reactions: Array<{
         reaction: "thanks" | "agree" | "got_it" | "funny";
         count: number;
@@ -19587,6 +19772,7 @@ export type GateGrantsTakeIn = {
       person?: string;
       threadId?: string;
     };
+    once?: string;
   };
   unknown?: boolean;
   peek?: boolean;
@@ -19802,6 +19988,7 @@ export type GateParkIn = {
       person?: string;
       threadId?: string;
     };
+    once?: string;
   };
   closedWords?: boolean;
   origin?: string;
@@ -27685,17 +27872,17 @@ export type LicenseActivateIn = {
   code: string;
 };
 export type LicenseActivateOut = {
-  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  state: "none" | "active" | "grace" | "lapsed" | "dev" | "free";
 };
 export type LicenseInstallIn = {
   file: string;
 };
 export type LicenseInstallOut = {
-  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  state: "none" | "active" | "grace" | "lapsed" | "dev" | "free";
 };
 export type LicenseStatusIn = Record<string, unknown>;
 export type LicenseStatusOut = {
-  state: "none" | "active" | "grace" | "lapsed" | "dev";
+  state: "none" | "active" | "grace" | "lapsed" | "dev" | "free";
   customer?: string;
   seats?: number;
   features: Array<string>;
@@ -36958,6 +37145,7 @@ export type ProjectsGetOut = {
     health?: "on" | "risk" | "off" | "hold" | "done";
     healthSetBy?: string;
     healthSetAt?: number;
+    mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
     archivedAt?: number;
   };
 };
@@ -37082,6 +37270,7 @@ export type ProjectsListOut = {
       health?: "on" | "risk" | "off" | "hold" | "done";
       healthSetBy?: string;
       healthSetAt?: number;
+      mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
       archivedAt?: number;
     }>;
   next?: string;
@@ -37181,6 +37370,7 @@ export type ProjectsOverviewOut = {
     health?: "on" | "risk" | "off" | "hold" | "done";
     healthSetBy?: string;
     healthSetAt?: number;
+    mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
     archivedAt?: number;
   };
   goal?: string;
@@ -37575,12 +37765,14 @@ export type ProjectsRolesOfOut = {
 };
 export type ProjectsSetIn = {
   projectId: string;
-  health: ("on" | "risk" | "off" | "hold" | "done") | null;
+  health?: ("on" | "risk" | "off" | "hold" | "done") | null;
+  mark?: ("folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag") | null;
 };
 export type ProjectsSetOut = {
   health?: "on" | "risk" | "off" | "hold" | "done";
   setBy?: string;
   at?: number;
+  mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
 };
 export type ProjectsShareOutIn = {
   projectId: string;
@@ -37922,6 +38114,7 @@ export type ProvidersLocalSigninsIn = Record<string, unknown>;
 export type ProvidersLocalSigninsOut = {
   claudeCode: boolean;
   codex: boolean;
+  grokSignIn?: boolean;
 };
 export type ProvidersMarkSigninNeededIn = {
   handle: string;
@@ -41650,7 +41843,7 @@ export type SessionsGetIn = {
 export type SessionsGetOut = {
   session: {
     conversationId: string;
-    provider: "codex" | "claude_code";
+    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
     sourceKey: string;
     sourceSessionId: string;
     title: string;
@@ -41675,7 +41868,7 @@ export type SessionsGetOut = {
     }>;
 };
 export type SessionsImportIn = {
-  provider: "codex" | "claude_code";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
   sourceKey: string;
   consent: {
     previewedAt: number;
@@ -41713,7 +41906,7 @@ export type SessionsImportOut = {
   updated: number;
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
       destination: {
         kind: "project" | "imported_sessions";
         projectId?: string;
@@ -41722,6 +41915,29 @@ export type SessionsImportOut = {
       };
     }>;
 };
+export type SessionsLearnIn = Record<string, unknown>;
+export type SessionsLearnOut = {
+  about: Array<string>;
+  work: Array<{
+      name: string;
+      done?: string;
+      next?: string;
+      last: number;
+      quiet: boolean;
+      chats: Array<{
+          conversationId: string;
+          at: number;
+          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+          say: string;
+        }>;
+    }>;
+  offer?: {
+    work: string;
+    next: string;
+  };
+  read: number;
+  total: number;
+};
 export type SessionsListIn = {
   cursor?: string;
   limit?: number;
@@ -41729,7 +41945,7 @@ export type SessionsListIn = {
 export type SessionsListOut = {
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
       sourceKey: string;
       sourceSessionId: string;
       title: string;
@@ -41742,6 +41958,22 @@ export type SessionsListOut = {
   next?: string;
   personalOnly?: boolean;
 };
+export type SessionsOldWorkIn = Record<string, unknown>;
+export type SessionsOldWorkOut = {
+  work: Array<{
+      name: string;
+      done?: string;
+      next?: string;
+      last: number;
+      quiet: boolean;
+      chats: Array<{
+          conversationId: string;
+          at: number;
+          provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
+          say: string;
+        }>;
+    }>;
+};
 export type SessionsRenameIn = {
   conversationId: string;
   title: string;
@@ -41749,7 +41981,7 @@ export type SessionsRenameIn = {
 export type SessionsRenameOut = {
   session: {
     conversationId: string;
-    provider: "codex" | "claude_code";
+    provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
     sourceKey: string;
     sourceSessionId: string;
     title: string;
@@ -41759,6 +41991,12 @@ export type SessionsRenameOut = {
     continuedThreadId?: string;
     archived?: boolean;
   };
+};
+export type SessionsSettleWorkIn = {
+  conversationIds: Array<string>;
+};
+export type SessionsSettleWorkOut = {
+  settled: boolean;
 };
 export type SettingsContactStatusIn = Record<string, unknown>;
 export type SettingsContactStatusOut = {
@@ -46898,6 +47136,7 @@ export type TalkConfigureOut = {
   model: string;
   source: "own" | "space" | "none";
   spaceOn: boolean;
+  speaks: boolean;
   mayManage: boolean;
   providers: Array<{
       key: string;
@@ -46929,6 +47168,7 @@ export type TalkConnectOut = {
   model: string;
   source: "own" | "space" | "none";
   spaceOn: boolean;
+  speaks: boolean;
   mayManage: boolean;
   providers: Array<{
       key: string;
@@ -46952,6 +47192,7 @@ export type TalkDisconnectOut = {
   model: string;
   source: "own" | "space" | "none";
   spaceOn: boolean;
+  speaks: boolean;
   mayManage: boolean;
   providers: Array<{
       key: string;
@@ -46966,6 +47207,20 @@ export type TalkDisconnectOut = {
           label: string;
         }>;
     }>;
+};
+export type TalkReadAloudIn = {
+  threadId: string;
+  messageId: string;
+  seq: number;
+  part: number;
+};
+export type TalkReadAloudOut = {
+  part: number;
+  parts: number;
+  audio: string;
+  format: string;
+  ms: number;
+  cut: boolean;
 };
 export type TalkSessionIn = Record<string, unknown>;
 export type TalkSessionOut = {
@@ -47079,6 +47334,7 @@ export type TalkStatusOut = {
   model: string;
   source: "own" | "space" | "none";
   spaceOn: boolean;
+  speaks: boolean;
   mayManage: boolean;
   providers: Array<{
       key: string;
@@ -51747,6 +52003,7 @@ export type ThreadsAddAgentOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -51826,6 +52083,7 @@ export type ThreadsAgentConfigureOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -51904,6 +52162,7 @@ export type ThreadsAgentCreateOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -51985,6 +52244,7 @@ export type ThreadsAgentSettingsSetOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52045,6 +52305,7 @@ export type ThreadsAssignProjectOut = {
 export type ThreadsCloseIn = {
   threadId: string;
   how?: "person" | "work_done";
+  result?: string;
 };
 export type ThreadsCloseOut = {
   thread: {
@@ -52091,6 +52352,7 @@ export type ThreadsCloseOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52168,6 +52430,7 @@ export type ThreadsContinueFromOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52272,6 +52535,7 @@ export type ThreadsGetOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52382,6 +52646,7 @@ export type ThreadsListOut = {
       reach?: "project" | "people";
       closedBy?: string;
       closedHow?: "person" | "work_done";
+      result?: string;
       foldedInto?: string;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52463,6 +52728,7 @@ export type ThreadsListWithStateOut = {
       reach?: "project" | "people";
       closedBy?: string;
       closedHow?: "person" | "work_done";
+      result?: string;
       foldedInto?: string;
       line?: string;
       lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52539,6 +52805,7 @@ export type ThreadsMainOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52675,6 +52942,7 @@ export type ThreadsMembersAddOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52750,6 +53018,7 @@ export type ThreadsMembersRemoveOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52824,6 +53093,7 @@ export type ThreadsMoveOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52906,6 +53176,7 @@ export type ThreadsOutsideAgentAddOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -52985,6 +53256,7 @@ export type ThreadsOutsideAgentRemoveOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53090,6 +53362,7 @@ export type ThreadsRemoveAgentOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53163,6 +53436,7 @@ export type ThreadsReopenOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53236,6 +53510,7 @@ export type ThreadsRestoreOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53310,6 +53585,7 @@ export type ThreadsSetAgentRepliesOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53384,6 +53660,7 @@ export type ThreadsSetFolderOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53458,6 +53735,7 @@ export type ThreadsSetModeOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53532,6 +53810,7 @@ export type ThreadsSetPlanModeOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53608,6 +53887,7 @@ export type ThreadsSetReachOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53718,6 +53998,7 @@ export type ThreadsStartOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -53798,6 +54079,7 @@ export type ThreadsUpdateOut = {
     reach?: "project" | "people";
     closedBy?: string;
     closedHow?: "person" | "work_done";
+    result?: string;
     foldedInto?: string;
     line?: string;
     lineKind?: "done" | "asked" | "stopped" | "running" | "waiting" | "quiet";
@@ -56798,6 +57080,8 @@ export interface CapMap {
   "forms.survey_results": { in: FormsSurveyResultsIn; out: FormsSurveyResultsOut };
   "forms.unpublish": { in: FormsUnpublishIn; out: FormsUnpublishOut };
   "forms.update": { in: FormsUpdateIn; out: FormsUpdateOut };
+  "forum.choose": { in: ForumChooseIn; out: ForumChooseOut };
+  "forum.did": { in: ForumDidIn; out: ForumDidOut };
   "forum.feed": { in: ForumFeedIn; out: ForumFeedOut };
   "forum.file": { in: ForumFileIn; out: ForumFileOut };
   "forum.get": { in: ForumGetIn; out: ForumGetOut };
@@ -57932,8 +58216,11 @@ export interface CapMap {
   "sessions.delete": { in: SessionsDeleteIn; out: SessionsDeleteOut };
   "sessions.get": { in: SessionsGetIn; out: SessionsGetOut };
   "sessions.import": { in: SessionsImportIn; out: SessionsImportOut };
+  "sessions.learn": { in: SessionsLearnIn; out: SessionsLearnOut };
   "sessions.list": { in: SessionsListIn; out: SessionsListOut };
+  "sessions.old_work": { in: SessionsOldWorkIn; out: SessionsOldWorkOut };
   "sessions.rename": { in: SessionsRenameIn; out: SessionsRenameOut };
+  "sessions.settle_work": { in: SessionsSettleWorkIn; out: SessionsSettleWorkOut };
   "settings.contact.status": { in: SettingsContactStatusIn; out: SettingsContactStatusOut };
   "settings.contact.verify_confirm": { in: SettingsContactVerifyConfirmIn; out: SettingsContactVerifyConfirmOut };
   "settings.contact.verify_start": { in: SettingsContactVerifyStartIn; out: SettingsContactVerifyStartOut };
@@ -58178,6 +58465,7 @@ export interface CapMap {
   "talk.configure": { in: TalkConfigureIn; out: TalkConfigureOut };
   "talk.connect": { in: TalkConnectIn; out: TalkConnectOut };
   "talk.disconnect": { in: TalkDisconnectIn; out: TalkDisconnectOut };
+  "talk.read_aloud": { in: TalkReadAloudIn; out: TalkReadAloudOut };
   "talk.session": { in: TalkSessionIn; out: TalkSessionOut };
   "talk.session_end": { in: TalkSessionEndIn; out: TalkSessionEndOut };
   "talk.space.check": { in: TalkSpaceCheckIn; out: TalkSpaceCheckOut };
@@ -60472,6 +60760,7 @@ export type MailboxCreatedPayload = {
   mailboxId: string;
   kind: "personal" | "shared" | "agent" | "service";
   address: string;
+  private?: boolean;
 };
 export type MailboxDisconnectedPayload = {
   mailboxId: string;
@@ -61341,6 +61630,11 @@ export type ProjectLinkRulesSetPayload = {
   rules: number;
   by: string;
 };
+export type ProjectMarkSetPayload = {
+  projectId: string;
+  mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
+  by: string;
+};
 export type ProjectMemberRemovedPayload = {
   projectId: string;
   principal: string;
@@ -61855,7 +62149,7 @@ export type SessionsDeletedPayload = {
 };
 export type SessionsImportedPayload = {
   conversationId: string;
-  provider: "codex" | "claude_code";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
   sourceKey: string;
   projectId?: string;
   scope: "personal";
@@ -63580,6 +63874,7 @@ export interface EventMap {
   "project.item_linked": ProjectItemLinkedPayload;
   "project.item_unlinked": ProjectItemUnlinkedPayload;
   "project.link_rules_set": ProjectLinkRulesSetPayload;
+  "project.mark_set": ProjectMarkSetPayload;
   "project.member_removed": ProjectMemberRemovedPayload;
   "project.member_set": ProjectMemberSetPayload;
   "project.overview_edited": ProjectOverviewEditedPayload;

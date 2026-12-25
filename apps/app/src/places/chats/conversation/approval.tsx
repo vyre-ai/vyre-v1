@@ -33,7 +33,14 @@ import { madeByGate } from "../needsyou/model.ts";
 import type { HeldEditor } from "./held-card.tsx";
 import { webReadParts } from "../../../../../../lib/hold-words.ts";
 import { planLine, repeatWords, type Later } from "../../../../../../lib/later-words.ts";
-import { copyRows, fileRows, outwardOf, scheduleLine, verbOfChannel, whenWords } from "../../../../../../lib/outward.ts";
+import {
+  copyRows,
+  fileRows,
+  outwardOf,
+  scheduleLine,
+  verbOfChannel,
+  whenWords,
+} from "../../../../../../lib/outward.ts";
 import type { Outward, Recipient } from "../../../../../../lib/outward.ts";
 import { useFollow } from "./use-follow.ts";
 import { useNow } from "../crew/strip.tsx";
@@ -61,14 +68,23 @@ async function subjectOf(data: Data, cap: string, input: Record<string, unknown>
   }
   // a key being shared is named as whoever looks may read it: the stored words never carry a private key name
   const shared = input["resource"] as { type?: unknown; id?: unknown } | undefined;
-  if ((cap === "access.share" || cap === "vault.share") && shared?.type === "vault_item" && typeof shared.id === "string") {
+  if (
+    (cap === "access.share" || cap === "vault.share") &&
+    shared?.type === "vault_item" &&
+    typeof shared.id === "string"
+  ) {
     try {
-      const name = ((await data.call("vault.item.get", { itemId: shared.id })) as { item?: { name?: string } }).item?.name;
+      const name = ((await data.call("vault.item.get", { itemId: shared.id })) as { item?: { name?: string } }).item
+        ?.name;
       if (!name) return undefined;
       const to = input["subject"] as { kind?: unknown; id?: unknown } | undefined;
       const who =
         to?.kind === "person"
-          ? ((await data.call("access.principals.get", { principal: { kind: "person", id: to.id as string } })) as { principal?: { name?: string } }).principal?.name
+          ? (
+              (await data.call("access.principals.get", { principal: { kind: "person", id: to.id as string } })) as {
+                principal?: { name?: string };
+              }
+            ).principal?.name
           : undefined;
       return who ? `the key ${name} with ${who}` : `the key ${name}`;
     } catch {
@@ -105,6 +121,23 @@ const SAVE_FAILED_AFTER_RECORD = "Where the key may go is saved. Saving the key'
 const DENIED_LINE = "You can't see this connection. Ask its owner to allow it.";
 const CHANGED_LINE = "This changed since you looked. Check the list and press Allow again.";
 
+/** On a card whose question changed while it was open: Allow is away until the person says they read the new one. */
+export const CHANGED_OPEN_LINE = "This changed while you had it open. Read it again.";
+export const READ_LABEL = "I have read it";
+const RULE_LOST = "The rule was not kept";
+
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
+/** All a held message says, as one text: what a person's own edit should come back as. */
+const wordsOf = (t: Pick<Task, "blocks">, own?: { body: string; subject?: string }): string => {
+  const h = heldOf(t.blocks);
+  return stable([{ ...(h.outward ?? outwardOf(h.cap, h.input)), ...own, edited: true }, h.later ?? null]);
+};
+
 /** What follows "wants to …" on the card of a plan. */
 const laterTail = (l: Later, say: (at: number) => string, now: number): string =>
   l.cron !== undefined ? `, ${repeatWords(l, now)}` : l.at !== undefined ? `, later (${say(l.at)})` : ", later";
@@ -136,8 +169,15 @@ export function ApprovalCard({
   /** For an edit of a file that exists: what is taken out and put in, instead of the new text alone. */
   const [diff, setDiff] = useState<{ lines: DiffLine[]; more: number } | null>(null);
   const [denying, setDenying] = useState(false);
-  /** folded text has been opened: only then is a yes offered */
-  const [open, setOpen] = useState(false);
+  /** The version whose folded text has been opened: only then is a yes offered, and new words are folded again. */
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  /** The version the person has in front of them: the first one that was read whole, then only one they said they read (or wrote themselves). A yes is offered for this one alone. */
+  const [readVersion, setReadVersion] = useState<string | null>(null);
+  /** The version whose words were on the card first: words that take their place while the first reading is still on its way are not read. */
+  const first = useRef<string | null>(null);
+  /** The person's own edit on its way: its words, so the version it makes needs no second reading. */
+  const mine = useRef<string | null>(null);
+  const [ruleLost, setRuleLost] = useState(false);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<"allowed" | "denied" | null>(null);
@@ -158,9 +198,12 @@ export function ApprovalCard({
   /** A held set_secret's connection: the addresses its record does not allow yet, as they were when the card loaded. This list is what the card names and what Allow submits, never a later read. */
   const [pending, setPending] = useState<string[] | "failed" | "denied" | null>(null);
   const mounted = useRef(true);
-  const described = useRef(false);
+  /** The version the name, the comparison and the keys on the card were read for; null before the first. */
+  const described = useRef<string | null>(null);
+  const reading = useRef(0);
+  const landed = useRef(0);
 
-  // the task on every change; what the held call touches only once, because it does not change
+  // the task on every change; what the held call touches once for each version of it
   /** The addresses a connection's record does not allow yet, as the server says them now: a list, null when nothing waits, "failed" when the answer could not be read. */
   const readPending = useCallback(
     async (connectionId: string): Promise<string[] | "failed" | "denied" | null> => {
@@ -182,12 +225,17 @@ export function ApprovalCard({
     [data],
   );
   const load = useCallback(async (): Promise<void> => {
+    const turn = ++reading.current;
     try {
       const t = ((await data.call("tasks.get", { taskId })) as CapMap["tasks.get"]["out"]).task;
-      if (!mounted.current) return;
-      setTask(t);
-      if (described.current) return;
-      described.current = true;
+      // an older answer that comes in after a newer one says nothing any more
+      if (!mounted.current || turn < landed.current) return;
+      landed.current = turn;
+      const version = t.digest ?? "";
+      // a new version is shown when all of it is read: until then the card keeps the old one whole, and an Allow on that is refused
+      if (described.current === null) first.current ??= version;
+      if (described.current === null || described.current === version) setTask(t);
+      if (described.current === version) return;
       const h = heldOf(t.blocks);
       const s = await subjectOf(data, h.cap, h.input);
       // when it waits for a time, the recipient's own zone (what they set themselves) says what hour it is for them
@@ -228,7 +276,12 @@ export function ApprovalCard({
         h.cap === "connections.set_secret" && typeof h.input["connectionId"] === "string"
           ? await readPending(h.input["connectionId"])
           : null;
-      if (mounted.current) {
+      if (mounted.current && turn === landed.current) {
+        const own = mine.current !== null && mine.current === wordsOf(t);
+        if (own) setReadVersion(version);
+        else if (described.current === null) setReadVersion(first.current ?? version);
+        described.current = version;
+        setTask(t);
         setPending(pend);
         if (pend === "failed") setLine(PENDING_LINE);
         if (pend === "denied") setLine(DENIED_LINE);
@@ -266,6 +319,22 @@ export function ApprovalCard({
     );
   if (task === undefined || task === null) return null;
   const held = heldOf(task.blocks);
+  const version = task.digest ?? "";
+  const open = openedFor === version;
+  /** The words, the comparison and the keys on the card are read, and the person has had them in front of them. */
+  const ready = readVersion === version;
+  const changedOpen = readVersion !== null && !ready;
+  const read = (): void => {
+    setLine(null);
+    setReadVersion(version);
+  };
+  /** An Allow says which version is on the card; the server refuses it when the question is another one by now. */
+  const answerOf = (key: "approve" | "reject", note?: string) => ({
+    taskId,
+    action: key,
+    ...(key === "approve" && task.digest !== undefined ? { digest: task.digest } : {}),
+    ...(note !== undefined ? { note } : {}),
+  });
   // a card with no capability behind it, no ask and no plain question has nothing for a button to do: it is drawn as the plain words it carries, never as an approval
   if (
     held.cap === "" &&
@@ -313,23 +382,24 @@ export function ApprovalCard({
     const always =
       only && held.act !== "pay" && !held.later
         ? async (): Promise<void> => {
-            await data.call("gate.allow.set", { act: held.act, target: only, agentId, recipient: true });
+            // the yes first: a refused one must leave no rule behind
             await answer("approve");
+            await Promise.resolve(
+              data.call("gate.allow.set", { act: held.act, target: only, agentId, recipient: true }),
+            ).catch(() => setRuleLost(true));
           }
         : undefined;
     const answer = (key: "approve" | "reject", note?: string): Promise<void> =>
-      Promise.resolve(data.call("tasks.act", { taskId, action: key, ...(note !== undefined ? { note } : {}) })).then(
+      Promise.resolve(data.call("tasks.act", answerOf(key, note))).then(
         () => {
           setOutcome(key === "approve" ? "allowed" : "denied");
           // a yes may only have queued it: the task then says when it leaves
           if (key === "approve") void load();
         },
         (e: unknown) => {
-          if (isDecided(e)) {
-            void load();
-            throw new Error(DECIDED_LINE);
-          }
-          throw e;
+          // refused is mostly behind the truth: decided already, or changed since. The card reads it again
+          void load();
+          throw isDecided(e) ? new Error(DECIDED_LINE) : e;
         },
       );
     return (
@@ -341,10 +411,14 @@ export function ApprovalCard({
           ev ? [] : ow.to.map((r) => ({ name: nameOf(r), seed: r.id ?? r.address ?? agentId, kind: "person" as const }))
         }
         verb={verbOfChannel(ow, nameOf)}
-        schedule={held.later ? planLine(held.later, ow.schedule, due, now, true) : scheduleLine(ow.schedule, {
-          yours: (at) => clock(at),
-          theirs: theirTz ? (at) => clock(at, theirTz) : null,
-        })}
+        schedule={
+          held.later
+            ? planLine(held.later, ow.schedule, due, now, true)
+            : scheduleLine(ow.schedule, {
+                yours: (at) => clock(at),
+                theirs: theirTz ? (at) => clock(at, theirTz) : null,
+              })
+        }
         subject={ow.subject}
         body={ow.body}
         markdown={ow.channel === "message" || ow.channel === "post"}
@@ -386,14 +460,16 @@ export function ApprovalCard({
         {...(always ? { alwaysLabel: `Always allow ${agent} to ${verbOfChannel(ow, nameOf)}`, onAlways: always } : {})}
         edited={Boolean(ow.edited)}
         state={ended === "allowed" ? "sent" : ended === "denied" ? "dropped" : "waiting"}
+        waiting={!ready}
+        {...(changedOpen ? { changed: { line: CHANGED_OPEN_LINE, label: READ_LABEL, onRead: read } } : {})}
         doneLine={
-          ended === "allowed"
+          (ended === "allowed"
             ? leaves > now
               ? `Allowed. Leaves ${due(leaves)}`
               : ev
-              ? `${ev.notify ? "Invites sent" : "Added to the calendar"} · ${hhmm}`
-              : `Sent${first ? ` to ${first}` : ""} · ${hhmm}`
-            : "Not sent"
+                ? `${ev.notify ? "Invites sent" : "Added to the calendar"} · ${hhmm}`
+                : `Sent${first ? ` to ${first}` : ""} · ${hhmm}`
+            : "Not sent") + (ruleLost ? `. ${RULE_LOST}` : "")
         }
         editable={Boolean(held.holdId) && !ended}
         editSubject={Boolean(ev)}
@@ -402,18 +478,26 @@ export function ApprovalCard({
         onDrop={(reason) => answer("reject", denyNote(reason))}
         onSave={async ({ body, subject }) => {
           if (!held.holdId) throw new Error("This cannot be edited.");
-          await data.call("gate.holds.revise", {
-            holdId: held.holdId,
-            taskId,
-            body,
-            ...(ev && subject !== undefined ? { title: subject } : {}),
-          });
+          const title = ev && subject !== undefined ? subject : undefined;
+          // only on a version that was read: an edit of the words says nothing about a recipient that changed
+          mine.current = ready ? wordsOf(task, { body, ...(title !== undefined ? { subject: title } : {}) }) : null;
+          try {
+            await data.call("gate.holds.revise", {
+              holdId: held.holdId,
+              taskId,
+              body,
+              ...(title !== undefined ? { title } : {}),
+            });
+          } catch (e) {
+            mine.current = null;
+            throw e;
+          }
           // the edit is a lesson for the agent: the way the person changed what it wrote (memory's own path for corrections; where memory does not have it yet, nothing is lost)
           void Promise.resolve(
             data.call("memory.corrections.record", { agentId, how: "edit", was: ow.body, now: body }),
           ).catch(() => undefined);
-          described.current = true;
           await load();
+          mine.current = null;
         }}
       />
     );
@@ -440,7 +524,7 @@ export function ApprovalCard({
           />
         }
         text={
-          held.plain
+          (held.plain
             ? `${ended === "allowed" ? "You said yes" : "You said no"} · ${task.title}`
             : held.cap === "chat.message_person"
               ? sentLine(
@@ -448,12 +532,13 @@ export function ApprovalCard({
                   subject,
                   (task.workingNotes as Record<string, string> | undefined)?.["approved_in"] === "chat",
                 )
-              : doneLine(ended, held.cap, subject, held.input)
+              : doneLine(ended, held.cap, subject, held.input)) + (ruleLost ? `. ${RULE_LOST}` : "")
         }
       />
     );
   }
-  const act = (key: "approve" | "reject", note?: string): void => {
+  const act = (key: "approve" | "reject", note?: string, after?: () => Promise<unknown>): void => {
+    if (key === "approve" && !ready) return;
     setBusy(true);
     setLine(null);
     // allowing a key binding approves every domain it names for every key it binds, then lets the binding through: the key's page lists them under Sent to
@@ -497,7 +582,14 @@ export function ApprovalCard({
         }
       };
       // the Vault's list is written only after the connection's record took the same list: a refusal or a failed read saves nothing anywhere
-      void record()
+      void Promise.resolve(data.call("tasks.get", { taskId }))
+        .then((r) => {
+          // these addresses are saved before the yes, so the question is asked for once more: a changed one saves nothing
+          if (((r as CapMap["tasks.get"]["out"]).task.digest ?? "") === version) return record();
+          setBusy(false);
+          void load();
+          return false;
+        })
         .then(async (done) => {
           if (!done) return;
           try {
@@ -518,7 +610,7 @@ export function ApprovalCard({
             );
             return;
           }
-          answerTask(key, note);
+          answerTask(key, note, after);
         })
         .catch(() => {
           setBusy(false);
@@ -526,12 +618,15 @@ export function ApprovalCard({
         });
       return;
     }
-    answerTask(key, note);
+    answerTask(key, note, after);
   };
-  const answerTask = (key: "approve" | "reject", note?: string): void => {
-    void Promise.resolve(data.call("tasks.act", { taskId, action: key, ...(note !== undefined ? { note } : {}) }))
+  const answerTask = (key: "approve" | "reject", note?: string, after?: () => Promise<unknown>): void => {
+    void Promise.resolve(data.call("tasks.act", answerOf(key, note)))
       .then(
-        () => setOutcome(key === "approve" ? "allowed" : "denied"),
+        async () => {
+          setOutcome(key === "approve" ? "allowed" : "denied");
+          await after?.().catch(() => setRuleLost(true));
+        },
         (e: unknown) => {
           setLine(
             isDecided(e)
@@ -540,27 +635,19 @@ export function ApprovalCard({
                 ? `Failed. ${e.message}`
                 : "Failed. Try again.",
           );
-          if (isDecided(e)) void load();
+          void load();
         },
       )
       .finally(() => setBusy(false));
   };
   /** Allow this and every call like it from this agent in this chat, for 30 days. The rule is the Gate's; /permissions lists it and takes it back. */
-  const always = (): void => {
-    setBusy(true);
-    setLine(null);
-    const keep =
+  const always = (): void =>
+    // the yes first: a refused one must leave no rule behind
+    act("approve", undefined, async () =>
       keyApprove !== null
         ? data.call("automations.key_hosts.allow", { vaultItemId: keyApprove.itemId, host: keyApprove.host })
-        : data.call("gate.allow.set", { act: "approve", target: held.cap, agentId, threadId: data.threadId });
-    void Promise.resolve(keep).then(
-      () => act("approve"),
-      () => {
-        setBusy(false);
-        setLine("Could not keep that rule. Try Allow.");
-      },
+        : data.call("gate.allow.set", { act: "approve", target: held.cap, agentId, threadId: data.threadId }),
     );
-  };
   // an outside agent asking its person: what happens, that it runs as them, and every input
   // the sentence above says it is a preview copy: the raw flag is not also listed as a row
   const rows = (
@@ -587,25 +674,26 @@ export function ApprovalCard({
         {held.detail ? <Text style={st.quietDetail}>{held.detail}</Text> : null}
         <View style={st.quietRow}>
           {/* ui-rows-lint: not a list (the two answer buttons) */}
-          {(
-            [
-              ["yes", "Yes", "approve"],
-              ["no", "No", "reject"],
-            ] as const
-          ).map(([k, label, key]) => (
+          {[
+            changedOpen
+              ? { k: "read", label: READ_LABEL, press: read, off: busy }
+              : { k: "yes", label: "Yes", press: () => act("approve"), off: busy || !ready },
+            { k: "no", label: "No", press: () => act("reject"), off: busy },
+          ].map(({ k, label, press, off }) => (
             <Pressable
               key={k}
               testID={`approval-${k}-${taskId}`}
               accessibilityRole="button"
               accessibilityLabel={label}
-              disabled={busy}
-              onPress={() => act(key)}
+              disabled={off}
+              onPress={press}
               style={st.quietBtn}
             >
               <Text style={st.quietBtnText}>{label}</Text>
             </Pressable>
           ))}
         </View>
+        {changedOpen ? <Text style={st.quietDetail}>{CHANGED_OPEN_LINE}</Text> : null}
         {line ? <Text style={st.quietDetail}>{line}</Text> : null}
       </View>
     );
@@ -630,7 +718,8 @@ export function ApprovalCard({
   const seen = open ? changed : changed.slice(0, FOLD_LINES).map((l) => ({ ...l, text: cut(l.text) }));
   if (!open) for (const l of changed.slice(FOLD_LINES)) hidden += l.text.length;
   const isLink = (t: string): boolean => /^https?:\/\/\S+$/.test(t);
-  const shown = changed.length > 0 || webRead ? [] : rows.map((r) => ({ ...r, say: isLink(r.text) ? r.text : cut(r.text) }));
+  const shown =
+    changed.length > 0 || webRead ? [] : rows.map((r) => ({ ...r, say: isLink(r.text) ? r.text : cut(r.text) }));
   return (
     <Card
       kind="decision"
@@ -654,9 +743,7 @@ export function ApprovalCard({
                 <Text style={[st.mark, { color: l.kind === "add" ? "var(--ok)" : "var(--danger)" }]}>
                   {l.kind === "add" ? "+" : "\u2212"}
                 </Text>
-                <Text style={[st.value, l.kind === "del" && st.del]}>
-                  {l.text}
-                </Text>
+                <Text style={[st.value, l.kind === "del" && st.del]}>{l.text}</Text>
               </View>
             ),
           )}
@@ -687,9 +774,7 @@ export function ApprovalCard({
                   {r.text.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
                 </Text>
               ) : (
-                <Text style={st.value}>
-                  {r.say}
-                </Text>
+                <Text style={st.value}>{r.say}</Text>
               )}
             </View>
           ))}
@@ -709,8 +794,9 @@ export function ApprovalCard({
       ) : (
         <CardActions
           busy={busy}
+          {...(changedOpen ? { note: <Text style={st.value}>{CHANGED_OPEN_LINE}</Text> } : {})}
           secondary={[
-            ...(allowable && !hidden
+            ...(allowable && !hidden && ready
               ? [
                   {
                     label: "Always allow",
@@ -724,13 +810,19 @@ export function ApprovalCard({
           ]}
           primary={
             hidden
-              ? { label: showAllLabel(hidden), onPress: () => setOpen(true), testID: `approval-showall-${taskId}` }
-              : {
-                  label: "Allow",
-                  onPress: () => act("approve"),
-                  testID: `approval-allow-${taskId}`,
-                  disabled: pending === "denied",
+              ? {
+                  label: showAllLabel(hidden),
+                  onPress: () => setOpenedFor(version),
+                  testID: `approval-showall-${taskId}`,
                 }
+              : changedOpen
+                ? { label: READ_LABEL, onPress: read, testID: `approval-read-${taskId}` }
+                : {
+                    label: "Allow",
+                    onPress: () => act("approve"),
+                    testID: `approval-allow-${taskId}`,
+                    disabled: pending === "denied" || !ready,
+                  }
           }
           error={line}
         />

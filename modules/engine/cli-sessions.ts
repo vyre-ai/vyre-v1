@@ -106,6 +106,15 @@ export function resumeId(db: Db, k: SessionKey): string | null {
   return r ? r.session_id : null;
 }
 
+/** Every session of one engine that some chat would still go on in. */
+export function resumeIds(db: Db, driver: string): string[] {
+  ensure(db);
+  const rows = db.all("SELECT session_id FROM engine_cli_sessions WHERE driver = ?", driver) as Array<{
+    session_id: string;
+  }>;
+  return rows.map((r) => r.session_id);
+}
+
 /** Keep the engine's session id (null forgets it). */
 export function saveResumeId(db: Db, k: SessionKey, sessionId: string | null, now: number): void {
   ensure(db);

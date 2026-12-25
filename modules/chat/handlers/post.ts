@@ -36,6 +36,7 @@ import { saveScreen } from "./screen.ts";
 import { approveInChat } from "./agent-dm.ts";
 import { followersOf, joinThread } from "./follow.ts";
 import { recordMentions } from "./pace.ts";
+import { mentionOfAnswered } from "./answered-agent.ts";
 import { reopenThread } from "./done.ts";
 import { isMainChat } from "./agent-main.ts";
 
@@ -417,6 +418,12 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       if (back) await broughtBack(ctx, thread, mention.id);
       here.add(mention.id);
     }
+  }
+
+  // an answer to an agent's message is for that agent
+  if (!outsider) {
+    const spokenTo = await mentionOfAnswered(ctx, thread, { text: body, mentions, replyTo });
+    if (spokenTo) mentions.push(spokenTo);
   }
 
   // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere

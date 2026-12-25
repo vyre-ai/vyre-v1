@@ -277,3 +277,20 @@ test("a key locked on this computer saves nothing and says why", async () => {
     h.cleanup();
   }
 });
+
+test("a Claude Code sign-in taken from this computer is saved over its item when the CLI refreshes it", async () => {
+  const h = harness();
+  try {
+    const claude = (n: number): Record<string, string> => ({
+      ".claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresAt: 2_000_000_000_000 + n } }),
+    });
+    const filled = JSON.stringify(claude(1));
+    const s = await signedIn(h, "claude-code", { key: "credentials", value: filled });
+    const refresh = rig(h);
+    assert.deepEqual(await refresh.save({ itemId: s.itemId, asker: MAYA, filled, files: claude(2) }), { saved: true, reason: "refreshed" });
+    assert.equal(await held(h, s.handle), JSON.stringify(claude(2)));
+  } finally {
+    u.configureVault(null);
+    h.cleanup();
+  }
+});

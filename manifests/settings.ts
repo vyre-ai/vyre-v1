@@ -12,7 +12,7 @@ const contactChannel = t.enm("email", "phone");
 const contactState = t.obj({ verified: t.bool(), canVerify: t.bool(), pending: t.bool() });
 // The Vyre license (LICENSING.md): the check is in the kernel at the door; these three calls only show it and feed it. They are
 // always open at the door (the "license." prefix), so a lapsed Space can still be renewed. Changing it is the same authority as updating the server.
-const licenseState = t.enm("none", "active", "grace", "lapsed", "dev");
+const licenseState = t.enm("none", "active", "grace", "lapsed", "dev", "free");
 const scope = t.enm("space", "person");
 const settingRow = t.obj({
   key: t.str({ examples: ["profile.timezone"] }),

@@ -10,15 +10,7 @@ const usageOf = (u?: { prompt_tokens: number; completion_tokens: number }) => {
 
 export async function vendor() {
   let calls = 0;
-  const script: Array<{
-    status?: number;
-    text?: string;
-    hold?: boolean;
-    pieces?: string[];
-    gapMs?: number;
-    tool?: { name: string; args: unknown };
-    usage?: { prompt_tokens: number; completion_tokens: number };
-  }> = [];
+  const script: Array<{ status?: number; text?: string; hold?: boolean; pieces?: string[]; gapMs?: number; tool?: { name: string; args: unknown }; usage?: { prompt_tokens: number; completion_tokens: number } }> = [];
   const requests: string[] = [];
   /** The Authorization header of each request, so a test can prove the key reached the vendor (and only there). */
   const auth: string[] = [];

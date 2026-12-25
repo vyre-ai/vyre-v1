@@ -51,6 +51,7 @@
     "search.embed.run": "derived data, rebuilt from the records; a repeat produces the same index",
     "search.index.rebuild": "derived data, rebuilt from the records; a repeat produces the same index",
     "search.recent.record": "derived data, rebuilt from the records; a repeat produces the same index",
+    "sessions.learn": "keeps one answer for each owner; a repeat with the same chats gives the kept answer back and asks no AI",
     "skills.grant": "sets a level for an agent on a skill; setting it again leaves the same level",
     "skills.save": "a repeat adds one more version of the skill, which is harmless and undone with skills.undo",
     "skills.undo": "a repeat steps back one more version, each a new version that can itself be undone",

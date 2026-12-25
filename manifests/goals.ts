@@ -203,17 +203,10 @@ const goalLine = t.obj({
   team: t.opt(t.arr(who)),
   trend: t.opt(t.arr(t.obj({ at: t.ts(), value: t.num(), entered: t.opt(who) }))),
   pace: t.opt(t.enm("on_pace", "behind")),
-  state: t.opt(
-    t.str({
-      description: "On pace, Behind, Running, Needs you, Waiting, Stuck, Paused, Done, Draft",
-      examples: ["On pace"],
-    }),
-  ),
+  state: t.opt(t.str({ description: "On pace, Behind, Running, Needs you, Waiting, Stuck, Paused, Done, Draft", examples: ["On pace"] })),
   now: t.opt(t.str({ description: "The latest thing that happened, in a sentence" })),
   question: t.opt(t.obj({ taskId: id.task, text: t.str(), assigned: t.opt(who), since: t.ts() })),
-  spentMicros: t.opt(
-    t.int({ minimum: 0, description: "What the goal's own turns cost, in millionths of a dollar; zero is not shown" }),
-  ),
+  spentMicros: t.opt(t.int({ minimum: 0, description: "What the goal's own turns cost, in millionths of a dollar; zero is not shown" })),
 });
 // what proves a piece of the plan done: written before the work, changed only by whoever wrote it, checked by someone other than the one doing the work
 const criterion = t.obj({
@@ -426,12 +419,7 @@ export default defineManifest({
           stuckAfter: t.opt(t.int({ minimum: 1, maximum: 20 })),
           sourceThreadId: t.opt(id.thread),
           start: t.opt(t.bool()),
-          startedAt: t.opt(
-            t.ts({
-              description:
-                "A time in the past the goal began, for a goal brought in from before Vyre; only a person starting their own goal",
-            }),
-          ),
+          startedAt: t.opt(t.ts({ description: "A time in the past the goal began, for a goal brought in from before Vyre; only a person starting their own goal" })),
         },
         out: {
           goal: goalRow,
@@ -531,9 +519,7 @@ export default defineManifest({
           limitMicros: t.int({ minimum: 1 }),
           usedMicros: t.int({ minimum: 0 }),
           stepMicros: t.opt(t.int({ minimum: 0, description: "The most the refused step may cost" })),
-          shortMicros: t.opt(
-            t.int({ minimum: 0, description: "How much budget was missing for it, with what other steps hold" }),
-          ),
+          shortMicros: t.opt(t.int({ minimum: 0, description: "How much budget was missing for it, with what other steps hold" })),
         },
         out: { taskId: id.task },
         level: "member",
@@ -672,24 +658,14 @@ export default defineManifest({
       emits: EMITS,
       errors: ["validation.not_found"],
     }),
-    write(
-      "goals.number.set",
-      "The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered",
-      {
-        in: {
-          ...target,
-          value: t.num(),
-          at: t.opt(
-            t.ts({ description: "A time in the past: this is a reading of the number then, entered by a person" }),
-          ),
-        },
-        out: { goal: goalRow },
-        level: "member",
-        emits: EMITS,
-        idem: "natural",
-        errors: ["validation.precondition_failed", "validation.not_found"],
-      },
-    ),
+    write("goals.number.set", "The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered", {
+      in: { ...target, value: t.num(), at: t.opt(t.ts({ description: "A time in the past: this is a reading of the number then, entered by a person" })) },
+      out: { goal: goalRow },
+      level: "member",
+      emits: EMITS,
+      idem: "natural",
+      errors: ["validation.precondition_failed", "validation.not_found"],
+    }),
     write("goals.checklist.tick", "The owner ticks or unticks one condition of a checklist goal", {
       in: { ...target, itemId: t.str(), done: t.bool() },
       out: { goal: goalRow },
@@ -835,12 +811,7 @@ export default defineManifest({
       "The Decisions page: open questions, decisions and facts, each with who wrote it, when and its evidence",
       {
         in: target,
-        out: {
-          questions: t.arr(boardLine),
-          decisions: t.arr(boardLine),
-          facts: t.arr(boardLine),
-          zone: t.str({ description: "The goal time zone, for the times on the lines" }),
-        },
+        out: { questions: t.arr(boardLine), decisions: t.arr(boardLine), facts: t.arr(boardLine), zone: t.str({ description: "The goal time zone, for the times on the lines" }) },
         level: "member",
         tool: "tasks",
         deferred: true,

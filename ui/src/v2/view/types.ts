@@ -1,18 +1,7 @@
 // The shapes the view surface reads. Every string in here is outside text: it is set as text, never as markup.
 // `{{n}}` inside a text marks where suggestion n changes it (old text struck, new text marked).
 
-export type FileKindName =
-  | "doc"
-  | "pdf"
-  | "sheet"
-  | "image"
-  | "docx"
-  | "pptx"
-  | "video"
-  | "audio"
-  | "code"
-  | "html"
-  | "other";
+export type FileKindName = "doc" | "pdf" | "sheet" | "image" | "docx" | "pptx" | "video" | "audio" | "code" | "html" | "other";
 
 export interface Version {
   n: number;
@@ -102,7 +91,7 @@ export interface ViewFile {
   code?: string[];
   sheet?: { tabs: SheetTab[]; accepted?: SheetTab[]; hint?: string };
   image?: { src: string; w: number; h: number; crop?: { y: number; h: number } };
-  html?: { srcdoc?: string; url?: string };
+  html?: { srcdoc?: string; url?: string};
 }
 
 /* ---------- the canvas ---------- */

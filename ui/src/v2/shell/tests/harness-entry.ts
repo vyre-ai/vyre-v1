@@ -58,6 +58,9 @@ window.vyreShell = {
       act: (a, input) => {
         acts.push({ a, input });
         if (failing.includes(a)) return Promise.reject(Object.assign(new Error(a), { sentence: "The server said no." }));
+        /* what the server answers once this was done: { "test.after shell.project.start": { "shell.projects": [...] } } */
+        if (reads) Object.assign(reads, reads["test.after " + a] ?? {});
+        if (reads && "test.answer " + a in reads) return Promise.resolve(reads["test.answer " + a] as never);
         return base.act(a, input);
       },
       get: async (q, i) => {

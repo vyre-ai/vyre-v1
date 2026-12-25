@@ -10,9 +10,12 @@
 import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
 import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
+import { folderNameOf } from "./names.ts";
 import { makeProject, projectsRoot } from "./project.ts";
 import type { Role } from "../projections.ts";
 import type { Made } from "./project.ts";
+
+export { folderNameOf };
 
 interface FolderOut {
   folderId: string;
@@ -38,15 +41,6 @@ const obj = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const sourceTag = (recordId: string): string => `projfolder:${recordId}`;
 
-/** A folder name from a project title: no slashes or control characters, never empty. */
-export function folderNameOf(title: unknown): string {
-  const n = (fstr(title) ?? "Untitled project")
-    .replace(/[\\/]/g, "-")
-    .replace(/[\u0000-\u001f]/g, " ")
-    .trim()
-    .slice(0, 240);
-  return n === "." || n === ".." || n === "" ? "Untitled project" : n;
-}
 const titleOf = (fields: Record<string, unknown>): string => folderNameOf(fields["title"] ?? fields["name"]);
 
 type TypeDefOf = { template?: string; fields?: Array<{ key: string; type?: string; kind?: string }> };

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS "chat_thread" (
   "closedAt" INTEGER,
   "closedBy" TEXT,
   "closedHow" TEXT,
+  "result" TEXT,
   "foldedInto" TEXT,
   "version" INTEGER NOT NULL DEFAULT 0,
   "updated_at" INTEGER,

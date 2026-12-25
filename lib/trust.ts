@@ -44,7 +44,7 @@ export const isTrustedService = (p: PrincipalLike | null | undefined): boolean =
  * The connectors whose own code records what a paid tool cost (engine.spend.record_tool). The call is theirs by construction: the capability whose handler makes it (ctx.callerCap, set by the pipeline) must be on this list,
  * and the price comes from the connector's code, never from what a caller sent. Any other capability a person or an agent nests through is refused, and so is a direct call from an agent.
  */
-export const TOOL_COST_CALLERS: readonly string[] = ["resend.send_email", "twilio.sms.send", "telephony.ingest_status", "talk.session_end", "talk.speak"];
+export const TOOL_COST_CALLERS: readonly string[] = ["resend.send_email", "twilio.sms.send", "telephony.ingest_status", "talk.session_end", "talk.speak", "talk.read_aloud"];
 export const isToolCostCall = (ctx: {
   depth?: number | undefined;
   principal?: PrincipalLike | undefined;
@@ -71,7 +71,7 @@ export const isSpeechCall = (ctx: {
 }): boolean =>
   isHostService(ctx.principal) ||
   (!isForwarded(ctx) && (ctx.depth ?? 0) > 0 && ctx.callerCap !== undefined && SPEECH_CALLERS.includes(ctx.callerCap));
-export const BUDGET_CALLERS: readonly string[] = ["huddles.say", "huddles.read_reply"];
+export const BUDGET_CALLERS: readonly string[] = ["huddles.say", "huddles.read_reply", "talk.read_aloud"];
 export const isBudgetCall = (ctx: {
   depth?: number | undefined;
   principal?: PrincipalLike | undefined;

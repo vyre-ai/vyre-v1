@@ -35,3 +35,24 @@ test("where there is no such folder, and for the join, nobody waits", async () =
   assert.equal(await soon(takeSlot({ dir: "/nowhere/at/all" })), "in");
   assert.equal(await soon(takeSlot({ dir: "off" })), "in");
 });
+test("a disk that is full while a place is taken leaves nothing behind", async (t) => {
+  const dir = box(1);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const full = () => {
+    throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+  };
+  assert.equal(await soon(takeSlot({ dir, every: 5, write: full })), "in", "the test runs all the same");
+  assert.deepEqual(fs.readdirSync(dir), ["max"]);
+  assert.equal(await soon(takeSlot({ dir, every: 5 }), 2000), "in", "and the next one gets the place");
+});
+test("an empty place somebody left is free, one that is being taken this moment is not", async (t) => {
+  const dir = box(1);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const f = path.join(dir, "slot-0");
+  fs.writeFileSync(f, "");
+  const next = takeSlot({ dir, every: 5 });
+  assert.equal(await soon(next), "waits");
+  const before = new Date(fs.statSync(f).mtimeMs - 60_000);
+  fs.utimesSync(f, before, before);
+  assert.equal(await soon(next, 2000), "in");
+});

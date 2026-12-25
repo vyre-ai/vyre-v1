@@ -1,0 +1,1 @@
+- An agent no longer needs a yes just to ask for access. The reason it gives reaches the person who decides only when that person may open everything the agent took it from.

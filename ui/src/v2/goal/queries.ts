@@ -86,6 +86,8 @@ export interface Draft {
 
 export interface GoalSnap {
   id: string;
+  /** the goal's short name; the sentence is its finish line in full */
+  title: string;
   sentence: string;
   /** the number to reach and the number reached */
   n: number;
@@ -200,20 +202,44 @@ export interface Board {
   questions: BoardLine[];
 }
 
-export interface ActRow {
-  id: string;
-  day: string;
-  at: string;
-  who: WhoId;
-  what: string;
+/** One stored moment of a goal's history. */
+export interface ActivityRow {
+  at: number;
+  kind: string;
+  /** the sentence, with its names and times filled in for the reader */
+  text: string;
+  /** the sentence as stored, with {who:id} and {at:ms} in it; absent when it holds neither */
+  tpl?: string;
+  /** who did it: "agt_x", or "agt_x>usr_y" when an agent acted for a person */
+  by?: string;
+  /** the task the row is about */
+  ref?: string;
 }
+
+/** A goal's history with what is needed to read it. timeline.ts turns it into days. */
+export interface Activity {
+  /** newest first */
+  rows: ActivityRow[];
+  zone: string;
+  lead: WhoId;
+  helpers: WhoId[];
+  unit: string;
+  target: number;
+  tasks: Record<string, { title: string; who?: WhoId }>;
+  names: Record<WhoId, string>;
+  /** there are older rows to ask for */
+  more: boolean;
+}
+export type Earlier = Pick<Activity, "rows" | "more">;
 
 export interface Queries {
   "goal.snap": { in: { id: string }; out: GoalSnap };
   "goal.pieces": { in: { id: string }; out: Piece[] };
   "goal.notes": { in: { id: string }; out: Record<WhoId, Note[]> };
   "goal.board": { in: { id: string }; out: Board };
-  "goal.activity": { in: { id: string }; out: ActRow[] };
+  "goal.activity": { in: { id: string }; out: Activity };
+  /** the rows before a moment, for "Show earlier" */
+  "goal.activity.earlier": { in: { id: string; before: number }; out: Earlier };
 }
 
 export interface Actions {

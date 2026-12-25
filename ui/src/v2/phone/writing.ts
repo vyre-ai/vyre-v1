@@ -1,0 +1,195 @@
+// The reply being written in the open chat of the phone, and the Stop button beside the message box. What is heard and what is said of it are the computer chat's own (room/turns.ts,
+// room/work.ts). The chat on screen is redrawn by changing only what changed, so a button held while words arrive still does its job.
+import { esc } from '../esc.ts';
+import { morph } from '../morph.ts';
+import { atEnd } from '../room/atend.ts';
+import { guestMay } from '../room/guest.ts';
+import { createLive } from '../room/turns.ts';
+import { materialize } from '../room/vnode.ts';
+import { POLL_MS } from '../room/watches.ts';
+import { liveBody, writingDots } from '../room/work.ts';
+import type { LiveNow } from '../room/queries.ts';
+import type { SurfaceCtx } from '../surface.ts';
+import { I } from './icons.ts';
+import { keepNames, named, nameOf, who } from './threads.ts';
+import type { People } from './threads.ts';
+import type { Thread } from './types.ts';
+import { NOT_DONE } from './watched.ts';
+
+export interface WritingHost {
+  ctx(): SurfaceCtx;
+  people(): People;
+  /** The chat on screen, and a newer reading of it to show. */
+  shown(): Thread | null;
+  show(t: Thread): void;
+  refused(why: string): void;
+}
+
+export interface Writing {
+  /** Puts the screen's markup on the page. `chat` is the open chat's thread id, "" on every other screen. */
+  draw(html: string, chat: string): void;
+  /** The chat is no longer on screen and the page is someone else's: nothing is drawn or listened to. */
+  leave(): void;
+  stop(): void;
+}
+
+export function createWriting(el: HTMLElement, host: WritingHost): Writing {
+  const doc = el.ownerDocument;
+  let at = '';
+  let drawn = '';
+  let line: LiveNow | null = null;
+  let steps = false;
+  /** Stop is not offered until it is known who asks: a guest may not stop. */
+  let may = false;
+  let off: (() => void)[] = [];
+  const nameIn = (id: string): string => nameOf(id, host.people());
+
+  const rowOf = (l: LiveNow): HTMLElement => {
+    const row = doc.createElement('div');
+    row.className = 'ms live';
+    row.dataset['key'] = 'live';
+    row.setAttribute('role', 'status');
+    const head = doc.createElement('div');
+    head.className = 'ms-m';
+    head.innerHTML = who(l.by, 22, 'thinking', host.people()) + (l.words ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
+    const body = doc.createElement('div');
+    body.className = 'ms-t';
+    if (l.words) head.append(materialize(doc, writingDots()));
+    body.append(...liveBody(l, steps, { name: named(host.people()) }, true).flatMap((n) => (n ? [materialize(doc, n)] : [])));
+    row.append(head, body);
+    return row;
+  };
+
+  /** Puts the reply being written and the Stop button into `root`: the page, or markup about to be put on it. */
+  const paint = (root: ParentNode): void => {
+    const chat = root.querySelector('.thr .chat');
+    const old = chat?.querySelector(':scope > .ms.live');
+    const now = line ? rowOf(line) : null;
+    if (old && now) morph(old, now);
+    else if (now) chat?.append(now);
+    else old?.remove();
+    const box = root.querySelector('.cm');
+    if (!box) return;
+    const on = !!line && may;
+    box.classList.toggle('working', on);
+    const button = box.querySelector(':scope > .stp');
+    if (!on) return button?.remove();
+    if (button) return;
+    const stop = doc.createElement('button');
+    stop.type = 'button';
+    stop.className = 'stp';
+    stop.dataset['a'] = 'stop';
+    stop.setAttribute('aria-label', 'Stop');
+    stop.title = 'Stop';
+    stop.innerHTML = I.stop; // standard-ok: a fixed drawing
+    box.append(stop);
+  };
+
+  /** Something about the reply changed: only its own parts are touched, and a reader at the end stays there. */
+  const repaint = (): void => {
+    if (!at || drawn !== at) return;
+    const scroller = el.querySelector('.at.thr');
+    const end = !!scroller && atEnd(scroller);
+    paint(el);
+    if (scroller && end) scroller.scrollTop = scroller.scrollHeight;
+  };
+
+  const live = createLive(
+    nameIn,
+    (l) => {
+      line = l;
+      repaint();
+    },
+    async (thread) => {
+      const was = host.shown();
+      if (!was || thread !== at) return;
+      const read = (await host.ctx().data.get('phone.thread', { id: `${was.project.id}:${thread}` })) as Thread;
+      const shown = host.shown();
+      if (thread === at && shown) host.show({ ...keepNames(read, shown), ...(shown.absent ? { absent: shown.absent } : {}) });
+    },
+    (ms, fn) => host.ctx().later(ms, fn),
+  );
+
+  /** Listens to one chat, as the computer chat does: the words as they come, what was already being written when it opened, and a gentle re-read where nothing pushes. */
+  const follow = (thread: string): void => {
+    if (thread === at) return;
+    for (const o of off.splice(0)) o();
+    live.reset();
+    [at, line, steps, may] = [thread, null, false, false];
+    if (!thread) return;
+    const ctx = host.ctx();
+    const here = (): boolean => at === thread;
+    const read = (v: unknown): void => {
+      if (!here()) return;
+      const t = Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined;
+      live.read(t ? { by: t.by, text: nameIn(t.by) + ' is writing' + (t.text ? ': ' + t.text : '') } : null);
+    };
+    const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => here() && live.frame(f, thread), state: () => undefined });
+    let cancel = (): void => undefined;
+    const tick = (): void => {
+      cancel = ctx.later(POLL_MS, () => {
+        if (!here()) return;
+        void ctx.data.get('room.live', { thread }).then(
+          (v) => {
+            if (!here()) return;
+            if (v) read(v);
+            tick();
+          },
+          () => here() && tick(),
+        );
+      });
+    };
+    tick();
+    off = [() => stream.close(), ctx.data.watch('room.live', { thread }, read), () => cancel()];
+    void ctx.data
+      .get('session.me')
+      .catch(() => null)
+      .then((me) => {
+        if (!here()) return;
+        may = (me as { guest?: boolean } | null)?.guest !== true || guestMay('stop', 'reply');
+        repaint();
+      });
+  };
+
+  const press = (e: Event): void => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], .ms.live [data-act="note"]');
+    if (!b || !at) return;
+    if (b.dataset['a'] !== 'stop') {
+      steps = !steps;
+      return repaint();
+    }
+    // a refusal is said on the screen, as for every other press on the phone
+    void host.ctx().data.act('room.stop', { thread: at }).catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
+  };
+  el.addEventListener('click', press);
+
+  return {
+    draw(html: string, chat: string): void {
+      follow(chat);
+      // the words of an ended answer give way to the saved message in this same drawing
+      if (chat) live.saved((host.shown()?.messages ?? []).flatMap((m) => (m.k === 'm' && m.id ? [{ id: m.id, by: m.by, text: m.t }] : [])));
+      if (chat && drawn === chat && el.querySelector('.at.thr')) {
+        const next = doc.createElement('template');
+        next.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built
+        paint(next.content);
+        morph(el, next.content);
+        // a box that was typed in does not follow its value attribute
+        const box = el.querySelector<HTMLInputElement>('input[data-in="draft"]');
+        const words = box?.getAttribute('value') ?? '';
+        if (box && box.value !== words) box.value = words;
+      } else {
+        el.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built
+        paint(el);
+      }
+      drawn = chat;
+    },
+    leave(): void {
+      follow('');
+      drawn = '';
+    },
+    stop(): void {
+      follow('');
+      el.removeEventListener('click', press);
+    },
+  };
+}

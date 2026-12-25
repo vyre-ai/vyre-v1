@@ -1,4 +1,5 @@
-// Pure helpers for the "Bring your sessions" rows: name, folder, relative date, newest-first order and the folder filter. No imports, so it runs under plain node.
+// Pure helpers for the "Bring your sessions" rows: name, folder, relative date, newest-first order and the folder filter. It runs under plain node.
+import { modifiedAt } from "../../../../client/src/session-import/when.ts";
 export interface SessionRowSource {
   provider: string;
   sessionId: string;
@@ -10,17 +11,7 @@ export interface SessionRowSource {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Epoch milliseconds from an ISO string, epoch seconds or epoch milliseconds (as text or number); 0 when unknown. */
-export function modifiedAt(value: string | number | null | undefined): number {
-  if (value === null || value === undefined || value === "") return 0;
-  const text = String(value).trim();
-  if (/^\d+(\.\d+)?$/.test(text)) {
-    const n = Number(text);
-    return n < 1e11 ? n * 1000 : n;
-  }
-  const t = Date.parse(text);
-  return Number.isNaN(t) ? 0 : t;
-}
+export { modifiedAt };
 
 /** One-line name: the session's title, else a short id so two unnamed rows still differ. */
 export function sessionName(src: SessionRowSource): string {
@@ -83,17 +74,20 @@ export function selectState(keys: readonly string[], picked: ReadonlySet<string>
 }
 
 /** What the card and the summary say once sessions are imported: they are in Chats. `empty` is how many ticked sessions held no readable messages (only tool calls, setup text or nothing) and were left out. */
-export function importedNote(count: number, empty = 0): string {
-  const head = count === 1 ? "Imported 1. It is in Chats." : `Imported ${count}. They are in Chats.`;
-  return empty > 0
-    ? `${head} ${empty === 1 ? "1 session had nothing to read and was left out." : `${empty} sessions had nothing to read and were left out.`}`
-    : head;
+export function importedNote(count: number, empty = 0, gone = 0): string {
+  const head =
+    count === 0 && gone > 0 ? "Nothing new was imported." : count === 1 ? "Imported 1. It is in Chats." : `Imported ${count}. They are in Chats.`;
+  const left = empty === 1 ? "1 session had nothing to read and was left out." : `${empty} sessions had nothing to read and were left out.`;
+  const removed = gone === 1 ? "1 chat you removed before stays removed." : `${gone} chats you removed before stay removed.`;
+  return [head, ...(empty > 0 ? [left] : []), ...(gone > 0 ? [removed] : [])].join(" ");
 }
 
 /** What one run of Import did: how many went in, how many held nothing readable, and the sessions that failed with the reason in plain words. */
 export interface ImportTally {
   imported: number;
   empty: number;
+  /** removed by the person before: the server answers with no chat for these */
+  gone?: number;
   failed: Array<{ key: string; name: string; why: string }>;
 }
 

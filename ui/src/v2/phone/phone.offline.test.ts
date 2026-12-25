@@ -38,7 +38,7 @@ const get = async (q: string, i?: { id?: string }): Promise<unknown> => {
   return null;
 };
 w.watching = [];
-const data = { get, act: async () => ({}), watch: (q: string, i?: { id?: string }) => { const k = q + " " + (i?.id ?? ""); w.watching.push(k); return () => w.watching.splice(w.watching.indexOf(k), 1); } };
+const data = { get, act: async () => ({}), stream: () => ({ send() {}, close() {} }), watch: (q: string, i?: { id?: string; thread?: string }) => { const k = q + " " + (i?.id ?? i?.thread ?? ""); w.watching.push(k); return () => w.watching.splice(w.watching.indexOf(k), 1); } };
 const later = (_ms: number, fn: () => void) => { due.push(fn); return () => { due = due.filter((x) => x !== fn); }; };
 w.tick = () => { const now = due; due = []; for (const f of now) f(); };
 w.open = (view: string, id: string) => {
@@ -104,7 +104,7 @@ test("a late answer for the chat that was left never shows in the chat that is o
   await p.evaluate(`new Promise((r) => setTimeout(r, 0))`);
   assert.match(await words(p), /Words of b/);
   assert.doesNotMatch(await words(p), /Words of a/);
-  assert.deepEqual(await p.evaluate(`watching`), ["phone.thread c:b"]);
+  assert.deepEqual(await p.evaluate(`watching`), ["phone.thread c:b", "room.live b"], "nothing of the chat that was left is still listened to");
   await p.close();
 });
 

@@ -8,7 +8,7 @@ const mail = { kind: "mail", surface: "mail" };
 
 test("a project window asks about its project, a chat window about its chat", () => {
   assert.equal(jobsFor({ kind: "room7", surface: "room", id: "g1", projectId: "p9" })[0]?.id, "project:p9");
-  assert.equal(jobsFor({ kind: "room7", surface: "room", id: "c:t4" })[0]?.id, "thread:t4");
+  assert.deepEqual(jobsFor({ kind: "room7", surface: "room", id: "c:t4" }), [], "the chat's own menu does them");
   assert.deepEqual(jobsFor({ kind: "room7", surface: "room", id: "g1" }), [], "no project, nothing to open");
 });
 

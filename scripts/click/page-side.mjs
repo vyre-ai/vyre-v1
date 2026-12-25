@@ -1,5 +1,9 @@
 // Code that runs inside the page for the click-through gate (scripts/click/dead-buttons.mjs). Each export is a self-contained function: Playwright sends it as text, so it may not use anything from this module.
 
+/** The app is on screen: the frame of the older app, or the new home (/v2) once it has drawn something or said why it could not. The new home has no older frame around it. */
+export const FRAME =
+  "[data-testid=shell],[data-testid=mobile-shell],[data-testid=v2-surface]:has(> div > *, > [role=alert])";
+
 /** Installed before the app starts: records what a click changes. A dead button is one that changes none of it. */
 export function install() {
   if (window.__dbg) return;
@@ -203,7 +207,7 @@ export function enumerate(scopeSel) {
 }
 
 /** Where a person's pointer lands on the element: a point whose topmost element is the element itself (or inside it, and not a different button). Null when something else always covers it. */
-export function pointFor(idx) {
+export function pointFor([idx, frame]) {
   const e = document.querySelector(`[data-dbg-i="${idx}"]`);
   if (!e) return { gone: true };
   e.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -261,7 +265,7 @@ export function pointFor(idx) {
       : document.querySelector("[data-testid=first-frame]")
         ? "first-frame"
         : "",
-    shell: !!document.querySelector("[data-testid=shell],[data-testid=mobile-shell]"),
+    shell: !!document.querySelector(frame),
   };
 }
 
@@ -367,4 +371,30 @@ export function errorPanel() {
   const t = document.body.innerText || "";
   const i = t.search(/Couldn.t reach|Something went wrong/);
   return i < 0 ? null : t.replace(/\s+/g, " ").slice(Math.max(0, i - 10), i + 260);
+}
+
+/** The failure words on screen, one entry per line that holds them, and whether the main area (right of the rail and lists, under the title bar) shows nothing at all. */
+export function failureSigns() {
+  const BAD =
+    /there is no such|there.s no such|something went wrong|could ?n[o\u2019\x27]t|did ?n[o\u2019\x27]t work|did not work|not found|can[\u2019\x27]t (reach|open|load|be )|cannot (reach|open|load|be )|failed|does ?n[o\u2019\x27]t exist|does not exist|not available|not allowed|no longer (here|exists|available)/i;
+  const texts = (document.body.innerText || "")
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter((l) => BAD.test(l))
+    .map((l) => l.slice(0, 200));
+  const inMain = (r) => {
+    const x = r.x + r.width / 2,
+      y = r.y + r.height / 2;
+    return r.width > 1 && r.height > 1 && x > innerWidth * 0.35 && x < innerWidth && y > 90 && y < innerHeight;
+  };
+  const shown = (e) => inMain(e.getBoundingClientRect()) && getComputedStyle(e).visibility !== "hidden";
+  let empty = ![...document.querySelectorAll("input,textarea,img,svg,canvas,iframe,video,[role=progressbar]")].some(
+    shown,
+  );
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (empty && walk.nextNode()) {
+    const n = walk.currentNode;
+    if (n.data.trim() && n.parentElement && shown(n.parentElement)) empty = false;
+  }
+  return { texts, empty };
 }

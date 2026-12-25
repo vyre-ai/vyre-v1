@@ -10,29 +10,36 @@ const WRAPPERS =
 // Drops whole instruction and environment blocks. An unfinished block takes the rest of the text
 // with it rather than showing half a private instruction.
 function dropBlocks(text: string): string {
-  const tags = [...text.matchAll(new RegExp(`<(/?)(${WRAPPERS})(?:\\s[^<>]*)?>`, "gi"))];
-  const ends = new Map<string, RegExpMatchArray[]>();
+  // a tag runs to the first ">" after its name, whatever is between; each stretch is looked at once
+  const tags: { index: number; end: number; closing: boolean; name: string }[] = [];
+  let taken = 0;
+  for (const m of text.matchAll(new RegExp(`<(/?)(${WRAPPERS})(?=[\\s>])`, "gi"))) {
+    if (m.index < taken) continue;
+    const close = text.indexOf(">", m.index);
+    if (close < 0) break;
+    taken = close + 1;
+    tags.push({ index: m.index, end: taken, closing: m[1] === "/", name: m[2]!.toLowerCase() });
+  }
+  const ends = new Map<string, typeof tags>();
   for (const tag of tags) {
-    if (!tag[1]) continue;
-    const name = tag[2]!.toLowerCase();
-    const list = ends.get(name);
+    if (!tag.closing) continue;
+    const list = ends.get(tag.name);
     if (list) list.push(tag);
-    else ends.set(name, [tag]);
+    else ends.set(tag.name, [tag]);
   }
   const passed = new Map<string, number>();
   let kept = "";
   let from = 0;
   for (const tag of tags) {
-    if (tag[1] || tag.index! < from) continue;
-    const name = tag[2]!.toLowerCase();
-    const list = ends.get(name) ?? [];
-    let next = passed.get(name) ?? 0;
-    while (next < list.length && list[next]!.index! < tag.index!) next++;
-    passed.set(name, next);
+    if (tag.closing || tag.index < from) continue;
+    const list = ends.get(tag.name) ?? [];
+    let next = passed.get(tag.name) ?? 0;
+    while (next < list.length && list[next]!.index < tag.index) next++;
+    passed.set(tag.name, next);
     const end = list[next];
     if (!end) return kept + text.slice(from, tag.index);
     kept += text.slice(from, tag.index);
-    from = end.index! + end[0].length;
+    from = end.end;
   }
   return kept + text.slice(from);
 }
@@ -56,20 +63,53 @@ export function sanitizeImportedText(text: string): string {
   let out = text;
   out = dropBlocks(out);
   out = out.replace(
-    /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|$)/g,
+    /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----|$)/g,
     REDACTED,
   );
   // Dotenv and shell exports: preserve the variable name, never its value.
   out = out.replace(/(^|\n)([ \t]*(?:export[ \t]+)?[A-Z_][A-Z0-9_]*[ \t]*=)[^\r\n]*/g, `$1$2${REDACTED}`);
+  // A sign-in inside an address of any kind (a database, a cache, a mail server).
+  out = out.replace(/\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/?#"'<>:]*:[^\s/?#"'<>]*@/gi, `$1${REDACTED}@`);
+  // a database password may hold a "/" or "#" the address form above does not allow
+  out = out.replace(
+    /\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?):\/\/)[^\s"'<>:@]{0,100}:[^\s"'<>@]{1,200}@/gi,
+    `$1${REDACTED}@`,
+  );
+  // passwords given to a command
+  out = out.replace(/(\bcurl\b[^\n]{0,200}?[ \t](?:-u|--user)[ \t=]*["']?[^\s:"']{1,100}:)[^\s"']+/g, `$1${REDACTED}`);
+  out = out.replace(/(\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?[ \t]-p)(?=[^\s-])("[^"\n]*"|'[^'\n]*'|[^\s;|&]+)/g, `$1${REDACTED}`);
+  out = out.replace(/(\bsshpass[ \t]+-p[ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s;|&]+)/g, `$1${REDACTED}`);
+  // "I changed the password to ..."
+  out = out.replace(
+    /(\b(?:change[sd]?|set|reset|update[sd]?)\b[^.:=\n]{0,40}?\b(?:password|passcode|pin)[ \t]+to[ \t]+)(?!(?:a|an|the|something|what|be|my|your|his|her|their)\b|\[)("[^"\n]*"|'[^'\n]*'|[^\s,;}"']+)/gi,
+    `$1${REDACTED}`,
+  );
+  // the same said in German, Spanish and Thai
+  out = out.replace(
+    /(\b(?:passwort|kennwort|contraseña)(?:[ \t]+(?:ist|lautet|es)[ \t]+|[ \t]*[:=][ \t]*))(?!(?:falsch|nicht|incorrecta|obligatoria)\b|\[)("[^"\n]*"|'[^'\n]*'|[^\s,;}"']+)/gi,
+    `$1${REDACTED}`,
+  );
+  out = out.replace(/(รหัสผ่าน[ \t]*(?:ของ[^\n]{0,30}?)?(?:คือ|เป็น|[:=])[ \t]*)(?!ไม่|\[)([^\s,;"']+)/g, `$1${REDACTED}`);
+  // A password or PIN said in a sentence. A word that only talks about it ("is wrong") stays.
+  out = out.replace(
+    /(\b(?:password|passwd|passcode|mot de passe|pin(?: code)?)\b(?:[ \t]+(?:for|to|of)[ \t]+[^.:=\n]{1,40}?)?(?:[ \t]+(?:is|est)[ \t]+(?:now[ \t]+)?|[ \t]*[:=][ \t]*))(?!(?:wrong|not|required|missing|incorrect|invalid|expired|empty|too|in|the|a|an|no|now|still|reset|changed|correct)\b|\[)("[^"\n]*"|'[^'\n]*'|[^\s,;}"']+)/gi,
+    `$1${REDACTED}`,
+  );
+  // the same inside JSON that is itself inside a string
+  out = out.replace(
+    /(\\"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|token)\\"\s*:\s*\\")[^"\\\n]+/gi,
+    `$1${REDACTED}`,
+  );
   // Common credential assignments in JSON, YAML and pasted prose.
   out = out.replace(
-    /((?:["']?)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)(?:["']?)\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}\n]+)/gi,
+    /((?:["']?)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd|authorization|secret|token)(?:["']?)\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|(?:Bearer|Basic|Token|ApiKey)[ \t]+[^\s,;}\n]+|[^\s,;}\n]+)/gi,
     `$1${REDACTED}`,
   );
   out = out.replace(
-    /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b/g,
+    /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}|\d{8,10}:AA[A-Za-z0-9_-]{32,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b/g,
     REDACTED,
   );
+  out = out.replace(/\b(hooks\.slack\.com\/(?:services|workflows|triggers)\/)[A-Za-z0-9_\/-]+/gi, `$1${REDACTED}`);
   out = out.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{8,}=*/gi, `Bearer ${REDACTED}`);
   out = out.replace(/[A-Za-z0-9_.-]+/g, (run) => (run.includes("eyJ") ? cutSignedTokens(run) : run));
   out = out.replace(/https?:\/\/[^\s<>"']+/gi, (raw) => {

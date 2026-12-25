@@ -4,6 +4,7 @@ import { assertNewMemberPolicy, assertSignInPolicy } from "../policy.ts";
 import type { Device, IdentityCtx, Invite, KeyBundle, SignInOut } from "../projections.ts";
 import { placesTurn } from "../../../lib/places-turn.ts";
 import { spendRecoveryProof } from "./recovery.ts";
+import { NEEDS_LICENSE_THERE } from "../../../lib/words/no-place.ts";
 import {
   MIN_SECRET,
   RESET_TTL_MS,
@@ -344,6 +345,7 @@ export async function acceptCreateAccount(
 async function join(ctx: IdentityCtx, input: Parameters<typeof acceptCreateAccount>[1], invite: Invite, username: string): Promise<SignInOut> {
   const tid = ctx.trace.traceId;
   const covered = ctx.places?.full(invite.role) ?? null;
+  if (covered === 0) raise(tid, "permission.license_required", NEEDS_LICENSE_THERE);
   if (covered !== null) raise(tid, "permission.limit", `There is no free place for you. This company's license covers ${covered} ${covered === 1 ? "person" : "people"}, and all are taken. Ask the person who invited you to add a place.`);
   const personId = nid("usr");
   // when everyone must use single sign-on, the invitation's address is proved at the provider; the password only wraps the person's keys and never signs them in

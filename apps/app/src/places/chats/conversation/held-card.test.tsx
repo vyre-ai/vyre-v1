@@ -328,7 +328,7 @@ test("a timed send reads in the recipient's time first and yours after; yours al
   assert.ok(!t.includes("their time"), "no zone, no their time");
 });
 
-test("the ... menu offers Always allow Dex to message Alina Ashby: one rule for that agent and recipient, then it sends; no wider button on the card", async () => {
+test("the ... menu offers Always allow Dex to message Alina Ashby: it sends, then keeps one rule for that agent and recipient; no wider button on the card", async () => {
   const w = world([DM]);
   const root = await mount(createRoot, card(w.d));
   assert.equal(find(root, "approval-tsk_1-always"), null, "quiet until the menu opens");
@@ -339,8 +339,8 @@ test("the ... menu offers Always allow Dex to message Alina Ashby: one rule for 
   const set = w.calls.find((c) => c.cap === "gate.allow.set");
   assert.deepEqual(set?.input, { act: "send", target: "usr_alina", agentId: "agt_dex", recipient: true });
   assert.ok(
-    w.calls.findIndex((c) => c.cap === "gate.allow.set") < w.calls.findIndex((c) => c.cap === "tasks.act"),
-    "the rule first, then the send",
+    w.calls.findIndex((c) => c.cap === "tasks.act") < w.calls.findIndex((c) => c.cap === "gate.allow.set"),
+    "the send first: a refused one leaves no rule",
   );
   assert.equal(w.calls.find((c) => c.cap === "tasks.act")?.input.action, "approve");
 });

@@ -62,7 +62,7 @@ test("the capability answers an address with no ticket in it and a ticket; the h
   f.emitFrame(t.terminalId, "hi\n");
   await sleep(120);
   // a screen this small is sent whole: a change is a diff only when that is smaller than the screen
-  const change = got.find((m) => m["rev"] === 1);
+  const change = got.find((m) => m["rev"] === got[0]!["rev"] + 1);
   assert.ok(change, "a numbered change was sent when the terminal printed");
   assert.match(String(change["text"]), /echo hi/);
   assert.equal(
@@ -113,4 +113,24 @@ test("a host that draws lines and no screen refuses with the plain reason; an un
   } catch (e) {
     assert.equal(codeOf(e), "validation.not_found");
   }
+});
+
+test("a viewer whose line dropped before anything was printed sees what was printed while it was away", async () => {
+  const { hn, f } = setup();
+  const t = (await call(hn, "terminal.open", { host: "agent_computer", agentId: "agt_intake", idempotencyKey: idem() }))
+    .terminal;
+  const look = async (since: number | undefined, now: number): Promise<{ first: Record<string, unknown>; stop(): void }> => {
+    const s = await call(hn, "terminal.stream", { terminalId: t.terminalId });
+    const got: Array<Record<string, unknown>> = [];
+    const v = await openScreen(hn.ctx.db as never, t.terminalId, s.ticket, since, now, (x) => void got.push(JSON.parse(x)));
+    assert.ok(v);
+    return { first: got[0]!, stop: () => v.stop() };
+  };
+  const a = await look(undefined, hn.ctx.now());
+  a.stop();
+  f.screens.set(t.terminalId, ["printed while away"]);
+  const b = await look(a.first["rev"] as number, hn.ctx.now() + 500);
+  b.stop();
+  assert.equal(b.first["t"], "screen");
+  assert.match(String(b.first["text"]), /printed while away/);
 });

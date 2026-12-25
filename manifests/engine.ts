@@ -1516,7 +1516,7 @@ export default defineManifest({
     }),
     read(
       "engine.models.list",
-      "Models the account can reach; models that the open labels or policy forbid are listed greyed with the reason",
+      "An account's models; forbidden ones greyed, with why",
       {
         in: {
           accountRef: t.opt(accountRef),
@@ -1526,9 +1526,12 @@ export default defineManifest({
           wait: t.opt(t.bool()),
           // false: the saved or shipped lists only, for a background reader (memory learning); no vendor is asked and no account state changes
           probe: t.opt(t.bool()),
+          // with threadId: also say what this agent of the chat runs on (`picked`), for the tick in the model menu
+          agentId: t.opt(id.agent),
         },
         out: {
           models: t.arr(modelInfo),
+          picked: t.opt(t.obj({ model: t.opt(t.str()), accountRef: t.opt(accountRef) })),
           listed: t.opt(
             t.obj(
               {

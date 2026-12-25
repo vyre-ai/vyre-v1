@@ -1,8 +1,9 @@
 // The huddle band in the room, and the call screen for a scheduled one. What is said lands in the chat; Leave writes one summary with Undo for each change. Pure functions of the data.
+import { mdHtml } from '../md.ts';
 import { CastName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
-import { nameOf, who } from './threads.ts';
+import { named, nameOf, who } from './threads.ts';
 import type { Huddle, Ring } from './types.ts';
 
 const E = esc;
@@ -14,7 +15,7 @@ export interface HuddleUi {
 const msg = (by: string, text: string, at?: string): string =>
   by === 'jordan'
     ? `<div class="ms me"><div class="ms-t">${E(text)}</div></div>`
-    : `<div class="ms" data-k="${E(by)}"><div class="ms-m">${who(by, 22)}<b>${E(nameOf(by))}</b>${at ? `<span>${E(at)}</span>` : ''}</div><div class="ms-t">${E(text)}</div></div>`;
+    : `<div class="ms" data-k="${E(by)}"><div class="ms-m">${who(by, 22)}<b>${E(nameOf(by))}</b>${at ? `<span>${E(at)}</span>` : ''}</div><div class="ms-t md">${mdHtml(text, { name: named() })}</div></div>`;
 
 export function viewHuddle(h: Huddle, u: HuddleUi): string {
   const said = h.lines.slice(0, h.said);

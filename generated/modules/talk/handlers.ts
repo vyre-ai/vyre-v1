@@ -9,6 +9,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "talk.configure": Handler<"talk.configure", X>;
   "talk.connect": Handler<"talk.connect", X>;
   "talk.disconnect": Handler<"talk.disconnect", X>;
+  "talk.read_aloud": Handler<"talk.read_aloud", X>;
   "talk.session": Handler<"talk.session", X>;
   "talk.session_end": Handler<"talk.session_end", X>;
   "talk.space.check": Handler<"talk.space.check", X>;

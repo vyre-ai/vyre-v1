@@ -618,8 +618,7 @@ const COMPUTER_CALLS: readonly string[] = [
 const LICENSE_PEOPLE =
   "The Space's license is the owner's own business with Vyre, shown and changed in Settings by a person. An agent that activated or installed one would be changing what the Space may run, so there is no tool for it; the state is in the notice every person sees.";
 
-const CHAT_PAGE =
-  "The engine gives an agent this page when it would otherwise forget; a person copies it from the chat.";
+const CHAT_PAGE = "The engine gives an agent this page when it would otherwise forget; a person copies it from the chat.";
 
 const DATABASE_SETUP =
   "Connecting or disconnecting a database is an admin's own step, with an address from the Vault; without a person's yes the Gate holds it for an agent. Agents read and change what is inside with the mounts_database tools.";
@@ -636,14 +635,8 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
     /^numbers\.(approve|dismiss|mine|type)$/,
     "a person's own press: approving or turning down what a number means, setting their own meaning, typing a figure in",
   ],
-  [
-    /^tv\./,
-    "What the company's TV shows is set by an admin's own press on screen; an agent tool comes with changing slides by typing",
-  ],
-  [
-    /^dashboard\./,
-    "The Dashboard page is laid out by a person on screen: their draft is private to them and publishing is their own press",
-  ],
+  [/^tv\./, "What the company's TV shows is set by an admin's own press on screen; an agent tool comes with changing slides by typing"],
+  [/^dashboard\./, "The Dashboard page is laid out by a person on screen: their draft is private to them and publishing is their own press"],
   [exact(HEALTH), SYSTEM],
   [/\.receive_(webhook|push|inbound|notification)$|\.hook$/, SYSTEM],
   [exact(SYSTEM_CALLS), SYSTEM],
@@ -651,21 +644,14 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^gate\.links\.known$/, SYSTEM],
   [/^watchdog\./, "The rules are a person's: an agent has no say in what watches it"],
   [/^forum\.file$/, "An agent sees the name of a file on a post; it can not open the file"],
+  [/^forum\.did$/, "The Work part of an agent's page, for a person looking; an agent reads the same posts with forum_feed and forum_get"],
+  [/^forum\.choose$/, "A press for a person; an agent answers a question in words"],
   [/^vault\.(handle\.check|key_used|watch_run|key_expiry\.sweep)$/, SYSTEM], // the terminal asks it before a command runs, so a refusal records no use; not something a model calls
   [exact(GATE_CALLS), GATE],
   // the acting tools (chrome_click and the rest) call these after the browser side has said what the act is; an agent never calls them by name, so the tools stay the only way in (modules/computers/handlers/tools/guard.ts)
-  [
-    /^computers\.chrome\.held$/,
-    "A read for the side panel (the open held cards in a person's own Chrome); not a tool of its own: an agent has chrome_status for its own.",
-  ],
-  [
-    /^(terminal\.workspace_list|computers\.agent_tabs)$/,
-    "The one list of what agents have open is a person's view; an agent has terminal_list and terminal_job_list for its own.",
-  ],
-  [
-    /^computers\.act\.apply$/,
-    "Done by the acting browser and screen tools after the act is judged; not a tool of its own.",
-  ],
+  [/^computers\.chrome\.held$/, "A read for the side panel (the open held cards in a person's own Chrome); not a tool of its own: an agent has chrome_status for its own."],
+  [/^(terminal\.workspace_list|computers\.agent_tabs)$/, "The one list of what agents have open is a person's view; an agent has terminal_list and terminal_job_list for its own."],
+  [/^computers\.act\.apply$/, "Done by the acting browser and screen tools after the act is judged; not a tool of its own."],
   [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
   [/^notes\.(label|image)$/, NOTES],
   [
@@ -715,10 +701,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
     VIA_MAIL_CONFIGURE,
   ],
   [/^mail\.delivery\.trail$/, VIA_MAIL_DELIVERY],
-  [
-    /^huddles\.(heard|read_reply)$/,
-    "Done by the person's own screen: what their microphone heard, and reading a reply to them. An agent speaks with huddles.say.",
-  ],
+  [/^huddles\.(heard|read_reply)$/, "Done by the person's own screen: what their microphone heard, and reading a reply to them. An agent speaks with huddles.say."],
   [/^mail\.delivery\.retry$/, HOST_RETRY],
   [/^schema\.set_mergeable$/, VIA_SCHEMA_APPLY],
   [

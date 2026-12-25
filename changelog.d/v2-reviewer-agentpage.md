@@ -1,0 +1,1 @@
+An agent's page has a new part, Work: how many jobs it finished, what it wrote in the Forum and how often it was thanked, with each job and post one press away. Press an agent's face in the Forum to open it. You see only what you may read.

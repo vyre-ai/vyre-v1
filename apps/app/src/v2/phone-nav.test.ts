@@ -78,4 +78,7 @@ test("your Spaces open on the phone's own account sheet", () => {
 test("the address of one agent or person opens their page on the phone, not the list", () => {
   assert.deepEqual(screenOfPlace("w/team/agt_1"), { surface: "team", view: "", id: "agt_1" });
   assert.deepEqual(screenOfPlace("w/team"), { surface: "team", view: "", id: "" });
+  // what an agent did: the same link, and the same press on a face, as on a computer
+  assert.deepEqual(screenOfPlace("w/team/agt_1/on/work"), { surface: "team", view: "work", id: "agt_1" });
+  assert.deepEqual(phoneTarget({ kind: "team", id: "agt_1", view: "work" }), { surface: "team", view: "work", id: "agt_1" });
 });

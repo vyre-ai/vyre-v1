@@ -21,6 +21,8 @@ export interface HostInput {
   draft?: string;
   /** See SurfaceCtx.drafts. */
   drafts?: Map<string, string>;
+  /** See SurfaceCtx.welcome. */
+  welcome?: SurfaceCtx["welcome"];
   /** The shell's place (see SurfaceCtx.place). */
   place?: string;
   /** The clock the surface reads through ctx.now and ctx.later. */
@@ -47,6 +49,8 @@ export interface HostDeps {
   older?: SurfaceCtx["older"];
   /** Told when the state changes (the component draws the failure line). */
   onState?(state: HostState, error: string | null): void;
+  /** See SurfaceCtx.voiceSetup. */
+  voiceSetup?: SurfaceCtx["voiceSetup"] | undefined;
 }
 
 export interface HostController {
@@ -88,6 +92,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
       later: (ms, fn) => input.clock.later(ms, fn),
       pickFile,
       speechSocket: openSpeechSocket,
+      voiceSetup: deps.voiceSetup,
       blobUrl: deps.blobUrl,
       putBlob: deps.putBlob,
       copy,
@@ -109,6 +114,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
     if (input.id !== undefined) ctx.id = input.id;
     if (input.draft) ctx.draft = input.draft;
     if (input.drafts) ctx.drafts = input.drafts;
+    if (input.welcome) ctx.welcome = input.welcome;
     if (input.place !== undefined) ctx.place = input.place;
     const opening = startFor(deps.allowStart, input.start);
     if (opening !== undefined) ctx.start = opening;

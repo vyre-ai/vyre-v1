@@ -27,7 +27,8 @@ import { CLI_NAME, findProgram, isOwned, ownedDirs } from "./cli-programs.ts";
 import type { NodeCliProbe } from "./cli-programs.ts";
 import { sandboxWrap, scratchFolder, workFolder, workParts } from "./sandbox.ts";
 import { ensureWorkspace } from "./handlers/crew.ts";
-import { placeCredentialFiles, takeCredentialFiles } from "./credential-files.ts";
+import { engineHome, placeCredentialFiles, takeCredentialFiles } from "./credential-files.ts";
+import { removeGoneSessions } from "./keep-sessions.ts";
 import type { Placed } from "./credential-files.ts";
 import type { CliProcess, LaunchSpec, Launcher } from "../../agent/src/drivers/cli/types.ts";
 import { nativePlugins } from "./plugin-native.ts";
@@ -150,6 +151,8 @@ export interface OpenerHost {
       k: { threadId: string; agentId: string; person: string; driver: string; tools?: "none" },
       sessionId: string | null,
     ): void;
+    /** Every session of an engine some chat would still go on in, so only the files of the others are removed (keep-sessions.ts), and the kernel clock that says how old those are. */
+    kept?: { ids(driver: string): readonly string[]; now(): number };
     keep(threadId: string): string;
     /** Where an API key session keeps its own log between turns and restarts (agent/src/engine/store.ts). Absent: it is built from the chat every turn, as before. */
     log?: SessionStore;
@@ -362,7 +365,7 @@ export async function spawnCli(
   argv: readonly string[],
   o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch } = {},
 ): Promise<CliProcess> {
-  const { signinBack, edge: edgeKeys, ...launch } = spec;
+  const { signinBack, signinNo, edge: edgeKeys, ...launch } = spec;
   const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, ...rest } = launch.env;
   const rule = ruleFromEnv(ruleText);
   const asked = accessFromEnv(accessText);
@@ -374,7 +377,7 @@ export async function spawnCli(
     if (launch.cwd === undefined)
       throw new LaunchError("engine.account_unavailable", "The engine has no work folder to keep its sign-in in.");
     try {
-      placed = placeCredentialFiles(planned.dataDir, launch.cwd, files);
+      placed = placeCredentialFiles(planned.dataDir, launch.cwd, files, signinNo);
     } catch (e) {
       throw new LaunchError(
         "engine.account_unavailable",
@@ -769,6 +772,9 @@ export function buildOpener(h: OpenerHost): SessionOpener {
         if (swap === undefined) refuseMissingProgram(spec.argv[0] ?? "", h.cliProbe);
         let ruled = h.egress ? withRule(spec, await ruleOf(h.egress)) : spec;
         const who = dataDir ? workOf(dataDir, spec.cwd) : null;
+        const kept = h.sessions?.kept;
+        if (kept && dataDir && who && spec.cwd !== undefined && spec.argv[0] === "claude")
+          removeGoneSessions(engineHome(dataDir, spec.cwd), kept.now(), () => kept.ids("claude_code"), h.log);
         if (h.access && who)
           ruled = withAccess(
             ruled,

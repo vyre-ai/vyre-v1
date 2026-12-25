@@ -15,10 +15,15 @@ export function namingHtml(n: Naming): string {
     + `<button class="w" data-act="ck-cancel">Cancel</button></p>${n.error ? `<p class="x7-firsth" role="alert">${esc(n.error)}</p>` : ""}`;
 }
 
-/** Makes the project and answers its id: the project itself is what opens, so the page carries its name. */
-export async function startProject(data: Pick<SurfaceData, "act">, name: string, key: string): Promise<string> {
+/** A project that was just made. It opens by its own id; its fields are saved by the id of its record, which is another one. */
+export interface MadeProject {
+  projectId: string;
+  recordId: string;
+}
+
+export async function startProject(data: Pick<SurfaceData, "act">, name: string, key: string): Promise<MadeProject> {
   const title = name.trim();
   if (!title) throw Object.assign(new Error("no name"), { sentence: "Give the project a name." });
-  const made = (await data.act("shell.project.start", { name: title, key })) as { projectId?: string } | null;
-  return made?.projectId ?? "";
+  const made = (await data.act("shell.project.start", { name: title, key })) as Partial<MadeProject> | null;
+  return { projectId: made?.projectId ?? "", recordId: made?.recordId ?? "" };
 }

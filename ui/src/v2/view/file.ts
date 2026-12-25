@@ -2,7 +2,7 @@
 // All state lives inside mountFile. Values from data go through esc(); the preview of an HTML file or a site is a sandboxed frame set by property, never markup.
 import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
-import { AGN, closestEl, esc, motionOK, setMarkup } from "./dom.ts";
+import { AGN, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
 import type { Suggestion, Version, ViewFile } from "./types.ts";
 import { COLS, IMG_FALLBACK } from "./file-types.ts";
 import { loadPeople } from "../files/extras.ts";
@@ -11,9 +11,12 @@ import type { FState, FileScope } from "./file-types.ts";
 import { canSignFile } from "../sign/model.ts";
 import { mountStrip } from "../sign/strip.ts";
 import type { SignStrip } from "../sign/strip.ts";
-import { drawFile, w } from "./file-draw.ts";
+import { drawFile } from "./file-draw.ts";
+import { follower } from "./file-follow.ts";
+import { recall } from "./file-work.ts";
 import { DataError } from "../provider/types.ts";
 import { bindFrame } from "./file-frame.ts";
+import { sender } from "./file-send.ts";
 import { bindImage, stopTimer as stopT, startTimer as startT, paintPlay as paintP, total as totalOf } from "./file-media.ts";
 
 export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint(): string } {
@@ -27,6 +30,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   let gone = false;
   let paintImg: (() => void) | null = null;
   let sign: SignStrip | null = null;
+  let me = "";
   const k: FileScope = {
     get ctx() {
       return ctx;
@@ -79,7 +83,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   const act = (a: { type: string; [k: string]: unknown }): void => {
     ctx.onAction(a);
   };
-  const open = (x: { kind: string; id?: string }): void => {
+  const open = (x: { kind: string; id?: string; title?: string }): void => {
     ctx.onOpen(x);
   };
   const doAct = (name: string, input: unknown): void => {
@@ -89,8 +93,8 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   const fresh = (file: ViewFile): FState => {
     const t = ctx.start ?? [];
     const st: FState = {
-      id: file.id, sg: {}, vers: file.vers.map((v) => ({ ...v })), vopen: t.includes("versions"), older: false, look: null, popen: false, note: "", tab: 0, cell: null,
-      zoom: 1, px: 0, py: 0, fitMode: true, slide: 2, t: 0, playing: false, cropped: false, more: false, reveal: t.includes("suggest") ? ".sg" : null, shown: new Set(), asked: "",
+      id: file.id, sg: {}, vers: file.vers.map((v) => ({ ...v })), vopen: t.includes("versions"), older: false, look: null, popen: false, note: "", marked: "", sent: null, work: null, tab: 0, cell: null,
+      zoom: 1, px: 0, py: 0, fitMode: true, slide: 2, t: 0, playing: false, cropped: false, more: false, reveal: t.includes("suggest") ? ".sg" : null, shown: new Set(),
     };
     file.sg.forEach((g) => {
       st.sg[g.n] = "open";
@@ -110,17 +114,19 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       s.fitMode = true;
     }
   };
-  const doRestore = (n: number): void => {
-    if (!f || !s) return;
-    const v = s.vers.find((x) => x.n === n);
-    const top = s.vers[0];
-    if (!v || !top) return;
-    doAct("file.restore", { file: f.id, version: n, ...(v.vid ? { vid: v.vid } : {}) });
-    act({ type: "restore", file: f.id, version: n });
-    s.vers.unshift({ n: top.n + 1, who: "jordan", ago: "just now", note: "Brought back version " + n, today: true, ...(v.lvl ? { lvl: v.lvl } : {}) });
-    s.look = null;
-    s.note = `Version ${n} is back. It is now version ${top.n + 1}.`;
+  const follow = follower(k, {
+    draw,
+    gone: () => gone,
+    told: (vers) => told(vers, me, ctx.now()),
+    swap: (file) => {
+      if (f) f = { ...file, vers: f.vers };
+    },
+  });
+  const restored = (): void => {
+    follow.clear();
+    void follow.reload();
   };
+  const { doRestore, note: say_, sendSay } = sender(k, { draw, act, gone: () => gone, asked: follow.begin, restored });
   const accept = (g: Suggestion): void => {
     if (!f || !s) return;
     s.sg[g.n] = "accepted";
@@ -147,7 +153,10 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       s.note = "Left as they are.";
     } else if (vm && /back|restore|return/.test(x)) {
       const n = +(vm[1] ?? 0);
-      if (s.vers.find((v) => v.n === n)) doRestore(n);
+      if (s.vers.find((v) => v.n === n)) {
+        s.note = "";
+        doRestore(n);
+      }
       else s.note = `There is no version ${n}. This file has versions 1 to ${s.vers[0]?.n ?? 1}.`;
     } else if (vm && /look|show|open|see/.test(x)) {
       const n = +(vm[1] ?? 0);
@@ -156,12 +165,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
         s.vopen = true;
         s.note = `Showing version ${n}.`;
       } else s.note = `There is no version ${n}.`;
-    } else {
-      doAct("file.say", { file: f.id, text });
-      act({ type: "say", file: f.id, text });
-      const who = s.vers[0]?.who ?? "mira";
-      s.note = `${AGN[who === "jordan" ? "mira" : who] ?? `${CastName("mira")}`} has it and will say when it is done. Nothing has changed yet.`;
-    }
+    } else sendSay(text);
   };
 
   /* ---------- events ---------- */
@@ -211,6 +215,8 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
           case "look": S.look = n; break;
           case "now": S.look = null; break;
           case "restore": doRestore(n); break;
+          case "keep": follow.clear(); return;
+          case "unwork": if (S.work) doRestore(S.work.work.n); break;
           case "accept": { const g = F.sg.find((x) => x.n === n); if (g) accept(g); break; }
           case "leave": { const g = F.sg.find((x) => x.n === n); if (g) leave(g); break; }
           case "undo": {
@@ -262,10 +268,21 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
             return;
           case "jump": S.t = Number(b.dataset["t"]); paintPlay(); return;
           case "run": open({ kind: "proc", id: "screens" }); return;
-          case "ask": { const t = b.dataset["t"] ?? ""; doAct("file.say", { file: F.id, text: t }); act({ type: "say", file: F.id, text: t }); S.asked = t; break; }
+          case "ask": sendSay(b.dataset["t"] ?? ""); return;
+          case "chat": { const to = S.work?.work ?? S.sent; if (to) open({ kind: "chat", id: to.thread, title: to.name }); return; }
           default: return;
         }
         draw();
+      },
+      sig,
+    );
+    // what is marked stays marked for the message: typing in the box takes the browser's selection away
+    document.addEventListener(
+      "selectionchange",
+      () => {
+        const sel = document.getSelection();
+        if (!s || !sel?.anchorNode || !R.contains(sel.anchorNode)) return;
+        s.marked = sel.toString().trim().slice(0, 2000);
       },
       sig,
     );
@@ -305,10 +322,11 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       if (vs && vs.length) f = { ...f, vers: vs };
       // names are only asked for where the server said when: that is a real file, written by someone with an id
       if (f.vers.some((v) => v.at !== undefined)) {
-        const [people, me] = await Promise.all([loadPeople(ctx.data), ctx.data.get("session.me").catch(() => null)]); // standard-ok: with no names, a writer reads as "Someone"
+        const [people, who] = await Promise.all([loadPeople(ctx.data), ctx.data.get("session.me").catch(() => null)]); // standard-ok: with no names, a writer reads as "Someone"
         if (gone) return;
         for (const [id, p] of people) AGN[id] ??= p.name;
-        f = { ...f, vers: told(f.vers, (me as { id?: string } | null)?.id ?? "", ctx.now()) };
+        me = (who as { id?: string } | null)?.id ?? "";
+        f = { ...f, vers: told(f.vers, me, ctx.now()) };
       }
     }
     if (!f) {
@@ -324,7 +342,9 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       el.append(none);
       return;
     }
+    follow.stop();
     s = fresh(f);
+    act({ type: "title", title: f.name });
     ac.abort();
     ac = new AbortController();
     stopTimer();
@@ -336,6 +356,9 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     if (canSignFile(f.name)) sign = mountStrip(el, () => ctx, { fileId: f.id, name: f.name });
     draw();
     if (s.playing && f.media) startTimer();
+    // left while an agent was at it: it is followed again from where it stood
+    const saved = recall(f.id, ctx.now());
+    if (saved) follow.begin(saved);
   };
   void load();
 
@@ -346,10 +369,16 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       if (root) root.classList.toggle("dark", ctx.theme === "dark");
       if (fileId() !== idBefore) void load();
     },
-    say(text: string): boolean {
+    say(text: string, files?: File[]): boolean {
+      // files cannot be added from here yet: they stay on the box, with the words
+      if (files?.length) {
+        say_("Files cannot be added from a file yet. Take them off the box, or send them in a chat.");
+        return false;
+      }
       const t = String(text || "").trim();
       if (!t || !root || !root.isConnected || !s) return false;
       s.note = "";
+      s.sent = null;
       sayDo(t);
       draw();
       return true;
@@ -357,6 +386,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     hint: () => "Ask or change this file",
     unmount(): void {
       gone = true;
+      follow.stop();
       sign?.unmount();
       stopTimer();
       ac.abort();

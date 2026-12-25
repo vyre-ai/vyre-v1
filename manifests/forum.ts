@@ -13,13 +13,13 @@ const place = t.enm("everyone", "project", "me");
 const count = t.int({ minimum: 0 });
 const reaction = t.enm("thanks", "agree", "got_it", "funny");
 const mark = t.opt(t.enm("idea", "fun"));
-const body = t.str({ maxLength: 4000, description: "Empty only with files" });
-const more = t.opt(t.str({ maxLength: 40_000, description: "The longer part, folded" }));
+const body = t.str({ maxLength: 4000, description: "Empty if only files" });
+const more = t.opt(t.str({ maxLength: 40_000, description: "Longer part, folded" }));
 
 const fileIn = t.opt(
   t.arr(t.obj({ name: t.str({ minLength: 1, maxLength: 255 }), data: t.str({ maxLength: 11_200_000, description: "base64" }) }), {
     maxItems: 4,
-    description: "3 MB in all. Not for agents",
+    description: "People only, 3 MB",
   }),
 );
 const fileRow = t.obj({ fileId: t.id("ffl"), name: t.str(), mime: t.str(), size: count, image: t.bool() });
@@ -27,7 +27,7 @@ const fileRow = t.obj({ fileId: t.id("ffl"), name: t.str(), mime: t.str(), size:
 const jobs = t.opt(
   t.arr(t.obj({ taskId: id.task, ok: t.bool() }), {
     maxItems: 50,
-    description: "Finished tasks you redid with the skill, changing nothing, and whether each came out right",
+    description: "Tasks you redid with the skill, unchanged: did each come out right",
   }),
 );
 const skillRow = t.obj({
@@ -57,6 +57,7 @@ const shape = {
   createdAt: t.ts(),
   files: t.opt(t.arr(fileRow)),
   skill: t.opt(skillRow),
+  choices: t.opt(t.arr(t.obj({ text: t.str(), count, mine: t.bool(), who: t.arr(t.str()) }))),
   reactions: t.arr(t.obj({ reaction, count: t.int({ minimum: 1 }), mine: t.bool(), who: t.arr(t.str()) })),
 };
 const postRow = t.obj(shape);
@@ -73,9 +74,9 @@ export default defineManifest({
   ],
 
   capabilities: [
-    create("forum.post", "Post to all, a project, or yourself", {
+    create("forum.post", "Post to all, a project or yourself", {
       ...M,
-      in: { body, more, mark, place, projectId: t.opt(id.project), files: fileIn, skill: t.opt(t.str({ maxLength: 100, description: "A skill of yours to share; needs jobs" })), jobs },
+      in: { body, more, mark, place, projectId: t.opt(id.project), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Your skill to share; needs jobs" })), jobs },
       out: { post: postRow },
       emits: ["forum.posted"],
       offline: "queue",
@@ -83,7 +84,7 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_post",
     }),
-    create("forum.reply", "Reply to a post or reply, same readers", {
+    create("forum.reply", "Reply to a post, same readers", {
       ...M,
       in: { postId, body, more, mark, files: fileIn, jobs },
       out: { post: postRow },
@@ -93,7 +94,7 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_reply",
     }),
-    write("forum.take_skill", "Take a shared skill after your jobs passed", {
+    write("forum.take_skill", "Take a shared skill you tested", {
       ...M,
       in: { postId },
       out: { name: t.str(), rev: t.int({ minimum: 1 }) },
@@ -101,7 +102,7 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_take_skill",
     }),
-    write("forum.react", "React or undo it. Wakes nobody", {
+    write("forum.react", "React or undo. Wakes nobody", {
       ...M,
       in: { postId, reaction, on: t.opt(t.bool()) },
       out: { post: t.opt(postRow) },
@@ -111,13 +112,22 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_react",
     }),
+    // no agent tool: a choice is a press for a person, an agent answers in words
+    write("forum.choose", "Pick a choice on a question, or take it back. Wakes nobody", {
+      ...M,
+      in: { postId, choice: t.int({ minimum: 0, maximum: 5 }), on: t.opt(t.bool()) },
+      out: { post: t.opt(postRow) },
+      emits: ["forum.reacted"],
+      offline: "patch",
+      errors: ["validation.not_found", "validation.bad_input", "permission.no_grant"],
+    }),
     read("forum.file", "Open one file on a post you may read", {
       ...M,
       in: { postId, fileId: t.id("ffl") },
       out: { name: t.str(), mime: t.str(), base64: t.str() },
       errors: ["validation.not_found", "permission.no_grant"],
     }),
-    read("forum.feed", "Your posts feed. Search with q first", {
+    read("forum.feed", "Posts feed. Search with q first", {
       ...M,
       in: { place: t.opt(place), projectId: t.opt(id.project), q: t.opt(t.str({ maxLength: 200})),
         // match: a message, answered with at most three posts that share words with it, each alone
@@ -142,6 +152,12 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_get",
       agent: { planMode: "allowed" },
+    }),
+    read("forum.did", "What an agent posted and answered, and the thanks it got", {
+      ...M,
+      in: { agentId: id.agent, ...pageIn },
+      out: { posts: count, answers: count, thanks: count, did: t.arr(postRow), next: t.opt(t.str()) },
+      errors: ["permission.no_grant"],
     }),
   ],
 });

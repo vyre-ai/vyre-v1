@@ -33,7 +33,7 @@ import {
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { archivedIds } from "./archive-state.ts";
 import { deliver } from "./post.ts";
-import { canSpeak, closedSeats, mayView, seesSpace } from "./may-read.ts";
+import { canSpeak, closedSeats, isGuest, mayView, seesSpace } from "./may-read.ts";
 
 type Row = Record<string, unknown>;
 const MAX_BODY = 100_000;
@@ -188,7 +188,8 @@ export async function deleteMessage(ctx: ChatCtx, input: { threadId: string; mes
     raise(ctx, "permission.no_grant", "You can only delete a message you wrote.");
   if (row["deleted_at"] !== null && row["deleted_at"] !== undefined) return { deleted: true };
   // a deleted order is no order (design part 28). First, and here: the engine may forget the message before it hears of this, and an order nobody can read any more must not stay
-  if (ctx.call && ctx.principal.kind === "person")
+  // a guest gives no orders (the gate refuses them that step), so there is none to take back
+  if (ctx.call && ctx.principal.kind === "person" && !isGuest(ctx, ctx.principal.id))
     await ctx.call("gate.grants.ask", { threadId: t.id, messageId: input.messageId, asked: [], takeBack: true });
   const now = ctx.now();
   ctx.db.run(

@@ -3,7 +3,7 @@ import { createElement as h, useCallback, useEffect, useRef, useState } from "re
 import type { CSSProperties, ReactElement } from "react";
 import { useShellRuntime } from "../shell/providers/runtime.tsx";
 import { errorSentence } from "../errors/details.ts";
-import { V2Surface, pageTheme } from "./V2Surface.tsx";
+import { V2Surface, usePageTheme } from "./V2Surface.tsx";
 import { useIsPhone } from "./PhoneRoute.tsx";
 import { parseV2Path, placePath } from "./path.ts";
 import { guestAt, readGuestRows, standing } from "./guest-rows.ts";
@@ -23,7 +23,8 @@ const plain: CSSProperties = { border: 0, background: "none", font: "inherit", c
 export function GuestRoute({ onReady, onSignOut }: { onReady?: () => void; onSignOut?: () => void }): ReactElement {
   const rt = useShellRuntime();
   const phone = useIsPhone();
-  const theme = parseV2Path("/v2", win.location?.search ?? "").theme ?? pageTheme();
+  const page = usePageTheme();
+  const theme = parseV2Path("/v2", win.location?.search ?? "").theme ?? page;
   const [rows, setRows] = useState<GuestRow[] | null>(null);
   const [first, setFirst] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);

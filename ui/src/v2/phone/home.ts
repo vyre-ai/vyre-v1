@@ -2,6 +2,7 @@
 import { beginHtml } from '../begin.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import { esc } from '../esc.ts';
+import { lookSigns } from './account.ts';
 import { I } from './icons.ts';
 import type { Asks, Card, CatchUp, Home } from './types.ts';
 const AGENTS = ['mira', 'otto', 'sage', 'rook'];
@@ -80,14 +81,31 @@ const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 /** The short list under your picture. Mail is in it while no unread mail puts its own count on the top line. */
 const meList = (mail: boolean): string => {
   const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
-  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}</div>`;
+  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
 };
 
-export function viewHome(h: Home, draft: string, person: string, menu = false): string {
+export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false): string {
   const cards = [...h.cards].sort((a, b) => waits(b) - waits(a));
-  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space"><b>${E(h.space || 'Home')}</b></button><span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, 'mail', h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!h.messages) : ''}</div>
+  const navList = (): string => {
+    const row = (to: string, label: string): string =>
+      `<button data-a="nav-go" data-to="${to}" role="menuitem">${E(label)}</button>`;
+    return `<button class="hm-mx" data-a="space" aria-label="Close" tabindex="-1"></button>`
+      + `<div class="hm-mm" role="menu" aria-label="Go to" style="left:-6px;right:auto">`
+      + row('chats', 'Chats')
+      + row('files', 'Files')
+      + row('mail', 'Mail')
+      + row('calendar', 'Calendar')
+      + row('tasks', 'Tasks')
+      + row('data', 'Data')
+      + row('autos', 'Automations')
+      + row('vault', 'Vault')
+      + row('team', 'Team')
+      + row('settings', 'Settings')
+      + `</div>`;
+  };
+  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="menu" aria-expanded="${navOpen}"><b>${E(h.space || 'Home')}</b></button>${navOpen ? navList() : ''}<span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, 'mail', h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!h.messages) : ''}</div>
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
-    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${h.needs === 1 ? '1 thing needs you' : `${h.needs} things need you`}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) }))))}</div></div></div></div></div>
+    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${h.needs === 1 ? '1 thing needs you' : `${h.needs} things need you`}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
     ${composer(h.placeholder, draft)}</div>`;
 }

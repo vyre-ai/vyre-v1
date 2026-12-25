@@ -1,6 +1,7 @@
 // The one way v2 draws Markdown: documents, the small pictures in Files, and chat answers. The reading is the chat engine\x27s own parser (ui/src/stream/markdown.ts);
 // this turns its blocks into the room\x27s virtual tree, so outside text is only ever a text node. The look is md.css.
 
+import { highlight } from "../stream/highlight.ts";
 import { createIncrementalMarkdown } from "../stream/markdown.ts";
 import type { Block, Inline } from "../stream/markdown.ts";
 import { esc, safeHref, stripBidi } from "./esc.ts";
@@ -10,6 +11,10 @@ import type { VNode } from "./room/vnode.ts";
 export interface MdOptions {
   /** Draws a code block itself (a diagram, say). Null leaves it as code. `closed` is false while its closing fence has not been written. */
   code?: (lang: string, text: string, closed: boolean) => VNode | null;
+  /** Code blocks get a Copy button (act "copy-code"); only a screen that answers it asks for one. */
+  copy?: boolean;
+  /** What `[[Name]]` or an agent or person id is called here. Null when this screen does not know it: a name then shows as written, an id stays. */
+  name?: (target: string) => VNode | string | null;
   /** The text is still being written: what is unfinished stays open. */
   streaming?: boolean;
 }
@@ -22,129 +27,80 @@ const link = (href: string, kids: Kids): VNode | Kids => {
   return safe ? h("a", { attrs: { href: safe, ...OUT } }, kids) : kids;
 };
 
-function inline(list: readonly Inline[]): Kids {
+const REF = /\[\[([^\][|\n]{1,200})(?:\|([^\][\n]{0,200}))?\]\]|\b(?:agt|usr)_[A-Za-z0-9]+\b/g;
+
+function words(text: string, o: MdOptions): Kids {
+  const out: Kids = [];
+  let last = 0;
+  for (const m of text.matchAll(REF)) {
+    const [all, target, label] = m;
+    const shown = o.name?.(target?.trim() ?? all) ?? null;
+    if (target === undefined && shown === null) continue;
+    if (m.index > last) out.push(text.slice(last, m.index));
+    // words written for the link win over what it is called
+    out.push(label || (shown ?? (target as string)));
+    last = m.index + all.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function inline(list: readonly Inline[], o: MdOptions): Kids {
   return list.flatMap((n): Kids => {
     switch (n.t) {
-      case "text":
-        return [stripBidi(n.v)];
-      case "code":
-        return [h("code", null, stripBidi(n.v))];
-      case "math":
-        return [h("code", null, stripBidi(n.v))];
-      case "br":
-        return [h("br", null)];
-      case "strong":
-        return [h("strong", null, inline(n.c))];
-      case "em":
-        return [h("em", null, inline(n.c))];
-      case "del":
-        return [h("del", null, inline(n.c))];
-      case "html":
-        return [h(n.tag, null, inline(n.c))];
-      case "fnref":
-        return [h("sup", null, stripBidi(n.id))];
+      case "text": return words(stripBidi(n.v), o);
+      case "code": return [h("code", null, stripBidi(n.v))];
+      case "math": return [h("code", null, stripBidi(n.v))];
+      case "br": return [h("br", null)];
+      case "strong": return [h("strong", null, inline(n.c, o))];
+      case "em": return [h("em", null, inline(n.c, o))];
+      case "del": return [h("del", null, inline(n.c, o))];
+      case "html": return [h(n.tag, null, inline(n.c, o))];
+      case "fnref": return [h("sup", null, stripBidi(n.id))];
       // an internal reference has no words of its own: nothing to show here
-      case "link":
-        return n.href.startsWith("https://ref.vyre.invalid/") ? [] : [link(n.href, inline(n.c))].flat();
+      case "link": return n.href.startsWith("https://ref.vyre.invalid/") ? [] : [link(n.href, inline(n.c, o))].flat();
     }
   });
 }
 
-const code = (lang: string, text: string): VNode => h("pre", lang ? { data: { lang } } : null, h("code", null, text));
-const align = (a: string | undefined): { cls: string } | null =>
-  a === "right" ? { cls: "r" } : a === "center" ? { cls: "c" } : null;
+const PLAIN = new Set(["plain", "fn", "op"]);
+function code(lang: string, text: string, o: MdOptions): VNode {
+  const pre = h("pre", lang ? { data: { lang } } : null, h("code", null, (o.streaming ? [{ k: "plain", v: text }] : highlight(lang, text)).map((t) => (PLAIN.has(t.k) ? t.v : h("span", { cls: "tk-" + t.k }, t.v)))));
+  return o.copy ? h("div", { cls: "cb" }, pre, h("button", { cls: "cb-copy", act: "copy-code", attrs: { type: "button" } }, "Copy")) : pre;
+}
+const align = (a: string | undefined): { cls: string } | null => (a === "right" ? { cls: "r" } : a === "center" ? { cls: "c" } : null);
 
 function block(b: Block, o: MdOptions): VNode {
   switch (b.kind) {
-    case "p":
-      return h("p", null, inline(b.inline));
-    case "h":
-      return h(`h${b.level}`, null, inline(b.inline));
+    case "p": return h("p", null, inline(b.inline, o));
+    case "h": return h(`h${b.level}`, null, inline(b.inline, o));
     case "ul":
     case "ol":
-      return h(
-        b.kind,
-        b.kind === "ol" && b.start !== 1 ? { attrs: { start: String(b.start) } } : null,
-        b.items.map((item, i) => {
-          const done = b.checks?.[i];
-          if (done === undefined || done === null) return h("li", null, inline(item));
-          return h(
-            "li",
-            { cls: done ? "task done" : "task" },
-            h("span", {
-              cls: "box",
-              attrs: { role: "checkbox", "aria-checked": String(done), "aria-disabled": "true" },
-            }),
-            h("span", null, inline(item)),
-          );
-        }),
-      );
+      return h(b.kind, b.kind === "ol" && b.start !== 1 ? { attrs: { start: String(b.start) } } : null, b.items.map((item, i) => {
+        const done = b.checks?.[i];
+        if (done === undefined || done === null) return h("li", null, inline(item, o));
+        return h("li", { cls: done ? "task done" : "task" }, h("span", { cls: "box", attrs: { role: "checkbox", "aria-checked": String(done), "aria-disabled": "true" } }), h("span", null, inline(item, o)));
+      }));
     case "table":
-      return h(
-        "div",
-        { cls: "tw" },
-        h(
-          "table",
-          null,
-          h(
-            "thead",
-            null,
-            h(
-              "tr",
-              null,
-              b.head.map((c, i) => h("th", align(b.align[i]), inline(c))),
-            ),
-          ),
-          h(
-            "tbody",
-            null,
-            b.rows.map((r) =>
-              h(
-                "tr",
-                null,
-                r.map((c, i) => h("td", align(b.align[i]), inline(c))),
-              ),
-            ),
-          ),
-        ),
-      );
-    case "quote":
-      return h("blockquote", null, inline(b.inline));
-    case "callout":
-      return h("blockquote", { cls: "note" }, h("strong", null, stripBidi(b.title)), h("br", null), inline(b.inline));
-    case "details":
-      return h(
-        "details",
-        b.open ? { attrs: { open: "" } } : null,
-        h("summary", null, inline(b.summary)),
-        b.blocks.map((x) => block(x, o)),
-      );
-    case "img":
-      return h("p", null, link(b.src, [stripBidi(b.alt) || "Picture"]));
-    case "fn":
-      return h("p", { cls: "fn" }, h("sup", null, stripBidi(b.id)), " ", inline(b.inline));
-    case "hr":
-      return h("hr", null);
-    case "choices":
-      return h(
-        "ul",
-        null,
-        b.options.map((t) => h("li", null, stripBidi(t))),
-      );
-    case "math":
-      return code("", b.text);
-    case "mermaid":
-      return o.code?.("mermaid", b.text, b.closed) ?? code("mermaid", b.text);
-    case "chart":
-      return o.code?.("chart", b.text, b.closed) ?? code("chart", b.text);
-    case "code":
-      return o.code?.(b.lang.toLowerCase(), b.text, b.closed) ?? code(b.lang.toLowerCase(), b.text);
+      return h("div", { cls: "tw" }, h("table", null,
+        h("thead", null, h("tr", null, b.head.map((c, i) => h("th", align(b.align[i]), inline(c, o))))),
+        h("tbody", null, b.rows.map((r) => h("tr", null, r.map((c, i) => h("td", align(b.align[i]), inline(c, o))))))));
+    case "quote": return h("blockquote", null, inline(b.inline, o));
+    case "callout": return h("blockquote", { cls: "note" }, h("strong", null, stripBidi(b.title)), h("br", null), inline(b.inline, o));
+    case "details": return h("details", b.open ? { attrs: { open: "" } } : null, h("summary", null, inline(b.summary, o)), b.blocks.map((x) => block(x, o)));
+    case "img": return h("p", null, link(b.src, [stripBidi(b.alt) || "Picture"]));
+    case "fn": return h("p", { cls: "fn" }, h("sup", null, stripBidi(b.id)), " ", inline(b.inline, o));
+    case "hr": return h("hr", null);
+    case "choices": return h("ul", null, b.options.map((t) => h("li", null, stripBidi(t))));
+    case "math": return code("", b.text, o);
+    case "mermaid": return o.code?.("mermaid", b.text, b.closed) ?? code("mermaid", b.text, o);
+    case "chart": return o.code?.("chart", b.text, b.closed) ?? code("chart", b.text, o);
+    case "code": return o.code?.(b.lang.toLowerCase(), b.text, b.closed) ?? code(b.lang.toLowerCase(), b.text, o);
   }
 }
 
 /** Whether a file's words are Markdown: what the product calls it, or its name. */
-export const isMarkdown = (kind: string | undefined, name: string): boolean =>
-  kind === "markdown" || kind === "document" || /\.(md|markdown)$/i.test(name);
+export const isMarkdown = (kind: string | undefined, name: string): boolean => kind === "markdown" || kind === "document" || /\.(md|markdown)$/i.test(name);
 
 export function mdNodes(text: string, o: MdOptions = {}): VNode[] {
   const md = createIncrementalMarkdown();
@@ -154,8 +110,7 @@ export function mdNodes(text: string, o: MdOptions = {}): VNode[] {
   return md.view().blocks.map((b) => block(b, o));
 }
 
-export const mdDom = (doc: Document, text: string, o: MdOptions = {}): Node[] =>
-  mdNodes(text, o).map((n) => materialize(doc, n));
+export const mdDom = (doc: Document, text: string, o: MdOptions = {}): Node[] => mdNodes(text, o).map((n) => materialize(doc, n));
 
 const EMPTY = new Set(["br", "hr"]);
 
@@ -166,9 +121,7 @@ function html(n: VNode | string): string {
     ...(n.cls ? [["class", n.cls]] : []),
     ...Object.entries(n.attrs ?? {}),
     ...Object.entries(n.data ?? {}).map(([k, v]) => [`data-${k}`, v]),
-  ]
-    .map(([k, v]) => ` ${k}="${esc(v)}"`)
-    .join("");
+  ].map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
   return EMPTY.has(n.tag) ? `<${n.tag}${attrs}>` : `<${n.tag}${attrs}>${n.children.map(html).join("")}</${n.tag}>`;
 }
 

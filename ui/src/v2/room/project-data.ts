@@ -61,12 +61,14 @@ export function plainHead(p: ProjectInfo | null, id: string, th: Thread): RoomHe
   return p?.name ? { ...hd, project: { ...hd.project, name: p.name, short: p.name } } : hd;
 }
 
-/** The message box when the product does not answer for it: a project says who leads it, or nobody. A chat that is just you and a colleague writes to the colleague. Else the lead is the first agent of the chat that is opened alone, else the first agent among the people. No model or account lists (GAPS.md). */
+/** The message box when the product does not answer for it: a project says who leads it, or nobody. A chat that is just you and a colleague writes to the colleague. Else it is the chat's lead, or its only agent: with more and nobody leading, the box names none, because who answers is the server's to decide. With no chat to read, the first agent among the people. No model or account lists (GAPS.md). */
 export function plainComposer(s: RoomState, p: ProjectInfo | null, id: string): Composer {
   const own = (id.startsWith("c:") ? s.threads.find((t) => t.id === id.slice(2)) : undefined) ?? s.threads[0];
   const to = p || !own ? "" : colleagueOf(own.faces, own.people, s.me);
   // a chat with no agent of yours in it names none: not an empty one, and not one with only somebody else's Assistant
-  const lead = p ? p.lead : to ? "" : own ? (own.faces.find((f) => !s.people.get(f)?.closed) ?? "") : ([...s.people.values()].find((x) => x.agent)?.id ?? "");
+  const open = own?.faces.filter((f) => !s.people.get(f)?.closed) ?? [];
+  const leads = own?.lead && open.includes(own.lead) ? own.lead : open.length === 1 ? open[0]! : "";
+  const lead = p ? p.lead : to ? "" : own ? leads : ([...s.people.values()].find((x) => x.agent)?.id ?? "");
   return { lead, ...(to ? { to } : {}), models: [], accounts: [], model: "", account: "" };
 }
 

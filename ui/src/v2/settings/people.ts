@@ -40,6 +40,8 @@ export function makePeople(c: Dyn) {
     return rows;
   }
 
+  let unlicensed = false;
+
   async function load(): Promise<void> {
     const [who, list, rs] = await Promise.all([ask("settings.whoami"), every<Person>("settings.people", "principals"), ask("settings.roles")]);
     mine = String(who?.principal?.id ?? "");
@@ -50,6 +52,9 @@ export function makePeople(c: Dyn) {
     roles = rs?.roles ?? [];
     invites = can("members.invite") ? ((await every<Invite>("settings.invites", "invites")) ?? []) : [];
     await asking.load(can("members.invite"));
+    const lic = can("members.invite") ? (await ask("settings.license"))?.state : null;
+    // the server is the gate; this only says it before a link is made (LICENSING.md)
+    unlicensed = lic === "none" || lic === "lapsed" || lic === "free";
     if (people) PEOPLE.splice(0, PEOPLE.length, ...people.map((p) => [p.id, p.name, p.title ?? "", roleName(p.roles[0] ?? "")]));
     read = true;
     redraw();
@@ -117,8 +122,9 @@ export function makePeople(c: Dyn) {
 
   function invite(): string {
     if (!can("members.invite")) return "";
-    let h = L(`Invite someone by ${pw("email or link", "tm-invite")}.`, "g");
-    if (f.inviting) h += `<div class="vs-d">${f.link ? made() : form()}</div>`;
+    let h = unlicensed ? L(`To add another person, this workspace needs a license. ${btn("Enter a license code", "tm-license", "", "pri")}`)
+      : L(`Invite someone by ${pw("email or link", "tm-invite")}.`, "g");
+    if (f.inviting && !unlicensed) h += `<div class="vs-d">${f.link ? made() : form()}</div>`;
     return h + invites.map((i) => L(`${E(i.email ?? "A link")} is invited${roleName(i.role) ? ` as ${E(roleName(i.role))}` : ""}, until ${E(fmtAt(i.expiresAt))}.${f.back === i.id ? "" : ` ${pw("Take back", "tm-back", `data-id="${E(i.id)}"`, "q")}`}`, "g")
       + (f.back === i.id ? `<div class="vs-d">${L("Take the invite back? The link stops working.")}${L(`${btn("Take it back", "tm-backgo", "", "pri")} ${pw("Keep it", "tm-backx", "", "q")}`)}</div>` : "")).join("");
   }

@@ -1,0 +1,3 @@
+- Files: "New folder" stands as a button with its name, next to Upload.
+- Files: "Nothing has changed yet" no longer shows when what changed could not be read.
+- A file page: the agent stays on it until it has answered or saved a change.

@@ -1,6 +1,7 @@
 // What a person does to one message: heart, reply, edit, delete with undo, forward, pin, make a task, copy. It changes the screen at once and tells the server;
 // a refusal puts it back and says why in one line. msg-view.ts draws it.
 import { doom, doomed, spare } from "../outbox.ts";
+import { waiting } from "./queued.ts";
 import { messageAddress } from "../message-link.ts";
 import { refused } from "../forum/outbox.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -34,11 +35,7 @@ export interface MsgActions {
   /** true when the press was a message's own and nothing else should answer it */
   act(name: string, data: Record<string, string>): boolean;
   input(value: string): void;
-  key(
-    scope: "field" | "filter" | "menu" | "edit",
-    key: string,
-    mods?: { shift?: boolean; composing?: boolean },
-  ): boolean;
+  key(scope: "field" | "filter" | "menu" | "edit", key: string, mods?: { shift?: boolean; composing?: boolean }): boolean;
   /** leaving the thread: what was waiting for Undo is deleted now, and nothing stays open */
   leave(): void;
   /** the window is closing: what waits for Undo is sent now */
@@ -53,23 +50,20 @@ export function createMsgActions(d: MsgDeps): MsgActions {
   const { state, repaint } = d;
   const ui = (): MsgUi => (state.msg ??= { gone: {} });
   const here = (): string => state.view?.thread.id ?? "";
-  const find = (id: string): Said | undefined =>
-    state.view?.messages.find((m): m is Said => m.k === "m" && m.id === id);
+  const find = (id: string): Said | undefined => state.view?.messages.find((m): m is Said => m.k === "m" && m.id === id);
 
   const tell = (action: string, input: unknown, back: (why: string) => void, done = ""): void => {
-    d.ctx()
-      .data.act(action, input)
-      .then(
-        () => {
-          if (done) ((state.notice = done), repaint());
-        },
-        (e: unknown) => {
-          const why = (e as { sentence?: string }).sentence ?? "That did not work.";
-          state.notice = why;
-          back(why);
-          repaint();
-        },
-      );
+    d.ctx().data.act(action, input).then(
+      () => {
+        if (done) (state.notice = done), repaint();
+      },
+      (e: unknown) => {
+        const why = (e as { sentence?: string }).sentence ?? "That did not work.";
+        state.notice = why;
+        back(why);
+        repaint();
+      },
+    );
   };
 
   function heart(m: Said): void {
@@ -118,20 +112,16 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     const g = ui().gone[id];
     if (!g || g.sent) return;
     g.sent = true;
-    d.ctx()
-      .data.act("room.message.delete", { thread: g.thread, message: id })
-      .then(
-        () => spare(id),
-        (e: unknown) => {
-          const no = refused(e);
-          // not a refusal: it stays written down and goes again at the next open
-          if (no) (spare(id), delete ui().gone[id]);
-          state.notice = no
-            ? ((e as { sentence?: string }).sentence ?? "That did not work.")
-            : "Not deleted for others yet. It will be the next time you open Vyre.";
-          repaint();
-        },
-      );
+    d.ctx().data.act("room.message.delete", { thread: g.thread, message: id }).then(
+      () => spare(id),
+      (e: unknown) => {
+        const no = refused(e);
+        // not a refusal: it stays written down and goes again at the next open
+        if (no) spare(id), delete ui().gone[id];
+        state.notice = no ? ((e as { sentence?: string }).sentence ?? "That did not work.") : "Not deleted for others yet. It will be the next time you open Vyre.";
+        repaint();
+      },
+    );
   }
 
   function remove(id: string): void {
@@ -152,10 +142,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     ui().menu = { id, chats: null };
     repaint();
     const from = here();
-    const all = (await d
-      .ctx()
-      .data.get("room.forward_to", {})
-      .catch(() => null)) as { id: string; name: string }[] | null;
+    const all = (await d.ctx().data.get("room.forward_to", {}).catch(() => null)) as { id: string; name: string }[] | null;
     const menu = ui().menu;
     if (!menu || menu.id !== id || menu.chats === undefined) return;
     menu.chats = (all ?? []).filter((c) => c.id !== from);
@@ -180,45 +167,25 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     msgedit: edit,
     msgdel: (m) => remove(m.id),
     msgforward: (m) => void forward(m.id),
-    msgsend: (m, data) =>
-      tell(
-        "room.message.forward",
-        { thread: here(), message: m.id, to: data["to"], key: d.key() },
-        () => {},
-        `Forwarded to ${data["name"] ?? "that chat"}.`,
-      ),
+    msgsend: (m, data) => tell("room.message.forward", { thread: here(), message: m.id, to: data["to"], key: d.key() }, () => {}, `Forwarded to ${data["name"] ?? "that chat"}.`),
     msgpin: (m) => {
       const was = !!m.pinned;
       m.pinned = !was;
-      tell(
-        was ? "room.message.unpin" : "room.message.pin",
-        { thread: here(), message: m.id },
-        () => void ((find(m.id) ?? m).pinned = was),
-      );
+      tell(was ? "room.message.unpin" : "room.message.pin", { thread: here(), message: m.id }, () => void ((find(m.id) ?? m).pinned = was));
     },
-    msgtask: (m) =>
-      tell(
-        "room.message.task",
-        { thread: here(), message: m.id, key: d.key() },
-        () => {},
-        "Made a task from that message.",
-      ),
+    msgtask: (m) => tell("room.message.task", { thread: here(), message: m.id, key: d.key() }, () => {}, "Made a task from that message."),
   };
 
   return {
     act(name, data) {
-      if (name === "editsave") return (save(), true);
-      if (name === "editcancel") return (delete ui().edit, d.focus("field"), repaint(), true);
-      if (name === "quotecancel") return (delete ui().quote, d.focus("field"), repaint(), true);
+      if (name === "editsave") return save(), true;
+      if (name === "editcancel") return delete ui().edit, d.focus("field"), repaint(), true;
+      if (name === "quotecancel") return delete ui().quote, d.focus("field"), repaint(), true;
       if (name === "msgundo") {
         const g = ui().gone;
-        const id =
-          data["id"] ??
-          Object.keys(g)
-            .filter((k) => !g[k]!.sent)
-            .pop();
-        if (id && g[id] && !g[id].sent) (spare(id), delete g[id]);
-        return (repaint(), true);
+        const id = data["id"] ?? Object.keys(g).filter((k) => !g[k]!.sent).pop();
+        if (id && g[id] && !g[id].sent) spare(id), delete g[id];
+        return repaint(), true;
       }
       const open = state.msg?.menu;
       // any press closes the menu, except the one that stays in it
@@ -238,22 +205,20 @@ export function createMsgActions(d: MsgDeps): MsgActions {
       if (e) e.text = value;
     },
     key(scope, key, mods = {}) {
-      if (scope === "edit" && key === "Enter" && !mods.shift && !mods.composing) return (save(), true);
+      if (scope === "edit" && key === "Enter" && !mods.shift && !mods.composing) return save(), true;
       if (key === "Escape") {
         const u = state.msg;
         if (u?.menu) delete u.menu;
-        else if (u?.edit) (delete u.edit, d.focus("field"));
+        else if (u?.edit) delete u.edit, d.focus("field");
         else if (scope === "field" && u?.quote && !state.pop) delete u.quote;
         else return false;
-        return (repaint(), true);
+        return repaint(), true;
       }
       if (scope === "field" && key === "ArrowUp" && state.draft === "" && !mods.shift) {
-        const mine =
-          state.view?.messages.filter((m): m is Said => m.k === "m" && m.by === state.me && !state.msg?.gone[m.id]) ??
-          [];
+        const mine = state.view?.messages.filter((m): m is Said => m.k === "m" && m.by === state.me && !state.msg?.gone[m.id]) ?? [];
         const last = mine[mine.length - 1];
-        if (!last) return false;
-        return (edit(last), true);
+        if (!last || waiting(state).some((w) => w.id === last.id)) return false;
+        return edit(last), true;
       }
       return false;
     },

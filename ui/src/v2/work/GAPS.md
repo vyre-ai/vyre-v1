@@ -18,7 +18,7 @@ Surface `ui/src/v2/work/`. Each gap names the query or action in `queries.ts`, t
 9. **Terminals of a project.** `terminal.list` filters by host, not by project; `live.ts` keeps the `agent_computer` terminals of the agents on the project or goal. A place with nothing open has no button to start a terminal. Needed: `terminal.list { projectId }`.
 10. **A line for the capsule and the minutes a job has run.** Terminal tabs show "check list, 4 min" and the capsule says what the agent is doing in it. `terminal.status` gives `lastLine` and `lastCommand`; needed: `terminal.list` rows with `startedAt` (the surface cannot read a clock) and `line` in the agent's words.
 11. **Finished jobs leave the strip.** "Finished at 13:02, exit 0. This tab leaves the strip at 13:07." Needed: `finishedAt`, `exitCode` and a retention the module applies, so a finished terminal drops out of `terminal.list` by itself.
-12. **Output as a feed, not a re-read.** `work.term` reads `terminal.read { lines: 400 }` on every change. Needed: a change event per terminal (`terminal.output { terminalId, next }`) so a watch re-reads only when there is new output, or use `terminal.attach` with `terminal.stream` (a socket, which a surface may not hold without a clock for pings).
+12. **Done: output as a feed.** The terminal in front joins `terminal.stream` through `ctx.data.stream("work.term.live")`; `work.term` (a read) answers until the first screen is here and for a terminal without a live line.
 
 ## Needs the host or the shell (lane s0-host)
 

@@ -55,6 +55,7 @@ type In = {
       person?: string;
       threadId?: string;
     };
+    once?: string;
   };
   closedWords?: boolean;
   origin?: string;
@@ -170,6 +171,7 @@ type Out = {
       "defHash": "example",
       "filled": true,
       "nodeId": "example",
+      "once": "example",
       "wrote": {
         "agentId": "example",
         "person": "example",

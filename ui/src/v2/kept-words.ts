@@ -1,0 +1,54 @@
+// Words typed and not sent, kept on this device so a reload or a closed app loses nothing. One person's per Space: the host says where, and signing out removes them.
+type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+type All = Record<string, Record<string, unknown>>;
+
+const NAME = "vyre.drafts";
+let disk: Disk | null = null;
+export function keepDraftsIn(d: Disk | null): void {
+  disk = d;
+}
+
+const readAll = (d: Disk): All => {
+  try {
+    const all: unknown = JSON.parse(d.getItem(NAME) ?? "{}");
+    return all !== null && typeof all === "object" ? (all as All) : {};
+  } catch {
+    return {}; // unreadable: nothing was kept
+  }
+};
+
+/** The unsent words of one box (the room, Home, the phone), by the place they were typed for. An empty string is no words. */
+export function keptWords(box: string): Map<string, string> {
+  const d = disk;
+  const words = new Map<string, string>();
+  if (!d) return words;
+  for (const [at, text] of Object.entries(readAll(d)[box] ?? {})) if (typeof text === "string") words.set(at, text);
+  // only the place that changed is written: another chat open beside this one keeps its own words
+  const write = (place: string, text: string | undefined): void => {
+    try {
+      const all = readAll(d);
+      const kept = { ...all[box] };
+      if (text === undefined) delete kept[place];
+      else kept[place] = text;
+      d.setItem(NAME, JSON.stringify({ ...all, [box]: kept }));
+    } catch {
+      return; // storage that is full: the words stay on the screen, only a reload would lose them
+    }
+  };
+  const set = words.set.bind(words);
+  const drop = words.delete.bind(words);
+  words.delete = (at) => {
+    const had = drop(at);
+    if (had) write(at, undefined);
+    return had;
+  };
+  words.set = (at, text) => {
+    if (!text) words.delete(at);
+    else if (words.get(at) !== text) {
+      set(at, text);
+      write(at, text);
+    }
+    return words;
+  };
+  return words;
+}

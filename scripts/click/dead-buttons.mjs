@@ -73,6 +73,8 @@ export function screenKey(url) {
 
 class HarnessError extends Error {}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* Only for how long things take; never the time of day. */
+const now = () => performance.now();
 const slug = (s) =>
   s
     .replace(/[^a-z0-9]+/gi, "-")
@@ -126,10 +128,20 @@ async function newWorker(browser, origin, session, nonce, csp, shotDir, spaceNam
   const w = { ctx, page: await ctx.newPage(), net: [], logs: [], events: [], origin, shotDir, spaceName };
   const pg = w.page;
   pg.setDefaultTimeout(10000);
+  w.inflight = new Map();
+  const started = new WeakMap();
+  pg.on("request", (r) => {
+    const p = new URL(r.url()).pathname;
+    if (!p.startsWith("/v1/") && !p.startsWith("/sync/")) return;
+    started.set(r, now());
+    w.inflight.set(r, now());
+  });
+  pg.on("requestfinished", (r) => w.inflight.delete(r));
+  pg.on("requestfailed", (r) => w.inflight.delete(r));
   pg.on("response", (r) => {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/v1/") || u.pathname.startsWith("/sync/")) {
-      const e = { m: r.request().method(), p: u.pathname, s: r.status(), t: Date.now(), body: "" };
+      const e = { m: r.request().method(), p: u.pathname, s: r.status(), t: now(), at: started.get(r.request()) ?? now(), body: "" };
       w.net.push(e);
       if (e.s >= 400)
         void r
@@ -147,27 +159,27 @@ async function newWorker(browser, origin, session, nonce, csp, shotDir, spaceNam
         m: r.method(),
         p: u.pathname,
         s: 0,
-        t: Date.now(),
+        t: now(),
         body: `request failed: ${r.failure()?.errorText ?? ""}`,
       });
   });
   pg.on("console", (m) => {
     if (m.type() === "error") {
       const t = m.text().slice(0, 240);
-      w.logs.push({ t: Date.now(), text: t });
+      w.logs.push({ t: now(), text: t });
       if (/Refused to|Content Security Policy/.test(t)) (w.cspMsgs ??= new Set()).add(t);
     }
   });
-  pg.on("pageerror", (e) => w.logs.push({ t: Date.now(), text: `pageerror ${e.message.slice(0, 240)}` }));
+  pg.on("pageerror", (e) => w.logs.push({ t: now(), text: `pageerror ${e.message.slice(0, 240)}` }));
   pg.on("dialog", (d) => {
-    w.events.push({ t: Date.now(), k: "native-dialog" });
+    w.events.push({ t: now(), k: "native-dialog" });
     void d.dismiss().catch(() => undefined);
   });
-  pg.on("filechooser", () => w.events.push({ t: Date.now(), k: "filechooser" }));
-  pg.on("download", () => w.events.push({ t: Date.now(), k: "download" }));
+  pg.on("filechooser", () => w.events.push({ t: now(), k: "filechooser" }));
+  pg.on("download", () => w.events.push({ t: now(), k: "download" }));
   ctx.on("page", (p) => {
     if (p !== pg) {
-      w.events.push({ t: Date.now(), k: "popup" });
+      w.events.push({ t: now(), k: "popup" });
       void p.close().catch(() => undefined);
     }
   });
@@ -177,22 +189,21 @@ async function newWorker(browser, origin, session, nonce, csp, shotDir, spaceNam
 async function settle(w, max = 6000) {
   const pg = w.page;
   await pg
-    .getByTestId("shell")
-    .or(pg.getByTestId("mobile-shell"))
+    .locator(P.FRAME)
     .first()
     .waitFor({ timeout: 20000 })
     .catch(() => undefined);
-  const t0 = Date.now();
+  const t0 = now();
   for (;;) {
     const s = await pg.evaluate(P.poll).catch(() => null);
-    if (!s || s.now - s.lastMut > 300 || Date.now() - t0 > max) break;
+    if (!s || s.now - s.lastMut > 300 || now() - t0 > max) break;
     await sleep(120);
   }
 }
 
 /** Set by crawl(): where a screen that loaded into the failure panel is recorded, with the calls the Space refused while it loaded. */
 async function load(w, url) {
-  const t0 = Date.now();
+  const t0 = now();
   await load1(w, url);
   const panel = await w.page.evaluate(P.errorPanel).catch(() => null);
   if (panel) {
@@ -237,7 +248,7 @@ async function replay(w, unit) {
     const el = same[st.nth] ?? els.find((e) => e.label === st.label);
     if (!el) return false;
     await w.page.evaluate(P.clearMarks);
-    const pt = await w.page.evaluate(P.pointFor, el.i);
+    const pt = await w.page.evaluate(P.pointFor, [el.i, P.FRAME]);
     if (!pt || pt.x == null) return false;
     await w.page.evaluate(P.arm, [el.i, null]);
     await w.page.mouse.click(pt.x, pt.y);
@@ -250,7 +261,7 @@ async function replay(w, unit) {
 }
 
 /** One click, judged. */
-export const rescued = { layers: 0, waits: [] };
+export const rescued = { layers: 0, waits: [], again: 0 };
 
 /**
  * An element that cannot be pressed gets one fair second look, and only for two reasons the page itself gives:
@@ -263,31 +274,30 @@ export async function rescue(w, el, pt) {
   if (pt.x != null || pt.gone) return { pt };
   if (pt.splash) {
     // the launch frame or the Space's loading skeleton is over the page: wait for its own signal to go, and say how long it took
-    const t0 = Date.now();
+    const t0 = now();
     await pg
       .getByTestId(pt.splash)
       .waitFor({ state: "detached", timeout: 20000 })
       .catch(() => undefined);
-    const ms = Date.now() - t0;
+    const ms = now() - t0;
     rescued.waits.push(ms);
     console.log(`  waited ${ms} ms for the ${pt.splash} to go before pressing "${el.label}"`);
-    const again = await pg.evaluate(P.pointFor, el.i);
+    const again = await pg.evaluate(P.pointFor, [el.i, P.FRAME]);
     if (again.splash) return { pt: { ...again, stuck: `the ${again.splash} never went away (20 s)` } };
     return { pt: again };
   }
   if (!pt.shell) {
-    const t0 = Date.now();
+    const t0 = now();
     await pg
-      .getByTestId("shell")
-      .or(pg.getByTestId("mobile-shell"))
+      .locator(P.FRAME)
       .first()
       .waitFor({ timeout: 20000 })
       .catch(() => undefined);
     await settle(w);
-    const ms = Date.now() - t0;
+    const ms = now() - t0;
     rescued.waits.push(ms);
     console.log(`  waited ${ms} ms for the shell before pressing "${el.label}" (it was not on screen)`);
-    return { pt: await pg.evaluate(P.pointFor, el.i) };
+    return { pt: await pg.evaluate(P.pointFor, [el.i, P.FRAME]) };
   }
   if (!pt.layer) return { pt };
   if ((w.clicksSinceLoad ?? 0) === 0)
@@ -296,14 +306,14 @@ export async function rescue(w, el, pt) {
   console.log(`  behind a layer the checker opened: "${el.label}" (${pt.cover.slice(0, 40)}); pressing Escape`);
   await pg.keyboard.press("Escape");
   await sleep(250);
-  const again = await pg.evaluate(P.pointFor, el.i);
+  const again = await pg.evaluate(P.pointFor, [el.i, P.FRAME]);
   if (again.x == null && again.layer && !again.gone) return { pt: { ...again, stuck: "the layer stays after Escape" } };
   return { pt: again };
 }
 
-async function click(w, el, ovSel, closer) {
+export async function click(w, el, ovSel, closer) {
   const pg = w.page;
-  let pt = await pg.evaluate(P.pointFor, el.i);
+  let pt = await pg.evaluate(P.pointFor, [el.i, P.FRAME]);
   w.clicksSinceLoad ??= 0;
   const behind = await rescue(w, el, pt);
   pt = behind.pt;
@@ -319,7 +329,42 @@ async function click(w, el, ovSel, closer) {
           ? `stuck layer: ${pt.stuck} (${pt.cover || "an empty layer"})`
           : `covered: a person's pointer lands on ${pt.cover || "another element"}, never on the button`,
     };
-  const t0 = Date.now();
+  return press(w, pt, el, ovSel, closer);
+}
+
+/**
+ * A button that did nothing is tried once more before it is called dead: a busy machine answers late, and a screen still
+ * arranging itself can lose a press. The try is one press on the screen opened fresh, so a button that only works on a
+ * second press stays dead. A refused call or a logged error is an answer, and is not tried again.
+ */
+export async function judged(w, el, ovSel, closer, reopen) {
+  const pg = w.page;
+  const first = await click(w, el, ovSel, closer);
+  if (!first.dead || !first.cause.startsWith("nothing happened")) return first;
+  await sleep(500);
+  await settle(w, 3000);
+  const late = await pg.evaluate(P.poll).catch(() => null);
+  const came = (late?.fx ?? []).filter((f) => f !== "url" && !(f === "ovclose" && !closer));
+  if (came.length) {
+    console.log(`  "${el.label}" answered late`);
+    const opened = await pg.evaluate(P.markAdded).catch(() => 0);
+    return { alive: true, fx: came, url: pg.url(), navigated: false, opened };
+  }
+  if (!(await reopen())) return first;
+  await sleep(500);
+  await settle(w, 3000);
+  const second = await click(w, el, ovSel, closer);
+  if (second.dead || second.skipped || second.gone) return first;
+  rescued.again++;
+  console.log(`  "${el.label}" did nothing the first time and worked on the screen opened again`);
+  return second;
+}
+
+async function press(w, pt, el, ovSel, closer) {
+  const pg = w.page;
+  w.before = await pg.evaluate(P.failureSigns).catch(() => null);
+  const t0 = now();
+  w.pressAt = t0;
   w.net.length = 0;
   w.logs.length = 0;
   w.events.length = 0;
@@ -346,7 +391,7 @@ async function click(w, el, ovSel, closer) {
       } // let a menu or dialog finish opening so its items can be read
       break;
     }
-    if (Date.now() - t0 > WINDOW_MS) break;
+    if (now() - t0 > WINDOW_MS) break;
     await sleep(100);
   }
   const url = pg.url();
@@ -379,6 +424,35 @@ async function click(w, el, ovSel, closer) {
         ? `page event: ${ev[0]}`
         : "nothing happened: no handler, or a handler that changes nothing a person can see";
   return { dead: true, cause, url };
+}
+
+/** What the press opened, looked at once the calls it made have answered: calls the server refused, and failure words (or an emptied main area) that were not there before. It runs after the dead judgement, so it never changes it. */
+async function aftermath(w) {
+  const before = w.before ?? { texts: [], empty: false };
+  const seen = new Map(); // failure line -> most times on screen at once
+  let empty = false;
+  const look = async () => {
+    const seenNow = await w.page.evaluate(P.failureSigns).catch(() => null);
+    if (!seenNow) return;
+    const n = new Map();
+    for (const t of seenNow.texts) n.set(t, (n.get(t) ?? 0) + 1);
+    for (const [t, c] of n) seen.set(t, Math.max(c, seen.get(t) ?? 0));
+    empty = seenNow.empty; // only the last look counts: a screen still loading is not an empty one
+  };
+  await look(); // a toast may be gone later
+  const t0 = now();
+  await sleep(200);
+  // long polls never finish, so the wait has a ceiling
+  while (now() - t0 < 3000 && [...w.inflight.values()].some((at) => at >= w.pressAt)) await sleep(100);
+  await sleep(150);
+  await settle(w, 2500);
+  await look();
+  const texts = [...seen].filter(([t, c]) => c > before.texts.filter((x) => x === t).length).map(([t]) => t);
+  if (empty && !before.empty) texts.push("(the main area is empty)");
+  const refused = w.net
+    .filter((n) => n.s >= 400 && n.at >= w.pressAt)
+    .map((n) => ({ status: n.s, method: n.m, call: n.p, body: n.body }));
+  return { texts, refused };
 }
 
 async function shotDead(w, el, name) {
@@ -431,6 +505,8 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
     disabled = [],
     skipped = [],
     current = [],
+    refused = [],
+    failed = [],
     loadErrors = [],
     stats = { clicks: 0, screens: 0, units: 0, noop: 0, cspViolations: 0 };
   const sigCount = new Map();
@@ -438,7 +514,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
   const chromeDone = new Set();
   let active = 0;
   let harnessError = null;
-  const deadline = Date.now() + maxMinutes * 60000;
+  const deadline = now() + maxMinutes * 60000;
   const stateUnits = new Map();
   const pending = [];
 
@@ -470,9 +546,11 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
     let els = await w.page.evaluate(P.enumerate, scope);
     if (scope && !els.length) return;
     // A dialog: fill what a person would, and see whether the primary action stays disabled.
+    let typed = false;
     if (scope) {
       const f = await w.page.evaluate(P.fillOverlay);
       if (f.filled) {
+        typed = true;
         await sleep(350);
         els = await w.page.evaluate(P.enumerate, scope);
       }
@@ -517,25 +595,31 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
     }
     const cap = scope ? 40 : 90;
     let dirty = false;
+    // The screen opened again, with the element found on it anew.
+    const reopen = async (e) => {
+      if (!(await replay(w, unit))) return false;
+      const find = async () =>
+        (await w.page.evaluate(P.enumerate, scope)).find((x) => x.label === e.label && x.sel === e.sel) ?? null;
+      let match = await find();
+      // a reopened dialog is empty: a button that was on only once the boxes were filled needs them filled again
+      if (scope && match?.disabled && (await w.page.evaluate(P.fillOverlay)).filled) {
+        await sleep(350);
+        match = await find();
+      }
+      if (!match) return null;
+      Object.assign(e, { i: match.i });
+      return true;
+    };
     for (const e of cand.slice(0, cap)) {
       if (dirty) {
-        const ok2 = await replay(w, unit);
-        if (!ok2) break;
-        const find = async () =>
-          (await w.page.evaluate(P.enumerate, scope)).find((x) => x.label === e.label && x.sel === e.sel) ?? null;
-        let match = await find();
-        // a reopened dialog is empty: a button that was on only once the boxes were filled needs them filled again
-        if (scope && match?.disabled && (await w.page.evaluate(P.fillOverlay)).filled) {
-          await sleep(350);
-          match = await find();
-        }
-        if (!match) continue;
-        Object.assign(e, { i: match.i });
+        const found = await reopen(e);
+        if (found === false) break;
+        if (!found) continue;
         dirty = false;
       }
       const closer = CLOSERS.test(e.label);
       stats.clicks++;
-      const r = await click(w, e, scope, closer);
+      const r = await judged(w, e, scope, closer, () => reopen(e));
       for (const v of await w.page
         .evaluate(() => (window.__dbg ? window.__dbg.ev.filter((s) => s.startsWith("csp ")) : []))
         .catch(() => []))
@@ -548,6 +632,15 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
         continue;
       }
       if (r.skipped) continue;
+      const a = await aftermath(w);
+      if (a.refused.length || a.texts.length) {
+        const shot = path.join(w.shotDir, `failing-${unit.place}-${slug(e.label || e.sel)}-${stats.clicks}.png`);
+        fs.mkdirSync(w.shotDir, { recursive: true });
+        const taken = await w.page.screenshot({ path: shot }).then(() => shot, () => "");
+        const extra = { after: screenKey(w.page.url()), typed, shot: taken };
+        for (const x of a.refused) record(refused, unit, e, { ...extra, ...x });
+        if (a.texts.length) record(failed, unit, e, { ...extra, texts: a.texts, refused: a.refused });
+      }
       if (r.dead) {
         const shot = await shotDead(
           w,
@@ -555,6 +648,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
           `${unit.place}-${slug(screenKey(unit.url))}-${slug(e.label || e.sel)}-${stats.clicks}`,
         );
         record(dead, unit, e, { cause: r.cause, shot, rect: e.rect });
+        dirty = true; // the second try opened the screen again, which numbers its buttons anew
         continue;
       }
       if (r.quiet) record(quiet, unit, e, { note: r.note });
@@ -588,7 +682,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
 
   const runWorker = async (w) => {
     for (;;) {
-      if (Date.now() > deadline) {
+      if (now() > deadline) {
         if (pending.length || queue.length)
           log(`time budget spent: ${pending.length + queue.length} states not visited`);
         pending.length = 0;
@@ -640,7 +734,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
       try {
         fs.writeFileSync(
           path.join(out, `partial-${name}.json`),
-          JSON.stringify({ dead, quiet, disabled, skipped, current, loadErrors, stats }),
+          JSON.stringify({ dead, quiet, disabled, skipped, current, refused, failed, loadErrors, stats }),
         );
       } catch {
         /* the crawl goes on */
@@ -656,7 +750,7 @@ export async function crawl({ browser, space, name, web, csp, workers, maxScreen
   if (harnessError) throw harnessError;
   const cspList = [...new Set(ws.flatMap((w) => [...(w.cspMsgs ?? [])]))];
   stats.cspViolations = cspList.length;
-  return { csp: cspList, dead, quiet, disabled, skipped, current, loadErrors, stats };
+  return { csp: cspList, dead, quiet, disabled, skipped, current, refused, failed, loadErrors, stats };
 }
 
 /** The baseline key of a dead element: the same element on the same screen is the same entry from run to run. */
@@ -712,6 +806,36 @@ export function reportMd(all, meta) {
   lines.push("", "## Disabled", "");
   for (const d of all.disabled)
     lines.push(`- ${d.space} ${d.place} ${d.screen} ${d.path.join(" > ")} "${d.label}": ${d.note}`);
+  const cell = (v) =>
+    String(v ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/\|/g, "/");
+  const who = (d) =>
+    `| ${d.space} | ${d.screen} | ${cell(d.path.join(" > "))} | ${cell(d.label)}${d.typed ? " (boxes filled with test words)" : ""} |`;
+  lines.push(
+    "",
+    "## Presses the server refused",
+    "",
+    `${all.refused.length} refusals. By call:`,
+    "",
+    ...[...Map.groupBy(all.refused, (d) => `${d.status} ${d.method} ${d.call}`)]
+      .sort((a, b) => b[1].length - a[1].length)
+      .map(([k, v]) => `- ${k}: ${v.length}`),
+    "",
+    "| space | screen | path | button | status | method | call | answer | screen after | shot |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+    ...all.refused.map(
+      (d) => `${who(d)} ${d.status} | ${d.method} | ${d.call} | ${cell(d.body)} | ${d.after} | ${d.shot} |`,
+    ),
+    "",
+    "## Presses that show a failure",
+    "",
+    `${all.failed.length} presses.`,
+    "",
+    "| space | screen | path | button | seen | screen after | shot |",
+    "|---|---|---|---|---|---|---|",
+    ...all.failed.map((d) => `${who(d)} ${cell(d.texts.join(" / "))} | ${d.after} | ${d.shot} |`),
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -836,10 +960,12 @@ export async function main(argv) {
     disabled: [],
     skipped: [],
     current: [],
+    refused: [],
+    failed: [],
     loadErrors: [],
     stats: { clicks: 0, units: 0, screens: 0, noop: 0, cspViolations: 0 },
   };
-  const t0 = Date.now();
+  const t0 = now();
   // The daemon is a child of this process. Watch it, so a run that loses it says when, with its memory and the load, instead of showing a wall of failure panels.
   const childPids = () =>
     spawnSync("pgrep", ["-P", String(process.pid)], { encoding: "utf8" })
@@ -848,22 +974,22 @@ export async function main(argv) {
   let kids = new Set(),
     lastRss = "";
   const watch = setInterval(() => {
-    const now = new Set(childPids());
+    const alive = new Set(childPids());
     for (const p of kids)
-      if (!now.has(p))
+      if (!alive.has(p))
         console.log(
           `WATCH ${new Date().toISOString()}: child ${p} is gone (last rss kb ${lastRss}; load ${os
             .loadavg()
             .map((n) => n.toFixed(1))
             .join(" ")}; free mem ${Math.round(os.freemem() / 1048576)} MB)`,
         );
-    for (const p of now)
+    for (const p of alive)
       if (!kids.has(p)) {
         const c = spawnSync("ps", ["-o", "command=", "-p", p], { encoding: "utf8" }).stdout;
         if (/daemon\/main/.test(c)) console.log(`WATCH daemon pid ${p} started`);
       }
-    kids = now;
-    const d = [...now].find((p) =>
+    kids = alive;
+    const d = [...alive].find((p) =>
       /daemon\/main/.test(spawnSync("ps", ["-o", "command=", "-p", p], { encoding: "utf8" }).stdout),
     );
     if (d) lastRss = spawnSync("ps", ["-o", "rss=", "-p", d], { encoding: "utf8" }).stdout.trim();
@@ -891,7 +1017,7 @@ export async function main(argv) {
           out,
           log: (m) => console.log(m),
         });
-        for (const k of ["csp", "dead", "quiet", "disabled", "skipped", "current", "loadErrors"]) all[k].push(...r[k]);
+        for (const k of ["csp", "dead", "quiet", "disabled", "skipped", "current", "refused", "failed", "loadErrors"]) all[k].push(...r[k]);
         for (const k of Object.keys(all.stats)) all.stats[k] += r.stats[k];
       } finally {
         web.close();
@@ -911,7 +1037,7 @@ export async function main(argv) {
   fs.writeFileSync(path.join(out, "report.md"), reportMd(all, { browser: engine, csp }));
   fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(all, null, 1));
   console.log(
-    `done in ${Math.round((Date.now() - t0) / 1000)} s: ${all.dead.length} dead, ${all.quiet.length} quiet, ${all.disabled.length} disabled, ${all.stats.clicks} clicks, ${all.stats.cspViolations} csp violations, ${rescued.layers} behind a layer the checker opened (Escape pressed), ${rescued.waits.length} waits for the shell (${rescued.waits.reduce((a, b) => a + b, 0)} ms); report ${path.join(out, "report.md")}`,
+    `done in ${Math.round((now() - t0) / 1000)} s: ${all.dead.length} dead, ${all.quiet.length} quiet, ${all.disabled.length} disabled, ${all.stats.clicks} clicks, ${all.refused.length} refusals, ${all.failed.length} presses showing a failure, ${all.stats.cspViolations} csp violations, ${rescued.layers} behind a layer the checker opened (Escape pressed), ${rescued.again} worked only on a second try, ${rescued.waits.length} waits for the shell (${rescued.waits.reduce((a, b) => a + b, 0)} ms); report ${path.join(out, "report.md")}`,
   );
   if (args["update-baseline"]) {
     fs.writeFileSync(

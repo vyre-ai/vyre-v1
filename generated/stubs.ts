@@ -1213,6 +1213,8 @@ export function stubs(ctx: CallCtx) {
       update: call("forms.update"),
     },
     forum: {
+      choose: call("forum.choose"),
+      did: call("forum.did"),
       feed: call("forum.feed"),
       file: call("forum.file"),
       get: call("forum.get"),
@@ -2789,8 +2791,11 @@ export function stubs(ctx: CallCtx) {
       delete: call("sessions.delete"),
       get: call("sessions.get"),
       import: call("sessions.import"),
+      learn: call("sessions.learn"),
       list: call("sessions.list"),
+      old_work: call("sessions.old_work"),
       rename: call("sessions.rename"),
+      settle_work: call("sessions.settle_work"),
     },
     settings: {
       contact: {
@@ -3117,6 +3122,7 @@ export function stubs(ctx: CallCtx) {
       configure: call("talk.configure"),
       connect: call("talk.connect"),
       disconnect: call("talk.disconnect"),
+      read_aloud: call("talk.read_aloud"),
       session: call("talk.session"),
       session_end: call("talk.session_end"),
       space: {

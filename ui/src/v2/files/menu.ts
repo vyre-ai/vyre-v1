@@ -1,6 +1,6 @@
 // The menu on a right click, ported from prototypes/next-things. Delete asks in the same place, and says what will happen.
 import { esc } from "../esc.ts";
-import { FOLDER } from "./view.ts";
+import { FOLDER, movable } from "./view.ts";
 import type { Node } from "./queries.ts";
 
 export interface MenuState {
@@ -11,9 +11,6 @@ export interface MenuState {
   /** Where it can be moved to, once read. */
   to?: readonly { id: string; name: string }[];
 }
-
-/** Only folders and files that are not kept in place by the product can be renamed, moved or deleted. */
-export const movable = (n: Node): boolean => (n.kind === "folder" || n.kind === "file") && !n.fixed;
 
 const item = (a: string, text: string, extra = ""): string => `<button role="menuitem" data-a="${a}"${extra}>${text}</button>`;
 

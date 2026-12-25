@@ -57,6 +57,8 @@ export interface StepRef {
   wrote?: { agentId?: string; person?: string; threadId?: string };
   /** what the agents behind this step had read when they chose its words. For the server alone: the Gate, the log and a card never get it (gate-hook.ts) */
   read?: readonly StepRead[];
+  /** the same for every try of this step: what reaches several people one by one skips who has it already. Only for the call the step makes itself (Ctx.once) */
+  once?: string;
 }
 /** What an agent had read in a chat, working for this person, when it filled in or wrote a step. */
 export interface StepRead {
@@ -121,6 +123,8 @@ export interface Ctx {
   byAgent?: string;
   /** What the agents behind that step had read when they chose its words, and no person has said yes to since. Set by the pipeline from the step itself; no caller can. */
   stepRead?: readonly StepRead[];
+  /** Set on the call an automation's step makes itself, and on that call when it runs after a yes: the same for every try of the step (StepRef.once). The calls it makes in turn do not get it, and no caller can set it. */
+  once?: string;
   /** Set only on the engine's post of a turn a key of the Space paid for. */
   sharedKey?: boolean;
   /** Set only on the engine's own post of an agent's turn, never on a call an agent's tool or a person makes. It does not follow nested calls. */

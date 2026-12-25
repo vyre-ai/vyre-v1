@@ -45,10 +45,7 @@ const ok = { ok: true } as const;
 
 /** Nobody owns the Space while a claim link is unused and unexpired and its person has no account. A stale row (an owner who got an account another way, a restore, an upgrade) never hides the sign-in form. */
 function unclaimed(ctx: IdentityCtx): boolean {
-  const rows = ctx.db.all(
-    `SELECT person_id, expires_at FROM identity_codes WHERE kind = ? AND used_at IS NULL`,
-    "claim",
-  ) as { person_id: string; expires_at: number }[];
+  const rows = ctx.db.all(`SELECT person_id, expires_at FROM identity_codes WHERE kind = ? AND used_at IS NULL`, "claim") as { person_id: string; expires_at: number }[];
   return rows.some((r) => r.expires_at > ctx.now() && !accountById(ctx, r.person_id));
 }
 
@@ -294,11 +291,7 @@ export async function pairCreate(
   const a = me(ctx);
   onlyFromComputer(ctx, a.person_id);
   if (input.purpose === "phone")
-    raise(
-      ctx.trace.traceId,
-      "validation.precondition_failed",
-      "A phone is let in with Add your iPhone: scan the picture, then type the number the phone shows.",
-    );
+    raise(ctx.trace.traceId, "validation.precondition_failed", "A phone is let in with Add your iPhone: scan the picture, then type the number the phone shows.");
   const code = pairCode();
   if (input.challenge !== undefined && input.purpose !== "extension")
     raise(ctx.trace.traceId, "validation.bad_input", "only a code for the extension is bound to a value");
@@ -308,9 +301,7 @@ export async function pairCreate(
   if (sessionId && deviceId)
     ctx.db.run(
       `INSERT INTO identity_code_makers (code_hash, session_id, device_id) VALUES (?, ?, ?)`,
-      sha(`pair:${normCode(code)}`),
-      sessionId,
-      deviceId,
+      sha(`pair:${normCode(code)}`), sessionId, deviceId,
     );
   return { code, expiresAt };
 }
@@ -325,10 +316,7 @@ export async function pairRedeem(
     // the purpose is checked before the code is spent: a code for one kind of device is refused for another, and stays good for the right one
     const peeked = peekCode(ctx, "pair", normCode(input.code));
     const [purpose, bound] = peeked.purpose === null ? [null, null] : peeked.purpose.split(BOUND);
-    if (
-      input.deviceClass === "phone" ||
-      (purpose !== null && !(PAIR_CLASSES[purpose] ?? []).includes(input.deviceClass))
-    )
+    if (input.deviceClass === "phone" || (purpose !== null && !(PAIR_CLASSES[purpose] ?? []).includes(input.deviceClass)))
       raise(ctx.trace.traceId, "auth.invalid_code");
     // a bound code opens only for the one who holds the value it was bound to; a wrong or missing value spends nothing, so the real extension can still redeem it
     if (bound) {

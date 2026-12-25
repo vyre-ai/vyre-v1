@@ -136,9 +136,7 @@ export default defineManifest({
           github: t.bool(),
           sso: t.arr(t.obj({ key: t.str(), title: t.str() })),
           secondFactorRequired: t.bool(),
-          unclaimed: t.opt(
-            t.bool({ description: "True while nobody owns the Space: its one-time claim link has not been used" }),
-          ),
+          unclaimed: t.opt(t.bool({ description: "True while nobody owns the Space: its one-time claim link has not been used" })),
         },
       },
     ),
@@ -337,19 +335,15 @@ export default defineManifest({
     }),
 
     // ---- letting a phone in by a scan: the person types the number the phone shows, and only that phone collects the sign-in
-    write(
-      "identity.scan_start",
-      "Show a picture a phone can scan to be let in (valid one minute; ends the one shown before)",
-      {
-        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
-        ...V,
-        in: {},
-        out: { scanId: scanId, secret: t.str({ description: "What the picture holds" }), expiresAt: t.ts() },
-        audit: "sensitive",
-        offline: "online",
-        rate: { n: 20, perSeconds: 60, scope: "principal" },
-      },
-    ),
+    write("identity.scan_start", "Show a picture a phone can scan to be let in (valid one minute; ends the one shown before)", {
+      gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+      ...V,
+      in: {},
+      out: { scanId: scanId, secret: t.str({ description: "What the picture holds" }), expiresAt: t.ts() },
+      audit: "sensitive",
+      offline: "online",
+      rate: { n: 20, perSeconds: 60, scope: "principal" },
+    }),
     read("identity.scan_status", "How a scan is going: waiting, a phone is there, let in, or ended and why", {
       ...V,
       caller: "anonymous",
@@ -364,14 +358,7 @@ export default defineManifest({
       ...V,
       caller: "anonymous",
       // challenge: the SHA-256 of a value only this phone holds; it collects with the value itself
-      in: {
-        secret: t.str(),
-        challenge: t.str({
-          pattern: "^[0-9a-fA-F]{64}$",
-          examples: ["9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"],
-        }),
-        deviceName: t.str(),
-      },
+      in: { secret: t.str(), challenge: t.str({ pattern: "^[0-9a-fA-F]{64}$", examples: ["9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"] }), deviceName: t.str() },
       out: {
         scanId: scanId,
         state: scanState,

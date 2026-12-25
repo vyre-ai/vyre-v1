@@ -32,13 +32,17 @@ export function jobsNaming(text: string, word: string): string[] {
   return [...out];
 }
 
-test("no job but sign in release.yml is handed the signing key", () => {
-  const found: Record<string, string[]> = {};
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".yml") || n.endsWith(".yaml"))) {
-    const jobs = jobsNaming(fs.readFileSync(path.join(dir, f), "utf8"), SECRET);
-    if (jobs.length > 0) found[f] = jobs;
-  }
-  assert.deepEqual(found, { "release.yml": ["sign"] });
+test("each signing key is handed only to its own jobs in release.yml", () => {
+  const holders = (secret: string): Record<string, string[]> => {
+    const found: Record<string, string[]> = {};
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".yml") || n.endsWith(".yaml"))) {
+      const jobs = jobsNaming(fs.readFileSync(path.join(dir, f), "utf8"), secret);
+      if (jobs.length > 0) found[f] = jobs;
+    }
+    return found;
+  };
+  assert.deepEqual(holders(SECRET), { "release.yml": ["sign"] });
+  assert.deepEqual(holders("secrets.VYRE_BETA_SIGNING_KEY"), { "release.yml": ["sign-server", "sign-mac", "sign-beta"] });
 });
 
 test("the job check reads jobs correctly and catches a second job that names the key", () => {
@@ -47,12 +51,16 @@ test("the job check reads jobs correctly and catches a second job that names the
   assert.deepEqual(jobsNaming("name: x\njobs:\n  a:\n    steps:\n      # secrets.VYRE_SIGNING_KEY\n      - run: echo\n", SECRET), []);
 });
 
-test("sign runs on a new GitHub machine, in a container, behind the release Environment", () => {
+test("every signing job runs on a new GitHub machine, in a container; only the stable one is behind the release Environment", () => {
   const text = fs.readFileSync(path.join(dir, "release.yml"), "utf8");
-  const sign = text.slice(text.indexOf("\n  sign:\n"), text.indexOf("\n  sign-dryrun:\n"));
-  assert.match(sign, /\n {4}runs-on: ubuntu-latest\n/);
-  assert.match(sign, /container:\n\s+image: node:24-bookworm-slim@sha256:[0-9a-f]{64}/);
-  assert.match(sign, /--cap-drop ALL --security-opt no-new-privileges/);
+  const between = (from: string, to: string): string => text.slice(text.indexOf(`\n  ${from}:\n`), text.indexOf(`\n  ${to}:\n`));
+  const sign = between("sign", "sign-dryrun");
+  for (const job of [between("sign-server", "publish-server"), between("sign-mac", "sign-beta"), between("sign-beta", "sign"), sign]) {
+    assert.match(job, /\n {4}runs-on: ubuntu-latest\n/);
+    assert.match(job, /container:\n\s+image: node:24-bookworm-slim@sha256:[0-9a-f]{64}/);
+    assert.match(job, /--cap-drop ALL --security-opt no-new-privileges/);
+    assert.match(job, /No key material is left in the workspace/);
+  }
   assert.match(sign, /environment: release/);
   const book = fs.readFileSync(path.join(root, "docs/release/runbook.md"), "utf8");
   assert.match(book, /The `sign` job runs on a GitHub machine/);

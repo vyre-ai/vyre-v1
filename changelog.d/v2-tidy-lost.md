@@ -1,0 +1,1 @@
+- Beta 1 release repairs are now in the shared version: a beta counts as the next patch, the CI walks get the test license, a guest sees no empty More and no Delete, and changing a folder share is announced.

@@ -1,12 +1,14 @@
-// The "Bring your sessions" step on the desktop app: the Claude Code and Codex sessions found on this computer, newest first, as checkable rows with a name, folder and date. A quiet
+// The "Bring your sessions" step on the desktop app: the person's own AI chats found on this computer, newest first, as checkable rows with a name, folder and date. A quiet
 // "Folder: All" button opens the app's menu to narrow them to one folder (no pill strip), and Select all covers what the filter shows. Importing copies only the ticked ones: in the
 // onboarding screen the bar's main button reads "Import 3" and does it, the card then says where they went, and Continue moves on. Each session is read just before its own import, as in Settings.
+import { deviceNow } from "../shell/device-now.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { CapCall } from "../shell/session/caps.ts";
 import { desktopSessionImporter } from "../../../../client/src/session-import/desktop.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
+import { sessionApp } from "../../../../client/src/session-import/apps.ts";
 import { confirmedSessionInput } from "../places/settings/session-import-model.ts";
 import { useMenu } from "../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../ui/src/Menu/index.tsx";
@@ -32,7 +34,6 @@ import { dropEmpty } from "./sessions-filter.ts";
 import { draftGet, draftSet } from "./drafts.ts";
 import { RADIUS } from "../../../../ui/src/tokens/radius.ts";
 
-const label = (src: SessionSource): string => `${src.provider === "codex" ? "Codex" : "Claude Code"}`;
 
 /** Where a press happened, so the menu opens under the button. */
 function pointOf(e: unknown): { x: number; y: number } {
@@ -67,10 +68,11 @@ export function SessionsCard({
   }, [on, folder]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [imported, setImported] = useState<{ count: number; empty: number } | null>(null);
+  const [imported, setImported] = useState<{ count: number; empty: number; gone: number } | null>(null);
   // what earlier runs already brought in (a retry does the failed ones only)
   const doneBefore = useRef(0);
   const emptyBefore = useRef(0);
+  const goneBefore = useRef(0);
   const menu = useMenu();
   useEffect(() => {
     let off = false;
@@ -129,20 +131,24 @@ export function SessionsCard({
       for (const src of found ?? []) {
         if (!on.has(src.sessionKey)) continue;
         try {
-          const at = Date.now();
+          const at = deviceNow();
           const session = await imp.preview(src);
           if (session.messages.length === 0) {
             tally.empty++;
             continue;
           }
-          await call("sessions.import", confirmedSessionInput({ source: src, session, at }, Date.now()));
-          tally.imported++;
+          const reply = (await call("sessions.import", confirmedSessionInput({ source: src, session, at }, deviceNow()))) as {
+            sessions?: unknown[];
+          };
+          if (reply.sessions?.length === 0) tally.gone = (tally.gone ?? 0) + 1;
+          else tally.imported++;
         } catch (e) {
           tally.failed.push({ key: src.sessionKey, name: sessionName(src), why: whyWords(e) });
         }
       }
       doneBefore.current += tally.imported;
       emptyBefore.current += tally.empty;
+      goneBefore.current += tally.gone ?? 0;
       rememberImported(doneBefore.current);
       if (tally.failed.length > 0) {
         // stay on the card with only the failed ones ticked, so the same button retries exactly those
@@ -150,7 +156,7 @@ export function SessionsCard({
         setError(failureLine({ ...tally, imported: doneBefore.current }));
         return false;
       }
-      setImported({ count: doneBefore.current, empty: emptyBefore.current });
+      setImported({ count: doneBefore.current, empty: emptyBefore.current, gone: goneBefore.current });
       if (!gate) onDone();
       return true;
     } finally {
@@ -204,8 +210,8 @@ export function SessionsCard({
         }
         trailing={
           <View style={s.source}>
-            <Mark k={src.provider === "codex" ? "openai" : "claude"} size={14} />
-            <Text style={s.sourceText}>{label(src)}</Text>
+            <Mark k={sessionApp(src.provider).mark} size={14} letter={sessionApp(src.provider).name} />
+            <Text style={s.sourceText}>{sessionApp(src.provider).name}</Text>
           </View>
         }
         onPress={() => toggle(src.sessionKey)}
@@ -216,7 +222,7 @@ export function SessionsCard({
     return (
       <View testID="sessions-card" style={s.col}>
         <Text testID="sessions-imported" accessibilityRole="text" style={s.name}>
-          {importedNote(imported.count, imported.empty)}
+          {importedNote(imported.count, imported.empty, imported.gone)}
         </Text>
         {onOpenChats ? (
           <Pressable testID="sessions-open-chats" accessibilityRole="link" onPress={onOpenChats} style={s.ghost}>

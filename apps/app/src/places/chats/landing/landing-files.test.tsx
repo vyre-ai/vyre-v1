@@ -47,10 +47,9 @@ function runtime(): { rt: ShellRuntime; calls: Call[]; opened: string[] } {
       fixed[`${id}.${name}`] ??
       (id === "chats.conversation" ? conv.data.screens : side.data.screens).query(id, name, state),
   };
-  const principals: LiveQuery<Principal[]> = {
-    subscribe: () => () => undefined,
-    getSnapshot: () => ({ status: "ready", data: [ME] }),
-  };
+  // one snapshot until it changes, as the real store gives
+  const snapshot = { status: "ready" as const, data: [ME] };
+  const principals: LiveQuery<Principal[]> = { subscribe: () => () => undefined, getSnapshot: () => snapshot };
   const call = async (cap: string, input: unknown): Promise<unknown> => {
     calls.push({ cap, input: input as Record<string, unknown> });
     if (cap === "chat.start") return { thread: { threadId: "thr_new" } };

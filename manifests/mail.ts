@@ -353,7 +353,7 @@ const manifest = defineManifest({
     }),
     ev("mail_draft.discarded", "A draft was discarded", { p: { draftId: emlId }, subject: ["entity", "/draftId"] }),
     ev("mailbox.created", "A shared, agent or service mailbox was created", {
-      p: { mailboxId: id.mailbox, kind: mailboxKind, address: email },
+      p: { mailboxId: id.mailbox, kind: mailboxKind, address: email, private: t.opt(t.bool()) },
       subject: ["mailbox", "/mailboxId"],
     }),
     ev("mailbox.connected", "A mailbox connection was created (Pending until the first sync); one notice per member", {

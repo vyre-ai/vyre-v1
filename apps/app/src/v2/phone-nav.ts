@@ -62,7 +62,7 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "skills") return { surface: "library", view: "", id: "" };
   // no phone screen of their own, and the desktop's fit a narrow window: they open over it too
   if (kind === "autos") return { surface: kind, view: "", id: "" };
-  if (kind === "team") return { surface: kind, view: "", id };
+  if (kind === "team") return { surface: kind, view: id && t.view === "work" ? "work" : "", id };
   if (kind === "apps") return { surface: "app", view: "", id: "" };
   // one automation is the desktop's own page of it, which fits a narrow window; the phone's screen is the list
   const view = kind === "loop" && id ? undefined : VIEWS[kind];
@@ -80,7 +80,7 @@ export function screenOfPlace(place: string): PhoneScreen {
   if (t?.kind === "chat" && t.id) return own("thread", `c:${t.id}`);
   if (!t) return PHONE_HOME;
   if (t.kind !== "project" || !t.id) {
-    const to = phoneTarget({ kind: t.kind, id: t.id ?? "", at: t.at });
+    const to = phoneTarget({ kind: t.kind, id: t.id ?? "", at: t.at, ...(t.kind === "team" && t.view ? { view: t.view } : {}) });
     return to && to !== "back" ? to : PHONE_HOME;
   }
   return t.view ? own("thread", `${t.id}:${t.view}`) : own("threads", t.id);

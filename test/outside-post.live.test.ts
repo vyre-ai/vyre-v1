@@ -125,6 +125,7 @@ for (const setup of [true, false])
       assert.match(await use(c, "chat_edit", { threadId: here, messageId, body: words }), NOT_OPEN);
       assert.equal(await waiting(), before, "nobody is asked: a yes could not change a message somebody else wrote");
       assert.match(await use(c, "threads_update", { threadId: reply, title: words }), /held|asksPerson/, "a title waits for the person");
+      assert.match(await use(c, "threads_close", { threadId: reply, result: words }), /held|asksPerson/, "what came out waits for the person too");
       const seen = await noahReads();
       assert.match(seen, /Good morning all/);
       assert.ok(!seen.includes(words), "Noah reads none of it");

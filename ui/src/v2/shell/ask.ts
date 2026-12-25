@@ -2,9 +2,11 @@
 // are drawn by the conversation window (the room surface); here the shell does what only it can: find the Assistant, find that chat, post the sentence, open the window,
 // and say plainly when there is no AI account to answer with (with a button to set one up) or when something failed (the sentence comes back to the bar).
 import type { App } from "./app.ts";
-import { again, CANNOT_KEEP, deliver, forget, keep, letGo, newKey, onArrived, onItsWay, replace, resend, takeOld } from "../outbox.ts";
+import { again, CANNOT_KEEP, deliver, forget, keep, letGo, mainChat, newKey, onArrived, onItsWay, replace, resend, setMainChat, takeOld } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { giveBack, placeNow } from "./box.ts";
+import { closePane } from "./stage.ts";
+import { unvisit } from "./nav.ts";
 import { addHtml } from "./dom.ts";
 import { esc, ic } from "./util.ts";
 
@@ -47,6 +49,19 @@ export function installAsk(app: App): void {
   onArrived((e) => {
     if ((e.from ?? e.thread) === "" && field.value === e.text) field.value = "";
   });
+  const toChat = (id: string, title: string): void => app.go({ kind: "chat", id, title });
+  /** The window shown while a first message finds its chat goes once the chat's own is there, or when it did not get there. */
+  const dropNew = (): void => {
+    const st = app.S.stage;
+    const i = st.panes.findIndex((p) => p.key === "room.c:new");
+    if (i >= 0) closePane(st, i);
+    st.shelf = (st.shelf ?? []).filter((p) => p.key !== "room.c:new");
+    unvisit(app.nav, "room.c:new");
+    if (i >= 0) app.renderStage();
+  };
+  /** No AI account: the words are in the chat, and it says why nobody answers. */
+  const noAccount = (): void => notice(app, "No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
+
   app.ask = async (text) => {
     clearAskNotice(app);
     const at = placeNow(app);
@@ -54,24 +69,33 @@ export function installAsk(app: App): void {
     // written down on this device before anything is asked of the server: with no line the first question already fails, and a reload in the middle loses nothing
     const me = writer || (await myId());
     const old = again(me, "", text);
-    const e: Unsent = { key: old?.key ?? newKey(), me, thread: old?.thread ?? "", text, at: ctx.now(), from: "" };
+    const main = mainChat(me);
+    const e: Unsent = { key: old?.key ?? newKey(), me, thread: old?.thread || main?.thread || "", text, at: ctx.now(), from: "" };
     const safe = replace(e);
     /* it did not go and the words are back in the bar: they wait there, and never go out by themselves */
     const stays = (): void => void keep({ ...e, held: true });
+    let name = main?.name ?? "Assistant";
+    // the chat opens now, with the words in it: nothing has been asked yet
+    if (safe) toChat(e.thread || "new", name);
     let sending = false;
     try {
-      /* an AI account is what answers; with none the chat would sit there unanswered, so say so first. A product that cannot say (no map) is not a reason to stop. */
-      const accounts = await app.get("shell.accounts");
-      if (accounts && accounts.count === 0) {
-        stays();
-        back();
-        return notice(app, "No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
-      }
-      const who = await app.get("shell.assistant");
-      if (!who) {
-        stays();
-        back();
-        return notice(app, "There is no Assistant in this Space yet.");
+      if (!main) {
+        /* an AI account is what answers; with none the chat would sit there unanswered. A product that cannot say (no map) is not a reason to stop. */
+        const accounts = await app.get("shell.accounts");
+        if (accounts && accounts.count === 0) {
+          stays();
+          dropNew();
+          back();
+          return noAccount();
+        }
+        const who = await app.get("shell.assistant");
+        if (!who) {
+          stays();
+          dropNew();
+          back();
+          return notice(app, "There is no Assistant in this Space yet.");
+        }
+        name = who.name;
       }
       // a sentence this browser cannot keep stays in the bar until it is in the chat
       if (!safe) {
@@ -80,15 +104,26 @@ export function installAsk(app: App): void {
         notice(app, CANNOT_KEEP);
       }
       sending = true;
+      // with its chat already open, an AI account is asked about beside the sending, never before it
+      const checked = main ? app.get("shell.accounts").then((a) => (a?.count === 0 ? noAccount() : undefined), () => undefined) : null;
       await deliver(e, post);
+      await checked;
       if (!safe) {
         clearAskNotice(app);
         if (field.value === text) field.value = "";
       }
-      app.go({ kind: "chat", id: e.thread, title: who.name });
+      if (!main) {
+        toChat(e.thread, name);
+        dropNew();
+      }
+      const who = await app.get("shell.assistant").catch(() => null);
+      // a different Assistant since last time: the next Enter finds the chat again
+      setMainChat(!who ? null : main && who.agentId !== main.agent ? null : { me, thread: e.thread, name: who.name, agent: who.agentId });
     } catch (err) {
       // once it was on its way, deliver has already kept or dropped it
       if (!sending) stays();
+      else if (main) setMainChat(null);
+      if (!main) dropNew();
       back();
       const sentence = (err as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.";
       notice(app, sentence);

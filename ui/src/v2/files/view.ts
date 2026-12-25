@@ -27,6 +27,7 @@ export const GRID = icon('<rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><
 export const ADD = icon('<path d="M12 15.500V4.500M7.500 9L12 4.500 16.5 9M5 15.500v2.300a1.700 1.700 0 0 0 1.700 1.700h10.600a1.700 1.700 0 0 0 1.700-1.700v-2.300"/>');
 export const PLUS = icon('<path d="M12 5v14M5 12h14"/>');
 export const ROWS = icon('<path d="M5 7h14M5 12h14M5 17h14"/>');
+export const SHARE = '<svg viewBox="0 0 18 18" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="6.5" r="2.6"/><path d="M2.800 14.500c.5-3 2-4.2 4.200-4.2 1.300 0 2.300.4 3.100 1.300M13.500 9.500v5M11 12h5"/></svg>';
 const DRIVE = icon('<path d="M7.2 18a4.2 4.2 0 0 1-.5-8.370 5.500 5.500 0 0 1 10.6 1.100A3.700 3.700 0 0 1 16.8 18z"/>');
 const TABLE = icon('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.500h16M10 10v9"/>');
 export const FOLDER = icon('<path d="M3.5 7.500a2 2 0 0 1 2-2h4l2 2.200h7a2 2 0 0 1 2 2v7.300a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', 22);
@@ -63,6 +64,13 @@ function maker(n: Node, look: Look, size: number): string {
   return `<span class="pp" role="img" aria-label="${esc(p.name)}" style="--s:${size}px">${esc(p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
 }
 
+/** Only folders and files that are not kept in place by the product can be renamed, moved or deleted. */
+export const movable = (n: Node): boolean => (n.kind === "folder" || n.kind === "file") && !n.fixed;
+const DOTS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+/** What can be changed also carries a button for its menu, so nobody has to know about the right click. */
+const withMore = (n: Node, look: Look, thing: string): string =>
+  movable(n) && look.renaming !== n.id ? `<div class="th">${thing}<button class="ib dots" data-a="dots" data-id="${esc(n.id)}" aria-label="More for ${esc(n.name)}" aria-haspopup="menu" title="More">${DOTS}</button></div>` : thing;
+
 const takes = (n: Node): boolean => n.kind === "folder" || n.kind === "drive";
 const attrs = (n: Node): string => `data-a="open" data-kind="${n.kind}" data-id="${esc(n.id)}" data-name="${esc(n.name)}"${takes(n) ? " data-drop" : ""}${n.fixed ? " data-fixed" : ""}`;
 const sub = (n: Node, look: Look, where: boolean): string => (where && n.where ? `In ${esc(n.where)}` : `<span${n.away ? ' class="am"' : ""}>${esc(caption(n, look.now))}</span>`);
@@ -78,16 +86,16 @@ export function tile(n: Node, look: Look, where = false): string {
     const p = n.by ? look.who.get(n.by) : undefined;
     const colour = p?.agent && n.by ? (COLOURS[recipe(n.by).colour]?.body ?? "#9A9A9A") : "#9A9A9A";
     const pics = (look.inside.get(n.id) ?? []).slice(0, 2).map((c) => picture(c, look));
-    return box(n, look, "fc fo", `${folderArt(colour, pics)}${label(n, look, where)}`);
+    return withMore(n, look, box(n, look, "fc fo", `${folderArt(colour, pics)}${label(n, look, where)}`));
   }
-  return box(n, look, "fc", `${picture(n, look)}${label(n, look, where)}`);
+  return withMore(n, look, box(n, look, "fc", `${picture(n, look)}${label(n, look, where)}`));
 }
 
 export function row(n: Node, look: Look, where = false): string {
   const dir = n.kind === "folder" || n.kind === "company";
   const who = n.by ? look.who.get(n.by) : undefined;
   const mid = where ? esc(n.where ?? "") : who ? `${maker(n, look, 20)}${esc(who.name)}` : esc(n.from ?? "");
-  return box(n, look, "fr1", `<span class="mi">${dir ? FOLDER : n.kind === "drive" || n.kind === "database" ? DRIVE : n.kind === "dbtable" ? TABLE : picture(n, look)}</span><span class="nm">${named(n, look)}</span><span class="wh">${mid}</span><span class="wn">${esc(caption(n, look.now))}</span>`);
+  return withMore(n, look, box(n, look, "fr1", `<span class="mi">${dir ? FOLDER : n.kind === "drive" || n.kind === "database" ? DRIVE : n.kind === "dbtable" ? TABLE : picture(n, look)}</span><span class="nm">${named(n, look)}</span><span class="wh">${mid}</span><span class="wn">${esc(caption(n, look.now))}</span>`));
 }
 
 export type SortKey = "name" | "by" | "when";
@@ -106,6 +114,9 @@ export function headRow(key: SortKey, dir: 1 | -1, where: boolean): string {
 
 export const views = (asRows: boolean): string =>
   `<button class="ib${asRows ? "" : " on"}" data-a="grid" title="Pictures" aria-label="Pictures" aria-pressed="${!asRows}">${GRID}</button><button class="ib${asRows ? " on" : ""}" data-a="rows" title="List" aria-label="List" aria-pressed="${asRows}">${ROWS}</button>`;
+
+/** Under "Just changed" with nothing in it. Only where it is true: a read that failed is said above, not turned into "nothing". */
+export const noneChanged = (missing: readonly string[]): string => (missing.includes("changed") ? "" : `<p class="ds7">Nothing has changed yet. What your agents make shows up here.</p>`);
 
 export function drives(list: readonly Node[]): string {
   return `<div class="sg7">${list.map((n) => `<button class="sr" ${attrs(n)}><span class="gl">${DRIVE}</span><span><b>${esc(n.name)}</b><em${n.away ? ' class="am"' : ""}>${esc(n.away ? "No answer" : (n.from ?? ""))}</em></span></button>`).join("")}</div>`;

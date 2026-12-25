@@ -37,11 +37,24 @@ export function peopleInPlaces(people: PlacePeople, db?: PlaceDb): Set<string> {
   return taken;
 }
 
-/** How many places the license covers when all of them are taken, else null. */
-export function coveredWhenFull(keeper: Partial<Pick<LicenseKeeper, "status">>, taken: number): number | null {
+type Keeper = Partial<Pick<LicenseKeeper, "status">>;
+
+/** With no license that works nobody else may come in, a guest neither: one person alone needs none, a second one does. A development build and the 30 days after an upgrade limit nobody. */
+export function nobodyElse(keeper: Keeper): boolean {
+  const state = keeper.status?.().state;
+  return state === "none" || state === "lapsed" || state === "free";
+}
+
+/** How many places the license covers when all of them are taken, else null. 0 when there is no license (lib/words/no-place.ts says it). */
+export function coveredWhenFull(keeper: Keeper, taken: number): number | null {
+  if (nobodyElse(keeper)) return 0;
   const s = keeper.status?.();
   return s && (s.state === "active" || s.state === "grace") && s.seats !== null && taken >= s.seats ? s.seats : null;
 }
+
+/** The same for somebody with this role: a guest takes no place, but needs a license to be here. */
+export const coveredFor = (keeper: Keeper, role: string, taken: () => number): number | null =>
+  role === "rol_guest" ? (nobodyElse(keeper) ? 0 : null) : coveredWhenFull(keeper, taken());
 
 /** Places held by invites still open. One whose person is already on the way in is counted there. */
 export function heldByInvites(db: PlaceDb, now: number): number {

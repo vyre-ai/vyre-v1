@@ -1008,6 +1008,10 @@ export interface StepCall {
   attempt: number;
   /** run:step:attempt, the idempotency key to hand to the capability */
   key: string;
+  /** the same for every try of this step, a person's Retry included; a step repeated after it went through gets a new one (onceOf) */
+  once?: string;
+  /** the step went through before and somebody chose to do it again */
+  redone?: boolean;
   input: unknown;
   /** results of the steps that already succeeded, by step id */
   outputs: Readonly<Record<string, unknown>>;
@@ -1118,6 +1122,21 @@ function redactForLog(value: unknown): unknown {
 
 function logJson(value: unknown): string {
   return JSON.stringify(redactForLog(value ?? null));
+}
+
+/**
+ * What marks this step as one act, however often it is tried. The mark names the first Run that tried it: a Retry is the same act again. When the step had gone through in the Run that was retried, somebody chose
+ * to do it once more, and that is a new act. A replay is not followed: it is a new act from the start.
+ */
+function onceOf(db: Db, runId: string, step: string): { once: string; redone?: true } {
+  let root = runId;
+  for (const seen = new Set([runId]); ; ) {
+    const old = readExtra(db, root).retryOf;
+    if (!old || seen.has(old)) return { once: `${root}:${step}` };
+    if (latestSteps(db, old).find((s) => s.step === step)?.state === "succeeded") return { once: `${root}:${step}`, redone: true };
+    seen.add(old);
+    root = old;
+  }
 }
 
 /** Recorded outputs of the Run a replay copies, by step. */
@@ -1286,6 +1305,7 @@ export async function drive(
         result = await exec(step, {
           attempt,
           key,
+          ...onceOf(ctx.db, runId, cur),
           input: step.input,
           outputs: { ...outputs },
           sandbox,

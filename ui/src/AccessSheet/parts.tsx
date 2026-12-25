@@ -51,6 +51,7 @@ import type {
 } from "./props.ts";
 import { isPhoneWidth } from "../SidePane/layout.ts";
 import { InlineConfirm } from "../InlineConfirm/index.tsx";
+import { computerWords } from "../../../client/src/computer-words.ts";
 
 const web = Platform.OS === "web";
 export const webProps = (props: Record<string, unknown>): Record<string, unknown> => (web ? props : {});
@@ -706,7 +707,7 @@ export function LinkView({
         onClose={onClose}
       />
       <View style={st.form} testID="as-link-view">
-        {step(1, "Open the agent you use", <Text style={st.sub}>On this Mac or on a server. It stays yours.</Text>)}
+        {step(1, "Open the agent you use", <Text style={st.sub}>{`On ${computerWords().this} or on a server. It stays yours.`}</Text>)}
         {step(
           2,
           "Run this once in its terminal",

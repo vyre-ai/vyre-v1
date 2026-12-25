@@ -179,6 +179,11 @@ export const sample: SampleSet = {
     const out: Thread = { project: { id: pid, n: nameOf(pid) }, thread: row, messages: T.chat[key] ?? [{ k: 'day', t: 'Today' }], ...(a ? { ask: a } : {}) };
     return out;
   },
+  // what the chat's own menu asks about the chat on screen
+  'chatmenu.chat': (input) => {
+    const id = String((input as { threadId: string }).threadId);
+    return { threadId: id, title: Object.values(T.list).flat().find((t) => t.id === id)?.n ?? '', members: [] };
+  },
   'phone.retry': () => ({ ok: true }),
   'phone.goalStart': () => ({ ok: true }),
   'phone.pause': () => null,
@@ -419,4 +424,7 @@ export const sample: SampleSet = {
     return { ok: true };
   },
   'phone.say': { ok: true },
+  // one chat has a reply already being written when it is opened
+  'room.live': (input) => (String((input as { thread: string }).thread) === 'followup' ? [{ by: 'mira', text: 'Reading the replies' }] : []),
+  'room.stop': { ok: true },
 };

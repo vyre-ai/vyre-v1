@@ -20,6 +20,9 @@ export const face = (agent: string, size: number, state = "idle"): string => {
   const fallback = inner ? "" : esc(agent.slice(0, 1).toUpperCase());
   return `<span class="vf" data-agent="${esc(agent)}" data-size="${size}" data-state="${esc(state)}" style="--s:${size}px">${inner}${fallback ? `<span class="vf-l" aria-hidden="true">${fallback}</span>` : ""}</span>`;
 };
+/** A word that does something: every press on these pages is one of these. */
+export const w = (a: string, txt: string, extra = "", cls = ""): string =>
+  `<span role="button" tabindex="0" class="w${cls ? " " + cls : ""}" data-a="${a}" ${extra}>${txt}</span>`;
 export const scanFaces = (el: Element): void => {
   hostFaces()?.scan?.(el);
 };

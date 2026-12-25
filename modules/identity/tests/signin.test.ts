@@ -375,8 +375,7 @@ test("a pair code opens only the kind of device it was made for, and a refusal l
     );
   }
   assert.equal(
-    (await handlers["identity.pair_redeem"](h.anon, { code: app.code, deviceName: "Mac", deviceClass: "desktop" }))
-      .status,
+    (await handlers["identity.pair_redeem"](h.anon, { code: app.code, deviceName: "Mac", deviceClass: "desktop" })).status,
     "ok",
   );
   const ext = await handlers["identity.pair_create"](h.as(P.personId), { purpose: "extension" });

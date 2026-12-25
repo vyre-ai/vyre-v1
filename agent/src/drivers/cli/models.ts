@@ -10,6 +10,7 @@
 //                   RECORDED on box B with the pinned binary, signed out (3 Nov 2026).
 //   Grok 1.0.70     `grok models`: plain text, "Default model: <id>" then "  * <id> (default)" and "  - <id>" lines. It reads the account's list when signed in (~/.grok/models_cache.json).
 //                   RECORDED on box B with the pinned binary, signed out (3 Nov 2026).
+import { claudeSettings } from "./hooks-config.ts";
 import { lines } from "./lines.ts";
 import type { CliId, CliProcess, Launcher } from "./types.ts";
 
@@ -146,7 +147,17 @@ export function claudeModels(rows: unknown): LiveModel[] {
 const CLAUDE_INIT = "vyre_models";
 export function claudeDialog(): ModelDialog {
   return {
-    argv: ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+    argv: [
+      "claude",
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--settings",
+      claudeSettings(),
+    ],
     // nonessential traffic stays on: the CLI's call for what the plan offers counts as nonessential, and it is the point of the run
     env: { DISABLE_AUTOUPDATER: "1" },
     start: [

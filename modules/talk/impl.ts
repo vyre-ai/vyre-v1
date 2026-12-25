@@ -14,6 +14,7 @@ export const handlers: Record<string, Handler> = {
   "talk.disconnect": (ctx, i) => h.disconnect(ctx as never, i as never),
   "talk.session": (ctx, i) => h.session(ctx as never, i as never),
   "talk.speak": (ctx, i) => h.speak(ctx as never, i as never),
+  "talk.read_aloud": (ctx, i) => h.readAloud(ctx as never, i as never),
   "talk.session_end": (ctx, i) => h.sessionEnd(ctx as never, i as never),
   "talk.ask_key": (ctx, i) => h.askKey(ctx as never, i as never),
   "talk.space.status": (ctx, i) => h.spaceStatus(ctx as never, i as never),

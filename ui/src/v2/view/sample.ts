@@ -382,5 +382,7 @@ export const sample: SampleSet = {
   "file.versions": (i) => FILES[(i as { id?: string } | undefined)?.id === "other" ? "archive" : ((i as { id?: string } | undefined)?.id ?? "pricing")]?.vers ?? null,
   "canvas.page": (i) => PAGES[(i as { id?: string } | undefined)?.id ?? "calls"] ?? null,
   "canvas.kit": () => KIT,
-  ...Object.fromEntries(["file.accept", "file.leave", "file.move", "file.rename", "file.restore", "file.say", "file.undo", "canvas.decision", "canvas.make", "canvas.save", "canvas.start"].map((a) => [a, ok])),
+  "file.answer": {},
+  "file.say": { agentId: "agt_mira", name: "Mira", thread: "th_mira" },
+  ...Object.fromEntries(["file.accept", "file.leave", "file.move", "file.rename", "file.restore", "file.undo", "canvas.decision", "canvas.make", "canvas.save", "canvas.start"].map((a) => [a, ok])),
 };

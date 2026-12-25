@@ -732,7 +732,16 @@ function List(): ReactElement {
             Offline, showing your saved copy
           </Text>
         )}
-        {src.status !== "ready" ? (
+        {src.status === "loading" && src.error ? (
+          <States
+            kind="error"
+            message="Could not load these files"
+            next="Check your connection, then try again."
+            retryable
+            {...(src.error.traceId ? { traceId: src.error.traceId } : {})}
+            onRetry={() => (data.screens as { invalidate?: () => void }).invalidate?.()}
+          />
+        ) : src.status !== "ready" ? (
           <ListLoading bare />
         ) : lines.length === 0 && !(inTrash && trashAgents.length > 0) ? (
           <States

@@ -1,4 +1,5 @@
 // What a press does: the table of `data-act` handlers, opening a window, Away, search, switching Space, and reading the data in.
+import { keep } from "./box.ts";
 import { startInBox } from "../begin.ts";
 import { startProject } from "./first-project.ts";
 import { readStarts } from "./drafts.ts";
@@ -14,14 +15,11 @@ import type { Target } from "./stage.ts";
 import type { Ask, CatchUp, Counts, Hit, Project, Screen, Space, SpaceRef } from "./types.ts";
 import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project.ts";
 import { CHECK_STEPS } from "./home.ts";
+import { noOldWork } from "./old-work.ts";
+import { oldWorkPresses } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 
-const PLACES: Array<[string, string, string]> = [
-  ["mail", "Mail", "envelope"],
-  ["files", "Files", "folder"],
-  ["library", "Library", "lib"],
-  ["settings", "Settings", "gear"],
-];
+const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
 /** The width of .sg-menu (shell.css). */
 const MORE_W = 270;
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -43,16 +41,22 @@ export function installActions(app: App): Actions {
 
   app.go = (t: Target) => {
     /* an agent or a person opens as the chat with them */
-    if ((t.kind === "agent" || t.kind === "person") && t.id)
-      return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
+    if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
     if (t.kind === "home") return app.goPlace("");
     if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
     const p = paneFor(t, known(app));
     if (!p) return;
     S.lost = "";
     app.closeLayers();
+    const was = app.live.has(p.key);
+    const pane = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
+    if (pane && t.kind === "forum" && t.at) Object.assign(pane, { at: p.at, target: p.target });
+    if (pane && t.kind === "team" && t.id && t.view) Object.assign(pane, { at: p.at, view: p.view, target: p.target });
     openPane(S.stage, p);
     app.renderStage();
+    /* a window that was open already is shown the thing inside it that was pressed */
+    const inside = t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view };
+    if (was && inside) app.live.get(p.key)?.surface?.update(inside);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
   };
@@ -78,12 +82,7 @@ export function installActions(app: App): Actions {
       .tell("shell.away.clear")
       .then(() => app.get("shell.catchup"))
       .then((c) => {
-        S.catchup = {
-          id: c?.id,
-          asks: c && c.asks.length ? c.asks : S.asks,
-          did: c?.did ?? [],
-          changed: c?.changed ?? [],
-        };
+        S.catchup = { id: c?.id, asks: c && c.asks.length ? c.asks : S.asks, did: c?.did ?? [], changed: c?.changed ?? [] };
         S.tray = true;
         app.renderTop();
         app.renderLayers();
@@ -95,10 +94,7 @@ export function installActions(app: App): Actions {
       S.raw.map(async (p) => {
         if (!p.projectId) return;
         /* a project the spend log cannot answer (or no such capability yet) keeps the goal's own figure; zero is shown as nothing (L59) */
-        const r = await app.get("shell.spend", { projectId: p.projectId }).then(
-          (v) => v,
-          () => null,
-        );
+        const r = await app.get("shell.spend", { projectId: p.projectId }).then((v) => v, () => null);
         if (r && typeof r.totalMicros === "number") totals.set(p.id, r.totalMicros / 1_000_000);
       }),
     );
@@ -112,25 +108,18 @@ export function installActions(app: App): Actions {
 
   app.load = async () => {
     let catchNow = false;
-    const soft = async <T>(p: Promise<T>, fallback: T): Promise<T> => {
+    const soft = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
       try {
         return await p;
       } catch (e) {
-        ctx.onAction({
-          type: "failed",
-          what: "load",
-          sentence: (e as { sentence?: string }).sentence ?? "Couldn't load this. Try again.",
-        });
+        ctx.onAction({ type: "failed", what: "load", sentence: (e as { sentence?: string }).sentence ?? "Couldn't load this. Try again." });
         return fallback;
       }
     };
     const frame = Promise.all([
       soft(app.get("session.me"), { id: "", name: "" }),
       soft(app.get("session.space"), { id: "", kind: "", name: "" }),
-      app.get("shell.projects").then(
-        (v) => ((S.read.failed = false), v),
-        (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[])),
-      ),
+      app.get("shell.projects").then((v) => ((S.read.failed = false), v), (e) => ((S.read.failed = true), soft(Promise.reject(e), [] as Project[]))),
       soft(app.get("shell.faces"), null), // before the first drawing, so no chat shows a face that changes a moment later
     ]);
     /* a link to one place: it opens as soon as the frame knows the person and the projects, and the rest of the shell is asked after it */
@@ -150,21 +139,7 @@ export function installActions(app: App): Actions {
       }
       app.render();
     }
-    const [
-      [me, sp, goals, faces],
-      screens,
-      asks,
-      run,
-      need,
-      msg,
-      spaces,
-      saved,
-      account,
-      awayState,
-      email,
-      checklist,
-      dashboard,
-    ] = await Promise.all([
+    const [[me, sp, goals, faces], screens, asks, run, need, msg, spaces, saved, account, awayState, email, checklist, dashboard, old] = await Promise.all([
       frame,
       soft(app.get("shell.screens"), null),
       soft(app.get("shell.asks"), [] as Ask[]),
@@ -178,29 +153,26 @@ export function installActions(app: App): Actions {
       soft(app.get("shell.email"), null),
       soft(app.get("shell.checklist"), null),
       soft(app.get("shell.dashboard"), null),
+      soft(app.get("shell.old_work"), null),
     ]);
     S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
     S.account = account;
     S.email = email?.email ?? null;
     S.dashboard = dashboard?.has === true;
     S.made = faces?.made ?? [];
+    S.old.work = old?.work ?? [];
     S.checklist = checklist && checklist.visible && checklist.items.some((i) => !i.done) ? checklist : null;
     if (awayState?.catchUp) {
       catchNow = true; // Away already ended on the server because the person acted: the catch-up is made now
-    } else if (awayState?.away && S.awayOn === null)
-      S.awayOn = awayState.since !== undefined ? hhmm(awayState.since) : "earlier"; // Away was set elsewhere (the phone)
+    } else if (awayState?.away && S.awayOn === null) S.awayOn = awayState.since !== undefined ? hhmm(awayState.since) : "earlier"; // Away was set elsewhere (the phone)
     S.raw = goals ?? [];
     S.projects = S.raw;
     S.taskAsks = asks ?? [];
     S.screens = screens ?? [{ name: "Work", items: S.raw.map((p) => p.id) }];
-    S.spaces = (spaces ??
-      ([{ id: sp?.id ?? "", name: sp?.name ?? "", active: true }] as SpaceRef[])) satisfies SpaceRef[];
+    S.spaces = (spaces ?? ([{ id: sp?.id ?? "", name: sp?.name ?? "", active: true }] as SpaceRef[])) satisfies SpaceRef[];
     // the Spaces saved on this device join the list: the Space answers only for itself
     const listed = new Set(S.spaces.map((s) => s.id));
-    S.spaces = [
-      ...S.spaces,
-      ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true })),
-    ];
+    S.spaces = [...S.spaces, ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true }))];
     S.counts = { running: run?.count ?? 0, needs: 0, messages: msg?.count ?? 0 } satisfies Counts;
     S.taskNeeds = need?.count ?? 0;
     S.starts = await readStarts(app);
@@ -226,9 +198,11 @@ export function installActions(app: App): Actions {
     S.screen = Math.max(0, Math.min(S.screens.length - 1, i));
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
     if (sc) sc.scrollTo({ left: S.screen * sc.clientWidth, behavior: smooth ? "smooth" : "auto" });
-    flIn
-      .querySelectorAll<HTMLElement>(".x7-scrn button[data-s]")
-      .forEach((b) => b.classList.toggle("on", Number(b.dataset["s"]) === S.screen));
+    flIn.querySelectorAll<HTMLElement>(".x7-scrn button[data-s]").forEach((b) => {
+      const on = Number(b.dataset["s"]) === S.screen;
+      b.classList.toggle("on", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
   };
   const resetSpace = async (): Promise<void> => {
     for (const l of app.live.values()) l.surface?.unmount();
@@ -240,6 +214,7 @@ export function installActions(app: App): Actions {
     app.navState.lastVis = null;
     app.closeLayers();
     S.openAsk = null;
+    S.old = noOldWork();
     S.screen = 0;
     await app.load();
   };
@@ -276,13 +251,7 @@ export function installActions(app: App): Actions {
   const openChat = async (h: Pick<Hit, "kind" | "id" | "title">): Promise<void> => {
     let threadId: string | undefined;
     try {
-      const got =
-        h.kind === "person"
-          ? await app.ctx.data.act("shell.chat.start", {
-              personId: h.id,
-              key: `open:${h.id}:${app.ctx.now()}:${++opens}`,
-            })
-          : await app.ctx.data.act("shell.chat.main", { agentId: h.id });
+      const got = h.kind === "person" ? await app.ctx.data.act("shell.chat.start", { personId: h.id, key: `open:${h.id}:${app.ctx.now()}:${++opens}` }) : await app.ctx.data.act("shell.chat.main", { agentId: h.id });
       threadId = (got as { threadId?: string } | null)?.threadId;
       if (!threadId) throw new Error("no thread");
     } catch (e) {
@@ -299,7 +268,7 @@ export function installActions(app: App): Actions {
     S.naming = { ...n, busy: true, error: "" };
     app.renderWall();
     try {
-      const projectId = await startProject(app.ctx.data, n.name, projectKey.key);
+      const { projectId } = await startProject(app.ctx.data, n.name, projectKey.key);
       S.naming = null;
       await app.load();
       if (projectId) {
@@ -307,11 +276,7 @@ export function installActions(app: App): Actions {
         app.go({ kind: "project", id: projectId });
       }
     } catch (e) {
-      S.naming = {
-        ...n,
-        busy: false,
-        error: (e as { sentence?: string }).sentence ?? "Couldn't start the project. Try again.",
-      };
+      S.naming = { ...n, busy: false, error: (e as { sentence?: string }).sentence ?? "Couldn't start the project. Try again." };
       app.renderWall();
     }
   };
@@ -333,9 +298,11 @@ export function installActions(app: App): Actions {
       /* files only ever go to the surface they were chosen for; if it cannot take them now, they and the words stay */
       if (!l?.surface?.say?.(text, files)) return;
       app.field.value = "";
+      keep(app);
       return app.attach.clear();
     }
     app.field.value = "";
+    keep(app);
     if (l?.surface?.say?.(text)) return;
     void app.ask(text);
   };
@@ -357,6 +324,7 @@ export function installActions(app: App): Actions {
   };
 
   const table: Record<string, (b: HTMLElement) => void> = {
+    ...oldWorkPresses(app),
     /* the first-run checklist: a step opens where it is done; "Hide this" dismisses it for good */
     "ck-step": (b) => {
       const t = CHECK_STEPS[b.dataset["key"] ?? ""];
@@ -368,13 +336,7 @@ export function installActions(app: App): Actions {
       }
       if (b.dataset["key"] !== "meet_assistant") return app.go(t.open);
       /* which chat is theirs is the product's to say: there is none with the id "assistant" */
-      void app
-        .get("shell.assistant")
-        .then((who) =>
-          who
-            ? openChat({ kind: "agent", id: who.agentId, title: who.name })
-            : notice(app, "There is no Assistant in this Space yet."),
-        );
+      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }) : notice(app, "There is no Assistant in this Space yet.")));
     },
     /* the three presses of an empty Home */
     begin: (b) => {
@@ -400,10 +362,7 @@ export function installActions(app: App): Actions {
       const person = b.dataset["id"] ?? "";
       b.setAttribute("disabled", "");
       void (async () => {
-        const made = (await app.ctx.data.act("shell.chat.start", {
-          personId: person,
-          key: `ask:${person}:${app.ctx.now()}`,
-        })) as { threadId: string };
+        const made = (await app.ctx.data.act("shell.chat.start", { personId: person, key: `ask:${person}:${app.ctx.now()}` })) as { threadId: string };
         await app.ctx.data.act("shell.chat.ask_license", { thread: made.threadId });
         app.go({ kind: "chat", id: made.threadId });
       })().catch(() => b.removeAttribute("disabled"));
@@ -440,14 +399,9 @@ export function installActions(app: App): Actions {
         });
         return;
       }
-      void app
-        .tell(ask?.kind === "work" ? "shell.decide" : "shell.approve", {
-          ask: id,
-          ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}),
-        })
-        .then((sentence) => {
-          if (sentence) notice(app, sentence);
-        });
+      void app.tell(ask?.kind === "work" ? "shell.decide" : "shell.approve", { ask: id, ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
+        if (sentence) notice(app, sentence);
+      });
     },
     /* the line that opens what would go out is the browser's own: this only keeps the press from opening the project */
     peek: () => undefined,
@@ -457,9 +411,7 @@ export function installActions(app: App): Actions {
       S.picked[ask] = pick;
       /* only the card changes: drawing the panel again would slide it in again */
       const card = b.closest(".dcard");
-      card
-        ?.querySelectorAll<HTMLElement>('[data-act="pick"]')
-        .forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+      card?.querySelectorAll<HTMLElement>('[data-act="pick"]').forEach((x) => x.setAttribute("aria-checked", String(x === b)));
       const yes = card?.querySelector<HTMLButtonElement>('[data-act="approve"]');
       if (yes) {
         yes.dataset["pick"] = pick;
@@ -473,15 +425,9 @@ export function installActions(app: App): Actions {
       if (!id) return;
       /* "Not now" says no to a held act with tasks.act (reject); only a work hand-in is rejected with tasks.decide. The server may refuse: its sentence shows. */
       const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
-      void app
-        .tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", {
-          ask: id,
-          note: ask?.no?.label ?? "Not now",
-          ...(ask?.no ? { key: ask.no.key } : {}),
-        })
-        .then((sentence) => {
-          if (sentence) notice(app, sentence);
-        });
+      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, note: ask?.no?.label ?? "Not now", ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
+        if (sentence) notice(app, sentence);
+      });
     },
     "open-tool": (b) => app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) }),
     screen: (b) => goScreen(Number(b.dataset["s"]), true),
@@ -515,9 +461,22 @@ export function installActions(app: App): Actions {
       app.go({ kind: "dashboard" });
     },
     "see-tasks": () => void openOld(app.ctx.older, "tasks"),
+    nav: (b) => {
+      const open = typeof S.menu === "object" && S.menu !== null && "nav" in S.menu;
+      app.closeLayers();
+      if (!open) {
+        const at = b.getBoundingClientRect();
+        const base = app.root.getBoundingClientRect();
+        S.menu = { nav: { x: at.left - base.left, y: at.bottom - base.top + 6 } };
+      }
+      app.renderTop();
+      app.renderLayers();
+      if (S.menu) app.top.querySelector<HTMLElement>(".x7-navm [role^=menuitem]")?.focus();
+    },
     wall: () => {
       app.closeLayers();
       S.openAsk = null;
+      S.old.open = null;
       S.stage.wallOver = false;
       app.renderWall();
       app.renderStage();
@@ -530,9 +489,7 @@ export function installActions(app: App): Actions {
     send,
     "open-mail": () => {
       /* "new messages" opens where the message is: the chat with something unread, else Mail */
-      void app
-        .get("shell.unread")
-        .then((u) => app.go(u ? { kind: "chat", id: u.threadId, title: u.title } : { kind: "mail" }));
+      void app.get("shell.unread").then((u) => app.go(u ? { kind: "chat", id: u.threadId, title: u.title } : { kind: "mail" }));
     },
     "open-running": () => app.go({ kind: "autos" }),
     search: () => void openPalette(),
@@ -562,6 +519,10 @@ export function installActions(app: App): Actions {
     "add-phone": () => {
       app.closeLayers();
       ctx.onAction({ type: "add-phone" });
+      app.renderTop();
+    },
+    look: (b) => {
+      ctx.onAction({ type: "look-mode", mode: b.dataset["k"] });
       app.renderTop();
     },
     signout: () => {
@@ -620,8 +581,7 @@ export function installActions(app: App): Actions {
       const at = b.getBoundingClientRect();
       const base = app.root.getBoundingClientRect();
       /* under the button, its right edges level; never off the left side */
-      if (p && !open)
-        S.menu = { more: { key: p.key, x: Math.max(8, at.right - base.left - MORE_W), y: at.bottom - base.top + 6 } };
+      if (p && !open) S.menu = { more: { key: p.key, x: Math.max(8, at.right - base.left - MORE_W), y: at.bottom - base.top + 6 } };
       app.renderTop();
       app.renderLayers();
       app.root.querySelector<HTMLElement>(".x7-more [role^=menuitem]")?.focus();
@@ -648,6 +608,11 @@ export function installActions(app: App): Actions {
       app.go({ kind: "work", id: p?.project ?? p?.id });
     },
     overview: (b) => app.go({ kind: "goal", id: b.dataset["id"] }),
+    retitle: (b) => {
+      const p = S.stage.panes[idOf(b)];
+      const l = p && app.live.get(p.key);
+      l?.surface?.rename?.(() => l.article.querySelector(".x7-cap")?.getBoundingClientRect() ?? null);
+    },
     ov: () => {
       const open = S.ov;
       app.closeLayers();

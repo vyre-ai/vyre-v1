@@ -17,6 +17,7 @@ import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
 import { greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
 import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
 import { testEnv } from "./lib/test-env.mjs";
+import { ownTmp } from "./lib/own-tmp.mjs";
 import { ensureDeps } from "./shots/ensure-deps.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,13 +132,15 @@ const runNow = (f, key, marker) =>
     const cap = (slowBy.get(f)?.capSec ?? 30) * 1000 * capTimes /* ruling 52: 30 s fast cap, was 20 */,
       t0 = Date.now();
     endGroupsOnExit();
+    const base = testEnv({
+      ...process.env,
+      ...(needsTsx(f) ? { TSX_TSCONFIG_PATH: path.join(REPO, "tsconfig.base.json") } : {}),
+      VYRE_TEST_CAP_TIMES: capTimesFor(cap),
+    });
+    const tmp = ownTmp(base);
     const p = spawnGroup(process.execPath, [...(needsTsx(f) ? tsxArgs : []), "--test", `--test-timeout=${cap}`, f], {
       cwd: REPO,
-      env: testEnv({
-        ...process.env,
-        ...(needsTsx(f) ? { TSX_TSCONFIG_PATH: path.join(REPO, "tsconfig.base.json") } : {}),
-        VYRE_TEST_CAP_TIMES: capTimesFor(cap),
-      }),
+      env: tmp.env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -151,6 +154,7 @@ const runNow = (f, key, marker) =>
     p.on("close", async (code) => {
       clearTimeout(dog);
       if (!(await killGroup(p))) out += `\n${f}: some of its processes were still there 5 s after the file ended\n`;
+      tmp.drop();
       const ms = Date.now() - t0;
       const why = code === 0 && arg("--no-skip") ? skipFailure(f, out) : null;
       const ok = code === 0 && why === null;

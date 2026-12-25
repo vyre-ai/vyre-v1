@@ -11,7 +11,9 @@ export type Queries = SignQueries & {
   "file.leave": Q<{ file: string; n: number }, { ok: true }>;
   "file.undo": Q<{ file: string; n: number }, { ok: true }>;
   "file.restore": Q<{ file: string; version: number; vid?: string }, { ok: true }>;
-  "file.say": Q<{ file: string; text: string }, { ok: true }>;
+  "file.say": Q<{ file: string; name: string; text: string; marked?: string; by?: string; key: string }, { agentId: string; name: string; thread: string; seq?: number }>;
+  // what the asked agent said after our message
+  "file.answer": Q<{ thread: string; seq: number }, { answer?: string; failed?: true }>;
   "file.rename": Q<{ file: string; name: string }, { ok: true }>;
   "file.move": Q<{ file: string; to: string }, { ok: true }>;
   // a page an agent published, running

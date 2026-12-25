@@ -22,7 +22,7 @@ function phone(row: Record<string, unknown>, fail = '') {
   const u = { menu: null, draft: '' } as unknown as Host['u'];
   const D = { thread: structuredClone(thread), people: { me: 'usr_me', names: { usr_me: 'Me', usr_sam: 'Sam' } } } as unknown as Host['D'];
   const ctx = { id: 'g1:th1', data, onOpen: (o: { kind: string }) => opened.push(o.kind) };
-  const h = { el: { contains: () => true }, ctx: () => ctx, D, u, render: () => {}, view: () => 'thread' } as unknown as Host;
+  const h = { el: { contains: () => true, querySelector: () => null }, ctx: () => ctx, D, u, render: () => {}, view: () => 'thread' } as unknown as Host;
   const click = makeChatMenuClick(h);
   const press = async (a: string, more: Record<string, string> = {}) => {
     click({ target: { closest: () => ({ dataset: { a, ...more } }) } } as unknown as MouseEvent);
@@ -93,4 +93,28 @@ test('a chat name is only text on the sheet', async () => {
   const p = phone({ title: '<img src=x>' });
   await p.press('chatmenu');
   assert.doesNotMatch(p.html(), /<img/);
+});
+
+test('the title is a button only for who may rename', () => {
+  assert.match(viewThread(thread, {}, '', undefined, true), /<button[^>]*data-a="retitle"/);
+  assert.doesNotMatch(viewThread(thread, {}, ''), /data-a="retitle"/);
+});
+
+test('pressing the title opens the name ready to change, and putting the sheet away saves once', async () => {
+  const p = phone({});
+  await p.press('retitle');
+  assert.match(p.html(), /data-in="cmname" value="Plan"/);
+  assert.match(p.html(), /Delete chat/);
+  p.u.menu!.text = '  Next week  ';
+  await p.press('cmx');
+  assert.deepEqual(p.calls, ['chatmenu.rename {"threadId":"th1","title":"Next week"}']);
+  assert.equal(p.D.thread!.thread.n, 'Next week');
+  assert.equal(p.html(), '');
+});
+
+test('an unchanged name is not sent', async () => {
+  const p = phone({});
+  await p.press('retitle');
+  await p.press('cmx');
+  assert.deepEqual(p.calls, []);
 });

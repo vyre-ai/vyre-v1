@@ -99,6 +99,7 @@ t("screens are tabs: Today holds the other projects, the plus offers a new scree
   withShell(async (h) => {
     await h.page.click('.x7-scrn button[data-s="1"]');
     assert.deepEqual(await texts(h, ".x7-scrn button.on"), ["Today"]);
+    assert.deepEqual(await texts(h, ".x7-scrn button[aria-current]"), ["Today"], "the tab just opened is the current one, and Work no longer is");
     assert.deepEqual(await texts(h, '.x7-screen[data-s="1"] .x7-pn'), ["Partnership with Tidewater Group", "Brand refresh"]);
     await h.page.click(".x7-scrn button.add");
     await h.page.click('.x7-addm [data-act="add-screen"]');
@@ -189,6 +190,15 @@ t("Team opens from its tab, See tasks opens the task list, and + offers the Dash
     },
     { reads: { "shell.dashboard": { has: false }, "test.older": [] } },
   ));
+
+t("a page that asks to be typed into gets the cursor in the one box", () =>
+  withShell(async (h) => {
+    await h.page.click('.x7-scrn [data-k="team"]');
+    await h.page.waitForSelector('[data-stub="team"]');
+    assert.equal(await h.page.evaluate(() => (document.activeElement?.blur?.(), document.activeElement?.className ?? "")), "");
+    await h.page.evaluate(() => window.__shell.ctxOf["team"]?.onAction({ type: "type-here" }));
+    assert.match(await h.page.evaluate(() => document.activeElement?.className ?? ""), /x7-field/);
+  }));
 
 t("New project in the + menu asks for a name and starts it", () =>
   withShell(async (h) => {

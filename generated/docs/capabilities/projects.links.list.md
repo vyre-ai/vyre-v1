@@ -1,6 +1,6 @@
 # projects.links.list
 
-What is linked to a project (records, files, chats, tasks, artifacts, mail threads, calendar events, pull requests, commits, CI runs, web addresses), each with its state read live from the source, and the rules that link by themselves
+What is linked to a project (records, files, chats, tasks, mail, events, pull requests, CI runs, web addresses), each with its live state, and the rules that link by themselves
 
 | | |
 |---|---|

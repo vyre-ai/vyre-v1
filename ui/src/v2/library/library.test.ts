@@ -266,3 +266,21 @@ test("text from data is text: markup in a name is shown, never run", async () =>
   ok(h);
   await h.close();
 });
+
+test("with no keys yet, the 0 opens the Vault itself, where the first key is added", async () => {
+  const h = await open();
+  await h.ready();
+  await h.page.evaluate(() => {
+    type Prov = { get: (q: string, i?: unknown) => Promise<unknown> };
+    const w = window as unknown as { __v2: { provider: Prov; surface: { update(c: object): void } } };
+    const p = w.__v2.provider;
+    const get = p.get.bind(p);
+    p.get = async (q, i) => (q === "library.items.vault" ? [] : get(q, i));
+    w.__v2.surface.update({ data: p });
+  });
+  await h.page.waitForFunction(() => document.querySelector(".lb-n[data-k=vault]")?.textContent === "0");
+  await h.page.locator(".lb-n[data-k=vault]").click();
+  assert.deepEqual((await h.log()).at(-1)?.v, { kind: "vault" });
+  ok(h);
+  await h.close();
+});

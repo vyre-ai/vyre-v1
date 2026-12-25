@@ -1,6 +1,6 @@
 # projects.set
 
-Set how the project stands (On track, At risk, Off track, On hold or Done) by hand, or null to go back to the reading from the late tasks; audited, and the Overview says who set it
+Set how the project stands (null: from its late tasks), or its mark, a small picture (null: none)
 
 | | |
 |---|---|
@@ -19,14 +19,15 @@ Set how the project stands (On track, At risk, Off track, On hold or Done) by ha
 | HTTP | POST /v1/projects/set |
 | MCP tool | projects_set (records) |
 | CLI | none |
-| Emits | project.health_set |
+| Emits | project.health_set, project.mark_set |
 
 ## Input
 
 ```ts
 type In = {
   projectId: string;
-  health: ("on" | "risk" | "off" | "hold" | "done") | null;
+  health?: ("on" | "risk" | "off" | "hold" | "done") | null;
+  mark?: ("folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag") | null;
 };
 ```
 
@@ -37,6 +38,7 @@ type Out = {
   health?: "on" | "risk" | "off" | "hold" | "done";
   setBy?: string;
   at?: number;
+  mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
 };
 ```
 
@@ -55,11 +57,13 @@ type Out = {
   "name": "example",
   "input": {
     "health": "on",
+    "mark": "folder",
     "projectId": "prj_a1b2c3"
   },
   "output": {
     "at": 1760000000000,
     "health": "on",
+    "mark": "folder",
     "setBy": "usr_a1b2c3"
   }
 }

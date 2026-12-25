@@ -1,6 +1,7 @@
 // @nocache  (these tests start real processes)
 // The model lists of the subscription engines (agent/src/drivers/cli/models.ts): each vendor CLI is asked the way its own app asks it, through the opener's launcher and the Vault fill, as a
 // turn would run. The parsers read what the pinned binaries really answered (recorded on box B, 3 Nov 2026); the processes are host/tests/fixtures/fake-cli-driver/fake-models-cli.mjs.
+import { claudeSettings } from "../src/drivers/cli/hooks-config.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -193,7 +194,17 @@ test("each engine lists the account's own models through the opener: the sign-in
     g.seen.map((s) => s.argv),
     [
       ["codex", "app-server"],
-      ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+      [
+        "claude",
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--settings",
+        claudeSettings(),
+      ],
       ["grok", "models"],
     ],
   );

@@ -96,7 +96,9 @@ test("a private task put in the project while the question waits: her yes opens 
   for (const id of [known, late]) assert.match(await noah(id), /REFUSED/, "her yes was for one task, so nothing is opened");
   assert.match(await card(), /Tasks with private words \(2\): (Early words, Late words|Late words, Early words)/);
 
-  await c.as("usr_olivia", "tasks.act", { taskId: asked, action: "approve", ...key() });
+  // she reads the question again, and her yes says which version she read
+  const { digest } = (await c.as("usr_olivia", "tasks.get", { taskId: asked })).task;
+  await c.as("usr_olivia", "tasks.act", { taskId: asked, action: "approve", digest, ...key() });
   await c.pump();
   for (const id of [known, late]) assert.match(await noah(id), /Walk away at 310k/);
 });

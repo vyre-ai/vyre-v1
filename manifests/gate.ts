@@ -68,7 +68,7 @@ const heldFrom = {
   agentId: t.opt(t.str()),
   actingFor: t.opt(t.str()),
 };
-const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()), byPerson: t.opt(t.bool()), filled: t.opt(t.bool()), chosen: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), wrote: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })) });
+const stepRef = t.obj({ automationId: id.automation, nodeId: t.str(), defHash: t.str(), ask: t.opt(t.bool()), byPerson: t.opt(t.bool()), filled: t.opt(t.bool()), chosen: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), wrote: t.opt(t.obj({ agentId: t.opt(t.str()), person: t.opt(t.str()), threadId: t.opt(t.str()) })), once: t.opt(t.str()) });
 const allowRow = t.obj({
   id: t.str(),
   kind: t.enm("standing", "always", "goal"),

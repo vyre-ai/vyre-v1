@@ -1,0 +1,1 @@
+- An agent that has read something only members may open can rename a goal without a needless question, when only members can open that goal. Where a guest can open it, the stop stays.

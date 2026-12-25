@@ -1,0 +1,1 @@
+- Change: a beta no longer waits for the long browser walks. Release candidates and stable releases still do.

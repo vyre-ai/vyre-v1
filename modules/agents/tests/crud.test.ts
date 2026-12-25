@@ -1,6 +1,7 @@
 // agents: the record, its folder and files, the lifecycle (spec 2.6, 3.2). Real SQLite, an in-memory Files, every answer and event checked against the frozen contract.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
 import { handlers } from "../impl.ts";
 import { onTurn } from "../handlers/crud.ts";
 import { CREATE_AGENT_SKILL, createAgentPlan, parseToml } from "../projections.ts";
@@ -472,4 +473,11 @@ test("an agent made by an agent says which one made it, one made by a person doe
     () => undefined, // refused is as good
   );
   assert.equal(await read(), lead.agent.agentId, "and does not change it");
+});
+
+test("create: a taken name leaves the request free to come again, since nothing was made", async () => {
+  const hn = harness();
+  await make(hn);
+  const error = await makeRaw(hn).then(() => null, (e: unknown) => e);
+  assert.equal(isMarkedNoEffect(error), true);
 });

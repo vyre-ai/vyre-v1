@@ -7,6 +7,8 @@ import { panelHtml } from "./card.ts";
 import { blockingHtml, checklistHtml, headlineHtml } from "./home.ts";
 import { beginHtml, type Made } from "../begin.ts";
 import { namingHtml } from "./first-project.ts";
+import { oldCardsHtml, oldLeftHtml, oldOfferHtml, oldPageHtml, openWork } from "./old-work.ts";
+import type { OldState } from "./old-work.ts";
 import { esc, faceHtml, ic, personHtml } from "./util.ts";
 
 export interface TopState {
@@ -45,7 +47,7 @@ export function topHtml(t: TopState): string {
   const me = t.space ? `<button class="sg-me" data-act="me" aria-label="Account" title="Account" aria-haspopup="menu">${personHtml(t.space.me, 28)}</button>` : "";
   return `<button class="x7-nav x7-back${t.canBack ? "" : " off"}" data-act="back" aria-label="${esc(t.backTip)}" title="${esc(t.backTip)}"${t.canBack ? "" : ' tabindex="-1" aria-disabled="true"'}>${ic("back")}</button>`
     + `<button class="x7-nav x7-fwd${t.canFwd ? "" : " off"}" data-act="fwd" aria-label="${esc(t.fwdTip)}" title="${esc(t.fwdTip)}"${t.canFwd ? "" : ' tabindex="-1" aria-disabled="true"'}>${ic("back")}</button>`
-    + `<button class="sg-space" data-act="wall" title="All projects"><b class="sg-n">${esc((t.space?.name ?? " ").slice(0, 1))}</b><span>${esc(t.space?.name ?? "")}</span></button>`
+    + `<button class="sg-space" data-act="nav" title="Go to" aria-haspopup="menu"><b class="sg-n">${esc((t.space?.name ?? " ").slice(0, 1))}</b><span>${esc(t.space?.name ?? "")}</span></button>`
     + `<span class="x7-state">${[run, need, msg].filter(Boolean).join("")}</span><span class="sp"></span><span class="sp"></span>`
     + (t.minimized > 0 ? tc("x7-ov x7-aside" + (t.ovOpen ? " on" : ""), 'data-act="ov"', "panes", t.minimized, t.minimized + " minimized") : "")
     + `<button class="ib sg-search" data-act="search" aria-label="Search" title="Search (Cmd K)">${ic("search")}</button>${me}`;
@@ -62,6 +64,8 @@ export interface WallState {
   dashboard?: boolean;
   /** The agents somebody made. */
   made?: readonly Omit<Made, "face">[];
+  /** Work found in the person's old chats, and the time its days are counted from. */
+  old?: OldState; now?: number;
   /** This person may open the task list. */
   tasks?: boolean;
   /** How many things need the person; null until both they and the projects have been read, so the headline never claims what it does not know. */
@@ -88,8 +92,13 @@ const opened = (c: Checklist | null, any: boolean): Checklist | null =>
   c && any ? { ...c, items: c.items.map((i) => (i.key === "open_first_project" ? { ...i, done: true } : i)) } : c;
 
 export function wallHtml(w: WallState): string {
+  /* when the projects could not be read, that is what Home says: old work does not hide it */
+  const old = w.old?.work.length && !w.down ? w.old : null;
+  const now = w.now ?? 0;
+  const page = old && openWork(old);
+  if (page) return `<div class="x7-wall">${oldPageHtml(page, old, now)}</div>`;
   const byId = new Map(w.projects.map((p) => [p.id, p]));
-  const tabs = w.screens.map((sc, i) => `<button class="${i === w.screen ? "on" : ""}"${i === w.screen ? ' aria-current="true"' : ""} data-act="screen" data-s="${i}">${esc(sc.name)}</button>`).join("");
+  const tabs = w.screens.map((sc, i) => `<button class="${i === w.screen ? "on" : ""}"${i === w.screen ? ' aria-current="page"' : ""} data-act="screen" data-s="${i}">${esc(sc.name)}</button>`).join("");
   const tool = (k: string, name: string): string => `<button data-act="open-tool" data-k="${k}">${name}</button>`;
   const add = `<button class="add" data-act="screen-new" data-s="new" title="Add" aria-label="Add" aria-haspopup="menu">${ic("plus")}</button>`;
   const seeTasks = w.tasks ? '<span class="sp"></span><button class="x7-altb" data-act="see-tasks">See tasks</button>' : "";
@@ -102,13 +111,15 @@ export function wallHtml(w: WallState): string {
   const screens = w.screens
     .map((sc, k) => {
       const ids = k === 0 ? loose.concat(sc.items) : sc.items;
-      const cards = wallOrder(ids, byId).map((p) => `<div class="x7-wg p" data-w="p:${esc(p.id)}">${panelHtml(p, w.openAsk)}</div>`).join("");
+      const ours = wallOrder(ids, byId).map((p) => `<div class="x7-wg p" data-w="p:${esc(p.id)}">${panelHtml(p, w.openAsk)}</div>`).join("");
       /* no project yet, and we know it: the one beginning stands where the headline and the first steps would */
       const begin = k === 0 && !w.down && w.needs != null && !w.projects.length;
+      const cards = ours + (k === 0 && old ? oldCardsHtml(old, now, begin) : "");
       const lead = k !== 0 ? "" : (w.lost ? `<p class="x7-scre" role="status">${esc(w.lost)}</p>` : "")
         + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects }) : "")
+        + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
         + (w.naming ? namingHtml(w.naming) : "")
-        + (begin ? blockingHtml(w.checklist ?? null) + (w.naming ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })))) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false));
+        + (begin ? blockingHtml(w.checklist ?? null) + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false));
       return `<div class="x7-screen" data-s="${k}">${lead}<div class="x7-wgrid">${cards}</div>${cards || begin ? "" : none}</div>`;
     })
     .join("");

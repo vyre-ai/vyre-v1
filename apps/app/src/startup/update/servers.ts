@@ -111,7 +111,7 @@ export function holdFor(to: string, current: string, servers: readonly ServerAt[
 
 /** The sentence for an app that is already ahead of one of its servers; null when it is not. */
 export function aheadOf(current: string, servers: readonly ServerAt[]): string | null {
-  const s = servers.find((x) => x.version !== null && isNewer(x.version, current));
+  const s = others(servers, current).find((x) => x.version !== null && isNewer(x.version, current));
   return s
     ? `${s.name} still runs Vyre ${s.version}, and this app is ${current}. Some things may not work until ${s.name} updates.`
     : null;

@@ -39,3 +39,15 @@ test("both no where the host gave no reader, and an agent is refused", async () 
     u.configureVault(null);
   }
 });
+
+test("where Grok cannot sign in the answer says so, and only then", async () => {
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: { ...port({ claudeCode: false, codex: false }), grokMissing: () => true } });
+  try {
+    const got = await p.localSignins(h.ctx, {});
+    assert.deepEqual(got, { claudeCode: false, codex: false, grokSignIn: false });
+    assert.deepEqual(contractErrors("providers.local_signins", "out", got), []);
+  } finally {
+    u.configureVault(null);
+  }
+});

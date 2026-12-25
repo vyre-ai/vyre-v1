@@ -5,6 +5,7 @@
 //   the toggle off, or the answer came too late: a quiet "Update available" row in Settings and a dot on Settings (decide: "offer")
 //   offline, a failed check, nothing newer: nothing at all, and the start is never held up                   (decide: "none")
 //   after an update the first open shows "What's new in Vyre" once, from the copy the new build carries (apps/app/public/whats-new.json)
+import { computerWords, sentenceStart, type ComputerFacts } from "../../../../../client/src/computer-words.ts";
 
 /** What the shell knows about updates for this app. `phase` "checking" means the startup check has not answered yet. */
 export interface UpdateCheck {
@@ -273,8 +274,10 @@ export function checkedLabel(at: number | null, now: number): string {
 export const channelLabel = (channel: string): string =>
   channel === "beta" ? "Beta" : channel === "stable" ? "Stable" : channel;
 
-/** What a Mac needs free to update: the bundle is about 180 MB packed and about four times that unpacked. */
-export const NEEDS_SPACE = "Your Mac needs about 1 GB free to update. Free some space and press Update now.";
+/** What a computer needs free to update: the bundle is about 180 MB packed and about four times that unpacked. */
+export const needsSpaceWords = (facts?: ComputerFacts): string =>
+  `${sentenceStart(computerWords(facts).your)} needs about 1 GB free to update. Free some space and press Update now.`;
+export const NEEDS_SPACE = needsSpaceWords();
 
 /** An error text that means the disk is full: the unpack stops with "No space left on device (os error 28)" or the shell's own pre-check message. */
 export function isNoSpace(text: string): boolean {

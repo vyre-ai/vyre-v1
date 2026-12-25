@@ -281,7 +281,8 @@ function licenseBlock() {
   const l = LICENSE, x = S.x.lic;
   let h = `<p class="vs-sub">License</p>`;
   if (!l) return h + L('The license could not be loaded.', 'g');
-  const word: Dyn = { active: 'active', grace: 'in its grace period', lapsed: 'lapsed', none: 'not set up', dev: 'a development license' };
+  if (l.state === 'free' && !x.open) return ''; // one person on their own computer needs none, so nothing is said about it until they come to enter a code
+  const word: Dyn = { active: 'active', grace: 'in its grace period', lapsed: 'lapsed', none: 'not set up', dev: 'a development license', free: 'free for one person on their own computer' };
   // An upgraded Space's 30 days: grace with no license of its own. The notice is the one line (owner and admins); others see nothing about it.
   const upgrading = l.state === 'grace' && !l.customer;
   // Over (in its 14 days, or past them): say when it ended. The notice under it says what still works.

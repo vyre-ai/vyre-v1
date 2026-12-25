@@ -17,6 +17,8 @@ export interface EarsDeps extends Omit<TalkDeps, "session"> {
   interrupting(): void;
   /** One plain line when agents cannot hear me. */
   deaf(line: string): void;
+  /** No voice key covers me. Left out: said as a line, like any other reason. */
+  needsKey?(): void;
   ended(sessionId: string): void;
 }
 export interface Ears {
@@ -68,7 +70,7 @@ export function createEars(d: EarsDeps): Ears {
           if (++failures > RETRIES) d.deaf(line);
           else d.later(() => { if (!stopped) start(); }, 1000 * failures);
         },
-        needsKey: () => d.deaf("Agents can hear you once there is a voice key. An admin can add an ElevenLabs key in Console, Voice."),
+        needsKey: () => (d.needsKey ? d.needsKey() : d.deaf("Agents can hear you once there is a voice key. An admin can add an ElevenLabs key in Console, Voice.")),
         off: (line) => d.deaf(line),
       },
       { warm: false },

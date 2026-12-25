@@ -106,6 +106,17 @@ export function namedIn(text: string, name: string): boolean {
   const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return n !== "" && new RegExp(`(^|[^\\p{L}\\p{N}_])${n}(?![\\p{L}\\p{N}_])`, "iu").test(text);
 }
+/** The agents that words to everyone reach. */
+const canAnswer = (agents: readonly RouteAgent[]): string[] => agents.filter((a) => a.watching !== true && a.quiet !== true).map((a) => a.id);
+/** The agent a person speaks to by answering its message: one that is in the chat and may write there, when the message tags nobody and is not for all of them. */
+export function answeredAgent(
+  agents: readonly RouteAgent[],
+  m: { text: string; mentions: readonly RouteMention[]; /** who wrote the message that is answered */ answers: string | undefined },
+): string | undefined {
+  const free = canAnswer(agents);
+  if (m.mentions.length > 0 || (free.length > 1 && ALL_AGENTS.test(m.text))) return undefined;
+  return agents.find((a) => a.id === m.answers && a.quiet !== true)?.id;
+}
 const PERSON_CHATS: ReadonlySet<string> = new Set(["chat", "ask"]);
 
 export function route(thread: RouteThread, m: RouteMessage, policy: RoutePolicy = {}): RouteResult {
@@ -148,7 +159,7 @@ export function route(thread: RouteThread, m: RouteMessage, policy: RoutePolicy 
   }
 
   // a person speaks to all the agents: each answers alone, on its own, never one relaying the others
-  const answering = thread.agents.filter((a) => a.watching !== true && a.quiet !== true).map((a) => a.id);
+  const answering = canAnswer(thread.agents);
   if (!fromAgent && answering.length > 1 && typeof m.text === "string" && ALL_AGENTS.test(m.text))
     return done(answering, "all");
 

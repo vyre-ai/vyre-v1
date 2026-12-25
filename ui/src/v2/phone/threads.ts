@@ -1,176 +1,118 @@
 // A project as its list of threads, and one thread. Pure functions of the data; every value from data goes through esc().
-import { absentWords } from "../room/absent.ts";
-import type { Absent } from "../room/absent.ts";
-import { repliesLine } from "../room/replies.ts";
-import { DRAFT_LINE, draftStrip } from "../start.ts";
-import type { Drafts } from "../start.ts";
-import { said, unsent } from "../outbox.ts";
+import { absentWords } from '../room/absent.ts';
+import type { Absent } from '../room/absent.ts';
+import { repliesLine } from '../room/replies.ts';
+import { DRAFT_LINE, draftStrip } from '../start.ts';
+import type { Drafts } from '../start.ts';
+import { said, unsent } from '../outbox.ts';
 import { whoName } from "../../../../lib/who.ts";
-import { COPY_ICON } from "../copy-context.ts";
-import { esc } from "../esc.ts";
-import { composer, face } from "./home.ts";
-import { colleagueOf } from "../room/model.ts";
-import { I } from "./icons.ts";
-import type { Msg, Thread, ThreadRow, Threads } from "./types.ts";
+import { COPY_ICON } from '../copy-context.ts';
+import { esc } from '../esc.ts';
+import { mdHtml } from '../md.ts';
+import { composer, face } from './home.ts';
+import { colleagueOf } from '../room/model.ts';
+import { I } from './icons.ts';
+import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
 
 const E = esc;
-const AG: Record<string, string> = { mira: "Mira", sage: "Sage", otto: "Otto", rook: "Rook" };
-const PPL: Record<string, string> = { jordan: "You", priya: "Priya", sam: "Sam" };
+const AG: Record<string, string> = { mira: 'Mira', sage: 'Sage', otto: 'Otto', rook: 'Rook' };
+const PPL: Record<string, string> = { jordan: 'You', priya: 'Priya', sam: 'Sam' };
 /** Who the person is and what the Space calls everyone; empty on sample data. */
 export interface People {
   me: string;
   names: Record<string, string>;
 }
-const NOBODY: People = { me: "", names: {} };
+const NOBODY: People = { me: '', names: {} };
 /** A name for an id, never the id itself. */
 export const nameOf = (k: string, p: People = NOBODY): string => {
-  if (k && k === p.me) return "You";
+  if (k && k === p.me) return 'You';
   return whoName(k, AG[k] ?? p.names[k] ?? PPL[k]);
 };
+
+/** A code for an agent or a person written inside a reply is read as their name. */
+export const named = (p: People = NOBODY) => (target: string): string | null => (/^(agt|usr)_[A-Za-z0-9]+$/.test(target) ? nameOf(target, p) : null);
 
 interface Faces {
   person?: (k: string, o: { size: number }) => string;
 }
 /** An agent has a face, a person a picture; with neither available the name's first letter stands in. */
-export const who = (k: string, s: number, state = "awake", people: People = NOBODY): string => {
-  if (AG[k] || k.startsWith("agt_")) return face(k, s, state);
+export const who = (k: string, s: number, state = 'awake', people: People = NOBODY): string => {
+  if (AG[k] || k.startsWith('agt_')) return face(k, s, state);
   const p = (globalThis as unknown as { VyFaces?: Faces }).VyFaces?.person;
-  return p
-    ? p(k, { size: s })
-    : `<span class="vf" data-size="${s}" style="--s:${s}px" aria-hidden="true">${E(nameOf(k, people).charAt(0))}</span>`;
+  return p ? p(k, { size: s }) : `<span class="vf" data-size="${s}" style="--s:${s}px" aria-hidden="true">${E(nameOf(k, people).charAt(0))}</span>`;
 };
 /** A person's picture, from the shared faces piece; the first letter of the name until it is there. */
 export const person = (k: string, s: number): string => who(k, s);
-const stack = (ks: string[], s: number, p: People): string =>
-  `<span class="stk">${ks.map((k) => `<span class="stk-i">${who(k, s, "awake", p)}</span>`).join("")}</span>`;
+const stack = (ks: string[], s: number, p: People): string => `<span class="stk">${ks.map((k) => `<span class="stk-i">${who(k, s, 'awake', p)}</span>`).join('')}</span>`;
 
 /** One row: a name in 600, one grey line, the question in amber only when it needs the person, when it moved at the right. */
-const row2 = (o: {
-  cls?: string;
-  a: string;
-  d?: string;
-  lead?: string;
-  n: string;
-  l?: string;
-  am?: string;
-  r?: string;
-  chev?: boolean;
-  count?: boolean;
-}): string =>
-  `<button class="row2${o.cls ? " " + o.cls : ""}" data-a="${o.a}" ${o.d ?? ""}>${o.lead ? `<span class="r2l">${o.lead}</span>` : ""}<span class="r2t"><b>${E(o.n)}</b>${o.l ? `<span>${E(o.l)}</span>` : ""}${o.am ? `<em>${E(o.am)}</em>` : ""}</span>${o.r ? `<span class="r2r">${E(o.r)}</span>` : ""}${o.chev ? I.chev : ""}</button>`;
+const row2 = (o: { cls?: string; a: string; d?: string; lead?: string; n: string; l?: string; am?: string; r?: string; chev?: boolean; count?: boolean }): string =>
+  `<button class="row2${o.cls ? ' ' + o.cls : ''}" data-a="${o.a}" ${o.d ?? ''}>${o.lead ? `<span class="r2l">${o.lead}</span>` : ''}<span class="r2t"><b>${E(o.n)}</b>${o.l ? `<span>${E(o.l)}</span>` : ''}${o.am ? `<em>${E(o.am)}</em>` : ''}</span>${o.r ? `<span class="r2r">${E(o.r)}</span>` : ''}${o.chev ? I.chev : ''}</button>`;
 
-export const top = (title: string, small: string, right: string): string =>
-  `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">${small ? `<small>${E(small)}</small>` : ""}<span class="cap-t">${E(title)}</span></span>${right}</div>`;
+export const top = (title: string, small: string, right: string, renames = false): string =>
+  `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${renames ? `button class="cap vg vg-cap cap-rename" data-a="retitle" title="Rename" aria-label="Rename ${E(title)}"` : 'span class="cap vg vg-cap"'}>${small ? `<small>${E(small)}</small>` : ''}<span class="cap-t">${E(title)}</span></${renames ? 'button' : 'span'}>${right}</div>`;
 
-export function viewThreads(
-  t: Threads,
-  doneOpen: boolean,
-  asks: (row: ThreadRow) => string,
-  p: People = NOBODY,
-): string {
-  const need = t.threads.filter((x) => x.st === "needsYou");
-  const act = t.threads.filter((x) => x.st !== "needsYou" && x.st !== "done");
-  const done = t.threads.filter((x) => x.st === "done");
+export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY): string {
+  const need = t.threads.filter((x) => x.st === 'needsYou');
+  const act = t.threads.filter((x) => x.st !== 'needsYou' && x.st !== 'done');
+  const done = t.threads.filter((x) => x.st === 'done');
   const row = (x: ThreadRow): string =>
-    row2({
-      cls: "th",
-      a: "thread",
-      d: `data-id="${E(t.project.id + ":" + x.id)}"`,
-      lead: stack(x.who.filter((k) => k !== "jordan" && k !== p.me).slice(0, 3), 22, p),
-      n: x.n || (colleagueOf(x.who, x.people, p.me) ? nameOf(colleagueOf(x.who, x.people, p.me), p) : "Chat"),
-      l: x.line,
-      am: x.st === "needsYou" ? asks(x) : "",
-      r: x.at,
-    });
+    row2({ cls: 'th', a: 'thread', d: `data-id="${E(t.project.id + ':' + x.id)}"`, lead: stack(x.who.filter((k) => k !== 'jordan' && k !== p.me).slice(0, 3), 22, p), n: x.n || (colleagueOf(x.who, x.people, p.me) ? nameOf(colleagueOf(x.who, x.people, p.me), p) : 'Chat'), l: x.line, am: x.st === 'needsYou' ? asks(x) : '', r: x.at });
   const dn = done.length
-    ? `<button class="row2 th dn" data-a="done" aria-expanded="${doneOpen}"><span class="r2t"><b>Done</b></span><span class="r2r">${done.length}</span>${I.chev}</button>${doneOpen ? done.map(row).join("") : ""}`
-    : "";
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ""}${need.map(row).join("")}${act.map(row).join("")}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ""}</div></div>${top(t.project.n, "", t.missing ? "" : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`)}</div>`;
+    ? `<button class="row2 th dn" data-a="done" aria-expanded="${doneOpen}"><span class="r2t"><b>Done</b></span><span class="r2r">${done.length}</span>${I.chev}</button>${doneOpen ? done.map(row).join('') : ''}`
+    : '';
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`)}</div>`;
 }
 
 /** Start of a goal that is still a draft. */
-export const startButton = (id: string): string =>
-  `<button class="hb-b on" data-a="goalstart" data-id="${E(id)}">Start</button>`;
+export const startButton = (id: string): string => `<button class="hb-b on" data-a="goalstart" data-id="${E(id)}">Start</button>`;
 
 /** "Clara isn't in this chat", with Add for who may. */
-const absentLine = (a: Absent, p: People): string =>
-  `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p))))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ""}</div>`;
+const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p))))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
 
-function message(
-  m: Msg,
-  open: Record<string, boolean>,
-  i: number,
-  p: People,
-  drafts: Drafts,
-  absent?: Absent | null,
-): string {
+function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null): string {
   switch (m.k) {
-    case "day":
+    case 'day':
       return `<div class="dy">${E(m.t)}</div>`;
-    case "since":
+    case 'since':
       return `<div class="sn-l"><span>${E(m.t)}</span></div>`;
-    case "ask":
-      return m.ask.answered
-        ? `<div class="nt">${E(m.ask.question + " " + (m.ask.answered === "yes" ? m.ask.yes : m.ask.no))}</div>`
-        : `<div data-askcard="${E(m.ask.id)}"></div>`;
-    case "note":
-      return m.to
-        ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>`
-        : `<div class="nt">${E(m.t)}</div>`;
-    case "fail":
-      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ""}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ""}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ""}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ""}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? "").split(" ")[0] || "the owner")}</button>` : ""}</div>`;
-    case "settled": {
-      const on = !!open["n" + i];
+    case 'ask':
+      return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
+    case 'note':
+      return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
+    case 'fail':
+      return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
+    case 'settled': {
+      const on = !!open['n' + i];
       const has = m.body.length > 0;
-      return `<div class="se${has ? " has" : ""}${on ? " on" : ""}"><button class="se-h" data-a="${has ? "more" : "none"}" data-key="n${i}" aria-expanded="${on}"><span class="se-i">${who(m.by, 18)}</span><span class="se-t">${E(m.t)}</span><span class="se-m">${E(m.m)}</span>${has ? I.chev : ""}</button>${on && has ? `<div class="se-b">${m.body.map((t) => `<p>${E(t)}</p>`).join("")}</div>` : ""}</div>`;
+      return `<div class="se${has ? ' has' : ''}${on ? ' on' : ''}"><button class="se-h" data-a="${has ? 'more' : 'none'}" data-key="n${i}" aria-expanded="${on}"><span class="se-i">${who(m.by, 18)}</span><span class="se-t">${E(m.t)}</span><span class="se-m">${E(m.m)}</span>${has ? I.chev : ''}</button>${on && has ? `<div class="se-b">${m.body.map((t) => `<p>${E(t)}</p>`).join('')}</div>` : ''}</div>`;
     }
-    case "pass":
+    case 'pass':
       return `<div class="ps">${who(m.from, 18)}<span>${E(nameOf(m.from))} passed this to</span>${who(m.to, 18)}<span><b>${E(nameOf(m.to))}</b>, ${E(m.why)}</span></div>`;
-    case "subs":
-      return `<div class="ps sb">${who(m.by, 18)}<span>${E(nameOf(m.by))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${"<i></i>".repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ""}</div>`;
-    case "m": {
-      const under = m.replies
-        ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(
-            repliesLine(
-              m.replies.count,
-              m.replies.by.map((k) => (k === p.me ? "you" : nameOf(k, p))),
-            ),
-          )}</button>`
-        : "";
-      if (m.by === "jordan" || (p.me && m.by === p.me))
-        return `<div class="ms me"><div class="ms-t">${E(m.t)}</div><div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ""}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, "awake", p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t">${E(m.t)}</div>${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ""}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ""}${under}</div>`;
+    case 'subs':
+      return `<div class="ps sb">${who(m.by, 18)}<span>${E(nameOf(m.by))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${'<i></i>'.repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ''}</div>`;
+    case 'm': {
+      const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
+      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"><div class="ms-t">${E(m.t)}</div><div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p) })}</div>${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
 
-export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY): string {
-  const agent = t.thread.who.find((k) => AG[k] || k.startsWith("agt_"));
+export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false): string {
+  const agent = t.thread.who.find((k) => AG[k] || k.startsWith('agt_'));
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
-  const box = to
-    ? "Message " + nameOf(to, p).split(" ")[0]
-    : "Ask or tell " + (agent && nameOf(agent, p) !== "An agent" ? nameOf(agent, p) : "the team");
+  const box = to ? 'Message ' + nameOf(to, p).split(' ')[0] : 'Ask or tell ' + (agent && nameOf(agent, p) !== 'An agent' ? nameOf(agent, p) : 'the team');
   const a = t.ask;
   // words this person wrote that the server does not have yet
   const going = unsent(t.thread.id, p.me)
-    .filter(
-      (e) =>
-        said({ messages: t.messages.map((m) => (m.k === "m" ? { k: m.k, by: m.by, text: m.t } : m)) }, p.me, e.text) <=
-        (e.had ?? 0),
-    )
-    .map(
-      (e) =>
-        `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">Sending\u2026</div></div>`,
-    )
-    .join("");
-  const pinned = a
-    ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ""}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ""}</button>`
-    : "";
+    .filter((e) => said({ messages: t.messages.map((m) => (m.k === 'm' ? { k: m.k, by: m.by, text: m.t } : m)) }, p.me, e.text) <= (e.had ?? 0))
+    .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">Sending\u2026</div></div>`)
+    .join('');
+  const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
-  const line = d
-    ? `<div class="gdl" role="status"><span>${DRAFT_LINE}</span>${d.start ? startButton(d.id) : ""}</div>`
-    : "";
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? " has-dr" : ""}">${t.messages.map((m, i) => message(m, open, i, p, t.drafts ?? {}, t.absent)).join("")}${going}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : "Chat"), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`)}${pinned}${line}${composer(box, draft)}</div>`;
+  const line = d ? `<div class="gdl" role="status"><span>${DRAFT_LINE}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, open, i, p, t.drafts ?? {}, t.absent)).join('')}${going}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */
@@ -178,14 +120,5 @@ export function keepNames(chat: Thread, shown: Thread | null | undefined): Threa
   const read = shown?.drafts && !chat.drafts ? { ...chat, drafts: shown.drafts } : chat;
   if (!shown || (read.thread.n && read.project.n !== read.project.id)) return read;
   const project = read.project.n === read.project.id ? shown.project.n : read.project.n;
-  return {
-    ...read,
-    project: { ...read.project, n: project },
-    thread: {
-      ...read.thread,
-      n: read.thread.n || shown.thread.n,
-      who: read.thread.who.length ? read.thread.who : shown.thread.who,
-      ...((read.thread.people ?? shown.thread.people) ? { people: read.thread.people ?? shown.thread.people! } : {}),
-    },
-  };
+  return { ...read, project: { ...read.project, n: project }, thread: { ...read.thread, n: read.thread.n || shown.thread.n, who: read.thread.who.length ? read.thread.who : shown.thread.who, ...(read.thread.people ?? shown.thread.people ? { people: read.thread.people ?? shown.thread.people! } : {}) } };
 }

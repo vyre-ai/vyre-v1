@@ -490,7 +490,9 @@ export function createToolSession(deps: CallDeps): ToolSession {
           const { askFirst: _a, mustAsk: _m, askable: _k, ...readSeed } = seed;
           const look = versioned.peek(id, o);
           try {
-            const res = await deps.invoke(look.cap as CapName, look.input, { ...readSeed, ownLook: { cap: t.cap, input: given } });
+            const ownLook = { cap: t.cap, input: given };
+            const res = await deps.invoke(look.cap as CapName, look.input, { ...readSeed, ownLook });
+            seed.lookedFirst = ownLook;
             const n = res.status === "ok" ? versioned.now(res.output, ctx.turnStartedAt) : null;
             if (n) {
               if (versioned.kind === "file") {

@@ -1,0 +1,1 @@
+- When a question changes while you have it open, Allow is refused and the card shows the new version. You always allow what you read.

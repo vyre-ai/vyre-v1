@@ -7,6 +7,8 @@ import type { ForumCtx, PostRow, Where } from "../projections.ts";
 import { postOut } from "./read.ts";
 import { checkFiles, keepFiles } from "./files.ts";
 import type { FileIn } from "./files.ts";
+import { announce } from "./announce.ts";
+import { cleanChoices, keepChoices } from "./choices.ts";
 import { checkedJobs, hasSkill, keep, ownSkill, writtenBy } from "./teach.ts";
 import type { Job, Teaching } from "./teach.ts";
 
@@ -15,6 +17,7 @@ interface Words {
   more?: string;
   mark?: "idea" | "fun";
   files?: FileIn[];
+  choices?: string[];
 }
 
 /** Keys and passwords are removed here, before the text reaches the database. */
@@ -25,18 +28,12 @@ function words(ctx: ForumCtx, input: Words): { body: string; more: string | null
   return { body, more };
 }
 
-/** Events carry ids only, and reach the same people the post does. */
-function announce(ctx: ForumCtx, r: PostRow, name: "forum.posted" | "forum.reacted"): void {
-  const vis = r.place === "everyone" ? "space" : r.place === "project" ? "participants" : "private";
-  const subject = r.place === "project" ? `project/${r.project_id}` : r.id;
-  ctx.emit(name, subject, { postId: r.id, rootId: r.root_id, ...(r.project_id ? { projectId: r.project_id } : {}) }, { vis });
-}
-
 async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Words, teaching: Teaching) {
   const person = personOf(ctx);
   await mayWriteTo(ctx, to);
   const text = words(ctx, input);
   const files = checkFiles(ctx, input.files);
+  const choices = cleanChoices(ctx, input.choices);
   const by = await writtenBy(ctx);
   const at = ctx.now();
   const id = mintId("pst", at).replaceAll("-", "");
@@ -76,6 +73,7 @@ async function save(ctx: ForumCtx, to: Where, under: PostRow | null, input: Word
     r.mark,
   );
   await keepFiles(ctx, r.id, files);
+  keepChoices(ctx, r.id, choices);
   keep(ctx, r.root_id, at, by.model, teaching);
   if (under) ctx.db.run("UPDATE forum_post SET active_at = ? WHERE id = ?", at, r.root_id);
   announce(ctx, r, "forum.posted");

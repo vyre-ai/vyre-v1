@@ -124,17 +124,21 @@ const SEND = (key: string) => ({
 });
 /** who the send body ran as, per call */
 const ranAs: { cap: string; principal: string; actingFor: string | undefined; run: string | undefined; trusted: boolean }[] = [];
+/** the step's mark the send body got, per call */
+const marks: (string | undefined)[] = [];
 const sendHandler = (async (
   ctx: {
     principal: { id: string };
     actingFor?: string;
     run?: string;
+    once?: string;
     depth?: number;
     forwarded?: boolean;
     call(cap: string, input: unknown): Promise<unknown>;
   },
   input: { subject: string; text: string; idempotencyKey: string },
 ) => {
+  marks.push(ctx.once);
   ranAs.push({ cap: "mail.send", principal: ctx.principal.id, actingFor: ctx.actingFor, run: ctx.run, trusted: isSystemCall(ctx as never) });
   const out = (await ctx.call("resend.send_email", {
     mailboxId: MAILBOX,
@@ -146,6 +150,15 @@ const sendHandler = (async (
   })) as { providerId: string };
   return { status: "sent", messageId: "eml_a1b2c3", providerId: out.providerId };
 }) as never;
+
+/** A step of an automation that is set to ask first: it sends the mail with the mark the engine gave the step. */
+const stepCap = {
+  name: "example.step", v: 1, permission: null, level: "view", resource: { type: "space" }, idempotency: "natural", effects: "read", risk: "low",
+  emits: [], examples: [], surfaces: {}, input: {}, output: {}, errors: [], summary: "Sends a mail as a step",
+} as unknown as CapabilityDef;
+const stepRoute = { method: "POST", path: "/v1/example/step", cap: "example.step", v: 1, effects: "read" as const };
+const stepHandler = (async (ctx: { call(cap: string, input: unknown, opts: unknown): Promise<unknown> }) =>
+  ctx.call("mail.send", SEND("run_a:mail:1"), { step: { automationId: "aut_a1b2c3", nodeId: "mail", defHash: "h", ask: true, once: "run_a:mail" } })) as never;
 
 async function boot(dir: string, net: ReturnType<typeof resend>): Promise<Daemon> {
   let token = "";
@@ -181,7 +194,7 @@ async function boot(dir: string, net: ReturnType<typeof resend>): Promise<Daemon
           }
         : { space: CORE_SPACE, principal: { kind: "person", id: OLIVIA }, device: "test-device" };
     },
-    extra: { handlers: { "mail.send": sendHandler } },
+    extra: { caps: [stepCap], routes: [stepRoute], handlers: { "mail.send": sendHandler, "example.step": stepHandler } },
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, tick: 3_600_000 },
   });
   token = d.token;
@@ -511,6 +524,26 @@ test("daemon.gate: the profile's one-press switch gives a member no more than th
     assert.deepEqual(agentRule(), written);
     // an admin still moves a plain rule of their own from the profile
     assert.equal((await call(d, "/v1/gate/agent_lines/set", { agentId: AGENT, act: "delete", asks: false })).status, 200);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("daemon.gate: a step's held mail goes out on the yes with the step's own mark, so a later try knows who has it", async () => {
+  const net = resend();
+  const d = await boot(seededDir(), net);
+  marks.length = 0;
+  try {
+    const first = await call(d, "/v1/example/step", {});
+    const said = JSON.stringify(await first.clone().json());
+    const [hold] = holds(d);
+    assert.ok(hold, `the step's mail waits for a yes: ${first.status} ${said}`);
+    assert.deepEqual(marks, [], "nothing ran before the yes");
+    const task = (d.db!.all("SELECT task_id FROM gate_holds WHERE id = ?", hold.id)[0] as { task_id: string }).task_id;
+    const released = await call(d, "/v1/gate/release", { holdId: hold.id, taskId: task, approvalToken: approvalFor(hold, task) });
+    assert.equal(released.status, 200, JSON.stringify(await released.clone().json()));
+    assert.deepEqual(marks, ["run_a:mail"]);
+    assert.equal(net.emails.length, 1);
   } finally {
     await d.stop();
   }

@@ -3,9 +3,9 @@ export type OlderId =
   | "computers" | "backups" | "export" | "keys" | "services" | "ai-tools" | "teams" | "general" | "models" | "ai-see" | "approvals"
   | "signin-rules" | "email" | "signin" | "network" | "speed" | "profile" | "appearance" | "notifications" | "ai"
   /* one thing, on the page of the app as it was that opens it */
-  | `automation:${string}` | `run:${string}` | `thread:${string}` | `project:${string}` | `file:${string}` | `folder:${string}` | `conversation:${string}`
+  | `automation:${string}` | `run:${string}` | `thread:${string}` | `project:${string}` | `file:${string}` | `conversation:${string}`
   /* a page of the app as it was, behind a window's "More" (more.ts) */
-  | "chat-all" | "tasks" | "mail-new" | "dial" | "calendar" | "files-all" | "records" | "record-types" | "new-project"
+  | "chat-all" | "tasks" | "mail-new" | "dial" | "calendar" | "records" | "record-types" | "new-project"
   | "vault-all" | "vault-requests" | "connect-app" | "automations-all" | "forms" | "sites" | "templates"
   | "numbers" | "people" | "requests" | "roles" | "audit" | "spend";
 

@@ -55,18 +55,19 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
   return out;
 }
 
+/** An answered request whose result is known is one quiet line where it was asked. */
+export const settled = (messages: Message[], result: (task: string) => string | undefined): Message[] =>
+  messages.map((m) => {
+    const text = m.k === "ask" && !m.answered && m.task ? result(m.task) : undefined;
+    return text ? { k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text } : m;
+  });
+
 /** The requests still waiting. `gone` is true for one that is decided, or not read yet (a decided one must not flash up with live buttons). */
-export const openAsks = (
-  messages: Message[],
-  gone: (task: string) => boolean = () => false,
-): Extract<Message, { k: "ask" }>[] =>
-  messages.filter(
-    (m): m is Extract<Message, { k: "ask" }> => m.k === "ask" && !m.answered && !(m.task && gone(m.task)),
-  );
+export const openAsks = (messages: Message[], gone: (task: string) => boolean = () => false): Extract<Message, { k: "ask" }>[] =>
+  messages.filter((m): m is Extract<Message, { k: "ask" }> => m.k === "ask" && !m.answered && !(m.task && gone(m.task)));
 
 /** The main chat when it matches: it is not one of the groups. */
-export const mainOf = (threads: Thread[], filter: string): Thread | undefined =>
-  threads.find((t) => t.main && matches(t, filter));
+export const mainOf = (threads: Thread[], filter: string): Thread | undefined => threads.find((t) => t.main && matches(t, filter));
 
 export interface Groups {
   needs: Thread[];
@@ -110,11 +111,7 @@ export function sparkPoints(v: number[], w: number, h: number): string {
   const lo = Math.min(...v);
   const hi = Math.max(...v);
   const sp = hi - lo || 1;
-  return v
-    .map(
-      (q, j) => `${(1 + (j / (v.length - 1)) * (w - 2)).toFixed(1)},${(2 + (1 - (q - lo) / sp) * (h - 4)).toFixed(1)}`,
-    )
-    .join(" ");
+  return v.map((q, j) => `${(1 + (j / (v.length - 1)) * (w - 2)).toFixed(1)},${(2 + (1 - (q - lo) / sp) * (h - 4)).toFixed(1)}`).join(" ");
 }
 
 export const initial = (name: string): string => (name.trim()[0] ?? "?").toUpperCase();
@@ -142,12 +139,7 @@ export function localizeThread(t: Thread, now: number, zone: string): Thread {
 /** Items that carry `ts` get their day word and clock time from it. Others are left as they are. */
 export function localizeView(v: ThreadView, now: number, zone: string): ThreadView {
   if (!v.messages.some((m) => m.ts !== undefined)) return v;
-  return {
-    ...v,
-    messages: v.messages.map((m) =>
-      m.ts === undefined ? m : { ...m, day: dayWord(m.ts, now, zone), at: clockIn(m.ts, zone) },
-    ),
-  };
+  return { ...v, messages: v.messages.map((m) => (m.ts === undefined ? m : { ...m, day: dayWord(m.ts, now, zone), at: clockIn(m.ts, zone) })) };
 }
 
 /** The first message the person has not read: the `unread` newest of the thread's messages (open asks are not in the list). Nothing when none are unread or all are. */
@@ -161,34 +153,11 @@ export function firstUnread(messages: Message[], unread: number | undefined): st
 /** The head when nothing live answers it: the project is named by what is known (GAPS.md), never by invented numbers. */
 export const headFor = (project: string, th: Thread): RoomHead =>
   project.startsWith("c:")
-    ? {
-        project: { id: project, name: th.name, short: th.name },
-        faces: th.faces,
-        thread: { id: th.id, name: th.name },
-        solo: true,
-      }
-    : {
-        project: { id: project, name: "Project", short: "Project" },
-        faces: th.faces,
-        thread: { id: th.id, name: th.name },
-      };
+    ? { project: { id: project, name: th.name, short: th.name }, faces: th.faces, thread: { id: th.id, name: th.name }, solo: true }
+    : { project: { id: project, name: "Project", short: "Project" }, faces: th.faces, thread: { id: th.id, name: th.name } };
 
 /** What a thread's view looks like to the eye: its messages (with open asks and answers) and what is being said, to tell a re-read that found something new from one that did not. */
-export const viewSig = (v: ThreadView | null): string =>
-  v
-    ? v.messages
-        .map(
-          (m) =>
-            m.id +
-            (m.k === "ask" && m.answered ? "!" : "") +
-            (m.k === "m"
-              ? (m.replies ? "+" + m.replies.count : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts])
-              : ""),
-        )
-        .join("|") +
-      "#" +
-      (v.live?.text ?? "")
-    : "";
+export const viewSig = (v: ThreadView | null): string => (v ? v.messages.map((m) => m.id + (m.k === "ask" && m.answered ? "!" : "") + (m.k === "m" ? (m.replies ? "+" + m.replies.count : "") + JSON.stringify([m.text, m.edited, m.pinned, m.hearts]) : "")).join("|") + "#" + (v.live?.text ?? "") : "");
 
 /** The colleague in a chat that is just the two of you: no agent in it, and one person besides you. Else "". */
 export function colleagueOf(faces: readonly string[], people: readonly string[] | undefined, me: string): string {

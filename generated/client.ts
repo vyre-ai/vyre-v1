@@ -1213,6 +1213,8 @@ export function createClient(transport: Transport) {
       update: call("forms.update", 1),
     },
     forum: {
+      choose: call("forum.choose", 1),
+      did: call("forum.did", 1),
       feed: call("forum.feed", 1),
       file: call("forum.file", 1),
       get: call("forum.get", 1),
@@ -2789,8 +2791,11 @@ export function createClient(transport: Transport) {
       delete: call("sessions.delete", 1),
       get: call("sessions.get", 1),
       import: call("sessions.import", 1),
+      learn: call("sessions.learn", 1),
       list: call("sessions.list", 1),
+      old_work: call("sessions.old_work", 1),
       rename: call("sessions.rename", 1),
+      settle_work: call("sessions.settle_work", 1),
     },
     settings: {
       contact: {
@@ -3117,6 +3122,7 @@ export function createClient(transport: Transport) {
       configure: call("talk.configure", 1),
       connect: call("talk.connect", 1),
       disconnect: call("talk.disconnect", 1),
+      read_aloud: call("talk.read_aloud", 1),
       session: call("talk.session", 1),
       session_end: call("talk.session_end", 1),
       space: {

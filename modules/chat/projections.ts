@@ -244,6 +244,13 @@ const NEVER_SCHEMA = readFileSync(new URL("./migrations/0014_never_by.sql", impo
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const RESULT_SCHEMA = readFileSync(new URL("./migrations/0019_thread_result.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const MAIN_SCHEMA = readFileSync(new URL("./migrations/0013_agent_main.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -352,6 +359,11 @@ export function ensure(db: Db): void {
     for (const stmt of NEVER_SCHEMA) db.run(stmt);
   }
   try {
+    db.all("SELECT result FROM chat_thread WHERE id = ?", "probe");
+  } catch {
+    for (const stmt of RESULT_SCHEMA) db.run(stmt);
+  }
+  try {
     db.all("SELECT origin FROM chat_level_from WHERE thread = ?", "probe");
   } catch {
     for (const stmt of LEVEL_SCHEMA) db.run(stmt);
@@ -424,6 +436,8 @@ export interface ThreadRec {
   reach: "project" | "people";
   closedBy?: string;
   closedHow?: "person" | "work_done";
+  /** What came out of it, in the words of whoever closed it. */
+  result?: string;
   /** Set on the tombstone of a reply chain that was folded into this other thread. */
   foldedInto?: string;
   /** The person's own choice of where agents reply (null column: the default of the kind of chat). */
@@ -459,6 +473,7 @@ export function threadOf(r: Row): ThreadRec {
   set("closedBy", optStr(r["closedBy"]));
   const how = optStr(r["closedHow"]);
   if (how === "person" || how === "work_done") o.closedHow = how;
+  set("result", optStr(r["result"]));
   set("foldedInto", optStr(r["foldedInto"]));
   if (r["repliesIn"] !== null && r["repliesIn"] !== undefined) o.repliesIn = Number(r["repliesIn"]) === 1;
   return o;
@@ -768,6 +783,7 @@ export function threadOut(db: Db, t: ThreadRec): Record<string, unknown> {
   if (t.projectId !== undefined) out["reach"] = t.reach;
   set("closedBy", t.closedBy);
   set("closedHow", t.closedHow);
+  set("result", t.result);
   set("foldedInto", t.foldedInto);
   const stat = (db.all(
     'SELECT COUNT(*) AS n, MAX("createdAt") AS last FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL',

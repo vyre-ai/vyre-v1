@@ -3,6 +3,7 @@
 // DECISION: project roles write grants through access.share with source 'project:<id>' (Lead = manage, Member = edit, Reviewer = view plus edit on tasks assigned to them, Guest = view) and revoke by that source.
 // DECISION: stages are an ordered multichoice field on the project; a task keeps its stage key as text, because stages differ per project.
 // DECISION: assigned, reviewer and approver are principal strings ('usr_...', 'agt_...', 'grp_...', 'rol_...', 'aut_...'), because a slot may hold a person, agent, group, role or automation.
+import { PROJECT_MARKS } from "../lib/project-marks.ts";
 import {
   create,
   defineManifest,
@@ -26,6 +27,8 @@ const stageKey = t.str({ pattern: "^[a-z][a-z0-9_]*$", examples: ["draft"] });
 const proposalId = t.id("csc");
 
 const health = t.enm("on", "risk", "off", "hold", "done");
+// the small picture a project is known by where there is no room for words; the app draws it, so only its name is kept
+const mark = t.enm(...PROJECT_MARKS);
 const linkKind = t.enm(
   "record",
   "file",
@@ -152,6 +155,7 @@ const projectRow = t.obj({
   health: t.opt(health),
   healthSetBy: t.opt(principal),
   healthSetAt: t.opt(t.ts()),
+  mark: t.opt(mark),
   archivedAt: t.opt(
     t.ts({ description: "Set when the project is archived: it is left out of the lists and still opens" }),
   ),
@@ -370,6 +374,10 @@ export default defineManifest({
     }),
     ev("project.health_set", "A manager set how the project stands, or went back to the automatic reading", {
       p: { projectId: id.project, health: t.opt(health), previous: t.opt(health), by: t.str() },
+      subject: ["project", "/projectId"],
+    }),
+    ev("project.mark_set", "A manager picked the project's mark, or took it off", {
+      p: { projectId: id.project, mark: t.opt(mark), by: t.str() },
       subject: ["project", "/projectId"],
     }),
     ev(
@@ -775,14 +783,14 @@ export default defineManifest({
     // ---- how it stands, the update's draft, the crew
     write(
       "projects.set",
-      "Set how the project stands (On track, At risk, Off track, On hold or Done) by hand, or null to go back to the reading from the late tasks; audited, and the Overview says who set it",
+      "Set how the project stands (null: from its late tasks), or its mark, a small picture (null: none)",
       {
-        in: { projectId: id.project, health: t.nullable(health) },
-        out: { health: t.opt(health), setBy: t.opt(principal), at: t.opt(t.ts()) },
+        in: { projectId: id.project, health: t.opt(t.nullable(health)), mark: t.opt(t.nullable(mark)) },
+        out: { health: t.opt(health), setBy: t.opt(principal), at: t.opt(t.ts()), mark: t.opt(mark) },
         on: ["project", "/projectId"],
         level: "manage",
         audit: "always",
-        emits: ["project.health_set"],
+        emits: ["project.health_set", "project.mark_set"],
         tool: "records",
         errors: ["validation.bad_input"],
       },
@@ -833,7 +841,7 @@ export default defineManifest({
     // ---- links
     read(
       "projects.links.list",
-      "What is linked to a project (records, files, chats, tasks, artifacts, mail threads, calendar events, pull requests, commits, CI runs, web addresses), each with its state read live from the source, and the rules that link by themselves",
+      "What is linked to a project (records, files, chats, tasks, mail, events, pull requests, CI runs, web addresses), each with its live state, and the rules that link by themselves",
       {
         in: { projectId: id.project, kind: t.opt(linkKind) },
         out: { links: t.arr(linkRow), rules: t.arr(ruleRow) },
@@ -914,7 +922,7 @@ export default defineManifest({
     ),
     write(
       "projects.overview_doc.save",
-      "Save the whole Overview page from the editor, as Markdown (or blocks); baseRev is the revision it was opened at, and a page changed since says so instead of overwriting",
+      "Save the whole Overview page, as Markdown (or blocks); baseRev is the revision it was opened at; a page changed since is not overwritten",
       {
         in: {
           projectId: id.project,
@@ -933,7 +941,7 @@ export default defineManifest({
     ),
     write(
       "projects.overview_edit",
-      "Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author; an agent's edit leaves one quiet line in the project channel",
+      "Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author",
       {
         in: { projectId: id.project, ops: t.arr(pageOp), baseRev: t.opt(t.int({ minimum: 0 })) },
         out: { rev: t.int({ minimum: 1 }), summary: t.str(), blocks: t.arr(pageBlock) },

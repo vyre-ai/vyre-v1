@@ -1,0 +1,1 @@
+- Cutting a beta is one command: it picks the next number and writes What's new from what went in.

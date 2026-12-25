@@ -13,6 +13,7 @@ import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
 import { allSkipped, greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
 import { capTimesFor, withPatternSlow } from "./lib/slow-list.mjs";
 import { testEnv } from "./lib/test-env.mjs";
+import { ownTmp } from "./lib/own-tmp.mjs";
 import type { SlowEntry } from "./slow-check.ts";
 
 // Ruling 52 (P-CI_31): 30 s, was 20 s. Cold pass caches on the new hosts and hosted runners made real 20-22 s UI files hit the old cap; CI hygiene only, speed budgets stay on v1-perf (ruling 46).
@@ -47,7 +48,9 @@ export function breakdown(out: string, top = 5): { name: string; ms: number }[] 
 /** Runs one test file in its own node process. Fails (overCap) if it runs past capMs, even when every test passed. */
 export function runFile(file: string, opts: { cwd?: string; capMs?: number } = {}): Promise<RunResult> {
   // the environment of a test file is built in scripts/lib/test-env.mjs, shared with test-run.mjs so the two runners cannot drift
-  const env: NodeJS.ProcessEnv = testEnv(process.env);
+  const base: NodeJS.ProcessEnv = testEnv(process.env);
+  const tmp = ownTmp(base);
+  const env: NodeJS.ProcessEnv = tmp.env;
   // Ruling 21 (same rule as test-run.mjs): .tsx files, and .ts files that opt in with `// @tsx`, run through the tsx loader with react-native mapped to react-native-web.
   const cwd0 = opts.cwd ?? process.cwd();
   const tsx =
@@ -99,6 +102,7 @@ export function runFile(file: string, opts: { cwd?: string; capMs?: number } = {
       if (!(await killGroup(p)))
         leftover ||= `\n${file}: some of its processes were still there 5 s after the file ended\n`;
       out += leftover;
+      tmp.drop();
       const ms = Date.now() - t0;
       overCap = overCap || ms > capMs;
       const rows = breakdown(out);

@@ -3,12 +3,15 @@
 import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
 import { add, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
+import { atList, atNames } from "../at-list.ts";
 import { knownFor, preview } from "./known.ts";
-import { patch } from "./morph.ts";
+import { patch } from "../morph.ts";
 import { beat, measure, rise, settle } from "./motion.ts";
-import { composer, idsOnPage, render, sameRows, type View } from "./render.ts";
+import { authorOf, composer, idsOnPage, render, sameRows, type View } from "./render.ts";
 import { createSender, keyOf, type Held, type To } from "./send.ts";
+import { pick } from "./choices.ts";
 import { hint, openers } from "./says.ts";
+import { createNow } from "./now.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
 export type { Surface, SurfaceCtx };
@@ -28,13 +31,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   /** where Back goes, and how far down the person was there */
   const trail: { at: string; top: number }[] = [];
   const v: View = {
-    who: {
-      me: "",
-      names: new Map(),
-      projects: new Map(),
-      now: ctx.now(),
-      scope: ctx.id && !isPost(ctx.id) ? ctx.id : "",
-    },
+    who: { me: "", names: new Map(), pages: new Set(), projects: new Map(), now: ctx.now(), scope: ctx.id && !isPost(ctx.id) ? ctx.id : "" },
     at: isPost(ctx.id) ? ctx.id : "",
     posts: null,
     more: false,
@@ -62,11 +59,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   if (known.me) recall();
   /** the post that opened or closed the page now being drawn */
   let turn = "";
-  /** a reply's page has just arrived, with what it answers above it */
-  let centre = false;
+  let centre = false; // a reply's page has just arrived, with what it answers above it
 
   el.classList.add("v2-forum");
-  el.innerHTML = `<div class="f-fd"><div class="f-find"><input type="search" aria-label="Search the Forum" placeholder="Search" maxlength="200"></div><div class="f-body"></div><div class="f-comp" hidden>${composer}</div></div>`; // standard-ok: constant markup
+  el.innerHTML = `<div class="f-fd"><div class="f-now" hidden></div><div class="f-jobs" hidden></div><div class="f-find"><input type="search" aria-label="Search the Forum" placeholder="Search" maxlength="200"></div><div class="f-body"></div><div class="f-comp" hidden>${composer}</div></div>`; // standard-ok: constant markup
   const body = el.querySelector(".f-body") as HTMLElement;
   const box = el.querySelector(".f-comp") as HTMLElement;
   const field = box.querySelector("textarea") as HTMLTextAreaElement;
@@ -75,6 +71,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   const chips = box.querySelector(".f-chips") as HTMLElement;
   const readers = box.querySelector(".f-who") as HTMLElement;
   const files = createFiles(el, () => ctx);
+  const now = createNow(el.querySelector(".f-now") as HTMLElement, el.querySelector(".f-jobs") as HTMLElement, () => ctx, (ids) => {
+    v.who.pages = ids;
+    draw();
+  });
   let picked: Picked[] = [];
   // what is typed is published where it was typed, so each page keeps its own words and files; only the front one's are in the box
   const drafts = new Map<string, { text: string; files: Picked[] }>();
@@ -104,14 +104,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     const top = to ?? el.scrollTop;
     // the page is drawn afresh, so the button the keyboard is on is found again
     const on = el.ownerDocument.activeElement;
-    const held =
-      on && body.contains(on)
-        ? ["data-a", "data-k", "data-open"]
-            .map((n) => (on.hasAttribute(n) ? `[${n}="${CSS.escape(on.getAttribute(n)!)}"]` : ""))
-            .join("")
-        : "";
+    const held = on && body.contains(on) ? ["data-a", "data-k", "data-open"].map((n) => (on.hasAttribute(n) ? `[${n}="${CSS.escape(on.getAttribute(n)!)}"]` : "")).join("") : "";
     // measured where the person saw it, before anything is scrolled or changed
     const before = measure(el, body);
+    now.draw(!v.at, v.who.scope ? new Set((v.posts ?? []).flatMap((p) => [p.by.id, ...p.latest.map((x) => x.by.id)])) : null);
     patch(body, render(v));
     files.fill();
     if (held) body.querySelector<HTMLElement>(held)?.focus({ preventScroll: true });
@@ -136,13 +132,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
 
   /** What waits to be posted, and who will be able to open it: said before it is sent. */
   const drawPicked = () => {
-    chips.innerHTML = picked.length
-      ? fileChipsHtml(
-          picked.map((f) => f.name),
-          "data-a",
-          "drop",
-        )
-      : ""; // standard-ok: fileChipsHtml puts every value through esc()
+    chips.innerHTML = picked.length ? fileChipsHtml(picked.map((f) => f.name), "data-a", "drop") : ""; // standard-ok: fileChipsHtml puts every value through esc()
     readers.hidden = !picked.length;
     readers.textContent = openers(v);
   };
@@ -172,9 +162,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     const at = v.at;
     const q = at ? "forum.get" : "forum.feed";
     const words = search.value.trim();
-    const input = at
-      ? { postId: at }
-      : { limit, ...(v.who.scope ? { projectId: v.who.scope } : {}), ...(words ? { q: words } : {}) };
+    const input = at ? { postId: at } : { limit, ...(v.who.scope ? { projectId: v.who.scope } : {}), ...(words ? { q: words } : {}) };
     const take = (answer: unknown) => {
       if (!alive || v.at !== at || (!at && words !== search.value.trim())) return;
       v.failed = answer ? "" : "The Forum did not answer.";
@@ -205,19 +193,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     }
     if (!alive || v.at !== at) return;
     draw();
-    unwatch = ctx.data.watch(q, input, (a) => {
-      take(a);
-      draw();
-    });
+    unwatch = ctx.data.watch(q, input, (a) => { take(a); draw(); });
   };
 
   /** Show another page at once from what is already known, with the pressed post travelling to its new place. */
   const open = (id: string, scope = v.who.scope): void => {
-    const next = id
-      ? known.pages.get(id)
-        ? { page: known.pages.get(id)!, answers: undefined }
-        : preview(id, v.posts, v.page)
-      : null;
+    const next = id ? (known.pages.get(id) ? { page: known.pages.get(id)!, answers: undefined } : preview(id, v.posts, v.page)) : null;
     turn = `p:${id || v.at}`;
     move(id, scope);
     v.page = next?.page ?? null;
@@ -247,8 +228,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   };
 
   /** What the box of a page holds, in front or kept for later. */
-  const boxAt = (to: To): Held =>
-    inFront(to) ? { text: field.value, files: picked } : (drafts.get(keyOf(to)) ?? { text: "", files: [] });
+  const boxAt = (to: To): Held => (inFront(to) ? { text: field.value, files: picked } : (drafts.get(keyOf(to)) ?? { text: "", files: [] }));
   const setBox = (to: To, text: string, files: Picked[]): void => {
     if (!inFront(to)) return void drafts.set(keyOf(to), { text, files });
     field.value = text;
@@ -304,37 +284,23 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
 
   const press = async (a: string, k: string, on: boolean): Promise<void> => {
     switch (a) {
-      case "back":
-        return back();
-      case "retry":
-        return show();
-      case "older":
-        limit += PAGE;
-        return show();
-      case "all":
-        v.allReplies = true;
-        break;
-      case "long":
-        v.open.add(k);
-        break;
-      case "stamp":
-        v.stamp = v.stamp === k ? "" : k;
-        break;
-      case "link":
-        return go(k);
-      case "like":
-        return like(k, on);
+      case "back": return back();
+      case "retry": return show();
+      case "older": limit += PAGE; return show();
+      case "all": v.allReplies = true; break;
+      case "long": v.open.add(k); break;
+      case "stamp": v.stamp = v.stamp === k ? "" : k; break;
+      case "link": return go(k);
+      case "face": return ctx.onOpen({ kind: "team", id: authorOf(v, k), view: "work" });
+      case "like": return like(k, on);
+      case "pick": return pick(v, { send: (i) => ctx.data.act("forum.choose", i), draw: () => draw(), show, failed: (e) => void fail("pick", e) }, k, on);
       case "reply":
         await go(k);
         if (!box.hidden) field.focus({ preventScroll: true });
         return;
-      case "send":
-        return sendBox();
-      case "attach":
-        return attach();
-      case "drop":
-        picked = picked.filter((_, i) => i !== Number(k));
-        return drawPicked();
+      case "send": return sendBox();
+      case "attach": return attach();
+      case "drop": picked = picked.filter((_, i) => i !== Number(k)); return drawPicked();
     }
     draw();
   };
@@ -342,54 +308,30 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   const click = (e: Event) => {
     const t = e.target as Element;
     const b = t.closest("[data-a]") as HTMLElement | null;
-    if (b?.dataset["a"] === "save") {
-      e.preventDefault();
-      return void files.save(b.dataset["k"]!, b.dataset["f"]!).catch((x) => fail("download", x));
-    }
-    if (b) {
-      e.preventDefault();
-      return void press(b.dataset["a"]!, b.dataset["k"] ?? "", b.dataset["on"] === "1");
-    }
+    if (b?.dataset["a"] === "save") { e.preventDefault(); return void files.save(b.dataset["k"]!, b.dataset["f"]!).catch((x) => fail("download", x)); }
+    if (b) { e.preventDefault(); return void press(b.dataset["a"]!, b.dataset["k"] ?? "", b.dataset["on"] === "1"); }
     const op = t.closest("[data-open]") as HTMLElement | null;
-    if (op && !t.closest(".f-card") && !String(el.ownerDocument.getSelection() ?? ""))
-      return void go(op.dataset["open"]!);
-    if (v.stamp && !t.closest(".f-card")) {
-      v.stamp = "";
-      draw();
-    }
+    if (op && !t.closest(".f-card") && !String(el.ownerDocument.getSelection() ?? "")) return void go(op.dataset["open"]!);
+    if (v.stamp && !t.closest(".f-card")) { v.stamp = ""; draw(); }
   };
   const key = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (e.isComposing) return; // Enter that picks a word in Japanese or Chinese typing is not ours
-    if (t === field && e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      return sendBox();
-    }
-    if (e.key === "Enter" && t.dataset["open"] && t.tagName !== "BUTTON") {
-      e.preventDefault();
-      return void go(t.dataset["open"]);
-    }
+    if (t === field && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); return sendBox(); }
+    if (e.key === "Enter" && t.dataset["open"] && t.tagName !== "BUTTON") { e.preventDefault(); return void go(t.dataset["open"]); }
     if (e.key !== "Escape") return;
-    if (t === search && search.value) {
-      search.value = "";
-      typed();
-      e.stopPropagation();
-      return e.preventDefault();
-    }
-    if (v.stamp) {
-      v.stamp = "";
-      draw();
-    } else if (v.at) void back();
+    if (t === search && search.value) { search.value = ""; typed(); e.stopPropagation(); return e.preventDefault(); }
+    if (v.stamp) { v.stamp = ""; draw(); }
+    else if (v.at) void back();
     else return;
     e.stopPropagation();
   };
   const typed = () => {
     cancelSearch();
-    cancelSearch = ctx.later(250, () => {
-      limit = PAGE;
-      void show();
-    });
+    cancelSearch = ctx.later(250, () => { limit = PAGE; void show(); });
   };
+  // names after "@" in this surface's own box; the shell's box has its own list
+  const offAt = atList(el, (t) => t === field, atNames(ctx.data));
   search.addEventListener("input", typed);
   el.addEventListener("click", click);
   el.addEventListener("keydown", key);
@@ -408,9 +350,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     known.projects = v.who.projects;
   };
   draw();
-  const offNames = ctx.data.watch("session.principals", {}, () => {
-    void names().then(() => draw());
-  });
+  const offNames = ctx.data.watch("session.principals", {}, () => { void names().then(() => draw()); });
   void names().then(show);
 
   return {
@@ -422,12 +362,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
         const scope = isPost(next.id) ? v.who.scope : (next.id ?? "");
         if (at !== v.at) {
           if (trail.at(-1)?.at === at) void back(false, scope);
-          else {
-            trail.push({ at: v.at, top: el.scrollTop });
-            open(at, scope);
-            draw(0);
-            void show();
-          }
+          else { trail.push({ at: v.at, top: el.scrollTop }); open(at, scope); draw(0); void show(); }
           return;
         }
         move(at, scope);
@@ -461,6 +396,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       unwatch();
       cancelSearch();
       offNames();
+      offAt();
+      now.stop();
       search.removeEventListener("input", typed);
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", key);

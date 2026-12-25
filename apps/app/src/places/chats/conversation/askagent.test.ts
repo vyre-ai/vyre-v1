@@ -174,3 +174,14 @@ test("in a project nobody leads, the line also shows when no agent is in the cha
   assert.equal(nobodyLeads(channel([])), false, "not a project");
   assert.equal(unansweredOwn(channel([]), [mine], "usr_me", directory), null);
 });
+
+test("an answer to an agent's message is for that agent, so the line stays away; an answer to one that left, or only listens, does not count", () => {
+  const listening = channel([{ agentId: "agt_docs", mode: "listen" }]);
+  const theirs = msg("msg_a", { kind: "agent", id: "agt_docs" }, "Here is the draft");
+  const mine = { ...msg("msg_m1", { kind: "person", id: "usr_me" }, "Shorter please"), replyTo: "msg_a" };
+  assert.equal(unansweredOwn(listening, [theirs, mine], "usr_me", directory), null);
+  const left = msg("msg_a", { kind: "agent", id: "agt_intake" }, "Here is the draft");
+  assert.equal(unansweredOwn(listening, [left, mine], "usr_me", directory)?.messageId, "msg_m1");
+  const quiet = { ...listening, agents: [{ agentId: "agt_docs", mode: "listen", quiet: true }] } as unknown as Thread;
+  assert.equal(unansweredOwn(quiet, [theirs, mine], "usr_me", directory)?.messageId, "msg_m1");
+});

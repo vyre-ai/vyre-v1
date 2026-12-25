@@ -1,0 +1,1 @@
+A project's Activity page now reads as a story: big moments stand out, quiet check-ins fold into one line that says who did not answer, and Show earlier goes back to the start. The project's name, who leads it and how far it got stand on top of every tab.

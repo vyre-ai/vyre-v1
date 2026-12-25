@@ -33,10 +33,13 @@ export interface Claimed {
 
 export class ClaimError extends Error {
   readonly failure: ClaimFailure;
-  constructor(failure: ClaimFailure, message: string) {
+  /** The server's own error code, when it answered with one. */
+  readonly code: string | undefined;
+  constructor(failure: ClaimFailure, message: string, code?: string) {
     super(message);
     this.name = "ClaimError";
     this.failure = failure;
+    this.code = code;
   }
 }
 
@@ -69,7 +72,7 @@ export async function claimOwner(deps: ClaimDeps, i: ClaimInput): Promise<Claime
         keys,
       })) as ClaimOut;
     } catch (e) {
-      if (e instanceof CapError) throw new ClaimError(failureOf(e.code, false), e.message);
+      if (e instanceof CapError) throw new ClaimError(failureOf(e.code, false), e.message, e.code);
       throw new ClaimError("unreachable", "The Space did not answer.");
     }
     const token = out?.session?.token;

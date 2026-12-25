@@ -15,7 +15,7 @@ const PREFIX: readonly [string, string][] = [["sk-ant-", "anthropic"], ["sk-or-"
 type In = Record<string, unknown>;
 const asIn = (i: unknown): In => (i && typeof i === "object" ? (i as In) : {});
 
-const addKey = (i: unknown): unknown => {
+export const addKey = (i: unknown): unknown => {
   const x = asIn(i);
   const apiKey = String(x.key ?? "");
   const local = typeof x.address === "string" && x.address.trim() !== "";

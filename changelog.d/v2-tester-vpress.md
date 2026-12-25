@@ -1,0 +1,1 @@
+- Before a release, the browser check for a first key now presses its way from Home to the Vault, so a lost way in stops the release.

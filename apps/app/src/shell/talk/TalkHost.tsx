@@ -48,7 +48,9 @@ export function TalkSheet({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string | null>(null);
-  const provider = status?.providers.find((p) => p.key === status.provider) ?? status?.providers[0];
+  // "space" is asked for so that agents can speak, and they speak with the company's ElevenLabs key only; that key hears people too
+  const speaking = only === "space";
+  const provider = status?.providers.find((p) => p.key === (speaking ? "elevenlabs" : status.provider)) ?? status?.providers[0];
   const name = provider?.name ?? "Deepgram";
   const turnOn = async (): Promise<void> => {
     if (value.trim() === "" || busy || !provider) return;
@@ -93,10 +95,10 @@ export function TalkSheet({
         },
       ]}
     >
-      <Text style={s.lead}>Speak and your words land in the message. Nothing sends until you press Send.</Text>
+      <Text style={s.lead}>{speaking ? "Agents can hear people and answer out loud." : "Speak and your words land in the message. Nothing sends until you press Send."}</Text>
       <View style={s.provider} testID="talk-provider">
         <Text style={s.provName}>{name}</Text>
-        <Text style={s.provNote}>Transcription</Text>
+        <Text style={s.provNote}>{speaking ? "Hearing and speaking" : "Transcription"}</Text>
       </View>
       {choose ? (
         <View accessibilityRole="radiogroup" accessibilityLabel="Who this key covers" style={s.scopes}>

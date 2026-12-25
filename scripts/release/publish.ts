@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { releaseCounter } from "./version.ts";
 
 export type ApiFetch = (
   url: string,
@@ -81,6 +82,15 @@ export class GithubReleases {
       /* no body */
     }
     return { status: r.status, data };
+  }
+
+  /** The JSON an asset holds. Throws when it can not be read: nothing is decided on a guess. */
+  async readJson(a: Asset): Promise<unknown> {
+    const r = await this.call("GET", `${API}/repos/${this.repo}/releases/assets/${a.id}`, undefined, {
+      accept: "application/octet-stream",
+    });
+    if (r.status !== 200 || r.data === null) throw new Error(`could not read ${a.name} on the release (${r.status})`);
+    return r.data;
   }
 
   /** The release for a tag, or null. */
@@ -179,7 +189,7 @@ async function attach(
   gh: GithubReleases,
   rel: Release,
   files: string[],
-  o: { parallel?: number; pauseMs?: number; replaceUploaded: boolean; tag: string },
+  o: { parallel?: number; pauseMs?: number; replaceUploaded: boolean; grows?: string[]; tag: string },
 ): Promise<{ attached: string[]; skipped: string[] }> {
   const { bulk, tail } = plan(files);
   const skipped: string[] = [];
@@ -190,7 +200,7 @@ async function attach(
       return "skip";
     }
     // a finished asset with other content on a release that is already published is never overwritten; a half-written one (state not "uploaded") always is
-    if (have && !o.replaceUploaded && (have.state === undefined || have.state === "uploaded"))
+    if (have && !o.replaceUploaded && !o.grows?.includes(have.name) && (have.state === undefined || have.state === "uploaded"))
       throw new Error(
         `${o.tag} already has a release with a different ${path.basename(f)}; a published release is not replaced`,
       );
@@ -227,8 +237,39 @@ export async function publishRelease(
     ...(o.parallel === undefined ? {} : { parallel: o.parallel }),
     ...(o.pauseMs === undefined ? {} : { pauseMs: o.pauseMs }),
     replaceUploaded: false,
+    // a beta's list of apps is written twice: with the Mac app alone, then with Windows added
+    grows: o.prerelease ? ["desktop-beta.json"] : [],
     tag: o.tag,
   });
+}
+
+/** The desktop app's files and what lists them; everything else on a release belongs to the server. Each half moves at its own pace. */
+const isDesktop = (file: string): boolean => /^desktop-|\.(dmg|exe|b2)(\.|$)|\.app\.tar\.gz|^SHA256SUMS$/.test(path.basename(file));
+
+/** Leaves out the server's files, or the app's, when the release already holds a newer one: a slow older run never takes a newer one's place. */
+async function onlyNewer(gh: GithubReleases, rel: Release, channel: string, files: string[]): Promise<string[]> {
+  const halves = [
+    { manifest: `${channel}.json`, mine: (f: string) => !isDesktop(f) },
+    { manifest: `desktop-${channel}.json`, mine: isDesktop },
+  ];
+  let keep = files;
+  for (const h of halves) {
+    const file = files.find((f) => path.basename(f) === h.manifest);
+    const there = rel.assets.find((a) => a.name === h.manifest && (a.state === undefined || a.state === "uploaded"));
+    if (file === undefined || there === undefined) continue;
+    // a manifest that names no version is one every reader refuses: nothing newer is lost by replacing it
+    const counter = (doc: unknown): number | null => {
+      const d = doc as { version?: string; server?: { version?: string } };
+      const v = d.server?.version ?? d.version;
+      return v === undefined ? null : releaseCounter(v);
+    };
+    const published = counter(await gh.readJson(there));
+    const ours = counter(JSON.parse(fs.readFileSync(file, "utf8")));
+    if (published === null || ours === null || published <= ours) continue;
+    console.log(`release: ${h.manifest} on the channel is newer than this one; its files are left as they are`);
+    keep = keep.filter((f) => !h.mine(f));
+  }
+  return keep;
 }
 
 /** The rolling release a prerelease channel is read from (`channel-beta`): created on first use, its assets replaced each time, the manifest (beta.json) refreshed last. Unchanged files are left alone. */
@@ -241,7 +282,7 @@ export async function updateRolling(
     (await gh.byTag(tag)) ??
     (await gh.create({ tag, prerelease: true, notes: `Rolling release the ${o.channel} channel is read from.` }));
   rel.tag = tag;
-  return attach(gh, rel, filesIn(o.dir), {
+  return attach(gh, rel, await onlyNewer(gh, rel, o.channel, filesIn(o.dir)), {
     ...(o.parallel === undefined ? {} : { parallel: o.parallel }),
     ...(o.pauseMs === undefined ? {} : { pauseMs: o.pauseMs }),
     replaceUploaded: true,

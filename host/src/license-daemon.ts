@@ -23,6 +23,8 @@ export interface DaemonLicenseDeps {
   version: string;
   /** How many people the Space has now. */
   seats(): number;
+  /** One person on their own computer (host/src/license-free.ts). */
+  free?(): boolean;
   env: Readonly<Record<string, string | undefined>>;
   /** The guarded fetch. A test passes a stand-in. */
   fetch: LicenseFetch;
@@ -46,6 +48,7 @@ export function createDaemonLicense(d: DaemonLicenseDeps) {
     clock: d.clock,
     build,
     devFlag: devFlagFrom(d.env),
+    ...(d.free ? { free: d.free } : {}),
     ...(d.notify ? { notify: (n) => d.notify?.(n.text) } : {}),
   });
   // A development build with no address set has no way out: the Space reports offline and carries on.
@@ -53,6 +56,7 @@ export function createDaemonLicense(d: DaemonLicenseDeps) {
   const send: Send =
     d.send ?? (url === "" ? async () => Promise.reject(new Error("no license service address in this build")) : createLicenseSend({ baseUrl: url, fetch: d.fetch }));
   const activation = createActivation({ keeper, clock: d.clock, kv, rootKey: d.rootKey, send, seats: d.seats, version: d.version });
+  let last: string | null = null; // null after a start: what waited while the second person left is told once more rather than never
   return {
     keeper,
     activation,
@@ -63,7 +67,10 @@ export function createDaemonLicense(d: DaemonLicenseDeps) {
       const before = keeper.status().state;
       await activation.renewTick(o);
       const after = keeper.status().state;
-      if (after !== before && (after === "active" || after === "grace")) await d.changed?.(after);
+      // it becomes free when the second person is gone, at any time between two ticks
+      const freeNow = after === "free" && last !== "free";
+      last = after;
+      if (freeNow || (after !== before && (after === "active" || after === "grace"))) await d.changed?.(after);
     },
   };
 }

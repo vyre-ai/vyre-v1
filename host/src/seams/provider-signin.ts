@@ -31,7 +31,8 @@ export type SigninStep =
   | { state: "waiting" }
   /** `identity`: the account the provider says this is (never a secret), so signing in again to it refreshes the saved one instead of adding another. Absent when the answer names nobody. */
   | { state: "done"; fields: CredentialField[]; identity?: SigninIdentity }
-  | { state: "failed"; message: string };
+  /** `again`: the provider could not be asked just now, so the sign-in is kept and the same press can be tried once more. */
+  | { state: "failed"; message: string; again?: true };
 
 export interface ProviderSigninPort {
   has(provider: string): boolean;
@@ -45,6 +46,8 @@ export interface ProviderSigninPort {
   cancel(id: string): void;
   /** Which sign-ins are on this computer: yes or no each. Both no where the server is not the person's own computer. */
   localPresent(): { claudeCode: boolean; codex: boolean };
+  /** True where Grok cannot sign in because its command line is not installed, so only a Grok key can be offered. */
+  grokMissing(): boolean;
 }
 
 // ---- the providers' addresses
@@ -70,6 +73,8 @@ export const SIGNIN_HOSTS: Readonly<Record<SigninProvider, readonly string[]>> =
 };
 
 const TTL_MS = 15 * 60_000;
+/** A provider that is busy or down for a moment has not said no. */
+const busy = (status: number): boolean => status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 const b64url = (b: Uint8Array): string => Buffer.from(b).toString("base64url");
 const onHost = (provider: SigninProvider, raw: string): boolean => {
   try {
@@ -126,6 +131,8 @@ export interface SigninDeps {
   localSignin?: (provider: SigninProvider) => SigninStep | Promise<SigninStep>;
   /** Which sign-ins are on this computer, yes or no each (local-signin.ts); passed with localSignin. */
   localPresent?: () => { claudeCode: boolean; codex: boolean };
+  /** Whether the Grok command line is on this computer. Tests answer; the default looks along the PATH the sign-in runs with. */
+  hasGrok?: () => boolean;
 }
 
 async function postJson(
@@ -148,6 +155,10 @@ async function postJson(
   return { status: r.status, json };
 }
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+function grokOnPath(): boolean {
+  return (process.env["PATH"] ?? "/usr/bin:/bin").split(path.delimiter).some((d) => d !== "" && fs.existsSync(path.join(d, "grok")));
+}
 
 /** `grok login --device-code` in a private home. The files it leaves there are the credential, read once and deleted. */
 export function runGrokLogin(): GrokProc {
@@ -275,6 +286,9 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
       expires_in: CLAUDE.lifetimeSec,
     });
     const token = str(r.json?.["access_token"]);
+    // busy, a general error, or an answer cut off on the way: the sign-in is kept and tried again
+    if (busy(r.status) || (r.status >= 200 && r.status <= 299 && r.json === null))
+      return { state: "failed", message: `Claude did not finish the sign-in (${r.status}). Try again in a minute.`, again: true };
     if (r.status < 200 || r.status > 299 || token === "")
       return {
         state: "failed",
@@ -323,7 +337,8 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
       device_auth_id: f.deviceAuthId,
       user_code: f.userCode,
     });
-    if (polled.status === 403 || polled.status === 404) return { state: "waiting" };
+    const cut = (x: { status: number; json: unknown }): boolean => x.status >= 200 && x.status <= 299 && x.json === null;
+    if (polled.status === 403 || polled.status === 404 || busy(polled.status) || cut(polled)) return { state: "waiting" };
     const authCode = str(polled.json?.["authorization_code"]);
     if (polled.status < 200 || polled.status > 299 || authCode === "")
       return { state: "failed", message: `ChatGPT did not finish the sign-in (${polled.status}). Start again.` };
@@ -337,6 +352,7 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
     const access = str(ex.json?.["access_token"]),
       refresh = str(ex.json?.["refresh_token"]),
       idToken = str(ex.json?.["id_token"]);
+    if (busy(ex.status) || cut(ex)) return { state: "waiting" };
     if (ex.status < 200 || ex.status > 299 || access === "" || refresh === "")
       return { state: "failed", message: "ChatGPT approved the sign-in but did not hand over a token. Start again." };
     // the file `codex login` writes, in the place the CLI reads it from
@@ -406,6 +422,7 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
   return {
     has: (provider) => provider === "claude-code" || provider === "codex" || provider === "grok",
     localPresent: () => deps.localPresent?.() ?? { claudeCode: false, codex: false },
+    grokMissing: () => !(deps.hasGrok ?? grokOnPath)(),
     active: (id) => flows.has(id),
     async start({ id, provider, person, local }) {
       sweep();
@@ -448,18 +465,18 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
               ? await finishCodex(f)
               : await finishGrok(f);
       } catch (e) {
-        out = {
-          state: "failed",
-          message:
-            e instanceof Error && /ENOTFOUND|ECONN|fetch failed/i.test(e.message)
-              ? "The provider could not be reached. Try again."
-              : "The sign-in did not finish. Start again.",
-        };
+        // a dropped network is not an answer: a sign-in that is being waited for goes on waiting, a pasted code can be tried again
+        const dropped = e instanceof Error && /ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|aborted/i.test(e.message);
+        out = !dropped
+          ? { state: "failed", message: "The sign-in did not finish. Start again." }
+          : f.provider === "claude-code"
+            ? { state: "failed", message: "The provider could not be reached. Try again.", again: true }
+            : { state: "waiting" };
       }
       if (out.state === "done") {
         f.done = true;
         f.result = out;
-      } else if (out.state === "failed") {
+      } else if (out.state === "failed" && !out.again) {
         f.done = true;
         flows.delete(id);
       }

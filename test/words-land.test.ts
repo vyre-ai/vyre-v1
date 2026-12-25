@@ -1,7 +1,8 @@
 // Who reads the words an agent writes, in a company that has guests (host/src/gateway/words-land.ts, lib/closed-words.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withPages, wordsLand } from "../host/src/gateway/words-land.ts";
+import { goalLand, withPages, wordsLand } from "../host/src/gateway/words-land.ts";
+import { goalHeld } from "../host/src/daemon/lands-on.ts";
 import { membersIn, openersOf, readersAt } from "../lib/closed-words.ts";
 import { handleOf, mayMean } from "../lib/person-handle.ts";
 import type { ClosedCtx, WordsLand } from "../lib/closed-words.ts";
@@ -95,4 +96,24 @@ test("a place or receiver worked out later may be a guest's", () => {
   assert.equal(guestReads(wordsLand({ channelId: "{{trigger.channel}}" }, SPACE, typeOf)), true);
   assert.equal(guestReads(wordsLand({ to: "{{trigger.who}}" }, SPACE, typeOf)), true);
   assert.equal(guestReads(wordsLand({ text: "Hi {{trigger.who}}" }, SPACE, typeOf)), false);
+});
+
+test("the words of a goal: a guest counts only when they help, own it, are named, or can open what it hangs on", () => {
+  const land = (held: readonly string[] | undefined, input: object = {}): WordsLand | null => goalLand({ goalId: "gol_1", title: "x y", ...input }, "gol_1", held, typeOf);
+  assert.deepEqual(readersAt(ctx(), land(["usr_ann"])), ["usr_ann", "usr_bob"], "a draft with nothing but its owner");
+  assert.equal(guestReads(land(["usr_ann", "agt_1", "rec_1"])), true, "an agent whose type is not known counts as not known");
+  assert.equal(guestReads(land(["usr_ann", "rec_1"])), false);
+  assert.equal(guestReads(land(["usr_ann", "usr_gus"])), true, "the guest helps");
+  assert.equal(guestReads(land(["usr_ann", "fld_1"])), true, "the guest can open the project or folder");
+  assert.equal(guestReads(land(["usr_ann"], { helpers: [{ kind: "person", id: "usr_gus" }] })), true, "the call itself lets the guest in");
+  assert.equal(guestReads(land(["usr_ann", "prj_gone"])), true, "what it hangs on is not known");
+  assert.equal(land(undefined), null, "no such goal");
+});
+
+test("what a goal hangs on is read with every person who helps, also before they are in its chat", () => {
+  const row = { owner: "usr_ann", helpers: JSON.stringify([{ kind: "person", id: "usr_gus" }, { kind: "agent", id: "agt_1" }]), project_id: "prj_1", thread_id: null, folder_id: "fld_1", root_task_id: null };
+  const held = (rows: object[]): readonly string[] | undefined => goalHeld({ all: () => rows } as unknown as Parameters<typeof goalHeld>[0], "gol_1");
+  assert.deepEqual(held([row]), ["usr_ann", "usr_gus", "prj_1", "fld_1"]);
+  assert.equal(held([]), undefined, "no such goal");
+  assert.equal(held([{ ...row, helpers: "broken" }]), undefined, "what can not be read is not known");
 });

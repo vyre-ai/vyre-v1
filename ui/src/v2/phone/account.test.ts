@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { viewAccount } from "./account.ts";
+import { viewHome } from "./home.ts";
 
 test("a Space whose sign-in ran out says so on its row; the others say only their name", () => {
   const html = viewAccount({ name: "Jordan Lee", email: "", away: false, spaces: [{ id: "a", n: "Northwind", current: true }, { id: "b", n: "Old Firm", current: false, here: true, signIn: true }] });
@@ -12,4 +13,23 @@ test("a Space whose sign-in ran out says so on its row; the others say only thei
 test("the face at the top is the signed-in person, not a sample one", () => {
   const html = viewAccount({ name: "Priya Shah", email: "", away: false, spaces: [] });
   assert.ok(html.split("<b>Priya Shah</b>")[0]?.includes(">P</span>"));
+});
+
+test("light, dark and like the computer: three signs with a tooltip each, the chosen one marked", () => {
+  const g = globalThis as { document?: unknown };
+  const before = g.document;
+  g.document = { documentElement: { getAttribute: (n: string) => (n === "data-look" ? "dark" : null) } };
+  try {
+    const signs = viewAccount({ name: "Priya Shah", email: "", away: false, spaces: [] }).split("data-a=\"look\"").slice(1).map((s) => s.split("</button>")[0] ?? "");
+    assert.deepEqual(signs.map((s) => /title="([^"]+)"/.exec(s)?.[1]), ["Light", "Dark", "Like the computer"]);
+    assert.deepEqual(signs.map((s) => s.includes("aria-pressed=\"true\"")), [false, true, false]);
+  } finally {
+    g.document = before;
+  }
+});
+
+test("the short list under your picture has the same three signs", () => {
+  const home = { space: "Fresh Co", needs: 0, messages: 0, cards: [], placeholder: "" } as unknown as Parameters<typeof viewHome>[0];
+  const menu = viewHome(home, "", "P", true).split("class=\"hm-mm\"")[1]?.split("class=\"scrs\"")[0] ?? "";
+  assert.deepEqual([...menu.matchAll(/data-a="look" data-to="(\w+)"/g)].map((m) => m[1]), ["light", "dark", "device"]);
 });

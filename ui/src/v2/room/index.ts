@@ -1,10 +1,15 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
-import { picksAWord } from "../keys.ts";
+import { copyCode } from "./copy.ts";
+import { filesIn } from "../drop-files.ts";
+import { atList, atNames } from "../at-list.ts";
+import { picksAWord } from '../keys.ts';
 import { onRightClick } from "../../Menu/right-click.ts";
 import { createRoom } from "./room.ts";
+import { putSecrets } from "./needs.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
+import { morph } from "../morph.ts";
 import type { Draw, Own } from "./vnode.ts";
 
 export type { Surface, SurfaceCtx } from "../surface.ts";
@@ -17,65 +22,67 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   el.appendChild(root);
 
   let shownThread: string | null = null;
+  /** Where the title is that was pressed, when it is not the room's own (a window's pill). */
+  let titleAt: (() => DOMRect | null) | null = null;
+  /** True while the room is redrawn: a field taken out by a redraw has not been left. */
+  let painting = false;
+  // Whether the reader is at the end, so that new words follow them there. Only their own scrolling up ends it, and only their own scrolling down starts it again.
+  let follow = true;
+  let lastTop = 0;
+  const look = (sc: HTMLElement): void => {
+    const left = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+    if (left < 2) follow = true;
+    else if (sc.scrollTop < lastTop) follow = false;
+    else if (sc.scrollTop > lastTop && left < 48) follow = true;
+    lastTop = sc.scrollTop;
+  };
 
   /** Faces come from the shared faces module, never from text in the tree. */
   const drawFaces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
-    if (d.kind === "face")
-      drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
+    if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
 
   const paint = (): void => {
     const active = doc.activeElement as HTMLElement | null;
     const keep = active && root.contains(active) ? active.id : "";
-    const sel =
-      active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement
-        ? [active.selectionStart, active.selectionEnd]
-        : null;
+    const sel = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
     const old = root.querySelector<HTMLElement>("#rm-scroll");
-    const atBottom = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 48;
+    if (old) look(old);
     const top = old?.scrollTop ?? 0;
-    root.replaceChildren(materialize(doc, room.tree(), drawFaces));
+    const named = !!root.querySelector("#rm-cmname");
+    painting = true;
+    // only what changed is changed: a button held down and a box being typed in stay the ones they were
+    const next = doc.createDocumentFragment();
+    next.appendChild(materialize(doc, room.tree(), drawFaces));
+    morph(root, next);
+    painting = false;
+    putSecrets(root, room.state);
 
     const field = root.querySelector<HTMLTextAreaElement>("#rm-field");
+    // a value that is already right is left alone: setting it again would move the cursor and break a half-typed character
     if (field) {
-      field.value = room.state.draft;
+      if (field.value !== room.state.draft) field.value = room.state.draft;
       grow(field);
     }
     const edit = root.querySelector<HTMLTextAreaElement>("#rm-edit");
-    if (edit) edit.value = room.state.msg?.edit?.text ?? "";
+    if (edit && edit.value !== (room.state.msg?.edit?.text ?? "")) edit.value = room.state.msg?.edit?.text ?? "";
     const filter = root.querySelector<HTMLInputElement>("#rm-filter");
-    if (filter) filter.value = room.state.menu.filter;
+    if (filter && filter.value !== room.state.menu.filter) filter.value = room.state.menu.filter;
 
     const name = root.querySelector<HTMLInputElement>("#rm-cmname");
-    if (name && keep !== "rm-cmname") {
+    const under = root.querySelector<HTMLElement>(".rm-chat.at-title");
+    if (under) place(under);
+    if (name && !named) {
       name.focus();
       name.select();
     }
 
     const want = room.takeFocus();
-    const target =
-      want === "filter"
-        ? filter
-        : want === "field"
-          ? field
-          : want === "edit"
-            ? edit
-            : want === "thread"
-              ? root.querySelector<HTMLElement>(".rm-thread")
-              : keep
-                ? root.querySelector<HTMLElement>("#" + CSS.escape(keep))
-                : null;
-    if (target) {
+    const target = want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    if (target && (want || target !== doc.activeElement)) {
       target.focus({ preventScroll: true });
-      if (
-        !want &&
-        sel &&
-        (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) &&
-        sel[0] != null &&
-        sel[1] != null
-      )
-        target.setSelectionRange(sel[0], sel[1]);
+      if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
     }
 
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
@@ -86,8 +93,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         const since = sc.querySelector<HTMLElement>(".since");
         if (since) sc.scrollTop = Math.max(0, since.offsetTop - 80);
         else sc.scrollTop = sc.scrollHeight;
-      } else if (atBottom) sc.scrollTop = sc.scrollHeight;
-      else sc.scrollTop = top;
+        follow = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48;
+      } else if (follow) sc.scrollTop = sc.scrollHeight;
+      // the writing box was measured again, which can have pushed the reader; a place that did not move is not set, so a scroll under way goes on
+      else if (sc.scrollTop !== top) sc.scrollTop = top;
+      lastTop = sc.scrollTop;
       // a menu that would run under the writing box opens upwards
       const menu = sc.querySelector<HTMLElement>(".rm-mmenu");
       if (menu && menu.getBoundingClientRect().bottom > sc.getBoundingClientRect().bottom) menu.classList.add("up");
@@ -96,23 +106,71 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (want === "edit") edit?.scrollIntoView({ block: "nearest" });
   };
 
+  /** The panel a title opened hangs under that title, not at the far right of the head. */
+  const place = (panel: HTMLElement): void => {
+    const head = root.querySelector<HTMLElement>(".rm-head");
+    const title = titleAt ? titleAt() : root.querySelector<HTMLElement>(".rm-head .rm-proj.solo, .rm-head .rm-thread")?.getBoundingClientRect();
+    if (!head || !title) return;
+    const h = head.getBoundingClientRect();
+    const wide = root.getBoundingClientRect();
+    const left = Math.max(wide.left + 8, Math.min(title.left, wide.right - panel.offsetWidth - 8));
+    panel.style.left = `${left - h.left}px`;
+    panel.style.top = `${title.bottom - h.top + 6}px`;
+    panel.style.right = "auto";
+  };
+
   const grow = (f: HTMLTextAreaElement): void => {
     f.style.height = "auto";
     f.style.height = Math.min(168, Math.max(40, f.scrollHeight)) + "px";
   };
 
+  root.addEventListener("scroll", (e) => {
+    if (e.target instanceof HTMLElement && e.target.id === "rm-scroll") look(e.target);
+  }, { capture: true, passive: true });
   const room = createRoom(ctx, paint);
+  room.onHeard = (level) => {
+    if (level !== undefined) root.querySelector<HTMLElement>("#rm-mic")?.style.setProperty("--level", level.toFixed(2));
+    const f = root.querySelector<HTMLTextAreaElement>("#rm-field");
+    if (level === undefined && f) {
+      f.value = room.state.draft;
+      grow(f);
+      f.scrollTop = f.scrollHeight;
+    }
+  };
   paint();
+  const offFiles = filesIn(root, (chosen) => room.addFiles(chosen));
 
   root.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target : null;
     const b = t?.closest<HTMLElement>("[data-act]");
     if (b && root.contains(b)) {
-      if (b.dataset["act"] === "copyctx") void room.copyContext(b);
+      if (b.dataset["act"] === "cmtitle") titleAt = null;
+      // the microphone answers to the pointer going down; a click with no pointer behind it is the keyboard
+      if (b.dataset["act"] === "talk") {
+        if ((e as MouseEvent).detail === 0) room.talk.press();
+      } else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
+      else if (b.dataset["act"] === "copyctx") void room.copyContext(b);
       else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
       return;
     }
     if (!t?.closest(".rm-menu, .rm-pop, .rm-mmenu")) void room.act("dismiss");
+  });
+  root.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('[data-act="talk"]')) return;
+    // the cursor stays where it is
+    e.preventDefault();
+    room.talk.down();
+  });
+  // a press inside the title's panel leaves the cursor in the name, so a line below is pressed and not lost to a redraw
+  root.addEventListener("mousedown", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (t?.closest(".rm-chat.at-title") && !t.closest("input")) e.preventDefault();
+  });
+  root.addEventListener("focusout", (e) => {
+    const t = e.target;
+    if (painting || !(t instanceof HTMLInputElement) || t.id !== "rm-cmname") return;
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".rm-chat")) return;
+    void room.act("cmleft");
   });
   onRightClick(root, (t) => {
     const id = t.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"];
@@ -128,36 +186,32 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (room.input("field", t.value)) paint();
     } else if (t instanceof HTMLTextAreaElement && t.id === "rm-edit") room.input("edit", t.value);
     else if (t instanceof HTMLInputElement && t.dataset["own"]) room.input(`own:${t.dataset["own"]}`, t.value);
+    else if (t instanceof HTMLInputElement && t.dataset["secret"]) room.input(`secret:${t.dataset["secret"]}`, t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-filter") room.input("filter", t.value);
     else if (t instanceof HTMLInputElement && t.id === "rm-cmname") room.input("cmname", t.value);
   });
+  // after the room's own input listener: that one redraws the box on the first letter, and a list drawn before it would close with the old box
+  const offAt = atList(root, (el) => el.id === "rm-field", atNames(ctx.data), () => room.actions());
   root.addEventListener("keydown", (e) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
     // Enter in a question's own-answer box sends it
-    const own = t?.dataset["own"];
+    const own = t?.dataset["own"] ?? (t?.dataset["secret"] ? t.dataset["ask"] : undefined);
     if (own) {
       if (e.key === "Enter" && !picksAWord(e)) void room.act("qsend", { id: own });
       return;
     }
-    const scope =
-      t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
-    if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e) })) e.preventDefault();
+    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
+    // Enter on a line of the panel presses that line
+    if (e.key === "Enter" && t instanceof HTMLButtonElement && t.closest(".rm-chat")) return;
+    if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e), repeat: e.repeat })) e.preventDefault();
   });
-  // Escape closes the chat's menu and a message's menu wherever the focus is, also outside the room
+  // Escape closes the chat's menu, an open list and a message's menu wherever the focus is, also outside the room
   const away = new AbortController();
-  doc.addEventListener(
-    "keydown",
-    (e) => {
-      if (
-        e.key === "Escape" &&
-        !e.defaultPrevented &&
-        (room.state.chat || room.state.msg?.menu) &&
-        !root.contains(e.target as Node)
-      )
-        room.key("menu", "Escape");
-    },
-    { signal: away.signal },
-  );
+  // the button is drawn anew while it is held, so letting go is heard on the whole page
+  for (const up of ["pointerup", "pointercancel"]) doc.addEventListener(up, () => room.talk.up(), { signal: away.signal });
+  doc.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.defaultPrevented && (room.state.chat || room.state.pop || room.state.msg?.menu) && !root.contains(e.target as Node)) room.key("menu", "Escape");
+  }, { signal: away.signal });
 
   let ro: ResizeObserver | null = null;
   if (typeof ResizeObserver !== "undefined") {
@@ -175,9 +229,16 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     },
     say: (text, files) => room.say(text, files),
     hint: () => room.hint(),
+    rename(anchor) {
+      if (!room.state.view || room.state.renamable !== room.state.view.thread.id) return;
+      titleAt = anchor;
+      void room.act("cmtitle");
+    },
     unmount() {
       ro?.disconnect();
       away.abort();
+      offAt();
+      offFiles();
       room.destroy();
       root.remove();
     },

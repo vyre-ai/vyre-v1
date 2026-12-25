@@ -26,7 +26,7 @@ test("a suggestion is accepted or left, and either is taken back; every press te
   assert.match(await text(h, ".sub"), /Nothing waits on you here/);
   await word(h, /^Undo$/).click();
   assert.match(await text(h, ".sub"), /1 suggestion from/);
-  const kinds = (await h.log()).map((l) => l.v["type"]);
+  const kinds = (await h.log()).map((l) => l.v["type"]).filter((t) => t !== "title");
   assert.deepEqual(kinds.slice(0, 3), ["accept", "leave", "undo"]);
   assert.deepEqual((await h.acts()).map((a) => a.a).slice(0, 3), ["file.accept", "file.leave", "file.undo"]);
   assert.deepEqual(h.errors, []);
@@ -48,22 +48,38 @@ test("versions open in place, look at one, bring one back as a new version", asy
 test("the one composer speaks to the file: accept all, show version 2, anything else goes to the agent", async () => {
   const h = await open({ id: "pricing" });
   await h.ready();
-  assert.equal(
-    await h.page.evaluate(() =>
-      (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("accept all"),
-    ),
-    true,
-  );
+  assert.equal(await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("accept all")), true);
   assert.match(await text(h, ".sub"), /Nothing waits on you here/);
-  await h.page.evaluate(() =>
-    (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("show version 2"),
-  );
+  await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("show version 2"));
   assert.match(await text(h, ".lk"), /looking at version 2/);
-  await h.page.evaluate(() =>
-    (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("make it shorter"),
-  );
-  assert.match(await text(h, ".nt"), /has it and will say when it is done/);
+  await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("make it shorter"));
+  await h.page.waitForFunction(() => /Sent to Mira/.test(document.querySelector(".nt")?.textContent ?? ""));
+  assert.match(await text(h, ".nt"), /Open the chat/);
   assert.ok((await h.log()).some((l) => l.v["type"] === "say"));
+  await h.close();
+});
+
+test("words the server did not take go back to the box, with the reason, and nothing is called sent", async () => {
+  const h = await open({ id: "pricing" });
+  await h.ready();
+  await h.page.evaluate(() => {
+    const w = window as unknown as { __v2: { provider: { act(a: string, i: unknown): Promise<unknown> } }; __surface: { say(t: string): boolean } };
+    w.__v2.provider.act = () => Promise.reject(Object.assign(new Error("no"), { sentence: "No AI account is set up." }));
+    w.__surface.say("make it shorter");
+  });
+  await h.page.waitForFunction(() => /still in the box/.test(document.querySelector(".nt")?.textContent ?? ""));
+  assert.match(await text(h, ".nt"), /No AI account is set up\. Your words are still in the box\./);
+  const log = await h.log();
+  assert.ok(log.some((l) => l.v["type"] === "unsent" && l.v["text"] === "make it shorter"));
+  assert.ok(!log.some((l) => l.v["type"] === "say"));
+  await h.close();
+});
+
+test("files on the box are not quietly dropped: the page keeps them there and says so", async () => {
+  const h = await open({ id: "pricing" });
+  await h.ready();
+  assert.equal(await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string, f: unknown[]): boolean } }).__surface.say("add this", [{}])), false);
+  assert.match(await text(h, ".nt"), /Files cannot be added from a file yet/);
   await h.close();
 });
 
@@ -163,37 +179,19 @@ test("scripts are off unless the host passes allowscripts; the file's data canno
   const on = await open({ id: "landing", start: ["allowscripts"] });
   await on.ready();
   assert.equal(await on.page.locator("iframe.hfx-fr").getAttribute("sandbox"), "allow-scripts");
-  assert.ok(
-    ((await on.page.locator("iframe.hfx-fr").getAttribute("srcdoc")) ?? "").includes("script-src 'unsafe-inline'"),
-  );
+  assert.ok(((await on.page.locator("iframe.hfx-fr").getAttribute("srcdoc")) ?? "").includes("script-src 'unsafe-inline'"));
   await on.close();
 });
 
 test("a frame address must be https, without sign-in, and not this computer or a private network", () => {
-  for (const ok of ["https://example.com/a", "https://sub.site.co/x?y=1", "https://8.8.8.8/"])
-    assert.equal(frameUrlOk(ok), true, ok);
-  for (const bad of [
-    "http://example.com",
-    "https://user:pw@example.com",
-    "https://localhost/",
-    "https://app.local/",
-    "https://127.0.0.1/",
-    "https://10.0.0.5/",
-    "https://192.168.1.1/",
-    "https://172.16.0.1/",
-    "https://169.254.169.254/",
-    "https://[::1]/",
-    "https://intranet/",
-    "javascript:alert(1)",
-    "not a url",
-  ])
+  for (const ok of ["https://example.com/a", "https://sub.site.co/x?y=1", "https://8.8.8.8/"]) assert.equal(frameUrlOk(ok), true, ok);
+  for (const bad of ["http://example.com", "https://user:pw@example.com", "https://localhost/", "https://app.local/", "https://127.0.0.1/", "https://10.0.0.5/", "https://192.168.1.1/", "https://172.16.0.1/", "https://169.254.169.254/", "https://[::1]/", "https://intranet/", "javascript:alert(1)", "not a url"])
     assert.equal(frameUrlOk(bad), false, bad);
 });
 
 /* ---------- the canvas ---------- */
 const pageOf = (h: Harness) => h.page.locator(".b");
-const say = (h: Harness, t: string) =>
-  h.page.evaluate((x) => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say(x), t);
+const say = (h: Harness, t: string) => h.page.evaluate((x) => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say(x), t);
 
 test("canvas: the calls page draws seven blocks that keep the kit's rules", async () => {
   const h = await open({ view: "page", id: "calls" });
@@ -267,14 +265,7 @@ test("canvas: the kit shows twelve specimens and the seven rules", async () => {
 });
 
 test("canvas rules, pure: widths, rows of three, titles of four words, a source", () => {
-  const b = (id: string, w: number, title = "Calls booked"): CBlock => ({
-    id,
-    t: "number",
-    w,
-    title,
-    src: "Leads",
-    d: {},
-  });
+  const b = (id: string, w: number, title = "Calls booked"): CBlock => ({ id, t: "number", w, title, src: "Leads", d: {} });
   assert.deepEqual(check([b("a", 4), b("b", 4), b("c", 4)]), []);
   assert.deepEqual(check([b("a", 5)]), ["a: width 5"]);
   assert.deepEqual(check([b("a", 3), b("b", 3), b("c", 3), b("d", 3)]), ["d: four blocks in a row"]);
@@ -284,10 +275,7 @@ test("canvas rules, pure: widths, rows of three, titles of four words, a source"
   assert.equal(arrangeSpec([b("a", 3)], "narrower", "a"), null, "a block cannot go below its smallest width");
   assert.equal(arrangeSpec([b("a", 12)], "wider", "a"), null, "nothing is wider than twelve");
   assert.equal(arrangeSpec(spec, "remove", "a")?.spec.length, 2);
-  assert.deepEqual(
-    arrangeSpec(spec, "move", "a", "c", true)?.spec.map((x) => x.id),
-    ["b", "c", "a"],
-  );
+  assert.deepEqual(arrangeSpec(spec, "move", "a", "c", true)?.spec.map((x) => x.id), ["b", "c", "a"]);
   assert.equal(askSpec(spec, "nothing the kit knows", {}, []), null);
 });
 

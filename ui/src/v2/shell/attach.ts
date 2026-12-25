@@ -9,6 +9,8 @@ import { esc } from "../esc.ts";
 export interface Attach {
   files(): File[];
   pick(): Promise<void>;
+  /** Files pasted or dropped onto the chat. */
+  add(chosen: File[]): boolean;
   drop(i: number): void;
   clear(): void;
   /** After the screen changes: words and chosen files never follow to another place, where other people may read them. */
@@ -65,6 +67,18 @@ export function createAttach(app: App): Attach {
   return {
     files: () => files,
     clear,
+    add(chosen) {
+      const to = front();
+      // a surface with its own box (the Forum's) takes its own files
+      if (to?.surface?.addFiles) return false;
+      clearAskNotice(app);
+      if (to?.surface?.files?.() == null) return notice(app, "Files can be added to Forum posts so far."), false;
+      chosenAt = to.where;
+      files = [...files, ...chosen];
+      draw();
+      app.field.focus();
+      return true;
+    },
     async pick() {
       clearAskNotice(app);
       const to = front();

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "../apps/app/tests/real-app-harness.test.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
 import { claimOwner, shoot, signOut } from "./getting-in-kit.test.ts";
+import { pageUntil } from "./page-until.ts";
 
 test("a browser at the Space's address: Your Spaces after Sign Out, and a server that is down says so with its fixes", async (t) => {
   const env = await browserOrSkip();
@@ -57,17 +58,21 @@ test("a browser at the Space's address: Your Spaces after Sign Out, and a server
       "2 the server is down: Reconnecting, then the Space's name with Try again and Clear old data",
       async () => {
         // the app's own worker is registered once the page is usable: that, and what it cached, is the old data a browser can hold
-        await page.waitForFunction(
+        await pageUntil(
+          page,
+          "the app's own worker is active",
           async () => (await navigator.serviceWorker.getRegistrations()).some((r) => !!r.active),
-          null,
-          { timeout: 30_000 },
+          30_000,
         );
         const remembered = await page.evaluate(() => localStorage.getItem("vyre.spaces.v1"));
         // the app's worker registers after the page is usable (up to 5 s after load) and its install opens the page cache: take the server down only once the cache is there, or on a slow
         // machine there is nothing yet for Clear old data to remove and the count stays at 0
-        await page.waitForFunction(async () => (await caches.keys()).some((k) => /^vyre/i.test(k)), null, {
-          timeout: 30_000,
-        });
+        await pageUntil(
+          page,
+          "the app's page cache is there",
+          async () => (await caches.keys()).some((k) => /^vyre/i.test(k)),
+          30_000,
+        );
         up = false;
         await page.reload();
         await page.getByTestId("join-status").waitFor({ timeout: 15_000 });

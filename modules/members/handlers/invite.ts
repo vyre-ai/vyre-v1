@@ -28,6 +28,7 @@ import {
 } from "../projections.ts";
 
 import { oneAtATime } from "../../../lib/one-at-a-time.ts";
+import { noPlace } from "../../../lib/words/no-place.ts";
 
 const ok = { ok: true } as const;
 type Dev = "desktop" | "phone" | "web" | "extension" | "daemon";
@@ -103,7 +104,7 @@ export async function invitesList(
 function mustHavePlace(ctx: MembersCtx, role: string): void {
   const covered = ctx.places?.toInvite(role) ?? null;
   if (covered !== null)
-    raise(ctx.trace.traceId, "permission.limit", `${covered} of ${covered} places are taken, open invites included. Cancel an invite, remove someone, or ask Vyre to add more people.`);
+    raise(ctx.trace.traceId, ...noPlace(covered, `${covered} of ${covered} places are taken, open invites included. Cancel an invite, remove someone, or ask Vyre to add more people.`));
 }
 
 export async function invitesCreate(

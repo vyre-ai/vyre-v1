@@ -1,0 +1,13 @@
+/* "Here is what I understood", and the reading before it. From prototypes/next-onboarding. */
+.v2-welcome .kn{width:min(560px,100%);margin:14px 0 0;font:400 21px/33px var(--font);letter-spacing:-.012em}
+.v2-welcome .kn p{margin:0 0 9px;opacity:0;animation:kn-up .5s forwards;animation-delay:calc(var(--i)*.22s + .3s);overflow-wrap:anywhere}@keyframes kn-up{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.v2-welcome .kn [contenteditable],.v2-welcome .kn button{font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--line2);text-underline-offset:6px}
+.v2-welcome .kn [contenteditable]{outline:0;cursor:text;border-radius:5px}.v2-welcome .kn [contenteditable]:empty{display:inline-block;min-width:60px;border-bottom:1px solid var(--line2)}
+.v2-welcome .kn [contenteditable]:focus{background:var(--sel);box-shadow:0 0 0 4px var(--sel);text-decoration-color:transparent}
+.v2-welcome .kn :is([contenteditable],button):hover{text-decoration-color:var(--ink3)}.v2-welcome .kn button[aria-pressed=false]{color:var(--ink4);text-decoration:line-through;font-weight:400}
+.v2-welcome .src{width:min(560px,100%);font-size:13.5px;color:var(--ink3);margin:6px 0 0}.v2-welcome .kn~.act{display:flex;align-items:center;justify-content:flex-start;width:min(560px,100%)}
+.v2-welcome .now{height:24px;position:relative;width:min(560px,90vw);overflow:hidden}
+.v2-welcome .now b{position:absolute;inset:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;animation:kn-pass .9s ease both}@keyframes kn-pass{0%{opacity:0;transform:translateY(10px)}25%,75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
+.v2-welcome .kn-why{max-width:640px;margin:14px 0 0;color:var(--ink3);text-align:center;text-wrap:balance}
+.v2-welcome[data-step=knows]:has(.on .kn-why) .floor{height:270px}.v2-welcome[data-step=knows]:has(.on .kn-why) .who{transform:scale(.92)}
+@media (max-width:560px){.v2-welcome .kn{font-size:19px;line-height:29px}.v2-welcome[data-step=knows]:has(.on .kn-why) .floor{height:230px}}

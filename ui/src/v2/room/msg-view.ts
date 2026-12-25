@@ -67,15 +67,9 @@ export function msgBar(s: RoomState, m: Said, mine: boolean): VNode {
     icon("heart"),
   );
   const quiet = open ? " on" : " mt";
-  return h(
-    "div",
-    { cls: "rm-bar" },
-    button("mcopy", "Copy", "copy", m.id, quiet),
-    heart,
-    button("reply", "Reply", "reply", m.id, quiet),
-    more ? button("msgmenu", "More", "more", m.id, quiet) : null,
-    open ? menu(s, m, mine) : null,
-  );
+  const reading = s.read?.now === m.id;
+  const aloud = s.read?.can && !s.guest && m.seq !== undefined && m.text.trim() !== "" ? button("readaloud", reading ? "Stop reading" : "Read aloud", "sound", m.id, reading ? " on" : quiet) : null;
+  return h("div", { cls: "rm-bar" }, button("mcopy", "Copy", "copy", m.id, quiet), heart, button("reply", "Reply", "reply", m.id, quiet), aloud, more ? button("msgmenu", "More", "more", m.id, quiet) : null, open ? menu(s, m, mine) : null);
 }
 
 /** The words a reply answers, one line above it. */

@@ -3051,7 +3051,7 @@
     {
       "deferred": false,
       "name": "engine_models_list",
-      "summary": "Models the account can reach; models that the open labels or policy forbid are listed greyed with the reason",
+      "summary": "An account's models; forbidden ones greyed, with why",
       "toolset": "meta"
     },
     {
@@ -3831,7 +3831,7 @@
     {
       "deferred": false,
       "name": "forum_feed",
-      "summary": "Your posts feed. Search with q first",
+      "summary": "Posts feed. Search with q first",
       "toolset": "chats"
     },
     {
@@ -3843,25 +3843,25 @@
     {
       "deferred": false,
       "name": "forum_post",
-      "summary": "Post to all, a project, or yourself",
+      "summary": "Post to all, a project or yourself",
       "toolset": "chats"
     },
     {
       "deferred": false,
       "name": "forum_react",
-      "summary": "React or undo it. Wakes nobody",
+      "summary": "React or undo. Wakes nobody",
       "toolset": "chats"
     },
     {
       "deferred": false,
       "name": "forum_reply",
-      "summary": "Reply to a post or reply, same readers",
+      "summary": "Reply to a post, same readers",
       "toolset": "chats"
     },
     {
       "deferred": false,
       "name": "forum_take_skill",
-      "summary": "Take a shared skill after your jobs passed",
+      "summary": "Take a shared skill you tested",
       "toolset": "chats"
     },
     {
@@ -7371,7 +7371,7 @@
     {
       "deferred": false,
       "name": "overview_edit",
-      "summary": "Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author; an agent's edit leaves one quiet line in the project channel",
+      "summary": "Edit the Overview by ops: insert, update, move, delete a block, or set_property on a custom field of the project. One revision for the call, carrying its author",
       "toolset": "records"
     },
     {
@@ -7689,7 +7689,7 @@
     {
       "deferred": false,
       "name": "projects_links_list",
-      "summary": "What is linked to a project (records, files, chats, tasks, artifacts, mail threads, calendar events, pull requests, commits, CI runs, web addresses), each with its state read live from the source, and the rules that link by themselves",
+      "summary": "What is linked to a project (records, files, chats, tasks, mail, events, pull requests, CI runs, web addresses), each with its live state, and the rules that link by themselves",
       "toolset": "records"
     },
     {
@@ -7773,7 +7773,7 @@
     {
       "deferred": false,
       "name": "projects_overview_doc_save",
-      "summary": "Save the whole Overview page from the editor, as Markdown (or blocks); baseRev is the revision it was opened at, and a page changed since says so instead of overwriting",
+      "summary": "Save the whole Overview page, as Markdown (or blocks); baseRev is the revision it was opened at; a page changed since is not overwritten",
       "toolset": "records"
     },
     {
@@ -7827,7 +7827,7 @@
     {
       "deferred": false,
       "name": "projects_set",
-      "summary": "Set how the project stands (On track, At risk, Off track, On hold or Done) by hand, or null to go back to the reading from the late tasks; audited, and the Overview says who set it",
+      "summary": "Set how the project stands (null: from its late tasks), or its mark, a small picture (null: none)",
       "toolset": "records"
     },
     {
@@ -7941,7 +7941,7 @@
     {
       "deferred": false,
       "name": "providers_local_signins",
-      "summary": "Which Claude Code and Codex sign-ins are on the computer this Space runs on: yes or no for each, never a path or an account name. The AI card shows its \"on this computer\" rows only for a yes.",
+      "summary": "Which Claude Code and Codex sign-in files are on the Space computer: yes or no each, unopened, never a path or account name. The AI card shows its \"on this computer\" rows only for a yes.",
       "toolset": "vault"
     },
     {
@@ -8697,7 +8697,7 @@
     {
       "deferred": false,
       "name": "sessions_import",
-      "summary": "Copy previewed local Codex or Claude Code sessions into immutable owner-private Vyre conversations; provider adapters supply visible user and assistant text and, on assistant messages, the tool calls with their one-line summaries and the start of their results (credentials removed)",
+      "summary": "Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)",
       "toolset": "chats"
     },
     {
@@ -10491,7 +10491,7 @@
     {
       "deferred": false,
       "name": "threads_archive",
-      "summary": "Archive a chat for me: it leaves my list and waits in my Archived section; the others in a group chat still see it. New messages do not bring it back, an @mention of me does",
+      "summary": "Archive a chat for me only: it leaves my list until someone @mentions me",
       "toolset": "chats"
     },
     {

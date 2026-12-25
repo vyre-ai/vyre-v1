@@ -54,6 +54,12 @@ export function note(n: Nav, now: Entry, was: Vis | null): boolean {
   return true;
 }
 
+/** A window that only stood in for another one is taken out of the list, so Back never leads to it. */
+export function unvisit(n: Nav, key: string): void {
+  n.i -= n.list.slice(0, n.i + 1).filter((e) => e.key === key).length;
+  n.list = n.list.filter((e) => e.key !== key);
+}
+
 /** Whether going to this entry would change what is on screen. */
 export function wouldChange(e: Entry, v: Vis): boolean {
   return e.wall ? !v.wall : v.wall || v.focus !== e.key;

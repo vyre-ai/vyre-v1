@@ -1,7 +1,7 @@
 // The first screen is a new chat (no Home): the mark and "What are we working on?", the composer, who it starts with, then what needs you (top 3, "N more in Tasks") and what is running. Start typing or
 // answer something without going anywhere. With nothing waiting it shows only the composer and what is running; on a first day the setup checklist takes the list's place. Home's Needs you model and actions are
 // reused as they are, so a thing decided here is decided everywhere. Until mail, a calendar or a number flows in, the checklist carries an Email and calendar row that opens where they connect.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Avatar, avatarOf } from "../../../../../../ui/src/Avatar/index.tsx";
@@ -23,6 +23,9 @@ import { useHasMailbox, useInboxSources } from "../../../shell/rail/inbox-source
 import { needsLine, needsRow } from "./needs-row.ts";
 import { useAddSheet, runAfterStart } from "../addsheet/index.ts";
 import { useAccounts } from "../conversation/brain.tsx";
+import { draftOf, scopeOf, setDraft } from "../conversation/drafts.ts";
+import { mentionsIn } from "../conversation/model.ts";
+import { candidates, composerLists } from "../../../shell/providers/chats-data.ts";
 import { NewChatBrain, newChatStrip } from "../conversation/new-chat-brain.tsx";
 import type { NewChoice } from "../conversation/new-chat-brain.tsx";
 import { commandItems } from "../conversation/commands.ts";
@@ -102,6 +105,10 @@ export function Landing(p: LandingProps): ReactElement {
     );
   }, [you]);
   const [choice, setChoice] = useState<NewChoice>({ mode: "auto" });
+  // who @ offers here: the same people and agents as in a chat
+  const snap = useSyncExternalStore(rt.principals.subscribe, rt.principals.getSnapshot, rt.principals.getSnapshot);
+  const principals = snap.status === "ready" ? snap.data : undefined;
+  const mine = useMemo(() => ({ id: rt.assistant.id, name: rt.assistant.name }), [rt.assistant.id, rt.assistant.name]);
   const needs = useLive<NeedsOut>(rt.screens, "tasks.my-work", "needs", { limit: LANDING_NEEDS });
   const recent = useLive<RecentOut>(rt.screens, "chats.sidebar", "recent", { filter: "all" });
   const accounts = useAccounts(rt);
@@ -145,6 +152,10 @@ export function Landing(p: LandingProps): ReactElement {
   // The first message paints at once (budget: within 100 ms of the key press, on any network): the page shows his words and the working mark from the key press, the chat starts behind them with the key made here,
   // and the tab opens on the chat when it has an id. A failure shows under his message with Retry, which sends the same key, so a lost answer never makes a twin.
   const [sent, setSent] = useState<Sent | null>(null);
+  // what is typed here and not sent is kept like any chat's unsent words, one line for each agent a new chat is opened with
+  const draftKey = p.startWith ? `new:${p.startWith.id}` : "new";
+  const scope = scopeOf(rt.me.id);
+  const kept = useMemo(() => draftOf(draftKey, scope), [draftKey, scope]);
   const begin = useCallback(
     async (s: Sent, slash: boolean): Promise<void> => {
       try {
@@ -167,6 +178,8 @@ export function Landing(p: LandingProps): ReactElement {
           ) as never,
         );
         const id = (out as CapMap["chat.start"]["out"]).thread.threadId;
+        // the chat has the words now, so New chat is empty again; until then they stay kept, so a send that fails loses nothing
+        if (draftOf(draftKey, scope).trim() === s.text) setDraft(draftKey, "", scope);
         // what goes in after the chat exists: the mode, files, the people picked that chat.start cannot take. A slash command waits for all of it (its words wait in the chat's composer); a message opens first.
         const after = async (): Promise<void> => {
           if (c.mode !== "auto") await rt.call("threads.set_mode", { threadId: id, mode: c.mode });
@@ -201,7 +214,7 @@ export function Landing(p: LandingProps): ReactElement {
         throw new Error(startFailure(e));
       }
     },
-    [rt, p, sheetDeps],
+    [rt, p, sheetDeps, draftKey, scope],
   );
   const fail = useCallback(
     (key: string, e: unknown): void =>
@@ -219,13 +232,19 @@ export function Landing(p: LandingProps): ReactElement {
       const files = payload.files;
       const slash = text.startsWith("/") && files.length === 0;
       const title = firstWords(text, files[0]?.name);
+      // someone named with @ is in the chat from the start; a named agent answers instead of the Assistant nobody picked
+      const named: WithEntry[] = mentionsIn(text, candidates(principals ?? [], rt.me.id, mine))
+        .filter((m) => m.id !== you.id && !picked.some((w) => w.id === m.id))
+        .map((m) => ({ id: m.id, name: (principals ?? []).find((x) => x.id === m.id)?.name ?? m.id, kind: m.kind }));
+      const untouched = picked.length === 1 && picked[0]?.id === you.id;
+      const who = untouched && named.some((w) => w.kind === "agent") ? named : [...picked, ...named];
       const s: Sent = {
         key: p.newKey(),
         text,
         files,
         title,
-        lead: picked.find((w) => w.kind !== "person") ?? you,
-        picked,
+        lead: who.find((w) => w.kind !== "person") ?? you,
+        picked: who,
         choice,
         held,
         phase: "sending",
@@ -237,7 +256,7 @@ export function Landing(p: LandingProps): ReactElement {
       setSent(s);
       begin(s, false).catch((e: unknown) => fail(s.key, e));
     },
-    [picked, choice, p, held, begin, fail, you],
+    [picked, choice, p, held, begin, fail, you, principals, mine, rt.me.id],
   );
   const retry = useCallback((): void => {
     if (sent === null) return;
@@ -316,11 +335,13 @@ export function Landing(p: LandingProps): ReactElement {
             {...(p.startWith ? { autoFocus: true } : {})}
             whoWillAnswer={`${lead.name} will answer`}
             placeholder="Describe it, or type /"
+            value={kept}
+            onChange={(text) => setDraft(draftKey, text, scope)}
             agents={[strip]}
             lead={lead.name}
             mode={choice.mode}
             onMode={(mode: ChatMode) => setChoice((c) => ({ ...c, mode }))}
-            lists={{ commands: commandItems(undefined) }}
+            lists={{ ...composerLists(principals ?? [], rt.me.id, mine), commands: commandItems(undefined) }}
             agentChat
             renderPanel={(agent, close, narrow) => (
               <NewChatBrain

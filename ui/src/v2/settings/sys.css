@@ -72,6 +72,7 @@ button.sy-addrow:hover:where(.v2-settings,.v2-settings *){background:var(--hover
 /* the sheet */
 .sy-scrim:where(.v2-settings,.v2-settings *){position:absolute;inset:0;background:var(--scrim);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:max(48px,12%) 20px 20px;animation:syfade .18s ease both;min-height:100%}
 .sy-sheet:where(.v2-settings,.v2-settings *){width:100%;max-width:430px;background:var(--raised);border-radius:20px;box-shadow:var(--pop);padding:26px 26px 22px;animation:syrise .24s cubic-bezier(.3,.7,.2,1) both;align-self:flex-start}
+.sy-sheet:where(.v2-settings,.v2-settings *):focus{outline:none}
 .sy-sheet:where(.v2-settings,.v2-settings *) h3{margin:0;font-size:19px;font-weight:650;letter-spacing:-.015em}
 .sy-sheet:where(.v2-settings,.v2-settings *) p{margin:8px 0 0;color:var(--ink2);font-size:14px;line-height:1.5}
 .sy-steps:where(.v2-settings,.v2-settings *){margin:20px 0 0;border-top:1px solid var(--line)}

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createToolFilter, plainTools } from "./plain-tools.ts";
+import { stepWords } from "./step-words.ts";
 import { createStreamStore } from "./store.ts";
 
 const drawn = (deltas: string[]): string => {
@@ -38,4 +39,8 @@ test("no frame of the stream shows the raw name", () => {
     frames.join("\n"),
   );
   assert.ok(frames[frames.length - 1]!.includes("terminal run"));
+});
+
+test("a step whose name is kept back says Working, not Using tool", () => {
+  assert.equal(stepWords("Tool"), "Working");
 });

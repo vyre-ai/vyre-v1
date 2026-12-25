@@ -4,7 +4,7 @@
 // mentioned. The turn runs on the presser's account and the usual audience checks of chat.post apply. A fixed message id per (message, agent, presser) makes it happen once, never twice.
 // Pure and free of the conversation's views (model.ts draws in blocks), so the server's tests can read it too.
 import { mentionsIn } from "../../../../../../lib/ask-agent.ts";
-import { route } from "../../../../../../lib/route.ts";
+import { answeredAgent, route } from "../../../../../../lib/route.ts";
 import { namesItsPerson } from "../../../../../../lib/words/agent-name.ts";
 import type { Candidate, Message, Thread } from "./model.ts";
 
@@ -108,9 +108,11 @@ export function unansweredOwn(
   if (hasThread(last.messageId)) return null;
   const mentions = mentionsIn(last.body, directory);
   if (mentions.some((m) => m.kind === "person")) return null; // spoken to a person: nobody expects an agent
-  const answers = route(
+  const answers = last.replyTo === undefined ? undefined : rows.find((r) => r.messageId === last.replyTo)?.author.id;
+  if (answeredAgent(thread.agents.map((a) => ({ ...a, id: a.agentId })), { text: last.body, mentions, answers }) !== undefined) return null;
+  const woken = route(
     { agents: thread.agents.map((a) => ({ id: a.agentId, mode: a.mode })), kind: thread.kind },
     { author: { kind: "person", id: meId }, mentions, text: last.body },
   ).responders;
-  return answers.length === 0 ? last : null;
+  return woken.length === 0 ? last : null;
 }

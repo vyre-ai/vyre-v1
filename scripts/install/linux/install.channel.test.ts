@@ -98,10 +98,7 @@ test("a choice that can not be saved is said plainly, and nothing is installed",
 
 test("a mistyped address is not saved, so the plain command still goes back to stable", () => {
   const s = server("2.0.1-beta.1", "beta", BETA_FEED);
-  const said = s.update("--yes --channel stable --feed-base https://typo.example/x/", {
-    stubs: "fetch_release() { die nonet; }",
-    exit: 1,
-  });
+  const said = s.update("--yes --channel stable --feed-base https://typo.example/x/", { stubs: "fetch_release() { die nonet; }", exit: 1 });
   assert.match(said, /keeps following the beta channel/);
   assert.equal(s.get("update-url"), BETA_FEED);
   s.update("--yes --channel stable");
@@ -118,10 +115,7 @@ test("an address given by hand is saved once a release was read from it", () => 
 
 test("when the address can not be saved the channel is not changed either", () => {
   const s = server("2.0.1-beta.1", "beta", BETA_FEED);
-  s.update("--yes --channel stable", {
-    stubs: 'put_line() { case "$1" in */update-url) return 1 ;; esac; printf "%s\\n" "$2" > "$1"; }',
-    exit: 1,
-  });
+  s.update("--yes --channel stable", { stubs: 'put_line() { case "$1" in */update-url) return 1 ;; esac; printf "%s\\n" "$2" > "$1"; }', exit: 1 });
   assert.equal(s.get("channel"), "beta");
 });
 

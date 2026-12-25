@@ -94,6 +94,7 @@ import {
   onMessageChanged,
   onThreadReload,
   resumeId,
+  resumeIds,
   saveResumeId,
 } from "./cli-sessions.ts";
 import { recordAccountLimits } from "./handlers/usage.ts";
@@ -909,6 +910,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     ) => {
       if (keepsSession(k)) saveResumeId(ctx.db, k, id, now0());
     },
+    kept: { ids: (driver: string) => resumeIds(ctx.db, driver), now: now0 },
     keep: (threadId: string) => keepEvery(ctx.db, threadId),
     // an API key session's own log, so it goes on after a restart (agent/src/engine/store.ts)
     log: logStore(ctx.db, now0),
@@ -1215,6 +1217,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       ? createBridge({
           ...(h.mayAll ? { screenWords: (q) => screenAnswer(audienceDeps(), { ...q, keep: true }) } : {}),
           postAs: h.postAs,
+          db: ctx.db,
           ruleLine: (threadId, body) => h.call("chat.rule_line", { threadId, body }),
           licenseLine: (threadId, at) => sayLicense(h.call, threadId, at),
           now,

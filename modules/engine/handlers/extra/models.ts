@@ -25,6 +25,7 @@ import { LIVE_DRIVERS, modelsFor, savedTested, saveTested } from "../../live-mod
 import type { LiveModel, ModelsState } from "../../live-models.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { blockedBy, readPolicy } from "./config.ts";
+import { runsOn } from "../control.ts";
 import { modelLimits } from "../usage.ts";
 import { cliSandboxGap } from "../../sandbox-default.ts";
 import { CLI_NAME, findProgram } from "../../cli-programs.ts";
@@ -175,8 +176,9 @@ export async function modelsList(
     refresh?: boolean;
     wait?: boolean;
     probe?: boolean;
+    agentId?: string;
   },
-): Promise<{ models: ModelInfo[]; listed?: ListState }> {
+): Promise<{ models: ModelInfo[]; listed?: ListState; picked?: { model?: string; accountRef?: string } }> {
   const passive = input.probe === false;
   const [all, policy, tl] = await Promise.all([myProviders(ctx), readPolicy(ctx), threadLabel(ctx, input.threadId)]);
   const label = input.recordLabel ?? tl;
@@ -347,7 +349,8 @@ export async function modelsList(
   const listed = checkingNow
     ? { ...(base ?? { source: "live" as const }), refreshing: true, failed: base?.failed ?? false }
     : base;
-  return { models: out, ...(listed ? { listed } : {}) };
+  const picked = input.threadId && input.agentId ? await runsOn(ctx, input.threadId, input.agentId) : undefined;
+  return { models: out, ...(listed ? { listed } : {}), ...(picked ? { picked } : {}) };
 }
 
 interface ProviderOut {

@@ -35,7 +35,7 @@ export function fakeEl(): Fake {
     contains: () => true,
     querySelector: (s: string) => fields[s] ?? null,
   };
-  return { el: el as unknown as HTMLElement, html: () => el.innerHTML, classes, attrs, fields, fire: (t, e) => on.get(t)?.forEach((f) => f(e)) };
+  return { el: el as unknown as HTMLElement, html: () => el.innerHTML, classes, attrs, fields, fire: (t, e) => on.get(t)?.forEach((f) => f({ preventDefault: () => undefined, ...(e as object) })) };
 }
 
 export const settle = async (): Promise<void> => {

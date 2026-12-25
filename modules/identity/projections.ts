@@ -360,11 +360,7 @@ export async function issueSession(
   a: Account,
   dev: Device,
   method: Method,
-  opts: {
-    joining?: boolean;
-    /** the provider a single sign-on proved the person at */ provider?: string;
-    /** the device that let this one in */ letInBy?: string;
-  } = {},
+  opts: { joining?: boolean; /** the provider a single sign-on proved the person at */ provider?: string; /** the device that let this one in */ letInBy?: string } = {},
 ): Promise<SignInOut> {
   const tid = ctx.trace.traceId;
   assertSignInPolicy(ctx, a, method);
@@ -443,9 +439,7 @@ export function currentSessionId(ctx: IdentityCtx, personId: string): string | u
 /** Only a computer lets something else in: a lost phone or a browser extension must not be able to bring in another. */
 export function onlyFromComputer(ctx: IdentityCtx, personId: string): void {
   const id = currentSessionId(ctx, personId);
-  const row = ctx.db.all(`SELECT device_class FROM identity_sessions WHERE id = ?`, id ?? "")[0] as
-    | { device_class: string }
-    | undefined;
+  const row = ctx.db.all(`SELECT device_class FROM identity_sessions WHERE id = ?`, id ?? "")[0] as { device_class: string } | undefined;
   if (row && row.device_class !== "desktop" && row.device_class !== "web")
     raise(ctx.trace.traceId, "permission.no_grant", "Only a computer you are signed in on can let another device in.");
 }
@@ -456,11 +450,9 @@ export function deviceLine(name: string, max = 80): string {
 }
 /** Is the sign-in something was started from still there: not signed out here, and not ended or removed in the list of devices. */
 export function sessionLive(ctx: IdentityCtx, personId: string, deviceId: string, sessionId: string): boolean {
-  const row = ctx.db.all(
-    `SELECT revoked_at FROM identity_sessions WHERE id = ? AND person_id = ?`,
-    sessionId,
-    personId,
-  )[0] as { revoked_at: number | null } | undefined;
+  const row = ctx.db.all(`SELECT revoked_at FROM identity_sessions WHERE id = ? AND person_id = ?`, sessionId, personId)[0] as
+    | { revoked_at: number | null }
+    | undefined;
   return row?.revoked_at === null && ctx.signedIn?.(personId, deviceId, sessionId) !== false;
 }
 /** End one session here and at the gateway. */

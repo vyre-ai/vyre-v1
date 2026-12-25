@@ -1,6 +1,6 @@
 # providers.local_signins
 
-Which Claude Code and Codex sign-ins are on the computer this Space runs on: yes or no for each, never a path or an account name. The AI card shows its "on this computer" rows only for a yes.
+Which Claude Code and Codex sign-in files are on the Space computer: yes or no each, unopened, never a path or account name. The AI card shows its "on this computer" rows only for a yes.
 
 | | |
 |---|---|
@@ -33,6 +33,7 @@ type In = Record<string, unknown>;
 type Out = {
   claudeCode: boolean;
   codex: boolean;
+  grokSignIn?: boolean;
 };
 ```
 
@@ -51,7 +52,8 @@ type Out = {
   "input": {},
   "output": {
     "claudeCode": true,
-    "codex": true
+    "codex": true,
+    "grokSignIn": true
   }
 }
 ```

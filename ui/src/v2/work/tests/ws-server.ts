@@ -10,6 +10,7 @@ export interface Conn {
   messages: Array<Record<string, unknown>>;
   closed: boolean;
   sendBinary(data: Buffer): void;
+  sendText(text: string): void;
   terminate(): void;
 }
 
@@ -38,15 +39,17 @@ export async function startWsServer(page = ""): Promise<WsServer> {
     const key = String(req.headers["sec-websocket-key"] ?? "");
     socket.write(["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade", `Sec-WebSocket-Accept: ${createHash("sha1").update(key + GUID).digest("base64")}`, "", ""].join("\r\n"));
     sockets.add(socket);
+    const write = (op: number, data: Buffer): void => {
+      const n = data.length;
+      const head = n < 126 ? Buffer.from([op, n]) : n < 65536 ? Buffer.from([op, 126, n >> 8, n & 255]) : Buffer.from([op, 127, 0, 0, 0, 0, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+      socket.write(Buffer.concat([head, data]));
+    };
     const conn: Conn = {
       ticket: new URL(req.url ?? "", "http://x").searchParams.get("t") ?? "",
       messages: [],
       closed: false,
-      sendBinary(data) {
-        const n = data.length;
-        const head = n < 126 ? Buffer.from([0x82, n]) : n < 65536 ? Buffer.from([0x82, 126, n >> 8, n & 255]) : Buffer.from([0x82, 127, 0, 0, 0, 0, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
-        socket.write(Buffer.concat([head, data]));
-      },
+      sendBinary: (data) => write(0x82, data),
+      sendText: (text) => write(0x81, Buffer.from(text, "utf8")),
       terminate() {
         socket.destroy();
       },

@@ -187,31 +187,24 @@ export function capPhrase(cap: string): string {
 /** Steps whose words depend on what they carry: opening a link names the site. */
 /** An edit of a task waits because it puts the task where more people see it, because it changes the words of a request, or for both. Null: it moves nothing, so the words are the reason. */
 function taskMove(cap: string, input: Obj, task: string): string | null {
-  if (cap !== "tasks.update" || !(input["recordId"] || obj(input["fields"])["project"] || input["parentTaskId"]))
-    return null;
+  if (cap !== "tasks.update" || !(input["recordId"] || obj(input["fields"])["project"] || input["parentTaskId"])) return null;
   const words = ["title", "summary", "why", "blocks"].some((k) => input[k] !== undefined);
-  return words
-    ? `change the words of ${task} and put it where more people may see it`
-    : `put ${task} where more people see it`;
+  return words ? `change the words of ${task} and put it where more people may see it` : `put ${task} where more people see it`;
 }
 
 export function wantsFromInput(cap: string, input: Obj | undefined): string | null {
   const move = taskMove(cap, obj(input), "a private task");
   if (move) return move;
   // held for its words and not for a server: the card says a skill is added
-  if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input))
-    return "add a skill";
-  if (["files.create", "files.rename", "files.move"].includes(cap) && isSkillFile(input?.["name"]))
-    return "add a skill";
+  if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
+  if (["files.create", "files.rename", "files.move"].includes(cap) && isSkillFile(input?.["name"])) return "add a skill";
   if (cap === "devices.revoke" && input?.["andLetIn"] === true) return "sign a device out, and every device it let in";
   if (cap === "contacts.address.set_primary") return "make another saved address the main one of a contact";
   if (cap === "contacts.address.add")
     return `add ${visibleAddress(String(input?.["value"] ?? "an address")).slice(0, 200)} to a saved contact${input?.["primary"] === true ? " as the main one" : ""}`;
   // a new address on a saved record: the card shows where the next mail to that contact would go
   if (["records.update", "records.update_many", "records.bulk_upsert"].includes(cap)) {
-    const put = [
-      ...new Set(addressesIn(JSON.stringify([input?.["patch"], input?.["items"], input?.["rows"]]).slice(0, 20_000))),
-    ];
+    const put = [...new Set(addressesIn(JSON.stringify([input?.["patch"], input?.["items"], input?.["rows"]]).slice(0, 20_000)))];
     if (put.length === 0) return null;
     return `put ${put.slice(0, 3).map(visibleAddress).join(", ")}${put.length > 3 ? ` and ${put.length - 3} more` : ""} on a saved record`;
   }
@@ -442,19 +435,14 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
   if (cap === "import.commit" && n.import) {
     const { adds, changes, one, many, file, starts } = n.import;
     const some = (k: number): string => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
-    const what = [
-      adds || !changes ? `add ${some(adds)}` : "",
-      changes ? `change ${adds ? changes.toLocaleString("en-US") : some(changes)}` : "",
-    ];
+    const what = [adds || !changes ? `add ${some(adds)}` : "", changes ? `change ${adds ? changes.toLocaleString("en-US") : some(changes)}` : ""];
     return `${what.filter(Boolean).join(" and ")}${file ? ` from ${file}` : ""}${starts ? " and start automations" : ""}`;
   }
-  if (cap === "tasks.transition" && n.raise)
-    return `raise ${n.raise.goal}'s budget to $${(n.raise.toMicros / 1_000_000).toFixed(2)}`;
+  if (cap === "tasks.transition" && n.raise) return `raise ${n.raise.goal}'s budget to $${(n.raise.toMicros / 1_000_000).toFixed(2)}`;
   const move = n.request ? taskMove(cap, obj(input), `"${n.request}"`) : null;
   if (move) return move;
   const off = cap === "tasks.transition" ? (obj(input)["to"] === "canceled" ? "cancel" : "close") : OFF_LIST[cap];
-  if (off && (n.request || off === "cancel"))
-    return `${off} ${n.request ? `"${n.request}"` : "a request"}, which waits for ${n.holder ?? "somebody else"}`;
+  if (off && (n.request || off === "cancel")) return `${off} ${n.request ? `"${n.request}"` : "a request"}, which waits for ${n.holder ?? "somebody else"}`;
   const o = outwardOf(cap, input);
   if (o) {
     const people = n.people ?? {};
@@ -467,8 +455,8 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
             : r.kind === "phone"
               ? (r.address ?? "")
               : posesAsAddress(r)
-                ? r.address!
-                : (r.name ?? r.address ?? ""),
+              ? r.address!
+              : (r.name ?? r.address ?? ""),
       )
       .filter((x) => x !== "");
     if (o.channel === "message") return `message ${who[0] ?? "a teammate"}`;
@@ -478,8 +466,7 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
       return who[0] === "this chat" || who.length === 0 ? "post in this chat" : `post in ${who[0]}`;
     return "add a calendar event";
   }
-  if (n.opens)
-    return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can open it`;
+  if (n.opens) return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can open it`;
   if (n.page) {
     const { name, seenBy } = n.page;
     const to = str(obj(input)["access"]);
@@ -507,8 +494,7 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
   // a production deploy held for a person: the reason for this hold, with the site's branch and the keys' names. Uploaded files are held for being other files; a repo for the branch that anyone who can push to can use.
   // the Space's monthly budget: the old and the new figure, so nobody approves a change to the limit on agent spend blind
   if ((cap === "settings.set_space" || cap === "settings.reset_space") && n.budget) {
-    const fig = (d: number | null): string =>
-      d === null ? "no limit" : `$${Number.isInteger(d) ? d : d.toFixed(2)} a month`;
+    const fig = (d: number | null): string => (d === null ? "no limit" : `$${Number.isInteger(d) ? d : d.toFixed(2)} a month`);
     return `change the Space budget from ${fig(n.budget.from)} to ${fig(n.budget.to)}`;
   }
   const live = siteLiveWords(cap, input, n.site);

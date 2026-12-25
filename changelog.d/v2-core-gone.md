@@ -1,0 +1,4 @@
+- An old chat answers again: when Claude Code no longer has its own saved copy of a chat, Vyre starts a new one from the chat's own messages, and the person sees only the answer.
+- Claude Code no longer throws away its saved copy of a chat that still exists in Vyre.
+- When an engine gives a reason for a failed reply, the chat says it in Vyre's own words when it is a known one, and else that there was one. The program's own words are never shown.
+- After three failures in a row a person's own message or Try again is tried at once. Before, it was dropped without a word for a minute.

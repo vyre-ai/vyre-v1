@@ -10,7 +10,7 @@ import { openSpaceKey } from "./keys.ts";
 import { openOrigin } from "./origin.ts";
 import type { KeyValue } from "./keys.ts";
 import { DAY_MS, GRACE_DAYS } from "./file.ts";
-import { graceDaysLeft, mayStart, noticeFor, stateAt } from "./rule.ts";
+import { CONNECTS_SERVER, SERVER_NEEDS_LICENSE, graceDaysLeft, mayStart, noticeFor, stateAt } from "./rule.ts";
 import type { CallFacts, LicenseState } from "./rule.ts";
 import { verifyRevocation } from "./revoke.ts";
 import { VERIFY_LINES, verifyLicense } from "./verify.ts";
@@ -65,6 +65,8 @@ export interface LicenseKeeperDeps {
   /** The development flag. Throws at creation in a release build. */
   devFlag?: boolean;
   spaceId?: string;
+  /** One person on their own computer, asked each time (host/src/license-free.ts). Absent: never. */
+  free?(): boolean;
   /** Called once when the state changes to grace, lapsed or none. Must not throw. */
   notify?(n: LicenseNotice): void;
 }
@@ -143,17 +145,20 @@ export function createLicenseKeeper(d: LicenseKeeperDeps): LicenseKeeper {
   // The end of the 30 days, for a Space with no license of its own. An installed license takes over entirely.
   const upgradeEnd = (): number | null => (body === null ? origin.endsAt() : null);
 
-  const settle = (): { state: LicenseState; at: number } => {
+  const settle = (): { state: LicenseState; at: number; notice: string | null; alone: boolean } => {
     const at = now();
     const end = upgradeEnd();
-    const state: LicenseState = dev ? "dev" : end !== null && at < end ? "grace" : stateAt(body, at, isRevoked());
-    const mark = `${state}:${body?.id ?? ""}`;
+    const licensed = stateAt(body, at, isRevoked());
+    const alone = !dev && licensed !== "active" && d.free?.() === true;
+    // a license that works, its extra days and the 30 days after an upgrade say how many people there may be, so they come before free; after that nothing is taken from a person on their own computer
+    const state: LicenseState = dev ? "dev" : licensed === "active" || licensed === "grace" ? licensed : end !== null && at < end ? "grace" : alone ? "free" : licensed;
+    const notice = noticeFor(state, body, at, isRevoked(), end, alone);
+    const mark = `${state}:${body?.id ?? ""}${state === "grace" && notice === null ? ":quiet" : ""}`;
     if (d.kv.get(NOTICED) !== mark) {
       d.kv.set(NOTICED, mark);
-      const text = noticeFor(state, body, at, isRevoked(), upgradeEnd());
-      if (text !== null && state !== "dev" && d.notify) d.notify({ state, text });
+      if (notice !== null && state !== "dev" && d.notify) d.notify({ state, text: notice });
     }
-    return { state, at };
+    return { state, at, notice, alone };
   };
 
   return Object.freeze({
@@ -161,15 +166,15 @@ export function createLicenseKeeper(d: LicenseKeeperDeps): LicenseKeeper {
     current: () => body,
     sign: (m: Uint8Array) => key.sign(m),
     status(): LicenseStatus {
-      const { state, at } = settle();
+      const { state, at, notice } = settle();
       return {
         state,
         customer: body?.customer ?? null,
         seats: body?.seats ?? null,
         features: body?.features ?? [],
         expiresAt: body?.expiresAt ?? null,
-        graceDaysLeft: state !== "grace" ? null : body !== null ? graceDaysLeft(body, at) : Math.ceil(((upgradeEnd() ?? at) - at) / DAY_MS),
-        notice: noticeFor(state, body, at, isRevoked(), upgradeEnd()),
+        graceDaysLeft: state !== "grace" || notice === null ? null : body !== null ? graceDaysLeft(body, at) : Math.ceil(((upgradeEnd() ?? at) - at) / DAY_MS),
+        notice,
         spaceKey: key.publicKey(),
       };
     },
@@ -177,7 +182,7 @@ export function createLicenseKeeper(d: LicenseKeeperDeps): LicenseKeeper {
       origin.record(oldRelease ? now() : null);
     },
     upgradeReminder(): number | null {
-      return body === null && !dev && origin.reminderDue(now()) ? origin.endsAt() : null;
+      return body === null && !dev && origin.reminderDue(now()) && !settle().alone ? origin.endsAt() : null;
     },
     upgradeReminded: () => origin.reminded(),
     revoke(raw: string): boolean {
@@ -189,9 +194,9 @@ export function createLicenseKeeper(d: LicenseKeeperDeps): LicenseKeeper {
       return true;
     },
     gate(call: CallFacts): GateResult {
-      const { state, at } = settle();
+      const { state, notice } = settle();
       if (mayStart(state, call)) return { ok: true };
-      return { ok: false, state: state === "none" ? "none" : "lapsed", text: noticeFor(state, body, at, isRevoked(), upgradeEnd()) ?? "" };
+      return { ok: false, state: state === "none" || state === "free" ? "none" : "lapsed", text: CONNECTS_SERVER.includes(call.cap) ? SERVER_NEEDS_LICENSE : (notice ?? "") };
     },
     install(raw: string, opts?: { sentNonce?: string }) {
       const fromVyre = opts?.sentNonce !== undefined;

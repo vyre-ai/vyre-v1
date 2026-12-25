@@ -138,6 +138,7 @@ test("sessions with nothing readable parse to zero messages, and the payload bui
 
 test("the words: what was imported, what was empty, what failed and why", () => {
   assert.equal(importedNote(3), "Imported 3. They are in Chats.");
+  assert.equal(importedNote(0, 0, 1), "Nothing new was imported. 1 chat you removed before stays removed.");
   assert.equal(importedNote(1, 2), "Imported 1. It is in Chats. 2 sessions had nothing to read and were left out.");
   assert.equal(importedNote(2, 1), "Imported 2. They are in Chats. 1 session had nothing to read and was left out.");
   assert.equal(failureLine({ imported: 0, empty: 0, failed: [] }), "");

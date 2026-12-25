@@ -42,8 +42,10 @@ export interface Ui {
   note: string;
   /** The terminal being taken: its line to type in shows at once, what is typed waits until control is there. */
   taking: string | null;
-  /** The terminal where a command may not have arrived; until the next one is typed. */
-  unsent: string | null;
+  /** The terminal the Space said yes for: ours, though the news of it may come much later on a slow line. */
+  given: string | null;
+  /** The terminals where commands may not have arrived: how many, and whether all of it was typed at a hidden prompt (line.ts). */
+  unsent: Map<string, { count: number; hidden: boolean }>;
 }
 /** What the markup is made from: the state, what the person has open, the front item, the front terminal's output, the list. */
 export interface Vw {
@@ -59,7 +61,9 @@ const zz = (state: WorkState | null, t: Item): boolean => !!state && (state.asle
 export const capOf = (vw: Vw, t: Item | undefined): Cap | null => {
   const { state, ui } = vw;
   if (!state) return null;
-  if (state.control) return { face: "me", text: t && ui.unsent === t.id ? "A command may not have arrived. Check before you go on." : "You have control", tone: "idle" };
+  const lost = t && ui.unsent.get(t.id);
+  if (lost) return { face: "me", text: `${lost.hidden ? "What you typed" : lost.count === 1 ? "A command" : `${lost.count} commands`} may not have arrived. Check before you go on.`, tone: "idle" };
+  if (state.control) return { face: "me", text: "You have control", tone: "idle" };
   const ln: Line | null = t ? t.line : null;
   if (ui.note) return { face: (t && t.agent) || (ln && ln.agent) || "sage", text: ui.note, tone: "idle" };
   return ln ? { face: ln.agent, text: ln.text, tone: ln.tone } : null;
@@ -116,7 +120,7 @@ const termHtml = (vw: Vw, x: TermInfo): string => {
   const mine = typesIn(vw, x.id);
   const running = x.running && !x.finished;
   const cr = '<b class="g-cr"></b>';
-  const prompt = running && !mine ? "" : `<div class="g-prompt"><i>$</i>${mine ? `<input data-in="term" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command">` : cr}</div>`;
+  const prompt = running && !mine ? "" : `<div class="g-prompt"><i>$</i>${mine ? `<input data-in="term" data-term="${esc(x.id)}" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command">` : cr}</div>`;
   return `<div class="g-term"><div class="g-tout">${termLinesHtml(vw.termView, mine, running)}${x.finished ? `<div class="g-fin">${esc(x.finished)}</div>` : ""}${prompt}</div></div>`;
 };
 

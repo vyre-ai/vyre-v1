@@ -1,6 +1,7 @@
 // Words still on their way are one person's: nobody else who uses this device sees or sends them, and signing out empties them.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { doom, doomed, keep, keepIn, resend, spare, takeOld } from "../../../../../ui/src/v2/outbox.ts";
 import { clearStored, writeStored } from "./stored.ts";
 import { unsentBox } from "./unsent-box.ts";
 
@@ -29,3 +30,48 @@ test("signing out removes them", () => {
 });
 
 test("a browser with no storage says it cannot keep", () => assert.equal(unsentBox(undefined, "spc_1", "usr_a"), null));
+
+const MINE = { key: "k1", me: "usr_a", thread: "thr_1", text: "Call them", at: 1000, held: true };
+const GONE = { me: "usr_a", thread: "thr_1", id: "msg_1" };
+
+test("a delete that waits for Undo and words that were not sent do not touch each other, also when the page is opened again", () => {
+  const d = device();
+  const open = (): void => keepIn(unsentBox(d, "spc_1", "usr_a"));
+  open();
+  keep(MINE);
+  assert.deepEqual(doomed("usr_a"), [], "words are not a delete");
+  doom(GONE);
+  open();
+  assert.deepEqual(doomed("usr_a"), [GONE]);
+  spare("msg_1");
+  open();
+  assert.deepEqual(doomed("usr_a"), []);
+  assert.deepEqual(takeOld("thr_1", "usr_a", 2000), ["Call them"]);
+  keepIn(null);
+});
+
+test("a device where the two were once kept in one list: the words are still there, and still sent", async () => {
+  const d = device();
+  const old = JSON.stringify([GONE, { ...MINE, held: undefined }]);
+  d.setItem("vyre.unsent.spc_1", JSON.stringify({ person: "usr_a", words: old }));
+  keepIn(unsentBox(d, "spc_1", "usr_a"));
+  const sent: string[] = [];
+  await resend("usr_a", 2000, async (e) => (sent.push(e.text), true));
+  assert.deepEqual(sent, ["Call them"]);
+  keepIn(null);
+});
+
+test("a waiting delete is one person's too: another person signing in, and signing out, remove it", () => {
+  const d = device();
+  const wait = (): void => (keepIn(unsentBox(d, "spc_1", "usr_a")), void doom(GONE));
+  const there = (): boolean => [...d.m.values()].some((v) => v.includes("msg_1"));
+  wait();
+  assert.equal(there(), true);
+  unsentBox(d, "spc_1", "usr_b");
+  assert.equal(there(), false);
+  writeStored({ baseUrl: "http://s", token: "t", personId: "usr_a", marker: "m", def: { spaceId: "spc_1", name: "A" } as never }, d);
+  wait();
+  clearStored(d);
+  assert.equal(there(), false);
+  keepIn(null);
+});

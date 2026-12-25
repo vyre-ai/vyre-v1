@@ -116,6 +116,8 @@ export interface LiveStreamMap {
   parse?: (data: unknown) => unknown;
   /** One message from the surface to the wire. Default: JSON text. */
   encode?: (msg: unknown) => string | ArrayBuffer;
+  /** The first message up, from the capability's answer: a ticket that may not stand in the address. A stream answered with `{ t: "refused" }` waits longer before each new try. */
+  hello?: (answer: unknown) => unknown;
   /** Keep-alive: send `message` every `everyMs`; no frame for twice that long means the link is dead and it reconnects. */
   ping?: { everyMs: number; message: unknown };
 }
@@ -148,6 +150,8 @@ export interface LiveClient {
     subscribe(listener: (work?: boolean, now?: boolean) => void): () => void;
     /** By capability: the least time between two re-reads that other people's changes ask for. The person's own action (`now`) never waits. */
     quietMs?: Readonly<Record<string, number>>;
+    /** How long this read is still held back from a tick that is not the person's own `now`. */
+    held?: (cap: string) => number;
   };
   /** The last answer to a read that the app holds or this device saved: drawn at once, then read again. */
   recall?(cap: string, input?: Record<string, unknown>): unknown;

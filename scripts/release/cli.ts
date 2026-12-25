@@ -4,7 +4,7 @@
 //   node scripts/release/cli.ts lineage <sha> <tag>
 //   node scripts/release/cli.ts carried <last release> <next>    every repair made on the last release is also in <next>, else exit 1 and the files (scripts/release/carried.ts)
 //   VYRE_SIGNING_KEY=<pkcs8 pem> node scripts/release/cli.ts pubkey [outfile]    prints the public half (hex) and its key id; with outfile writes {"publicKey","keyId"} for compiling into the servers
-//   node scripts/release/cli.ts shots <sha>    a finished green shots.yml run (the browser walks) for <sha> or for a commit with the same files (scripts/release/shots-gate.ts): writes run= and tests= to GITHUB_OUTPUT; exits 1 when there is none (a practice run, DRYRUN=true, only says so)
+//   node scripts/release/cli.ts shots <sha>    a finished green shots.yml run (the browser walks) for <sha> or for a commit with the same files (scripts/release/shots-gate.ts): writes run= and tests= to GITHUB_OUTPUT; exits 1 when there is none (a practice run, DRYRUN=true, only says so; a beta, by VERSION, does not look and does not wait)
 //   node scripts/release/cli.ts reuse <sha>    a finished main.yml run that ran the whole suite green on exactly <sha> (scripts/release/reuse.ts): writes run=, url= and tests= to GITHUB_OUTPUT, or run= empty; never fails for a missing run
 //   node scripts/release/cli.ts assets <dir>    writes <channel>.json, <channel>.json.sig (and <channel>-<kind>... for the others) from <dir>/feed.json: the files attached to the GitHub Release
 //   VYRE_SIGNING_KEY=<pkcs8 pem> node scripts/release/cli.ts sign <dir> <channel> <pinned-public-key-hex>
@@ -34,7 +34,7 @@ import { imageHasChrome, stageBridge, stageChrome } from "./computer.ts";
 import { GithubReleases, publishRelease, updateRolling } from "./publish.ts";
 import { smokeRelease } from "./smoke.ts";
 import { findReusable, wholeSuiteShards } from "./reuse.ts";
-import { findShotsRun } from "./shots-gate.ts";
+import { findShotsRun, walksHold } from "./shots-gate.ts";
 import { checkDesktopArtifacts, digestLine, feedNotes, signDesktop } from "./updater.ts";
 import { WHATS_NEW_FILE } from "../changelog/assemble.ts";
 import { carried } from "./carried.ts";
@@ -409,13 +409,13 @@ export async function reuseMain(argv: string[]): Promise<number> {
   }
 }
 
-/** shots <sha>: the browser walks must have run green on this commit (or on a commit with the same files). Unlike `reuse` it fails the job when there is no such run: a release is not cut on red or unread walks. */
+/** shots <sha>: the browser walks must have run green on this commit (or on a commit with the same files). Unlike `reuse` it fails the job when there is no such run: a release is not cut on red or unread walks. A beta (VERSION) does not wait for them. */
 export async function shotsMain(argv: string[]): Promise<number> {
   const sha = argv[1] ?? "";
   const repo = process.env["GITHUB_REPOSITORY"] ?? "",
     token = process.env["GH_TOKEN"] ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || repo === "" || token === "") {
-    console.error("usage: shots <40-hex sha>   (env: GITHUB_REPOSITORY, GH_TOKEN, optional DRYRUN=true)");
+    console.error("usage: shots <40-hex sha>   (env: GITHUB_REPOSITORY, GH_TOKEN, VERSION, optional DRYRUN=true)");
     return 2;
   }
   const out = (k: string, v: string) => {
@@ -426,6 +426,14 @@ export async function shotsMain(argv: string[]): Promise<number> {
     const f = process.env["GITHUB_STEP_SUMMARY"];
     if (f) fs.appendFileSync(f, `${t}\n`);
   };
+  if (!walksHold(process.env["VERSION"])) {
+    const line = `Browser walks: not waited for, this is a beta. Their runs: https://github.com/${repo}/actions/workflows/shots.yml`;
+    console.log(line);
+    summary(line);
+    out("run", "");
+    out("tests", line);
+    return 0;
+  }
   const dry = process.env["DRYRUN"] === "true";
   const stop = (why: string[]) => {
     const line = `Browser walks: no green shots run for ${sha.slice(0, 10)} (${why.join(" | ")})`;

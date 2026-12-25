@@ -933,7 +933,7 @@ test("every statement the module runs names only its own table", async () => {
   assert.ok(w.db.statements.every((s) => /vault_requests_requests/.test(s)));
 });
 
-import { neededTitle } from "../handlers/request.ts";
+import { neededTitle } from "../handlers/ask-again.ts";
 test("the card title names the key and says it is needed", () => {
   assert.equal(neededTitle("Fathom"), "Fathom key needed");
   assert.equal(neededTitle("Dana_Lawmatics"), "Dana Lawmatics key needed");

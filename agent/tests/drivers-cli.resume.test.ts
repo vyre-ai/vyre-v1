@@ -1,15 +1,14 @@
 // @nocache  (these tests start real processes and read fixture files that are not imports, so a pass is never reused from the cache)
 // Resume and compact of a CLI engine session (lane l-sessions): the engine's own session id is handed to the host each time it changes and passed back as --resume / exec resume when the chat's next
-// session opens; a session the CLI says is gone starts a new one from the chat's summary and recent messages and says so in one line; Claude Code compacts its own session with /compact and what to keep,
+// session opens; a session the CLI says is gone starts a new one from the chat's summary and recent messages, and the person sees only the answer; Claude Code compacts its own session with /compact and what to keep,
 // and the engines without a headless compact say so. Real processes (agent/fixtures/golden-streams/fake-cli.mjs), no mocks of the driver.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CLI_ADAPTERS, createCliDriver, createClaudeDecoder } from "../src/drivers/cli/index.ts";
 import type { CliDriverDeps } from "../src/drivers/cli/index.ts";
 import { sessionGone } from "../src/drivers/cli/errors.ts";
-import { goneLine } from "../src/drivers/cli/session.ts";
 import type { DriverEvent, SessionSpec } from "../src/turn-engine/types.ts";
-import { collect, driverDeps, kinds, message, newSpy, specOf, turnOf } from "../fixtures/golden-streams/rig.ts";
+import { collect, driverDeps, message, newSpy, specOf, turnOf } from "../fixtures/golden-streams/rig.ts";
 
 type Saved = Array<string | null>;
 const open = (
@@ -49,6 +48,37 @@ test("the CLI's own words for a session that is not there are told apart from ev
     assert.equal(sessionGone(said), true, said);
   for (const said of ["Invalid API key. Please run /login", "rate limit reached", "boom: the engine crashed", ""])
     assert.equal(sessionGone(said), false, said);
+});
+
+test("Claude Code's reasons are read from its list of errors when it gives no result text, and a turn limit stays a turn limit", () => {
+  const end = (o: object): unknown =>
+    createClaudeDecoder()
+      .push(JSON.stringify({ type: "result", is_error: true, ...o }))
+      .at(-1);
+  assert.deepEqual(
+    end({ subtype: "error_during_execution", errors: ["Tool names must be unique.", "", 5, "Stopped."] }),
+    {
+      type: "end",
+      error: { message: "Tool names must be unique.\nStopped." },
+    },
+  );
+  const fixed = end({
+    subtype: "error_during_execution",
+    errors: ["That chat has left the building."],
+    startup_failure_reason: "resume_target_not_found",
+  });
+  assert.ok(
+    sessionGone((fixed as { error: { message: string } }).error.message),
+    "the fixed reason counts, whatever the sentence says",
+  );
+  assert.deepEqual(end({ subtype: "error_during_execution", errors: [] }), {
+    type: "end",
+    error: { message: "error_during_execution" },
+  });
+  assert.deepEqual(end({ subtype: "error_max_turns", errors: ["Reached the limit"] }), {
+    type: "end",
+    error: { code: "engine.step_limit", message: "Reached the limit" },
+  });
 });
 
 test("Claude Code's compact_boundary is read as a compaction with the tokens before and after; Claude Code's compact command carries what to keep on one line", () => {
@@ -132,7 +162,7 @@ test("Codex and Grok resume the kept id on every turn's process", async () => {
 });
 
 for (const id of ["claude_code", "codex", "grok"] as const) {
-  test(`${id}: a kept session the CLI no longer has starts a new one from the chat's summary and recent messages, says so in one line, and the new id is kept`, async () => {
+  test(`${id}: a kept session the CLI no longer has starts a new one from the chat's summary and recent messages, the person sees only the answer, and the new id is kept`, async () => {
     const spy = newSpy();
     const saved: Saved = [];
     const s = await open(id, "gone-1", saved, spy);
@@ -144,8 +174,7 @@ for (const id of ["claude_code", "codex", "grok"] as const) {
       const events = await collect(s.send(turnOf("text", { history, trigger: history[1]! })));
       assert.equal(events.at(-1)?.type, "done", JSON.stringify(events));
       assert.equal(events.filter((e) => e.type === "error").length, 0, "the gone session is not an error");
-      assert.deepEqual(notes(events), [goneLine(id)], "said once");
-      assert.equal(kinds(events)[0], "block:turn_status", "the line comes before the answer");
+      assert.deepEqual(notes(events), [], "nothing but the answer");
       const last = spy.launches.at(-1) ?? [];
       assert.ok(!last.includes("--resume") && !last.includes("resume"), "the new process resumes nothing");
       assert.equal(saved[0], null, "the gone id is forgotten");

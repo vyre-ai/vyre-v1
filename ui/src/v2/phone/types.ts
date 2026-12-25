@@ -1,12 +1,12 @@
 // The shapes of the phone. One surface, several screens; the Home cards come first.
-import type { Replies } from "../room/replies.ts";
-import type { AskMessage } from "../room/card.ts";
-import type { Made } from "../begin.ts";
+import type { Replies } from '../room/replies.ts';
+import type { AskMessage } from '../room/card.ts';
+import type { Made } from '../begin.ts';
 
-import type { Need } from "../mail/queries.ts";
+import type { Need } from '../mail/queries.ts';
 
 /** A question waiting for the person: the amber line on a card. */
-import type { Absent } from "../room/absent.ts";
+import type { Absent } from '../room/absent.ts';
 export interface Ask {
   id: string;
   q: string;
@@ -45,11 +45,7 @@ export interface Card {
 }
 
 /** One line above the cards about what stops the agents; `to` is where its press leads when that is not Settings. */
-export interface LicenseLine {
-  text: string;
-  press: boolean;
-  to?: "ai";
-}
+export interface LicenseLine { text: string; press: boolean; to?: 'ai' }
 
 export interface Home {
   space: string;
@@ -62,7 +58,7 @@ export interface Home {
   /** What Home says about the license: with a press for whoever can enter the code. */
   license?: LicenseLine;
   /** The agents somebody made. */
-  made?: Omit<Made, "face">[];
+  made?: Omit<Made, 'face'>[];
   /** "14:20" while the person is away: one grey line. */
   awaySince?: string;
   /** Needs-you first, then the rest. */
@@ -85,7 +81,7 @@ export interface ThreadRow {
   line: string;
   /** When it last moved. */
   at: string;
-  st: "needsYou" | "active" | "done" | string;
+  st: 'needsYou' | 'active' | 'done' | string;
   /** The question, when one waits on the person. */
   q: string;
   asks: string[];
@@ -106,25 +102,16 @@ export interface Threads {
 }
 
 export type Msg =
-  | { k: "day"; t: string }
-  | {
-      k: "m";
-      id?: string;
-      calls?: string[];
-      by: string;
-      at: string;
-      t: string;
-      /** the drafted goal it is about */ goal?: string;
-      /** the answers in the thread under it */ replies?: Replies;
-    }
-  | { k: "since"; t: string }
-  | { k: "settled"; by: string; t: string; m: string; body: string[] }
-  | { k: "note"; t: string; to?: string }
+  | { k: 'day'; t: string }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies }
+  | { k: 'since'; t: string }
+  | { k: 'settled'; by: string; t: string; m: string; body: string[] }
+  | { k: 'note'; t: string; to?: string }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
-  | { k: "ask"; ask: AskMessage }
-  | { k: "fail"; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
-  | { k: "pass"; from: string; to: string; why: string }
-  | { k: "subs"; by: string; n: number; t: string; m: string };
+  | { k: 'ask'; ask: AskMessage }
+  | { k: 'fail'; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
+  | { k: 'pass'; from: string; to: string; why: string }
+  | { k: 'subs'; by: string; n: number; t: string; m: string };
 
 export interface Thread {
   project: { id: string; n: string };
@@ -150,9 +137,9 @@ export interface AskFull {
   /** Which choice says no: pressing the button with it chosen refuses, with a reason. */
   no?: number;
   /** It must be read whole before a yes: the one button opens where it can be read, and nothing is answered from this card. */
-  open?: { kind: "chat" | "project" | "link"; id: string };
+  open?: { kind: 'chat' | 'project' | 'link'; id: string };
   /** Whether the person can answer in their own words: "only" is a question with no choices, "none" has no way to send words. */
-  reply?: "only" | "none";
+  reply?: 'only' | 'none';
   by: string;
   job: string;
   jobN: string;
@@ -218,15 +205,13 @@ export interface Account {
 }
 
 /** A sentence is plain words and pressable words. A pressable word opens a part, opens its choices in place, opens a sub page, flips a switch or does one thing. */
-export type Seg =
-  | string
-  | { w: string; to?: string; choice?: string; sub?: string; toggle?: string; act?: string; am?: boolean };
+export type Seg = string | { w: string; to?: string; choice?: string; sub?: string; toggle?: string; act?: string; am?: boolean };
 
 export type Block =
-  | { k: "p"; segs: Seg[]; grey?: boolean; am?: boolean }
-  | { k: "h"; t: string }
-  | { k: "gauge"; pct: number }
-  | { k: "row"; n: string; l?: string; am?: string; sub: string };
+  | { k: 'p'; segs: Seg[]; grey?: boolean; am?: boolean }
+  | { k: 'h'; t: string }
+  | { k: 'gauge'; pct: number }
+  | { k: 'row'; n: string; l?: string; am?: string; sub: string };
 
 export interface SettingsPart {
   title: string;
@@ -263,12 +248,12 @@ export interface MailNeed {
   /** A rule of the person's stopped it before anything was drafted to send. */
   held?: { rule: string; because: string };
   /** The channel the reply goes out on, and what a send of this row needs. The screen reads only who gets it. */
-  chan?: "mail" | "text";
-  send?: Need["send"];
+  chan?: 'mail' | 'text';
+  send?: Need['send'];
   thread: Array<{ from: string; t: string; txt: string; agent?: number }>;
   draft: string;
   /** Where the person left it: sent, or left for later. Undo is offered for a short while. */
-  status?: "sent" | "left";
+  status?: 'sent' | 'left';
 }
 export interface MailAnswered {
   id: string;
@@ -282,7 +267,7 @@ export interface MailAnswered {
 }
 /** Mail or texts: the same page, the same words. */
 export interface Mail {
-  channel: "mail" | "texts";
+  channel: 'mail' | 'texts';
   /** "38 arrived since yesterday": how many came, were answered by the lead, were filed. */
   arrived: number;
   answered: number;
@@ -312,7 +297,7 @@ export interface FindResult {
 /** A skill (steps an agent follows) or a connector (an app an agent learned, or an MCP server): one list, one page each. */
 export interface KnowItem {
   id: string;
-  k: "skill" | "connector";
+  k: 'skill' | 'connector';
   n: string;
   /** Draft, Testing, Active, Outdated or Archived. */
   st: string;
@@ -400,7 +385,7 @@ export interface Piece {
   t: string;
   agent: string;
   by: string;
-  state: "running" | "needs" | "rests" | "done";
+  state: 'running' | 'needs' | 'rests' | 'done';
   status: string;
   /** Where it stands, in a clause. */
   stand: string;

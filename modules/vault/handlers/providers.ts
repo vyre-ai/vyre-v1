@@ -3,6 +3,8 @@
 // never reaches a turn. The values stay in the items; the engine asks for a handle and the filler fills it. providers.test asks the host to reach the provider (the module has no network of its own) and only
 // ever sees the key for that one call.
 // DECISION: a Shared provider is an API key or a local model; a subscription sign-in is Mine for ever (the kind cannot be shared). The Space may use a Mine provider only when its owner says so.
+import { sha256Hex } from "../../../kernel/src/log/hash.ts";
+import { inLine, newSigninNo } from "./signin-no.ts";
 import { AI_ACCOUNTS, pickSpaceFolder, shareWithEveryone } from "../../../lib/space-folder.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { itemMove, MINE_CLOSED, itemDelete, itemPut, itemUpdate, maySealMine, openFields, resealOwn } from "./items.ts";
@@ -33,7 +35,7 @@ import { forget as forgetSpaceKey, spaceKeyModels, spaceKeyProviderId } from "./
 import { dropUses, isSpaceAccount, keepModels, keepsNothingOf, setKeepsNothing, setUses, spaceFields } from "./space-accounts.ts";
 import type { CatalogEntry } from "./provider-defs.ts";
 import { identityOfFields } from "../../../host/src/seams/signin-identity.ts";
-import { decideRefresh } from "../../../host/src/seams/signin-refresh.ts";
+import { decideRefresh, providerOfFiles } from "../../../host/src/seams/signin-refresh.ts";
 import type { ReadBack } from "../../../host/src/seams/signin-refresh.ts";
 import {
   aliasesOf,
@@ -92,6 +94,8 @@ const ready = new WeakSet<object>();
 export function ensureProviders(ctx: VaultCtx): void {
   ensure(ctx);
   if (ready.has(ctx.db)) return;
+  // the sign-in files each item has held since its person last signed in (hashes): a reply that began from an older one may not write it back
+  ctx.db.run(`CREATE TABLE IF NOT EXISTS vault_signin_line ("itemId" TEXT PRIMARY KEY, "hashes" TEXT NOT NULL)`);
   ctx.db.run(
     `CREATE TABLE IF NOT EXISTS vault_provider_unopenable ("providerId" TEXT PRIMARY KEY, "at" INTEGER NOT NULL)`,
   );
@@ -572,10 +576,12 @@ export async function setSpaceUse(ctx: VaultCtx, input: { providerId: string; al
 
 // ---- subscription sign-in
 
-/** Which sign-ins are on the computer this Space runs on: yes or no for Claude Code and for Codex. Any signed-in person of the Space may ask; an agent may not. Both no in a Space that is not a Personal Space on its own computer. */
+/** Which sign-ins are on the computer this Space runs on: yes or no for Claude Code and for Codex. Any signed-in person of the Space may ask; an agent may not. Both no in a Space that is not a Personal Space on its own computer. `grokSignIn: false` only where Grok’s command line is missing. */
 export async function localSignins(ctx: VaultCtx, _input: Record<string, never>) {
   if (ctx.principal.kind === "agent") return bad(ctx, "Signing in is something a person does.");
-  return hostOf()?.signin?.localPresent?.() ?? { claudeCode: false, codex: false };
+  const signin = hostOf()?.signin;
+  const found = signin?.localPresent?.() ?? { claudeCode: false, codex: false };
+  return signin?.grokMissing?.() ? { ...found, grokSignIn: false } : found;
 }
 
 export async function subscriptionStart(
@@ -690,7 +696,9 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
       ...(pasted ? { code: input.code as string } : {}),
     });
     if (step.state === "waiting") return { waiting: true };
-    if (step.state === "failed") throw fail("provider.auth_failed", ctx.trace.traceId, { message: step.message });
+    // `again`: the host kept the sign-in, so the screen keeps it too and the same code can be sent once more
+    if (step.state === "failed")
+      throw fail(step.again ? "provider.network" : "provider.auth_failed", ctx.trace.traceId, { message: step.message });
     const who = step.identity ?? identityOfFields(providerKey, step.fields);
     const kept = await keepSignin(ctx, providerKey, who, step.fields, input.flowId);
     ctx.db.run(`UPDATE vault_provider_flow SET "doneAt" = ? WHERE "id" = ?`, ctx.now(), input.flowId);
@@ -734,6 +742,42 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
   return { provider: rowOut(ctx, providerById(ctx, aliasedTo(ctx, id))) };
 }
 
+const SIGNIN_KEYS = ["setup_token", "credentials"];
+
+/** A pasted token and a taken-over file never stay side by side: the one just saved is the sign-in, the other is removed (the token would be preferred). */
+async function dropOtherSignin(ctx: VaultCtx, itemId: string, fields: unknown[]): Promise<void> {
+  const set = new Set((fields as { key: string }[]).map((f) => f.key));
+  if (!SIGNIN_KEYS.some((k) => set.has(k))) return;
+  let have: unknown = [];
+  try {
+    have = JSON.parse(String(itemOf(ctx, itemId)?.["fieldKeys"] ?? "[]"));
+  } catch {
+    return;
+  }
+  const stale = SIGNIN_KEYS.filter((k) => !set.has(k) && Array.isArray(have) && have.includes(k));
+  if (stale.length > 0) await itemUpdate(ctx, { itemId, fieldsRemove: stale });
+}
+
+function writeLine(ctx: VaultCtx, itemId: string, hashes: string[]): void {
+  ctx.db.run(`DELETE FROM vault_signin_line WHERE "itemId" = ?`, itemId);
+  ctx.db.run(`INSERT INTO vault_signin_line ("itemId", "hashes") VALUES (?, ?)`, itemId, JSON.stringify(hashes));
+}
+function lineOf(ctx: VaultCtx, itemId: string): string[] | null {
+  const r = first(ctx.db.all(`SELECT "hashes" FROM vault_signin_line WHERE "itemId" = ?`, itemId));
+  if (!r) return null;
+  try {
+    return JSON.parse(str(r, "hashes")) as string[];
+  } catch {
+    return [];
+  }
+}
+/** The person just signed in: only replies that begin from these files (or from a renewal of them) may write the sign-in back. */
+function startLine(ctx: VaultCtx, itemId: string, fields: unknown[]): void {
+  const files = (fields as { key: string; value: string }[]).find((f) => f.key === "credentials")?.value;
+  writeLine(ctx, itemId, files === undefined ? [] : [sha256Hex(files)]);
+  newSigninNo(ctx.db, itemId);
+}
+
 /**
  * Save a finished sign-in as the person's account and answer its provider id. Signing in again to an account the person already has refreshes THAT item in place: the same provider, handle and name,
  * so nothing set up on it (a chat's account, an agent's key, a fallback, the Space's use) is left pointing at a dead copy. A sign-in that names an account matches only a row of that account; one that
@@ -762,7 +806,16 @@ async function keepSignin(
     : (nameless.find((p) => !older.has(str(p, "id"))) ?? nameless[nameless.length - 1]);
   if (same) {
     // an item no key can open (saved under an older key) is REPLACED by this sign-in: the same item, handle, name and history, under the current key
-    await itemUpdate(ctx, { itemId: str(same, "itemId"), fieldsSet: fields, replaceUnopenable: true });
+    // in the same line as a renewal's save, so an old reply that ends now can not write over what is being signed in
+    await inLine(str(same, "itemId"), async () => {
+      await itemUpdate(ctx, { itemId: str(same, "itemId"), fieldsSet: fields, replaceUnopenable: true });
+      try {
+        await dropOtherSignin(ctx, str(same, "itemId"), fields);
+      } finally {
+        // the files are already the new ones: they get their own line and number even when the old pasted token could not be removed
+        startLine(ctx, str(same, "itemId"), fields);
+      }
+    });
     ctx.db.run(`DELETE FROM vault_provider_unopenable WHERE "providerId" = ?`, str(same, "id"));
     if (who) setIdentity(ctx, str(same, "id"), who);
     if (str(same, "state") !== "ok") {
@@ -788,6 +841,7 @@ async function keepSignin(
     idempotencyKey: `${flowId}:item`,
   } as Parameters<typeof itemPut>[1]);
   const itemId = str((made as unknown as { item: Row }).item, "id");
+  startLine(ctx, itemId, fields);
   if (who?.label) await itemUpdate(ctx, { itemId, name: nameForNew(ctx, folderId, c.name, who.label) });
   const id = newId("prv", ctx.now());
   ctx.db.run(
@@ -837,8 +891,6 @@ export function tidy(ctx: VaultCtx): { folded: number } {
 
 // ---- a sign-in the CLI refreshed during a turn
 
-/** One save at a time per item: two turns of one account that end together decide on what the other saved, never on what both read before either wrote. */
-const refreshing = new Map<string, Promise<unknown>>();
 const fileMap = (json: string | undefined): ReadBack | null => {
   if (json === undefined) return null;
   try {
@@ -863,14 +915,7 @@ export async function signinRefreshed(
   input: { ticket: string; itemId: string; asker: string },
 ): Promise<{ saved: boolean; reason: string }> {
   const itemId = typeof input?.itemId === "string" ? input.itemId : "";
-  const prev = refreshing.get(itemId) ?? Promise.resolve();
-  const run = prev.catch(() => undefined).then(() => refreshOne(ctx, input));
-  refreshing.set(itemId, run);
-  try {
-    return await run;
-  } finally {
-    if (refreshing.get(itemId) === run) refreshing.delete(itemId);
-  }
+  return inLine(itemId, () => refreshOne(ctx, input));
 }
 
 async function refreshOne(
@@ -899,10 +944,15 @@ async function refreshOne(
     (p) => live(p) && str(p, "connection") === "subscription" && str(p, "owner") === held.asker,
   );
   const providerKey = row ? str(row, "providerKey") : "";
-  if (providerKey !== "codex" && providerKey !== "grok") return done(false, "not_a_signin");
+  if (providerKey !== "codex" && providerKey !== "grok" && providerKey !== "claude-code") return done(false, "not_a_signin");
   const filled = fileMap(held.filled);
   if (!filled) return done(false, "unreadable", { providerKey });
-  const known = identityOf(ctx, str(row!, "id"))?.id ?? null;
+  const line = lineOf(ctx, input.itemId);
+  if (line && !line.includes(sha256Hex(held.filled))) return done(false, "older", { providerKey });
+  // a Claude account is written back only with Claude Code's own file: a token pasted at sign-in has no files to refresh
+  if (providerKey === "claude-code" && providerOfFiles(filled) !== "claude-code") return done(false, "not_a_signin");
+  // Claude's file names no account, so there is nothing to compare it with: the files are the ones this turn was given
+  const known = providerKey === "claude-code" ? null : (identityOf(ctx, str(row!, "id"))?.id ?? null);
   let why = "unchanged";
   const saved = await resealOwn(ctx, it, (fields) => {
     const current = fileMap(fields.find((f) => f.key === "credentials")?.value);
@@ -923,6 +973,7 @@ async function refreshOne(
     return fields.map((f) => (f.key === "credentials" ? { ...f, value: JSON.stringify(held.files) } : f));
   });
   if (!saved) return done(false, why, { providerKey });
+  if (line) writeLine(ctx, input.itemId, [...line, sha256Hex(JSON.stringify(held.files))].slice(-32));
   const name = entry(ctx, providerKey)?.name ?? providerKey;
   patchMeta(ctx, input.itemId, {});
   record(ctx, input.itemId, "edited", { field: "credentials", detail: `${name} refreshed its sign-in` });

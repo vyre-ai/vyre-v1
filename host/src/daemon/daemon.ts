@@ -30,7 +30,7 @@ import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { ownsSubject } from "./own-subject.ts";
 import { savedAutomation } from "./saved-automation.ts";
-import { landsOn } from "./lands-on.ts";
+import { goalHeld, landsOn } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
 import { createChoiceSource } from "./forms-choices.ts";
@@ -104,15 +104,7 @@ import { createGateway, indexRoutes } from "../gateway.ts";
 import { withEventIds } from "../ids.ts";
 import { createEventChats } from "./event-chats.ts";
 import type { GatewayDeps, RouteRec, SessionInfo } from "../gateway.ts";
-import {
-  createInvoke,
-  createRateLimiter,
-  fail,
-  HostError,
-  indexCapabilities,
-  makeError,
-  personalMatrix,
-} from "../invoke.ts";
+import { createInvoke, createRateLimiter, fail, HostError, indexCapabilities, makeError, personalMatrix } from "../invoke.ts";
 import type { AuditRow, CtxSeed, Handler, Invoke, InvokeDeps } from "../invoke.ts";
 import { fileExportsImporter, fileImporter, fileSeamImporter, loadHost, readModuleList } from "../loader.ts";
 import type { RegistryLike } from "../loader.ts";
@@ -120,9 +112,7 @@ import { LogSink, invokeLogs, jobRanLog } from "../logsink/index.ts";
 import { dockerVersionViaRunner, nodePlatform } from "../platform/index.ts";
 
 /** Who a question about a chat is judged as: the person an agent works for, else the caller. */
-const personBehind = (
-  who: Pick<CtxSeed, "principal" | "actingFor">,
-): { kind: "person" | "agent" | "service"; id: string } =>
+const personBehind = (who: Pick<CtxSeed, "principal" | "actingFor">): { kind: "person" | "agent" | "service"; id: string } =>
   who.actingFor === undefined
     ? (who.principal as { kind: "person" | "agent" | "service"; id: string })
     : { kind: "person", id: who.actingFor };
@@ -405,7 +395,8 @@ import { createGuestRoute } from "../routes/huddle-guest.ts";
 import { createPortalHost } from "../seams/comms.ts";
 import { createUpdatesHost } from "../seams/updates.ts";
 import { createDaemonLicense } from "../license-daemon.ts";
-import { coveredWhenFull, coveredWithout, heldByInvites, peopleInPlaces, takesPlace } from "../license-places.ts";
+import { isOwnComputer, onePerson } from "../license-free.ts";
+import { coveredFor, coveredWhenFull, coveredWithout, heldByInvites, nobodyElse, peopleInPlaces, takesPlace } from "../license-places.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import { recordOrigin, remindUpgrade } from "../license-upgrade.ts";
 import { createGuardedFetch } from "../../../lib/net-guard.ts";
@@ -443,6 +434,7 @@ import {
 import { liveGrants, pendingHomeChanges } from "../gateway/agent-homes.ts";
 import { namedChanges } from "../gateway/task-named.ts";
 import { aloneInOf, chatDoor, readsChatOf } from "./chat-door.ts";
+import { closedBoxes, isMail, mailOpen as mailOpenIn } from "../seams/mail-closed.ts";
 import type { LetsIn } from "./chat-door.ts";
 import { fromStored, toNew } from "./commit.ts";
 import { createOwedEvents } from "./owed-events.ts";
@@ -480,13 +472,7 @@ import type { NetworkPort, PhonePort } from "./commands.ts";
 import { alive, clearInfo, ensureAdminToken, ensureDirs, pathsFor, readInfo, writeInfo } from "./config.ts";
 import type { DaemonConfig, DaemonPaths, Role } from "./config.ts";
 import { migrate } from "./hosttables.ts";
-import {
-  backupBeforeUpgrade,
-  markCleanStop,
-  markDataFormat,
-  prunePreUpgradeCopies,
-  removeAllPreUpgradeCopies,
-} from "./upgrade-backup.ts";
+import { backupBeforeUpgrade, markCleanStop, markDataFormat, prunePreUpgradeCopies, removeAllPreUpgradeCopies } from "./upgrade-backup.ts";
 import { runUpgradeSteps } from "./upgrade-1-to-2.ts";
 import { requestListener } from "./http.ts";
 import { NO_TRUST, noteForwarded, parseTrust, setTrust, strayForwarders } from "./proxy-trust.ts";
@@ -621,6 +607,8 @@ const refusingVault: VaultPort = {
   secret: () => Promise.reject(new Error("The Vault is not live on this server.")),
   signRs256: () => Promise.reject(new Error("The Vault is not live on this server.")),
 };
+const noSigninSecret: NonNullable<VaultPort["signinSecret"]> = () =>
+  Promise.reject(new Error("The Vault is not live on this server."));
 
 /** The seal key lives beside the event log, readable by this user only; it is created at the first start and never printed or logged. */
 /** identity.whoami also lists the capabilities this server defers (ruling 60): the one bootstrap a signed-in client already makes, so the app can hide a deferred place. */
@@ -954,10 +942,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   if (hasSpace) {
     const kept = backupBeforeUpgrade(paths.root, now());
     openedByOlder = kept.from === 1;
-    if (kept.made)
-      process.stdout.write(
-        `vyred: the data was copied to ${kept.dir ?? ""} before this release opened it (${kept.files} files, ${Math.ceil((kept.bytes ?? 0) / 1048576)} MB)\n`,
-      );
+    if (kept.made) process.stdout.write(`vyred: the data was copied to ${kept.dir ?? ""} before this release opened it (${kept.files} files, ${Math.ceil((kept.bytes ?? 0) / 1048576)} MB)\n`);
   }
   // a server added to a Personal Space with a one-time code (VYRE_PEER_JOIN): at its first start it copies the Space from the computer that made the code, through the relay (host/src/peers)
   if (cfg.peers && hasSpace && cfg.peerJoin) {
@@ -981,10 +966,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const sink = openLogSink(paths.logs, now, token);
   // runs last (the closers run in reverse), once the databases are closed: the log head this release leaves, so a start that finds a longer log knows an older release wrote to it (upgrade-backup.ts)
   let startedClean = false;
-  const closers: (() => Promise<void> | void)[] = [
-    () => sink.close(),
-    () => (startedClean ? markCleanStop(paths.root, now()) : undefined),
-  ];
+  const closers: (() => Promise<void> | void)[] = [() => sink.close(), () => (startedClean ? markCleanStop(paths.root, now()) : undefined)];
   // a delete for good rewrites the database files (backup.ts rewriteDatabases). One that could not, because a file was busy, is asked again every minute (erase.rewrite below) and at the next start, here before a database is opened
   let rewriteHeld = 0; // requests that delete many items: the rewrite waits for their end, and the mark on disk keeps it owed if the server stops before
   let rewriteAsked = 0;
@@ -1000,13 +982,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         await rewriteDatabases(paths.root);
         if (mine === rewriteAsked) rewriteIsDone(paths.root);
       } catch (e) {
-        sink.log({
-          space: "-",
-          level: 40,
-          msg: "erase.rewrite_owed",
-          place: "erase",
-          attrs: { error: e instanceof Error ? e.message : String(e) },
-        });
+        sink.log({ space: "-", level: 40, msg: "erase.rewrite_owed", place: "erase", attrs: { error: e instanceof Error ? e.message : String(e) } });
       }
     });
     return rewriting;
@@ -1167,9 +1143,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     ...(process.env["VYRE_TURN_PORT"] ? { port: Number(process.env["VYRE_TURN_PORT"]) } : {}),
     address: turnHostOf,
     // the ports the relay's audio uses, for a firewall: VYRE_TURN_PORT_RANGE=49152-49252
-    ...(/^(\d{1,5})-(\d{1,5})$/.test(process.env["VYRE_TURN_PORT_RANGE"] ?? "")
-      ? { portRange: process.env["VYRE_TURN_PORT_RANGE"]!.split("-").map(Number) as [number, number] }
-      : {}),
+    ...(/^(\d{1,5})-(\d{1,5})$/.test(process.env["VYRE_TURN_PORT_RANGE"] ?? "") ? { portRange: process.env["VYRE_TURN_PORT_RANGE"]!.split("-").map(Number) as [number, number] } : {}),
     ...(o.turn ?? {}),
   });
   closers.push(() => turnRelay.stop());
@@ -1673,12 +1647,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 chromePort.port.watch(String(i["agentId"]), String(i["person"]));
                 return true;
               case "chrome.hold":
-                chromePort.port.linkHold(
-                  String(i["person"]),
-                  String(i["heldId"]),
-                  String(i["taskId"]),
-                  String(i["holdId"]),
-                );
+                chromePort.port.linkHold(String(i["person"]), String(i["heldId"]), String(i["taskId"]), String(i["holdId"]));
                 return true;
               default:
                 throw new Error("Not a Chrome question.");
@@ -2306,40 +2275,31 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   };
   // may this person read this chat, by the chat's own rule; nobody until the chat module is there to ask
   let chatReader: ((person: string, chat: { type: string; id: string | null }) => boolean) | null = null;
-  const readsChat = (person: string, chat: { type: string; id: string | null }): boolean =>
-    !staleFor(person) && chatReader?.(person, chat) === true;
+  const readsChat = (person: string, chat: { type: string; id: string | null }): boolean => !staleFor(person) && chatReader?.(person, chat) === true;
+  // access files mail under the whole Space, so whoever asks who may open it asks its mailboxes too
+  const mailOpen = (person: string, r: { type: string; id: string | null }): boolean =>
+    !staleFor(person) &&
+    mailOpenIn(db!, (p, box) => authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: box, now: now() }).effect === "allow", person, r);
   let chatAlone: ((person: string, threadId: string) => boolean) | null = null;
   const aloneIn = (person: string, threadId: string): boolean => chatAlone?.(person, threadId) === true;
   /** Every active person, for a check that must hold for all of them. A list that is out of date can miss somebody, so it is no answer. */
   const everyone = (): string[] => {
     if (accessStale)
-      throw fail("internal.unavailable", ZERO_TRACE, {
-        message: "Access is being re-checked on this server. Try again in a moment.",
-      });
-    return [...access.snap.allPrincipals()]
-      .filter((p) => p.kind === "person" && p.status === "active")
-      .map((p) => p.id);
+      throw fail("internal.unavailable", ZERO_TRACE, { message: "Access is being re-checked on this server. Try again in a moment." });
+    return [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").map((p) => p.id);
   };
 
   /** Everybody who may open the company itself. A guest may open what was shared with them, also one whose role has some rights of its own. */
   const members = (): string[] =>
-    everyone().filter(
-      (p) =>
-        access.snap.info(p)?.guest === false &&
-        authorize(access.snap, {
-          principal: p,
-          action: { perm: null, level: "view" },
-          resource: { type: "space", id: space },
-          now: now(),
-        }).effect === "allow",
-    );
+    everyone().filter((p) => access.snap.info(p)?.guest === false && authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: { type: "space", id: space }, now: now() }).effect === "allow");
+  /** May this person open it, on their own grants? For mail the mailbox decides too. */
+  const mayOpen = (p: string, action: Parameters<typeof authorize>[1]["action"], resource: Parameters<typeof authorize>[1]["resource"]): boolean =>
+    authorize(access.snap, { principal: p, action, resource, now: now() }).effect === "allow" && (!isMail(resource) || mailOpen(p, resource));
   const saveReach: Omit<SaveReach, "mailboxesOf" | "printed"> = {
     everyone,
     members,
     pagesOn: (id) => pagesShowing(db!, id),
-    opens: (p, resource) =>
-      authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource, now: now() }).effect ===
-      "allow",
+    opens: (p, resource) => mayOpen(p, { perm: null, level: "view" }, resource),
   };
 
   // what each probe last wrote: a scheduled probe whose state and detail have not changed writes again only once a minute, inside the 90 s after which health calls a report stale
@@ -2652,10 +2612,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           await loopYield();
         }
         const had = agentsBefore(given);
-        const taskPlaces = {
-          ...taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())),
-          hadBy: (id: string) => had.get(id) ?? [],
-        };
+        const taskPlaces = { ...taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())), hadBy: (id: string) => had.get(id) ?? [] };
         for (const id of new Set([...had.keys(), ...tasksAndChats(db!)])) {
           await loopYield(UNIT_MS);
           const row = taskMove(taskPlaces, (x) => access.snap.resource(x), id);
@@ -2686,13 +2643,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             grantsOn: (x: string) => liveGrants(access.snap, x),
             resource: (x: string) => access.snap.resource(x),
           };
-          for (const g of namedChanges(
-            world,
-            asks ? { id, parent_id: null } : task,
-            () => true,
-            "svc_host",
-            () => `gnt_${globalThis.crypto.randomUUID().replaceAll("-", "")}`,
-          )) {
+          for (const g of namedChanges(world, asks ? { id, parent_id: null } : task, () => true, "svc_host", () => `gnt_${globalThis.crypto.randomUUID().replaceAll("-", "")}`)) {
             const letIn = await appendRepair({
               id: `evt_res_named_${g.id}`,
               type: g.type,
@@ -2719,6 +2670,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             if (typeof p.mailboxId === "string" && typeof p.privacy === "string")
               lastPrivacy.set(p.mailboxId, { privacy: p.privacy, at: String((e as { seq?: unknown }).seq ?? "") });
           }
+        // one that was made private never said so when it was made (before 25 Dec 2026): its own row does
+        for (const { id, privacy } of closedBoxes(db!)) if (!lastPrivacy.has(id)) lastPrivacy.set(id, { privacy, at: "made" });
         for (const [mailboxId, { privacy, at }] of lastPrivacy) {
           if (privacy !== "private" && privacy !== "people") continue;
           const row = access.snap.resource(mailboxId);
@@ -2951,6 +2904,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const vaultPort: VaultPort = {
         secret: (h, sp, asker) => (vaultImpl ?? refusingVault).secret(h, sp, asker),
         signRs256: (h, sp, d) => (vaultImpl ?? refusingVault).signRs256(h, sp, d),
+        signinNo: (itemId) => vaultImpl?.signinNo?.(itemId) ?? "",
+        signinSecret: (itemId, h, asker) => (vaultImpl?.signinSecret ?? noSigninSecret)(itemId, h, asker),
       };
       ssoSecret = (handle) => vaultPort.secret(handle, spaceId);
       let peopleExtras: ReturnType<typeof createPeopleExtras> | null = null; // set once the hook runner exists
@@ -3004,22 +2959,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         reads: peekReads,
         wordsOpen: async ({ reads, readers, agent, asker, place }) => {
           const to = readers.map((id) => ({ kind: "person", id }));
-          return (
-            (await hookRunner.call(
-              "tasks.words_shut",
-              { taskIds: [], to, reads: besidesItself(reads, agent), home: place, agent, asker },
-              { principal: { kind: "person", id: asker } },
-            )) === "open"
-          );
+          return (await hookRunner.call("tasks.words_shut", { taskIds: [], to, reads: besidesItself(reads, agent), home: place, agent, asker }, { principal: { kind: "person", id: asker } })) === "open";
         },
         saved: () => Promise.all([...commitsInFlight]),
         names: (people, asker) =>
           namesOf(people, members(), asker, async (cap, input, person) => {
-            const r = await invoke(cap, input, {
-              space: space!,
-              principal: { kind: "person", id: person },
-              origin: "hook",
-            });
+            const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "hook" });
             return r.status === "ok" ? r.output : null;
           }),
         warn: (msg, attrs) => sink.log({ space: space ?? "-", level: 40, msg, place: "projects", attrs }),
@@ -3136,9 +3081,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         | ((end: (id: string, holder: string) => unknown) => () => void)
         | undefined;
       if (onTakeOver)
-        closers.push(
-          onTakeOver((id, holder) => browserStream.endOthers(id, holder) + computeStream.endOthers(id, holder)),
-        );
+        closers.push(onTakeOver((id, holder) => browserStream.endOthers(id, holder) + computeStream.endOthers(id, holder)));
       browserOpen = async (ticket, agentId) =>
         (await hookRunner.call("computers.browser_stream_open", { ticket, agentId })) as {
           url: string;
@@ -3147,17 +3090,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           input: boolean;
         } | null;
       browserInput = async (agentId, personId) =>
-        (await hookRunner.call(
-          "computers.browser_stream_input",
-          { agentId },
-          { principal: { kind: "person", id: personId } },
-        )) === true;
+        (await hookRunner.call("computers.browser_stream_input", { agentId }, { principal: { kind: "person", id: personId } })) === true;
       browserSees = async (agentId, personId) =>
-        (await hookRunner.call(
-          "computers.browser_stream_sees",
-          { agentId },
-          { principal: { kind: "person", id: personId } },
-        )) === true;
+        (await hookRunner.call("computers.browser_stream_sees", { agentId }, { principal: { kind: "person", id: personId } })) === true;
       terminalOpen = async (terminalId, ticket, since, send) => {
         const mod = loaded.moduleExports.get("terminal") as
           | {
@@ -3213,17 +3148,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           db: scopedDb("chat", db!, "0".repeat(32)),
           snap: () => access.snap,
           letsIn,
-          madeAt: (taskId: string) =>
-            (db!.all("SELECT created_at AS at FROM tasks_core WHERE id = ?", taskId)[0] as { at: number } | undefined)
-              ?.at ?? null,
+          madeAt: (taskId: string) => (db!.all("SELECT created_at AS at FROM tasks_core WHERE id = ?", taskId)[0] as { at: number } | undefined)?.at ?? null,
           failed: (threadId: string, err: unknown) =>
-            sink.log({
-              space,
-              level: 50,
-              msg: "access.chat_not_asked",
-              place: "access",
-              attrs: { threadId, error: err instanceof Error ? err.message : String(err) },
-            }),
+            sink.log({ space, level: 50, msg: "access.chat_not_asked", place: "access", attrs: { threadId, error: err instanceof Error ? err.message : String(err) } }),
         };
         access.askChats(chatDoor(doorDeps));
         chatAlone = aloneInOf(db!, (id) => members().every((p) => saveReach.opens(p, { type: "project", id })));
@@ -3322,17 +3249,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         });
       }
       computeStreamInput = async (computerId, personId) =>
-        (await hookRunner.call(
-          "computers.stream_input",
-          { computerId },
-          { principal: { kind: "person", id: personId } },
-        )) === true;
+        (await hookRunner.call("computers.stream_input", { computerId }, { principal: { kind: "person", id: personId } })) === true;
       computeStreamSees = async (computerId, personId) =>
-        (await hookRunner.call(
-          "computers.stream_sees",
-          { computerId },
-          { principal: { kind: "person", id: personId } },
-        )) === true;
+        (await hookRunner.call("computers.stream_sees", { computerId }, { principal: { kind: "person", id: personId } })) === true;
       computeHome = async (nodeId, a) => {
         const check = (await hookRunner.call("computers.node_home_check", {
           nodeId,
@@ -3525,9 +3444,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         read: (cap) => readCaps.has(cap),
       });
       const sinkLog = invokeLog.log;
-      const undeclared = onUndeclared((fields) =>
-        sink.log({ space, level: 40, msg: "invoke.undeclared", place: "invoke", attrs: fields }),
-      );
+      const undeclared = onUndeclared((fields) => sink.log({ space, level: 40, msg: "invoke.undeclared", place: "invoke", attrs: fields }));
       const spaceId = space;
       // Preserve the operational log and write the audit module’s hash chain from declared pipeline metadata.
       const appendAudit = createAuditRecorder({
@@ -3729,17 +3646,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           {
             places: taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())),
             find: (id) => access.snap.resource(id),
-            people: () =>
-              [...access.snap.allPrincipals()]
-                .filter((p) => p.kind === "person" && p.status === "active")
-                .map((p) => p.id),
-            sees: (person, at) =>
-              authorize(access.snap, {
-                principal: person,
-                action: { perm: null, level: "view" },
-                resource: { type: at.type, id: at.id },
-                now: now(),
-              }).effect === "allow",
+            people: () => [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").map((p) => p.id),
+            sees: (person, at) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: at.type, id: at.id }, now: now() }).effect === "allow",
           },
           input,
         );
@@ -3861,26 +3769,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           });
         }
       };
-      const readAs = createReadAs({
-        spaceId,
-        reads: new Set(registry.capabilities.filter((c) => c.effects === "read").map((c) => c.name)),
-        invoke: (c, i, o) => invoke(c, i, o),
-      });
+      const readAs = createReadAs({ spaceId, reads: new Set(registry.capabilities.filter((c) => c.effects === "read").map((c) => c.name)), invoke: (c, i, o) => invoke(c, i, o) });
       const wordsAlong = async (person: string, cap: string, input: unknown): Promise<TaskAlong[]> => {
         const shared = taskShared(cap, input);
         const taskIds = shared === null ? [] : tasksIn(shared);
         if (shared === null || taskIds.length === 0) return [];
-        return (await hookRunner.call(
-          "tasks.words_along",
-          { taskIds, to: shared.to },
-          { principal: { kind: "person", id: person } },
-        )) as TaskAlong[];
+        return (await hookRunner.call("tasks.words_along", { taskIds, to: shared.to }, { principal: { kind: "person", id: person } })) as TaskAlong[];
       };
-      const gateCall = async (
-        cap: string,
-        input: unknown,
-        trace?: { traceId: string; spanId: string },
-      ): Promise<unknown> => {
+      const gateCall = async (cap: string, input: unknown, trace?: { traceId: string; spanId: string }): Promise<unknown> => {
         const r = await invoke(cap, input, {
           space: spaceId,
           principal: { kind: "person", id: owner() },
@@ -3921,15 +3817,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 // a held deploy that names no commit is pinned to the branch's head at hold time
                 pin: pinnedMeeting(
                   () => keyHostCallAs,
-                  (seed, id) =>
-                    authorize(access.snap, {
-                      principal: seed.principal.id,
-                      actingFor: seed.actingFor,
-                      provider: seed.provider,
-                      action: { perm: null, level: "edit" },
-                      resource: { type: "calendar", id },
-                      now: now(),
-                    }).effect !== "deny",
+                  (seed, id) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, provider: seed.provider, action: { perm: null, level: "edit" }, resource: { type: "calendar", id }, now: now() }).effect !== "deny",
                   pinnedDeploy(() => keyHostCallAs),
                 ),
                 callAs: (cap, input, person) => keyHostCallAs!(cap, input, person),
@@ -3967,14 +3855,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   },
                   threadChain,
                   opensTask,
-                  (seed, id, level) =>
-                    authorize(access.snap, {
-                      principal: seed.principal.id,
-                      actingFor: seed.actingFor,
-                      action: { perm: null, level },
-                      resource: { type: "agent", id },
-                      now: now(),
-                    }).effect !== "deny",
+                  (seed, id, level) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, action: { perm: null, level }, resource: { type: "agent", id }, now: now() }).effect !== "deny",
                   saveReach,
                 ),
                 outward: moduleOutward(loaded.moduleExports),
@@ -3983,11 +3864,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 threads: threadChain,
                 // an uncleared Automation mark on the thread or one above it; when the table cannot be read, held only for a thread that belongs to an Automation's outside-started Run
                 hasLeft: (person, cap) =>
-                  db!.all(
-                    "SELECT 1 FROM gate_left WHERE person = ? AND what = 'refused' AND cap = ? LIMIT 1",
-                    person,
-                    cap,
-                  ).length > 0,
+                  db!.all("SELECT 1 FROM gate_left WHERE person = ? AND what = 'refused' AND cap = ? LIMIT 1", person, cap).length > 0,
                 madeSince: (threadId, at) => {
                   try {
                     const r = db!.all(`SELECT "createdAt" AS c FROM chat_thread WHERE id = ?`, threadId)[0] as
@@ -4004,20 +3881,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   const found = newReaders(saveReach, from, place, asker);
                   const all = members();
                   // when it is open to every member, the question says so instead of naming them one by one
-                  if (all.length < 3 || !all.every((p) => p === asker || found.includes(p)))
-                    return found.map((id) => ({ kind: "person", id }));
-                  return [
-                    { kind: "group", id: "grp_everyone" },
-                    ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id })),
-                  ];
+                  if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
+                  return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
                 },
                 holdsOutside: (ids) => {
                   if (ids.length === 0) return false;
                   try {
                     const marks = ids.map(() => "?").join(", ");
-                    return (
-                      db!.all(`SELECT 1 AS x FROM gate_taint WHERE thread_id IN (${marks}) LIMIT 1`, ...ids).length > 0
-                    );
+                    return db!.all(`SELECT 1 AS x FROM gate_taint WHERE thread_id IN (${marks}) LIMIT 1`, ...ids).length > 0;
                   } catch {
                     return true;
                   }
@@ -4052,10 +3923,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     const mode = chainMode(rows, person ?? "").mode;
                     if (mode !== "never") return mode;
                     // the Space can switch working without asking off: read here, so it holds from the very next call, also before the chats say so
-                    const off = db!.all(
-                      "SELECT value FROM settings_value WHERE setting = ? AND scope = 'space'",
-                      WORK_WITHOUT_ASKING,
-                    )[0] as { value: string } | undefined;
+                    const off = db!.all("SELECT value FROM settings_value WHERE setting = ? AND scope = 'space'", WORK_WITHOUT_ASKING)[0] as
+                      | { value: string }
+                      | undefined;
                     return off === undefined || off.value === "true" ? "never" : "auto";
                   } catch {
                     return undefined;
@@ -4063,7 +3933,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 },
                 hold: (id) => {
                   const r = db?.all(
-                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by FROM gate_holds WHERE id = ?",
+                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by, json_extract(step, '$.once') AS once FROM gate_holds WHERE id = ?",
                     id,
                   )[0] as
                     | {
@@ -4074,6 +3944,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         run_id: string | null;
                         thread_id: string | null;
                         asked_by: string | null;
+                        once: string | null;
                         payload_hash: string;
                       }
                     | undefined;
@@ -4083,6 +3954,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         principalKind: r.principal_kind,
                         principalId: r.principal_id,
                         askedBy: r.asked_by ?? undefined,
+                        once: r.once ?? undefined,
                         actingFor: r.acting_for ?? undefined,
                         run: r.run_id ?? undefined,
                         thread: r.thread_id ?? undefined,
@@ -4109,72 +3981,32 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         clock: { now, ...(realClock.monotonic ? { monotonic: realClock.monotonic } : {}) },
         version: cfg.version,
         seats: () => peopleInPlaces(access.snap, db ?? undefined).size,
+        free: () => db != null && isOwnComputer({ os: platform.os, host: cfg.host, peerKind: cfg.peerKind }) && onePerson(access.snap, db),
         env: process.env,
         // AbortSignal.timeout is the request deadline of a call out, not waiting in product logic
-        fetch: async (url, init) =>
-          createGuardedFetch({ own: false })(url, { ...init, signal: AbortSignal.timeout(15_000) }),
+        fetch: async (url, init) => createGuardedFetch({ own: false })(url, { ...init, signal: AbortSignal.timeout(15_000) }),
         ...(o.license ?? {}),
         changed: async (state) => {
           if (!log || !space) return;
-          await log.append({
-            id: `evt_license_${globalThis.crypto.randomUUID().replaceAll("-", "")}`,
-            type: "license.changed",
-            sv: 1,
-            trace_id: ZERO_TRACE,
-            actor: "svc_host",
-            vis: "space",
-            entity: "entity",
-            entity_id: `space/${space}`,
-            payload: { state },
-          });
+          await log.append({ id: `evt_license_${globalThis.crypto.randomUUID().replaceAll("-", "")}`, type: "license.changed", sv: 1, trace_id: ZERO_TRACE, actor: "svc_host", vis: "space", entity: "entity", entity_id: `space/${space}`, payload: { state } });
         },
       });
-      recordOrigin({
-        db,
-        keeper: lic.keeper,
-        openedByOlder,
-        people: [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").length,
-      });
+      recordOrigin({ db, keeper: lic.keeper, openedByOlder, people: [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active").length });
       licenseRenew = lic.renewTick;
-      const projectAbove = createProjectAbove({
-        dbs: [
-          { all: (sql, ...args) => db!.all(sql, ...args) },
-          { all: (sql, ...args) => spaceStore.open().tx.all(sql, ...args) },
-        ],
-        chain: (id) => access.snap.chain(id),
-      });
+      const projectAbove = createProjectAbove({ dbs: [{ all: (sql, ...args) => db!.all(sql, ...args) }, { all: (sql, ...args) => spaceStore.open().tx.all(sql, ...args) }], chain: (id) => access.snap.chain(id) });
       /** The task a call opens, or the tasks with words from somewhere else in the place it opens. */
       const tasksIn = ({ type, id }: TaskShared): string[] => {
         if (type === "task") return [id];
-        const under = (taskId: string): boolean =>
-          [taskId, ...projectAbove.projectsOver([{ kind: "task", id: taskId }])].some(
-            (x) => x === id || access.snap.chain(x)?.some((r) => r.id === id) === true,
-          );
-        return projectAbove
-          .rows("tasks_read", "SELECT DISTINCT task_id AS id FROM tasks_read")
-          .flatMap((r) => (under(String(r["id"])) ? [String(r["id"])] : []));
+        const under = (taskId: string): boolean => [taskId, ...projectAbove.projectsOver([{ kind: "task", id: taskId }])].some((x) => x === id || access.snap.chain(x)?.some((r) => r.id === id) === true);
+        return projectAbove.rows("tasks_read", "SELECT DISTINCT task_id AS id FROM tasks_read").flatMap((r) => (under(String(r["id"])) ? [String(r["id"])] : []));
       };
       const maySee = (what: { type: string; id: string }, who: CtxSeed): boolean =>
-        authorize(access.snap, {
-          principal: who.principal.id,
-          actingFor: who.actingFor,
-          action: { perm: null, level: "view" },
-          resource: what,
-          now: now(),
-        }).effect === "allow";
+        authorize(access.snap, { principal: who.principal.id, actingFor: who.actingFor, action: { perm: null, level: "view" }, resource: what, now: now() }).effect === "allow";
       upgradeReminder = () =>
         spaceCall
           ? remindUpgrade({
               keeper: lic.keeper,
-              admins: () =>
-                [...access.snap.allPrincipals()]
-                  .filter(
-                    (p) =>
-                      p.kind === "person" &&
-                      p.status === "active" &&
-                      access.snap.info(p.id)?.perms.has("server.update"),
-                  )
-                  .map((p) => p.id),
+              admins: () => [...access.snap.allPrincipals()].filter((p) => p.kind === "person" && p.status === "active" && access.snap.info(p.id)?.perms.has("server.update")).map((p) => p.id),
               call: spaceCall,
             })
           : Promise.resolve();
@@ -4189,11 +4021,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       // the table is made when the first agent is: before that no agent has any id
       const agentRow = (id: string): boolean =>
-        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents_agent'`).length > 0 &&
-        db!.all(`SELECT 1 FROM agents_agent WHERE "id" = ?`, id).length > 0;
+        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents_agent'`).length > 0 && db!.all(`SELECT 1 FROM agents_agent WHERE "id" = ?`, id).length > 0;
       const ownAutomation = (id: string, person: string): boolean =>
-        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'automations_defs'`).length > 0 &&
-        db!.all(`SELECT 1 FROM automations_defs WHERE "id" = ? AND "owner_id" = ?`, id, person).length > 0;
+        db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'automations_defs'`).length > 0 && db!.all(`SELECT 1 FROM automations_defs WHERE "id" = ? AND "owner_id" = ?`, id, person).length > 0;
       /** Who a question about a call is asked as: the person an agent works for, else the caller. */
       const behindCall = (who: { principal: { kind: string; id: string }; actingFor?: string | undefined }) => ({
         principal:
@@ -4214,12 +4044,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         return !sees(actingFor ?? principal) || (row?.home !== undefined && !sees(principal, actingFor));
       };
       const chatsSeen = ownChat((asker) => {
-        const as = {
-          space: spaceId,
-          principal: { kind: "person", id: asker } as unknown as typeof SYSTEM_PRINCIPAL,
-          preAuth: true,
-          origin: "hook" as const,
-        };
+        const as = { space: spaceId, principal: { kind: "person", id: asker } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" as const };
         return async (cap, input) => {
           const r = await invoke(cap, input, as);
           return r.status === "ok" ? r.output : undefined;
@@ -4232,9 +4057,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         caps: indexCapabilities(caps),
         validateInput: (cap, v, input) => (extraCaps.has(cap) ? [] : validateInput(cap, v, input)),
         declared: (c, input, own) => {
-          const kept = c.input
-            ? withoutUndeclared(input, c.input, registry.$defs, (fields) => undeclared(c.name, fields))
-            : input;
+          const kept = c.input ? withoutUndeclared(input, c.input, registry.$defs, (fields) => undeclared(c.name, fields)) : input;
           return own ? input : kept;
         },
         validateEvent: (name, payload) => (extraEvents.has(name) ? [] : validateEvent(name, payload)),
@@ -4249,6 +4072,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         everyone,
         members,
         readsChat,
+        mailOpen,
         aloneIn,
         membership: (principal, actingFor) =>
           (isMemberOrGuest(access.snap, principal) &&
@@ -4275,8 +4099,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }
           return undefined;
         },
-        hidden: (resource, principal, actingFor) =>
-          resource.type === "agent" && resource.id !== null && agentHidden(resource.id, principal, actingFor),
+        hidden: (resource, principal, actingFor) => resource.type === "agent" && resource.id !== null && agentHidden(resource.id, principal, actingFor),
         shapes: registry.$defs,
         // is a chat, run or agent that a call names there, and may this caller know of it (invoke.ts)? Each module says it of its own, judged as the person an agent works for
         sight: async (named, who, stops, seats) => {
@@ -4286,49 +4109,26 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             if (!agentRow(named.id)) return "gone";
             if (!agentHidden(named.id, who.principal.id, who.actingFor)) return "open";
             // a private agent that was brought into a chat is known to everybody who can open that chat
-            return (await hookRunner.call("chat.agent_beside_me", { agentId: named.id }, as)) === true
-              ? "open"
-              : "shut";
+            return (await hookRunner.call("chat.agent_beside_me", { agentId: named.id }, as)) === true ? "open" : "shut";
           }
           if (named.type === "run")
-            return (await hookRunner.call(
-              "runs.sight",
-              { runId: named.id, stops, ...(who.principal.kind === "agent" ? { agent: who.principal.id } : {}) },
-              as,
-            )) as Sight;
+            return (await hookRunner.call("runs.sight", { runId: named.id, stops, ...(who.principal.kind === "agent" ? { agent: who.principal.id } : {}) }, as)) as Sight;
           if (named.type === "task") return (await hookRunner.call("tasks.sight", { taskId: named.id }, as)) as Sight;
           const reaches = (): boolean =>
-            authorize(access.snap, {
-              principal: as.principal.id,
-              action: { perm: null, level: "view" },
-              resource: { type: named.type, id: named.id },
-              now: now(),
-            }).effect === "allow";
+            authorize(access.snap, { principal: as.principal.id, action: { perm: null, level: "view" }, resource: { type: named.type, id: named.id }, now: now() }).effect === "allow";
           if (named.type === "automation") {
             if (access.snap.resource(named.id) !== undefined) return reaches() ? "open" : "shut";
             // a deleted one is its owner's to bring back
             return ownAutomation(named.id, as.principal.id) ? "open" : "gone";
           }
           if (named.type === "channel") {
-            const seen = (await hookRunner.call(
-              "chat.channel_sight",
-              { channelId: named.id, ...(seats ? { seats } : {}) },
-              as,
-            )) as Sight;
-            return seen === "open" &&
-              guestKeptOut(access.snap, as.principal.id, { type: "channel", id: named.id }, now())
-              ? "shut"
-              : seen;
+            const seen = (await hookRunner.call("chat.channel_sight", { channelId: named.id, ...(seats ? { seats } : {}) }, as)) as Sight;
+            return seen === "open" && guestKeptOut(access.snap, as.principal.id, { type: "channel", id: named.id }, now()) ? "shut" : seen;
           }
           const chat = named.type === "thread" ? named.id : chatOf(db!, named.type, named.id);
           if (chat === null) return "gone";
-          const seen = (await hookRunner.call(
-            "chat.sight",
-            { threadId: chat, ...(seats && named.type === "thread" ? { seats } : {}) },
-            as,
-          )) as Sight;
-          if (seen === "open" && guestKeptOut(access.snap, as.principal.id, { type: "thread", id: chat }, now()))
-            return "shut";
+          const seen = (await hookRunner.call("chat.sight", { threadId: chat, ...(seats && named.type === "thread" ? { seats } : {}) }, as)) as Sight;
+          if (seen === "open" && guestKeptOut(access.snap, as.principal.id, { type: "thread", id: chat }, now())) return "shut";
           // a reply or message whose chat is not there is nobody's to read
           return seen === "gone" && named.type !== "thread" ? "shut" : seen;
         },
@@ -4345,11 +4145,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         typeOf: (id) => access.snap.resource(id)?.type,
         inClosedProject: (id, who) => {
           const kind = access.snap.chain(id)?.[0]?.type;
-          if (
-            (kind !== "task" && kind !== "file" && kind !== "folder" && kind !== "record") ||
-            maySee({ type: kind, id }, who)
-          )
-            return false;
+          if ((kind !== "task" && kind !== "file" && kind !== "folder" && kind !== "record") || maySee({ type: kind, id }, who)) return false;
           return projectAbove.projectsOver([{ kind, id }]).some((over) => !maySee({ type: "project", id: over }, who));
         },
         archived: createArchivedGuard({ over: projectAbove, sees: maySee }),
@@ -4357,80 +4153,30 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const { type, to } = shared ?? { type: "task", to: null };
           const taskIds = shared === null ? [] : tasksIn(shared);
           if (shared !== null && taskIds.length === 0) return "open";
-          const verdict = await hookRunner.call(
-            "tasks.words_shut",
-            {
-              taskIds,
-              to,
-              place: type === "task" ? readPlace(seed) : undefined,
-              agent: seed.principal.id,
-              asker: seed.actingFor,
-            },
-            behindCall(seed),
-          );
+          const verdict = await hookRunner.call("tasks.words_shut", { taskIds, to, place: type === "task" ? readPlace(seed) : undefined, agent: seed.principal.id, asker: seed.actingFor }, behindCall(seed));
           return verdict === "open" || verdict === "ask" ? verdict : "shut";
         },
         agentOwner: (agentId) =>
-          (
-            db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as
-              | { ownerId?: string }
-              | undefined
-          )?.ownerId,
-        readByOthers: async (seed, thread) =>
-          seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
+          (db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as { ownerId?: string } | undefined)?.ownerId,
+        readByOthers: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
         noteOwnChat: async ({ principal, actingFor: asker, thread }) => {
           if (thread !== undefined && asker !== undefined) await chatsSeen.note(principal.id, asker, thread);
         },
         carriedReads: (seed) => {
           const place = readPlace(seed);
           if (place === undefined || seed.actingFor === undefined) return [];
-          return peekReads(place, seed.principal.id, seed.actingFor)
-            .filter((r) => r.type !== "*")
-            .map((r) => `${r.type}:${r.id ?? ""}`);
+          return peekReads(place, seed.principal.id, seed.actingFor).filter((r) => r.type !== "*").map((r) => `${r.type}:${r.id ?? ""}`);
         },
-        siteAccess: (id) =>
-          (db!.all("SELECT access FROM sites_site WHERE id = ?", id)[0] as { access?: string } | undefined)?.access,
+        siteAccess: (id) => (db!.all("SELECT access FROM sites_site WHERE id = ?", id)[0] as { access?: string } | undefined)?.access,
         siteOpenToOthers: (id, person) => {
-          const site = db!.all("SELECT access, owner FROM sites_site WHERE id = ?", id)[0] as
-            | { access?: string; owner?: string }
-            | undefined;
-          return (
-            site?.access !== "private" ||
-            (site.owner !== person && site.owner?.startsWith("usr_") === true) ||
-            everyone().some((p) => p !== person && saveReach.opens(p, { type: "site", id }))
-          );
+          const site = db!.all("SELECT access, owner FROM sites_site WHERE id = ?", id)[0] as { access?: string; owner?: string } | undefined;
+          return site?.access !== "private" || (site.owner !== person && site.owner?.startsWith("usr_") === true) || everyone().some((p) => p !== person && saveReach.opens(p, { type: "site", id }));
         },
         meant: (words) => everyone().filter((p) => mayMean(words, access.snap.info(p)?.p.name ?? "", p)),
-        savedAutomation: (id) =>
-          savedAutomation(
-            db!,
-            id,
-            everyone,
-            (person) =>
-              authorize(access.snap, {
-                principal: person,
-                action: { perm: null, level: "view" },
-                resource: { type: "automation", id },
-                now: now(),
-              }).effect === "allow",
-          ),
+        savedAutomation: (id) => savedAutomation(db!, id, everyone, (person) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "automation", id }, now: now() }).effect === "allow"),
         landsOn: (cap, input, seed, person) =>
-          landsOn(
-            db!,
-            (name, x) =>
-              invoke(name, x, { space: spaceId, ...behindCall(seed), origin: "hook" }).then((r) =>
-                r.status === "ok" ? r.output : Promise.reject(new Error(`${name} was held for approval`)),
-              ),
-            cap,
-            input,
-            [person, seed.principal.id],
-          ),
-        goalTask: (goalId) =>
-          (
-            db!.all("SELECT root_task_id FROM goals_goal WHERE id = ?", goalId)[0] as
-              | { root_task_id?: string }
-              | undefined
-          )?.root_task_id ?? undefined,
+          landsOn(db!, (name, x) => invoke(name, x, { space: spaceId, ...behindCall(seed), origin: "hook" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${name} was held for approval`)))), cap, input, [person, seed.principal.id]),
+        goalHeld: (goalId) => goalHeld(db!, goalId),
         carriedWordsShut: async (seed, ask) => {
           const { id: agent } = seed.principal;
           const { actingFor: asker } = seed;
@@ -4440,55 +4186,19 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const reads = peekReads(place, agent, asker).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
           if (reads.length === 0) return "open";
           // a Forum post is read by the people of its place, who may be far fewer than the company
-          const forum =
-            ask.post === undefined
-              ? null
-              : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker }, behindCall(seed))) as
-                  | string[]
-                  | null);
-          const readers =
-            ask.into === undefined
-              ? {
-                  company: true,
-                  land: withPages(ask.land, (id) => pagesShowing(db!, id)),
-                  ...(forum === null ? {} : { readers: forum }),
-                }
-              : { chat: ask.into };
-          const under = Object.fromEntries(
-            [...(ask.land?.places ?? []), ...reads].flatMap((p) =>
-              p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]],
-            ),
-          );
-          const verdict = ask.closed
-            ? await hookRunner.call(
-                "tasks.words_shut",
-                { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen },
-                behindCall(seed),
-              )
-            : "open";
+          const forum = ask.post === undefined ? null : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker }, behindCall(seed))) as string[] | null);
+          const readers = ask.into === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat: ask.into };
+          const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
+          const verdict = ask.closed ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
           if (verdict !== "open") return verdict === "ask" ? "ask" : "shut";
           // a stranger's words leave the stranger's chat only on a yes: for an agent from outside, as for its posts
-          return ask.guest && seed.readIn !== undefined && strangersElsewhere(db!, reads, ask.chat, threadChain)
-            ? "ask"
-            : "open";
+          return ask.guest && seed.readIn !== undefined && strangersElsewhere(db!, reads, ask.chat, threadChain) ? "ask" : "open";
         },
         handInRefused: (taskId, seed) => {
           const as = (who: ReturnType<typeof behindCall>, preAuth: boolean) => (cap: string, input: unknown) =>
-            invoke(cap, input, { space: spaceId, ...who, preAuth, origin: "hook" }).then((r) =>
-              r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)),
-            );
-          return endRefusedRun(
-            { asPerson: as(behindCall(seed), false), asVyre: as({ principal: { ...SYSTEM_PRINCIPAL } }, true) },
-            taskId,
-            { agentId: seed.principal.id, thread: seed.thread },
-          ).catch((e: unknown) =>
-            sink.log({
-              space: spaceId,
-              level: 40,
-              msg: "a run whose hand-in was refused could not be ended",
-              place: "agent-read",
-              attrs: { taskId, error: e instanceof Error ? e.message : String(e) },
-            }),
+            invoke(cap, input, { space: spaceId, ...who, preAuth, origin: "hook" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))));
+          return endRefusedRun({ asPerson: as(behindCall(seed), false), asVyre: as({ principal: { ...SYSTEM_PRINCIPAL } }, true) }, taskId, { agentId: seed.principal.id, thread: seed.thread }).catch((e: unknown) =>
+            sink.log({ space: spaceId, level: 40, msg: "a run whose hand-in was refused could not be ended", place: "agent-read", attrs: { taskId, error: e instanceof Error ? e.message : String(e) } }),
           );
         },
         chatWordsShut: async (threadId, seed) => {
@@ -4498,11 +4208,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (place === undefined || asker === undefined) return "shut";
           const reads = peekReads(place, agent, asker);
           if (reads.length === 0) return "open";
-          const verdict = await hookRunner.call(
-            "tasks.words_shut",
-            { taskIds: [], to: [], chat: threadId, place, agent, asker },
-            behindCall(seed),
-          );
+          const verdict = await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], chat: threadId, place, agent, asker }, behindCall(seed));
           if (verdict !== "open") return verdict === "ask" ? "ask" : "shut";
           return strangersElsewhere(db!, reads, threadId, threadChain) ? "ask" : "open";
         },
@@ -4519,11 +4225,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 subject: (type) => textSubjects.get(type),
                 threads: threadChain,
                 mark: async (threads, source) => {
-                  const r = await invokeRef(
-                    "gate.taint.mark",
-                    { threads, source },
-                    { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "gate" },
-                  );
+                  const r = await invokeRef("gate.taint.mark", { threads, source }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "gate" });
                   if (r.status !== "ok") throw new Error("the mark was not saved");
                 },
               }),
@@ -4846,21 +4548,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   const pass = ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>;
                   // a closed chat is for the people in it: the project brings nobody in for somebody outside (host/src/seams/project-chat-people.ts)
                   const chat = own();
-                  const adds =
-                    cap === "projects.members.set"
-                      ? String((input as { principal?: unknown }).principal ?? "")
-                      : undefined;
-                  const seatsOne =
-                    cap === "projects.teammates.create" || (adds !== undefined && /^(usr|agt)_/.test(adds));
+                  const adds = cap === "projects.members.set" ? String((input as { principal?: unknown }).principal ?? "") : undefined;
+                  const seatsOne = cap === "projects.teammates.create" || (adds !== undefined && /^(usr|agt)_/.test(adds));
                   const seats =
                     chat !== null && seatsOne
                       ? seatRule({
-                          ask: async () =>
-                            (await hookRunner.call(
-                              "chat.may_seat",
-                              { channelId: chat, ...(adds ? { adds } : {}) },
-                              behindCall(ctx),
-                            )) as Seat,
+                          ask: async () => (await hookRunner.call("chat.may_seat", { channelId: chat, ...(adds ? { adds } : {}) }, behindCall(ctx))) as Seat,
                           byPerson: ctx.principal.kind === "person",
                           callerCap: ctx.callerCap,
                           traceId: ctx.trace.traceId,
@@ -4885,11 +4578,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                           // a project's own page may be closed to the Lead who changes its roles: who leads is written there all the same, and nothing else is
                           const code = (e as { error?: { code?: string } } | null)?.error?.code;
                           // a Lead who just took themselves off is outside by now, so the page reads as not there
-                          if (
-                            (code !== "permission.no_grant" && code !== "permission.not_found") ||
-                            !isLeadField(name, callInput)
-                          )
-                            throw e;
+                          if ((code !== "permission.no_grant" && code !== "permission.not_found") || !isLeadField(name, callInput)) throw e;
                           return system(name, callInput, ctx.trace);
                         });
                         if (cap === "projects.create" && name === "channels.create") {
@@ -4908,10 +4597,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 const leaves = CHAT_LEAVES.has(cap);
                 // the call itself was authorized (who may take people out of this channel); only this one step runs as the host. With no person who takes over, the Space's owner has the channel
                 const endsManaging = async (i: { heir?: string }): Promise<unknown> => {
-                  const out = await hookRunner.call("access.taken_out", {
-                    ...i,
-                    heir: i.heir ?? access.owner() ?? undefined,
-                  });
+                  const out = await hookRunner.call("access.taken_out", { ...i, heir: i.heir ?? access.owner() ?? undefined });
                   await syncAccess(true);
                   return out;
                 };
@@ -4923,12 +4609,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         name === "access.taken_out" && CHAT_TAKES_OUT.has(cap)
                           ? endsManaging(callInput as { heir?: string })
                           : chatHostCall(name, callInput, leaves, cap)
-                            ? system(name, callInput, ctx.trace)
-                            : (ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>)(
-                                name,
-                                callInput,
-                                opts,
-                              ),
+                          ? system(name, callInput, ctx.trace)
+                          : (ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>)(
+                              name,
+                              callInput,
+                              opts,
+                            ),
                     } as typeof ctx,
                     input,
                   )) as Handler;
@@ -5013,11 +4699,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   "The event log failed verification, so this server is not accepting changes. Run vyre-server doctor.",
               });
             // before the log has them: a listener may be handed the change as soon as it is there
-            if (b.thread)
-              eventChats.note(
-                b.events.map((e) => e.id),
-                b.thread,
-              );
+            if (b.thread) eventChats.note(b.events.map((e) => e.id), b.thread);
             recordFiles.note(b);
             const stored = await Promise.all(b.events.map((e) => log!.append(toNew(e))));
             const out = stored.map((s, i) => fromStored(s, b.events[i]!));
@@ -5054,8 +4736,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // ctx.http is reads only for a capability not declared outward. The host records first: each non-outward capability that still writes through ctx.http is a capability that must say it leaves the Space,
         // and the door cannot enforce until they do. The list is the log lines "http write by a capability not declared outward" (once per capability and method).
         // a module that does not write through ctx.http today is enforced: its non-outward capabilities may only read. The modules that do are counted until they are moved (http-writers.ts)
-        httpWrites: (c) =>
-          HTTP_WRITER_MODULES.has((c as { module?: string }).module ?? c.name.split(".")[0]!) ? "record" : "enforce",
+        httpWrites: (c) => (HTTP_WRITER_MODULES.has((c as { module?: string }).module ?? c.name.split(".")[0]!) ? "record" : "enforce"),
         onHttpWrite: (a) => {
           const key = `${a.cap}:${a.what}`;
           if (loggedHttpWrites.has(key)) return;
@@ -5084,36 +4765,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           // an erase has started: the copy made before the upgrade holds what the person asked to have erased, so it goes now, not at the next check (upgrade-backup.ts)
           // and when it ends the check runs again, which counts this erase and so also catches a copy made after it started (the six-hourly job stays as the safety net)
           if (events.some((e) => e.type === "erase.completed"))
-            void pruneCopiesNow?.().catch((e: unknown) =>
-              sink.log({
-                space: space ?? "-",
-                level: 40,
-                msg: "upgrade: the copy could not be checked after an erase",
-                place: "upgrade",
-                attrs: { error: e instanceof Error ? e.message : String(e) },
-              }),
-            );
+            void pruneCopiesNow?.().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the copy could not be checked after an erase", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
           if (events.some((e) => e.type === "erase.started"))
             void removeAllPreUpgradeCopies(paths.root)
               .then((gone) => {
-                if (gone.length > 0)
-                  sink.log({
-                    space: space ?? "-",
-                    level: 30,
-                    msg: "upgrade: the copy made before the upgrade was removed because an erase started",
-                    place: "upgrade",
-                    attrs: { copies: gone.length },
-                  });
+                if (gone.length > 0) sink.log({ space: space ?? "-", level: 30, msg: "upgrade: the copy made before the upgrade was removed because an erase started", place: "upgrade", attrs: { copies: gone.length } });
               })
-              .catch((e: unknown) =>
-                sink.log({
-                  space: space ?? "-",
-                  level: 50,
-                  msg: "upgrade: the copy made before the upgrade could not be removed after an erase started",
-                  place: "upgrade",
-                  attrs: { error: e instanceof Error ? e.message : String(e) },
-                }),
-              );
+              .catch((e: unknown) => sink.log({ space: space ?? "-", level: 50, msg: "upgrade: the copy made before the upgrade could not be removed after an erase started", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
           recent.push(...events);
           if (recent.length > RING) recent.splice(0, recent.length - RING);
           hub?.publish(spaceId, events);
@@ -5176,12 +4834,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           : runAsScheduled(call);
       invokeRef = invoke;
       spaceCall = async (cap, input) => {
-        const r = await invoke(cap, input, {
-          space: space!,
-          principal: { ...SYSTEM_PRINCIPAL },
-          preAuth: true,
-          origin: "seam",
-        });
+        const r = await invoke(cap, input, { space: space!, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "seam" });
         if (r.status !== "ok") throw new Error(`${cap} was held for a person instead of running`);
         return r.output;
       };
@@ -5836,17 +5489,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         now,
         places: {
           // a guest takes no place, and someone already in one keeps it
-          full: (role) =>
-            role === "rol_guest" ? null : coveredWhenFull(lic.keeper, peopleInPlaces(access.snap, db!).size),
-          toInvite: (role) =>
-            role === "rol_guest"
-              ? null
-              : coveredWhenFull(lic.keeper, peopleInPlaces(access.snap, db!).size + heldByInvites(db!, now())),
+          full: (role) => coveredFor(lic.keeper, role, () => peopleInPlaces(access.snap, db!).size),
+          toInvite: (role) => coveredFor(lic.keeper, role, () => peopleInPlaces(access.snap, db!).size + heldByInvites(db!, now())),
           fullFor: (person) => {
             const taken = peopleInPlaces(access.snap, db!);
-            return taken.has(person) || !takesPlace(access.snap.info(person))
-              ? null
-              : coveredWhenFull(lic.keeper, taken.size + heldByInvites(db!, now()));
+            if (!taken.has(person) && nobodyElse(lic.keeper)) return 0;
+            return taken.has(person) || !takesPlace(access.snap.info(person)) ? null : coveredWhenFull(lic.keeper, taken.size + heldByInvites(db!, now()));
           },
           fullForGuests: (people) => coveredWithout(lic.keeper, access.snap, people, db!, heldByInvites(db!, now())),
         },
@@ -5862,20 +5510,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             (r) => r.status === "ok",
             (e: unknown) => {
               // refused, or not there for them, is an answer; anything else is a fault
-              if (
-                e instanceof HostError &&
-                (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))
-              )
-                return false;
+              if (e instanceof HostError && (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))) return false;
               throw e;
             },
           ),
         asPerson: async (cap, input, person) => {
-          const r = await invoke(cap, input, {
-            space: space!,
-            principal: { kind: "person", id: person },
-            origin: "seam",
-          });
+          const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "seam" });
           if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
           return r.output;
         },
@@ -6041,13 +5681,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   },
                 ],
               },
-              {
-                space: spaceId,
-                principal: { kind: "agent", id: t.agentId },
-                actingFor: t.asker,
-                origin: "engine",
-                enginePost: true,
-              },
+              { space: spaceId, principal: { kind: "agent", id: t.agentId }, actingFor: t.asker, origin: "engine", enginePost: true },
             );
           } catch {
             /* the line is a courtesy: the stop goes on */
@@ -6200,18 +5834,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
         if (!row) return;
         // the chat of a channel that was made from a private chat was never registered: it comes in now, owned by who owns the channel
-        const channel =
-          !known && row.kind === "channel" && row.channelId ? access.snap.resource(row.channelId) : undefined;
+        const channel = !known && row.kind === "channel" && row.channelId ? access.snap.resource(row.channelId) : undefined;
         if (!known && !channel) return;
         if (row.kind === "channel" && row.channelId) await ensureChannelOutOfChat(row.channelId);
-        const have = known ?? {
-          id,
-          type: "thread",
-          parent_id: spaceId,
-          label: 0,
-          owner_id: channel!.owner_id,
-          holds: 0,
-        };
+        const have = known ?? { id, type: "thread", parent_id: spaceId, label: 0, owner_id: channel!.owner_id, holds: 0 };
         // a reply thread is a titled-by-nobody thread under a message (a teammate's handoff thread always carries its note as its title)
         const reply = row.kind === "thread" && !row.title && !!row.parentMessageId;
         // a reply thread follows the thread it replies in, so that one is moved first
@@ -6816,16 +6442,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       // How a goal's number or a Watchdog rule is read: as a call of the person it belongs to, or of the agent that started it for them, so it is refused whatever they are refused.
       type ReadCtx = { space: string; trace: { traceId: string; spanId: string } };
-      const readAsWriter = async (
-        ctx: ReadCtx,
-        who: { person: string; agent?: string },
-        cap: string,
-        input: unknown,
-      ): Promise<unknown> => {
+      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string }, cap: string, input: unknown): Promise<unknown> => {
         if (ctx.space !== spaceId) throw new Error("That belongs to another Space.");
-        const principal = who.agent
-          ? { principal: { kind: "agent" as const, id: who.agent }, actingFor: who.person }
-          : { principal: { kind: "person" as const, id: who.person } };
+        const principal = who.agent ? { principal: { kind: "agent" as const, id: who.agent }, actingFor: who.person } : { principal: { kind: "person" as const, id: who.person } };
         const r = await invoke(cap, input, { space: spaceId, ...principal, origin: "engine", trace: ctx.trace });
         if (r.status !== "ok") throw new Error("Reading it waits for an approval.");
         return r.output;
@@ -7051,8 +6670,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         setGoalsHost: () => ({ readAs: readAsWriter }),
         // a Watchdog rule reads as the person who wrote it, never as the server's clock that looks at it
         setWatchdogHost: () => ({
-          readAs: (ctx: ReadCtx, who: { person: string }, cap: string, input: unknown) =>
-            readAsWriter(ctx, { person: who.person }, cap, input),
+          readAs: (ctx: ReadCtx, who: { person: string }, cap: string, input: unknown) => readAsWriter(ctx, { person: who.person }, cap, input),
         }),
         setEventsDispatch: () => system,
         // erase reaches the append-only log (P-CC_41): governance asks the log worker to tombstone payloads, and a restore replays the seqs it kept
@@ -7273,11 +6891,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 )?.({ db: db! }, id, t, now())
               )?.principal ?? null,
             spendLink: async (id, t) =>
-              (await (
-                sitesExports?.["spendSigninLink"] as
-                  | ((db: unknown, id: string, t: string, n: number) => Promise<string | null>)
-                  | undefined
-              )?.(db!, id, t, now())) ?? null,
+              (await (sitesExports?.["spendSigninLink"] as ((db: unknown, id: string, t: string, n: number) => Promise<string | null>) | undefined)?.(db!, id, t, now())) ?? null,
             // the same rule as an artifact's address: the owner, an active member for a Space site, or a grant on the site for a private one; asked on every request
             may: (p, x) =>
               (p === x.owner && access.snap.principal(p)?.status === "active") ||
@@ -8015,165 +7629,115 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             : null,
         // the turn engine: capabilities run for a person through this pipeline, the agent speaks into chat as itself, and the session opener's ports come from the Vault (P-L2_23)
         setEngineHost: (d) =>
-          (engineSeam = withBudgetDoor(
-            createEngineHost({
-              space: spaceId,
-              invoke,
-              now,
-              // every model step holds its ceiling at the Space's budget door and settles to what it cost (K9)
-              stepBudget: (stepBudgetPort ??= createStepBudgetPort({
-                now,
-                log: (msg, attrs) =>
-                  sink.log({ space: spaceId, level: 40, msg, place: "engine", ...(attrs ? { attrs } : {}) }),
-                call: system,
-                mayUse: (person, projectId) =>
-                  authorize(access.snap, {
-                    principal: person,
-                    action: { perm: null, level: "use" },
-                    resource: { type: "project", id: projectId },
-                    now: now(),
-                  }).effect === "allow",
-                callAs: (person, cap, input) =>
-                  invoke(cap, input, {
-                    space: spaceId,
-                    principal: { kind: "person", id: person },
-                    origin: "engine",
-                  }).then((r) =>
-                    r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)),
-                  ),
-              })),
-              keyHeld: (p) => {
-                const k = keyring.get(p);
-                k?.fill(0);
-                return k !== null;
-              },
-              rehand: async (p) => {
-                const k = keyring.get(p);
-                k?.fill(0);
-                return k !== null;
-              },
-              putToSlot,
-              gitProxy: gitPort,
-              everyone,
-              members,
-              readsChat: (people, chat) => people.every((p) => readsChat(p, chat)),
-              // each person on their own grants, never as anyone's agent: the answer check of a shared chat (gap 6)
-              mayAll: (people, action, resource) =>
-                people.every((p) => {
-                  try {
-                    return (
-                      !staleFor(p) &&
-                      authorize(access.snap, { principal: p, action, resource, now: now() }).effect === "allow"
-                    );
-                  } catch {
-                    return false;
-                  }
+          (engineSeam = withBudgetDoor(createEngineHost({
+            space: spaceId,
+            invoke,
+            now,
+            // every model step holds its ceiling at the Space's budget door and settles to what it cost (K9)
+            stepBudget: (stepBudgetPort ??= createStepBudgetPort({ now, log: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "engine", ...(attrs ? { attrs } : {}) }), call: system, mayUse: (person, projectId) => authorize(access.snap, { principal: person, action: { perm: null, level: "use" }, resource: { type: "project", id: projectId }, now: now() }).effect === "allow", callAs: (person, cap, input) => invoke(cap, input, { space: spaceId, principal: { kind: "person", id: person }, origin: "engine" }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)))) })),
+            keyHeld: (p) => {
+              const k = keyring.get(p);
+              k?.fill(0);
+              return k !== null;
+            },
+            rehand: async (p) => {
+              const k = keyring.get(p);
+              k?.fill(0);
+              return k !== null;
+            },
+            putToSlot,
+            gitProxy: gitPort,
+            everyone,
+            members,
+            readsChat: (people, chat) => people.every((p) => readsChat(p, chat)),
+            // each person on their own grants, never as anyone's agent: the answer check of a shared chat (gap 6)
+            mayAll: (people, action, resource) =>
+              people.every((p) => {
+                try {
+                  return !staleFor(p) && mayOpen(p, action, resource);
+                } catch {
+                  return false;
+                }
+              }),
+            chatLabel: (threadId) =>
+              chatLabel(
+                {
+                  resource: (id) => access.snap.resource(id),
+                  thread: (id) =>
+                    db!.all("SELECT channelId, parentThreadId FROM chat_thread WHERE id = ?", id)[0] as
+                      | { channelId?: string | null; parentThreadId?: string | null }
+                      | undefined,
+                },
+                threadId,
+              ),
+            agentPersonIn: (threadId, agentId) => {
+              return agentPersonIn(
+                {
+                  parentOf: (id) =>
+                    (db!.all("SELECT parentThreadId FROM chat_thread WHERE id = ?", id)[0] as { parentThreadId?: string | null } | undefined)?.parentThreadId ?? null,
+                  sits: (id, agent) =>
+                    db!.all('SELECT 1 FROM chat_thread_agent WHERE thread = ? AND "agentId" = ? AND deleted_at IS NULL', id, agent).length > 0,
+                  people: (id) =>
+                    (db!.all("SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL", id) as { principal: string }[]).map((r) => r.principal),
+                  ownerOf: (agent) =>
+                    (db!.all('SELECT "ownerId" FROM agents_agent WHERE id = ? AND "deletedAt" IS NULL', agent)[0] as { ownerId?: string } | undefined)?.ownerId,
+                  mayUse: (person, agent) =>
+                    !staleFor(person) &&
+                    authorize(access.snap, { principal: person, action: { perm: null, level: "use" }, resource: { type: "agent", id: agent }, now: now() }).effect === "allow",
+                  inOpenChannel: (id) =>
+                    db!.all("SELECT 1 FROM chat_thread t JOIN chat_channel c ON c.id = t.channelId WHERE t.id = ? AND c.visibility = 'public'", id).length > 0,
+                },
+                threadId,
+                agentId,
+              );
+            },
+            publishTurn: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
+            publishTyping: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
+            log: (msg, attrs) =>
+              sink.log({ space: spaceId, level: 30, msg, place: "engine", ...(attrs ? { attrs } : {}) }),
+            ...(d.vault ? { vault: d.vault } : {}),
+            dataDir: paths.root,
+            own: ownNode,
+            keyOpen: (p: string) => {
+              const k = keyring.get(p);
+              k?.fill(0);
+              return k !== null;
+            },
+            ...(cfg.roles.includes("device")
+              ? {}
+              : {
+                  keyHeld: (p: string) => {
+                    const k = keyring.get(p);
+                    k?.fill(0);
+                    return k !== null;
+                  },
                 }),
-              chatLabel: (threadId) =>
-                chatLabel(
-                  {
-                    resource: (id) => access.snap.resource(id),
-                    thread: (id) =>
-                      db!.all("SELECT channelId, parentThreadId FROM chat_thread WHERE id = ?", id)[0] as
-                        | { channelId?: string | null; parentThreadId?: string | null }
-                        | undefined,
-                  },
-                  threadId,
-                ),
-              agentPersonIn: (threadId, agentId) => {
-                return agentPersonIn(
-                  {
-                    parentOf: (id) =>
-                      (
-                        db!.all("SELECT parentThreadId FROM chat_thread WHERE id = ?", id)[0] as
-                          | { parentThreadId?: string | null }
-                          | undefined
-                      )?.parentThreadId ?? null,
-                    sits: (id, agent) =>
-                      db!.all(
-                        'SELECT 1 FROM chat_thread_agent WHERE thread = ? AND "agentId" = ? AND deleted_at IS NULL',
-                        id,
-                        agent,
-                      ).length > 0,
-                    people: (id) =>
-                      (
-                        db!.all(
-                          "SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL",
-                          id,
-                        ) as { principal: string }[]
-                      ).map((r) => r.principal),
-                    ownerOf: (agent) =>
-                      (
-                        db!.all('SELECT "ownerId" FROM agents_agent WHERE id = ? AND "deletedAt" IS NULL', agent)[0] as
-                          | { ownerId?: string }
-                          | undefined
-                      )?.ownerId,
-                    mayUse: (person, agent) =>
-                      !staleFor(person) &&
-                      authorize(access.snap, {
-                        principal: person,
-                        action: { perm: null, level: "use" },
-                        resource: { type: "agent", id: agent },
-                        now: now(),
-                      }).effect === "allow",
-                    inOpenChannel: (id) =>
-                      db!.all(
-                        "SELECT 1 FROM chat_thread t JOIN chat_channel c ON c.id = t.channelId WHERE t.id = ? AND c.visibility = 'public'",
-                        id,
-                      ).length > 0,
-                  },
-                  threadId,
-                  agentId,
-                );
-              },
-              publishTurn: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
-              publishTyping: () => (hub?.publishTurn ? hub.publishTurn.bind(hub) : null),
-              log: (msg, attrs) =>
-                sink.log({ space: spaceId, level: 30, msg, place: "engine", ...(attrs ? { attrs } : {}) }),
-              ...(d.vault ? { vault: d.vault } : {}),
-              dataDir: paths.root,
-              own: ownNode,
-              keyOpen: (p: string) => {
-                const k = keyring.get(p);
-                k?.fill(0);
-                return k !== null;
-              },
-              ...(cfg.roles.includes("device")
-                ? {}
-                : {
-                    keyHeld: (p: string) => {
-                      const k = keyring.get(p);
-                      k?.fill(0);
-                      return k !== null;
-                    },
-                  }),
-              ours: (x: unknown) => {
-                const r = rawDbOf(x);
-                return r === null || r === db;
-              },
-              nodes: {
-                spawn: (n, s) => computeStream.spawnProc(n, s),
-                connected: (n) => computeStream.connected(n),
-                secure: (n) => computeStream.secure(n),
-                devices: (p) => computeStream.devices(p),
-                onDevice: (f) => computeStream.onDevice(f),
-              },
-              ...(o.engineCli !== undefined ? { cli: o.engineCli } : {}),
-              ...(o.engineInstall ? { engineInstall: true } : {}),
-              ...(o.engineOpenSession !== undefined ? { openSession: o.engineOpenSession } : {}),
-              ...(o.engineApiTools !== undefined ? { onApiTools: o.engineApiTools } : {}),
-              ...(o.mcpFetch !== undefined ? { mcpFetch: o.mcpFetch } : {}),
-              ...(o.engineSandbox !== undefined ? { sandbox: o.engineSandbox } : {}),
-              saveSignin: (r) => signinRefresh.save(r),
-              closing: (done) => {
-                engineClosing = done;
-              },
-              turns: (n) => {
-                engineTurns = n;
-                machinesSync();
-              },
-            }),
-          )),
+            ours: (x: unknown) => {
+              const r = rawDbOf(x);
+              return r === null || r === db;
+            },
+            nodes: {
+              spawn: (n, s) => computeStream.spawnProc(n, s),
+              connected: (n) => computeStream.connected(n),
+              secure: (n) => computeStream.secure(n),
+              devices: (p) => computeStream.devices(p),
+              onDevice: (f) => computeStream.onDevice(f),
+            },
+            ...(o.engineCli !== undefined ? { cli: o.engineCli } : {}),
+            ...(o.engineInstall ? { engineInstall: true } : {}),
+            ...(o.engineOpenSession !== undefined ? { openSession: o.engineOpenSession } : {}),
+            ...(o.engineApiTools !== undefined ? { onApiTools: o.engineApiTools } : {}),
+            ...(o.mcpFetch !== undefined ? { mcpFetch: o.mcpFetch } : {}),
+            ...(o.engineSandbox !== undefined ? { sandbox: o.engineSandbox } : {}),
+            saveSignin: (r) => signinRefresh.save(r),
+            closing: (done) => {
+              engineClosing = done;
+            },
+            turns: (n) => {
+              engineTurns = n;
+              machinesSync();
+            },
+          }))),
         // Report a problem: the bundle sources (the person's last actions from the log, the versions) and the reports.vyre.run client, signed with a key derived from this Space's seal key
         configureReports: () =>
           createReportsHost({
@@ -8281,8 +7845,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   };
                   if (type === "run") {
                     // work in a private chat is as closed as the chat: its events carry its name, its result and an agent's note
-                    ok =
-                      (await hookRunner.call("runs.shut_to_me", { runId: id }, { principal: as.principal })) !== true;
+                    ok = (await hookRunner.call("runs.shut_to_me", { runId: id }, { principal: as.principal })) !== true;
                   } else if (type === "channel") {
                     // the chat module's own read, as channels.list answers it (not the Console's governance view, which lets an admin see that an invite-only channel exists): a public channel is read
                     // by whoever channels.get lets in; an invite-only one only by someone who reads its main thread (a member)
@@ -8597,17 +8160,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }),
         // the room of a huddle speaks through the live socket (frames are ephemeral); read at call time, the hub is built after the seams
         setHuddlesHost: () =>
-          createHuddlesHost({
-            agents: () => (huddleAsks ? huddleAsks.agents() : Promise.reject(new Error("The Space is not ready."))),
-            postAs: (p, t, b, k) =>
-              huddleAsks ? huddleAsks.postAs(p, t, b, k) : Promise.reject(new Error("The Space is not ready.")),
-            mayOpen: (p, t) =>
-              mayOpenThread ? mayOpenThread(p, t) : Promise.reject(new Error("The Space is not ready.")),
-            live: () => hub,
-            guests: huddleStreams,
-            publicBase: () => publicOrigin()?.origin ?? null,
-            turn: turnRelay,
-          }),
+          createHuddlesHost({ agents: () => (huddleAsks ? huddleAsks.agents() : Promise.reject(new Error("The Space is not ready."))), postAs: (p, t, b, k) => (huddleAsks ? huddleAsks.postAs(p, t, b, k) : Promise.reject(new Error("The Space is not ready."))), mayOpen: (p, t) => (mayOpenThread ? mayOpenThread(p, t) : Promise.reject(new Error("The Space is not ready."))), live: () => hub, guests: huddleStreams, publicBase: () => publicOrigin()?.origin ?? null, turn: turnRelay }),
         ...(o.seams?.drivers ?? {}),
       };
       const setters = o.seams?.setters ?? loaded.hostSeams;
@@ -8686,13 +8239,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
       // before anything may start an automation: those of people who are gone stop working with somebody else's rights. Every start, so what a failure left behind is found too
       const leftFailed = (attrs: Record<string, unknown>, e: unknown): void =>
-        sink.log({
-          space: spaceId,
-          level: 40,
-          msg: "automations.left_failed",
-          place: "people",
-          attrs: { ...attrs, error: e instanceof Error ? e.message : String(e) },
-        });
+        sink.log({ space: spaceId, level: 40, msg: "automations.left_failed", place: "people", attrs: { ...attrs, error: e instanceof Error ? e.message : String(e) } });
       handOnLeft = async (only) => {
         if (loaded.serving.get("automations") !== "live") return true;
         let whole = true;
@@ -9130,7 +8677,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 ...check,
                 now: now(),
               }).effect === "allow",
-            async (fileId) => ((await hookRunner.call("files.in_trash", { fileId })) as { trashed: boolean }).trashed,
+            async (fileId) =>
+              ((await hookRunner.call("files.in_trash", { fileId })) as { trashed: boolean }).trashed,
           )),
         // the bytes of an upload slot (files.upload_url): the Files module seals them; the slot's one-time token is the authority
         put: async (a) =>
@@ -9230,16 +8778,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return (await hooks.call("agents.voices", {})) as Array<{ id: string; name: string; voice?: string }>;
         },
         postAs: async (personId, threadId, body, idempotencyKey) => {
-          const r = await invoke(
-            "chat.post",
-            { threadId, body, idempotencyKey },
-            {
-              space: spaceId,
-              principal: { kind: "person", id: personId } as unknown as typeof SYSTEM_PRINCIPAL,
-              preAuth: true,
-              origin: "hook",
-            },
-          );
+          const r = await invoke("chat.post", { threadId, body, idempotencyKey }, { space: spaceId, principal: { kind: "person", id: personId } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" });
           if (r.status !== "ok") throw new Error("The line could not be posted.");
         },
       };
@@ -9249,42 +8788,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         if (standing !== undefined && standing !== "active") return false;
         // asked the chat's own way, by reading the chat as them: the general access check allows every member, whoever is in the chat
         try {
-          const r = await invoke(
-            "threads.get",
-            { threadId },
-            {
-              space: spaceId,
-              principal: { kind: "person", id: person } as unknown as typeof SYSTEM_PRINCIPAL,
-              preAuth: true,
-              origin: "hook",
-            },
-          );
+          const r = await invoke("threads.get", { threadId }, { space: spaceId, principal: { kind: "person", id: person } as unknown as typeof SYSTEM_PRINCIPAL, preAuth: true, origin: "hook" });
           return r.status === "ok";
         } catch (e) {
-          if (
-            e instanceof HostError &&
-            (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))
-          )
-            return false;
+          if (e instanceof HostError && (e.error.code === "validation.not_found" || e.error.code.startsWith("permission."))) return false;
           throw e;
         }
       };
       relaySecret = async () => {
-        const r = await invoke(
-          "huddles.relay_secret",
-          {},
-          { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" },
-        );
+        const r = await invoke("huddles.relay_secret", {}, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
         if (r.status !== "ok") throw new Error("the relay secret was held");
         return (r.output as { secret: string }).secret;
       };
       relayCheck = async (huddleId, who) => {
         try {
-          const r = await invoke(
-            "huddles.relay_check",
-            { huddleId, who },
-            { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" },
-          );
+          const r = await invoke("huddles.relay_check", { huddleId, who }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" });
           return r.status === "ok" && (r.output as { ok?: boolean }).ok === true;
         } catch {
           return false;
@@ -9293,12 +8811,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       huddleGuestRoute = createGuestRoute({
         streams: huddleStreams,
         call: (cap, input) =>
-          invoke(cap, input, {
-            space: spaceId,
-            principal: { ...SYSTEM_PRINCIPAL },
-            preAuth: true,
-            origin: "hook",
-          }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)))),
+          invoke(cap, input, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "hook" }).then((r) =>
+            r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`)),
+          ),
       });
       // GET /f/<slug> and /book/<slug> (P-L8_19): the public form pages. A visitor is an act_anon actor; the forms module answers for a published form of the right kind, and an upload goes to the form's Files folder
       {
@@ -9336,19 +8851,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           log: { debug() {}, info() {}, warn() {}, error() {} },
         });
         const asHost = (cap: string, input: Record<string, unknown>, principal: { kind: "service"; id: string }) =>
-          invoke(cap, input, {
-            space: spaceId,
-            principal,
-            preAuth: principal.id === SYSTEM_PRINCIPAL.id,
-            origin: "hook",
-          }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))));
+          invoke(cap, input, { space: spaceId, principal, preAuth: principal.id === SYSTEM_PRINCIPAL.id, origin: "hook" }).then(
+            (r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))),
+          );
         tvRoute = createTvRoute({
           host: (cap, input) =>
-            asHost(cap, cap === "tv.code" ? { ...input, idempotencyKey: globalThis.crypto.randomUUID() } : input, {
-              ...SYSTEM_PRINCIPAL,
-            }),
-          slides: (as) =>
-            asHost("tv.show", {}, { kind: "service", id: as }) as Promise<{ slides: unknown[]; today: string }>,
+            asHost(cap, cap === "tv.code" ? { ...input, idempotencyKey: globalThis.crypto.randomUUID() } : input, { ...SYSTEM_PRINCIPAL }),
+          slides: (as) => asHost("tv.show", {}, { kind: "service", id: as }) as Promise<{ slides: unknown[]; today: string }>,
         });
         if (viewOf) {
           // the visitor has no session to authorize and the token is all they hold, so the host runs this as itself
@@ -9824,16 +9333,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       if (rewriteIsOwed(paths.root)) await rewriteFiles();
     },
   });
-  scheduler.add({
-    name: "license.renew",
-    schedule: { everyMs: 3_600_000 },
-    run: async () => void (await licenseRenew()),
-  });
-  scheduler.add({
-    name: "license.upgrade_reminder",
-    schedule: { everyMs: 6 * 3_600_000 },
-    run: async () => upgradeReminder(),
-  });
+  scheduler.add({ name: "license.renew", schedule: { everyMs: 3_600_000 }, run: async () => void (await licenseRenew()) });
+  scheduler.add({ name: "license.upgrade_reminder", schedule: { everyMs: 6 * 3_600_000 }, run: async () => upgradeReminder() });
   // a signed-out person's key leaves memory within the interval, not whenever someone next reads it
   scheduler.add({
     name: "keyring.sweep",
@@ -10236,15 +9737,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     void adoptBindingsOnce?.();
     // The hourly job first runs an hour from now, and a Space that is closed sooner would never renew. Ask once now, without
     // holding up the start: a Space with no way out waits for its request to time out.
-    void licenseRenew({ starting: true }).catch((e) =>
-      sink.log({
-        space: space ?? "-",
-        level: 40,
-        msg: "license.renew_failed",
-        place: "license",
-        attrs: { error: String((e as Error).message) },
-      }),
-    );
+    void licenseRenew({ starting: true }).catch((e) => sink.log({ space: space ?? "-", level: 40, msg: "license.renew_failed", place: "license", attrs: { error: String((e as Error).message) } }));
     return Promise.resolve({ exited: new Promise<UnitExit>(() => {}), stop: () => scheduler.stop() });
   };
 
@@ -10274,66 +9767,27 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         // an erase counts when it ran (governance.erase.list), whether or not it left a tombstone: a record erased into the trash leaves none, and the copy still holds it
         const newest = async (cap: string, key: "erasures" | "tombstones"): Promise<number> => {
           const out = (await call(cap, { limit: 500 }).catch((e: unknown) => {
-            sink.log({
-              space: space ?? "-",
-              level: 40,
-              msg: "upgrade: the erasures could not be read, so the copy was kept",
-              place: "upgrade",
-              attrs: { cap, error: e instanceof Error ? e.message : String(e) },
-            });
+            sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the erasures could not be read, so the copy was kept", place: "upgrade", attrs: { cap, error: e instanceof Error ? e.message : String(e) } });
             return null;
           })) as Record<string, Array<{ at?: number }> | undefined> | null;
           return (out?.[key] ?? []).reduce((m, t) => Math.max(m, typeof t.at === "number" ? t.at : 0), 0);
         };
-        const newestErase = Math.max(
-          await newest("governance.erase.list", "erasures"),
-          await newest("governance.tombstones.list", "tombstones"),
-        );
+        const newestErase = Math.max(await newest("governance.erase.list", "erasures"), await newest("governance.tombstones.list", "tombstones"));
         const gone = prunePreUpgradeCopies(paths.root, now(), newestErase);
-        if (gone.length > 0)
-          sink.log({
-            space: space ?? "-",
-            level: 30,
-            msg: "upgrade: the copy made before the upgrade was removed",
-            place: "upgrade",
-            attrs: { copies: gone.length },
-          });
+        if (gone.length > 0) sink.log({ space: space ?? "-", level: 30, msg: "upgrade: the copy made before the upgrade was removed", place: "upgrade", attrs: { copies: gone.length } });
       };
       pruneCopiesNow = pruneCopies;
-      void pruneCopies().catch((e: unknown) =>
-        sink.log({
-          space: space ?? "-",
-          level: 40,
-          msg: "upgrade: the copy could not be checked for removal",
-          place: "upgrade",
-          attrs: { error: e instanceof Error ? e.message : String(e) },
-        }),
-      );
+      void pruneCopies().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "upgrade: the copy could not be checked for removal", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
       scheduler.add({ name: "upgrade.copy_prune", schedule: { everyMs: 6 * 3_600_000 }, run: pruneCopies });
-      void upgradeReminder().catch((e: unknown) =>
-        sink.log({
-          space: space ?? "-",
-          level: 40,
-          msg: "license: the upgrade reminder could not be sent",
-          place: "upgrade",
-          attrs: { error: e instanceof Error ? e.message : String(e) },
-        }),
-      );
+      void upgradeReminder().catch((e: unknown) => sink.log({ space: space ?? "-", level: 40, msg: "license: the upgrade reminder could not be sent", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }));
       void runUpgradeSteps({
         db: stepDb,
         invoke: call,
         now,
-        log: (msg, attrs) =>
-          sink.log({ space: space ?? "-", level: 30, msg, place: "upgrade", ...(attrs ? { attrs } : {}) }),
+        log: (msg, attrs) => sink.log({ space: space ?? "-", level: 30, msg, place: "upgrade", ...(attrs ? { attrs } : {}) }),
         pause: () => loopYield(UNIT_MS),
       }).catch((e: unknown) =>
-        sink.log({
-          space: space ?? "-",
-          level: 50,
-          msg: "upgrade: the data steps could not run",
-          place: "upgrade",
-          attrs: { error: e instanceof Error ? e.message : String(e) },
-        }),
+        sink.log({ space: space ?? "-", level: 50, msg: "upgrade: the data steps could not run", place: "upgrade", attrs: { error: e instanceof Error ? e.message : String(e) } }),
       );
     }
     sampleMachine();

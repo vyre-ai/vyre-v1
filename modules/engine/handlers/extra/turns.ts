@@ -898,6 +898,7 @@ export async function turnRetry(
   const pick = async (): Promise<void> => {
     if (!engine) return;
     await open(ctx, threadId);
+    if (actorOf(ctx).startsWith("usr_")) engine.personTries(threadId, agentId);
     if (input.model !== undefined || input.accountRef !== undefined)
       engine.setAgent(threadId, agentId, {
         ...(input.model === undefined ? {} : { model: input.model }),

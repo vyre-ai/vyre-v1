@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRemoteScreenHooks } from "./remote-hooks.ts";
-import { QUIET_MS, isOwnAction } from "./quiet-reads.ts";
+import { QUIET_MS, createChatHold, isOwnAction } from "./quiet-reads.ts";
 
 test("many changes from others re-read the open chat every time, and a side list not again until its wait is up; the person's own action reads both at once", async () => {
   const read: string[] = [];
@@ -26,4 +26,28 @@ test("what the app writes by itself is not the person's own action", () => {
   assert.equal(isOwnAction("projects.create"), true);
   assert.equal(isOwnAction("threads.mark_read"), false);
   assert.equal(isOwnAction("devices.touch"), false);
+});
+
+test("a message sent or a chat opened asks the open chat again, and Home's lists only when their quiet time is up", async () => {
+  const read: string[] = [];
+  let at = 1_000_000;
+  const hold = createChatHold(() => at);
+  const hooks = createRemoteScreenHooks({ screens: new Map(), read: async (cap) => (read.push(cap), {}), quietMs: QUIET_MS, held: hold.left, now: () => at });
+  for (const c of ["projects.list", "tasks.needs_you", "chat.messages.list"]) hooks.capQuery(c).subscribe(() => undefined);
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  await settle();
+  at += 60_000; // Home was read a minute ago
+  read.length = 0;
+  for (const cap of ["threads.main", "chat.post"]) {
+    assert.equal(isOwnAction(cap), false);
+    hold.begin(cap);
+    hooks.invalidate();
+    await settle();
+  }
+  assert.deepEqual(read, ["chat.messages.list", "chat.messages.list"]);
+  read.length = 0;
+  hooks.invalidate({ now: true }); // any other press of the person's own is still read at once
+  await settle();
+  assert.deepEqual(read.sort(), ["chat.messages.list", "projects.list", "tasks.needs_you"]);
+  hooks.close();
 });

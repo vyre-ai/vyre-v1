@@ -19,7 +19,7 @@ A local Codex or Claude Code session was copied into an immutable provenance-mar
 ```ts
 type Payload = {
   conversationId: string;
-  provider: "codex" | "claude_code";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
   sourceKey: string;
   projectId?: string;
   scope: "personal";

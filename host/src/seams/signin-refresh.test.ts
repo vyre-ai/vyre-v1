@@ -208,3 +208,15 @@ test("the host's save: the files wait under a single-use ticket for the item the
   });
   for (const a of ACCESS) assert.equal(JSON.stringify(logs).includes(a), false, "no token in a log line");
 });
+
+test("a Claude Code sign-in from this computer is kept fresh: the newer file is saved, an older one or a signed-out one is not", () => {
+  const claude = (n: number, exp: number): Record<string, string> => ({
+    ".claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresAt: exp } }),
+  });
+  const was = claude(1, 2_000_000_000_000);
+  assert.equal(providerOfFiles(was), "claude-code");
+  const d = (back: Record<string, string>) => decideRefresh({ provider: "claude-code", filled: was, current: was, back, known: null });
+  assert.deepEqual(d(claude(2, 2_000_000_100_000)), { save: true });
+  assert.deepEqual(d(claude(0, 1_999_999_000_000)), { save: false, why: "older" });
+  assert.deepEqual(d({ ".claude/.credentials.json": "{}" }), { save: false, why: "signed_out" });
+});

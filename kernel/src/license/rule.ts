@@ -7,7 +7,8 @@ import { isHostOwnService } from "../../../lib/trust.ts";
 import { DAY_MS, GRACE_DAYS } from "./file.ts";
 import type { LicenseBody } from "./file.ts";
 
-export type LicenseState = "none" | "active" | "grace" | "lapsed" | "dev";
+/** `free`: one person on their own computer. Everything works and nothing about licenses is ever said. The host finds out whether that is so (host/src/license-free.ts); it is never a setting. */
+export type LicenseState = "none" | "active" | "grace" | "lapsed" | "dev" | "free";
 
 export interface CallFacts {
   cap: string;
@@ -73,6 +74,10 @@ export function startsWork(c: CallFacts): boolean {
   return !isExport(c);
 }
 
+/** Making the code that connects a server. The place Vyre is free is a person's own computer, so a server needs a license, also for one person. */
+export const CONNECTS_SERVER: readonly string[] = ["network.server_join_code", "network.my_computer_code", "network.peer_server_code"];
+export const SERVER_NEEDS_LICENSE = "Connecting a server needs a Vyre license, also for one person. Enter your license code first.";
+
 /** A person's own deleting that writes down, on its way, that it ran: erasing what is held about somebody. That note is let through with it. */
 export const PERSON_DELETES: readonly string[] = ["governance.erase.apply"];
 
@@ -90,6 +95,8 @@ export const runsWork = (c: CallFacts): boolean =>
  */
 export function mayStart(state: LicenseState, c: CallFacts): boolean {
   if (state === "active" || state === "grace" || state === "dev") return true;
+  if (CONNECTS_SERVER.includes(c.cap)) return false;
+  if (state === "free") return true;
   if (AI_ANSWERS.includes(c.cap)) return false;
   if (PERSON_ONLY.includes(c.cap) && (c.caller !== "person" || c.step === true)) return false;
   if (!startsWork(c)) return true;
@@ -112,6 +119,11 @@ export function stateAt(body: LicenseBody | null, now: number, revoked = false):
 export const graceDaysLeft = (body: LicenseBody, now: number): number =>
   Math.max(0, Math.ceil((body.expiresAt + GRACE_DAYS * DAY_MS - now) / DAY_MS));
 
+const daysLeft = (body: LicenseBody, now: number): string => {
+  const n = graceDaysLeft(body, now);
+  return `${n} more ${n === 1 ? "day" : "days"}`;
+};
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** A day in words, "21 January 2027", in UTC: the same on every server, and never later than the local date east of London. */
 export const dayInWords = (ms: number): string => {
@@ -120,14 +132,16 @@ export const dayInWords = (ms: number): string => {
 };
 
 /** What a person reads. Common words, no date format that depends on a locale, no key, no file text. `upgradeEndsAt` is the end of the 30 days of a Space that came from 1.x. */
-export function noticeFor(state: LicenseState, body: LicenseBody | null, now: number, revoked = false, upgradeEndsAt: number | null = null): string | null {
+export function noticeFor(state: LicenseState, body: LicenseBody | null, now: number, revoked = false, upgradeEndsAt: number | null = null, alone = false): string | null {
+  // one person on their own computer goes on for free when the days are over, so nothing is about to stop for them
+  if (state === "grace" && alone)
+    return body === null ? null : `Your Vyre license has ended. You can still invite people for ${daysLeft(body, now)}. After that Vyre is free for you alone, and everything you made stays.`;
   if (body === null && upgradeEndsAt !== null && state === "grace")
     return `This Space came from Vyre 1. Everything keeps working until ${dayInWords(upgradeEndsAt)}. Enter your license code in Settings, under General, before then to keep agents and automations running.`;
   if (body === null && upgradeEndsAt !== null && state === "none")
     return "The 30 days after your upgrade have ended. Enter your license code to start agents and automations again. You can still read and export everything.";
   if (state === "grace" && body !== null) {
-    const n = graceDaysLeft(body, now);
-    return `Your Vyre license has ended. Everything keeps working for ${n} more ${n === 1 ? "day" : "days"}. Renew to keep agents and automations running.`;
+    return `Your Vyre license has ended. Everything keeps working for ${daysLeft(body, now)}. Renew to keep agents and automations running.`;
   }
   if (state === "lapsed" && revoked)
     return "Your Vyre license was cancelled. Agents and automations are paused and new work cannot start. Nothing is deleted, and you can still read, export, edit and delete your own things. Contact Vyre to start again.";

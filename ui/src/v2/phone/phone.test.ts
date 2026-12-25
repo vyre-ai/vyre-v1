@@ -135,7 +135,8 @@ test('pressing a card, the counts, search and your picture tells the shell where
   await p.locator('button[aria-label=You]').click();
   await p.getByRole('menuitem', { name: 'Your agents' }).click();
   await p.locator('.nwb').click();
-  assert.deepEqual(await opened(p), [{ kind: 'project', id: 'ads' }, { kind: 'asks' }, { kind: 'mail' }, { kind: 'find' }, { kind: 'team' }, { kind: 'space' }]);
+  // .nwb now opens the nav menu, not the space view; nav-go items open the section
+  assert.deepEqual(await opened(p), [{ kind: 'project', id: 'ads' }, { kind: 'asks' }, { kind: 'mail' }, { kind: 'find' }, { kind: 'team' }]);
   await p.close();
 });
 

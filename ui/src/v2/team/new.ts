@@ -13,28 +13,10 @@ export interface Child {
   unmount(): void;
 }
 
-const EXAMPLES = [
-  "A developer to support the dev team",
-  "Someone to manage our website",
-  "Someone to run our YouTube channel with marketing",
-  "A bookkeeper",
-];
+const EXAMPLES = ["A developer to support the dev team", "Someone to manage our website", "Someone to run our YouTube channel with marketing", "A bookkeeper"];
 const MAX_NAME = 14;
 /** the colours a new agent can be given (lib/faces.ts: every colour but cocoa) */
-const HUES = [
-  "coral",
-  "tangerine",
-  "honey",
-  "peach",
-  "lime",
-  "moss",
-  "mint",
-  "lagoon",
-  "rose",
-  "berry",
-  "stone",
-  "sky",
-];
+const HUES = ["coral", "tangerine", "honey", "peach", "lime", "moss", "mint", "lagoon", "rose", "berry", "stone", "sky"];
 
 interface Person {
   name: string;
@@ -52,8 +34,7 @@ interface Person {
 
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const low = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
-const listed = (a: readonly string[]): string =>
-  a.length < 2 ? (a[0] ?? "") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+const listed = (a: readonly string[]): string => (a.length < 2 ? (a[0] ?? "") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 const teamKey = (t: string): string => t.trim().toLowerCase();
 const TOO_OLD = "Your Space runs an older Vyre that cannot do this yet. Update the Space, then try again.";
 export const sentenceOf = (e: unknown): string => {
@@ -62,8 +43,7 @@ export const sentenceOf = (e: unknown): string => {
   const s = (e as { sentence?: unknown } | null)?.sentence;
   return typeof s === "string" && s ? s : "That did not work. Try again.";
 };
-const newKey = (now: number): string =>
-  `agent.${now.toString(36)}.${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+const newKey = (now: number): string => `agent.${now.toString(36)}.${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
 /** The face the server will give: made from the name, in the team colour (modules/agents/handlers/team.ts faceFor). */
 function faceOf(x: Person, members: readonly Member[]): string {
@@ -73,20 +53,10 @@ function faceOf(x: Person, members: readonly Member[]): string {
     const worn = new Set(members.filter((m) => m.team !== undefined).map((m) => recipeOf(m.face).colour));
     colour = mate ? recipeOf(mate.face).colour : HUES.find((h) => !worn.has(h));
   }
-  return faceSeed(
-    newFace(
-      nameFor(x),
-      members.map((m) => m.face),
-      colour,
-    ),
-  );
+  return faceSeed(newFace(nameFor(x), members.map((m) => m.face), colour));
 }
 
-export function mountNew(
-  box: HTMLElement,
-  ctx: SurfaceCtx,
-  o: { members: readonly Member[]; made(id: string): void; join(): void },
-): Child {
+export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readonly Member[]; made(id: string): void; join(): void }): Child {
   const ac = new AbortController();
   let gone = false;
   let step: 1 | 2 | 3 = 1;
@@ -120,16 +90,9 @@ export function mountNew(
 
   function colourLine(p: Person): string {
     const colour = recipeOf(faceOf(p, o.members)).colour;
-    const same = o.members
-      .filter((m) => recipeOf(m.face).colour === colour)
-      .map((m) => m.name)
-      .slice(0, 3);
+    const same = o.members.filter((m) => recipeOf(m.face).colour === colour).map((m) => m.name).slice(0, 3);
     const team = p.team ? `the ${p.team} team` : "";
-    const mate =
-      p.team !== "" &&
-      o.members.some(
-        (m) => m.team !== undefined && teamKey(m.team) === teamKey(p.team) && recipeOf(m.face).colour === colour,
-      );
+    const mate = p.team !== "" && o.members.some((m) => m.team !== undefined && teamKey(m.team) === teamKey(p.team) && recipeOf(m.face).colour === colour);
     if (mate) return `The colour of ${team}${same.length ? `, like ${listed(same)}` : ""}.`;
     if (same.length) return `Same colour as ${listed(same)}.`;
     return team ? `The next agent on ${team} starts with this colour.` : "Nobody else has this colour yet.";
@@ -137,44 +100,31 @@ export function mountNew(
 
   function swatches(p: Person): string {
     const worn = recipeOf(faceOf(p, o.members)).colour;
-    const dot = (h: string): string =>
-      `<button data-a="hue" data-v="${h}" aria-pressed="${h === worn}" title="${cap(h)}" aria-label="${cap(h)}"><i style="background:${COLOURS[h]?.body ?? ""}"></i></button>`;
+    const dot = (h: string): string => `<button data-a="hue" data-v="${h}" aria-pressed="${h === worn}" title="${cap(h)}" aria-label="${cap(h)}"><i style="background:${COLOURS[h]?.body ?? ""}"></i></button>`;
     return `<div class="pks co">${HUES.map(dot).join("")}</div>`;
   }
 
-  const similar = (p: Person): string =>
-    p.similar.length
-      ? `<p class="similar ds">Someone like this is already here: ${esc(listed(p.similar.map((s) => (s.role ? `${s.name} (${s.role})` : s.name))))}.</p>`
-      : "";
+  const similar = (p: Person): string => (p.similar.length ? `<p class="similar ds">Someone like this is already here: ${esc(listed(p.similar.map((s) => (s.role ? `${s.name} (${s.role})` : s.name))))}.</p>` : "");
 
   function naming(p: Person): string {
     const mates = o.members.map((m) => `<span>${face(m.face, 44, "awake")}<i>${esc(m.name)}</i></span>`).join("");
     return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 220, "awake")}</span><button class="b1" data-a="next">Next</button><button class="lk sm" data-a="again">Back</button></aside><div class="pg"><h1 class="say2">Name your ${esc(noun(p))}. <span>The name makes the face.</span></h1><input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="${esc(p.drafted ? p.role : "Name")}" aria-label="Name" spellcheck="false" autocomplete="off">${alert()}${similar(p)}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><p class="bt">With everyone else</p><div class="mates">${mates}<span class="me">${face(faceOf(p, o.members), 44, "awake")}<i>${esc(shownName(p))}</i></span></div></div></div>`;
   }
 
-  const word = (k: "team" | "share", text: string): string =>
-    `<button class="w" data-a="menu" data-k="${k}" aria-haspopup="true" aria-expanded="${menu === k}">${esc(text)}</button>`;
+  const word = (k: "team" | "share", text: string): string => `<button class="w" data-a="menu" data-k="${k}" aria-haspopup="true" aria-expanded="${menu === k}">${esc(text)}</button>`;
   const choice = (k: string, v: string, title: string, sub: string, on: boolean): string =>
     `<button data-a="pick" data-k="${k}" data-v="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${on}"><span><b>${esc(title)}</b>${sub ? `<i>${esc(sub)}</i>` : ""}</span></button>`;
 
   function menuRows(p: Person): string {
-    if (menu === "share")
-      return (
-        choice("share", "all", "Everyone here", "Each person keeps their own access and private notes", !p.onlyMe) +
-        choice("share", "me", "Only you", "Nobody else sees this agent", p.onlyMe)
-      );
+    if (menu === "share") return choice("share", "all", "Everyone here", "Each person keeps their own access and private notes", !p.onlyMe) + choice("share", "me", "Only you", "Nobody else sees this agent", p.onlyMe);
     const teams = [...new Set([...o.members.map((m) => m.team ?? ""), p.team].filter(Boolean))];
-    return (
-      teams.map((t) => choice("team", t, t, "", p.team === t)).join("") + choice("team", "", "No team", "", !p.team)
-    );
+    return teams.map((t) => choice("team", t, t, "", p.team === t)).join("") + choice("team", "", "No team", "", !p.team);
   }
 
   function setup(p: Person): string {
     const ed = (k: "role" | "instructions", cls: string, label: string, text: string): string =>
       `<span class="ed${cls}" contenteditable="plaintext-only" spellcheck="false" data-e="${k}" role="textbox" aria-label="${label}">${esc(text)}</span>`;
-    const inst = p.instructions
-      ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "", "Instructions", p.instructions)}</p></div>`
-      : "";
+    const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "", "Instructions", p.instructions)}</p></div>` : "";
     const add = error ? "Try again" : p.name ? `Add ${p.name}` : "Add to the team";
     return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 150, "awake")}</span><span class="nmp">${esc(shownName(p))}</span>${p.name && p.drafted ? `<span class="st">${esc(p.role)}</span>` : ""}<button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(add)}</button><button class="lk sm" data-a="prev">Back</button></aside><div class="pg"><h1 class="say2">${p.name ? `${esc(p.name)}, ` : ""}${ed("role", " ink", "Role", p.role)}.</h1>${alert()}${similar(p)}<div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div></div></div>`;
   }
@@ -207,9 +157,7 @@ export function mountNew(
     const me = q(".mates .me");
     if (me) me.innerHTML = `${face(seed, 44, "awake")}<i>${esc(shownName(x))}</i>`; // standard-ok: face() draws from a hash of the name, and every text in the markup goes through esc()
     const worn = recipeOf(seed).colour;
-    box
-      .querySelectorAll<HTMLElement>(".pks button")
-      .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset["v"] === worn)));
+    box.querySelectorAll<HTMLElement>(".pks button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset["v"] === worn)));
     const line = q(".colr");
     if (line) setText(line, colourLine(x));
   }
@@ -221,11 +169,18 @@ export function mountNew(
     return name && taken ? `There is already a ${taken.name} here. Pick another name.` : "";
   }
 
+  /** On a computer the description is typed in the shell's one box: ask for the cursor there. A phone has a box on the page and keeps its keyboard down. */
+  function typeHere(): void {
+    const own = q(".need");
+    if (step === 1 && own && !own.offsetParent) ctx.onAction({ type: "type-here" });
+  }
+
   function go(to: 1 | 2 | 3): void {
     step = to;
     menu = null;
     error = "";
     draw(to === 2 ? ".nm2" : to === 3 ? '[data-a="add"]' : undefined);
+    typeHere();
   }
 
   function next(): void {
@@ -245,17 +200,7 @@ export function mountNew(
     try {
       const d = (await ctx.data.act("team.draft", { sentence })) as Draft;
       if (gone) return;
-      x = {
-        name: "",
-        role: d.role,
-        team: d.team ?? "",
-        colour: "",
-        instructions: d.instructions ?? "",
-        onlyMe: false,
-        drafted: d.drafted,
-        similar: d.similar,
-        key: newKey(ctx.now()),
-      };
+      x = { name: "", role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, key: newKey(ctx.now()) };
       busy = false;
       kept = "";
       go(2);
@@ -276,15 +221,7 @@ export function mountNew(
     menu = null;
     error = "";
     draw();
-    const input: NewAgent = {
-      name: p.name,
-      role: p.role,
-      ...(p.colour ? { face: faceOf(p, o.members) } : {}),
-      ...(p.team ? { team: p.team } : {}),
-      ...(p.instructions ? { instructions: p.instructions } : {}),
-      ...(p.onlyMe ? { onlyMe: true } : {}),
-      key: p.key,
-    };
+    const input: NewAgent = { name: p.name, role: p.role, ...(p.colour ? { face: faceOf(p, o.members) } : {}), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), key: p.key };
     try {
       const made = (await ctx.data.act("team.create", input)) as { id: string };
       if (!gone) o.made(made.id);
@@ -296,8 +233,7 @@ export function mountNew(
     }
   }
 
-  const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void): void =>
-    box.addEventListener(type, fn, { signal: ac.signal });
+  const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void): void => box.addEventListener(type, fn, { signal: ac.signal });
 
   on("click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-a]");
@@ -320,7 +256,8 @@ export function mountNew(
     else if (a === "hue" && x && !busy) {
       x.colour = b.dataset["v"] ?? "";
       draw(`.pks button[data-v="${x.colour}"]`);
-    } else if (a === "menu" && (k === "team" || k === "share") && !busy) {
+    }
+    else if (a === "menu" && (k === "team" || k === "share") && !busy) {
       menu = menu === k ? null : k;
       draw(menu ? ".mn button" : `.w[data-k="${k}"]`);
     } else if (a === "pick" && x) {
@@ -368,6 +305,7 @@ export function mountNew(
   });
 
   draw();
+  typeHere();
   return {
     say(text) {
       if (busy) return true;
@@ -375,12 +313,7 @@ export function mountNew(
         void need(text);
         return true;
       }
-      const name = cap(
-        text
-          .trim()
-          .replace(/^(call (it|them|her|him)|name (it|them))\s+/i, "")
-          .replace(/[.!]$/, ""),
-      );
+      const name = cap(text.trim().replace(/^(call (it|them|her|him)|name (it|them))\s+/i, "").replace(/[.!]$/, ""));
       const why = refused(name);
       if (why) showError(why);
       else {

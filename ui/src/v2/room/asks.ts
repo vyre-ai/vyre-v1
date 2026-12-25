@@ -1,10 +1,12 @@
 // The requests a chat is parked on: the words of each card, and whether it still asks. The message keeps its waiting mark after the request is decided, so only the request says it is over.
 import { loadHold, yoursOf } from "./hold.ts";
-import type { HoldWords } from "./hold.ts";
+import type { HoldView, HoldWords } from "./hold.ts";
 import type { RawHold, ThreadView } from "./queries.ts";
 import type { Message } from "./queries.ts";
 import type { CardState } from "./view.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { createAccess } from "./access.ts";
+import { createNeeds } from "./needs.ts";
 
 export interface Asks {
   read(v: Pick<ThreadView, "messages"> | null): void;
@@ -22,6 +24,18 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const load = new Map<string, () => Promise<void>>();
   const latest = new Map<string, number>();
   const busy = new Set<string>();
+  const needs = createNeeds(ctx, state, agentName, repaint, alive);
+  const access = createAccess(ctx, state, repaint, alive);
+  /** One press at a time for a card: a second one while the first is away does nothing. */
+  const once = async (id: string, run: () => Promise<string | null>): Promise<string | null> => {
+    if (busy.has(id)) return null;
+    busy.add(id);
+    try {
+      return await run();
+    } finally {
+      busy.delete(id);
+    }
+  };
   /** Reads the request again. False when the card no longer says what it says: it is drawn anew. */
   const same = async (task: string): Promise<boolean> => {
     const now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
@@ -30,10 +44,19 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     await load.get(task)?.();
     return false;
   };
+  /** Draws the request again, and says whether it is over. */
+  const over = async (task: string): Promise<boolean> => {
+    await load.get(task)?.();
+    return state.holds[task]?.closed === true;
+  };
   return {
     read(v) {
       for (const m of v?.messages ?? []) {
         if (m.k !== "ask" || !m.task || following.has(m.task)) continue;
+        if (m.need || m.access) {
+          (m.need ? needs : access).read(m);
+          continue;
+        }
         const task = m.task;
         state.checking[task] = true;
         const words: HoldWords = { agent: agentName(m.by), nameOf: (id) => state.people.get(id)?.name, yours: yoursOf(() => ctx.now()), now: () => ctx.now() };
@@ -43,13 +66,14 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           return loadHold(ctx.data, task, words, (hv, raw) => {
             if (!alive() || latest.get(task) !== turn) return;
             drawn.set(task, raw);
-            state.holds[task] = state.holds[task]?.closed ? { ...hv, closed: true } : hv;
+            const said = !m.turnOn ? hv : raw.assigned === state.me ? { ...hv, question: raw.title, what: turnOnWords(raw), ...resultOf(m, raw) } : notHere(m);
+            state.holds[task] = state.holds[task]?.closed ? { ...said, closed: true } : said;
             delete state.checking[task];
             repaint();
           }).then((got) => {
             if (got !== "not yours" || !alive() || latest.get(task) !== turn) return;
             // closed here: there is nothing for this person to answer
-            state.holds[task] = { question: m.question, what: "", to: [], rows: [], closed: true };
+            state.holds[task] = notHere(m);
             delete state.checking[task];
             repaint();
           });
@@ -61,7 +85,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           const shown = state.holds[task];
           if (next.closed) {
             if (shown?.closed) return;
-            state.holds[task] = { ...(shown ?? { question: m.question, what: "", to: [], rows: [] }), closed: true };
+            state.holds[task] = m.turnOn && next.assigned !== state.me ? notHere(m) : { ...(shown ?? notHere(m)), closed: true, ...resultOf(m, next) };
             repaint();
           } else if (changed(drawn.get(task), next)) {
             // new words are read from the start: a long text is opened again before Allow
@@ -79,6 +103,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async question(thread, ask, key) {
       const { id, q } = ask;
+      if (ask.need) return once(id, () => needs.pick(ask, key));
       if (!q || busy.has(id)) return null;
       if (key !== undefined && q.mode === "multi") {
         const now = state.picked?.[id] ?? [];
@@ -99,6 +124,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async answer(thread, ask, yes) {
       const { id, task } = ask;
+      if (ask.need || ask.access) return once(id, () => (ask.need ? needs : access).answer(ask, yes));
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;
       busy.add(id);
@@ -107,8 +133,30 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           await ctx.data.act(yes ? "room.plan.approve" : "room.plan.reject", { thread, plan: ask.plan.id });
           return null;
         }
+        // a yes is for words the person could read: a card whose first read failed is read now, and asks again
+        if (yes && task && !drawn.has(task)) {
+          await load.get(task)?.();
+          if (state.holds[task]?.closed) return null;
+          return drawn.has(task) ? "Read what it asks, then answer." : UNREAD;
+        }
+        // the tools question has no digest the server could check, so it must be readable at the press too
+        if (yes && task && ask.turnOn) {
+          const now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
+          if (!now) return UNREAD;
+          if (now.closed) return await over(task), null;
+        }
         // Allow goes only for the words on the card: a request that changed since is drawn anew and waits to be read
         if (yes && task && !(await same(task))) return "This changed. Read it again, then allow it.";
+        if (ask.turnOn) {
+          if (!yes || !task) return null;
+          try {
+            await ctx.data.act("room.turnon", { task });
+          } catch (e) {
+            // answered elsewhere while this press was away: the card says so, not the refusal
+            if (!(await over(task))) throw e;
+          }
+          return null;
+        }
         const digest = yes && task ? drawn.get(task)?.digest : undefined;
         try {
           await ctx.data.act("room.answer", { thread, ask: id, answer: yes ? "yes" : "no", ...(digest ? { digest } : {}) });
@@ -126,9 +174,22 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     stop() {
       for (const u of following.values()) u();
       following.clear();
+      needs.stop();
+      access.stop();
     },
   };
 }
+
+const UNREAD = "This could not be read. Try again in a moment.";
+
+/** What the tools question says, without its last line about the Done button of another screen. */
+const turnOnWords = (raw: RawHold): string => (raw.summary ?? "").replace(/(^|\n)Pressing Done[^\n]*$/, "");
+
+/** There is nothing here for this person to answer: no card, no result, and nothing of what was asked. */
+const notHere = (m: Extract<Message, { k: "ask" }>): HoldView => ({ question: m.question, what: "", to: [], rows: [], closed: true });
+
+/** The line that stays once the tools question is answered. */
+const resultOf = (m: Extract<Message, { k: "ask" }>, raw: RawHold): { result?: string } => (m.turnOn && raw.closed ? { result: raw.done ? "Tools turned on" : "Tools left off" } : {});
 
 /** Whether the request says something else than what was drawn. */
 const changed = (was: RawHold | undefined, now: RawHold): boolean => !!was && !now.closed && JSON.stringify([was.title, was.summary, was.blocks, was.digest]) !== JSON.stringify([now.title, now.summary, now.blocks, now.digest]);

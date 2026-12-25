@@ -318,3 +318,48 @@ test("each desktop signature names the release it is for in its trusted comment,
     /plain version/,
   );
 });
+
+test("a beta signs the Mac app first and adds Windows later: the Mac signature stays as it was, and a signature that is not for this file is made again", () => {
+  const { pem, pub } = pair();
+  const dist = tmp(),
+    artifacts = tmp();
+  const digest = (name: string, text: string) => {
+    fs.writeFileSync(path.join(artifacts, name), text);
+    fs.writeFileSync(path.join(dist, `${name}.b2`), digestLine(path.join(artifacts, name)));
+  };
+  const sign = (at: string) =>
+    signDesktop({ dir: dist, version: "1.0.0-beta.1", channel: "beta", tag: "v1.0.0-beta.1", repo: "o/r", privateKeyPem: pem, pinnedPublicKey: pub, now: () => new Date(at) });
+  const sig = (name: string) => fs.readFileSync(path.join(dist, `${name}.sig`), "utf8");
+  const platforms = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dist, "desktop-beta.json"), "utf8")).platforms).sort();
+  digest("Vyre.app.tar.gz", "mac bundle");
+  sign("2026-12-25T01:00:00Z");
+  assert.deepEqual(platforms(), ["darwin-aarch64"]);
+  const first = sig("Vyre.app.tar.gz");
+  digest("VyreSetup.exe", "windows installer");
+  sign("2026-12-25T02:00:00Z");
+  assert.deepEqual(platforms(), ["darwin-aarch64", "windows-x86_64"]);
+  assert.equal(sig("Vyre.app.tar.gz"), first);
+  digest("Vyre.app.tar.gz", "another mac bundle");
+  sign("2026-12-25T03:00:00Z");
+  assert.notEqual(sig("Vyre.app.tar.gz"), first);
+});
+
+test("an earlier beta signature is kept only when its signed line names this version, not when the version is written in a part nobody signed", () => {
+  const { pem, pub } = pair();
+  const dist = tmp(),
+    artifacts = tmp();
+  fs.writeFileSync(path.join(artifacts, "Vyre.app.tar.gz"), "mac bundle");
+  fs.writeFileSync(path.join(dist, "Vyre.app.tar.gz.b2"), digestLine(path.join(artifacts, "Vyre.app.tar.gz")));
+  const file = path.join(dist, "Vyre.app.tar.gz.sig");
+  const sign = (version: string) =>
+    signDesktop({ dir: dist, version, channel: "beta", tag: `v${version}`, repo: "o/r", privateKeyPem: pem, pinnedPublicKey: pub, now: () => new Date("2026-12-25T01:00:00Z") });
+  const text = () => Buffer.from(fs.readFileSync(file, "utf8").trim(), "base64").toString("utf8");
+  sign("1.0.0-beta.1");
+  const old = text();
+  const forged = [old.replace("\n", "\tversion:1.0.0-beta.2\n"), `${old}\tversion:1.0.0-beta.2\n`];
+  for (const f of forged) {
+    fs.writeFileSync(file, `${Buffer.from(f).toString("base64")}\n`);
+    sign("1.0.0-beta.2");
+    assert.match(text(), /^trusted comment: .*\tversion:1\.0\.0-beta\.2$/m, "signed again for the new version");
+  }
+});

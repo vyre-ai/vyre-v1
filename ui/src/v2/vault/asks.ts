@@ -11,7 +11,7 @@ export interface Asks {
   done: string;
 }
 
-const label = (key: string) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+export const label = (key: string) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export function askRows(a: Asks, nameOf: (id: string) => string): string {
   const done = a.done ? `<p class="vt-note" role="status">${esc(a.done)}</p>` : "";

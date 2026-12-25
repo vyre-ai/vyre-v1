@@ -7,6 +7,7 @@ import { createHandlers } from "./handlers.ts";
 import { createPointer } from "./pointer.ts";
 import { createLiveView } from "./liveview.ts";
 import type { LiveHandle } from "./liveview.ts";
+import { followTerm } from "./term-feed.ts";
 import { agentName, capOf as capOfV, face as faceV, listHtml as listHtmlV, mainHtml as mainHtmlV, pageHtml, stripHtml as stripHtmlV, termLinesHtml, typesIn } from "./html.ts";
 import type { Item, Vw } from "./html.ts";
 import type { ListRow, Pointer, TermView, WorkState } from "./queries.ts";
@@ -32,7 +33,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let lastPage = "";
   let focusTerm = false;
   let lv: { id: string; h: LiveHandle } | null = null;
-  const ui = { active: null as string | null, menu: false, sub: false, waking: null as string | null, note: "", taking: null as string | null, unsent: null as string | null };
+  const ui = { active: null as string | null, menu: false, sub: false, waking: null as string | null, note: "", taking: null as string | null, given: null as string | null, unsent: new Map<string, { count: number; hidden: boolean }>() };
 
   const view = (): string => (ctx.view === "list" ? "list" : "work");
   const project = (): string => ctx.id ?? "calls";
@@ -45,7 +46,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /* ---------- reading the state ---------- */
   /** The state as the item in front has it: control is of that one tab or terminal, where the product says so. */
   const front = (): WorkState | null => {
-    const held = cur()?.held;
+    const t = cur();
+    const held = t && ui.given === t.id ? true : t?.held;
     return state && held !== undefined && held !== state.control ? { ...state, control: held } : state;
   };
   const vw = (): Vw => ({ state: front(), ui, cur: cur(), termView, listData });
@@ -116,8 +118,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const pgTop = pg ? pg.scrollTop : 0;
     const pinned = !to || to.scrollHeight - to.scrollTop - to.clientHeight < 48;
     const was = q<HTMLInputElement>("[data-in=term]");
-    const typed = was?.value ?? "";
-    const caret = was?.matches(":focus") ? was.selectionStart : null; // someone is typing: the cursor goes back where it was
+    const wasFor = was?.dataset["term"];
+    line.keep(was);
+    const caret = was?.matches(":focus") && wasFor === ui.active ? [was.selectionStart, was.selectionEnd] : null; // someone is typing: the cursor, or what is selected, goes back as it was
     if (lv) lv.h.el.remove();
     if (view() === "list") el.innerHTML = listHtml(); // standard-ok: markup from html.ts, every value esc()'d there
     else if (!state) el.innerHTML = `<div class="w-root">${failed ? FAILED : heard ? '<div class="w-asleep"><p>Nothing to show here yet</p></div>' : ""}</div>`; // standard-ok: fixed words, no value in it
@@ -135,11 +138,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const out = q(".g-tout");
     if (out) out.scrollTop = pinned ? out.scrollHeight : 0;
     const inp = q<HTMLInputElement>("[data-in=term]");
+    if (!inp && t && !t.web) line.drop(t.id);
     if (inp) {
-      inp.value = typed;
+      line.put(inp);
       if (focusTerm || caret !== null) {
         inp.focus();
-        if (caret !== null) inp.setSelectionRange(caret, caret);
+        if (caret !== null) inp.setSelectionRange(caret[0]!, caret[1]!);
         focusTerm = false;
       }
     }
@@ -209,9 +213,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     offTerm = null;
     termView = null;
     if (!key || !t) return;
-    offTerm = ctx.data.watch("work.term", { project: project(), term: t.id }, (v) => {
+    offTerm = followTerm(ctx.data, { project: project(), term: t.id }, (v) => {
       if (gone || key !== termKey) return;
-      termView = v as TermView;
+      termView = v;
+      line.prompt(t.id, v.hidden);
       paint();
     });
   };
@@ -267,7 +272,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const z = state.tabs.find((a) => a.id === ui.waking);
       if (!z || !z.asleep) ui.waking = null;
     }
-    if (ui.taking && (find(ui.taking)?.held ?? state.control)) ui.taking = null;
+    if (ui.taking && (find(ui.taking)?.held ?? state.control)) ui.taking = ui.given = null;
     if (!booted) boot();
     watchTerm();
     paint();
@@ -294,7 +299,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   /* ---------- presses and keys ---------- */
-  const { click, keydown, takeControl } = createHandlers({
+  const { click, keydown, takeControl, line } = createHandlers({
     view,
     state: front,
     again: subscribe,
@@ -311,6 +316,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       paint();
     },
     watchTerm,
+    box: () => q<HTMLInputElement>("[data-in=term]"),
     wantTermFocus: () => {
       focusTerm = true;
     },
@@ -318,6 +324,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   el.addEventListener("click", click);
   el.addEventListener("keydown", keydown);
+  el.addEventListener("input", line.mask);
   let ro: ResizeObserver | null = null;
   if (typeof ResizeObserver === "function") {
     ro = new ResizeObserver(() => {
@@ -335,7 +342,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ctx = { ...ctx, ...next };
       if (next.theme) el.dataset["theme"] = next.theme;
       if (ctx.id !== was.id || ctx.view !== was.view || ctx.data !== was.data) {
-        Object.assign(ui, { active: null, menu: false, sub: false, waking: null, note: "", taking: null, unsent: null });
+        Object.assign(ui, { active: null, menu: false, sub: false, waking: null, note: "", taking: null, given: null });
+        line.reset();
         state = null;
         failed = false;
         heard = false;
@@ -364,6 +372,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ro?.disconnect();
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", keydown);
+      el.removeEventListener("input", line.mask);
       if (lv) lv.h.dispose();
       lv = null;
       el.classList.remove("v2", "v2-work");

@@ -142,6 +142,7 @@ export interface GateHookDeps {
     run?: string | undefined;
     thread?: string | undefined;
     askedBy?: string | undefined;
+    once?: string | undefined;
     payloadHash: string;
   } | null;
 }
@@ -796,7 +797,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       const principal = { kind: row.principalKind as "person" | "agent" | "actor" | "service", id: row.principalId };
       // the stored call must still be the one that was approved: caller, actingFor and input all feed the hash the Gate stored at park
       if (payloadHash(a.cap, a.input, { principal, actingFor: row.actingFor }) !== row.payloadHash) return null;
-      return { principal, actingFor: row.actingFor, run: row.run, thread: row.thread, askedBy: row.askedBy };
+      return { principal, actingFor: row.actingFor, run: row.run, thread: row.thread, askedBy: row.askedBy, once: row.once };
     },
     verify(token, a) {
       const claims = claimsOf(d, token);

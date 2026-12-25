@@ -1,0 +1,1 @@
+- When an automation tries a mail step again, people who already got the mail do not get it a second time; only the others do. Repeating the step on purpose still sends to everyone.

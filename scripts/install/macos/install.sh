@@ -1150,6 +1150,7 @@ main() {
   if [ "$UNINSTALL" = 1 ]; then uninstall; return 0; fi
   if [ "$ROLE" = compute ]; then compute_main; return 0; fi
   say "Installing Vyre Server on this Mac. It checks the download against Vyre's signature before installing anything."
+  say "Vyre Server needs a Vyre license, also for one person. The Vyre app for Mac is free for one person: https://vyre.run"
   need_tools
   check_encrypted "$DATA_DIR"
   check_space "$DATA_DIR"

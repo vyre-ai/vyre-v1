@@ -100,3 +100,16 @@ test("the composer drops the lead's name when narrow; the placeholder is whole",
   assert.match(await narrow.page.evaluate(() => (document.querySelector(".rm-comp .field") as HTMLTextAreaElement).placeholder), /^Message Mira$/);
   await narrow.close();
 });
+
+test("Escape closes a list opened from the message box, also when the press left the focus outside the chat", async () => {
+  const s = await openSurface("room", { size: { width: 900, height: 760 } });
+  await s.waitFor(".rm-comp .field");
+  await s.page.evaluate(() => {
+    (document.querySelector(".rm-comp [aria-label=Add]") as HTMLElement).click();
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await s.waitFor(".rm-pop");
+  await s.page.keyboard.press("Escape");
+  assert.equal(await s.page.evaluate(() => document.querySelectorAll(".rm-pop").length), 0);
+  await s.close();
+});

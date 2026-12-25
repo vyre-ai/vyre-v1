@@ -73,7 +73,7 @@ export async function open(o: Opts = {}): Promise<Harness> {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const read = (rel: string): string => fs.readFileSync(path.join(here, rel), "utf8");
-  const css = read("../../tokens.css") + read("../../faces/faces.css") + read("../../file-chips.css") + read("../shell.css") + read("../../begin.css");
+  const css = read("../../tokens.css") + read("../../faces/faces.css") + read("../../file-chips.css") + read("../../at-list.css") + read("../shell.css") + read("../../begin.css");
   const js = await build();
   const theme = o.theme ?? "dark";
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}${css}</style></head><body><div id="app" class="v2" data-theme="${theme}" style="height:100vh"></div><script>${js.replace(/<\/script/g, "<\\/script")}</script><script>window.__shell = window.vyreShell.start(document.getElementById("app"), ${JSON.stringify(theme)}, ${JSON.stringify(o.patch ?? {}).replace(/</g, "\\u003c")}, ${JSON.stringify(o.counts ?? {})}, ${JSON.stringify(o.place ?? null)} ?? undefined, ${JSON.stringify(o.spend ?? null)} ?? undefined, ${JSON.stringify(o.reads ?? null)} ?? undefined, ${JSON.stringify(o.fail ?? null)} ?? undefined);${o.start ?? ""}</script></body></html>`;

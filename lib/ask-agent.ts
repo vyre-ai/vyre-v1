@@ -24,10 +24,13 @@ export function mentionsIn(text: string, candidates: readonly Named[]): { kind: 
     const rest = said.slice(at.index + 1);
     const hits = names.flatMap(({ c, as }) => {
       const lengths = as.filter((n) => n !== "" && rest.startsWith(n) && !/^[\p{L}\p{N}_]/u.test(rest.slice(n.length))).map((n) => n.length);
-      return lengths.length ? [{ c, length: Math.max(...lengths) }] : [];
+      return lengths.length ? [{ c, length: Math.max(...lengths), whole: Math.max(...lengths) === as[0]!.length }] : [];
     });
     const longest = Math.max(0, ...hits.map((h) => h.length));
-    for (const h of hits) if (h.length === longest) found.set(h.c.id, { kind: h.c.kind, id: h.c.id });
+    const best = hits.filter((h) => h.length === longest);
+    // a whole name wins over the first word of a longer one: "@Juno" is Juno, not also Juno Vale
+    const whole = best.filter((h) => h.whole);
+    for (const h of whole.length ? whole : best) found.set(h.c.id, { kind: h.c.kind, id: h.c.id });
   }
   return [...found.values()];
 }

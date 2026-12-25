@@ -1,5 +1,5 @@
 // What Vyre says about its own license. From 2.0.1 it is the Elastic License 2.0, its text unchanged; other people's notices stay. team/v1/LICENSING.md.
-// @reads ../../LICENSE ../../LICENSE-APACHE ../../NOTICE ../../README.md ../../images/vyred/Dockerfile ../../apps/desktop/src-tauri/Cargo.toml
+// @reads ../../LICENSE ../../LICENSE-APACHE ../../NOTICE ../../README.md ../../images/vyred/Dockerfile ../../apps/desktop/src-tauri/Cargo.toml ../../scripts/security/deny.toml ../../apps/desktop/src-tauri/deny.toml
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -29,7 +29,10 @@ test("our own packages declare the same license", () => {
 });
 
 test("the license check accepts the Elastic License for our own desktop crate and for nothing else", () => {
-  const deny = read("scripts/security/deny.toml");
-  assert.match(deny, /\[\[licenses\.exceptions\]\]\ncrate = "vyre-desktop"\nallow = \["Elastic-2\.0"\]/);
-  assert.equal(deny.match(/"Elastic-2\.0"/g)?.length, 1);
+  // two lists: the security check's, and the desktop build's own
+  for (const list of ["scripts/security/deny.toml", "apps/desktop/src-tauri/deny.toml"]) {
+    const deny = read(list);
+    assert.match(deny, /\[\[licenses\.exceptions\]\]\ncrate = "vyre-desktop"\nallow = \["Elastic-2\.0"\]/, list);
+    assert.equal(deny.match(/"Elastic-2\.0"/g)?.length, 1, list);
+  }
 });

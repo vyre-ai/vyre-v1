@@ -2,15 +2,22 @@
 // this page asks for the name, the username and the password, makes the recovery code, shows it once, and goes on to /v2 signed in.
 import { createElement, useMemo, useState } from "react";
 import type { ReactElement } from "react";
+import { createCopy } from "../../../../../ui/src/v2/copy.ts";
 import { createDoorProvider } from "./door-provider.ts";
 import { ClaimError } from "../../claim/claim.ts";
 import { claimWithPassword } from "../../claim/claim-web.ts";
+import { createCapCaller } from "../../shell/session/caps.ts";
+import { openRealSession } from "../../shell/session/session.ts";
+import { passwordSignIn } from "../../shell/session/SessionGate.tsx";
 import { FAILURE_LINE, fingerprintOf, spaceIdOf, spaceNameOf } from "../../claim/logic.ts";
 import { makeRecoveryCode } from "../../join/JoinFlow.tsx";
-import { readStoredSpace, spaceAddress } from "../../shell/session/stored.ts";
+import { browserStore, clearStored, readStoredSpace, spaceAddress } from "../../shell/session/stored.ts";
 import { V2Surface } from "../V2Surface.tsx";
+import { createWelcomeEnv, welcomeFits, welcomeOn } from "./welcome-env.ts";
 
 const go = (path: string): void => (globalThis as { location?: { assign(u: string): void } }).location?.assign(path);
+
+const copyText = createCopy();
 
 export function V2ClaimRoute({ token }: { token: string }): ReactElement | null {
   const baseUrl = spaceAddress();
@@ -18,6 +25,25 @@ export function V2ClaimRoute({ token }: { token: string }): ReactElement | null 
   const spaceId = spaceIdOf(hash);
   // read once: the claim stores its own session just before it finishes, and that must not turn this page into "already used"
   const [spent] = useState(() => !!spaceId && readStoredSpace(spaceId) !== null);
+  const [welcome] = useState(() => {
+    const search = (globalThis as { location?: { search?: string } }).location?.search ?? "";
+    const store = browserStore();
+    if (!baseUrl || !spaceId || !welcomeOn(search, store) || !welcomeFits(spaceId, spent, store)) return undefined;
+    return createWelcomeEnv({
+      spaceId,
+      address: baseUrl,
+      store: store as Parameters<typeof createWelcomeEnv>[0]["store"],
+      token: () => readStoredSpace(spaceId)?.token ?? null,
+      caller: (t, ended) => createCapCaller({ baseUrl, token: () => t, onUnauthenticated: ended }),
+      forget: () => clearStored(browserStore(), baseUrl),
+      reload: () => (globalThis as { location?: { reload(): void } }).location?.reload(),
+      claim: async (c) => {
+        await claimWithPassword(baseUrl, { token, spaceId, ...c });
+      },
+      signIn: async (v) => (await passwordSignIn(baseUrl, openRealSession, v)).status,
+      copy: copyText,
+    });
+  });
   const provider = useMemo(
     () => () =>
       createDoorProvider({
@@ -33,14 +59,13 @@ export function V2ClaimRoute({ token }: { token: string }): ReactElement | null 
         },
         // setup goes on: the start screen asks for the license code first, when this Space needs one
         claimDone: () => go("/v2/start"),
-        copy: async (text) => {
-          await (globalThis as { navigator?: { clipboard?: { writeText(t: string): Promise<void> } } }).navigator?.clipboard?.writeText(text);
-        },
+        copy: copyText,
         say: (e) => (e instanceof ClaimError ? FAILURE_LINE[e.failure] : e instanceof Error && e.message ? e.message : FAILURE_LINE.other),
       }),
     [baseUrl, spaceId, token, hash],
   );
   if (!baseUrl) return null;
+  if (welcome) return createElement(V2Surface, { name: "welcome", provider, welcome, onAction: (a) => (a.type === "welcome-done" ? go("/v2") : undefined), onOpen: () => undefined });
   // a link for a Space this device is already in, or one with no Space id, is not a claim: go to the door
   if (spent || !spaceId) {
     go("/v2");

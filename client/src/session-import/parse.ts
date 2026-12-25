@@ -1,7 +1,8 @@
 // Pure parsing boundary shared by packaged clients. Never reads local files.
 import { sanitizeImportedText } from "../../../lib/import-text.ts";
+import type { SessionApp } from "./apps.ts";
 export interface SessionSource {
-  provider: "codex" | "claude";
+  provider: SessionApp;
   sessionId: string;
   sessionKey: string;
   cwd?: string | null;
@@ -68,17 +69,19 @@ const asObject = (v: unknown): Record<string, unknown> => {
 /** What a person reads for a tool call: "Edit src/app.ts", "Run npm test", "Search for TODO". The words come from the call's own fields; nothing is guessed. */
 export function describeTool(name: string, rawInput: unknown): string {
   const i = asObject(rawInput);
-  const path = clip(i.file_path ?? i.notebook_path ?? i.path, 160);
+  // hidden first and cut to length after: half a key is no longer recognised, and a line break says where a setting ends
+  const said = (v: unknown, n: number): string => clip(typeof v === "string" ? sanitizeImportedText(v) : v, n);
+  const path = said(i.file_path ?? i.notebook_path ?? i.path, 160);
   const cmdRaw = i.command ?? i.cmd;
-  const cmd = clip(Array.isArray(cmdRaw) ? cmdRaw.join(" ") : cmdRaw, 200);
+  const cmd = said(Array.isArray(cmdRaw) ? cmdRaw.join(" ") : cmdRaw, 200);
   const lower = name.toLowerCase();
   if (cmd !== "" && /bash|shell|exec|run|terminal/.test(lower)) return `Run ${cmd}`;
   if (/^(edit|multiedit|notebookedit|apply_patch|str_replace)/.test(lower)) return `Edit ${path || "a file"}`;
   if (/^(write|create)/.test(lower)) return `Write ${path || "a file"}`;
   if (/^read|view/.test(lower)) return `Read ${path || "a file"}`;
-  if (/grep|search|glob|find/.test(lower)) return `Search for ${clip(i.pattern ?? i.query ?? i.glob, 120) || "files"}`;
-  if (/fetch|web/.test(lower)) return `Fetch ${clip(i.url ?? i.query, 160) || "a page"}`;
-  if (/task|agent/.test(lower)) return `Ask a sub-agent: ${clip(i.description ?? i.prompt, 120) || name}`;
+  if (/grep|search|glob|find/.test(lower)) return `Search for ${said(i.pattern ?? i.query ?? i.glob, 120) || "files"}`;
+  if (/fetch|web/.test(lower)) return `Fetch ${said(i.url ?? i.query, 160) || "a page"}`;
+  if (/task|agent/.test(lower)) return `Ask a sub-agent: ${said(i.description ?? i.prompt, 120) || name}`;
   if (cmd !== "") return `${name} ${cmd}`;
   return path ? `${name} ${path}` : name;
 }
@@ -130,6 +133,7 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
     if (out !== "") t.output = out;
     if (ok !== undefined) t.ok = ok;
   };
+  let opened = false;
   for (const [index, raw] of lines.entries()) {
     if (!raw.trim()) continue;
     let line: Record<string, unknown>;
@@ -139,7 +143,8 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
       continue;
     }
     const payload = object(line.payload);
-    if (line.type === "session_meta") {
+    if (line.type === "session_meta" && !opened) {
+      opened = true; // a branched Codex chat carries the old one's opening line below its own
       if (!authoritativeRepository && typeof payload.cwd === "string") root = payload.cwd;
       if (!authoritativeRepository) origin = remote(object(payload.git).repository_url) ?? origin;
     }
@@ -169,7 +174,7 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
       }
     }
     if (
-      source.provider === "claude" &&
+      source.provider !== "codex" &&
       (line.type === "assistant" || line.type === "user") &&
       Array.isArray(m.content)
     ) {
@@ -197,14 +202,16 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
     if (m.role === "assistant" && (m.channel === "analysis" || m.channel === "reasoning")) continue;
     const content = m.content;
     const visible =
-      typeof content === "string" && source.provider === "claude"
+      typeof content === "string" && source.provider !== "codex"
         ? content
         : Array.isArray(content)
           ? content
               .flatMap((v) => {
                 const p = object(v);
                 return (p.type === "text" || p.type === "input_text" || p.type === "output_text") &&
-                  typeof p.text === "string"
+                  typeof p.text === "string" &&
+                  // Codex puts its own instructions into the person's turn
+                  !(source.provider === "codex" && p.text.trimStart().startsWith("# AGENTS.md"))
                   ? [p.text]
                   : [];
               })
@@ -212,7 +219,7 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
           : "";
     const safeText = sanitizeImportedText(visible);
     if (!safeText) continue;
-    const rawId = String(source.provider === "claude" ? (line.uuid ?? `line:${index}`) : (m.id ?? `line:${index}`));
+    const rawId = String(source.provider !== "codex" ? (line.uuid ?? `line:${index}`) : (m.id ?? `line:${index}`));
     const sourceMessageId = namespace === "main" || namespace === "" ? rawId : `${namespace}:${rawId}`;
     if (ids.has(sourceMessageId)) continue;
     const at = typeof line.timestamp === "string" ? Date.parse(line.timestamp) : NaN;
@@ -226,7 +233,8 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
   }
   return {
     sourceSessionId: source.sessionId,
-    title: messages.find((m) => m.role === "user")?.text.slice(0, 100) ?? "Imported session",
+    // the app's own name for the chat; a long chat that lost its beginning would otherwise be named "yes do that"
+    title: sanitizeImportedText(source.title ?? "").slice(0, 100) || (messages.find((m) => m.role === "user")?.text.slice(0, 100) ?? "Imported session"),
     startedAt: messages[0]?.at ?? 0,
     ...(root || origin ? { repo: { ...(root ? { root } : {}), ...(origin ? { remote: origin } : {}) } } : {}),
     messages,
@@ -237,23 +245,23 @@ export function parseSession(source: SessionSource, text: string): SessionPayloa
   return parseDocument(source, text, "main");
 }
 
-/** Merge one selected session with its native-discovered child transcripts. The cap keeps preview and upload bounded even when a provider store is pathological. */
+/** Merge one selected session with its native-discovered child transcripts. The person's own chat comes first; past the cap it keeps its newest messages. */
 export function parseSessionDocuments(source: SessionSource, documents: readonly SessionDocument[]): SessionPayload {
   const MAX_MESSAGES = 5_000;
   const parts = documents.map((document) => parseDocument(source, document.text, document.namespace));
   const primary = parts[0] ?? parseDocument(source, "", "main");
   const messages: SessionMessage[] = [];
   const ids = new Set<string>();
-  documents: for (const part of parts)
-    for (const message of part.messages) {
+  const own = primary.messages.slice(-MAX_MESSAGES);
+  documents: for (const list of [own, ...parts.slice(1).map((part) => part.messages)])
+    for (const message of list) {
       if (ids.has(message.sourceMessageId)) continue;
       ids.add(message.sourceMessageId);
-      messages.push(message);
       if (messages.length === MAX_MESSAGES) break documents;
+      messages.push(message);
     }
   return {
     ...primary,
-    title: messages.find((message) => message.role === "user")?.text.slice(0, 100) ?? primary.title,
     startedAt: messages[0]?.at ?? primary.startedAt,
     messages,
   };

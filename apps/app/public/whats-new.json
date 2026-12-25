@@ -1,9 +1,11 @@
 {
-  "version": "2.0.1-beta.1",
+  "version": "2.0.1-beta.2",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "The Mac app now waits for your server before it takes a new version.",
-    "A mistyped server address is no longer saved.",
-    "Vyre now comes under the Elastic License 2.0."
+    "Press Enter and your words are there at once.",
+    "In Files you can add, rename, move, share and delete.",
+    "Chat: Stop and the other buttons work with a normal press while an agent writes.",
+    "An old chat answers again, also when its saved copy is gone.",
+    "Press the title of a chat to rename it. A chat window has one menu."
   ]
 }

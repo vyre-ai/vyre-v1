@@ -147,6 +147,17 @@ export function feedNotes(version: string, whatsNew: unknown): string {
   return lines.length > 0 ? lines.join("\n") : `Vyre ${version}`;
 }
 
+/** The `.sig` already in `dir`, when it is this key's signature over this very file for this very version; else null. */
+function signedEarlier(dir: string, name: string, digestHex: string, publicKey: Uint8Array, version: string): string | null {
+  const file = path.join(dir, `${name}.sig`);
+  if (!fs.existsSync(file)) return null;
+  const asset = fs.readFileSync(file, "utf8").trim();
+  const signatureText = Buffer.from(asset, "base64").toString("utf8");
+  if (!minisignVerify({ digestHex, signatureText, publicKey })) return null;
+  // the third line is the trusted comment, the one the check above and the app read as signed: text anywhere else says nothing
+  return (signatureText.split("\n")[2] ?? "").split("\t").includes(`version:${version}`) ? asset : null;
+}
+
 export function signDesktop(o: {
   dir: string;
   version: string;
@@ -163,6 +174,13 @@ export function signDesktop(o: {
   const platforms: Record<string, { url: string; signature: string }> = {};
   const written: string[] = [];
   for (const [name, digestHex] of Object.entries(digests)) {
+    // A beta signs the Mac app first and adds Windows later. What the first step signed stays byte for byte: it is already on the release.
+    const made = signedEarlier(o.dir, name, digestHex, publicKeyBytes(o.pinnedPublicKey), o.version);
+    if (made !== null) {
+      platforms[UPDATE_ARTIFACTS[name]!] = { url: `https://github.com/${o.repo}/releases/download/${o.tag}/${name}`, signature: made };
+      written.push(`${name}.sig`);
+      continue;
+    }
     const text = minisignSign({
       digestHex,
       fileName: name,

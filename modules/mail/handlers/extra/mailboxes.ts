@@ -175,7 +175,8 @@ export async function mailboxCreate(ctx: MailCtx, input: MailboxCreateIn): Promi
     null,
   );
   rememberIdem(ctx, input.idempotencyKey, "mbxcreate", id);
-  ctx.emit("mailbox.created", `mailbox/${id}`, { mailboxId: id, kind: input.kind, address });
+  // without this mark it is filed under the Space, and every member opens it (host/src/gateway/resources.ts)
+  ctx.emit("mailbox.created", `mailbox/${id}`, { mailboxId: id, kind: input.kind, address, ...(privacy === "space" ? {} : { private: true }) });
   return answer(ctx, id);
 }
 

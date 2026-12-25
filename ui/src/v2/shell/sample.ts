@@ -104,9 +104,10 @@ export const sample: SampleSet = {
   "shell.away": null,
   "shell.away.clear": null,
   "shell.dashboard": { has: true },
+  "shell.old_work": { work: [] },
   "shell.checklist": { visible: true, items: [{ key: "enter_license", title: "Enter your license code", done: true }, { key: "connect_ai_account", title: "Connect an AI account", done: false }, { key: "photo_and_title", title: "Add your photo and title", done: true }, { key: "connect_mailbox_and_calendar", title: "Connect your mailbox and calendar", done: false }, { key: "meet_assistant", title: "Meet your Assistant", done: false }, { key: "open_first_project", title: "Open your first project", done: false }, { key: "import", title: "Import what you already have", done: false }, { key: "invite_someone", title: "Invite someone", done: false }] },
   "shell.checklist.dismiss": null,
-  "shell.project.start": { projectId: "prj_new" },
+  "shell.project.start": { projectId: "prj_new", recordId: "rec_new" },
   "shell.catchup.seen": null,
   "shell.space.switch": (i, h) => {
     st(h).own = (i as { id: string }).id === "own";
@@ -134,4 +135,7 @@ export const sample: SampleSet = {
   },
   "shell.chat.start": (i) => ({ threadId: "th_new_" + (i as { personId: string }).personId }),
   "shell.chat.post": { ok: true },
+  "shell.project.goal": { ok: true },
+  "shell.old_work.settle": null,
+  "shell.old_work.continue": { threadId: "th_new" },
 };

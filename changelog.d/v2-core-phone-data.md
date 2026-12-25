@@ -1,0 +1,2 @@
+- A finished thread can say in one line what came out of it.
+- A project can have its own mark, a small picture it is known by.

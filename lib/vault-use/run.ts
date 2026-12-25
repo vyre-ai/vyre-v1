@@ -20,6 +20,8 @@ export type Lookup =
       allowedPaths?: readonly string[];
       allowedMethods?: readonly string[];
       allowedPlaces?: readonly string[];
+      /** For an AI sign-in kept in files: which sign-in this is. */
+      signinNo?: string;
     }
   | { kind: "unknown" }
   | {

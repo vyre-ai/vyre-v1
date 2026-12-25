@@ -96,7 +96,7 @@ export function createRegistry(opts: RegistryOptions = {}): Registry {
 /** The app's registry. */
 // the base: shared tokens, then the agent faces' stylesheet every surface draws with
 export const registry: Registry = createRegistry({
-  base: () => Promise.all([import("./tokens.css"), import("./faces/faces.css"), import("./file-chips.css"), import("./key-who.css"), import("./copy-context.css")]),
+  base: () => Promise.all([import("./tokens.css"), import("./faces/faces.css"), import("./file-chips.css"), import("./key-who.css"), import("./copy-context.css"), import("./at-list.css")]),
 });
 const add = registry.add;
 
@@ -205,7 +205,7 @@ add("mail", "Mail", {
 });
 add("huddle", "Huddle", {
   load: () => import("./huddle/index.ts"),
-  css: () => import("./huddle/huddle.css"),
+  css: () => Promise.all([import("./faces/faces.css"), import("./huddle/huddle.css")]),
   sample: () => import("./huddle/sample.ts"),
   live: () => import("./huddle/live.ts"),
 });
@@ -266,4 +266,11 @@ add("kits", "Ready-made", {
   css: () => import("./kits/kits.css"),
   sample: () => import("./kits/sample.ts"),
   live: () => import("./kits/live.ts"),
+});
+
+add("welcome", "The way in", {
+  load: () => import("./welcome/index.ts"),
+  css: () => import("./welcome/welcome.css"),
+  sample: () => import("./welcome/sample.ts"),
+  live: () => import("./welcome/live.ts"),
 });

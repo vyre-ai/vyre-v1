@@ -1,0 +1,3 @@
+- Light, dark or like the computer: three signs in the menu under your picture, on a computer and on a phone. The choice is the one Settings keeps, is remembered on this device, and is there from the first frame.
+- When a workspace has no license, inviting a person and adding a server say so in one sentence, with a button to enter a license code.
+- Files, Starred no longer shows grey lines that never end, and a list that could not be loaded says so.

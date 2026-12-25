@@ -255,6 +255,7 @@ test("a key is sent once: after it is added the page holds nothing to send again
 });
 
 test("a key it does not know, an address of a model on this Mac, and an address of an app", async () => {
+  Object.defineProperty(globalThis, "navigator", { value: { platform: "MacIntel", userAgent: "Macintosh" }, configurable: true });
   const r = await rig();
   r.s.say!("q".repeat(30));
   await flush();

@@ -1,7 +1,7 @@
 // The prototype's Demo calls project and its five threads, and an in-memory provider that answers every query and action.
 // The room renders fully from this alone. No timers: every answer is immediate so tests are exact.
 import { headFor } from "./model.ts";
-import type { Block, Composer, Message, Person, RawHold, RoomHead, Thread, ThreadView } from "./queries.ts";
+import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Thread, ThreadView } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { WEB, WEB_THREADS, webHead, webRead, webViews } from "./sample-web.ts";
 import { CALLS } from "./threads-data.ts";
@@ -41,11 +41,7 @@ const DANA_HOLD: RawHold = {
       data: {
         cap: "mail.send",
         act: "send",
-        input: {
-          to: [{ address: "dana.kim@tidewater.example", name: "Dana Kim" }],
-          subject: "Re: price for 40 seats",
-          text: "Hi Dana,\n\nFor 40 seats the price is $29 a seat a month, billed yearly.\nThat includes setup and the first month of support.\n\nWould Tuesday at 10:00 suit for a short call?\n\nJordan",
-        },
+        input: { to: [{ address: "dana.kim@tidewater.example", name: "Dana Kim" }], subject: "Re: price for 40 seats", text: "Hi Dana,\n\nFor 40 seats the price is $29 a seat a month, billed yearly.\nThat includes setup and the first month of support.\n\nWould Tuesday at 10:00 suit for a short call?\n\nJordan" },
       },
     },
   ],
@@ -54,50 +50,17 @@ const DANA_HOLD: RawHold = {
 /** A held test read of a Vault key: Mira wants to check the Instantly connection with the stored key. */
 const KEY_HOLD: RawHold = {
   title: "Check the Instantly connection",
-  blocks: [
-    {
-      type: "approval",
-      data: {
-        cap: "automations.try_read",
-        act: "read",
-        input: { method: "GET", path: "/v1/accounts", domains: ["api.instantly.ai"], vaultItemId: "vi_1" },
-      },
-    },
-  ],
+  blocks: [{ type: "approval", data: { cap: "automations.try_read", act: "read", input: { method: "GET", path: "/v1/accounts", domains: ["api.instantly.ai"], vaultItemId: "vi_1" } } }],
 };
 
 /** Blocks the prototype draws in these messages and the shared thread data does not carry, keyed by message id (thread id, dash, index in the shared data). */
 const BLOCKS: Record<string, Block[]> = {
   "v3-9": [
-    {
-      kind: "email",
-      title: "Version 3",
-      subject: "Fewer no-shows at {clinic}",
-      body: [
-        "Hi {first name}, most clinics lose two or three appointments a day to no-shows. Northwind reminds patients by text and fills the gap from your waiting list.",
-        "Worth ten minutes this week?",
-      ],
-    },
+    { kind: "email", title: "Version 3", subject: "Fewer no-shows at {clinic}", body: ["Hi {first name}, most clinics lose two or three appointments a day to no-shows. Northwind reminds patients by text and fills the gap from your waiting list.", "Worth ten minutes this week?"] },
     { kind: "file", name: "version-3.pdf", meta: "94 words, 1 page" },
   ],
-  "v3-6": [
-    {
-      kind: "pictures",
-      title: "The test emails",
-      items: [{ label: "Dental, calm" }, { label: "Dental, bright" }, { label: "Physio, calm" }],
-    },
-  ],
-  "replies-10": [
-    {
-      kind: "table",
-      title: "Booked so far",
-      head: ["Clinic", "When", "Who"],
-      rows: [
-        ["Coastline Dental", "Tue 10:00", "Mira"],
-        ["Tidewater Clinic", "Thu 14:00", "Otto"],
-      ],
-    },
-  ],
+  "v3-6": [{ kind: "pictures", title: "The test emails", items: [{ label: "Dental, calm" }, { label: "Dental, bright" }, { label: "Physio, calm" }] }],
+  "replies-10": [{ kind: "table", title: "Booked so far", head: ["Clinic", "When", "Who"], rows: [["Coastline Dental", "Tue 10:00", "Mira"], ["Tidewater Clinic", "Thu 14:00", "Otto"]] }],
   "followup-4": [{ kind: "held", title: "Held send", what: "Draft two to 120 clinics", until: "Monday 09:00" }],
 };
 
@@ -116,16 +79,7 @@ function viewOf(t: RawThread, thread: Thread): ThreadView {
         since = id;
         wantSince = false;
       }
-      if (m.kind === "message")
-        messages.push({
-          k: "m",
-          id,
-          day,
-          at,
-          by: m.by ?? "",
-          text: m.text ?? "",
-          ...(BLOCKS[id] ? { blocks: BLOCKS[id] } : {}),
-        });
+      if (m.kind === "message") messages.push({ k: "m", id, day, at, seq: messages.length + 1, by: m.by ?? "", text: m.text ?? "", ...(BLOCKS[id] ? { blocks: BLOCKS[id] } : {}) });
       else if (m.kind === "note") {
         const b = m.body ?? [];
         messages.push({
@@ -135,76 +89,20 @@ function viewOf(t: RawThread, thread: Thread): ThreadView {
           at,
           ...(m.by ? { by: m.by } : {}),
           text: m.text ?? "",
-          facts: {
-            why: b[0] ?? "Not recorded",
-            used: b[1] ?? "The project's files and tools",
-            allowedBy: "The project's rules",
-            checked: b[2] ?? "Nothing else was waiting on it",
-          },
+          facts: { why: b[0] ?? "Not recorded", used: b[1] ?? "The project's files and tools", allowedBy: "The project's rules", checked: b[2] ?? "Nothing else was waiting on it" },
         });
-      } else if (m.kind === "quiet")
-        messages.push({
-          k: "line",
-          id,
-          day,
-          at,
-          text: m.text ?? "",
-          ...(m.opensThread ? { thread: m.opensThread } : {}),
-        });
-      else if (m.kind === "handover")
-        messages.push({
-          k: "line",
-          id,
-          day,
-          at,
-          text: nameOf(m.from) + " passed this to " + nameOf(m.to) + ", " + (m.text ?? ""),
-        });
-      else
-        messages.push({
-          k: "line",
-          id,
-          day,
-          at,
-          text: nameOf(m.by) + " started " + (m.count ?? 0) + " subagents " + (m.text ?? ""),
-        });
+      } else if (m.kind === "quiet") messages.push({ k: "line", id, day, at, text: m.text ?? "", ...(m.opensThread ? { thread: m.opensThread } : {}) });
+      else if (m.kind === "handover") messages.push({ k: "line", id, day, at, text: nameOf(m.from) + " passed this to " + nameOf(m.to) + ", " + (m.text ?? "") });
+      else messages.push({ k: "line", id, day, at, text: nameOf(m.by) + " started " + (m.count ?? 0) + " subagents " + (m.text ?? "") });
     }
   });
   const mine = messages.filter((m) => m.k === "m" && m.by === ME);
   const lastMine = mine[mine.length - 1];
   if (lastMine && lastMine.k === "m") lastMine.seenBy = thread.faces.slice(0, 2);
   if (t.state === "needsYou" && t.question)
-    messages.push({
-      k: "ask",
-      id: t.id + "-ask",
-      day,
-      at: "now",
-      by: t.faces[0] ?? "mira",
-      question: t.question,
-      what: "Nothing goes out until you approve.",
-      yes: "Approve",
-      no: "Not yet",
-      ...(t.id === "v3" ? { price: "Sending costs about $3." } : {}),
-      ...(t.id === "replies" ? { task: "tk_dana" } : {}),
-    });
-  if (t.id === "followup")
-    messages.push({
-      k: "ask",
-      id: "followup-key",
-      day,
-      at: "now",
-      by: "mira",
-      question: "Waiting for your OK",
-      what: "",
-      yes: "Allow",
-      no: "Deny",
-      task: "tk_key",
-    });
-  return {
-    thread,
-    messages,
-    ...(since ? { since } : {}),
-    ...(t.liveLine ? { live: { by: t.liveLine.who, text: t.liveLine.text } } : {}),
-  };
+    messages.push({ k: "ask", id: t.id + "-ask", day, at: "now", by: t.faces[0] ?? "mira", question: t.question, what: "Nothing goes out until you approve.", yes: "Approve", no: "Not yet", ...(t.id === "v3" ? { price: "Sending costs about $3." } : {}), ...(t.id === "replies" ? { task: "tk_dana" } : {}) });
+  if (t.id === "followup") messages.push({ k: "ask", id: "followup-key", day, at: "now", by: "mira", question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: "tk_key" });
+  return { thread, messages, ...(since ? { since } : {}), ...(t.liveLine ? { live: { by: t.liveLine.who, text: t.liveLine.text } } : {}) };
 }
 
 const nameOf = (id: string | undefined): string => PEOPLE.find((p) => p.id === id)?.name ?? "Someone";
@@ -217,16 +115,8 @@ function views(): Record<string, ThreadView> {
 
 const COMPOSER: Composer = {
   lead: "mira",
-  models: [
-    { id: "auto", name: "Picked for the task" },
-    { id: "fast", name: "The fastest" },
-    { id: "careful", name: "The most careful" },
-  ],
-  accounts: [
-    { id: "work", name: "Claude", sub: "Work" },
-    { id: "personal", name: "Claude", sub: "Personal" },
-    { id: "openai", name: "OpenAI", sub: "Key" },
-  ],
+  models: [{ id: "auto", name: "Picked for the task" }, { id: "fast", name: "The fastest" }, { id: "careful", name: "The most careful" }],
+  accounts: [{ id: "work", name: "Claude", sub: "Work" }, { id: "personal", name: "Claude", sub: "Personal" }, { id: "openai", name: "OpenAI", sub: "Key" }],
   model: "auto",
   account: "work",
 };
@@ -241,74 +131,70 @@ export function createSampleData(): SampleData {
   const threads: Thread[] = THREADS.map((t) => ({ ...t, faces: [...t.faces] }));
   const vs = { ...views(), ...webViews() };
   const web: Thread[] = structuredClone(WEB_THREADS);
-  for (const v of Object.values(vs))
-    v.thread = threads.find((t) => t.id === v.thread.id) ?? web.find((t) => t.id === v.thread.id) ?? v.thread;
+  for (const v of Object.values(vs)) v.thread = threads.find((t) => t.id === v.thread.id) ?? web.find((t) => t.id === v.thread.id) ?? v.thread;
   let last: string | null = null;
   let n = 0;
   /* what was picked under the message box */
   const picked: { model?: string; account?: string } = {};
   const log: SampleData["log"] = [];
+  const key: KeyNeed = { name: "Stripe", reason: "To add up last month's payments.", by: "mira", fields: ["value"], state: "waiting", own: true, mine: true, folder: "vf_team" };
+  const ask: AccessNeed = { by: "mira", kind: "folder", name: "Invoices 2026", level: "edit", note: "To file last month's invoices.", state: "waiting", mine: true };
   const subs = new Set<{ q: string; input: unknown; on: (v: unknown) => void }>();
-  const asObj = (x: unknown): Record<string, unknown> =>
-    x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+  const asObj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
   const view = (id: unknown): ThreadView => {
     let v = vs[String(id)];
     /* a chat the shell has just started: empty, with whoever it was started with */
     const fresh = /^th_new(?:_(.+))?$/.exec(String(id));
     if (!v && fresh) {
       const who = PEOPLE.find((p) => p.id === (fresh[1] ?? "mira"));
-      const th: Thread = {
-        id: String(id),
-        name: who?.name ?? "Chat",
-        status: "active",
-        state: "",
-        faces: who ? [who.id] : [],
-        moved: "",
-      };
+      const th: Thread = { id: String(id), name: who?.name ?? "Chat", status: "active", state: "", faces: who ? [who.id] : [], moved: "" };
       threads.push(th);
       v = vs[th.id] = { thread: th, messages: [] };
+    }
+    /* a chat where an agent waits for a key: only its own address opens it */
+    if (!v && id === "th_key") {
+      const th: Thread = { id: "th_key", name: "Weekly numbers", status: "needs", state: "Waiting for a key", faces: ["mira"], moved: "now" };
+      threads.push(th);
+      const at = { day: "Today", at: "now" };
+      v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "key-1", ...at, by: "mira", text: "I can read last month's payments once I have the key." }, { k: "ask", id: "need:vrq_1", ...at, by: "mira", question: "Needs a key: Stripe", what: "", yes: "Save", no: "Deny", task: "vrq_1", need: true }] };
+    }
+    /* a chat where an agent asks for access: only its own address opens it */
+    if (!v && id === "th_access") {
+      const th: Thread = { id: "th_access", name: "Invoices", status: "needs", state: "Waiting for access", faces: ["mira"], moved: "now" };
+      threads.push(th);
+      const at = { day: "Today", at: "now" };
+      v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "access-1", ...at, by: "mira", text: "I can file these once I may change that folder." }, { k: "ask", id: "access:arq_1", ...at, by: "mira", question: "Asked for access", what: "", yes: "Allow", no: "Deny", task: "arq_1", access: true }] };
     }
     if (!v) throw new Error("no such thread");
     return v;
   };
-  const copy = <T>(x: T): T => structuredClone(x);
+  const copy = <T,>(x: T): T => structuredClone(x);
   const snapshot = (v: ThreadView): ThreadView => copy(v);
   const needsYou = (): boolean => threads.some((t) => t.status === "needs");
 
   function read(q: string, input: unknown): unknown {
     const i = asObj(input);
     const alone = String(i["project"] ?? "");
-    if (alone.startsWith("c:th_new")) view(alone.slice(2));
-    const isWeb =
-      alone === WEB ||
-      i["id"] === WEB ||
-      i["projectId"] === WEB ||
-      i["channelId"] === "chn_web" ||
-      i["folderId"] === "fld_web";
+    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access") view(alone.slice(2));
+    const isWeb = alone === WEB || i["id"] === WEB || i["projectId"] === WEB || i["channelId"] === "chn_web" || i["folderId"] === "fld_web";
     if (isWeb && q === "room.project.threads") return copy(web);
     const project = isWeb ? webRead(q) : undefined;
     if (project !== undefined) return project;
     switch (q) {
       case "room.threads":
-        return copy(
-          String(i["project"] ?? "").startsWith("c:")
-            ? threads.filter((t) => t.id === String(i["project"]).slice(2))
-            : threads,
-        );
+        return copy(String(i["project"] ?? "").startsWith("c:") ? threads.filter((t) => t.id === String(i["project"]).slice(2)) : threads);
       case "room.thread":
         return snapshot(view(i["thread"]));
       case "room.brief":
         return "# A chat, from Vyre\n\n## The job\n> The sample has no real chat to copy.";
       case "room.hold":
         return i["task"] === "tk_dana" ? copy(DANA_HOLD) : i["task"] === "tk_key" ? copy(KEY_HOLD) : null;
+      case "room.need.access":
+        return copy(ask);
+      case "room.need.key":
+        return copy(key);
       case "room.hold.key":
-        return {
-          found: true,
-          itemId: "vi_1",
-          handle: "#Instantly",
-          name: "Instantly API key",
-          host: "api.instantly.ai",
-        };
+        return { found: true, itemId: "vi_1", handle: "#Instantly", name: "Instantly API key", host: "api.instantly.ai" };
       case "room.hold.bind":
         return null;
       case "room.hold.text":
@@ -316,22 +202,27 @@ export function createSampleData(): SampleData {
       case "room.pause":
         return null;
       case "room.live":
+      case "room.crew":
         return null;
+      // no voice is set up in the sample company
+      case "room.talk":
+      case "room.speaks":
+        return false;
       case "room.people":
         return copy(PEOPLE);
       case "room.last":
         return last;
       case "room.forward_to":
         return threads.map((t) => ({ id: t.id, name: t.name }));
+      case "room.full":
+        return null;
       case "room.brain": {
         const { lead: _who, ...lists } = COMPOSER;
         return copy({ ...lists, ...picked });
       }
       case "room.composer": {
         /* a chat opened alone is led by whoever is in it */
-        const solo = String(i["project"] ?? "").startsWith("c:")
-          ? threads.find((t) => t.id === String(i["project"]).slice(2))
-          : undefined;
+        const solo = String(i["project"] ?? "").startsWith("c:") ? threads.find((t) => t.id === String(i["project"]).slice(2)) : undefined;
         return copy(solo?.faces[0] ? { ...COMPOSER, lead: solo.faces[0] } : COMPOSER);
       }
       case "room.head": {
@@ -396,29 +287,35 @@ export function createSampleData(): SampleData {
               const files = (i["files"] ?? []) as File[];
               if (!text && !files.length) return { ok: false };
               const th = v.thread;
-              v.messages.push({
-                k: "m",
-                id: "n" + ++n,
-                day: "Today",
-                at: "now",
-                by: ME,
-                text,
-                seenBy: [],
-                ...(replyTo ? { replyTo } : {}),
-                ...(files.length
-                  ? { blocks: files.map((f) => ({ kind: "file" as const, name: f.name, meta: "" })) }
-                  : {}),
-              });
+              const said = "n" + ++n;
+              v.messages.push({ k: "m", id: said, day: "Today", at: "now", by: ME, text, seenBy: [], ...(replyTo ? { replyTo } : {}), ...(files.length ? { blocks: files.map((f) => ({ kind: "file" as const, name: f.name, meta: "" })) } : {}) });
               if (th.name === "New thread") th.name = text.length > 40 ? text.slice(0, 39) + "…" : text;
               if (th.status === "done") {
                 th.status = "active";
                 th.state = "Working on it";
               }
               th.moved = "now";
-              v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: COMPOSER.lead, text: "On it." });
+              // an agent already at work reads it at its next step: nothing comes back yet
+              if (!v.live) v.messages.push({ k: "m", id: "n" + ++n, day: "Today", at: "now", by: COMPOSER.lead, text: "On it." });
               const me = v.messages.filter((m) => m.k === "m" && m.by === ME);
               const lastMine = me[me.length - 1];
               if (lastMine && lastMine.k === "m") lastMine.seenBy = [COMPOSER.lead];
+              notify();
+              return { ok: true, message: said };
+            }
+            case "room.aside.ask":
+              return { aside: "aside-1" };
+            case "room.aside.keep":
+            case "room.aside.close":
+              return { ok: true };
+            case "room.now":
+              return { ok: true };
+            case "room.unqueue":
+              return { dropped: true };
+            case "room.unsay": {
+              const v = view(i["thread"]);
+              const at = v.messages.findIndex((x) => x.id === i["message"]);
+              if (at >= 0) v.messages.splice(at, 1);
               notify();
               return { ok: true };
             }
@@ -430,8 +327,7 @@ export function createSampleData(): SampleData {
               const v = view(i["thread"]);
               const m = v.messages.find((x) => x.id === i["message"]);
               if (!m || m.k !== "m") return { ok: false };
-              if (a === "room.message.heart")
-                m.hearts = i["remove"] ? (m.hearts ?? []).filter((x) => x !== ME) : [...(m.hearts ?? []), ME];
+              if (a === "room.message.heart") m.hearts = i["remove"] ? (m.hearts ?? []).filter((x) => x !== ME) : [...(m.hearts ?? []), ME];
               else if (a === "room.message.edit") Object.assign(m, { text: String(i["text"]), edited: true });
               else if (a === "room.message.delete") v.messages.splice(v.messages.indexOf(m), 1);
               else m.pinned = a === "room.message.pin";
@@ -441,6 +337,9 @@ export function createSampleData(): SampleData {
             case "room.message.task":
             case "room.message.forward":
               return { ok: true };
+            case "room.talk.session":
+            case "room.talk.end":
+              return { ok: false };
             case "room.stop": {
               const v = view(i["thread"]);
               delete v.live;
@@ -453,20 +352,7 @@ export function createSampleData(): SampleData {
               const m = v.messages.find((x) => x.id === i["ask"]);
               if (!m || m.k !== "ask") return { ok: false };
               m.answered = i["answer"] === "yes" ? "yes" : "no";
-              v.messages.push({
-                k: "note",
-                id: "n" + ++n,
-                day: "Today",
-                at: "now",
-                by: m.by,
-                text: m.answered === "yes" ? "You approved: " + m.question : "You said not yet: " + m.question,
-                facts: {
-                  why: m.what,
-                  used: "Your answer",
-                  allowedBy: "You",
-                  checked: "Nothing else was waiting on it",
-                },
-              });
+              v.messages.push({ k: "note", id: "n" + ++n, day: "Today", at: "now", by: m.by, text: m.answered === "yes" ? "You approved: " + m.question : "You said not yet: " + m.question, facts: { why: m.what, used: "Your answer", allowedBy: "You", checked: "Nothing else was waiting on it" } });
               refresh(v.thread);
               notify();
               return { ok: true };
@@ -475,35 +361,32 @@ export function createSampleData(): SampleData {
             case "room.thread.continue":
             case "room.thread.fork": {
               const id = "t-new" + ++n;
-              const th: Thread = {
-                id,
-                name: "New thread",
-                status: "active",
-                state: "Empty",
-                faces: [COMPOSER.lead],
-                moved: "now",
-              };
+              const th: Thread = { id, name: "New thread", status: "active", state: "Empty", faces: [COMPOSER.lead], moved: "now" };
               threads.unshift(th);
               const nv: ThreadView = { thread: th, messages: [] };
-              const from: Record<string, unknown> =
-                a !== "room.thread.new" ? { thread: i["thread"], message: i["message"] } : {};
+              const from: Record<string, unknown> = a !== "room.thread.new" ? { thread: i["thread"], message: i["message"] } : {};
               if (from["thread"]) {
                 const src = vs[String(from["thread"])];
                 const quoted = src?.messages.find((x) => x.id === from["message"]);
-                nv.messages.push({
-                  k: "ref",
-                  id: "r" + ++n,
-                  day: "Today",
-                  at: "now",
-                  text: quoted && quoted.k === "m" ? quoted.text : "an earlier message",
-                  thread: String(from["thread"]),
-                });
+                nv.messages.push({ k: "ref", id: "r" + ++n, day: "Today", at: "now", text: quoted && quoted.k === "m" ? quoted.text : "an earlier message", thread: String(from["thread"]) });
                 th.name = "From: " + (src?.thread.name ?? "another thread");
               }
               vs[id] = nv;
               notify();
               return { thread: id };
             }
+            case "room.compact":
+              return { ok: true };
+            case "room.access.give":
+            case "room.access.no":
+              ask.state = a === "room.access.give" ? "granted" : "declined";
+              notify();
+              return { ok: true };
+            case "room.key.give":
+            case "room.key.no":
+              key.state = a === "room.key.give" ? "fulfilled" : "declined";
+              notify();
+              return { ok: true };
             case "room.brain.set":
               if (i["model"]) picked.model = String(i["model"]);
               if (i["account"]) picked.account = String(i["account"]);
@@ -530,52 +413,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = [
-  "room.forward_to",
-  "chatmenu.chat",
-  "room.goal",
-  "room.record",
-  "room.channel",
-  "room.team",
-  "room.filecount",
-  "room.project.threads",
-  "room.hold",
-  "room.hold.key",
-  "room.hold.bind",
-  "room.hold.text",
-  "room.live",
-  "room.pause",
-  "room.head",
-  "room.threads",
-  "room.thread",
-  "room.brief",
-  "room.brain",
-  "room.composer",
-  "room.people",
-  "room.last",
-];
-const ACTION_NAMES = [
-  "room.message.heart",
-  "room.message.edit",
-  "room.message.delete",
-  "room.message.pin",
-  "room.message.unpin",
-  "room.message.task",
-  "room.message.forward",
-  "room.lead",
-  "room.brain.set",
-  "room.send",
-  "room.stop",
-  "room.answer",
-  "room.thread.new",
-  "room.thread.fork",
-  "room.thread.continue",
-  "room.seen",
-  "room.retry",
-  "room.pause",
-  "room.resume",
-  "room.goal.start",
-];
+const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.full", "room.composer", "room.people", "room.last"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

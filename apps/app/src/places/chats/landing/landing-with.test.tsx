@@ -46,10 +46,9 @@ function runtime(mailboxes: unknown[]): { rt: ShellRuntime; opened: ShellTarget[
       fixed[`${id}.${name}`] ??
       (id === "chats.conversation" ? conv.data.screens : side.data.screens).query(id, name, state),
   };
-  const principals: LiveQuery<Principal[]> = {
-    subscribe: () => () => undefined,
-    getSnapshot: () => ({ status: "ready", data: [ME] }),
-  };
+  // one snapshot until it changes, as the real store gives
+  const snapshot = { status: "ready" as const, data: [ME] };
+  const principals: LiveQuery<Principal[]> = { subscribe: () => () => undefined, getSnapshot: () => snapshot };
   const rt: ShellRuntime = {
     screens,
     call: conv.data.call,

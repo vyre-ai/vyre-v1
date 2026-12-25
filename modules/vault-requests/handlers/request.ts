@@ -12,6 +12,9 @@ import { COMPANY_FOLDER, isCompanyKey } from "../../../lib/company-keys.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
 import { TABLE, asRow, idsOf, nid, page, raise, requestById, requestOut, strOf } from "../projections.ts";
 import type { Ref, RequestRow, State, VaultReqCtx } from "../projections.ts";
+import { askAgain, neededTitle, requestFor } from "./ask-again.ts";
+import { askManagers } from "./ask-managers.ts";
+import { reasonsOf } from "./reason.ts";
 
 const DEFAULT_FIELDS = ["value"];
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -63,12 +66,6 @@ export async function managersFor(
   }
   out.delete(requester);
   return [...out].sort();
-}
-
-/** "Dana_Lawmatics" reads "Dana Lawmatics key needed"; a name that already ends in key is not doubled. */
-export function neededTitle(name: string): string {
-  const words = name.replace(/_+/g, " ").trim();
-  return /\bkey$/i.test(words) ? `${words} needed` : `${words} key needed`;
 }
 
 /** The chat the agent asked in and the agent's id, read back from the request's own card (no column holds them). */
@@ -162,68 +159,15 @@ export async function requestCreate(
     (r) => (r.asker_id ?? null) === asker || !r.asker_id,
   );
   const again = mine.find((r) => r.idem_key === input.idempotencyKey);
-  if (again) return { request: requestOut(again) };
+  // the same number in another chat is an ask of that chat: it gets its own card and reason below
+  const elsewhere = !!again && again.state === "waiting" && !!ctx.thread && !(ctx.thread in reasonsOf(again));
+  if (again && !elsewhere) return { request: requestFor(ctx, again) };
   // asked again while the first ask still waits (another chat, an earlier turn): the same request answers, and its card is drawn in this chat too, so the person types the key where they are now.
   // Both cards read the one request and close together; nobody gets a second task.
   const waiting = mine.find(
     (r) => r.state === "waiting" && r.name === name && r.folder_id === (input.folderId ?? null),
   );
-  if (waiting) {
-    if ((asker && !waiting.asker_id) || (ctx.thread && ctx.thread !== waiting.thread_id))
-      ctx.db.run(
-        `UPDATE ${TABLE} SET asker_id = ?, thread_id = ? WHERE id = ?`,
-        waiting.asker_id ?? asker,
-        ctx.thread ?? waiting.thread_id ?? null,
-        waiting.id,
-      );
-    if (ctx.thread) {
-      const fields0 = JSON.parse(waiting.fields_json) as string[];
-      const card = {
-        type: "vault_request",
-        v: 1,
-        data: {
-          requestId: waiting.id,
-          name: waiting.name,
-          fields: fields0,
-          reason: waiting.reason,
-          requester,
-          ...(waiting.for_run ? { forRun: waiting.for_run } : {}),
-          ...(waiting.folder_id ? { folderId: waiting.folder_id } : {}),
-          threadId: ctx.thread,
-          ...(requester.kind === "agent" ? { agentId: requester.id } : {}),
-          ...((ctx.actingFor ?? (requester.kind === "person" ? requester.id : undefined))
-            ? { asker: ctx.actingFor ?? requester.id }
-            : {}),
-          state: "waiting",
-        },
-      };
-      try {
-        await ctx.call("chat.post", {
-          threadId: ctx.thread,
-          body: "",
-          blocks: [card],
-          idempotencyKey: `${waiting.id}:card:${ctx.thread}`,
-        });
-      } catch (e) {
-        ctx.log.warn("vault request: the chat card was not posted", {
-          requestId: waiting.id,
-          error: e instanceof Error ? e.message : String(e),
-        });
-      }
-      // the tasks' card names the chat the agent carries on in once the key is saved (chatOf): the newest ask's chat, where the person is
-      for (const taskId of idsOf(waiting.task_ids_json)) {
-        try {
-          await ctx.call("tasks.update", { taskId, blocks: [card] });
-        } catch (e) {
-          ctx.log.warn("vault request: the task card still names the first chat", {
-            requestId: waiting.id,
-            error: e instanceof Error ? e.message : String(e),
-          });
-        }
-      }
-    }
-    return { request: requestOut(waiting) };
-  }
+  if (waiting) return { request: await askAgain(ctx, waiting, { requester, asker, reason: input.reason.trim(), managers: () => (input.to === undefined ? managersFor(ctx, input.folderId, requester.id) : Promise.resolve([])) }) };
 
   // a request addressed to one teammate (an agent asking them in their direct chat) goes to that person alone; they decide it as they would as a manager
   // the person behind this ask (two merged lines named it `asker` twice, which stopped the module loading): a request is never addressed to them
@@ -262,27 +206,17 @@ export async function requestCreate(
       state: "waiting",
     },
   };
-  const taskIds: string[] = [];
-  for (const manager of managers) {
-    const made = asRow(
-      await ctx.call("tasks.create", {
-        kind: "unblock",
-        title: neededTitle(name),
-        summary: input.reason.trim(),
-        why: "Add the key to the Vault and it carries on.",
-        ...(ctx.thread ? { notes: { thread: ctx.thread } } : {}),
-        assigned: { kind: "person", id: manager },
-        source: { kind: "manual", id },
-        blocks: [block],
-        // no "resolved" here: a key request closes only through vault.requests.fulfil (a key saved) or decline, never by pressing a bare Done
-        actions: [{ key: "cannot", label: "Deny", note: "optional" }],
-        idempotencyKey: `${id}:${manager}`,
-      }),
-    );
-    const taskId = strOf(asRow(made?.["task"])?.["id"]);
-    if (!taskId) raise(trace, "internal.unexpected", "The task for the request was not created.");
-    taskIds.push(taskId);
-  }
+  const { asked, taskIds } = await askManagers(ctx, managers, id, {
+    kind: "unblock",
+    title: neededTitle(name),
+    summary: input.reason.trim(),
+    why: "Add the key to the Vault and it carries on.",
+    ...(ctx.thread ? { notes: { thread: ctx.thread } } : {}),
+    source: { kind: "manual", id },
+    blocks: [block],
+    // no "resolved" here: a key request closes only through vault.requests.fulfil (a key saved) or decline, never by pressing a bare Done
+    actions: [{ key: "cannot", label: "Deny", note: "optional" }],
+  });
   ctx.db.run(
     `INSERT INTO ${TABLE} (id, name, fields_json, reason, requester_kind, requester_id, for_run, folder_id, state, idem_key, managers_json, task_ids_json, at, handle_only, asker_id, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -295,7 +229,7 @@ export async function requestCreate(
     input.folderId ?? null,
     "waiting",
     input.idempotencyKey,
-    JSON.stringify(managers),
+    JSON.stringify(asked),
     JSON.stringify(taskIds),
     ctx.now(),
     input.handleOnly === true ? 1 : 0,
@@ -433,7 +367,7 @@ export async function requestsList(
     })
     .filter((r) => !input.state || r.state === input.state)
     .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
-    .map(requestOut);
+    .map((r) => requestFor(ctx, r));
   const p = page(all, input.cursor, input.limit);
   return { requests: p.rows, total: p.total, ...(p.next ? { next: p.next } : {}) };
 }
@@ -441,7 +375,7 @@ export async function requestsList(
 export async function requestsGet(ctx: VaultReqCtx, input: { requestId: string }) {
   const { row } = visible(ctx, input.requestId);
   // askedYou: the caller is the person the agent asked and may add the key into their own keys, so the card can tell them from a manager answering someone else's ask
-  return { request: { ...requestOut(row), ...(askerDecides(row, personOf(ctx)) ? { askedYou: true } : {}) } };
+  return { request: { ...requestFor(ctx, row), ...(askerDecides(row, personOf(ctx)) ? { askedYou: true } : {}) } };
 }
 
 /** A card that cannot close is logged; the decision stands. */
@@ -820,7 +754,7 @@ export async function finishFulfil(
       });
     }
   }
-  return { request: requestOut(requestById(ctx, row.id)!) };
+  return { request: requestFor(ctx, requestById(ctx, row.id)!) };
 }
 
 export async function requestsDecline(ctx: VaultReqCtx, input: { requestId: string; note?: string }) {

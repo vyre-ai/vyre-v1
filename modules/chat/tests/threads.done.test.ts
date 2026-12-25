@@ -84,3 +84,15 @@ test("reopen says by whom: a person, or the woken work of an agent", async () =>
   await h["threads.reopen"]!(hn.agent(INTAKE, DANA), { threadId: a });
   assert.deepEqual(hn.named("thread.reopened")[0]!.payload, { threadId: a, by: "wake" });
 });
+
+test("a done thread says what came out of it, on one line, and an opened one no longer does", async () => {
+  const hn = world();
+  const id = await mk(hn, "prj_alpha");
+  const r = await h["threads.close"]!(hn.agent(INTAKE, DANA), { threadId: id, result: " Hotel booked\u202E\n for 340 euro " });
+  assert.equal(r.thread.result, "Hotel booked for 340 euro");
+  assert.equal(threadBy(hn.db, id)!.result, "Hotel booked for 340 euro");
+  await h["threads.reopen"]!(hn.ctx, { threadId: id });
+  assert.equal(threadBy(hn.db, id)!.result, undefined);
+  const empty = await h["threads.close"]!(hn.ctx, { threadId: id, result: " \n " });
+  assert.equal("result" in empty.thread, false, "nothing said is nothing shown");
+});

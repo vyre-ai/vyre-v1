@@ -2,6 +2,7 @@
 import type { App, Live } from "./app.ts";
 import { roomPane } from "./stage.ts";
 import type { Pane } from "./stage.ts";
+import { keptWords } from "../kept-words.ts";
 
 /** The window the box speaks to: the one in front, unless it is a conversation (it has its own box) or Home is over it. */
 export function speaksTo(app: App): Pane | undefined {
@@ -22,11 +23,23 @@ const drafts = new WeakMap<App, { at: string; words: Map<string, string> }>();
 export function keepWords(app: App): void {
   const at = placeNow(app);
   const d = drafts.get(app);
-  if (!d) return void drafts.set(app, { at, words: new Map() });
+  if (!d) return void drafts.set(app, { at, words: keptWords("home") });
   if (d.at === at) return;
   d.words.set(d.at, app.field.value);
   app.field.value = d.words.get(at) ?? "";
   d.at = at;
+}
+
+/** Writes down what is in the box now, for the place it speaks to. */
+export function keep(app: App): void {
+  keepWords(app);
+  drafts.get(app)?.words.set(placeNow(app), app.field.value);
+}
+
+/** Words typed before a reload are in the box again. */
+export function bringBack(app: App): void {
+  keepWords(app);
+  if (!app.field.value) app.field.value = drafts.get(app)?.words.get(placeNow(app)) ?? "";
 }
 
 /** Words that were not sent go back to the place they were typed for, also when the person has moved on. */

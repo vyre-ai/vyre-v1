@@ -2,6 +2,7 @@
 // a routine turn is labelled via, and the agent's own posts never loop back into the engine. Real SQLite for the engine tables, a small in-memory chat for the other side.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { answeredNote } from "../answered-message.ts";
 import { createBridge, bridgeConsumers } from "../handlers/bridge.ts";
 import type { AgentPost, Bridge, StreamEvent } from "../handlers/bridge.ts";
 import { harness } from "../fixtures/harness.ts";
@@ -26,9 +27,12 @@ interface ChatRow {
   via?: { routineOwner: string };
   depth: number;
   attachments?: string[];
+  replyTo?: string;
 }
 
 function setup(opts: {
+  /** The engine's own rows, as far as the bridge reads them. */
+  db?: Parameters<typeof createBridge>[0]["db"];
   thread?: Record<string, unknown>;
   task?: Record<string, unknown>;
   account?: () => ResolvedAccount;
@@ -50,7 +54,7 @@ function setup(opts: {
   const h = harness();
   const chat: ChatRow[] = [];
   const echoes: Array<{ id: string; result: unknown }> = [];
-  const asks: Array<{ threadId: string; messageId: string; asked: unknown; links: unknown }> = [];
+  const asks: Array<{ threadId: string; messageId: string; since: unknown; asked: unknown; links: unknown }> = [];
   const agents = opts.agents ?? [{ agentId: LEAD, mode: "lead" as const }];
   const ctx: EngineCtx = {
     ...h.ctx,
@@ -108,6 +112,7 @@ function setup(opts: {
   };
   bridge = createBridge({
     postAs,
+    ...(opts.db ? { db: opts.db } : {}),
     ...(opts.log ? { log: opts.log } : {}),
     ...(opts.stream ? { stream: opts.stream } : {}),
     ...(opts.addressAsker ? { addressAsker: opts.addressAsker } : {}),
@@ -156,7 +161,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { attachments?: string[]; blocks?: unknown[]; typed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -169,6 +174,7 @@ function setup(opts: {
       mentions,
       depth: 0,
       ...(extra.attachments ? { attachments: extra.attachments } : {}),
+      ...(extra.replyTo ? { replyTo: extra.replyTo } : {}),
     });
     const result = await bridge.onEvent(ctx, {
       name: "message.received",
@@ -305,6 +311,42 @@ test("the words a person typed ask, before the turn starts; the ask names the me
   assert.deepEqual(s.asks[0]!.asked, [{ act: "send", target: "lee@acme.test" }]);
 });
 
+test("a yes that answers a message counts for that message, never for what somebody else wrote last", async () => {
+  const OFFER = "Shall I send the email to bob@acme.test?";
+  const SMALL = "Shall I make it shorter?";
+  const send = [{ act: "send", target: "" }];
+  for (const [answered, last, opens] of [
+    [SMALL, OFFER, []],
+    [OFFER, SMALL, send],
+    [OFFER, OFFER, send],
+    [undefined, OFFER, send],
+  ] as const) {
+    const s = setup({ script: reply("Done.") });
+    const wrote = (id: string, body: string): void =>
+      void s.chat.push({ messageId: id, threadId: T, threadSeq: s.chat.length + 1, author: { kind: "agent", id: `agt_${id}` }, body, blocks: [], mentions: [], depth: 1, createdAt: id === "last" ? 900 : 100 } as ChatRow);
+    if (answered) wrote("answered", answered);
+    wrote("last", last);
+    await s.say("Yes", [], "msg_yes", { typed: true, ...(answered ? { replyTo: "answered" } : {}) });
+    assert.deepEqual(s.asks.at(-1)!.asked, opens, `${answered} / ${last}`);
+    assert.equal(s.asks.at(-1)!.since, 900, "what was asked before the newest reply is over, whichever message is answered");
+    const told = answeredNote({ id: "msg_yes", threadId: T, threadSeq: 9, author: { kind: "person", id: "usr_ana" }, mentions: [], depth: 0, body: "Yes" });
+    if (!answered) continue;
+    assert.equal(told?.author.id, "agt_answered", "an agent at work can be told which message it is");
+    assert.ok(told!.body.includes(answered));
+  }
+});
+
+test("a yes that answers a person, or a message that is gone, opens nothing an agent offered", async () => {
+  for (const to of ["msg_ana", "msg_gone"]) {
+    const s = setup({ script: reply("Done.") });
+    const row = { threadId: T, blocks: [], mentions: [], depth: 0 };
+    s.chat.push({ ...row, messageId: "msg_ana", threadSeq: 1, author: { kind: "person", id: "usr_ana" }, body: "Shall I send the email to bob@acme.test?" });
+    s.chat.push({ ...row, messageId: "msg_offer", threadSeq: 2, author: { kind: "agent", id: LEAD }, body: "Shall I send the email to bob@acme.test?" });
+    await s.say("Yes", [], "msg_yes", { typed: true, replyTo: to });
+    assert.deepEqual(s.asks.at(-1)!.asked, [], to);
+  }
+});
+
 test("a line the server posted in a person's name asks for nothing, whatever it says", async () => {
   const s = setup({ script: reply("Done.") });
   await s.say("Email the letter to lee@acme.test");
@@ -399,6 +441,23 @@ test("a failed turn becomes a status block in the chat", async () => {
   ]);
 });
 
+test("a try that fails again says which try it was made from, so the chat keeps one card for the message", async () => {
+  const slow = { type: "error" as const, code: "rate_limited", message: "slow down" };
+  const tried = new Map<string, string>();
+  const db = { all: (_sql: string, turn: string) => (tried.has(turn) ? [{ retry_of: tried.get(turn) }] : []) };
+  const s = setup({ script: [slow], db: db as unknown as NonNullable<Parameters<typeof setup>[0]["db"]>, stream: (e) => {
+    if (e.kind === "start" && first && e.turnId !== first) tried.set(e.turnId, first);
+    else if (e.kind === "start") first = e.turnId;
+  } });
+  let first = "";
+  await s.say("Go");
+  await s.say("Go again");
+  const cards = s.chat.filter((r) => r.author.id === LEAD).map((r) => (r.blocks?.[0] as { data: Record<string, unknown> }).data);
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0]!["retryOf"], undefined);
+  assert.equal(cards[1]!["retryOf"], first);
+});
+
 test("an engine that died on the server's sandbox or a missing image carries a fixed `why` word in the chat's status block, never the engine's text (rc.22 bug 11)", async () => {
   const sandbox = setup({
     script: [
@@ -433,6 +492,31 @@ test("an engine that died on the server's sandbox or a missing image carries a f
     (plain.chat.find((r) => r.author.id === LEAD)?.blocks[0] as { data: Record<string, unknown> }).data["why"],
     undefined,
   );
+});
+
+test("a failed reply carries why the engine failed, and nothing when the engine gave none", async () => {
+  const dataOf = async (message: string): Promise<Record<string, unknown>> => {
+    const s = setup({ script: [{ type: "error", code: "engine.cli_error", message }] });
+    await s.say("Go");
+    return (s.chat.find((r) => r.author.id === LEAD)?.blocks[0] as { data: Record<string, unknown> }).data;
+  };
+  assert.equal((await dataOf("ENOSPC: no space left on device"))["said"], "The server's disk is full.");
+  assert.ok(!("said" in (await dataOf("The engine ended before it answered."))));
+  assert.ok(
+    !("said" in (await dataOf("bwrap: No permissions to create new namespace"))),
+    "the card names this cause itself",
+  );
+});
+
+test("what the engine's program printed is in no message and no log line of a failed reply: it can quote what only one person may read", async () => {
+  const warns: unknown[] = [];
+  const s = setup({
+    script: [{ type: "error", code: "engine.cli_error", message: 'too long: "we will let Noah go on Friday"' }],
+    log: { warn: (m, a) => warns.push([m, a]) },
+  });
+  await s.say("Go");
+  assert.match(JSON.stringify(warns), /a turn failed.*can not be shown here/);
+  assert.doesNotMatch(JSON.stringify([warns, s.chat]), /Noah/);
 });
 
 test("a missing engine and an unreadable Vault carry what the chat needs to say precisely: the program, the Vault's own code, nothing else", async () => {

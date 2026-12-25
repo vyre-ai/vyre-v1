@@ -298,7 +298,7 @@ function RecoverScreen({
 
 /** A username and password sign-in at one Space, with the person's own key handed to their own computer's daemon afterwards. The sign-in screen uses it, and so does a computer that has just
  *  joined the person's Personal Space from another computer: the password typed there opens the account, so the person is not asked for it twice (lane l-multidevice). */
-async function passwordSignIn(
+export async function passwordSignIn(
   baseUrl: string,
   open: NonNullable<SessionGateProps["open"]>,
   v: { username: string; password: string; code?: string },

@@ -348,3 +348,22 @@ test("a Codex API key is checked with one cheap call to the OpenAI model list, a
   assert.deepEqual(seen, [{ url: "https://api.openai.com/v1/models", auth: `Bearer ${KEY}` }]);
   assert.ok(!JSON.stringify(r).includes(KEY));
 });
+
+test("a provider's list is read without the models that can not chat: its own word decides, else the name", async () => {
+  const rows = [
+    { id: "llama3" },
+    { id: "qwen3-embedding-8b" },
+    { id: "text-embedding-3-small" },
+    { id: "whisper-large" },
+    { id: "bge-m3" },
+    { id: "ordinary-name", type: "embedding" },
+    { id: "plain-looking", architecture: { output_modalities: ["image"] } },
+    { id: "studio-image-chat", architecture: { output_modalities: ["text"] } },
+    { id: "audio-lab-7b", type: "chat" },
+    { id: "rank-one", capabilities: { completion_chat: false } },
+  ];
+  const request = (async () => ({ status: 200, ok: true, json: async () => ({ data: rows }) })) as PinnedRequest;
+  const probe = createProviderProbe({ request, own: () => true, resolve: async () => ["127.0.0.1"] });
+  const got = await probe({ providerKey: "local", connection: "local_model", caller: "usr_a", address: "http://models.test:1234" });
+  assert.deepEqual(got.models, ["llama3", "studio-image-chat", "audio-lab-7b"]);
+});

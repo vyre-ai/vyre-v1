@@ -1,0 +1,5 @@
+/* Step 6, chats (ported from prototypes/next-onboarding). The frame has .ap, .left, .act, .go, .lk, .menu and .box; these are the pieces that are only here. */
+.v2-welcome .wl-ch>i{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge2)}.v2-welcome .wl-ch>i svg{width:34px;height:34px}.v2-welcome .wl-ch>i b{font:600 28px/1 var(--font)}
+.v2-welcome .wl-ch.eat{opacity:0;transform:translate(-20px,-30px) scale(.3);transition:transform .6s cubic-bezier(.5,0,.4,1) var(--d),opacity .2s calc(var(--d) + .45s)}
+.v2-welcome .wl-ch-more{position:relative}.v2-welcome .menu.wl-ch-menu{bottom:44px;width:300px;margin-left:-150px;padding:14px 16px}.v2-welcome .menu.wl-ch-menu p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:4px 0;font-size:14px}.v2-welcome .menu.wl-ch-menu p span{color:var(--ink3)}.v2-welcome .menu.wl-ch-menu p:last-child{display:block;color:var(--ink3);border-top:1px solid var(--line);margin-top:8px;padding-top:10px;line-height:19px}
+.v2-welcome[data-step=chats] .act{grid-template-columns:auto auto;margin-top:12px}

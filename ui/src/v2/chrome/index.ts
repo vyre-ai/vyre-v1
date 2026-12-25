@@ -34,35 +34,15 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     el.classList.add("v2", "v2-chrome", `v-${isCap() ? "capsule" : "side"}`);
     if (ctx.theme === "dark") el.setAttribute("data-theme", "dark");
     else el.removeAttribute("data-theme");
-    const d: Data = {
-      side: data.side as Side,
-      threads: data.threads ?? [],
-      snap: data.snap ?? null,
-      capsule: data.capsule ?? null,
-      agents: data.agents ?? null,
-    };
-    const empty = loaded
-      ? isCap()
-        ? '<div class="vcx-cap vcx-glass"><span class="vcx-lb vcx-grey">Nothing here yet.</span></div>'
-        : '<p class="vcx-ref">Nothing here yet.</p>'
-      : "";
-    if (isCap())
-      el.innerHTML = d.capsule ? capsule(d, ui) : empty; // standard-ok: view.ts escapes every value from data with esc()
+    const d: Data = { side: data.side as Side, threads: data.threads ?? [], snap: data.snap ?? null, capsule: data.capsule ?? null, agents: data.agents ?? null };
+    const empty = loaded ? (isCap() ? '<div class="vcx-cap vcx-glass"><span class="vcx-lb vcx-grey">Nothing here yet.</span></div>' : '<p class="vcx-ref">Nothing here yet.</p>') : "";
+    if (isCap()) el.innerHTML = d.capsule ? capsule(d, ui) : empty; // standard-ok: view.ts escapes every value from data with esc()
     else el.innerHTML = data.side ? sidePanel(d, ui) : empty; // standard-ok: view.ts escapes every value from data with esc()
   };
 
-  const names = (): string[] =>
-    isCap() ? ["chrome.capsule"] : ["chrome.side", "chrome.threads", "goal.snap", "chrome.agents"];
+  const names = (): string[] => (isCap() ? ["chrome.capsule"] : ["chrome.side", "chrome.threads", "goal.snap", "chrome.agents"]);
   const input = (q: string): unknown =>
-    q === "chrome.capsule"
-      ? { tab: id() }
-      : q === "chrome.agents"
-        ? {}
-        : q === "goal.snap"
-          ? { id: data.side?.goalId ?? id() }
-          : q === "chrome.threads"
-            ? { project: proj() }
-            : { project: proj(), ...(thread ? { thread } : {}) };
+    q === "chrome.capsule" ? { tab: id() } : q === "chrome.agents" ? {} : q === "goal.snap" ? { id: data.side?.goalId ?? id() } : q === "chrome.threads" ? { project: proj() } : { project: proj(), ...(thread ? { thread } : {}) };
   const put = (q: string, v: unknown): void => {
     if (q === "chrome.side") data.side = v as Side;
     else if (q === "chrome.threads") data.threads = v as Thread[];
@@ -72,8 +52,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   /** The held cards are told apart by id. When only a held card changed (the same act held again with more requests), that card is replaced where it stands: no second card, nothing else redrawn, no flicker. */
-  const sameButHeld = (a: Side, b: Side): boolean =>
-    JSON.stringify({ ...a, held: a.held.map((h) => h.id) }) === JSON.stringify({ ...b, held: b.held.map((h) => h.id) });
+  const sameButHeld = (a: Side, b: Side): boolean => JSON.stringify({ ...a, held: a.held.map((h) => h.id) }) === JSON.stringify({ ...b, held: b.held.map((h) => h.id) });
   const patchHeld = (prev: Side | undefined, next: Side): boolean => {
     if (!prev || ui.page !== "chat" || !sameButHeld(prev, next)) return false;
     for (const h of next.held) {
@@ -97,15 +76,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       try {
         const v = await ctx.data.get(q, input(q));
         if (alive && commit(q, v)) dirty = true;
-      } catch {
-        // standard-ok: a failed read keeps what was shown
+      } catch { // standard-ok: a failed read keeps what was shown
       }
     }
     loaded = true;
     // nothing pushes a held card that grows, so the side reads again on the host's clock
     stopPoll();
     if (alive && !isCap()) stopPoll = ctx.later(5000, () => void reload());
-    if (dirty || (!data.side && !data.capsule)) draw();
+    if (dirty || !data.side && !data.capsule) draw();
   }
   const subscribe = (): void => {
     stops.forEach((s) => s());
@@ -122,8 +100,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       await ctx.data.act(name, body);
     } catch (e) {
       // the answer to a card that failed is said in its own words (a card that changed: "It changed. Look again."), and the cards are read again so what shows is what is true
-      if (name === "chrome.approve" || name === "chrome.hold")
-        ui.notice = (e as { sentence?: string }).sentence || "That did not go through. Look again.";
+      if (name === "chrome.approve" || name === "chrome.hold") ui.notice = (e as { sentence?: string }).sentence || "That did not go through. Look again.";
     }
     await reload();
     if (ui.notice) draw();
@@ -176,19 +153,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       ui.spendBy = k as SpendBy;
       draw();
     } else if (a === "approve" && h) {
-      void act("chrome.approve", {
-        id: h.id,
-        kind: h.kind,
-        ...(h.taskId ? { taskId: h.taskId } : {}),
-        ...(h.digest ? { digest: h.digest } : {}),
-      });
+      void act("chrome.approve", { id: h.id, kind: h.kind, ...(h.taskId ? { taskId: h.taskId } : {}), ...(h.digest ? { digest: h.digest } : {}) });
       tell({ type: "approve", project: proj(), what: h.kind, cost: h.cost ?? "", count: h.count ?? 0 });
     } else if (a === "hold" && h) {
-      void act("chrome.hold", {
-        id: h.id,
-        ...(h.taskId ? { taskId: h.taskId } : {}),
-        ...(h.holdId ? { holdId: h.holdId } : {}),
-      });
+      void act("chrome.hold", { id: h.id, ...(h.taskId ? { taskId: h.taskId } : {}), ...(h.holdId ? { holdId: h.holdId } : {}) });
       tell({ type: "hold", project: proj() });
     } else if (a === "stop") {
       void act("chrome.stop", {});

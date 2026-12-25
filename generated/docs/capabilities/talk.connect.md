@@ -45,6 +45,7 @@ type Out = {
   model: string;
   source: "own" | "space" | "none";
   spaceOn: boolean;
+  speaks: boolean;
   mayManage: boolean;
   providers: Array<{
       key: string;
@@ -115,7 +116,8 @@ type Out = {
       }
     ],
     "source": "own",
-    "spaceOn": true
+    "spaceOn": true,
+    "speaks": true
   }
 }
 ```

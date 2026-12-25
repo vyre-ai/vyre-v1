@@ -17,6 +17,10 @@ export interface VaultPort {
   secret(handle: string, space: string, asker?: string): Promise<string>;
   /** Sign `data` with the RSA private key held in the item (the JSON field private_key), RS256, returned base64url. The key never leaves the Vault. */
   signRs256(handle: string, space: string, data: string): Promise<string>;
+  /** Which sign-in an AI account's item holds: the same across renewals, new when the person signs in again. */
+  signinNo?(itemId: string): string;
+  /** The files of a sign-in and its number, read as one: never while that item is being saved. */
+  signinSecret?(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string }>;
 }
 
 export interface FetchedResponse {

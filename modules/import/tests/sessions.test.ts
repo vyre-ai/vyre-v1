@@ -589,3 +589,23 @@ test("sessions.delete removes the imported copy, keeps the continued chat, never
   })) as { imported: number };
   assert.equal(other.imported, 1, "other sessions of the same source still import");
 });
+
+test("an agent can not remove a brought chat", async () => {
+  const h = harness();
+  const created = (await sessionsImport(h.ctx, payload)) as { sessions: { conversationId: string }[] };
+  const conversationId = created.sessions[0]!.conversationId;
+  await assert.rejects(
+    sessionsDelete(h.as({ kind: "agent", id: "agt_intake" }), { conversationId }),
+    (e) => codeOf(e) === "permission.role_lacks_permission",
+  );
+  assert.ok(h.rows("SELECT * FROM import_message").length > 0);
+});
+
+test("a Space that takes no chats refuses them before any of their words are read", async () => {
+  const h = harness();
+  h.world.handlers["spaces.matrix"] = () => ({ kind: "team", features: [] });
+  let reads = 0;
+  const session = { sourceSessionId: "s", startedAt: 1, messages: [{ sourceMessageId: "m", role: "user", at: 1, get text() { reads++; return "words"; } }] };
+  await assert.rejects(sessionsImport(h.ctx, { ...payload, sessions: [session] }));
+  assert.equal(reads, 0);
+});

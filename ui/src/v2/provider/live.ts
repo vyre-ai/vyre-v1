@@ -16,6 +16,7 @@ import type {
 import { CALM_READS } from "./calm.ts";
 import { openFramesStream } from "./frames.ts";
 import { openTurnsStream } from "./turns.ts";
+import type { SoFar } from "./turns.ts";
 import { fingerprint } from "./util.ts";
 
 const isSession = (q: string): boolean => q === "session.me" || q === "session.space" || q === "session.principals" || q === "session.spaces";
@@ -131,6 +132,11 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
   };
 
   return {
+    saved(q, input) {
+      if (isSession(q) && client.session) return client.session.read(sessionKey(q));
+      const m = maps.get?.[q];
+      return m ? recalled(client, m, input) : null;
+    },
     async get(q, input) {
       if (isSession(q) && client.session) {
         log.push({ kind: "get", name: q, input, sample: false });
@@ -232,7 +238,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       void read();
       const off = client.changes?.subscribe((work, now) => {
         if (work && last !== null && CALM_READS.has(m.cap)) return;
-        const wait = (client.changes?.quietMs?.[m.cap] ?? 0) - (clock.now() - lastAt);
+        const wait = Math.max((client.changes?.quietMs?.[m.cap] ?? 0) - (clock.now() - lastAt), client.changes?.held?.(m.cap) ?? 0);
         if (!now && wait > 0) {
           // inside the quiet time: one read when it is up, however many changes came meanwhile
           held ??= clock.later(wait, () => {
@@ -266,7 +272,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       if (name === "session.turns") {
         const thread = String((input as { thread?: unknown } | null | undefined)?.thread ?? "");
         if (!client.turns) noteGap("stream", name);
-        return openTurnsStream(client.turns, thread, on);
+        return openTurnsStream(client.turns, thread, on, async (threadId) => ((await client.call("engine.live_turns", { threadId })) as { turns?: SoFar[] } | null)?.turns ?? []);
       }
       if (name === "session.frames") {
         if (!client.frames) noteGap("stream", name);
@@ -352,14 +358,17 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
         }
         sock = s;
         s.onopen = () => {
-          attempt = 0;
+          if (m.hello) s.send((m.encode ?? encodeFrame)(m.hello(answer)));
+          else attempt = 0;
           lastFrame = clock.now();
           on.state("open");
           startPing();
         };
         s.onmessage = (e) => {
           lastFrame = clock.now();
-          on.frame(m.parse ? m.parse(e.data) : parseFrame(e.data));
+          const f = m.parse ? m.parse(e.data) : parseFrame(e.data);
+          if ((f as { t?: unknown } | null)?.t !== "refused") attempt = 0;
+          on.frame(f);
         };
         s.onclose = () => {
           if (sock === s) drop();

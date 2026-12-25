@@ -1,7 +1,7 @@
 // The first thing a new company sees on Home: what Vyre does for you, and three things to press. Gone with the first project.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { startInBox } from "./begin.ts";
+import { beginHtml, startInBox } from "./begin.ts";
 import { viewHome } from "./phone/home.ts";
 import { wallHtml } from "./shell/view.ts";
 
@@ -64,4 +64,12 @@ test("with many agents, three are named and the rest are one press away", () => 
   const html = wall({ made });
   assert.equal([...html.matchAll(/data-b="meet"/g)].length, 3);
   assert.match(words(html), /All 300 agents/);
+});
+
+test("with no AI account an agent is asleep, not ready", () => {
+  const nova = [{ id: "a1", name: "Nova", status: "idle", face: "" }];
+  assert.match(beginHtml("data-a", nova), /Nova is ready\. Tell Nova what to do\./);
+  const html = beginHtml("data-a", nova, true);
+  assert.match(html, /Nova is asleep\. It needs an AI account\./);
+  assert.doesNotMatch(html, /is ready/);
 });

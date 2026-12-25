@@ -19,10 +19,7 @@ export interface VNode {
   children: (VNode | string)[];
 }
 
-export type Draw =
-  | { kind: "face"; id: string; size: number; state?: string; name?: string }
-  | { kind: "stack"; ids: string[]; size: number; names?: string[] }
-  | Own;
+export type Draw = { kind: "face"; id: string; size: number; state?: string; name?: string } | { kind: "stack"; ids: string[]; size: number; names?: string[] } | Own;
 /** A part that paints itself once its element exists (a diagram in an answer): no screen has to know about it. */
 export type Own = { kind: "own"; paint: (el: HTMLElement) => void };
 export type Child = VNode | string | null | undefined | false;
@@ -104,35 +101,17 @@ export function linkify(raw: string): Seg[] {
 
 export function textWithLinks(text: string): (VNode | string)[] {
   return linkify(text).map((s) =>
-    s.t === "text"
-      ? s.v
-      : h("a", { attrs: { href: s.href, target: "_blank", rel: "noopener noreferrer nofollow" } }, s.v),
+    s.t === "text" ? s.v : h("a", { attrs: { href: s.href, target: "_blank", rel: "noopener noreferrer nofollow" } }, s.v),
   );
 }
 
 const SVG = "http://www.w3.org/2000/svg";
 const NAME = /^[a-z][a-z0-9-]*$/i;
 /** Attribute names the room's own code sets on SVG elements. They are literals in view.ts (never from data) and SVG names are case-sensitive, which the shared setAttr would lower-case. */
-const SVG_ATTRS = new Set([
-  "viewBox",
-  "fill",
-  "stroke",
-  "stroke-width",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "d",
-  "points",
-  "width",
-  "height",
-  "aria-hidden",
-]);
+const SVG_ATTRS = new Set(["viewBox", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "d", "points", "width", "height", "aria-hidden"]);
 
 /** Builds real nodes. Only text nodes carry data; every attribute goes through the shared setAttr (ui/src/v2/esc.ts), which refuses on*, style, srcdoc, srcset and unsafe addresses. */
-export function materialize(
-  doc: Document,
-  n: VNode | string,
-  draw?: (el: HTMLElement, d: Exclude<Draw, Own>) => void,
-): Node {
+export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLElement, d: Exclude<Draw, Own>) => void): Node {
   if (typeof n === "string") return doc.createTextNode(n);
   const el = n.svg ? doc.createElementNS(SVG, n.tag) : doc.createElement(n.tag);
   if (n.cls) el.setAttribute("class", n.cls);

@@ -1,5 +1,6 @@
 // Team: everyone, one agent, one person, making a new agent and letting an outside one join. All state is inside mount().
 import { esc } from "../esc.ts";
+import { fromSaved } from "../saved.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { mountJoin } from "./join.ts";
 import { listHtml } from "./list.ts";
@@ -10,11 +11,9 @@ import type { Child } from "./new.ts";
 import { agentHtml, personHtml, tabOf } from "./profile.ts";
 import type { Look, Tab } from "./profile.ts";
 import type { Model } from "./queries.ts";
+import { noWork, readJobs, readPosts } from "./work.ts";
 
-export function mount(
-  el: HTMLElement,
-  ctx0: SurfaceCtx,
-): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
+export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
   let ctx = ctx0;
   let gone = false;
   let gen = 0;
@@ -26,7 +25,9 @@ export function mount(
   let failed = false;
   let note = "";
   let left = "";
-  let tab: Tab | undefined;
+  // a face pressed in the Forum asks for what this agent did
+  let tab: Tab | undefined = at && ctx.view === "work" ? "work" : undefined;
+  let work = noWork();
   let asking = false;
   let editing: Look["editing"] = "";
   let models: Model[] | "failed" | null = null;
@@ -51,9 +52,11 @@ export function mount(
     });
   }
 
+  /** Who is open here, and whether on Work: the window keeps it in its address. */
+  const place = (): void => ctx.onAction({ type: "at", id: at, ...(tab === "work" ? { view: "work" } : {}) });
+
   function body(): string {
-    if (failed)
-      return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
+    if (failed) return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!everyone) return `<p class="undo">Opening Team.</p>`;
     const p = person();
     if (p) return personHtml(p, everyone, asking);
@@ -61,16 +64,7 @@ export function mount(
       if (!sheet) return `<p class="undo">Opening.</p>`;
       const teams = [...new Set(everyone.members.flatMap((m) => (m.team ? [m.team] : [])))];
       const manage = everyone.admin || sheet.who.ownerId === everyone.me;
-      return agentHtml(sheet, everyone, {
-        tab: tabOf(sheet, tab),
-        now: ctx.now(),
-        me: everyone.me,
-        manage,
-        asking,
-        editing,
-        models,
-        teams,
-      });
+      return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, models, teams, work });
     }
     return listHtml(everyone, left);
   }
@@ -88,10 +82,7 @@ export function mount(
     el.scrollTop = top;
     const field = el.querySelector<HTMLInputElement>("form input");
     if (field) field.focus({ preventScroll: true });
-    else if (had)
-      Array.from(el.querySelectorAll<HTMLElement>("[data-a]"))
-        .find((x) => spot(x) === had)
-        ?.focus({ preventScroll: true });
+    else if (had) Array.from(el.querySelectorAll<HTMLElement>("[data-a]")).find((x) => spot(x) === had)?.focus({ preventScroll: true });
     // Escape is heard here, so a redraw that took the focus away gives it back to the screen
     if (at && !el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
   }
@@ -117,6 +108,16 @@ export function mount(
   async function load(quiet = false): Promise<void> {
     const g = ++gen;
     failed = false;
+    if (!everyone) {
+      const was = await fromSaved(ctx.data, loadEveryone);
+      if (g !== gen) return;
+      // the list only: the pages under it (a new agent, joining) start from what the Space says now
+      if (was && at !== "new" && at !== "join") {
+        everyone = was;
+        tell();
+        draw();
+      }
+    }
     try {
       const all = await loadEveryone(ctx.data);
       if (g !== gen) return;
@@ -128,6 +129,7 @@ export function mount(
         const s = await loadSheet(ctx.data, at);
         if (g !== gen) return;
         sheet = s;
+        if (tab === "work") openWork();
       }
       draw();
     } catch {
@@ -137,11 +139,24 @@ export function mount(
     }
   }
 
-  function go(to: string): void {
+  /** Work is read afresh each time it is opened, both halves side by side. */
+  function openWork(): void {
+    work = noWork();
+    void half("jobs");
+    void half("posts");
+  }
+  async function half(which: string | undefined, more = false): Promise<void> {
+    const w = work;
+    await (which === "jobs" ? readJobs : readPosts)(ctx.data, at, w, more);
+    if (!gone && w === work && tab === "work") draw();
+  }
+
+  function go(to: string, on?: Tab): void {
     drop();
     at = to;
     sheet = null;
-    tab = undefined;
+    tab = on;
+    work = noWork();
     asking = false;
     editing = "";
     note = "";
@@ -149,7 +164,7 @@ export function mount(
     el.scrollTop = 0;
     draw();
     tell();
-    ctx.onAction({ type: "at", id: to });
+    place();
     void load();
   }
 
@@ -240,7 +255,14 @@ export function mount(
         return ctx.onOpen({ kind: "chat", id: d["id"] ?? "", title: d["title"] ?? "" });
       case "tab":
         tab = d["k"] as Tab;
+        if (tab === "work") openWork();
+        place();
         return draw();
+      case "work-again":
+      case "work-more":
+        return void half(d["k"], d["a"] === "work-more");
+      case "post":
+        return ctx.onOpen({ kind: "forum", at: d["id"] ?? "" });
       case "edit":
         if (d["k"] === "model") return void pickModel();
         editing = d["k"] as Look["editing"];
@@ -338,8 +360,18 @@ export function mount(
     update(next) {
       const moved = "id" in next && (next.id ?? "") !== at;
       ctx = { ...ctx, ...next };
-      if (moved) go(next.id ?? "");
-      else draw();
+      const asked = next.view === "work" && !!at;
+      if (moved) go(next.id ?? "", next.view === "work" ? "work" : undefined);
+      else if (asked && !child && tab !== "work") {
+        tab = "work";
+        openWork();
+        draw();
+        place();
+      } else {
+        // the address went back to the page without its work
+        if (next.view !== undefined && !asked && tab === "work") tab = undefined;
+        draw();
+      }
     },
     say(text, files) {
       if (child) return child.say(text) ?? false;

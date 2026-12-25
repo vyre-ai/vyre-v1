@@ -22,6 +22,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "sessions.delete": Handler<"sessions.delete", X>;
   "sessions.get": Handler<"sessions.get", X>;
   "sessions.import": Handler<"sessions.import", X>;
+  "sessions.learn": Handler<"sessions.learn", X>;
   "sessions.list": Handler<"sessions.list", X>;
+  "sessions.old_work": Handler<"sessions.old_work", X>;
   "sessions.rename": Handler<"sessions.rename", X>;
+  "sessions.settle_work": Handler<"sessions.settle_work", X>;
 }

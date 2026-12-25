@@ -1,311 +1,87 @@
 /* Where the shell lives inside another page, not the whole screen: the prototype's frame was fixed to the viewport. */
-.v2-shell .sg,
-.v2-shell .sg.x7-over {
-  position: absolute;
-  inset: 0;
-}
+.v2-shell .sg,.v2-shell .sg.x7-over{position:absolute;inset:0}
 /* The conversation's pill starts where the notch's top edge turns straight, so the mark never sits on the faces. */
-.v2-shell .sg-pane.vn-cut .x7-capslot {
-  left: calc(var(--notch-x, 0px) + 8px) !important;
-} /* standard-ok: it must beat the inline left the pill's own head sets */
+.v2-shell .sg-pane.vn-cut .x7-capslot{left:calc(var(--notch-x,0px) + 8px)!important} /* standard-ok: it must beat the inline left the pill's own head sets */
 /* A window that holds a surface the registry has not got yet says its name, quietly. */
-.v2-shell .x7-quiet {
-  padding: var(--sp-4) var(--sp-5);
-  color: var(--ink3);
-  font-size: var(--fs-13);
-}
+.v2-shell .x7-quiet{padding:var(--sp-4) var(--sp-5);color:var(--ink3);font-size:var(--fs-13)}
 /* A failure a surface reported: one quiet line under the window's head. */
-.v2-shell .x7-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: 0 var(--sp-3);
-  padding: var(--sp-1) 0;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-13);
-  line-height: 1.4;
-  color: var(--ink2);
-}
-.v2-shell .x7-notice .ib {
-  width: 28px;
-  height: 28px;
-}
+.v2-shell .x7-notice{display:flex;align-items:center;gap:var(--sp-2);margin:0 var(--sp-3);padding:var(--sp-1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-13);line-height:1.4;color:var(--ink2)}
+.v2-shell .x7-notice .ib{width:28px;height:28px}
 /* The catch-up after Away: what was done without asking, with Undo, and what changed. Two short lists under the questions. */
-.v2-shell .x7-catch-h {
-  margin: var(--sp-5) 4px 6px;
-  font: 600 var(--fs-12) / 1.2 var(--font);
-  color: var(--ink3);
-  letter-spacing: 0.02em;
-}
-.v2-shell .x7-catch-r {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding: 9px 4px;
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-14);
-  line-height: 1.4;
-  color: var(--ink);
-}
-.v2-shell .x7-catch-r > span {
-  flex: 1;
-  min-width: 0;
-}
-.v2-shell .x7-catch-u {
-  font: inherit;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  padding: 0;
-}
-.v2-shell .x7-catch-u:focus-visible {
-  outline: 2px solid var(--act);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
+.v2-shell .x7-catch-h{margin:var(--sp-5) 4px 6px;font:600 var(--fs-12)/1.2 var(--font);color:var(--ink3);letter-spacing:.02em}
+.v2-shell .x7-catch-r{display:flex;align-items:baseline;gap:var(--sp-3);padding:9px 4px;border-top:1px solid var(--line);font-size:var(--fs-14);line-height:1.4;color:var(--ink)}
+.v2-shell .x7-catch-r>span{flex:1;min-width:0}
+.v2-shell .x7-catch-u{font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;padding:0}
+.v2-shell .x7-catch-u:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:4px}
 /* The mark says what it does only after the pointer has rested on it for 600 ms (a delay on the way in, none on the way out). */
-.v2-shell .x7-home[data-vn][data-tip]::after {
-  transition-delay: 0.6s;
-}
-.v2-shell kbd {
-  font: 500 var(--fs-11) / 1.5 var(--font);
-  color: var(--ink2);
-  border: 1px solid var(--line2);
-  border-radius: 5px;
-  padding: 0 6px;
-}
-.v2-shell .x7-ovrow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.v2-shell .x7-ovrow .x7-ovt {
-  flex: 1;
-}
+.v2-shell .x7-home[data-vn][data-tip]::after{transition-delay:.6s}
+.v2-shell kbd{font:500 var(--fs-11)/1.5 var(--font);color:var(--ink2);border:1px solid var(--line2);border-radius:5px;padding:0 6px}
+.v2-shell .x7-ovrow{display:flex;align-items:center;gap:4px}
+.v2-shell .x7-ovrow .x7-ovt{flex:1}
 /* The one composer's notice: why nothing was sent, with a button when there is something to do. It sits just above the bar. */
-.v2-shell .x7-askn {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 88px;
-  z-index: 26;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  max-width: min(560px, 90vw);
-  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
-  border: 1px solid var(--line2);
-  border-radius: var(--r-12);
-  background: var(--raised);
-  box-shadow: var(--pop);
-  font-size: var(--fs-13);
-  color: var(--ink);
-}
-.v2-shell .x7-askn-b {
-  font: 600 var(--fs-13) / 1 var(--font);
-  color: var(--act-ink);
-  background: var(--act);
-  border-radius: var(--r-8);
-  padding: var(--sp-2) var(--sp-3);
-  white-space: nowrap;
-}
+.v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;z-index:26;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
+.v2-shell .x7-askn-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);white-space:nowrap}
 /* The top line's state is one sentence in words ("21 running, 4 need you, 7 new messages"): no icon, no pill, no dot. Colour only on what needs the person. */
-.v2-shell .sg-top .x7-state {
-  gap: var(--sp-2);
-  align-items: baseline;
-}
-.v2-shell .x7-state .x7-msgw::before {
-  content: none;
-}
-.v2-shell .x7-tw {
-  font: var(--fs-14) / 1.2 var(--font);
-  color: var(--ink2);
-  padding: 4px 0;
-  border-radius: var(--r-6);
-}
-.v2-shell .x7-state > .x7-tw:not(:last-child)::after {
-  content: ",";
-  color: var(--ink3);
-}
-.v2-shell .x7-tw:hover,
-.v2-shell .x7-tw.on {
-  color: var(--ink);
-}
-.v2-shell .x7-tw.am {
-  color: var(--amber);
-}
-.v2-shell .x7-tw.on {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.v2-shell .x7-tw:focus-visible {
-  outline: 2px solid var(--act);
-  outline-offset: 1px;
-}
-.v2-shell .sg .x7-state .sg-need:not(.am) {
-  color: var(--ink2);
-}
+.v2-shell .sg-top .x7-state{gap:var(--sp-2);align-items:baseline}
+.v2-shell .x7-state .x7-msgw::before{content:none}
+.v2-shell .x7-tw{font:var(--fs-14)/1.2 var(--font);color:var(--ink2);padding:4px 0;border-radius:var(--r-6)}
+.v2-shell .x7-state>.x7-tw:not(:last-child)::after{content:",";color:var(--ink3)}
+.v2-shell .x7-tw:hover,.v2-shell .x7-tw.on{color:var(--ink)}
+.v2-shell .x7-tw.am{color:var(--amber)}
+.v2-shell .x7-tw.on{text-decoration:underline;text-underline-offset:3px}
+.v2-shell .x7-tw:focus-visible{outline:2px solid var(--act);outline-offset:1px}
+.v2-shell .sg .x7-state .sg-need:not(.am){color:var(--ink2)}
 /* A need-you card shows the hold's own sentence whole: it wraps, it is never cut. */
-.v2-shell .vwk .dcard .dc-t b {
-  display: block;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  -webkit-line-clamp: unset;
-}
-.v2-shell .vwk .dcard[data-act] {
-  cursor: pointer;
-}
+.v2-shell .vwk .dcard .dc-t b{display:block;white-space:normal;overflow:visible;text-overflow:clip;-webkit-line-clamp:unset}
+.v2-shell .vwk .dcard[data-act]{cursor:pointer}
 
 /* inside a window the pill is the head; the conversation's own head keeps only its thread picker, in the same band, left of the window's buttons */
 /* the chat has 16px of space above it and 20px beside it: the head reaches over both, so its buttons stand on the pill's line */
-.v2-shell .x7-roomv .v2-room .rm-head {
-  display: flex;
-  justify-content: flex-end;
-  box-sizing: border-box;
-  height: 72px;
-  margin: -16px -20px 0 0;
-  padding: 0 var(--x7-head-r, 52px) 14px 0;
-  box-shadow: none;
-}
+.v2-shell .x7-roomv .v2-room .rm-head{display:flex;justify-content:flex-end;box-sizing:border-box;height:72px;margin:-16px -20px 0 0;padding:0 var(--x7-head-r,52px) 14px 0;box-shadow:none}
 /* above the chat's fade, so its buttons are not washed out; the empty part of the row lets a press through to the pill */
-.v2-shell .x7-roomv .v2-room .rm-head {
-  z-index: 4;
-  pointer-events: none;
-}
-.v2-shell .x7-roomv .v2-room .rm-head > * {
-  pointer-events: auto;
-}
-.v2-shell .x7-roomv .v2-room .rm-head > .faces,
-.v2-shell .x7-roomv .v2-room .rm-mid > :not(.rm-thread) {
-  display: none;
-}
+.v2-shell .x7-roomv .v2-room .rm-head{z-index:4;pointer-events:none}
+.v2-shell .x7-roomv .v2-room .rm-head>*{pointer-events:auto}
+.v2-shell .x7-roomv .v2-room .rm-head>.faces,.v2-shell .x7-roomv .v2-room .rm-mid>:not(.rm-thread){display:none}
 /* .rm-head is named too, so the limit holds when the room's own sheet loads after this one */
-.v2-shell .x7-roomv .v2-room .rm-head .rm-mid {
-  justify-self: auto;
-  max-width: 170px;
-}
+.v2-shell .x7-roomv .v2-room .rm-head .rm-mid{justify-self:auto;max-width:170px}
 /* the buttons keep their width, so a long title is cut before them */
-.v2-shell .x7-roomv .v2-room .rm-head .rm-right {
-  flex: none;
-}
+.v2-shell .x7-roomv .v2-room .rm-head .rm-right{flex:none}
 /* what the pill leaves free: the chat's own buttons, and on a project the picker beside them; Pause is one button more */
-.v2-shell .x7-roomv {
-  --x7-btns: 160px;
-  --x7-pick: 330px;
-}
-.v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) {
-  --x7-btns: 220px;
-  --x7-pick: 390px;
-}
-.v2-shell .x7-roomv .v2-room .rm-thread {
-  margin: 0;
-}
-.v2-shell .x7-roomv .v2-room .rm-thread::before {
-  content: none;
-}
-.v2-shell .x7-roomv .v2-room .rm-head .rm-menu {
-  left: auto;
-  right: 30px;
-  transform: none;
-}
+.v2-shell .x7-roomv{--x7-btns:160px;--x7-pick:330px}
+.v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]){--x7-btns:220px;--x7-pick:390px}
+.v2-shell .x7-roomv .v2-room .rm-thread{margin:0}
+.v2-shell .x7-roomv .v2-room .rm-thread::before{content:none}
+.v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:auto;right:30px;transform:none}
 /* a chat named like its project: the pill says the name, so the picker is only an icon */
-.v2-shell .x7-roomv .v2-room .rm-thread.same b {
-  display: none;
-}
-.v2-shell .x7-roomv .v2-room .rm-thread.same svg.i {
-  width: 16px;
-  height: 16px;
-  transform: none;
-}
-.v2-shell .x7-roomv:has(.rm-thread.same) {
-  --x7-pick: 200px;
-}
-.v2-shell .x7-roomv:has(.rm-thread.same):has(.rm-hud[data-act="pause"]) {
-  --x7-pick: 260px;
-}
+.v2-shell .x7-roomv .v2-room .rm-thread.same b{display:none}
+.v2-shell .x7-roomv .v2-room .rm-thread.same svg.i{width:16px;height:16px;transform:none}
+.v2-shell .x7-roomv:has(.rm-thread.same){--x7-pick:200px}
+.v2-shell .x7-roomv:has(.rm-thread.same):has(.rm-hud[data-act="pause"]){--x7-pick:260px}
 /* a chat with a name of its own has room for it beside the pill only in a wide window; in a narrow one (two side by side) the name takes the line under it */
-.v2-shell .x7-roomv {
-  container: roomv / inline-size;
-}
-@container roomv (max-width:760px) {
-  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head {
-    height: 92px;
-    margin: 0;
-    justify-content: flex-start;
-    align-items: flex-end;
-    padding: 0 14px 6px;
-  }
-  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-mid {
-    max-width: 100%;
-  }
-  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-menu {
-    left: 10px;
-    right: auto;
-  }
-  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .x7-capslot {
-    --x7-btns: 0px;
-    --x7-pick: 0px;
-  }
+.v2-shell .x7-roomv{container:roomv / inline-size}
+@container roomv (max-width:760px){
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-mid{max-width:100%}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .v2-room .rm-head .rm-menu{left:10px;right:auto}
+  .v2-shell .x7-roomv:has(.rm-thread:not(.same)) .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
 /* without a name of its own the buttons stay beside the pill, and Huddle is its icon */
-@container roomv (min-width:480.1px) and (max-width:760px) {
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i {
-    display: block;
-  }
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span {
-    display: none;
-  }
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot {
-    --x7-btns: 106px;
-    --x7-pick: 142px;
-  }
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))):has(.rm-hud[data-act="pause"]) .x7-capslot {
-    --x7-btns: 166px;
-    --x7-pick: 202px;
-  }
+@container roomv (min-width:480.1px) and (max-width:760px){
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i{display:block}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span{display:none}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot{--x7-btns:106px;--x7-pick:142px}
+  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))):has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:166px;--x7-pick:202px}
 }
-@container roomv (max-width:480px) {
-  .v2-shell .x7-roomv .v2-room .rm-head {
-    height: 92px;
-    margin: 0;
-    justify-content: flex-start;
-    align-items: flex-end;
-    padding: 0 14px 6px;
-  }
-  .v2-shell .x7-roomv .v2-room .rm-head .rm-mid {
-    max-width: 100%;
-  }
-  .v2-shell .x7-roomv .v2-room .rm-head .rm-menu {
-    left: 10px;
-    right: auto;
-  }
-  .v2-shell .x7-roomv .x7-capslot {
-    --x7-btns: 0px;
-    --x7-pick: 0px;
-  }
+@container roomv (max-width:480px){
+  .v2-shell .x7-roomv .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv .v2-room .rm-head .rm-mid{max-width:100%}
+  .v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:10px;right:auto}
+  .v2-shell .x7-roomv .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
 /* The files waiting on the one composer, just above the bar, with who will be able to open them. */
-.v2-shell .x7-tray {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 84px;
-  z-index: 26;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  box-sizing: border-box;
-  width: max-content;
-  max-width: min(560px, calc(100% - 24px));
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line2);
-  border-radius: var(--r-12);
-  background: var(--raised);
-  box-shadow: var(--pop);
-}
-.v2-shell .x7-tray p {
-  margin: 0;
-  font-size: var(--fs-13);
-  color: var(--ink3);
-}
+.v2-shell .x7-tray{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;z-index:26;display:flex;flex-direction:column;gap:var(--sp-2);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));padding:var(--sp-2) var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop)}
+.v2-shell .x7-tray p{margin:0;font-size:var(--fs-13);color:var(--ink3)}
+/* a chat's pill that renames it: a hand, a light highlight, and its words are never selected by the press */
+.v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)){cursor:pointer;user-select:none;-webkit-user-select:none}
+.v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)):hover{background:var(--sel)}
+.v2-shell .x7-roomv .v2-room .rm-thread{user-select:none;-webkit-user-select:none}

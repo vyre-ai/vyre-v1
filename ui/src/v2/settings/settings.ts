@@ -164,7 +164,7 @@ function render(el: Dyn, opts: Dyn) {
     sent('integrations', 'Email and texts', `${SAMPLE ? `${integS}.` : `${w('Services and tools', 'integrations')}.`}${plus('integrations', 'Add a provider')}`),
     sent('permissions', 'Approvals', SAMPLE ? `Ask before ${asksS}. Check in ${w(dialP, 'permissions')}.` : `${w('What agents ask first', 'permissions')}.`),
     sent('members', 'Team', (!SAMPLE && !nCount ? `${w('Nobody to show yet', 'members')}.` : `${w(nCount === 1 ? '1 person' : nCount + ' people', 'members')}${SAMPLE ? `, ${w('4 agents', 'members')}` : ''}. ${peopleS}.${S.invN ? ` ${S.invN} invited.` : ''}${plus('members', 'Add a person')}`) + (SAMPLE ? '' : ' <button class="vs-w" data-a="team">Your agents</button>.')),
-    sent('general', 'General', `${SAMPLE ? `${w(S.vals['ge-zone'], 'general')}, week starts ${w(S.vals['ge-week'], 'general')}` : w('Name and license', 'general')}.${LICENSE && !(LICENSE.state === 'grace' && !LICENSE.customer) ? ` License ${w(({ active: 'active', grace: 'in grace', lapsed: 'lapsed', none: 'not set up', dev: 'for development' } as Dyn)[LICENSE.state] ?? LICENSE.state, 'general')}.` : ''}`),
+    sent('general', 'General', `${SAMPLE ? `${w(S.vals['ge-zone'], 'general')}, week starts ${w(S.vals['ge-week'], 'general')}` : w(LICENSE && LICENSE.state === 'free' ? 'Name' : 'Name and license', 'general')}.${LICENSE && LICENSE.state !== 'free' && !(LICENSE.state === 'grace' && !LICENSE.customer) ? ` License ${w(({ active: 'active', grace: 'in grace', lapsed: 'lapsed', none: 'not set up', dev: 'for development' } as Dyn)[LICENSE.state] ?? LICENSE.state, 'general')}.` : ''}`),
     `<p class="vs-s"><b class="vs-nm">Ready-made</b><span class="vs-st">${pw('Add agents, forms and tables for your kind of work', 'kits')}.</span><span class="vs-pc"></span></p>`,
     sent('audit', 'Audit log', `${w('Open the record', 'audit')}.`),
   ].join('');
@@ -182,6 +182,8 @@ function render(el: Dyn, opts: Dyn) {
   iconize(el);
   el.scrollTop = sc;
   const vf = (globalThis as Dyn).VyFaces; if (vf && vf.scan) vf.scan(el);
+  // The word an open menu belongs to takes the focus: a key is only heard while the focus is inside the page.
+  const word = el.querySelector('.vg-pop')?.previousElementSibling; if (word) word.focus({ preventScroll: true });
 }
 
 /* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
@@ -205,6 +207,7 @@ function applyStart(opts: Dyn) {
   if (tok(t, 'joined')) { S.part = 'servers'; S.addS = 'own'; S.own.joined = true; }
   if (tok(t, 'setup')) { S.part = 'servers'; const v = tok(t, 'setup'); startSetup('Office Mac Studio', v === 'done' ? SETUP_LINES.length : 2); }
   if (tok(t, 'dc')) S.integRem.x = false;
+  if (tok(t, 'license')) S.x.lic.open = true;
   const X: Record<string, Dyn> = { tools: 'integrations', github: 'integrations', keys: 'integrations', prefs: 'profile', memory: 'profile', copy: 'general', remove: 'members', teams: 'members', signin: 'security', policy: 'ai', export: 'storage' };
   S.focus = null;
   Object.keys(X).forEach((k: Dyn) => { if (tok(t, k)) { S.part = X[k]; S.page = S.part; S.focus = k; } });
@@ -243,9 +246,9 @@ const lastKey = { v: '' };
     const x = S.x, id = b.dataset.id;
     if (n === 'tool') x.toolSel = x.toolSel === id ? null : id;
     else if (n === 'licopen') x.lic.open = true;
-    else if (n === 'licfile') { const pick = (ctx as Dyn).pickFile; if (!pick) return; x.lic.err = ''; pick({ accept: '.lic,.txt', multiple: false }).then((fs: Dyn) => (fs && fs[0] ? fs[0].text() : null)).then((text: Dyn) => (text == null ? null : ctx.data.act('settings.license-install', { file: text }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); emit(o, { type: 'license-activated' }); }))).catch((e: Dyn) => { x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
+    else if (n === 'licfile') { const pick = (ctx as Dyn).pickFile; if (!pick) return; x.lic.err = ''; pick({ accept: '.lic,.txt', multiple: false }).then((fs: Dyn) => (fs && fs[0] ? fs[0].text() : null)).then((text: Dyn) => (text == null ? null : ctx.data.act('settings.license-install', { file: text }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); emit(o, { type: 'license-activated' }); }))).catch((e: Dyn) => { x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
     else if (n === 'licx') x.lic = { open: false, code: '', err: '', busy: false };
-    else if (n === 'licgo') { const code = String(x.lic.code || '').trim(); if (!code) return; x.lic.code = ''; x.lic.busy = true; x.lic.err = ''; ctx.data.act('settings.license-activate', { code }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); emit(o, { type: 'license-activated' }); }).catch((e: Dyn) => { x.lic.busy = false; x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
+    else if (n === 'licgo') { const code = String(x.lic.code || '').trim(); if (!code) return; x.lic.code = ''; x.lic.busy = true; x.lic.err = ''; ctx.data.act('settings.license-activate', { code }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); emit(o, { type: 'license-activated' }); }).catch((e: Dyn) => { x.lic.busy = false; x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
     else if (n === 'setuprenew' || n === 'setupagain') { const t = TOOLS.find((q: Dyn) => q.id === id); if (!t) return; ctx.data.act('settings.setup-set', { agentId: id, setup: true }).then((r: Dyn) => { if (r && typeof r.expiresAt === 'number') { t.setupExpiresAt = r.expiresAt; t.setupEnded = false; } R(); emit(o, { type: 'setup-renewed', id }); }).catch(failed); return; }
     else if (n === 'toolgone') { x.gone[id] = true; x.toolSel = null; emit(o, { type: 'disconnected', id }); }
     else if (n === 'toolrev') x.pend = 'review';
@@ -293,6 +296,7 @@ const lastKey = { v: '' };
     if (!b || !el.contains(b)) return;
     const a = b.dataset.a, id = b.dataset.id, o = O();
     if (a.startsWith('x-')) { X(a.slice(2), b, o); return; }
+    if (a === 'tm-license') { S.x.lic.open = true; setPart('general'); return; }
     if (a.startsWith('tm-')) { people.press(a.slice(3), String(id ?? ''), String(b.dataset.v ?? '')); return; }
     if (a === 'part') { S.focus = null; const p = b.dataset.part, f = b.dataset.focus; if (S.part === p && (!f || S.open[f])) { setPart(null); } else { if (f) S.open[f] = true; if (S.part === p) R(); else setPart(p); } }
     else if (a === 'plus') { const p = b.dataset.part; if (p === 'notifications') { S.nt.hint = true; } else if (p === 'ai') { S.ai.add = true; S.ai.prov = null; } else if (p === 'servers') S.addS = true; else if (p === 'storage') { S.addT = true; S.storeDone = null; } else if (p === 'integrations') S.integAdd = true; else if (p === 'members') S.inv = true; if (S.part === p) R(); else setPart(p); }
@@ -403,7 +407,7 @@ const lastKey = { v: '' };
   on('keydown', (e: Dyn) => {
     const gr = e.target.closest && e.target.closest('[data-a=aigrip]');
     if (gr && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const ord = S.ai.order, i = ord.indexOf(gr.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j >= 0 && j < ord.length) { ord.splice(j, 0, ord.splice(i, 1)[0]); R(); emit(O(), { type: 'set', id: 'ai-order', value: ord.join(',') }); const ng = el.querySelector(`[data-a=aigrip][data-id=${gr.dataset.id}]`); ng && ng.focus(); } return; }
-    if (e.key === 'Escape') { if (S.menu) { S.menu = null; R(); } else if (S.part) { setPart(null); } return; }
+    if (e.key === 'Escape') { if (S.menu) { const m = S.menu; S.menu = null; R(); const w = el.querySelector(`[data-a=menu][data-m="${m}"]`); if (w) w.focus(); } else if (S.part) { setPart(null); } return; }
     if (e.key === 'Enter' && e.target.dataset) {
       const k = e.target.dataset.in;
       if (k === 'integq') { const b = el.querySelector('[data-a=integGo]'); b && b.click(); }

@@ -9,6 +9,8 @@ import type { Block, MarkdownStats } from "./markdown.ts";
 export interface StreamSnapshot {
   /** Final blocks first, then the open ones. The final ones keep their identity from one snapshot to the next. */
   blocks: readonly Block[];
+  /** The words so far as they were written, markup and all. */
+  source: string;
   closedCount: number;
   /** The message is complete: no caret, nothing open. */
   done: boolean;
@@ -44,14 +46,15 @@ export function createStreamStore(scheduler: FrameScheduler = frameScheduler): S
   const tools = createToolFilter();
   const listeners = new Set<() => void>();
   let version = 0;
+  let source = "";
   let done = false;
   let appends = 0;
   let notifications = 0;
-  let snapshot: StreamSnapshot = { blocks: [], closedCount: 0, done: false, version: 0 };
+  let snapshot: StreamSnapshot = { blocks: [], source: "", closedCount: 0, done: false, version: 0 };
 
   function publish(): void {
     const view = md.view();
-    snapshot = { blocks: view.blocks, closedCount: view.closedCount, done, version: ++version };
+    snapshot = { blocks: view.blocks, source, closedCount: view.closedCount, done, version: ++version };
     notifications++;
     for (const l of [...listeners]) l();
   }
@@ -59,6 +62,7 @@ export function createStreamStore(scheduler: FrameScheduler = frameScheduler): S
   const coalescer = createCoalescer((text) => {
     appends++;
     md.append(text);
+    source += text;
     publish();
   }, scheduler);
 
@@ -81,6 +85,7 @@ export function createStreamStore(scheduler: FrameScheduler = frameScheduler): S
       tools.flush();
       coalescer.cancel();
       md.reset();
+      source = "";
       done = false;
       publish();
     },

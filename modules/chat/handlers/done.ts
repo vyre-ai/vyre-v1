@@ -1,5 +1,6 @@
 // Done and reopened (2.0 threads and data, slice T5). A thread is done when a person says so, or when an agent says its work is done; it opens again when anyone writes in it, or a person reopens it.
 // closedHow says which: only a person's own close is "person", so an agent can never leave a mark that reads as a person's choice.
+import { oneLine } from "../../../lib/clean-mail.ts";
 import { reportDone } from "./project-main.ts";
 import { raise } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
@@ -15,12 +16,14 @@ export function closingBy(ctx: ChatCtx, asked: Closing | undefined): Closing {
   return asked ?? (person ? "person" : "work_done");
 }
 
-export function markDone(ctx: ChatCtx, t: ThreadRec, how: Closing): void {
+/** `result`: what came out, in a line. It stays on the thread, for those who may open it; the line in the chat beside it names the thread and does not repeat it. */
+export function markDone(ctx: ChatCtx, t: ThreadRec, how: Closing, result?: string): void {
   ctx.db.run(
-    "UPDATE chat_thread SET closedAt = ?, closedBy = ?, closedHow = ?, version = version + 1, updated_at = ? WHERE id = ?",
+    "UPDATE chat_thread SET closedAt = ?, closedBy = ?, closedHow = ?, result = ?, version = version + 1, updated_at = ? WHERE id = ?",
     ctx.now(),
     ctx.principal.id,
     how,
+    (result && oneLine(result).replace(/\s+/g, " ").trim()) || null,
     ctx.now(),
     t.id,
   );
@@ -32,7 +35,7 @@ export function markDone(ctx: ChatCtx, t: ThreadRec, how: Closing): void {
 export function reopenThread(ctx: ChatCtx, t: ThreadRec, by: Reopening): void {
   if (t.closedAt === undefined) return;
   ctx.db.run(
-    "UPDATE chat_thread SET closedAt = NULL, closedBy = NULL, closedHow = NULL, version = version + 1, updated_at = ? WHERE id = ?",
+    "UPDATE chat_thread SET closedAt = NULL, closedBy = NULL, closedHow = NULL, result = NULL, version = version + 1, updated_at = ? WHERE id = ?",
     ctx.now(),
     t.id,
   );

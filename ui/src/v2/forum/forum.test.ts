@@ -5,6 +5,8 @@ import test from "node:test";
 // @reads /ui/src/v2/forum/sample.ts
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
+import type { Named, Post } from "./queries.ts";
+import { one } from "./render.ts";
 
 test.after(closeBrowser);
 const NOW = "2026-12-17T09:00:00Z";
@@ -359,5 +361,75 @@ test("on a wide screen the column of posts is as wide as the drawing has it", as
   const s = await open({ size: { width: 1440, height: 900 } });
   await s.waitFor(".f-pt");
   assert.equal(await s.page.evaluate("document.querySelector(\x27article.f-pt\x27).getBoundingClientRect().width"), 640);
+  await s.close();
+});
+
+test("an agent's face opens what it did, not the post, and a person's face does not", async () => {
+  const s = await open();
+  await s.waitFor(".f-pt");
+  await s.click('[data-a="face"][aria-label="What Mira did"]');
+  const target = (await s.events()).map((e) => (e as { open?: Record<string, unknown> }).open).filter(Boolean);
+  assert.deepEqual(target, [{ kind: "team", id: "mira", view: "work" }]);
+  assert.equal(await s.count(".f-rw.big"), 0, "the post stays closed");
+  assert.equal(await s.count('[data-a="face"] .vfp'), 0);
+  await s.close();
+});
+
+test("the face of an agent whose page is not open to you is only a picture", () => {
+  const post = { postId: "pst_a", rootId: "pst_a", place: "everyone", by: { kind: "agent", id: "otto" }, body: "Done.", createdAt: 0, reactions: [] } as Post;
+  const names = new Map([["otto", { id: "otto", name: "Otto", kind: "agent" } as Named]]);
+  const drawn = (...pages: string[]) => {
+    const who = { me: "usr_you", names, pages: new Set(pages), projects: new Map(), now: 0, scope: "" };
+    return one({ who, at: "", posts: null, more: false, page: null, failed: "", open: new Set(), stamp: "", allReplies: false }, post);
+  };
+  assert.match(drawn("otto"), /data-a="face"[^>]*aria-label="What Otto did"/);
+  assert.doesNotMatch(drawn("mira"), /data-a="face"/);
+  assert.match(drawn("mira"), /class="v2-faces"/, "the face itself still shows");
+});
+
+test("the faces above the posts show who is working, and a face opens that agent", async () => {
+  const s = await open();
+  await s.waitFor(".f-now button");
+  assert.match(await s.text(".f-now"), /Otto is working/);
+  // the one at work stands first, the one asleep last
+  assert.deepEqual(await s.page.evaluate("[...document.querySelectorAll(\x27.f-now button\x27)].map((b) => b.getAttribute(\x27aria-label\x27))"), ["Otto, working", "Mira, here", "Sage, resting"]);
+  await s.click(".f-now button");
+  const target = (await s.events()).map((e) => (e as { open?: Record<string, unknown> }).open).filter(Boolean);
+  assert.deepEqual(target, [{ kind: "team", id: "otto", view: "work" }]);
+  await s.close();
+});
+
+test("under the faces, each working agent's job is named, and a press opens it", async () => {
+  const s = await open();
+  await s.waitFor(".f-job");
+  // only a working agent has a line: Mira's job is not shown while they are only here
+  assert.equal(await s.count(".f-job"), 1);
+  assert.match(await s.text(".f-job"), /Otto.*Count the no-shows/);
+  await s.click(".f-job");
+  const target = (await s.events()).map((e) => (e as { open?: Record<string, unknown> }).open).filter(Boolean);
+  assert.deepEqual(target, [{ kind: "task", id: "tsk_otto" }]);
+  await s.close();
+});
+
+test("a post\x27s page has no row of faces", async () => {
+  const s = await open({ id: "pst_4" });
+  await s.waitFor(".f-rw.big");
+  assert.equal(await s.count(".f-now button"), 0);
+  await s.close();
+});
+
+test("the box beside a chat lists names after @, and Enter picks one without posting", async () => {
+  const s = await open();
+  await s.waitFor(".f-pt");
+  await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); 0");
+  await s.waitFor(".f-comp:not([hidden])");
+  await s.fill(".f-comp textarea", "Ask @Ot");
+  await s.waitFor(".v2-at");
+  assert.match(await s.text(".v2-at"), /Otto/);
+  await s.press(".f-comp textarea", "Enter");
+  assert.equal(await s.page.evaluate("document.querySelector('.f-comp textarea').value"), "Ask @Otto ");
+  assert.equal(await s.count(".v2-at"), 0);
+  assert.deepEqual((await s.calls()).filter((c) => c.kind === "act"), []);
+  assert.deepEqual(s.errors(), []);
   await s.close();
 });

@@ -6,7 +6,8 @@ import { chargeTool, priceMicros } from "../../../lib/tool-prices.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { VOICE_FOLDER } from "../../../lib/company-keys.ts";
 import { isSpeechCall } from "../../../lib/trust.ts";
-import { SPEECH_MAX_SENTENCE, pcmMs, toBase64 } from "../../../lib/speech.ts";
+import { SPEECH_MAX_SENTENCE, SPEECH_VOICES, pcmMs, sentences, toBase64, voiceFor, voicesFor } from "../../../lib/speech.ts";
+import { spaceVoiceRoom } from "../../../lib/voice-budget.ts";
 import { boostTerms, talkProvider } from "../../../lib/talk.ts";
 import type { TalkProvider } from "../../../lib/talk.ts";
 import {
@@ -99,6 +100,7 @@ async function statusFor(ctx: TalkCtx, person: string, prefs: Prefs): Promise<Ro
     model: prefs.model,
     source: own ? "own" : spaceOn ? "space" : "none",
     spaceOn,
+    speaks: spaceOf(ctx, "elevenlabs")?.on === true,
     mayManage: mayManage(ctx),
     providers: catalog(),
   };
@@ -466,6 +468,11 @@ export async function spaceDisconnect(ctx: TalkCtx, _i: Record<string, never>) {
 export async function speak(ctx: TalkCtx, i: { text: string; voice: string; requestId: string; model?: string; threadId?: string; idempotencyKey?: string }) {
   if (!isSpeechCall(ctx as never))
     throw fail("permission.no_grant", ctx.trace.traceId, { message: "Speech is made by a huddle, not asked for directly." });
+  return sentenceAudio(ctx, i);
+}
+
+/** The paid request itself. Callers have already decided who may ask: speak (a huddle) and readAloud (a person's press on a message). */
+async function sentenceAudio(ctx: TalkCtx, i: { text: string; voice: string; requestId: string; model?: string; threadId?: string }) {
   const text = i.text.trim();
   if (text === "") return bad(ctx, "There is nothing to say.");
   if (text.length > SPEECH_MAX_SENTENCE + 60) return bad(ctx, "Say one sentence at a time.");
@@ -496,4 +503,78 @@ export async function speak(ctx: TalkCtx, i: { text: string; voice: string; requ
     ms: pcmMs(pcm.length),
     characters: text.length,
   };
+}
+
+// ---- read a message aloud
+
+/** The most of one message that is read aloud. The rest stays on the screen. */
+export const READ_ALOUD_MAX_CHARS = 4000;
+
+/** The most one person can have read aloud in a day (ten of the longest messages, about $1.60). It holds where the Space has set no budget too. */
+export const READ_ALOUD_DAY_CHARS = 40_000;
+
+/** Counts the characters before they are bought, so presses made together cannot all pass. Gives back the way to undo it when nothing was bought; refuses past the day's limit. */
+function takeFromToday(ctx: TalkCtx, person: string, chars: number): () => void {
+  const day = new Date(ctx.now()).toISOString().slice(0, 10);
+  const today = (): number => {
+    const row = ctx.db.all(`SELECT * FROM talk_read WHERE "person" = ?`, person)[0] as { day: string; characters: number } | undefined;
+    return row?.day === day ? row.characters : 0;
+  };
+  const keep = (n: number): void => void ctx.db.run(`INSERT OR REPLACE INTO talk_read ("person", "day", "characters") VALUES (?, ?, ?)`, person, day, n);
+  const used = today();
+  if (used + chars > READ_ALOUD_DAY_CHARS) return refuse(ctx, "You have had a lot read aloud today. It works again tomorrow.", "daily_limit");
+  keep(used + chars);
+  return () => keep(Math.max(0, today() - chars));
+}
+
+/**
+ * One sentence of one chat message, for the person who pressed Read aloud. The words come from the chat as that person sees it, never from the caller, so this cannot be used to buy any other speech.
+ * One sentence a call: Stop asks for no more, and no more is paid for.
+ */
+export async function readAloud(ctx: TalkCtx, i: { threadId: string; messageId: string; seq: number; part: number }) {
+  const person = personOnly(ctx);
+  const r = (await ctx.call("chat.messages.list", { threadId: i.threadId, after: i.seq - 1, limit: 1 })) as {
+    messages: Array<{ messageId: string; author: { kind: string; id: string }; body: string }>;
+  };
+  const m = r.messages.find((x) => x.messageId === i.messageId);
+  if (!m) return refuse(ctx, "That message is not here any more.", "no_message");
+  const all = sentences(m.body);
+  const parts: string[] = [];
+  let size = 0;
+  for (const s of all) {
+    if (size + s.length > READ_ALOUD_MAX_CHARS) break;
+    parts.push(s);
+    size += s.length;
+  }
+  if (parts.length === 0) return refuse(ctx, "There is nothing to read aloud here.", "nothing_to_say");
+  const text = parts[i.part];
+  if (text === undefined) return bad(ctx, "That part of the message does not exist.");
+  const room = await spaceVoiceRoom((cap, input) => ctx.call(cap, input), ctx.now(), text.length, (why) => ctx.log.warn("talk.read_aloud.budget_unreadable", { why }));
+  if (room === "over_budget") return refuse(ctx, "The Space has used its AI budget for this month, so messages cannot be read aloud now.", "over_budget");
+  if (room === "unreadable") return refuse(ctx, "The Space's AI budget could not be read, so messages cannot be read aloud now.", "budget_unreadable");
+  const voice = await voiceOfAuthor(ctx, m.author);
+  const giveBack = takeFromToday(ctx, person, text.length);
+  const out = await sentenceAudio(ctx, {
+    text,
+    voice,
+    // the time makes each press its own paid request: hearing a message again costs again, and is counted again
+    requestId: `read:${m.messageId}:${i.part}:${ctx.now()}`,
+    threadId: i.threadId,
+  }).catch((e: unknown) => {
+    giveBack();
+    throw e;
+  });
+  return { part: i.part, parts: parts.length, audio: out.audio, format: out.format, ms: out.ms, cut: parts.length < all.length };
+}
+
+/** An agent is heard in its own voice, the same one it has in a huddle. A person's words take the first voice. */
+async function voiceOfAuthor(ctx: TalkCtx, author: { kind: string; id: string }): Promise<string> {
+  if (author.kind !== "agent") return SPEECH_VOICES[0]!.id;
+  try {
+    const r = (await ctx.call("agents.list", {})) as { agents: Array<{ id: string; voice?: string }> };
+    return voicesFor(r.agents).get(author.id) ?? voiceFor(author.id);
+  } catch (e) {
+    ctx.log.warn("talk.read_aloud.voices_unreadable", { why: e instanceof Error ? e.message : "failed" });
+    return voiceFor(author.id);
+  }
 }

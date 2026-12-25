@@ -3,6 +3,7 @@ import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
 import type { Surface } from "../surface.ts";
 import { keyWhoHtml, whoUnsaid } from "../key-who.ts";
+import { homeWords } from "../../../../client/src/computer-words.ts";
 void (null as unknown as Surface);
 
 /** Part of start.ts, moved out to keep each file under 400 lines. `c` carries what these functions use from the surface's closure. */
@@ -102,7 +103,7 @@ function viewKit() {
   const k = ST.kit;
   if (!KIT) return viewEmpty();
   if (k.done) return `<div class="sr-in mid">${topH(false)}<div class="sr-col"><h1 class="sr-one">${KIT.name} is installed.<span class="sr-tk">${I.tick}</span></h1>
-    <div class="sr-act"><button class="sr-btn" data-a="kitopen">Open it</button></div><p class="sr-g">It runs on this Mac.</p></div></div>`;
+    <div class="sr-act"><button class="sr-btn" data-a="kitopen">Open it</button></div><p class="sr-g">It runs on ${homeWords().this}.</p></div></div>`;
   return `<div class="sr-in mid">${topH(false)}<div class="sr-col"><h1 class="sr-one">${KIT.by.split(' ')[0]} shared ${KIT.name}.</h1>
     <div class="sr-pv"><div class="fc">${face('rook', 28, 'idle')}</div><h2>${KIT.name}</h2><p>${E(KIT.sum)}</p></div>
     <div class="sr-act"><button class="sr-btn" data-a="install">Install</button><button class="sr-btn2" data-a="kitno">Not now</button></div>
@@ -141,7 +142,7 @@ function viewLater() {
       const st = (Hs.acc as Dyn)[h[0]] ? `<span class="hs ok" title="Project made">${tickH}</span>` : (Hs.skip as Dyn)[h[0]] ? '<span class="hs sk">Skipped</span>' : `<span class="hs">${ib('hacc', IC.plus, 'Make a project', `data-k="${h[0]}"`)}${ib('hskip', IC.x, 'Skip', `data-k="${h[0]}"`)}</span>`;
       return `<div class="sr-hr${(Hs.acc as Dyn)[h[0]] ? ' acc' : (Hs.skip as Dyn)[h[0]] ? ' skp' : ''}"><b>${E(h[0])}</b><span class="g">${E(h[2])}</span>${st}</div>`;
     }).join('');
-    r0 = row(IC.hist, fin ? `${nAcc} projects from ${sess} sessions.` : `${SUM ? `${SUM.sessions} sessions, ${SUM.folders} folders. ` : ''}Nothing leaves this Mac.`, `<div class="sr-hl">${rows}</div>${fin ? '' : '<button class="sr-w q sr-allskip" data-a="haccall">Add all</button>'}`);
+    r0 = row(IC.hist, fin ? `${nAcc} projects from ${sess} sessions.` : `${SUM ? `${SUM.sessions} sessions, ${SUM.folders} folders. ` : ''}Nothing leaves ${homeWords().this}.`, `<div class="sr-hl">${rows}</div>${fin ? '' : '<button class="sr-w q sr-allskip" data-a="haccall">Add all</button>'}`);
   }
   const r1 = !DEMO ? '' : row(IC.phone, `Open it on your <button class="sr-w" data-a="lphone">phone</button>.`, (L as Dyn).phone ? `<p class="sr-g">Waiting for your phone.${tickH}</p>` : '', qr());
   let r2;
@@ -157,7 +158,7 @@ function viewLater() {
   let r3;
   if (!LATER) r3 = '';
   else if (V.done) r3 = row(IC.server, `${E(V.done)}${tickH}`);
-  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv">when this Mac sleeps</button>.`, V.open ? `<div class="sr-pn"><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, loops wait. Nothing is lost.</p>` : '');
+  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv">when ${homeWords().this} sleeps</button>.`, V.open ? `<div class="sr-pn"><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, loops wait. Nothing is lost.</p>` : '');
   const r4 = !LATER ? '' : (L as Dyn).nodisk ? row(IC.disk, 'Okay, not now.') : (L as Dyn).disk ? row(IC.disk, `Opened Storage.${tickH}`) : row(IC.disk, `${E(LATER.disk)} <button class="sr-w" data-a="ldisk">Add storage</button>?`, '', ib('lno', IC.x, 'Not now', 'data-k="disk"'));
   return `<div class="sr-in mid">${topH(false)}<div class="sr-col wide"><div class="sr-ld">${r0}${r1}${r2}${r3}${r4}</div></div></div>`;
 }

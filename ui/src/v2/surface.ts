@@ -21,6 +21,8 @@ export interface SurfaceData {
   /** One read. A name the product cannot answer yet resolves to null (the surface leaves that part out). A failure rejects with a DataError whose `sentence` is plain words. */
   get<K extends string>(q: K, input?: unknown): Promise<unknown>;
   watch<K extends string>(q: K, input: unknown, on: (v: unknown) => void): () => void;
+  /** What this device already holds for a read, without asking the Space: undefined when nothing is saved. Read through saved.ts. */
+  saved?<K extends string>(q: K, input?: unknown): unknown;
   /** One effect. An action the product cannot do yet rejects with a NotAvailableError, never pretends it worked. */
   act<K extends string>(a: K, input?: unknown): Promise<unknown>;
   stream<K extends string>(name: K, input: unknown, on: StreamHandlers): StreamHandle;
@@ -37,6 +39,8 @@ export interface SurfaceTarget {
   kind: string;
   id?: string;
   view?: string;
+  /** one thing inside it: a post in the Forum */
+  at?: string | undefined;
   /** a name to show when a thing is opened by name (a chat with an agent) */
   title?: string;
   /** It takes the place of the screen that asked, so Back does not stop there again. */
@@ -66,6 +70,8 @@ export interface SurfaceCtx {
   pickFile?: ((o?: { accept?: string; multiple?: boolean }) => Promise<File[] | null>) | undefined;
   /** Host-owned: a socket to a speech service, on the short-lived address talk.session gave out (never a path of this Space, which is what `data` is for). Absent: nothing can listen. */
   speechSocket?: ((url: string, protocols: string[]) => import("../Composer/talk.ts").TalkSocket) | undefined;
+  /** Host-owned: open the sheet where a voice key is added; true once one is saved. Call it from a person's press. Absent where there is no such sheet. */
+  voiceSetup?: ((only?: "space") => Promise<boolean>) | undefined;
   /** True when the shell's one box is not there for this window (a conversation is beside it): a surface that takes words shows its own. */
   ownBox?: boolean;
   /** Host-owned: fetch a picture the Space serves ("/spaces/...") with the person's sign-in and give back an address an image can draw. A picture tag sends no sign-in of its own. Absent on sample data. */
@@ -76,6 +82,8 @@ export interface SurfaceCtx {
   older?: import("./older.ts").Older | undefined;
   /** Host-owned: send bytes to a one-time upload address the Space handed out, with the person's sign-in. Absent where there is no Space. */
   putBlob?: ((path: string, bytes: Uint8Array) => Promise<void>) | undefined;
+  /** Host-owned: what only the app can do on the way in (the account, what was saved). Only the first pages read it. */
+  welcome?: import("./welcome/types.ts").Env | undefined;
   /** tell the shell (open, away, count changed) */
   onAction(a: SurfaceAction): void;
   onOpen(target: SurfaceTarget): void;
@@ -92,6 +100,8 @@ export interface Surface {
   /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
   addFiles?(): boolean;
   hint?(): string;
+  /** Given by a surface whose title the host draws: open the rename panel under it. */
+  rename?(anchor: () => DOMRect | null): void;
   unmount(): void;
 }
 

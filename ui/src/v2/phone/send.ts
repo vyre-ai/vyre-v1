@@ -77,6 +77,9 @@ export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<strin
   return made.id;
 }
 
+/** said with a button beside it that opens AI accounts */
+export const NO_AI = 'No AI account is set up, so nobody can answer yet.';
+
 /** From Home the words go to your main chat with the Assistant; from a project's page they start a chat in that project. It opens once the words are in it. */
 async function startChat(h: SendHost, text: string): Promise<void> {
   const ctx = h.ctx();
@@ -95,7 +98,7 @@ async function startChat(h: SendHost, text: string): Promise<void> {
     return;
   }
   const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
-  if (accounts && accounts.count === 0) return h.failed(text, 'No AI account is set up, so nobody can answer yet. Set one up in Settings.');
+  if (accounts && accounts.count === 0) return h.failed(text, NO_AI);
   const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
   if (!who) return h.failed(text, 'There is no Assistant in this Space yet.');
   const started = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;

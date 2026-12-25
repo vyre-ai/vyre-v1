@@ -28,6 +28,8 @@ export interface Script {
   folderUnreadable?: boolean;
   /** capabilities that should fail, with the message */
   fail: Record<string, string>;
+  /** people who may not open what the agent read: a task for them is refused, as the tasks module refuses it */
+  closedTo?: string[];
   /** the chat the request's card was drawn in, with the person who asked (read back through tasks.get) */
   card?: { threadId: string; agentId: string; asker: string };
   /** the Vault folders the caller can list */
@@ -86,6 +88,7 @@ export function world(over: Partial<Script> = {}) {
     ...over,
   };
   let task = 0;
+  const numbers = new Map<string, string>();
   let put: { folderId: string; keys: string[]; by: string } | null = null;
   const callAs = async (who: string, cap: string, input: unknown): Promise<unknown> => {
     const i = input as Record<string, unknown>;
@@ -105,8 +108,15 @@ export function world(over: Partial<Script> = {}) {
       }
       case "access.clears":
         return { clears: !(script.unusable ?? []).includes((i["target"] as { id: string }).id) };
-      case "tasks.create":
+      case "tasks.create": {
+        // a number once used, also by a refused call, is not taken again with other words, as the server has it
+        const used = numbers.get(String(i["idempotencyKey"]));
+        if (used !== undefined && used !== JSON.stringify(i)) throw new Error("That key was already used with different input.");
+        numbers.set(String(i["idempotencyKey"]), JSON.stringify(i));
+        if (script.closedTo?.includes((i["assigned"] as { id: string }).id))
+          throw { error: { code: "validation.precondition_failed", message: "Some of what you used is not open to everyone this task is for.", details: { reason: "not_open_to_everyone" } } };
         return { task: { id: `tsk_${++task}` } };
+      }
       case "tasks.transition":
         return { task: { id: i["taskId"] } };
       case "tasks.update":

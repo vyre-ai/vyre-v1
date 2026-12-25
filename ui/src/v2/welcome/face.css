@@ -1,0 +1,8 @@
+/* The face step: arrows beside the head and the body, dots for the colour. From prototypes/next-first-agent. */
+.v2-welcome .ar{position:absolute;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink3);transition:background .15s}
+.v2-welcome .ar:hover{background:var(--hover);color:var(--ink)}.v2-welcome .ar svg{width:20px;height:20px}
+.v2-welcome .ar.l{left:calc(50% - 176px)}.v2-welcome .ar.r{right:calc(50% - 176px)}.v2-welcome .ar.hd{bottom:166px}.v2-welcome .ar.bd{bottom:62px}
+.v2-welcome .dots{display:flex;gap:2px;margin-top:12px;flex-wrap:wrap;justify-content:center}
+.v2-welcome .dots button{width:30px;height:34px;display:grid;place-items:center}.v2-welcome .dots i{width:18px;height:18px;border-radius:50%;transition:transform .15s,box-shadow .15s}
+.v2-welcome .dots button:hover i{transform:scale(1.15)}.v2-welcome .dots [aria-pressed=true] i{box-shadow:0 0 0 2.5px var(--main),0 0 0 4.5px var(--ink)}
+@media (max-width:560px){.v2-welcome .ar.l{left:-4px}.v2-welcome .ar.r{right:-4px}.v2-welcome .dots{max-width:200px;gap:2px 4px}}

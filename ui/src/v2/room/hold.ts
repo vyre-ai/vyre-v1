@@ -7,11 +7,17 @@ import type { Recipient } from "../../../../lib/outward.ts";
 import { planLine } from "../../../../lib/later-words.ts";
 import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
 import type { SurfaceData } from "../surface.ts";
-import type { KeyBind, KeyRead, RawHold } from "./queries.ts";
+import type { AccessNeed, KeyNeed, KeyBind, KeyRead, RawHold } from "./queries.ts";
 
 export interface HoldView {
+  /** a key an agent is missing: the card is the Vault's request, not an approval */
+  need?: KeyNeed;
+  /** somebody asks for access, and this person may decide */
+  access?: AccessNeed;
   /** already decided: the card is not shown */
   closed?: boolean;
+  /** the one line that stays in the chat once it is answered */
+  result?: string;
   /** the card's first line: who wants to do what */
   question: string;
   what: string;

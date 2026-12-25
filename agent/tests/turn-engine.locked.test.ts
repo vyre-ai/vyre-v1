@@ -105,31 +105,54 @@ test("a host that never learns of the unlock still tries again, once, on the nex
   assert.equal(engine.turns("T").at(-1)?.state, "completed");
 });
 
-test("three failures of one reason park the chat: automated messages fold in, a person's own message gets through after a minute", async () => {
-  let t = 1_000_000;
+test("three failures of one reason hold work that starts by itself; a person's own message is tried at once, every time, and Try again lets the held work go", async () => {
   const boom = [{ type: "error" as const, code: "provider.network", message: "no route" }];
-  const p = scriptedProvider({ script: () => boom });
+  let ok = false;
+  const p = scriptedProvider({ script: () => (ok ? say : boom) });
   const engine = createTurnEngine({
     holder: "host:s",
     openSession: p.openSession,
     resolveAccount: async () => account(),
-    now: () => t,
+    now: () => 1_000_000,
   });
   engine.openThread(thread());
   const usr = { kind: "person" as const, id: "usr_dana" };
-  for (let i = 1; i <= 3; i++) {
-    engine.receive({ threadId: "T", author: usr, body: `m${i}` });
+  const write = async (body: string): Promise<void> => {
+    engine.receive({ threadId: "T", author: usr, body });
     await engine.idle("T");
-    t += 1000;
-  }
-  assert.equal(p.sessions.length, 3);
-  engine.receive({ threadId: "T", author: usr, body: "again" });
+  };
+  const wake = async (): Promise<void> => {
+    engine.wake("T", "intake", { about: "test", from: "usr_dana" });
+    await engine.idle("T");
+  };
+  const failed = (): number => engine.turns("T").filter((t) => t.state === "failed").length;
+  for (let i = 1; i <= 3; i++) await write(`m${i}`);
+  assert.equal(failed(), 3);
+  await wake();
+  assert.equal(p.sessions.length, 3, "a wake starts nothing while the same failure repeats");
+  await write("again");
+  await write("and again");
+  assert.equal(failed(), 5, "each message is tried at once and says how it ended: none is dropped without a word");
+  await wake();
+  assert.equal(p.sessions.length, 5, "work that starts by itself is held again after each of them");
+  ok = true;
+  engine.personTries("T", "intake");
+  await wake();
+  assert.equal(engine.turns("T").at(-1)?.state, "completed", "the person pressed Try again: the held work runs");
+});
+
+test("Try again does not open what waits for a locked Vault", async () => {
+  const p = scriptedProvider({ script: () => locked });
+  const engine = createTurnEngine({
+    holder: "host:s",
+    openSession: p.openSession,
+    resolveAccount: async () => account(),
+  });
+  engine.openThread(thread());
+  engine.receive({ threadId: "T", author: person, body: "first" });
   await engine.idle("T");
-  assert.equal(p.sessions.length, 3, "parked: no fourth attempt inside a minute");
-  t += 61_000;
-  engine.receive({ threadId: "T", author: usr, body: "after a minute" });
-  await engine.idle("T");
-  assert.equal(p.sessions.length, 4, "the person's own message tries once more");
+  engine.personTries("T", "intake");
+  assert.equal(engine.parkedLocked().length, 1, "it still waits for the Vault, once");
 });
 
 test("a turn that meets a closed pool is not failed: it waits in the queue and the worker stops", async () => {

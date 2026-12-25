@@ -51,6 +51,7 @@ type Out = {
     health?: "on" | "risk" | "off" | "hold" | "done";
     healthSetBy?: string;
     healthSetAt?: number;
+    mark?: "folder" | "globe" | "phone" | "mail" | "chat" | "calendar" | "chart" | "money" | "cart" | "people" | "building" | "scales" | "book" | "pen" | "camera" | "code" | "wrench" | "truck" | "heart" | "rocket" | "star" | "flag";
     archivedAt?: number;
   };
 };
@@ -83,6 +84,7 @@ type Out = {
       "healthSetBy": "usr_a1b2c3",
       "lateTasks": 1,
       "lead": "usr_a1b2c3",
+      "mark": "folder",
       "memberCount": 1,
       "openTasks": 1,
       "projectId": "prj_a1b2c3",

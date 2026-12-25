@@ -9,10 +9,7 @@ export { PhoneSlot } from "./phone-slot.ts";
 export interface Env extends AppleEnv {
   /** 32 random bytes, base64url: what tickets are locked with */
   TICKET_KEY: string;
-  PHONES: {
-    idFromName(name: string): unknown;
-    get(id: never): { fetch(url: string, init: RequestInit): Promise<Response> };
-  };
+  PHONES: { idFromName(name: string): unknown; get(id: never): { fetch(url: string, init: RequestInit): Promise<Response> } };
   /** Cloudflare's rate limiter, when bound */
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
@@ -27,8 +24,7 @@ const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 const B64 = /^[A-Za-z0-9_-]+$/;
 const COLLAPSE = /^[A-Za-z0-9_-]{1,64}$/;
 
-const reply = (status: number, body: Record<string, unknown>): Response =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const reply = (status: number, body: Record<string, unknown>): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const bad = (): Response => reply(400, { error: "bad_request" });
 
 type Fields = Record<string, unknown>;
@@ -54,11 +50,7 @@ function phoneOf(body: Fields): Phone | null {
   return env === "production" || env === "sandbox" ? { token, env, server } : null;
 }
 
-async function slot(
-  env: Env,
-  phone: { env: string; token: string },
-  op: Fields,
-): Promise<{ status: number; body: Fields }> {
+async function slot(env: Env, phone: { env: string; token: string }, op: Fields): Promise<{ status: number; body: Fields }> {
   const id = env.PHONES.idFromName(await sha256(`${phone.env}\n${phone.token}`));
   const res = await env.PHONES.get(id as never).fetch("https://phone/op", { method: "POST", body: JSON.stringify(op) });
   return { status: res.status, body: (await res.json()) as Fields };
@@ -82,14 +74,12 @@ type Signed = { fields: Fields; ticket: Ticket; nonce: string; at: number };
 /** A message signed by the server its ticket names, fresh enough to act on; otherwise the refusal. */
 async function fromServer(env: Env, path: string, body: Fields, now: number): Promise<Signed | Response> {
   const { message, signature } = body;
-  if (!only(body, ["message", "signature"]) || typeof message !== "string" || typeof signature !== "string")
-    return bad();
+  if (!only(body, ["message", "signature"]) || typeof message !== "string" || typeof signature !== "string") return bad();
   const fields = await parse(message);
   if (!fields || typeof fields.ticket !== "string") return bad();
   const ticket = await openTicket(env.TICKET_KEY, fields.ticket);
   if (!ticket) return reply(403, { error: "refused" });
-  if (!(await verifySigned(fromB64url(ticket.server), fromB64url(signature), `vyre-push-v1\n${path}\n${message}`)))
-    return reply(403, { error: "refused" });
+  if (!(await verifySigned(fromB64url(ticket.server), fromB64url(signature), `vyre-push-v1\n${path}\n${message}`))) return reply(403, { error: "refused" });
   const { at, nonce } = fields;
   if (typeof at !== "number" || typeof nonce !== "string" || !NONCE.test(nonce)) return bad();
   if (Math.abs(now - at) > MAX_SKEW_MS) return reply(409, { error: "stale" });
@@ -100,12 +90,10 @@ async function fromServer(env: Env, path: string, body: Fields, now: number): Pr
 function noticeOf(fields: Fields): { packet?: string; kind: string; collapse?: string; badge?: number } | null {
   const { packet, kind = "open", collapse, badge } = fields;
   if (!only(fields, ["ticket", "at", "nonce", "packet", "kind", "collapse", "badge"])) return null;
-  if (packet !== undefined && (typeof packet !== "string" || packet.length > MAX_PACKET || !B64.test(packet)))
-    return null;
+  if (packet !== undefined && (typeof packet !== "string" || packet.length > MAX_PACKET || !B64.test(packet))) return null;
   if (typeof kind !== "string" || !APNS_KINDS.includes(kind)) return null;
   if (collapse !== undefined && (typeof collapse !== "string" || !COLLAPSE.test(collapse))) return null;
-  if (badge !== undefined && (typeof badge !== "number" || !Number.isInteger(badge) || badge < 0 || badge > 9999))
-    return null;
+  if (badge !== undefined && (typeof badge !== "number" || !Number.isInteger(badge) || badge < 0 || badge > 9999)) return null;
   return { packet, kind, collapse, badge };
 }
 
@@ -116,14 +104,7 @@ async function send(env: Env, body: Fields, io: Io): Promise<Response> {
   if (!notice) return bad();
   const { server, id } = m.ticket;
   if (await limited(env, `send ${server}`)) return reply(429, { error: "slow_down" });
-  const admitted = await slot(env, m.ticket, {
-    op: "admit",
-    server,
-    id,
-    nonce: m.nonce,
-    until: m.at + MAX_SKEW_MS,
-    now: io.now(),
-  });
+  const admitted = await slot(env, m.ticket, { op: "admit", server, id, nonce: m.nonce, until: m.at + MAX_SKEW_MS, now: io.now() });
   if (admitted.status !== 200) return reply(admitted.status, admitted.body);
   const answer = await sendToApple(env, io, m.ticket, notice);
   if (answer === "not_set_up") return reply(503, { error: "not_set_up" });
@@ -162,8 +143,6 @@ export async function handle(req: Request, env: Env, io: Io): Promise<Response> 
   return reply(404, { error: "not_found" });
 }
 
-export default {
-  // standard-ok: Cloudflare reads a Worker through its default export
-  fetch: (req: Request, env: Env): Promise<Response> =>
-    handle(req, env, { now: realClock.now, fetch: (url, init) => fetch(url, init) }),
+export default { // standard-ok: Cloudflare reads a Worker through its default export
+  fetch: (req: Request, env: Env): Promise<Response> => handle(req, env, { now: realClock.now, fetch: (url, init) => fetch(url, init) }),
 };

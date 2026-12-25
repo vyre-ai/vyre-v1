@@ -1,4 +1,4 @@
-// What the keys do in the room: send from the field, walk the thread menu, Escape.
+// What the keys do in the room: send and stop from the field, walk the thread menu, Escape.
 import { step } from "./model.ts";
 import type { Focus, Room } from "./room.ts";
 import type { RoomState } from "./view.ts";
@@ -8,6 +8,7 @@ export interface KeyDeps {
   rows(): string[];
   repaint(): void;
   send(text: string): void;
+  stop(): void;
   open(id: string): void;
   focus(f: Focus): void;
 }
@@ -17,12 +18,19 @@ export function createKeys(d: KeyDeps): Room["key"] {
   return (scope, key, mods = {}) => {
     if (scope === "field") {
       if (key === "Enter" && !mods.shift && !mods.composing) {
+        // a key held a moment too long must not count as the second Enter, which cuts the running work
+        if (mods.repeat) return true;
         d.send(state.draft);
         return true;
       }
       if (key === "Escape" && state.pop) {
         state.pop = null;
         repaint();
+        return true;
+      }
+      // Esc stops the work, as the send button does; not when it is closing something else or only finishing a word
+      if (key === "Escape" && !mods.composing && !state.menu.open && !state.chat && !state.msg?.menu && (state.view?.live ?? state.live)) {
+        if (!mods.repeat) d.stop();
         return true;
       }
       return false;

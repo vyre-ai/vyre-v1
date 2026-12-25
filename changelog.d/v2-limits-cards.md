@@ -1,0 +1,1 @@
+- In a chat, an agent's question to turn its tools on can be answered where it was asked, and anything the chat cannot draw yet shows as one quiet line.

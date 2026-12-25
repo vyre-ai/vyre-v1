@@ -129,6 +129,7 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
       allowedPaths: readonly string[];
       allowedMethods: readonly string[];
       allowedPlaces: readonly string[];
+      signinNo?: string;
     }
   >();
   const source: ValueSource = {
@@ -141,6 +142,7 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
           allowedPaths: r.allowedPaths ?? [],
           allowedMethods: r.allowedMethods ?? [],
           allowedPlaces: r.allowedPlaces ?? [],
+          ...(r.signinNo ? { signinNo: r.signinNo } : {}),
         });
       return r;
     },
@@ -220,6 +222,9 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
                 env: { ...spec.env, ...env },
                 ...(edge.length > 0 ? { edge } : {}),
                 ...(signinBack ? { signinBack } : {}),
+                ...(credHandle !== undefined && seen.get(credHandle)?.signinNo
+                  ? { signinNo: seen.get(credHandle)!.signinNo! }
+                  : {}),
               });
             } catch (e) {
               got.failure = e;

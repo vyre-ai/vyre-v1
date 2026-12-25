@@ -1,4 +1,4 @@
-import { QUIET_MS, isOwnAction } from "./quiet-reads.ts";
+import { QUIET_MS, createChatHold, isOwnAction } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { createSharedReads } from "./shared-reads.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
@@ -396,11 +396,13 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   // the same read asked twice while a page opens is one request (shared-reads.ts)
   const shared = createSharedReads({ read: reach, isRead: (cap) => reads?.has(cap) === true });
   // A 401 means signed out (once, to sign-in): it is never a failure state a screen reacts to by asking again.
+  const chatHold = createChatHold();
   const hooks = createRemoteScreenHooks({
     screens,
     read: (cap, input) => shared.read(cap, input),
     ignoreError: (e) => e instanceof CapError && e.status === 401,
     quietMs: QUIET_MS,
+    held: chatHold.left,
     // what this device kept is drawn at once and read again; an answer the Space refuses (access taken away, the thing gone) is dropped, one it could not be asked about stays
     ...(o.kept ? { kept: o.kept } : {}),
     refused: refusedBySpace,
@@ -482,7 +484,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
     let r: unknown;
     try {
-      if (!reads?.has(cap)) shared.drop();
+      if (!reads?.has(cap)) {
+        chatHold.begin(cap);
+        shared.drop();
+      }
       r = await shared.read(cap, input, opts);
     } catch (e) {
       // nothing somebody may no longer open stays on this device
@@ -700,10 +705,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   // every click that opens something goes through this one door, and reach decides: the Console page or the item must be one this person can open (shell/reach/target.ts)
-  const links = createLinkPolicy({
-    call: (cap, input) => shared.read(cap, input),
-    ...(o.notice ? { flash: o.notice } : {}),
-  });
+  const links = createLinkPolicy({ call: (cap, input) => shared.read(cap, input), ...(o.notice ? { flash: o.notice } : {}) });
   const judging: Judge = {
     links,
     viewer: () => ({ id: me.id, spaceId: space.id, ...(livePerms ? { perms: livePerms } : {}) }),
@@ -812,7 +814,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         now: o.now ?? Date.now,
       }),
     screens: hooks,
-    changes: { subscribe: (l) => hooks.onInvalidate(l), quietMs: QUIET_MS },
+    changes: { subscribe: (l) => hooks.onInvalidate(l), quietMs: QUIET_MS, held: chatHold.left },
     turns,
     frames: {
       subscribe: (l) => {
@@ -997,6 +999,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
 
   // the chats whose agents (or helpers left running in the background) work now: the tab strip marks their tabs
   const stopWorking = watchWorking({
+    personal: space.kind === "personal",
     call: (cap, input) => call(cap, input),
     onInvalidate: (l) => hooks.onInvalidate(l),
   });

@@ -60,12 +60,7 @@ export interface PeopleDeps {
   /** somebody left by themselves and an automation of theirs could not be handed on: it is tried again until it is */
   leftBehind?(person: string): void;
   /** The license's places (license-places.ts). */
-  places?: {
-    full(role: string): number | null;
-    toInvite(role: string): number | null;
-    fullFor(personId: string): number | null;
-    fullForGuests(personIds: readonly string[]): number | null;
-  };
+  places?: { full(role: string): number | null; toInvite(role: string): number | null; fullFor(personId: string): number | null; fullForGuests(personIds: readonly string[]): number | null };
   /** GitHub sign-in; omitted: identity answers that it is not set up on this server */
   github?: GithubOAuth | null | (() => GithubOAuth | null);
   /** what connecting GitHub and signing in with GitHub hand each other (seams/github-tickets.ts) */
@@ -443,20 +438,13 @@ export function createPeopleExtras(
       const tried = new Set<string>();
       let moved = 0;
       for (;;) {
-        const owned = await ifLive<{ automations?: { ids?: string[] } }>(
-          d.call("automations.owned_by", { person }, as),
-          {},
-        );
+        const owned = await ifLive<{ automations?: { ids?: string[] } }>(d.call("automations.owned_by", { person }, as), {});
         const next = (owned.automations?.ids ?? []).filter((id) => !tried.has(id));
         if (next.length === 0) return moved;
         for (const id of next) {
           tried.add(id);
           const step = (at: "rest" | "row") =>
-            d.call(
-              "automations.reassign_owned",
-              { person, kind: "automations", action: "reassign", to, id, step: at },
-              as,
-            );
+            d.call("automations.reassign_owned", { person, kind: "automations", action: "reassign", to, id, step: at }, as);
           try {
             await step("rest");
             await d.call("access.transfer_ownership", { resource: { type: "automation", id }, from: person, to }, as);
@@ -487,8 +475,7 @@ export function createPeopleExtras(
     };
     return {
       /** before the plan: agents only some people know go to who is left among those people */
-      handOnClosedAgents: (personId: string, missed?: () => void) =>
-        handOnClosedAgents({ ...d, ...(missed ? { missed } : {}) }, personId, strict),
+      handOnClosedAgents: (personId: string, missed?: () => void) => handOnClosedAgents({ ...d, ...(missed ? { missed } : {}) }, personId, strict),
       /** how many private agents pause when the person goes. The number is all an admin is told */
       async pausesPrivate(personId: string): Promise<number> {
         try {
@@ -561,21 +548,12 @@ export function createPeopleExtras(
             { heirs: {} },
           );
           for (const [id, next] of Object.entries(heirs))
-            await d.call(
-              "access.transfer_ownership",
-              { resource: { type: "channel", id }, from: personId, to: next },
-              as,
-            );
-          return Number(
-            await ifLive<unknown>(d.call("chat.reassign_owned", { person: personId, kind, action, to, heirs }, as), 0),
-          );
+            await d.call("access.transfer_ownership", { resource: { type: "channel", id }, from: personId, to: next }, as);
+          return Number(await ifLive<unknown>(d.call("chat.reassign_owned", { person: personId, kind, action, to, heirs }, as), 0));
         }
         if (kind === "files" && action === "reassign" && to) {
           // who may open a thing is access's answer: it hears of the new owner first, and Files' own rows go last, so a second try finds what is left
-          const resources = await ifLive<Array<{ type: string; id: string }>>(
-            d.call("files.owned_things", { person: personId }, as),
-            [],
-          );
+          const resources = await ifLive<Array<{ type: string; id: string }>>(d.call("files.owned_things", { person: personId }, as), []);
           if (resources.length) await d.call("access.transfer_ownership", { resources, from: personId, to }, as);
           return reassign(module);
         }
@@ -595,21 +573,15 @@ export function createPeopleExtras(
     };
   };
   // the chat module answers for its own chats and channels, as the person (a host call: d.call here is not the capability pipeline). A failure of the call is an error, never "not visible".
-  const chatOpens = async (
-    who: { kind: "person" | "agent" | "service"; id: string },
-    r: { type: "thread" | "channel"; id: string },
-  ): Promise<boolean> =>
-    !guestKeptOut(d.access(), who.id, r, d.now()) &&
-    (await d.call("chat.visible_to_me", r, { principal: who })) === true;
-  const chatSees = (personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean> =>
-    chatOpens({ kind: "person", id: personId }, r);
+  const chatOpens = async (who: { kind: "person" | "agent" | "service"; id: string }, r: { type: "thread" | "channel"; id: string }): Promise<boolean> =>
+    !guestKeptOut(d.access(), who.id, r, d.now()) && (await d.call("chat.visible_to_me", r, { principal: who })) === true;
+  const chatSees = (personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean> => chatOpens({ kind: "person", id: personId }, r);
   const extras: Record<string, Record<string, unknown>> = {
     identity: {
       ...(d.places ? { places: d.places } : {}),
       ...(d.recoveryCommit ? { recoveryCommit: d.recoveryCommit } : {}),
       signInPolicy: { current: currentSignInPolicy, methods: signInMethods },
-      signedIn: (person: string, device: string, sessionId: string): boolean =>
-        signedInDevice(d.db, person, device, sessionId),
+      signedIn: (person: string, device: string, sessionId: string): boolean => signedInDevice(d.db, person, device, sessionId),
       spaceOwner,
       directory,
       // a person the access projection does not know as active gets no session, whatever proves who they are; the one exception is the call that creates the person (the account comes first, the principal event commits with the call)
@@ -784,8 +756,10 @@ export function createPeopleExtras(
           }
           return null;
         },
-        opens: async (who: { kind: "person" | "agent" | "service"; id: string }, threadId: string): Promise<boolean> =>
-          chatOpens(who, { type: "thread", id: threadId }),
+        opens: async (
+          who: { kind: "person" | "agent" | "service"; id: string },
+          threadId: string,
+        ): Promise<boolean> => chatOpens(who, { type: "thread", id: threadId }),
       },
     },
   };
@@ -826,9 +800,7 @@ export function createPeopleExtras(
       const person = ctx.principal.id;
       return {
         ...base,
-        handMyAgentsTo: async (
-          to: string,
-        ): Promise<{ count: number; names: string[]; stayed: string[]; unknown?: true }> => {
+        handMyAgentsTo: async (to: string): Promise<{ count: number; names: string[]; stayed: string[]; unknown?: true }> => {
           const mine = ownedFor(undefined);
           let unknown = false;
           try {
@@ -842,10 +814,7 @@ export function createPeopleExtras(
           } finally {
             // after the agents, so an automation that asks one of them finds it with its new owner; and also when the agents failed
             await mine.apply(person, "automations", "reassign", to).catch((e: unknown) => {
-              d.warn?.("people: the automations of a person who leaves could not be handed on", {
-                person,
-                code: codeOf(e),
-              });
+              d.warn?.("people: the automations of a person who leaves could not be handed on", { person, code: codeOf(e) });
               d.leftBehind?.(person);
             });
           }

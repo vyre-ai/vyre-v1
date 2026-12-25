@@ -44,6 +44,7 @@ type In = {
       person?: string;
       threadId?: string;
     };
+    once?: string;
   };
   unknown?: boolean;
   peek?: boolean;
@@ -146,6 +147,7 @@ type Out = {
       "defHash": "example",
       "filled": true,
       "nodeId": "example",
+      "once": "example",
       "wrote": {
         "agentId": "example",
         "person": "example",

@@ -108,3 +108,19 @@ test("a license that is over says when it ended, not when it ends", async () => 
     assert.ok(!w.includes(", ends"), state);
   }
 });
+
+test("one person on their own computer sees nothing about a license", async () => {
+  const { el } = await open({ state: "free", notice: null, sends: SENDS });
+  assert.ok(!words(el).includes("License"), words(el).slice(-400));
+  assert.ok(!el.innerHTML.includes('data-in="liccode"'));
+});
+
+test("somebody who came to enter a code finds the field already open", async () => {
+  const { el } = await open(base, undefined, ["still", "page=general", "license"]);
+  assert.match(el.innerHTML, /data-in="liccode"/);
+});
+
+test("a free person who pressed Enter a license code gets the field, not an empty page", async () => {
+  const { el } = await open({ state: "free", notice: null, sends: SENDS }, undefined, ["still", "page=general", "license"]);
+  assert.match(el.innerHTML, /data-in="liccode"/);
+});

@@ -610,3 +610,8 @@ test("engine.spend_limit says whose limit was used in the server's own words, an
   assert.equal(v.block.data.retryable, true);
   assert.equal(v.block.data.cause, undefined);
 });
+
+test("the engine's own words are the reason, when the server sends them", () => {
+  const view = statusView({ type: "turn_status", id: "b1", v: 1, data: { state: "failed", turnId: "trn_1", code: "engine.cli_error", said: "No conversation found." } } as never);
+  assert.equal(view.kind === "error" ? (view.block.data as { cause?: string }).cause : "", "No conversation found.");
+});

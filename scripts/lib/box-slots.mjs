@@ -21,8 +21,18 @@ const holder = (f) => {
   }
 };
 
-/** Waits for a free place and gives back the function that frees it. A place whose process is gone counts as free. */
-export async function takeSlot({ dir = process.env.VYRE_TEST_SLOTS || DIR, every = 150, clock = realClock } = {}) {
+const LEFT = 10_000; // a number is written the moment its place is made: one still empty after this was left by a full disk or a stop
+const leftEmpty = (f, now) => {
+  try {
+    const s = fs.statSync(f);
+    return s.size === 0 && now - s.mtimeMs > LEFT;
+  } catch {
+    return false; // gone
+  }
+};
+
+/** Waits for a free place and gives back the function that frees it. A place whose process is gone, or that was left empty, counts as free. */
+export async function takeSlot({ dir = process.env.VYRE_TEST_SLOTS || DIR, every = 150, clock = realClock, write = fs.writeSync } = {}) {
   let max;
   try {
     max = dir === "off" ? 0 : Number(fs.readFileSync(path.join(dir, "max"), "utf8"));
@@ -34,15 +44,24 @@ export async function takeSlot({ dir = process.env.VYRE_TEST_SLOTS || DIR, every
   const tryTake = () => {
     for (let i = 0; i < max; i++) {
       const f = path.join(dir, `slot-${i}`);
+      let fd;
       try {
-        fs.writeFileSync(f, String(process.pid), { flag: "wx" });
-        mine.push(f);
-        return true;
+        fd = fs.openSync(f, "wx");
       } catch (e) {
         if (e.code !== "EEXIST") return true; // the folder went away or is full: never stand in the way of a test
         const pid = holder(f);
-        if (pid > 0 && !alive(pid)) fs.rmSync(f, { force: true });
+        if (pid > 0 ? !alive(pid) : leftEmpty(f, clock.now())) fs.rmSync(f, { force: true });
+        continue;
       }
+      try {
+        write(fd, String(process.pid));
+        mine.push(f);
+      } catch {
+        fs.rmSync(f, { force: true }); // the disk is full: the test runs without a place, and the place stays free for the next
+      } finally {
+        fs.closeSync(fd);
+      }
+      return true;
     }
     return false;
   };

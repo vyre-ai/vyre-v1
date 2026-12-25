@@ -1,7 +1,8 @@
 // Read: the feed, one post with what is above and under it, and the post as the contract returns it.
 import { given, raise, reach, visible } from "../projections.ts";
-import type { ForumCtx, Place, PostRow } from "../projections.ts";
+import type { ForumCtx, Place, PostRow, Reach } from "../projections.ts";
 import { matching } from "../match.ts";
+import { choicesOut } from "./choices.ts";
 import { filesOf } from "./files.ts";
 import { skillOn } from "./teach.ts";
 
@@ -18,6 +19,7 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
   const names = [...new Set(reactions.map((x) => x.reaction))];
   const files = filesOf(ctx, r.id);
   const skill = skillOn(ctx, r, withText);
+  const choices = choicesOut(ctx, r.id);
   return {
     postId: r.id,
     rootId: r.root_id,
@@ -35,6 +37,7 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
     createdAt: r.created_at,
     ...(files.length ? { files } : {}),
     ...(skill ? { skill } : {}),
+    ...(choices ? { choices } : {}),
     reactions: names.map((reaction) => {
       const who = reactions.filter((x) => x.reaction === reaction).map((x) => x.by_id);
       return { reaction, count: who.length, mine: who.includes(ctx.principal.id), who };
@@ -65,6 +68,15 @@ function rootsWith(ctx: ForumCtx, q: string): string[] {
   return [...threads].filter(([, text]) => words.every((w) => text.includes(w))).map(([id]) => id);
 }
 
+/** The part of a query that leaves out every post the caller may not read. */
+export function readable(ctx: ForumCtx, may: Reach): { where: string; args: unknown[] } {
+  const used = ctx.db.all("SELECT DISTINCT project_id AS id FROM forum_post WHERE place = 'project'") as { id: string }[];
+  return {
+    where: "((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))",
+    args: [may.everyone ? 1 : 0, may.me, JSON.stringify(used.map((p) => p.id).filter(may.project))],
+  };
+}
+
 /** Posts, the one with the newest answer first. What the caller may not see is left out in the query, so a page is always full. */
 export async function feed(
   ctx: ForumCtx,
@@ -73,13 +85,9 @@ export async function feed(
   const may = await reach(ctx);
   if (input.projectId !== undefined && !may.project(input.projectId))
     raise(ctx, "validation.not_found", "There is no such project.");
-  const used = ctx.db.all("SELECT DISTINCT project_id AS id FROM forum_post WHERE place = 'project'") as { id: string }[];
-  const mine = used.map((p) => p.id).filter(may.project);
-  const where = [
-    "parent_id IS NULL",
-    "((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))",
-  ];
-  const args: unknown[] = [may.everyone ? 1 : 0, may.me, JSON.stringify(mine)];
+  const open = readable(ctx, may);
+  const where = ["parent_id IS NULL", open.where];
+  const args: unknown[] = [...open.args];
   if (input.place !== undefined) {
     where.push("place = ?");
     args.push(input.place);

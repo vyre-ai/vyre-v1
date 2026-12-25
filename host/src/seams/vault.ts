@@ -5,6 +5,7 @@ import { inTestRunner, isNativeFetch } from "../test-mode.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { CtxSeed, InvokeResult } from "../invoke.ts";
 import { fail } from "../routes/errors.ts";
+import { isChatModel } from "../../../lib/chat-model.ts";
 import { OPENCODE_SESSION, vyreUserAgent } from "../../../lib/user-agent.ts";
 
 export type VaultInvoke = (cap: string, input: unknown, seed: CtxSeed) => Promise<InvokeResult>;
@@ -167,8 +168,12 @@ export function createProviderProbe(
   function ids(list: string, key: string) {
     return (j: unknown): string[] => {
       const rows = (j as Record<string, unknown> | null)?.[list];
+      // a model that can not chat is left out here, so no list anywhere offers it
       return Array.isArray(rows)
-        ? rows.map((r) => String((r as Record<string, unknown>)[key] ?? "")).filter(Boolean)
+        ? rows
+            .map((r) => ({ id: String((r as Record<string, unknown>)[key] ?? ""), row: r }))
+            .filter((m) => m.id !== "" && isChatModel(m.id, m.row))
+            .map((m) => m.id)
         : [];
     };
   }

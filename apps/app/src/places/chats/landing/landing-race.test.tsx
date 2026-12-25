@@ -49,10 +49,9 @@ function world(opts: { assistantRowAfter: number }) {
       fixed[`${id}.${name}`] ??
       (id === "chats.conversation" ? conv.data.screens : side.data.screens).query(id, name, state),
   };
-  const principals: LiveQuery<Principal[]> = {
-    subscribe: () => () => undefined,
-    getSnapshot: () => ({ status: "ready", data: [ME] }),
-  };
+  // one snapshot until it changes, as the real store gives
+  const snapshot = { status: "ready" as const, data: [ME] };
+  const principals: LiveQuery<Principal[]> = { subscribe: () => () => undefined, getSnapshot: () => snapshot };
   const call = async (cap: string, input: unknown): Promise<unknown> => {
     const c = { cap, input: input as Record<string, unknown> };
     calls.push(c);

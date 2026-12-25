@@ -69,7 +69,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
   // a Chrome watch is the person's own: they save, remove, pause and check it from the Watch sheet in Vyre for Chrome (l-chrome2b); an agent lists watches and reports a reading with its tools
   // a Save as a note offer is answered by the person it was offered to (l-learn2): Save makes their own private note, so no agent answers it for them; an agent offers with chat.note_offer.make
   // whether other agents may hand work to an agent is a person's decision with Manage on it (l-share2), never an agent's own
-  // handing an item or a note to another owner is the owner's own act (l-share2); a Talk key and a Talk session are a person's own voice set-up (l-voice21)
+  // handing an item or a note to another owner is the owner's own act (l-share2); a Talk key and a Talk session are a person's own voice set-up (l-voice21), and Read aloud is a person's own press: it spends the Space's voice key
   // how long one turn may run before it stops to ask is a person's rule, never an agent's (engine/handlers/checkpoint.ts)
   // the quiet "Merged" line is left by the person who merged, from the merge record (l-crews), never by an agent
   // what Watchdog keeps an eye on is a person's rule: an agent may read the rules, never add or remove one
@@ -139,8 +139,12 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "notifications.urgent_words.set",
     "plugins.connection.checked",
     "sessions.delete",
+    "sessions.learn", // what a person's old chats say about them is asked for by that person only
+    "sessions.old_work", // the same answer, for their Home
+    "sessions.settle_work", // and which of it they have dealt with is theirs to say
     "talk.connect",
     "talk.disconnect",
+    "talk.read_aloud",
     "talk.session",
     "talk.session_end",
     "talk.space.connect",

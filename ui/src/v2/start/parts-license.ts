@@ -3,7 +3,7 @@
 import type { SurfaceCtx } from "../surface.ts";
 import { esc as E } from "./esc.ts";
 
-export interface LicenseStatus { state: "none" | "active" | "grace" | "lapsed" | "dev"; notice?: string; sends?: string }
+export interface LicenseStatus { state: "none" | "active" | "grace" | "lapsed" | "dev" | "free"; notice?: string; sends?: string }
 export interface Who { roles?: string[]; permissions?: string[] }
 
 export interface LicenseStep {

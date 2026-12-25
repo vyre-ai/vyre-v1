@@ -46,9 +46,10 @@ test("a task action counts as checking only when the tasks check is in front of 
 // Where somebody shut out was tried against each line: that test fails when the action stops refusing the words.
 const PROOF: ReadonlyArray<[file: string, names: RegExp]> = [
   ["test/outside-words-reuse.live.test.ts", /^(chat\.(edit|make_task|noted|post)|threads\.poke)$/],
-  ["test/outside-post.live.test.ts", /^threads\.update$/],
+  ["test/outside-post.live.test.ts", /^threads\.(close|update)$/],
   ["modules/automations/tests/shown-to.test.ts", /^(automations\.(followers\.add|groups\.create|groups\.rename|set_owner)|templates\.save)$/],
   ["modules/tasks/tests/task-words.test.ts", /^tasks\./],
+  ["test/access-reason.live.test.ts", /^access\.request$/],
   ["test/memory-words.live.test.ts", /^memory\.(fact\.correct|page\.put|remember)$/],
 ];
 

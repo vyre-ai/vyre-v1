@@ -37,6 +37,7 @@ import type { DroppedFile } from "../../../../../../ui/src/FileDrop/index.tsx";
 import type { ConversationData } from "../conversation/data.tsx";
 import type { Message } from "../conversation/model.ts";
 import { Glyph } from "../conversation/parts.tsx";
+import { CHANGED_OPEN_LINE, READ_LABEL } from "../conversation/approval.tsx";
 import { useLive } from "../mounts/live.ts";
 import { accessRequestOf, blockView } from "../needsyou/model.ts";
 import { TaskBlock } from "../needsyou/NeedsYou.tsx";
@@ -1430,6 +1431,10 @@ function ActionButtons({
 }): ReactElement | null {
   const [need, setNeed] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  /** The version the person had in front of them: a changed one is allowed only after they said they read it. */
+  const [seen, setSeen] = useState({ id: task.id, digest: task.digest });
+  if (seen.id !== task.id) setSeen({ id: task.id, digest: task.digest });
+  const changed = seen.id === task.id && seen.digest !== task.digest;
   if (!isOpenState(task.state as TaskState))
     return (
       <Text
@@ -1444,21 +1449,34 @@ function ActionButtons({
       setNeed(key);
       return;
     }
-    void run("tasks.act", { action: key, ...(note.trim() ? { note: note.trim() } : {}) });
+    // an Allow says which version the page shows: the server refuses it when the question is another one by now
+    const shown = key === "approve" && task.digest !== undefined ? { digest: task.digest } : {};
+    void run("tasks.act", { action: key, ...shown, ...(note.trim() ? { note: note.trim() } : {}) });
   };
   const buttons: ReactElement[] = [];
   for (const [i, a] of task.actions.entries())
     buttons.push(
-      <Btn
-        key={a.key}
-        label={a.label}
-        primary={i === 0}
-        testID={`task-act-${a.key}`}
-        onPress={() => press(a.key, a.note === "required")}
-      />,
+      changed && a.key === "approve" ? (
+        <Btn
+          key="read"
+          label={READ_LABEL}
+          primary={i === 0}
+          testID="task-act-read"
+          onPress={() => setSeen({ id: task.id, digest: task.digest })}
+        />
+      ) : (
+        <Btn
+          key={a.key}
+          label={a.label}
+          primary={i === 0}
+          testID={`task-act-${a.key}`}
+          onPress={() => press(a.key, a.note === "required")}
+        />
+      ),
     );
   return (
     <View style={st.actionForm}>
+      {changed ? <Text style={st.waiting}>{CHANGED_OPEN_LINE}</Text> : null}
       {need ? (
         <TextInput
           autoFocus
@@ -1487,7 +1505,11 @@ function AnswerBlock({
 }): ReactElement {
   const [own, setOwn] = useState("");
   const q = task.blocks.find((b) => b.type === "question")?.data as
-    | { question?: string; options?: Array<{ key?: string; label?: string; hint?: string } | string>; allowOther?: boolean }
+    | {
+        question?: string;
+        options?: Array<{ key?: string; label?: string; hint?: string } | string>;
+        allowOther?: boolean;
+      }
     | undefined;
   const options = (q?.options ?? []).map((o) => (typeof o === "string" ? { label: o } : o));
   const answered = task.workingNotes["answer"];

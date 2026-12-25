@@ -50,7 +50,7 @@ Requires: nothing.
 - [engine.mcp.oauth_status](../capabilities/engine.mcp.oauth_status.md): Has this remote connection signed in? A yes or no, never the token.
 - [engine.mcp.read](../capabilities/engine.mcp.read.md): Call a tool of an outside tool server or connection (app hub, OAuth server, remote MCP) that only reads, as mcp_tools lists it with readOnly true; a tool that may change things goes through mcp_call
 - [engine.mcp.tools](../capabilities/engine.mcp.tools.md): The MCP servers a chat with this agent connects to and the tools each offers (starts the server in the sandbox if it is not running)
-- [engine.models.list](../capabilities/engine.models.list.md): Models the account can reach; models that the open labels or policy forbid are listed greyed with the reason
+- [engine.models.list](../capabilities/engine.models.list.md): An account's models; forbidden ones greyed, with why
 - [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use with its models, what each can do (tools, images, context), a cost tier (cheap, standard or strong) and whether the probe found it available; for helpers that pick a model across accounts. Reads saved lists and the probe's marks only
 - [engine.my_ai](../capabilities/engine.my_ai.md): What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
 - [engine.my_model.get](../capabilities/engine.my_model.get.md): The caller's own choice of model for one agent. Empty when they use what the agent starts with

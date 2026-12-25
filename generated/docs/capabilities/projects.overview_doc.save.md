@@ -1,6 +1,6 @@
 # projects.overview_doc.save
 
-Save the whole Overview page from the editor, as Markdown (or blocks); baseRev is the revision it was opened at, and a page changed since says so instead of overwriting
+Save the whole Overview page, as Markdown (or blocks); baseRev is the revision it was opened at; a page changed since is not overwritten
 
 | | |
 |---|---|

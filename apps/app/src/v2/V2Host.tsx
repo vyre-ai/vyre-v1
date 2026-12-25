@@ -12,10 +12,12 @@ import { GuestRoute } from "./GuestRoute.tsx";
 import { browserStore } from "../shell/session/stored.ts";
 import { unsentBox } from "../shell/session/unsent-box.ts";
 import { keepIn } from "../../../../ui/src/v2/outbox.ts";
+import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
 import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { forgetBack } from "./older.ts";
 import { FindRoute } from "./FindRoute.tsx";
+import { TalkHost } from "../shell/talk/TalkHost.tsx";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 
 const AddPhone = lazyPart(() => import("../places/settings/AddPhone.tsx").then((m) => ({ default: m.AddPhone })));
@@ -23,27 +25,17 @@ const AddPhone = lazyPart(() => import("../places/settings/AddPhone.tsx").then((
 /** Lifts the app's opening screen (the same mark the v1 shell's first place sets). */
 const lift = (): void => mark("app.usable");
 
-export function V2Host({
-  runtime,
-  onSignOut,
-  onAddSpace,
-  onSwitchSpace,
-}: {
-  runtime: ShellRuntime;
-  onSignOut?: () => void;
-  onAddSpace?: () => void;
-  onSwitchSpace?: (id: string) => void;
-}): ReactElement {
+export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
   useEffect(forgetBack, []);
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
-  useState(() => keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id)));
+  useState(() => {
+    keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id));
+    keepDraftsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "drafts"));
+  });
   useState(() => linkMessagesWith(messageLink));
   const [upgraded] = useState(() =>
-    newLookThisLoad(
-      webUiStateStore().read().lastPlace,
-      (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage,
-    ),
+    newLookThisLoad(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage),
   );
   // a link held by the app (the desktop app's vyre://open) is opened by its address, which the front (front.ts) turns into its 2.0 place or its old page
   useEffect(() => {
@@ -51,9 +43,7 @@ export function V2Host({
       const item = takeOpen();
       if (!item) return;
       const tail = item.at ? `/${encodeURIComponent(item.at)}` : "";
-      (globalThis as { location?: { assign(u: string): void } }).location?.assign(
-        `/open/${item.kind}/${encodeURIComponent(item.id)}${tail}`,
-      );
+      (globalThis as { location?: { assign(u: string): void } }).location?.assign(`/open/${item.kind}/${encodeURIComponent(item.id)}${tail}`);
     };
     open();
     return onOpenHeld(open);
@@ -65,15 +55,10 @@ export function V2Host({
           <GuestRoute onReady={lift} {...(onSignOut ? { onSignOut } : {})} />
         </FindRoute>
       ) : (
-        <>
+        // every surface below can ask for a voice key (huddle, chat); the sheet opens over it
+        <TalkHost rt={runtime}>
           <FindRoute onReady={lift}>
-            <V2Route
-              onReady={lift}
-              {...(onSignOut ? { onSignOut } : {})}
-              {...(onAddSpace ? { onAddSpace } : {})}
-              {...(onSwitchSpace ? { onSwitchSpace } : {})}
-              onAddPhone={() => setAddingPhone(true)}
-            />
+            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} />
           </FindRoute>
           <NewLook show={upgraded} />
           {addingPhone ? (
@@ -84,7 +69,7 @@ export function V2Host({
               onClose={() => setAddingPhone(false)}
             />
           ) : null}
-        </>
+        </TalkHost>
       )}
     </ShellRuntimeProvider>
   );

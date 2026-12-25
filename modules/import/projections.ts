@@ -1,6 +1,7 @@
 // @reads /modules/import/migrations/0001_import.sql
 // @reads /modules/import/migrations/0002_tools.sql
 // @reads /modules/import/migrations/0003_manage.sql
+// @reads /modules/import/migrations/0006_learned.sql
 // Import: sessions, plans and the ports to the modules an import works through (spec 2.9 Lifecycle, 2.10; ARCH 7.4).
 // Flow: a parse stages the source as a session (importId) that expires after 24 hours; suggest_mapping proposes a mapping; preview checks the rows against a record type and keeps the plan it
 // checked under a token; commit writes the rows as an import Run through records.bulk_upsert. Nothing a parse or a preview does changes a record or a record type.
@@ -119,6 +120,13 @@ const AGENT_SESSION = readFileSync(new URL("./migrations/0005_agent_session.sql"
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const LEARNED = readFileSync(new URL("./migrations/0006_learned.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const ready = new WeakSet<object>();
 
 /** Make sure the import tables exist. One cheap probe per handle; the IF NOT EXISTS statements run only when it fails. */
@@ -148,6 +156,11 @@ export function ensure(db: Db): void {
     db.all("SELECT byAgent FROM import_session WHERE importId = ?", "probe");
   } catch {
     for (const stmt of AGENT_SESSION) db.run(stmt);
+  }
+  try {
+    db.all("SELECT owner FROM import_settled WHERE owner = ?", "probe");
+  } catch {
+    for (const stmt of LEARNED) db.run(stmt);
   }
   ready.add(db);
 }

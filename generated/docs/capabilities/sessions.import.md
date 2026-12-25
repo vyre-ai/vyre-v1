@@ -1,6 +1,6 @@
 # sessions.import
 
-Copy previewed local Codex or Claude Code sessions into immutable owner-private Vyre conversations; provider adapters supply visible user and assistant text and, on assistant messages, the tool calls with their one-line summaries and the start of their results (credentials removed)
+Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@ Copy previewed local Codex or Claude Code sessions into immutable owner-private 
 
 ```ts
 type In = {
-  provider: "codex" | "claude_code";
+  provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
   sourceKey: string;
   consent: {
     previewedAt: number;
@@ -68,7 +68,7 @@ type Out = {
   updated: number;
   sessions: Array<{
       conversationId: string;
-      provider: "codex" | "claude_code";
+      provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
       destination: {
         kind: "project" | "imported_sessions";
         projectId?: string;

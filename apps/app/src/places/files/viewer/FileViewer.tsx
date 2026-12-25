@@ -546,14 +546,12 @@ export function FileViewer({ fileId, pane = "main" }: FileViewerProps): ReactEle
   const done = (): void => {
     // only the text on this screen is reviewed; when a newer one came in, it is shown and the person looks again
     const saw = Math.max(version.current, typed.current);
-    void layer
-      .run("files.review", { fileId, version: saw }, "Reviewed. Agents can read the redacted version")
-      .then((ok) => {
-        if (ok) return;
-        setAttempt((n) => n + 1);
-        setRev((x) => x + 1);
-        void layer.reload();
-      });
+    void layer.run("files.review", { fileId, version: saw }, "Reviewed. Agents can read the redacted version").then((ok) => {
+      if (ok) return;
+      setAttempt((n) => n + 1);
+      setRev((x) => x + 1);
+      void layer.reload();
+    });
   };
   const setAccess = (value: Access | null): void => {
     void layer.run(

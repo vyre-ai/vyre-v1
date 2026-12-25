@@ -19,31 +19,16 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
 }
 
 /** A pick is written at once, as the 1.0 app does it, so the next answer already uses it. What the server says afterwards is what stays on screen. */
-export async function chooseBrain(
-  data: SurfaceData,
-  state: RoomState,
-  kind: "model" | "account",
-  id: string,
-  redraw: () => void,
-): Promise<void> {
+export async function chooseBrain(data: SurfaceData, state: RoomState, kind: "model" | "account", id: string, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
   const agent = state.composer?.lead ?? "";
   if (kind === "model") state.model = id;
   else state.account = id;
   redraw();
   if (!thread) return;
-  const provider = (
-    kind === "model"
-      ? state.composer?.models.find((m) => m.id === id)
-      : state.composer?.accounts.find((a) => a.id === id)
-  )?.provider;
+  const provider = (kind === "model" ? state.composer?.models.find((m) => m.id === id) : state.composer?.accounts.find((a) => a.id === id))?.provider;
   try {
-    await data.act("room.brain.set", {
-      thread,
-      agent,
-      ...(kind === "model" ? { model: id, account: state.account } : { account: id }),
-      ...(provider ? { provider } : {}),
-    });
+    await data.act("room.brain.set", { thread, agent, ...(kind === "model" ? { model: id, account: state.account } : { account: id }), ...(provider ? { provider } : {}) });
   } finally {
     await readBrain(data, state, redraw);
   }

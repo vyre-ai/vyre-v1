@@ -29,6 +29,7 @@ test("what covers a person: nothing, then the Space key, then their own key, whi
   const mia = w.as(person("usr_mia"));
   const admin = w.as(person("usr_admin"));
   assert.equal((await h.status(mia, {})).source, "none");
+  assert.equal((await h.status(mia, {})).speaks, false, "no ElevenLabs key: no agent voice");
   assert.equal(await reason(h.session(mia, {})), "no_key");
 
   await spaceConnect(admin);

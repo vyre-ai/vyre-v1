@@ -1,12 +1,13 @@
 // The license places, asked before a change that would give a guest a standing in the Space. host/src/license-places.ts says who takes one.
 import type { AccessCtx, AccessStore, SubjectRef } from "../projections.ts";
 import { EVERYONE, raise } from "../projections.ts";
+import { noPlace } from "../../../lib/words/no-place.ts";
 
 /** Refused when these include guests and there is no place left for them. */
 export function checkPlaces(ctx: AccessCtx, personIds: readonly string[]): void {
   const covered = ctx.places?.fullForGuests(personIds) ?? null;
   if (covered !== null)
-    raise(ctx.trace.traceId, "permission.limit", `All ${covered} places your license covers are taken. Ask Vyre to add more people, or remove someone first.`);
+    raise(ctx.trace.traceId, ...noPlace(covered, `All ${covered} places your license covers are taken. Ask Vyre to add more people, or remove someone first.`));
 }
 
 /** The people a subject stands for: a person, a group\x27s people (Everyone is all of them), or nobody. */

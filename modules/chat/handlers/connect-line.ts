@@ -5,6 +5,7 @@
 import { lineId } from "../../../lib/line-id.ts";
 import { insertMessage, messageBy, raise, threadBy, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
+import { person } from "./people-names.ts";
 import { agentsOf } from "../projections.ts";
 import { deliver } from "./post.ts";
 import { canSpeak, rootOf } from "./may-read.ts";
@@ -70,6 +71,49 @@ export async function connectLine(ctx: ChatCtx, input: { requestId: string }) {
     return m;
   });
   return { messageId: m.id };
+}
+
+/**
+ * A plain key an agent asked for was added or declined by somebody else than the person it works for (another admin): the agent is told in a quiet line that names who did it, never in words put under the asker's name.
+ * The engine tells it in the asker's own words only when the asker answered. Everything here comes from the Vault's own event; the asker must still be able to speak in that chat.
+ */
+export async function keyAnsweredByOther(
+  ctx: ChatCtx,
+  event: {
+    name: string;
+    actor?: string;
+    payload: {
+      requestId?: string;
+      name?: string;
+      service?: string;
+      handle?: string;
+      note?: string;
+      threadId?: string;
+      agentId?: string;
+      asker?: string;
+    };
+  },
+): Promise<string[]> {
+  const { requestId, service, handle, note, threadId, agentId, asker } = event.payload;
+  const by = event.actor;
+  if (service || !requestId || !threadId || !agentId || !asker || !by?.startsWith("usr_") || by === asker) return [];
+  const t = threadBy(ctx.db, threadId);
+  if (!t || !canSpeak({ ...ctx, principal: { kind: "person", id: asker }, actingFor: undefined } as ChatCtx, t)) return [];
+  const root = rootOf(ctx, t);
+  if (![t.id, root.id].some((id) => agentsOf(ctx.db, id).some((a) => a.agentId === agentId))) return [];
+  const added = event.name === "vault.request_fulfilled";
+  const id = lineId(requestId, added ? "added" : "not-added");
+  if (messageBy(ctx.db, id)) return [requestId];
+  const who = oneLine((await person(ctx, by))?.name ?? "") || "Another admin";
+  const key = oneLine((event.payload.name ?? "").replace(/_+/g, " ").replace(/\s+key$/i, ""));
+  const body = added
+    ? `${who} added the ${key} key${handle ? ` as ${handle}` : ""}. Carry on.`
+    : `${who} did not add the ${key} key${note ? `: ${oneLine(note)}` : "."}`;
+  together(ctx, () => {
+    const m = insertMessage(ctx, t.id, { id, author: agentId, kind: "quiet", body });
+    deliver(ctx, t, m, [{ kind: "agent", id: agentId }], { kind: "person", id: asker }, { notify: false, quiet: true });
+  });
+  return [requestId];
 }
 
 export { lineId };

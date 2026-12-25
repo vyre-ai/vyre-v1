@@ -1,4 +1,4 @@
-// A release is cut only on a commit whose browser walks ran green (15 Nov 2026).
+// A release that is not a beta is cut only on a commit whose browser walks ran green (15 Nov 2026; betas since 25 Dec 2026, see walksHold).
 //
 // The `shots` workflow runs the walks that drive the real exported app in a real browser (release-evidence, release-evidence-walks, release-evidence-clicks). The `check` workflow does not run them, so on
 // 15 Nov 2026 rc.27 and rc.28 were cut with `shots` red on every integration push and nobody had read it. `reuse` only looks at main.yml. This lookup finds the finished, green `shots` run that proves the
@@ -6,10 +6,13 @@
 //
 // Which run proves a commit: a finished `shots.yml` run that concluded success, whose head commit is exactly the tagged commit, OR whose head commit has exactly the same tree (a squash merge to main is a new
 // commit with the same files as the integration branch head it was made from; shots never runs on main itself), OR whose head commit comes before the tagged one with nothing but this gate changed since.
-// Every walk job must have succeeded, none skipped: a run dispatched with only some walks skips the others and proves nothing. The one exception (Irfad, 25 Dec 2026): the button check
+// Every walk job must have succeeded, none skipped: a run dispatched with only some walks skips the others and proves nothing. The one exception (Ivan, 25 Dec 2026): the button check
 // (release-evidence-clicks) may be red. It must still have run, and the line names it as not passed. Anything else, including a lookup that failed, means "no run", and the release stops with the reason.
 import { API, getAll, getJson } from "../lib/gh-api.ts";
 import type { GetOptions } from "../lib/gh-api.ts";
+
+/** A beta does not wait for the walks (Ivan, 25 Dec 2026): they run beside it and red there is repaired in the next beta. Every other version waits, also one that can not be read. */
+export const walksHold = (version: string | undefined): boolean => !/^\d+\.\d+\.\d+-beta\.\d+$/.test(version ?? "");
 
 /** The jobs that drive the real app in a browser; each must have succeeded in the run. */
 export const WALK_JOBS: readonly string[] = [

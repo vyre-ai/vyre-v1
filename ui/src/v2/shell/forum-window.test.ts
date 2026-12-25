@@ -181,3 +181,44 @@ t("the notice and its Try again go away once what failed has gone through", () =
     await report({ type: "sent", what: "reply" });
     assert.equal(await h.page.locator(".x7-notice").count(), 0);
   }));
+
+const press = (h: Harness, from: string, target: Record<string, unknown>) => h.page.evaluate(([f, x]) => window.__shell.ctxOf[f as string]?.onOpen(x as never), [from, target] as const);
+
+t("a face in the Forum opens that agent's work, and a post pressed there turns the open Forum to it", () =>
+  withShell(async (h) => {
+    await openForum(h);
+    await press(h, "forum", { kind: "team", id: "agt_1", view: "work" });
+    assert.ok((await log(h)).includes("mount team"));
+    assert.equal(await h.page.evaluate(() => window.__shell.ctxOf["team"]?.view), "work");
+    await press(h, "team", { kind: "forum", at: "pst_7" });
+    assert.equal((await log(h)).at(-1), "update forum id=pst_7");
+    assert.equal((await places(h)).at(-1), "w/forum/at/pst_7");
+    await press(h, "forum", { kind: "team", id: "agt_1", view: "work" });
+    assert.deepEqual((await log(h)).slice(-2), ["update team view=work", "update team id=agt_1"]);
+    assert.equal((await log(h)).filter((l) => l.startsWith("mount")).length, 2, "no window is made twice");
+  }));
+
+t("an agent's open work is in the address: it follows the tabs, a reload opens it, and Back leaves it in one step", () =>
+  withShell(async (h) => {
+    await openForum(h);
+    await press(h, "forum", { kind: "team", id: "agt_1", view: "work" });
+    assert.equal((await places(h)).at(-1), "w/team/agt_1/on/work");
+    const tab = (a: Record<string, unknown>) => h.page.evaluate((x) => window.__shell.ctxOf["team"]?.onAction(x as never), a);
+    await tab({ type: "at", id: "agt_1" });
+    assert.equal((await places(h)).at(-1), "w/team/agt_1");
+    await press(h, "team", { kind: "forum", at: "pst_7" });
+    const before = (await places(h)).length;
+    await press(h, "forum", { kind: "team", id: "agt_1", view: "work" });
+    assert.deepEqual((await places(h)).slice(before), ["w/team/agt_1/on/work"], "one new address, so one press on Back");
+  }));
+
+t("a link to an agent's work, reached through the Team list, opens that agent on Work", () =>
+  withShell(
+    async (h) => {
+      await h.page.waitForSelector('[data-stub="team"]');
+      const said = (await log(h)).filter((l) => l.startsWith("update team")).join(" ");
+      assert.match(said, /id=agt_1/);
+      assert.match(said, /view=work/);
+    },
+    { place: "w/team/at/agt_1/on/work" },
+  ));

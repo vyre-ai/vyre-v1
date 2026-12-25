@@ -6,8 +6,8 @@
 //   2. discovery listed the fixture sessions through the IPC, and the same payload the UI builds imports into the archive (sessions.import, sessions.list, sessions.get);
 //   3. a chat turn runs: the model vendor stand-in is the fake `claude` CLI placed in ~/.local/bin, found on the app's PATH and started by the packaged sidecar under Seatbelt;
 //   4. the app quits and starts again, and the claim, the import and the chat are still there.
-// Licence: an agent only runs in a licensed Space. A development build runs under the development flag. A release build (a tag) refuses that flag and no licence code is given here, so there
-// step 3 proves what a new customer sees instead: the message reaches the agent and the chat says the Space has no licence yet. The turn on the CLI is then proven by development builds only.
+// Licence: one person on their own Mac needs none (host/src/license-free.ts), so a release build (a tag) answers like any other. It refuses the development flag, so there the server must say "free" by
+// itself; a development build runs under the flag.
 // Not covered: a turn on an API-key account. The API drivers have no address override for a hosted provider (a Local model account is the only one with an address), so there is nowhere to point
 // a vendor stand-in at; an API-key account on a CLI engine is refused by account resolution (the account's driver is the API driver).
 import test from "node:test";
@@ -32,7 +32,7 @@ const FAKE_CLI = path.join(REPO, "host/tests/fixtures/fake-cli-driver/fake-cli.m
 // the staged server says which kind of build it is (scripts/release/license-stamp.ts rewrites this file on a tag)
 const RELEASE =
   ON && fs.readFileSync(path.join(path.dirname(APP as string), "..", "Resources", "runtime", "kernel/src/license/build.ts"), "utf8").includes(`kind: "release"`);
-const ANSWER = RELEASE ? "no Vyre license yet" : "Hello from the fake engine.";
+const ANSWER = "Hello from the fake engine.";
 
 const KEYS = {
   personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
@@ -122,13 +122,13 @@ async function until<T>(
   what: string,
   f: () => T | Promise<T> | undefined | false | null,
   ms = 60_000,
-  out: () => string = () => "",
+  out: () => string | Promise<string> = () => "",
 ): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const v = await f();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`not seen in ${ms / 1000} s: ${what}\n${out().slice(-2500)}`);
+    if (Date.now() > end) throw new Error(`not seen in ${ms / 1000} s: ${what}\n${(await out()).slice(-12_000)}`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -222,6 +222,25 @@ const ok = (r: Reply, what: string): any => {
   );
   return r.body.data;
 }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Why an answer never came, for a failure message: the last lines of the chat, then the newest rows of the server's log at any level (a turn that was held or failed is often logged below an error). */
+async function quiet(state: { url: string; token: string }, threadId: string, appOut: string): Promise<string> {
+  const listed = await post(state.url, state.token, "chat.messages.list", { threadId }).catch((e: unknown) => String(e));
+  let rows: string;
+  try {
+    const db = new DatabaseSync(path.join(data, "logs.db"), { readOnly: true });
+    try {
+      rows = (db.prepare("SELECT level, cap, msg, attrs FROM logs ORDER BY id DESC LIMIT 40").all() as { level: number; cap: string | null; msg: string; attrs: string | null }[])
+        .map((r) => `  ${r.level} ${r.cap ?? ""} ${r.msg} ${String(r.attrs ?? "").slice(0, 400)}`)
+        .join("\n");
+    } finally {
+      db.close();
+    }
+  } catch (e) {
+    rows = `  could not be read: ${String(e)}`;
+  }
+  return `the chat:\n${JSON.stringify(listed).slice(-3000)}\nthe server's log, newest first:\n${rows}\napp output (tail):\n${appOut.slice(-2500)}`;
+}
 
 /** What the sidecar left behind, for a failure message: the app's own output (the sidecar's stderr is in it) and the tail of every file the Personal daemon wrote under its logs folder. */
 function diagnostics(appOut: string): string {
@@ -385,14 +404,15 @@ test(
           "claude:44444444-4444-4444-8444-444444444444",
           "codex:11111111-1111-4111-8111-111111111111",
         ].sort(),
-        "the shell found the fixture Claude Code and Codex sessions under the app's HOME (a Claude subagent transcript is not a session of its own: it travels with its parent)",
+        "the shell found the fixture Claude Code and Codex sessions under the app's HOME (a subagent's transcript is an agent's chat: it is neither listed nor carried)",
       );
       const parentRead = (proof.reads as { source: { sessionKey: string }; documents: { namespace: string }[] }[]).find(
         (r) => r.source.sessionKey === "claude:22222222-2222-4222-8222-222222222222",
       );
-      assert.ok(
-        parentRead?.documents.some((d) => d.namespace === "subagent:33333333-3333-4333-8333-333333333333"),
-        "the parent's read carries its subagent transcript",
+      assert.deepEqual(
+        parentRead?.documents.map((d) => d.namespace),
+        ["main"],
+        "the parent's read holds the person's chat only",
       );
       assert.ok(
         proof.sources.every((s: Record<string, unknown>) => !("transcriptPath" in s)),
@@ -511,6 +531,11 @@ test(
         }),
         "chat.start",
       ).thread.threadId as string;
+      assert.equal(
+        ok(await post(state.url, state.token, "license.status"), "license.status").state,
+        RELEASE ? "free" : "dev",
+        "one person on their own Mac needs no license",
+      );
       ok(await post(state.url, state.token, "engine.pool.status"), "engine.pool.status");
       ok(
         await post(state.url, state.token, "chat.post", {
@@ -528,10 +553,10 @@ test(
             await post(state.url, state.token, "chat.messages.list", { threadId: state.chatThread }),
             "chat.messages.list",
           ).messages as { author?: { kind?: string }; body?: string }[];
-          return msgs.some((m) => (RELEASE || m.author?.kind === "agent") && (m.body ?? "").includes(ANSWER));
+          return msgs.some((m) => m.author?.kind === "agent" && (m.body ?? "").includes(ANSWER));
         },
         60_000,
-        first.out,
+        () => quiet(state, state.chatThread, first.out()),
       );
       // The person's own assistant answers too. It was made at the claim, before this AI account existed, and has to hold what any agent holds to read the key and to speak.
       const me = ok(await post(state.url, state.token, "identity.whoami"), "identity.whoami").principal.id as string;
@@ -572,15 +597,14 @@ test(
             await post(state.url, state.token, "chat.messages.list", { threadId: assistantThread }),
             "chat.messages.list (assistant)",
           ).messages as { author?: { kind?: string }; body?: string }[];
-          return msgs.some((m) => (RELEASE || m.author?.kind === "agent") && (m.body ?? "").includes(ANSWER));
+          return msgs.some((m) => m.author?.kind === "agent" && (m.body ?? "").includes(ANSWER));
         },
         60_000,
-        first.out,
+        () => quiet(state, assistantThread, first.out()),
       );
       // The turn's usage is what a CLI turn leaves behind that the spend caps and the usage page read: engine_usage, written through engine.turn.record_usage when the turn ends, which can be just after the
       // reply is posted, so wait for it. (engine.turns.list reads engine_turns, which only the worker capabilities engine.turn.start and finish write; the in-process turn engine that runs a chat turn does not.)
-      // no turn ran on an unlicensed release build, so there is no usage to read
-      const usage = RELEASE || await until(
+      const usage = await until(
         "the CLI turn's usage in engine.usage.query",
         async () => {
           const u = ok(
@@ -650,9 +674,9 @@ test(
       const msgs = ok(
         await post(state.url, state.token, "chat.messages.list", { threadId: state.chatThread }),
         "chat.messages.list after restart",
-      ).messages as { body?: string }[];
+      ).messages as { author?: { kind?: string }; body?: string }[];
       assert.ok(
-        msgs.some((m) => (m.body ?? "").includes(ANSWER)),
+        msgs.some((m) => m.author?.kind === "agent" && (m.body ?? "").includes(ANSWER)),
         "the chat survived the restart",
       );
     } finally {

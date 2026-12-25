@@ -1,0 +1,1 @@
+- The app on your computer asks a far away server half as often: it remembers for ten minutes that it may ask.

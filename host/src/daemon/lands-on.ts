@@ -41,3 +41,16 @@ export async function landsOn(db: Parameters<typeof pageWritten>[0], call: Call,
     return null; // standard-ok: not known counts as a place a guest reads
   }
 }
+
+/** What a goal hangs on and its people: whoever may open one of them, or is one of them, may open the goal. Undefined: no such goal, or it can not be read. */
+export function goalHeld(db: Parameters<typeof pageWritten>[0], goalId: string): readonly string[] | undefined {
+  try {
+    const g = db.all("SELECT owner, helpers, project_id, thread_id, folder_id, root_task_id FROM goals_goal WHERE id = ?", goalId)[0] as Obj | undefined;
+    if (!g) return undefined;
+    // a helper agent shows the goal only to somebody who may see it themselves
+    const helpers = list(JSON.parse(String(g.helpers))).map(rec).filter((h) => h.kind !== "agent").map((h) => h.id);
+    return [g.owner, ...helpers, g.project_id, g.thread_id, g.folder_id, g.root_task_id].filter((x) => x !== null && x !== undefined).map(String);
+  } catch {
+    return undefined; // standard-ok: not known counts as a place a guest reads
+  }
+}

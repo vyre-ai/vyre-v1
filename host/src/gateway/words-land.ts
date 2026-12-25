@@ -40,6 +40,16 @@ export function wordsLand(input: unknown, target: { type: string; id: string | n
   return unknown || target?.type === "space" ? { ...land, partial: true } : land;
 }
 
+/** What a goal hangs on: the ids of its task, project, chat and folder, and the people who own it or help. */
+export type GoalHeld = readonly string[];
+
+/** The words of a goal are read by its people and by whoever may open what it hangs on (canSee, modules/goals/projections.ts). A draft has no task yet, so it is looked up here and not among the things of the company. Null: the goal, or something it hangs on, is not known. */
+export function goalLand(input: unknown, goalId: string, held: GoalHeld | undefined, typeOf: (id: string) => string | undefined, meant?: (words: string) => readonly string[]): WordsLand | null {
+  if (held === undefined || held.some((id) => !SEAT.test(id) && typeOf(id) === undefined)) return null;
+  const land = wordsLand([input, held], { type: "goal", id: goalId }, typeOf, meant);
+  return land && { ...land, places: land.places.filter((x) => x.id !== goalId), partial: true };
+}
+
 /** A page made from a folder, or from one above it, shows what is written there: whoever opens the page reads it. On a page open to the internet, or when the pages can not be read, where the words land is not known. */
 export function withPages(land: WordsLand | null, pagesOn: (id: string) => readonly { id: string; access: string }[]): WordsLand | null {
   if (land === null) return null;

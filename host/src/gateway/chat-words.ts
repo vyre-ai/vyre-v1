@@ -7,10 +7,11 @@ interface Reads {
 }
 type Read = { type: string; id: string | null };
 
-/** The calls that only put words in a chat: a new message, other words in an old one, another title. Each with all it may hold; anything more (a file, a card) may open something to the readers, and keeps the strict question. */
+/** The calls that only put words in a chat: a new message, other words in an old one, another title, what came out of a done thread. Each with all it may hold; anything more (a file, a card) may open something to the readers, and keeps the strict question. */
 const PLAIN: ReadonlyMap<string, { words: string; holds: ReadonlySet<string> }> = new Map([
   ["chat.post", { words: "body", holds: new Set(["threadId", "body", "idempotencyKey"]) }],
   ["chat.edit", { words: "body", holds: new Set(["threadId", "messageId", "body", "idempotencyKey"]) }],
+  ["threads.close", { words: "result", holds: new Set(["threadId", "how", "result", "idempotencyKey"]) }],
   ["threads.update", { words: "title", holds: new Set(["threadId", "title", "idempotencyKey"]) }],
 ]);
 

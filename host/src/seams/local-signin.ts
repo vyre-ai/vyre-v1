@@ -20,6 +20,8 @@ export interface LocalSigninDeps {
   home?: string;
   platform?: string;
   /** Read a file as text; null when it is not there. */
+  /** Whether a sign-in file is there, asked without opening it. */
+  exists?: (file: string) => boolean;
   readFile?: (p: string) => string | null;
   /** The Mac Keychain entry Claude Code keeps its sign-in in; null when there is none. */
   keychain?: (service: string) => string | null;
@@ -117,20 +119,16 @@ export function readLocalSignin(provider: SigninProvider, deps: LocalSigninDeps 
 }
 
 /**
- * Which sign-ins are on this computer: yes or no for each engine, nothing else (never a path, an account name or a value). A sign-in counts when the files the CLI keeps hold a token and a refresh
- * token, the same test readLocalSignin applies when the button is pressed; a CLI that is installed but not signed in has no such file and reads as no. On a Mac Claude Code's Keychain entry is asked
- * about without being read, so asking never shows the Mac's own prompt (reading it stays with the button).
+ * Which sign-ins are on this computer: yes or no for each engine, nothing else. Before the press nothing is opened (guard's decision, 25 Dec): only whether the CLI's sign-in file is there, and on a Mac
+ * whether Claude Code's Keychain entry is, asked without reading it. A file left by someone who has since signed out reads as yes; the press then says so.
  */
 export function localSigninsPresent(deps: LocalSigninDeps = {}): { claudeCode: boolean; codex: boolean } {
-  const codex = readLocalSignin("codex", deps).state === "done";
   const env = deps.env ?? process.env;
   const home = deps.home ?? os.homedir();
-  const read = deps.readFile ?? readText;
-  const dir = str(env["CLAUDE_CONFIG_DIR"]) || path.join(home, ".claude");
-  const file = read(path.join(dir, ".credentials.json"));
-  let claudeCode = false;
-  if (file !== null) claudeCode = readLocalSignin("claude-code", deps).state === "done";
-  else if ((deps.platform ?? process.platform) === "darwin")
-    claudeCode = (deps.keychainHas ?? macKeychainHas)(CLAUDE_KEYCHAIN);
+  const exists = deps.exists ?? fs.existsSync;
+  const codex = exists(path.join(str(env["CODEX_HOME"]) || path.join(home, ".codex"), "auth.json"));
+  const claudeCode =
+    exists(path.join(str(env["CLAUDE_CONFIG_DIR"]) || path.join(home, ".claude"), ".credentials.json")) ||
+    ((deps.platform ?? process.platform) === "darwin" && (deps.keychainHas ?? macKeychainHas)(CLAUDE_KEYCHAIN));
   return { claudeCode, codex };
 }

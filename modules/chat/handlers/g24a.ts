@@ -217,7 +217,7 @@ function listRow(ctx: ChatCtx, t: ThreadRec, asker: string): Record<string, unkn
 
 // ---- close and reopen -------------------------------------------------------------------------------------------------------------------------------
 
-export async function close(ctx: ChatCtx, input: { threadId: string; how?: Closing }) {
+export async function close(ctx: ChatCtx, input: { threadId: string; how?: Closing; result?: string }) {
   const t = load(ctx, input.threadId);
   const how = closingBy(ctx, input.how);
   if (t.closedAt !== undefined) return out(ctx, t.id);
@@ -226,7 +226,7 @@ export async function close(ctx: ChatCtx, input: { threadId: string; how?: Closi
   if (how === "person" && ctx.db.all("SELECT 1 AS x FROM chat_block WHERE thread = ? AND state = 'waiting'", t.id).length > 0) {
     raise(ctx, "validation.bad_input", "Something in this chat still waits for an answer. Answer it first.");
   }
-  markDone(ctx, t, how);
+  markDone(ctx, t, how, input.result);
   return out(ctx, t.id);
 }
 
@@ -612,7 +612,7 @@ export const g24aHandlers = {
   "threads.get": get,
   "threads.open_state": openState,
   "threads.list": list,
-  "threads.close": close,
+  "threads.close": refuseClosedWords(close, (i) => i.result),
   "threads.reopen": reopen,
   "threads.update": refuseClosedWords(update),
   "threads.add_agent": addAgentTo,

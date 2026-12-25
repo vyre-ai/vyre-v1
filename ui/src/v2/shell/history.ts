@@ -63,7 +63,7 @@ export function installHistory(app: App): void {
       /* the same window at another thing inside it */
       had.at = p.at;
       had.target = p.target;
-      app.live.get(had.key)?.surface?.update({ id: p.at ?? had.id ?? "" });
+      app.live.get(had.key)?.surface?.update({ id: p.at ?? had.id ?? "", ...(p.kind === "team" ? { view: p.view ?? "home" } : {}) });
     }
     // Team keeps its own place inside: choosing it again goes back to everyone
     if (at >= 0 && p.surface === "team" && !p.id && !p.at) app.live.get(p.key)?.surface?.update({ id: "" });

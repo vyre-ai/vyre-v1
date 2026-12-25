@@ -33,3 +33,9 @@ test("posting, replying, liking and reading go to the Forum and come back in the
   assert.deepEqual(page.replies[0]!.then, []);
   assert.deepEqual(await data.get("forum.projects", {}), [{ id: "prj_calls", title: "Demo calls" }]);
 });
+
+test("the faces row reads the agents the viewer may see, in the shape the screen draws", async () => {
+  const client: LiveClient = { call: async () => ({ agents: [{ agentId: "agt_otto", name: "Otto", face: "seed", status: "working" }] }) };
+  const data = createLiveProvider(client, maps, createTestClock());
+  assert.deepEqual(await data.get("forum.agents", {}), [{ id: "agt_otto", name: "Otto", status: "working" }]);
+});

@@ -111,6 +111,15 @@ test("a reply guest and a view guest get what the table says from the daemon, an
       200,
       "opens a reply thread",
     );
+    const gone = await reply.call("chat.delete_message", { threadId: t.reply, messageId: mine });
+    assert.equal(gone.status, 200, `deletes their own message: ${JSON.stringify(gone.data)}`);
+    const left = JSON.stringify(await w.o("chat.messages.list", { threadId: t.reply }));
+    assert.doesNotMatch(left, /from the guest, edited/, "and nobody reads it any more");
+    assert.equal(
+      (await reply.call("gate.grants.ask", { threadId: t.reply, messageId: m.reply, asked: [] })).status,
+      403,
+      "a guest gives no orders",
+    );
     // a view guest does not write
     for (const [cap, input] of [
       ["chat.post", { threadId: t.view, body: "no" }],

@@ -37,6 +37,7 @@ test("the watcher marks the chats engine.now names, again when the Space changes
   let rows = [{ threadId: "thr_a" }, {}];
   let tick: () => void = () => undefined;
   const stop = watchWorking({
+    personal: false,
     call: async () => ({ working: rows }),
     onInvalidate: (l) => {
       tick = l;
@@ -49,4 +50,24 @@ test("the watcher marks the chats engine.now names, again when the Space changes
   assert.equal(typeof tick, "function");
   stop();
   assert.deepEqual([...workingThreads()], []);
+});
+
+test("a Personal Space is never asked who is at work: the answer there is always a refusal", async () => {
+  const asked: string[] = [];
+  let listened = 0;
+  const stop = watchWorking({
+    personal: true,
+    call: async (cap) => {
+      asked.push(cap);
+      return { working: [] };
+    },
+    onInvalidate: () => {
+      listened++;
+      return () => undefined;
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  stop();
+  assert.deepEqual(asked, []);
+  assert.equal(listened, 0);
 });

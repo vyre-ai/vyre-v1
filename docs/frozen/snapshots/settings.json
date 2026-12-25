@@ -1,9 +1,9 @@
 {
   "module": "settings",
   "capabilities": {
-    "license.activate@1": "a43e6eb5131c74602fa4b8cef8065c40aa5d780eec330f5fdd11a07196185ef3",
-    "license.install@1": "16b2d883a98d6a84673efeec6640135e7bfba47c245898b0d8e6c0a8330144d7",
-    "license.status@1": "f7f298da1170525ff79f60f723f6a838b77d76911b0da42e57fd9e99d8987085",
+    "license.activate@1": "0e06ff8a771265bd660b8ea041ed150369379a974c17e13d048bc6e361d248e4",
+    "license.install@1": "0b5e763bf9f0b355e2041483e01c2d4f5af67cc4af3ce5045e9c7ccb1e2dbb8b",
+    "license.status@1": "8a44bd439cbf156cb35ffef37ff6ecb80cbe47a1246b11bf1a9ee4b686fcdce8",
     "settings.contact.status@1": "a0256c009d29a3547cb3be326ce2970c4602f8f0a60209e02ffdf1cb135182c2",
     "settings.contact.verify_confirm@1": "a658ea6b2b3a9fd10c3aec8fe3e6e829becb1a3fa7ba9afd13d58bff788faa0f",
     "settings.contact.verify_start@1": "d6f711bbf70e6cd434cc26508ae5ef9d0cd6a5cc6c4c0787a6c9bb603493565c",

@@ -121,6 +121,36 @@ test("asking again for the same service answers with the same card; a service th
   assert.equal(BANNED.test(done.tell), false);
 });
 
+test("asked again in another chat with another reason, the card there shows that reason and not the first one", async () => {
+  const w = room();
+  const from = (thread: string, reason: string, idempotencyKey: string) =>
+    handlers["vault.connect"]({ ...w.as("agt_dex", "agent", "usr_asker"), thread } as never, { service: "Fathom", reason, idempotencyKey } as never);
+  await from("thr_1", "Walk away at 310k", "k1");
+  await from("thr_2", "To read meetings", "k2");
+  const drawn = w.called("chat.post").map((c) => [c.input["threadId"], (c.input["blocks"] as { data: Record<string, unknown> }[])[0]!.data["reason"]]);
+  assert.deepEqual(drawn, [["thr_1", "Walk away at 310k"], ["thr_2", "To read meetings"]]);
+});
+
+for (const service of ["Fathom", "HubSpot"])
+  test(`an admin reads the reason of the chat the card came from, and an admin nobody asked reads none: ${service}`, async () => {
+    const w = room({ admins: ["usr_admin", "usr_second"] });
+    const from = (thread: string, reason: string, idempotencyKey: string) =>
+      handlers["vault.connect"]({ ...w.as("agt_dex", "agent", "usr_asker"), thread } as never, { service, reason, idempotencyKey } as never);
+    const reads = async (who: string): Promise<string[]> => {
+      const { request } = await handlers["vault.requests.get"](person(w, who), { requestId } as never);
+      const { requests } = await handlers["vault.requests.list"](person(w, who), {} as never);
+      return [request, ...requests].map((r) => (r as { reason: string }).reason);
+    };
+    const requestId = (await from("thr_1", "Walk away at 310k", "k1")).requestId!;
+    // every admin may decide for a service of the whole company from the first moment, before anybody asked them
+    if (service === "HubSpot") assert.deepEqual(await reads("usr_admin"), ["Asked in another chat.", "Asked in another chat."]);
+    await from("thr_2", "To read meetings", "k2");
+    await handlers["vault.connect_card.ask_admin"](person(w), { requestId, admin: "usr_admin" } as never);
+    assert.deepEqual(await reads("usr_admin"), ["To read meetings", "To read meetings"]);
+    assert.deepEqual(await reads("usr_second"), ["Asked in another chat.", "Asked in another chat."]);
+    assert.deepEqual(await reads("usr_asker"), ["Walk away at 310k", "Walk away at 310k"], "the person it is for was there");
+  });
+
 test("a service with no connector answers no_connector with the one next step, and draws no card", async () => {
   const w = room();
   const r = await ask(w, "Zendesk");

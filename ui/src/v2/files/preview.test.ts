@@ -8,24 +8,14 @@ const file = (name: string, more: Partial<Node> = {}): Node => ({ kind: "file", 
 const BAD = '<img src=x onerror="a()">';
 
 test("markup in a name or a text shows as text", () => {
-  for (const html of [
-    preview(file(BAD), undefined),
-    preview(file(BAD, { type: "presentation" }), undefined),
-    preview(file("a"), { text: `# ${BAD}\n${BAD}` }),
-  ]) {
+  for (const html of [preview(file(BAD), undefined), preview(file(BAD, { type: "presentation" }), undefined), preview(file("a"), { text: `# ${BAD}\n${BAD}` })]) {
     assert.ok(!html.includes("<img"), html);
     assert.ok(html.includes("&lt;img"), html);
   }
 });
 
 test("an unsafe address is never used as a picture source", () => {
-  for (const url of [
-    "javascript:alert(1)",
-    "data:image/png;base64,AAAA",
-    "file:///etc/passwd",
-    "//evil.example/a.png",
-    'https://a.example/" onerror="x',
-  ]) {
+  for (const url of ["javascript:alert(1)", "data:image/png;base64,AAAA", "file:///etc/passwd", "//evil.example/a.png", 'https://a.example/" onerror="x']) {
     const html = preview(file("a.png"), { url });
     assert.ok(!html.includes("<img"), url);
     assert.ok(html.includes("<b>a.png</b>"), url);
@@ -46,13 +36,8 @@ test("a plain text file shows its first line as the title, then at most six line
 });
 
 test("a Markdown file is drawn, with no raw signs and nothing to press inside it", () => {
-  const html = preview(file("a.md"), {
-    text: "# Our **prices**\n\n| Plan | Price |\n|---|---|\n| Solo | 9 |\n\n- [x] [done](https://acme.test)",
-  });
-  assert.ok(
-    html.includes("<strong>prices</strong>") && html.includes("<table>") && html.includes('role="checkbox"'),
-    html,
-  );
+  const html = preview(file("a.md"), { text: "# Our **prices**\n\n| Plan | Price |\n|---|---|\n| Solo | 9 |\n\n- [x] [done](https://acme.test)" });
+  assert.ok(html.includes("<strong>prices</strong>") && html.includes("<table>") && html.includes('role="checkbox"'), html);
   assert.ok(!html.includes("**") && !html.includes("|---") && !html.includes("<a "), html);
 });
 

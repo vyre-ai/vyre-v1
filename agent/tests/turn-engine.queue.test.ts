@@ -1066,6 +1066,10 @@ test("a queued message can be taken out of the queue (to edit it) and is then ne
   assert.equal(engine.dropQueued("T", waiting.messageId), 1, "it was waiting");
   assert.equal(engine.dropQueued("T", waiting.messageId), 0, "and is gone");
   assert.equal(engine.dropQueued("T", first.messageId), 0, "the running turn's own message is not in the queue");
+  // asked twice (the first answer got lost): the second asker must not be told it was read
+  assert.equal(engine.droppedUnread("T", waiting.messageId), true);
+  assert.equal(engine.droppedUnread("T", first.messageId), false, "the running turn read it");
+  assert.equal(engine.droppedUnread("T", "msg_none"), false);
   hold.open();
   await engine.idle("T");
   assert.equal(engine.turns("T").length, 1, "the dropped message got no turn");

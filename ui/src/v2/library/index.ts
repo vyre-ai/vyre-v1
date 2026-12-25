@@ -280,7 +280,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const send = (name: string, input: unknown): void => void ctx.data.act(name, input).catch((e: unknown) => act({ type: "fault", name, message: String(e) }));
       if (a === "kind") {
         const k = b.dataset.k ?? "";
-        const d = DIRECT[k];
+        const d = k === "vault" && !itemsOf(k).length ? { kind: "vault" } : DIRECT[k]; // with no keys yet, the Vault itself has the box to add one
         if (d) return ctx.onOpen({ ...d });
         S.q = "";
         S.kind = S.kind === k && !S.table ? null : k;

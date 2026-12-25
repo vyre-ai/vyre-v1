@@ -627,3 +627,18 @@ test("every empty place says two or three words and has its own icon", () => {
   assert.equal(emptyIcon({ kind: "trash" }), "trash");
   assert.notEqual(emptyIcon({ kind: "recent" }), emptyIcon({ kind: "folder", id: null }));
 });
+
+test("Starred asks for no more files than the server gives", () => {
+  const { input } = sourceOf({ kind: "starred" });
+  assert.ok(Number(input["limit"]) <= 200, "files.recent refuses more than 200");
+});
+
+test("a list the server refused says so and offers Retry, not grey lines that never end", () => {
+  const s = createSampleFiles();
+  const refused = { status: "loading" as const, error: { message: "Something in what you entered is not right.", code: "validation.bad_input" } };
+  const live = { subscribe: () => () => undefined, getSnapshot: () => refused };
+  const out = list({ ...s, data: { ...s.data, live: () => live as never } }, { where: { kind: "starred" } });
+  assert.ok(!has(out, "files-list-loading"), "no endless loading lines");
+  assert.ok(has(out, "Could not load these files") && has(out, ">Retry<"));
+  assert.ok(!has(out, "Something in what you entered"), "not the server\u2019s own words");
+});

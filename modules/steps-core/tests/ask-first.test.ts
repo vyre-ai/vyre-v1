@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness, MiniRun } from "../fixtures/db.ts";
-import { node } from "../fixtures/seed.ts";
+import { callOf, node } from "../fixtures/seed.ts";
+import { runStep } from "../handlers/control.ts";
 
 const RUN = { id: "run_t1", label: "Agreement", automation: "aut_1", defHash: "h1" };
 const held = (taskId: string): never => {
@@ -136,4 +137,14 @@ test("an agent that says its Run is a booking does not skip the hours a text may
   };
   assert.equal(await sms(RUN), true, "a real booking");
   assert.equal(await sms(BY_AGENT), undefined, "an agent's word for it");
+});
+
+test("a step tells the call it makes which act this is, the same at every try, whether it asks first or not", async () => {
+  for (const over of [{}, { askBeforeSending: true }]) {
+    const h = harness({}, { run: RUN });
+    h.callee("mail.send", () => ({ messageId: "eml_1", status: "sent" }));
+    const n = node("ml", "send_email", { mailboxId: "mbx_1", to: [{ address: "pat@northwind.example" }], subject: "Hello", text: "Hello" }, over);
+    for (const attempt of [1, 2]) await runStep(h.env, n, callOf({ attempt, key: `run_t1:ml:${attempt}`, once: "run_t0:ml" }));
+    assert.deepEqual(h.only("mail.send").map((c) => (c.opts?.step as { once?: string } | undefined)?.once), ["run_t0:ml", "run_t0:ml"]);
+  }
 });

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DANA, DRAFTER, INTAKE, MAYA, harness } from "../fixtures/harness.ts";
-import { connectLine } from "../handlers/connect-line.ts";
+import { connectLine, keyAnsweredByOther } from "../handlers/connect-line.ts";
 import { start } from "../handlers/thread.ts";
 
 const RID = "vrq_0123456789abcdef0123456789abcdef";
@@ -124,4 +124,26 @@ test("a later answer of the same request (folded with Not now, opened again, con
   const b = await connectLine(hn.ctx, { requestId: RID });
   assert.notEqual(b.messageId, a.messageId);
   assert.equal(hn.rows("SELECT body FROM chat_message WHERE id = ?", b.messageId)[0]!["body"], "Fathom is connected.");
+});
+
+test("a key another admin answered is told to the agent by name, once, and never as the asker's words", async () => {
+  const { hn, tid } = await room(good);
+  const event = (name: string, actor: string, more: Record<string, string> = {}) => ({
+    name,
+    actor,
+    payload: { requestId: RID, name: "Fathom_key", handle: "#Fathom", threadId: tid, agentId: INTAKE, asker: DANA, ...more },
+  });
+  const ran = { ...hn.ctx, principal: { kind: "service", id: "svc_host" } } as never;
+  assert.deepEqual(await keyAnsweredByOther(ran, event("vault.request_fulfilled", DANA)), [], "the asker's own answer is the engine's to tell");
+  assert.deepEqual(await keyAnsweredByOther(ran, event("vault.request_fulfilled", MAYA, { service: "Fathom" })), [], "a connect card has its own line");
+  assert.equal(count(hn), 0);
+  await keyAnsweredByOther(ran, event("vault.request_fulfilled", MAYA));
+  await keyAnsweredByOther(ran, event("vault.request_fulfilled", MAYA));
+  const rows = hn.rows("SELECT author, body FROM chat_message WHERE kind = 'quiet'");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!["author"], INTAKE);
+  assert.match(String(rows[0]!["body"]), /^\S.* added the Fathom key as #Fathom\. Carry on\.$/);
+  assert.equal(hn.rows("SELECT id FROM chat_message WHERE kind = 'text' AND author = ?", DANA).length, 0);
+  await keyAnsweredByOther(ran, event("vault.request_declined", MAYA, { note: "Not this one" }));
+  assert.match(String(hn.rows("SELECT body FROM chat_message WHERE kind = 'quiet' ORDER BY threadSeq DESC LIMIT 1")[0]!["body"]), / did not add the Fathom key: Not this one$/);
 });

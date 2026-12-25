@@ -29,6 +29,8 @@ export interface RemoteHooksOptions {
    * costs one read per capability per period, however many changes it makes. The first read and an action of the person's own (`invalidate({ now: true })`) are never held. Absent: every change re-reads (what each query did before).
    */
   quietMs?: Readonly<Record<string, number>>;
+  /** How long this read is still held back from a tick (quiet-reads.ts: a chat was just opened or written in). The person's own `now` is not held. */
+  held?: (cap: string) => number;
   /** The clock, for tests. */
   now?: () => number;
   /**
@@ -435,7 +437,7 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         }
         // only work moved: what the person set up has not changed (calm.ts)
         if (o?.work === true && e.snap.status === "ready" && CALM_READS.has(e.cap)) continue;
-        const wait = (opts.quietMs?.[e.cap] ?? 0) - (now() - e.lastAt);
+        const wait = Math.max((opts.quietMs?.[e.cap] ?? 0) - (now() - e.lastAt), opts.held?.(e.cap) ?? 0);
         if (wait > 0 && o?.now !== true) {
           // inside the quiet time: one read when it is up, whatever number of changes came meanwhile
           if (e.held === null)

@@ -143,7 +143,10 @@ export function lookApplier(
     }
     if (!skinById(id) && id !== "system") return;
     const c = ctrl();
-    if (save) c.setSkin(id);
+    if (save) {
+      c.setMode("auto"); // the look says light or dark by its skin; a fixed mode kept from before must not paint over it
+      c.setSkin(id);
+    }
     else c.preview({ skin: id });
   };
   return {

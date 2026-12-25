@@ -49,12 +49,7 @@ test("a day marker comes before the first item of every day, in every sample thr
     let day = "";
     l.forEach((e, i) => {
       if (e.kind === "item") {
-        if (e.msg.day !== day)
-          assert.equal(
-            l[i - 1]?.kind === "day" || (l[i - 1]?.kind === "since" && l[i - 2]?.kind === "day"),
-            true,
-            "marker before " + e.msg.id,
-          );
+        if (e.msg.day !== day) assert.equal(l[i - 1]?.kind === "day" || (l[i - 1]?.kind === "since" && l[i - 2]?.kind === "day"), true, "marker before " + e.msg.id);
         day = e.msg.day;
       }
       if (e.kind === "day") day = e.label;
@@ -64,29 +59,12 @@ test("a day marker comes before the first item of every day, in every sample thr
 
 test("the sample is the prototype's: five threads, the same names and state lines, spend adding up", async () => {
   const { sample } = await boot();
-  const t = (await sample.data.get("room.threads", { project: "calls" })) as {
-    id: string;
-    name: string;
-    status: string;
-    state: string;
-  }[];
-  assert.deepEqual(
-    t.map((x) => [x.id, x.name, x.status]),
-    [
-      ["v3", "Version 3 copy", "needs"],
-      ["replies", "Replies and bookings", "needs"],
-      ["list", "List of 94 new clinics", "active"],
-      ["followup", "Day 3 follow-up", "active"],
-      ["bounce", "Bounce cleanup", "done"],
-    ],
-  );
+  const t = (await sample.data.get("room.threads", { project: "calls" })) as { id: string; name: string; status: string; state: string }[];
+  assert.deepEqual(t.map((x) => [x.id, x.name, x.status]), [["v3", "Version 3 copy", "needs"], ["replies", "Replies and bookings", "needs"], ["list", "List of 94 new clinics", "active"], ["followup", "Day 3 follow-up", "active"], ["bounce", "Bounce cleanup", "done"]]);
   assert.equal(t[2]?.state, "Sage checking, 61 of 94");
   assert.equal(t[4]?.state, "Done yesterday");
   const { CALLS } = await import("./threads-data.ts");
-  assert.equal(
-    CALLS.threads.reduce((n, x) => n + x.spend, 0),
-    CALLS.spend,
-  );
+  assert.equal(CALLS.threads.reduce((n, x) => n + x.spend, 0), CALLS.spend);
 });
 
 test("Since you were here sits after its day marker and before the first new item, never first", async () => {
@@ -171,11 +149,7 @@ test("the decision card is one form: the question, what happens, two buttons, a 
   assert.match(t, /Sending costs about \$3/);
   assert.deepEqual(findAll(card, (v) => v.tag === "button").map(textOf), ["Approve", "Not yet"]);
   await room.act("thread", { id: "replies" });
-  assert.doesNotMatch(
-    textOf(q(room, "askc")[0] as VNode),
-    /costs about/,
-    "no real money, no price line (the email's own words may mention one)",
-  );
+  assert.doesNotMatch(textOf(q(room, "askc")[0] as VNode), /costs about/, "no real money, no price line (the email's own words may mention one)");
 });
 
 test("a decision card without a price names none", async () => {
@@ -196,6 +170,7 @@ test("answering Approve removes the card, writes one line, and the thread no lon
   assert.equal(room.state.threads.find((t) => t.id === "v3")?.status, "active");
   assert.equal(actions.filter((a) => a.type === "needs").pop()?.["count"], 1, "Replies and bookings still needs you");
 });
+
 
 test("firstUnread: the divider goes before the first unread message, never first, never when nothing is unread", async () => {
   const { firstUnread } = await import("./model.ts");
@@ -228,18 +203,7 @@ test("the chat's head has a Huddle button that opens the huddle of this thread",
 test("a link to a chat that is gone, or not yours, says so and is never a blank page", async () => {
   const { createSampleData } = await import("./sample.ts");
   const sample = createSampleData();
-  const refused = async (): Promise<never> => {
-    throw new Error("There is no thread called thr_x that you can see.");
-  };
-  const { room } = await boot({
-    id: "c:thr_x",
-    data: {
-      ...sample.data,
-      get: ((q: string, i: unknown) =>
-        q === "room.thread" || q === "room.head"
-          ? refused()
-          : sample.data.get(q, i as never)) as typeof sample.data.get,
-    },
-  });
+  const refused = async (): Promise<never> => { throw new Error("There is no thread called thr_x that you can see."); };
+  const { room } = await boot({ id: "c:thr_x", data: { ...sample.data, get: ((q: string, i: unknown) => (q === "room.thread" || q === "room.head" ? refused() : sample.data.get(q, i as never))) as typeof sample.data.get } });
   assert.match(textOf(room.tree()), /This chat is not here, or you may not see it\./);
 });

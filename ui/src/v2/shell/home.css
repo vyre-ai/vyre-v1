@@ -54,3 +54,36 @@
 @media (max-width:640px){.v2-shell .x7-say{font-size:24px;line-height:30px}.v2-shell .x7-firsth{gap:2px 12px}}
 .v2-shell .x7-panel.x7-c2 .x7-pask.go>b{color:var(--amber)}
 .v2-shell .x7-panel.x7-c2 .x7-who{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:var(--fs-14);font-weight:400;color:var(--ink2)}
+/* Old work is an outline, a project is solid (next-onboarding, "Your work is here") */
+.v2-shell .x7-panel.x7-c2.x7-was{background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.v2-shell .x7-panel.x7-c2.x7-was:hover{background:var(--hover);box-shadow:inset 0 0 0 1.5px var(--line2)}
+.v2-shell .x7-panel.x7-c2.x7-was .x7-pn{margin:0 20px;color:var(--ink);font-weight:600}
+.v2-shell .x7-panel.x7-c2.x7-hole{height:88px;min-height:0}
+.v2-shell .x7-panel.x7-c2.x7-hole .x7-pn{color:var(--ink2)}
+.v2-shell .x7-panel.x7-c2.x7-was .x7-pline{color:var(--ink3)}
+.v2-shell .x7-was .x7-road{opacity:.55}
+.v2-shell .x7-panel.x7-c2.x7-was:focus-visible{outline:2px solid var(--act);outline-offset:3px}
+.v2-shell .x7-olderr{margin:-12px 4px 20px}
+.v2-shell .x7-old{max-width:720px;margin:0 auto;padding:20px 4px 48px}
+.v2-shell .x7-old .x7-say{margin:0 0 18px;overflow-wrap:anywhere}
+.v2-shell .x7-oldback{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:6px 0;color:var(--ink3)}
+.v2-shell .x7-oldback svg{width:16px;height:16px}
+.v2-shell .x7-oldback:hover{color:var(--ink)}
+.v2-shell .x7-old dl{display:grid;gap:10px;margin:0 0 22px}
+.v2-shell .x7-old dl>div{display:flex;gap:16px}
+.v2-shell .x7-old dt{flex:none;width:92px;color:var(--ink3)}
+.v2-shell .x7-old dd{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.v2-shell .x7-olddone{display:block;width:100%;margin:0;padding:0;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;resize:none;field-sizing:content;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:5px}
+.v2-shell .x7-olddone::placeholder{color:var(--ink3)}
+.v2-shell .x7-olddone:focus{outline:0;background:var(--hover);text-decoration:none}
+.v2-shell .x7-oldgo{height:40px;padding:0 18px;border-radius:12px;background:var(--act);color:var(--act-ink);font-weight:600}
+.v2-shell .x7-oldgo:disabled{opacity:.5}
+.v2-shell .x7-old .x7-olderr{margin:12px 0 0}
+.v2-shell .x7-old h2{margin:38px 0 4px;font:600 15px/22px var(--font)}
+.v2-shell .x7-old ul{margin:0;padding:0;list-style:none}
+.v2-shell .x7-old li{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.v2-shell .x7-old li p{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-old li button{flex:none;padding:0;color:var(--ink2);font-size:14px;text-decoration:underline;text-underline-offset:3px;opacity:0;transition:opacity .15s}
+.v2-shell .x7-old li:hover button,.v2-shell .x7-old li button:focus-visible{opacity:1}
+.v2-shell .x7-old time{flex:none;color:var(--ink3);font-size:14px}
+@media (hover:none){.v2-shell .x7-old li button{opacity:1}}

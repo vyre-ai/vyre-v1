@@ -68,7 +68,7 @@ export function SessionImport(): ReactElement | null {
         id={`session.${a.conversationId}`}
         label={r.title}
         {...(r.note ? { sub: r.note } : {})}
-        lead={<Mark k={r.mark} size={18} />}
+        lead={<Mark k={r.mark} size={18} letter={r.mark} />}
         control={
           <SmallButton
             label="Open"

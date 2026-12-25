@@ -5,14 +5,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createInvoke, indexCapabilities } from "../../../host/src/invoke.ts";
-import type { CommitBatch, CtxSeed, GateHook, Handler, InvokeResult } from "../../../host/src/invoke.ts";
+import type { CommitBatch, CtxSeed, GateHook, Handler, InvokeDeps, InvokeResult } from "../../../host/src/invoke.ts";
 import { registry } from "../../../generated/registry.ts";
 import { validateInput } from "../../../generated/validators.ts";
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { sendGateApplies, send, sendAs, sendPreview, TRACE_HEADER } from "../handlers/send.ts";
 import { sendCancel } from "../handlers/undo.ts";
+import { setMailLinksHost } from "../handlers/unsubscribe.ts";
 import { codeOf, contractErrors, NOW } from "../fixtures/harness.ts";
-import { rig, row, sendIn } from "./send.rig.test.ts";
+import { createIdempotency } from "../../../kernel/src/idempotency/index.ts";
+import { rig, row, seedDomain, sendIn } from "./send.rig.test.ts";
 import type { RigOptions } from "./send.rig.test.ts";
 
 const ALLOW = {
@@ -40,7 +42,7 @@ const NESTED = [
   "files.get",
 ];
 
-export function stack(o: RigOptions = {}, authorize: (req: { action: { level: string } }) => unknown = () => ALLOW) {
+export function stack(o: RigOptions = {}, authorize: (req: { action: { level: string } }) => unknown = () => ALLOW, idem?: InvokeDeps["idem"]) {
   const r = rig(o);
   const parked: { cap: string; act: string; principal: string }[] = [];
   const commits: CommitBatch[] = [];
@@ -75,6 +77,7 @@ export function stack(o: RigOptions = {}, authorize: (req: { action: { level: st
     gate,
     services: () => ({ db: r.h.ctx.db, schedule: r.ctx.schedule }),
     now: () => r.ctx.now(),
+    ...(idem ? { idem } : {}),
   });
   const as = (principal: CtxSeed["principal"], more: Partial<CtxSeed> = {}): CtxSeed => ({
     space: "spc_mailtest",
@@ -222,4 +225,58 @@ test("the clock the pipeline gives the handler is the Space's", async () => {
   const s = stack();
   const { output } = done(await s.invoke("mail.send", sendIn({ holdFor: 0 }), s.as(PERSON)));
   assert.equal(row(s.r, String(output.messageId))!.sentAt, NOW);
+});
+
+/** The keys as the real log keeps them: written before the call begins, freed only when it is certain nothing happened. */
+function realKeys(): NonNullable<InvokeDeps["idem"]> {
+  const kept = new Map<string, { hash: string; result: unknown }>();
+  return createIdempotency({
+    get: (k) => kept.get(k) ?? null,
+    put: (k, _p, _c, rec) => void kept.set(k, rec as { hash: string; result: unknown }),
+    settle: (k, _p, _c, rec) => void kept.set(k, rec as { hash: string; result: unknown }),
+    release: (k) => kept.delete(k),
+  } as Parameters<typeof createIdempotency>[0]) as NonNullable<InvokeDeps["idem"]>;
+}
+const said = (p: Promise<unknown>): Promise<string> =>
+  p.then(() => "went", (e: { error?: { message?: string } }) => String(e.error?.message));
+
+test("a mail that could not leave says the same true reason on the second yes, and goes once the reason is gone", async () => {
+  const s = stack({ noDomain: true }, undefined, realKeys());
+  const input = sendIn({ holdFor: 0 }); // one card: every press carries the same key
+  const press = () => s.invoke("mail.send", input, s.as(PERSON));
+  const first = await said(press());
+  assert.match(first, /domain/i);
+  assert.equal(await said(press()), first);
+  seedDomain(s.r.h, "fox.test", "resend", { isDefault: true });
+  assert.equal(done(await press()).output.status, "sent");
+  assert.equal(s.r.sent().length, 1);
+});
+
+test("a provider that may have sent it: the second yes sends nothing", async () => {
+  const s = stack({}, undefined, realKeys());
+  const input = sendIn({ holdFor: 0 }); // one card: every press carries the same key
+  const press = () => s.invoke("mail.send", input, s.as(PERSON));
+  s.r.state.failNext = "provider.network";
+  assert.notEqual(await said(press()), "went");
+  const calls = s.r.calls("resend.send_email").length;
+  assert.notEqual(await said(press()), "went");
+  assert.equal(s.r.calls("resend.send_email").length, calls);
+});
+
+test("one message each: when the first has left and the second is refused, no later yes sends the first person the same mail again", async (t) => {
+  setMailLinksHost({ publicBase: "https://harbor.vyre.run/" });
+  t.after(() => setMailLinksHost(null));
+  const s = stack({}, undefined, realKeys());
+  const inner = s.r.ctx.call;
+  s.r.ctx.call = async (cap, input) => {
+    if (cap === "resend.send_email" && s.r.calls(cap).length === 1) s.r.state.failNext = "provider.rate_limited";
+    return inner(cap, input);
+  };
+  const input = sendIn({ holdFor: 0, unsubscribe: true, to: [{ address: "pat@acme.test" }, { address: "lee@acme.test" }] });
+  const press = () => s.invoke("mail.send", input, s.as(PERSON));
+  assert.match(await said(press()), /Already on its way to pat@acme\.test\. Not sent to lee@acme\.test/);
+  s.r.suppressed["lee@acme.test"] = "unsubscribe"; // now only the first person is left on the list
+  await said(press());
+  const toPat = s.r.calls("resend.send_email").filter((c) => String(c.input.to) === "pat@acme.test");
+  assert.equal(toPat.length, 1);
 });

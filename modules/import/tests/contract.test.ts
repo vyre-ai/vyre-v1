@@ -11,8 +11,8 @@ import { CSV, MAPPING, makeXlsx, run, stage } from "../fixtures/seed.ts";
 
 const mine = registry.capabilities.filter((c) => c.module === "import");
 
-test("the handler table covers exactly the 19 capabilities of the import manifest", () => {
-  assert.equal(mine.length, 19);
+test("the handler table covers exactly the 22 capabilities of the import manifest", () => {
+  assert.equal(mine.length, 22);
   assert.deepEqual(Object.keys(handlers).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof handlers[c.name], "function", c.name);
 });
@@ -253,6 +253,28 @@ const scenarios: Scenario[] = [
     run: (hn) => run(hn, "sessions.delete", { conversationId: "isc_none" }),
     expect: "validation.not_found",
   },
+  {
+    cap: "sessions.learn",
+    setup: async (hn) => {
+      await imported(hn);
+      const model = { id: "mid", tier: "standard", allowed: true, available: "ok" };
+      hn.world.handlers["engine.models_catalog"] = () => ({ accounts: [{ ref: "acc_1", kind: "subscription", usable: true, models: [model] }] });
+      hn.world.handlers["engine.complete"] = () => ({ text: '{"about":["You {say hello}."],"work":[{"name":"Hello","ids":[0],"done":"Said","next":"Say it"}]}' });
+    },
+    run: (hn) => run(hn, "sessions.learn", {}),
+  },
+  {
+    cap: "sessions.learn",
+    setup: async (hn) => {
+      await imported(hn);
+      hn.world.handlers["engine.models_catalog"] = () => ({ accounts: [] });
+    },
+    run: (hn) => run(hn, "sessions.learn", {}),
+    expect: "validation.precondition_failed",
+  },
+  { cap: "sessions.old_work", setup: imported, run: (hn) => run(hn, "sessions.old_work", {}) },
+  { cap: "sessions.settle_work", setup: imported, run: (hn, conversationId) => run(hn, "sessions.settle_work", { conversationIds: [conversationId] }) },
+  { cap: "sessions.settle_work", run: (hn) => run(hn, "sessions.settle_work", { conversationIds: ["isc_none"] }), expect: "validation.not_found" },
 ];
 
 test("every path through every capability: answers match the schema, errors are declared, events are declared and match their schemas", async () => {
@@ -287,6 +309,12 @@ test("every path through every capability: answers match the schema, errors are 
   }
   assert.deepEqual([...covered].sort(), mine.map((c) => c.name).sort(), "every capability has a happy path");
   assert.ok(happy >= 12 && unhappy >= 12, `${happy} happy, ${unhappy} unhappy`);
+});
+
+test("old work is settled for 1 to 80 chats at a time: none and too many are refused before the handler", () => {
+  const ids = (n: number) => ({ conversationIds: Array.from({ length: n }, (_, i) => `isc_${String(i).padStart(26, "0")}`) });
+  assert.deepEqual([1, 80].map((n) => contractErrors("sessions.settle_work", "in", ids(n))), [[], []]);
+  for (const n of [0, 81]) assert.notDeepEqual(contractErrors("sessions.settle_work", "in", ids(n)), [], `${n} chats`);
 });
 
 test("only commit raises events, and they are the declared ones", async () => {

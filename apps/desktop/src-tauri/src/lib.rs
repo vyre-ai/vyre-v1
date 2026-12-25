@@ -13,6 +13,13 @@ mod chrome;
 mod commands;
 mod links;
 mod native;
+mod session_files;
+mod session_find;
+mod session_more;
+mod session_read;
+mod session_repo;
+#[cfg(test)]
+mod session_tests;
 mod sidecar;
 mod updater;
 mod winsandbox;
@@ -324,9 +331,11 @@ pub fn run() {
             updater::update_stop_now,
             updater::update_later,
             native::notify,
-            native::discover_codex_sessions,
-            native::discover_session_sources,
-            native::read_session_source,
+            session_find::discover_codex_sessions,
+            session_find::discover_session_sources,
+            session_read::read_session_source,
+            session_find::session_apps,
+            session_find::session_unreadable,
             native::pick_paths,
             native::set_badge,
             chrome::install_chrome_extension,

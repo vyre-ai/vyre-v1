@@ -1,20 +1,27 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import { compactingLine, fullBlock, nearlyFull } from "./full.ts";
 import { said, unsent } from "../outbox.ts";
+import { firstWords } from "./first.ts";
 import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
-import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, sparkPoints } from "./model.ts";
+import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
-import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView } from "./queries.ts";
+import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew } from "./queries.ts";
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
+import { accessView } from "./access.ts";
+import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
 import { kidsView, nowView, sideView, unaskedView, unledView } from "./side.ts";
 import { draftView, goalButtons, pausedView } from "./start.ts";
+import { asideView } from "./aside.ts";
+import type { Aside } from "./aside.ts";
+import { queuedView } from "./queued.ts";
 import { waitingForLead } from "./unled.ts";
 import { editBox, editing, goneRow, msgBar, quoted, quoteLine } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
@@ -23,9 +30,13 @@ import { mdNodes } from "../md.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import type { VNode } from "./vnode.ts";
+import { liveBody, workedView, writingDots } from "./work.ts";
+import { crewView } from "./crew.ts";
 
 export interface RoomState {
   chat: ChatUi | null;
+  /** The chat whose title may be pressed to rename it. */
+  renamable?: string;
   me: string;
   people: Map<string, Person>;
   head: RoomHead | null;
@@ -47,10 +58,22 @@ export interface RoomState {
   openNotes: Record<string, boolean>;
   /** held cards whose folded text has been opened, by task */
   unfolded?: Record<string, boolean>;
+  /** what was just said to a chat that has not been read yet */
+  first?: string[];
   /** choices pressed and words typed on a question card, by ask, until it is sent */
   picked?: Record<string, string[]>;
   typed?: Record<string, string>;
+  /** what is typed for a key, by request and field. Never drawn, never sent anywhere but the Vault */
+  secrets?: Map<string, string>;
   draft: string;
+  /** Talk: whether a microphone is offered, and whether it is listening. */
+  talk?: { can: boolean; on: boolean };
+  /** Read aloud: offered, and the message being read */
+  read?: { can: boolean; now?: string };
+  /** messages sent from here while an agent worked (queued.ts) */
+  queued?: Set<string>;
+  /** the side question on the card above the box (aside.ts) */
+  aside?: Aside;
   /** Files waiting on the box, by thread, and the threads whose send is out. */
   files: Record<string, File[]>;
   sending: Record<string, boolean>;
@@ -66,48 +89,40 @@ export interface RoomState {
   /** the host clock at the last paint, for "since today 2:05 PM" */
   now?: number;
   /** a turn being written now, from the live turns read; used when the thread read carries none */
-  live: { by: string; text: string } | null;
+  live: LiveNow | null;
+  crew?: Crew | null;
   /** what each held approval asks, by its task id, read when the card first shows */
   holds: Record<string, HoldView>;
   /** requests being read for the first time */
   checking: Record<string, true>;
   model: string;
   account: string;
+  /** how full the chat is, in percent; unknown until the server has said */
+  full?: number | null;
+  /** the chats being compacted now */
+  compacting?: Set<string>;
   project: ProjectInfo | null;
   /** a message that waits for the project's lead, because asking them failed or somebody else picked them first */
   unasked?: { message: string; agent: string } | null;
   /** your message that called an agent who is not in this chat (absent.ts) */
   absent?: Absent | null;
+  /** failed turns whose Try again was pressed here */
+  retried?: string[];
   /** wide enough for the list beside the chat */
   side: boolean;
   sideDone: boolean;
 }
 
 const ICONS: Record<string, string[]> = {
-  heart: [
-    "M12 20s-8-4.9-8-10.6C4 6.4 6.1 5 8.3 5c1.6 0 2.9.9 3.7 2.2C12.8 5.9 14.1 5 15.7 5 17.9 5 20 6.4 20 9.4 20 15.1 12 20 12 20z",
-  ],
+  heart: ["M12 20s-8-4.9-8-10.6C4 6.4 6.1 5 8.3 5c1.6 0 2.9.9 3.7 2.2C12.8 5.9 14.1 5 15.7 5 17.9 5 20 6.4 20 9.4 20 15.1 12 20 12 20z"],
   reply: ["M9 15l-5-5 5-5", "M4 10h10a6 6 0 016 6v3"],
   down: ["M6 9l6 6 6-6"],
-  copy: [
-    "M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z",
-    "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500",
-  ],
+  copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
   plus: ["M12 5v14", "M5 12h14"],
   up: ["M12 19V5", "M5 12l7-7 7 7"],
   stop: ["M7 7h10v10H7z"],
   branch: ["M7 4v10a4 4 0 0 0 4 4h6", "M14 15l3 3-3 3", "M7 4v0"],
-  model: [
-    "M9 3v3",
-    "M15 3v3",
-    "M9 18v3",
-    "M15 18v3",
-    "M3 9h3",
-    "M3 15h3",
-    "M18 9h3",
-    "M18 15h3",
-    "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z",
-  ],
+  model: ["M9 3v3", "M15 3v3", "M9 18v3", "M15 18v3", "M3 9h3", "M3 15h3", "M18 9h3", "M18 15h3", "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"],
   account: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 20a8 8 0 0 1 16 0"],
   file: ["M7 3h7l5 5v13H7z", "M14 3v5h5"],
   mail: ["M4 6h16v12H4z", "M4 7l8 6 8-6"],
@@ -115,57 +130,27 @@ const ICONS: Record<string, string[]> = {
   image: ["M4 5h16v14H4z", "M4 16l5-5 4 4 3-3 4 4"],
   hold: ["M12 7v5l3 2", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"],
   plus2: ["M12 8v8", "M8 12h8"],
-  mic: [
-    "M12 3.750a2.750 2.750 0 0 1 2.750 2.750v5a2.750 2.750 0 0 1-5.500 0v-5A2.750 2.750 0 0 1 12 3.750z",
-    "M6 11.500a6 6 0 0 0 12 0",
-    "M12 17.500v2.750",
-  ],
+  sound: ["M4 9.500h3.500L12 5.750v12.500L7.500 14.500H4z", "M15.500 9.250a4 4 0 0 1 0 5.500", "M17.750 6.750a7.500 7.500 0 0 1 0 10.500"],
+  mic: ["M12 3.750a2.750 2.750 0 0 1 2.750 2.750v5a2.750 2.750 0 0 1-5.500 0v-5A2.750 2.750 0 0 1 12 3.750z", "M6 11.500a6 6 0 0 0 12 0", "M12 17.500v2.750"],
   search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
-  check: ["M5 12l5 5 9-10"],
-  more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
+  check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
 
 export function icon(name: string): VNode {
   return h(
     "svg",
-    {
-      svg: true,
-      cls: "i",
-      attrs: {
-        viewBox: "0 0 24 24",
-        fill: "none",
-        stroke: "currentColor",
-        "stroke-width": "1.8",
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round",
-        "aria-hidden": "true",
-      },
-    },
+    { svg: true, cls: "i", attrs: { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" } },
     (ICONS[name] ?? []).map((d) => h("path", { svg: true, attrs: { d } })),
   );
 }
 
-export function iconButton(
-  act: string,
-  label: string,
-  name: string,
-  extra?: { cls?: string; data?: Record<string, string>; attrs?: Record<string, string> },
-): VNode {
-  return h(
-    "button",
-    {
-      cls: "ib" + (extra?.cls ? " " + extra.cls : ""),
-      act,
-      attrs: { type: "button", "aria-label": label, title: label, ...(extra?.attrs ?? {}) },
-      ...(extra?.data ? { data: extra.data } : {}),
-    },
-    icon(name),
-  );
+export function iconButton(act: string, label: string, name: string, extra?: { cls?: string; data?: Record<string, string>; attrs?: Record<string, string> }): VNode {
+  return h("button", { cls: "ib" + (extra?.cls ? " " + extra.cls : ""), act, attrs: { type: "button", "aria-label": label, title: label, ...(extra?.attrs ?? {}) }, ...(extra?.data ? { data: extra.data } : {}) }, icon(name));
 }
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets">;
 
 export const nameOf = (s: CardState, id: string): string => (id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 export const firstName = (s: CardState, id: string): string => {
@@ -179,46 +164,18 @@ const FACE_PX = [16, 20, 24, 28, 32, 44];
 const nearestPx = (n: number): number => FACE_PX.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
 
 /** Which look an id is drawn with: the default Assistant always has its one fixed mark, whatever its id. */
-const lookOf = (s: CardState, id: string): string =>
-  s.people.get(id)?.name.trim().toLowerCase() === "assistant" ? "assistant" : id;
+const lookOf = (s: CardState, id: string): string => (s.people.get(id)?.name.trim().toLowerCase() === "assistant" ? "assistant" : id);
 
 /** An agent's face. The shared faces module draws it when the room is mounted; the initial is what shows without it. */
 export function face(s: CardState, id: string, size = 28, extra = ""): VNode {
   const state = extra === "needs" || extra === "thinking" ? extra : undefined;
   const shown = nameOf(s, id);
-  return h(
-    "span",
-    {
-      cls: "face" + (extra ? " " + extra : ""),
-      draw: {
-        kind: "face",
-        id: lookOf(s, id),
-        size: nearestPx(size),
-        name: nameOf(s, id),
-        ...(state ? { state } : {}),
-      },
-      attrs: { title: nameOf(s, id) },
-    },
-    initial(shown),
-  );
+  return h("span", { cls: "face" + (extra ? " " + extra : ""), draw: { kind: "face", id: lookOf(s, id), size: nearestPx(size), name: nameOf(s, id), ...(state ? { state } : {}) }, attrs: { title: nameOf(s, id) } }, initial(shown));
 }
 
 /** Up to three faces, then +N (the shared faceStack draws it at mount). */
 export const faceStack = (s: RoomState, ids: string[], size: number): VNode =>
-  h(
-    "span",
-    {
-      cls: "faces",
-      draw: {
-        kind: "stack",
-        ids: ids.map((i) => lookOf(s, i)),
-        size: nearestPx(size),
-        names: ids.map((i) => nameOf(s, i)),
-      },
-    },
-    ids.slice(0, 3).map((i) => face(s, i, size)),
-    ids.length > 3 ? h("span", { cls: "more" }, "+" + (ids.length - 3)) : null,
-  );
+  h("span", { cls: "faces", draw: { kind: "stack", ids: ids.map((i) => lookOf(s, i)), size: nearestPx(size), names: ids.map((i) => nameOf(s, i)) } }, ids.slice(0, 3).map((i) => face(s, i, size)), ids.length > 3 ? h("span", { cls: "more" }, "+" + (ids.length - 3)) : null);
 
 /* ---------------- the head ---------------- */
 const onMain = (s: RoomState): boolean => !!s.head && s.threads.some((t) => t.main && t.id === s.head?.thread.id);
@@ -232,82 +189,21 @@ export function headView(s: RoomState): VNode {
   const showTrend = fit.trend && hd.trend && hd.trend.length > 1;
   return h(
     "header",
-    {
-      cls: "rm-head",
-      data: {
-        centre: String(fit.centre),
-        number: String(!!(fit.number && hd.number)),
-        state: String(!!(fit.state && hd.state)),
-        trend: String(!!showTrend),
-      },
-    },
+    { cls: "rm-head", data: { centre: String(fit.centre), number: String(!!(fit.number && hd.number)), state: String(!!(fit.state && hd.state)), trend: String(!!showTrend) } },
     faceStack(s, hd.faces, 22),
-    h(
-      "div",
-      { cls: "rm-mid" },
-      hd.solo
-        ? h("span", { cls: "rm-proj solo", attrs: { title: hd.thread.name } }, hd.thread.name)
-        : h(
-            "span",
-            { cls: "rm-proj", attrs: { title: hd.project.name } },
-            fit.longName ? hd.project.name : hd.project.short,
-          ),
-      hd.solo || (s.side && onMain(s))
-        ? null
-        : h(
-            "button",
-            {
-              cls: "rm-thread" + (same ? " same" : "") + (s.menu.open ? " on" : ""),
-              act: "menu",
-              attrs: {
-                type: "button",
-                "aria-haspopup": "listbox",
-                "aria-expanded": String(s.menu.open),
-                "aria-label": "Threads, now " + hd.thread.name,
-                title: "Threads",
-              },
-            },
-            h("b", null, hd.thread.name),
-            icon(same ? "branch" : "down"),
-          ),
-      showTrend
-        ? h(
-            "span",
-            { cls: "rm-trend", attrs: { "aria-hidden": "true" } },
-            h(
-              "svg",
-              { svg: true, cls: "spark", attrs: { viewBox: "0 0 44 16", width: "44", height: "16" } },
-              h("polyline", { svg: true, attrs: { points: sparkPoints(hd.trend ?? [], 44, 16) } }),
-            ),
-          )
-        : null,
-      fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
-      fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
+    h("div", { cls: "rm-mid" },
+    hd.solo ? (s.renamable === hd.thread.id ? h("button", { cls: "rm-proj solo", act: "cmtitle", attrs: { type: "button", title: "Rename" } }, hd.thread.name) : h("span", { cls: "rm-proj solo", attrs: { title: hd.thread.name } }, hd.thread.name)) : h("span", { cls: "rm-proj", attrs: { title: hd.project.name } }, fit.longName ? hd.project.name : hd.project.short),
+    hd.solo || (s.side && onMain(s)) ? null : h(
+      "button",
+      { cls: "rm-thread" + (same ? " same" : "") + (s.menu.open ? " on" : ""), act: "menu", attrs: { type: "button", "aria-haspopup": "listbox", "aria-expanded": String(s.menu.open), "aria-label": "Threads, now " + hd.thread.name, title: "Threads" } },
+      h("b", null, hd.thread.name),
+      icon(same ? "branch" : "down"),
     ),
-    h(
-      "div",
-      { cls: "rm-right" },
-      s.view && !s.gone
-        ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } })
-        : null,
-      chatPanel(s.chat),
-      s.pause?.may && s.pause.live
-        ? h(
-            "button",
-            { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } },
-            "Pause",
-          )
-        : null,
-      s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null,
-      s.view
-        ? h(
-            "button",
-            { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } },
-            icon("mic"),
-            h("span", null, "Huddle"),
-          )
-        : null,
+    showTrend ? h("span", { cls: "rm-trend", attrs: { "aria-hidden": "true" } }, h("svg", { svg: true, cls: "spark", attrs: { viewBox: "0 0 44 16", width: "44", height: "16" } }, h("polyline", { svg: true, attrs: { points: sparkPoints(hd.trend ?? [], 44, 16) } }))) : null,
+    fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
+    fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, icon("mic"), h("span", null, "Huddle")) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -317,20 +213,9 @@ function threadRow(s: RoomState, t: Thread): VNode {
   const cur = s.head?.thread.id === t.id;
   return h(
     "div",
-    {
-      cls:
-        "rm-trow" + (s.menu.sel === t.id ? " sel" : "") + (cur ? " cur" : "") + (t.status === "needs" ? " needs" : ""),
-      act: "thread",
-      data: { id: t.id },
-      attrs: { role: "option", id: "rm-opt-" + t.id, "aria-selected": String(s.menu.sel === t.id), tabindex: "-1" },
-    },
+    { cls: "rm-trow" + (s.menu.sel === t.id ? " sel" : "") + (cur ? " cur" : "") + (t.status === "needs" ? " needs" : ""), act: "thread", data: { id: t.id }, attrs: { role: "option", id: "rm-opt-" + t.id, "aria-selected": String(s.menu.sel === t.id), tabindex: "-1" } },
     faceStack(s, t.faces, 20),
-    h(
-      "span",
-      { cls: "tx" },
-      h("b", null, t.name),
-      h("span", { cls: "st" }, t.status === "needs" && t.question ? t.question : t.state),
-    ),
+    h("span", { cls: "tx" }, h("b", null, t.name), h("span", { cls: "st" }, t.status === "needs" && t.question ? t.question : t.state)),
     h("span", { cls: "mv" }, t.moved),
   );
 }
@@ -343,18 +228,7 @@ export function menuView(s: RoomState): VNode {
   const none = !main && g.needs.length + g.active.length + g.done.length === 0;
   const sel = s.menu.sel;
   // What the input holds is what the person typed to find a thread. It goes to the screen only, never to a log.
-  const filterField = {
-    id: "rm-filter",
-    type: "text",
-    placeholder: "Find a thread",
-    "aria-label": "Find a thread",
-    autocomplete: "off",
-    role: "combobox",
-    "aria-expanded": "true",
-    "aria-controls": "rm-list",
-    ...(sel ? { "aria-activedescendant": "rm-opt-" + sel } : {}),
-    value: s.menu.filter,
-  };
+  const filterField = { id: "rm-filter", type: "text", placeholder: "Find a thread", "aria-label": "Find a thread", autocomplete: "off", role: "combobox", "aria-expanded": "true", "aria-controls": "rm-list", ...(sel ? { "aria-activedescendant": "rm-opt-" + sel } : {}), value: s.menu.filter };
   return h(
     "div",
     { cls: "rm-menu", attrs: { role: "dialog", "aria-label": "Threads" } },
@@ -374,81 +248,52 @@ export function menuView(s: RoomState): VNode {
       g.active.length ? h("div", { cls: "rm-sec" }, "Active") : null,
       g.active.map((t) => threadRow(s, t)),
       g.done.length
-        ? h(
-            "button",
-            { cls: "rm-sec fold", act: "done", attrs: { type: "button", "aria-expanded": String(doneOpen) } },
-            "Done",
-            h("span", { cls: "n" }, String(g.done.length)),
-            icon("down"),
-          )
+        ? h("button", { cls: "rm-sec fold", act: "done", attrs: { type: "button", "aria-expanded": String(doneOpen) } }, "Done", h("span", { cls: "n" }, String(g.done.length)), icon("down"))
         : null,
       doneOpen ? g.done.map((t) => threadRow(s, t)) : null,
       none ? h("div", { cls: "rm-none" }, "No thread matches") : null,
     ),
+    s.head && s.renamable === s.head.thread.id ? h("button", { cls: "rm-rename", act: "cmtitle", attrs: { type: "button" } }, "Rename this chat") : null,
   );
 }
 
 /* ---------------- messages ---------------- */
+/** A person or agent this chat knows, by id or by name, with their face. */
+const refName = (s: CardState) => (target: string): VNode | null => {
+  const want = target.toLowerCase();
+  const id = s.people.has(target) ? target : [...s.people].find(([, p]) => p.name?.toLowerCase() === want)?.[0];
+  return id ? h("span", { cls: "mref" }, face(s, id, 16), nameOf(s, id)) : null;
+};
+
 function blockView(b: Block): VNode {
   switch (b.kind) {
     case "file":
       // a stored file opens where it is pressed
-      return h(
-        b.id ? "button" : "div",
-        { cls: "blk file", ...(b.id ? { act: "open-file", data: { id: b.id }, attrs: { type: "button" } } : {}) },
-        h("div", { cls: "bh" }, icon("file"), b.name, h("span", null, b.meta)),
-      );
+      if (b.src) {
+        const src = b.src;
+        // set on the element itself: the shared attribute check refuses data: addresses, and this one was made here from a file the server gave
+        return h("button", { cls: "blk shot", act: "open-file", data: { id: b.id ?? "" }, attrs: { type: "button", title: b.name } }, h("img", { attrs: { alt: b.name }, draw: { kind: "own", paint: (el) => el.setAttribute("src", src) } }));
+      }
+      return h(b.id ? "button" : "div", { cls: "blk file", ...(b.id ? { act: "open-file", data: { id: b.id }, attrs: { type: "button" } } : {}) }, h("div", { cls: "bh" }, icon("file"), b.name, h("span", null, b.meta)));
     case "table":
       return h(
         "div",
         { cls: "blk tbl" },
         h("div", { cls: "bh" }, icon("table"), b.title),
-        h(
-          "div",
-          { cls: "r h" },
-          b.head.map((c) => h("span", null, c)),
-        ),
-        b.rows.map((r) =>
-          h(
-            "div",
-            { cls: "r" },
-            r.map((c) => h("span", null, c)),
-          ),
-        ),
+        h("div", { cls: "r h" }, b.head.map((c) => h("span", null, c))),
+        b.rows.map((r) => h("div", { cls: "r" }, r.map((c) => h("span", null, c)))),
       );
     case "email":
-      return h(
-        "div",
-        { cls: "blk mail" },
-        h("div", { cls: "bh" }, icon("mail"), b.title),
-        h("b", null, b.subject),
-        b.body.map((p) => h("p", null, p)),
-      );
+      return h("div", { cls: "blk mail" }, h("div", { cls: "bh" }, icon("mail"), b.title), h("b", null, b.subject), b.body.map((p) => h("p", null, p)));
     case "pictures":
       return h(
         "div",
         { cls: "blk pics" },
         h("div", { cls: "bh" }, icon("image"), b.title),
-        h(
-          "div",
-          { cls: "grid" },
-          b.items.map((it) =>
-            h(
-              "figure",
-              null,
-              h("div", { cls: "ph", attrs: { role: "img", "aria-label": it.label } }),
-              h("figcaption", null, it.label),
-            ),
-          ),
-        ),
+        h("div", { cls: "grid" }, b.items.map((it) => (h("figure", null, h("div", { cls: "ph", attrs: { role: "img", "aria-label": it.label } }), h("figcaption", null, it.label))))),
       );
     case "held":
-      return h(
-        "div",
-        { cls: "blk held" },
-        h("div", { cls: "bh" }, icon("hold"), b.title, h("span", null, "held until " + b.until)),
-        h("p", null, b.what),
-      );
+      return h("div", { cls: "blk held" }, h("div", { cls: "bh" }, icon("hold"), b.title, h("span", null, "held until " + b.until)), h("p", null, b.what));
   }
 }
 
@@ -456,48 +301,22 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
   switch (m.k) {
     case "m": {
       const mine = m.by === s.me;
-      const bar = msgBar(s, m, mine);
+      // while it waits, the line under it has the Edit that also takes it out of the agent's queue
+      const waits = mine ? queuedView(s, m.id, firstName(s, (s.view?.live ?? s.live)?.by ?? "")) : null;
+      const bar = msgBar(s, m, mine && !waits);
       const box = editing(s, m) ? editBox(s.msg?.edit?.why) : null;
       const to = m.replyTo ? quoted(s, m.replyTo) : null;
       const marks = [m.edited ? "edited" : "", m.pinned ? "pinned" : ""].filter(Boolean).join(", ");
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
-        const seen =
-          m.id === lastMineId && m.seenBy && m.seenBy.length
-            ? h(
-                "span",
-                { cls: "seen" },
-                "Seen by",
-                m.seenBy.map((i) => face(s, i, 14)),
-              )
-            : null;
-        return h(
-          "div",
-          { cls: "msg mine", data: { mk: m.id } },
-          h(
-            "div",
-            null,
-            to,
-            box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null),
-            m.blocks?.map(blockView),
-            h("div", { cls: "tm" }, m.at, mark, seen),
-            bar,
-          ),
-        );
+        const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
+        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, m.at, mark, seen), waits, bar));
       }
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h(
-          "div",
-          { cls: "bd" },
-          h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar),
-          to,
-          h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode })),
-          m.goal ? goalButtons(s, m.goal) : null,
-          m.blocks?.map(blockView),
-        ),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -505,120 +324,45 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
       return h(
         "div",
         { cls: "notew" },
-        h(
-          "button",
-          {
-            cls: "note" + (open ? " on" : ""),
-            act: "note",
-            data: { id: m.id },
-            attrs: { type: "button", "aria-expanded": String(open) },
-          },
-          m.by ? face(s, m.by, 16) : icon("check"),
-          h("span", { cls: "nt" }, m.text),
-          icon("down"),
-        ),
+        h("button", { cls: "note" + (open ? " on" : ""), act: "note", data: { id: m.id }, attrs: { type: "button", "aria-expanded": String(open) } }, m.by ? face(s, m.by, 16) : icon("check"), h("span", { cls: "nt" }, m.text), icon("down")),
         open
-          ? h(
-              "dl",
-              { cls: "noteb" },
-              h("dt", null, "Why"),
-              h("dd", null, m.facts.why),
-              h("dt", null, "Used"),
-              h("dd", null, m.facts.used),
-              h("dt", null, "Allowed by"),
-              h("dd", null, m.facts.allowedBy),
-              h("dt", null, "Checked"),
-              h("dd", null, m.facts.checked),
-            )
+          ? h("dl", { cls: "noteb" }, h("dt", null, "Why"), h("dd", null, m.facts.why), h("dt", null, "Used"), h("dd", null, m.facts.used), h("dt", null, "Allowed by"), h("dd", null, m.facts.allowedBy), h("dt", null, "Checked"), h("dd", null, m.facts.checked))
           : null,
       );
     }
     case "ref":
-      return h(
-        "button",
-        { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } },
-        icon("branch"),
-        h(
-          "span",
-          null,
-          "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": ",
-        ),
-        h("em", null, m.text),
-      );
+      return h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("span", null, "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": "), h("em", null, m.text));
     case "fail":
-      return h(
-        "div",
-        { cls: "failc", attrs: { role: "alert" } },
-        h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null),
-        m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null,
-        m.turn
-          ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again")
-          : null,
-        m.fix === s.me
-          ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code")
-          : null,
-        m.ask && m.ask !== s.me
-          ? h(
-              "button",
-              { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } },
-              "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner"),
-            )
-          : null,
-      );
+      // the try that is on its way: asked for here, or (after a reload) the agent is at work again under its newest failure
+      if (m.turn && (s.retried?.includes(m.turn) || (m.by !== undefined && (s.view?.live ?? s.live)?.by === m.by && s.view?.messages.at(-1)?.id === m.id)))
+        return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
+      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       return m.thread
-        ? h(
-            "button",
-            { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } },
-            icon("branch"),
-            h("em", null, m.text),
-          )
+        ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
         : h("div", { cls: "ref quiet" }, h("em", null, m.text));
     case "ask":
-      return h(
-        "div",
-        { cls: "note done" },
-        icon("check"),
-        h("span", null, (m.question + " " + (m.answered === "yes" ? m.yes : m.no)).trim()),
-      );
+      return h("div", { cls: "note done" }, icon("check"), h("span", null, (m.question + " " + (m.answered === "yes" ? m.yes : m.no)).trim()));
   }
 }
 
 function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
   const names = r.by.map((id) => (id === s.me ? "you" : nameOf(s, id)));
-  return h(
-    "button",
-    { cls: "rm-replies" + (mine ? " mine" : ""), act: "thread", data: { id: r.thread }, attrs: { type: "button" } },
-    repliesLine(r.count, names),
-  );
+  return h("button", { cls: "rm-replies" + (mine ? " mine" : ""), act: "thread", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r.count, names));
 }
 
 export function listView(s: RoomState): VNode {
   const v = s.view;
-  if (!v)
-    return h(
-      "div",
-      { cls: "rm-conv" },
-      s.lost || s.gone
-        ? h(
-            "p",
-            { cls: "rm-empty", attrs: { role: "alert" } },
-            s.lost ?? "This chat is not here, or you may not see it.",
-          )
-        : null,
-    );
+  if (!v) return h("div", { cls: "rm-conv" }, s.lost || s.gone ? h("p", { cls: "rm-empty", attrs: { role: "alert" } }, s.lost ?? "This chat is not here, or you may not see it.") : firstWords(s.first ?? []));
   const mine = v.messages.filter((m) => m.k === "m" && m.by === s.me);
   const lastMineId = mine[mine.length - 1]?.id ?? null;
   const waits = waitingForLead(s);
   const out: VNode[] = [];
-  for (const e of layout(v)) {
+  for (const e of layout({ ...v, messages: settled(v.messages, (t) => s.holds[t]?.result) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
-    else if (e.kind === "since")
-      out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
+    else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
-      out.push(
-        ...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId)]),
-      );
+      out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId)]));
       if (e.msg.k === "m" && e.msg.replies) out.push(repliesView(s, e.msg.replies, e.msg.by === s.me));
       const kids = kidsView(s, e.msg.id);
       if (kids) out.push(kids);
@@ -629,29 +373,10 @@ export function listView(s: RoomState): VNode {
   }
   for (const e of unsent(v.thread.id, s.me)) {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
-    out.push(
-      h(
-        "div",
-        { cls: "msg mine", data: { mk: "unsent-" + e.key } },
-        h(
-          "div",
-          null,
-          h("div", { cls: "bub" }, textWithLinks(e.text)),
-          h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"),
-        ),
-      ),
-    );
+    out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
   const live = v.live ?? s.live;
-  if (live)
-    out.push(
-      h(
-        "div",
-        { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } },
-        face(s, live.by, 32, "thinking"),
-        h("div", { cls: "bd" }, h("p", { cls: "livet" }, live.text, h("i", null), h("i", null), h("i", null))),
-      ),
-    );
+  if (live) out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, face(s, live.by, 32, "thinking"), h("div", { cls: "bd" }, live.words ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null, liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, name: refName(s) }, true))));
   return h("div", { cls: "rm-conv" }, out);
 }
 
@@ -668,26 +393,18 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
   const lines = hv.diff?.lines ?? [];
   const seen = open ? lines : lines.slice(0, FOLD_LINES).map((l) => ({ ...l, text: cut(l.text) }));
   if (!open) for (const l of lines.slice(FOLD_LINES)) hidden += l.text.length;
-  const row = (label: string, text: string, cls = ""): VNode =>
-    h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, text));
+  const row = (label: string, text: string, cls = ""): VNode => h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, text));
   const parts = [
     hv.to.length ? row("To", cut(hv.to.join(", "))) : null,
     ...(hv.copies ?? []).map((r) => row(r.label, r.text)),
     hv.subject ? row("Subject", cut(hv.subject)) : null,
     hv.when ? row("When", hv.when) : null,
     // the whole of it, scrolled: a person reads all of what they allow
-    hv.body
-      ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body)))
-      : null,
+    hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body))) : null,
     ...hv.rows.map((r) => row(r.label, cut(r.text), r.whole ? "whole" : "")),
     hv.address ? row("Address", hv.address, "addr") : null,
     seen.length
-      ? h(
-          "div",
-          { cls: "hrow diff" },
-          seen.map((l) => h("span", { cls: "dl " + l.kind }, h("i", null, l.kind === "add" ? "+" : "−"), l.text)),
-          hv.diff?.more ? h("span", { cls: "hl" }, "+" + hv.diff.more + " more") : null,
-        )
+      ? h("div", { cls: "hrow diff" }, seen.map((l) => h("span", { cls: "dl " + l.kind }, h("i", null, l.kind === "add" ? "+" : "−"), l.text)), hv.diff?.more ? h("span", { cls: "hl" }, "+" + hv.diff.more + " more") : null)
       : null,
     hv.note ? h("div", { cls: "hnote" }, hv.note) : null,
   ].filter((x) => x !== null);
@@ -697,17 +414,14 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
 export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
   if (a0.q) return questionView(s, a0, a0.q, face(s, a0.by, 28, "needs"));
   const hold = a0.task ? s.holds[a0.task] : undefined;
+  if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), face(s, hold.need.by, 28, "needs"));
+  if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), face(s, hold.access.by, 28, "needs"));
   const a = hold ? { ...a0, question: hold.question, what: hold.what } : a0;
   const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task])) : null;
   // the yes is offered only once everything it covers can be read; until then the same place opens it
-  const first =
-    detail?.hidden && a.task
-      ? h(
-          "button",
-          { cls: "do", act: "unfold", data: { id: a.task }, attrs: { type: "button", "aria-expanded": "false" } },
-          showAllLabel(detail.hidden),
-        )
-      : h("button", { cls: "do", act: "answer", data: { id: a.id, answer: "yes" }, attrs: { type: "button" } }, a.yes);
+  const first = detail?.hidden && a.task
+    ? h("button", { cls: "do", act: "unfold", data: { id: a.task }, attrs: { type: "button", "aria-expanded": "false" } }, showAllLabel(detail.hidden))
+    : h("button", { cls: "do", act: "answer", data: { id: a.id, answer: "yes" }, attrs: { type: "button" } }, a.yes);
   return h(
     "div",
     { cls: "askc", data: { ask: a.id } },
@@ -718,19 +432,8 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
       h("b", null, a.question),
       a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
       detail?.node ?? null,
-      a.plan
-        ? h(
-            "ol",
-            { cls: "plan" },
-            a.plan.steps.map((t) => h("li", null, t)),
-          )
-        : null,
-      h(
-        "div",
-        { cls: "prb" },
-        first,
-        h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, a.no),
-      ),
+      a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
+      h("div", { cls: "prb" }, first, a.no ? h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, a.no) : null),
     ),
   );
 }
@@ -738,93 +441,21 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
 function popView(s: RoomState): VNode | null {
   const c = s.composer;
   if (!s.pop || !c || s.pop === "first-lead") return null; // that list opens under the message (side.ts)
-  if (s.pop === "plus")
-    return h(
-      "div",
-      { cls: "rm-pop", attrs: { role: "menu", "aria-label": "Add" } },
-      h("button", { cls: "opt", act: "attach", attrs: { type: "button", role: "menuitem" } }, "Attach a file"),
-    );
+  if (s.pop === "plus") return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": "Add" } }, h("button", { cls: "opt", act: "attach", attrs: { type: "button", role: "menuitem" } }, "Attach a file"));
   if (s.pop === "lead")
-    return h(
-      "div",
-      { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } },
-      (s.project?.team ?? []).map((id) =>
-        h(
-          "button",
-          {
-            cls: "opt" + (c.lead === id ? " on" : ""),
-            act: "choose",
-            data: { kind: "lead", id },
-            attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) },
-          },
-          face(s, id, 20),
-          nameOf(s, id),
-          c.lead === id ? icon("check") : null,
-        ),
-      ),
-    );
-  const rows =
-    s.pop === "model"
-      ? c.models.map((m) => ({ id: m.id, t: m.name, on: s.model === m.id }))
-      : c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
-  return h(
-    "div",
-    { cls: "rm-pop", attrs: { role: "menu", "aria-label": s.pop === "model" ? "Model" : "AI account" } },
-    rows.map((r) =>
-      h(
-        "button",
-        {
-          cls: "opt" + (r.on ? " on" : ""),
-          act: "choose",
-          data: { kind: s.pop as string, id: r.id },
-          attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) },
-        },
-        r.t,
-        r.on ? icon("check") : null,
-      ),
-    ),
-    s.pop === "account"
-      ? h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account")
-      : null,
-  );
+    return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
+  const rows = s.pop === "model" ? c.models.map((m) => ({ id: m.id, t: m.name, on: s.model === m.id })) : c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
+  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": s.pop === "model" ? "Model" : "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)), s.pop === "account" ? h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account") : null, s.pop === "model" ? fullBlock(s) : null);
 }
 
-export const placeholderFor = (s: RoomState): string =>
-  s.project
-    ? "Message the team"
-    : s.composer?.to
-      ? "Message " + firstName(s, s.composer.to)
-      : s.composer?.lead
-        ? "Message " + firstName(s, s.composer.lead)
-        : s.composer && !s.guest
-          ? "Message the team"
-          : "Message";
+export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
 
 /** Who answers. In a project it opens the team, and picking one makes them the lead. */
 function leadView(s: RoomState, lead: string): VNode {
   const inside = [face(s, lead, 28), s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null];
   const role = s.compName && s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null;
-  if (!s.project || s.project.team.length < 2)
-    return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, inside, role);
-  return h(
-    "button",
-    {
-      cls: "lead pick" + (s.pop === "lead" ? " on" : ""),
-      act: "pop",
-      data: { kind: "lead" },
-      attrs: {
-        type: "button",
-        id: "rm-lead",
-        "aria-label": "Lead: " + nameOf(s, lead),
-        title: "Who leads",
-        "aria-haspopup": "menu",
-        "aria-expanded": String(s.pop === "lead"),
-      },
-    },
-    inside,
-    s.compName ? h("span", { cls: "role" }, "lead") : null,
-    icon("down"),
-  );
+  if (!s.project || s.project.team.length < 2) return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, inside, role);
+  return h("button", { cls: "lead pick" + (s.pop === "lead" ? " on" : ""), act: "pop", data: { kind: "lead" }, attrs: { type: "button", id: "rm-lead", "aria-label": "Lead: " + nameOf(s, lead), title: "Who leads", "aria-haspopup": "menu", "aria-expanded": String(s.pop === "lead") } }, inside, s.compName ? h("span", { cls: "role" }, "lead") : null, icon("down"));
 }
 
 export function composerView(s: RoomState): VNode {
@@ -835,7 +466,10 @@ export function composerView(s: RoomState): VNode {
   const sending = !!s.sending[thread];
   const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
   const stopMode = working && !canSend;
-  const asks = s.view ? openAsks(s.view.messages, (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
+  // the microphone stands where Send does while the box is empty; while it listens it stays, whatever it has written
+  const listening = !!s.talk?.on;
+  const mic = listening || (!!s.talk?.can && !s.guest && !sending && s.draft.trim() === "" && !files.length);
+  const asks = s.view ? openAsks(s.view.messages.filter((m) => !(m.k === "ask" && (m.need || m.access)) || !!s.holds[m.task ?? ""]?.need || !!s.holds[m.task ?? ""]?.access), (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
   return h(
     "footer",
     { cls: "rm-foot", data: { name: String(s.compName) } },
@@ -844,28 +478,14 @@ export function composerView(s: RoomState): VNode {
     draftView(s, s.own ?? ""),
     asks.map((a) => askView(s, a)),
     nowView(s),
+    compactingLine(s),
+    crewView(s),
+    asideView(s),
     c && files.length
       ? h(
           "div",
           { cls: "v-chips rm-files" },
-          files.map((f, i) =>
-            h(
-              "span",
-              { cls: "v-chip" },
-              h("span", null, f.name),
-              sending
-                ? null
-                : h(
-                    "button",
-                    {
-                      act: "drop-file",
-                      data: { k: String(i) },
-                      attrs: { type: "button", "aria-label": "Remove " + f.name },
-                    },
-                    "\u00d7",
-                  ),
-            ),
-          ),
+          files.map((f, i) => h("span", { cls: "v-chip" }, h("span", null, f.name), sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + f.name } }, "\u00d7"))),
           sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, "Sending\u2026") : null,
         )
       : null,
@@ -875,54 +495,16 @@ export function composerView(s: RoomState): VNode {
           "div",
           { cls: "rm-comp" },
           c.lead ? leadView(s, c.lead) : null,
-          h("textarea", {
-            cls: "field",
-            attrs: {
-              id: "rm-field",
-              rows: "1",
-              placeholder: placeholderFor(s),
-              "aria-label": placeholderFor(s),
-              autocomplete: "off",
-            },
-          }),
-          iconButton("pop", "Add", "plus", {
-            data: { kind: "plus" },
-            attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "plus") },
-          }),
-          c.models.length
-            ? iconButton("pop", "Model", "model", {
-                cls: s.pop === "model" ? "on" : "",
-                data: { kind: "model" },
-                attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "model") },
-              })
-            : null,
-          c.accounts.length
-            ? iconButton("pop", "AI account", "account", {
-                cls: s.pop === "account" ? "on" : "",
-                data: { kind: "account" },
-                attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "account") },
-              })
-            : null,
-          stopMode
-            ? h(
-                "button",
-                { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } },
-                icon("stop"),
-              )
-            : h(
-                "button",
-                {
-                  cls: "send" + (canSend ? "" : " off"),
-                  act: "send",
-                  attrs: {
-                    type: "button",
-                    "aria-label": "Send",
-                    title: "Send",
-                    ...(canSend ? {} : { "aria-disabled": "true" }),
-                  },
-                },
-                icon("up"),
-              ),
+          h("textarea", { cls: "field", attrs: { id: "rm-field", rows: "1", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
+          iconButton("pop", "Add", "plus", { data: { kind: "plus" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "plus") } }),
+          c.models.length ? iconButton("pop", nearlyFull(s) === null ? "Model" : `Model, this chat is ${nearlyFull(s)}% full`, "model", { cls: [s.pop === "model" ? "on" : "", nearlyFull(s) === null ? "" : "full"].filter(Boolean).join(" "), data: { kind: "model" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "model") } }) : null,
+          c.accounts.length ? iconButton("pop", "AI account", "account", { cls: s.pop === "account" ? "on" : "", data: { kind: "account" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "account") } }) : null,
+          stopMode || (listening && working)
+            ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop"))
+            : mic
+              ? null
+              : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
+          mic ? h("button", { cls: "send mic" + (listening ? " on" : ""), act: "talk", attrs: { type: "button", id: "rm-mic", "aria-label": listening ? "Stop listening" : "Talk", title: listening ? "Stop listening" : "Talk", "aria-pressed": String(listening) } }, icon("mic")) : null,
           popView(s),
         )
       : null,
@@ -930,14 +512,7 @@ export function composerView(s: RoomState): VNode {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h(
-    "div",
-    { cls: "rm" + (s.side ? " has-side" : "") },
-    headView(s),
-    s.side ? sideView(s) : null,
-    h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)),
-    composerView(s),
-  );
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), composerView(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

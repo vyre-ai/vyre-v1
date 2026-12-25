@@ -39,4 +39,22 @@ export const QUIET_MS: Readonly<Record<string, number>> = {
 // writes the app makes by itself (where the person is, what they have seen): not an action to answer at once
 const HOUSEKEEPING: ReadonlySet<string> = new Set(["devices.touch", "notifications.mark_seen", "state.set", "state.layout.set", "threads.mark_read"]);
 
-export const isOwnAction = (cap: string): boolean => !HOUSEKEEPING.has(cap);
+export const isOwnAction = (cap: string): boolean => !HOUSEKEEPING.has(cap) && !isChatAction(cap);
+
+// Opening a chat and sending a message are the person's own actions, but nothing on Home waits for them. So the lists are not re-read at once, nor by the ticks that follow,
+// until their quiet time is up: the chat opens without the whole of Home being asked again (25 Dec: 136 questions for one typed word).
+const CHAT_ACTIONS: ReadonlySet<string> = new Set(["chat.post", "chat.start", "threads.main"]);
+const HELD: ReadonlySet<string> = new Set(LISTS);
+
+export const isChatAction = (cap: string): boolean => CHAT_ACTIONS.has(cap);
+
+/** `begin` is told of every change the app sends, before it goes: the tick it causes can arrive ahead of its answer. `left` is how long a list still has to wait. */
+export function createChatHold(now: () => number = Date.now): { begin(cap: string): void; left(cap: string): number } {
+  let until = 0;
+  return {
+    begin: (cap) => {
+      if (isChatAction(cap)) until = now() + LIST_QUIET_MS;
+    },
+    left: (cap) => (HELD.has(cap) ? Math.max(0, until - now()) : 0),
+  };
+}

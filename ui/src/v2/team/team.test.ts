@@ -5,12 +5,7 @@ import { closeBrowser, openSurface } from "../harness/browser.ts";
 
 after(closeBrowser);
 const boot = async (id?: string) => {
-  const s = await openSurface("team", {
-    view: "",
-    ...(id ? { id } : {}),
-    now: "2026-12-17T09:00:00Z",
-    size: { width: 1280, height: 900 },
-  });
+  const s = await openSurface("team", { view: "", ...(id ? { id } : {}), now: "2026-12-17T09:00:00Z", size: { width: 1280, height: 900 } });
   await s.waitFor(id ? ".on .big" : ".gr .ag");
   return s;
 };
@@ -69,11 +64,7 @@ test("Escape goes back to everyone right after a profile is opened", async () =>
   const s = await boot();
   await s.click('.ag[data-id="mira"]');
   await s.waitFor(".thr");
-  await s.page.evaluate(() =>
-    (document.activeElement as HTMLElement).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    ),
-  );
+  await s.page.evaluate(() => (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await s.waitFor(".gr .ag");
   await s.page.close();
 });
@@ -82,10 +73,7 @@ test("See automations asks the app for the Automations list", async () => {
   const s = await boot();
   await s.click('[data-a="autos"]');
   const opened = (await s.events()).map((e: Opened) => e.open).filter(Boolean);
-  assert.deepEqual(
-    opened.map((o: Opened["open"]) => o!.kind),
-    ["autos"],
-  );
+  assert.deepEqual(opened.map((o: Opened["open"]) => o!.kind), ["autos"]);
   await s.page.close();
 });
 
@@ -134,33 +122,19 @@ test("the team stands in one order: who needs you, who works, who rests, and one
 test("long names and jobs never move the line or the neighbours, at any width", async () => {
   const s = await boot();
   await s.page.evaluate(() => {
-    document.querySelector('.ag[data-id="mira"] .do')!.textContent =
-      "Owns its own computer and builds automations in any visual builder. ".repeat(6);
+    document.querySelector('.ag[data-id="mira"] .do')!.textContent = "Owns its own computer and builds automations in any visual builder. ".repeat(6);
     document.querySelector('.ag[data-id="sage"] b')!.textContent = "A very long name that goes on and on and on (test)";
     document.querySelector('.ag[data-id="simba"] .do')!.textContent = "";
   });
-  for (const [width, columns] of [
-    [1440, 5],
-    [860, 4],
-    [700, 3],
-    [420, 2],
-  ] as const) {
+  for (const [width, columns] of [[1440, 5], [860, 4], [700, 3], [420, 2]] as const) {
     await s.page.setViewportSize({ width, height: 900 });
     const g = await s.page.evaluate(() => {
       const box = (e: Element) => e.getBoundingClientRect();
       const all = [...document.querySelectorAll(".gr .ag")];
       const rows = new Map<number, Element[]>();
       for (const a of all) rows.set(Math.round(box(a).top), [...(rows.get(Math.round(box(a).top)) ?? []), a]);
-      const lines = [...rows.values()].map((r) => [
-        new Set(r.map((a) => Math.round(box(a.querySelector(".std")!).bottom))).size,
-        new Set(r.map((a) => Math.round(box(a.querySelector("b")!).top))).size,
-      ]);
-      return {
-        first: [...rows.values()][0]!.length,
-        lines,
-        tall: Math.max(...all.map((a) => Math.round(box(a.querySelector(".do")!).height))),
-        wide: document.documentElement.scrollWidth,
-      };
+      const lines = [...rows.values()].map((r) => [new Set(r.map((a) => Math.round(box(a.querySelector(".std")!).bottom))).size, new Set(r.map((a) => Math.round(box(a.querySelector("b")!).top))).size]);
+      return { first: [...rows.values()][0]!.length, lines, tall: Math.max(...all.map((a) => Math.round(box(a.querySelector(".do")!).height))), wide: document.documentElement.scrollWidth };
     });
     assert.equal(g.first, columns, `columns at ${width}`);
     for (const l of g.lines) assert.deepEqual(l, [1, 1], `one line and one name height in each row at ${width}`);

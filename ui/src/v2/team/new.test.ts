@@ -24,8 +24,7 @@ const failOnce = (s: Opened, name: string, sentence: string): Promise<void> =>
       return real(a, i);
     };
   })()`);
-const creates = async (s: Opened) =>
-  (await s.calls()).filter((c) => c.name === "team.create").map((c) => c.input as Record<string, unknown>);
+const creates = async (s: Opened) => (await s.calls()).filter((c) => c.name === "team.create").map((c) => c.input as Record<string, unknown>);
 const toName = async (s: Opened): Promise<void> => {
   await s.click(`[data-t="${DEV}"]`);
   await s.waitFor(".nm2");
@@ -51,11 +50,7 @@ test("an example leads to the name, then the setup, then the agent is added", as
   assert.equal(await s.text('[data-a="add"]'), "Add Ada");
   assert.match(await s.text(".set"), /Team\s+Dev[\s\S]*Shared with\s+Everyone here/);
   await s.press('[data-a="add"]', "Enter");
-  await s.page.waitForFunction(() =>
-    (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider
-      .calls()
-      .some((c) => c.name === "team.create"),
-  );
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
   const [made] = await creates(s);
   assert.equal(made!["name"], "Ada");
   assert.equal(made!["role"], "Developer");
@@ -119,10 +114,7 @@ test("a failed add says why, keeps what was typed, and tries again with the same
   await s.close();
 });
 
-const shown = (s: Opened, sel: string): Promise<boolean> =>
-  s.page.evaluate<boolean>(
-    `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`,
-  );
+const shown = (s: Opened, sel: string): Promise<boolean> => s.page.evaluate<boolean>(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0; })()`);
 
 test("a failed first step shows what was asked, why it failed and Try again, with no second box beside the bar", async () => {
   const s = await boot();
@@ -141,15 +133,10 @@ test("a failed first step shows what was asked, why it failed and Try again, wit
 
 test("a Space too old for this says so in plain words", async () => {
   const s = await boot();
-  await s.page.evaluate<void>(
-    `(() => { window.__v2.provider.act = async () => { throw Object.assign(new Error("x"), { code: "validation.unknown_capability", sentence: "There is no such endpoint." }); }; })()`,
-  );
+  await s.page.evaluate<void>(`(() => { window.__v2.provider.act = async () => { throw Object.assign(new Error("x"), { code: "validation.unknown_capability", sentence: "There is no such endpoint." }); }; })()`);
   await s.say("A booker");
   await s.waitFor('[data-a="retry"]');
-  assert.equal(
-    await s.text('[role="alert"]'),
-    "Your Space runs an older Vyre that cannot do this yet. Update the Space, then try again.",
-  );
+  assert.equal(await s.text('[role="alert"]'), "Your Space runs an older Vyre that cannot do this yet. Update the Space, then try again.");
   await s.close();
 });
 
@@ -166,9 +153,7 @@ test("on a phone a failed sentence stays in the box, and there is a button to se
   await s.fill(".need", "A bookkeeper");
   await s.click('[data-a="retry"]');
   await s.waitFor(".nm2");
-  assert.deepEqual((await s.calls()).filter((c) => c.name === "team.draft").at(-1)!.input, {
-    sentence: "A bookkeeper",
-  });
+  assert.deepEqual((await s.calls()).filter((c) => c.name === "team.draft").at(-1)!.input, { sentence: "A bookkeeper" });
   await s.close();
 });
 
@@ -189,9 +174,7 @@ test("bringing your own shows the real line, copies it, and says when it has joi
   assert.equal(await s.text(".ask h1"), "Bring your own agent");
   const line = await s.text(".code code");
   assert.match(line, /^claude mcp add --transport http vyre https:/);
-  await s.page.evaluate<void>(
-    `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } })`,
-  );
+  await s.page.evaluate<void>(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } })`);
   await s.click(".code");
   await s.page.waitForFunction(() => document.querySelector(".v2 .code span")?.textContent === "Copied");
   assert.equal(await s.page.evaluate<string>("window.__copied"), line);
@@ -240,15 +223,11 @@ test("the name step shows every colour, and the picked one is the face that is m
   assert.equal(await s.count('.pks.co button[aria-pressed="true"]'), 1);
   await s.fill(".nm2", "Ada");
   await s.click('.pks.co button[data-v="berry"]');
-  assert.equal(await s.page.locator('.pks.co button[aria-pressed="true"]').getAttribute("aria-label"), "Berry");
+  assert.equal(await s.page.locator(".pks.co button[aria-pressed=\"true\"]").getAttribute("aria-label"), "Berry");
   assert.equal(await s.page.locator(".v2 .nm2").inputValue(), "Ada");
   await s.press(".nm2", "Enter");
   await s.click('[data-a="add"]');
-  await s.page.waitForFunction(() =>
-    (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider
-      .calls()
-      .some((c) => c.name === "team.create"),
-  );
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
   const [made] = await creates(s);
   assert.match(String(made!["face"]), /^f\.[a-z]+\.berry\.[a-z]+$/);
   assert.deepEqual(s.errors(), []);
@@ -260,11 +239,7 @@ test("a colour nobody picked is left to the server", async () => {
   await toName(s);
   await s.press(".nm2", "Enter");
   await s.click('[data-a="add"]');
-  await s.page.waitForFunction(() =>
-    (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider
-      .calls()
-      .some((c) => c.name === "team.create"),
-  );
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
   assert.equal((await creates(s))[0]!["face"], undefined);
   await s.close();
 });
@@ -276,15 +251,19 @@ test("on a phone there is a box to describe them in, and on a computer the bar i
   const s = await openSurface("team", { view: "", id: "new", size: { width: 390, height: 844 } });
   await s.waitFor(".nw0 h1");
   assert.equal(await shown(s, ".nw0 .need"), true);
-  await s.page.evaluate(
-    `(() => { const e = document.querySelector(".nw0 .need"); e.value = "a developer for the dev team"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`,
-  );
+  await s.page.evaluate(`(() => { const e = document.querySelector(".nw0 .need"); e.value = "a developer for the dev team"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
   await s.waitFor(".nm2");
-  assert.ok(
-    (await s.calls()).some(
-      (c) => c.name === "team.draft" && JSON.stringify(c.input).includes("a developer for the dev team"),
-    ),
-  );
+  assert.ok((await s.calls()).some((c) => c.name === "team.draft" && JSON.stringify(c.input).includes("a developer for the dev team")));
   assert.deepEqual(s.errors(), []);
   await s.close();
+});
+
+test("on a computer the cursor goes to the one box; a phone has its own and is left alone", async () => {
+  const wide = await boot();
+  assert.deepEqual((await wide.events()).map((e) => e.action?.type).filter((t) => t === "type-here"), ["type-here"]);
+  await wide.close();
+  const phone = await openSurface("team", { view: "", id: "new", size: { width: 390, height: 844 } });
+  await phone.waitFor(".need");
+  assert.deepEqual((await phone.events()).filter((e) => e.action?.type === "type-here"), []);
+  await phone.close();
 });

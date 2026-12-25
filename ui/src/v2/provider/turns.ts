@@ -1,7 +1,7 @@
 // The built-in stream session.turns: the agent turns being written in one chat, from the frames that already travel over the open sync socket (the app's TurnStreams). No new socket and no ticket.
 // ctx.data.stream("session.turns", { thread }, { frame, state }) gives, per turn, in order:
 //   { type: "start", turnId, agentId }
-//   { type: "text",  turnId, text, delta }            text is everything written so far in plain words; delta is what is new (a word or a few), "" when the text was replaced
+//   { type: "text",  turnId, text, delta }            text is everything written so far, markdown and all; delta is what is new (a word or a few), "" when the text was replaced
 //   { type: "step",  turnId, steps: [{ id, name, state: "live" | "done" | "failed", detail? }] }
 //   { type: "end",   turnId, messageId }              messageId is the saved chat message, or null when the turn made none
 // What the model is thinking is never passed on.
@@ -22,13 +22,22 @@ export interface TurnsSource {
     rowId: string,
   ): { get(): { steps: readonly StepLike[]; version: number }; subscribe(l: () => void): () => void } | undefined;
   subscribe(listener: () => void): () => void;
+  /** Takes the turns being written with their words so far, and says when a piece came whose beginning this device never saw. */
+  seed?(threadId: string, turns: readonly SoFar[]): void;
+  onGap?(listener: (threadId: string) => void): () => void;
+}
+/** A turn being written, with its words so far (engine.live_turns). */
+export interface SoFar {
+  turnId: string;
+  agentId: string;
+  text: string;
 }
 export interface TurnLike {
   turnId: string;
   agentId: string;
   state: "writing" | "ended";
   messageId?: string | null;
-  store: { getSnapshot(): { blocks: readonly unknown[]; done: boolean }; subscribe(l: () => void): () => void };
+  store: { getSnapshot(): { blocks: readonly unknown[]; source?: string; done: boolean }; subscribe(l: () => void): () => void };
 }
 export interface StepLike {
   id: string;
@@ -51,7 +60,35 @@ export function plainOf(blocks: readonly unknown[]): string {
   return out.join("\n\n");
 }
 
-export function openTurnsStream(src: TurnsSource | undefined, thread: string, on: StreamHandlers): StreamHandle {
+/** After this many answers without the missing words they are not asked for again: words only the asker may see are never in the answer. */
+const ASKS_IN_VAIN = 3;
+
+/** Asks for the words so far when a chat opens and whenever a piece came whose beginning is missing: after a reload, or a lost connection. Returns what to call to stop. */
+function keepWhole(src: TurnsSource, thread: string, soFar: (thread: string) => Promise<readonly SoFar[]>): () => void {
+  let stopped = false;
+  let vain = 0;
+  const ask = (): void => {
+    void soFar(thread).then(
+      (turns) => {
+        if (stopped) return;
+        vain = turns.some((t) => t.text) ? 0 : vain + 1;
+        src.seed?.(thread, turns);
+      },
+      // not answered: the saved message brings the words when the turn ends
+      () => void vain++,
+    );
+  };
+  const off = src.onGap?.((th) => {
+    if (th === thread && vain < ASKS_IN_VAIN) ask();
+  });
+  ask();
+  return () => {
+    stopped = true;
+    off?.();
+  };
+}
+
+export function openTurnsStream(src: TurnsSource | undefined, thread: string, on: StreamHandlers, soFar?: (thread: string) => Promise<readonly SoFar[]>): StreamHandle {
   if (!src) {
     on.state("unavailable");
     return { send() {}, close() {} };
@@ -67,7 +104,8 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
 
   const text = (t: TurnLike, tr: Tracked): void => {
     if (tr.ended) return;
-    const now = plainOf(t.store.getSnapshot().blocks);
+    const snap = t.store.getSnapshot();
+    const now = snap.source ?? plainOf(snap.blocks);
     if (now === tr.text) return;
     const delta = now.startsWith(tr.text) ? now.slice(tr.text.length) : "";
     tr.text = now;
@@ -113,7 +151,8 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
       }
       text(t, tr);
       steps(t, tr);
-      if (t.state === "ended") end(t.turnId, tr, t.messageId ?? null);
+      // the server says a turn ended before it says which message it saved: until it does, the turn is still told, or the words would go before the message is there (a turn whose message is never named is dropped by the registry)
+      if (t.state === "ended" && t.messageId !== undefined) end(t.turnId, tr, t.messageId);
     }
     // a turn the registry dropped with no end (a lost link, a long silence) is over too
     for (const [id, tr] of tracked) if (!tr.ended && !here.some((t) => t.turnId === id)) end(id, tr, null);
@@ -121,12 +160,14 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
   on.state("open");
   const off = src.subscribe(sync);
   sync();
+  const letBe = soFar && src.seed && thread ? keepWhole(src, thread, soFar) : undefined;
   return {
     send() {},
     close() {
       if (closed) return;
       closed = true;
       off();
+      letBe?.();
       for (const tr of tracked.values()) for (const o of tr.off.splice(0)) o();
       on.state("closed");
     },

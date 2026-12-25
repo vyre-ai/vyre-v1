@@ -205,7 +205,7 @@ test("codex: a provider that cannot start the sign-in, and a refusal at the end,
     fetch: stub((c) =>
       c.url.endsWith("usercode")
         ? { status: 200, body: { device_auth_id: "d", user_code: "AAAA-1111", interval: 1 } }
-        : { status: 500 },
+        : { status: 400 },
     ).fetch,
     now: () => t,
   });
@@ -213,7 +213,7 @@ test("codex: a provider that cannot start the sign-in, and a refusal at the end,
   t += 5_000;
   assert.match(
     ((await bad.step({ id: "sub_m", person: "usr_a" })) as { message: string }).message,
-    /did not finish the sign-in \(500\)/,
+    /did not finish the sign-in \(400\)/,
   );
 });
 
@@ -276,4 +276,80 @@ test("a provider this server does not sign in is not offered", () => {
   const port = createProviderSignin({ fetch: stub(() => ({ status: 500 })).fetch });
   assert.equal(port.has("claude-code") && port.has("codex") && port.has("grok"), true);
   assert.equal(port.has("openai"), false);
+});
+
+test("a dropped network or a busy provider does not end a sign-in: ChatGPT is waited for, a Claude code can be pressed again", async () => {
+  let n = 0;
+  const s = stub((c) => {
+    if (c.url.endsWith("/deviceauth/usercode")) return { status: 200, body: { device_auth_id: "d1", user_code: "AB-CD", interval: 2 } };
+    n++;
+    if (n === 1) throw new TypeError("fetch failed");
+    if (n === 2) return { status: 429 };
+    if (n === 3) return { status: 503 };
+    return { status: 400 };
+  });
+  let t = 1_000_000;
+  const port = createProviderSignin({ fetch: s.fetch, now: () => t });
+  await port.start({ id: "sub_n", provider: "codex", person: "usr_a" });
+  for (let i = 0; i < 3; i++) {
+    t += 10_000;
+    assert.deepEqual(await port.step({ id: "sub_n", person: "usr_a" }), { state: "waiting" });
+  }
+  assert.equal(port.active("sub_n"), true);
+
+  let tries = 0;
+  const cl = stub(() => {
+    tries++;
+    if (tries === 1) throw new TypeError("fetch failed");
+    return { status: 200, body: { access_token: TOKEN } };
+  });
+  const claude = createProviderSignin({ fetch: cl.fetch });
+  const started = await claude.start({ id: "sub_c", provider: "claude-code", person: "usr_a" });
+  const code = `AUTHCODE123456#${new URL(started.url).searchParams.get("state")}`;
+  const first = await claude.step({ id: "sub_c", person: "usr_a", code });
+  assert.equal(first.state, "failed");
+  assert.equal(claude.active("sub_c"), true);
+  assert.equal((await claude.step({ id: "sub_c", person: "usr_a", code })).state, "done");
+});
+
+test("a provider's general error (500) or an answer cut off halfway keeps the sign-in", async () => {
+  for (const trouble of [{ status: 500 }, { status: 200, body: '{"authoriza' }]) {
+    let t = 0;
+    const port = createProviderSignin({
+      fetch: stub((c) =>
+        c.url.endsWith("usercode")
+          ? { status: 200, body: { device_auth_id: "d", user_code: "AAAA-1111", interval: 1 } }
+          : trouble,
+      ).fetch,
+      now: () => t,
+    });
+    await port.start({ id: "sub_t", provider: "codex", person: "usr_a" });
+    t += 5_000;
+    assert.deepEqual(await port.step({ id: "sub_t", person: "usr_a" }), { state: "waiting" });
+    assert.equal(port.active("sub_t"), true);
+  }
+});
+
+test("codex: one lost connection while waiting is not the end of the sign-in", async () => {
+  let t = 10_000, lost = true;
+  const s = stub(codexHandler(0));
+  const fetch: SeamFetch = async (url, init) => {
+    if (lost && url.endsWith("/deviceauth/token")) {
+      lost = false;
+      throw new TypeError("fetch failed");
+    }
+    return s.fetch(url, init);
+  };
+  const port = createProviderSignin({ fetch, now: () => t });
+  await port.start({ id: "sub_l", provider: "codex", person: "usr_a" });
+  t += 6_000;
+  assert.deepEqual(await port.step({ id: "sub_l", person: "usr_a" }), { state: "waiting" });
+  t += 6_000;
+  assert.equal((await port.step({ id: "sub_l", person: "usr_a" })).state, "done");
+});
+
+test("grok: the port says when its command line is missing, so only a key is offered", () => {
+  const fetch = stub(() => ({ status: 500 })).fetch;
+  assert.equal(createProviderSignin({ fetch, hasGrok: () => false }).grokMissing(), true);
+  assert.equal(createProviderSignin({ fetch, hasGrok: () => true }).grokMissing(), false);
 });

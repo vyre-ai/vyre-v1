@@ -1,6 +1,6 @@
 {
-  "code": 7396,
-  "measuredOn": "2026-12-23",
+  "code": 7410,
+  "measuredOn": "2026-12-25",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
     { "code": 6397, "reason": "the one clock (K10): now, timers, a test clock; the lines are the price of simulating a month" },
@@ -51,6 +51,8 @@
     { "code": 7377, "reason": "a task made by a run of a Personal automation lives under that run and is closed with it; nobody made it by name, so without these six lines the person whose automation it is could not work on it (authorize/index.ts viaRunsPerson)" },
     { "code": 7387, "reason": "a license no longer runs on for ever after the computer clock is set far ahead and back (license/keeper.ts counts on by process running time, clock/index.ts monotonic), and asking the AI needs a license though its name ends in complete (license/rule.ts AI_ANSWERS)" },
     { "code": 7389, "reason": "spending limits: a step of an answer is also held against the limits of the person, the agent and its makers and the Space's day (kernel/src/door/budget.ts also), a hold that ran out is charged to who it was for, and the source may give the words of the refusal" },
-    { "code": 7396, "reason": "a role gives no right to change a vault item or folder, so a person who may only use a shared key cannot send it to an address they type (authorize/index.ts)" }
+    { "code": 7396, "reason": "a role gives no right to change a vault item or folder, so a person who may only use a shared key cannot send it to an address they type (authorize/index.ts)" },
+    { "code": 7408, "reason": "one person on their own computer needs no license: the state free, which the host answers on every ask (license/keeper.ts free, license/rule.ts); a license that works, its days after the end and the 30 days after 1.0 come first, and a code that connects a server is refused without a license" },
+    { "code": 7410, "reason": "a folder, calendar, automation or Vault folder somebody closed is not Personal: its person's agent gets in by name only (authorize/index.ts home)" }
   ]
 }
