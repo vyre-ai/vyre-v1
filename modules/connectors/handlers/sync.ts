@@ -321,6 +321,8 @@ interface LogDb {
 }
 
 export const DEFAULT_POLLING: PollingRow = { activeSec: 120, idleSec: 900, dormantSec: 3600 };
+/** A bounded pause between groups of a large pull; regular idle/active polls retain their configured intervals. */
+export const SYNC_CONTINUE_MS = 5_000;
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/;
 const DIRS: readonly Dir[] = ["pull", "push", "both", "off"];
 const DELETES: readonly DeleteMode[] = ["off", "soft", "travel"];
@@ -1298,7 +1300,7 @@ export function createSyncHandlers(deps: SyncDeps): SyncHandlers {
       // a big first pull goes a group at a time: the same run carries on in a moment, and finishes with the last group
       if (more && !failed && ctx.schedule) {
         try {
-          await ctx.schedule(nowOf(deps) + 1000, "connectors.sync_run", { runId: input.runId });
+          await ctx.schedule(nowOf(deps) + SYNC_CONTINUE_MS, "connectors.sync_run", { runId: input.runId });
           return { ok: true, summary };
         } catch {
           /* nothing can schedule: finish here; the next poll carries on */
@@ -1355,9 +1357,9 @@ export function createSyncHandlers(deps: SyncDeps): SyncHandlers {
             tx.run(
               "INSERT INTO cn_sync_poll (sync_type_id, at) VALUES (?, ?) ON CONFLICT(sync_type_id) DO UPDATE SET at = excluded.at",
               r.sync_type_id,
-              nowOf(deps) + 1000,
+              nowOf(deps) + SYNC_CONTINUE_MS,
             );
-            await ctx.schedule(nowOf(deps) + 1000, "connectors.sync_poll", { type: r.type });
+            await ctx.schedule(nowOf(deps) + SYNC_CONTINUE_MS, "connectors.sync_poll", { type: r.type });
             return { ran: true, summary };
           }
         } catch (e) {
