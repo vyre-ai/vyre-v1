@@ -102,40 +102,49 @@ export async function findShotsRun(o: { repo: string; sha: string } & GetOptions
       return false;
     }
   };
-  const candidates: Array<{ run: ShotsRun; how: How }> = exact
-    .filter((r) => r.head_sha === sha)
-    .sort((a, b) => b.id - a.id)
-    .map((run) => ({ run, how: "same commit" as const }));
-  // the squash commit on main is new, its files are the integration head's: look at the newest finished runs on any branch and compare trees (a run with a red button check is not "success")
-  const mine = await treeOf(sha);
-  const recent = await getJson<{ workflow_runs: ShotsRun[] }>(`${base}?status=completed&per_page=100`, api);
-  for (const run of recent.workflow_runs.sort((a, b) => b.id - a.id)) {
-    if (run.head_sha === sha || candidates.some((c) => c.run.id === run.id)) continue;
-    if (run.conclusion !== "success" && run.conclusion !== "failure") continue;
-    if ((await treeOf(run.head_sha)) === mine) candidates.push({ run, how: "same files" });
-    else if (await onlyGateSince(run.head_sha))
-      candidates.push({ run, how: "earlier commit, only the release gate differs" });
-    if (candidates.length >= 12) break;
-  }
-  if (candidates.length === 0)
-    refused.push(`no finished shots run for ${sha.slice(0, 10)} or for a commit with the same files`);
-  for (const { run, how } of candidates) {
+  // each run is judged as soon as it is found, newest first: comparing every old run first took minutes and many of GitHub's allowed calls
+  const judge = async (run: ShotsRun, how: How): Promise<ShotsLookup["found"]> => {
     const jobs = await getAll<ShotsJob>(`${API}/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, "jobs", api);
     const why = whyShotsNotGreen(run, jobs);
+    if (why.length) {
+      refused.push(`run ${run.id} (${run.head_branch ?? run.event}, ${how}): ${why.join("; ")}`);
+      return null;
+    }
     const red = jobs.filter((j) => mayBeRed(j.name, j.conclusion)).map((j) => j.name);
     const clicks = red.length
       ? `release-evidence and the four walks jobs succeeded. NOT PASSED: ${red.join(", ")} (the button check does not block a release), see ${run.html_url}`
       : "release-evidence, release-evidence-walks and both release-evidence-clicks jobs all succeeded";
-    if (why.length === 0)
-      return {
-        found: {
-          run,
-          how,
-          line: `Browser walks: ${run.html_url} (${run.head_branch ?? "a branch"}, ${how.startsWith("same") ? `${how} as` : `${how} from`} ${sha.slice(0, 10)}): ${clicks}.`,
-        },
-        refused,
-      };
-    refused.push(`run ${run.id} (${run.head_branch ?? run.event}, ${how}): ${why.join("; ")}`);
+    return {
+      run,
+      how,
+      line: `Browser walks: ${run.html_url} (${run.head_branch ?? "a branch"}, ${how.startsWith("same") ? `${how} as` : `${how} from`} ${sha.slice(0, 10)}): ${clicks}.`,
+    };
+  };
+  let judged = 0;
+  const own = exact.filter((r) => r.head_sha === sha).sort((a, b) => b.id - a.id);
+  for (const run of own) {
+    judged++;
+    const found = await judge(run, "same commit");
+    if (found) return { found, refused };
   }
+  // the squash commit on main is new, its files are the integration head's: look at the newest finished runs on any branch and compare trees (a run with a red button check is not "success")
+  const mine = await treeOf(sha);
+  const recent = await getJson<{ workflow_runs: ShotsRun[] }>(`${base}?status=completed&per_page=100`, api);
+  for (const run of recent.workflow_runs.sort((a, b) => b.id - a.id)) {
+    if (judged >= 12) break;
+    if (run.head_sha === sha || own.some((r) => r.id === run.id)) continue;
+    if (run.conclusion !== "success" && run.conclusion !== "failure") continue;
+    const how: How | null =
+      (await treeOf(run.head_sha)) === mine
+        ? "same files"
+        : (await onlyGateSince(run.head_sha))
+          ? "earlier commit, only the release gate differs"
+          : null;
+    if (!how) continue;
+    judged++;
+    const found = await judge(run, how);
+    if (found) return { found, refused };
+  }
+  if (judged === 0) refused.push(`no finished shots run for ${sha.slice(0, 10)} or for a commit with the same files`);
   return { found: null, refused };
 }

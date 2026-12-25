@@ -203,3 +203,23 @@ test("any other changed file, a renamed one, a commit that does not come after, 
   assert.equal(await found(later(GATE, "diverged")), null);
   assert.equal(await found({ ...later(GATE), compare: {} }), null);
 });
+
+test("a file list that is empty or cut short, or a gate file renamed into the app, proves nothing", async () => {
+  const found = async (o: Parameters<typeof fakeApi>[0]) => (await findShotsRun({ ...common, get: fakeApi(o).get })).found;
+  assert.equal(await found(later([])), null);
+  assert.equal(await found(later(Array.from({ length: 300 }, (_, i) => GATE[i % 2]!))), null);
+  const out = later(GATE);
+  out.compare[INT]!.files = [{ filename: "ui/src/a.ts", previous_filename: GATE[0]! } as { filename: string }];
+  assert.equal(await found(out), null);
+});
+
+test("the search stops at the first run that proves the commit: older runs are not looked at", async () => {
+  const o = later(GATE);
+  o.recent.push(...Array.from({ length: 40 }, (_, i) => redRun({ id: 1 + i % 19, head_sha: i.toString(16).padStart(40, "c") })));
+  const api = fakeApi(o);
+  assert.equal((await findShotsRun({ ...common, get: api.get })).found?.run.id, 20);
+  assert.equal(api.urls.filter((u) => u.includes("/compare/")).length, 1);
+  const exact = fakeApi({ exact: [redRun()], recent: o.recent, jobs: { 10: buttonsRed() }, trees: {} });
+  await findShotsRun({ ...common, get: exact.get });
+  assert.equal(exact.urls.filter((u) => u.includes("/compare/") || u.includes("status=completed&per_page=100")).length, 0);
+});
