@@ -47,6 +47,8 @@ export interface Post {
   model?: string | undefined;
   body: string;
   more?: string | undefined;
+  /** only you read it, and you may show it to everyone */
+  mayShow?: boolean | undefined;
   /** an idea or a joke says so */
   mark?: "idea" | "fun" | undefined;
   createdAt: number;
@@ -104,6 +106,7 @@ export type Actions = {
   "forum.follow": { in: { topicId?: string; projectId?: string; state: "follow" | "mute" | "none"; idempotencyKey: string }; out: unknown };
   "forum.post": { in: { body: string; place: "everyone" | "project" | "me" | "topic"; projectId?: string; topicId?: string; topic?: string; topicFor?: TopicFor; topicPeople?: string[]; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
   "forum.reply": { in: { postId: string; body: string; files?: { name: string; data: string }[]; idempotencyKey: string }; out: { post: Post } };
+  "forum.show": { in: { postId: string }; out: unknown };
   "forum.choose": { in: { postId: string; choice: number; on: boolean }; out: unknown };
   "forum.react": { in: { postId: string; reaction: string; on: boolean }; out: unknown };
 };

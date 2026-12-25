@@ -6339,7 +6339,7 @@
     {
       "deferred": false,
       "name": "memory_open_page",
-      "summary": "Open a page by id or title: its facts, its Notes, the [[links]] it makes and the chats, runs, records and pages that link to it",
+      "summary": "Open a page by id or title: its facts, Notes, [[links]] and what links to it",
       "toolset": "memory"
     },
     {
@@ -6525,7 +6525,7 @@
     {
       "deferred": false,
       "name": "memory_write_page",
-      "summary": "Write the Notes of a page as a new version (making the page when it is new); [[links]] in the Notes become labelled edges, each with the line it was written in",
+      "summary": "Write a page's Notes as a new version (making the page when new); [[links]] in them become labelled edges, with their line",
       "toolset": "memory"
     },
     {
@@ -8529,8 +8529,8 @@
     {
       "deferred": false,
       "name": "schema_apply",
-      "summary": "Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm",
-      "toolset": "engineer"
+      "summary": "Make a table (record type) or change its columns: a person is asked first; destructive items (delete or retype a field, drop a type) must be listed in confirm",
+      "toolset": "records"
     },
     {
       "deferred": false,
@@ -8541,14 +8541,14 @@
     {
       "deferred": false,
       "name": "schema_describe",
-      "summary": "Describe one record type or all of them: fields, field types, options, labels, relations",
+      "summary": "Describe one record type or all: fields, types, options, labels, relations",
       "toolset": "records"
     },
     {
       "deferred": false,
       "name": "schema_diff",
       "summary": "Preview a set of schema changes as a diff: what is added, what is destructive, rows affected, and a preview token",
-      "toolset": "engineer"
+      "toolset": "records"
     },
     {
       "deferred": false,

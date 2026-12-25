@@ -71,8 +71,15 @@ const NAMES = "^names:";
 const UNKNOWN: Read = { type: "*", id: null };
 export const asName = (r: Read): Read => ({ type: `${NAMES}${r.type}`, id: r.id });
 export const isName = (r: { type: string }): boolean => r.type.startsWith(NAMES);
-/** The thing a noted name belongs to. */
-export const nameless = <R extends { type: string }>(r: R): R => (isName(r) ? { ...r, type: r.type.slice(NAMES.length) } : r);
+// Memory an agent is handed is noted as a kind of its own too: it holds back no task, no page and no answer to its person. Only words that are to go to everyone are held to it (restsOn).
+const GIVEN = "^given:";
+export const asGiven = (r: Read): Read => ({ type: `${GIVEN}${r.type}`, id: r.id });
+export const isGiven = (r: { type: string }): boolean => r.type.startsWith(GIVEN);
+/** The thing a noted name or memory belongs to. */
+export const nameless = <R extends { type: string }>(r: R): R => {
+  const mark = isName(r) ? NAMES : isGiven(r) ? GIVEN : "";
+  return mark === "" ? r : { ...r, type: r.type.slice(mark.length) };
+};
 
 const isLine = (v: unknown): v is Line => typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array);
 /** Says nothing, or only which thing or who. */

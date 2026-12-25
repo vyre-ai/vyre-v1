@@ -124,6 +124,10 @@ const NOT_HELD: [RegExp, string][] = [
     /^huddles\.guest_act$/,
     "a guest already holding a link a member sent (that send is held as huddles.bring) joins, signals, mutes, leaves or refreshes relay credentials in that one huddle; it adds no destination",
   ],
+  [
+    /^esign\.invite_next$/,
+    "server only: it needs the one-time pass a signature makes, so no person and no agent can call it (modules/esign/tests/turn.test.ts); it mails only the signers the sender already approved when sending, and nobody if that list changed since",
+  ],
   [/^twilio\.number\.(buy|release)$/, "buying or releasing a number is held by its pay or delete Gate"],
   [
     /^numbers\.approve$/,

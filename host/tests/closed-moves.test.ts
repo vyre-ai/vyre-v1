@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { moveRefused, staysPut } from "../src/gateway/closed-moves.ts";
+import { createResourceRegistrar } from "../src/gateway/resources.ts";
 import type { ResourceRow } from "../../kernel/src/authorize/index.ts";
 
 const row = (id: string, type: string, parent_id: string | null, home?: string): ResourceRow => ({
@@ -60,4 +61,25 @@ test("a file on a shared shelf still belongs to the closed project it lies in", 
   assert.equal(staysPut(find, "fil_shelf", "fld_closed", NOAH, "fld_sub"), null);
   assert.equal(staysPut(find, "fil_shelf", "fld_projects", NOAH, "fld_open"), null);
   assert.match(ask("item.moved", { resource: { type: "file", id: "fil_closed" }, toFolderId: "fld_mine" }) ?? "", /stays in that folder/);
+});
+test("a project's folder the server files into a Restricted folder keeps its tie and takes that mark", () => {
+  const marked = new Map([...rows, ["fld_hr", { ...row("fld_hr", "folder", "spc_1"), label: 3 }], ["fld_in_hr", row("fld_in_hr", "folder", "fld_hr")]]);
+  const r = createResourceRegistrar({
+    events: [{ name: "folder.moved", subject: { type: "folder", id: "/folderId" } }],
+    exists: (id) => marked.has(id),
+    resource: (id) => marked.get(id),
+  });
+  const filed = (folderId: string, toParentId: string): unknown =>
+    r
+      .register({
+        cap: { name: "x.move", resource: { type: "space" } },
+        input: {},
+        space: "spc_1",
+        owner: "usr_noah",
+        principal: { kind: "service", id: "svc_host" },
+        events: [{ type: "folder.moved", payload: { folderId, toParentId } }],
+      } as never)
+      .map((x) => [x.id, x.parent_id, x.label]);
+  assert.deepEqual(filed("fld_closed", "fld_in_hr"), [["fld_closed", "rec_closed", 3]]);
+  assert.deepEqual(filed("fld_closed", "fld_projects"), [], "an ordinary place changes nothing");
 });

@@ -8,6 +8,8 @@ import { moduleWhens } from "../src/daemon/gate-hook.ts";
 
 const agent = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana" } as never;
 const other = { principal: { kind: "agent", id: "agt_b" }, actingFor: "usr_dana" } as never;
+// an Automation step: not a person, and not an agent asking in a chat
+const step = { principal: { kind: "service", id: "svc_0123456789abcdef0123456789abcdef" } } as never;
 const person = { principal: { kind: "person", id: "usr_dana" } } as never;
 const setup = { principal: { kind: "actor", id: "act_x" }, setupGrant: true } as never;
 
@@ -314,35 +316,48 @@ test("policy files: writing an agent's own agent.toml any way is held, its own n
   assert.equal(await mv({ fileId: "fil_1", toFolderId: "fld_b", name: "agent.toml" }, agent), true, "a move that renames onto it");
 });
 
+test("schema.apply: an agent that asks for a table or a column waits for a person, whatever the change; a step inside an import or a kit does not ask again for adding", async () => {
+  const d = w("schema.destructive");
+  const inside = (callerModule: string) => ({ ...(agent as object), callerCap: "x.y", callerModule }) as never;
+  const adds = [[{ op: "type.create", type: "rty_new" }], [{ op: "field.add", type: "rty_empty", field: "note", def: { type: "text" } }]];
+  for (const ops of adds) {
+    assert.equal(await d({ ops }, agent), true, "the agent's own call");
+    assert.equal(await d({ ops }, person), false, "a person's own press");
+    assert.equal(await d({ ops }, inside("import")), false, "a step of an import");
+    assert.equal(await d({ ops }, inside("mcp")), true, "reached through a tool that calls tools");
+    assert.equal(await d({ ops }, inside("some_app")), true, "reached through an installed app");
+  }
+});
+
 test("schema.apply: adding runs; removing, renaming or retyping a column on a table with rows is held", async () => {
   const d = w("schema.destructive");
-  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_full", field: "note", def: { type: "text" } }, { op: "field.reorder", type: "rty_full" }] }, agent), false, "adding");
-  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new" }] }, agent), false);
-  assert.equal(await d({ ops: [{ op: "type.drop", type: "rty_full" }, { op: "type.create", type: "rty_full" }] }, agent), true, "a full table replaced by an empty one of the same name");
-  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_empty", field: "note" }] }, agent), false, "a table with no rows loses nothing");
-  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_full", field: "note" }] }, agent), true);
-  assert.equal(await d({ ops: [{ op: "field.rename", type: "rty_full", field: "a", newKey: "b" }] }, agent), true);
-  assert.equal(await d({ ops: [{ op: "field.retype", type: "rty_full", field: "n", toType: "int" }] }, agent), true);
-  assert.equal(await d({ ops: [{ op: "field.mergeable", type: "rty_empty", field: "n" }] }, agent), true, "who can send it out, whatever the rows");
-  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_empty", field: "ssn", def: { label: 3 } }] }, agent), true, "a sensitivity in the definition");
-  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { title: "Person", label: "internal" } }] }, agent), false, "a new table that names the label it gets anyway");
+  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_full", field: "note", def: { type: "text" } }, { op: "field.reorder", type: "rty_full" }] }, step), false, "adding");
+  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new" }] }, step), false);
+  assert.equal(await d({ ops: [{ op: "type.drop", type: "rty_full" }, { op: "type.create", type: "rty_full" }] }, step), true, "a full table replaced by an empty one of the same name");
+  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_empty", field: "note" }] }, step), false, "a table with no rows loses nothing");
+  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_full", field: "note" }] }, step), true);
+  assert.equal(await d({ ops: [{ op: "field.rename", type: "rty_full", field: "a", newKey: "b" }] }, step), true);
+  assert.equal(await d({ ops: [{ op: "field.retype", type: "rty_full", field: "n", toType: "int" }] }, step), true);
+  assert.equal(await d({ ops: [{ op: "field.mergeable", type: "rty_empty", field: "n" }] }, step), true, "who can send it out, whatever the rows");
+  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_empty", field: "ssn", def: { label: 3 } }] }, step), true, "a sensitivity in the definition");
+  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { title: "Person", label: "internal" } }] }, step), false, "a new table that names the label it gets anyway");
   for (const label of ["public", "confidential", "restricted", null, 3])
-    assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { label } }] }, agent), true, `a new table with the label ${String(label)}`);
-  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { label: "internal", mergeable: true } }] }, agent), true, "the usual label does not cover the rest of the definition");
-  assert.equal(await d({ ops: [{ op: "type.update", type: "rty_empty", def: { label: "internal" } }] }, agent), true, "a table that exists: its label may have been stricter");
-  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_empty", field: "n", def: { label: "internal" } }] }, agent), true, "a column: its table may be stricter");
+    assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { label } }] }, step), true, `a new table with the label ${String(label)}`);
+  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_new", def: { label: "internal", mergeable: true } }] }, step), true, "the usual label does not cover the rest of the definition");
+  assert.equal(await d({ ops: [{ op: "type.update", type: "rty_empty", def: { label: "internal" } }] }, step), true, "a table that exists: its label may have been stricter");
+  assert.equal(await d({ ops: [{ op: "field.add", type: "rty_empty", field: "n", def: { label: "internal" } }] }, step), true, "a column: its table may be stricter");
   for (const type of ["rty_binned", "rty_unknown"])
-    assert.equal(await d({ ops: [{ op: "type.drop", type }] }, agent), true, `${type}: records in Trash can still come back, so the table is not empty`);
+    assert.equal(await d({ ops: [{ op: "type.drop", type }] }, step), true, `${type}: records in Trash can still come back, so the table is not empty`);
   const table = (field: Record<string, unknown>) => ({ ops: [{ op: "type.create", type: "rty_new", def: { title: "Person", fields: [{ key: "name", type: "text" }, { key: "ssn", type: "text", ...field }] } }] });
-  assert.equal(await d(table({}), agent), false, "a new table with plain columns");
-  assert.equal(await d(table({ label: "internal" }), agent), false, "a new column that names the label it gets anyway");
-  assert.equal(await d(table({ label: "public" }), agent), true, "a label on a column of a new table");
-  assert.equal(await d(table({ options: { mergeable: true } }), agent), true, "a column of a new table that can go in emails");
-  assert.equal(await d(table({ options: { mergeable: false, choices: [] } }), agent), false, "switched off is what it is anyway");
+  assert.equal(await d(table({}), step), false, "a new table with plain columns");
+  assert.equal(await d(table({ label: "internal" }), step), false, "a new column that names the label it gets anyway");
+  assert.equal(await d(table({ label: "public" }), step), true, "a label on a column of a new table");
+  assert.equal(await d(table({ options: { mergeable: true } }), step), true, "a column of a new table that can go in emails");
+  assert.equal(await d(table({ options: { mergeable: false, choices: [] } }), step), false, "switched off is what it is anyway");
   for (const op of ["field.add", "field.update", "field.retype"])
-    assert.equal(await d({ ops: [{ op, type: "rty_empty", field: "n", def: { options: { mergeable: true } } }] }, agent), true, `${op} that lets a column go in emails`);
+    assert.equal(await d({ ops: [{ op, type: "rty_empty", field: "n", def: { options: { mergeable: true } } }] }, step), true, `${op} that lets a column go in emails`);
   assert.equal(await d({ ops: [{ op: "type.drop", type: "rty_full" }] }, person), false, "a person's own");
-  assert.equal(await d({}, agent), true, "ops it cannot read hold");
+  assert.equal(await d({}, step), true, "ops it cannot read hold");
 });
 
 test("threads.move: into a project whose people the chat already reaches runs; one with more people is held", async () => {
@@ -424,10 +439,10 @@ test("kits and templates: a package of records and words runs; one that brings a
 
 test("schema.apply: a type that is not in the first page is taken as holding rows; a type the call makes is empty", async () => {
   const d = w("schema.destructive");
-  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_unlisted", field: "a" }] }, agent), true);
-  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_unlisted" }, { op: "field.drop", type: "rty_unlisted", field: "a" }] }, agent), false);
-  assert.equal(await d({ ops: [{ op: "type.drop", type: "rty_unlisted" }, { op: "type.create", type: "rty_unlisted" }] }, agent), true, "dropped first, then made again empty");
-  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_unlisted", field: "a" }, { op: "type.create", type: "rty_unlisted" }] }, agent), true);
+  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_unlisted", field: "a" }] }, step), true);
+  assert.equal(await d({ ops: [{ op: "type.create", type: "rty_unlisted" }, { op: "field.drop", type: "rty_unlisted", field: "a" }] }, step), false);
+  assert.equal(await d({ ops: [{ op: "type.drop", type: "rty_unlisted" }, { op: "type.create", type: "rty_unlisted" }] }, step), true, "dropped first, then made again empty");
+  assert.equal(await d({ ops: [{ op: "field.drop", type: "rty_unlisted", field: "a" }, { op: "type.create", type: "rty_unlisted" }] }, step), true);
 });
 
 test("skills from a folder or link: whatever the source, the files are not known here, so it is held", () => {

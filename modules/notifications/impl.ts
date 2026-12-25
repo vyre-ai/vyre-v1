@@ -225,7 +225,7 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
     const to = await peopleOf(ctx, p.holder as Assignee);
     return to.map((id) => ({
       to: id,
-      kind: "task.due",
+      kind: p.remind === true ? "task.reminder" : "task.due",
       subject,
       title: String(p.title ?? ""),
       data: { when: p.at === "day" ? "Due today" : "Due now" },

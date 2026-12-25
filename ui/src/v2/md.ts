@@ -142,6 +142,7 @@ function html(n: VNode | string): string {
   const attrs = [
     ...(n.cls ? [["class", n.cls]] : []),
     ...Object.entries(n.attrs ?? {}),
+    ...(n.act ? [["data-act", n.act]] : []),
     ...Object.entries(n.data ?? {}).map(([k, v]) => [`data-${k}`, v]),
   ].map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
   return EMPTY.has(n.tag) ? `<${n.tag}${attrs}>` : `<${n.tag}${attrs}>${n.children.map(html).join("")}</${n.tag}>`;

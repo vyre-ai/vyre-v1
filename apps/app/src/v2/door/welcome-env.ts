@@ -28,6 +28,8 @@ export interface WelcomeDeps {
   claim(c: Claim): Promise<void>;
   signIn(v: { username: string; password: string }): Promise<"ok" | "second_factor_required">;
   copy: Copy;
+  /** Finds the old chats on this computer (old-chats.ts). Null in a browser. */
+  chats: Env["chats"];
 }
 
 export const placeKey = (spaceId: string): string => `vyre.welcome.${spaceId}`;
@@ -103,6 +105,7 @@ export function createWelcomeEnv(d: WelcomeDeps): Env {
       await to("settings.set", { key: "profile.photo", value: id });
     },
     copy: d.copy,
+    chats: d.chats,
   };
 }
 

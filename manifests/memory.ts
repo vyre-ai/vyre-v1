@@ -1275,7 +1275,7 @@ export default defineManifest({
     // ---- living pages: facts on top, Notes below, [[links]] into one graph (owner design 30 Oct 2026, ruling 4)
     read(
       "memory.page.get",
-      "Open a page by id or title: its facts, its Notes, the [[links]] it makes and the chats, runs, records and pages that link to it",
+      "Open a page by id or title: its facts, Notes, [[links]] and what links to it",
       {
         in: {
           pageId: t.opt(t.str()),
@@ -1283,6 +1283,7 @@ export default defineManifest({
           layer: t.opt(layer),
           agentId: t.opt(id.agent),
           projectId: t.opt(id.project),
+          threadId: t.opt(id.thread),
         },
         out: {
           page: pageRow,
@@ -1301,7 +1302,7 @@ export default defineManifest({
     ),
     write(
       "memory.page.put",
-      "Write the Notes of a page as a new version (making the page when it is new); [[links]] in the Notes become labelled edges, each with the line it was written in",
+      "Write a page's Notes as a new version (making the page when new); [[links]] in them become labelled edges, with their line",
       {
         in: {
           pageId: t.opt(t.str()),
@@ -1316,8 +1317,8 @@ export default defineManifest({
           notes: t.str(),
           baseVersion: t.opt(
             t.int({
-              minimum: 1,
-              description: "The version the writer started from; a different current version refuses the write",
+              minimum: 0,
+              description: "The version the writer started from; any other refuses. 0: no page yet",
             }),
           ),
           reason: t.opt(t.str()),

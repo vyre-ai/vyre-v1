@@ -136,3 +136,12 @@ test("a chat in a project Home does not list still shows the project\x27s name",
   await loadScreen("thread", { D, u: {}, ctx: () => ctx, tokens: () => [], setOff: () => {}, render: () => {} } as unknown as Parameters<typeof loadScreen>[1]);
   assert.equal(D.thread?.project.n, "New site");
 });
+
+test('while the agent is at work under its newest failure, after a reload or a long try, the card says it is trying again', () => {
+  const fail = { k: 'fail' as const, by: 'mira', t: 'That reply did not finish.', turn: 'trn_1' };
+  assert.match(viewThread(thread([fail]), { 'atwork:mira': true }, ''), /Trying again</);
+  assert.doesNotMatch(viewThread(thread([fail]), { 'atwork:mira': true }, ''), /data-a="retry"/);
+  // another agent at work, or a message after the failure: the card keeps its button
+  assert.match(viewThread(thread([fail]), { 'atwork:otto': true }, ''), /data-a="retry"/);
+  assert.match(viewThread(thread([fail, { k: 'note', t: 'Later.' }]), { 'atwork:mira': true }, ''), /data-a="retry"/);
+});

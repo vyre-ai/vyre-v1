@@ -4,7 +4,7 @@ import { chatMenuMaps } from '../chatmenu/live.ts';
 import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
 import { whoName } from "../../../../lib/who.ts";
 import type { CapMap } from '../../../../generated/types.ts';
-import type { LiveMap, LiveMaps, LiveCall } from '../provider/types.ts';
+import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
 import { maps as roomMaps, messageOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
@@ -36,7 +36,7 @@ const act = (m: LiveMaps, k: string): LiveMap => {
   return x;
 };
 /** The desktop's own output for the same name, run before the phone reshapes it. */
-const through = (m: LiveMap, raw: unknown, input: unknown, also?: unknown, call?: LiveCall): unknown => (m.out ? m.out(raw, input, also, call) : raw);
+const through = (m: LiveMap, raw: unknown, input: unknown, also?: unknown, call?: LiveCall, client?: LiveClient): unknown => (m.out ? m.out(raw, input, also, call, client) : raw);
 
 const shellProjects = get(shellMaps, 'shell.projects');
 const shellAsks = get(shellMaps, 'shell.asks');
@@ -93,8 +93,9 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; src?: stri
 
 export const msgOf = (m: Message): Msg => {
   if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
-  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
-  if (m.k === 'note' || m.k === 'line') return { k: 'note', t: m.text, ...(m.k === 'line' && m.thread ? { to: m.thread } : {}) };
+  if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
+  if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
+  if (m.k === 'note') return { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };
 };
@@ -233,9 +234,9 @@ export const maps: LiveMaps = {
     'phone.thread': {
       cap: roomThread.cap,
       ...(roomThread.input ? { input: (i: unknown) => roomThread.input!({ thread: str(rec(i)['id']).split(':')[1] ?? '' }) } : {}),
-      out: async (raw, i, also, call): Promise<Thread> => {
+      out: async (raw, i, also, call, client): Promise<Thread> => {
         const [pid = '', tid = ''] = str(rec(i)['id']).split(':');
-        const v = await through(roomThread, raw, { thread: tid }, also, call) as ThreadView;
+        const v = await through(roomThread, raw, { thread: tid }, also, call, client) as ThreadView;
         return { project: { id: pid, n: pid }, thread: { ...rowOf(v.thread), id: tid }, messages: v.messages.map(msgOf) };
       },
     },
@@ -347,6 +348,7 @@ export const maps: LiveMaps = {
     'room.access.no': act(roomMaps, 'room.access.no'),
     'room.turnon': roomMaps.act!['room.turnon']!,
     'room.stop': act(roomMaps, 'room.stop'),
+    'room.viewing': act(roomMaps, 'room.viewing'),
     'room.plan.approve': roomMaps.act!['room.plan.approve']!,
     'room.plan.reject': roomMaps.act!['room.plan.reject']!,
     // a held act or request is answered with tasks.act

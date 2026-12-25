@@ -44410,7 +44410,7 @@
       "blocks": [],
       "cap": "memory.page.get",
       "deferred": false,
-      "description": "Open a page by id or title: its facts, its Notes, the [[links]] it makes and the chats, runs, records and pages that link to it",
+      "description": "Open a page by id or title: its facts, Notes, [[links]] and what links to it",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -44438,6 +44438,13 @@
               "prj_a1b2c3"
             ],
             "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
             "type": "string"
           },
           "title": {
@@ -45649,7 +45656,7 @@
       "blocks": [],
       "cap": "memory.page.put",
       "deferred": false,
-      "description": "Write the Notes of a page as a new version (making the page when it is new); [[links]] in the Notes become labelled edges, each with the line it was written in",
+      "description": "Write a page's Notes as a new version (making the page when new); [[links]] in them become labelled edges, with their line",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -45661,8 +45668,8 @@
             "type": "string"
           },
           "baseVersion": {
-            "description": "The version the writer started from; a different current version refuses the write",
-            "minimum": 1,
+            "description": "The version the writer started from; any other refuses. 0: no page yet",
+            "minimum": 0,
             "type": "integer"
           },
           "blurb": {
@@ -50360,6 +50367,7 @@
               "task.unseen",
               "task.waiting",
               "task.due",
+              "task.reminder",
               "machine.alert",
               "license.reminder",
               "numbers.review",
@@ -58817,7 +58825,7 @@
       "blocks": [],
       "cap": "schema.apply",
       "deferred": false,
-      "description": "Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm",
+      "description": "Make a table (record type) or change its columns: a person is asked first; destructive items (delete or retype a field, drop a type) must be listed in confirm",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -58840,6 +58848,7 @@
               "properties": {
                 "def": {
                   "additionalProperties": true,
+                  "description": "type.create: {title, plural, icon, titleField, fields: [{key, type, title, required?, options?}]}; field.add: {type, title, options?}; relation.add: {to, inverse, title}. Types: text, longtext, email, phone, url, number, money, datetime, checkbox, person, files, rating, choice/multichoice (options {choices: [{key, title}]}), status (options {stages: [{key, title}]})",
                   "type": "object"
                 },
                 "field": {
@@ -58915,7 +58924,7 @@
       },
       "name": "schema_apply",
       "planMode": "blocked",
-      "toolset": "engineer",
+      "toolset": "records",
       "v": 1
     },
     {
@@ -58961,10 +58970,13 @@
       "blocks": [],
       "cap": "schema.describe",
       "deferred": false,
-      "description": "Describe one record type or all of them: fields, field types, options, labels, relations",
+      "description": "Describe one record type or all: fields, types, options, labels, relations",
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "origins": {
+            "type": "boolean"
+          },
           "type": {
             "examples": [
               "contact"
@@ -58993,6 +59005,7 @@
               "properties": {
                 "def": {
                   "additionalProperties": true,
+                  "description": "type.create: {title, plural, icon, titleField, fields: [{key, type, title, required?, options?}]}; field.add: {type, title, options?}; relation.add: {to, inverse, title}. Types: text, longtext, email, phone, url, number, money, datetime, checkbox, person, files, rating, choice/multichoice (options {choices: [{key, title}]}), status (options {stages: [{key, title}]})",
                   "type": "object"
                 },
                 "field": {
@@ -59061,7 +59074,7 @@
       },
       "name": "schema_diff",
       "planMode": "allowed",
-      "toolset": "engineer",
+      "toolset": "records",
       "v": 1
     },
     {
@@ -70616,6 +70629,10 @@
             ],
             "minimum": 0,
             "type": "integer"
+          },
+          "remind": {
+            "description": "For 'remind me at 9': notifies at the due time. Only for the person asking, with due still ahead.",
+            "type": "boolean"
           },
           "reviewer": {
             "properties": {

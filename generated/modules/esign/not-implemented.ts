@@ -9,6 +9,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "esign.fetch_signed": async (ctx) => { throw new VyreErr(notImplemented("esign.fetch_signed", ctx.trace)); },
   "esign.health": async (ctx) => { throw new VyreErr(notImplemented("esign.health", ctx.trace)); },
   "esign.hook": async (ctx) => { throw new VyreErr(notImplemented("esign.hook", ctx.trace)); },
+  "esign.invite_next": async (ctx) => { throw new VyreErr(notImplemented("esign.invite_next", ctx.trace)); },
   "esign.list": async (ctx) => { throw new VyreErr(notImplemented("esign.list", ctx.trace)); },
   "esign.provider_set": async (ctx) => { throw new VyreErr(notImplemented("esign.provider_set", ctx.trace)); },
   "esign.providers": async (ctx) => { throw new VyreErr(notImplemented("esign.providers", ctx.trace)); },

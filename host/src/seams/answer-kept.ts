@@ -1,6 +1,6 @@
 // What an agent has read in each chat (seams/answer-reads.ts): in modules.db on a running server, so a restart keeps it; in memory where there is no database (unit tests).
 import type { RawDb } from "../ctx/db.ts";
-import { asName, isName, nameless } from "./answer-names.ts";
+import { asGiven, asName, isGiven, isName, nameless } from "./answer-names.ts";
 
 export interface KeptRead {
   type: string;
@@ -93,14 +93,17 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
   const had = new Set(rows.map((r) => `${r.type}:${r.id}`));
   const fresh = new Set<string>();
   // counted apart: a long list of names must not make a chat count as one that read too much
-  const names = rows.filter(isName).length;
-  const room = { names: MAX_PER_CHAT - names, words: MAX_PER_CHAT - (rows.length - names) };
+  const sortOf = (r: { type: string }) => (isName(r) ? "names" : isGiven(r) ? "given" : "words");
+  const room = { names: MAX_PER_CHAT, given: MAX_PER_CHAT, words: MAX_PER_CHAT };
+  for (const r of rows) room[sortOf(r)] -= 1;
+  const unlisted = { type: "*", id: null };
+  const past = { names: asName(unlisted).type, given: asGiven(unlisted).type, words: unlisted.type };
   for (const r of reads) {
     const at = `${r.type}:${r.id ?? ""}`;
     if (!had.has(at) && !fresh.has(at)) {
-      const sort = isName(r) ? "names" : "words";
+      const sort = sortOf(r);
       if (room[sort] <= 0) {
-        put(n.thread, n.agent, { type: sort === "names" ? asName({ type: "*", id: null }).type : "*", id: "", asker: "", cleared: 0 });
+        put(n.thread, n.agent, { type: past[sort], id: "", asker: "", cleared: 0 });
         continue;
       }
       room[sort] -= 1;
@@ -192,10 +195,10 @@ export function putBack(ids: readonly string[]): void {
   for (const id of ids) for (const { row, set } of rowsAbout(id)) if (row.opened === 2) set(1);
 }
 
-/** What this chat holds of what was read. Names an agent only saw in a list are left out: they hold no write back (seams/answer-names.ts). */
-export const keptReads = (thread: string, agent: string): KeptRead[] => allKept(thread, agent).filter((r) => !isName(r));
+/** What this chat holds of what was read. Names an agent only saw in a list, and what it was handed, are left out: they hold no write back (seams/answer-names.ts). */
+export const keptReads = (thread: string, agent: string): KeptRead[] => allKept(thread, agent).filter((r) => !isName(r) && !isGiven(r));
 
-/** The same, with the names. */
+/** The same, with the names and the memory. */
 export function allKept(thread: string, agent: string): KeptRead[] {
   const out = new Map<string, KeptRead>();
   // "cleared" was judged against the readers of the chat it was read in, so from another chat it counts as not cleared

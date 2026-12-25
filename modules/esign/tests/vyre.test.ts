@@ -10,7 +10,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { brokenPng, samplePdf, samplePng, textOf } from "../fixtures/pdf.ts";
 import { REFUSAL } from "../handlers/vyre.ts";
 
-const SYSTEM = { id: "system", kind: "service" as const };
+const SYSTEM = { id: "svc_host", kind: "service" as const };
 const V = { ip: "203.0.113.9", ua: "Mozilla/5.0 (Macintosh) Test" };
 const ANDREA = { name: "Andrea Lindahl", email: "andrea@northwind.example" };
 const SAM = { name: "Sam Okafor", email: "sam@northwind.example" };
@@ -297,7 +297,9 @@ test("two signers in order: the second waits (no document, no places) until the 
   await refusal(doc(h, s!));
   await refusal(act(h, s!, "sign", typed("Sam Okafor")));
   const first = await act(h, a!, "sign", typed());
-  assert.deepEqual(first.result, { state: "signed", completed: false, copyAvailable: false });
+  const { next, ...shown } = first.result;
+  assert.deepEqual(shown, { state: "signed", completed: false, copyAvailable: false });
+  assert.equal(next.envelopeId, envelopeId, "for the host, which takes it off");
   assert.equal(h.created.length, 0);
   assert.equal((await h.call("esign.status", { envelopeId }, dana)).status, "viewed");
   assert.equal((await view(h, s!)).session.state, "ready");

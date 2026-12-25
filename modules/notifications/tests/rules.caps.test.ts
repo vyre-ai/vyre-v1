@@ -122,7 +122,7 @@ test("mark_seen: by ids, by place, or all; only mine; emits once with the ids; n
 test("kinds.list names every kind the contract can send with its level, place and whether it respects hours", async () => {
   const h = harness();
   const { kinds } = await h.call("notifications.kinds.list", {}, me);
-  assert.equal(kinds.length, 42); // with license.reminder, task.unseen and task.waiting (a task nobody has seen), rule.broken (Watchdog), vault.key_expiring (secrets lane), reply.thread (l-threads), machine.alert, the two Space deletion kinds and member.join_requested (l-consolidate), item.shared (Share sheet, Notify people), ci.paused (l-ci-runners), hook.asked (l-hooks) and setup.used (the setup grant)
+  assert.equal(kinds.length, 43); // with task.reminder, license.reminder, task.unseen and task.waiting (a task nobody has seen), rule.broken (Watchdog), vault.key_expiring (secrets lane), reply.thread (l-threads), machine.alert, the two Space deletion kinds and member.join_requested (l-consolidate), item.shared (Share sheet, Notify people), ci.paused (l-ci-runners), hook.asked (l-hooks) and setup.used (the setup grant)
   assert.deepEqual(
     kinds.find((k: { key: string }) => k.key === "call.incoming"),
     {
@@ -133,7 +133,7 @@ test("kinds.list names every kind the contract can send with its level, place an
       respectHours: false,
     },
   );
-  assert.equal(kinds.filter((k: { level: string }) => k.level === "interrupt").length, 15);
+  assert.equal(kinds.filter((k: { level: string }) => k.level === "interrupt").length, 16);
 });
 
 // ---- settings ----

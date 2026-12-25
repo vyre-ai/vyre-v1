@@ -1,47 +1,99 @@
-// The ledger on the product's own capabilities: runs.activity.list for the day's tasks and runs.steps for the calls inside one.
+// The ledger on the product's own capabilities: runs.activity.list for the tasks, runs.tree.get and runs.events.list for the steps inside one.
 // Names with no capability behind them (the quick find, a change to a skill) are left out of the maps, so they answer "not available yet"; GAPS.md lists them.
-import type { LiveMaps } from "../provider/types.ts";
-import type { CallRow, LedgerPage, TaskRow, TaskView, Verdict } from "./queries.ts";
+// The server keeps how a task ended, not whether a single step worked, so no call is counted and no step is given a verdict.
+import type { CapMap } from "../../../../generated/types.ts";
+import type { LiveCall, LiveMaps } from "../provider/types.ts";
+import type { CallRow, LedgerPage, Step, TaskRow, TaskState, TaskView, Who } from "./queries.ts";
 
-interface Act { runId: string; rootRun: string; kind: string; name?: string; whoKind: string; whoId?: string; whoName?: string; status: string; startedAt: number; updatedAt: number }
-interface StepR { step: string; attempt: number; state: string; error?: { code: string; message: string }; startedAt?: number; endedAt?: number }
+type Act = CapMap["runs.activity.list"]["out"]["rows"][number];
+type Node = CapMap["runs.tree.get"]["out"]["nodes"][number];
+type Event = CapMap["runs.events.list"]["out"]["events"][number];
 
-/** A day such as 2026-12-17, worked out by hand so no clock is read */
-function ymd(ts: number): string {
-  const z = Math.floor(ts / 86400000) + 719468, era = Math.floor(z / 146097), doe = z - era * 146097;
-  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
-  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153);
-  const d = doy - Math.floor((153 * mp + 2) / 5) + 1, m = mp < 10 ? mp + 3 : mp - 9, y = yoe + era * 400 + (m <= 2 ? 1 : 0);
-  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+/** The most the server gives at once */
+const MOST = 200;
+const PAGE = 500;
+/** A task with more events than this is cut, and the page says so. */
+const PAGES = 20;
+
+const STATE: Record<Act["status"], TaskState> = { queued: "waiting", running: "going", waiting: "waiting", paused: "paused", succeeded: "done", failed: "failed", stopped: "stopped" };
+const KIND: Partial<Record<Act["kind"], string>> = { turn: "A reply in a chat", routine: "An automation", subagent: "Work by a helper", helper: "Work by a helper", crew: "Work by a helper", handoff: "Work handed on", ask: "A question to an agent", terminal: "Work in a terminal" };
+const called = (name: string | undefined, kind: Act["kind"]): string => name || KIND[kind] || "A piece of work";
+
+const whoOf = (w: { whoKind: string; whoId?: string | undefined; whoName?: string | undefined }): Who => {
+  const agent = w.whoKind === "agent";
+  return { id: w.whoId ?? w.whoKind, name: w.whoName ?? (agent ? "An agent" : w.whoKind === "person" ? "A person" : "Vyre"), ...(agent && w.whoId ? {} : { noPage: true }), ...(agent ? {} : { kind: w.whoKind === "person" ? "person" as const : "vyre" as const }) };
+};
+
+/** The titles of the chats the work was done in. Without them a task still has a plain name, so a failed read costs nothing but that. */
+async function titles(rows: { name?: string | undefined; threadId?: string | undefined }[], call: LiveCall | undefined): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  if (!call || !rows.some((r) => !r.name && r.threadId)) return found;
+  const got = (await call("threads.list", { mine: true, order: "latest", limit: PAGE }).catch(() => ({ threads: [] }))) as CapMap["threads.list"]["out"];
+  for (const t of got.threads) if (t.title) found.set(t.threadId, t.title);
+  return found;
 }
-const hm = (ts: number) => `${String(Math.floor(ts / 3600000) % 24).padStart(2, "0")}:${String(Math.floor(ts / 60000) % 60).padStart(2, "0")}`;
-const verdict = (s: string): Verdict => (s === "failed" ? "fail" : s === "stopped" ? "undone" : "ok");
 
-/** The tasks of the day, from runs.activity.list. The newest row's day is called today: no clock is read. */
-export function pageOut(answer: unknown): LedgerPage {
-  const r = ((answer as { rows?: Act[] } | null)?.rows) ?? [];
-  const newest = r[0] ? ymd(r[0].updatedAt) : "";
-  const tasks: TaskRow[] = r.map((a) => {
-    const day = ymd(a.updatedAt);
-    return { id: a.runId, title: a.name || a.kind, who: { id: a.whoId || a.whoKind, name: a.whoName || a.whoKind }, goal: "", worked: a.status === "succeeded" ? 1 : 0, failed: a.status === "failed" ? 1 : 0, undone: a.status === "stopped" ? 1 : 0, when: hm(a.updatedAt), day, today: day === newest };
+export async function pageOut(answer: unknown, _input: unknown, _also: unknown, call?: LiveCall): Promise<LedgerPage> {
+  const { rows } = answer as CapMap["runs.activity.list"]["out"];
+  const chat = await titles(rows, call);
+  const tasks: TaskRow[] = rows.map((a) => ({ id: a.runId, title: called(a.name ?? chat.get(a.threadId ?? ""), a.kind), who: whoOf(a), goal: "", state: STATE[a.status], at: a.startedAt }));
+  return { tasks, checks: [], changes: [], ...(rows.length >= MOST ? { most: MOST } : {}) };
+}
+
+async function eventsOf(runId: string, call: LiveCall): Promise<{ events: Event[]; cut: boolean }> {
+  const events: Event[] = [];
+  for (let i = 0; i < PAGES; i++) {
+    const got = (await call("runs.events.list", { runId, since: events.at(-1)?.seq ?? 0, limit: PAGE })) as CapMap["runs.events.list"]["out"];
+    events.push(...got.events);
+    if (got.events.length < PAGE) return { events, cut: false };
+  }
+  return { events, cut: true };
+}
+
+/** The steps of one worker, in order. The same step again right after itself is told once, with how often. */
+function rowsOf(events: Event[], runId: string): { rows: CallRow[]; steps: number } {
+  const rows: CallRow[] = [];
+  let steps = 0, same = 0;
+  for (const e of events) {
+    const text = e.type === "step" && e.runId === runId ? (e.payload as { text?: unknown }).text : undefined;
+    if (typeof text !== "string" || !text) continue;
+    steps++;
+    const last = rows.at(-1);
+    if (last?.what === text) last.result = `${++same} times`;
+    else {
+      same = 1;
+      rows.push({ t: "call", what: text, result: "", app: "", at: e.at });
+    }
+  }
+  return { rows, steps };
+}
+
+const ENDED: Partial<Record<TaskState, string>> = { done: "Done.", failed: "Failed.", stopped: "Stopped." };
+const STANDS: Partial<Record<TaskState, string>> = { going: "Still going.", waiting: "Waiting.", paused: "Paused." };
+
+export async function taskOut(answer: unknown, input: unknown, _also: unknown, call?: LiveCall): Promise<TaskView | null> {
+  const { nodes } = answer as CapMap["runs.tree.get"]["out"];
+  const top: Node | undefined = nodes.find((n) => !n.parentRun) ?? nodes[0];
+  if (!top || !call) return null;
+  const [{ events, cut }, chat] = await Promise.all([eventsOf((input as { id: string }).id, call), titles([top], call)]);
+  const state = STATE[top.status];
+  const all = [top, ...nodes.filter((n) => n !== top).sort((a, b) => a.startedAt - b.startedAt)];
+  const steps: Step[] = all.map((n) => {
+    const who = whoOf(n), { rows, steps: count } = rowsOf(events, n.id);
+    return { title: all.length === 1 ? "" : n === top ? who.name : called(n.name, n.kind), who, rows, count };
   });
-  return { tasks, checks: [], changes: [] };
-}
-
-/** One task: its step log. The title, who and when come from the row the surface already has (the input carries them). */
-export function taskOut(answer: unknown, input: unknown): TaskView | null {
-  const steps = ((answer as { steps?: StepR[] } | null)?.steps) ?? [];
-  const i = input as { id: string; row?: TaskRow | null };
-  if (!i.row) return null;
-  const rowsOf: CallRow[] = steps.map((s) => ({ t: "call", what: s.step, result: s.error ? s.error.message : s.state, app: "", verdict: verdict(s.state), time: s.startedAt ? hm(s.startedAt) : "" }));
-  const f = rowsOf.filter((x) => x.verdict === "fail").length, u = rowsOf.filter((x) => x.verdict === "undone").length, w = rowsOf.length - f - u;
-  const r = i.row, status = r.failed ? "failed" : r.undone ? "stopped" : r.worked ? "succeeded" : "running";
-  return { id: i.id, title: r.title, who: r.who, when: r.day + " " + r.when, goal: null, heading: "How it turned out", outcome: status === "succeeded" ? "Done." : status === "failed" ? "It failed." : "Not finished: " + status + ".", tally: { worked: w, failed: f, undone: u }, past: null, steps: [{ title: "", who: null, rows: rowsOf }], acts: {}, later: [], last: "" };
+  return {
+    id: top.id, title: called(top.name ?? chat.get(top.threadId ?? ""), top.kind), who: whoOf(top), at: top.startedAt, goal: null,
+    heading: ENDED[state] ? "How it turned out" : "Where it stands",
+    outcome: [ENDED[state] ?? STANDS[state], state === "failed" ? top.reason : undefined].filter(Boolean).join(" "),
+    ...(cut ? { cut } : {}),
+    past: null, steps, acts: {}, later: [], last: "",
+  };
 }
 
 export const maps: LiveMaps = {
   get: {
-    "ledger.page": { cap: "runs.activity.list", input: () => ({ scope: "mine", limit: 200 }), out: pageOut },
-    "ledger.task": { cap: "runs.steps", input: (i) => ({ runId: (i as { id: string }).id }), out: taskOut },
+    "ledger.page": { cap: "runs.activity.list", input: () => ({ scope: "mine", finished: true, limit: MOST }), out: pageOut },
+    "ledger.task": { cap: "runs.tree.get", input: (i) => ({ runId: (i as { id: string }).id }), out: taskOut },
   },
 };

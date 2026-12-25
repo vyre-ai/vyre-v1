@@ -43,9 +43,9 @@ Requires: projects.
 - [memory.notes.erase](../capabilities/memory.notes.erase.md): Erase one memory note for good, with its graph node and links (governance erase)
 - [memory.notes.list](../capabilities/memory.notes.list.md): List memory notes of an agent, project or the Space, including proposed/ and recipes/
 - [memory.page.delete](../capabilities/memory.page.delete.md): Move a page to Trash; memory.restore brings it back
-- [memory.page.get](../capabilities/memory.page.get.md): Open a page by id or title: its facts, its Notes, the [[links]] it makes and the chats, runs, records and pages that link to it
+- [memory.page.get](../capabilities/memory.page.get.md): Open a page by id or title: its facts, Notes, [[links]] and what links to it
 - [memory.page.list](../capabilities/memory.page.list.md): List the pages the reader can see, by words in the title or Notes, layer, kind, agent or project
-- [memory.page.put](../capabilities/memory.page.put.md): Write the Notes of a page as a new version (making the page when it is new); [[links]] in the Notes become labelled edges, each with the line it was written in
+- [memory.page.put](../capabilities/memory.page.put.md): Write a page's Notes as a new version (making the page when new); [[links]] in them become labelled edges, with their line
 - [memory.page.restore_version](../capabilities/memory.page.restore_version.md): Write an earlier version of the Notes back as a new version (the versions in between stay)
 - [memory.page.set_visibility](../capabilities/memory.page.set_visibility.md): Change who can see a page: move it to the Space, a project, an agent or the caller's own personal layer; its Notes, versions and links go with it
 - [memory.page.versions](../capabilities/memory.page.versions.md): Every version of the Notes of a page, newest first, with who wrote it and when

@@ -6,6 +6,7 @@
 // Project roles reuse the 0.6 idea in kernel/gateway/project-members.js@dbd2dfb: a team role is a grant tagged with source 'project:<id>' and
 // removing the member revokes by source. Role to level: Lead manage, Member edit, Reviewer view, Guest view (spec 2.4).
 // Path mapping: this packet owns handlers/share.ts; the capability table in handlers/index.ts is wired to these functions (one edit, no logic).
+import { closedOnShelves } from "./closed-shelves.ts";
 import { checkSpaceGiven } from "./places.ts";
 import { leaving } from "../../../host/src/seams/answer-kept.ts";
 import { loopTurn, loopYield } from "../../../lib/loop-budget.ts";
@@ -2495,9 +2496,10 @@ export async function audienceSet(
       else delete res.row;
     }
     res.parentId = rec.id;
-    const writes = changedResources(ctx, store, [res.id]);
-    commit(ctx, store, ss, wasFresh, [res.id], false, true);
-    keepWarm(ctx as AccessCtx, store, writes, [res.id]);
+    const off = offShelves(ctx, store, ss);
+    const writes = changedResources(ctx, store, [res.id, ...off]);
+    commit(ctx, store, ss, wasFresh, [res.id, ...off], off.length > 0, true);
+    keepWarm(ctx as AccessCtx, store, writes, [res.id, ...off]);
     return { audience: "space" as Audience, exporters: "admins" as Exporters, outside: false };
   }
   // A folder too, with Only people added or the whole Space, never Only me: the files folder of an agent a private chat made follows that chat (modules/chat/handlers/owned.ts), cut off from
@@ -2579,8 +2581,9 @@ export async function audienceSet(
   }
   if (Object.keys(row).length > 0) res.row = row;
   else delete res.row;
+  const off = offShelves(ctx, store, ss);
   changed(ctx, store, "assignment");
-  commit(ctx, store, ss, wasFresh, [res.id], false);
+  commit(ctx, store, ss, wasFresh, [res.id, ...off], off.length > 0);
   return { audience: audienceOf(res), exporters: exportersOf(store, res), outside: res.row?.["outside"] === true };
 }
 
@@ -2937,10 +2940,38 @@ function release(
   orphanGuard: boolean,
 ): void {
   const back = ss.prev.get(key) ?? null;
-  res.parentId = back !== null && store.resources.has(back) ? back : null;
+  // moved into another folder while it was on the shelf (files.move): it lies there now, and the folder before is no longer its place
+  if (res.parentId === ss.placement.get(key)) res.parentId = back !== null && store.resources.has(back) ? back : null;
   if (orphanGuard && res.ownerId === null) res.ownerId = ctx.principal.id;
   ss.placement.delete(key);
   ss.prev.delete(key);
+}
+
+/** Something was closed: what belongs to a closed project or deal comes off the shared shelves in the same call, or the shelf would keep it open. Answers what came off. */
+function offShelves(ctx: ShareCtx, store: AccessStore, ss: ShareStore): string[] {
+  const off: string[] = [];
+  for (const key of closedOnShelves(store, ss.placement, ss.prev)) {
+    const res = store.resources.get(key.slice(key.indexOf(":") + 1));
+    const from = ss.placement.get(key);
+    if (!res || from === undefined) continue;
+    release(ctx, store, ss, key, res, false);
+    ctx.emit("item.moved", res.id, { resource: { type: res.type, id: res.id }, fromFolderId: from });
+    off.push(res.id);
+  }
+  return off;
+}
+
+/** The same for what was closed before closing did this. */
+export async function clearShelves(ctx: ShareCtx): Promise<void> {
+  await settleForWriter(ctx as AccessCtx);
+  await primeStore(ctx as AccessCtx);
+  const store = storeOf(ctx);
+  const ss = shareOf(ctx);
+  const wasFresh = isFresh(ctx, store, ss);
+  const off = offShelves(ctx, store, ss);
+  if (off.length === 0) return;
+  changed(ctx, store, "assignment");
+  commit(ctx, store, ss, wasFresh, off, true);
 }
 
 export async function foldersDelete(ctx: ShareCtx, input: { folderId: string }) {
@@ -2959,8 +2990,8 @@ export async function foldersDelete(ctx: ShareCtx, input: { folderId: string }) 
     if (!gone.has(fid)) continue;
     const cut = key.indexOf(":");
     const item = store.resources.get(key.slice(cut + 1));
-    ss.placement.delete(key);
     if (!item) {
+      ss.placement.delete(key);
       ss.prev.delete(key);
       continue;
     }

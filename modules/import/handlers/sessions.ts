@@ -1,16 +1,14 @@
 // Local history enters through this stable payload boundary. Native provider
 // adapters discover and parse their own stores; they never write projections.
-import { call, clean, ensure, me, newId, raise } from "../projections.ts";
+import { call, clean, codeOf, ensure, me, newId, raise } from "../projections.ts";
 import type { ImportCtx, In } from "../projections.ts";
 import { sanitizeImportedText } from "../../../lib/import-text.ts";
+import { boundTo, identity, titleFor } from "../session-project.ts";
+import type { Repo } from "../session-project.ts";
 
 const PROVIDERS = ["codex", "claude_code", "cowork", "grok", "opencode"] as const;
 type Provider = (typeof PROVIDERS)[number];
 type Role = "user" | "assistant";
-interface Repo {
-  remote?: string;
-  root?: string;
-}
 interface SourceTool {
   id: string;
   name: string;
@@ -27,8 +25,7 @@ interface SourceMessage {
 }
 
 const MAX_TOOLS = 100;
-const cap = (v: unknown, n: number): string =>
-  typeof v === "string" ? sanitizeImportedText(v).slice(0, n) : "";
+const cap = (v: unknown, n: number): string => (typeof v === "string" ? sanitizeImportedText(v).slice(0, n) : "");
 /** Tool calls as they are stored: a bounded list, every string cut and cleaned of credentials. A malformed entry is dropped. */
 function cleanTools(raw: unknown): SourceTool[] {
   if (!Array.isArray(raw)) return [];
@@ -61,25 +58,6 @@ type Destination = ({ kind: "project"; projectId: string } | { kind: "imported_s
   scope: Scope;
   spaceId: string;
 };
-
-const REMOTE = /^(?:https?:\/\/|git@)([^/:]+)[/:](.+?)(?:\.git)?\/?$/i;
-const tempRoot = (root: string | undefined): boolean =>
-  !root || root === "/" || root === "/Users" || /(^|\/)(tmp|var\/folders|private\/tmp|home)(\/|$)/.test(root);
-
-function identity(repo: Repo | undefined): { key: string; title: string } | undefined {
-  if (!repo?.root || tempRoot(repo.root) || !repo.remote) return undefined;
-  const m = repo.remote.trim().match(REMOTE);
-  if (!m) return undefined;
-  const remote = `${m[1]!.toLowerCase()}/${m[2]!.replace(/\.git$/i, "").toLowerCase()}`;
-  return {
-    key: `${remote}|${repo.root.replace(/\/+$/, "")}`,
-    title:
-      m[2]!
-        .replace(/\.git$/i, "")
-        .split("/")
-        .at(-1) || "Imported project",
-  };
-}
 
 function checked(
   ctx: ImportCtx,
@@ -149,31 +127,42 @@ export async function personal(ctx: ImportCtx): Promise<void> {
     raise(ctx, "validation.precondition_failed", "Open your Personal Space to import or read local history.");
 }
 
-async function destination(
+async function isThere(ctx: ImportCtx, projectId: string): Promise<boolean> {
+  try {
+    await call(ctx, "projects.get", { projectId });
+    return true;
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return false;
+    throw e;
+  }
+}
+
+export async function destination(
   ctx: ImportCtx,
   owner: string,
   targetSpaceId: string,
   scope: Scope,
-  session: SourceSession,
+  session: Pick<SourceSession, "repo">,
 ): Promise<{ destination: Destination; identityKey?: string }> {
   const repo = identity(session.repo);
   if (!repo) return { destination: { kind: "imported_sessions", scope, spaceId: targetSpaceId } };
-  const prior = ctx.db.all(
-    "SELECT projectId FROM import_project_binding WHERE spaceId = ? AND owner = ? AND destinationScope = ? AND identityKey = ?",
+  const bindings = ctx.db.all(
+    "SELECT identityKey, projectId FROM import_project_binding WHERE spaceId = ? AND owner = ? AND destinationScope = ? ORDER BY createdAt, rowid",
     targetSpaceId,
     owner,
     scope,
-    repo.key,
-  ) as Array<Record<string, unknown>>;
-  if (prior[0]?.["projectId"])
-    return {
-      destination: { kind: "project", projectId: String(prior[0]["projectId"]), scope, spaceId: targetSpaceId },
-      identityKey: repo.key,
-    };
+  ) as Array<{ identityKey: string; projectId: string }>;
+  const projectId = boundTo(repo, bindings);
+  // a project in the trash takes nothing new: the chat comes in without one, and joins it at a later import if somebody brings the project back
+  if (projectId)
+    return (await isThere(ctx, projectId))
+      ? { destination: { kind: "project", projectId, scope, spaceId: targetSpaceId }, identityKey: repo.key }
+      : { destination: { kind: "imported_sessions", scope, spaceId: targetSpaceId } };
+  const title = sanitizeImportedText(titleFor(repo, bindings)).slice(0, 120);
   const made = (await call(
     ctx,
     "projects.create",
-    { type: "project", title: repo.title, summary: "Imported local coding sessions" },
+    { type: "project", title, summary: "Imported local coding sessions" },
     { idempotencyKey: `sessions-project:${targetSpaceId}:${owner}:${scope}:${repo.key}` },
   )) as { projectId?: string } | undefined;
   if (!made?.projectId) raise(ctx, "internal.unexpected", "The Project service did not create the imported project.");
@@ -190,6 +179,37 @@ async function destination(
     destination: { kind: "project", projectId: made.projectId, scope, spaceId: targetSpaceId },
     identityKey: repo.key,
   };
+}
+
+/** An earlier import knew no project for this chat. Now that its folder says one, the chat joins it, and the live chat continued from it goes along unless its owner has put that somewhere. */
+async function joinProject(
+  ctx: ImportCtx,
+  row: Record<string, unknown>,
+  owner: string,
+  scope: Scope,
+  source: SourceSession,
+): Promise<Record<string, unknown>> {
+  if (row["destinationKind"] === "project") return row;
+  const bound = await destination(ctx, owner, ctx.space, scope, source);
+  if (bound.destination.kind !== "project") return row;
+  const { projectId } = bound.destination;
+  ctx.db.run(
+    "UPDATE import_conversation SET projectId = ?, destinationKind = 'project', identityKey = ? WHERE conversationId = ? AND destinationKind <> 'project' AND deletedAt IS NULL",
+    projectId,
+    bound.identityKey ?? null,
+    row["conversationId"],
+  );
+  if (row["continuedThreadId"]) {
+    const threadId = String(row["continuedThreadId"]);
+    try {
+      const { thread } = await call<{ thread: { folderId?: string } }>(ctx, "threads.get", { threadId });
+      if (!thread.folderId) await call(ctx, "projects.file_chat", { projectId, threadId });
+    } catch (e) {
+      // the live chat was deleted, or the project is archived and takes no live chat: only the old one joins
+      if (!["validation.not_found", "validation.precondition_failed"].includes(codeOf(e))) throw e;
+    }
+  }
+  return { ...row, projectId, destinationKind: "project" };
 }
 
 function putTools(ctx: ImportCtx, messageId: string, tools: SourceTool[] | undefined): void {
@@ -280,7 +300,7 @@ export async function sessionsImport(ctx: ImportCtx, raw: In): Promise<unknown> 
     updated = 0;
   for (const source of sessions) {
     const existing = ctx.db.all(
-      "SELECT conversationId, projectId, destinationKind, deletedAt FROM import_conversation WHERE spaceId = ? AND owner = ? AND destinationScope = ? AND sourceKey = ? AND sourceSessionId = ?",
+      "SELECT conversationId, projectId, destinationKind, deletedAt, continuedThreadId FROM import_conversation WHERE spaceId = ? AND owner = ? AND destinationScope = ? AND sourceKey = ? AND sourceSessionId = ?",
       target.spaceId,
       owner,
       scope,
@@ -290,7 +310,7 @@ export async function sessionsImport(ctx: ImportCtx, raw: In): Promise<unknown> 
     // the owner deleted this session in Vyre: a later import of the same source session leaves it gone
     if (existing[0]?.["deletedAt"] != null) continue;
     if (existing[0]) {
-      const row = existing[0];
+      const row = await joinProject(ctx, existing[0], owner, scope, source);
       const conversationId = String(row["conversationId"]);
       updated += appendMessages(ctx, conversationId, sourceKey, provider, source.messages);
       out.push({

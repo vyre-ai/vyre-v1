@@ -12,7 +12,7 @@ import { fingerprintOf, makeSeal, importKey } from "../handlers/seal.ts";
 import { setHostedAccess } from "../handlers/providers.ts";
 import { PDFDocument } from "@cantoo/pdf-lib";
 
-const SYSTEM = { id: "system", kind: "service" as const };
+const SYSTEM = { id: "svc_host", kind: "service" as const };
 const V = { ip: "203.0.113.9", ua: "Mozilla/5.0 Test" };
 
 async function sealedEnvelope(

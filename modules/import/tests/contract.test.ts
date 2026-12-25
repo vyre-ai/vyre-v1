@@ -11,8 +11,8 @@ import { CSV, MAPPING, makeXlsx, run, stage } from "../fixtures/seed.ts";
 
 const mine = registry.capabilities.filter((c) => c.module === "import");
 
-test("the handler table covers exactly the 22 capabilities of the import manifest", () => {
-  assert.equal(mine.length, 22);
+test("the handler table covers exactly the 23 capabilities of the import manifest", () => {
+  assert.equal(mine.length, 23);
   assert.deepEqual(Object.keys(handlers).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof handlers[c.name], "function", c.name);
 });
@@ -50,6 +50,11 @@ const localSession = {
       messages: [{ sourceMessageId: "m1", role: "user", text: "Hello", at: 1_760_000_000_000 }],
     },
   ],
+};
+const localFolder = {
+  consent: localSession.consent,
+  repo: { root: "/Users/dana/Work/shop" },
+  items: [{ kind: "instructions", name: "CLAUDE.md", text: "Write short." }],
 };
 const imported = async (hn: Harness): Promise<string> =>
   (await run(hn, "sessions.import", localSession)).sessions[0].conversationId;
@@ -271,6 +276,17 @@ const scenarios: Scenario[] = [
     },
     run: (hn) => run(hn, "sessions.learn", {}),
     expect: "validation.precondition_failed",
+  },
+  { cap: "sessions.import_folder", run: (hn) => run(hn, "sessions.import_folder", localFolder) },
+  {
+    cap: "sessions.import_folder",
+    run: (hn) => run(hn, "sessions.import_folder", { ...localFolder, repo: { root: "/Users/dana" } }),
+    expect: "validation.precondition_failed",
+  },
+  {
+    cap: "sessions.import_folder",
+    run: (hn) => run(hn, "sessions.import_folder", { ...localFolder, items: [{ kind: "memory", name: "a.md", text: " " }] }),
+    expect: "validation.bad_input",
   },
   { cap: "sessions.old_work", setup: imported, run: (hn) => run(hn, "sessions.old_work", {}) },
   { cap: "sessions.settle_work", setup: imported, run: (hn, conversationId) => run(hn, "sessions.settle_work", { conversationIds: [conversationId] }) },

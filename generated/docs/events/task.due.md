@@ -26,5 +26,6 @@ type Payload = {
     kind: "person" | "agent" | "group" | "role" | "automation";
     id: string;
   };
+  remind?: boolean;
 };
 ```

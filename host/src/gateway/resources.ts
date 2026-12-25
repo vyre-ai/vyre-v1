@@ -16,7 +16,7 @@ import { isHostOwnService } from "../../../lib/trust.ts";
 import { LEFT_ASK } from "../../../lib/agent-home.ts";
 import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
 import type { TaskPlaces } from "./task-home.ts";
-import { isRecordFolder, moveRefused, staysPut } from "./closed-moves.ts";
+import { isRecordFolder, markOf, moveRefused, staysPut } from "./closed-moves.ts";
 import { postingEnded } from "./automation-posts.ts";
 import { namedByCall } from "./task-named.ts";
 import type { HomeEvent, HomeGrant } from "./agent-homes.ts";
@@ -346,7 +346,12 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
             to = pointer(ev.payload, move.to);
           const cur = typeof id === "string" ? deps.resource(id) : undefined;
           // the folder of a project or a deal hangs under its record wherever it lies in Files: that tie is what keeps a closed one closed
-          if (ev.type === "folder.moved" && cur && isRecordFolder(deps.resource, cur.id)) continue;
+          if (ev.type === "folder.moved" && cur && isRecordFolder(deps.resource, cur.id)) {
+            // a Restricted place still marks what is filed in it, though it does not become its parent here
+            const mark = typeof to === "string" ? markOf(find, to) : 0;
+            if (mark > cur.label) out.push({ ...cur, label: mark });
+            continue;
+          }
           // a private root (a Mine folder, a person's own Files) has no parent and is never moved under another folder here
           if (
             cur &&

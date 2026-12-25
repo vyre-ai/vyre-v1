@@ -145,6 +145,14 @@ export default defineManifest({
       gate: "signature_send",
       team: true,
     }),
+    write("esign.invite_next", "Server only: email the next signer when their turn comes", {
+      in: { envelopeId, pass: t.str() },
+      out: { mailed: t.int() },
+      idem: "key",
+      perm: "comms.shared_send",
+      team: true,
+      errors: ["permission.no_grant"],
+    }),
     read("esign.verify", "Is this file sealed, unchanged since, and sealed by this Space", {
       in: { fileId: id.file },
       out: {

@@ -22,6 +22,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "sessions.delete": async (ctx) => { throw new VyreErr(notImplemented("sessions.delete", ctx.trace)); },
   "sessions.get": async (ctx) => { throw new VyreErr(notImplemented("sessions.get", ctx.trace)); },
   "sessions.import": async (ctx) => { throw new VyreErr(notImplemented("sessions.import", ctx.trace)); },
+  "sessions.import_folder": async (ctx) => { throw new VyreErr(notImplemented("sessions.import_folder", ctx.trace)); },
   "sessions.learn": async (ctx) => { throw new VyreErr(notImplemented("sessions.learn", ctx.trace)); },
   "sessions.list": async (ctx) => { throw new VyreErr(notImplemented("sessions.list", ctx.trace)); },
   "sessions.old_work": async (ctx) => { throw new VyreErr(notImplemented("sessions.old_work", ctx.trace)); },

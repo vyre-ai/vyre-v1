@@ -412,13 +412,13 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
   const row = (label: string, text: string, cls = ""): VNode => h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, text));
   const parts = [
     hv.to.length ? row("To", cut(hv.to.join(", "))) : null,
-    ...(hv.copies ?? []).map((r) => row(r.label, r.text)),
+    ...(hv.copies ?? []).map((r) => row(r.label, cut(r.text))),
     hv.subject ? row("Subject", cut(hv.subject)) : null,
     hv.when ? row("When", hv.when) : null,
-    // the whole of it, scrolled: a person reads all of what they allow
+    // the whole of it, at its full height: a person reads all of what they allow
     hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body))) : null,
     ...hv.rows.map((r) => row(r.label, cut(r.text), r.whole ? "whole" : "")),
-    hv.address ? row("Address", hv.address, "addr") : null,
+    hv.address ? row("Address", cut(hv.address), "addr") : null,
     seen.length
       ? h("div", { cls: "hrow diff" }, seen.map((l) => h("span", { cls: "dl " + l.kind }, h("i", null, l.kind === "add" ? "+" : "−"), l.text)), hv.diff?.more ? h("span", { cls: "hl" }, "+" + hv.diff.more + " more") : null)
       : null,
@@ -517,7 +517,7 @@ export function composerView(s: RoomState): VNode {
     s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
-    asks.map((a) => askView(s, a)),
+    asks.length ? h("div", { cls: "rm-asks" }, asks.map((a) => askView(s, a))) : null,
     nowView(s),
     compactingLine(s),
     crewView(s),

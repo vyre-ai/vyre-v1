@@ -9,9 +9,14 @@ import type { ContextSection, ScreenContext, TurnContext } from "../../agent/src
 import type { EngineSession, OpenSession, SessionSpec, TurnInput } from "../../agent/src/turn-engine/types.ts";
 import { payLine } from "../../agent/src/accounts/paid.ts";
 import { modelName } from "./model-fallback.ts";
+import { firstWords, isStarter, profileGiven, roleGiven, screenGiven, talkGiven } from "./given-memory.ts";
+import type { From } from "./given-memory.ts";
+import type { Read } from "../../host/src/seams/answer-names.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
 import { answeredMessages } from "./answered-message.ts";
+import { INSTRUCTIONS_PAGE } from "../../lib/project-instructions.ts";
+import { ownInstructions, projectInstructions } from "./project-page.ts";
 
 type Call = ChatCall;
 type Obj = Record<string, unknown>;
@@ -41,7 +46,7 @@ export interface SkillsPort {
     agentId: string,
     asker: string,
     into?: string,
-  ): Promise<ReadonlyArray<{ name: string; description: string; tier: "builtin" | "space" | "agent"; note?: string }>>;
+  ): Promise<ReadonlyArray<{ name: string; description: string; tier: "builtin" | "space" | "agent" | "person"; note?: string }>>;
   load(name: string, agentId: string, asker: string, into?: string): Promise<{ name: string; body: string } | null>;
 }
 
@@ -150,7 +155,8 @@ export function capabilitySkills(call: Call, fallback: SkillsPort = diskSkills()
         .map((r) => ({
           name: String(r.name),
           description: typeof r.description === "string" ? r.description : "",
-          tier: r.tier === "agent" || r.tier === "space" ? r.tier : ("builtin" as const),
+          // a person's own skill, or one shared with them, is theirs: never taken for one of Vyre's
+          tier: r.tier === "agent" || r.tier === "space" ? r.tier : r.tier === "mine" || r.tier === "shared" ? ("person" as const) : ("builtin" as const),
           ...(typeof r.note === "string" && r.note !== "" ? { note: r.note } : {}),
         }));
     },
@@ -504,6 +510,12 @@ export function createContextBuilder(d: ContextDeps) {
   };
 }
 
+/** A text and the things it was read from. */
+interface Told {
+  text: string;
+  from: readonly Read[];
+}
+
 type ReadCache = Map<string, { at: number; v: unknown }>;
 
 /** The role that makes a person a guest. */
@@ -585,38 +597,44 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
   }
 
   /** The file text of AGENT.md in the agent's folder, cut. */
-  async function agentMd(agent: Obj, asker: string): Promise<string | undefined> {
+  async function agentMd(agent: Obj, asker: string): Promise<Told | undefined> {
     const folder = str(agent["folderId"]);
     if (!folder) return undefined;
-    return kept<string>(`md:${asker}:${folder}`, async () => {
+    return kept<Told>(`md:${asker}:${folder}`, async () => {
       const ls = await read<Obj>("files.list", { section: "space", folder, limit: 50 }, asker);
       const f = arr(ls?.["files"]).find((x) => str(x["name"]) === "AGENT.md");
       const id = str(f?.["fileId"]) ?? str(f?.["id"]);
       if (!id) return undefined;
       const body = await read<Obj>("files.read", { fileId: id, as: "text", length: 8_000 }, asker);
-      return str(body?.["text"]);
+      const text = str(body?.["text"]);
+      if (text === undefined) return undefined;
+      const shown = cutTo(text, 6_000);
+      return { text: shown, from: isStarter(shown, agent, f?.["version"], (t) => cutTo(t, 6_000)) ? [] : [{ type: "file", id }] };
     });
   }
 
   /** What the agent always knows: the text of the files in its `context` folder, beside memory, work and skills. Its instructions stay in AGENT.md. */
-  async function agentContext(agent: Obj, asker: string): Promise<string | undefined> {
+  async function agentContext(agent: Obj, asker: string): Promise<Told | undefined> {
     const folder = str(agent["folderId"]);
     if (!folder) return undefined;
-    return kept<string>(`ctx:${asker}:${folder}`, async () => {
+    return kept<Told>(`ctx:${asker}:${folder}`, async () => {
       const ls = await read<Obj>("files.list", { section: "space", folder, limit: 50 }, asker);
       const ctx = arr(ls?.["folders"]).find((x) => str(x["name"]) === "context");
       const id = str(ctx?.["folderId"]) ?? str(ctx?.["id"]);
       if (!id) return undefined;
       const inside = await read<Obj>("files.list", { section: "space", folder: id, limit: 20 }, asker);
       const parts: string[] = [];
+      const from: Read[] = [];
       for (const f of arr(inside?.["files"]).slice(0, 12)) {
         const fileId = str(f["fileId"]) ?? str(f["id"]);
         if (!fileId) continue;
         const body = await read<Obj>("files.read", { fileId, as: "text", length: 4_000 }, asker);
         const text = str(body?.["text"]);
-        if (text) parts.push(`${str(f["name"]) ?? "file"}:\n${text}`);
+        if (!text) continue;
+        parts.push(`${str(f["name"]) ?? "file"}:\n${text}`);
+        from.push({ type: "file", id: fileId });
       }
-      return parts.length > 0 ? parts.join("\n\n") : undefined;
+      return parts.length > 0 ? { text: parts.join("\n\n"), from } : undefined;
     });
   }
 
@@ -683,7 +701,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       { threadId: input.threadId, ...(input.trigger ? { messageId: input.trigger.id } : {}) },
       input.asker,
     );
-    return parseScreen(out?.["screen"]);
+    return screenGiven({ thread: input.threadId, agent: input.agent.id, asker: input.asker }, parseScreen(out?.["screen"]));
   }
 
   /**
@@ -804,10 +822,8 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       ]);
     const agent = (agentOut?.["agent"] as Obj | undefined) ?? undefined;
     const th = (thread?.["thread"] as Obj | undefined) ?? undefined;
-    const sections: ContextSection[] = [];
-    const add = (id: ContextSection["id"], stable: boolean, text: string): void => {
-      if (text.trim() !== "") sections.push({ id, stable, text });
-    };
+    const turn = { thread: input.threadId, agent: agentId, asker };
+    const { sections, add } = firstWords(turn);
 
     // identity
     const name = str(agent?.["name"]) ?? input.agent.name ?? agentId;
@@ -824,11 +840,13 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     add(
       "identity",
       true,
-      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${cutTo(md, 6_000)}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always, 8_000)}` : ""}`,
+      [...(md?.from ?? []), ...(always?.from ?? []), ...roleGiven(agentId, role)],
+      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${md.text}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always.text, 8_000)}` : ""}`,
     );
     add(
       "rules",
       true,
+      "vyre",
       "You work for the person who asked; their access limits yours. Search Vyre memory before you ask them anything. A secret is used by Vault handle (vault_use), never by value. Anything that leaves the Space goes through the Gate and may come back held: say what is waiting and for whom. Say what you did and what you did not do. When steps do not depend on each other, call their tools together in one step; call one after another only when a later call needs an earlier result. " +
         ASK_RULE +
         "\n" +
@@ -862,6 +880,11 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       str(th?.["scopeId"]) ?? projectId,
       asker,
     );
+    // what the chat is about is named in its first words
+    const about: Read[] = [
+      ...(str(th?.["scopeType"]) && str(th?.["scopeId"]) ? [{ type: str(th?.["scopeType"])!, id: str(th?.["scopeId"])! }] : []),
+      ...(projectId ? [{ type: "project", id: projectId }] : []),
+    ];
     const title = str(th?.["title"]);
     // which thread this is differs between two helpers of one parent, and everything after it in a prefix would then differ too: it is its own section, outside the cached prefix (r42-runtime-tokens)
     const hereKind =
@@ -979,7 +1002,23 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     const floor = await read<Obj>("chat.read_floor", { threadId: input.threadId }, asker);
     if (typeof floor?.["fromAt"] === "number" && floor["fromAt"] > 0)
       where.push(joinedLine(who(asker), floor["fromAt"]));
-    add("where", true, where.join("\n"));
+    add("where", true, about, where.join("\n"));
+    add(
+      "yours",
+      true,
+      "unknown",
+      ownInstructions(await read("memory.page.get", { title: INSTRUCTIONS_PAGE, layer: "person", threadId: input.threadId }, asker)),
+    );
+    const ofProject = projectId ?? (str(th?.["scopeType"]) === "project" ? str(th?.["scopeId"]) : undefined);
+    if (ofProject)
+      add(
+        "project",
+        true,
+        [{ type: "project", id: ofProject }],
+        projectInstructions(
+          await read("memory.page.get", { title: INSTRUCTIONS_PAGE, layer: "project", projectId: ofProject, threadId: input.threadId }, asker),
+        ),
+      );
     const answered = await answeredMessages(
       [...(input.waiting ?? []), input.trigger],
       [input.threadId, str(th?.["parentThreadId"])].filter((t) => t !== undefined),
@@ -987,13 +1026,22 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       who,
       one,
     );
-    add("here", false, answered === "" ? hereLine : `${hereLine}\n\n${answered}`);
+    // the answered message may stand in the chat this one hangs on
+    const above = answered === "" ? undefined : str(th?.["parentThreadId"]);
+    add("here", false, above ? [...about, { type: "thread", id: above }] : about, answered === "" ? hereLine : `${hereLine}\n\n${answered}`);
 
     // the person: their profile as this chat's audience allows (public always, private only when nobody else reads the chat), and the public profile of the others here
     add(
       "person",
       true,
-      profileSection(await read<ProfileContext>("memory.profile.context", { threadId: input.threadId }, asker), who),
+      "noted",
+      profileSection(
+        profileGiven(
+          turn,
+          await read<ProfileContext>("memory.profile.context", { threadId: input.threadId }, asker),
+        ),
+        who,
+      ),
     );
 
     // skills: the manual is always in front of the agent; the other skills are an index, and the place's focus skill is loaded for it
@@ -1025,10 +1073,11 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
           `Other skills, by name. When one fits what you are doing, load it with load_skill {name} and follow it:\n${shown.map((s) => `- ${s.name}: ${one(s.description, 130)}${s.note ? ` (${one(s.note, 120)})` : ""}`).join("\n")}${more > 0 ? `\n... and ${more} more: skills_list names them all.` : ""}`,
         );
       }
-      add("skills", true, parts.join("\n\n"));
+      const theirs = (name: string): From => (idx.some((s) => s.name === name && (s.tier === "agent" || s.tier === "person")) ? "unknown" : "vyre");
+      add("skills", true, ["working-in-vyre", ...others.slice(0, SKILL_INDEX_MAX).map((s) => s.name)].some((n) => theirs(n) === "unknown") ? "unknown" : "vyre", parts.join("\n\n"));
       if (focusName && idx.some((s) => s.name === focusName)) {
         const f = await d.skills.load(focusName, agentId, asker, input.threadId).catch(() => null);
-        if (f) add("focus", false, `${f.name}\n${cutTo(f.body.trim(), 8_000)}`);
+        if (f) add("focus", false, theirs(focusName), `${f.name}\n${cutTo(f.body.trim(), 8_000)}`);
       }
       // a question about Vyre itself (what it is, what it supports, whether it can replace a tool): the product facts ride along with whatever the place's focus is, for this turn
       const asked = [...(input.waiting ?? []), input.trigger]
@@ -1041,12 +1090,13 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       ) {
         const about = await d.skills.load(ABOUT_VYRE_SKILL, agentId, asker, input.threadId).catch(() => null);
         if (about && about.body.trim() !== "")
-          sections.push({ id: "about", stable: false, once: true, text: cutTo(about.body.trim(), 12_000) });
+          add("about", false, theirs(ABOUT_VYRE_SKILL), cutTo(about.body.trim(), 12_000), true);
       }
     }
 
     // what it can do here
     const can: string[] = [];
+    let canFrom: From = "vyre";
     if (agent) {
       const allowed = arr<string>(agent["toolsAllowed"]),
         denied = arr<string>(agent["toolsDenied"]);
@@ -1083,6 +1133,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         : [];
       if (caps.length > 0) can.push(`Your limits: ${caps.join(", ")}.`);
       const rs = arr(routines?.["routines"]);
+      if (keys.length > 0 || rs.length > 0) canFrom = "unknown";
       can.push(
         'Your own loops: a schedule (a cron) or a watcher (kind watch: runs on each new message in a channel) you set for yourself. Make or change one with agents_routine_save (give routineId to change), see them with agents_routines_list, remove one with agents_routine_delete. Cron runs on the clock of the zone in tz: write the hour as the person says it and pass their zone (see the time line), never converted to UTC; a change passes tz again. They show on your page and in this chat\'s Routines tab. When a person says "every Monday" or "whenever X is posted", make the loop; do not just promise to remember.',
       );
@@ -1099,18 +1150,23 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       can.push(
         `${old ? "You never need to ask for a computer." : "You have no desktop computer, and you never need to ask for one."} You have a terminal in your own workspace (terminal_run, terminal_open) that keeps its files and sessions, and a browser of your own in the Space browser (chrome_open, chrome_snapshot, chrome_act) that keeps its sign-ins. Work in the person's own Chrome only when they ask for it.`,
       );
-      if (old)
+      if (old) {
+        canFrom = "unknown";
         can.push(
           `Your computer is ${str(old["state"])}${typeof old["tabs"] === "number" ? `, ${old["tabs"]} tab${old["tabs"] === 1 ? "" : "s"} open` : ""}${str(old["caption"]) ? `: ${one(old["caption"], 100)}` : ""}${str(old["takeoverBy"]) ? ` (${who(String(old["takeoverBy"]))} is in control)` : ""}. ${(old["moved"] as { state?: string } | undefined)?.state === "done" ? "It is an older desktop; its sign-ins have moved to your browser and a person removes it when it is no longer needed." : "It is an older desktop, kept until its sign-ins have moved to your browser."}`,
         );
+      }
     }
-    add("can", true, can.join("\n"));
+    add("can", true, canFrom, can.join("\n"));
 
     // the goal this chat or this task belongs to: the finish line, where the number stands, why the lead was woken, the plan and the rules (goals.brief, read as the owner)
     let goalTask: Obj | undefined;
     if (taskId) {
       const t = await taskOf(taskId, asker, true);
-      if (t) add("task", false, taskSection(t, agentId, nameMap, await answersOf(t, asker), asker));
+      if (t) {
+        const answers = await answersOf(t, asker);
+        add("task", false, answers.length > 0 ? "unknown" : [{ type: "task", id: taskId }], taskSection(t, agentId, nameMap, answers, asker));
+      }
       goalTask = t;
     }
     const goalOfTask = str(((goalTask?.["workingNotes"] ?? {}) as Obj)["goal.id"]);
@@ -1122,18 +1178,14 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         add(
           "goal",
           false,
+          "unknown",
           goalId
             ? `Your goal. You lead it: you own the outcome, not just the next message.\n${text}`
             : `This task is part of a goal. Work toward its finish line; the lead agent plans it. Load the ${GOAL_SKILL} skill if you have not.\n${cutTo(text, 3_000)}`,
         );
     }
     if (str(digest?.["text"]))
-      sections.push({
-        id: "digest",
-        stable: false,
-        once: true,
-        text: `Tasks in hand (tasks_get has the detail):\n${str(digest?.["text"])}`,
-      });
+      add("digest", false, "unknown", `Tasks in hand (tasks_get has the detail):\n${str(digest?.["text"])}`, true);
 
     // a thread under a room (a channel, a project chat, a group chat) is answered with the room's own pack, the same as a turn in the chat: the thread's conversation comes with its own history
     let roomTh = th;
@@ -1148,7 +1200,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       }
     }
     const inRoom = roomId !== input.threadId;
-    if (back === undefined) add("parent", false, await parentOf(th, asker, inRoom));
+    if (back === undefined) add("parent", false, [{ type: "thread", id: str(th?.["parentThreadId"]) ?? null }], await parentOf(th, asker, inRoom));
 
     // a room (a group chat, a project chat, a channel): the roster, a digest of what came before, and the recent messages with names and times, from the database and with no tool call
     let roomKeep = false;
@@ -1225,8 +1277,8 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         zone: zoneName,
         hasMessage: input.trigger !== null,
       });
-      add("room", true, pack.stable);
-      add("recent", false, pack.recent);
+      add("room", true, [{ type: "thread", id: roomId }], pack.stable);
+      add("recent", false, [{ type: "thread", id: roomId }], pack.recent);
       d.digests?.refresh({ threadId: roomId, agentId, asker, messages: visible, nameOf: who });
       roomKeep = win.lines.length > 0;
       if (sharedAt !== undefined && !inRoom) {
@@ -1241,28 +1293,33 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       add(
         "earlier",
         false,
+        "here",
         `${cutTo(older, 8_000)}\nThe full transcript is chats/${input.threadId}/transcript.md; transcript_search finds an exact line.`,
       );
     const taken = d.handoff?.(input.threadId, agentId);
     if (taken) {
       // the agent is about to forget: it gets the chat's page with what it was told (never more than the person it answers may read)
       const page = back === undefined ? str((await read<Obj>("chat.transcript.brief", { threadId: input.threadId, forAgent: true }, asker))?.["text"]) : undefined;
-      add("handoff", false, page ? `${taken}\n\n${page}` : taken);
+      add("handoff", false, "unknown", page ? `${taken}\n\n${page}` : taken);
     }
     {
       const shown = screenText(screen);
       // page titles, object names, filters and row text come from the client and from whoever wrote the records: labels, framed
-      if (shown !== "") add("screen", false, labelFrame("screen", "", shown));
+      if (shown !== "") add("screen", false, "noted", labelFrame("screen", "", shown));
     }
     add(
       "now",
       false,
+      "vyre",
       shared && spaceZone
         ? sharedTimeLine(now(), spaceZone)
         : timeLine(now(), str((zone?.["row"] as Obj | undefined)?.["value"])),
     );
     const w = (waits ?? []).filter((x) => x !== "");
-    if (w.length > 0) add("waiting", false, labelFrame("waiting", "", w.map((x) => `- ${one(x, 240)}`).join("\n")));
+    if (w.length > 0) add("waiting", false, "unknown", labelFrame("waiting", "", w.map((x) => `- ${one(x, 240)}`).join("\n")));
+
+    const alone = th !== undefined && people.every((p) => p === asker) && agents.every((a) => a.id === agentId);
+    talkGiven(turn, input, !alone);
 
     const ordered = SECTION_ORDER.flatMap((id) => sections.filter((s) => s.id === id));
     // the engine names whoever wrote the messages it hands over; a guest nobody speaks of stays out

@@ -47,6 +47,7 @@ type In = {
     id: string;
   };
   due?: number;
+  remind?: boolean;
   effort?: number;
   priority?: "urgent" | "high" | "normal" | "low";
   labels?: Array<string>;
@@ -225,6 +226,7 @@ type Out = {
       "n": 1
     },
     "relevantUntil": 1760000000000,
+    "remind": true,
     "reviewer": {
       "id": "usr_a1b2c3",
       "kind": "person"

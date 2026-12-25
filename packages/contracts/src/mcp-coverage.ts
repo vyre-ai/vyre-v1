@@ -257,6 +257,7 @@ const SYSTEM_CALLS: readonly string[] = [
   "contacts.apply_optout",
   "contacts.route_owner",
   "engine.account.resolve",
+  "esign.invite_next",
   "engine.compact",
   "engine.complete",
   "engine.crew.workspace",
@@ -666,6 +667,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^forum\.did$/, "The Work part of an agent's page, for a person looking; an agent reads the same posts with forum_feed and forum_get"],
   [/^forum\.topics$/, "The list at the side of the screen, for a person looking; an agent names a topic when it posts and sees the topic on each post it reads"],
   [/^forum\.follow$/, "Following or muting is each person's own choice; an agent is refused"],
+  [/^forum\.show$/, "Showing a post to everyone is the press of the one person it was written for; an agent is refused"],
   [/^vault\.(handle\.check|key_used|watch_run|key_expiry\.sweep)$/, SYSTEM], // the terminal asks it before a command runs, so a refusal records no use; not something a model calls
   [exact(GATE_CALLS), GATE],
   // the acting tools (chrome_click and the rest) call these after the browser side has said what the act is; an agent never calls them by name, so the tools stay the only way in (modules/computers/handlers/tools/guard.ts)

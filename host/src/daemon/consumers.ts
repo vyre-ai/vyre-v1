@@ -58,6 +58,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "files.fresh_start_plan": ["agents.fresh_start.move_files"],
   "files.fresh_start_move": ["agents.fresh_start.move_files"],
   "access.fresh_start_move": ["agents.fresh_start.move_files"],
+  "access.strays": ["host.hook.periodic.projects.folder_backfill"],
+  "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // terminal_run's new tab, opened in a call of its own so it is committed (and its access resource registered) before the command runs
   "terminal.open_tab": ["terminal.run"],
@@ -86,6 +88,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
     "files.move",
     "files.folder.move",
     "files.restore",
+    // accepting what an agent proposed moves and deletes files in the same call
+    "changesets.approve",
     "telephony.call.erase",
     "telephony.sms.erase",
     "host.hook.call.telephony.sms_held",

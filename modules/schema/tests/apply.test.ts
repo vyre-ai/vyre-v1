@@ -189,6 +189,28 @@ test("destructive: field.drop needs its itemKey in confirm, copies values to Tra
   );
 });
 
+test("the preview counts the values a change of kind empties, and a rename before it hides none", async () => {
+  const k = kit();
+  await base(k);
+  const a = await person(k, { age: "12" });
+  const b = await person(k, { age: "about ten" });
+  const retype = (field: string): SchemaOp => ({ op: "field.retype", type: "acme_person", field, toType: "number" });
+  const rename: SchemaOp = { op: "field.rename", type: "acme_person", field: "age", newKey: "years" };
+  const [alone] = (await k.h["schema.diff"](k.ctx, { ops: [retype("age")] })).items;
+  assert.deepEqual([alone!.lost, alone!.affectedRows], [1, 2]);
+  assert.equal((await k.h["schema.diff"](k.ctx, { ops: [rename] })).items[0]!.lost, undefined);
+
+  const ops = [rename, retype("years")];
+  const second = (await k.h["schema.diff"](k.ctx, { ops })).items[1]!;
+  assert.deepEqual([second.lost, second.affectedRows], [1, 2]);
+  await k.h["schema.apply"](k.ctx, { ops, confirm: ["field.rename:acme_person.age", "field.retype:acme_person.years"] });
+  assert.equal((await k.s.store.get("acme_person", a))?.data.years, 12);
+  assert.equal((await k.s.store.get("acme_person", b))?.data.years, undefined, "no text stays behind in a number column");
+  assert.equal((await k.s.store.get("acme_person", b))?.data.age, undefined);
+  await k.h["schema.restore_field"](k.ctx, { type: "acme_person", field: "years" });
+  assert.equal((await k.s.store.get("acme_person", b))?.data.years, "about ten", "and what went is in Trash");
+});
+
 test("retype converts what it can, clears the rest, and keeps the old values; rename moves the data", async () => {
   const k = kit();
   await base(k);

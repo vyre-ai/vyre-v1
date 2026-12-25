@@ -6,7 +6,7 @@ Requires: nothing.
 
 ## Capabilities (49)
 
-- [runs.activity.list](../capabilities/runs.activity.list.md): Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first
+- [runs.activity.list](../capabilities/runs.activity.list.md): Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first; finished: whole tasks, the ended ones too
 - [runs.board.answer](../capabilities/runs.board.answer.md): The parent, the owner or a manager answers a question on the board
 - [runs.board.list](../capabilities/runs.board.list.md): The board of a tree: what its nodes know together, newest last
 - [runs.board.put](../capabilities/runs.board.put.md): A node writes to the board of its tree: a fact or decision with what it stands on, or a question

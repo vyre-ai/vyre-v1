@@ -4,7 +4,8 @@
 // The act kinds below mirror manifests/gate.ts gateActs (frozen, ruling 9); the contract test of this module compares them.
 import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
-import { holdTitle } from "../../lib/hold-words.ts";
+import { holdShort, holdTitle, visibleAddress } from "../../lib/hold-words.ts";
+import { tableRows, type TableNames, type Emptied } from "../../lib/table-words.ts";
 import { KEY_CAP, keyCardNote } from "../../lib/key-command.ts";
 import { outwardOf } from "../../lib/outward.ts";
 import { isTrustedService } from "../../lib/trust.ts";
@@ -739,7 +740,7 @@ export function previewBlocks(
   input: unknown,
   edited?: { by: string; at: number },
   holdId?: string,
-  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace },
+  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied },
   possiblySent = false,
   unnamed?: { note: string; noteSigners: string[] },
 ): { type: string; v: number; data: unknown }[] {
@@ -764,6 +765,8 @@ export function previewBlocks(
         input,
         // a change of members, in words that name who and where (a surface has only ids)
         ...(names?.place ? { wants: placeShort(capName, input, names.place) } : {}),
+        // a change of tables, in the names people see: the question, and every change as a row
+        ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
         ...(holdId ? { holdId } : {}),
         ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),

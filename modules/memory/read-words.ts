@@ -2,7 +2,8 @@
 // the words were made from is kept with the fact or page: an agent in a new chat that reads them knows it too. A person who writes or moves memory themselves is never stopped: they know what they show.
 // The same rule as for tasks (modules/tasks/handlers/read-words.ts).
 import { notePlaces, peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
+import { keepReads, keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
+import { asGiven } from "../../host/src/seams/answer-names.ts";
 import { behindLines, closedInChat, noteSources } from "../../host/src/seams/made-from.ts";
 import { besidesItself } from "../../lib/answer-closed.ts";
 import { anyClosed, closedDetails, everyoneIn, notOpen } from "../../lib/closed-words.ts";
@@ -170,6 +171,19 @@ const IDS = /\b(?:fct|pg)_[A-Za-z0-9]+/g;
 /** What memory puts in front of a turn is asked for by the server, which names the chat and the agent. */
 const FOR_TURN: ReadonlySet<string> = new Set(["memory.pointer"]);
 
+/** Who may open this fact or page, as a thing the checks know. Undefined: everybody. A person's own memory is closed to all others, but for what they put on their public profile. */
+function openedAs(db: Db, k: Kept): Omit<Read, "person"> | undefined {
+  const from = k.kind === "fact" ? "SELECT * FROM memory_facts WHERE id = ?" : "SELECT * FROM memory_pages WHERE page_id = ?";
+  const r = rowsOf(db, from, k.id)[0];
+  if (!r) return undefined;
+  const layer = str(r["layer"]);
+  if (layer === "person") return str(r["profile"]) === "public" ? undefined : { type: "*", id: null };
+  const live = r["audience"] ? (JSON.parse(str(r["audience"])) as { live?: string }).live : undefined;
+  if (live) return { type: "thread", id: live };
+  if (layer === "agent") return { type: "agent", id: str(r["agent_id"]) };
+  return layer === "project" ? { type: "project", id: str(r["project_id"]) } : undefined;
+}
+
 /** An agent that is given a fact, a page or a quote has read what it was made from. */
 async function noteGiven(ctx: MemCtx, cap: string, input: unknown, out: unknown): Promise<void> {
   const named = input as { threadId?: unknown; agentId?: unknown };
@@ -179,14 +193,15 @@ async function noteGiven(ctx: MemCtx, cap: string, input: unknown, out: unknown)
   const agent = byAgent ? ctx.principal.id : String(named.agentId);
   const asker = ctx.actingFor ?? ctx.principal.id;
   const ids = new Set((JSON.stringify(out) ?? "").match(IDS) ?? []);
+  const kept = [...ids].map((id): Kept => ({ kind: id.startsWith("fct_") ? "fact" : "page", id }));
+  const places = byAgent ? notePlaces(ctx) : [String(named.threadId)];
+  const memory = kept.flatMap((k) => openedAs(ctx.db, k) ?? []).map(asGiven);
+  for (const thread of memory.length > 0 ? places : []) keepReads({ thread, agent, asker }, memory, false);
   const sources = [
-    ...sourcesOf(
-      ctx.db,
-      [...ids].map((id): Kept => ({ kind: id.startsWith("fct_") ? "fact" : "page", id })),
-    ),
+    ...sourcesOf(ctx.db, kept),
     ...(cap === "memory.quote" ? behindLines((out as { quotes?: Parameters<typeof behindLines>[0] }).quotes ?? []) : []),
   ];
-  await noteSources(ctx, { agent, asker, places: byAgent ? notePlaces(ctx) : [String(named.threadId)] }, sources);
+  await noteSources(ctx, { agent, asker, places }, sources);
 }
 
 /** Put around every action of memory: what an agent gets back carries what its words were made from. */

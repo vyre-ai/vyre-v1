@@ -1,12 +1,13 @@
 // What the room listens to for one open thread: the turns being written (the stream), the live turns read, the thread's messages, the thread list, and a gentle re-read on the host's clock for
 // a runtime that is not told of every change (a reply that has arrived must show without a reload). One that is told looks once more after opening, for what came while the page was still
 // connecting, and then only after the helpers while something works. Returns what to call to stop listening.
+import { VIEWING_MS, keepViewing } from "./opened.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Crew } from "./queries.ts";
 
 export const POLL_MS = 4000;
 /** How often the open chat says it is on screen. */
-export const VIEWING_MS = 30_000;
+export { VIEWING_MS };
 
 export interface Heard {
   frame(f: unknown): void;
@@ -50,14 +51,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
     });
   };
   tick();
-  // only while somebody can see it: a hidden window has nothing "here"
-  let still = (): void => undefined;
-  const viewing = (): void => {
-    if (stopped || !ok() || h.guest) return;
-    if ((globalThis as { document?: { visibilityState?: string } }).document?.visibilityState !== "hidden") void ctx.data.act("room.viewing", { thread: id }).catch(() => null); // standard-ok: unsaid, the agent is told to say "press the name"
-    still = ctx.later(VIEWING_MS, viewing);
-  };
-  viewing();
+  const still = h.guest ? (): void => undefined : keepViewing(async () => { if (ok()) await ctx.data.act("room.viewing", { thread: id }); }, (ms, fn) => ctx.later(ms, fn));
   return [
     () => stream.close(),
     ctx.data.watch("room.live", { thread: id }, (v) => ok() && live(v)),

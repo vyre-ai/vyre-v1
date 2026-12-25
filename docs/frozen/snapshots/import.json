@@ -18,6 +18,7 @@
     "sessions.delete@1": "019c9a8430417161a84238be712a1bdad7eec147c83564635221bb1df12ab7c0",
     "sessions.get@1": "b27925a526db1ba6ccef3910c7962a724c05ccb0363dc61352d8e1bad4e72a35",
     "sessions.import@1": "bfabd8c5a9cf1c0d50a197f69695842580c776c3df1ddc85f613391bcfcaa5ef",
+    "sessions.import_folder@1": "95b61ad583b677f5373f88fb18896e61252dcfda1d82229969689c127d528c35",
     "sessions.learn@1": "b6bdcadc843c0278c93dd94b1485357c9438f02124cb029081d218527c559388",
     "sessions.list@1": "52f86cde0e0b7ecfad36ca78d4a0e012e41d80294e71afbc9ce6f3fca4137a39",
     "sessions.old_work@1": "3b3ac67d0b1b6a81afe0557108a41d2da68df1d445a67fe963677c95a685f914",

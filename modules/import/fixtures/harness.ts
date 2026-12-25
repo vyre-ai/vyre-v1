@@ -72,6 +72,8 @@ export function fakeWorld(clock: { t: number }) {
     answer: (url: string, body?: string) => { status: number; json?: unknown };
   }> = [];
   const secrets = new Map<string, string>();
+  /** A project's memory pages, by `<projectId>|<title>`. */
+  const pages = new Map<string, { page: { pageId: string; title: string; version: number; trashedAt?: number }; notes: string }>();
   const keys = new Map<string, unknown>();
   const down = new Set<string>();
   const failBatch = { at: -1 };
@@ -96,7 +98,18 @@ export function fakeWorld(clock: { t: number }) {
         channelId: next("chn"),
         folderId: next("fld"),
       })),
+    "projects.get": (i) => ({ projectId: i.projectId }),
     "projects.file_chat": () => ({ ok: true }),
+    "memory.page.get": (i) => pages.get(`${i.projectId ?? "you"}|${i.title}`) ?? fail("validation.not_found", "There is no such page."),
+    "memory.page.put": (i) => {
+      const key = `${i.projectId ?? "you"}|${i.title}`;
+      const old = pages.get(key);
+      // as the real one: without a version it saves over whatever is there
+      if (old && i.baseVersion !== undefined && i.baseVersion !== old.page.version) fail("validation.precondition_failed", "Someone changed this page since you opened it.");
+      const page = { pageId: old?.page.pageId ?? next("pg"), title: String(i.title), version: (old?.page.version ?? 0) + 1 };
+      pages.set(key, { page, notes: String(i.notes) });
+      return { page, created: !old, links: 0 };
+    },
     "chat.start": (i, o) => keyed(o, "chat", () => ({ thread: { threadId: next("thr"), kind: i.kind, listed: true } })),
     "files.read": (i) => {
       const f = files.get(i.fileId) ?? fail("validation.not_found", "no such file");
@@ -209,6 +222,7 @@ export function fakeWorld(clock: { t: number }) {
     http,
     routes,
     secrets,
+    pages,
     handlers,
     down,
     failBatch,

@@ -6,7 +6,7 @@ import type { AccessCtx, AccessStore, GrantRec, ResourceRec } from "../projectio
 import { atLeast, levelFor } from "./share.ts";
 
 /** The folder and what is in it. Things in one folder with the same label and owner and no grant of their own are judged alike, so one of them stands for all. */
-function judged(store: AccessStore, home: ResourceRec): ResourceRec[] {
+export function judged(store: AccessStore, home: ResourceRec): ResourceRec[] {
   const kids = new Map<string, ResourceRec[]>();
   for (const r of store.resources.values())
     if (r.parentId !== null) kids.set(r.parentId, [...(kids.get(r.parentId) ?? []), r]);
@@ -24,12 +24,12 @@ function judged(store: AccessStore, home: ResourceRec): ResourceRec[] {
   return [...out.values()];
 }
 
-/** What everybody but the agents may do with each of these now. The agents are what a fresh start takes away. */
-function levels(store: AccessStore, things: readonly ResourceRec[], now: number): Map<string, string | null> {
+/** What everybody may do with each of these now. Without the agents for a fresh start: they are what it takes away. */
+export function levels(store: AccessStore, things: readonly ResourceRec[], now: number, agents = false): Map<string, string | null> {
   const snap = store.snapshot();
   const out = new Map<string, string | null>();
   for (const p of store.principals.values()) {
-    if (p.kind === "agent") continue;
+    if (p.kind === "agent" && !agents) continue;
     for (const t of things)
       out.set(`${p.id} ${t.id}`, levelFor(store, p.id, store.resources.get(t.id) ?? t, now, undefined, snap));
   }

@@ -1,6 +1,7 @@
 // Needs you, with no renderer (spec 3.2 flow 7, 2.8): one list in the queue's order as the prototype lists it (ruling 45), a quiet kind filter, and the request on the right with what, why,
 // source, one primary action and Send back. The rules live here so the tests drive them directly.
 import { readable } from "../../../../../../lib/hold-fold.ts";
+import { rowsIn } from "../conversation/approval-model.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { capText, stripTags } from "../../../../../../lib/html-text.ts";
 
@@ -362,6 +363,9 @@ export function blockView(b: Task["blocks"][number], gate = false): BlockView {
     isRec(d) &&
     isRec(d.input)
   ) {
+    // a change of tables: the rows the server wrote, in the names people see, never the keys the call carries
+    const changes = d.cap === "schema.apply" ? rowsIn(d.rows) : [];
+    if (changes.length > 0) return { type: "pairs", pairs: changes.map((r) => [r.label, r.text]) };
     const i = d.input;
     const named = (r: unknown): string =>
       isRec(r)

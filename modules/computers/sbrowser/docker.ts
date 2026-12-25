@@ -230,6 +230,8 @@ export interface DockerSpaceBrowserOptions {
   log?: (m: string) => void;
   /** How long a container of an earlier release that was busy is used before the next look. Default 30 seconds. */
   recheckMs?: number;
+  /** A profile of an earlier release's browser that is busy at every look for this long has a step that is stuck and no longer waited for. Default 10 minutes (no step takes longer than about two). */
+  stuckMs?: number;
   /** Where the daemon runs (default: this process's). On macOS and Windows, Docker is a virtual machine that resolves host.docker.internal to the host itself; only on Linux does the name need to be given. */
   platform?: NodeJS.Platform;
   /** The open line to browserd: calls are posted to its own port instead of one `docker exec` each, with `ctl` as the way back. Off unless asked for; the server's binding asks for it. */
@@ -552,14 +554,37 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
     }
     return createdMs(c["Created"]) < startedAt ? "other" : "same";
   }
-  /** No profile is busy and nobody has the controls: the container can be replaced without cutting anything off. */
+  /** Each busy profile: since when it has been busy at every look, and whether that was said. */
+  const busySince = new Map<string, { at: number; said: boolean }>();
+  let saidWaiting = false;
+  /**
+   * No profile is busy and nobody has the controls of a running browser: the container can be replaced without cutting anything off (its tabs open again, the profiles are on the volume).
+   * A step that hangs does not count for ever.
+   */
   async function quietNow(): Promise<boolean> {
+    let rows: ProfileRow[];
     try {
-      const s = (await exec("status", {})) as { profiles?: ProfileRow[] };
-      return !(s.profiles ?? []).some((p) => p.busy || p.takeover);
+      rows = ((await exec("status", {})) as { profiles?: ProfileRow[] }).profiles ?? [];
     } catch {
       return true;
     }
+    let quiet = true;
+    for (const p of rows) {
+      if (p.takeover && p.running) quiet = false;
+      if (!p.busy) {
+        busySince.delete(p.profileId);
+        continue;
+      }
+      // not keyed on the profile's last step: the agent's other steps move that while one hangs
+      const seen = busySince.get(p.profileId) ?? { at: clock(), said: false };
+      busySince.set(p.profileId, seen);
+      if (clock() - seen.at < (o.stuckMs ?? 10 * 60_000)) quiet = false;
+      else if (!seen.said) {
+        seen.said = true;
+        log(`a step of ${p.profileId} is stuck: it is no longer waited for`);
+      }
+    }
+    return quiet;
   }
 
   /**
@@ -683,9 +708,11 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
       const release = await releaseOf(full, net);
       if (release === "other") {
         if (running && !(await quietNow())) {
-          log(
-            "the container is of an earlier release; it is replaced as soon as no agent is using its browser and nobody has the controls",
-          );
+          if (!saidWaiting)
+            log(
+              "the container is of an earlier release; it is replaced as soon as no agent is using its browser and nobody has the controls",
+            );
+          saidWaiting = true;
           recheckAt = Date.now() + (o.recheckMs ?? 30_000);
           if (subnet === null) await learnNetwork();
           return;

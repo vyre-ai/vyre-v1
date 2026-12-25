@@ -1,5 +1,6 @@
 // The prototype's Demo calls project and its five threads, and an in-memory provider that answers every query and action.
 // The room renders fully from this alone. No timers: every answer is immediate so tests are exact.
+import { longHold, longHoldChat } from "./sample-holds.ts";
 import { headFor } from "./model.ts";
 import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Thread, ThreadView } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -165,6 +166,11 @@ export function createSampleData(): SampleData {
       const at = { day: "Today", at: "now" };
       v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "access-1", ...at, by: "mira", text: "I can file these once I may change that folder." }, { k: "ask", id: "access:arq_1", ...at, by: "mira", question: "Asked for access", what: "", yes: "Allow", no: "Deny", task: "arq_1", access: true }] };
     }
+    const long = v ? null : longHoldChat(String(id));
+    if (long) {
+      threads.push(long.thread);
+      v = vs[long.thread.id] = long.view;
+    }
     if (!v) throw new Error("no such thread");
     return v;
   };
@@ -175,7 +181,7 @@ export function createSampleData(): SampleData {
   function read(q: string, input: unknown): unknown {
     const i = asObj(input);
     const alone = String(i["project"] ?? "");
-    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access") view(alone.slice(2));
+    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone.startsWith("c:th_hold_")) view(alone.slice(2));
     const isWeb = alone === WEB || i["id"] === WEB || i["projectId"] === WEB || i["channelId"] === "chn_web" || i["folderId"] === "fld_web";
     if (isWeb && q === "room.project.threads") return copy(web);
     const project = isWeb ? webRead(q) : undefined;
@@ -190,7 +196,7 @@ export function createSampleData(): SampleData {
       case "room.brief":
         return "# A chat, from Vyre\n\n## The job\n> The sample has no real chat to copy.";
       case "room.hold":
-        return i["task"] === "tk_dana" ? copy(DANA_HOLD) : i["task"] === "tk_key" ? copy(KEY_HOLD) : null;
+        return i["task"] === "tk_dana" ? copy(DANA_HOLD) : i["task"] === "tk_key" ? copy(KEY_HOLD) : longHold(i["task"]);
       case "room.need.access":
         return copy(ask);
       case "room.need.key":

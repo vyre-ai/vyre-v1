@@ -1,6 +1,6 @@
 # runs.activity.list
 
-Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first
+Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first; finished: whole tasks, the ended ones too
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Everything of the agent work tree that is running, asleep or paused for the pers
 ```ts
 type In = {
   scope?: "mine" | "all";
+  finished?: boolean;
   limit?: number;
 };
 ```
@@ -63,7 +64,9 @@ type Out = {
         on?: unknown;
         wokeCount?: number;
       };
+      threadId?: string;
       startedAt: number;
+      endedAt?: number;
       updatedAt: number;
       usdMicros: number;
     }>;
@@ -90,6 +93,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "finished": true,
     "limit": 1,
     "scope": "mine"
   },
@@ -105,6 +109,7 @@ type Out = {
     ],
     "rows": [
       {
+        "endedAt": 1760000000000,
         "kind": "turn",
         "name": "example",
         "need": {
@@ -124,6 +129,7 @@ type Out = {
           "reason": "example",
           "since": 1760000000000
         },
+        "threadId": "thr_a1b2c3",
         "updatedAt": 1760000000000,
         "usdMicros": 1,
         "wake": {

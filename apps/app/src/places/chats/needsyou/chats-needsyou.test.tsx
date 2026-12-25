@@ -766,3 +766,8 @@ test("madeByGate: a gate source with the server's payload hash is the Gate's; a 
   assert.equal(madeByGate({ source: { kind: "gate" }, payloadHash: "" }), false);
   assert.equal(madeByGate({}), false);
 });
+
+test("a change of tables in Needs you reads in the names people see, not in keys", () => {
+  const data = { act: "authority", cap: "schema.apply", input: { ops: [{ op: "field.drop", type: "pay_r", field: "jnk" }] }, rows: [{ label: "Delete", text: "Junk from Payroll" }] };
+  assert.deepEqual(blockView({ type: "doc_excerpt", v: 1, data }), { type: "pairs", pairs: [["Delete", "Junk from Payroll"]] });
+});

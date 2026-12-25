@@ -532,7 +532,9 @@ export function ApprovalCard({
                   subject,
                   (task.workingNotes as Record<string, string> | undefined)?.["approved_in"] === "chat",
                 )
-              : doneLine(ended, held.cap, subject, held.input)) + (ruleLost ? `. ${RULE_LOST}` : "")
+              : held.wants
+                ? `${ended === "allowed" ? "Allowed" : "Denied"} · ${held.wants}`
+                : doneLine(ended, held.cap, subject, held.input)) + (ruleLost ? `. ${RULE_LOST}` : "")
         }
       />
     );
@@ -651,7 +653,7 @@ export function ApprovalCard({
   // an outside agent asking its person: what happens, that it runs as them, and every input
   // the sentence above says it is a preview copy: the raw flag is not also listed as a row
   const rows = (
-    held.plain ? plainRows(held) : held.what ? askRows(task.blocks) : excerptLines(held.input, held.cap)
+    held.plain ? plainRows(held) : held.what ? askRows(task.blocks) : (held.rows ?? excerptLines(held.input, held.cap))
   ).filter((r) => !(held.note && r.label === "Plain ok"));
   // a key's test read names the key the server resolved, with its name, and the host: "Scout wants to send #Notely (Notely API key) to api.notely.com"
   const both = (xs: readonly string[]): string =>
@@ -706,7 +708,7 @@ export function ApprovalCard({
       ? `${agent} asks: ${task.title}`
       : held.what
         ? askLine(agent, held.what)
-        : `${keyLine ?? wantsLine(agent, held.cap, subject, held.input)}${held.later ? laterTail(held.later, due, now) : ""}`;
+        : `${keyLine ?? (held.wants ? `${agent} wants to ${held.wants}` : null) ?? wantsLine(agent, held.cap, subject, held.input)}${held.later ? laterTail(held.later, due, now) : ""}`;
   let hidden = 0;
   const cut = (text: string): string => {
     if (open) return text;
@@ -762,8 +764,8 @@ export function ApprovalCard({
         </View>
       ) : shown.length > 0 ? (
         <View testID={`approval-excerpt-${taskId}`} style={st.excerpt}>
-          {collect(shown, (r) => (
-            <View key={r.label} style={st.line}>
+          {collect(shown.map((r, i) => ({ ...r, i })), (r) => (
+            <View key={r.i} style={st.line}>
               <Text style={st.label}>{r.label}</Text>
               {isLink(r.text) ? (
                 <Text

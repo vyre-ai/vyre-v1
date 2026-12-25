@@ -5,6 +5,8 @@
 //   identity    who the agent is: its name, its role line and its AGENT.md
 //   rules       how it works with memory and secrets in short
 //   where       the Space, the project, what this chat is for, who is in it by name
+//   yours       what the person who asked wrote on their private page Instructions, only when nobody else reads the chat (modules/engine/project-page.ts)
+//   project     what the people of this project wrote on its page Instructions, only when everybody who reads the chat may open it (modules/engine/project-page.ts)
 //   person      the profile of the person who asked: public always, private only when nobody else reads the chat; the public profile of the others here (memory.profile.context)
 //   memory      the agent's MAP.md as the nightly job wrote it
 //   skills      the index of skills it may load, one line each
@@ -38,6 +40,8 @@ export type SectionId =
   | "skills"
   | "can"
   | "here"
+  | "yours"
+  | "project"
   | "task"
   | "goal"
   | "parent"
@@ -57,6 +61,8 @@ export const SECTION_ORDER: readonly SectionId[] = [
   "identity",
   "rules",
   "where",
+  "yours",
+  "project",
   "room",
   "running",
   "person",
@@ -238,6 +244,8 @@ const TITLE: Readonly<Record<SectionId, string>> = {
   identity: "",
   rules: "",
   where: "Where you are",
+  yours: "How this person works",
+  project: "How work is done in this project",
   person: "",
   memory: "",
   skills: "",

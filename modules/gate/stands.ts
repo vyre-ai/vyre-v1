@@ -8,9 +8,11 @@ import { visibleText } from "../../lib/visible-text.ts";
 import { LOCKED } from "./stands-list.ts";
 import { insideOf, recordOf, sourceSent, vaultFolder } from "./stands-inside.ts";
 import { ownerLine } from "./stands-owner.ts";
+import { emptiedBy, tablesAsTheyStand } from "./stands-tables.ts";
 import { wordsGoing } from "./stands-words.ts";
 import { sha } from "./projections.ts";
 import type { GateCtx, Hold } from "./projections.ts";
+import type { Emptied } from "../../lib/table-words.ts";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -165,6 +167,8 @@ export interface Stands {
   words: Words[];
   /** a file or folder it points at that the asker can not open: nobody is asked, and no name is read for them */
   shut: boolean;
+  /** a change of kind in a table: how many values it empties, for the card */
+  empties?: Emptied;
 }
 
 const UNSEEN = "Vyre can not see whether this changes while you decide";
@@ -193,6 +197,7 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
   if (owner) about.push(owner);
   let unread = false;
   let shut = false;
+  let empties: Emptied | undefined;
   const files: Pin[] = [];
   const words: Words[] = [];
   let unseen = outOfSight(capName, all);
@@ -227,6 +232,17 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
   }
   if (source === null) unread = true;
   if (source !== undefined) facts.push(["source", source]);
+  if (capName === "schema.apply") {
+    const tables = await tablesAsTheyStand(ctx, input);
+    // an agent may not preview a change of tables itself: the change runs as the person it works for, so the values are counted as that person
+    const person = who?.principal.kind === "agent" && who.actingFor?.startsWith("usr_") ? who.actingFor : undefined;
+    const counted = await emptiedBy(person ? asAsker(by, { principal: { kind: "person", id: person } }) : ctx, input);
+    if (tables === null || counted === null) unread = true;
+    facts.push(["tables", tables]);
+    // only what goes: one more value that fits does not close the question
+    if (counted && Object.keys(counted).length > 0) facts.push(["emptied", Object.entries(counted).map(([k, n]) => [k, n.lost])]);
+    if (counted) empties = counted;
+  }
   const going = await wordsGoing(by, capName, input, who);
   if (going === null) unread = true;
   else if (going.line) {
@@ -236,5 +252,5 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
   // the draft words stand after the dot, so a later look can tell that it is the words that changed
   if (unseen) about.unshift(UNSEEN);
   const shown = about.length > 12 ? [...about.slice(0, 11), `and ${about.length - 11} more`] : about;
-  return { about: shown, mark: [await sha(facts), ...words.map((w) => w.mark)].join("."), unread, files, words, shut: shut && ctx !== by };
+  return { about: shown, mark: [await sha(facts), ...words.map((w) => w.mark)].join("."), unread, files, words, shut: shut && ctx !== by, ...(empties ? { empties } : {}) };
 }

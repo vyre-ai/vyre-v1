@@ -16,7 +16,7 @@ interface RegCap {
 const registry = JSON.parse(readFileSync(new URL("../../../generated/registry.json", import.meta.url), "utf8")) as {
   capabilities: RegCap[];
 };
-const engineer = registry.capabilities.filter((c) => c.surfaces?.mcp && c.surfaces.mcp.toolset === "engineer");
+const engineer = registry.capabilities.filter((c) => c.surfaces?.mcp && (c.surfaces.mcp.toolset === "engineer" || c.name === "schema.apply" || c.name === "schema.diff"));
 
 const BOSS = "usr_boss";
 const ASSISTANT = "agt_asst";

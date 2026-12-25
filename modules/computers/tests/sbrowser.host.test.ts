@@ -560,6 +560,78 @@ test("a container of an earlier release that is busy or held is kept until it is
   assert.equal(e.created[0]!.config.HostConfig.NetworkMode, "vyre-sbrowsernet");
 });
 
+/** An earlier release's container that runs, seen through an adapter of this release. `rows` is what its browser service says of its profiles at each look. */
+async function oldBrowser(rows: () => Array<Record<string, unknown>>, stuckMs?: number) {
+  let now = 1_000_000;
+  const e = engine((action) => (action === "status" ? ok({ profiles: rows() }) : ok({ ok: true })));
+  await e.api.containerStart("vyre-sbrowser");
+  const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+  const made = { Image: "sha256:new", Created: new Date(Date.now() + 1000).toISOString(), HostConfig: { NetworkMode: "vyre-sbrowsernet" }, Config: { Env: [] } };
+  const old = { Image: "sha256:old", HostConfig: { NetworkMode: "bridge" }, Config: { Env: [] } };
+  const http = async (r: { method: string; path: string }) => {
+    if (r.method === "GET" && r.path === "/containers/vyre-sbrowser/json") return { status: 200, body: enc(e.created.length > 0 ? made : old) };
+    if (r.method === "GET" && r.path.startsWith("/images/"))
+      return { status: 200, body: enc(r.path.includes("old") ? { Id: "sha256:old", Created: "2026-11-01T00:00:00Z" } : { Id: "sha256:new", Created: "2026-11-12T00:00:00Z" }) };
+    if (r.method === "GET" && r.path.startsWith("/networks/")) return { status: 200, body: enc({ IPAM: { Config: [{ Subnet: "172.30.0.0/16", Gateway: "172.30.0.1" }] } }) };
+    return { status: r.path === "/networks/create" ? 201 : 200, body: new Uint8Array() };
+  };
+  const lines: string[] = [];
+  const sb = createDockerSpaceBrowser({ api: e.api, http, sleep: async () => {}, log: (m) => lines.push(m), recheckMs: 0, channel: { now: () => now }, ...(stuckMs === undefined ? {} : { stuckMs }) });
+  return {
+    replaced: () => e.created.length > 0,
+    said: (what: RegExp) => lines.filter((l) => what.test(l)).length,
+    /** The agent uses its browser, then `ms` pass. */
+    async use(ms: number) {
+      await sb.tool({ profileId: "agt_dex", tool: "chrome_state", args: {}, timeoutMs: 1000 });
+      now += ms;
+    },
+  };
+}
+const profile = (profileId: string, over: Record<string, unknown> = {}) => ({ profileId, running: true, tabs: 1, busy: false, takeover: false, viewers: 0, lastActiveAt: 1, held: 0, paused: false, ...over });
+
+test("a person at a running browser keeps an earlier release, said once; a takeover of one that is not running does not", async () => {
+  let running = true;
+  const b = await oldBrowser(() => [profile("agt_dex", { takeover: true, running })]);
+  await b.use(60 * 60_000);
+  await b.use(1000);
+  assert.equal(b.replaced(), false);
+  assert.equal(b.said(/replaced as soon as/), 1, "said once, not at every look");
+  running = false;
+  await b.use(1000);
+  assert.equal(b.replaced(), true, "nothing runs, so nothing is cut off");
+});
+
+test("a step that hangs is waited for 10 minutes, also while the agent goes on using its browser", async () => {
+  let step = 0;
+  // the agent's own steps beside the hung one move the profile's last-step time at every look
+  const b = await oldBrowser(() => [profile("agt_dex", { busy: true, lastActiveAt: ++step })]);
+  await b.use(5 * 60_000);
+  await b.use(5 * 60_000);
+  assert.equal(b.replaced(), false, "not yet");
+  await b.use(1000);
+  assert.equal(b.replaced(), true);
+});
+
+test("a browser seen at rest in between starts its 10 minutes again", async () => {
+  let busy = true;
+  let held = true;
+  const b = await oldBrowser(() => [profile("agt_dex", { busy }), profile("agt_scout", { takeover: held })]);
+  await b.use(9 * 60_000);
+  busy = false;
+  await b.use(9 * 60_000);
+  busy = true;
+  held = false;
+  await b.use(1000);
+  assert.equal(b.replaced(), false, "busy again after a rest: not counted from the first time");
+});
+
+test("the stuck line is written once, however long somebody else keeps the old browser", async () => {
+  const b = await oldBrowser(() => [profile("agt_dex", { busy: true }), profile("agt_scout", { takeover: true })]);
+  for (let i = 0; i < 90; i++) await b.use(30_000);
+  assert.equal(b.replaced(), false);
+  assert.equal(b.said(/stuck/), 1);
+});
+
 // Second look (12 Nov): ctl is plain JavaScript that no typecheck sees. It must at least parse.
 test("browserd's control program parses (node --check), and the native messaging host is a valid shell script", async () => {
   const { spawnSync } = await import("node:child_process");

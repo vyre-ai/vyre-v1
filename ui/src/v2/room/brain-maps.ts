@@ -28,8 +28,10 @@ export const brain: LiveMap = {
     const threadId = str(obj(i)["thread"]);
     // what this agent runs on here; asking it asks no vendor
     const picked = ((await call("engine.models.list", { threadId, agentId: member.agentId, probe: false })) as CapMap["engine.models.list"]["out"]).picked;
-    // with none chosen yet, or one this person does not have (a teammate picked theirs, or it was removed), their first account is shown
-    const account = (accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
+    // the account shown is the one that would pay, asked from the part that decides it: with no pick, or a pick the payment does not follow, the saved one is not it
+    const paying = await call("engine.account.resolve", { threadId, agentId: member.agentId, dry: true }).then((r) => str(obj(r)["accountRef"]), () => "");
+    // nothing would pay, or it is not one this person can pick: what was picked, else their first account
+    const account = (accounts.find((a) => a.ref === paying) ?? accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
     const models = await modelsFor(call, threadId, account, true);
     // a pick may be saved under the short name (sonnet) of the row it runs
     const inUse = models.find((m) => m.model === picked?.model || (picked?.model !== undefined && m.alias === picked.model))?.model;

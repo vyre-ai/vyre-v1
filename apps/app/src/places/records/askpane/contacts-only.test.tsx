@@ -197,12 +197,8 @@ test("the assistant can reach schema.diff, schema.apply and the change card, and
     }
   ).capabilities;
   const by = (n: string) => caps.find((c) => c.name === n);
-  for (const n of ["schema.diff", "schema.apply", "console.diff_propose"])
-    assert.equal(
-      by(n)?.surfaces?.mcp?.toolset,
-      "engineer",
-      `${n} is an engineer tool the assistant calls as the person`,
-    );
+  // that the assistant really gets them is checked in modules/console-assistant/tests/tables.test.ts
+  for (const [n, toolset] of [["schema.diff", "records"], ["schema.apply", "records"], ["console.diff_propose", "engineer"]] as const) assert.equal(by(n)?.surfaces?.mcp?.toolset, toolset, n);
   assert.equal(by("schema.apply")?.surfaces?.agent?.planMode, "blocked");
 });
 

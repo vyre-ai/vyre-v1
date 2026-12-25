@@ -18,6 +18,8 @@ import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/s
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { MAX_UPLOAD, openAtProvider, treeHandlers } from "./tree.ts";
+import { delimiterOf } from "../../../lib/delimiter.ts";
+import { cellsInPlace, columnNames, zeroPadded, type ViewSheet } from "./sheet-view.ts";
 
 type Row = Record<string, unknown>;
 export type Cell = string | number | boolean;
@@ -135,7 +137,7 @@ const cellText = (v: unknown): string =>
 
 // ---- CSV ----
 
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, comma = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -151,7 +153,7 @@ export function parseCsv(text: string): string[][] {
         } else quoted = false;
       } else cell += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ",") {
+    else if (ch === comma) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n" || ch === "\r") {
@@ -169,27 +171,35 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-function csvEscape(s: string): string {
-  return /[",\n\r]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+function csvEscape(s: string, comma: string): string {
+  return s.includes(comma) || /["\n\r]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function writeCsv(columns: string[], rows: string[][]): string {
+export function writeCsv(columns: string[], rows: string[][], comma = ",", end = "\n"): string {
   if (columns.length === 0) return "";
-  const lines = [columns, ...rows].map((r) => r.map(csvEscape).join(","));
-  return `${lines.join("\n")}\n`;
+  const lines = [columns, ...rows].map((r) => r.map((c) => csvEscape(c, comma)).join(comma));
+  return `${lines.join(end)}${end}`;
 }
 
 class CsvBook implements Book {
   readonly sheet: string;
   columns: string[];
   rows: string[][];
-  constructor(sheet: string, text: string) {
+  private readonly headings: string[];
+  // what the file was written with, so a save is the same kind of file Excel made
+  private readonly comma: string;
+  private readonly end: string;
+  private readonly mark: string;
+  constructor(sheet: string, text: string, name: string) {
     this.sheet = sheet;
-    const parsed = parseCsv(text);
+    this.comma = delimiterOf(name, text);
+    this.end = text.includes("\r\n") ? "\r\n" : "\n";
+    this.mark = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+    const parsed = parseCsv(text, this.comma);
     const head = parsed[0] ?? [];
     const width = parsed.reduce((m, r) => Math.max(m, r.length), head.length);
-    this.columns = head.map((c) => c.trim());
-    for (let i = this.columns.length; i < width; i++) this.columns.push(`Column ${i + 1}`);
+    this.headings = Array.from({ length: width }, (_, i) => head[i]?.trim() || `Column ${i + 1}`);
+    this.columns = columnNames(this.headings);
     this.rows = parsed.slice(1).map((r) => this.columns.map((_, i) => r[i] ?? ""));
   }
   names(): string[] {
@@ -202,6 +212,7 @@ class CsvBook implements Book {
     for (const w of wanted) {
       if (this.columns.includes(w)) continue;
       this.columns.push(w);
+      this.headings.push(w);
       for (const r of this.rows) r.push("");
     }
     return [...this.columns];
@@ -219,7 +230,7 @@ class CsvBook implements Book {
     throw new Error("csv has one sheet");
   }
   async encode(): Promise<Uint8Array> {
-    return new TextEncoder().encode(writeCsv(this.columns, this.rows));
+    return new TextEncoder().encode(this.mark + writeCsv(this.headings, this.rows, this.comma, this.end));
   }
 }
 
@@ -228,6 +239,7 @@ class CsvBook implements Book {
 interface XCell {
   value: unknown;
   isMerged: boolean;
+  numFmt?: string;
 }
 interface XRow {
   getCell(col: number): XCell;
@@ -268,6 +280,12 @@ function plainCell(v: unknown): Cell {
   return cellText(v);
 }
 
+/** A cell as a row holds it: its value, except that leading zeros the sheet shows are kept. */
+function rowCell(cell: XCell): Cell {
+  const v = plainCell(cell.value);
+  return typeof v === "number" ? (zeroPadded(v, cell.numFmt ?? "") ?? v) : v;
+}
+
 class XlsxBook implements Book {
   private readonly wb: XBook;
   constructor(wb: XBook) {
@@ -289,44 +307,15 @@ class XlsxBook implements Book {
     return ws;
   }
   private header(ws: XSheet): string[] {
-    const out: string[] = [];
-    const row = ws.getRow(1);
-    const width = Math.max(ws.columnCount, row.cellCount);
-    for (let c = 1; c <= width; c++) out.push(cellText(plainCell(row.getCell(c).value)).trim());
-    while (out.length > 0 && out[out.length - 1] === "") out.pop();
-    return out.map((h, i) => (h === "" ? `Column ${i + 1}` : h));
-  }
-  /**
-   * Would the table built from this sheet say what the sheet says? Only when the first row heads every used column, the
-   * headings all differ, no empty row stands between filled ones, no cells are merged and every formula has its answer.
-   */
-  plain(name: string): boolean {
-    const ws = this.sheet(name);
+    const first = ws.getRow(1);
+    // as wide as the widest row: a column with no heading still holds what it holds
     let width = 0;
-    let last = 0;
-    let filled = 0;
     for (let r = 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
-      let any = false;
-      for (let c = 1; c <= row.cellCount; c++) {
-        const cell = row.getCell(c);
-        const v = cell.value as { formula?: unknown; sharedFormula?: unknown; result?: unknown } | null;
-        if (cell.isMerged) return false;
-        if (v && (v.formula !== undefined || v.sharedFormula !== undefined) && v.result === undefined) return false;
-        if (cellText(plainCell(v)).trim() === "") continue;
-        any = true;
-        if (c > width) width = c;
-      }
-      if (any) {
-        last = r;
-        filled++;
-      }
+      for (let c = width + 1; c <= row.cellCount; c++)
+        if (cellText(plainCell(row.getCell(c).value)).trim() !== "") width = c;
     }
-    if (width === 0 || filled !== last) return false;
-    const head = this.header(ws);
-    const first = ws.getRow(1);
-    for (let c = 1; c <= width; c++) if (cellText(plainCell(first.getCell(c).value)).trim() === "") return false;
-    return head.length === width && new Set(head).size === width && !head.includes("__proto__");
+    return columnNames(Array.from({ length: width }, (_, i) => cellText(plainCell(first.getCell(i + 1).value))));
   }
   /** Worksheet row numbers of the data rows (blank rows are skipped). */
   private dataRows(ws: XSheet, width: number): number[] {
@@ -342,11 +331,14 @@ class XlsxBook implements Book {
   names(): string[] {
     return this.wb.worksheets.map((s) => s.name);
   }
+  inPlace(name: string): ReturnType<typeof cellsInPlace> {
+    return cellsInPlace(this.sheet(name) as unknown as ViewSheet);
+  }
   grid(name: string): Grid {
     const ws = this.sheet(name);
     const columns = this.header(ws);
     const rows = this.dataRows(ws, columns.length).map((r) =>
-      columns.map((_, i) => plainCell(ws.getRow(r).getCell(i + 1).value)),
+      columns.map((_, i) => rowCell(ws.getRow(r).getCell(i + 1))),
     );
     return { columns, rows };
   }
@@ -370,7 +362,10 @@ class XlsxBook implements Book {
     if (at === undefined) throw new Error("row is gone");
     const row = ws.getRow(at);
     columns.forEach((_, i) => {
-      row.getCell(i + 1).value = cells[i] ?? "";
+      const cell = row.getCell(i + 1);
+      const next = cells[i] ?? "";
+      // a column the change left alone keeps its cell as it is: its number, date or formula
+      if (next !== rowCell(cell)) cell.value = next;
     });
   }
   removeRow(name: string, index: number): void {
@@ -445,7 +440,7 @@ function plainBytes(ctx: Ctx, blobId: string): Uint8Array {
 
 async function openBook(ctx: Ctx, file: Row, format: "csv" | "xlsx"): Promise<Book> {
   const bytes = plainBytes(ctx, String(file.blob));
-  if (format === "csv") return new CsvBook(sheetNameOfCsv(file), new TextDecoder().decode(bytes));
+  if (format === "csv") return new CsvBook(sheetNameOfCsv(file), new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), String(file.name));
   try {
     return await XlsxBook.open(bytes);
   } catch {
@@ -806,13 +801,13 @@ async function tableFile(ctx: Ctx, fileId: string): Promise<{ file: Row; format:
   return { file, format, book: await openBook(ctx, file, format) };
 }
 
-/** For the file page: may the first sheet of this workbook be drawn as a table? A workbook that can not be read may not. */
-export async function plainWorkbook(ctx: Ctx, fileId: string): Promise<boolean> {
+/** For the file page: the first sheet of a workbook by place. Null when the file is no workbook or can not be shown truly. */
+export async function workbookInPlace(ctx: Ctx, fileId: string): Promise<ReturnType<typeof cellsInPlace>> {
   const file = liveFile(ctx, fileId);
-  if (formatOf(ctx, file) !== "xlsx") return false;
+  if (formatOf(ctx, file) !== "xlsx") return null;
   const book = (await openBook(ctx, file, "xlsx")) as XlsxBook;
   const first = book.names()[0];
-  return first !== undefined && book.plain(first);
+  return first === undefined ? null : book.inPlace(first);
 }
 
 async function readRowsLocal(

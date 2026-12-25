@@ -113,6 +113,20 @@ test('threads and a thread are the room\'s maps; a new thread and a say go throu
   assert.equal((w.calls.filter((c) => c.cap === 'chat.post')[1]!.input as { idempotencyKey: string }).idempotencyKey, 'the-same-try');
 });
 
+test('a file an agent opened is named in the phone\'s chat line, and a file sent with a message is there too', async () => {
+  const w = world({
+    'chat.messages.list': () => ({ messages: [
+      { messageId: 'm1', kind: 'text', author: { id: 'mira', kind: 'agent' }, body: '', blocks: [{ type: 'tab_opened', v: 1, data: { targetType: 'file', targetId: 'fil_01HZX3M9Q7R2T4V6W8Y0A1B2C3', title: 'file' } }], createdAt: 2, threadSeq: 1 },
+      { messageId: 'm2', kind: 'text', author: { id: 'usr_me', kind: 'person' }, body: 'Here it is', attachments: ['fil_7'], createdAt: 3, threadSeq: 2 },
+    ] }),
+    'files.get': (i) => ({ file: { id: (i as { fileId: string }).fileId, name: (i as { fileId: string }).fileId === 'fil_01HZX3M9Q7R2T4V6W8Y0A1B2C3' ? 'Leads.csv' : 'Brief.pdf', size: 10 } }),
+  });
+  const th = (await w.p.get('phone.thread', { id: 'g1:th1' })) as Thread;
+  const seen = JSON.stringify(th.messages);
+  assert.match(seen, /Opened Leads\.csv/);
+  assert.match(seen, /Brief\.pdf/);
+});
+
 test('a name with no map answers nothing on a live Space, never the sample', async () => {
   const w = world();
   assert.equal(await w.p.get('phone.settings', {}), null);

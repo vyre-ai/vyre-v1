@@ -111,10 +111,10 @@ export type Msg =
   | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies }
   | { k: 'since'; t: string }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
-  | { k: 'note'; t: string; to?: string }
+  | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
-  | { k: 'fail'; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
+  | { k: 'fail'; by?: string; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
   | { k: 'pass'; from: string; to: string; why: string }
   | { k: 'subs'; by: string; n: number; t: string; m: string };
 

@@ -56,7 +56,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const joins = listenForJoins(() => ctx, () => render());
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
-  const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); } });
+  const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); }, working: (by) => {
+    for (const k of Object.keys(u.open)) if (k.startsWith('atwork:')) delete u.open[k];
+    if (by) u.open['atwork:' + by] = true;
+    // heard while the screen is being drawn: draw it again once that drawing is done
+    if (painting) queueMicrotask(render);
+    else render();
+  } });
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
   const render = (): void => {
     if (!alive || gate.wait()) return;

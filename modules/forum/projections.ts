@@ -8,6 +8,7 @@ import { notePlaces, noteRead } from "../../host/src/seams/answer-reads.ts";
 import { projectOfRecord } from "../../lib/record-project.ts";
 import type { Blobs } from "../../packages/contracts/src/ctx.ts";
 import { agentBound } from "../../lib/redact.ts";
+import type { ClosedCtx } from "../../lib/closed-words.ts";
 import { mayOpen, topicRow } from "./topics.ts";
 
 export interface Db {
@@ -37,6 +38,9 @@ export interface ForumCtx {
   mayAll?(people: string[], action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): boolean;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): unknown;
   call(cap: string, input: unknown): Promise<unknown>;
+  readsChat?: ClosedCtx["readsChat"];
+  everyone?(): readonly string[];
+  members?(): readonly string[];
   log?: { warn(msg: string, attrs?: Record<string, unknown>): void };
 }
 
@@ -64,6 +68,8 @@ export interface PostRow {
   mark: string | null;
   created_at: number;
   active_at: number;
+  /** What an agent wrote it from (JSON), when nothing of that was closed. Empty: something was closed, or it is not known. */
+  from_open?: string | null;
 }
 
 type Code = Parameters<typeof fail>[0];

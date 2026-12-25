@@ -3,7 +3,7 @@
 import { nextReads } from "./next.ts";
 import { HostError, makeError } from "../../../host/src/routes/errors.ts";
 import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
-import { heldCard, recordWork, workCardOf } from "./work-cards.ts";
+import { heldCard, heldCardNamed, recordWork, workCardOf } from "./work-cards.ts";
 import { modelError } from "./model-error.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
@@ -663,7 +663,15 @@ export function createToolSession(deps: CallDeps): ToolSession {
           seen.setCells(ctx, r.key, r.cells);
       markRejected(ctx, t.name, false);
       if (res.status === "held") {
-        recordWork(ctx.turnId, heldCard(t.cap, res.taskId, input));
+        recordWork(
+          ctx.turnId,
+          await heldCardNamed(t.cap, res.taskId, input, async () => {
+            const { askFirst: _a, mustAsk: _m, askable: _k, ...look } = seed;
+            const now = await deps.invoke("schema.describe", {}, look);
+            if (now.status !== "ok") throw new Error("the tables could not be read");
+            return now.output;
+          }),
+        );
         return {
           kind: "held",
           taskId: res.taskId,

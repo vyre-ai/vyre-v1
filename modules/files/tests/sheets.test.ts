@@ -575,3 +575,77 @@ test("a Google Sheet is edited through the Sheets API; without a mount that know
     configureSheets(null);
   }
 });
+
+test("two columns with one heading are both read, a column with no heading keeps its cells, and a write leaves the headings as they were", async () => {
+  const { ctx, folderId } = await setup();
+  const made = await handlers["files.create"](ctx, { folderId, name: "twice.csv", content: { text: "Name,Phone,Phone\nMira,111,999,note\n" } });
+  const fileId = (made as { file: { fileId: string } }).file.fileId;
+  const [row] = await rowsOf(ctx, fileId);
+  assert.deepEqual(row?.values, { Name: "Mira", Phone: "111", "Phone (2)": "999", "Column 4": "note" });
+  await handlers["sheets.append_rows"](ctx, { fileId, rows: [{ Name: "Ana", Phone: "222", "Phone (2)": "333" }] });
+  const raw = await handlers["files.read"](ctx, { fileId, as: "text" });
+  assert.equal(raw.text, "Name,Phone,Phone,Column 4\nMira,111,999,note\nAna,222,333,\n");
+});
+
+test("a workbook with a title above its table gives an agent every value", async () => {
+  const { ctx, folderId } = await setup();
+  const { Workbook } = createRequire(import.meta.url)("exceljs") as {
+    Workbook: new () => { addWorksheet(n: string): { addRow(v: unknown[]): unknown }; xlsx: { writeBuffer(): Promise<ArrayBuffer> } };
+  };
+  const wb = new Workbook();
+  const ws = wb.addWorksheet("Leads");
+  for (const r of [["Leads 2026"], ["Name", "City", "Phone"], ["Mira", "Austin", "111"]]) ws.addRow(r);
+  const base64 = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+  const made = await handlers["files.create"](ctx, { folderId, name: "title.xlsx", content: { base64 } });
+  const rows = await rowsOf(ctx, (made as { file: { fileId: string } }).file.fileId);
+  assert.deepEqual(rows.map((r) => Object.values(r.values)), [["Name", "City", "Phone"], ["Mira", "Austin", "111"]]);
+});
+
+test("an agent reads a zero-padded number as people see it, and a change to one column leaves the other cells of the row as they were", async () => {
+  const { ctx, folderId } = await setup();
+  const { Workbook } = createRequire(import.meta.url)("exceljs") as {
+    Workbook: new () => {
+      addWorksheet(n: string): { addRow(v: unknown[]): unknown; getCell(a: string): { value: unknown; numFmt?: string } };
+      getWorksheet(n: string): { getCell(a: string): { value: unknown; numFmt?: string } };
+      xlsx: { load(b: Uint8Array): Promise<unknown>; writeBuffer(): Promise<ArrayBuffer> };
+    };
+  };
+  const wb = new Workbook();
+  const ws = wb.addWorksheet("Leads");
+  ws.addRow(["Name", "Zip", "Total"]);
+  ws.addRow(["Mira", 7, { formula: "1+1", result: 2 }]);
+  ws.getCell("B2").numFmt = "00000";
+  const base64 = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+  const made = await handlers["files.create"](ctx, { folderId, name: "zip.xlsx", content: { base64 } });
+  const fileId = (made as { file: { fileId: string } }).file.fileId;
+  const [row] = await rowsOf(ctx, fileId);
+  assert.deepEqual(row?.values, { Name: "Mira", Zip: "00007", Total: 2 });
+  await handlers["sheets.update_row"](ctx, { fileId, key: { column: "Zip", value: "00007" }, values: { Name: "Ana" }, expect: { Zip: "00007" } });
+  const raw = await handlers["files.read"](ctx, { fileId, as: "base64" });
+  const after = new Workbook();
+  await after.xlsx.load(Buffer.from(String((raw as { base64?: string }).base64), "base64"));
+  const sheet = after.getWorksheet("Leads");
+  assert.equal(sheet.getCell("A2").value, "Ana");
+  assert.equal(sheet.getCell("B2").value, 7);
+  assert.equal(sheet.getCell("B2").numFmt, "00000");
+  assert.deepEqual(sheet.getCell("C2").value, { formula: "1+1", result: 2 });
+});
+
+test("a CSV split by semicolons, as Excel saves it in Europe, is read by its columns and saved the same way", async () => {
+  const { ctx, folderId } = await setup();
+  const before = '\uFEFFName;City;Note\r\nMira;Austin;"a; b, c"\r\nSam;Reno;1,50\r\n';
+  const made = await handlers["files.create"](ctx, { folderId, name: "leads.csv", content: { text: before } });
+  const fileId = (made as { file: { fileId: string } }).file.fileId;
+  const rows = await rowsOf(ctx, fileId);
+  assert.deepEqual(rows.map((r) => r.values), [
+    { Name: "Mira", City: "Austin", Note: "a; b, c" },
+    { Name: "Sam", City: "Reno", Note: "1,50" },
+  ]);
+  await handlers["sheets.update_row"](ctx, { fileId, rowId: rows[1]!.rowId, values: { City: "Dallas" } });
+  await handlers["sheets.append_rows"](ctx, { fileId, rows: [{ Name: "Ana", City: "Waco; TX", Note: "2,75" }] });
+  const saved = await handlers["files.read"](ctx, { fileId, as: "base64" });
+  assert.equal(
+    Buffer.from((saved as { base64: string }).base64, "base64").toString("utf8"),
+    '\uFEFFName;City;Note\r\nMira;Austin;"a; b, c"\r\nSam;Dallas;1,50\r\nAna;"Waco; TX";2,75\r\n',
+  );
+});

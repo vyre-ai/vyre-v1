@@ -65,6 +65,7 @@ const typeDetail = t.obj({
   card: t.opt(cardFace),
   fields: t.arr(fieldDef),
   version: t.int(),
+  origins: t.opt(t.obj({ table: t.opt(t.str()), fields: t.rec(t.str()) })),
 });
 
 const typeSummary = t.obj({
@@ -99,7 +100,11 @@ const schemaOp = t.obj({
   ),
   type: id.recordType,
   field: t.opt(fieldKey),
-  def: t.opt(t.rec()),
+  def: t.opt({
+    ...t.rec(),
+    description:
+      'type.create: {title, plural, icon, titleField, fields: [{key, type, title, required?, options?}]}; field.add: {type, title, options?}; relation.add: {to, inverse, title}. Types: text, longtext, email, phone, url, number, money, datetime, checkbox, person, files, rating, choice/multichoice (options {choices: [{key, title}]}), status (options {stages: [{key, title}]})',
+  }),
   newKey: t.opt(t.str()),
   toType: t.opt(t.str({ description: "New field type key for field.retype" })),
   order: t.opt(t.arr(fieldKey)),
@@ -116,6 +121,7 @@ const diffItem = t.obj({
   summary: t.str(),
   destructive: t.bool(),
   affectedRows: t.int({ minimum: 0 }),
+  lost: t.opt(t.int({ minimum: 0, description: "field.retype only: how many of those values do not fit the new kind and are emptied" })),
   copiedToTrash: t.bool(),
 });
 
@@ -200,9 +206,9 @@ export default defineManifest({
   capabilities: [
     read(
       "schema.describe",
-      "Describe one record type or all of them: fields, field types, options, labels, relations",
+      "Describe one record type or all: fields, types, options, labels, relations",
       {
-        in: { type: t.opt(id.recordType) },
+        in: { type: t.opt(id.recordType), origins: t.opt(t.bool()) },
         out: { types: t.arr(typeDetail) },
         tool: "records",
         label: "filter",
@@ -280,13 +286,13 @@ export default defineManifest({
           problems: t.arr(t.obj({ itemKey: t.str(), message: t.str() })),
         },
         perm: "schema.manage",
-        tool: "engineer",
+        tool: "records",
         cli: "vyre schema diff",
       },
     ),
     write(
       "schema.apply",
-      "Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm",
+      "Make a table (record type) or change its columns: a person is asked first; destructive items (delete or retype a field, drop a type) must be listed in confirm",
       {
         gate: { act: "authority", scope: "data", when: "schema.destructive(input)" },
         in: {
@@ -300,7 +306,7 @@ export default defineManifest({
         idem: "key",
         audit: "always",
         emits: ["schema.changed", "schema.type_dropped"],
-        tool: "engineer",
+        tool: "records",
         cli: "vyre schema apply",
         agent: { planMode: "blocked" },
         errors: ["validation.precondition_failed", "validation.duplicate", "permission.on_hold"],

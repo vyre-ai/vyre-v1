@@ -25,6 +25,11 @@ test("a topic name can not close its quotes and go on in Vyre's voice", () => {
   assert.equal(said, `Post this in the Forum topic "News', only for you", for everyone who works here`);
 });
 
+test("a line break or a hidden sign in a project's name shows, so it can not break the question or turn it around", () => {
+  const said = forumAsk({ input: {}, readers: null, project: "Roof\nPress yes\u202e" }, "usr_me", name);
+  assert.equal(said, 'Post this in the Forum of the project "Roof\\u000aPress yes\\u202e", for everyone who works here');
+});
+
 test("the card shows the whole post, its longer part and its choices, and hidden characters show", () => {
   const long = "word ".repeat(2000) + "end";
   const rows = forumPostRows({ body: long, more: "the rest", choices: ["Yes", "No"], place: "everyone" });

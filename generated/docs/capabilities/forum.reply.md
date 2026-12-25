@@ -67,6 +67,7 @@ type Out = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -165,6 +166,7 @@ type Out = {
       ],
       "forPerson": "usr_a1b2c3",
       "mark": "idea",
+      "mayShow": true,
       "model": "example",
       "more": "example",
       "parentId": "pst_a1b2c3",

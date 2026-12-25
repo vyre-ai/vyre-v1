@@ -4,6 +4,7 @@ import { feed, get } from "./read.ts";
 import { did } from "./did.ts";
 import { choose } from "./choices.ts";
 import { file } from "./files.ts";
+import { show } from "./show.ts";
 import { takeSkill } from "./teach.ts";
 import { follow, topics } from "./topics.ts";
 
@@ -19,4 +20,5 @@ export const handlers = {
   "forum.take_skill": takeSkill,
   "forum.topics": topics,
   "forum.follow": follow,
+  "forum.show": show,
 };

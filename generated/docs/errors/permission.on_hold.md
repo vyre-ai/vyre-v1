@@ -8,6 +8,7 @@ HTTP 403. Retryable: no.
 
 - agents.delete
 - agents.delete_for_good
+- changesets.approve
 - channels.erase
 - chat.delete_message
 - chat.edit
@@ -30,4 +31,3 @@ HTTP 403. Retryable: no.
 - google.dwd.setup
 - google.dwd.sync_members
 - google.user.app_set
-- governance.erase.apply

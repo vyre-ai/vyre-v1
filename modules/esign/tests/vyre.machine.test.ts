@@ -17,7 +17,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { samplePdf } from "../fixtures/pdf.ts";
 import { DEFAULT_DAYS, REFUSAL } from "../handlers/vyre.ts";
 
-const SYSTEM = { id: "system", kind: "service" as const };
+const SYSTEM = { id: "svc_host", kind: "service" as const };
 const V = { ip: "203.0.113.9", ua: "Mozilla/5.0 (Macintosh) Test" };
 const PEOPLE = [
   { name: "Andrea Lindahl", email: "andrea@northwind.example" },

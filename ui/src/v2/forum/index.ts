@@ -310,8 +310,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
         await go(k);
         if (!box.hidden) field.focus({ preventScroll: true });
         return;
-      case "send": return sendBox();
-      case "attach": return attach();
+      case "show": return ctx.data.act("forum.show", { postId: k }).then(show, (e) => void fail("show", e, () => void press(a, k, on)));
+      case "send": case "attach": return a === "send" ? sendBox() : attach();
       case "drop": picked = picked.filter((_, i) => i !== Number(k)); return drawPicked();
     }
     draw();

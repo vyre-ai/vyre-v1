@@ -10,6 +10,7 @@ import {
   HOUR,
   KINDS,
   NEEDS_YOU_KINDS,
+  RINGS_ANYWAY,
   UNMUTABLE_KINDS,
   activeMutes,
   clean,
@@ -66,7 +67,7 @@ function levelFor(ctx: NotifCtx, def: KindDef, person: string, urgent: boolean):
     readChoice(ctx.db, person, def.key) !== undefined,
   ); // my own choice for the kind (kind.set_level) wins over the Alerts setting
   if (level !== "interrupt") return { level };
-  if (readAway(ctx.db, person, ctx.now()) && def.key !== "call.incoming" && !urgent) return { level: "digest" }; // while away only calls and urgent things interrupt (L58)
+  if (readAway(ctx.db, person, ctx.now()) && !RINGS_ANYWAY.has(def.key) && !urgent) return { level: "digest" }; // while away only calls and urgent things interrupt (L58)
   const rules = readRules(ctx.db, person);
   if (def.respectHours && !urgent && !withinHours(rules.workingHours, ctx.now())) return { level: "badge" };
   const quietEnd = heldByQuiet(

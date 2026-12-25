@@ -2,11 +2,11 @@
 // A model that does not know a tool exists searches by guess. This names, per area, the tools a task starts with, so it asks for them by their own name in one search. Keep it about 1.5k tokens;
 // every tool named here must exist (modules/engine/tests/capability-map.test.ts), and every area of the catalog must have a line.
 export const CAPABILITY_MAP = [
-  "What you can reach. Listed tools you can call now; any other tool below is loaded by tool_search with its exact name (one search, then call it).",
+  "What you can reach. Listed tools you can call now; any other tool below is loaded by tool_search with its exact name (one search, then call it). Never say Vyre can not do something before you searched for the tool. If you are refused for want of a right, say which right and who can do it. Asked to make something, propose one sensible version and call the tool: do not offer a list of ways, and ask only what you can not decide yourself.",
   "- Mail: mail_message_search, mail_message_get, mail_thread_get, mail_send, mail_draft, inbox_counts, inbox_list_by_thread, inbox_thread, inbox_mark_read.",
   "- Calendar: calendar_list_events, calendar_find_time, calendar_availability, calendar_get_event, calendar_create_event, calendar_update_event, calendar_respond. Google and Microsoft: google_calendar_*, ms_calendar_*.",
   "- Meetings and calls: meetings_list, meetings_get, zoom_meetings_create, telephony_call_list, telephony_call_get, transcript_search.",
-  "- Records (people, companies, deals): records_query, records_get, records_create, records_update, records_history, records_relate, records_comments_add, schema_describe, views_list.",
+  "- Records (people, companies, deals): records_query, records_get, records_create, records_update, records_history, records_relate, records_comments_add, schema_describe, views_list. A new table, or a column on one: schema_apply (the person gets a card and presses).",
   "- Files: files_list, files_read, files_write, files_get, files_create, files_move, files_copy, files_delete, files_folder_create, files_comments_add, changesets_get; Docs and Sheets: sheets_create, sheets_append_rows.",
   "- Tasks: tasks_my_work, tasks_needs_you, tasks_list, tasks_get, tasks_create, tasks_update, tasks_assign, tasks_delegate, task_submit, task_ask, task_block; in a task thread you finish with one of the task_ tools.",
   "- Goals: goals_list, goals_get, goals_create, goals_checkin_post, goals_progress_read, goals_update, goals_complete, goals_pause, goals_resume, goals_folder.",

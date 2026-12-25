@@ -23,6 +23,24 @@ const put = (h: Harness, title: string, notes: string, extra: Record<string, unk
   pagePut(h.ctx, { title, notes, layer: "space", ...extra });
 const dana = { kind: "person", id: "usr_dana" } as const;
 
+test("version 0 means: only if there is no such page yet, and of two saves at the same moment one is refused", async () => {
+  const h = harness();
+  const made = await Promise.allSettled([put(h, "Harlow Dental", "From Ana.", { baseVersion: 0 }), put(h, "Harlow Dental", "From Ben.", { baseVersion: 0 })]);
+  assert.deepEqual(made.map((r) => (r.status === "rejected" ? codeOf(r.reason) : "in")).sort(), ["in", "validation.precondition_failed"], "two people make the same page: the second is told in plain words");
+  await assert.rejects(
+    () => put(h, "Harlow Dental", "From a folder.", { baseVersion: 0 }),
+    (e) => codeOf(e) === "validation.precondition_failed",
+  );
+  const [page] = (await pageList(h.ctx, {})).pages;
+  const pageId = page!.pageId;
+  const saved = await Promise.allSettled([
+    pagePut(h.ctx, { pageId, notes: "Ana again.", baseVersion: 1 }),
+    pagePut(h.ctx, { pageId, notes: "Ben again.", baseVersion: 1 }),
+  ]);
+  assert.deepEqual(saved.map((r) => (r.status === "rejected" ? codeOf(r.reason) : "in")).sort(), ["in", "validation.precondition_failed"], "two people save the same version: the second is told in plain words");
+  assert.equal((await pageVersions(h.ctx, { pageId })).versions.length, 2, "the first Notes and one save");
+});
+
 test("a page is made with its first Notes as version 1; each save adds a version and keeps the old ones; a stale writer is refused", async () => {
   const h = harness();
   const made = await put(h, "Harlow Dental", "Retainer client since March.", { kind: "client" });

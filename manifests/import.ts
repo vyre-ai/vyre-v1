@@ -386,6 +386,42 @@ export default defineManifest({
       },
     ),
     write(
+      "sessions.import_folder",
+      "Bring the instructions and memory from the owner's computer in as pages, keys cut out: into the project of the repo, or without a repo private to the owner. A page changed in Vyre since stays",
+      {
+        in: {
+          consent: t.obj({ previewedAt: t.ts(), confirmedAt: t.ts() }),
+          repo: t.opt(t.obj({ remote: t.opt(t.str()), root: t.str({ minLength: 1 }) })),
+          items: t.arr(
+            t.obj({
+              kind: t.enm("instructions", "memory"),
+              name: t.str({ minLength: 1, maxLength: 300, description: "The name of the file" }),
+              text: t.str({ maxLength: 524288 }),
+            }),
+            { minItems: 1, maxItems: 300 },
+          ),
+        },
+        out: {
+          projectId: t.opt(id.project),
+          pages: t.arr(
+            t.obj({
+              title: t.str(),
+              state: {
+                ...t.enm("new", "updated", "same", "kept"),
+                description: "kept: somebody changed or removed the page in Vyre, so it was left as it is",
+              },
+            }),
+          ),
+        },
+        perm: "chats.private",
+        idem: "natural",
+        audit: "always",
+        offline: "online",
+        agent: false,
+        errors: ["validation.precondition_failed", "validation.bad_input"],
+      },
+    ),
+    write(
       "sessions.continue",
       "Start a separate live Vyre chat linked to an immutable imported conversation; it never writes back to the local provider store",
       {

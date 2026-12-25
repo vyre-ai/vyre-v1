@@ -31,6 +31,7 @@ function env(over: Partial<WelcomeDeps> = {}) {
     claim: async () => { token = "tok"; },
     signIn: async () => { token = "tok2"; return "ok"; },
     copy: { writeText: async () => undefined } as never,
+    chats: null,
     ...over,
   };
   return { e: createWelcomeEnv(deps), calls, kept, gone };
@@ -66,6 +67,11 @@ for (const [what, error, failure] of [
     });
   });
 }
+
+test("the page is given what finds the old chats on this computer", () => {
+  const chats = { discover: async () => [] };
+  assert.equal(env({ chats }).e.chats, chats);
+});
 
 test("a sign-in that owes a code says where to go", async () => {
   const { e } = env({ signIn: async () => "second_factor_required" });

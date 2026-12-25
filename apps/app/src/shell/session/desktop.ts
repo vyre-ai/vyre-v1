@@ -11,6 +11,7 @@ import { holdKeyOnOwnNode } from "../../../../../client/src/gateway/local-key.ts
 import { loadCryptoKeys, type MadeBundle } from "../../../../../client/src/crypto/load.ts";
 import type { JoinValues } from "../../join/JoinFlow.tsx";
 import { deviceFor } from "../../join/logic.ts";
+import { keepOwnZone } from "../../claim/zone.ts";
 import { openVerifiedSession, writeStored } from "./stored.ts";
 import type { StoredSession, VerifiedSpace } from "./stored.ts";
 
@@ -52,6 +53,8 @@ export interface DesktopSessionDeps {
   ssoProvider?: string;
   /** Join with the account this device already has (rc.14): its bundle, opened with the current password, with a Space key for this Space. No new bundle and no new recovery code. */
   carry?: (spaceId: string) => Promise<MadeBundle>;
+  /** A caller signed in with the token the join answered, for what is set up for the new person. */
+  callAs?: (token: string) => (cap: string, input: Record<string, unknown>) => Promise<unknown>;
 }
 
 export interface DesktopInvitePreview {
@@ -302,6 +305,9 @@ export async function acceptDesktopJoin(
       ...(deps.ssoProvider ? { ssoProvider: deps.ssoProvider } : {}),
     });
     const accepted = object(answer);
+    const token = accepted?.["token"];
+    // the new person's reminders and "at 9" follow their own clock: saved before the Space is first read
+    if (deps.callAs && typeof token === "string") await keepOwnZone(deps.callAs(token));
     const stored = await verifyAndPersist(
       join.route.address,
       { status: "ok", session: { token: accepted?.["token"] } },

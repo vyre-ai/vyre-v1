@@ -5,7 +5,7 @@
 // those words in the chat it works from, so a later answer, post or task rests on them too, whoever asked for it. A new chat starts with nothing.
 
 import { allKept, forgetRead, handOn, keepReads, shutNow } from "./answer-kept.ts";
-import { asName, isName, nameless } from "./answer-names.ts";
+import { asName, isGiven, isName, nameless } from "./answer-names.ts";
 
 export { linkReads, startsWith } from "./answer-kept.ts";
 
@@ -80,15 +80,16 @@ export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadRe
   }
 }
 
-/** The turn's notes and what the chat already holds, each thing once. */
-function readsOf(thread: string, agent: string, asker: string): Array<HeldRead & { cleared: boolean }> {
+/** The turn's notes and what the chat already holds, each thing once. The memory it was handed is only in restsOn. */
+const readsOf = (thread: string, agent: string, asker: string): Array<HeldRead & { cleared: boolean }> => allOf(thread, agent, asker).filter((r) => !isGiven(r));
+function allOf(thread: string, agent: string, asker: string): Array<HeldRead & { cleared: boolean }> {
   const out = new Map<string, HeldRead & { cleared: boolean }>();
   for (const [at, r] of notes.get(keyOf(thread, agent, asker)) ?? [])
     out.set(at, { type: r.type, id: r.id, cleared: r.cleared === true });
   for (const r of allKept(thread, agent)) {
     const at = `${r.type}:${r.id ?? ""}`;
     const have = out.get(at);
-    const others = r.type !== "*" && !r.askers.includes(asker) && !have;
+    const others = nameless(r).type !== "*" && !r.askers.includes(asker) && !have;
     out.set(at, {
       type: r.type,
       id: r.id,
@@ -150,6 +151,19 @@ export const peekReads = (thread: string, agent: string, asker: string): HeldRea
 /** The same, with those names: for what is said in the chat itself. */
 export function peekShown(thread: string, agent: string, asker: string): HeldRead[] {
   return withNames(readsOf(thread, agent, asker)).map(bare);
+}
+/** All that words written now may come from, for words that are to go to everyone: what the agent read, the names it saw, and the memory it was handed. Its own profile is no secret; its own memory is. */
+export function restsOn(thread: string, agent: string, asker: string): HeldRead[] {
+  const out = new Map<string, HeldRead>();
+  for (const r of allOf(thread, agent, asker)) {
+    const own = nameless(r);
+    if (own.type === "agent" && own.id === agent && !isGiven(r)) continue;
+    const at = `${own.type}:${own.id ?? ""}`;
+    // noted in more than one way: checked for the asker too when one of them was for somebody else
+    const others = r.others === true || out.get(at)?.others === true;
+    out.set(at, { type: own.type, id: own.id, ...(others ? { others: true } : {}) });
+  }
+  return [...out.values()];
 }
 
 // A call the gateway noted as the agent's own Space browser that its handler sent to the agent's computer instead (the browser was not usable; review A2, 12 Nov): the handler puts the computer in

@@ -54,6 +54,7 @@ export type KindKey =
   | "task.unseen"
   | "task.waiting"
   | "task.due"
+  | "task.reminder"
   | "machine.alert"
   | "license.reminder"
   | "item.shared"
@@ -82,6 +83,8 @@ const kind = (
   o: Partial<Omit<KindDef, "key" | "level" | "place" | "title">> = {},
 ): KindDef => ({ key, level, place, title, actions: [], respectHours: true, ...o });
 const a = (label: string, cap: string): Action => ({ label, cap });
+/** What quiet hours and being away do not hold back: a call, and a reminder at the time the person named. */
+export const RINGS_ANYWAY: ReadonlySet<KindKey> = new Set(["call.incoming", "task.reminder"]);
 const needsYou = (agent = true): Partial<KindDef> => ({
   pushTitle: "{{space}} needs you",
   ...(agent ? { agentRateKey: "agent_interrupt" } : {}),
@@ -141,6 +144,8 @@ export const KINDS: readonly KindDef[] = [
   kind("task.unseen", "interrupt", "chats", "{{from}} has not seen: {{title}}", { ...needsYou(), actions: [a("Open", "tasks.act")] }),
   kind("task.waiting", "interrupt", "chats", "Still waiting on you: {{title}}", { pushTitle: "{{space}} needs you", actions: [a("Open", "tasks.act")] }),
   kind("task.due", "badge", "chats", "{{when}}: {{title}}", { actions: [a("Open", "tasks.act")] }),
+  // the person named the time, so it rings then: working hours, quiet hours and away do not hold it (RINGS_ANYWAY)
+  kind("task.reminder", "interrupt", "chats", "Reminder: {{title}}", { pushTitle: "{{space}} reminder", respectHours: false, actions: [a("Open", "tasks.act")] }),
   kind("reply.followed", "badge", "inbox", "New reply on {{where}}"),
   kind("agent.task_finished", "badge", "chats", "{{agent}} finished: {{title}}", { agentRateKey: "agent_interrupt" }),
   kind("digest.away", "digest", "home", "While you were away"),

@@ -1,7 +1,7 @@
 // The notification settings that change delivery (P-CC_22b): Alerts (alert me on replies, routines also when they succeed), While you are away (hand Needs you to), Quiet hours.
 // The settings module owns the values; it announces each change as settings.changed and this module keeps its own copy (notifications_setting) because a module may read only its own
 // tables and settings.get answers for the caller, not for the person a notification is for. send() reads the copy through these functions.
-import { clean, localClock, readRules, writeRules } from "../projections.ts";
+import { RINGS_ANYWAY, clean, localClock, readRules, writeRules } from "../projections.ts";
 import type { Db, KindDef, Level, NotifCtx } from "../projections.ts";
 
 export interface Quiet {
@@ -130,7 +130,7 @@ export function heldByQuiet(
   now: number,
   needsYou: boolean,
 ): number | undefined {
-  if (level !== "interrupt" || def.key === "call.incoming") return undefined;
+  if (level !== "interrupt" || RINGS_ANYWAY.has(def.key)) return undefined;
   if (needsYou && s.quiet.needs) return undefined;
   return quietUntil(s.quiet, tz, now);
 }

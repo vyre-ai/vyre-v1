@@ -26,7 +26,13 @@ export interface Held {
   detail?: string;
   /** a sentence the server wrote for this hold (a preview copy that is not the exact one): shown quietly under the title */ note?: string;
   /** the names the held send goes to, shown apart from the note */ noteSigners?: string[];
+  /** a change of tables, in the server's words with the names people see, and every change as a row */ wants?: string;
+  rows?: { label: string; text: string }[];
 }
+
+/** The rows the server wrote for a change of tables: what is done, and to what. */
+export const rowsIn = (rows: unknown): { label: string; text: string }[] =>
+  Array.isArray(rows) ? rows.map((r) => ({ label: text(obj(r)["label"]), text: text(obj(r)["text"]) })).filter((r) => r.text !== "") : [];
 
 /** The capability and input a hold's task carries in its first block, or an empty hold when it carries none. */
 export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held {
@@ -35,12 +41,14 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
   const what = text(obj(d["ask"])["what"]);
   // an agent asking a teammate in their direct chat to approve something (lane l-agentdm): a plain yes or no, nothing runs as them
   const ow = obj(d["outward"]);
+  const rows = text(d["cap"]) === "schema.apply" ? rowsIn(d["rows"]) : [];
   return {
     cap: text(d["cap"]),
     act: text(d["act"]),
     input: obj(d["input"]),
     ...(Object.keys(later).length > 0 ? { later: { ...(typeof later["at"] === "number" ? { at: later["at"] } : {}), ...(typeof later["cron"] === "string" ? { cron: later["cron"] } : {}), ...(typeof later["tz"] === "string" ? { tz: later["tz"] } : {}) } } : {}),
     ...(Object.keys(ow).length > 0 && Array.isArray(ow["to"]) ? { outward: ow as unknown as Outward } : {}),
+    ...(rows.length > 0 ? { wants: text(d["wants"]).slice(0, 1000), rows } : {}),
     ...(text(d["holdId"]) ? { holdId: text(d["holdId"]) } : {}),
     ...(what ? { what } : {}),
     ...(d["plain"] === true ? { plain: true, detail: text(d["text"]) } : {}),

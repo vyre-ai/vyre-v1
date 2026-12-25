@@ -19,3 +19,10 @@ export function visibleText(text: string, max: number): string {
 }
 /** Somebody's words whole, as they are: line breaks and tabs stay, every other hidden character shows as its code. */
 export const visibleWords = (s: string): string => s.split(/([\n\t])/).map((p) => (p === "\n" || p === "\t" ? p : visibleText(p, p.length))).join("");
+
+// What draws nothing: control characters, everything Unicode says to pass over in silence (zero width, direction, tags, selectors), the blank braille cell and the marks around a note.
+// What a word or a picture needs stays: a selector after an emoji, a joiner inside one, and a joiner in Arabic and Indian writing.
+const SILENT =
+  /(?<=\p{Emoji})[\ufe0e\ufe0f]|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])\u200d(?=\p{Extended_Pictographic})|(?<=[\p{Script=Arabic}\p{M}])[\u200c\u200d](?=\p{L})|[\n\t]|([\p{Cc}\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffb])/gu;
+/** A whole text from outside without what a person could not see in it, so what they look at is all an agent reads. Every kind of line end becomes one. */
+export const cutHidden = (text: string): string => text.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(SILENT, (c: string, hidden?: string) => (hidden === undefined ? c : ""));

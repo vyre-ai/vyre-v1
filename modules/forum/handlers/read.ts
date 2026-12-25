@@ -5,6 +5,7 @@ import { matching } from "../match.ts";
 import { NO_TOPIC, topicRow } from "../topics.ts";
 import { choicesOut } from "./choices.ts";
 import { filesOf } from "./files.ts";
+import { showable } from "./from-open.ts";
 import { skillOn } from "./teach.ts";
 
 const LATEST = 2;
@@ -41,6 +42,7 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
     ...(files.length ? { files } : {}),
     ...(skill ? { skill } : {}),
     ...(choices ? { choices } : {}),
+    ...(r.person === me && !skill && showable(r) ? { mayShow: true } : {}),
     reactions: names.map((reaction) => {
       const who = reactions.filter((x) => x.reaction === reaction).map((x) => x.by_id);
       return { reaction, count: who.length, mine: who.includes(ctx.principal.id), who };

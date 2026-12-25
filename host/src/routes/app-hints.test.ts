@@ -33,7 +33,7 @@ function exportDir(withLists = true): string {
 }
 
 /** What a browser would be told to fetch: the page's own script, run with what that browser holds. */
-function told(address: string, o: { session?: boolean; phone?: boolean; kept?: string; ui?: string } = {}): { now: string[]; later: string[] } {
+function told(address: string, o: { session?: boolean; phone?: boolean; kept?: string; ui?: string; hasAgent?: boolean } = {}): { now: string[]; later: string[] } {
   const dir = exportDir();
   const out = injectHints(fs.readFileSync(path.join(dir, "index.html"), "utf8"), dir);
   const json = /id="vyre-hints" type="application\/json">(.*?)<\/script>/.exec(out)![1]!;
@@ -51,6 +51,7 @@ function told(address: string, o: { session?: boolean; phone?: boolean; kept?: s
     location: at,
     localStorage: store({
       ...(o.session ? { "vyre.session.v1": JSON.stringify({ sessions: { [at.origin]: {} } }) } : {}),
+      ...(o.hasAgent ? { "vyre.has-agent": "1" } : {}),
       ...(o.ui ? { "vyre.ui.v1": JSON.stringify({ lastPlace: o.ui }) } : {}),
     }),
     sessionStorage: store(o.kept ? { "vyre.old": o.kept } : {}),
@@ -83,18 +84,24 @@ test("the files of each visit are found, following the first screen's own files 
 
 test("each visit asks for its own first screen at once and for nothing of the old screens", () => {
   // the plain address opened Vyre 2.0 while the page still fetched the old Chats, 114 files nobody saw
-  for (const at of ["/", "/v2", "/chat", "/v2/w/files", "/settings"]) assert.deepEqual(told(at, { session: true, ui: "chat" }).now, ["first", "home", "computer"], at);
-  assert.deepEqual(told("/", { session: true }).later, ["pages", "talk", "page-room"], "what is opened next comes after the first screen");
-  assert.deepEqual(told("/", { session: true, phone: true }).now, ["first", "home", "talk", "phone"]);
-  assert.deepEqual(told("/v2/c/thr_1", { session: true }).now, ["first", "home", "computer", "pages", "talk", "page-room"], "an address of a chat needs the chat at once");
+  for (const at of ["/", "/v2", "/chat", "/v2/w/files", "/settings"]) assert.deepEqual(told(at, { session: true, hasAgent: true, ui: "chat" }).now, ["first", "home", "computer"], at);
+  assert.deepEqual(told("/", { session: true, hasAgent: true }).later, ["pages", "talk", "page-room"], "what is opened next comes after the first screen");
+  assert.deepEqual(told("/", { session: true, hasAgent: true, phone: true }).now, ["first", "home", "talk", "phone"]);
+  assert.deepEqual(told("/v2/c/thr_1", { session: true, hasAgent: true }).now, ["first", "home", "computer", "pages", "talk", "page-room"], "an address of a chat needs the chat at once");
   assert.deepEqual(told("/"), { now: ["first", "door"], later: ["home", "computer"] });
   assert.deepEqual(told("/v2/claim/abc").now, ["first", "door", "page-welcome", "pages"]);
+});
+
+test("somebody signed in who has not been seen with an agent here may be shown the welcome, so its file is asked for with the rest", () => {
+  assert.deepEqual(told("/", { session: true, phone: true }).now, ["first", "home", "talk", "phone", "door", "page-welcome", "pages"]);
+  assert.deepEqual(told("/", { session: true }).now, ["first", "home", "computer", "door", "page-welcome", "pages"]);
+  assert.deepEqual(told("/", { session: true, phone: true, hasAgent: true }).now, ["first", "home", "talk", "phone"], "once seen, it is not fetched for nothing");
 });
 
 test("a tab that is kept on the old screens gets their files", () => {
   for (const [at, o] of [["/chat?old", {}], ["/chat", { kept: "1" }], ["/chat", { kept: "page" }]] as const)
     assert.deepEqual(told(at, { session: true, ...o }).now, ["first", "home", "chats", "old"], at);
-  assert.deepEqual(told("/", { session: true, kept: "page" }).now, ["first", "home", "computer"], "the plain address leaves the old page");
+  assert.deepEqual(told("/", { session: true, hasAgent: true, kept: "page" }).now, ["first", "home", "computer"], "the plain address leaves the old page");
 });
 
 test("a page gets its hints before the stylesheet, which would hold their script back; a page whose scripts name no such files is sent as it is", () => {

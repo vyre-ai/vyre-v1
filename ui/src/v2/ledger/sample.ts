@@ -76,7 +76,7 @@ const SMALL_OUT: Record<string, string> = { t1: "94 checked, 3 marked risky.", t
 const afterRename = (t: T) => t[8] === "Today" && t[7] >= "11:00";
 
 function taskRows(renamed: boolean): TaskRow[] {
-  return TASKS.map((t) => ({ id: t[0], title: t[1], who: mkWho(t[2], renamed), goal: t[3], worked: t[4], failed: t[5], undone: t[6], when: t[7], day: t[8], today: t[8] === "Today", after: afterRename(t) }));
+  return TASKS.map((t) => ({ id: t[0], title: t[1], who: mkWho(t[2], renamed), goal: t[3], tally: { worked: t[4], failed: t[5], undone: t[6] }, when: t[7], day: t[8], today: t[8] === "Today", after: afterRename(t) }));
 }
 function taskView(id: string, renamed: boolean): TaskView | null {
   const t = TASKS.find((x) => x[0] === id) ?? (id === "" ? TASKS.find((x) => x[0] === "v2") : undefined); if (!t) return null;

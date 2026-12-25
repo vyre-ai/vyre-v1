@@ -1,4 +1,5 @@
 import type { FileLine } from '../shell/types.ts';
+import { createOpened, keepViewing } from '../room/opened.ts';
 import { esc } from '../esc.ts';
 // What each screen of the phone reads, and how its data becomes markup. The state of what is open lives in the surface; the data lives here in one object.
 import { deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
@@ -237,6 +238,12 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: x.thread.n || row?.n || '', who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
     };
     D.thread = name((await ctx.data.get('phone.thread', { id })) as Thread);
+    // the chat is on screen: say so, and open what an agent opens "here" from now on (as the computer's chat does)
+    // only a host with a clock can keep saying it, and one said once would soon be wrong
+    if (ctx.later) env.setOff(keepViewing(() => ctx.data.act('room.viewing', { thread: tid }), (ms, fn) => ctx.later(ms, fn)));
+    const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
+    const openNew = (t: Thread): void => opened({ thread: { id: tid }, messages: t.messages }, D.people.me);
+    openNew(D.thread);
     const goals = new Set<string>();
     const follow = async (t: Thread): Promise<void> => {
       const fresh = goalsIn(pid, t.messages).filter((g) => !goals.has(g));
@@ -265,6 +272,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       const t = keepNames(name(x as Thread), D.thread);
       D.thread = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
       env.render();
+      openNew(t);
       void follow(t).then(env.render);
       void lineFor(t);
     });

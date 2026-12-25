@@ -8,7 +8,7 @@
 import { skillTextFor } from "../../../lib/connect-switch.ts";
 import { sha256b64 } from "../../../kernel/src/seal/wire.ts";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
-import { parseSkill, SKILL_MAX_BYTES } from "../../../lib/skill-md.ts";
+import { parseSkill, SKILL_FILES_MAX_BYTES, SKILL_MAX_BYTES } from "../../../lib/skill-md.ts";
 import { agentBy, askerOf, canSee, ensure, mintId, raise, tolerant } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 import { personalSkills, renameClashes } from "./skill-scopes.ts";
@@ -54,7 +54,7 @@ interface SkillFile {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : String(v ?? ""));
 const by = (ctx: AgentsCtx): string => askerOf(ctx);
-export const MAX_FILES_BYTES = 400_000;
+export const MAX_FILES_BYTES = SKILL_FILES_MAX_BYTES;
 const BUILTIN = new URL("../../../agent/skills/", import.meta.url);
 const fingerprint = (text: string, files: ReadonlyArray<{ path: string; text: string }>): string =>
   sha256b64(`${text}\0${JSON.stringify(files.map(({ path, text: t }) => ({ path, text: t })))}`).slice(0, 16);

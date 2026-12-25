@@ -7,7 +7,7 @@
 // check access to the comment's file themselves.
 // @reads ../migrations/0004_viewer.sql
 
-import { plainWorkbook, writeCsv } from "./sheets.ts";
+import { workbookInPlace, writeCsv } from "./sheets.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import {
   contentMime,
@@ -74,7 +74,7 @@ const allowed = (
 
 async function tryCall<T>(
   ctx: Ctx,
-  cap: "previews.get" | "previews.text" | "sheets.info" | "sheets.read_rows" | "files.read",
+  cap: "previews.get" | "previews.text" | "sheets.info" | "files.read",
   input: unknown,
 ): Promise<T | undefined> {
   try {
@@ -91,16 +91,14 @@ async function tryCall<T>(
 const GRID_BYTES = 200_000;
 /** A delimited file over this is not read for the grid at all (the app says it is too large to preview); the whole blob would be opened on the server just to show a screenful. */
 export const GRID_MAX_BYTES = 10 * 1024 * 1024;
-const GRID_ROWS = 500;
 
-/** The text the viewer's grid reads for a spreadsheet file: a delimited file as it is (cut between rows when it is long), a workbook's first sheet as CSV when it reads cleanly. */
+/** The text the viewer's grid reads for a spreadsheet file: a delimited file as it is (cut between rows when it is long), a workbook's first sheet written as CSV by place. `rows` is a workbook's true count under its first row. */
 async function gridText(
   ctx: Ctx,
   file: Obj,
   at: Obj,
   versionId: string | undefined,
-  sheets: unknown,
-): Promise<string | undefined> {
+): Promise<{ text: string; rows?: number } | undefined> {
   const name = str(file.name).toLowerCase();
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
   if (ext === "csv" || ext === "tsv" || str(file.mime) === "text/csv") {
@@ -111,28 +109,17 @@ async function gridText(
       length: GRID_BYTES,
     });
     if (typeof r?.text !== "string") return undefined;
-    if (r.truncated !== true) return r.text;
+    if (r.truncated !== true) return { text: r.text };
     const cut = r.text.lastIndexOf("\n");
-    return cut < 0 ? r.text : r.text.slice(0, cut + 1);
+    return { text: cut < 0 ? r.text : r.text.slice(0, cut + 1) };
   }
-  const first = Array.isArray(sheets) ? (sheets[0] as { name?: unknown; columns?: unknown } | undefined) : undefined;
-  if (versionId !== undefined || !first || !Array.isArray(first.columns)) return undefined;
-  // a wrong value is worse than none: a sheet that does not read cleanly as a table is left to Download
-  if (!(await plainWorkbook(ctx, str(file.fileId)).catch(() => false))) return undefined;
-  const columns = first.columns.filter((c): c is string => typeof c === "string");
-  const r = await tryCall<{ rows?: { values?: Record<string, unknown> }[] }>(ctx, "sheets.read_rows", {
-    fileId: str(file.fileId),
-    ...(typeof first.name === "string" ? { sheet: first.name } : {}),
-    limit: GRID_ROWS,
-  });
-  if (!Array.isArray(r?.rows)) return undefined;
-  return writeCsv(
-    columns,
-    r.rows.map((row) => columns.map((c) => cellText(row.values?.[c]))),
-  );
+  if (versionId !== undefined) return undefined;
+  // a wrong value is worse than none: a sheet that can not be shown truly is left to Download
+  const sheet = await workbookInPlace(ctx, str(file.fileId)).catch(() => null);
+  if (!sheet) return undefined;
+  const [head = [], ...body] = sheet.rows;
+  return { text: writeCsv(head, body), rows: sheet.total };
 }
-const cellText = (v: unknown): string =>
-  v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 async function viewerData(ctx: Ctx, input: unknown): Promise<Obj> {
   const o = rec(ctx, input);
@@ -178,8 +165,10 @@ async function viewerData(ctx: Ctx, input: unknown): Promise<Obj> {
     const s = await tryCall<{ sheets?: unknown[] }>(ctx, "sheets.info", { fileId });
     if (Array.isArray(s?.sheets)) out.sheets = s.sheets;
     // the grid is drawn from text: a CSV or TSV is its own text, a workbook's first sheet is written as CSV. Without it the viewer drew "0 rows, 0 columns" for every spreadsheet.
-    const text = await gridText(ctx, file, at, versionId, s?.sheets);
-    if (text !== undefined) out.text = text;
+    const grid = await gridText(ctx, file, at, versionId);
+    if (grid) out.text = grid.text;
+    const [first, ...others] = s?.sheets ?? [];
+    if (grid?.rows !== undefined && isObj(first)) out.sheets = [{ ...first, rows: grid.rows }, ...others];
   }
   // a Google-native file is read from its export: a Doc's Markdown and a Sheet's CSV as text, Slides as the pages and text of a PDF, a Drawing as a picture. Editing it goes through the
   // provider (Open in Google Docs, or an agent through the provider's API), never by saving the export over it.

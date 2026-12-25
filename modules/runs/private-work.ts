@@ -1,7 +1,7 @@
 // Work in a private chat, for somebody who manages runs and is not in that chat. They must be able to stop work that runs away, so they get one short line for it: which agent, since when and what it cost. Never the
 // name of the chat or the run, the task, a word of it or a way into it. One function for a watcher's run and for an agent's work; who is kept out is workShut (projections.ts).
 import { askChats, asksChats, chatShut, threadShut } from "./chat-door.ts";
-import { findNode, isTerminal, subtreeOf, subtreeSpent, treeNodes } from "./node.ts";
+import { findNode, isTerminal, subtreeOf, subtreeSpent, taskNodes, treeNodes } from "./node.ts";
 import type { Node } from "./node.ts";
 import { allActiveRuns, canSee, findRun, foldedFor, holdsAll, mayManage, raise, seesWork, workShut } from "./projections.ts";
 import type { ResourceRef, Run, RunsCtx } from "./projections.ts";
@@ -139,6 +139,19 @@ export async function privateWork(
     ...runs.filter((r) => !told.has(r.id) && chatShut(ctx, r.id) && foldedFor(ctx, r)).map((r) => ({ runId: r.id, ...agentOf(r), startedAt: r.startedAt, usdMicros: Math.round(r.costMicros) })),
   ];
   return { rows, lines: lines.sort((a, b) => b.startedAt - a.startedAt) };
+}
+
+const TASK_PAGE = 200;
+/** Whole tasks, the ended ones too, as far as the caller may see them. Read on until the list is full, so tasks in a chat that keeps them out never push others off it. They get no line: that line is there to stop work. */
+export async function tasksSeen(ctx: RunsCtx, whose: string | undefined, limit: number): Promise<Node[]> {
+  const seen: Node[] = [];
+  for (let from = 0; seen.length < limit; from += TASK_PAGE) {
+    const page = taskNodes(ctx.db, whose, TASK_PAGE, from);
+    if (asksChats(ctx)) await askAll(ctx, page);
+    seen.push(...page.filter((n) => (whose === undefined ? seesWork(ctx, n) : !workShut(ctx, n))));
+    if (page.length < TASK_PAGE) break;
+  }
+  return seen.slice(0, limit);
 }
 
 /** The highest node above this one that still works and is shut too: stopping it stops all of it. */

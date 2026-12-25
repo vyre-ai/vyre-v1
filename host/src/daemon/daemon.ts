@@ -8774,8 +8774,25 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             origin: "hook",
           }).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error(`${cap} was held for approval`))));
           // the last signature is in: the file is saved as the sender, so it is theirs and they can open it (a file made by this door would belong to nobody). The signer never sees who or which envelope.
-          const result = (out as { result?: { finish?: { envelopeId: string; person: string } } } | null)?.result;
+          const result = (out as { result?: { finish?: { envelopeId: string; person: string }; next?: { envelopeId: string; person: string; pass: string } } } | null)?.result;
           const finish = result?.finish;
+          // the next signer's turn has come: they are mailed as the sender, from the sender's own mailbox. When the sender may not send any more the host asks as itself, and then the sender is only told.
+          const next = result?.next;
+          if (result && next) {
+            delete result.next;
+            const invite = (principal: { kind: "person" | "system"; id: string }, preAuth: boolean) =>
+              invoke(
+                "esign.invite_next",
+                { envelopeId: next.envelopeId, pass: next.pass, idempotencyKey: `esign-next-${globalThis.crypto.randomUUID()}` },
+                { space: spaceId, origin: "hook", principal, ...(preAuth ? { preAuth: true } : {}) } as never,
+              ).then((r) => (r.status === "ok" ? r.output : Promise.reject(new Error("held"))));
+            // neither may fail the signature: a turn nobody finished is told to the sender by the module's own clock
+            await invite({ kind: "person", id: next.person }, false).catch(() =>
+              invite({ ...SYSTEM_PRINCIPAL } as never, true).catch((error: unknown) =>
+                sink.log({ space: spaceId, level: 40, msg: "esign.turn_not_passed", place: "sign", attrs: errorLine(error) }),
+              ),
+            );
+          }
           if (result && finish) {
             delete result.finish;
             const as = { space: spaceId, origin: "hook" as const };

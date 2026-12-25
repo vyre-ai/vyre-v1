@@ -1,4 +1,6 @@
 // The ledger (Activity): views task and ledger. State lives inside mount; every read and every change goes through ctx.data.
+import { deviceZone } from "../../../../lib/zones.ts";
+import { DataError } from "../provider/types.ts";
 import type { Found, LedgerPage, TaskView } from "./queries.ts";
 import { render, type View } from "./render.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
@@ -13,7 +15,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let sig = "";
   let scrollToChecks = false;
   let unwatch: () => void = () => {};
-  const v: View = { view: "task", id: "v2", page: null, task: null, find: "", found: null, past: {}, open: {}, chk: {} };
+  const v: View = { view: "task", id: "v2", page: null, task: null, find: "", found: null, past: {}, open: {}, chk: {}, failed: "", now: first.now(), zone: deviceZone() };
   const start = () => ctx.start || [];
   /* "all" is what every back button and "Open the full record" ask for: the whole record, not a run of that name */
   const viewOf = (): Kind => (KINDS.includes(ctx.view as Kind) ? (ctx.view as Kind) : ctx.id === "all" ? "ledger" : "task");
@@ -24,6 +26,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     for (const k of KINDS) el.classList.toggle("v-" + k, k === v.view);
     el.classList.toggle("dark", ctx.theme === "dark");
     const top = el.scrollTop;
+    v.now = ctx.now();
     el.innerHTML = render(v); // standard-ok: render() puts every value through esc()
     el.scrollTop = top;
     if (scrollToChecks) {
@@ -32,16 +35,31 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       scrollToChecks = false;
     }
   };
-  const load = async () => {
-    v.view = viewOf(); v.id = ctx.id || "v2";
-    const st = start();
+  let turn = 0;
+  const read = async (st: string[], mine: () => boolean) => {
     if (v.view === "ledger") {
-      v.page = (await ctx.data.get("ledger.page", { start: st })) as LedgerPage;
-      v.found = v.find.trim() ? ((await ctx.data.get("ledger.find", { q: v.find })) as Found | null) : null;
+      const page = (await ctx.data.get("ledger.page", { start: st })) as LedgerPage;
+      const found = v.find.trim() ? ((await ctx.data.get("ledger.find", { q: v.find })) as Found | null) : null;
+      if (mine()) { v.page = page; v.found = found; }
     }
     else {
-      const pg = (await ctx.data.get("ledger.page", { start: st })) as LedgerPage | null;
-      v.task = (await ctx.data.get("ledger.task", { start: st, id: v.id, row: pg?.tasks.find((t) => t.id === v.id) ?? null })) as TaskView | null;
+      const task = (await ctx.data.get("ledger.task", { start: st, id: v.id })) as TaskView | null;
+      if (mine()) v.task = task;
+    }
+  };
+  /* what was asked last is what shows: a slow answer for the task before it is dropped */
+  const load = async () => {
+    const id = ctx.id || "v2", mine = ((n: number) => () => n === turn)(++turn);
+    if (id !== v.id) v.task = null;
+    v.view = viewOf(); v.id = id;
+    try {
+      await read(start(), mine);
+      if (mine()) v.failed = "";
+    } catch (e) {
+      if (!mine()) return;
+      // a task that is gone, or is not this person's, is "Nothing here"; whatever was read before stays on screen
+      if (e instanceof DataError && e.code?.endsWith("not_found")) { v.task = null; v.failed = ""; }
+      else v.failed = e instanceof DataError ? e.sentence : "This could not be read.";
     }
   };
   const applyStart = async () => {
@@ -62,6 +80,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   async function press(a: string, k: string, d: Record<string, string | undefined>): Promise<void> {
     switch (a) {
+      case "retry": await load(); return;
       case "past": v.past[k] = !v.past[k]; return;
       case "chk": v.chk[k] = !v.chk[k]; return;
       case "act": v.open[k] = !v.open[k]; return;

@@ -1,7 +1,7 @@
 {
   "module": "runs",
   "capabilities": {
-    "runs.activity.list@1": "fef7f35f5d894318f9b4daca45242bfe88d8160505cdcb0ca83f13ce48044686",
+    "runs.activity.list@1": "9716724eae8acf8951e03739e346e1bca0194d2911b9d978ec0e07d6cae845bb",
     "runs.board.answer@1": "3494bce29c8f133242dcceaf0a58329f8c3f4665929b96a75ad96121b114e270",
     "runs.board.list@1": "ecb594982c9a6c154cdd59b16194b32d48ca2dd40deae652ab5cf16a53de2030",
     "runs.board.put@1": "dd566bf16ea0db4ac315fc4f11839e52658aff490e84afe08c8434236ddecb86",

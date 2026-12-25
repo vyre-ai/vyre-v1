@@ -2,7 +2,7 @@
 //   1 welcome, then name and password, then the recovery key, then "I saved it": the account is made and the next page is the agent's face
 //   2 closing and opening the link again comes back to the same page, not to the start and not to an error
 //   3 the answer to "make my account" is lost: no way back to a second key; pressing again says the link is used, and the password signs in
-//   4 without the switch the claim link shows the page it showed before
+//   4 with ?welcome=0 the claim link shows the page it showed before
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -72,10 +72,10 @@ test("the answer is lost on the way back: no second key is offered, and the pass
   assert.deepEqual(w.broke, []);
 });
 
-test("without the switch the claim link shows the page it showed before", async (t) => {
+test("with ?welcome=0 the claim link shows the page it showed before", async (t) => {
   const w = await open(t);
   if (!w) return;
-  await w.page.goto(w.link);
+  await w.page.goto(w.link.replace("#", "?welcome=0#"));
   await w.page.waitForSelector('[data-testid="v2-surface"] input', { timeout: 60_000 });
   assert.equal(await w.page.locator(".v2-welcome").count(), 0);
 });

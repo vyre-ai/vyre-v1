@@ -1,5 +1,7 @@
 // A held act in a person's words, in one place: the Gate titles the approval task with it and the card reads the same (lane l-chrome2a). "send message" is "send a message", "automations.read_link" is "open example.com",
 // and no module name or raw field name is shown. Nothing here decides anything.
+import { tableWords } from "./table-words.ts";
+import type { Emptied, TableNames } from "./table-words.ts";
 import { addressesIn } from "./asked.ts";
 import { visibleText } from "./visible-text.ts";
 import { HANDLE } from "./vault-use/handles.ts";
@@ -192,9 +194,10 @@ function taskMove(cap: string, input: Obj, task: string): string | null {
   return words ? `change the words of ${task} and put it where more people may see it` : `put ${task} where more people see it`;
 }
 
-export function wantsFromInput(cap: string, input: Obj | undefined): string | null {
+export function wantsFromInput(cap: string, input: Obj | undefined, tables?: TableNames, empties?: Emptied): string | null {
   const move = taskMove(cap, obj(input), "a private task");
   if (move) return move;
+  if (cap === "schema.apply") return tableWords(input, visibleAddress, tables, empties);
   // held for its words and not for a server: the card says a skill is added
   if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
   if (["files.create", "files.rename", "files.move"].includes(cap) && isSkillFile(input?.["name"])) return "add a skill";
@@ -395,6 +398,10 @@ export interface HoldNames {
   opens?: { name: string; to: string[] };
   /** A person's own setting an agent asks to change: its title, the value asked for, and the value it has now where others may read it. */
   setting?: { label: string; from?: string; to: string };
+  /** The tables a change of tables is about, as people see them today. */
+  tables?: TableNames;
+  /** How many values a change of kind empties, counted when the question was asked. */
+  empties?: Emptied;
   /** Who a change of members is about, and the chat, channel, group or project it is in. */
   place?: HoldPlace;
 }
@@ -518,7 +525,7 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
   if (cap === "agents.routine.save") return routineWants(obj(input), n.routineFor, n.now, n.zone, n.routineChat);
   if (cap === "files.share_external") return `share ${n.file ?? "a file"} with a link for someone outside the Space`;
   const w =
-    wantsFromInput(cap, obj(input)) ?? HOLD_PHRASES[cap] ?? WANTS[cap] ?? (cap === "" ? "do a step" : capPhrase(cap));
+    wantsFromInput(cap, obj(input), n.tables, n.empties) ?? HOLD_PHRASES[cap] ?? WANTS[cap] ?? (cap === "" ? "do a step" : capPhrase(cap));
   const named = n.file && cap.startsWith("files.") ? w.replace(/\b(a|the) file$/, n.file) : w;
   if (named !== w) return named;
   // a bare verb ("change", "edit") says nothing alone: name what it acts on from the capability's own scope ("change a record", "edit a file")

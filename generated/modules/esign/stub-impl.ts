@@ -8,6 +8,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "esign.fetch_signed": async () => ({"fileId":"fil_a1b2c3"} as unknown) as never,
   "esign.health": async () => ({"detail":"example","latencyMs":1,"state":"healthy"} as unknown) as never,
   "esign.hook": async () => ({"ok":true} as unknown) as never,
+  "esign.invite_next": async () => ({"mailed":1} as unknown) as never,
   "esign.list": async () => ({"envelopes":[{"createdAt":1760000000000,"envelopeId":"env_a1b2c3","expiresAt":1760000000000,"fileId":"fil_a1b2c3","provider":"vyre","recordId":"rec_a1b2c3","signedFileId":"fil_a1b2c3","status":"sent","title":"example"}]} as unknown) as never,
   "esign.provider_set": async () => ({"ok":true} as unknown) as never,
   "esign.providers": async () => ({"providers":[{"connected":true,"default":true,"key":"vyre","title":"example","why":"example"}]} as unknown) as never,

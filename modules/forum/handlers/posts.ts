@@ -10,6 +10,7 @@ import { postOut } from "./read.ts";
 import { checkFiles, keepFiles } from "./files.ts";
 import type { FileIn } from "./files.ts";
 import { announce } from "./announce.ts";
+import { fromOpen } from "./from-open.ts";
 import { cleanChoices, keepChoices } from "./choices.ts";
 import { checkedJobs, hasSkill, keep, ownSkill, writtenBy } from "./teach.ts";
 import type { Job, Teaching } from "./teach.ts";
@@ -37,6 +38,7 @@ async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, unde
   const files = checkFiles(ctx, input.files);
   const choices = cleanChoices(ctx, input.choices);
   const by = await writtenBy(ctx);
+  const open = to.place === "me" ? await fromOpen(ctx) : null;
   const at = ctx.now();
   const id = mintId("pst", at).replaceAll("-", "");
   const r: PostRow = {
@@ -56,10 +58,11 @@ async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, unde
     ...text,
     created_at: at,
     active_at: at,
+    from_open: open,
   };
   if (made) r.topic_id = made();
   ctx.db.run(
-    "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark, topic_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark, topic_id, from_open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     r.id,
     r.root_id,
     r.parent_id,
@@ -77,6 +80,7 @@ async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, unde
     r.active_at,
     r.mark,
     r.topic_id,
+    r.from_open,
   );
   await keepFiles(ctx, r.id, files);
   keepChoices(ctx, r.id, choices);

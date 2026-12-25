@@ -1,6 +1,6 @@
 # memory.page.get
 
-Open a page by id or title: its facts, its Notes, the [[links]] it makes and the chats, runs, records and pages that link to it
+Open a page by id or title: its facts, Notes, [[links]] and what links to it
 
 | | |
 |---|---|
@@ -30,6 +30,7 @@ type In = {
   layer?: "person" | "agent" | "project" | "space";
   agentId?: string;
   projectId?: string;
+  threadId?: string;
 };
 ```
 
@@ -129,6 +130,7 @@ type Out = {
     "layer": "person",
     "pageId": "example",
     "projectId": "prj_a1b2c3",
+    "threadId": "thr_a1b2c3",
     "title": "example"
   },
   "output": {

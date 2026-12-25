@@ -275,13 +275,15 @@ interface RegistryCap {
   surfaces?: { mcp?: { toolset?: string; name?: string } | false };
 }
 let cached: RegistryCap[] | null = null;
-/** Capabilities in the Engineer toolset, from the frozen registry. */
+/** Every agent may ask for a table now, so these two stand with the record tools. The Console's assistant keeps them. */
+const TABLES: ReadonlySet<string> = new Set(["schema.apply", "schema.diff"]);
+/** Capabilities in the Engineer toolset, from the frozen registry, and the two for tables. */
 export function engineerCaps(): RegistryCap[] {
   if (cached) return cached;
   const raw = JSON.parse(readFileSync(new URL("../../generated/registry.json", import.meta.url), "utf8")) as {
     capabilities?: RegistryCap[];
   };
-  cached = (raw.capabilities ?? []).filter((c) => (c.surfaces?.mcp ? c.surfaces.mcp.toolset === "engineer" : false));
+  cached = (raw.capabilities ?? []).filter((c) => (c.surfaces?.mcp ? c.surfaces.mcp.toolset === "engineer" || TABLES.has(c.name) : false));
   return cached;
 }
 

@@ -23,6 +23,8 @@ export interface WritingHost {
   shown(): Thread | null;
   show(t: Thread): void;
   refused(why: string): void;
+  /** Which agent is writing in the chat on screen, "" for none: told only when it changes. */
+  working(by: string): void;
 }
 
 export interface Writing {
@@ -43,6 +45,12 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   let may = false;
   let off: (() => void)[] = [];
   const nameIn = (id: string): string => nameOf(id, host.people());
+  let told = '';
+  const tell = (by: string): void => {
+    if (by === told) return;
+    told = by;
+    host.working(by);
+  };
 
   const rowOf = (l: LiveNow): HTMLElement => {
     const row = doc.createElement('div');
@@ -99,6 +107,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     (l) => {
       line = l;
       repaint();
+      tell(l?.by ?? '');
     },
     async (thread) => {
       const was = host.shown();
@@ -116,6 +125,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     for (const o of off.splice(0)) o();
     live.reset();
     [at, line, steps, may] = [thread, null, false, false];
+    tell('');
     if (!thread) return;
     const ctx = host.ctx();
     const here = (): boolean => at === thread;

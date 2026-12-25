@@ -130,7 +130,8 @@
 .v2-room .noteb { margin: 6px 0 10px; padding: 8px 0 8px 14px; border-left: 2px solid var(--line2); font-size: 14px; line-height: 1.5; color: var(--ink2); max-width: 620px; }
 .v2-room .noteb dt { font-size: 12px; font-weight: 600; color: var(--ink3); margin-top: 6px; }
 .v2-room .noteb dd { margin: 0; overflow-wrap: anywhere; }
-.v2-room .ref { display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 0 0 22px 44px; font-size: 13px; color: var(--ink3); text-align: left; }
+.v2-room .ref { display: flex; align-items: center; gap: 6px; max-width: calc(100% - 44px); margin: 0 0 22px 44px; font-size: 13px; color: var(--ink3); text-align: left; }
+.v2-room .ref svg { flex: none; }
 .v2-room .ref:hover { color: var(--ink); }
 .v2-room .ref span { white-space: nowrap; }
 .v2-room .ref em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--ink2); }
@@ -157,6 +158,9 @@
 /* the composer, under the conversation, the full width of the window */
 .v2-room .rm-foot { flex: none; width: 100%; padding: 0 16px 12px; }
 .v2-room .rm-foot > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+/* no box inside a card hides its text: the cards scroll as one, so Allow comes after everything it covers */
+.v2-room .rm-foot > .rm-asks { max-width: none; max-height: 60dvh; margin: 0 -16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
+.v2-room .rm-asks > .askc { max-width: 760px; margin-left: auto; margin-right: auto; }
 :is(.v2-room, [data-askcard]) .askc { display: flex; gap: 12px; margin-bottom: 10px; padding: 14px 16px; border-radius: 16px; background: var(--main); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); font-size: 14.5px; line-height: 1.45; }
 :is(.v2-room, [data-askcard]) .askc > div { min-width: 0; }
 :is(.v2-room, [data-askcard]) .askc b { display: block; font-weight: 600; overflow-wrap: anywhere; }
@@ -166,7 +170,7 @@
 :is(.v2-room, [data-askcard]) .do { background: var(--act); color: var(--act-ink); }
 :is(.v2-room, [data-askcard]) .undo { box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); }
 :is(.v2-room, [data-askcard]) .qbody { flex: 1; }
-:is(.v2-room, [data-askcard]) .plan { margin: 8px 0 0; padding-left: 20px; list-style: decimal; font-size: 13.5px; color: var(--ink); max-height: 14em; overflow-y: auto; }
+:is(.v2-room, [data-askcard]) .plan { margin: 8px 0 0; padding-left: 20px; list-style: decimal; font-size: 13.5px; color: var(--ink); }
 :is(.v2-room, [data-askcard]) .plan li { padding: 1px 0; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard]) .qopts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 :is(.v2-room, [data-askcard]) .qopt { min-height: 36px; padding: 7px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 13.5px; text-align: left; overflow-wrap: anywhere; }
@@ -200,9 +204,9 @@
 :is(.v2-room, [data-askcard]) .hrow { display: flex; gap: 10px; padding: 2px 0; min-width: 0; }
 :is(.v2-room, [data-askcard]) .hrow .hl { flex: none; width: 82px; color: var(--ink3); }
 :is(.v2-room, [data-askcard]) .hrow .ht { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-:is(.v2-room, [data-askcard]) .hrow .ht { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow-y: auto; }
+:is(.v2-room, [data-askcard]) .hrow .ht { white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard]) .hrow .hbody { white-space: pre-wrap; padding: 6px 10px; border-radius: 10px; background: var(--hover); }
-:is(.v2-room, [data-askcard]) .hrow.addr .ht { font-family: var(--mono); font-size: 12.5px; max-height: 5.5em; overflow: auto; }
+:is(.v2-room, [data-askcard]) .hrow.addr .ht { font-family: var(--mono); font-size: 12.5px; }
 :is(.v2-room, [data-askcard]) .hrow.whole { flex-direction: column; gap: 2px; }
 :is(.v2-room, [data-askcard]) .hrow.whole .hl { width: auto; }
 :is(.v2-room, [data-askcard]) .hrow.whole .ht { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }

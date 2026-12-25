@@ -1,6 +1,6 @@
 # schema.apply
 
-Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm
+Make a table (record type) or change its columns: a person is asked first; destructive items (delete or retype a field, drop a type) must be listed in confirm
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ Apply schema changes. Additions go straight through; destructive items (delete o
 | Audit | always |
 | Team Space only | no |
 | HTTP | POST /v1/schema/apply |
-| MCP tool | schema_apply (engineer) |
+| MCP tool | schema_apply (records) |
 | CLI | vyre schema apply |
 | Emits | schema.changed, schema.type_dropped |
 
@@ -55,6 +55,7 @@ type Out = {
       summary: string;
       destructive: boolean;
       affectedRows: number;
+      lost?: number;
       copiedToTrash: boolean;
     }>;
 };
@@ -107,6 +108,7 @@ type Out = {
         "destructive": true,
         "field": "phone",
         "itemKey": "field.drop:contact.phone",
+        "lost": 1,
         "op": "example",
         "summary": "example",
         "type": "contact"

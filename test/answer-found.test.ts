@@ -13,6 +13,7 @@ const KNOWN: Record<string, string> = {
   rec_1aaaa: "record",
   agt_1aaaa: "agent",
   aut_1aaaa: "automation",
+  prj_1aaaa: "project",
   rt_deal: "record_type",
   con_1aaaa: "connection",
   vlt_1aaaa: "vault_item",
@@ -105,13 +106,13 @@ test("a name on the list of answers that are the same for everybody is a read th
   assert.deepEqual([...SAME_FOR_ALL, ...Object.keys(SAME_LINES), ...Object.keys(LEFT_OF)].filter((n) => !reads.has(n)), []);
 });
 
-test("a company page is the same for every member; a page of a person, agent or project is not", () => {
+test("a company page is the same for every member; a page of a person or agent is not", () => {
   const page = { pageId: "pg_9aaaa", title: "Parking", layer: "space", version: 2 };
   const fact = { factId: "fct_9aaaa", layer: "space", text: "Parking is behind the house" };
   const whole = { page, notes: "Behind the house", facts: [fact], links: [{ label: "", title: "Office", evidence: "x" }], backlinks: [], versions: 2 };
   assert.deepEqual(gave("memory.page.get", whole), []);
   for (const layer of ["person", "agent", "project", undefined])
-    assert.deepEqual(gave("memory.page.get", { ...whole, page: { ...page, layer } }), ["*"], `a page of layer ${layer}`);
+    assert.deepEqual(gave("memory.page.get", { ...whole, page: { ...page, layer } }), ["*"], `a page of layer ${layer} that names no project`);
   // what is shown beside it to this reader alone
   assert.deepEqual(gave("memory.page.get", { ...whole, facts: [fact, { ...fact, layer: "person" }] }), ["*"]);
   const line = { kind: "chat", ref: "thr_1aaaa", title: "Chat", quote: "Cedar pays 310k", at: 1 };
@@ -120,6 +121,20 @@ test("a company page is the same for every member; a page of a person, agent or 
   // an answer of another shape, and another read
   assert.deepEqual(gave("memory.page.get", { page, notes: "Cedar pays 310k" }), ["*"]);
   assert.deepEqual(gave("memory.page.versions", whole), ["*"]);
+});
+
+test("a page of a project is as open as that project, and what stands beside it is judged by itself", () => {
+  const page = { pageId: "pg_9aaaa", title: "Instructions", layer: "project", ownerRef: "prj_1aaaa", projectId: "prj_1aaaa", version: 2 };
+  const whole = { page, notes: "Answer in Dutch", facts: [], links: [{ label: "", title: "Office", evidence: "x" }], backlinks: [], versions: 2 };
+  assert.deepEqual(gave("memory.page.get", whole), ["project:prj_1aaaa"]);
+  assert.deepEqual(gave("memory.page.get", { ...whole, page: { ...page, projectId: "prj_9aaaa" } }), ["*"], "a project access does not know");
+  for (const layer of ["person", "agent", undefined]) assert.ok(gave("memory.page.get", { ...whole, page: { ...page, layer } }).includes("*"), `a page of layer ${layer}`);
+  for (const layer of ["person", "agent", "project"]) {
+    const fact = { factId: "fct_9aaaa", layer, text: "Cedar pays 310k" };
+    assert.deepEqual(gave("memory.page.get", { ...whole, facts: [fact] }), ["*", "project:prj_1aaaa"], `a fact of layer ${layer}`);
+  }
+  const line = { kind: "chat", ref: "thr_1aaaa", title: "Chat", quote: "Cedar pays 310k", at: 1 };
+  assert.deepEqual(gave("memory.page.get", { ...whole, backlinks: [line] }), ["project:prj_1aaaa", "thread:thr_1aaaa"]);
 });
 
 test("who is in is the same for every colleague; a mute or a limit is only the asker's", () => {

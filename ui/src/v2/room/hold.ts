@@ -78,7 +78,7 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
   const held = heldOf(raw.blocks);
   const ow = held.what || held.plain ? null : (held.outward ?? outwardOf(held.cap, held.input));
   const name = (r: Recipient): string => r.name ?? (r.id ? w.nameOf(r.id) : undefined) ?? r.address ?? (r.kind === "thread" ? "a thread" : "someone");
-  const base = { ...(raw.closed ? { closed: true } : {}), what: ow && held.note ? "" : (raw.summary ?? ""), rows: [] as { label: string; text: string }[], ...(held.note ? { note: held.note } : {}) };
+  const base = { ...(raw.closed ? { closed: true } : {}), what: (ow && held.note) || held.rows ? "" : (raw.summary ?? ""), rows: [] as { label: string; text: string }[], ...(held.note ? { note: held.note } : {}) };
   // a plan says when it runs on every card, whatever it does (the server's clock names the zone as it is now)
   const planned = (own: Parameters<typeof planLine>[1], sends: boolean): string | null => (held.later ? planLine(held.later, own, w.yours, w.now?.() ?? held.later.at ?? 0, sends) : null);
   if (ow) {
@@ -110,7 +110,7 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
     ...base,
     question: held.what ? askLine(w.agent, held.what) : held.plain ? `${w.agent} asks: ${raw.title}` : held.wants ? `${w.agent} wants to ${held.wants}` : wantsLine(w.agent, held.cap, held.input),
     to: [],
-    rows: held.plain ? (held.detail ? [{ label: "Detail", text: held.detail }] : []) : excerptLines(held.input, held.cap),
+    rows: held.plain ? (held.detail ? [{ label: "Detail", text: held.detail }] : []) : (held.rows ?? excerptLines(held.input, held.cap)),
     ...(needsFile ? { needsFile } : {}),
     ...(keyKind ? { needsKey: { kind: keyKind, input: held.input } } : {}),
     ...(held.later ? { when: planned(undefined, false)! } : {}),

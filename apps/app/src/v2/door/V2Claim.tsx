@@ -14,6 +14,7 @@ import { makeRecoveryCode } from "../../join/JoinFlow.tsx";
 import { browserStore, clearStored, readStoredSpace, spaceAddress } from "../../shell/session/stored.ts";
 import { V2Surface } from "../V2Surface.tsx";
 import { chooseClaimTheme } from "./claim-theme.ts";
+import { oldChats } from "./old-chats.ts";
 import { createWelcomeEnv, welcomeFits, welcomeOn } from "./welcome-env.ts";
 
 const go = (path: string): void => (globalThis as { location?: { assign(u: string): void } }).location?.assign(path);
@@ -45,6 +46,8 @@ export function V2ClaimRoute({ token }: { token: string }): ReactElement | null 
       },
       signIn: async (v) => (await passwordSignIn(baseUrl, openRealSession, v)).status,
       copy: copyText,
+      // the account is made on these pages, so who the person is comes from the session it left
+      chats: oldChats(store, spaceId, () => readStoredSpace(spaceId)?.personId),
     });
   });
   const provider = useMemo(

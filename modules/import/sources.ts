@@ -2,42 +2,12 @@
 // and the table a reader hands back: a name, its columns with what they look like, and the rows as text.
 // DECISION: an .xlsx cell that is a date (by its number format) is turned into ISO text, so a preview and a mapping see the same thing a person sees; .xls (the old binary format) is refused with
 // a message that says to save it as .xlsx or CSV.
+import { detectDelimiter } from "../../lib/delimiter.ts";
 import { inflateRawSync } from "node:zlib";
 import { inferType } from "./mapping.ts";
 import type { Column, Table } from "./projections.ts";
 
 // ---- CSV ----
-
-/** The delimiter a text uses most outside quotes in its first lines: comma, semicolon, tab or pipe. */
-export function detectDelimiter(text: string): string {
-  const lines = text
-    .replace(/^﻿/, "")
-    .split(/\r\n|\n|\r/)
-    .slice(0, 10)
-    .filter((l) => l !== "");
-  let best = ",",
-    bestScore = -1;
-  for (const d of [",", ";", "\t", "|"]) {
-    const counts = lines.map((l) => {
-      let n = 0,
-        q = false;
-      for (const ch of l) {
-        if (ch === '"') q = !q;
-        else if (ch === d && !q) n++;
-      }
-      return n;
-    });
-    if (counts.length === 0 || counts[0] === 0) continue;
-    // a delimiter that gives every line the same number of cells is the one
-    const same = counts.every((c) => c === counts[0]);
-    const score = (same ? 1000 : 0) + (counts[0] ?? 0);
-    if (score > bestScore) {
-      best = d;
-      bestScore = score;
-    }
-  }
-  return best;
-}
 
 /** Rows of cells from CSV text (RFC 4180): quoted cells, doubled quotes, newlines inside quotes, any line ending, a leading byte order mark. */
 export function parseCsvText(text: string, delimiter: string): string[][] {

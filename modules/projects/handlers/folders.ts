@@ -8,6 +8,7 @@
 //             The grants carry the source `projfolder:<recordId>` so they are replaced as a set. A project with a projects row already has its roles written on the folder (applyRole).
 //             In a Personal Space the owner sees everything and no grant is written.
 import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
+import { tieStrays } from "./stray-folders.ts";
 import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
 import { folderNameOf } from "./names.ts";
@@ -668,6 +669,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
   };
   await followRecords(ctx);
   await followProjects(ctx);
+  await tieStrays(ctx);
   const described = await tolerant<{ types?: Array<{ name?: string; key?: string; template?: string }> }>(
     ctx,
     "schema.describe",
@@ -851,16 +853,7 @@ export async function onFolderUnfollowed(
     { folderId, recordId, refusedCaller: by, reason: String(payload["why"] ?? "") },
   );
   // never the caller that was refused (it lacks Manage and cannot act on this): the record's owner, else the Space's admins
-  let who: { kind: "person" | "role"; id: string } = { kind: "role", id: "rol_admin" };
-  const rec = (await tolerant<{ record?: { fields?: Record<string, unknown> } }>(ctx, "records.get", { recordId }, {}))
-    .record;
-  for (const k of ["owner", "ownerId", "assigned", "createdBy"]) {
-    const v = rec?.fields?.[k];
-    if (typeof v === "string" && v.startsWith("usr_")) {
-      who = { kind: "person", id: v };
-      break;
-    }
-  }
+  const who = await answersFor(ctx, recordId);
   await tolerant(
     ctx,
     "tasks.create",
@@ -874,4 +867,15 @@ export async function onFolderUnfollowed(
     },
     {},
   );
+}
+
+/** Whom to ask about a record: its owner, else the Space's admins. */
+export async function answersFor(ctx: ProjectsCtx, recordId: string): Promise<{ kind: "person" | "role"; id: string }> {
+  const rec = (await tolerant<{ record?: { fields?: Record<string, unknown> } }>(ctx, "records.get", { recordId }, {}))
+    .record;
+  for (const k of ["owner", "ownerId", "assigned", "createdBy"]) {
+    const v = rec?.fields?.[k];
+    if (typeof v === "string" && v.startsWith("usr_")) return { kind: "person", id: v };
+  }
+  return { kind: "role", id: "rol_admin" };
 }

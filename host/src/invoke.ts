@@ -39,6 +39,7 @@ import { accessGate, letIn, liveAct, liveForOthers, putsLive } from "./gateway/g
 import type { TaskShared, WordsVerdict } from "./gateway/task-shared.ts";
 import type { PageFilesGuard } from "./daemon/page-files-guard.ts";
 import { asksForItself, asksOwnSetting } from "./daemon/own-settings.ts";
+import { asksForTable } from "./daemon/table-rules.ts";
 import { HOST_REPLAYS, isHostOwnService, isHostService } from "../../lib/trust.ts";
 import { NO_RUN, notThere } from "./gateway/not-there.ts";
 import { notOpen } from "../../lib/closed-words.ts";
@@ -1235,7 +1236,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       act: string,
       decisionId: string,
       row: AuditRow | null,
-      runAs?: "person",
+      runAs?: "person" | "checked",
     ): Promise<InvokeResult> => {
       // nobody is asked for a yes about a chat or run that is not there, also not to take something away from it; under Never ask it gets no line on the list either
       if (none !== undefined) {
@@ -1468,7 +1469,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         input = widerPost.input;
         seed = { ...seed, askWhat: widerPost.what, setupGrant: undefined };
       }
-      const ownAsk = widerPost !== null || asksOwnSetting(c.name, input, seed, depth);
+      const forTable = asksForTable(c.name, seed, depth);
+      const ownAsk = widerPost !== null || forTable || asksOwnSetting(c.name, input, seed, depth);
       const asks =
         (seed.askPerson !== undefined || ownAsk) &&
         seed.principal.kind === "agent" &&
@@ -1591,6 +1593,17 @@ export function createInvoke(deps: InvokeDeps): Invoke {
             },
           });
         }
+        // a table that could not be made after a yes (it exists, a column is not valid) is refused before the question
+        // and a rule that wants somebody else's yes for what an agent sets up is not answered by this person
+        if (forTable) {
+          await deps.gate?.applies(c, input, { ...seed, trace });
+          const other = await deps.gate?.othersDecide?.(c.gate?.act ?? "authority", seed.principal, seed.actingFor!);
+          if (other)
+            throw fail("permission.no_grant", traceId, {
+              message: `${other} approves this here, so it can not be asked for this way. The person you work for can do it themselves.`,
+              details: { cap: c.name },
+            });
+        }
         // the setup grant: the person said yes ahead of time for this kind of call, so it runs as them now. Sends, posts and payments are never in it: they keep the Gate and the chat's rules.
         // but not where others read the words, once it has read something closed: the check on those words looks at an agent, and this call would run as the person
         if (seed.setupGrant === true && postsIn === null && KEEPS_WORDS.test(c.name) && ((await deps.taskWordsShut?.(null, seed)) ?? "open") !== "open") return stepsFour(c, input, askAboutWords(seed), trace, depth, true, began, hid);
@@ -1618,7 +1631,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           c.gate?.act && c.gate.act !== "none" ? c.gate.act : "approve",
           pd.decisionId,
           audit("hold", "asks_person"),
-          "person",
+          forTable ? "checked" : "person",
         );
       }
       // Every settings write starts by asking for the person (modules/settings/projections.ts, me), so an agent's own call can never succeed, with a yes or without: it is refused here, before a card is made. The few a person can be asked about were asked above, to run as that person.

@@ -1,6 +1,6 @@
 # schema.describe
 
-Describe one record type or all of them: fields, field types, options, labels, relations
+Describe one record type or all: fields, types, options, labels, relations
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Describe one record type or all of them: fields, field types, options, labels, r
 ```ts
 type In = {
   type?: string;
+  origins?: boolean;
 };
 ```
 
@@ -74,6 +75,10 @@ type Out = {
           options?: Record<string, unknown>;
         }>;
       version: number;
+      origins?: {
+        table?: string;
+        fields: Record<string, string>;
+      };
     }>;
 };
 ```
@@ -91,6 +96,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "origins": true,
     "type": "contact"
   },
   "output": {
@@ -129,6 +135,10 @@ type Out = {
         "icon": "example",
         "key": "contact",
         "label": "public",
+        "origins": {
+          "fields": {},
+          "table": "example"
+        },
         "ownerField": "phone",
         "plural": "example",
         "retention": "example",

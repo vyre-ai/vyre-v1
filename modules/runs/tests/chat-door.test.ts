@@ -369,3 +369,22 @@ test("a second try that went into a private chat is not named to somebody outsid
     if (!inside) assert.match(got, /already_started/);
   }
 });
+
+test("finished work of their own in a private chat they are out of is not listed and gets no line, and newer work there does not push older work out", async () => {
+  for (const inside of [true, false]) {
+    const { h } = world(inside ? [alice.id] : [], () => false);
+    const end = async (id: string): Promise<void> => {
+      h.advance(1);
+      const { node } = await h.call("runs.node.get", { runId: id }, engine);
+      await h.call("runs.node.move", { runId: id, attempt: node.attempt, to: "succeeded", why: "done" }, engine);
+    };
+    const open = await turnIn(h, OPEN);
+    await end(open);
+    const shut: string[] = [];
+    for (let i = 0; i < 5; i++) shut.unshift(await turnIn(h, THREAD));
+    for (const id of [...shut].reverse()) await end(id);
+    const got = await h.call("runs.activity.list", { finished: true, limit: 2 }, press(alice));
+    assert.deepEqual(got.rows.map((r: { runId: string }) => r.runId), inside ? shut.slice(0, 2) : [open]);
+    assert.equal(got.inPrivateChats, undefined, "there is nothing to stop");
+  }
+});

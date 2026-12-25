@@ -11,6 +11,15 @@ interface GateEvent {
   payload: { holdId: string; taskId: string; note?: string; askedBy?: unknown };
 }
 
+/** Whether a turn is parked on this hold. */
+function turnWaits(ctx: EngineCtx, taskId: string): boolean {
+  try {
+    return ctx.db.all("SELECT 1 AS x FROM engine_waits WHERE task_id = ?", taskId).length > 0;
+  } catch {
+    return false; // the table is made with the first parked turn
+  }
+}
+
 export const gateResumeConsumers = {
   /** A question a turn parked on was answered or taken back: the wait is over. The agent hears the answer as a message, which is the one wake (chat tellAgent), so nothing is queued here. */
   "engine.question_release": {
@@ -32,8 +41,8 @@ export const gateResumeConsumers = {
   "engine.gate_resume": {
     on: ["gate.approved", "gate.denied", "gate.expired"],
     run: async (ctx: EngineCtx, event: GateEvent): Promise<{ skipped?: string; queued?: number | null }> => {
-      // an outside agent asked its person (docs/ask-the-person.md): no turn here waits on it, and its answer is the outside agent's to take (modules/mcp)
-      if (event.payload.askedBy !== undefined) return { skipped: "outside_ask" };
+      // an outside agent asked its person (docs/ask-the-person.md): no turn here waits on it, and its answer is the outside agent's to take (modules/mcp). An agent in a chat may ask its person too, and that turn does wait
+      if (event.payload.askedBy !== undefined && !turnWaits(ctx, event.payload.taskId)) return { skipped: "outside_ask" };
       let engine;
       try {
         engine = boundEngine(ctx);
@@ -58,12 +67,7 @@ export const gateResumeConsumers = {
         return { queued: engine.resume(event.payload.taskId, { approved }) };
       }
       // only a turn that parked on this hold (an API engine's) is resumed here; a CLI engine's held call over MCP ended its turn, and engine.hold_answered wakes it with the answer (held-notes.ts)
-      try {
-        if (ctx.db.all("SELECT 1 AS x FROM engine_waits WHERE task_id = ?", event.payload.taskId).length === 0)
-          return { skipped: "no_parked_turn" };
-      } catch {
-        /* the table is made with the first parked turn */ return { skipped: "no_parked_turn" };
-      }
+      if (!turnWaits(ctx, event.payload.taskId)) return { skipped: "no_parked_turn" };
       let result: { ok: boolean; content: unknown } | undefined;
       if (approved) {
         try {

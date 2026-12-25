@@ -1,6 +1,7 @@
-// Handler table of the import module: all 22 capabilities of manifests/import.ts. The five parsers and suggest_mapping are in parse.ts, preview in preview.ts, commit in commit.ts and the
+// Handler table of the import module: all 23 capabilities of manifests/import.ts. The five parsers and suggest_mapping are in parse.ts, preview in preview.ts, commit in commit.ts and the
 // reads, discard and the CSV template in session.ts; the local coding sessions (import, list, read, continue, rename, archive, delete) in sessions.ts, and what the owner's AI understood from them in learn.ts.
 import { commit } from "./commit.ts";
+import { sessionsImportFolder } from "./folder.ts";
 import { sessionsLearn, sessionsOldWork, sessionsSettleWork } from "./learn.ts";
 import { parseAirtable, parseCsv, parseExcel, parseGoogleSheets, parseNotion, suggestMapping } from "./parse.ts";
 import { preview } from "./preview.ts";
@@ -31,6 +32,7 @@ export const handlers = {
   "sessions.list": sessionsList,
   "sessions.get": sessionsGet,
   "sessions.import": sessionsImport,
+  "sessions.import_folder": sessionsImportFolder,
   "sessions.continue": sessionsContinue,
   "sessions.rename": sessionsRename,
   "sessions.archive": sessionsArchive,

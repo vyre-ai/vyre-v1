@@ -11,11 +11,15 @@ import {
   seedManifestTypes,
   trashedCount,
 } from "../projections.ts";
+import { originsOf } from "../origins.ts";
+import type { Origins } from "../origins.ts";
 import type { FieldDefT, Label, SchemaCtx, SchemaDeps, TypeDefT } from "../projections.ts";
 
 export interface TypeDetail extends Omit<TypeDefT, "scope"> {
   system: boolean;
   scope?: string;
+  /** which table and which columns these really are, when asked */
+  origins?: Origins;
 }
 export interface ViewRow {
   viewId: string;
@@ -49,7 +53,7 @@ export interface GapRule {
 }
 
 export interface DescribeHandlers {
-  "schema.describe"(ctx: SchemaCtx, input: { type?: string }): Promise<{ types: TypeDetail[] }>;
+  "schema.describe"(ctx: SchemaCtx, input: { type?: string; origins?: boolean }): Promise<{ types: TypeDetail[] }>;
   "schema.types.list"(
     ctx: SchemaCtx,
     input: {
@@ -255,12 +259,21 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
   return {
     "schema.describe": async (ctx, input) => {
       const defs = await ready();
+      const from = input.origins === true ? originsOf(tx, defs) : undefined;
+      const told = (d: TypeDefT): TypeDetail => {
+        const out = shown(ctx, d);
+        if (!from) return out;
+        const o = from.get(d.key);
+        // a column the caller is not shown is not named here either
+        const fields = Object.fromEntries(Object.entries(o?.fields ?? {}).filter(([k]) => out.fields.some((f) => f.key === k)));
+        return { ...out, origins: { ...(o?.table !== undefined ? { table: o.table } : {}), fields } };
+      };
       if (input.type !== undefined) {
         const d = need(ctx, defs, input.type);
         mustSee(ctx, d.key);
-        return { types: [shown(ctx, d)] };
+        return { types: [told(d)] };
       }
-      return { types: visible(ctx, defs).map((d) => shown(ctx, d)) };
+      return { types: visible(ctx, defs).map(told) };
     },
 
     "schema.types.list": async (ctx, input) => {

@@ -35,7 +35,7 @@ import { shortResult } from "../tools/short-result.ts";
 import { turnSaidOf } from "../tools/turn-start.ts";
 import { searchTools } from "../tools/access.ts";
 import { HostError } from "../../../host/src/routes/errors.ts";
-import { heldCard, workCardOf } from "../tools/work-cards.ts";
+import { heldCardNamed, workCardOf } from "../tools/work-cards.ts";
 import { agentAllows } from "../tools/access.ts";
 import { builtinRefused, builtinsOff } from "../tools/builtins.ts";
 import type { McpCaller, McpChange, McpHttpRequest, McpHttpResponse, McpServer, McpServerDeps } from "./types.ts";
@@ -151,6 +151,7 @@ const ENGINE_PRELOAD: readonly string[] = [
   "task_ask",
   "models_for_helpers",
   "helper_note",
+  "schema_apply",
 ]; // and who is in, and a message to a teammate (lane l-agentdm), and the two a helper hands in or asks with, so it never has to search for them
 
 interface Session {
@@ -617,7 +618,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         cap: out.of?.cap ?? t.cap,
         threadId,
         taskId: out.taskId,
-        card: heldCard(out.of?.cap ?? t.cap, out.taskId, out.of?.input ?? args),
+        card: await heldCardNamed(out.of?.cap ?? t.cap, out.taskId, out.of?.input ?? args, () => tablesNow(s, traceId)),
       });
       const structured = {
         held: true,
@@ -640,6 +641,16 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
    * Ask the person (docs/ask-the-person.md): what only a person does here waits for the person this agent acts for, as an Approve task in Needs you and a card in the chat it works in. The pipeline
    * checks that person's own access first and refuses when they cannot do it either. On their yes it runs as them, once, with exactly this input, and the answer comes back through agents_next.
    */
+  /** The tables as the agent may read them, for the names on its card. */
+  async function tablesNow(s: Session, traceId: string): Promise<unknown> {
+    const out = await Promise.race([
+      s.invoke("schema.describe", {}, { space: s.caller.space, principal: s.caller.principal, actingFor: s.ctx.asker, origin: "mcp", trace: s.ctx.trace ?? { traceId, spanId: hex(8) } }),
+      s.gone,
+    ]);
+    if (out === "gone" || out.status !== "ok") throw new Error("the tables could not be read");
+    return out.output;
+  }
+
   async function askThePerson(
     s: Session,
     t: ToolDef,
@@ -690,7 +701,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         cap: t.cap,
         threadId,
         taskId: out.taskId,
-        card: repeat ? null : { ...heldCard(t.cap, out.taskId, args), lead: "Asks you" },
+        card: repeat ? null : { ...(await heldCardNamed(t.cap, out.taskId, args, () => tablesNow(s, traceId))), lead: "Asks you" },
       });
       const structured = {
         held: true,

@@ -346,11 +346,8 @@ export async function stream(ctx: CompCtx, input: { agentId: string }) {
   } catch (e) {
     refuse(ctx, e);
   }
-  // the person at the controls opening the view is using the hold; a service that restarted is told about it again
-  if (heldBy(ctx, pid) === person) {
-    touchHold(ctx, pid, person);
-    await currentHold(ctx, sb, pid);
-  }
+  // a service that restarted is told about the hold again. Opening a view is not a press (a lost line opens it again by itself): the open view counts in currentHold, for a while
+  if (heldBy(ctx, pid) === person) await currentHold(ctx, sb, pid);
   // a person who holds the controls gets a ticket that carries their input; anyone else only frames
   const row = await rowOf(ctx, sb, pid, access);
   const t = await mintTicket(ctx.db, row.takeoverBy === person ? "takeover" : "stream", pid, person, ctx.now());
@@ -434,7 +431,6 @@ export async function browserStreamOpen(
   if (!target.ws || !target.url) return null;
   let holds = heldBy(ctx, who.computerId) === who.personId;
   if (holds) {
-    touchHold(ctx, who.computerId, who.personId);
     holds = (await currentHold(ctx, sb, who.computerId))?.personId === who.personId;
   }
   return { url: target.url, ws: target.ws, personId: who.personId, input: who.kind === "takeover" && holds };

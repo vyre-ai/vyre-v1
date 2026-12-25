@@ -74,6 +74,10 @@ type Out = {
         options?: Record<string, unknown>;
       }>;
     version: number;
+    origins?: {
+      table?: string;
+      fields: Record<string, string>;
+    };
   };
 };
 ```
@@ -129,6 +133,10 @@ type Out = {
       "icon": "example",
       "key": "contact",
       "label": "public",
+      "origins": {
+        "fields": {},
+        "table": "example"
+      },
       "ownerField": "phone",
       "plural": "example",
       "retention": "example",

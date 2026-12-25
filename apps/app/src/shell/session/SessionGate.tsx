@@ -843,6 +843,7 @@ function DesktopJoinScreen({
           ...(sso ? { ssoProvider: sso } : {}),
           open: (token) => open({ baseUrl: route.address, token }),
           getSpace: (token) => authenticatedSpace(route.address, token),
+          callAs: (token) => createCapCaller({ baseUrl: route.address, token: () => token }),
         });
         if (values.ai.choice === "key" || values.ai.choice === "sub") setSetup({ stored, ai: values.ai });
         else onSignedIn(stored);
@@ -934,6 +935,7 @@ function DesktopJoinScreen({
         ...(sso ? { ssoProvider: sso } : {}),
         open: (token) => open({ baseUrl: route.address, token }),
         getSpace: (token) => authenticatedSpace(route.address, token),
+        callAs: (token) => createCapCaller({ baseUrl: route.address, token: () => token }),
         carry: c.carry,
       });
       const remembered: StoredSession = { ...stored, username: c.username, displayName: c.name };

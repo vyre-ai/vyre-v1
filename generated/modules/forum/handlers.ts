@@ -14,6 +14,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "forum.post": Handler<"forum.post", X>;
   "forum.react": Handler<"forum.react", X>;
   "forum.reply": Handler<"forum.reply", X>;
+  "forum.show": Handler<"forum.show", X>;
   "forum.take_skill": Handler<"forum.take_skill", X>;
   "forum.topics": Handler<"forum.topics", X>;
 }

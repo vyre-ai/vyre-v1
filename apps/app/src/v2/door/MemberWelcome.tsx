@@ -9,6 +9,7 @@ import { useOptionalShellRuntime } from "../../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../../shell/providers/runtime.tsx";
 import { browserStore, spaceAddress } from "../../shell/session/stored.ts";
 import { V2Surface } from "../V2Surface.tsx";
+import { oldChats } from "./old-chats.ts";
 import { createWelcomeEnv } from "./welcome-env.ts";
 
 const copyText = createCopy();
@@ -38,6 +39,7 @@ function memberEnv(rt: ShellRuntime, from: Saved): Env {
     claim: async () => undefined,
     signIn: async () => "ok",
     copy: copyText,
+    chats: oldChats(store, rt.space.id, () => rt.me.id),
   });
   // its own note, by person: the claim's note is the Space's, and two people may use one device
   return { ...env, saved: async () => from, save: async (s) => void store?.setItem(noteKey(rt), JSON.stringify(s)) };
@@ -56,6 +58,8 @@ export function MemberWelcome({ reg, onReady, children }: { reg: Registry; onRea
         if (gone || !answer) return;
         const has = !!(answer as { agentId?: unknown }).agentId;
         const note = halfWay(rt);
+        // the page asks for the welcome's file up front until this is set (host/src/routes/app-hints.ts)
+        if (has) browserStore()?.setItem("vyre.has-agent", "1");
         // with no agent there is nothing to go on with: whatever a note names is gone. The steps are those of somebody just invited, so what they do is asked, or what Memory says is shown
         if (!has) setEnv(memberEnv(rt, { at: "face", facts: { how: "invited", name: rt.me.name } }));
         else if (note) setEnv(memberEnv(rt, note));

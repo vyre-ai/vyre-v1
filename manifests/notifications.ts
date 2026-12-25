@@ -67,6 +67,7 @@ const kindKey = t.enm(
   "task.unseen",
   "task.waiting",
   "task.due",
+  "task.reminder",
   "machine.alert",
   "license.reminder",
   "numbers.review",
@@ -215,6 +216,7 @@ export default defineManifest({
     notif("task.unseen", "interrupt", "chats", '{{from}} has not seen: {{title}}', { agentRateKey: "agent_interrupt", pushTitle: "{{space}} needs you", actions: [{ label: "Open", cap: "tasks.act" }] }),
     notif("task.waiting", "interrupt", "chats", "Still waiting on you: {{title}}", { pushTitle: "{{space}} needs you", actions: [{ label: "Open", cap: "tasks.act" }] }),
     notif("task.due", "badge", "chats", "{{when}}: {{title}}", { actions: [{ label: "Open", cap: "tasks.act" }] }),
+    notif("task.reminder", "interrupt", "chats", "Reminder: {{title}}", { pushTitle: "{{space}} reminder", respectHours: false, actions: [{ label: "Open", cap: "tasks.act" }] }),
     notif("reply.followed", "badge", "inbox", "New reply on {{where}}"),
     notif("agent.task_finished", "badge", "chats", "{{agent}} finished: {{title}}", {
       agentRateKey: "agent_interrupt",

@@ -107,12 +107,20 @@ button.l-call:where(.v2-ledger,.v2-ledger *){width:100%}button.l-call:hover:wher
 .l-row:where(.v2-ledger,.v2-ledger *) .cn .l-bar{width:100%}
 .l-row:where(.v2-ledger,.v2-ledger *) .tm{font-size:12.5px;color:var(--ink3);text-align:right;white-space:nowrap}
 .l-row:where(.v2-ledger,.v2-ledger *) .gl{font-size:12.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a person: their letters, as on the Forum */
+.vfp:where(.v2-ledger,.v2-ledger *),.l-row:where(.v2-ledger,.v2-ledger *) .tt .vfp{--s:16px;--c:var(--ink3);display:grid;flex:none;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:var(--act-ink);margin:0;font-size:calc(var(--s) * .5);font-weight:600;line-height:1}
+.v2-ledger.dark .vfp,.v2-ledger.dark .l-row .tt .vfp{color:var(--ink)}
+/* real work: how the task stands in place of the goal and the bar */
+.l-row.plain:where(.v2-ledger,.v2-ledger *){grid-template-columns:minmax(0,1fr) 110px 74px}.l-row:where(.v2-ledger,.v2-ledger *) .cn.bad{color:var(--red);font-weight:600}
+.l-call.plain:where(.v2-ledger,.v2-ledger *){grid-template-columns:18px minmax(0,1fr) 62px}.l-call.plain:where(.v2-ledger,.v2-ledger *) .app,.l-call.plain:where(.v2-ledger,.v2-ledger *) .vd{display:none}
 
 @container (max-width:560px){
   .l-pane:where(.v2-ledger,.v2-ledger *){padding:20px 18px 48px}
   .l-out:where(.v2-ledger,.v2-ledger *) b{font-size:21px}
   .l-call:where(.v2-ledger,.v2-ledger *){grid-template-columns:18px minmax(0,1fr) auto;grid-template-areas:"m what vd" ". app tm";row-gap:2px;padding:10px 0}
   .l-call:where(.v2-ledger,.v2-ledger *) .m{grid-area:m;align-self:start;padding-top:3px}.l-call:where(.v2-ledger,.v2-ledger *) .what{grid-area:what}.l-call:where(.v2-ledger,.v2-ledger *) .vd{grid-area:vd}.l-call:where(.v2-ledger,.v2-ledger *) .app{grid-area:app}.l-call:where(.v2-ledger,.v2-ledger *) .tm{grid-area:tm}
+  .l-call.plain:where(.v2-ledger,.v2-ledger *){grid-template-columns:18px minmax(0,1fr) auto;grid-template-areas:"m what tm"}
+  .l-row.plain:where(.v2-ledger,.v2-ledger *){grid-template-columns:minmax(0,1fr) auto}
   .l-res:where(.v2-ledger,.v2-ledger *) .l-call{grid-template-columns:18px minmax(0,1fr) auto}
   .l-less:where(.v2-ledger,.v2-ledger *){margin-left:28px}
   .l-les:where(.v2-ledger,.v2-ledger *){grid-template-columns:minmax(0,1fr) 14px;row-gap:3px}.l-les:where(.v2-ledger,.v2-ledger *) .held{grid-column:1;text-align:left;grid-row:2}.l-les:where(.v2-ledger,.v2-ledger *) .go{grid-row:1;grid-column:2}

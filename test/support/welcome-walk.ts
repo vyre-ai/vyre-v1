@@ -8,13 +8,13 @@ export const PASSWORD = "fixture welcome password123";
 const SHOTS = process.env["VYRE_WELCOME_SHOTS"] ?? "shots-evidence/welcome";
 export type Page = import("playwright-core").Page;
 
-export async function open(t: import("node:test").TestContext) {
+export async function open(t: import("node:test").TestContext, kind?: "personal") {
   const env = await browserOrSkip();
   if (typeof env === "string") {
     t.skip(env);
     return null;
   }
-  const space = await bootFreshSpace(undefined, true);
+  const space = await bootFreshSpace(kind, true);
   const web = await edge(env.dist, space.url);
   const browser = await env.chromium.launch({ executablePath: env.exe, args: ["--no-sandbox"] });
   t.after(async () => {

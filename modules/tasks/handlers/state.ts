@@ -46,6 +46,7 @@ import { askTheirWay, keepsPerson, makersWork, ownWork } from "./own-work.ts";
 import { addFailure, FAILURE_OF, isFailureNote } from "./failures.ts";
 import { checkProof } from "./proof.ts";
 import { REQUEST_NOTE } from "./resume.ts";
+import { markReminder } from "./clock.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
@@ -588,6 +589,7 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   if (kind === "approve" && !approver) approver = assigned;
   if (kind === "review" && !reviewer) reviewer = assigned;
   checkSlots(ctx, kind, { assigned, reviewer, approver }, policy);
+  const reminded = input.remind === true ? remindedPerson(ctx, assigned, input.due) : undefined;
   const resp = await responsibleFor(ctx, assigned);
   await checkOutside(ctx, [assigned, reviewer, approver]);
   await refuseClosedTask(ctx, [assigned, reviewer, approver], input);
@@ -742,6 +744,7 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   together(ctx, () => {
     keepRead(ctx, t.id);
     touch(ctx, ctx.db, t);
+    if (reminded !== undefined) markReminder(ctx, t.id, reminded);
 
     const by = ctx.principal.id;
     emitTask(
@@ -1381,6 +1384,16 @@ export const BATON_ACTING_FOR = "baton.acting_for";
 /** The server's line on a task that waits for a person's yes (the engine's task baton writes it). */
 export const BATON_WAITING = "baton.waiting";
 const isPersonId = (v: unknown): v is string => typeof v === "string" && v.startsWith("usr_");
+
+/** Who a reminder rings: only the person who asks for it, at a time that is still ahead. Refused otherwise, so nobody is told it is set when it is not. */
+function remindedPerson(ctx: TasksCtx, assigned: Assignee, due: unknown): string {
+  const asking = ctx.principal.kind === "agent" ? ctx.actingFor : ctx.principal.id;
+  if (assigned.kind !== "person" || assigned.id !== asking || !isPersonId(asking))
+    raise(ctx, "validation.precondition_failed", "A reminder is only for the person who asks for it. Make an ordinary task for anybody else.", { reason: "remind_self_only" });
+  if (typeof due !== "number" || due <= ctx.now())
+    raise(ctx, "validation.precondition_failed", "No reminder is set: give a time that is still ahead.", { reason: "remind_time_passed" });
+  return asking;
+}
 
 /** Who may write baton.owner: the server, or a person naming themselves. An agent, an Automation's service or a form never names a person, so nobody's authority is taken without their act. */
 export function mayNameBatonOwner(ctx: TasksCtx, value: string): boolean {

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { bindFill, bindKit, bindPersonalChrome, forgetSecrets } from "../projections.ts";
 import type { PersonalChrome } from "../projections.ts";
 import { bindSpaceBrowser } from "../sbrowser/port.ts";
+import { reconcileClaims } from "../sbrowser/room.ts";
 import { resetAgentInfo } from "../sbrowser/agentinfo.ts";
 import type { BrowserAnswer, BrowserToolCall, SpaceBrowser } from "../sbrowser/port.ts";
 import { PROFILE_ID as BROWSERD_PROFILE_ID } from "../../../images/space-browser/browserd/profiles.ts";
@@ -886,6 +887,66 @@ test("an abandoned takeover ends by itself after 15 minutes with a plain line; o
     );
     ag.advance(6 * 60_000);
     assert.equal((await tool["computers.chrome.state"]!(ag.ctx, {})).url, "https://example.com/");
+  } finally {
+    off();
+  }
+});
+
+test("a takeover whose page was closed ends on the half-minute check, with nobody calling on the browser at all", async () => {
+  const b = holdingBrowser();
+  try {
+    const ag = harness({ principal: { kind: "agent", id: "agt_dex" }, actingFor: DANA });
+    ag.clock.t = Date.now();
+    const dana = asPerson(ag, { kind: "person", id: DANA }, { respond: shareAs("space") });
+    await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_dex" });
+    ag.advance(14 * 60_000);
+    await reconcileClaims(ag.ctx, b.sb, { force: true });
+    assert.equal(b.held.get("agt_dex"), DANA, "not yet");
+    ag.advance(2 * 60_000);
+    await reconcileClaims(ag.ctx, b.sb, { force: true });
+    assert.equal(b.held.has("agt_dex"), false, "the agent has its browser back though nobody pressed or asked");
+  } finally {
+    off();
+  }
+});
+
+test("an open page nobody has touched keeps a takeover for 45 minutes and no longer: the agent is back within the hour", async () => {
+  const b = holdingBrowser();
+  try {
+    const ag = harness({ principal: { kind: "agent", id: "agt_dex" }, actingFor: DANA });
+    ag.clock.t = Date.now();
+    const dana = asPerson(ag, { kind: "person", id: DANA }, { respond: shareAs("space") });
+    await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_dex" });
+    b.holderWatch(1);
+    for (let i = 0; i < 44; i++) {
+      ag.advance(60_000);
+      await reconcileClaims(ag.ctx, b.sb, { force: true });
+    }
+    assert.equal(b.held.get("agt_dex"), DANA, "still theirs");
+    for (let i = 0; i < 17; i++) {
+      ag.advance(60_000);
+      await reconcileClaims(ag.ctx, b.sb, { force: true });
+    }
+    assert.equal(b.held.has("agt_dex"), false, "an hour without a press: given back");
+  } finally {
+    off();
+  }
+});
+
+test("an untouched page whose line drops and connects again does not count as a press: given back within the hour", async () => {
+  const b = holdingBrowser();
+  try {
+    const ag = harness({ principal: { kind: "agent", id: "agt_dex" }, actingFor: DANA });
+    ag.clock.t = Date.now();
+    const dana = asPerson(ag, { kind: "person", id: DANA }, { respond: shareAs("space") });
+    await tool["computers.browser.take_over"]!(dana.ctx, { agentId: "agt_dex" });
+    b.holderWatch(1);
+    for (let i = 1; i <= 61; i++) {
+      ag.advance(60_000);
+      if (i % 10 === 0 && b.held.has("agt_dex")) await tool["computers.browser.stream"]!(dana.ctx, { agentId: "agt_dex" });
+      await reconcileClaims(ag.ctx, b.sb, { force: true });
+    }
+    assert.equal(b.held.has("agt_dex"), false);
   } finally {
     off();
   }

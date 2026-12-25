@@ -15,5 +15,6 @@ Area: comms. Risk: medium. Applies to: inbox, mailbox.
 ## Capabilities that need it
 
 - esign.cancel
+- esign.invite_next
 - esign.remind
 - esign.send

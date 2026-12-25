@@ -65,6 +65,8 @@ export interface DiffItem {
   summary: string;
   destructive: boolean;
   affectedRows: number;
+  /** field.retype only: how many of those values do not fit the new kind and are emptied */
+  lost?: number;
   copiedToTrash: boolean;
 }
 export interface DiffProblem {
@@ -304,6 +306,26 @@ interface Plan {
   dropped: Set<string>;
   labelChanges: { type: string; field?: string; from: Label; to: Label }[];
   lost: number;
+}
+
+/**
+ * What one change does to the values of one row, on top of the changes before it in the same call. The preview and the change itself both go through here, so the preview counts exactly the values that go.
+ * Answers the value that was there and whether it is still there afterwards; null when this change does not touch the row.
+ */
+function moveValue(e: Effect, row: Record<string, unknown>): { was: unknown; fits: boolean; wrote: string[] } | null {
+  if (e.k === "seal" || e.k === "dropType") return null;
+  const key = e.k === "rename" ? e.from : e.field;
+  const was = row[key];
+  if (was === undefined || was === null) return null;
+  row[key] = null;
+  if (e.k === "drop") return { was, fits: false, wrote: [key] };
+  if (e.k === "rename") {
+    row[e.to] = was;
+    return { was, fits: true, wrote: [key, e.to] };
+  }
+  const c = convertValue(e.from, e.to, was);
+  if (c.ok) row[key] = c.value;
+  return { was, fits: c.ok, wrote: [key] };
 }
 
 const titleCase = (s: string): string => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -595,7 +617,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
   const add = (
     op: SchemaOp,
     summary: string,
-    o: { destructive?: boolean; rows?: number; field?: string } = {},
+    o: { destructive?: boolean; rows?: number; lost?: number; field?: string } = {},
   ): void => {
     plan.items.push({
       itemKey: keyOf({ ...op, ...(o.field !== undefined ? { field: o.field } : {}) }),
@@ -605,6 +627,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
       summary,
       destructive: o.destructive === true,
       affectedRows: o.rows ?? 0,
+      ...(o.lost !== undefined ? { lost: o.lost } : {}),
       copiedToTrash: o.destructive === true,
     });
   };
@@ -836,7 +859,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
           if (f.label !== from.label)
             plan.labelChanges.push({ type: t.key, field: f.key, from: from.label ?? t.label, to: f.label ?? t.label });
           if (f.unique && hasDuplicates(deps, t.key, f.key)) no(`${f.key} has duplicate values`);
-          const rows = countValues(deps, t.key, f.key);
+          let rows = countValues(deps, t.key, f.key);
           if (sealing) {
             plan.effects.push({ k: "seal", type: t.key, field: f.key, from, to });
             plan.touched.add(t.key);
@@ -847,25 +870,26 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
             );
             break;
           }
+          const change: Effect = { k: "retype", type: t.key, field: f.key, from, to };
+          const earlier = plan.effects.filter((e) => e.type === t.key);
           let lost = 0;
-          if (rows) {
-            let cursor: string | undefined;
-            do {
-              const page = await deps.store.query(t.key, { page: { limit: 500, ...(cursor ? { cursor } : {}) } });
-              for (const r of page.rows) {
-                const v = r.data[f.key];
-                if (v !== undefined && v !== null && !convertValue(from, to, v).ok) lost++;
-              }
-              cursor = page.next_cursor;
-            } while (cursor);
+          if (before.has(t.key) && (rows || earlier.length)) {
+            rows = 0;
+            await eachRow(deps, t.key, async (r) => {
+              const row = { ...r.data };
+              for (const e of earlier) moveValue(e, row);
+              const moved = moveValue(change, row);
+              if (moved) rows++;
+              if (moved && !moved.fits) lost++;
+            });
           }
           plan.lost += lost;
-          plan.effects.push({ k: "retype", type: t.key, field: f.key, from, to });
+          plan.effects.push(change);
           plan.touched.add(t.key);
           add(
             op,
             `Change ${f.title} of ${t.title} from ${from.type} to ${toType}${lost ? ` (${lost} value${lost === 1 ? "" : "s"} cannot convert and are cleared)` : ""}`,
-            { destructive: true, rows },
+            { destructive: true, rows, lost },
           );
           break;
         }
@@ -1218,22 +1242,12 @@ async function execute(
     effs.forEach((_e, i) => kept.set(i, {}));
     await eachRow(deps, k, async (r) => {
       const patch: Record<string, unknown> = {};
+      const row = { ...r.data };
       effs.forEach((e, i) => {
-        if (e.k === "drop" || e.k === "retype") {
-          const v = r.data[e.field];
-          if (v === undefined || v === null) return;
-          kept.get(i)![r.id] = v;
-          if (e.k === "drop") patch[e.field] = null;
-          else {
-            const c = convertValue(e.from, e.to, v);
-            patch[e.field] = c.ok ? c.value : null;
-          }
-        } else if (e.k === "rename") {
-          const v = r.data[e.from];
-          if (v === undefined || v === null) return;
-          patch[e.to] = v;
-          patch[e.from] = null;
-        }
+        const done = moveValue(e, row);
+        if (!done) return;
+        if (e.k !== "rename") kept.get(i)![r.id] = done.was;
+        for (const key of done.wrote) patch[key] = row[key];
       });
       if (Object.keys(patch).length) await store.update(k, r.id, patch, r.version);
     });

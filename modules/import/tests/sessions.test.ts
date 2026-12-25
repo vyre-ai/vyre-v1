@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { codeOf, harness } from "../fixtures/harness.ts";
+import { codeOf, harness, SPACE } from "../fixtures/harness.ts";
 import {
   sessionsArchive,
   sessionsContinue,
@@ -605,7 +605,226 @@ test("a Space that takes no chats refuses them before any of their words are rea
   const h = harness();
   h.world.handlers["spaces.matrix"] = () => ({ kind: "team", features: [] });
   let reads = 0;
-  const session = { sourceSessionId: "s", startedAt: 1, messages: [{ sourceMessageId: "m", role: "user", at: 1, get text() { reads++; return "words"; } }] };
+  const session = {
+    sourceSessionId: "s",
+    startedAt: 1,
+    messages: [
+      {
+        sourceMessageId: "m",
+        role: "user",
+        at: 1,
+        get text() {
+          reads++;
+          return "words";
+        },
+      },
+    ],
+  };
   await assert.rejects(sessionsImport(h.ctx, { ...payload, sessions: [session] }));
   assert.equal(reads, 0);
+});
+
+interface Brought {
+  sessions: Array<{ conversationId: string; destination: { kind: "project"; projectId: string } | { kind: "imported_sessions" } }>;
+}
+
+/** One chat from each folder, brought in one after another; what became of each, and the names of the projects made. */
+async function fromFolders(...repos: Array<{ root: string; remote?: string }>) {
+  const h = harness();
+  const went: string[] = [];
+  for (const [i, repo] of repos.entries()) {
+    const r = (await sessionsImport(h.ctx, {
+      ...payload,
+      sessions: [{ ...payload.sessions[0]!, sourceSessionId: `chat-${i}`, repo }],
+    })) as Brought;
+    const d = r.sessions[0]!.destination;
+    went.push(d.kind === "project" ? d.projectId : "loose");
+  }
+  return { went, titles: h.only("projects.create").map((c) => String(c.input.title)) };
+}
+
+test("a folder that was never put on a git host is a project of its own, and its later chats join it", async () => {
+  const { went, titles } = await fromFolders({ root: "/Users/dana/Work/shop" }, { root: "/Users/dana/Work/shop/" });
+  assert.deepEqual(titles, ["shop"]);
+  assert.notEqual(went[0], "loose");
+  assert.equal(went[1], went[0]);
+});
+
+test("the home folder, a temporary folder and an app's own sandbox are not projects, with or without a remote", async () => {
+  const roots = [
+    "/",
+    "/Users/dana",
+    "/Users/dana/",
+    "/home/dana",
+    "/root",
+    "C:\\Users\\dana",
+    "/tmp/x",
+    "/private/tmp/x",
+    "/var/folders/ab/x",
+    "/sessions/brave-fox",
+  ];
+  const { went, titles } = await fromFolders(
+    ...roots.flatMap((root) => [{ root }, { root, remote: "git@github.com:acme/dotfiles.git" }]),
+  );
+  assert.deepEqual([...new Set(went)], ["loose"]);
+  assert.deepEqual(titles, []);
+});
+
+test("a folder below a Linux or Windows home is a project", async () => {
+  const { titles } = await fromFolders({ root: "/home/dana/shop" }, { root: "C:\\Users\\dana\\site" });
+  assert.deepEqual(titles, ["shop", "site"]);
+});
+
+test("a copy that Claude Code made to work in belongs to its project", async () => {
+  for (const remote of [{}, { remote: "git@github.com:acme/shop.git" }]) {
+    const { went, titles } = await fromFolders(
+      { root: "/Users/dana/Work/shop", ...remote },
+      { root: "/Users/dana/Work/shop/.claude/worktrees/fix-1", ...remote },
+    );
+    assert.equal(went[1], went[0]);
+    assert.deepEqual(titles, ["shop"]);
+  }
+});
+
+test("two folders with one name are two projects that can be told apart", async () => {
+  const { went, titles } = await fromFolders({ root: "/Users/dana/Work/site" }, { root: "/Users/dana/Private/site" });
+  assert.notEqual(went[1], went[0]);
+  assert.deepEqual(titles, ["site", "site (Private)"]);
+});
+
+test("a folder keeps its project when it gets a remote later, and when the remote is gone", async () => {
+  const bare = { root: "/Users/dana/Work/shop" };
+  const hosted = { ...bare, remote: "git@github.com:acme/shop.git" };
+  for (const pair of [
+    [bare, hosted],
+    [hosted, bare],
+  ]) {
+    const { went, titles } = await fromFolders(...pair);
+    assert.equal(went[1], went[0]);
+    assert.equal(titles.length, 1);
+  }
+});
+
+test("the general folders everybody has, temporary folders and Claude Code's own settings are not projects", async () => {
+  const roots = [
+    "/Users/dana/Desktop",
+    "/Users/dana/Downloads/",
+    "/home/dana/Documents",
+    "/Users/dana/.claude",
+    "/Users/dana/.claude/skills",
+    "/root/Downloads",
+    "C:\\Users\\dana\\Desktop",
+    "C:/Users/dana",
+    "C:\\Users\\dana\\AppData\\Local\\Temp\\x1",
+    "C:\\Temp\\x",
+    "D:\\",
+  ];
+  const { went, titles } = await fromFolders(...roots.map((root) => ({ root })));
+  assert.deepEqual([...new Set(went)], ["loose"]);
+  assert.deepEqual(titles, []);
+});
+
+test("a folder inside a general folder, and one that only shares its name, are projects", async () => {
+  const { titles } = await fromFolders(
+    { root: "/Users/dana/Documents/shop" },
+    { root: "C:\\Users\\dana\\Desktop\\site" },
+    { root: "/Users/dana/Work/Downloads" },
+    { root: "/Users/dana/Work/temp" },
+  );
+  assert.deepEqual(titles, ["shop", "site", "Downloads", "temp"]);
+});
+
+test("folders that share their name and the name of the folder they are in still get names of their own", async () => {
+  const { titles } = await fromFolders(
+    { root: "/Users/dana/a/x/site" },
+    { root: "/Users/dana/b/x/site" },
+    { root: "/Users/dana/c/x/site" },
+  );
+  assert.deepEqual(titles, ["site", "site (b/x)", "site (c/x)"]);
+});
+
+test("one folder that had two repositories of one name gives two names", async () => {
+  const root = "/Users/dana/Work/shop";
+  const { titles } = await fromFolders(
+    { root, remote: "git@github.com:acme/shop.git" },
+    { root, remote: "git@github.com:other/shop.git" },
+  );
+  assert.equal(new Set(titles).size, 2);
+});
+
+/** A chat brought in with no folder, continued, and then found again with its folder. `folderId` is where the continued chat stands by then. */
+async function folderLater(folderId?: string, get?: () => unknown) {
+  const h = harness();
+  h.world.handlers["threads.get"] = get ?? ((i) => ({ thread: { threadId: i.threadId, folderId } }));
+  const one = async (repo?: { root: string }) =>
+    (await sessionsImport(h.ctx, { ...payload, sessions: [{ ...payload.sessions[0]!, repo }] })) as Brought;
+  const first = (await one()).sessions[0]!;
+  assert.equal(first.destination.kind, "imported_sessions");
+  const { threadId } = (await sessionsContinue(h.ctx, {
+    conversationId: first.conversationId,
+    destinationScope: "personal",
+    destinationSpaceId: SPACE,
+    agentId: "agt_helper",
+  })) as { threadId: string };
+  const again = await one({ root: "/Users/dana/Work/shop" });
+  return { h, first, threadId, again, filed: h.only("projects.file_chat").map((c) => c.input) };
+}
+
+test("a chat that came in without a project joins it once its folder is known, with the chat continued from it", async () => {
+  const { h, first, threadId, again, filed } = await folderLater();
+  const now = again.sessions[0]!;
+  assert.equal(now.conversationId, first.conversationId);
+  assert.ok(now.destination.kind === "project");
+  assert.deepEqual(filed, [{ projectId: now.destination.projectId, threadId }]);
+  const [row] = h.rows("SELECT projectId, destinationKind, identityKey FROM import_conversation");
+  assert.deepEqual(
+    { ...row },
+    { projectId: now.destination.projectId, destinationKind: "project", identityKey: "folder|/Users/dana/Work/shop" },
+  );
+});
+
+test("a continued chat that its owner put in a folder stays there", async () => {
+  const { again, filed } = await folderLater("fld_mine");
+  assert.equal(again.sessions[0]!.destination.kind, "project");
+  assert.deepEqual(filed, []);
+});
+
+test("a continued chat that is gone does not stop the import", async () => {
+  const { again, filed } = await folderLater(undefined, () => {
+    throw Object.assign(new Error("gone"), { error: { code: "validation.not_found", message: "gone" } });
+  });
+  assert.equal(again.sessions[0]!.destination.kind, "project");
+  assert.deepEqual(filed, []);
+});
+
+test("an archived project keeps the old chat, the live chat stays where it is, and the import goes on", async () => {
+  const h = harness();
+  h.world.handlers["threads.get"] = (i) => ({ thread: { threadId: i.threadId } });
+  const chat = (n: string, root?: string) => ({ ...payload.sessions[0]!, sourceSessionId: n, ...(root ? { repo: { root } } : { repo: undefined }) });
+  const bring = async (...sessions: unknown[]) => (await sessionsImport(h.ctx, { ...payload, sessions })) as Brought;
+  const first = (await bring(chat("one"))).sessions[0]!;
+  await sessionsContinue(h.ctx, { conversationId: first.conversationId, destinationScope: "personal", destinationSpaceId: SPACE, agentId: "agt_helper" });
+  h.world.handlers["projects.file_chat"] = () => {
+    throw Object.assign(new Error("archived"), { error: { code: "validation.precondition_failed", message: "archived" } });
+  };
+  const again = await bring(chat("one", "/Users/dana/Work/shop"), chat("two", "/Users/dana/Work/shop"));
+  assert.deepEqual(again.sessions.map((s) => s.destination.kind), ["project", "project"]);
+});
+
+test("a project in the trash takes no old chats: they come in without one, and join it when it is back", async () => {
+  const h = harness();
+  const chat = (n: string) => ({ ...payload.sessions[0]!, sourceSessionId: n, repo: { root: "/Users/dana/Work/shop" } });
+  const bring = async (n: string) => ((await sessionsImport(h.ctx, { ...payload, sessions: [chat(n)] })) as Brought).sessions[0]!.destination;
+  const before = await bring("one");
+  assert.ok(before.kind === "project");
+  const there = h.world.handlers["projects.get"]!;
+  h.world.handlers["projects.get"] = () => {
+    throw Object.assign(new Error("gone"), { error: { code: "validation.not_found", message: "gone" } });
+  };
+  assert.equal((await bring("two")).kind, "imported_sessions");
+  h.world.handlers["projects.get"] = there;
+  const back = await bring("two");
+  assert.ok(back.kind === "project");
+  assert.equal(back.projectId, before.projectId);
+  assert.equal(h.only("projects.create").length, 1);
 });

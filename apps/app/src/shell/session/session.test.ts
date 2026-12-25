@@ -1324,6 +1324,31 @@ test("desktop joining previews first and accepts with a real Space-key bundle", 
   );
 });
 
+// "Remind me at 9" means nine where the person is: joining keeps their computer's time zone as theirs, as setting up does for the owner.
+test("joining a Space saves this computer's time zone as the new person's own", async () => {
+  const route = routeDesktopLink({ action: "join", params: { address: "https://northwind.vyre.run", code: "invite-zone", fp: "f" } });
+  assert.ok(route?.kind === "join");
+  const set: Record<string, unknown>[] = [];
+  const invite = await previewDesktopJoin(route, async () => ({ spaceId: "spc_nw", spaceName: "Northwind", invitedBy: "Maya", role: "Member", expiresAt: 1, fingerprint: "f" }));
+  await acceptDesktopJoin(
+    invite,
+    { username: "dana", displayName: "Dana", password: "a good password", deviceName: "Dana's Mac", ai: { choice: "none" } },
+    {
+      anonymous: async () => ({ personId: "usr_dana", token: "vst_join", sessionId: "ses_join", epoch: 2 }),
+      callAs: (token) => async (cap, input) => {
+        assert.equal(token, "vst_join");
+        if (cap === "settings.get") return { row: { source: "default" } };
+        set.push({ cap, ...input });
+        return {};
+      },
+      open: async () => ({ def: { spaceId: "spc_nw", name: "Northwind" }, me: { id: "usr_dana" }, close: () => undefined }) as never,
+      getSpace: async () => ({ id: "spc_nw", marker: "m" }),
+      persist: () => undefined,
+    },
+  );
+  assert.deepEqual(set, [{ cap: "settings.set", key: "profile.timezone", value: Intl.DateTimeFormat().resolvedOptions().timeZone }]);
+});
+
 test("desktop joining never persists when the post-accept authenticated Space differs from the preview", async () => {
   const route = routeDesktopLink({
     action: "join",

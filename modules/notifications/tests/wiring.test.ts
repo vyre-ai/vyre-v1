@@ -77,7 +77,7 @@ const FILED_DIRECTLY: Record<string, string> = {
   "agent.blocked": "modules/agents/handlers/crud.ts",
   "agent.limit_hit": "modules/automations/schedule/schedule.ts",
   "agent.task_finished": "modules/engine/handlers/extra/turns.ts",
-  "call.ringing": "modules/notifications/handlers/deliver.ts",
+  "call.ringing": "modules/notifications/projections.ts",
   "conversation.reply_received": "modules/notifications/handlers/deliver.ts",
   "thread.replied": "modules/notifications/handlers/deliver.ts",
   "digest.written": "modules/home/handlers/digest.ts",

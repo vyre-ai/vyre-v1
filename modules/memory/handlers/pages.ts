@@ -17,6 +17,7 @@ import {
 } from "../pages.ts";
 import type { Page, PageKind } from "../pages.ts";
 import { factRows } from "../enrich.ts";
+import { INSTRUCTIONS_PAGE } from "../../../lib/project-instructions.ts";
 import { trail } from "../trail.ts";
 import {
   actorOf,
@@ -42,7 +43,11 @@ const pageOut = pageRowOut;
 async function mayView(_ctx: MemCtx, access: Access, p: Page): Promise<boolean> {
   return access.can(p.layer, p.ownerRef, p.agentId, p.projectId, "view");
 }
+/** A person's own page Instructions is told to their agents as words to follow, so no agent and no automation writes it for them: words from a mail or a page could stay in it for good. */
+const ownRules = (ctx: MemCtx, p: Page): boolean =>
+  p.layer === "person" && (ctx.principal.kind === "agent" || ctx.stepRead !== undefined) && subjectKey(p.title) === subjectKey(INSTRUCTIONS_PAGE);
 async function mayEdit(ctx: MemCtx, access: Access, p: Page): Promise<boolean> {
+  if (ownRules(ctx, p)) return false;
   return p.layer === "person"
     ? p.ownerRef === actorOf(ctx)
     : access.can(p.layer, p.ownerRef, p.agentId, p.projectId, "edit");
@@ -53,8 +58,7 @@ function needPage(ctx: MemCtx, id: string): Page {
   if (!p) raise(ctx, "validation.not_found", "There is no such page.", { pageId: id });
   return p;
 }
-async function needView(ctx: MemCtx, id: string): Promise<{ page: Page; access: Access }> {
-  const access = makeAccess(ctx);
+async function needView(ctx: MemCtx, id: string, access = makeAccess(ctx)): Promise<{ page: Page; access: Access }> {
   const page = needPage(ctx, id);
   if (!(await mayView(ctx, access, page))) raise(ctx, "validation.not_found", "There is no such page.", { pageId: id });
   return { page, access };
@@ -78,6 +82,14 @@ const pageTarget = (p: Page): Target => ({
 });
 
 // ---- write
+
+function sameVersion(ctx: MemCtx, page: Page, base: number): void {
+  if (base !== page.version)
+    raise(ctx, "validation.precondition_failed", "Someone changed this page since you opened it.", {
+      pageId: page.id,
+      version: page.version,
+    });
+}
 
 export async function pagePut(
   ctx: MemCtx,
@@ -116,9 +128,11 @@ export async function pagePut(
     const owner = ownerFor(ctx, layer, agentId, projectId);
     page = findPage(ctx, layer, owner, subjectKey(title));
     if (!page) {
-      if (!(await mayEdit(ctx, access, { layer, ownerRef: owner, agentId, projectId } as Page)))
+      if (!(await mayEdit(ctx, access, { layer, ownerRef: owner, agentId, projectId, title } as Page)))
         raise(ctx, "permission.no_grant", "You cannot add to this memory.");
       await refuseWide(ctx, { layer, owner, agentId, projectId });
+      if (input.baseVersion !== undefined && findPage(ctx, layer, owner, subjectKey(title)))
+        raise(ctx, "validation.precondition_failed", "Someone made this page just now."); // while access was looked up
       // the first Notes are version 1 of the page
       page = createPage(
         ctx,
@@ -143,14 +157,11 @@ export async function pagePut(
   if (!(await mayEdit(ctx, access, page))) raise(ctx, "permission.no_grant", "You cannot change this page.");
   if (page.trashedAt !== null)
     raise(ctx, "validation.precondition_failed", "This page is in Trash. Restore it first.", { pageId: page.id });
-  if (!created && input.baseVersion !== undefined && input.baseVersion !== page.version) {
-    raise(ctx, "validation.precondition_failed", "Someone changed this page since you opened it.", {
-      pageId: page.id,
-      version: page.version,
-    });
-  }
+  if (!created && input.baseVersion !== undefined) sameVersion(ctx, page, input.baseVersion);
   if (!created) {
     await refuseWide(ctx, pageTarget(page));
+    // somebody may have saved it while access was looked up
+    if (input.baseVersion !== undefined) sameVersion(ctx, needPage(ctx, page.id), input.baseVersion);
     keepSources(ctx, { kind: "page", id: page.id });
   }
   let saved = created ? page : saveNotes(ctx, page, input.notes, { ...(input.reason ? { reason: input.reason } : {}) });
@@ -308,12 +319,13 @@ function factsAbout(ctx: MemCtx, access: Access, p: Page): Promise<Fact[]> {
 
 export async function pageGet(
   ctx: MemCtx,
-  input: { pageId?: string; title?: string; layer?: Layer; agentId?: string; projectId?: string },
+  input: { pageId?: string; title?: string; layer?: Layer; agentId?: string; projectId?: string; threadId?: string },
 ) {
   ensure(ctx.db);
-  const access = makeAccess(ctx);
+  // Vyre reads a page for a chat as the person who asks and names that chat; an agent is held to the chat it is in, whatever it names
+  const access = makeAccess(ctx, ctx.principal.kind !== "agent" && input.threadId ? { thread: input.threadId } : {});
   let page: Page | null = null;
-  if (input.pageId) page = (await needView(ctx, input.pageId)).page;
+  if (input.pageId) page = (await needView(ctx, input.pageId, access)).page;
   else {
     const title = (input.title ?? "").trim();
     if (title === "") raise(ctx, "validation.bad_input", "Name the page by id or title.");
@@ -467,7 +479,7 @@ export async function pageSetVisibility(
   const projectId = input.layer === "project" ? (input.projectId ?? null) : null;
   const owner = ownerFor(ctx, input.layer, agentId, projectId);
   if (page.layer === input.layer && page.ownerRef === owner) return { page: pageOut(page), moved: false };
-  if (!(await mayEdit(ctx, access, { layer: input.layer, ownerRef: owner, agentId, projectId } as Page)))
+  if (!(await mayEdit(ctx, access, { layer: input.layer, ownerRef: owner, agentId, projectId, title: page.title } as Page)))
     raise(ctx, "permission.no_grant", "You cannot add to that memory.");
   if (findPage(ctx, input.layer, owner, subjectKey(page.title)))
     raise(ctx, "validation.precondition_failed", "A page with this title is already there.", { title: page.title });

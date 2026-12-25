@@ -16885,6 +16885,14 @@ export type EsignHookIn = {
 export type EsignHookOut = {
   ok: boolean;
 };
+export type EsignInviteNextIn = {
+  envelopeId: string;
+  pass: string;
+  idempotencyKey: string;
+};
+export type EsignInviteNextOut = {
+  mailed: number;
+};
 export type EsignListIn = {
   recordId?: string;
   fileId?: string;
@@ -19103,6 +19111,7 @@ export type ForumChooseOut = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -19168,6 +19177,7 @@ export type ForumDidOut = {
       mark?: "idea" | "fun";
       body: string;
       more?: string;
+      mayShow?: boolean;
       createdAt: number;
       files?: Array<{
           fileId: string;
@@ -19236,6 +19246,7 @@ export type ForumFeedOut = {
       mark?: "idea" | "fun";
       body: string;
       more?: string;
+      mayShow?: boolean;
       createdAt: number;
       files?: Array<{
           fileId: string;
@@ -19291,6 +19302,7 @@ export type ForumFeedOut = {
           mark?: "idea" | "fun";
           body: string;
           more?: string;
+          mayShow?: boolean;
           createdAt: number;
           files?: Array<{
               fileId: string;
@@ -19370,6 +19382,7 @@ export type ForumGetOut = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -19425,6 +19438,7 @@ export type ForumGetOut = {
       mark?: "idea" | "fun";
       body: string;
       more?: string;
+      mayShow?: boolean;
       createdAt: number;
       files?: Array<{
           fileId: string;
@@ -19480,6 +19494,7 @@ export type ForumGetOut = {
       mark?: "idea" | "fun";
       body: string;
       more?: string;
+      mayShow?: boolean;
       createdAt: number;
       files?: Array<{
           fileId: string;
@@ -19535,6 +19550,7 @@ export type ForumGetOut = {
           mark?: "idea" | "fun";
           body: string;
           more?: string;
+          mayShow?: boolean;
           createdAt: number;
           files?: Array<{
               fileId: string;
@@ -19615,6 +19631,7 @@ export type ForumPostOut = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -19677,6 +19694,7 @@ export type ForumReactOut = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -19749,6 +19767,68 @@ export type ForumReplyOut = {
     mark?: "idea" | "fun";
     body: string;
     more?: string;
+    mayShow?: boolean;
+    createdAt: number;
+    files?: Array<{
+        fileId: string;
+        name: string;
+        mime: string;
+        size: number;
+        image: boolean;
+      }>;
+    skill?: {
+      name: string;
+      description: string;
+      text?: string;
+      results: Array<{
+          model?: string;
+          passed: number;
+          total: number;
+          tried: number;
+          failed: number;
+        }>;
+    };
+    choices?: Array<{
+        text: string;
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+    reactions: Array<{
+        reaction: "thanks" | "agree" | "got_it" | "funny";
+        count: number;
+        mine: boolean;
+        who: Array<string>;
+      }>;
+  };
+};
+export type ForumShowIn = {
+  postId: string;
+};
+export type ForumShowOut = {
+  post: {
+    postId: string;
+    rootId: string;
+    parentId?: string;
+    place: "everyone" | "project" | "me" | "topic";
+    projectId?: string;
+    topic?: {
+      topicId: string;
+      name: string;
+      for: "everyone" | "people" | "me";
+    };
+    by: {
+      kind: "person" | "agent";
+      id: string;
+    };
+    forPerson?: string;
+    model?: string;
+    engine?: string;
+    threadId?: string;
+    mark?: "idea" | "fun";
+    body: string;
+    more?: string;
+    mayShow?: boolean;
     createdAt: number;
     files?: Array<{
         fileId: string;
@@ -32211,6 +32291,7 @@ export type MemoryPageGetIn = {
   layer?: "person" | "agent" | "project" | "space";
   agentId?: string;
   projectId?: string;
+  threadId?: string;
 };
 export type MemoryPageGetOut = {
   page: {
@@ -36014,7 +36095,7 @@ export type NotificationsDigestCollectIn = {
 };
 export type NotificationsDigestCollectOut = {
   items: Array<{
-      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       title: string;
       at: number;
       subject?: {
@@ -36025,19 +36106,19 @@ export type NotificationsDigestCollectOut = {
     }>;
 };
 export type NotificationsKindSetLevelIn = {
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level?: "interrupt" | "badge" | "digest";
   channels?: Array<"desktop" | "phone" | "email">;
 };
 export type NotificationsKindSetLevelOut = {
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level: "interrupt" | "badge" | "digest";
   channels: Array<"desktop" | "phone" | "email">;
 };
 export type NotificationsKindsListIn = Record<string, unknown>;
 export type NotificationsKindsListOut = {
   kinds: Array<{
-      key: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      key: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       level: "interrupt" | "badge" | "digest";
       place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
       title: string;
@@ -36059,7 +36140,7 @@ export type NotificationsListIn = {
 export type NotificationsListOut = {
   notifications: Array<{
       id: string;
-      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+      kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
       level: "interrupt" | "badge" | "digest";
       place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
       title: string;
@@ -36175,7 +36256,7 @@ export type NotificationsRulesSetOut = {
 };
 export type NotificationsSendIn = {
   to: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   subject?: {
     type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
     id: string;
@@ -39790,6 +39871,7 @@ export type RunbooksTargetsOut = {
 };
 export type RunsActivityListIn = {
   scope?: "mine" | "all";
+  finished?: boolean;
   limit?: number;
 };
 export type RunsActivityListOut = {
@@ -39822,7 +39904,9 @@ export type RunsActivityListOut = {
         on?: unknown;
         wokeCount?: number;
       };
+      threadId?: string;
       startedAt: number;
+      endedAt?: number;
       updatedAt: number;
       usdMicros: number;
     }>;
@@ -41538,6 +41622,7 @@ export type SchemaApplyOut = {
       summary: string;
       destructive: boolean;
       affectedRows: number;
+      lost?: number;
       copiedToTrash: boolean;
     }>;
 };
@@ -41561,6 +41646,7 @@ export type SchemaChangesListOut = {
 };
 export type SchemaDescribeIn = {
   type?: string;
+  origins?: boolean;
 };
 export type SchemaDescribeOut = {
   types: Array<{
@@ -41604,6 +41690,10 @@ export type SchemaDescribeOut = {
           options?: Record<string, unknown>;
         }>;
       version: number;
+      origins?: {
+        table?: string;
+        fields: Record<string, string>;
+      };
     }>;
 };
 export type SchemaDiffIn = {
@@ -41627,6 +41717,7 @@ export type SchemaDiffOut = {
       summary: string;
       destructive: boolean;
       affectedRows: number;
+      lost?: number;
       copiedToTrash: boolean;
     }>;
   additive: number;
@@ -41845,6 +41936,10 @@ export type SchemaTypesGetOut = {
         options?: Record<string, unknown>;
       }>;
     version: number;
+    origins?: {
+      table?: string;
+      fields: Record<string, string>;
+    };
   };
 };
 export type SchemaTypesListIn = {
@@ -42145,6 +42240,28 @@ export type SessionsImportOut = {
         scope: "personal";
         spaceId: string;
       };
+    }>;
+};
+export type SessionsImportFolderIn = {
+  consent: {
+    previewedAt: number;
+    confirmedAt: number;
+  };
+  repo?: {
+    remote?: string;
+    root: string;
+  };
+  items: Array<{
+      kind: "instructions" | "memory";
+      name: string;
+      text: string;
+    }>;
+};
+export type SessionsImportFolderOut = {
+  projectId?: string;
+  pages: Array<{
+      title: string;
+      state: "new" | "updated" | "same" | "kept";
     }>;
 };
 export type SessionsLearnIn = Record<string, unknown>;
@@ -48147,6 +48264,7 @@ export type TasksCreateIn = {
     id: string;
   };
   due?: number;
+  remind?: boolean;
   effort?: number;
   priority?: "urgent" | "high" | "normal" | "low";
   labels?: Array<string>;
@@ -57219,6 +57337,7 @@ export interface CapMap {
   "esign.fetch_signed": { in: EsignFetchSignedIn; out: EsignFetchSignedOut };
   "esign.health": { in: EsignHealthIn; out: EsignHealthOut };
   "esign.hook": { in: EsignHookIn; out: EsignHookOut };
+  "esign.invite_next": { in: EsignInviteNextIn; out: EsignInviteNextOut };
   "esign.list": { in: EsignListIn; out: EsignListOut };
   "esign.provider_set": { in: EsignProviderSetIn; out: EsignProviderSetOut };
   "esign.providers": { in: EsignProvidersIn; out: EsignProvidersOut };
@@ -57332,6 +57451,7 @@ export interface CapMap {
   "forum.post": { in: ForumPostIn; out: ForumPostOut };
   "forum.react": { in: ForumReactIn; out: ForumReactOut };
   "forum.reply": { in: ForumReplyIn; out: ForumReplyOut };
+  "forum.show": { in: ForumShowIn; out: ForumShowOut };
   "forum.take_skill": { in: ForumTakeSkillIn; out: ForumTakeSkillOut };
   "forum.topics": { in: ForumTopicsIn; out: ForumTopicsOut };
   "gate.acts.list": { in: GateActsListIn; out: GateActsListOut };
@@ -58461,6 +58581,7 @@ export interface CapMap {
   "sessions.delete": { in: SessionsDeleteIn; out: SessionsDeleteOut };
   "sessions.get": { in: SessionsGetIn; out: SessionsGetOut };
   "sessions.import": { in: SessionsImportIn; out: SessionsImportOut };
+  "sessions.import_folder": { in: SessionsImportFolderIn; out: SessionsImportFolderOut };
   "sessions.learn": { in: SessionsLearnIn; out: SessionsLearnOut };
   "sessions.list": { in: SessionsListIn; out: SessionsListOut };
   "sessions.old_work": { in: SessionsOldWorkIn; out: SessionsOldWorkOut };
@@ -61547,7 +61668,7 @@ export type NotesUpdatedPayload = {
 export type NotificationCappedPayload = {
   person: string;
   agentId: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   perHour: number;
 };
 export type NotificationDelegateChangedPayload = {
@@ -61560,7 +61681,7 @@ export type NotificationDelegateChangedPayload = {
 export type NotificationDeliveredPayload = {
   notificationId: string;
   person: string;
-  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
+  kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   level: "interrupt" | "badge" | "digest";
   place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
   subject?: {
@@ -63012,6 +63133,7 @@ export type TaskDuePayload = {
     kind: "person" | "agent" | "group" | "role" | "automation";
     id: string;
   };
+  remind?: boolean;
 };
 export type TaskEscalatedPayload = {
   taskId: string;

@@ -405,7 +405,7 @@ export default defineManifest({
       label: "subject",
     }),
     ev("task.due", "A due date reached its holder: the day it is due began in their time zone, or the time passed", {
-      p: { taskId: id.task, title: t.str(), due: t.ts(), at: t.enm("day", "time"), holder: assignee },
+      p: { taskId: id.task, title: t.str(), due: t.ts(), at: t.enm("day", "time"), holder: assignee, remind: t.opt(t.bool()) },
       subject: ["task", "/taskId"],
       vis: "participants",
       label: "subject",
@@ -447,6 +447,7 @@ export default defineManifest({
         reviewer: t.opt(assignee),
         approver: t.opt(assignee),
         due: t.opt(ms()),
+        remind: t.opt(t.bool({ description: "For 'remind me at 9': notifies at the due time. Only for the person asking, with due still ahead." })),
         effort: t.opt(t.int({ minimum: 0 })),
         priority: t.opt(priority),
         labels: t.opt(t.arr(t.str())),

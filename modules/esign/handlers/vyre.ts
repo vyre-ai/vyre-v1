@@ -5,6 +5,7 @@
 // @reads ../migrations/0002_esign_vyre.sql
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
+import { isHostService } from "../../../lib/trust.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import {
   assertHead,
@@ -35,6 +36,7 @@ import {
 import type { EnvelopeRow, EnvelopeStatus, Pin, ProviderKey } from "./send.ts";
 import type { HttpFn } from "./documenso.ts";
 import { setHostedAccess } from "./providers.ts";
+import { keepAgreed, newToken, openTurn, sha256Hex } from "./tokens.ts";
 import { ensureSeal, fingerprintOf, isSpaceCert } from "./seal.ts";
 import { inspect, sealBytes } from "./pdfseal.ts";
 import { MAX_PAGES, PdfError, embeds, drawable, finalize, pngSize, prepare } from "./pdf.ts";
@@ -82,19 +84,6 @@ type Row = Record<string, unknown>;
 
 // ---- small helpers ------------------------------------------------------------------------------------------
 
-async function sha256Hex(bytes: Uint8Array | string): Promise<string> {
-  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
-  const d = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>));
-  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function newToken(): string {
-  const b = globalThis.crypto.getRandomValues(new Uint8Array(32));
-  let s = "";
-  for (const x of b) s += String.fromCharCode(x);
-  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
 /** Text a signer typed, made safe to sit in a system-voiced line: one line, no markup or link characters, capped. */
 export const plain = (v: string, max = 200): string =>
   v
@@ -108,7 +97,7 @@ export const plain = (v: string, max = 200): string =>
 const bytesOf = (v: unknown): Uint8Array => (v instanceof Uint8Array ? v : new Uint8Array(0));
 const clip = (v: string | undefined, n: number): string | null => (v === undefined || v === "" ? null : v.slice(0, n));
 
-function event(ctx: Ctx, envelopeId: string, idx: number | null, kind: string, v?: Visitor, detail?: string): void {
+export function event(ctx: Ctx, envelopeId: string, idx: number | null, kind: string, v?: Visitor, detail?: string): void {
   ctx.db.run(
     "INSERT INTO esign_event (envelope_id, signer_idx, at, kind, ip, ua, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
     envelopeId,
@@ -121,13 +110,13 @@ function event(ctx: Ctx, envelopeId: string, idx: number | null, kind: string, v
   );
 }
 
-interface SpaceInfo {
+export interface SpaceInfo {
   name: string;
   /** what the seal certificate is made out to: the legal name, else the name */
   legalName: string;
   zone: string;
 }
-async function spaceInfo(ctx: Ctx): Promise<SpaceInfo> {
+export async function spaceInfo(ctx: Ctx): Promise<SpaceInfo> {
   try {
     const r = (await ctx.call("spaces.get", {})) as {
       space?: { name?: unknown; legalName?: unknown; timezone?: unknown };
@@ -172,7 +161,7 @@ export interface Link {
   url?: string;
   path: string;
 }
-const linkOf = (idx: number, name: string, email: string | null, token: string): Link => {
+export const linkOf = (idx: number, name: string, email: string | null, token: string): Link => {
   const path = pathOf(token);
   const url = urlOf(path);
   return { index: idx, name, ...(email ? { email } : {}), ...(url ? { url } : {}), path };
@@ -262,7 +251,7 @@ async function sendTemplated(ctx: Ctx, plan: MailPlan, m: TemplatedMail): Promis
   }
 }
 
-async function invite(
+export async function invite(
   ctx: Ctx,
   plan: MailPlan,
   env: {
@@ -575,6 +564,7 @@ export async function sendVyre(ctx: Ctx, input: unknown, pinned?: Pin): Promise<
   if (plan === null) notice = NO_MAILBOX;
   else if (!links[0]?.url) notice = NO_ADDRESS;
   else {
+    await keepAgreed(ctx, envelopeId, plan.mailboxId);
     for (const { s, i } of wanting) {
       const ok = await invite(
         ctx,
@@ -590,8 +580,11 @@ export async function sendVyre(ctx: Ctx, input: unknown, pinned?: Pin): Promise<
         event(ctx, envelopeId, i, "mailed");
       }
     }
-    if (emailed.length === 0 && wanting.length > 0)
+    if (emailed.length === 0 && wanting.length > 0) {
       notice = "The invitation emails could not be sent. Copy each link and send it yourself.";
+      // no mail left from this mailbox, so none leaves from it later either
+      ctx.db.run("UPDATE esign_envelope SET mailbox_id = NULL WHERE id = ?", envelopeId);
+    }
     else if (wanting.length === 0)
       notice = "No signer has an email, so nothing was emailed. Copy each link and send it yourself.";
   }
@@ -674,7 +667,7 @@ export async function remind(ctx: Ctx, input: unknown): Promise<Row> {
     );
   const token = newToken();
   ctx.db.run(
-    "UPDATE esign_vsigner SET token_hash = ?, token_made_at = ? WHERE envelope_id = ? AND idx = ?",
+    "UPDATE esign_vsigner SET token_hash = ?, mail_hash = NULL, token_made_at = ? WHERE envelope_id = ? AND idx = ?",
     await sha256Hex(token),
     ctx.now(),
     env.id,
@@ -739,7 +732,7 @@ function expire(ctx: Ctx, env: { id: string }): void {
   const now = ctx.now();
   ctx.db.run("UPDATE esign_envelope SET status = ?, updated_at = ? WHERE id = ?", "expired", now, env.id);
   ctx.db.run(
-    "UPDATE esign_vsigner SET status = ? WHERE envelope_id = ? AND status IN (?, ?)",
+    "UPDATE esign_vsigner SET status = ?, token_hash = NULL, mail_hash = NULL WHERE envelope_id = ? AND status IN (?, ?)",
     "expired",
     env.id,
     "sent",
@@ -838,7 +831,7 @@ export async function expireDue(ctx: Ctx): Promise<{ ended: number; told: number
   return { ended, told };
 }
 
-function isWaiting(ctx: Ctx, envelopeId: string, order: number): boolean {
+export function isWaiting(ctx: Ctx, envelopeId: string, order: number): boolean {
   return many(ctx, "SELECT status FROM esign_vsigner WHERE envelope_id = ? AND order_no < ?", envelopeId, order).some(
     (r) => str(r.status) !== "signed",
   );
@@ -851,7 +844,9 @@ const refuse = (ctx: Ctx): never => fail(ctx, "auth.bad_credentials", REFUSAL);
 /** The signer a token opens, or null: every reason a token fails is the same null. */
 async function byToken(ctx: Ctx, token: unknown, spent = false): Promise<{ env: Row; signer: Row } | null> {
   if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) return null;
-  const signer = one(ctx, "SELECT * FROM esign_vsigner WHERE token_hash = ?", await sha256Hex(token));
+  // the link the sender copied, or the one that was mailed when this signer's turn came
+  const hash = await sha256Hex(token);
+  const signer = one(ctx, "SELECT * FROM esign_vsigner WHERE token_hash = ? OR mail_hash = ?", hash, hash);
   if (!signer) return null;
   const env = one(ctx, "SELECT * FROM esign_envelope WHERE id = ?", signer.envelope_id);
   if (!env) return null;
@@ -960,6 +955,9 @@ async function markOf(
 }
 
 export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row }> {
+  // the answer can carry the pass for the next signer's mail, and only the server knows what to do with it: past the signing page the pass would show and nobody would be mailed
+  if (!isHostService(ctx.principal))
+    return fail(ctx, "permission.no_grant", "Open the signing link to do this.");
   const o = rec(ctx, input);
   const v = (o.visitor ?? {}) as Visitor;
   const body = (o.body ?? {}) as Record<string, unknown>;
@@ -971,9 +969,9 @@ export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row
   const now = ctx.now();
   if (o.op === "decline") {
     const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
-    ctx.db.run("UPDATE esign_vsigner SET status = ? WHERE envelope_id = ? AND idx = ?", "declined", envId, idx);
+    ctx.db.run("UPDATE esign_vsigner SET status = ?, mail_hash = NULL WHERE envelope_id = ? AND idx = ?", "declined", envId, idx);
     ctx.db.run(
-      "UPDATE esign_vsigner SET status = ?, token_hash = NULL WHERE envelope_id = ? AND status IN (?, ?)",
+      "UPDATE esign_vsigner SET status = ?, token_hash = NULL, mail_hash = NULL WHERE envelope_id = ? AND status IN (?, ?)",
       "cancelled",
       envId,
       "sent",
@@ -1013,6 +1011,8 @@ export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length === 0 || name.length > 200) fail(ctx, "validation.bad_input", "Type your name.", { field: "name" });
   const sig = await markOf(ctx, body.signature);
+  const pass = newToken();
+  const passHash = await sha256Hex(pass);
   // the one place a link is spent: a second request that raced this one finds no open signer and is refused like any used link
   const spent = ctx.db.run(
     "UPDATE esign_vsigner SET status = ?, signed_at = ?, signed_name = ?, sig_kind = ?, sig_text = ?, sig_png = ? WHERE envelope_id = ? AND idx = ? AND status IN (?, ?)",
@@ -1030,7 +1030,11 @@ export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row
   if (spent.changes === 0) return refuse(ctx);
   event(ctx, envId, idx, "signed", v);
   const left = many(ctx, "SELECT idx FROM esign_vsigner WHERE envelope_id = ? AND status != ?", envId, "signed");
-  if (left.length > 0) return { result: { state: "signed", completed: false, copyAvailable: false } };
+  if (left.length > 0) {
+    // the host reads `next`, takes it off and has the next signer mailed as the sender (turn.ts): this signer never sees it
+    const next = openTurn(ctx, envId, num(hit.signer.order_no), pass, passHash);
+    return { result: { state: "signed", completed: false, copyAvailable: false, ...(next ? { next } : {}) } };
+  }
   // the last signature is accepted: from here the envelope is finishing, so a cancel that arrives now finds it signed and loses cleanly
   const was = str(hit.env.status);
   ctx.db.run("UPDATE esign_envelope SET status = ?, updated_at = ? WHERE id = ?", "signed", ctx.now(), envId);
@@ -1235,7 +1239,7 @@ export async function cancelVyre(ctx: Ctx, envelopeId: string): Promise<{ cancel
     "sent",
     "viewed",
   );
-  ctx.db.run("UPDATE esign_vsigner SET token_hash = NULL WHERE envelope_id = ? AND status != ?", envelopeId, "signed");
+  ctx.db.run("UPDATE esign_vsigner SET token_hash = NULL, mail_hash = NULL WHERE envelope_id = ? AND status != ?", envelopeId, "signed");
   event(ctx, envelopeId, null, "cancelled");
   ctx.emit("signature.cancelled", subject(envelopeId), {
     envelopeId,

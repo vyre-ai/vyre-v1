@@ -70,6 +70,9 @@ export const CORE_READ_TOOLS: readonly string[] = [
 /** The Forum, listed in every chat: an agent looks up what the team knows before it starts and says what it did when it is done (design parts 6 and 27). */
 export const FORUM_TOOLS: readonly string[] = ["forum_feed", "forum_get", "forum_post", "forum_reply", "forum_take_skill"];
 
+/** Making a table is a first-hour ask, listed in every chat: found only by a search, a model said Vyre could not do it. */
+export const TABLE_TOOLS: readonly string[] = ["schema_apply"];
+
 /** Reads that still run alone: they change what the agent can call, ask the person, park the turn, or hand the work on. */
 export const SEQUENTIAL_READS: ReadonlySet<string> = new Set([
   "tool_search",
@@ -207,6 +210,7 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
     session.preload(t.threadId, TEAMMATE_TOOLS);
     session.preload(t.threadId, CORE_READ_TOOLS);
     session.preload(t.threadId, FORUM_TOOLS);
+    session.preload(t.threadId, TABLE_TOOLS);
     if (isRoom(th as never)) session.preload(t.threadId, ROOM_TOOLS); // a room's reads, so a tagged agent never searches before it speaks
     // a helper and the agent that started it talk with helper_note: listed in a helper chat and in the chat above it, so neither has to search for it
     if (th?.kind === "helper" || (await hasHelpers(t))) session.preload(t.threadId, ["helper_note"]);

@@ -154,7 +154,7 @@ test("a page has a subtitle, a description and who it is visible to, and can be 
   const proj = await pageSetVisibility(h.ctx, { pageId: made.page.pageId, layer: "project", projectId: "prj_harlow" });
   assert.deepEqual(
     [proj.page.layer, proj.page.projectId, proj.page.visibleTo],
-    ["project", "prj_harlow", "People on the project"],
+    ["project", "prj_harlow", "People who can see the project"],
   );
   assert.equal(h.rows("SELECT title, enc FROM memory_pages")[0]!["title"], "Brooks Logistics");
   assert.equal(

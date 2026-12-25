@@ -51,6 +51,7 @@ export const maps: LiveMaps = {
   act: {
     "forum.post": { cap: "forum.post" },
     "forum.follow": { cap: "forum.follow" },
+    "forum.show": { cap: "forum.show" },
     "forum.reply": { cap: "forum.reply" },
     "forum.react": { cap: "forum.react" },
     "forum.choose": { cap: "forum.choose" },

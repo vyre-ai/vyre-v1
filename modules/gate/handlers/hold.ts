@@ -53,6 +53,7 @@ import { askForRest, soFar } from "./many.ts";
 import type { Job } from "./many.ts";
 import { erasedWith, outsideRead, refuseUselessErase } from "./erase-ask.ts";
 import { importWords } from "./import-ask.ts";
+import { tableNames } from "../../../lib/table-words.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const HOUR = 3_600_000;
@@ -190,6 +191,14 @@ export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown, ask
       } catch {
         delete out.setting; // the plain words stand
       }
+    }
+  }
+  // a change of tables: what the tables and columns are called today, never what the agent calls them
+  if (cap === "schema.apply") {
+    try {
+      out.tables = tableNames(await ctx.call?.("schema.describe", {}));
+    } catch {
+      delete out.tables; // their keys stand
     }
   }
   if (cap === "import.commit") Object.assign(out, await importWords(ctx, input));
@@ -431,12 +440,16 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const agentSays = ask?.named ? agentName : !ask && principal.kind === "agent" ? await nameOf(ctx, principal, "") : "";
   const told = later ? { capName: later.cap, input: later.input } : { capName: input.capName, input: input.input };
   const whenSaid = later ? laterWords(later, ctx.now(), approver.kind === "person" ? await zoneOf(ctx, approver.id) : undefined) : "";
+  // the look at a table comes before its names are read: if it changes in between, the press finds another table than the one marked here, and does nothing
+  const tableStands = input.capName === "schema.apply" ? await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor }) : undefined;
   const names =
-    agentSays || Array.isArray((told.input as { attachments?: unknown } | null)?.attachments) || input.capName === "sites.deploy" || input.capName === "import.commit" || input.capName === "sites.webhook_set" || input.capName === "tasks.transition" || input.capName === "settings.set_space" || input.capName === "settings.reset_space"
+    agentSays || tableStands || Array.isArray((told.input as { attachments?: unknown } | null)?.attachments) || input.capName === "sites.deploy" || input.capName === "import.commit" || input.capName === "sites.webhook_set" || input.capName === "tasks.transition" || input.capName === "settings.set_space" || input.capName === "settings.reset_space"
       ? await holdNamesOf(ctx, told.capName, told.input, approver.kind === "person" && approver.id === asker ? asker : undefined)
       : ask && input.capName === "settings.set"
         ? await holdNamesOf(ctx, input.capName, input.input, principal.id)
         : {};
+  // the number the press is checked against is the number the card says
+  if (tableStands?.empties) names.empties = tableStands.empties;
   const routineAgent = (input.input as { agentId?: unknown } | null)?.agentId;
   if (agentSays && input.capName === "agents.routine.save" && typeof routineAgent === "string" && routineAgent !== principal.id)
     names.routineFor = await nameOf(ctx, { kind: "agent", id: routineAgent }, "another agent");
@@ -467,7 +480,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const sentence = rest
     ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
     : agentSays
-    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : 120 - whenSaid.length) + whenSaid
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.tables ? 1000 : 120 - whenSaid.length) + whenSaid
     : ask && names.setting
     ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
     : names.site || names.raise || names.budget
@@ -481,7 +494,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   // a turn in the task thread of an Automation's outside-started Run: the card says which Automation and what set it off, read from the task (its automation and trigger, written when the
   // Run's step made it), so a message typed in the thread never takes the line away (lead 12 Nov, pass 2, 2)
   const startedBy = typeof input.threadId === "string" ? await automationStartLine(ctx, input.threadId) : "";
-  const stands = await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor, approver });
+  const stands = tableStands ?? (await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor, approver }));
   if (stands.shut) raise(ctx, "validation.precondition_failed", "A file in this request can not be opened, so nobody was asked.", { reason: "file_closed" });
   // a file the agent may not open itself was named by its id: the look above read its name, so the list says it too
   if (names.attachments) names.attachments = names.attachments.map((n) => visibleText(stands.files.find((p) => p.fileId === n)?.name || n, 120));

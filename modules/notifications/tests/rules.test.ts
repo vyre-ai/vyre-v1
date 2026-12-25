@@ -40,12 +40,12 @@ test("the kind table mirrors the frozen manifest (level, place, title, actions, 
 
 // DECISION: the manifest helper notif() sets respectHours=false on every Interrupt kind by default, so the registry cannot tell "exempt from working hours" from "default". Spec 2.24 says outside
 // working hours only calls, urgent approvals and incidents interrupt, so the module exempts exactly the three kinds the manifest overrides on purpose (reminders, calls, incidents).
-test("only calls, incidents and approval reminders are exempt from working hours", () => {
+test("only calls, incidents, approval reminders and a reminder the person asked for are exempt from working hours", () => {
   assert.deepEqual(
     KINDS.filter((k) => k.level === "interrupt" && !k.respectHours)
       .map((k) => k.key)
       .sort(),
-    ["approval.backstop", "call.incoming", "incident.owned"],
+    ["approval.backstop", "call.incoming", "incident.owned", "task.reminder"],
   );
   assert.ok(KINDS.filter((k) => k.level !== "interrupt").every((k) => k.respectHours));
 });
@@ -63,6 +63,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   "task.returned": { from: "Cara", note: "Fix the date" },
   "task.finished": { from: "Maya" },
   "task.due": { when: "Due today" },
+  "task.reminder": {},
   "reply.followed": { where: "Intake" },
   "agent.task_finished": { agent: "Scout", title: "Research" },
   "digest.away": {},

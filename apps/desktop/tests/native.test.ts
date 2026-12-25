@@ -493,16 +493,16 @@ test("the shell registers the tray, notification and dialog plugins and exposes 
   const lib = read("src", "lib.rs");
   const native = read("src", "native.rs");
   // reading the chats of other apps is in files of its own
-  const find = read("src", "session_find.rs"), sessionRead = read("src", "session_read.rs"), repo = read("src", "session_repo.rs");
+  const find = read("src", "session_find.rs"), sessionRead = read("src", "session_read.rs"), repo = read("src", "session_repo.rs"), folders = read("src", "folder_find.rs");
   assert.match(lib, /tauri_plugin_notification::init\(\)/);
   assert.match(lib, /tauri_plugin_dialog::init\(\)/);
   assert.match(
     lib,
-    /native::notify,\s*session_find::discover_codex_sessions,\s*session_find::discover_session_sources,\s*session_read::read_session_source,\s*session_find::session_apps,\s*session_find::session_unreadable,\s*native::pick_paths,\s*native::set_badge/,
+    /native::notify,\s*session_find::discover_codex_sessions,\s*session_find::discover_session_sources,\s*session_read::read_session_source,\s*session_find::session_apps,\s*session_find::session_unreadable,\s*folder_find::discover_folders,\s*folder_find::read_folder_item,\s*native::pick_paths,\s*native::set_badge/,
   );
   assert.doesNotMatch(lib, /native::on_focus/, "a window coming forward opens nothing");
   assert.match(lib, /native::setup_tray/);
-  const commands = { notify: native, pick_paths: native, set_badge: native, discover_codex_sessions: find, discover_session_sources: find, session_apps: find, session_unreadable: find, read_session_source: sessionRead };
+  const commands = { notify: native, pick_paths: native, set_badge: native, discover_codex_sessions: find, discover_session_sources: find, session_apps: find, session_unreadable: find, read_session_source: sessionRead, discover_folders: folders, read_folder_item: folders };
   for (const [fn, file] of Object.entries(commands))
     assert.match(file, new RegExp(`#\\[tauri::command\\]\\s*pub (async )?fn ${fn}\\(`), fn);
   const bridge = fs.readFileSync(path.join(DESKTOP, "src", "bridge.ts"), "utf8");
@@ -525,6 +525,7 @@ test("the shell registers the tray, notification and dialog plugins and exposes 
     /#\[serde\(skip_serializing\)\]\s*pub transcript_path:/,
     "transcript paths remain opaque to the renderer",
   );
+  assert.match(folders, /spawn_blocking\(search\)/, "looking for folders runs on a blocking worker");
   // "unstable" carries the child webview an artifact opens in (l-engine21, 175152bb5)
   assert.match(read("Cargo.toml"), /tauri = \{ version = "2", features = \["tray-icon", "unstable"\] \}/);
 });

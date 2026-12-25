@@ -2,7 +2,8 @@
 // a Routine, a handoff, a computer, a send waiting on a yes) is noted against its turn here, and the bridge puts the cards under the agent's reply when the turn ends, so several from one turn are one group
 // under the words, not a pile. The card carries only a name and where it lives; its state (running, done, waiting on you) and whether the reader may see it are read by the app when it draws the card.
 
-import { holdTitle } from "../../../lib/hold-words.ts";
+import { holdShort, holdTitle } from "../../../lib/hold-words.ts";
+import { tableNames } from "../../../lib/table-words.ts";
 /** The link_card block fields a work card fills (the agent layer cannot import ui; the shape is the link_card block's). */
 export interface WorkCard {
   icon: string;
@@ -218,6 +219,18 @@ export function heldCard(cap: string, taskId: string, input?: unknown): WorkCard
     title,
     target: { type: "task", id: taskId },
   };
+}
+
+/** The same card, with a table and its columns called what people call them today. `read` looks them up as the agent; when that fails the card says only that tables change, never the agent's own words for them. */
+export async function heldCardNamed(cap: string, taskId: string, input: unknown, read: () => Promise<unknown>): Promise<WorkCard> {
+  const card = heldCard(cap, taskId, input);
+  if (cap !== "schema.apply") return card;
+  try {
+    const said = holdShort(cap, input, { tables: tableNames(await read()) });
+    return { ...card, title: clip(said.charAt(0).toUpperCase() + said.slice(1)) };
+  } catch {
+    return { ...card, title: "Change tables" };
+  }
 }
 
 const WORK = new Map<string, Map<string, WorkCard>>();

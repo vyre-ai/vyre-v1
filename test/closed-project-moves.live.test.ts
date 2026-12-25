@@ -71,7 +71,10 @@ test("moving never opens a closed project", { timeout: 170_000 }, async (t) => {
   // a file put on the shelf while the project was open, which was then closed: it still belongs to the project
   const shelved = await write(late.folderId, "shelved.md");
   good(await N()("folders.place", { resource: { type: "file", id: shelved }, folderId: shelf }), "on the shelf");
+  const readsShelved = async (): Promise<number> => (await as(up.d, max.token)("files.read", { fileId: shelved })).status;
+  await until("another member reads it on the shelf", async () => (await readsShelved()) === 200);
   good(await N()("access.audience_set", { resource: { type: "record", id: late.recordId }, audience: "added" }), "close the late one");
+  assert.notEqual(await readsShelved(), 200, "closing the project closes its file on the shelf in the same step");
   await until("closed to others", async () => (await as(up.d, max.token)("files.read", { fileId: secret })).status !== 200);
   const place = (): unknown => [
     rows("SELECT id, parent_id, path FROM files_folder WHERE id IN (?, ?) ORDER BY id", closed.folderId, sub),
@@ -97,10 +100,42 @@ test("moving never opens a closed project", { timeout: 170_000 }, async (t) => {
   up = await hold(dir);
   assert.deepEqual(place(), before, "nor after a hard stop");
   await shut("after a restart");
+  assert.notEqual(await readsShelved(), 200, "nor is the file from the shelf open after a restart");
   await tries();
 
   good(await N()("files.restore", { fileId: trashed }), "back where it was");
   good(await N()("files.move", { fileId: secret, toFolderId: sub }), "inside the project it moves as always");
   good(await N()("files.move", { fileId: plain, toFolderId: closed.folderId }), "and into it");
   await shut("after moving inside");
+
+  // what an older version left behind: the closed project's folder moved into an open one, and an open project's folder moved into a closed place
+  const other = await project("Otheropen");
+  const mixed = await project("Mixed");
+  const plainOpen = await project("Plainopen");
+  good(await N()("access.audience_set", { resource: { type: "record", id: mixed.recordId }, audience: "added" }), "close it too");
+  // closing gives the Space's admins Manage, so the folder lies where the admin could open it already: then going back opens it to nobody
+  const admin = rows("SELECT id FROM access_principals WHERE id LIKE 'usr_%' AND name LIKE 'Adam%'")[0]?.id as string;
+  for (const [id, level] of [[admin, "manage"], [max.id, "view"]] as const)
+    good(await N()("access.share", { resource: { type: "folder", id: open.folderId }, subject: { kind: "person", id }, level }), "share the open one");
+  const exposed = async (): Promise<number> => (await as(up.d, max.token)("files.folder.get", { folderId: open.folderId })).status;
+  await until("Max opens the open one", async () => (await exposed()) === 200);
+  up.child.kill("SIGKILL");
+  await new Promise((r) => setTimeout(r, 300));
+  const db = new DatabaseSync(path.join(dir, "modules.db"));
+  const under = (id: string, parent: string): void =>
+    void db.prepare("UPDATE access_resources SET parent_id = ?, row_json = json_set(row_json, '$.parent_id', ?) WHERE id = ?").run(parent, parent, id);
+  under(closed.folderId, open.folderId);
+  under(other.folderId, late.folderId);
+  under(mixed.folderId, plainOpen.folderId);
+  db.prepare("DELETE FROM projects_sweeps WHERE name = 'tie-strays-v1'").run();
+  db.close();
+  up = await hold(dir);
+  const parentOf = (id: string): unknown => rows("SELECT parent_id FROM access_resources WHERE id = ?", id)[0]?.parent_id;
+  await until("the first start went through them", () => rows("SELECT name FROM projects_sweeps WHERE name = 'tie-strays-v1'").length === 1);
+  assert.equal(parentOf(closed.folderId), closed.recordId, "tied back to its project");
+  await shut("after the start that repairs old moves");
+  assert.equal(parentOf(other.folderId), late.folderId, "tying this one back would open it, so it is left");
+  assert.equal(parentOf(mixed.folderId), plainOpen.folderId, "nor one that would open to an admin who could not open it");
+  const asked = JSON.stringify(good(await N()("tasks.list", { scope: "mine" }), "Noah's tasks"));
+  assert.match(asked, /moved out of its project/, "its lead is asked to look");
 });

@@ -365,6 +365,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
   "task.returned": "A task sent back to you",
   "task.finished": "Tasks finished",
   "task.due": "Tasks due",
+  "task.reminder": "Reminders you asked for",
   "task.unseen": "Tasks nobody has seen",
   "task.waiting": "A task still waiting on you",
   "reply.followed": "Replies to you",

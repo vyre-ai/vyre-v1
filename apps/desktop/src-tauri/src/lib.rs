@@ -11,6 +11,9 @@
 mod artifact_view;
 mod chrome;
 mod commands;
+mod folder_find;
+#[cfg(test)]
+mod folder_tests;
 mod links;
 mod native;
 mod session_files;
@@ -336,6 +339,8 @@ pub fn run() {
             session_read::read_session_source,
             session_find::session_apps,
             session_find::session_unreadable,
+            folder_find::discover_folders,
+            folder_find::read_folder_item,
             native::pick_paths,
             native::set_badge,
             chrome::install_chrome_extension,

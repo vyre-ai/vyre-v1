@@ -1,4 +1,5 @@
 // A CSV, TSV or Excel file on the file page, to read: the first sheet as a table, and the names of the others. The server has already read the cells; here they are only set as text.
+import { delimiterOf } from "../../../../lib/delimiter.ts";
 import { parseCsv } from "../files/google-text.ts";
 import type { ViewFile } from "./types.ts";
 
@@ -16,7 +17,8 @@ const listed = (names: readonly string[]): string => (names.length < 2 ? (names[
 /** Puts a sheet file's cells on the page. A file the server could not read stays as it was. */
 export function fillSheet(out: ViewFile, vd: Read): void {
   if (vd.file.kind !== "spreadsheet" || vd.text === undefined) return;
-  const { cols, rows } = parseCsv(vd.text.replace(/^\uFEFF/, ""), vd.file.name.toLowerCase().endsWith(".tsv") ? "\t" : ",");
+  const text = vd.text.replace(/^\uFEFF/, "");
+  const { cols, rows } = parseCsv(text, /\.(csv|tsv)$/i.test(vd.file.name) ? delimiterOf(vd.file.name, text) : ",");
   const shown = rows.slice(0, SHEET_SHOWN);
   const wide = shown.reduce((n, r) => Math.max(n, r.length), Math.max(cols.length, 1));
   const full = (r: readonly string[]): string[] => Array.from({ length: wide }, (_, i) => r[i] ?? "");

@@ -274,3 +274,22 @@ test("node.find: the nodes behind given threads and keys, only those the person 
   );
   assert.deepEqual(stranger, { byThread: {}, byKey: {} });
 });
+
+test("activity with finished work: whole tasks of the person, ended ones too, newest first, never a helper's or another person's", async () => {
+  const h = harness({ authorize: (who, action) => who.id === "usr_admin" && action.perm === "runs.manage" });
+  const { root, a } = await built(h);
+  h.advance(10);
+  const done = (await h.call("runs.node.start", { kind: "turn", owner: alice.id, threadId: THREAD, running: true }, engine)).node;
+  h.advance(10);
+  await h.call("runs.node.move", { runId: done.id, attempt: done.attempt, to: "succeeded", why: "done" }, engine);
+  const other = (await h.call("runs.node.start", { kind: "turn", owner: bob.id, name: "Bob's", running: true }, engine)).node;
+  await h.call("runs.node.move", { runId: other.id, attempt: other.attempt, to: "succeeded", why: "done" }, engine);
+  type Row = { runId: string; status: string; threadId?: string; endedAt?: number };
+  const rows = (await h.call("runs.activity.list", { finished: true }, at0(alice))).rows as Row[];
+  assert.deepEqual(rows.map((r) => r.runId), [done.id, root.id]);
+  assert.deepEqual([rows[0]!.status, rows[0]!.threadId], ["succeeded", THREAD]);
+  assert.ok(typeof rows[0]!.endedAt === "number" && rows[1]!.endedAt === undefined);
+  assert.equal(rows.some((r) => r.runId === a.id), false, "a helper is inside its task");
+  assert.deepEqual(((await h.call("runs.activity.list", { finished: true, limit: 1 }, at0(alice))).rows as Row[]).map((r) => r.runId), [done.id]);
+  assert.equal(codeOf(await h.call("runs.activity.list", { scope: "all", finished: true }, at0(alice)).catch((e) => e)), "permission.role_lacks_permission");
+});

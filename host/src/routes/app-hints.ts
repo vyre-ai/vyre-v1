@@ -22,6 +22,8 @@ export const PLACE_CHUNKS: Readonly<Record<string, string>> = {
 export const VISITS = {
   door: ["first", "door"],
   claim: ["first", "door", "page-welcome", "pages"],
+  /** Beside those of the computer or the phone, for somebody who may still be shown the welcome: not yet seen with an agent on this device. */
+  welcome: ["door", "page-welcome", "pages"],
   computer: ["first", "home", "computer"],
   phone: ["first", "home", "talk", "phone"],
   /** Beside those of the computer or the phone: a chat or a project is open in the address. And what is fetched quietly after the first screen. */
@@ -92,7 +94,7 @@ app=matchMedia("(max-width: 640px)").matches?V.phone:V.computer;
 if(seg==="claim")put("preload",V.claim);
 else if(!(S&&S.sessions&&S.sessions[location.origin])){put("preload",V.door);later(app)}
 else if(kept==="1"||/[?&]old\\b/.test(location.search)||seg==="console"||(kept==="page"&&P[seg]))put("preload",P[seg]||P[ui&&ui.lastPlace]||P.chat||[]);
-else{put("preload",app);if(seg==="c"||seg==="p")put("preload",V.chat);else later(V.chat)}
+else{put("preload",app);if(!localStorage.getItem("vyre.has-agent"))put("preload",V.welcome);if(seg==="c"||seg==="p")put("preload",V.chat);else later(V.chat)}
 }catch(e){app=null}})();`;
 
 /** The page with its hints, or the page as it is when it names no entry or the entry names no such files. */

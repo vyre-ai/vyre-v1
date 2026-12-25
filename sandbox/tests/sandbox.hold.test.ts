@@ -55,7 +55,7 @@ for (const folders of [[], ["."], [".local/share"]])
 test("a program that makes its own user and mounts inside the walls can not take the hold away", { skip }, (t) => {
   const w = home(t);
   const l = path.join(w.dana, ".local");
-  // "IN": it did get mounts of its own, so what follows was really tried
+  // "IN": it did get mounts of its own, so what follows was really tried. A machine that refuses them (GitHub) stops the attack before it starts.
   const out = w.turn(`unshare -Um sh -c 'echo IN; umount -l ${w.data}; umount -l ${l}/share; mv ${l}/share ${l}/moved; mkdir /tmp/x; mount --bind ${l} /tmp/x; mount --rbind ${l} /tmp/x; mv /tmp/x/share /tmp/x/moved; umount -l /tmp/x/share; cat ${w.data}/vault.sqlite /tmp/x/*/vyre/vault.sqlite ${l}/*/vyre/vault.sqlite'`);
   assert.match(out, /^IN$|unshare failed: Operation not permitted/m, out);
   assert.doesNotMatch(out, /HUSH/);

@@ -9,6 +9,7 @@ import { pageAudience } from "../../../lib/page-audience.ts";
 import type { AlsoShown } from "../../../lib/page-files.ts";
 import { handOverRefusal, routineRefusal } from "./routine-refusal.ts";
 import type { MayWithAgent } from "./routine-refusal.ts";
+import { agentChangesTable, tableRefusal } from "./table-rules.ts";
 
 type Seed = Pick<CtxSeed, "principal" | "actingFor"> & { setupGrant?: boolean | undefined; callerCap?: string | undefined; callerModule?: string | undefined; forwarded?: boolean | undefined; thread?: string | undefined; preAuth?: boolean | undefined; step?: CtxSeed["step"] };
 type Evaluator = (input: unknown, seed: Seed) => boolean | Promise<boolean>;
@@ -306,7 +307,7 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     return folder.deletedAt !== undefined && folder.deletedAt !== null && backAsks(String(id), id, folder.deletedAt, seed);
   };
 
-  // Adding runs. Removing or renaming a column, changing its type, dropping a type or a relation, or making a field mergeable is held when the table has rows (a table nobody has filled loses nothing).
+  // An agent that asks for a table, or a change of one, always waits for a person (table-rules.ts). For every other caller held here (an Automation step, a sync): adding runs. Removing or renaming a column, changing its type, dropping a type or a relation, or making a field mergeable is held when the table has rows (a table nobody has filled loses nothing).
   // A definition that names a label, mergeable, secret or private is a change of who sees a value and is held whatever the table holds. A call that cannot be read holds.
   const LOSES_DATA = new Set(["field.drop", "field.rename", "field.retype", "type.drop", "relation.drop"]);
   const SENSITIVE_DEF = ["label", "mergeable", "secret", "private", "sensitivity"];
@@ -319,8 +320,10 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     if (column(def) || SENSITIVE_DEF.some((k) => k in def && !usualLabel(op, k))) return true;
     return op.op === "type.create" && Array.isArray(def.fields) && def.fields.map(rec).some((f) => column(f) || SENSITIVE_DEF.some((k) => k in f && !(k === "label" && f.label === "internal")));
   };
+  out["schema.table_refusal"] = tableRefusal(held, call);
   out["schema.destructive"] = async (input, seed) => {
     if (!held(seed)) return false;
+    if (agentChangesTable(seed)) return true;
     const ops = rec(input).ops;
     if (!Array.isArray(ops)) return true;
     if (ops.some((o) => rec(o).op === "field.mergeable" || setsWhoSees(rec(o)))) return true;

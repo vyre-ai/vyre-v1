@@ -19,7 +19,7 @@ System: the server closes a Files folder to the people added when it could not f
 | HTTP | POST /v1/access/folder_narrow |
 | MCP tool | none |
 | CLI | none |
-| Emits | grant.created, grant.revoked, access.changed |
+| Emits | grant.created, grant.revoked, item.moved, access.changed |
 
 ## Input
 

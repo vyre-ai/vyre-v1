@@ -31,13 +31,20 @@ export interface Held {
   note?: string;
   /** what the agent wants to do, in the server's words with names (a change of members) */
   wants?: string;
+  /** a change of tables: every change in the names people see, the deletes first */
+  rows?: { label: string; text: string }[];
 }
+
+/** The rows the server wrote for a change of tables. Any other step shows what it carries. */
+export const rowsOf = (cap: string, rows: unknown): { label: string; text: string }[] =>
+  cap === "schema.apply" && Array.isArray(rows) ? rows.map((r) => ({ label: text(obj(r)["label"]), text: text(obj(r)["text"]) })).filter((r) => r.text !== "") : [];
 
 /** The capability and input a hold's task carries in its first block. */
 export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held {
   const d = obj(blocks[0]?.data);
   const ow = obj(d["outward"]);
   const later = obj(d["later"]);
+  const rows = rowsOf(text(d["cap"]), d["rows"]);
   return {
     cap: text(d["cap"]),
     act: text(d["act"]),
@@ -45,7 +52,8 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
     ...(Object.keys(later).length > 0 ? { later: later as Later } : {}),
     ...(Object.keys(ow).length > 0 && Array.isArray(ow["to"]) ? { outward: ow as unknown as Outward } : {}),
     ...(text(obj(d["ask"])["what"]) ? { what: text(obj(d["ask"])["what"]) } : {}),
-    ...(text(d["wants"]) ? { wants: text(d["wants"]).slice(0, 200) } : {}),
+    ...(text(d["wants"]) ? { wants: text(d["wants"]).slice(0, rows.length > 0 ? 1000 : 200) } : {}),
+    ...(rows.length > 0 ? { rows } : {}),
     ...(d["plain"] === true ? { plain: true as const, detail: text(d["text"]) } : {}),
     ...(text(d["note"]) ? { note: text(d["note"]).slice(0, 400) } : {}),
   };

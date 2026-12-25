@@ -112,6 +112,10 @@ export const sample: SampleSet = {
     posts.push(p);
     return { post: p };
   },
+  "forum.show": (input) => {
+    Object.assign(byId((input as { postId: string }).postId), { place: "everyone", mayShow: undefined });
+    return {};
+  },
   "forum.choose": (input) => {
     const i = input as { postId: string; choice: number; on: boolean };
     byId(i.postId).choices?.forEach((c, n) => {

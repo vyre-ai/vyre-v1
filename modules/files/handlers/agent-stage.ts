@@ -8,7 +8,7 @@
 // undeclared event. The changeset is announced when the manifest allows it and stays quiet when it does not (CONTRACT-CHANGE request to the lead: add changeset.opened and
 // changeset.updated to the emits of those four capabilities, and changesetId to their outputs). The reviewer still finds the changeset in changesets.list either way.
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import { MAX_INLINE, TOO_LARGE_WORDS, treeHandlers } from "./tree.ts";
+import { MAX_INLINE, mayPutIn, TOO_LARGE_WORDS, treeHandlers } from "./tree.ts";
 import {
   changesetFor,
   currentBytes,
@@ -369,6 +369,7 @@ async function stageMove(ctx: Ctx, input: unknown, direct: StageHandler): Promis
   const name = given === undefined ? undefined : cleanName(ctx, given);
   const dest = one(ctx, "SELECT * FROM files_folder WHERE id = ?", toFolderId);
   if (!live(dest)) return direct(ctx, input); // the plain handler reports the missing folder
+  mayPutIn(ctx, toFolderId);
   const want = { toFolderId, ...(name !== undefined ? { name } : {}) };
   if (!one(ctx, "SELECT * FROM files_file WHERE id = ?", fileId)) {
     const prov = stagedByProvisional(ctx, fileId);

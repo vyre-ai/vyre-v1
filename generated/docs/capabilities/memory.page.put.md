@@ -1,6 +1,6 @@
 # memory.page.put
 
-Write the Notes of a page as a new version (making the page when it is new); [[links]] in the Notes become labelled edges, each with the line it was written in
+Write a page's Notes as a new version (making the page when new); [[links]] in them become labelled edges, with their line
 
 | | |
 |---|---|

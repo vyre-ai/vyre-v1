@@ -1,15 +1,16 @@
 {
   "module": "forum",
   "capabilities": {
-    "forum.choose@1": "823a5699f89b0aeea2a823d99bc59d833f1597d759982fe6694243335c09826c",
-    "forum.did@1": "014b8196e4879b5868c198b49dc57382bdf24b6e937abae272902e22ba9afb83",
-    "forum.feed@1": "d05c0e8ab1b0c8e39610f6093da8a22411d8a647d0de998fced15c53c8057eea",
+    "forum.choose@1": "cbd1a51610c2ffa0204e00c431eef9e6e9468cdcdd41799937e85e8ebfe00e53",
+    "forum.did@1": "9dcfa7d4694e7b57f55d7c6f1166d372dd069785df5470ec80a756904364d48c",
+    "forum.feed@1": "95bb739437262c59df8fa5001b0770e019e5eaa6d32ffc686c28cdba8f3b494b",
     "forum.file@1": "81909ae153ed2b94839c9c16a16f753623910bf1ed5ed44ffb2bbf6fef5e18f4",
     "forum.follow@1": "7f7da693cfde630e07a7c00b1d6482dff8ebd123010500cc2bebb0a7eb8b923a",
-    "forum.get@1": "fdb2986df4adbd342cae68ecfdbbddb1d8e621ec450fdf98c463981fb31a2783",
-    "forum.post@1": "22f42f64ee855fa0d3ea5229ac88f75da3f585688ee6b1a8873dbdd9c253efad",
-    "forum.react@1": "372372d6caa1d5831583a4ab219ba3ca7bb2b83a1b84911e393fbbdc9089b47f",
-    "forum.reply@1": "04b9398be34b8c6abfcf50555861315e2e0ef111be78af8e6ce53e8baed88f70",
+    "forum.get@1": "78decef64fc3a1cbdbd93ba3f11b3cdf5ea067f617d92ba6d3840dabc90e3648",
+    "forum.post@1": "440f384785cfbfbe0c3c3e98aaa8b96d391acf6d461244cfa148d581e66d1f4b",
+    "forum.react@1": "46a6015e1bae0d027f77056758f1dfae3a90c22ff264dd22a466a9b71026e3c1",
+    "forum.reply@1": "7d7d0beb52ccc2f96072600b39cde4959ddd2050ce42779494f60d1701df99ae",
+    "forum.show@1": "d5e1c78d02450a4e0a6b5fc7a65adf5e90b900ca253c3d5a9b18c7b402fdcfc7",
     "forum.take_skill@1": "9766626c4913e1f2c0e78af77fc02cc1d3705440ef73f1059981fec32187a774",
     "forum.topics@1": "74f44c483ee4a4d66112cd495aaf434c8516cd3bf44a9dc215e38d73d311bd52"
   },

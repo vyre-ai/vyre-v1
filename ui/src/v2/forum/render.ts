@@ -146,6 +146,10 @@ const skill = (p: Post): string =>
     ? `<p class="f-skill"><b>Skill: ${esc(p.skill.name)}</b>${p.skill.results.map(result).join("")}</p>`
     : "";
 
+/** The server says which post one press may show to everyone who works here. Not once somebody answered, and only with the longer part open: nobody shows words they did not see. */
+const showTo = (v: View, p: Post, o: One): string =>
+  p.mayShow && !o.answers && (!p.more || v.open.has(p.postId)) ? `<button class="f-lk" data-a="show" data-k="${esc(p.postId)}">Show to everyone</button>` : "";
+
 export function one(v: View, p: Post, o: One = {}): string {
   const w = v.who;
   const name = esc(nameOf(w, p.by.id));
@@ -156,7 +160,7 @@ export function one(v: View, p: Post, o: One = {}): string {
     : v.open.has(p.postId)
       ? `<p class="f-more">${words(w, p.more)}</p>`
       : `<button class="f-lk" data-a="long" data-k="${esc(p.postId)}">Read more</button>`;
-  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${actions(v, p, o.answers ?? 0)}</div></div>`;
+  return `<div class="f-rw${o.line ? " ln" : ""}${o.big ? " big" : ""}" data-key="p:${esc(p.postId)}" ${link}><div class="f-fc">${avatar(w, p, o.root || o.big ? 44 : 34)}</div><div class="f-bd"><div class="f-nm"><b>${name}</b>${where}${p.mark ? `<span class="f-where">${p.mark === "idea" ? "Idea" : "For fun"}</span>` : ""}<button class="f-tm" data-a="stamp" data-k="${esc(p.postId)}" aria-expanded="${v.stamp === p.postId}" title="Who wrote this">${esc(ago(p.createdAt, w.now))}</button></div>${v.stamp === p.postId ? card(v, p) : ""}<p class="f-tx">${words(w, p.body)}</p>${long}${choicesHtml(v, p)}${skill(p)}${filesHtml(p.postId, p.files)}${showTo(v, p, o)}${actions(v, p, o.answers ?? 0)}</div></div>`;
 }
 
 function listed(v: View, p: Listed): string {

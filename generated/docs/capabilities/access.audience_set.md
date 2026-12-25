@@ -19,7 +19,7 @@ Choose who a record type or one record is open to: everyone, only people added o
 | HTTP | POST /v1/access/audience_set |
 | MCP tool | access_audience_set (meta) |
 | CLI | none |
-| Emits | grant.created, grant.revoked, access.changed |
+| Emits | grant.created, grant.revoked, item.moved, access.changed |
 
 ## Input
 

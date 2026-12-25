@@ -1,5 +1,23 @@
 // An agent's "open it here". The open chat opens what a new line names: once, only for the person it was for, and never from a line that was already there when the chat was read.
-import type { ThreadView } from "./queries.ts";
+
+/** How often an open chat says it is on the screen; the server keeps it for 75 seconds. */
+export const VIEWING_MS = 30_000;
+
+/** Says now, and again while the chat stays open, that somebody is looking at it: "open it here" works only then. A hidden window has nothing "here". Returns the way to stop. */
+export function keepViewing(say: () => Promise<unknown>, later: (ms: number, fn: () => void) => () => void): () => void {
+  let stopped = false;
+  let still = (): void => undefined;
+  const tick = (): void => {
+    if (stopped) return;
+    if ((globalThis as { document?: { visibilityState?: string } }).document?.visibilityState !== "hidden") void say().catch(() => null); // standard-ok: unsaid, the agent is told to say "press the name"
+    still = later(VIEWING_MS, tick);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    still();
+  };
+}
 
 /** A line older than this was not asked for just now: a saved copy that is behind the Space does not open it. */
 const RECENT_MS = 5 * 60_000;
@@ -12,12 +30,14 @@ export interface Opening {
   title?: string;
 }
 
-export function createOpened(now: () => number, open: (t: Opening) => void): (v: ThreadView | null, me: string) => void {
+type Line = { id?: string; open?: Opening; for?: string; ts?: number };
+
+export function createOpened(now: () => number, open: (t: Opening) => void): (v: { thread: { id: string }; messages: readonly object[] } | null, me: string) => void {
   const known = new Map<string, Set<string>>();
   return (v, me) => {
     if (!v) return;
     const had = known.get(v.thread.id);
-    const lines = v.messages.flatMap((m) => (m.k === "line" && m.open ? [m] : []));
+    const lines = (v.messages as readonly Line[]).flatMap((m) => (m.open && m.id ? [{ ...m, id: m.id, open: m.open }] : []));
     known.set(v.thread.id, new Set([...(had ?? []), ...lines.map((m) => m.id)]));
     if (!had) return;
     // a window nobody is looking at is not one the person said "here" to
@@ -26,7 +46,7 @@ export function createOpened(now: () => number, open: (t: Opening) => void): (v:
       const key = v.thread.id + " " + m.id;
       if (had.has(m.id) || done.has(key) || !me || m.for !== me || Math.abs(now() - (m.ts ?? 0)) > RECENT_MS) continue;
       done.add(key);
-      open({ ...(m.open as Opening) });
+      open({ ...m.open });
     }
   };
 }

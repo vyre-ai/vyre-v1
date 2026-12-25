@@ -132,20 +132,32 @@ test("the account picked in the chat pays, each time it is changed", async () =>
     assert.equal((await call(d, token, "providers.add", { idempotencyKey: "two", providerKey: "openai", connection: "api_key", apiKey: KEY + "SECOND", scope: "mine" })).status, 200);
     const models = pick<Array<{ model: string }>>((await call(d, token, "engine.models.list", { threadId, accountRef: "#OpenAI_2", refresh: true })).data, "models");
     let n = 0;
+    const answers = async (): Promise<number> => (await w.messages()).filter((m) => m.author?.kind === "agent").length;
+    /** What the chat's account button asks, then one message: the key that reached the company. */
+    const namedAndPaid = async (): Promise<{ named: string; paid: string[] }> => {
+      const asked = await call(d, token, "engine.account.resolve", { threadId, agentId: assistant.agentId, dry: true });
+      assert.equal(asked.status, 200, JSON.stringify(asked.data));
+      const said = `hello round ${++n}`;
+      const before = await answers();
+      await w.say(said);
+      // the answer is in the chat, so every request for this round has been made
+      await waitFor(async () => { await d.hooks?.pump?.(); return (await answers()) > before && sent.some((r) => r.body.includes(said)) ? true : null; }, 20_000);
+      return { named: pick<string>(asked.data, "accountRef"), paid: [...new Set(sent.filter((r) => r.body.includes(said)).map((r) => r.key))] };
+    };
+    const unpicked = await namedAndPaid();
+    assert.deepEqual(unpicked.paid, [unpicked.named], "before anybody picks");
     for (const ref of ["#OpenAI_2", "#OpenAI", "#OpenAI_2"]) {
       // only what the chat's model list sends
       const set = await call(d, token, "engine.set_model", { threadId, agentId: assistant.agentId, model: models[0]!.model, provider: "openai", accountRef: ref });
       assert.equal(set.status, 200, JSON.stringify(set.data));
       const row = pick<Array<{ accountRef?: string }>>((await call(d, token, "threads.get", { threadId })).data, "thread", "agents")[0]!;
       assert.equal(row.accountRef, ref, "the chat keeps the pick");
-      const said = `hello round ${++n}`;
-      const answers = async (): Promise<number> => (await w.messages()).filter((m) => m.author?.kind === "agent").length;
-      const before = await answers();
-      await w.say(said);
-      // the answer is in the chat, so every request for this round has been made
-      await waitFor(async () => { await d.hooks?.pump?.(); return (await answers()) > before && sent.some((r) => r.body.includes(said)) ? true : null; }, 20_000);
-      assert.deepEqual([...new Set(sent.filter((r) => r.body.includes(said)).map((r) => r.key))], [ref], "round " + n);
+      assert.deepEqual(await namedAndPaid(), { named: ref, paid: [ref] }, "after picking " + ref);
     }
+    const cleared = await call(d, token, "threads.agent.configure", { threadId, agentId: assistant.agentId, accountRef: null });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.data));
+    const old = await namedAndPaid();
+    assert.deepEqual(old.paid, [old.named], "with an old pick that the payment does not follow");
   } finally {
     await w.stop();
   }

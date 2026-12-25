@@ -6,9 +6,9 @@ Requires: nothing.
 
 ## Capabilities (25)
 
-- [schema.apply](../capabilities/schema.apply.md): Apply schema changes. Additions go straight through; destructive items (delete or retype a field, drop a type) must be listed in confirm
+- [schema.apply](../capabilities/schema.apply.md): Make a table (record type) or change its columns: a person is asked first; destructive items (delete or retype a field, drop a type) must be listed in confirm
 - [schema.changes.list](../capabilities/schema.changes.list.md): History of schema changes with who and why
-- [schema.describe](../capabilities/schema.describe.md): Describe one record type or all of them: fields, field types, options, labels, relations
+- [schema.describe](../capabilities/schema.describe.md): Describe one record type or all: fields, types, options, labels, relations
 - [schema.diff](../capabilities/schema.diff.md): Preview a set of schema changes as a diff: what is added, what is destructive, rows affected, and a preview token
 - [schema.field_types](../capabilities/schema.field_types.md): Catalogue of field types with their filter operators and options
 - [schema.gap_rules.list](../capabilities/schema.gap_rules.list.md): Gap-check rules of a type: which fields count as missing or stale and how each gap is routed

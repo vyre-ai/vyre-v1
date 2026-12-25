@@ -611,9 +611,13 @@ export default defineManifest({
     ),
     read(
       "runs.activity.list",
-      "Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first",
+      "Everything of the agent work tree that is running, asleep or paused for the person (or for everyone, for someone who manages runs), newest first; finished: whole tasks, the ended ones too",
       {
-        in: { scope: t.opt(t.enm("mine", "all")), limit: t.opt(t.int({ minimum: 1, maximum: 200 })) },
+        in: {
+          scope: t.opt(t.enm("mine", "all")),
+          finished: t.opt(t.bool()),
+          limit: t.opt(t.int({ minimum: 1, maximum: 200 })),
+        },
         out: {
           rows: t.arr(
             t.obj({
@@ -629,7 +633,9 @@ export default defineManifest({
               stuck: t.opt(t.obj({ since: t.ts(), reason: t.str() })),
               need: t.opt(t.obj({ requestId: t.str(), what: t.str(), why: t.str() })),
               wake: t.opt(nodeWake),
+              threadId: t.opt(id.thread),
               startedAt: t.ts(),
+              endedAt: t.opt(t.ts()),
               updatedAt: t.ts(),
               usdMicros: t.int({ minimum: 0 }),
             }),

@@ -83,6 +83,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'ask':
       return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
     case 'note':
+      if (m.open) return `<button class="nt" data-a="note-open" data-id="${E(m.id ?? '')}">${E(m.t)}</button>`;
       return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
     case 'fail':
       // the try asked for here is on its way; a try that fails too brings a new turn, so its own card says why
@@ -100,7 +101,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p) })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
@@ -117,6 +118,9 @@ function untouched(t: Thread, p: People, still: boolean): string {
 
 export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false): string {
   const agent = t.thread.who.find((k) => AG[k] || k.startsWith('agt_'));
+  // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
+  const last = t.messages.at(-1);
+  const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
   const box = to ? 'Message ' + nameOf(to, p).split(' ')[0] : 'Ask or tell ' + (agent && nameOf(agent, p) !== 'An agent' ? nameOf(agent, p) : 'the team');
   const a = t.ask;
@@ -128,7 +132,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
   const line = d ? `<div class="gdl" role="status"><span>${DRAFT_LINE}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, open, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

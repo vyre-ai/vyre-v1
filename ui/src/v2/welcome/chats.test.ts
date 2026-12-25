@@ -9,15 +9,16 @@ type Source = { provider: string; sessionId: string; sessionKey: string; updated
 const src = (provider: string, i: number): Source => ({ provider, sessionId: `s${i}`, sessionKey: `${provider}:${i}`, updatedAt: String(1_700_000_000_000 + i * 60_000) });
 const many = (provider: string, n: number): Source[] => Array.from({ length: n }, (_, i) => src(provider, i));
 
-function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; accounts?: { provider: string; kind: string; usable: boolean }[] } = {}) {
+function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; folders?: unknown[]; text?: string; accounts?: { provider: string; kind: string; usable: boolean }[] } = {}) {
   const floor = fakeEl(), under = fakeEl();
-  const seen = { done: [] as unknown[], later: 0, head: "", imports: [] as { sourceKey: string; provider: string }[], timers: [] as (() => void)[] };
+  const seen = { done: [] as unknown[], later: 0, head: "", imports: [] as { sourceKey: string; provider: string }[], folders: [] as { items: { text: string }[] }[], timers: [] as (() => void)[] };
   let looks = 0;
   const stop = new AbortController();
   const finder = {
     now: () => 1_800_000_000_000,
     unreadable: async () => { if (!o.blocked) throw new Error("an older app has no such question"); return o.blocked; },
     discover: async () => { if (o.fails && !looks++) throw new Error("no"); return o.sources ?? []; },
+    ...(o.folders ? { folders: { find: async () => o.folders, read: async () => (o.text ? [{ path: "CLAUDE.md", text: o.text, cut: o.text.includes("[REDACTED]") }] : []) } } : {}),
     preview: async (s: Source) => {
       if (s.sessionKey === o.unreadable) throw new Error("no");
       return { sourceSessionId: s.sessionId, startedAt: 1, messages: [{ sourceMessageId: "m", role: "user", text: "hello", at: 1 }] };
@@ -32,6 +33,7 @@ function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadab
       if (cap === "sessions.list") return o.company ? { sessions: [], personalOnly: true } : { sessions: [] };
       if (cap === "engine.models_catalog") return { accounts: o.accounts ?? [] };
       if (cap === "memory.profile.get") return { public: [], private: (o.memory ?? []).map((text, i) => ({ factId: `f${i}`, text })) };
+      if (cap === "sessions.import_folder") { seen.folders.push(input); return {}; }
       assert.equal(cap, "sessions.import");
       seen.imports.push(input);
       return {};
@@ -51,6 +53,58 @@ test("each app with chats is a pressed tile with its count, and the button says 
   assert.equal(words(f.floor), "Claude Code 100 chats Codex 1 chat");
   assert.match(words(f.under), /^Claude reads how the newest 80 began, once\. Chats between agents stay out\. Bring 101 chats/);
   assert.match(f.under.innerHTML, /Cowork<span>Not on this computer/);
+});
+
+test("the page says what comes along from the folders, and the skills used everywhere", async () => {
+  const items = [{ kind: "instructions", name: "CLAUDE.md" }, { kind: "skill", name: "ship" }];
+  const f = frame({ sources: many("claude", 3), folders: [{ key: "you", kind: "you", chats: [], items }, { key: "a", kind: "project", chats: ["claude:1"], items }] });
+  await flush();
+  assert.match(words(f.under), /The instructions and memory in your project folder and the ones you use everywhere come along, and so do the skills you use everywhere\. You see them first\. Bring 3 chats/);
+  const g = frame({ sources: many("claude", 1), folders: [{ key: "you", kind: "you", chats: [], items: [items[1]] }] });
+  await flush();
+  assert.match(words(g.under), /The skills you use everywhere come along\. You see them first\. Bring 1 chat/);
+});
+
+const everywhere = [{ key: "you", kind: "you", name: "you", chats: [], items: [{ key: "k", kind: "instructions", name: "CLAUDE.md" }] }];
+
+test("the folders' words are shown before anything is sent, and a line pressed is not in what goes", async () => {
+  const f = frame({ sources: many("claude", 1), folders: everywhere, text: "Key: [REDACTED]\n\nMy <b>bank</b> code\nBe short." });
+  await flush();
+  press(f.under, "bring");
+  await flush();
+  assert.equal(f.seen.head, "Have a look first. Press a line to leave it out.");
+  assert.equal(f.seen.imports.length + f.seen.folders.length, 0, "nothing went yet");
+  assert.match(f.under.innerHTML, /<mark>\[REDACTED\]<\/mark>/);
+  assert.match(words(f.under), /cut out the passwords it knows\. It can miss one/);
+  press(f.under, "My <b>bank</b> code");
+  assert.match(words(f.under), /1 line stays here/);
+  press(f.under, "Bring them");
+  await newestBrought();
+  assert.deepEqual(f.seen.folders.map((x) => x.items[0]!.text), ["Key: [REDACTED]\n\nBe short."]);
+  assert.equal(f.seen.imports.length, 1);
+});
+
+test("Leave these here brings the chats alone, and every file stands open until it is pressed", async () => {
+  const f = frame({ sources: many("claude", 1), folders: everywhere, text: "Be short." });
+  await flush();
+  press(f.under, "bring");
+  await flush();
+  assert.match(words(f.under), /found no passwords\. It can miss one/);
+  assert.match(words(f.under), /Be short/, "a password Vyre missed is seen without a press");
+  press(f.under, "fold");
+  assert.doesNotMatch(words(f.under), /Be short/);
+  press(f.under, "Leave these here");
+  assert.deepEqual(await newestBrought(), { brought: 1, failed: 0 });
+  assert.equal(f.seen.folders.length, 0);
+});
+
+test("the person leaves while the files are read: nothing is sent", async () => {
+  const f = frame({ sources: many("claude", 1), folders: everywhere, text: "Be short." });
+  await flush();
+  press(f.under, "bring");
+  f.stop.abort();
+  await flush();
+  assert.equal(f.seen.imports.length + f.seen.folders.length, 0);
 });
 
 test("a tile pressed off is left out, and with none left there is nothing to bring", async () => {
@@ -116,6 +170,15 @@ test("a look that fails can be tried again or left for later, and a phone or a b
   await flush();
   assert.equal(phone.seen.head, "What do you do?");
   assert.deepEqual(phone.seen.done, []);
+});
+
+test("the page says where it looked for Claude, with chats and with none, and not where nothing was looked for", async () => {
+  const says = /For Claude, Vyre looked only in its usual folder on this .+\. A second account with its own folder is not found yet\./;
+  for (const [o, shown] of [[{ sources: many("claude", 2) }, true], [{ sources: [] }, true], [{ finder: null }, false], [{ sources: many("claude", 2), company: true }, false], [{ fails: true }, false]] as [Parameters<typeof frame>[0], boolean][]) {
+    const f = frame(o);
+    await flush();
+    assert.equal(says.test(words(f.under)), shown, JSON.stringify(o));
+  }
 });
 
 test("an app whose chats can not be read is named in one sentence, with other chats and with none", async () => {

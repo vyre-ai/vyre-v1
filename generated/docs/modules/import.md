@@ -4,7 +4,7 @@ Lane L3. Kind module. Version 0.1.0.
 
 Requires: schema.
 
-## Capabilities (22)
+## Capabilities (23)
 
 - [import.commit](../capabilities/import.commit.md): Write the previewed rows as an import Run; no automations fire unless runAutomations is true
 - [import.discard](../capabilities/import.discard.md): Drop a staged import before it is committed
@@ -23,6 +23,7 @@ Requires: schema.
 - [sessions.delete](../capabilities/sessions.delete.md): Remove an imported session from Vyre: its copied transcript is dropped and a later import of the same source session skips it. The original Claude Code or Codex files on the computer are never touched, and a chat continued from it stays and keeps working
 - [sessions.get](../capabilities/sessions.get.md): Read an immutable imported session transcript owned by the signed-in person
 - [sessions.import](../capabilities/sessions.import.md): Copy previewed local Claude Code, Codex, Cowork, Grok or OpenCode chats into immutable owner-private Vyre conversations: the visible words, and each tool call of a reply with a one-line summary and the start of its result (credentials removed)
+- [sessions.import_folder](../capabilities/sessions.import_folder.md): Bring the instructions and memory from the owner's computer in as pages, keys cut out: into the project of the repo, or without a repo private to the owner. A page changed in Vyre since stays
 - [sessions.learn](../capabilities/sessions.learn.md): What the owner's own AI account understood from the first words of their newest imported chats: what they do, and three or four pieces of work with their chats. Read once and kept until the chats change; dates and counts are Vyre's own
 - [sessions.list](../capabilities/sessions.list.md): List the current owner private imported session archive in this Personal Space; in any other Space the list is empty and personalOnly is true
 - [sessions.old_work](../capabilities/sessions.old_work.md): The pieces of work that sessions.learn found in the owner's imported chats, without those they settled. It only repeats what is kept and never asks an AI; outside the Personal Space it is empty

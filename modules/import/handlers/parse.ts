@@ -5,7 +5,8 @@ import { call, clean, codeOf, createSession, ensure, raise, staged, tableOf, tol
 import type { ImportCtx, In, Session, Table } from "../projections.ts";
 import { suggest, slug } from "../mapping.ts";
 import type { FieldInfo } from "../mapping.ts";
-import { csvTablesFromZip, detectDelimiter, isZip, parseCsvText, readXlsx, tableFrom } from "../sources.ts";
+import { csvTablesFromZip, isZip, parseCsvText, readXlsx, tableFrom } from "../sources.ts";
+import { detectDelimiter } from "../../../lib/delimiter.ts";
 
 const summary = (s: Session) => ({
   importId: s.importId,

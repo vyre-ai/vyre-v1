@@ -1,4 +1,6 @@
 // The question a person answers before an agent's Forum post is read by others: the place comes first and then how many read it, so a list that cuts the line still shows both.
+import { visibleText } from "../../../lib/visible-text.ts";
+
 export interface WiderPost {
   input: Record<string, unknown>;
   readers: string[] | null;
@@ -8,8 +10,8 @@ export interface WiderPost {
 
 /** In a project, where the whole team may read, the rest is counted. People chosen for a topic are all named. */
 const MOST = 12;
-/** A name inside quotes can not close them and go on in Vyre's voice. */
-const quoted = (s: string): string => `"${s.replace(/["\u201c\u201d]/g, "'")}"`;
+/** A name inside quotes can not close them and go on in Vyre's voice, and a line break or a hidden sign in it shows as its code. */
+const quoted = (s: string): string => `"${visibleText(s, s.length).replace(/["\u201c\u201d]/g, "'")}"`;
 
 function people(ids: readonly string[], person: string, nameOf: (id: string) => string, most: number): string {
   const others = ids.filter((p) => p !== person).map(nameOf).sort((a, b) => a.localeCompare(b));

@@ -498,6 +498,13 @@ function liveFolder(ctx: Ctx, id: string): Row {
   return row;
 }
 
+/** Moving something into a folder asks for the right to put things in it, as making a new one there does. The pipeline only checks the thing that is moved. */
+export function mayPutIn(ctx: Ctx, folderId: string): void {
+  if (isTrustedService(ctx.principal)) return;
+  if (typeof ctx.authorize !== "function" || ctx.authorize({ perm: "files.write", level: "edit" }, { type: "folder", id: folderId }).effect === "deny")
+    fail(ctx, "permission.no_grant", "You cannot put things in that folder.", { folderId });
+}
+
 function mustFile(ctx: Ctx, id: string): Row {
   const row = one(ctx, "SELECT * FROM files_file WHERE id = ?", id);
   if (!row) fail(ctx, "validation.not_found", "That file is not in this Space.", { fileId: id });
@@ -1897,6 +1904,7 @@ async function folderMove(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut
     dest = up;
   }
   if (isRoot(row)) fail(ctx, "validation.precondition_failed", "A root folder stays where it is.");
+  if (String(dest.id) !== String(row.parent_id)) mayPutIn(ctx, String(dest.id));
   keepsArtifact(ctx, row);
   await keepsInAgentFolder(ctx, { type: "folder", id: String(row.id) }, String(row.id), String(dest.id));
   if (String(dest.id) === String(row.id) || underPath(dest, row)) {
@@ -2417,6 +2425,7 @@ async function filesMove(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   const name = nextName === undefined ? String(file.name) : cleanName(ctx, nextName);
   const fromFolder = String(file.folder_id);
   if (fromFolder === String(dest.id) && name === String(file.name)) return { file: fileOutC(ctx, file) };
+  if (fromFolder !== String(dest.id)) mayPutIn(ctx, String(dest.id));
   guardPolicyName(ctx, name, String(file.id));
   await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, fromFolder, String(dest.id));
   await staysInHeldFolder(ctx, "file", fromFolder, dest.id);

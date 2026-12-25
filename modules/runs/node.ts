@@ -857,6 +857,17 @@ export function liveNodes(db: Db, owner: string | undefined, limit: number): Nod
   return rows.map(nodeOf);
 }
 
+/** Whole tasks (the top of each tree), ended or not, newest first, a page at a time; one owner's, or everyone's when owner is left out. */
+export function taskNodes(db: Db, owner: string | undefined, limit: number, offset: number): Node[] {
+  const rows = db.all(
+    `SELECT * FROM runs_node WHERE run_id = root_run ${owner === undefined ? "" : "AND owner = ?"} ORDER BY COALESCE(ended_at, updated_at) DESC, run_id DESC LIMIT ? OFFSET ?`,
+    ...(owner === undefined ? [] : [owner]),
+    limit,
+    offset,
+  ) as Row[];
+  return rows.map(nodeOf);
+}
+
 /** The nodes that ran in one chat or helper thread, newest first, with the root of each tree. active: only trees that still have a live node. */
 export function nodesOfThread(db: Db, threadId: string, active: boolean, limit: number): Node[] {
   const rows = (

@@ -147,3 +147,29 @@ test('on a live Space Stop and the turns being written are the computer\'s own c
   await p.act('room.stop', { thread: 'thr_1' });
   assert.deepEqual(asked, [{ cap: 'engine.live_turns', input: { threadId: 'thr_1' } }, { cap: 'engine.stop', input: { threadId: 'thr_1' } }]);
 });
+
+test('a failure with the agent at work again under it says Trying again, and offers the press when the work stops', async () => {
+  const s = await open();
+  await s.page.evaluate(`(() => {
+    const p = window.__v2.provider, get = p.get.bind(p);
+    const failed = { k: 'fail', by: 'mira', t: 'That reply did not finish.', turn: 'trn_1' };
+    p.get = async (name, input) => { const v = await get(name, input); return name === 'phone.thread' ? { ...v, messages: [...v.messages, failed] } : v; };
+    // the sample's watch hands over its own copy of the chat, which has no failure in it
+    const watch = p.watch.bind(p);
+    p.watch = (name, input, on) => (name === 'phone.thread' ? () => {} : watch(name, input, on));
+  })()`);
+  // away and back, so the chat is read again
+  await s.page.evaluate(`window.__v2.surface.update({ view: 'threads', id: 'calls' })`);
+  await s.page.waitForFunction(() => !document.querySelector('.at.thr'));
+  await s.page.evaluate(`window.__v2.surface.update({ view: 'thread', id: 'calls:v3' })`);
+  await s.waitFor('.thr .fl');
+  await s.advance(150);
+  await s.waitFor('.ms.live');
+  await s.page.waitForFunction(() => document.querySelector('.thr .fl')?.textContent === 'Trying again');
+  await s.advance(3500);
+  await s.advance(11_000);
+  await s.page.waitForFunction(() => !document.querySelector('.ms.live'));
+  await s.waitFor('.thr .fl [data-a=retry]');
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});

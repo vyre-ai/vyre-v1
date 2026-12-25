@@ -254,7 +254,7 @@ test("tools/list for an outside agent: common tools it may use, none of the vaul
 test("tools/list for a CLI engine's session is the whole default set (the agent's own rules apply), not the outside tool's cut", async () => {
   const r = rig();
   const names = new Set((await r.list("drv")).map((t) => t.name));
-  assert.equal(names.size, g.defaults.size + 11); // run_script (many steps in one go), and helper_note (a helper and the agent that started it talk with it, l-crews), people_status, message_person: who is in and a message to a teammate (lane l-agentdm), task_submit and task_ask: how a helper hands in
+  assert.equal(names.size, g.defaults.size + 12); // run_script (many steps in one go), and helper_note (a helper and the agent that started it talk with it, l-crews), people_status, message_person: who is in and a message to a teammate (lane l-agentdm), task_submit and task_ask: how a helper hands in, schema_apply: an agent may ask its person for a table
   assert.ok(
     names.has("terminal_run") &&
       names.has("vault_use") &&
@@ -385,6 +385,11 @@ test("tool_search for an outside agent finds what it may run, and marks what ask
   const noQuery = await r.callTool("out", "tool_search", {});
   assert.equal(noQuery.result.isError, true);
   assert.equal(noQuery.result.structuredContent.error.code, "validation.bad_input");
+});
+
+test("from outside, a look at the tables' plan and a change of them wait for a person, whatever list the tool stands in", () => {
+  for (const cap of ["schema.diff", "schema.apply"])
+    for (const toolset of ["core", "engineer", "records"]) assert.equal(outsideDoor({ cap, toolset, effects: "write", local: "none" } as Parameters<typeof outsideDoor>[0]), "ask", `${cap} in ${toolset}`);
 });
 
 // ---- tool calls

@@ -13,10 +13,10 @@ import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
 
-function fake(before?: (runs: { model: string; accountRef: string }) => void): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
+function fake(before?: (runs: { model: string; accountRef: string; paying?: string }) => void): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
   const calls: { cap: string; input: unknown }[] = [];
   const member = { agentId: "agt_mira", mode: "lead" };
-  const runs = { model: "opus", accountRef: "acc_work" };
+  const runs: { model: string; accountRef: string; paying?: string } = { model: "opus", accountRef: "acc_work" };
   const row = { threadId: "th_1", kind: "chat", title: "Pricing page", agents: [member], members: [], createdAt: NOW - 3_600_000, lastMessageAt: NOW - 600_000, unread: 0, scopeType: "project", scopeId: "calls", listed: true, planMode: false };
   const accounts = [
     { ref: "acc_work", provider: "anthropic", title: "Claude", name: "Work", kind: "subscription", mine: true, status: "ok" },
@@ -51,7 +51,8 @@ function fake(before?: (runs: { model: string; accountRef: string }) => void): {
       // the server says what can be used only when it is told where
       if (cap === "engine.accounts.list") return Promise.resolve({ accounts: (input as { place?: string }).place === "chat" ? accounts : accounts.map(({ usable: _usable, ...a }) => a) });
       if (cap === "engine.models.list" && i.accountRef && !lists[i.accountRef]) return Promise.reject(new Error("There is no such account."));
-      if (cap === "engine.models.list") return Promise.resolve({ models: lists[i.accountRef ?? "acc_work"] ?? [], ...(i.agentId === member.agentId ? { picked: { ...runs } } : {}) });
+      if (cap === "engine.models.list") return Promise.resolve({ models: lists[i.accountRef ?? "acc_work"] ?? [], ...(i.agentId === member.agentId ? { picked: { model: runs.model, accountRef: runs.accountRef } } : {}) });
+      if (cap === "engine.account.resolve") return Promise.resolve({ accountRef: runs.paying ?? runs.accountRef });
       if (cap === "engine.set_model") {
         if (i.model) runs.model = i.model;
         if (i.accountRef) runs.accountRef = i.accountRef;
@@ -121,4 +122,12 @@ test("an agent on an account this person does not have still has its model butto
   assert.ok(labels(room.tree()).includes("Model"), labels(room.tree()).join(", "));
   await room.act("pop", { kind: "model" });
   assert.deepEqual(options(room.tree()).map(textOf), ["Sonnet", "Opus"]);
+});
+
+test("the account button names the account that would pay, not the one saved for the chat or first in the list", async () => {
+  const { room, calls } = await open((runs) => (runs.paying = "acc_oai"));
+  await room.act("pop", { kind: "account" });
+  assert.deepEqual(options(room.tree()).map((o) => o.attrs?.["aria-checked"]).slice(0, 2), ["false", "true"]);
+  // asking is only a question: nothing is charged and nothing waits for a yes
+  assert.deepEqual(calls.find((c) => c.cap === "engine.account.resolve")?.input, { threadId: "th_1", agentId: "agt_mira", dry: true });
 });

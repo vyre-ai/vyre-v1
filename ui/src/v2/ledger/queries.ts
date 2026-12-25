@@ -7,6 +7,18 @@ export interface Who {
   id: string;
   name: string;
   was?: string | undefined;
+  /** Nothing opens behind this name (a person, or an agent nobody named) */
+  noPage?: boolean | undefined;
+  /** A person has a mark with their letters, Vyre itself has no face; without this it is an agent */
+  kind?: "person" | "vyre" | undefined;
+}
+/** How a task stands. */
+export type TaskState = "done" | "failed" | "stopped" | "paused" | "waiting" | "going";
+/** How many calls went which way. Only given where that is known. */
+export interface Tally {
+  worked: number;
+  failed: number;
+  undone: number;
 }
 /** One call. act, when present, is the key of an ActRec that opens to seven fields. */
 export interface CallRow {
@@ -14,8 +26,11 @@ export interface CallRow {
   what: string;
   result: string;
   app: string;
-  verdict: Verdict;
-  time: string;
+  /** Left out when nobody knows whether it worked */
+  verdict?: Verdict | undefined;
+  /** The time in words, or `at`, the moment itself */
+  time?: string | undefined;
+  at?: number | undefined;
   act?: string | undefined;
 }
 /** Reads are never entries: one quiet line that opens to the list */
@@ -40,6 +55,8 @@ export interface Step {
   title: string;
   who: Who | null;
   rows: Row[];
+  /** How many steps the rows stand for, when a row can stand for several */
+  count?: number | undefined;
 }
 export interface ActRec {
   intent: string;
@@ -57,13 +74,17 @@ export interface TaskView {
   id: string;
   title: string;
   who: Who;
-  when: string;
+  /** The day in words, or `at`, the moment it started */
+  when?: string | undefined;
+  at?: number | undefined;
   /** True when the task ran after an agent was renamed */
   after?: boolean | undefined;
   goal: { id: string; name: string } | null;
   heading: string;
   outcome: string;
-  tally: { worked: number; failed: number; undone: number };
+  tally?: Tally | undefined;
+  /** Longer than was read: the first steps are shown */
+  cut?: boolean | undefined;
   /** For a task drawn as a short list: how many of its calls are shown */
   shown?: number | undefined;
   past: { at: string; lessons: [text: string, held: string][] } | null;
@@ -77,12 +98,14 @@ export interface TaskRow {
   title: string;
   who: Who;
   goal: string;
-  worked: number;
-  failed: number;
-  undone: number;
-  when: string;
-  day: string;
-  today: boolean;
+  /** The calls of the task, or how it stands: whichever is known */
+  tally?: Tally | undefined;
+  state?: TaskState | undefined;
+  /** The moment it started, or the three words made from it */
+  at?: number | undefined;
+  when?: string | undefined;
+  day?: string | undefined;
+  today?: boolean | undefined;
   after?: boolean | undefined;
 }
 export interface Check {
@@ -94,6 +117,8 @@ export interface LedgerPage {
   tasks: TaskRow[];
   checks: Check[];
   changes: Change[];
+  /** Set when there may be more tasks than these: how many were read */
+  most?: number | undefined;
 }
 export type ChangeState = "held" | "testing" | "retired";
 /** A line added to a skill or connector, shown in Activity; it opens that item's versions */
@@ -123,7 +148,7 @@ export interface Found {
 type Start = { start?: string[] | undefined };
 export type Queries = {
   "ledger.page": { in: Start; out: LedgerPage };
-  "ledger.task": { in: Start & { id: string; row?: TaskRow | null | undefined }; out: TaskView | null };
+  "ledger.task": { in: Start & { id: string }; out: TaskView | null };
   "ledger.find": { in: { q: string }; out: Found | null };
 };
 export type Actions = {

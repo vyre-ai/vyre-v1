@@ -16,7 +16,7 @@ import {
 } from "../board.ts";
 import { askChats, threadShut } from "../chat-door.ts";
 import { findRun, getRun, holdsAll, mayManage, raise, seesWork, workShut } from "../projections.ts";
-import { privateWork, shutNodes, sightOf, stopsFromOutside } from "../private-work.ts";
+import { privateWork, shutNodes, sightOf, stopsFromOutside, tasksSeen } from "../private-work.ts";
 import type { RunsCtx } from "../projections.ts";
 import { agentStanding } from "../../../lib/agent-asker.ts";
 import {
@@ -434,7 +434,7 @@ export async function eventsList(ctx: RunsCtx, input: In): Promise<unknown> {
   return { events, lastSeq: cursor };
 }
 
-/** Everything running or asleep in the Space that the viewer may see in full, newest first: what the "Running and asleep" list reads. Managers may ask for all of it. */
+/** Everything running or asleep in the Space that the viewer may see in full, newest first: what the "Running and asleep" list reads; finished: whole tasks, the ended ones too, which the record reads. Managers may ask for all of it. */
 export async function activityList(ctx: RunsCtx, input: In): Promise<unknown> {
   const all = input.scope === "all";
   if (all && !isSystemCall(ctx as Parameters<typeof isSystemCall>[0]) && !holdsAll(ctx))
@@ -444,7 +444,8 @@ export async function activityList(ctx: RunsCtx, input: In): Promise<unknown> {
   const whose = all ? undefined : (ctx.actingFor ?? ctx.principal.id);
   // all of it is looked at and the rows are cut after: work in a private chat never drops off for newer work, because its line is where it is stopped (-1: no limit)
   const { rows: seen, lines } = await privateWork(ctx, liveNodes(ctx.db, whose, -1), whose);
-  const rows = seen.slice(0, Math.min(200, input.limit ?? 100));
+  const limit = Math.min(200, input.limit ?? 100);
+  const rows = input.finished === true ? await tasksSeen(ctx, whose, limit) : seen.slice(0, limit);
   return {
     ...(lines.length === 0 ? {} : { inPrivateChats: lines }),
     rows: rows.map((n) => ({
@@ -460,7 +461,9 @@ export async function activityList(ctx: RunsCtx, input: In): Promise<unknown> {
       ...(n.stuck === undefined ? {} : { stuck: n.stuck }),
       ...(n.need === undefined ? {} : { need: n.need }),
       ...(n.wake === undefined ? {} : { wake: n.wake }),
+      ...(n.threadId === undefined ? {} : { threadId: n.threadId }),
       startedAt: n.startedAt,
+      ...(n.endedAt === undefined ? {} : { endedAt: n.endedAt }),
       updatedAt: n.updatedAt,
       usdMicros: n.spent.usdMicros,
     })),

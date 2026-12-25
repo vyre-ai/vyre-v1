@@ -19,7 +19,7 @@ Approve and commit a changeset: 3-way merge on the recorded base, conflicts go t
 | HTTP | POST /v1/changesets/approve |
 | MCP tool | changesets_approve (files) |
 | CLI | none |
-| Emits | changeset.approved, file.version_added |
+| Emits | changeset.approved, file.version_added, file.created, file.renamed, file.moved, file.deleted |
 
 ## Input
 
@@ -49,6 +49,7 @@ type Out = {
 - permission.above_clearance
 - permission.needs_approval
 - permission.no_grant
+- permission.on_hold
 - validation.bad_input
 - validation.precondition_failed
 

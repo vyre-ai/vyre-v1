@@ -1,4 +1,5 @@
 // Every press on the phone, by its data-a name. The surface hands over what the handlers may touch.
+import { opensAs } from '../md.ts';
 import { addAbsent } from '../room/absent.ts';
 import { startInBox } from '../begin.ts';
 import { openHit } from './send.ts';
@@ -72,7 +73,14 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
     });
   };
   return (e: MouseEvent): void => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
+      // a thing named in a reply is drawn by the shared markdown, which marks it data-act
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-act="open-ref"]');
+      if (b?.dataset['act'] === 'open-ref') {
+        const to = b.dataset['id'] ?? '';
+        const kind = opensAs(to);
+        if (kind) h.ctx().onOpen({ kind, id: to, ...(b.dataset['title'] ? { title: b.dataset['title'] } : {}) });
+        return;
+      }
       if (!b || !el.contains(b)) return;
       const id = b.dataset['id'] ?? '';
       switch (b.dataset['a']) {
@@ -161,6 +169,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'thread-note':
           h.ctx().onOpen({ kind: 'thread', id: b.dataset['a'] === 'thread-note' ? `${(h.ctx().id ?? '').split(':')[0]}:${id}` : id });
           break;
+        case 'note-open': {
+          const line = D.thread?.messages.find((m) => m.k === 'note' && m.id === id);
+          if (line?.k === 'note' && line.open) h.ctx().onOpen({ ...line.open });
+          break;
+        }
         case 'addabsent': {
           const a = D.thread?.absent;
           if (!a?.mayAdd) break;

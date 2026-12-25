@@ -576,7 +576,7 @@ export function movePage(
 const VISIBLE_TO: Record<Layer, string> = {
   person: "Only you",
   agent: "People who can see the agent",
-  project: "People on the project",
+  project: "People who can see the project",
   space: "Everyone in this Space",
 };
 /** The first line of the Notes that is not a heading or a link line, cut short: what a page says about itself when nobody wrote a description. */

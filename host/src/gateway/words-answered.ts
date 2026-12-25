@@ -24,6 +24,8 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "goals.board.add", "goals.mark_stuck",
   "meetings.schedule",
   "goals.criteria.set",
+  // pages of a project, read by everybody who can open it
+  "sessions.import_folder",
 ]);
 
 // "checks": the action itself refuses words from something that not everyone who will read them may open. "person": what it writes reaches only the person the agent works for, whatever the input.

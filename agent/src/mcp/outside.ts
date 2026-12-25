@@ -59,7 +59,7 @@ export function outsideDoor(t: Pick<ToolDef, "cap" | "toolset" | "effects" | "lo
   if (t.toolset === "vault") return VAULT_PASTE.has(t.cap) ? "paste" : "off";
   if (OFF_TOOLSETS.has(t.toolset)) return "off";
   // the engineer tools read and change how the Space itself is set up: the person holds that role, or nobody here does. Reads too: the answer goes to a model Vyre cannot see.
-  if (t.toolset === "engineer") return "ask";
+  if (t.toolset === "engineer" || t.cap === "schema.diff" || t.cap === "schema.apply") return "ask";
   return isPersonOnly(t.cap, t.effects) ? "ask" : "open";
 }
 

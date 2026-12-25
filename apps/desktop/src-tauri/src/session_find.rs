@@ -296,6 +296,14 @@ pub fn offered(session_key: &str) -> Option<SessionSource> {
     FOUND.lock().ok()?.as_ref()?.get(session_key).cloned()
 }
 
+/// Every chat the last search offered, newest first; it searches when nobody did yet.
+pub fn all_found() -> Vec<SessionSource> {
+    if FOUND.lock().map_or(true, |f| f.is_none()) { search(); }
+    let mut all: Vec<SessionSource> = FOUND.lock().ok().and_then(|f| Some(f.as_ref()?.values().cloned().collect())).unwrap_or_default();
+    all.sort_by_key(|s| (std::cmp::Reverse(s.updated_at.as_ref().and_then(|at| at.parse::<u64>().ok())), s.session_key.clone()));
+    all
+}
+
 #[tauri::command]
 pub fn session_apps() -> Vec<&'static str> {
     apps(&Homes::of_user())

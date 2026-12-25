@@ -587,7 +587,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       // a routine that cannot be saved is said at once, not after a person has approved it
       const refusal = REFUSED_FIRST[cap.name];
       if (refusal !== undefined)
-        await d.evaluators?.[refusal]?.(input, { principal: seed.principal, actingFor: seed.actingFor, preAuth: seed.preAuth, trace: seed.trace, now: d.now() } as never);
+        await d.evaluators?.[refusal]?.(input, { principal: asked.principal, actingFor: seed.actingFor, preAuth: seed.preAuth, setupGrant: seed.setupGrant, callerModule: seed.callerModule, trace: seed.trace, now: d.now() } as never);
       const by = { ...asked, thread: seed.thread, step: seed.step, setupGrant: seed.setupGrant, preAuth: seed.preAuth };
       const held = await eitherWay(d, cap, input, (i) => appliesWhen(conditions, cap.gate?.when, i, by));
       if (held && typeof input === "object" && input !== null) applied.add(input);
@@ -870,6 +870,7 @@ export async function ownAddress(
 const REFUSED_FIRST: Readonly<Record<string, string>> = {
   "agents.routine.save": "agents.routine_refusal",
   "agents.routine.delegate": "agents.hand_over_refusal",
+  "schema.apply": "schema.table_refusal",
 };
 
 export function moduleWhens(

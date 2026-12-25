@@ -4,6 +4,7 @@
 // which is a separate packet; until then a chat on an API key answers in words only.
 import { stopFirst } from "./ai-pause.ts";
 import type { StopNow } from "./ai-pause.ts";
+import { mapGiven } from "./given-memory.ts";
 import { intoChat } from "./into-chat.ts";
 import { githubEnv, redactTree, withGithub } from "./github-session.ts";
 import type { GitProxyPort } from "./github-session.ts";
@@ -183,6 +184,7 @@ export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?
     ];
     try {
       const out = (await call("memory.map.get", { agentId: spec.agent.id }, spec.asker)) as { map?: { body?: string } };
+      mapGiven({ thread: spec.threadId, agent: spec.agent.id, asker: spec.asker }, out.map?.body);
       if (out.map?.body)
         memory.push({ id: "memory", stable: true, text: `Your memory map (MAP.md):\n${out.map.body}` });
     } catch {
@@ -221,7 +223,7 @@ export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?
 export async function writeMemoryGuide(
   call: OpenerHost["call"],
   dir: string,
-  spec: { agent: { id: string }; asker: string },
+  spec: { agent: { id: string }; asker: string; threadId?: string },
   keepExisting = false,
   keep = "",
 ): Promise<void> {
@@ -237,6 +239,7 @@ export async function writeMemoryGuide(
   try {
     body = ((await call("memory.map.get", { agentId: spec.agent.id }, spec.asker)) as { map?: { body?: string } }).map
       ?.body;
+    if (spec.threadId) mapGiven({ thread: spec.threadId, agent: spec.agent.id, asker: spec.asker }, body);
   } catch {
     /* no map yet, or not this person's to read */
   }

@@ -4,12 +4,13 @@ Lane L8. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (14)
+## Capabilities (15)
 
 - [esign.cancel](../capabilities/esign.cancel.md): Cancel an envelope; every signer link stops
 - [esign.fetch_signed](../capabilities/esign.fetch_signed.md): Save the signed PDF to Files
 - [esign.health](../capabilities/esign.health.md): Probe: the default signing service is ready (built-in signing always is)
 - [esign.hook](../capabilities/esign.hook.md): Inbound provider webhook: sent, viewed, signed, declined
+- [esign.invite_next](../capabilities/esign.invite_next.md): Server only: email the next signer when their turn comes
 - [esign.list](../capabilities/esign.list.md): List envelopes
 - [esign.provider_set](../capabilities/esign.provider_set.md): Choose the default provider; Automations do not change
 - [esign.providers](../capabilities/esign.providers.md): Signing services and the default

@@ -33,6 +33,11 @@ const say = (ctx: TasksCtx, taskId: string, what: string): void => {
   ctx.db.run("INSERT OR IGNORE INTO tasks_said (task_id, what, at) VALUES (?, ?, ?)", taskId, what, ctx.now());
 };
 
+/** A person asked to be told at the due time. Kept here, not on the task, so nothing a caller sends to tasks.update can set it, and only for the one person who asked. */
+export function markReminder(ctx: TasksCtx, taskId: string, person: string): void {
+  say(ctx, taskId, `remind:${person}`);
+}
+
 /** Whose step it is now: the slot of the state, else the Assigned. */
 export function stepHolder(t: Task): Assignee {
   const slot = actionableSlot(t.state);
@@ -55,6 +60,7 @@ export function sayDue(ctx: TasksCtx): number {
     const holder = stepHolder(t);
     const tz = holder.kind === "person" ? tzOf(ctx.db, holder.id) : "UTC";
     const dayStart = startOfDayIn(t.due, tz);
+    const remind = holder.kind === "person" && said(ctx, t.id, `remind:${holder.id}`);
     const dayKey = `day:${t.due}`,
       timeKey = `time:${t.due}`;
     if (now >= t.due) {
@@ -66,11 +72,11 @@ export function sayDue(ctx: TasksCtx): number {
         ctx.db,
         "task.due",
         t,
-        { title: t.title, due: t.due, at: "time", holder },
+        { title: t.title, due: t.due, at: "time", holder, ...(remind ? { remind } : {}) },
         { type: "due", by: ctx.principal.id, note: "time" },
       );
       n += 1;
-    } else if (now >= dayStart && !said(ctx, t.id, dayKey)) {
+    } else if (!remind && now >= dayStart && !said(ctx, t.id, dayKey)) {
       say(ctx, t.id, dayKey);
       // a task made or given a date today already says when it is due: only one that was waiting when the day began is reminded
       if (t.createdAt >= dayStart) continue;

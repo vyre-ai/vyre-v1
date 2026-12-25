@@ -6,10 +6,11 @@
 // of the cost in micro-dollars, and no model call starts once the month's spend reaches the monthly cap (setting memory.upkeep_monthly_cap).
 // The model sees only what the scope's own key may see: Space, project and agent text with the Space or project key, and a person's own facts only when that person runs it.
 import { excerpt } from "../../../lib/md.ts";
+import { INSTRUCTIONS_PAGE } from "../../../lib/project-instructions.ts";
 import { outsideOf } from "../outside.ts";
 import { factRows } from "../enrich.ts";
 import { emitLearned, insertFact, normal } from "../factcore.ts";
-import { readPage, saveNotes } from "../pages.ts";
+import { readPage, saveNotes, subjectKey } from "../pages.ts";
 import { reviewRequired, upkeepCapMicros } from "../policy.ts";
 import { trail, UPKEEP } from "../trail.ts";
 import {
@@ -372,7 +373,8 @@ function ruleUpkeep(ctx: MemCtx, facts: Fact[], runId: string, c: Counters): voi
 /** What the model was given in one call. Its words may come from any of it, whatever it names: `made` is all of that. */
 interface Shown {
   byId: Map<string, Fact>;
-  pages: ReadonlySet<string>;
+  /** Each page with the version it was shown at. */
+  pages: ReadonlyMap<string, number>;
   made: readonly Kept[];
 }
 
@@ -459,6 +461,7 @@ function applyActions(
       if (!r) continue;
       const page = readPage(ctx, r);
       if (page.layer !== scope.layer || page.ownerRef !== scope.ownerRef) continue;
+      if (page.version !== pages.get(page.id)) continue; // saved while the model was reading: the newer words stay
       saveNotes(ctx, page, a.notes, { who: UPKEEP, reason: why, source: "upkeep:model", runId });
       keepSources(ctx, { kind: "page", id: page.id }, made);
       c.tidied++;
@@ -504,6 +507,7 @@ function replaceFact(
 }
 
 const MAX_FACTS_PER_CALL = 120;
+/** A longer page is left as it is: the model would give back only the part it saw. */
 const NOTE_CHARS = 4000;
 
 /** The facts the model may be shown together: of one place, kept for the same people, and either all open to everybody or none, so tidying never closes an open fact by putting it beside a closed one. */
@@ -547,10 +551,13 @@ async function modelUpkeep(
         ? []
         : rowsOf(
             ctx.db,
-            "SELECT * FROM memory_pages WHERE layer = ? AND owner_ref = ? AND trashed_at IS NULL AND notes != '' ORDER BY updated_at DESC LIMIT 20",
+            "SELECT * FROM memory_pages WHERE layer = ? AND owner_ref = ? AND trashed_at IS NULL AND notes != '' AND length(notes) <= ? ORDER BY updated_at DESC LIMIT 20",
             scope.layer,
             scope.ownerRef,
-          );
+            NOTE_CHARS,
+          )
+            // Instructions are a person's own words to the agents: nobody rewrites them at night
+            .filter((r) => str(r["notes"]).length <= NOTE_CHARS && subjectKey(str(r["title"])) !== subjectKey(INSTRUCTIONS_PAGE));
     const outside = await outsideOf(ctx, [
       ...allPages.map((r) => str(r["page_id"])),
       ...recent.flatMap((f) => (f.replaces ? [f.replaces] : [])),
@@ -586,7 +593,7 @@ async function modelUpkeep(
       pages: pageRows.map((r) => ({
         id: str(r["page_id"]),
         title: str(r["title"]),
-        notes: str(r["notes"]).slice(0, NOTE_CHARS),
+        notes: str(r["notes"]),
       })),
       now: ctx.now(),
     };
@@ -609,7 +616,7 @@ async function modelUpkeep(
     const review = await reviewRequired(ctx, scope.layer, scope.projectId);
     const shown: Shown = {
       byId: new Map(recent.map((f) => [f.id, f])),
-      pages: new Set(req.pages.map((p) => p.id)),
+      pages: new Map(pageRows.map((r) => [str(r["page_id"]), num(r["version"])])),
       made: [
         ...recent.flatMap((f) => [f.id, ...(f.replaces ? [f.replaces] : [])]).map((id): Kept => ({ kind: "fact", id })),
         ...req.pages.map((p): Kept => ({ kind: "page", id: p.id })),

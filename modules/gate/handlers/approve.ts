@@ -208,7 +208,15 @@ async function decides(ctx: GateCtx, h: Hold, claims: Claims): Promise<boolean> 
 
 const CHANGED = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
 const UNCHECKED = "Vyre can not check whether this changed, so nothing was sent. You may not be able to open something it carries: ask its owner to share it with you, then allow it again, or deny this.";
+const TABLE_CHANGED = "The table changed after this was asked, so nothing was done. This question is closed. It can be asked again for the table as it is now.";
 const BEFORE_UPDATE = "This was asked before an update, so nothing was sent yet. Read it again, then allow it.";
+
+/** The question can never go as it was shown: the ordinary drop, so the task closes and whoever asked is told, as for any no. */
+async function closeAsked(ctx: GateCtx, h: Hold, why: string, code: "validation.precondition_failed" | "permission.no_grant"): Promise<never> {
+  ctx.db.run("UPDATE gate_holds SET sending_at = NULL, error = ? WHERE id = ? AND state = 'held'", why, h.id); // the drop refuses a hold that is on its way out
+  await ctx.call?.("gate.deny", { holdId: h.id, taskId: h.taskId, mode: "drop", note: why });
+  return raise(ctx, code, why, { reason: "closed" });
+}
 
 /** Read the things the held call points at again. If any differs from what the card showed, the card is redrawn to say so and nothing is sent; the next Allow is on what they see then. */
 async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words: Words[] }> {
@@ -216,6 +224,8 @@ async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words:
   // a request from before marks were kept: nothing says what the person read, so anything it points at is shown once more
   const points = now.unread || now.about.length > 0 || now.files.length > 0 || now.words.length > 0;
   if (h.stands ? !now.unread && now.mark === h.stands : !points) return now;
+  // never drawn again: a card that changes under the hand is pressed without being read. The agent is told, and asks again with the names as they are now
+  if (h.capName === "schema.apply" && !now.unread) return await closeAsked(ctx, h, TABLE_CHANGED, "validation.precondition_failed");
   const why = h.stands ? CHANGED : BEFORE_UPDATE;
   let { unread, mark } = now;
   let rewritten = false;
@@ -242,7 +252,9 @@ const SHARING = new Set(["access.share", "access.unshare", "vault.share", "vault
 const neverWorks = (cap: string, code: string): boolean =>
   RIGHTS.has(code) || (SHARING.has(cap) && (code.startsWith("permission.") || code.startsWith("validation."))) ||
   // an import whose preview, file or records moved on since it was asked about can never go as shown: it is asked again from a new preview
-  (cap === "import.commit" && code === "validation.precondition_failed");
+  (cap === "import.commit" && code === "validation.precondition_failed") ||
+  // a change of a table that does not fit the table (it is gone, or there already) does not fit it at the next press either
+  (cap === "schema.apply" && code.startsWith("validation."));
 
 // ---- gate.release ----
 
@@ -364,9 +376,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     // refused for good: no later press can do better, so the question closes and says why instead of waiting for ever
     if (neverWorks(h.capName, (e as { error?: { code?: string } })?.error?.code ?? "")) {
       const why = `${/[.!?]$/.test(msg) ? msg : `${msg}.`} This question is closed.`;
-      // the ordinary drop, so the task closes and whoever asked is told, as for any no
-      await ctx.call("gate.deny", { holdId: h.id, taskId: h.taskId, mode: "drop", note: why });
-      raise(ctx, "permission.no_grant", why, { reason: "closed" });
+      await closeAsked(ctx, h, why, "permission.no_grant");
     }
     await sameAsRead(ctx, h); // a file that moved under the send: say that, and show it as it is now
     throw e;

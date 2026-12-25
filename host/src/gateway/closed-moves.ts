@@ -34,6 +34,9 @@ function recordFolder(way: readonly ResourceRow[]): { id: string; closed: boolea
   return { id: way[i]!.id, closed: way.slice(i).some((r) => r.parent_id === null && r.type !== "space") };
 }
 
+/** The highest mark (Restricted, Confidential) on a place or anything above it. */
+export const markOf = (find: Find, id: string): number => Math.max(0, ...upward(find, id).map((r) => r.label));
+
 /** Is this the folder of a project or a deal itself? */
 export const isRecordFolder = (find: Find, id: string): boolean => recordFolder(upward(find, id))?.id === id;
 

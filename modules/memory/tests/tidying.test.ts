@@ -3,6 +3,7 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { maintain, setUpkeepModel } from "../handlers/upkeep.ts";
 import type { UpkeepAction, UpkeepRequest } from "../handlers/upkeep.ts";
+import { pagePut } from "../handlers/pages.ts";
 import { createPage } from "../pages.ts";
 import { DAY, harness, NOW, seedFact } from "../fixtures/harness.ts";
 
@@ -106,4 +107,34 @@ test("memories kept for one channel's people are tidied on their own, and what i
   assert.deepEqual(got.map((r) => r.facts.map((f) => f.id).sort()).sort(), [["fct_a", "fct_b"], ["fct_open1", "fct_open2"]]);
   assert.match(String(written(h, NEW)["audience"]), /"live":"thr_closed"/);
   assert.equal(h.rows("SELECT notes FROM memory_pages WHERE page_id = ?", hours)[0]?.["notes"], "Hour notes");
+});
+
+const notesOf = (h: H, id: string): unknown => h.rows("SELECT notes FROM memory_pages WHERE page_id = ?", id)[0]?.["notes"];
+const tidyAll = (req: UpkeepRequest): UpkeepAction[] => req.pages.map((p) => ({ type: "tidy_page", pageId: p.id, notes: `${p.notes.trim()} Tidied.` }));
+
+test("a long page and an Instructions page are left whole, and a short page is still tidied", async () => {
+  const h = night();
+  fact(h, "fct_a", "Talks are on Monday");
+  fact(h, "fct_b", "Walk away limit is 343k");
+  const long = `${"Use tabs. ".repeat(600)}Never delete invoices.`;
+  const wide = `${"\u{1F4C4}".repeat(3000)} Never delete invoices.`;
+  const kept = [page(h, "Rules", long), page(h, "Pictures", wide), page(h, "Instructions", "Never delete invoices.")];
+  const short = page(h, "Prices", "Euros.");
+  model(tidyAll);
+  await maintain(h.ctx, {});
+  assert.deepEqual(kept.map((id) => notesOf(h, id)), [long, wide, "Never delete invoices."]);
+  assert.equal(notesOf(h, short), "Euros. Tidied.");
+});
+
+test("a page a person saves while the model reads it keeps the person's words", async () => {
+  const h = night();
+  fact(h, "fct_a", "Talks are on Monday");
+  fact(h, "fct_b", "Walk away limit is 343k");
+  const id = page(h, "Prices", "Euros.");
+  setUpkeepModel(async (req) => {
+    await pagePut(h.ctx, { pageId: id, notes: "Dollars." });
+    return { actions: tidyAll(req), usage: { inTokens: 1, outTokens: 1 } };
+  });
+  await maintain(h.ctx, {});
+  assert.equal(notesOf(h, id), "Dollars.");
 });

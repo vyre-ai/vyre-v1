@@ -9,6 +9,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "esign.fetch_signed": Handler<"esign.fetch_signed", X>;
   "esign.health": Handler<"esign.health", X>;
   "esign.hook": Handler<"esign.hook", X>;
+  "esign.invite_next": Handler<"esign.invite_next", X>;
   "esign.list": Handler<"esign.list", X>;
   "esign.provider_set": Handler<"esign.provider_set", X>;
   "esign.providers": Handler<"esign.providers", X>;

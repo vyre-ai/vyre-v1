@@ -28,7 +28,8 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
-  const fill = (): void => {
+  /** Draws the cards again. `stay`: the reader pressed Show all, so the chat stays at the words they were reading instead of going to its end, past them. */
+  const fill = (stay = false): void => {
     const chat = root.querySelector<HTMLElement>(".at.thr");
     const end = chat ? atEnd(chat) : false;
     for (const slot of Array.from(root.querySelectorAll<HTMLElement>("[data-askcard]"))) {
@@ -50,7 +51,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       back?.focus({ preventScroll: true });
       if (back && typing?.at != null) back.setSelectionRange(typing.at, typing.at);
     }
-    if (chat && end) chat.scrollTop = chat.scrollHeight;
+    if (chat && end && !stay) chat.scrollTop = chat.scrollHeight;
   };
   // the screen's first context gives the data; the clock is the same on every later one
   let asks: ReturnType<typeof createAsks> | null = null;
@@ -61,7 +62,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     if (!b || !ask || !asks) return;
     if (b.dataset["act"] === "unfold") {
       if (ask.task) (state.unfolded ??= {})[ask.task] = true;
-      return fill();
+      return fill(true);
     }
     notices.delete(ask.id);
     send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
@@ -104,7 +105,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       shown = messages;
       state.me = me;
       state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
-      asks ??= createAsks(ctx(), state, (id) => firstName(state, id), fill, () => alive);
+      asks ??= createAsks(ctx(), state, (id) => firstName(state, id), () => fill(), () => alive);
       asks.read({ messages });
       fill();
     },

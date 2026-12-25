@@ -15,6 +15,10 @@ const FRONT = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 /** A skill name: what becomes `load_skill("name")` and a `/name` command. Letters, digits, dash, underscore, dot and colon (a plugin prefix), 1 to 64 characters. */
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 export const SKILL_MAX_BYTES = 100_000;
+/** The files beside a SKILL.md, all together. */
+export const SKILL_FILES_MAX_BYTES = 400_000;
+/** Runs in the browser too, so no Buffer. */
+export const textBytes = (text: string): number => new TextEncoder().encode(text).length;
 /** Longest description the index keeps (the open format truncates a listing at 1,536 characters). */
 export const DESCRIPTION_MAX = 1536;
 
@@ -101,7 +105,7 @@ export function parseSkill(
   text: string,
   fallbackName?: string,
 ): { ok: true; skill: SkillFile } | { ok: false; problem: string } {
-  if (Buffer.byteLength(text, "utf8") > SKILL_MAX_BYTES)
+  if (textBytes(text) > SKILL_MAX_BYTES)
     return { ok: false, problem: `A skill is at most ${SKILL_MAX_BYTES / 1000} KB of text.` };
   const m = FRONT.exec(text);
   const meta = m ? parseFrontMatter(m[1]!) : {};

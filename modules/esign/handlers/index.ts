@@ -3,6 +3,7 @@
 import { hookHandlers } from "./documenso.ts";
 import { prime } from "./providers.ts";
 import { defaultProvider, fail, one, providerOf, rec, reqStr, sendHandlers } from "./send.ts";
+import { inviteNext } from "./turn.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import {
   cancelVyre,
@@ -116,6 +117,7 @@ export const handlers = {
     return sendHandlers["esign.health"](ctx);
   },
   "esign.remind": (ctx: Ctx, input: unknown) => remind(ctx, input),
+  "esign.invite_next": (ctx: Ctx, input: unknown) => inviteNext(ctx, input),
   "esign.verify": (ctx: Ctx, input: unknown) => verifyFile(ctx, input),
   "esign.signer_view": (ctx: Ctx, input: unknown) => signerView(ctx, input),
   "esign.signer_doc": (ctx: Ctx, input: unknown) => signerDoc(ctx, input),

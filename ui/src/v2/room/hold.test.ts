@@ -26,6 +26,18 @@ test("a summary that says more is kept", () => {
   assert.equal(card("Mira wants to add Ben to #kitchen at 9:00").what, "Mira wants to add Ben to #kitchen at 9:00");
 });
 
+test("a change of tables shows the server's rows and its whole sentence, never the keys of the call", () => {
+  const wants = `delete Junk from Payroll and ${"x".repeat(400)}`;
+  const data = { cap: "schema.apply", act: "authority", input: { ops: [{ op: "field.drop", type: "pay_r", field: "jnk" }] }, wants, rows: [{ label: "Delete", text: "Junk from Payroll" }] };
+  const hv = holdView({ title: "t", summary: "Mira wants to delete Junk", blocks: [{ type: "approval", data }] }, words);
+  assert.equal(hv.question, `Mira wants to ${wants}`);
+  assert.deepEqual(hv.rows, [{ label: "Delete", text: "Junk from Payroll" }]);
+  assert.equal(hv.what, "");
+  // rows on any other step are not the server's: what the step carries is shown
+  const other = holdView({ title: "t", summary: "", blocks: [{ type: "approval", data: { ...data, cap: "files.trash", input: { name: "All" } } }] }, words);
+  assert.doesNotMatch(JSON.stringify(other.rows), /Junk/);
+});
+
 test("a request made in your own name asks you plainly, and another person's keeps the name", () => {
   const ask = (agent: string) => holdView({ title: "", summary: "", blocks: [{ type: "approval", data: { cap: "threads.members.add", act: "access", input: {}, wants: "add Ben to #kitchen" } }] }, { ...words, agent });
   assert.equal(ask("You").question, "Add Ben to #kitchen?");

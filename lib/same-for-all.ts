@@ -49,14 +49,17 @@ export const LINE_IS: Readonly<Record<string, { field: string; type: string }>> 
 /**
  * Answers that mix the two in one object: what is left to look at once the part every member may read is taken out; undefined when nothing can be taken out.
  * A company page is such an answer: its Notes, its links and the company facts about it are the same for every member, and what its words were made from is noted by memory (modules/memory/read-words.ts).
- * Where it is mentioned is shown per reader, so each of those lines counts as the chat or record it stands in. A personal, agent or project page stays private as a whole.
+ * Where it is mentioned is shown per reader, so each of those lines counts as the chat or record it stands in.
+ * A project page is as open as its project: its Notes and links go out, and the project it names stays in to be judged. Of the facts beside it only a company one is not looked at. A personal or agent page stays private as a whole.
  */
 export const LEFT_OF: Readonly<Record<string, (answer: unknown) => unknown>> = {
   // `how` is our own explanation of which way a message goes
   "chat.people_status": (answer) => ({ ...(answer as object), how: undefined }),
   "memory.page.get": (answer) => {
-    const a = (answer ?? {}) as { page?: { layer?: unknown }; facts?: Array<{ layer?: unknown }>; backlinks?: Array<{ ref?: unknown }> };
-    if (a.page?.layer !== "space" || !Array.isArray(a.facts) || !Array.isArray(a.backlinks)) return undefined;
-    return { facts: a.facts.filter((f) => f.layer !== "space"), backlinks: a.backlinks.map((b) => ({ ...b, id: b.ref })) };
+    const a = (answer ?? {}) as { page?: { layer?: unknown; title?: unknown; projectId?: unknown }; facts?: Array<{ layer?: unknown }>; backlinks?: Array<{ ref?: unknown }> };
+    const { layer, title, projectId } = a.page ?? {};
+    if ((layer !== "space" && layer !== "project") || !Array.isArray(a.facts) || !Array.isArray(a.backlinks)) return undefined;
+    // with no project that access knows, the title counts as private words
+    return { ...(layer === "project" ? { page: { title, projectId } } : {}), facts: a.facts.filter((f) => f.layer !== "space"), backlinks: a.backlinks.map((b) => ({ ...b, id: b.ref })) };
   },
 };

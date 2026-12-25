@@ -17,7 +17,7 @@ Preview a set of schema changes as a diff: what is added, what is destructive, r
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/schema/diff |
-| MCP tool | schema_diff (engineer) |
+| MCP tool | schema_diff (records) |
 | CLI | vyre schema diff |
 | Emits | none |
 
@@ -50,6 +50,7 @@ type Out = {
       summary: string;
       destructive: boolean;
       affectedRows: number;
+      lost?: number;
       copiedToTrash: boolean;
     }>;
   additive: number;
@@ -99,6 +100,7 @@ type Out = {
         "destructive": true,
         "field": "phone",
         "itemKey": "field.drop:contact.phone",
+        "lost": 1,
         "op": "example",
         "summary": "example",
         "type": "contact"

@@ -1210,3 +1210,40 @@ test("a held message does the same: the new words are on the card before the nex
     { taskId: "tsk_1", action: "approve", digest: "2.b" },
   ]);
 });
+
+test("a change of tables: the names people see, one row for each change, and the same words once it is answered", async () => {
+  const hold = (state: string) => ({
+    task: {
+      id: "tsk_1",
+      state,
+      blocks: [
+        {
+          type: "doc_excerpt",
+          v: 1,
+          data: {
+            act: "authority",
+            cap: "schema.apply",
+            input: { ops: [{ op: "field.drop", type: "pay_r", field: "jnk" }] },
+            wants: "delete Junk from Payroll and delete Old from Payroll",
+            rows: [
+              { label: "Delete", text: "Junk from Payroll" },
+              { label: "Delete", text: "Old from Payroll" },
+            ],
+          },
+        },
+      ],
+    },
+  });
+  const from = (state: string) =>
+    ({ call: async (cap: string) => (cap === "tasks.get" ? hold(state) : {}), nav: { openBeside: () => undefined } }) as never;
+  const open = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={from("awaiting_approval")} />);
+  await flush();
+  assert.match(textOf(open), /Intake wants to delete Junk from Payroll and delete Old from Payroll/);
+  const rows = textOf(find(open, "approval-excerpt-tsk_1"));
+  assert.match(rows, /Junk from Payroll/);
+  assert.match(rows, /Old from Payroll/);
+  assert.doesNotMatch(textOf(open), /pay_r|jnk/);
+  const done = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={from("done")} />);
+  await flush();
+  assert.match(textOf(find(done, "approval-done-tsk_1")), /Allowed · delete Junk from Payroll/);
+});

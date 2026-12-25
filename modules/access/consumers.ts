@@ -14,6 +14,7 @@ import { fail } from "../../host/src/routes/errors.ts";
 import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { keptByItsPerson, ownerRowAfterHandover } from "./handlers/share.ts";
 import { freshStartAccess } from "./handlers/fresh-start.ts";
+import { strays, tieBack } from "./handlers/strays.ts";
 import { takenOut } from "./taken-out.ts";
 import {
   AccessStore,
@@ -1068,6 +1069,9 @@ function handOnWhatLivedUnder(ctx: AccessCtx, agentId: string): void {
 export const hostCalls = {
   /** A fresh start moves an agent's folder: see handlers/fresh-start.ts. */
   "access.fresh_start_move": (ctx: Ctx, i: Parameters<typeof freshStartAccess>[1]) => freshStartAccess(ctx, i),
+  /** Once at the start: folders that were moved out of their project before that was refused, see handlers/strays.ts. */
+  "access.strays": (ctx: Ctx, i: Parameters<typeof strays>[1]) => strays(ctx as never, i),
+  "access.tie_back": (ctx: Ctx, i: Parameters<typeof tieBack>[1]) => tieBack(ctx as never, i),
   /**
    * Delete for good (F77): every grant where the agent is the one given access or the thing access is given to, its group memberships and role assignments, its own folder's resource row, and its principal row.
    * The tombstone in the agents module keeps its id from being used again; the audit log keeps who did what.

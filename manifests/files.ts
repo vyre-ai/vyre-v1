@@ -1532,9 +1532,10 @@ export default defineManifest({
         idem: "key",
         audit: "always",
         gate: { act: "push_protected", when: "changesets.agent_or_push(input)" },
-        emits: ["changeset.approved", "file.version_added"],
+        // accepting makes, renames, moves and deletes files in the same call: each says so as if done by hand
+        emits: ["changeset.approved", "file.version_added", "file.created", "file.renamed", "file.moved", "file.deleted"],
         tool: "files",
-        errors: ["validation.precondition_failed", "permission.needs_approval"],
+        errors: ["validation.precondition_failed", "permission.needs_approval", "permission.on_hold"],
       },
     ),
     write(

@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.4",
+  "version": "2.0.1-beta.5",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "The AI account you pick in a chat is now the one that pays.",
-    "On a computer, ask an agent to open something and it opens beside the chat.",
-    "A CSV file or a simple Excel sheet opens as a table you can read.",
-    "Google Docs and Sheets from Drive open with their real content.",
-    "Watch an agent browse with the page address on top, and take over at once."
+    "Moving in from a Mac brings folders, chats, memory and skills. A second Claude account is not found yet.",
+    "Excel and CSV files open as tables, with each value where the sheet has it.",
+    "On a phone, an approval card shows the whole text before you press Allow.",
+    "An agent gets its browser back by itself after a forgotten Take over.",
+    "The record of what agents did now shows finished work too."
   ]
 }

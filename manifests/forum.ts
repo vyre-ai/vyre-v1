@@ -2,7 +2,7 @@
 // DECISION: a post is not an access-layer resource. Every capability binds to the Space at level member, and the module decides who reads a post from its own row: everyone in the Space,
 // the people who may view its project (asked of the access layer at the moment of reading), or one person.
 // DECISION: a topic is for everyone, some people or one person, chosen when it is named for the first time and never changed. Agents read only the topics for everyone.
-// DECISION: a post has no edit and no move, so it can never become wider. A reply takes its post's place.
+// DECISION: a post has no edit and no move. It becomes wider in one way only: the person whose Only-you post it is shows it to everyone (handlers/show.ts), and never back. A reply takes its post's place.
 // DECISION: agents read in a chat only what everyone who reads that chat may read (modules/forum/projections.ts), and write no wider than the project of that chat.
 // DECISION: an agent's post that others would read waits for its person's press and is then that person's own post (handlers/wider.ts). With no place named, an agent's post is for its person alone.
 // What came from outside is labelled by the pipeline from the post's id (kernel law 6).
@@ -60,6 +60,8 @@ const shape = {
   mark,
   body: t.str(),
   more: t.opt(t.str()),
+  /** only its person gets this: an agent wrote it for them from nothing closed, and one press may show it to everyone */
+  mayShow: t.opt(t.bool()),
   createdAt: t.ts(),
   files: t.opt(t.arr(fileRow)),
   skill: t.opt(skillRow),
@@ -165,6 +167,14 @@ export default defineManifest({
       in: {},
       out: { topics: t.arr(t.obj({ topicId: t.opt(topicId), projectId: t.opt(id.project), name: t.opt(t.str()), for: t.opt(audience), people: t.opt(t.arr(id.user)), lastAt: t.ts(), yours: t.opt(t.enm("follow", "mute")) })) },
       errors: ["permission.no_grant"],
+    }),
+    // no agent tool: who reads a post is the person's own press
+    write("forum.show", "Show a post that only you can read to everyone who works here", {
+      ...M,
+      in: { postId },
+      out: { post: postRow },
+      emits: ["forum.posted"],
+      errors: ["validation.not_found", "validation.precondition_failed", "permission.no_grant"],
     }),
     write("forum.follow", "Follow or mute a topic or a project", {
       ...M,
