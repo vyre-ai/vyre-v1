@@ -89,7 +89,7 @@ const opened = (c: Checklist | null, any: boolean): Checklist | null =>
 
 export function wallHtml(w: WallState): string {
   const byId = new Map(w.projects.map((p) => [p.id, p]));
-  const tabs = w.screens.map((sc, i) => `<button class="${i === w.screen ? "on" : ""}" data-act="screen" data-s="${i}">${esc(sc.name)}</button>`).join("");
+  const tabs = w.screens.map((sc, i) => `<button class="${i === w.screen ? "on" : ""}"${i === w.screen ? ' aria-current="true"' : ""} data-act="screen" data-s="${i}">${esc(sc.name)}</button>`).join("");
   const tool = (k: string, name: string): string => `<button data-act="open-tool" data-k="${k}">${name}</button>`;
   const add = `<button class="add" data-act="screen-new" data-s="new" title="Add" aria-label="Add" aria-haspopup="menu">${ic("plus")}</button>`;
   const seeTasks = w.tasks ? '<span class="sp"></span><button class="x7-altb" data-act="see-tasks">See tasks</button>' : "";
