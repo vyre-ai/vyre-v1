@@ -26,10 +26,10 @@ const noop = (): void => undefined;
 const deps: HaveAccountDeps = { options: never, signIn: never, recovery: never, checkCode: never };
 const northwind = { name: "Northwind", password: true, sso: [], address: "https://northwind.vyre.run" };
 const firm = {
-  name: "Freeman Law",
+  name: "Hollis Law",
   password: false,
   sso: [{ key: "google", title: "Google" }],
-  address: "https://freeman.vyre.run",
+  address: "https://hollis.vyre.run",
 };
 const call = async (): Promise<unknown> => ({});
 const sides = [

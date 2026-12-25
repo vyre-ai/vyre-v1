@@ -504,9 +504,12 @@ export async function takeOver(ctx: CompCtx, input: { agentId: string }) {
     if (other === null && takeOverCount(pid) === press) dropHold(ctx, pid);
     refuse(ctx, e);
   }
+  // the pass for the view this person already has open: it takes their input without opening again. It is worth nothing once somebody else has the controls (browserStreamOpen)
+  const { ticket } = await mintTicket(ctx.db, "takeover", pid, person, ctx.now());
   // the browser was reopened since a person last saw it (closed to make room, or stopped when idle): its page was reloaded, and the pane says so in one line
   return {
     profile: asAgent(await rowOf(ctx, sb, pid, access), input.agentId),
+    ticket,
     ...(got && got.reopened ? { note: TAKEOVER_REOPENED } : {}),
   };
 }

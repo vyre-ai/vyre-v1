@@ -10,6 +10,7 @@ import {
   checkProfileId,
   writeDownloadPrefs,
 } from "../../../images/space-browser/browserd/profiles.ts";
+import { freePort } from "./sbrowser.view-kit.ts";
 import type { LaunchFn } from "../../../images/space-browser/browserd/profiles.ts";
 import type { Chrome } from "../../../images/agent-computer/agentd/chrome.ts";
 import { AgentError } from "../../../images/agent-computer/agentd/errors.ts";
@@ -541,7 +542,7 @@ test("a step that sets off no download waits for nothing after it", async () => 
 // Third look (12 Nov): a dead MJPEG view of a still page was never closed (no frame, so no full socket) and kept the holder's takeover going. Only a WebSocket view, which the relay pings, counts.
 test("only the holder's WebSocket views count as their open view; an MJPEG view never does", async () => {
   const { startViewServer } = await import("../../../images/space-browser/browserd/view.ts");
-  const port = 21000 + Math.floor(Math.random() * 20000);
+  const port = await freePort();
   // one frame at once, then a still page: nothing more
   const hub = {
     watch: (f: (j: Buffer) => void) => {
@@ -551,12 +552,14 @@ test("only the holder's WebSocket views count as their open view; an MJPEG view 
     viewers: () => 0,
     lastFrameAt: () => null,
     latest: () => null,
+    tellPage: async () => undefined,
   };
   const views = startViewServer({
     port,
     address: () => "127.0.0.1",
     viewOf: () => ({
       hub,
+      tab: async () => undefined,
       input: { call: async () => ({ x: 0, y: 0 }) },
       takenOver: () => true,
       onInput: () => undefined,

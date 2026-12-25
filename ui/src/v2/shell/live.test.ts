@@ -166,6 +166,20 @@ test("an ask keeps its task kind so the shell can choose; the unread chat comes 
   assert.deepEqual(await none.p.get("shell.unread"), []);
 });
 
+test("an untitled chat under the envelope is named as the chat itself is: by its agent, or the one other person", async () => {
+  const chat = (threadId: string, agents: string[], people: string[]) => ({ threadId, title: "New chat", agents, people, unread: 1 });
+  const recent = () => ({ starred: [], today: [chat("th_dm", [], ["per_ben"]), chat("th_agent", ["agt_mila"], []), chat("th_group", [], ["per_ben", "per_ana"]), { ...chat("th_named", [], ["per_ben"]), title: "Invoices" }], yesterday: [], earlier: [] });
+  const w = world({
+    "chat.recent": recent,
+    "members.list": () => ({ people: [{ id: "per_ben", name: "Ben Writer" }, { id: "per_ana", name: "Ana" }] }),
+    "agents.list": () => ({ agents: [{ id: "agt_mila", name: "Mila" }] }),
+  });
+  const titles = ((await w.p.get("shell.unread")) as Array<{ title: string }>).map((r) => r.title);
+  assert.deepEqual(titles, ["Ben Writer", "Mila", "New chat", "Invoices"]);
+  const shut = world({ "chat.recent": recent });
+  assert.equal(((await shut.p.get("shell.unread")) as unknown[]).length, 4, "names that cannot be read still leave the list");
+});
+
 test("an empty Space is an empty wall, not the sample", async () => {
   const w = world({ "goals.list": () => ({ goals: [] }), "tasks.needs_you": () => ({ items: [], total: 0 }), "tasks.count_needs_you": () => ({ count: 0 }), "runs.count": () => ({ count: 0 }), "spaces.switcher": () => ({ name: "New", unread: 0 }) });
   assert.deepEqual(await w.p.get("shell.projects"), []);
@@ -539,6 +553,15 @@ test("an agent's post for the Forum is not approved from the list: its words sta
   assert.equal(post({ cap: "files.share", input }).action, "Approve");
 });
 
+test("two new agents that wait are told apart by name, say what they are told to do, and are opened, not approved, from the list", () => {
+  const why = "Only you can do this here. Approve runs it as you, once, exactly as shown.";
+  const of = (input: object) => ({ task: { id: "t1", kind: "approve", title: "Mila wants to create an agent", why, source: { kind: "gate", id: "h1" }, askThreadId: "thr_ask", blocks: [{ type: "table", v: 1, data: { cap: "agents.create", input } }] } });
+  const [books, plain, blank] = asksOf({ items: [of({ name: "Bookkeeper", role: "Keeps the books", instructions: "Match every bill.\nAsk before you pay." }), of({ name: "Sc\u202eout" }), of({})] });
+  for (const a of [books, plain, blank]) assert.deepEqual([a!.action, a!.readIn, a!.detail], ["Open", { threadId: "thr_ask" }, undefined]);
+  assert.deepEqual([books!.goes?.line, books!.goes?.body], ["The new agent: Bookkeeper", "Keeps the books\n\nMatch every bill.\nAsk before you pay."]);
+  assert.deepEqual([plain!.goes?.line, plain!.goes?.body], ["The new agent: Sc\\u202eout", "It has no instructions yet."]);
+});
+
 test("Open goes to the chat that asked, where the card is, not to the request's own empty thread", () => {
   const [held, key] = asksOf({ items: [{ task: { id: "t1", kind: "approve", title: "Send the fee?", threadId: "thr_task", askThreadId: "thr_ask", digest: "d1" } }, { task: { id: "t2", kind: "approve", title: "Use a key", threadId: "thr_task2", askThreadId: "thr_ask2", blocks: [{ type: "gate.send", v: 1, data: { cap: "terminal.key.allow" } }] } }] });
   assert.deepEqual([held!.readIn, key!.readIn], [{ threadId: "thr_ask" }, { threadId: "thr_ask2" }]);
@@ -612,4 +635,14 @@ test("your agent is the Chief of Staff before an older assistant; with no agent 
   assert.deepEqual(await chief.p.get("shell.assistant"), { agentId: "agt_chief", name: "Juno" });
   const none = world({ "agents.list": () => ({ agents: [{ agentId: "agt_1", name: "Scout", kind: "agent" }] }) });
   assert.equal(await none.p.get("shell.assistant"), null);
+});
+
+test("Chats: up to 500 of the person's chats from chat.recent, and the people's names for a chat nobody named", async () => {
+  const w = world({
+    "chat.recent": () => ({ starred: [], today: [{ threadId: "t1", title: "Launch", lastAt: 2, agents: [] }], yesterday: [], earlier: [], archived: [], nextUnread: null }),
+    "access.principals.list": () => ({ principals: [{ id: "per_s", name: "Sam Ortiz" }] }),
+  });
+  assert.deepEqual(await w.p.get("shell.chats"), [{ id: "t1", title: "Launch", at: 2, agents: [], people: [] }]);
+  assert.deepEqual(w.calls.find((x) => x.cap === "chat.recent")?.input, { filter: "all", limit: 500 });
+  assert.deepEqual(await w.p.get("shell.people"), { per_s: "Sam Ortiz" });
 });

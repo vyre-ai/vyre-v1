@@ -1,4 +1,5 @@
-import { tryRun } from "../../lib/erase-agent.ts";
+import { tryAll, tryRun } from "../../lib/erase-agent.ts";
+import { leaving } from "../../host/src/seams/answer-kept.ts";
 // Access host calls (ruling 70): the access module's tables are the one source authorize reads. The host folds the log's access events into them, then asks for the snapshot.
 //   access.sync          events in log order; each moves the store (a person who joined, a suspension, a resource, a seeded role or grant), the module persists the result and answers the snapshot.
 //   access.snapshot      the authorize snapshot built from the store.
@@ -1074,6 +1075,9 @@ export const hostCalls = {
   "access.erase_agent": (ctx: Ctx, i: { agentId: string; folderId?: string; dry?: boolean }): Record<string, never> => {
     if (i.dry === true) return {};
     const db = ctx.db as never;
+    // its folder's row goes, and with it the way up from every file in it
+    const inside = tryAll(db, `WITH RECURSIVE under(id) AS (SELECT id FROM access_resources WHERE id = ? UNION SELECT r.id FROM access_resources r JOIN under ON r.parent_id = under.id) SELECT id FROM under`, i.folderId ?? "");
+    leaving([i.agentId, ...inside.map((r) => String(r["id"]))]);
     handOnWhatLivedUnder(ctx as unknown as AccessCtx, i.agentId);
     tryRun(
       db,

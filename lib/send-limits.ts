@@ -142,3 +142,8 @@ export function heldText(held: "window" | "throttle", at: number, zone: string):
     ? `Held until the sending window opens at ${whenText(at, zone)}.`
     : `Waiting its turn under the sending speed limit; it leaves at ${whenText(at, zone)}.`;
 }
+
+/** The company rules a send has to read. A shared Automation may read these by name and no other company setting. */
+export const SENDING_RULES: ReadonlySet<string> = new Set(["send.cap", "send.window", "send.throttle", "mail.provider", "contacts.sms_requires_consent", "gate.drafted_by_label", "telephony.send_window", "telephony.sender_caps"]);
+/** What a refusal says when one of them can not be read: the standard value only counts when the company never chose one. */
+export const RULES_UNREAD = "Not sent: the company sending rules could not be read. Try again.";

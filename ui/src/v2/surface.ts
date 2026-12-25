@@ -21,6 +21,8 @@ export interface SurfaceData {
   /** One read. A name the product cannot answer yet resolves to null (the surface leaves that part out). A failure rejects with a DataError whose `sentence` is plain words. */
   get<K extends string>(q: K, input?: unknown): Promise<unknown>;
   watch<K extends string>(q: K, input: unknown, on: (v: unknown) => void): () => void;
+  /** True when a watch hears of every change in the Space, so a surface needs no timer of its own to ask again. */
+  readonly follows?: boolean;
   /** The same read answered from what this device saved alone, undefined when it did not; no request leaves. Absent where nothing is saved. */
   peek?<K extends string>(q: K, input?: unknown): Promise<unknown>;
   /** What this device already holds for a read, without asking the Space: undefined when nothing is saved. Read through saved.ts. */

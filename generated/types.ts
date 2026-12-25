@@ -10013,7 +10013,7 @@ export type ChatOpenTabIn = {
 };
 export type ChatOpenTabOut = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "unknown_kind";
 };
 export type ChatPaceOfIn = {
   personId: string;
@@ -10271,6 +10271,7 @@ export type ChatReadFloorOut = {
 };
 export type ChatRecentIn = {
   filter?: "all" | "unread" | "people" | "agents";
+  limit?: number;
 };
 export type ChatRecentOut = {
   starred: Array<{
@@ -11730,6 +11731,7 @@ export type ComputersBrowserTakeOverOut = {
     paired: boolean;
     access: "owner" | "viewer";
   };
+  ticket?: string;
   note?: string;
 };
 export type ComputersBrowserTimelineIn = {
@@ -51480,6 +51482,12 @@ export type TelephonySmsEraseIn = {
 export type TelephonySmsEraseOut = {
   erased: boolean;
 };
+export type TelephonySmsFileIn = {
+  smsId: string;
+};
+export type TelephonySmsFileOut = {
+  filed: boolean;
+};
 export type TelephonySmsListIn = {
   numberId?: string;
   contactId?: string;
@@ -58789,6 +58797,7 @@ export interface CapMap {
   "telephony.registration.submit": { in: TelephonyRegistrationSubmitIn; out: TelephonyRegistrationSubmitOut };
   "telephony.send_sms": { in: TelephonySendSmsIn; out: TelephonySendSmsOut };
   "telephony.sms.erase": { in: TelephonySmsEraseIn; out: TelephonySmsEraseOut };
+  "telephony.sms.file": { in: TelephonySmsFileIn; out: TelephonySmsFileOut };
   "telephony.sms.list": { in: TelephonySmsListIn; out: TelephonySmsListOut };
   "telephony.transfer": { in: TelephonyTransferIn; out: TelephonyTransferOut };
   "telephony.voice_token": { in: TelephonyVoiceTokenIn; out: TelephonyVoiceTokenOut };

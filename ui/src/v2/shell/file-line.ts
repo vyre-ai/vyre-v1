@@ -3,7 +3,13 @@ import { newestAsked } from "../view/file-work.ts";
 import type { App } from "./app.ts";
 import type { FileLine, FileState } from "./types.ts";
 
-export function fileLines(app: App): { read(): FileLine | null; stop(): void } {
+/** What Home needs from whoever draws it: the computer's shell and the phone both give this. */
+export interface FileLineHost {
+  ctx: Pick<App["ctx"], "now" | "data">;
+  renderWall(): void;
+}
+
+export function fileLines(app: FileLineHost): { read(): FileLine | null; stop(): void } {
   let following = "";
   let line: FileLine | null = null;
   let off: (() => void) | null = null;

@@ -186,15 +186,17 @@ function fakes(onEvent?: (e: EgressEvent) => void) {
   };
 }
 
+const engines = path.join(data, "engines"); // where Vyre keeps the AI programs it installed itself (enginesRoot)
 function plan(): SandboxPlan {
+  const programRead = [engines];
   return {
-    sandbox: { kind: "bwrap", wallDir: shared.dir, node: process.execPath },
+    sandbox: { kind: "bwrap", wallDir: shared.dir, node: process.execPath, programRead },
     dataDir: data,
     egressHosts: [],
     openWall: async (e: WallEgress) => {
       const w = await startNetWall({ ...e, egress: fakes() });
       walls.push(w);
-      return { sandbox: { kind: "bwrap", wallDir: w.dir, node: process.execPath }, close: () => w.close() };
+      return { sandbox: { kind: "bwrap", wallDir: w.dir, node: process.execPath, programRead }, close: () => w.close() };
     },
   };
 }
@@ -203,11 +205,12 @@ async function run(
   script: string,
   access: { where: "own" | "server"; folders: string[] },
   thread = "thr_1",
+  argv: string[] = ["/bin/sh", "-c", script],
 ): Promise<string> {
   const cwd = workFolder(data, "usr_dana", thread);
   scratchFolder(data, "usr_dana");
   const env = { [RULE_ENV]: JSON.stringify({ egress: "public" }), [ACCESS_ENV]: JSON.stringify(access) };
-  const proc = await spawnCli(plan(), { argv: ["/bin/sh", "-c", script], cwd, env }, ["/bin/sh", "-c", script]);
+  const proc = await spawnCli(plan(), { argv, cwd, env }, argv);
   let out = "";
   for await (const c of proc.stdout) out += typeof c === "string" ? c : Buffer.from(c).toString("utf8");
   await proc.exited;
@@ -243,6 +246,34 @@ test(
     assert.match(out, /terminal_request tool with command "sudo apt-get install -y cowsay"/);
   },
 );
+
+for (const folders of [[], [home]])
+  test(
+    `own computer, ${folders.length ? "the whole home" : "no folder"} added: an AI program Vyre installed inside its data folder starts, cannot be changed, and sees nothing else there`,
+    { skip },
+    async () => {
+      const program = path.join(engines, "claude", "2.1.316", "claude");
+      fs.mkdirSync(path.dirname(program), { recursive: true });
+      fs.writeFileSync(
+        program,
+        [
+          "#!/bin/sh",
+          'echo "started=yes"',
+          `echo "vault=$(cat '${data}/vault.sqlite' 2>&1 | head -1)"`,
+          `echo "beside=$(ls '${data}' | tr '\\n' ' ')"`,
+          `echo changed >> "$0" && echo "changed=yes"`,
+        ].join("\n") + "\n",
+        { mode: 0o755 },
+      );
+      const before = fs.readFileSync(program, "utf8");
+      const out = await run("", { where: "own", folders }, "thr_1", [program]);
+      assert.match(out, /started=yes/);
+      assert.doesNotMatch(out, /VAULT-SECRET/);
+      assert.match(out, /beside=(?:(?:engines|work|scratch) )+\n/, "only the programs and the turn's own folders are there");
+      assert.doesNotMatch(out, /changed=yes/);
+      assert.equal(fs.readFileSync(program, "utf8"), before);
+    },
+  );
 
 test("own computer, one folder added: the rest of the home stays closed", { skip }, async () => {
   const out = await run(

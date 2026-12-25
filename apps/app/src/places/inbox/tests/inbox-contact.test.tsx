@@ -253,10 +253,7 @@ test("a text draft that changed since the card read it is not sent, also when on
       return { ...o, message: { ...o.message, to: [{ address: "+1 415 555 0999" }] }, stamp: "mark:new" };
     },
   } as typeof s.data;
-  await assert.rejects(
-    sendAgentDraft(data, { ...card, to: ["+1 415 555 0999"] }, th.conversation, stored.text, "", "key-9", "mark:read"),
-    /changed since you read it/,
-  );
+  await assert.rejects(sendAgentDraft(data, { ...card, to: ["+1 415 555 0999"] }, th.conversation, stored.text, "", "key-9", "mark:read"), /changed since you read it/);
   assert.equal(s.sent.length, 0);
 });
 test("an agent's text draft goes out through telephony.send_sms from its number, and then it is gone", async () => {
@@ -1049,8 +1046,7 @@ test("Inbox draft card: a draft rewritten after it was read is refused, the card
       d={card!}
       load={async () => now}
       onSend={async (_t, _s, stamp) => {
-        if (stamp !== undefined && stamp !== now.stamp)
-          throw new Error("This draft changed since you read it. Nothing was sent.");
+        if (stamp !== undefined && stamp !== now.stamp) throw new Error("This draft changed since you read it. Nothing was sent.");
         return "Sent";
       }}
       onSave={async () => undefined}

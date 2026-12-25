@@ -1,6 +1,6 @@
 # agents.draft
 
-Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing
+Draft a role, team and first duties for a new agent from one sentence, and name close ones. Makes nothing
 
 | | |
 |---|---|

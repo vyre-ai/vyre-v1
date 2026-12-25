@@ -223,6 +223,16 @@ test('a request for a saved key is not answered on the phone\'s card: its button
   assert.deepEqual(d.asks[0]!.open, { kind: 'chat', id: 'thr_9' });
 });
 
+test('a new agent on the phone says its name and what it is told to do, and is opened, not allowed, from the list', async () => {
+  const blocks = [{ type: 'table', v: 1, data: { cap: 'agents.create', input: { name: 'Bookkeeper', role: 'Keeps the books', instructions: 'Ask before you pay.' } } }];
+  const raw = { items: [{ task: { id: 't1', kind: 'approve', title: 'Mila wants to create an agent', threadId: 'thr_9', blocks } }] };
+  const d = (await maps.get!['phone.asks']!.out!(raw, {})) as Asks;
+  const u: AskUi = { id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' };
+  assert.match(viewAsk(d, u), /The new agent: Bookkeeper/);
+  assert.doesNotMatch(viewAsk(d, u), /data-a="approve"|Allow|Ask before you pay/);
+  assert.match(viewAsk(d, { ...u, ev: true }), /Keeps the books\n\nAsk before you pay\./);
+});
+
 test('a request with its own answers says them on the phone too, and yes and no send the word the server takes', async () => {
   const w = world({ 'tasks.act': () => ({}), 'tasks.needs_you': () => ({ items: [{ task: { id: 't9', kind: 'unblock', title: 'Ben hit their daily limit', why: 'Used 40 of 40 turns.', actions: [{ key: 'resolved', label: 'Raise once' }, { key: 'cannot', label: 'Stop' }] } }], total: 1 }) });
   const a = ((await w.p.get('phone.asks', {})) as Asks).asks[0]!;

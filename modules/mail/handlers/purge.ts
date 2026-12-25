@@ -2,6 +2,7 @@
 // send-log rows that name its recipients, and its conversation entry in the inbox.
 // DECISION: mail_seen keeps the provider id of an erased message (no content) so the next sync does not bring it back. The copy at the provider (Gmail, Outlook, IMAP) is theirs and is not touched.
 // DECISION: a draft's attachment is a Files file the person owns; it is not deleted here (governance finds files on their own). An ingested attachment is a blob this module stored; it goes.
+import { leaving } from "../../../host/src/seams/answer-kept.ts";
 import { ensure, first, str, strOrNull } from "../projections.ts";
 import type { MailCtx } from "../projections.ts";
 import { readAttachments } from "./extra/messages.ts";
@@ -36,6 +37,7 @@ export async function messageErase(ctx: MailCtx, input: { messageId: string; ide
   } catch (e) {
     if (codeOf(e) !== "validation.not_found" && codeOf(e) !== "permission.not_found") throw e;
   }
+  leaving([id]);
   const rfc = str(row, "rfcMessageId");
   if (rfc) ctx.db.run(`DELETE FROM mail_rfc WHERE "rfcMessageId" = ?`, rfc);
   ctx.db.run(`DELETE FROM mail_body WHERE "messageId" = ?`, id);

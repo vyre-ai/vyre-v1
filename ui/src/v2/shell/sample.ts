@@ -1,5 +1,6 @@
 // The prototype's sample data (next-b PROJ, the Northwind Space), answering every query and action of queries.ts. The shell renders fully from this alone.
 // What a person changes in the sample (an approved ask, a Space switch, an undo) is kept per provider, so two mounts never share it.
+import type { ChatRow } from "./chat-list.ts";
 import type { SampleHelpers, SampleSet } from "../provider/types.ts";
 import type { Agent, Ask, CatchUp, Hit, Project, Screen, SpaceRef } from "./types.ts";
 
@@ -53,6 +54,16 @@ const st = (h: SampleHelpers): State => {
   return s;
 };
 
+/** Three chats, a day apart, so the newest is first: one named by a person, one with a person, one named. */
+const sampleChats = (): ChatRow[] => {
+  const DAY = 86_400_000, now = Date.UTC(2026, 11, 17, 9);
+  return [
+    { id: "ch_launch", title: "Launch plan", at: now, agents: ["mira"], people: [] },
+    { id: "ch_sam", title: "New chat", at: now - DAY, agents: [], people: ["per_s"] },
+    { id: "ch_price", title: "Price list", at: now - 2 * DAY, agents: ["otto"], people: [] },
+  ];
+};
+
 const hits = (q: string): Hit[] => {
   const all: Hit[] = [
     ...AGENTS.map((a): Hit => ({ kind: "agent", id: a.id, title: a.name, sub: ROLE[a.id] ?? "Agent", agent: a })),
@@ -79,6 +90,8 @@ export const sample: SampleSet = {
     { id: "own", name: "Personal", active: st(h).own },
   ],
   "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
+  "shell.chats": (_i, h) => (st(h).own ? [] : sampleChats()),
+  "shell.people": { per_s: "Sam Ortiz" },
   "shell.spend": () => ({ byProject: Object.fromEntries(PROJECTS.map((p) => [p.id, p.spent * 1_000_000])) }),
   "shell.catchup": (_i, h): CatchUp => ({
     asks: st(h).own ? [] : st(h).asks,

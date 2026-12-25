@@ -43,10 +43,18 @@ test("somebody taken out of a closed channel: what was read for them there stays
   assert.equal((await qs(w)).length, 0, "reading asks nothing");
   await call("channels.members.remove", { channelId: src.channelId, personId: mia.id });
   assert.notEqual((await as(w.d, mia.token)("chat.messages.list", { threadId: src.mainThreadId })).status, 200, "Mia is out");
+  const saying = async (): Promise<string[]> => (await bodies(w, mia.token, threadId)).filter((b) => b.includes("sourcewords"));
+  const said = await saying();
   await mine("906", carry(w, "sourcewords after leaving"));
   assert.ok(!(await noah()).includes("sourcewords after leaving"), "Noah got the words with no question about them");
-  assert.ok((await asked(w, mia.token)).includes("chat.start"), "Mia is asked about the write");
-  assert.deepEqual((await qs(w)).map((t) => t.title), ["A private request"], "the owner sees that it waits, not what it asks");
+  // it is refused at the door, not put to Mia: the question itself would show her words she can not open now
+  const refused = w.d.db!.all("SELECT * FROM audit_row").map((r) => JSON.stringify(r)).filter((r) => r.includes("not_open_to_asker"));
+  assert.ok(refused.length > 0 && refused.every((r) => r.includes("chat.start")), "the write is refused because the source is closed to Mia");
+  assert.ok(!refused.join().includes("sourcewords"), "the refusal does not keep the words");
+  assert.deepEqual(await qs(w, mia.token), [], "Mia gets no question with the words in it");
+  assert.deepEqual(await qs(w), [], "nothing waits for the owner either");
+  // what was answered while she was still in the channel stays; nothing new says the words
+  assert.deepEqual(await saying(), said, "the new answer does not say the words");
 }));
 
 test("words passed on through two chats are still closed", { timeout: 400_000 }, () => world(async (w) => {

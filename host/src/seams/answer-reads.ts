@@ -4,7 +4,7 @@
 // Two places: the turn's own notes, per chat, agent and asker, taken when its answer is checked; and what the agent has read in this chat at all (modules.db, so a restart keeps it). The agent still has
 // those words in the chat it works from, so a later answer, post or task rests on them too, whoever asked for it. A new chat starts with nothing.
 
-import { allKept, forgetRead, handOn, keepReads } from "./answer-kept.ts";
+import { allKept, forgetRead, handOn, keepReads, shutNow } from "./answer-kept.ts";
 import { asName, isName, nameless } from "./answer-names.ts";
 
 export { linkReads, startsWith } from "./answer-kept.ts";
@@ -13,9 +13,10 @@ export interface ReadResource {
   type: string;
   id: string | null;
 }
-/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. */
+/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. `opened`: the asker could open it when it was read, so they are checked too: it can be closed to them since. */
 export interface HeldRead extends ReadResource {
   others?: boolean;
+  opened?: boolean;
 }
 /** An agent from outside works in no chat, so what it reads is kept for itself and its person. The MCP door names the place (CtxSeed.readIn). */
 export const outsidePlace = (person: string): string => `outside:${person}`;
@@ -53,7 +54,7 @@ const keyOf = (thread: string, agent: string, asker: string): string => `${threa
 export const noteRead = (n: ReadNote, cleared = false): void => noteReads(n, [n.resource], cleared);
 
 /** Many at once: what one list or search gave. */
-export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly ReadResource[], cleared = false): void {
+export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadResource & { opened?: boolean })[], cleared = false): void {
   if (reads.length === 0) return;
   const k = keyOf(n.thread, n.agent, n.asker);
   let m = notes.get(k);
@@ -93,6 +94,7 @@ function readsOf(thread: string, agent: string, asker: string): Array<HeldRead &
       id: r.id,
       cleared: r.cleared && have?.cleared !== false,
       ...(others ? { others: true } : {}),
+      ...(r.opened[asker] === 1 ? { opened: true } : {}),
     });
   }
   return [...out.values()];
@@ -109,7 +111,11 @@ const bare = (r: HeldRead & { cleared: boolean }): HeldRead => ({
   type: r.type,
   id: r.id,
   ...(r.others ? { others: true } : {}),
+  ...(r.opened ? { opened: true } : {}),
 });
+
+/** Does the agent hold, in this chat, anything that is closed to the person asking now? Then nothing it writes shows, not even to them. */
+export const shutTo = (thread: string, agent: string, asker: string): boolean => shutNow(asker, readsOf(thread, agent, asker));
 
 /** Has the agent read, in this chat, anything that someone in it may not open? */
 export const hasReads = (thread: string, agent: string, asker: string): boolean =>

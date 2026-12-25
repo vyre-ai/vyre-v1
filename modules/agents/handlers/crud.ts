@@ -1373,7 +1373,7 @@ export function arrivalClause(items: readonly string[], max = 300): string {
 
 /** "Ilian" becomes "Ilian’s", "James" becomes "James’": the typographic apostrophe, and a name that ends in s takes no second s. */
 // the one possessive every Assistant name uses (lib/words/agent-name, 12 Nov)
-import { possessive } from "../../../lib/words/agent-name.ts";
+import { possessive, shortName } from "../../../lib/words/agent-name.ts";
 export { possessive };
 
 const cleanName = (raw: string | undefined): string =>
@@ -1382,7 +1382,7 @@ const cleanName = (raw: string | undefined): string =>
     .replace(/[\\/:*?"<>|]/g, "")
     .replace(/\s+/g, " ")
     .replace(/^\.+/, "")
-    .slice(0, MAX_NAME - 12);
+    .replace(/(.*)/, (all: string) => (all.length <= MAX_NAME - 12 ? all : shortName(all, MAX_NAME - 12) || all.slice(0, MAX_NAME - 12)));
 
 /** The names a person's assistant may take, in order: "<First>’s Assistant" (the first name only, its first letter capitalised and the rest as typed), then the same with the start of the person's id when that is taken, then "Assistant <id>". No name at all gives "Assistant", "My Assistant", then the id form. */
 export function assistantNames(person: string, rawName: string | undefined, capitalise = true): string[] {

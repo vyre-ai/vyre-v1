@@ -95,7 +95,7 @@ export type Message =
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; thread?: string })
+  | (Item & { k: "line"; text: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
 
@@ -210,7 +210,7 @@ export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
-  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean; message?: string } };
+  "room.send": { in: { files?: File[]; onStored?: (count: number) => void; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean; message?: string } };
   "room.now": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.crew.stop": { in: { thread: string }; out: { stopped: number } };
   "room.unqueue": { in: { thread: string; message: string }; out: { dropped: boolean } };
@@ -255,6 +255,7 @@ export interface Actions {
   /** one sentence of one message as sound */
   "room.read_aloud": { in: { threadId: string; messageId: string; seq: number; part: number }; out: { part: number; parts: number; audio: string; cut: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
+  "room.viewing": { in: { thread: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
 }
 

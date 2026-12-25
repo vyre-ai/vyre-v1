@@ -387,5 +387,8 @@ test("a sandbox that cannot find the program is a missing engine, named, not a b
   assert.equal(missingProgram("bwrap: execvp claude: No such file or directory"), "claude");
   assert.equal(missingProgram("bwrap: execvp /opt/vyre/bin/codex: No such file or directory"), "codex");
   assert.equal(missingProgram("sandbox-exec: execvp() of 'grok' failed: No such file or directory"), "grok");
+  const bridge = "bridge: could not start /home/dana/my vyre/engines/claude/2.1.316/claude: spawn /home/dana/my vyre/engines/claude/2.1.316/claude ENOENT";
+  assert.equal(missingProgram(bridge), "claude", "the network bridge starts the program on Linux, and says it this way");
+  assert.equal(missingProgram(bridge.replace("ENOENT", "EACCES")), null, "a program that is there but may not run is not missing");
   assert.equal(missingProgram("Something went wrong inside the engine"), null);
 });

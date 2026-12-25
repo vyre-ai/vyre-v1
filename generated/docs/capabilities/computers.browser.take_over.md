@@ -56,6 +56,7 @@ type Out = {
     paired: boolean;
     access: "owner" | "viewer";
   };
+  ticket?: string;
   note?: string;
 };
 ```
@@ -102,7 +103,8 @@ type Out = {
       "tabs": 1,
       "takeoverBy": "usr_a1b2c3",
       "viewers": 1
-    }
+    },
+    "ticket": "example"
   }
 }
 ```

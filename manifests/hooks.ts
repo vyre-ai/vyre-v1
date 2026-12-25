@@ -208,7 +208,7 @@ export default defineManifest({
     ),
     write(
       "hooks.set",
-      "Add or change a hook that runs at an event (before a tool, before anything leaves Vyre, a message, a turn end, a helper) as a command, a check or one action. For yourself: scope agent, chat or run. It can stop something, add a note or run its own action; never skip a rule",
+      "Add or change a hook run at an event (before a tool or a send out, a message, a turn end, a helper): a command, check or action. For yourself: scope agent, chat or run. It can stop, note or act; never skip a rule",
       {
         gate: { act: "authority", scope: "code", when: "hooks.agent_scope_held(input)" },
         in: setIn,
@@ -247,7 +247,7 @@ export default defineManifest({
     }),
     read(
       "hooks.runs.list",
-      "What hooks did lately: which ran, what they answered, and the ones that failed or ran out of time, newest first. since and outcomes narrow it before the limit; scope space is a Space admin's read of every Space hook's runs (anyone else gets only what they could see anyway)",
+      "What hooks did lately, newest first: which ran, what they answered, which failed or ran out of time. since and outcomes narrow it before the limit; scope space reads every Space hook's runs, for an admin",
       {
         in: {
           hookId: t.opt(t.str()),

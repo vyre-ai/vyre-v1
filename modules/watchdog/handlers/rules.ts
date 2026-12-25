@@ -1,6 +1,7 @@
 // Add, list and remove the rules people give the Watchdog in plain words. A narrower rule stands beside the wider ones; nothing here can loosen another rule.
 import { mintId } from "../../../lib/ids.ts";
 import { redact } from "../../../lib/secret-scrub.ts";
+import { agentBound } from "../../../lib/redact.ts";
 import { announce, may, placeOf, raise, ruleOut, writer } from "../projections.ts";
 import type { Place, RuleRow, WatchdogCtx } from "../projections.ts";
 import { CAN_CHECK, checkOf } from "../words.ts";
@@ -47,6 +48,8 @@ export async function add(ctx: WatchdogCtx, input: Where & { text: string }) {
 /** The rules that hold in a place: its own, and those of the wider places the caller may see. */
 export async function list(ctx: WatchdogCtx, input: Where) {
   const p = await placeOf(ctx, input);
+  // what an agent reads goes where it is talking: a chat's own rule stays in that chat
+  if (agentBound(ctx) && p.scope === "thread" && ctx.thread !== p.id) raise(ctx, "permission.no_grant", "An agent reads a chat's rules only from inside that chat.");
   if (!may(ctx, p, "view")) raise(ctx, "permission.no_grant", "You cannot see the rules here.");
   const wider: Place[] = [];
   if (p.scope !== "space") wider.push({ scope: "space", id: ctx.space, projectId: null });

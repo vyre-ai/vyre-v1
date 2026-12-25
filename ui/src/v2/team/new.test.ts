@@ -39,6 +39,18 @@ test("the first screen asks who is joining and offers examples", async () => {
   await s.close();
 });
 
+test("a short name is offered for the job, selected, and a description never becomes the name", async () => {
+  const s = await boot();
+  await toName(s);
+  assert.equal(await s.page.locator(".v2 .nm2").inputValue(), "Developer");
+  assert.equal(await s.page.evaluate<string>("document.querySelector('.v2 .nm2').value.slice(document.querySelector('.v2 .nm2').selectionStart, document.querySelector('.v2 .nm2').selectionEnd)"), "Developer");
+  await s.fill(".nm2", "");
+  await s.press(".nm2", "Enter");
+  assert.match(await s.text(".err"), /Give it a name\./);
+  assert.equal((await creates(s)).length, 0);
+  await s.close();
+});
+
 test("an example leads to the name, then the setup, then the agent is added", async () => {
   const s = await boot();
   await toName(s);

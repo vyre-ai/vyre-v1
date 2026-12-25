@@ -36,23 +36,24 @@ export interface Item {
 
 export type Index = Record<KindId, Item[]>;
 
+/** A number is null when it was not read: the Library then says nothing of that kind. */
 export interface Counts {
   space: string; // the Space's name
-  files: number;
-  places: number;
-  tables: number;
-  loops: number;
-  apps: number;
-  learned: number;
-  keys: number;
-  skills: number;
-  conns: number;
-  calls: number;
-  sessions: number;
-  folders: number;
-  templates: number;
-  emails: number;
-  docs: number;
+  files: number | null;
+  places: number | null;
+  tables: number | null;
+  loops: number | null;
+  apps: number | null;
+  learned: number | null;
+  keys: number | null;
+  skills: number | null;
+  conns: number | null;
+  calls: number | null;
+  sessions: number | null;
+  folders: number | null;
+  templates: number | null;
+  emails: number | null;
+  docs: number | null;
 }
 
 /** What the team touched today: project, kind, id, name, what happened, who, minutes ago. */
@@ -70,6 +71,7 @@ export interface Touch {
 export interface Touched {
   projects: Record<string, string>; // project id to its goal's name
   touched: Touch[];
+  recent?: true; // only the latest files: not what was touched today
 }
 
 type None = Record<string, never>;

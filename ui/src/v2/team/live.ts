@@ -29,9 +29,9 @@ const profile = (a: Agent): Profile => ({
   ...(a.pausedReason !== undefined ? { pausedReason: a.pausedReason } : {}),
 });
 
-/** Until a person types a name, the agent goes by its role (the characters a name may not hold are dropped). */
-export const nameFor = (n: Pick<NewAgent, "name" | "role">): string =>
-  (n.name.trim() || n.role).replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+/, "").slice(0, MAX_NAME).trim();
+/** The name as it is sent: the characters a name may not hold are dropped. A description is never made into a name. */
+export const nameFor = (n: Pick<NewAgent, "name">): string =>
+  n.name.trim().replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+/, "").slice(0, MAX_NAME).trim();
 
 const oneLineRole = (s: string): string => s.replace(/\s+/g, " ").trim().slice(0, 200);
 const createInput = (i: unknown): CapMap["agents.create"]["in"] => {
@@ -192,6 +192,7 @@ export const maps: LiveMaps = {
     "team.role": { cap: "agents.role_line.set", input: (i) => ({ ...who(i), description: oneLineRole((i as { role: string }).role) }), out: done },
     "team.join": { cap: "agents.team.set", input: (i) => ({ ...who(i), team: (i as { team: string }).team }), out: done },
     "team.line": { cap: "gate.agent_lines.set", input: (i) => ({ ...who(i), act: (i as { act: string }).act, asks: (i as { asks: boolean }).asks }), out: done },
+    "team.rename": { cap: "agents.update", input: (i) => ({ ...who(i), patch: { name: (i as { name: string }).name } }), out: done },
     "team.model": { cap: "agents.update", input: (i) => ({ ...who(i), patch: { model: (i as { model: string }).model || null } }), out: done },
     "team.teach": { cap: "agents.instruction.append", input: (i) => ({ ...who(i), line: (i as { line: string }).line }), out: done },
     "team.forget": { cap: "agents.instruction.remove", input: (i) => ({ ...who(i), line: (i as { line: string }).line }), out: done },

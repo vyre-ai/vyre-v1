@@ -210,6 +210,8 @@ export interface CellEdit {
 export type DataAct = SurfaceAction & { id?: string; cells?: CellEdit[]; row?: number; key?: string; value?: Cell };
 
 export interface Mounts {
+  /** the change that could not be brought back */
+  failed?: string;
   chg: number;
   more: Record<string, number>;
   see: Record<string, boolean>;

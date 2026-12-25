@@ -37,7 +37,7 @@ test("an agent's page opened before is drawn from this device, takes words, and 
   const o = open(answers("Looks after leads"));
   await settle();
   assert.match(o.el.innerHTML, /Nova/);
-  assert.match(o.el.innerHTML, /Talk to Nova/);
+  assert.match(o.el.innerHTML, /data-a="talk">Talk</);
   assert.equal(o.page.hint(), "Message Nova", "the box already knows who it writes to");
   o.answer();
   await settle();
@@ -52,7 +52,7 @@ test("a page never opened shows its own shape while it is read", async () => {
   assert.doesNotMatch(o.el.innerHTML, /Opening/);
   o.answer();
   await settle();
-  assert.match(o.el.innerHTML, /Talk to Nova/);
+  assert.match(o.el.innerHTML, /data-a="talk">Talk</);
   o.page.unmount();
 });
 

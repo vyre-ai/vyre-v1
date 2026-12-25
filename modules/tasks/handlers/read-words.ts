@@ -2,7 +2,7 @@
 // about here first, in one place for all of them; only the actions named below, which carry no words, go through. What the words were made from is kept with the task: an agent in a new chat
 // knows nothing of it, and could give the task to somebody else. A person who passes a task on themselves is never stopped: they know what they show.
 import { hasReads, peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
-import { keptReads } from "../../../host/src/seams/answer-kept.ts";
+import { keptReads, perAsker } from "../../../host/src/seams/answer-kept.ts";
 import type { TaskAlong, WordsVerdict } from "../../../host/src/gateway/task-shared.ts";
 import { besidesItself, closedReads } from "../../../lib/answer-closed.ts";
 import { anyClosed, closedDetails, everyoneIn, membersIn, notOpen, openersOf, readersAt } from "../../../lib/closed-words.ts";
@@ -14,7 +14,7 @@ import { titleFor } from "../request-words.ts";
 
 type Row = Record<string, unknown>;
 type Handler = (ctx: TasksCtx, input: never) => Promise<unknown>;
-type Read = { type: string; id: string | null; person: string; others?: boolean };
+type Read = { type: string; id: string | null; person: string; others?: boolean; opened?: boolean };
 type Place = { type: "record" | "task" | "run"; id: string };
 
 /** Actions that put no words on a task and give it to nobody: reading, taking, putting away, taking something off it. A new action is asked about until it is named here. */
@@ -160,7 +160,7 @@ async function closedInChat(ctx: TasksCtx, reads: readonly Read[], threadId: str
 export async function chatToStayIn(ctx: TasksCtx, input: Row = {}): Promise<string | null> {
   const a = asking(ctx);
   if (a === null) return null;
-  const reads: Read[] = keptReads(a.place, ctx.principal.id).flatMap((r) => r.askers.map((person) => ({ type: r.type, id: r.id, person })));
+  const reads: Read[] = keptReads(a.place, ctx.principal.id).flatMap(perAsker);
   if (!(await closedTo(ctx, reads, membersIn(ctx)))) return null;
   const filed = placesIn(input).some((p) => p.type === "record");
   // no chat to stay with: filed in a place it is as open as that place (refuseClosedTask), filed nowhere it would be open to everybody

@@ -118,8 +118,8 @@ export default defineManifest({
       tool: "chats",
       mcpName: "forum_react",
     }),
-    // no agent tool: a choice is a press for a person, an agent answers in words
-    write("forum.choose", "Pick a choice on a question, or take it back. Wakes nobody", {
+    // an agent's pick is counted under its own name, never its person's (mcp-coverage.ts)
+    write("forum.choose", "Pick a choice on a question, or take it back", {
       ...M,
       in: { postId, choice: t.int({ minimum: 0, maximum: 5 }), on: t.opt(t.bool()) },
       out: { post: t.opt(postRow) },

@@ -139,6 +139,8 @@ export default defineManifest({
     }),
     write("numbers.mine", "Your own meaning for a number, used only for your own answers; leave sentence and rule out to drop it", {
       ...M,
+      // it changes what a number answers for its person: after outside words an agent asks first
+      gate: { act: "authority", scope: "data", when: "gate.after_outside(input)" },
       in: { name, sentence: t.opt(sentence), rule: t.opt(rule) },
       out: { ok: t.bool() },
       errors: ["validation.precondition_failed", "permission.no_grant"],

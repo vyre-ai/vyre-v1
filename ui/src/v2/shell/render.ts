@@ -63,10 +63,21 @@ export function installRender(app: App): void {
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {
     const day = !!document.activeElement?.matches(".sg-tray .x7-mday");
+    /* the words a person opened on a card stay open, at the line they were reading */
+    const opened = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-goes[open]")).map((n) => ({ id: n.closest<HTMLElement>(".dcard")?.dataset["id"], top: n.querySelector("div")?.scrollTop ?? 0 }));
+    const reading = document.activeElement?.matches(".sg-tray .x7-goes summary") ? document.activeElement.closest<HTMLElement>(".dcard")?.dataset["id"] : undefined;
     sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm").forEach((n) => n.remove());
     if (S.tray) {
       addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
+      for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-goes"))) {
+        const id = n.closest<HTMLElement>(".dcard")?.dataset["id"], was = opened.find((o) => o.id === id);
+        if (was) {
+          n.open = true;
+          n.querySelector("div")!.scrollTop = was.top;
+        }
+        if (reading !== undefined && reading === id) n.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+      }
     }
     if (S.menu && typeof S.menu === "object" && "more" in S.menu) {
       const { key, x, y } = S.menu.more;
@@ -88,11 +99,12 @@ export function installRender(app: App): void {
       sg.querySelectorAll(".scrim, .pal").forEach((n) => n.remove());
       return;
     }
-    const html = paletteHtml({ q: S.pal.q, hits: S.pal.hits, sel: S.pal.sel });
+    const html = paletteHtml({ q: S.pal.q, hits: S.pal.hits, sel: S.pal.sel, only: S.pal.only, failed: S.pal.failed });
     if (have && keepInput) {
       const tmp = document.createElement("div");
       setHtml(tmp, html);
       setHtml(have.querySelector(".pal-l") as HTMLElement, (tmp.querySelector(".pal-l") as HTMLElement).innerHTML);
+      have.querySelector(".pal-r.on")?.scrollIntoView({ block: "nearest" }); // the arrow keys walk a long list
       return;
     }
     sg.querySelectorAll(".scrim, .pal").forEach((n) => n.remove());

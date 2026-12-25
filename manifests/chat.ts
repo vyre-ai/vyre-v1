@@ -1059,7 +1059,7 @@ export default defineManifest({
     }),
     write(
       "threads.agent_settings.set",
-      "Set how and when one agent answers in one chat: mode lead (answers everything), listen (when tagged) or quiet (listening, posts only when poked); when always, topics or hours; topics, hours and style (short or full). A tag or a poke still reaches an agent that is not quiet",
+      "How and when one agent answers in one chat: mode lead (all), listen (when tagged) or quiet (only when poked); when always, topics or hours; topics, hours, style (short or full). A tag or poke still reaches one not quiet",
       {
         in: {
           ...threadT,
@@ -1245,7 +1245,7 @@ export default defineManifest({
     ),
     write(
       "threads.members.add",
-      "Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (Include earlier messages), a goal chat shows its history, and agents stop using the asker's private profile there. A chat's own agents become visible to the newcomer.",
+      "Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.",
       {
         gate: { act: "authority", scope: "access", when: "threads.seats_widen(input)" },
         in: {
@@ -1846,10 +1846,13 @@ export default defineManifest({
     }),
     read(
       "chat.recent",
-      "Sidebar Recent: Starred, Today, Yesterday, Earlier with unread counts and the working pulse, then the chats I archived (they are in no other group)",
+      "Recent chats by day with unread counts and who is working; starred first, archived last",
       {
         level: "member",
-        in: { filter: t.opt(t.enm("all", "unread", "people", "agents")) },
+        in: {
+          filter: t.opt(t.enm("all", "unread", "people", "agents")),
+          limit: t.opt(t.int({ minimum: 1, maximum: 500 })),
+        },
         out: {
           starred: t.arr(recentRow),
           today: t.arr(recentRow),
@@ -2215,10 +2218,10 @@ export default defineManifest({
     }),
     write(
       "chat.open_tab",
-      "Open a side tab beside the chat for the person (a file, record, diff, terminal); respects the person tab setting and posts a line",
+      "Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it",
       {
         in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()) },
-        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device")) },
+        out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "unknown_kind")) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["tab.opened", "message.received", "thread.unarchived"],

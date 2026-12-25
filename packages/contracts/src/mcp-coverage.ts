@@ -70,6 +70,10 @@ export const MCP_TOOLS: Readonly<Record<string, Toolset>> = {
   "gate.allow.list": "engineer",
   "mcp.connected.list": "meta",
   "sites.password_set": "sites",
+  // opened 25 Dec 2026 ("agents can do anything in Vyre"): each keeps the access check a person's press passes
+  "forum.choose": "chats",
+  "notes.label": "memory",
+  "watchdog.rules.list": "automations",
 };
 
 /** The Gate act that holds an agent's call for a person's yes, for a capability that had no gate of its own. Added when the capability became a tool; a person's own press is never held. */
@@ -112,7 +116,6 @@ const PROVIDER =
 const PUBLIC = "Public page for a visitor, no sign-in: the visitor's own act.";
 const SEALED = "A sealed value is revealed to a person, one at a time; it never reaches an agent.";
 const PRESS = "Answering a held card, or a card's own button, is the person's press.";
-const NOTES = "A note's labels are the person's own filing; an agent edits the note (notes_update).";
 const LOW =
   "A reading no agent needs to write a call (a quota number, a teammate's profile line, a policy it cannot act on): the person sees it in Settings or the Console.";
 const APP = "App plumbing: the app's own screen reads it to draw a card or a tile; an agent has no use for it.";
@@ -401,6 +404,7 @@ const SYSTEM_CALLS: readonly string[] = [
   "telephony.ingest_sms",
   "telephony.ingest_status",
   "telephony.ingest_voice",
+  "telephony.sms.file",
   "threads.open_state",
   "updates.app_compat",
   "vault.report_scrub_miss",
@@ -657,12 +661,11 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^gate\.links\.known$/, SYSTEM],
   [/^agents\.fresh_start\.move_files$/, "Part of a fresh start; the owner in person only, an agent is refused"],
   [/^agents\.fresh_start\.preview$/, "The list the owner reads before a fresh start; the owner in person only, an agent is refused"],
-  [/^watchdog\./, "The rules are a person's: an agent has no say in what watches it"],
+  [/^watchdog\.(?!rules\.list$)/, "The rules are a person's: an agent has no say in what watches it"],
   [/^forum\.file$/, "An agent sees the name of a file on a post; it can not open the file"],
   [/^forum\.did$/, "The Work part of an agent's page, for a person looking; an agent reads the same posts with forum_feed and forum_get"],
   [/^forum\.topics$/, "The list at the side of the screen, for a person looking; an agent names a topic when it posts and sees the topic on each post it reads"],
   [/^forum\.follow$/, "Following or muting is each person's own choice; an agent is refused"],
-  [/^forum\.choose$/, "A press for a person; an agent answers a question in words"],
   [/^vault\.(handle\.check|key_used|watch_run|key_expiry\.sweep)$/, SYSTEM], // the terminal asks it before a command runs, so a refusal records no use; not something a model calls
   [exact(GATE_CALLS), GATE],
   // the acting tools (chrome_click and the rest) call these after the browser side has said what the act is; an agent never calls them by name, so the tools stay the only way in (modules/computers/handlers/tools/guard.ts)
@@ -670,7 +673,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(terminal\.workspace_list|computers\.agent_tabs)$/, "The one list of what agents have open is a person's view; an agent has terminal_list and terminal_job_list for its own."],
   [/^computers\.act\.apply$/, "Done by the acting browser and screen tools after the act is judged; not a tool of its own."],
   [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
-  [/^notes\.(label|image)$/, NOTES],
+  [/^notes\.image$/, "The picture would reach an agent as a wall of code it can not look at; it reads the note with notes_get"],
   [
     /^(engine\.spend\.by_(project|space)|chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.withdraw|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.list_with_state|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|spaces\.mine|members\.list)$/,
     LOW,

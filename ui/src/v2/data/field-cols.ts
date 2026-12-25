@@ -11,7 +11,9 @@ type Choice = NonNullable<ColDef["choices"]>[number];
 
 const NUM = /^(num|int|float|decimal|money|currency|rating|count)/i;
 const DATE = /^(date|datetime|time|timestamp)/i;
-const CHOICE = /^(select|enum|choice|status|stage|person|user|owner)/i;
+const CHOICE = /^(select|enum|choice|status|stage)/i;
+const PERSON = /^(person|user|owner|created_by|modified_by)$/i;
+const STAMP: Record<string, "made" | "changed"> = { created_time: "made", modified_time: "changed" };
 const YESNO = /^(checkbox|bool)/i;
 // the server fills these in by itself
 const FILLED = /^(lookup|rollup|formula|autonumber|created_|modified_)/i;
@@ -36,10 +38,15 @@ export function colOf(f: FieldDef, first: boolean): ColDef {
     c.num = 1;
     c.ty = "num";
     if (/money|currency/i.test(f.type)) c.money = 1;
-  } else if (DATE.test(f.type)) {
+  } else if (DATE.test(f.type) || STAMP[f.type]) {
+    const stamp = STAMP[f.type];
     c.date = "abs";
-    c.ty = "ahead";
+    c.ty = stamp ? "ago" : "ahead";
     c.r = 1;
+    if (stamp) c.stamp = stamp;
+  } else if (PERSON.test(f.type)) {
+    c.ty = "enum";
+    c.people = 1;
   } else if (YESNO.test(f.type)) {
     c.ty = "enum";
     c.yesno = 1;
@@ -64,7 +71,8 @@ export function lockedOf(fields: readonly FieldDef[]): Record<string, string> {
 export function labelOf(c: ColDef, v: unknown): string {
   if (Array.isArray(v)) return v.map((x) => labelOf(c, x)).join(", ");
   const s = String(v ?? "");
-  return c.choices?.find((x) => x.key === s)?.title ?? s;
+  const id = c.people ? (/(usr|agt)_[A-Za-z0-9]+/.exec(s)?.[0] ?? "") : "";
+  return c.choices?.find((x) => x.key === (id || s))?.title ?? (id ? (id.startsWith("agt_") ? "An agent" : "Someone") : s);
 }
 
 /** Where a value stands among the choices of its column. One that is no longer a choice comes after them. */

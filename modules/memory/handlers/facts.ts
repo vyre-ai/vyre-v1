@@ -33,6 +33,7 @@ import type { Who } from "../trail.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
 import { loadPage, readPage } from "../pages.ts";
 import { canSee, touchIfTrashed, trashFact } from "./lifecycle.ts";
+import { closeTask, endRequests } from "./requests.ts";
 import { erasePage } from "./pages.ts";
 import { factItems, pageItem, withCopies } from "../holds.ts";
 import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
@@ -355,6 +356,7 @@ export async function factCorrect(ctx: MemCtx, input: { factId: string; text: st
     why: "corrected",
   });
   await carryPlace(ctx, old.id, fresh);
+  await endRequests(ctx, [old.id], "Changed");
   ctx.emit("memory.fact_corrected", fresh.id, { factId: fresh.id, closedFactId: old.id, by: actorOf(ctx) });
   return { fact: factOut(fresh), closed: factOut({ ...old, status: "closed", validTo: now, closedAt: now }) };
 }
@@ -400,6 +402,7 @@ export async function factsRemove(
     if (!trashFact(ctx, f, { reason: "removed" })) continue;
     removed.push(f.id);
   }
+  await endRequests(ctx, removed, "Forgotten");
   if (removed.length > 0) ctx.emit("memory.removed", me, { factIds: removed, by: me });
   return { removed: removed.length };
 }
@@ -471,6 +474,7 @@ export async function erase(
   const all = withCopies(ctx.db, ids);
   await refuseHeld(ctx, [...pageItems, ...factItems(ctx.db, all)], "memory");
   dropPages();
+  await endRequests(ctx, all, "Erased");
   for (const id of all) {
     // The line the trail keeps says that a fact was erased, by whom, when and where it lived. It never holds the words.
     const r = rowsOf(ctx.db, "SELECT layer, owner_ref, agent_id, project_id FROM memory_facts WHERE id = ?", id)[0];
@@ -1576,6 +1580,9 @@ async function approverFor(
 /** Add the shared copy of a fact: it carries the name and time of the person who moved it, and the personal fact stays. */
 function applyPromotion(ctx: MemCtx, p: Promotion, by: string): Fact {
   const src = needFact(ctx, p.factId);
+  // asked again here, at the moment it is saved: the fact may have gone since the request was made
+  if (src.status !== "current")
+    raise(ctx, "validation.precondition_failed", "This was changed or forgotten in the meantime, so nothing was saved. Deny closes the request.", { status: src.status });
   // The person asked for the promotion, so their sealed text may be opened here to make the shared copy; nothing else leaves the sealed row.
   const text =
     src.text !== ""
@@ -1650,16 +1657,6 @@ function applyPromotion(ctx: MemCtx, p: Promotion, by: string): Fact {
   return copy;
 }
 
-/** Close the approver's task once the request is decided. A task module that is away must not undo the decision. */
-async function closeTask(ctx: MemCtx, taskId: string | null, to: "done" | "canceled", note: string): Promise<void> {
-  if (!taskId) return;
-  try {
-    await ctx.call("tasks.transition", { taskId, to, note });
-  } catch (e) {
-    ctx.log.warn("the promotion task could not be closed", { taskId, reason: e instanceof Error ? e.name : "error" });
-  }
-}
-
 export async function promote(
   ctx: MemCtx,
   input: { factId: string; toLayer: ToLayer; agentId?: string; projectId?: string; note?: string },
@@ -1720,12 +1717,11 @@ export async function promote(
   const approver = await approverFor(ctx, input.toLayer, agentId, projectId);
   let taskId: string | null = null;
   try {
-    const text = f.text.length > 200 ? `${f.text.slice(0, 197)}...` : f.text;
     const res = (await ctx.call("tasks.create", {
       title: `Add to ${input.toLayer} memory`,
       kind: "approve",
       assigned: approver,
-      summary: `${me} proposes adding this to the ${input.toLayer} memory: ${text}`,
+      summary: `${me} proposes adding this to the ${input.toLayer} memory: ${f.text}`,
       actions: [
         { key: "approve", label: "Allow" },
         { key: "reject", label: "Deny", note: "optional" },
@@ -1749,6 +1745,15 @@ export async function promote(
   return { promotionId: id, promoted: false, ...(taskId ? { taskId } : {}) };
 }
 
+/** A request somebody was asked by name is theirs to decide: being able to edit the memory, as an admin is, does not make it yours, and its card says who it waits for now. One asked of a role goes by who may edit the memory. */
+async function askedOfMe(ctx: MemCtx, p: Promotion, me: string): Promise<boolean> {
+  if (!p.taskId) return true;
+  type Slot = { kind: string; id: string };
+  const { task } = (await ctx.call("tasks.get", { taskId: p.taskId })) as { task: { assigned: Slot; approver?: Slot } };
+  const asked = task.approver ?? task.assigned;
+  return asked.kind !== "person" || asked.id === me;
+}
+
 export async function promotionApprove(ctx: MemCtx, input: { promotionId: string }) {
   ensure(ctx.db);
   const me = actorOf(ctx);
@@ -1758,6 +1763,7 @@ export async function promotionApprove(ctx: MemCtx, input: { promotionId: string
   const owner = ownerOfLayer(ctx, p.toLayer, me, p.agentId, p.projectId);
   if (!(await makeAccess(ctx).can(p.toLayer, owner, p.agentId, p.projectId, "edit")))
     raise(ctx, "permission.no_grant", "Only someone who can edit this memory can approve it.");
+  if (!(await askedOfMe(ctx, p, me))) raise(ctx, "permission.no_grant", "Only the person who was asked can approve it.");
   const to = { layer: p.toLayer, owner, agentId: p.agentId, projectId: p.projectId };
   await refuseWide(ctx, promotedTo(needFact(ctx, p.factId), to), [{ kind: "fact", id: p.factId }]);
   const copy = applyPromotion(ctx, p, me);
@@ -1773,9 +1779,10 @@ export async function promotionReject(ctx: MemCtx, input: { promotionId: string;
     raise(ctx, "validation.bad_input", "This request was already decided.", { status: p.status });
   const owner = ownerOfLayer(ctx, p.toLayer, me, p.agentId, p.projectId);
   const mayDecide =
-    p.requestedBy === me || (await makeAccess(ctx).can(p.toLayer, owner, p.agentId, p.projectId, "edit"));
+    p.requestedBy === me ||
+    ((await makeAccess(ctx).can(p.toLayer, owner, p.agentId, p.projectId, "edit")) && (await askedOfMe(ctx, p, me)));
   if (!mayDecide)
-    raise(ctx, "permission.no_grant", "Only the requester or someone who can edit this memory can reject it.");
+    raise(ctx, "permission.no_grant", "Only the requester or the person who was asked can reject it.");
   ctx.db.run(
     "UPDATE memory_promotions SET status = 'rejected', decided_by = ?, decided_at = ?, note = COALESCE(?, note) WHERE id = ?",
     me,

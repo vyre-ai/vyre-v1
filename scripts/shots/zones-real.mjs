@@ -389,7 +389,7 @@ try {
   await api(ctx0(), "agents.update", { agentId: lead, patch: { model: "gpt-4o-mini" }, idempotencyKey: "zones-model" });
   await api(ctx0(), "threads.add_agent", { threadId: chanThread, agentId: lead });
   stand.script.push({
-    text: "Thursday works: 9:00 AM Pacific. I will put the agenda on the Redwood project page before then.",
+    text: "Thursday works: 9:00 AM Pacific. I will put the agenda on the Cedar project page before then.",
   });
   await api(ctx0(), "chat.post", {
     threadId: chanThread,

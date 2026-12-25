@@ -151,6 +151,7 @@ export interface Actions {
   "team.line": { in: { id: string; act: string; asks: boolean }; out: { ok: true } };
   /** an empty model goes back to the usual one */
   "team.model": { in: { id: string; model: string }; out: { ok: true } };
+  "team.rename": { in: { id: string; name: string }; out: { ok: true } };
   "team.teach": { in: { id: string; line: string }; out: { ok: true } };
   "team.forget": { in: { id: string; line: string }; out: { ok: true } };
   "team.pause": { in: { id: string }; out: { ok: true } };

@@ -1,6 +1,7 @@
 // Who may read what a request for a yes says. It carries what would be sent or kept, so being allowed to open the task is not enough: an admin sees that a request waits, and reads it only when it is also theirs to decide.
 import { isTrustedService } from "../../lib/trust.ts";
-import { asksYes, seated, whoIs } from "./projections.ts";
+import { actionableByMe, asksYes, raise, seated, whoIs } from "./projections.ts";
+import { REQUEST_NOTE } from "./handlers/resume.ts";
 import type { Task, TasksCtx, Who } from "./projections.ts";
 
 export const PRIVATE_TITLE = "A private request";
@@ -37,4 +38,17 @@ export function withoutWords(row: Record<string, unknown>): Record<string, unkno
   const notes = (row["workingNotes"] ?? {}) as Record<string, string>;
   const only = notes[GATE_PERSON_ONLY];
   return { ...rest, title: PRIVATE_TITLE, blocks: [], actions: [], fileIds: [], labels: [], ...(row["fields"] === undefined ? {} : { fields: {} }), workingNotes: only === undefined ? {} : { [GATE_PERSON_ONLY]: only } };
+}
+
+/** The request to remember something for more people that this task stands for (modules/memory, memory.promote), also when it stands in a chat. */
+export function promotionOf(t: Task): string | undefined {
+  const id = t.source?.kind === "manual" ? t.source.id : t.workingNotes[REQUEST_NOTE];
+  return id?.startsWith("prm_") === true ? id : undefined;
+}
+
+/** Only the one such a request waits on passes it on: whoever could give it to themselves would read it, and decide it in somebody's place. An agent never does. */
+export function guardPromotion(ctx: TasksCtx, t: Task): void {
+  if (promotionOf(t) === undefined || isTrustedService(ctx.principal)) return;
+  if (ctx.principal.kind !== "person" || !actionableByMe(ctx, t))
+    raise(ctx, "validation.precondition_failed", "Only the person this waits for can hand it on.", { reason: "wrong_actor" });
 }

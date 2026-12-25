@@ -1,5 +1,6 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { ChatRow } from "./chat-list.ts";
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
 import type { Made } from "../begin.ts";
@@ -28,6 +29,10 @@ export type Queries = {
   "shell.spaces": { in: void; out: SpaceRef[] | null };
   /** Search: agents, people, projects and places that match. Null: the shell searches its own projects and places. */
   "shell.search": { in: { q: string }; out: Hit[] | null };
+  /** Every chat the person is in, newest first. Null: the product cannot say. */
+  "shell.chats": { in: void; out: ChatRow[] | null };
+  /** The people here by id, to name a chat nobody named. Null: the person may not list them. */
+  "shell.people": { in: void; out: Record<string, string> | null };
   /** What happened while the person was away. Null: only the questions waiting. */
   "shell.catchup": { in: void; out: CatchUp | null };
   /** The person's own Assistant, who answers the one composer. Null: none found. */

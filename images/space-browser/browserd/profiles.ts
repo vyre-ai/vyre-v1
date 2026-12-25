@@ -591,7 +591,7 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
       const raw = await within(ms, name, () => c.tool(name, filled.args, prof.state));
       if (ACTING.has(name)) await settleDownloads(prof, began);
       const out = filled.used.length > 0 ? { ...scrubUsed(raw, filled.used), used: filled.used } : raw;
-      p.state.caption = name.replace(/_/g, " ");
+      if (!byPerson) p.state.caption = name.replace(/_/g, " ");
       await tidy.note(prof, before, { tool: name, args: a.args, out: raw, ...(a.thread ? { thread: a.thread } : {}) });
       if ((name === "chrome_open" || name === "chrome_state") && typeof out["url"] === "string")
         o.onPage?.(p.id, out["url"], typeof out["title"] === "string" ? out["title"] : "");

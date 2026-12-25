@@ -227,6 +227,7 @@ class CsvBook implements Book {
 
 interface XCell {
   value: unknown;
+  isMerged: boolean;
 }
 interface XRow {
   getCell(col: number): XCell;
@@ -294,6 +295,38 @@ class XlsxBook implements Book {
     for (let c = 1; c <= width; c++) out.push(cellText(plainCell(row.getCell(c).value)).trim());
     while (out.length > 0 && out[out.length - 1] === "") out.pop();
     return out.map((h, i) => (h === "" ? `Column ${i + 1}` : h));
+  }
+  /**
+   * Would the table built from this sheet say what the sheet says? Only when the first row heads every used column, the
+   * headings all differ, no empty row stands between filled ones, no cells are merged and every formula has its answer.
+   */
+  plain(name: string): boolean {
+    const ws = this.sheet(name);
+    let width = 0;
+    let last = 0;
+    let filled = 0;
+    for (let r = 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      let any = false;
+      for (let c = 1; c <= row.cellCount; c++) {
+        const cell = row.getCell(c);
+        const v = cell.value as { formula?: unknown; sharedFormula?: unknown; result?: unknown } | null;
+        if (cell.isMerged) return false;
+        if (v && (v.formula !== undefined || v.sharedFormula !== undefined) && v.result === undefined) return false;
+        if (cellText(plainCell(v)).trim() === "") continue;
+        any = true;
+        if (c > width) width = c;
+      }
+      if (any) {
+        last = r;
+        filled++;
+      }
+    }
+    if (width === 0 || filled !== last) return false;
+    const head = this.header(ws);
+    const first = ws.getRow(1);
+    for (let c = 1; c <= width; c++) if (cellText(plainCell(first.getCell(c).value)).trim() === "") return false;
+    return head.length === width && new Set(head).size === width && !head.includes("__proto__");
   }
   /** Worksheet row numbers of the data rows (blank rows are skipped). */
   private dataRows(ws: XSheet, width: number): number[] {
@@ -771,6 +804,15 @@ async function tableFile(ctx: Ctx, fileId: string): Promise<{ file: Row; format:
   const format = formatOf(ctx, file);
   if (format === "google") return { file, format };
   return { file, format, book: await openBook(ctx, file, format) };
+}
+
+/** For the file page: may the first sheet of this workbook be drawn as a table? A workbook that can not be read may not. */
+export async function plainWorkbook(ctx: Ctx, fileId: string): Promise<boolean> {
+  const file = liveFile(ctx, fileId);
+  if (formatOf(ctx, file) !== "xlsx") return false;
+  const book = (await openBook(ctx, file, "xlsx")) as XlsxBook;
+  const first = book.names()[0];
+  return first !== undefined && book.plain(first);
 }
 
 async function readRowsLocal(

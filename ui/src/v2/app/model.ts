@@ -16,6 +16,8 @@ export const asView = (v: string | undefined): ViewName => (v === "build" || v =
 
 export interface Host {
   data: SurfaceData;
+  /** the surface's clock: how long ago something was is counted from it */
+  now?(): number;
   onAction(a: SurfaceAction): void;
   onOpen(t: SurfaceTarget): void;
   changed(): void;
@@ -75,6 +77,7 @@ interface State {
   q: string;
   qd: boolean;
   logs: LogLine[];
+  logsFailed: boolean;
   failed: boolean;
   went: boolean;
   ver: number | null;
@@ -87,7 +90,7 @@ interface State {
 export function createModel(host: Host, init: { view?: string; id?: string; start?: string[] | undefined }): Model {
   const t = init.start ?? [];
   const has = (k: string): boolean => t.includes(k);
-  const s: State = { view: asView(init.view), id: init.id || (init.view === "build" || init.view === "app" ? "outreach" : "website"), apps: null, gcard: null, drafting: null, plan: null, building: false, built: 0, site: null, mode: "live", review: false, open: null, q: "", qd: false, logs: [], failed: false, went: false, ver: null, vedit: null, vval: "", dnote: "", error: null };
+  const s: State = { view: asView(init.view), id: init.id || (init.view === "build" || init.view === "app" ? "outreach" : "website"), apps: null, gcard: null, drafting: null, plan: null, building: false, built: 0, site: null, mode: "live", review: false, open: null, q: "", qd: false, logs: [], logsFailed: false, failed: false, went: false, ver: null, vedit: null, vval: "", dnote: "", error: null };
   const changed = (): void => host.changed();
   /** The last thing the shell threw from a callback; a surface does not stop for the shell's mistakes, and a test can read it. */
   let shellError = "";
@@ -96,7 +99,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const pending = new Set<Promise<unknown>>();
   const track = <T,>(p: Promise<T>): Promise<T> => { pending.add(p); const d = (): void => { pending.delete(p); }; p.then(d, d); return p; };
   let stop: (() => void) | null = null;
-  const board = createBoard({ data: host.data, act, open, changed });
+  const board = createBoard({ data: host.data, ...(host.now ? { now: () => host.now!() } : {}), act, open, changed });
 
   const load = async (): Promise<void> => {
     try {
@@ -132,7 +135,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   /* ---------- gallery ---------- */
   const gcardHTML = (): string => {
     const a = s.apps?.find((x) => x.id === s.gcard); if (!a) return "";
-    const head = `<header class="cd-h"><div class="t"><h3>${esc(a.name)}</h3><p>${esc(a.for)}</p><p class="b">Built by ${esc(a.byName)}</p></div><button class="ap-ib" data-act="gclose" aria-label="Close" title="Close">${I.x}</button></header>`;
+    const head = `<header class="cd-h"><div class="t"><h3>${esc(a.name)}</h3><p>${esc(a.for)}</p>${a.byName ? `<p class="b">Built by ${esc(a.byName)}</p>` : ""}</div><button class="ap-ib" data-act="gclose" aria-label="Close" title="Close">${I.x}</button></header>`;
     if (a.id === "site" && s.site) {
       const D = s.site;
       const row = (k: string, sentence: string, body: string): string => { const o = s.open === k; return `<section class="sr${o ? " open" : ""}"><button class="sr-h" data-act="sropen" data-k="${k}" aria-expanded="${o}"><span class="st">${sentence}</span>${I.chevD}</button>${o ? `<div class="sr-b">${body}</div>` : ""}</section>`; };
@@ -148,12 +151,12 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
         </div><aside class="cd-f"></aside></div></div></div>`;
     }
     const log = (a.log ?? []).map(([w, x]) => `<div class="gx-l"><span class="w">${esc(w)}</span><span>${esc(x)}</span></div>`).join("");
-    return `<div class="cd-sc" data-act="gscrim"><div class="cd" role="dialog" aria-label="${esc(a.name)}">${head}<div class="cd-b"><div class="cd-t"><div class="gx-k">Address</div><div class="gx-a">${esc(a.addr ?? "")}</div><div class="gx-k">${esc(a.logTitle ?? "The last three deploys")}</div>${log}</div><aside class="cd-f"></aside></div></div></div>`;
+    return `<div class="cd-sc" data-act="gscrim"><div class="cd" role="dialog" aria-label="${esc(a.name)}">${head}<div class="cd-b"><div class="cd-t">${a.addr ? `<div class="gx-k">Address</div><div class="gx-a">${esc(a.addr)}</div>` : ""}${log ? `<div class="gx-k">${esc(a.logTitle ?? "The last three deploys")}</div>${log}` : ""}</div><aside class="cd-f"></aside></div></div></div>`;
   };
   const galleryView = (): string => {
     const apps = s.apps ?? [];
     const draft = s.drafting ? `<button class="gl-c new" data-act="newapp" data-agent="mira"><div class="pic"><span class="spin" style="width:22px;height:22px"></span></div><div class="tx"><div class="r1"><b>Drafting a proposal</b>${face("mira", 20, "working")}</div><div class="for">${esc(s.drafting)}</div><div class="meta"><span>${CastName("mira")} will show you the screens before she builds</span></div></div></button>` : "";
-    const cards = apps.map((a) => `<button class="gl-c" data-act="${a.host ? "gopen" : "app"}" data-id="${esc(a.id)}" data-agent="${esc(a.by)}"><div class="pic">${pic(a.pic)}</div><div class="tx"><div class="r1"><b>${esc(a.name)}</b>${face(a.by, 20)}</div><div class="for">${esc(a.for)}</div><div class="meta${a.host ? " two" : ""}"><span>Built by ${esc(a.byName)}</span>${a.host ? "" : "<span>·</span>"}<span>${esc(a.used)}</span>${a.live ? '<span>·</span><span class="pw" role="button" tabindex="0" data-act="xsite" data-id="outreach">Live</span>' : ""}</div></div></button>`).join("");
+    const cards = apps.map((a) => `<button class="gl-c" data-act="${a.host ? "gopen" : "app"}" data-id="${esc(a.id)}" data-agent="${esc(a.by)}"><div class="pic">${pic(a.pic)}</div><div class="tx"><div class="r1"><b>${esc(a.name)}</b>${a.byName ? face(a.by, 20) : ""}</div><div class="for">${esc(a.for)}</div><div class="meta${a.host ? " two" : ""}">${a.byName ? `<span>Built by ${esc(a.byName)}</span>${a.host ? "" : "<span>·</span>"}` : ""}<span>${esc(a.used)}</span>${a.live ? '<span>·</span><span class="pw" role="button" tabindex="0" data-act="xsite" data-id="outreach">Live</span>' : ""}</div></div></button>`).join("");
     const none = s.apps && !apps.length && !draft ? '<p class="sp-h">No apps yet. Apps your agents build show here.</p>' : "";
     return `<div class="ap-body" data-sc="bd"><div class="gl-w">${none}<div class="gl-g">${draft}${cards}</div></div></div>${gcardHTML()}`;
   };
@@ -186,7 +189,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   };
   const logsBody = (): string => {
     const lr = s.logs;
-    const res = s.qd ? (lr.length ? `<div class="lg-s">Found ${lr.length} ${lr.length === 1 ? "line" : "lines"}.</div>${lr.map((x) => `<div class="lg-r"><span class="w tn">${esc(x.d)} ${esc(x.t)}</span><span class="t">${esc(x.x)}</span></div>`).join("")}` : '<div class="lg-s">Nothing like that in the last 7 days.</div>') : "";
+    const res = s.logsFailed ? '<div class="lg-s">The logs could not be read.</div>' : s.qd ? (lr.length ? `<div class="lg-s">Found ${lr.length} ${lr.length === 1 ? "line" : "lines"}.</div>${lr.map((x) => `<div class="lg-r"><span class="w tn">${esc(x.d)} ${esc(x.t)}</span><span class="t">${esc(x.x)}</span></div>`).join("")}` : `<div class="lg-s">${s.site?.partial ? "No lines found." : "Nothing like that in the last 7 days."}</div>`) : "";
     return `<div class="lg-f"><input data-logq placeholder="Describe what to find, like “the errors from the contact form yesterday”" aria-label="Describe what to find" value="${esc(s.q)}" autocomplete="off"><button class="ap-b" data-act="xlogq">Find</button></div>${res}`;
   };
   const varsSentence = (D: Site): string => {
@@ -215,18 +218,28 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     if (cur.id !== top.id || s.went) return `<p class="sp-h">${addr} is live on <button class="u" data-act="xsvopen" data-k="deploys">version ${cur.n}</button>. You went back to it just now, and the newer ones are kept.</p>`;
     return `<p class="sp-h">${addr} is live. ${ag} deployed <button class="u" data-act="xsvopen" data-k="deploys">version ${cur.n}</button> ${esc(D.since)}, and ${isApp ? "it has" : "the site has"} been up for ${D.upDays} days.</p>`;
   };
+  const row = (k: string, sentence: string, body: string): string => { const o = s.open === k; return `<section class="sr${o ? " open" : ""}"><button class="sr-h" data-act="xsvopen" data-k="${k}" aria-expanded="${o}"><span class="st">${sentence}</span>${I.chevD}</button>${o ? `<div class="sr-b">${body}</div>` : ""}</section>`; };
+  const elsewhere = (D: Site): string => `<div class="sw"><section class="hero"><p>This page is not drawn here.</p><button class="bt" data-act="xsvaddr">Open ${esc(D.addr)}</button></section></div>`;
+  /** A page from the little the product told: nothing about deploys, a preview, variables, visits or members. */
+  const partialView = (D: Site): string => {
+    const addr = `<button class="u" data-act="xsvaddr">${esc(D.addr)}</button>`;
+    const now = D.isLive === true ? " is live." : D.isLive === false ? " is not live." : "";
+    const failLine = D.failed ? '<p class="sp-f">The last build did not finish.</p>' : "";
+    const note = s.dnote ? `<p class="sp-n">${esc(s.dnote)}</p>` : "";
+    return `<div class="ap-body sp" data-sc="sp"><div class="sp-w"><p class="sp-h">${addr}${now}${D.since ? ` Last changed ${esc(D.since)}.` : ""}</p>${failLine}<div class="sp-fr"><div class="tb"><span class="ad">${esc(D.addr)}</span></div><div class="vw">${elsewhere(D)}</div></div>${note}<div class="srs sp-rs">${row("logs", esc(D.logsLine), logsBody())}</div></div></div>`;
+  };
   const siteView = (): string => {
     const D = s.site; if (!D) return "";
+    if (D.partial) return partialView(D);
     const isApp = D.kind === "app", top = D.deploys[0]!, prevN = isApp || !D.preview ? 0 : D.changes.length;
     const mode = prevN ? s.mode : "live";
     const lw = joinW(D.changes.map((x) => x.name));
     const sw = isApp ? "" : prevN ? (mode === "live" ? `<p class="sp-s">Showing <span class="on">the live site</span>. <button class="u" data-act="xsvmode" data-m="preview">The preview</button> has ${prevN} ${prevN === 1 ? "change" : "changes"}: ${esc(lw)}.</p>` : `<p class="sp-s">Showing <span class="on">the preview</span>, with ${prevN === 1 ? "its change" : prevN + " changes"} marked: ${esc(lw)}. <button class="u" data-act="xsvmode" data-m="live">The live site</button> has not changed.</p>`) : '<p class="sp-s">Showing <span class="on">the live site</span>. Nothing is waiting in a preview.</p>';
     const failLine = s.failed && D.failed ? `<p class="sp-f">Version ${D.failed.n} did not go live. <button class="u" data-act="xsvopen" data-k="deploys">See why</button></p>` : "";
-    const inner = D.live ? swSite(D.live, D.preview, mode, D.changes.map((c) => c.k)) : `<div class="sw"><section class="hero"><p>This page is not drawn here.</p><button class="bt" data-act="xsvaddr">Open ${esc(D.addr)}</button></section></div>`;
+    const inner = D.live ? swSite(D.live, D.preview, mode, D.changes.map((c) => c.k)) : elsewhere(D);
     const frame = `<div class="sp-fr"><div class="tb"><span class="ad">${mode === "preview" ? "preview." : ""}${esc(D.addr)}</span></div><div class="vw">${inner}</div></div>`;
     const bar = mode === "preview" ? (s.review ? `<div class="sp-rv"><p>If you make it live, visitors see this:</p><ul>${D.changes.map((x) => `<li><span class="fo">${esc(x.from)}</span><span class="to">${esc(x.to)}</span></li>`).join("")}</ul><div class="acts"><button class="ap-b pri" data-act="xsvlive">Make it live</button><button class="ap-b plain" data-act="xsvnot">Not now</button></div></div>` : `<div class="sp-rv"><div class="acts"><button class="ap-b" data-act="xsvrev">Review what changes</button></div></div>`) : "";
     const note = !isApp && D.note ? `<p class="sp-n">${esc(D.note)}</p>` : "";
-    const row = (k: string, sentence: string, body: string): string => { const o = s.open === k; return `<section class="sr${o ? " open" : ""}"><button class="sr-h" data-act="xsvopen" data-k="${k}" aria-expanded="${o}"><span class="st">${sentence}</span>${I.chevD}</button>${o ? `<div class="sr-b">${body}</div>` : ""}</section>`; };
     const drows = D.deploys.map((d) => `<div class="dp-r"><span class="w tn">Version ${d.n}, ${esc(d.w)}</span><span class="t">${esc(d.by)} ${esc(d.t.charAt(0).toLowerCase() + d.t.slice(1))}</span>${d.id === D.cur ? '<span class="n">Live now</span>' : `<button class="pw" data-act="xsvback" data-id="${esc(d.id)}">Go back to this one</button>`}</div>`).join("");
     const curN = (D.deploys.find((d) => d.id === D.cur) ?? top).n;
     const r1 = row("deploys", s.failed && D.failed ? `Version ${D.failed.n} ${U("failed")} at ${esc(D.failed.w.replace("Today ", ""))}. Version ${curN} is still live.` : `${U(D.deploys.length + " deploys")}, the last by ${esc(top.by)}.`, `${s.failed ? failBox(D) : ""}${drows}${s.dnote ? `<p class="sr-p q">${esc(s.dnote)}</p>` : ""}`);
@@ -268,7 +281,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       case "xfix": case "xsvfix": { try { await change("site.fix", { id: s.id }); s.failed = false; s.ver = s.site?.deploys[0]?.n ?? null; s.dnote = s.site?.note ?? ""; act({ type: "change", text: "Site: fix the build and deploy again", app: s.id }); } catch { s.dnote = `${CastName("mira")} could not fix it. Nothing was changed.`; } break; }
       case "xnote": s.dnote = d["n"] ?? ""; break;
       case "xleave": s.open = null; break;
-      case "xlogq": s.qd = true; try { s.logs = (await host.data.get("site.logs", { id: s.id, q: s.q })) as LogLine[]; } catch { s.logs = []; } break;
+      case "xlogq": s.qd = true; s.logsFailed = false; try { s.logs = (await host.data.get("site.logs", { id: s.id, q: s.q })) as LogLine[]; } catch { s.logs = []; s.logsFailed = true; } break;
       case "xvedit": { const v = s.site?.vars.find((x) => x.n === d["n"]); if (v && !v.secret) { s.vedit = v.n; s.vval = v.val ?? ""; } break; }
       case "xvsave": await saveVar(); return;
       default: return;
@@ -287,7 +300,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const say = (text: string): boolean => {
     const v = text.trim(); if (!v) return false;
     if (s.view === "gallery") { void track(host.data.act("app.describe", { text: v }).then((r) => { s.drafting = (r as { drafting: string }).drafting; changed(); act({ type: "describe", text: v }); })); return true; }
-    if (s.view === "site" && s.site && s.site.kind === "site") { void track(change("site.ask", { id: s.id, text: v }).then(() => { s.mode = "preview"; s.review = false; changed(); act({ type: "change", text: v, app: s.id }); })); return true; }
+    if (s.view === "site" && s.site && s.site.kind === "site") { void track(change("site.ask", { id: s.id, text: v }).then(() => { s.mode = "preview"; s.review = false; changed(); act({ type: "change", text: v, app: s.id }); }, () => { s.dnote = "That could not be sent. Nothing was changed."; changed(); })); return true; }
     if (s.view === "site" || s.view === "app") { act({ type: "change", text: v, app: s.id }); return true; }
     return false;
   };

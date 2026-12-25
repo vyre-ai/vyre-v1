@@ -1,7 +1,7 @@
 // What an agent puts in a chat itself (a message of its own, other words in one it wrote, a title, a question, a plan, a task or a note with a poke) is its words, shown to everyone there. If the turn read something one of them may not open, it is not put there:
 // the agent says it in its answer, which goes to the person it works for privately (modules/engine/answer-audience.ts). Vyre posting an answer it has already checked carries no turn thread.
 import { peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
-import { closedDetails } from "../../../lib/closed-words.ts";
+import { closedDetails, theirsToGive } from "../../../lib/closed-words.ts";
 import { besidesItself, closedReads } from "../../../lib/answer-closed.ts";
 import { pastOwnChat } from "../../../lib/own-project.ts";
 import { raise } from "../projections.ts";
@@ -23,7 +23,7 @@ export function refuseClosedWords<I extends { threadId: string }, O>(
           ctx,
           "validation.precondition_failed",
           "Some of what you used is not open to everyone in this chat, so it can not be posted here. Write it in your answer instead: it reaches the person privately. A new chat starts clean.",
-          closedDetails(!reads.some((r) => r.others)),
+          closedDetails(await theirsToGive(ctx, reads, asker)),
         );
     // a step of an automation posts as a person, with words an agent chose: they are held to what that agent had read
     for (const { person, reads } of ctx.stepRead ?? [])

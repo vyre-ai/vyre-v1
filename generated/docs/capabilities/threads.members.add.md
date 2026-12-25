@@ -1,6 +1,6 @@
 # threads.members.add
 
-Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (Include earlier messages), a goal chat shows its history, and agents stop using the asker's private profile there. A chat's own agents become visible to the newcomer.
+Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.
 
 | | |
 |---|---|

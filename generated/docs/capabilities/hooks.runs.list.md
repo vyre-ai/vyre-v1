@@ -1,6 +1,6 @@
 # hooks.runs.list
 
-What hooks did lately: which ran, what they answered, and the ones that failed or ran out of time, newest first. since and outcomes narrow it before the limit; scope space is a Space admin's read of every Space hook's runs (anyone else gets only what they could see anyway)
+What hooks did lately, newest first: which ran, what they answered, which failed or ran out of time. since and outcomes narrow it before the limit; scope space reads every Space hook's runs, for an admin
 
 | | |
 |---|---|

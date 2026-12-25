@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { doom, doomed, keep, keepIn, resend, spare, takeOld } from "../../../../../ui/src/v2/outbox.ts";
 import { clearStored, writeStored } from "./stored.ts";
-import { unsentBox } from "./unsent-box.ts";
+import { unsentBox, waitingDeletes } from "./unsent-box.ts";
 
 const device = () => {
   const m = new Map<string, string>();
@@ -74,4 +74,12 @@ test("a waiting delete is one person's too: another person signing in, and signi
   clearStored(d);
   assert.equal(there(), false);
   keepIn(null);
+});
+
+test("the deletes that wait for Undo are read for sign-out, for this person only", () => {
+  const held = new Map<string, string>();
+  const store = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
+  unsentBox(store, "spc", "per_a")?.setItem("vyre.deleting", JSON.stringify([{ me: "per_a", thread: "t1", id: "m1" }, { me: "per_a", text: "words" }]));
+  assert.deepEqual(waitingDeletes(store, "spc", "per_a"), [{ threadId: "t1", messageId: "m1" }]);
+  assert.deepEqual(waitingDeletes(store, "spc", "per_b"), []);
 });

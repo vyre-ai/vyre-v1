@@ -63,7 +63,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.note_offer.make](../capabilities/chat.note_offer.make.md): Offer to save something from this chat as a note: a small card with a preview of the note, Save and Not now. At most once per topic and rarely; says offered false with a reason when the person has it off or it is too soon
 - [chat.noted](../capabilities/chat.noted.md): The quiet line memory leaves in a place other people share when it remembers something: "Noted: decision, go with Harbor" with Undo. One link-card line; Undo is memory.undo on the fact
 - [chat.open_as_chat](../capabilities/chat.open_as_chat.md): Open an Ask pane as a normal chat so it appears in Recent
-- [chat.open_tab](../capabilities/chat.open_tab.md): Open a side tab beside the chat for the person (a file, record, diff, terminal); respects the person tab setting and posts a line
+- [chat.open_tab](../capabilities/chat.open_tab.md): Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it
 - [chat.pace_of](../capabilities/chat.pace_of.md): How a teammate answers, for their profile: usual reply time over the last 30 days, and for one chat how they hear about it. Reads only chats you are in with them
 - [chat.people_status](../capabilities/chat.people_status.md): Your teammates as you see them: online, away or offline and when last seen, their local time and working hours, and when a message to them would go. Only people in this Space, never anything private
 - [chat.pin](../capabilities/chat.pin.md): Mark a message as pinned (a content marker, not a Star)
@@ -76,7 +76,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.question.withdraw](../capabilities/chat.question.withdraw.md): Take back a question: its turn ended without waiting for it. The card closes as withdrawn and its task leaves the Needs you list. Only the agent that asked, or a person in the chat
 - [chat.react](../capabilities/chat.react.md): Add or remove a reaction
 - [chat.read_floor](../capabilities/chat.read_floor.md): Where the caller's reading of one chat starts: the time they were added without Include earlier messages, or nothing when they read all of it. The engine tells an agent so before it answers them
-- [chat.recent](../capabilities/chat.recent.md): Sidebar Recent: Starred, Today, Yesterday, Earlier with unread counts and the working pulse, then the chats I archived (they are in no other group)
+- [chat.recent](../capabilities/chat.recent.md): Recent chats by day with unread counts and who is working; starred first, archived last
 - [chat.remember](../capabilities/chat.remember.md): Remember a message as a fact in the memory of the project this chat belongs to (else your own), sourced to the message; a "Remembered for ..." card in the thread links to the fact. A shared layer keeps its review rule
 - [chat.reply_details](../capabilities/chat.reply_details.md): How one agent reply was made, for its hover card and Details tab: its turn, what the agent knew, and its own steps when no turn was kept. Account, cost and tool arguments are for the asker and AI-spend managers only
 - [chat.rewind](../capabilities/chat.rewind.md): Go back in a chat with an agent to a point: the agent's work folder is put back, the agents stop reading the messages after it, one line says so. Messages stay; anything sent stays sent. Your own message only; only the person
@@ -105,7 +105,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.add_agent](../capabilities/threads.add_agent.md): Add an agent to a thread as listening (or leading when it is the only agent)
 - [threads.agent.configure](../capabilities/threads.agent.configure.md): Pick the model, provider, effort or account an agent answers with, for this chat or as the agent default; null clears a field
 - [threads.agent.create](../capabilities/threads.agent.create.md): Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it
-- [threads.agent_settings.set](../capabilities/threads.agent_settings.set.md): Set how and when one agent answers in one chat: mode lead (answers everything), listen (when tagged) or quiet (listening, posts only when poked); when always, topics or hours; topics, hours and style (short or full). A tag or a poke still reaches an agent that is not quiet
+- [threads.agent_settings.set](../capabilities/threads.agent_settings.set.md): How and when one agent answers in one chat: mode lead (all), listen (when tagged) or quiet (only when poked); when always, topics or hours; topics, hours, style (short or full). A tag or poke still reaches one not quiet
 - [threads.archive](../capabilities/threads.archive.md): Archive a chat for me only: it leaves my list until someone @mentions me
 - [threads.assign_project](../capabilities/threads.assign_project.md): System: put old chats under their projects from what the other modules say. The first of the seven ways a chat reached a project wins; a chat that already has another project keeps it and the clash is returned. undo takes the project off again; dryRun counts and writes nothing
 - [threads.close](../capabilities/threads.close.md): Mark a thread done
@@ -124,7 +124,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.make_channel](../capabilities/threads.make_channel.md): Make a private chat into a channel with another person; the chat itself stays private
 - [threads.mark_read](../capabilities/threads.mark_read.md): Mark a thread read up to a sequence number, or unread again (the newest message from someone else counts as new)
 - [threads.mark_unread_from](../capabilities/threads.mark_unread_from.md): Mark a thread unread from one message on: the read point goes back to just before that message, so it and everything after it count as new (it never moves the point forward)
-- [threads.members.add](../capabilities/threads.members.add.md): Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (Include earlier messages), a goal chat shows its history, and agents stop using the asker's private profile there. A chat's own agents become visible to the newcomer.
+- [threads.members.add](../capabilities/threads.members.add.md): Add a person to a thread. A private chat becomes a group chat: the newcomer reads from now on unless fromStart is true (a goal chat shows its history), and agents stop using the asker's private profile there. The chat's agents become visible to them.
 - [threads.members.remove](../capabilities/threads.members.remove.md): Remove a person from a thread
 - [threads.move](../capabilities/threads.move.md): Move a chat into a project, or out with null; audited
 - [threads.open_state](../capabilities/threads.open_state.md): System: whether a chat still exists and whether it is closed, and nothing else, for the host's clean-up jobs. A private chat answers like any other: its content and members stay unreadable

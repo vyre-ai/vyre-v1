@@ -313,6 +313,87 @@ test("a saved answer stays when the Space only could not be reached", async () =
   assert.deepEqual(seen, [["saved"]]);
 });
 
+const failing = (kind: string): Error => {
+  if (kind === "network") return new TypeError("Failed to fetch");
+  const [status, code = "internal.unexpected"] = kind.split(" ");
+  return Object.assign(new Error("no"), { status: Number(status), code });
+};
+
+// 25 Dec 2026, checker: a server that restarts, or a page of the proxy in front of it, lost five reads in a row, and the new message never came.
+for (const kind of ["network", "502", "503", "504"])
+  test(`a watched read lost on the way (${kind}) is asked again, slower each time, until it is answered; a closed page asks nothing more`, async () => {
+    const c = fakeClient();
+    const t = clock();
+    const p = createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, t);
+    const at: number[] = [];
+    let up = false;
+    c.call = async () => {
+      at.push(t.now());
+      if (up) return ["here"];
+      throw failing(kind);
+    };
+    const run = async (seconds: number): Promise<void> => {
+      for (let i = 0; i < seconds; i++) {
+        t.advance(1000);
+        await tick();
+      }
+    };
+    const seen: unknown[] = [];
+    const off = p.watch("q", {}, (v) => seen.push(v));
+    await tick();
+    await run(60);
+    assert.deepEqual(at.slice(1).map((x, i) => (x - at[i]!) / 1000), [2, 4, 8, 10, 10, 10, 10]);
+    up = true;
+    await run(10);
+    assert.deepEqual(seen, [["here"]]);
+    const answered = at.length;
+    await run(60);
+    assert.equal(at.length, answered, "an answered read asks no more");
+    // a later loss starts quickly again
+    up = false;
+    c.fire();
+    await tick();
+    await run(2);
+    assert.equal(at.length, answered + 2);
+    off();
+    await run(60);
+    assert.equal(at.length, answered + 2, "a closed page asks nothing more");
+  });
+
+test("a watched read the Space answered with a no, or with a service that is down, is asked once", async () => {
+  for (const kind of ["403 authz.denied", "500", "502 provider.unavailable", "504 timeout.provider"]) {
+    const c = fakeClient();
+    const t = clock();
+    let asked = 0;
+    c.call = async () => {
+      asked++;
+      throw failing(kind);
+    };
+    createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, t).watch("q", {}, () => {});
+    await tick();
+    t.advance(60_000);
+    await tick();
+    assert.equal(asked, 1, kind);
+  }
+});
+
+test("a change that comes while a lost read waits for its next try is read at its own, sooner time", async () => {
+  const c = fakeClient();
+  const t = clock();
+  c.changes.held = () => 500;
+  let asked = 0;
+  c.call = async () => {
+    asked++;
+    throw failing("network");
+  };
+  createLiveProvider(c, { get: { q: { cap: "chats.list" } } }, t).watch("q", {}, () => {});
+  await tick();
+  c.fire();
+  t.advance(500);
+  await tick();
+  assert.equal(asked, 2);
+});
+
 test("a peek answers from this device alone, and gives nothing when a part was never saved", async () => {
   const c = fakeClient();
   c.recall = (cap: string) => (cap === "chats.list" ? [{ id: "saved" }] : undefined);

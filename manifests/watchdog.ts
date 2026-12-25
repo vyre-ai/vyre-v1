@@ -40,7 +40,7 @@ export default defineManifest({
       emits: ["watchdog.rule_added"],
       errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed", "permission.no_grant"],
     }),
-    read("watchdog.rules.list", "The rules that hold here, with those of the wider places you may see", {
+    read("watchdog.rules.list", "The rules that hold here, and the wider ones you may see", {
       ...M,
       in: where,
       out: { rules: t.arr(rule) },

@@ -143,7 +143,7 @@ export function world(perms: { admins?: readonly string[] } = {}) {
         return {
           principals: [
             { kind: "person", name: "Maya Chen" },
-            { kind: "person", name: "Dana Wine" },
+            { kind: "person", name: "Dana Vale" },
             { kind: "agent", name: "Intake" },
             { kind: "agent", name: "Ilian Ibarra (Agent)", private: true },
           ],

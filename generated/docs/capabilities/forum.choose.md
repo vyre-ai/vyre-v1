@@ -1,6 +1,6 @@
 # forum.choose
 
-Pick a choice on a question, or take it back. Wakes nobody
+Pick a choice on a question, or take it back
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ Pick a choice on a question, or take it back. Wakes nobody
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/forum/choose |
-| MCP tool | none |
+| MCP tool | forum_choose (chats, deferred) |
 | CLI | none |
 | Emits | forum.reacted |
 

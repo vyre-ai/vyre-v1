@@ -1,6 +1,8 @@
 // The shapes the view surface reads. Every string in here is outside text: it is set as text, never as markup.
 // `{{n}}` inside a text marks where suggestion n changes it (old text struck, new text marked).
 
+import type { GoogleApp } from "../files/google-kind.ts";
+
 export type FileKindName = "doc" | "pdf" | "sheet" | "image" | "docx" | "pptx" | "video" | "audio" | "code" | "html" | "other";
 
 export interface Version {
@@ -47,6 +49,13 @@ export interface Cell {
   v: string;
   f: string; // how the value was made, said in words
 }
+/** One line of a Google Doc. */
+export interface GoogleLine {
+  tag: "h1" | "h2" | "p" | "li";
+  text: string;
+  plain: boolean; // only plain words can be changed from here
+  mark?: string; // a list line's bullet or number
+}
 export interface SheetTab {
   name: string;
   head: string[];
@@ -89,7 +98,10 @@ export interface ViewFile {
   slides?: Slide[];
   media?: { len: number; start: number; lines: MediaLine[]; names?: [string, string] };
   code?: string[];
-  sheet?: { tabs: SheetTab[]; accepted?: SheetTab[]; hint?: string };
+  sheet?: { tabs: SheetTab[]; accepted?: SheetTab[]; hint?: string; real?: true };
+  /** a Google file shown from its export; `edit` when Drive lets this person change it */
+  google?: { app: GoogleApp; edit: boolean; lines?: GoogleLine[]; link?: { url: string; app: string } };
+  /** w and h are 0 until the picture has been read */
   image?: { src: string; w: number; h: number; crop?: { y: number; h: number } };
   html?: { srcdoc?: string; url?: string};
   other?: { what: string; google: boolean; link?: { url: string; app: string } }; // a file the page has no content for

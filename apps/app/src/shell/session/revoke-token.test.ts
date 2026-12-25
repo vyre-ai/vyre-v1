@@ -147,3 +147,34 @@ test("only what the revoke needs is stored: address, token, Space id and time, n
   const [e] = await queue.list();
   assert.deepEqual(Object.keys(e!).sort(), ["at", "baseUrl", "spaceId", "token"]);
 });
+
+test("messages deleted in the seconds Undo was offered go to the Space before the token is revoked", async () => {
+  const seen: unknown[] = [];
+  const queue = createRevokeQueue(backing());
+  await revokeToken(S, { make: () => ok(seen), queue, first: [{ threadId: "t1", messageId: "m1" }] });
+  assert.deepEqual(seen, [["chat.delete_message", { threadId: "t1", messageId: "m1" }], ["identity.sign_out", {}]]);
+});
+
+test("a delete that is refused does not keep the person signed in", async () => {
+  const seen: unknown[] = [];
+  const call = (async (cap: string) => {
+    seen.push(cap);
+    if (cap === "chat.delete_message") throw new CapError({ code: "permission", message: "no", traceId: "t", status: 403 });
+    return {};
+  }) as unknown as CapCall;
+  await revokeToken(S, { make: () => call, queue: createRevokeQueue(backing()), first: [{ threadId: "t1", messageId: "m1" }] });
+  assert.deepEqual(seen, ["chat.delete_message", "identity.sign_out"]);
+});
+
+test("a delete that is never answered holds up the sign-out only for a few seconds", async () => {
+  const limit = new AbortController();
+  const seen: unknown[] = [];
+  const call = ((cap: string) => {
+    seen.push(cap);
+    return cap === "chat.delete_message" ? new Promise(() => undefined) : Promise.resolve({});
+  }) as unknown as CapCall;
+  const done = revokeToken(S, { make: () => call, queue: createRevokeQueue(backing()), limit: limit.signal, first: [{ threadId: "t1", messageId: "m1" }, { threadId: "t1", messageId: "m2" }] });
+  limit.abort();
+  await done;
+  assert.deepEqual(seen, ["chat.delete_message", "chat.delete_message", "identity.sign_out"]);
+});

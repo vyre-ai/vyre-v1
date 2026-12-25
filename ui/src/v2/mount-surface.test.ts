@@ -132,3 +132,25 @@ test("a window whose code does not arrive says so in plain words and opens by it
   assert.deepEqual(s.mounted.map((m) => m.view), ["b"]);
   assert.equal(s.clock.pending(), 0);
 });
+
+test("files handed over before the window's code has loaded are kept and given to it", async () => {
+  const got: { text: string; names: string[] }[] = [];
+  const registry = createRegistry();
+  registry.add("chat", "Chat", {
+    load: async () => ({
+      mount: (): Surface => ({
+        update: () => undefined,
+        say: (text, files) => (got.push({ text, names: (files ?? []).map((f) => f.name) }), true),
+        unmount: () => undefined,
+      }),
+    }),
+    sample: async () => ({ sample: {} }),
+  });
+  const clock = createTestClock(5000);
+  const mount = createMountSurface({ registry, clock, allowStart: true, pickFile: async () => null, providerFor: (r, c) => createSampleProvider(r.sample, c) });
+  const h = mount("chat", el(), setup().parent);
+  assert.equal(h?.say?.("see this", [new File(["x"], "shot.png")]), true);
+  assert.equal(got.length, 0);
+  await tick();
+  assert.deepEqual(got, [{ text: "see this", names: ["shot.png"] }]);
+});

@@ -6,6 +6,7 @@ import { createQueued } from "./queued.ts";
 import { keptWords } from "../kept-words.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { createFiles } from "./attach.ts";
+import type { Over } from "../drop-files.ts";
 import { createBox } from "./box.ts";
 import { fromDevice } from "./device-first.ts";
 import { createEarly } from "./early.ts";
@@ -20,6 +21,7 @@ import { copyContext } from "../copy-context.ts";
 import { createAsks } from "./asks.ts";
 import { needLines, takeSecret } from "./needs.ts";
 import { POLL_MS, watchThread } from "./watches.ts";
+import { createOpened } from "./opened.ts";
 import { followName } from "./renamed.ts";
 import { createKeys } from "./keys.ts";
 import { askLead, pickFirstLead } from "./unled.ts";
@@ -48,7 +50,9 @@ import { firstName, placeholderFor, roomView } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import type { VNode } from "./vnode.ts";
 
-export type Focus = "filter" | "field" | "thread" | "edit" | "find" | "picker" | null;
+const NO_GUEST_FILES = "Guests can't send files.";
+
+export type Focus = "filter" | "field" | "thread" | "edit" | "menu" | "find" | "picker" | null;
 
 export interface Room {
   /** what "/" offers in the box */
@@ -66,6 +70,9 @@ export interface Room {
   say(text: string, more?: File[]): boolean;
   /** Files pasted or dropped onto the chat. */
   addFiles(chosen: File[]): boolean;
+  /** What a file dragged over this chat would do; null while no chat is open here. */
+  filesOver(): Over | null;
+  filesSay(sentence: string): void;
   hint(): string;
   setWidth(w: number): void;
   setCtx(next: Partial<SurfaceCtx>): void;
@@ -106,6 +113,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     draft: "",
     files: {},
     sending: {},
+    upload: {},
     notice: null,
     pause: null,
     own: project,
@@ -163,10 +171,13 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const goals = createGoals(ctx, state, project, () => repaint(), () => alive);
   const absent = createAbsent(ctx, state, () => repaint(), () => alive);
   const find = createFind({ state, data: () => ctx.data, later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
+  /* what an agent opened "here" while this chat was on screen */
+  const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
   const setView = (v: ThreadView | null): void => {
     if (v && state.view?.thread.id === v.thread.id) find.keep(state.view.messages, v.messages);
     state.view = v;
     live.saved(v?.messages ?? []);
+    opened(v, state.me);
     // a guest answers no request and starts no goal, so neither is asked for; a missing key is only its line
     if (state.guest) return needLines(state, v);
     asks.read(v);
@@ -727,7 +738,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "pop": {
       const k = data["kind"];
-      if (k === "model" || k === "account" || k === "plus" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
+      if (k === "model" || k === "account" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
       if (state.pop === "model") focus = "picker";
       return repaint();
     }
@@ -764,6 +775,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       repaint();
       return picking;
     }
+    case "send-files":
+      return send(state.draft);
     case "drop-file":
       return files.drop(Number(data["k"]));
     case "open-ref": {
@@ -853,6 +866,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         state.notice = OPENING;
         return repaint();
       }
+      // the file window opens only inside a press, so it cannot be kept for later: it says why nothing opened
+      if (state.opening && name === "attach") {
+        state.notice = OPENING;
+        return repaint();
+      }
       if (read.act(name, data) || msg.act(name, data) || chat.act(name, data)) return;
       try {
         await act1(name, data);
@@ -918,15 +936,29 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       }
       return scope !== "seek" && scope !== "edit" && roomKeys(scope, key, mods);
     },
+    filesOver: () => (!state.view ? null : state.guest ? { words: NO_GUEST_FILES, ok: false } : { words: "Drop to add to this chat", ok: true }),
+    filesSay: (sentence) => {
+      state.notice = sentence;
+      repaint();
+    },
     addFiles: (chosen) => {
       if (!state.guest) return files.add(chosen);
-      state.notice = "Guests can't send files.";
+      state.notice = NO_GUEST_FILES;
       repaint();
       return false;
     },
     say(text, more) {
-      // words alone: files are chosen on the room's own box, and are never taken here and dropped
-      if (more?.length || !text.trim() || !state.view || !box.on(state.view.thread.id) || (state.guest && !guestMay("send", state.guest))) return false;
+      // files handed over from Home: they join this chat's row and go with their words, once the chat has opened
+      if (more?.length) {
+        if (state.guest) return false;
+        void room.ready.then(() => {
+          if (!files.add(more)) return;
+          state.draft = text;
+          return send(text);
+        });
+        return true;
+      }
+      if (!text.trim() || !state.view || !box.on(state.view.thread.id) || (state.guest && !guestMay("send", state.guest))) return false;
       void send(text);
       return true;
     },

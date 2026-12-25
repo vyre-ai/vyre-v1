@@ -72,6 +72,8 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   jobN: '',
   q: a.text,
   evS: a.detail ?? '',
+  // what a yes would send or make, on one line that opens, as on a computer
+  ...(a.goes ? { evT: a.goes.line, ev: [a.goes.to && `To ${a.goes.to}`, a.goes.subject, a.goes.body].filter(Boolean).join('\n\n') } : {}),
   more: [],
   reach: {},
   ...(kind === 'answer'
@@ -84,8 +86,13 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
 
 const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
+const filesOf = (m: Message): { files?: { name: string; meta: string; src?: string }[] } => {
+  const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.src ? { src: b.src } : {}) }] : [])) : [];
+  return files.length ? { files } : {};
+};
+
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'note' || m.k === 'line') return { k: 'note', t: m.text, ...(m.k === 'line' && m.thread ? { to: m.thread } : {}) };
   if (m.k === 'ask') return { k: 'ask', ask: m };
@@ -183,6 +190,8 @@ export const maps: LiveMaps = {
       out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
     },
     'phone.made': get(shellMaps, 'shell.faces'),
+    // the line about a file an agent was asked about, asked under the computer's name so both Homes use one reader
+    'shell.file_work': get(shellMaps, 'shell.file_work'),
     // the license line of Home: the same steps and words as the computer's (home.checklist)
     'phone.license': {
       ...get(shellMaps, 'shell.checklist'),
@@ -303,6 +312,8 @@ export const maps: LiveMaps = {
     },
     // Find anything: the shell's search
     'phone.find': { ...get(shellMaps, 'shell.search'), out: async (raw, i, also, call) => findOf(str(rec(i)['q']), (await through(get(shellMaps, 'shell.search'), raw, i, also, call)) as Hit[]) },
+    'phone.chats': get(shellMaps, 'shell.chats'),
+    'phone.people': get(shellMaps, 'shell.people'),
     // Running is the desktop board's own map
     'run.board': get(runMaps, 'run.board'),
     // words typed on Home start a chat with the Assistant, the way the computer's Home does

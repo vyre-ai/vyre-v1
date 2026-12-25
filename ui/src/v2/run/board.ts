@@ -17,7 +17,7 @@ export const statusLine = (S: State): string => {
   if (f === 'broke') return `${n - 1} running, 1 stopped. Nothing was sent twice.`;
   const w = (S.board.rest ?? []).filter((x) => !x.done).length;
   if (w) return `${n} running, ${w} waiting.`;
-  return `${n} running${np ? `, ${np} paused` : ''}. All fine.`;
+  return `${n} running${np ? `, ${np} paused` : ''}.${S.b.loops.some((l) => l.kept && l.failed) ? '' : ' All fine.'}`;
 };
 
 export interface Note {
@@ -141,7 +141,9 @@ const loopRow = (S: State, l: Loop, st: { open: Record<string, boolean> }): stri
   if (!open) return `<div class="rn-row${pz ? ' paused' : ''}" data-id="${E(l.id)}">${head}</div>`;
   const hist = l.hist.length
     ? l.hist.slice(0, l.nh || 5).map(runLine).join('')
-    : `<div class="rn-run"><span class="rn-rr dim">No runs yet. The first one is ${E((l.next || '').toLowerCase())}.</span></div>`;
+    : !l.kept ? `<div class="rn-run"><span class="rn-rr dim">No runs yet. The first one is ${E((l.next || '').toLowerCase())}.</span></div>`
+    /* a kept loop's list holds no past runs: say none only when it has never run */
+    : l.last === 'Not run yet' ? '<div class="rn-run"><span class="rn-rr dim">No runs yet.</span></div>' : '';
   const ask = S.asked[l.id] ? `<div class="rn-okl">${I.check}<span>${E(S.asked[l.id])}</span></div>` : '';
   const more = `<div class="rn-more">
     ${numbers(l) ? `<p class="rn-num">${E(numbers(l))}</p>` : ''}
@@ -231,7 +233,7 @@ export const viewProject = (S: State, id: string): string => {
       return `<div class="rn-prow${open ? ' open' : ''}${pz ? ' paused' : ''}"><button class="rn-pm" data-a="prow" data-id="${E(l.id)}" aria-expanded="${open}"><span class="rn-pt"><b>${E(l.n)}</b><span>${E(l.when)}</span></span>
       <span class="rn-pl${(l.fixed || l.stuck) && !pz ? ' am' : ''}">${E(pz ? 'Paused' : l.last)}</span></button>
       ${open ? `<div class="rn-pmore">${l.hist.slice(0, 3).map(runLine).join('')}
-      <div class="rn-uses">${l.a ? `<button class="rn-ln" data-a="agent" data-k="${E(l.a)}">${face(l.a, 18, 'idle')}<span>${E(agName(l.a))} runs it</span></button>` : ''}${l.vault ? `<button class="rn-ln" data-a="vault">${I.key}<span>Login in the Vault</span></button>` : ''}</div></div>` : ''}</div>`;
+      <div class="rn-uses">${l.a ? `<button class="rn-ln" data-a="agent" data-k="${E(l.a)}">${face(l.a, 18, 'idle')}<span>${E(agName(l.a))} ${l.kept ? 'keeps it working' : 'runs it'}</span></button>` : ''}${l.vault ? `<button class="rn-ln" data-a="vault">${I.key}<span>Login in the Vault</span></button>` : ''}</div></div>` : ''}</div>`;
     })
     .join('');
   return `<div class="rn-ppage"><h2 class="rn-ph2">${Nn(2)}</h2><div class="rn-plist">${rows || '<p class="rn-hint">Nothing runs here yet.</p>'}</div></div>`;

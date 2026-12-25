@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { g26Handlers, sealedThread } from "../handlers/g26.ts";
 import { handlers } from "../handlers/index.ts";
 import { markRead } from "../handlers/g24a.ts";
+import { forgetViewing, noteViewing } from "../../../lib/chat-viewing.ts";
 import { ensurePrivate } from "../handlers/private.ts";
 import { DANA, INTAKE, MAYA, assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -78,6 +79,7 @@ test("chat.open_tab opens when the setting is on and a device is online; the per
   const base = { "settings.get": () => ({ row: { value: true } }), "devices.mine": () => online };
   const a = harness({ calls: base });
   const ta = await chatWith(a);
+  noteViewing(DANA, ta, a.ctx.now());
   const ok = await h["chat.open_tab"]!(a.agent(INTAKE, DANA), { threadId: ta, targetType: "file", targetId: "fil_1" });
   assert.deepEqual(contractErrors("chat.open_tab", "out", ok), []);
   assert.equal(ok.opened, true);
@@ -109,6 +111,7 @@ test("chat.open_tab opens when the setting is on and a device is online; the per
 
   const unreadable = harness({ calls: {} });
   const td = await chatWith(unreadable);
+  noteViewing(DANA, td, unreadable.ctx.now());
   assert.equal(
     (await h["chat.open_tab"]!(unreadable.agent(INTAKE, DANA), { threadId: td, targetType: "file", targetId: "fil_1" }))
       .opened,
@@ -147,4 +150,25 @@ test("in a sealed thread the server-written messages are refused with bad_input 
   );
   const q = await h["chat.question.ask"]!(agent, { threadId: open, prompt: "Which one do you want?", mode: "free" });
   assert.deepEqual(contractErrors("chat.question.ask", "out", q), []);
+});
+
+test("chat.open_tab says opened only when the person has that chat on screen; otherwise the line waits to be pressed, and a kind nothing opens leaves no line", async () => {
+  forgetViewing();
+  const hn = harness({ calls: { "devices.mine": () => ({ devices: [{ id: "dev_1", lastSeenAt: NOW }] }) } });
+  const t = await chatWith(hn);
+  const open = (targetType: string) => h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: t, targetType, targetId: "fil_1" });
+  const away = await open("file");
+  assert.deepEqual(away, { opened: false, reason: "not_on_screen" });
+  assert.deepEqual(contractErrors("chat.open_tab", "out", away), []);
+  assert.equal(hn.named("tab.opened").length, 1, "the line is there to press");
+  noteViewing(MAYA, t, hn.ctx.now());
+  assert.equal((await open("file")).opened, false, "another person's screen is not theirs");
+  noteViewing(DANA, t, hn.ctx.now());
+  assert.deepEqual(await open("file"), { opened: true });
+  const lines = hn.named("tab.opened").length;
+  const no = await open("terminal");
+  assert.deepEqual(no, { opened: false, reason: "unknown_kind" });
+  assert.deepEqual(contractErrors("chat.open_tab", "out", no), []);
+  assert.equal(hn.named("tab.opened").length, lines);
+  forgetViewing();
 });

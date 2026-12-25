@@ -39,3 +39,47 @@ export function agentForPerson(
 
 /** A name the server gave someone else's agent, which already says whose it is ("Maya’s Assistant", "Maya Lin (Agent)"); a bare "Assistant" is the reader's own word for their own, never this. */
 export const creditedName = (name: string): boolean => / \(Agent\)$/.test(name) || /[’']s? Assistant$/.test(name);
+
+/** A name cut to fit, between words, never inside one. Empty when even the first word does not fit: the caller has another name ready. */
+export function shortName(raw: string, max: number): string {
+  let out = "";
+  for (const w of raw.trim().split(/\s+/)) {
+    const next = out === "" ? w : `${out} ${w}`;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out.replace(/[,;:.\-]+$/, "");
+}
+
+/** What a job is called, by the words that describe it. The first that fits wins, so the narrower jobs come first. */
+const JOBS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/book-?keep|transaction|reconcil|ledger|invoic|expense/, "Bookkeeper"],
+  [/youtube|video|podcast/, "Producer"],
+  [/website|web ?site|web page/, "Webmaster"],
+  [/develop|\bcode\b|engineer|\bbugs?\b/, "Developer"],
+  [/support|customers?\b|tickets?\b|help ?desk/, "Support"],
+  [/\bsales\b|prospect|\bleads\b/, "Sales"],
+  [/marketing|social media|campaign|\bseo\b/, "Marketer"],
+  [/design|\blogo|\bbrand/, "Designer"],
+  [/research|investigat/, "Researcher"],
+  [/recruit|hiring|candidate/, "Recruiter"],
+  [/legal|contract|lawyer/, "Paralegal"],
+  [/write|writing|\bblog|\bcontent\b|\bcopy\b/, "Writer"],
+  [/calendar|schedul|meetings?\b/, "Scheduler"],
+  [/report|\bdata\b|analy/, "Analyst"],
+];
+const SPARE = ["Nova", "Juniper", "Maple", "Lark", "Kestrel"];
+
+/** A short name to offer for a new teammate, from what was said about the job: the job's word, else a given name. Never one already in use. */
+export function suggestName(about: string, taken: readonly string[]): string {
+  const held = new Set(taken.map((n) => n.trim().toLowerCase()));
+  const job = JOBS.find(([re]) => re.test(about.toLowerCase()))?.[1];
+  const tries = job ? [job, `${job} 2`, `${job} 3`] : [];
+  return [...tries, ...SPARE].find((n) => !held.has(n.toLowerCase())) ?? "";
+}
+
+/** Is this name a description that was cut into a name ("Use for recording transactions, reconciling accounts and kee")? */
+export function looksLikeDescription(name: string, about: string): boolean {
+  const n = name.trim().toLowerCase();
+  return n.length > 20 && n.includes(" ") && about.trim().toLowerCase().startsWith(n);
+}

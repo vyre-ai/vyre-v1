@@ -5,6 +5,8 @@
 // State (sort, find, open panels, edits, the typed draft) lives inside mount, so two mounts never share it. Every effect goes through ctx.data.act;
 // every value from data is set through E (escape) or as text. The prototype's logic is kept as it was and split by job: part-a (filters, columns, table
 // pieces), part-b (editing in place, cells and rows), part-c (the three views, drawing, events), part-d (asking, effects, the Source, start tokens).
+import { dayOf } from "./format.ts";
+import { HIDDEN } from "./row-load.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { AgentEdit, HeldRow, ListItem, MountRow } from "./queries.ts";
 import { newScope } from "./scope.ts";
@@ -118,8 +120,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
     el.dataset["ready"] = "1";
     return box;
   };
-  const fail = (): void => {
+  const fail = (e: unknown): void => {
     failed = true;
+    // trying again does not bring back a table that is gone or closed to this person: the server never says which
+    if (HIDDEN.test(String((e as { code?: unknown } | null)?.code ?? ""))) return void blank("This table is gone, or it is not shared with you.");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "dt-sec";
@@ -146,11 +150,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
         o.id = got;
         draw();
       },
-      () => {
+      (e: unknown) => {
         if (V.dead || mine !== turn) return;
         wanted = null;
         o.id = id;
-        fail();
+        fail(e);
       },
     );
   };
@@ -167,7 +171,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
     try {
       const [t, l, m, h] = await Promise.all([V.ctx.data.get("data.today"), V.ctx.data.get("data.list"), V.ctx.data.get("data.mounts"), V.ctx.data.get("data.held")]);
       if (V.dead) return;
-      V.TODAY = typeof t === "string" ? t : new Date(V.ctx.now()).toISOString().slice(0, 10);
+      V.TODAY = typeof t === "string" ? t : dayOf(V.ctx.now());
       V.LIST = Array.isArray(l) ? (l as ListItem[]) : [];
       V.MOUNTS = Array.isArray(m) ? (m as MountRow[]) : [];
       V.HELD = Array.isArray(h) ? (h as HeldRow[]) : [];
@@ -192,8 +196,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
         const i = el.querySelector<HTMLInputElement>(".dt-ed");
         if (i) i.focus({ preventScroll: true });
       }
-    } catch {
-      if (!V.dead) fail();
+    } catch (e) {
+      if (!V.dead) fail(e);
     } finally {
       booting = false;
     }

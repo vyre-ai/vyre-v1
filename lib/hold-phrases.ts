@@ -84,6 +84,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "dashboard.discard": "drop your draft of the Dashboard",
   "numbers.approve": "make a suggested meaning the company's",
   "numbers.dismiss": "turn down a suggested meaning",
+  "numbers.mine": "change what a number means for you",
   "numbers.type": "type in a company number",
   "tv.add": "add a slide to the TV",
   "tv.change": "change a slide on the TV",

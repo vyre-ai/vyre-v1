@@ -7,6 +7,7 @@ import { assistantOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
+import { chatRows } from "./chat-list.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { Answer, Ask, CatchUp, Hit, LockItem, Project } from "./types.ts";
 import { pauseOf } from "../pause.ts";
@@ -16,6 +17,7 @@ import { dateIn, deviceZone } from "../../../../lib/zones.ts";
 import { measureOf } from "./measure.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
+import { visibleWords } from "../../../../lib/visible-text.ts";
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
@@ -140,13 +142,22 @@ function choicesOf(t: Rec): Ask["choices"] {
   return all.length ? all : undefined;
 }
 
-/** An agent's post for the Forum. It is read whole, in the chat that asked, before a yes. */
-const isPostAsk = (t: Rec): boolean => rec(rec(list(t.blocks)[0]).data).cap === "forum.post";
+/** An agent's post for the Forum, or a new agent it wants to make. It is read whole, in the chat that asked, before a yes. */
+const READ_FIRST = new Set(["forum.post", "agents.create"]);
+const readsFirst = (t: Rec): boolean => READ_FIRST.has(str(rec(rec(list(t.blocks)[0]).data).cap));
+
+/** The agent that would be made: its name on the line, so two of them can be told apart, whose it will be when that is somebody else (the server says so), and what it is told to do under it. */
+function newAgentGoes(input: Rec, about: string[]): Ask["goes"] {
+  const name = visibleWords(str(input.name)).trim();
+  const body = [input.role, input.instructions].map((x) => visibleWords(str(x)).trim()).filter(Boolean).join("\n\n");
+  return name ? { line: `The new agent: ${name}`, to: "", subject: "", body: [...about, body || "It has no instructions yet."].join("\n\n") } : undefined;
+}
 
 /** What would go out if the person said yes, read from the held call. Nothing for a request that sends nothing. */
 function goesOf(t: Rec): Ask["goes"] {
   const held = rec(rec(list(t.blocks)[0]).data);
-  if (isPostAsk(t)) {
+  if (held.cap === "agents.create") return newAgentGoes(rec(held.input), list(held.about).map((v) => str(v)).filter(Boolean));
+  if (held.cap === "forum.post") {
     // the words of the post stand alone, each other part under its name
     const parts = forumPostRows(rec(held.input)).map((r) => (r.label === "Post" ? r.text : `${r.label}:\n${r.text}`));
     return parts.length ? { line: "The post that would go on the Forum", to: "", subject: "", body: parts.join("\n\n") } : undefined;
@@ -181,11 +192,12 @@ function askOf(t: Rec): Ask {
   // a plan is named by its title, and its steps stand under it, one a line
   if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Approve" };
   const own = isKeyAsk(t) ? undefined : answersOf(t);
-  /* a key request, a post for the Forum, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
+  /* a key request, a post for the Forum, a new agent, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
   /* a request with its own answers is named by its title (who is stuck); the reason stands under it */
   if (own && str(t.title)) return { ...base, text: str(t.title), ...(str(t.why) || str(t.summary) ? { detail: str(t.why) || str(t.summary) } : {}), action: own.yes.label, ...own };
-  const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE ? str(t.why) : "";
-  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || isPostAsk(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
+  // what is read first has no yes here, so what a yes would do is said where the yes is
+  const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE && !readsFirst(t) ? str(t.why) : "";
+  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
 }
 
 /** What waits on the person: the most urgent first, then what has waited longest. A fact nobody recorded leaves its line out. */
@@ -296,6 +308,8 @@ export const maps: LiveMaps = {
     "shell.spend": { cap: "engine.spend.by_space", input: () => ({}), out: (a) => ({ byProject: Object.fromEntries(list(rec(a).byProject).map(rec).map((p) => [str(p.projectId), num(p.micros)])) }) },
     "shell.count.messages": { cap: "spaces.switcher", out: (a) => ({ count: num(rec(a).unread) }) },
     "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
+    "shell.chats": { cap: "chat.recent", input: () => ({ filter: "all", limit: 500 }), out: chatRows },
+    "shell.people": { cap: "access.principals.list", input: () => ({ kind: "person", status: "active", limit: 500 }), out: (a) => Object.fromEntries(list(rec(a).principals).map(rec).map((p) => [str(p.id), str(p.name)])) },
     "shell.old_work": { cap: "sessions.old_work", input: () => ({}), out: (a) => ({ work: list(rec(a).work) as OldWork[] }) },
     "shell.dashboard": { cap: "dashboard.get", input: () => ({}), out: (a) => ({ has: rec(a).page !== undefined }) },
     "shell.file_work": {
@@ -310,7 +324,7 @@ export const maps: LiveMaps = {
     },
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
-    "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: unreadOf },
+    "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: (a, _i, _also, call) => namedUnread(a, call) },
     "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: taskOpens },
     "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },
     "shell.faces": {
@@ -389,9 +403,31 @@ function threadIdOf(answer: unknown): { threadId: string } {
 }
 
 /** chat.recent (the unread filter) to the chat the person should open: the one it names as next unread, else the first with something unread. threads.list has no unread count for a chat. */
-export function unreadOf(answer: unknown): Array<{ threadId: string; title: string; unread: number }> {
+export function unreadOf(answer: unknown, names: ReadonlyMap<string, string> = new Map()): Array<{ threadId: string; title: string; unread: number }> {
   const a = rec(answer);
   const rows = ["starred", "today", "yesterday", "earlier"].flatMap((s) => list(a[s]).map(rec)).filter((r) => str(r.threadId));
   return rows.filter((r) => num(r.unread) > 0 || num(r.repliesUnread) > 0)
-    .map((r) => ({ threadId: str(r.threadId), title: str(r.title) || "Chat", unread: num(r.unread) }));
+    .map((r) => ({ threadId: str(r.threadId), title: names.get(namedBy(r)) ?? (str(r.title) || "Chat"), unread: num(r.unread) }));
+}
+
+/** Who an untitled chat is named for, as the chat itself does it (room/tidy.ts): its agent, else the one other person. Else "". */
+function namedBy(r: Rec): string {
+  if (str(r.title) && str(r.title) !== "New chat") return "";
+  const people = list(r.people);
+  return str(list(r.agents)[0]) || (people.length === 1 ? str(people[0]) : "");
+}
+
+/** The unread chats with those names read, only when a chat needs one. Names that cannot be read leave the list as it is. */
+async function namedUnread(answer: unknown, call?: LiveCall): Promise<ReturnType<typeof unreadOf>> {
+  const plain = unreadOf(answer);
+  if (!call || !plain.some((r) => r.title === "New chat")) return plain;
+  const read = async (cap: string, key: string): Promise<unknown[]> => {
+    try {
+      return list(rec(await call(cap, {}))[key]);
+    } catch { // standard-ok: the list is worth showing without this name
+      return [];
+    }
+  };
+  const [people, agents] = await Promise.all([read("members.list", "people"), read("agents.list", "agents")]);
+  return unreadOf(answer, new Map([...people, ...agents].map(rec).map((x) => [str(x.id), str(x.name)] as const).filter(([, name]) => name)));
 }

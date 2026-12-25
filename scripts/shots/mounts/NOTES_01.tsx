@@ -198,7 +198,7 @@ function notes(clipFresh: boolean, part = ""): Note[] {
       updatedAt: Date.UTC(2026, 9, 28, 9),
     }),
     n("n9", {
-      title: "Laura Lee, probate",
+      title: "Nora Reed, probate",
       body: "Co-host one probate Lab in December. She brings 40 estate firms. Split the replay list.",
       labels: ["Partners"],
       color: "sage",

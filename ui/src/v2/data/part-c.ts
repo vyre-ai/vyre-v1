@@ -2,8 +2,8 @@
 import { CastName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
-import type { Opts, Sp, TState, Table } from "./types.ts";
-import { CHEV, E, TICK, face, nf, scan } from "./format.ts";
+import type { DataAct, Opts, Sp, TState, Table } from "./types.ts";
+import { CANT, CHEV, E, TICK, face, nf, scan } from "./format.ts";
 
 export function installC(Z: Scope): void {
   const { TABLES, CHG } = Z;
@@ -40,6 +40,8 @@ export function installC(Z: Scope): void {
   const saveView: Fns["saveView"] = (...a) => Z.f.saveView(...a);
   const bulkSend = (...a: Parameters<Fns["bulkSend"]>): void => void Z.f.bulkSend(...a);
   const act: Fns["act"] = (...a) => Z.f.act(...a);
+  const claim: Fns["claim"] = (...a) => Z.f.claim(...a);
+  const opening = (o: Opts, s: TState, a: DataAct, words: string): void => claim(o, a, () => { s.saved = words; s.undo = null; }, () => { s.saved = CANT; s.undo = null; });
   const askSource: Fns["askSource"] = (...a) => Z.f.askSource(...a);
   const ST = Z.f.ST;
 /* ---------- tables ---------- */
@@ -144,13 +146,13 @@ function wire(el: HTMLElement): void {
     else if (a === 'chg') { const i = +(b.dataset.i ?? ""); ST.mounts.chg = ST.mounts.chg === i ? -1 : i; redo(); }
     else if (a === 'cmore') { ST.mounts.more[(b.dataset.i ?? "")] = 1; redo(); }
     else if (a === 'csee') { ST.mounts.see[k] = !ST.mounts.see[k]; redo(); }
-    else if (a === 'cback') { ST.mounts.back[k] = true; const [mi = '0', ri = '0'] = k.split(':'); const r = CHG[+mi]?.[+ri], mt = V.MOUNTS[+mi]; if (!r || !mt) return; act(o, { type: 'restore', mount: mt.name, file: r[2], when: r[4] }); redo(); }
+    else if (a === 'cback') { const [mi = '0', ri = '0'] = k.split(':'); const r = CHG[+mi]?.[+ri], mt = V.MOUNTS[+mi]; if (!r || !mt) return; claim(o, { type: 'restore', mount: mt.name, file: r[2], when: r[4] }, () => { ST.mounts.back[k] = true; delete ST.mounts.failed; }, () => { ST.mounts.failed = k; }); }
     else if (a === 'cundo') { ST.mounts.back[k] = false; redo(); }
     else if (!s || !sp) return;
     else if (a === 'tab') { s.view = k; s.shown = 40; s.menu = null; s.saving = null; s.sel.clear(); redo(); }
     else if (a === 'where') { s.where = !s.where; redo(); }
-    else if (a === 'move') { s.moved = true; act(o, { type: 'move-table', id }); redo(); }
-    else if (a === 'src') { s.saved = id === 'deals' ? 'Opening HubSpot in your browser.' : id === 'customers' ? 'Opening Customers 2026 in Google Sheets.' : 'Opening the database viewer.'; s.undo = null; act(o, { type: 'open-source', id }); redo(); }
+    else if (a === 'move') claim(o, { type: 'move-table', id }, () => { s.moved = true; }, () => { s.saved = CANT; s.undo = null; });
+    else if (a === 'src') opening(o, s, { type: 'open-source', id }, id === 'deals' ? 'Opening HubSpot in your browser.' : id === 'customers' ? 'Opening Customers 2026 in Google Sheets.' : 'Opening the database viewer.');
     else if (a === 'retry') { s.tried = 'Tried just now. HubSpot is still not answering. Vyre tries again every minute.'; redo(); }
     else if (a === 'more') { s.shown += 40; redo(); }
     else if (a === 'pick') { s.find = (b.dataset.n ?? ""); s.view = 'table'; redo(); }
@@ -160,7 +162,7 @@ function wire(el: HTMLElement): void {
     else if (a === 'hperson') { s.find = (b.dataset.n ?? ""); s.held = false; s.shown = 40; redo(); }
     else if (a === 'hgoal') o.onOpen && o.onOpen({ kind: 'goal', id: 'calls' });
     else if (a === 'dsend') addEntry(o, id, s);
-    else if (a === 'nlink') { s.saved = `Opening ${(b.dataset.n ?? "")} in your browser.`; s.undo = null; act(o, { type: 'open-link', title: (b.dataset.n ?? "") }); redo(); }
+    else if (a === 'nlink') opening(o, s, { type: 'open-link', title: (b.dataset.n ?? "") }, `Opening ${(b.dataset.n ?? "")} in your browser.`);
     else if (a === 'norig') o.onOpen && o.onOpen({ kind: 'agent', id: k });
     else if (a === 'prov') { cancelEdit(s); s.prov = { i: +(b.dataset.i ?? ""), k }; s.histOpen = null; s.cur = s.cur || { i: +(b.dataset.i ?? ""), c: 0 }; redo(); }
     else if (a === 'fundo') undoLast(o, id, s);

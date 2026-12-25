@@ -9,7 +9,7 @@ import { fail } from "../routes/errors.ts";
 import { HOST_SERVICE, isTrustedService } from "../../../lib/trust.ts";
 
 /** The modules whose own follow-up calls may run as the host service (ctx.schedule `system`). */
-export const SYSTEM_SCHEDULERS: ReadonlySet<string> = new Set(["mail"]);
+export const SYSTEM_SCHEDULERS: ReadonlySet<string> = new Set(["mail", "telephony"]);
 import type { RawDb } from "./db.ts";
 
 export interface ScheduledCall {

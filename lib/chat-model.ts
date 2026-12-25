@@ -2,7 +2,7 @@
 
 /** Names of models that are not for chat: embeddings, speech, images, video, moderation, reranking and legacy completion. */
 export const NOT_CHAT =
-  /embed|(?:^|[/_-])bge[-_]|tts|whisper|dall-?e|imagen|image|sora|(?:^|[/_-])veo[-_]|audio|realtime|moderation|transcri|speech|rerank|computer-use|search-preview|turbo-instruct|colbert|kokoro|stable-diffusion|sdxl|(?:^|[/_-])(?:flux|gte)[-_]|(?:^|[/_-])(?:babbage|davinci)(?:[-_]|$)/i;
+  /embed|(?:^|[/_-])bge[-_]|tts|whisper|dall-?e|imagen|image|sora|(?:^|[/_-])veo[-_]|audio|realtime|moderation|transcri|speech|rerank|computer-use|search-preview|turbo-instruct|colbert|kokoro|stable-diffusion|sdxl|(?:^|[/_-])(?:gte|e5)[-_]|(?:^|[/_-])flux(?:[._-]|$)|voyage|minilm|ideogram|recraft|orpheus|lyria|(?:^|[/_-])aqa$|guard(?:[-_.]|$)|(?:^|[/_-])(?:babbage|davinci)(?:[-_]|$)/i;
 
 const NOT_CHAT_KIND = /embed|rerank|image|audio|speech|tts|stt|transcri|moderation|video/i;
 const CHAT_KIND = /^(?:chat|llm|language|text-generation)$/i;

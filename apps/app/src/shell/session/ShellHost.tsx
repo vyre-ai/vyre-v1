@@ -53,7 +53,8 @@ import { loadPlace } from "../../startup/places.ts";
 import { OnboardingHost } from "../../onboarding/OnboardingHost.tsx";
 import { revokeToken } from "./revoke-token.ts";
 import type { OpenSessionOptions, RealSession } from "./session.ts";
-import { readStored, rewriteStored, verifyStoredSession, writeStored } from "./stored.ts";
+import { browserStore, readStored, rewriteStored, verifyStoredSession, writeStored } from "./stored.ts";
+import { waitingDeletes } from "./unsent-box.ts";
 import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
 import { VaultUnlockHost } from "./VaultUnlockHost.tsx";
@@ -897,7 +898,9 @@ export function ShellHost({
     void dropKeyOnOwnNode(stored.baseUrl, stored.token).catch(() => undefined);
     void unlinkComputer(stored);
     // always through the revoke queue (revoke-token.ts): sent now with the stored token, whether or not the session has opened; if it gets no answer (offline, the Space down, the page closed) it is sent again at the next start
-    void revokeToken({ baseUrl: stored.baseUrl, token: stored.token, spaceId: stored.def.spaceId });
+    // read before onSignedOut empties what this device kept
+    const first = waitingDeletes(browserStore(), stored.def.spaceId, stored.personId);
+    void revokeToken({ baseUrl: stored.baseUrl, token: stored.token, spaceId: stored.def.spaceId }, { first });
     onSignedOut("manual");
   };
   signOutRef.current = signOut;

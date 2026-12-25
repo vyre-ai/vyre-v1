@@ -25,7 +25,7 @@ export interface Who {
   id: string;
   kind?: string;
   origin?: string;
-  forAgent?: string;
+  forAgent?: string; thread?: string;
 }
 export interface Notice {
   to: string;
@@ -106,6 +106,7 @@ export function harness() {
     principal: { kind: who.kind ?? "person", id: who.id },
     ...(who.origin ? { origin: who.origin } : {}),
     ...(who.forAgent ? { forAgent: who.forAgent } : {}),
+    ...(who.thread ? { thread: who.thread } : {}),
     trace: { traceId: TRACE, spanId: "0123456789abcdef" },
     now: () => world.now,
     db: scopedDb("watchdog", db, TRACE),

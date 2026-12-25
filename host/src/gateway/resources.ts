@@ -16,6 +16,7 @@ import { isHostOwnService } from "../../../lib/trust.ts";
 import { LEFT_ASK } from "../../../lib/agent-home.ts";
 import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
 import type { TaskPlaces } from "./task-home.ts";
+import { isRecordFolder, moveRefused, staysPut } from "./closed-moves.ts";
 import { postingEnded } from "./automation-posts.ts";
 import { namedByCall } from "./task-named.ts";
 import type { HomeEvent, HomeGrant } from "./agent-homes.ts";
@@ -104,6 +105,10 @@ export interface ResourceRegistrar {
   register(a: RegisterArgs): ResourceRow[];
   /** The grants the call gives and takes away for the people named on a task of an agent (task-named.ts), and takes away from an Automation that stopped (automation-posts.ts). `rows`: what register gave back. */
   named?(a: RegisterArgs, rows: readonly ResourceRow[], newId: () => string): HomeEvent[];
+  /** Why a move among these events may not happen (closed-moves.ts), in words for the person, or null. */
+  refuses?(a: Required<Pick<RegisterArgs, "events" | "principal">>): string | null;
+  /** The same question before anything is written (ctx.staysPut). */
+  staysPut?(id: string, to: string, principal: { kind: string; id: string }, lies?: string): string | null;
   /** Who may read the `resource.created` event of this row in the event log (see announcementVis). */
   visOf?(row: ResourceRow): "space" | "participants";
 }
@@ -302,6 +307,8 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
   const births = new Map(ENTITY_BIRTHS);
   return {
     visOf: (row) => announcementVis(row, deps.resource),
+    refuses: (a) => (deps.resource ? moveRefused(a.events, deps.resource, a.principal) : null),
+    staysPut: (id, to, principal, lies) => (deps.resource ? staysPut(deps.resource, id, to, principal, lies) : null),
     named(a, rows, newId) {
       const { places, grantsOn, resource, postingOf } = deps;
       const ended = postingOf && a.principal ? postingEnded(postingOf, a.events, { principal: a.principal, origin: a.origin }) : [];
@@ -338,6 +345,8 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
           const id = pointer(ev.payload, move.id),
             to = pointer(ev.payload, move.to);
           const cur = typeof id === "string" ? deps.resource(id) : undefined;
+          // the folder of a project or a deal hangs under its record wherever it lies in Files: that tie is what keeps a closed one closed
+          if (ev.type === "folder.moved" && cur && isRecordFolder(deps.resource, cur.id)) continue;
           // a private root (a Mine folder, a person's own Files) has no parent and is never moved under another folder here
           if (
             cur &&

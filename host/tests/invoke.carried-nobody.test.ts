@@ -10,7 +10,7 @@ import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 const cap = (name: string, effects: "read" | "write"): CapabilityDef =>
   ({ v: 1, name, summary: "s", input: { type: "object", properties: {} }, output: { type: "object" }, errors: [], resource: { type: "space" }, permission: null, level: "member", risk: "low", effects, emits: [], idempotency: "natural", surfaces: {}, examples: [] }) as unknown as CapabilityDef;
 
-function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: string, real = false, chats: string[] = []): { read: (at: string) => void; look: (ownLook?: CtxSeed["ownLook"]) => Promise<unknown>; approve: (body?: string) => Promise<unknown>; write: (body?: string) => Promise<{ status: string }>; asked: Array<string | undefined>; parked: Array<string | undefined>; ran: string[] } {
+function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: string, real = false, chats: string[] = []): { close: () => void; read: (at: string) => void; look: (ownLook?: CtxSeed["ownLook"]) => Promise<unknown>; approve: (body?: string) => Promise<unknown>; write: (body?: string) => Promise<{ status: string }>; asked: Array<string | undefined>; parked: Array<string | undefined>; ran: string[] } {
   const s = new AccessSnapshot();
   s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
   s.putPrincipal({ id: "svc_nightly", kind: "svc", status: "active", name: "Nightly", owner: "usr_dana" });
@@ -22,6 +22,7 @@ function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: st
   const ran: string[] = [];
   // with `real`, the stand-in checks only what no yes covered, as the daemon does
   const reads: string[] = [];
+  let closed = false;
   const deps: InvokeDeps = {
     caps: indexCapabilities([cap("tasks.say", "write"), cap("tasks.look", "read")]),
     validateInput: () => [],
@@ -34,6 +35,7 @@ function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: st
     agentOwner: () => owner,
     membership: () => true,
     carriedReads: () => [...reads],
+    shutToAsker: async (seed) => closed && seed.actingFor === "usr_dana",
     carriedWordsShut: async (seed, why) => (asked.push(seed.actingFor), chats.push(why.chat), real && reads.every((r) => why.seen?.includes(r)) ? "open" : verdict),
     gate: {
       required: async () => null,
@@ -44,7 +46,7 @@ function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: st
   const seed: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_night" }, ...(actingFor === undefined ? {} : { actingFor }), thread: "thr_1" };
   const invoke = createInvoke(deps);
   const run = (more: Partial<CtxSeed>, body = "words"): Promise<{ status: string }> => invoke("tasks.say" as never, { threadId: "thr_guest", body } as never, { ...seed, ...more });
-  return { look: (ownLook) => invoke("tasks.look" as never, {} as never, { ...seed, thread: ownLook ? `thr_${ownLook.cap}` : "thr_look", ownLook }), write: (body?: string) => run({}, body), approve: (body?: string) => run({ approval: "yes" }, body), read: (at) => reads.push(at), asked, parked, ran };
+  return { close: () => void (closed = true), look: (ownLook) => invoke("tasks.look" as never, {} as never, { ...seed, thread: ownLook ? `thr_${ownLook.cap}` : "thr_look", ownLook }), write: (body?: string) => run({}, body), approve: (body?: string) => run({ approval: "yes" }, body), read: (at) => reads.push(at), asked, parked, ran };
 }
 
 test("the question goes to the person the agent belongs to, and nothing is written meanwhile", async () => {
@@ -123,4 +125,16 @@ test("the server's own look before a change is kept as a name only when the chan
   assert.deepEqual(peekShown("thr_files.write", "agt_night", "usr_dana"), space, "its name is kept");
   await look("records.update");
   assert.deepEqual(peekReads("thr_records.update", "agt_night", "usr_dana"), space, "that change hands the thing back");
+});
+
+test("what is closed to the person now is written nowhere, whatever the action and whatever yes was given before", async () => {
+  const d = door("usr_dana", "ask", undefined, true);
+  d.read("channel:one");
+  assert.equal((await d.write()).status, "held");
+  await d.approve();
+  assert.equal((await d.write()).status, "ok", "covered by the yes");
+  d.close();
+  await assert.rejects(d.write(), (e: unknown) => /not_open_to_everyone/.test(JSON.stringify(e)));
+  assert.deepEqual([d.parked, d.ran], [["usr_dana"], ["say", "say"]]);
+  await d.look();
 });

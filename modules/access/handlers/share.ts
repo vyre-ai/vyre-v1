@@ -7,6 +7,7 @@
 // removing the member revokes by source. Role to level: Lead manage, Member edit, Reviewer view, Guest view (spec 2.4).
 // Path mapping: this packet owns handlers/share.ts; the capability table in handlers/index.ts is wired to these functions (one edit, no logic).
 import { checkSpaceGiven } from "./places.ts";
+import { leaving } from "../../../host/src/seams/answer-kept.ts";
 import { loopTurn, loopYield } from "../../../lib/loop-budget.ts";
 import { rawDbOf } from "../../../host/src/ctx/db.ts";
 import {
@@ -89,6 +90,8 @@ export interface ShareCtx extends AccessCtx {
   marks?: (person: string, type: string) => { starred: ReadonlySet<string>; following: ReadonlySet<string> };
   /** each of these people may do this, on their own grants (the kernel's answer, roles included) */
   mayAll?: (people: string[], action: { perm: string | null; level: "view" | "use" }, resource: { type: string; id: string }) => boolean;
+  /** why this may not leave for that folder: it belongs to a closed project (contracts ctx.ts) */
+  staysPut?: (id: string, to: string) => string | null;
 }
 
 /** Project team roles write grants through access.share with source 'project:<id>' (spec 2.4). */
@@ -2903,6 +2906,8 @@ export async function foldersMove(ctx: ShareCtx, input: { folderId: string; pare
     if (parent.rec.scope !== rec.scope)
       raise(trace, "validation.precondition_failed", "a Space folder and a personal folder do not nest");
     must(ctx, store, parent.res, "edit", "moving a folder here");
+    const stays = ctx.staysPut?.(rec.id, to);
+    if (stays) raise(trace, "validation.precondition_failed", stays);
   }
   const moved = { id: rec.id, type: rec.type, parentId: to, scope: rec.scope, owner: rec.owner };
   if (siblingNamed(ss, moved, rec.name))
@@ -2946,6 +2951,7 @@ export async function foldersDelete(ctx: ShareCtx, input: { folderId: string }) 
   must(ctx, store, res, "manage", "deleting a folder");
   const wasFresh = isFresh(ctx, store, ss);
   const doomed = [...ss.folders.values()].filter((f) => isAncestor(ss, rec.id, f.id)).map((f) => f.id);
+  leaving(doomed);
   const gone = new Set(doomed);
   const roots: string[] = [];
   const moves: { res: ResourceRec; from: string }[] = [];
@@ -3010,6 +3016,8 @@ export async function foldersPlace(ctx: ShareCtx, input: { resource: ResourceRef
   if (current === folder.id) return { ok: true };
   const have = must(ctx, store, res, current ? "manage" : "edit", "moving it");
   must(ctx, store, folderRes, "edit", "adding to this folder");
+  const stays = ctx.staysPut?.(res.id, folder.id);
+  if (stays) raise(trace, "validation.precondition_failed", stays);
   // putting it in a folder hands the folder's access to the item; you cannot hand over more than you hold on the item
   const wasFresh = isFresh(ctx, store, ss);
   for (const g of inheritedGrants(store, folder.id, ctx.now())) {

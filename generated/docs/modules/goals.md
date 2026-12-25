@@ -14,7 +14,7 @@ Requires: nothing.
 - [goals.budget_card](../capabilities/goals.budget_card.md): System: the budget door refused a step of this goal's project; put one Needs-you card in front of the goal's owner. Pressing Done on it raises this goal's budget to the amount on the card. Only the server may ask
 - [goals.checklist.tick](../capabilities/goals.checklist.tick.md): The owner ticks or unticks one condition of a checklist goal
 - [goals.complete](../capabilities/goals.complete.md): When a goal ends (done or missed), write its retrospective: what worked, what did not, and a playbook worth repeating. It is saved to the goal, its project and Space memory. On an owner-says-done goal whose work is finished, it asks the owner to confirm instead
-- [goals.confirm](../capabilities/goals.confirm.md): Start a drafted goal: the owner presses Start, or an agent acting for the owner starts it in a turn the owner began with their own message (the server checks; messageId is no longer read). An agent start grants no permission. The standing permissions it names hold from this press
+- [goals.confirm](../capabilities/goals.confirm.md): Start a drafted goal: the owner presses Start, or their agent does in a turn their own message began. An agent start grants no permission. The standing permissions it names hold from this press
 - [goals.count](../capabilities/goals.count.md): How many goals a project has, whoever may open them: a number and nothing else (never a title). Only a manager of the project or the system may ask; the Overview uses it to say how many goals a reader may not open
 - [goals.create](../capabilities/goals.create.md): Give an agent a goal with a finish line: it plans the work as tasks, works across days, posts progress, asks for approvals and says when it is stuck. Drafted by an agent, it waits for its owner to press Start
 - [goals.criteria.check](../capabilities/goals.criteria.check.md): Say a criterion of a piece of work is met (or reopen it), and how it was checked. Not by the one doing the piece
@@ -27,7 +27,7 @@ Requires: nothing.
 - [goals.key_back](../capabilities/goals.key_back.md): System: a person signed in again, so check-ins of their goals that waited for a yes to a paid key start now. Only the server may call it
 - [goals.list](../capabilities/goals.list.md): Goals by scope: mine, the ones I help with, a project, a record, a task, or all I can see
 - [goals.mark_stuck](../capabilities/goals.mark_stuck.md): Say plainly that the goal cannot move: the reason and two options for the owner. The owner hears once; the goal shows Stuck until the number moves or the owner picks
-- [goals.number.set](../capabilities/goals.number.set.md): The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered
+- [goals.number.set](../capabilities/goals.number.set.md): Set a goal number kept by hand. With at (past, two years at most), its owner or manager enters one history reading
 - [goals.pause](../capabilities/goals.pause.md): Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)
 - [goals.pending_raise](../capabilities/goals.pending_raise.md): System: the goal and the exact amount its budget would rise to when this budget card is moved to Done, read from the goal's own record, for the words of the approval. Only the server may ask
 - [goals.plan](../capabilities/goals.plan.md): Add tasks to the plan of a goal: each with its brief, what done means, who does it (an agent, a person, a group) and what it waits on. They are tasks like any other and show "Part of" the goal
@@ -40,7 +40,7 @@ Requires: nothing.
 - [goals.sources](../capabilities/goals.sources.md): What a goal could count, for drafting a measurable finish line: record types with their counts, connections, and the outside MCP servers the lead can read
 - [goals.step](../capabilities/goals.step.md): Before a step with an effect (a send, a post, a record change), claim it by id; a step already done answers done with its result, so a retried wake-up never repeats it. Finish it with finish true
 - [goals.stop](../capabilities/goals.stop.md): Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)
-- [goals.update](../capabilities/goals.update.md): Change a goal: its title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or an agent acting for the owner in a turn the owner began with their own message; the change is logged with that message)
+- [goals.update](../capabilities/goals.update.md): Change a goal: title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or their agent in a turn their own message began; logged)
 - [goals.wake_claim](../capabilities/goals.wake_claim.md): System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. Only the server may call it
 
 ## Events (12)

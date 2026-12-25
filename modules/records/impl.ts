@@ -2,6 +2,7 @@
 // RecordStore over rt_<type> (ARCH 4.3.1) plus per-field clocks (ARCH 4.3, 5.4).
 // API callers pass base_version and receive version_conflict. Sync passes a field hlc and baseSeq and merges per field.
 // The migration is read by the selector so a data file does not select every test in the repo.
+import { vyreErrorOf } from "../../packages/contracts/src/errors.ts";
 import { canonical } from "../../lib/canonical.ts";
 import { withReversals } from "../../lib/reversal.ts";
 import { REVERSALS } from "./reversals.ts";
@@ -1149,6 +1150,8 @@ export const consumers = {
 
 export { RecordsError } from "./handlers/index.ts";
 
+/** The refusals that are about one record: it is closed to this person, held, or an owner may appear only once and the new one already has such a record. */
+const LEFT_AS_IT_IS = new Set(["permission.no_grant", "permission.not_found", "permission.above_clearance", "permission.on_hold", "validation.duplicate"]);
 /**
  * Host calls for the removal wizard (members.owned): the records whose `owner` field names the person, in every type that has one, and handing them to someone else. The change goes through records.update
  * as the person doing the removal, so record permissions, labels and holds apply as they do for anyone.
@@ -1161,12 +1164,17 @@ async function ownedRecords(
   const out: { type: string; id: string; title: string }[] = [];
   for (const t of await live(ctx).store.types()) {
     if (!t.fields.some((f) => f.name === "owner")) continue;
-    const page = await live(ctx).store.query(t.name, {
-      filter: { field: "owner", op: "eq", value: person },
-      page: { limit: 500 },
-    });
-    for (const r of page.rows)
-      out.push({ type: t.name, id: r.id, title: String((r.data as Record<string, unknown>)["name"] ?? r.id) });
+    // all of them, page by page, before the first one is changed: a page asked for after a change would skip some
+    let cursor: string | undefined;
+    do {
+      const page = await live(ctx).store.query(t.name, {
+        filter: { field: "owner", op: "eq", value: person },
+        page: { limit: 500, ...(cursor ? { cursor } : {}) },
+      });
+      for (const r of page.rows)
+        out.push({ type: t.name, id: r.id, title: String((r.data as Record<string, unknown>)["name"] ?? r.id) });
+      cursor = page.next_cursor;
+    } while (cursor);
   }
   return out;
 }
@@ -1174,7 +1182,7 @@ export const hostCalls = {
   "records.held": (ctx: Parameters<HeldCall["records.held"]>[0], i: { type: string; recordId: string }) => more(ctx as { db?: unknown }).purge["records.held"](ctx, i),
   "records.owned_by": async (ctx: unknown, i: { person: string }) => {
     const all = await ownedRecords(i.person, ctx as { db?: unknown });
-    return { records: { count: all.length, sample: all.slice(0, 5), ids: all.slice(0, 500).map((r) => r.id) } };
+    return { records: { count: all.length, sample: all.slice(0, 5), ids: all.map((r) => r.id) } };
   },
   "records.reassign_owned": async (
     ctx: OwnerCtx,
@@ -1183,8 +1191,13 @@ export const hostCalls = {
     if (i.kind !== "records" || i.action !== "reassign" || !i.to) return 0;
     let n = 0;
     for (const r of await ownedRecords(i.person, ctx as { db?: unknown })) {
-      await ctx.call("records.update", { type: r.type, recordId: r.id, patch: { owner: i.to } });
-      n++;
+      try {
+        await ctx.call("records.update", { type: r.type, recordId: r.id, patch: { owner: i.to } });
+        n++;
+      } catch (e) {
+        // whoever removes them may not change this one, so it keeps the name it has. Anything else that fails is a real failure and stops the removal
+        if (!LEFT_AS_IT_IS.has(vyreErrorOf(e)?.code ?? "")) throw e;
+      }
     }
     return n;
   },

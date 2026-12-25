@@ -25,6 +25,7 @@ import {
 import type { CopyField, SettingsCtx } from "../projections.ts";
 import { clearStale } from "./contact.ts";
 import { isHostService } from "../../../lib/trust.ts";
+import { SENDING_RULES } from "../../../lib/send-limits.ts";
 
 // ---- reads
 
@@ -54,7 +55,7 @@ export async function list(ctx: SettingsCtx, input: { page?: string; scope?: "sp
 
 /**
  * Who may read a Space-wide setting: a person; one of the Space's own agents (as the person it acts for when it has one); an outside actor only when it acts for a person; and the host's own service.
- * A tenant's automation principal (any other service) and an actor acting for no one are refused. A person's own setting always needs the person.
+ * A tenant's automation principal (any other service) reads only the sending rules, by name. It and an actor acting for no one are refused the rest. A person's own setting always needs the person.
  */
 function spaceReader(ctx: SettingsCtx): string {
   const p = ctx.principal;
@@ -67,7 +68,8 @@ function spaceReader(ctx: SettingsCtx): string {
 
 export async function get(ctx: SettingsCtx, input: { key: string }) {
   const d = defOf(ctx, input.key);
-  return { row: rowOut(ctx, d, d.scope === "space" ? spaceReader(ctx) : meRead(ctx)) };
+  const sending = ctx.principal?.kind === "service" && SENDING_RULES.has(d.key);
+  return { row: rowOut(ctx, d, d.scope === "space" ? (sending ? ctx.principal!.id : spaceReader(ctx)) : meRead(ctx)) };
 }
 
 export async function searchRows(_ctx: SettingsCtx, input: { q: string }) {

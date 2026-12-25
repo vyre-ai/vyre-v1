@@ -127,6 +127,7 @@ export interface Fns {
   buildTable(def: TableDef): Table;
   loadTable(id: string): Promise<string>;
   act(o: Opts, a: DataAct): void;
+  claim(o: Opts, a: DataAct, yes: () => void, no: () => void): void;
   srcKey(id: string, r: DRow, x: Col): string;
   provOf(id: string, s: TState, r: DRow, x: Col): Prov;
   askSource(o: Opts, id: string, s: TState): void;

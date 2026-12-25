@@ -278,6 +278,10 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .nt.ab:is(.v2-phone *){display:flex;justify-content:flex-end;align-items:center;gap:8px}
 .acr.lk3:is(.v2-phone *){justify-content:flex-start} .hm-lk:is(.v2-phone *){display:flex;gap:4px;padding:6px 8px 0;margin-top:6px;border-top:1px solid var(--line)} .hm-lk button.mi:is(.v2-phone *){width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--ink2)} .hm-lk button.mi.on:is(.v2-phone *){color:var(--ink)}
 .lk3 .mi.on:is(.v2-phone *),.hm-lk .mi.on:is(.v2-phone *){background:var(--hover);border-radius:999px}
+.v2-phone .ms-pic{display:block;max-width:min(72%,320px);max-height:240px;margin-top:6px;border-radius:16px;object-fit:cover}
+.v2-phone .ms-file{display:flex;gap:8px;align-items:baseline;width:fit-content;max-width:84%;margin-top:6px;padding:10px 14px;border-radius:16px;background:var(--field);font-size:15px}
+.v2-phone .ms-file b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.v2-phone .ms-file span{flex:none;font-size:13px;color:var(--ink3)}
 .v2-phone .ak-mday-s{margin:0 0 10px;font-size:15px;line-height:1.4;color:var(--ink2)}
 .v2-phone[data-theme=dark] .ak-say input[type=date]{color-scheme:dark}
 .v2-phone .at-top button.cap-rename{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

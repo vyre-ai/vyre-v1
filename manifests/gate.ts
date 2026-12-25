@@ -415,7 +415,7 @@ export default defineManifest({
         errors: ["permission.not_found"],
       },
     ),
-    write("gate.left.add", "System: an agent left something undone in a chat on Never ask. The server says it for a refused step, the chat for a question or a command it kept", {
+    write("gate.left.add", "System: record what an agent left undone in a chat on Never ask", {
       in: {
         what: leftWhat,
         person: t.opt(id.user),
@@ -614,7 +614,7 @@ export default defineManifest({
       out: { lines: t.arr(agentLine) },
       tool: "engineer",
     }),
-    write("gate.agent_lines.set", "Move one line: ask first, or do by itself (their own Always allow for 30 days, or the agent's own rule). The Gate rules apply as ever: money always asks, sending needs an admin", {
+    write("gate.agent_lines.set", "Set one line to ask first or do by itself (30-day Always allow, or the agent's rule). Money still asks, sending needs an admin", {
       idem: "natural",
       gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
       in: { agentId: id.agent, act: actKey, asks: t.bool() },

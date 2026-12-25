@@ -445,6 +445,17 @@ test("search finds a post by its words or an answer's, and never one the person 
   assert.deepEqual(ids((await w.call("forum.feed", { q: "\u00e9cole" })).posts), [school.postId], "capitals are ignored in every alphabet");
 });
 
+test("an agent may pick a choice under its own name, and never on a question it asked itself", async () => {
+  const w = world();
+  const agent = w.agent(ME, "thr_calls");
+  const mine = (await w.call("forum.post", { body: "When do we send?", ...inCalls, choices: ["Morning", "Lunch"] }, ME)).post;
+  await w.call("forum.choose", { postId: mine.postId, choice: 0 }, agent);
+  assert.deepEqual((await w.call("forum.get", { postId: mine.postId }, ME)).post.choices[0], { text: "Morning", count: 1, mine: false, who: [agent.id] });
+  const own = (await w.call("forum.post", { body: "Shall I send?", ...inCalls, choices: ["Yes", "No"] }, agent)).post;
+  assert.equal(await failed(w.call("forum.choose", { postId: own.postId, choice: 0 }, agent)), "permission.no_grant");
+  assert.deepEqual((await w.call("forum.get", { postId: own.postId }, ME)).post.choices.map((c: { count: number }) => c.count), [0, 0]);
+});
+
 test("an idea or a joke says so, and a work post has no mark", async () => {
   const w = world();
   const idea = (await w.call("forum.post", { body: "Batch the mails", mark: "idea", ...inCalls })).post;

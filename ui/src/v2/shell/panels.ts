@@ -103,7 +103,7 @@ export function trayHtml(o: TrayOpts): string {
   return `<div class="sg-trayscrim" data-act="tray"></div><aside class="sg-tray vg" role="dialog" aria-label="${esc(trayHead(o.asks.length, !!o.catchup))}"><div class="sg-trh"><b>${esc(trayHead(o.asks.length, !!o.catchup))}</b><span class="sp"></span><button class="ib" data-act="tray" aria-label="Close" title="Close">${ic("close")}</button></div><div class="sg-trb"><div class="wkhost vwk${o.dark ? " dark" : ""}" data-theme="${o.dark ? "dark" : "light"}">${body}</div></div></aside>`;
 }
 
-export interface PaletteOpts {
+export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | undefined;
   q: string;
   hits: Hit[];
   sel: number;
@@ -114,8 +114,9 @@ export function paletteHtml(o: PaletteOpts): string {
   const rows = o.hits
     .map((h, i) => `<button class="pal-r${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
     .join("");
-  const ask = o.q.trim() ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
-  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="Search"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="Ask anyone, or go anywhere" value="${esc(o.q)}" autocomplete="off" aria-label="Search"></label><div class="pal-l" role="listbox">${rows}${ask}</div></div>`;
+  const none = !o.only || o.hits.length ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
+  const ask = o.q.trim() && !o.only ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
+  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${rows}${none}${ask}</div></div>`;
 }
 
 /** The last places looked at, under the back or forward arrow. */
@@ -137,7 +138,7 @@ export function historyHtml(items: Array<{ index: number; title: string; here: b
 }
 
 /** Sections of the menu that still open on a page of the app as it was. */
-export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { chats: "chat-all", calendar: "calendar", tasks: "tasks" };
+export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { calendar: "calendar", tasks: "tasks" };
 
 /** The space-name nav menu: all sections by name, anchored to the button that opened it. A section this person can not open here is left out. */
 export function navHtml(x: number, y: number, older?: Older): string {

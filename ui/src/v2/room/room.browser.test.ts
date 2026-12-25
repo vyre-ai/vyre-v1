@@ -105,11 +105,19 @@ test("Escape closes a list opened from the message box, also when the press left
   const s = await openSurface("room", { size: { width: 900, height: 760 } });
   await s.waitFor(".rm-comp .field");
   await s.page.evaluate(() => {
-    (document.querySelector(".rm-comp [aria-label=Add]") as HTMLElement).click();
+    (document.querySelector(".rm-comp [aria-label=Model]") as HTMLElement).click();
     (document.activeElement as HTMLElement | null)?.blur();
   });
   await s.waitFor(".rm-pop");
   await s.page.keyboard.press("Escape");
   assert.equal(await s.page.evaluate(() => document.querySelectorAll(".rm-pop").length), 0);
+  await s.close();
+});
+
+test("no empty line under your own message: its hidden buttons share the line with the time", async () => {
+  const s = await openSurface("room", { size: { width: 900, height: 760 } });
+  await s.waitFor(".msg.mine .tm");
+  const under = await s.page.evaluate(() => [...document.querySelectorAll(".msg.mine")].map((m) => m.getBoundingClientRect().bottom - (m.querySelector(".tm") as HTMLElement).getBoundingClientRect().bottom));
+  assert.ok(under.length > 0 && under.every((px) => px <= 2), "space under my message: " + under.join(", "));
   await s.close();
 });

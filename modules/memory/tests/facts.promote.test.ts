@@ -4,8 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   erase,
+  factCorrect,
   factGet,
   factsList,
+  factsRemove,
   promote,
   promotionApprove,
   promotionReject,
@@ -108,6 +110,15 @@ test("only someone who can edit the target approves; the requester cannot approv
   );
 });
 
+test("who may edit the memory but was not asked, as an admin is, decides nothing in the place of the one who was", async () => {
+  const h = harness({ respond, readOnly: ["folder:fld_intake"] });
+  const out = await promote(h.ctx, { factId: await danaFact(h), toLayer: "agent", agentId: "agt_intake" });
+  const admin = asPerson(h, { kind: "person", id: "usr_admin" }, { respond, admin: true });
+  for (const decide of [promotionApprove, promotionReject])
+    await assert.rejects(() => decide(admin.ctx, { promotionId: out.promotionId }), (e) => codeOf(e) === "permission.no_grant");
+  assert.deepEqual(h.rows("SELECT status FROM memory_promotions"), [{ status: "pending" }]);
+});
+
 test("reject keeps the request on record with a note, closes the task, and leaves the personal fact", async () => {
   const h = harness({ respond, readOnly: ["folder:fld_intake"] });
   const id = await danaFact(h);
@@ -127,6 +138,44 @@ test("reject keeps the request on record with a note, closes the task, and leave
   // The requester may withdraw their own request.
   const second = await promote(h.ctx, { factId: id, toLayer: "agent", agentId: "agt_intake" });
   assert.deepEqual(await promotionReject(h.ctx, { promotionId: second.promotionId }), { ok: true });
+});
+
+test("a fact that was forgotten, changed or erased takes its open request with it, and a late yes saves nothing", async () => {
+  for (const [take, gone] of [
+    [(h: Harness, factId: string) => factsRemove(h.ctx, { factIds: [factId] }), false],
+    [(h: Harness, factId: string) => factCorrect(h.ctx, { factId, text: "Dana signs nothing" }), false],
+    [(h: Harness, factId: string) => erase(h.ctx, { factIds: [factId] }), true],
+  ] as const) {
+    const h = harness({ respond, readOnly: ["folder:fld_intake"] });
+    const id = await danaFact(h);
+    const { promotionId } = await promote(h.ctx, { factId: id, toLayer: "agent", agentId: "agt_intake" });
+    await take(h, id);
+    assert.deepEqual(h.calls("tasks.transition").map((c) => c.input["to"]), ["canceled"], "its card is closed");
+    assert.deepEqual(h.rows("SELECT status FROM memory_promotions"), gone ? [] : [{ status: "rejected" }]);
+    const boss = asPerson(h, { kind: "person", id: "usr_boss" }, { respond });
+    await assert.rejects(() => promotionApprove(boss.ctx, { promotionId }));
+    assert.equal(h.rows("SELECT id FROM memory_facts WHERE layer = 'agent'").length, 0);
+    assert.deepEqual(assertEventsConform(h), []);
+  }
+});
+
+test("when the card would not close, a yes still saves nothing and Deny still closes the request", async () => {
+  const shut = { ...respond, "tasks.transition": () => { throw new Error("away"); } };
+  const h = harness({ respond: shut, readOnly: ["folder:fld_intake"] });
+  const id = await danaFact(h);
+  const { promotionId } = await promote(h.ctx, { factId: id, toLayer: "agent", agentId: "agt_intake" });
+  await factsRemove(h.ctx, { factIds: [id] });
+  const boss = asPerson(h, { kind: "person", id: "usr_boss" }, { respond });
+  await assert.rejects(() => promotionApprove(boss.ctx, { promotionId }), (e) => codeOf(e) === "validation.precondition_failed");
+  assert.equal(h.rows("SELECT id FROM memory_facts WHERE layer = 'agent'").length, 0);
+  assert.deepEqual(await promotionReject(boss.ctx, { promotionId }), { ok: true });
+});
+
+test("the card shows all of what would be remembered, however long it is", async () => {
+  const h = harness({ respond, readOnly: ["folder:fld_intake"] });
+  const text = `${"Dana signs off every proposal herself. ".repeat(12)}Except on Fridays`;
+  await promote(h.ctx, { factId: await danaFact(h, text), toLayer: "agent", agentId: "agt_intake" });
+  assert.ok(String(h.calls("tasks.create")[0]!.input["summary"]).endsWith(text));
 });
 
 test("undo closes the shared copy and keeps the personal fact", async () => {

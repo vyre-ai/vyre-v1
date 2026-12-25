@@ -8,6 +8,7 @@ import { validateSpec } from "./policy.ts";
 import type { Checked, PolicyOptions } from "./policy.ts";
 import { SandboxError } from "./types.ts";
 import type { EngineAccess } from "./engine-access.ts";
+import { keptPlaces, placesOf } from "./self-run.ts";
 import type { Roots, SandboxSpec } from "./types.ts";
 
 /** Folders every program needs to start and run. Read only. */
@@ -139,6 +140,18 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
       ";; no folder above a closed one, or above the tools, is renamed, removed or cloned",
       `(deny file-write-unlink file-clone ${held.map((p) => `(literal ${sbplString(p)})`).join(" ")})`,
     );
+  if (a && a.keep.length > 0) {
+    const kept = keptPlaces(a.keep);
+    const links = new Set([...kept.links, ...a.deny.flatMap((p) => placesOf(p).links)]);
+    const names = new Set([...a.keep.map((k) => k.path), ...kept.places.map((k) => realPlace(k.path))]);
+    const over = [...new Set([...above([...names, ...links, ...closed]), ...links])].map((p) => `(literal ${sbplString(p)})`).join(" ");
+    lines.push(
+      ";; what this computer runs by itself is never written, also not by another name: nothing above it is renamed, or made a link to elsewhere",
+      `(deny file-write* ${[...names].map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+      `(deny file-write-unlink ${over})`,
+      `(deny file-write-create (require-all (vnode-type SYMLINK) (require-any ${over})))`,
+    );
+  }
   // A unix socket in the scratch folder is how the engine reaches Vyre's MCP endpoint from inside (ruling 61): no network hole, one path.
   if (checked.scratch !== undefined)
     lines.push(

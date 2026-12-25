@@ -395,6 +395,11 @@ test("set_model keeps the provider, effort and account, and tells the thread", a
   // Only the effort changes next: the rest stays as saved.
   const next = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", effort: "low" });
   assert.deepEqual(next, { model: "gpt-5", provider: "openai", effort: "low", accountRef: "#Team_OpenAI_Key" });
+  // the picked account reaches the chat row, where the paying side reads it; a change of effort alone writes nothing there
+  assert.deepEqual(
+    h.called.filter((c) => c.cap === "threads.agent.configure").map((c) => c.input["accountRef"]),
+    ["#Team_OpenAI_Key"],
+  );
   assert.equal(h.named("agent.model_changed").length, 2);
   assert.deepEqual(assertEventsConform(h), []);
   const none = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_docs", effort: "low" }).catch((e: unknown) => e);

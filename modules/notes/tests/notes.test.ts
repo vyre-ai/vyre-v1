@@ -262,6 +262,15 @@ test("a private note exists for nobody else and for none of their agents", async
   );
 });
 
+test("an agent labels only a note its person may edit, in a place that may read it", async () => {
+  const w = world();
+  const a = (await w.call("notes.create", { body: "Wifi" })).note;
+  assert.deepEqual((await w.call("notes.label", { noteId: a.noteId, add: ["Ops"] }, w.agent(ME, "thr_mine"))).note.labels, ["Ops"]);
+  assert.equal(await failed(w.call("notes.label", { noteId: a.noteId, add: ["Nope"] }, w.agent(ALINA, "thr_alina"))), "validation.not_found");
+  assert.equal(await failed(w.call("notes.label", { noteId: a.noteId, add: ["Nope"] }, w.agent(ME, "thr_labs"))), "validation.not_found");
+  assert.deepEqual((await w.call("notes.get", { noteId: a.noteId })).note.labels, ["Ops"]);
+});
+
 test("an agent reads your note in your own chat and Ask pane, never in a channel or a chat others read, unless the note is shared to them", async () => {
   const w = world();
   const a = (

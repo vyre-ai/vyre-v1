@@ -226,6 +226,7 @@
     "notifications.rules.set",
     "numbers.approve",
     "numbers.dismiss",
+    "numbers.mine",
     "numbers.type",
     "plugins.agent_template.use",
     "plugins.allow.set",
@@ -354,7 +355,6 @@
   "none": {
     "mcp.script.run": "A script changes nothing by itself: each call inside it is judged by the door as a single call is, under the same agent and person.",
     "numbers.suggest": "Suggests what a number means (numbers.suggest): nothing is in force until numbers.approve",
-    "numbers.mine": "A person sets their own meaning (numbers.mine), directly or through their agent at their asking; it changes only their own answers",
     "tv.code": "Host only (tv.code): makes a code for a TV to show; it lets nobody in until an admin types it",
     "tv.pair": "Lets one TV look at the slides (tv.pair): the handler allows only who manages the Space, by their own press; the TV can change nothing, and may only count the lists the slides name",
     "access.actors.redeem": "a pre-auth call: an outside app redeems a code a person issued, before anyone is signed in, so there is nobody to ask; the code itself is the person's yes",
@@ -1100,6 +1100,7 @@
     "telephony.ingest_recording": "Download a finished recording or voicemail into Files and attach it to the call (telephony.ingest_recording): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",
     "telephony.ingest_sms": "Land an incoming text (telephony.ingest_sms): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",
     "telephony.ingest_status": "Apply a call or text status callback (telephony.ingest_status): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",
+    "telephony.sms.file": "Put a sent text into its Inbox conversation (telephony.sms.file): only the server itself may call it, as the follow-up of a send that already passed its gate; no reach is granted",
     "telephony.ingest_voice": "Land an incoming call and answer with the routing instruction for the number, hours and consent (telephony.ingest_voice): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",
     "telephony.record": "Start or stop recording a call (telephony.record): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",
     "telephony.registration.refresh": "Pull the latest registration status from Twilio (telephony.registration.refresh): a provider webhook, a subscription or one outward call that its own send gate covers; no reach is granted",

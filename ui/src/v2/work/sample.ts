@@ -1,6 +1,6 @@
 // The prototype's sample data, answering every query and action of the Work surface (prototypes/next-proc/work.js CONFIG and its click-through behaviour).
 // The surface renders fully from this alone. The Findymail check moves when `work.sample.tick` is called (the harness calls it every 100 ms, the way the prototype's timer ticked): no clock is read here.
-import type { ClosedTab, Line, ListRow, PageKind, PageView, TabInfo, TermInfo, TermView, WorkState } from "./queries.ts";
+import type { Line, ListRow, PageKind, PageView, TabInfo, TermInfo, TermView, WorkState } from "./queries.ts";
 import { lead, verdict } from "./pages.ts";
 
 import type { SampleHelpers, SampleSet } from "../provider/types.ts";
@@ -43,12 +43,10 @@ const CONFIG: Record<string, { asleep?: boolean; since?: string; tabs: T[]; term
 const SHORT: Record<string, string> = { calls: "Demo calls", ads: "Meta ads", web: "New site", ab: "Pricing test", support: "Replies", inv: "Invoices" };
 const WHO: Record<string, [string, string]> = { calls: ["sage", "Now"], ads: ["otto", "4 min ago"], web: ["mira", "Now"], ab: ["mira", "Now"], support: ["sage", "Asleep since 11:20"], inv: ["mira", "Asleep since 09:20"] };
 const ORDER = ["calls", "ads", "web", "ab", "support", "inv"];
-const CLOSED0: ClosedTab[] = [{ title: "Calendar booking link", icon: "cal", at: "13:02" }, { title: "Instantly settings", icon: "inst", at: "11:52" }, { title: "Premium Inboxes", icon: "blank", at: "02:14" }];
 
 interface P {
   tabs: T[];
   terms: X[];
-  closed: ClosedTab[];
   control: boolean;
   asleep: boolean;
   since: string;
@@ -78,7 +76,6 @@ export function createSample(): SampleState {
     return (S[id] ??= {
       tabs: c.tabs.map((a) => ({ ...a })),
       terms: c.terms.map((a) => ({ ...a })),
-      closed: CLOSED0.map((a) => ({ ...a })),
       control: false,
       asleep: !!c.asleep,
       since: c.since ?? "12:40",
@@ -180,7 +177,7 @@ export function createSample(): SampleState {
 
   const state = (id: string): WorkState => {
     const s = st(id);
-    return { project: id, asleep: s.asleep, since: s.since, tabs: s.tabs.map((a) => tabOut(a, s)), terms: s.terms.map((a) => termOut(a, s)), closed: s.closed.map((a) => ({ ...a })), control: s.control, me: { name: "Jordan" } };
+    return { project: id, asleep: s.asleep, since: s.since, tabs: s.tabs.map((a) => tabOut(a, s)), terms: s.terms.map((a) => termOut(a, s)), control: s.control, me: { name: "Jordan" } };
   };
 
   const termView = (id: string, term: string): TermView => {
@@ -266,11 +263,8 @@ export function createSample(): SampleState {
     "work.close": (i: unknown) => {
       const { project, tab } = i as { project: string; tab: string };
       const s = st(project);
-      const z = s.tabs.find((a) => a.id === tab);
-      if (z) {
-        s.tabs = s.tabs.filter((a) => a.id !== tab);
-        s.closed.unshift({ title: z.title, icon: z.kind, at: "13:46" });
-      } else s.terms = s.terms.filter((a) => a.id !== tab);
+      s.tabs = s.tabs.filter((a) => a.id !== tab);
+      s.terms = s.terms.filter((a) => a.id !== tab);
       return { ok: true };
     },
     "work.new": (i: unknown) => {
@@ -284,15 +278,6 @@ export function createSample(): SampleState {
       }
       return { id };
     },
-    "work.restore": (i: unknown) => {
-      const { project, index } = i as { project: string; index: number };
-      const s = st(project),
-        c = s.closed.splice(index, 1)[0],
-        id = "n" + s.nid++;
-      if (c) s.tabs.push({ id, kind: c.icon, title: c.title, url: "restored" });
-      return { id };
-    },
-    "work.reload": () => ({ ok: true }),
     "work.term.input": (i: unknown) => {
       const { project, term, line } = i as { project: string; term: string; line: string };
       const s = st(project),

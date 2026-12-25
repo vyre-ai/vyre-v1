@@ -60,6 +60,7 @@ export interface BoardState {
 
 export interface BoardHost {
   data: SurfaceData;
+  now?(): number;
   act(a: SurfaceAction): void;
   open(t: SurfaceTarget): void;
   changed(): void;
@@ -93,7 +94,7 @@ export function createBoard(h: BoardHost): Board {
   });
   const load = async (id: string, start: string[]): Promise<void> => {
     appId = id;
-    s.data = (await h.data.get("outreach.get", { id })) as OutreachData;
+    s.data = (await h.data.get("outreach.get", { id, ...(h.now ? { now: h.now() } : {}) })) as OutreachData;
     const has = (k: string): boolean => start.includes(k);
     const tab = TABS.find((t) => has(t[0])); if (tab) s.tab = tab[0];
     s.rsel = s.data.replies.find((r) => r.kind === "price")?.id ?? s.data.replies[0]?.id ?? "";
@@ -110,6 +111,7 @@ export function createBoard(h: BoardHost): Board {
     const cl = start.find((t) => t.startsWith("cal=")); if (cl) { s.tab = "calendar"; xs.calsel = cl.slice(4); }
     if (has("emailed")) s.wide["emailed"] = true;
     if (has("notnow")) s.wide["notnow"] = true;
+    if (s.data.partial && s.tab !== "leads") s.tab = "pipeline";
     if (has("moved")) { const l = leads().find((x) => x.clinic.startsWith("Valley View")) ?? leads().find((x) => x.step === "Replied" && !x.price); if (l) move(l.id, "notnow", "Moved " + l.clinic + " to Not now.", { k: "spring", on: SPRING[0]! }); }
   };
 
@@ -117,7 +119,7 @@ export function createBoard(h: BoardHost): Board {
   const lineOf = (l: Lead): string => {
     const r = reply(l.id);
     if (l.step === "Emailed") return "";
-    if (l.step === "Not now") return l.why?.k === "stop" ? "Asked not to be emailed" : "Write again " + (l.why?.on ?? SPRING[0]);
+    if (l.step === "Not now") return s.data?.partial ? "" : l.why?.k === "stop" ? "Asked not to be emailed" : "Write again " + (l.why?.on ?? SPRING[0]);
     if (l.held) return `Demo done. ${CastName("dana")} asked for the proposal.`;
     return r ? r.m : s.data?.agent ? `Moved by ${castName("jordan")}` : "";
   };
@@ -130,24 +132,24 @@ export function createBoard(h: BoardHost): Board {
       return `<div class="st dr"><span>${CastName("otto")} drafted a reply</span><button class="pb-sd" data-act="qsend" data-id="${esc(l.id)}">Send</button></div>`;
     }
     if (l.held) return `<div class="st slot"><b class="tn">Call held ${esc((l.heldOn ?? "").replace(/, \d\d:\d\d$/, ""))}</b><span>Deal is in Closing</span></div>`;
-    if (l.step === "Booked") return `<div class="st slot"><b class="tn">${esc(l.slot ?? "")}</b><span>In your calendar</span></div>`;
+    if (l.step === "Booked" && l.slot) return `<div class="st slot"><b class="tn">${esc(l.slot)}</b><span>In your calendar</span></div>`;
     return "";
   };
   const cardHTML = (l: Lead, cid: string): string => {
     const line = lineOf(l), st = stateOf(l);
-    return `<div class="pb-k${needsYou(l) ? " wait" : ""}" role="button" tabindex="0" data-act="card" data-id="${esc(l.id)}" data-col="${cid}"><div class="nm">${esc(l.clinic)}</div><div class="r2"><span class="who">${esc(l.person)}</span><span class="ago tn">${age(l.touch)}</span></div>${line ? `<div class="ln">${esc(line)}</div>` : ""}${st}</div>`;
+    return `<div class="pb-k${needsYou(l) ? " wait" : ""}" role="button" tabindex="0" data-act="card" data-id="${esc(l.id)}" data-col="${cid}"><div class="nm">${esc(l.clinic)}</div><div class="r2"><span class="who">${esc(l.person)}</span>${s.data?.partial && l.touch == null ? "" : `<span class="ago tn">${age(l.touch)}</span>`}</div>${line ? `<div class="ln">${esc(line)}</div>` : ""}${st}</div>`;
   };
   const li = (t: string, amb = false): string => `<li${amb ? ' class="amb"' : ""}>${t}</li>`;
   const sumHTML = (cid: Col, cards: Lead[]): string => {
     const n = cards.length; let cap = "", lines = "";
-    if (cid === "emailed") { cap = "waiting for a reply"; const old = cards.reduce((m, l) => Math.max(m, l.touch ?? 0), 0); lines = li(`${s.data?.sentToday ?? 0} sent today`) + li(`Next send <span class="nb">${esc(s.data?.nextSend ?? "")}</span>`) + li(`Oldest: ${Math.floor(old / 1440)} days`); }
-    else if (cid === "notnow") { cap = "not now"; const st = cards.filter((l) => l.why?.k === "stop").length; lines = li(`Write again in spring: ${n - st}`) + li(`Asked not to be emailed: ${st}`); }
+    if (cid === "emailed") { cap = "waiting for a reply"; const old = cards.reduce((m, l) => Math.max(m, l.touch ?? 0), 0); const oldest = li(`Oldest: ${Math.floor(old / 1440)} days`); lines = s.data?.partial ? (cards.some((l) => l.touch != null) ? oldest : "") : li(`${s.data?.sentToday ?? 0} sent today`) + li(`Next send <span class="nb">${esc(s.data?.nextSend ?? "")}</span>`) + oldest; }
+    else if (cid === "notnow") { cap = "not now"; const st = cards.filter((l) => l.why?.k === "stop").length; lines = s.data?.partial ? "" : li(`Write again in spring: ${n - st}`) + li(`Asked not to be emailed: ${st}`); }
     return `<span class="big tn">${n}</span><span class="cap">${cap}</span><ul class="sm">${lines}</ul>`;
   };
   const flow = (): string => {
     const c = (k: number): number => leads().filter((l) => peakOf(l) >= k).length, N = [c(0), c(1), c(2), c(3)];
     const W: [string, string][] = [["emailed", "emailed"], ["replied", "replied"], ["interested", "interested"], ["booked", "booked"]];
-    return `<div class="fl">${W.map(([k, w], i) => `<span class="fl-u"><button class="fl-n${s.focus === k ? " on" : ""}${s.focus && s.focus !== k ? " off" : ""}" data-act="focus" data-k="${k}"><b class="tn">${N[i]}</b> <span>${w}</span></button>${i < 3 ? `<span class="fl-c"><em class="tn">${rate(N[i + 1]!, N[i]!)}</em>${I.arrow}</span>` : ""}</span>`).join("")}</div>`;
+    return `<div class="fl">${W.map(([k, w], i) => `<span class="fl-u"><button class="fl-n${s.focus === k ? " on" : ""}${s.focus && s.focus !== k ? " off" : ""}" data-act="focus" data-k="${k}"><b class="tn">${N[i]}</b> <span>${w}</span></button>${i < 3 ? `<span class="fl-c">${N[i] ? `<em class="tn">${rate(N[i + 1]!, N[i]!)}</em>` : ""}${I.arrow}</span>` : ""}</span>`).join("")}</div>`;
   };
   const board = (): string => {
     const cols = COLS.map(([id, name]) => ({ id, name, cards: colCards(id), slim: (id === "emailed" || id === "notnow") && !s.wide[id], cnt: undefined as number | undefined, note: "" }));
@@ -199,12 +201,12 @@ export function createBoard(h: BoardHost): Board {
     const r = reply(l.id), f = l.person.split(" ")[0] ?? l.person, st = s.sent[l.id];
     const subj = l.ver === "Subject B" ? "Quick question about scheduling" : "Fewer no-shows at " + l.clinic;
     let out = !s.data?.agent ? "" : `<div class="rt-m mira"><div class="by"><b>${CastName("mira")}</b><span>${esc(l.sentOn)}</span></div><div class="sj">${esc(subj)}</div><div class="tx q">${esc("Hi " + f + `, I am ${castName("mira")}, an AI agent working with ${castName("jordan")} Lee at ${castName("northwind")}. ${CastName("northwind")} texts patients before a visit so fewer miss it. Would ten minutes on a call be worth your time?`)}</div></div>`;
-    const text = r ? r.m : l.step === "Not now" ? (l.why?.k === "stop" ? "Please remove me from your list." : "Not right now. Can you try again in March?") : "";
+    const text = r ? r.m : l.step === "Not now" && !s.data?.partial ? (l.why?.k === "stop" ? "Please remove me from your list." : "Not right now. Can you try again in March?") : "";
     if (text) out += `<div class="rt-m"><div class="by"><b>${esc(l.person)}</b><span>${age(r ? r.t : l.touch)}</span></div><div class="tx">${esc(text)}</div></div>`;
     if (r && st && st.kind === "sent") out += `<div class="rt-m me"><div class="by"><b>${CastName("jordan")}, from Instantly</b><span>Sent</span></div><div class="tx">${esc(s.drafts[l.id] ?? r.d)}</div></div>`;
     else if (r && l.step === "Replied") out += draftBox(r);
     if (r && r.auto && l.step !== "Replied") out += `<div class="rt-a">${I.check}<span>${esc(r.auto)}</span></div>`;
-    if (l.step === "Not now") out += `<div class="rt-a">${I.check}<span>${l.why?.k === "stop" ? "On the Do not contact list." : `${CastName("mira")} writes again on ` + esc(l.why?.on ?? SPRING[0]!) + "."}</span></div>`;
+    if (l.step === "Not now" && !s.data?.partial) out += `<div class="rt-a">${I.check}<span>${l.why?.k === "stop" ? "On the Do not contact list." : `${CastName("mira")} writes again on ` + esc(l.why?.on ?? SPRING[0]!) + "."}</span></div>`;
     if (l.held) out += `<div class="rt-a">${I.check}<span>The demo call was held on ${esc(l.heldOn ?? "")}. The deal is in Closing on the Deals board.</span></div>`;
     if (l.step === "Emailed") out += '<div class="rt-a q"><span>No reply yet.</span></div>';
     return out;
@@ -212,11 +214,13 @@ export function createBoard(h: BoardHost): Board {
   const pw = (to: string, t: string): string => `<button class="pw" data-act="mv" data-to="${to}">${t}</button>`;
   const nextStep = (l: Lead): string => {
     const c = STEPCOL[l.step];
-    if (c === "replied") return `${l.price && !s.sent[l.id] ? "Send the answer first. " : ""}${pw("interested", "Move to Interested")}, ${pw("booked", "Book a call")} or ${pw("notnow", "Not now")}.`;
-    if (c === "interested") return `${pw("booked", "Book a call")} or ${pw("notnow", "Not now")}.`;
+    /* nothing is booked or written from here when only the records were read: the buttons move the lead */
+    const book = s.data?.partial ? "Move to Booked" : "Book a call";
+    if (c === "replied") return `${l.price && !s.sent[l.id] ? "Send the answer first. " : ""}${pw("interested", "Move to Interested")}, ${pw("booked", book)} or ${pw("notnow", "Not now")}.`;
+    if (c === "interested") return `${pw("booked", book)} or ${pw("notnow", "Not now")}.`;
     if (c === "booked") return `${pw("interested", "Move back to Interested")} or ${pw("notnow", "Not now")}.`;
     if (c === "emailed") return `Nothing to answer yet. ${pw("notnow", "Not now")} if they asked to stop.`;
-    return `${pw("emailed", "Write again now")}.`;
+    return `${pw("emailed", s.data?.partial ? "Move back to Emailed" : "Write again now")}.`;
   };
   const gateLine = (l: Lead): string => {
     if (!s.data?.agent) return "";
@@ -230,9 +234,10 @@ export function createBoard(h: BoardHost): Board {
   const cardOpen = (): string => {
     const l = s.card ? byId(s.card) : undefined; if (!l) return "";
     const note = s.undo && s.undo.lead === l.id ? `<div class="cd-u"><span>${esc(s.undo.text)}</span><button class="ap-ql" data-act="undomove">Undo</button></div>` : "";
-    const facts: [string, string][] = [["Stage", l.step], ["Email", l.email], ["Last touch", age(l.touch)], ["Version", l.ver]];
+    const facts = ([["Stage", l.step], ["Email", l.email], ["Last touch", s.data?.partial && l.touch == null ? "" : age(l.touch)], ["Version", l.ver]] as [string, string][]).filter(([, v]) => v);
+    const under = [esc(l.city), l.seats ? `${l.seats} seats` : "", l.found ? `<span class="nb">${esc(l.found)}</span>` : ""].filter(Boolean).join(" · ");
     const gl = gateLine(l);
-    return `<div class="cd-sc" data-act="cdscrim"><div class="cd" role="dialog" aria-label="${esc(l.clinic)}"><header class="cd-h"><div class="t"><h3>${esc(l.clinic)}</h3><p>${esc(l.person)}, ${esc(l.role)}</p><p class="b">${esc(l.city)} · ${l.seats} seats · <span class="nb">${esc(l.found)}</span></p></div><button class="ap-ib" data-act="cdclose" aria-label="Close" title="Close">${I.x}</button></header>
+    return `<div class="cd-sc" data-act="cdscrim"><div class="cd" role="dialog" aria-label="${esc(l.clinic)}"><header class="cd-h"><div class="t"><h3>${esc(l.clinic)}</h3><p>${esc([l.person, l.role].filter(Boolean).join(", "))}</p><p class="b">${under}</p></div><button class="ap-ib" data-act="cdclose" aria-label="Close" title="Close">${I.x}</button></header>
       <div class="cd-b" data-sc="cd"><div class="cd-t">${threadBody(l)}${gl ? `<p class="cd-g">${esc(gl)}</p>` : ""}</div><aside class="cd-f">${note}<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="cd-n"><span class="k">Next step</span><p>${nextStep(l)}</p></div><button class="cd-rec" data-act="rec">Open in Files</button></aside></div></div></div>`;
   };
 
@@ -271,7 +276,7 @@ export function createBoard(h: BoardHost): Board {
       { key: "city", title: "City", width: "minmax(84px,.8fr)", min: 84, drop: 4 },
       { key: "email", title: "Email", width: "96px", min: 96, drop: 2 },
       { key: "step", title: "Step", width: "108px", min: 108, drop: 1 },
-      { key: "touch", title: "Last touch", kind: "number", width: "108px", min: 108, drop: 1, format: (v) => (typeof v === "number" ? age(v) : "Not yet") },
+      { key: "touch", title: "Last touch", kind: "number", width: "108px", min: 108, drop: 1, format: (v) => (typeof v === "number" ? age(v) : s.data?.partial ? "" : "Not yet") },
     ];
     const trows: TableRow[] = rows().map((l) => ({ id: l.id, clinic: l.clinic, person: l.person, role: l.role, city: l.city, email: l.email, step: l.step, touch: l.touch }));
     return {
@@ -283,7 +288,7 @@ export function createBoard(h: BoardHost): Board {
 
   const tabs = (): string => {
     const w = waitingN();
-    return `<div class="ap-hd"><div class="ap-tabs" role="tablist">${TABS.map(([k, t], i) => (i === GROUP2 ? '<i class="ap-vs"></i>' : "") + `<button class="ap-tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" data-act="tab" data-k="${k}">${esc(t)}</button>`).join("")}</div><div class="ap-r">${w && s.tab !== "replies" ? `<span class="ap-wy">${w} waits for you</span>` : ""}<span class="ap-lv"><b>Live.</b></span></div></div>`;
+    return `<div class="ap-hd"><div class="ap-tabs" role="tablist">${TABS.filter(([k]) => !s.data?.partial || k === "pipeline" || k === "leads").map(([k, t]) => (k === TABS[GROUP2]![0] ? '<i class="ap-vs"></i>' : "") + `<button class="ap-tab${s.tab === k ? " on" : ""}" role="tab" aria-selected="${s.tab === k}" data-act="tab" data-k="${k}">${esc(t)}</button>`).join("")}</div><div class="ap-r">${w && s.tab !== "replies" ? `<span class="ap-wy">${w} waits for you</span>` : ""}${s.data?.partial ? "" : '<span class="ap-lv"><b>Live.</b></span>'}</div></div>`;
   };
   const html = (): string => {
     if (!s.data) return "";
@@ -301,10 +306,15 @@ export function createBoard(h: BoardHost): Board {
     const prev = { step: l.step, touch: l.touch, ...(l.slot ? { slot: l.slot } : {}), ...(l.why ? { why: l.why } : {}), ...(l.peak != null ? { peak: l.peak } : {}) };
     const target = COLS.find((c) => c[0] === to)![2];
     const pk = Math.max(peakOf(l), PEAK[target] ?? -1); if (pk >= 0) l.peak = pk;
-    l.step = target; l.touch = 1;
-    if (to === "booked") l.slot = slot ?? l.slot ?? FREE[s.slotN++ % FREE.length]!;
-    if (to === "notnow") l.why = why ?? { k: "spring", on: SPRING[s.spN++ % 5]! };
-    s.undo = { lead: id, prev, text };
+    l.step = target;
+    /* from the records alone a move changes the step and nothing else: no call time, no date to write again, no Undo */
+    if (s.data?.partial) s.note = text;
+    else {
+      l.touch = 1;
+      if (to === "booked") l.slot = slot ?? l.slot ?? FREE[s.slotN++ % FREE.length]!;
+      if (to === "notnow") l.why = why ?? { k: "spring", on: SPRING[s.spN++ % 5]! };
+      s.undo = { lead: id, prev, text };
+    }
     h.act({ type: "move", lead: id, id, from, to });
   };
   const doMove = async (id: string, to: Col): Promise<void> => {
@@ -315,7 +325,7 @@ export function createBoard(h: BoardHost): Board {
     h.changed();
     let ok = true;
     try { ok = ((await h.data.act("outreach.move", { id: appId, lead: id, to, ...(l.why ? { why: l.why } : {}), ...(l.slot ? { slot: l.slot } : {}) })) as { ok?: boolean }).ok !== false; } catch { ok = false; }
-    if (!ok && s.undo?.lead === id) { Object.assign(l, JSON.parse(before)); s.undo = null; }
+    if (!ok && (s.data?.partial || s.undo?.lead === id)) { Object.assign(l, JSON.parse(before)); s.undo = null; s.note = "It could not be moved. Nothing was changed."; h.changed(); }
   };
   const doSend = async (rid: string): Promise<void> => {
     const r = reply(rid), l = byId(rid); if (!r || !l || s.sent[rid]) return;

@@ -133,7 +133,7 @@ test("join: the guest is in with their name, the room hears, and the page gets t
   w.frames.length = 0;
   const j = (await h.guestAct(w.person(DANA), { token, op: "join", name: "  Sam Rivera  " })) as { me: { who: string; state: string; name: string }; names: Record<string, string>; huddle: Hud };
   assert.deepEqual([j.me.state, j.me.name], ["in", "Sam Rivera"]);
-  assert.equal(j.names[DANA], "Dana Wine");
+  assert.equal(j.names[DANA], "Dana Vale");
   assert.equal(((j as unknown) as { ice: { servers: Array<{ username: string }> } }).ice.servers[0]!.username, `1:${id}:${j.me.who}`, "the guest is given the relay for this huddle");
   assert.deepEqual(w.names(), ["huddle.joined"]);
   assert.equal(w.named("huddle.joined")[0]!.payload["kind"], "outside");

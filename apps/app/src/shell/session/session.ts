@@ -60,6 +60,8 @@ import { speed } from "../../speed/recorder.ts";
 import { GATE, hiddenPlaces } from "./gates.ts";
 /** How long the live link may be down before the app says it is reconnecting. */
 const LOST_AFTER_MS = 1_500;
+/** A first live link that needed longer than this reads the page again: what changed while it connected was announced to nobody. */
+const SLOW_CONNECT_MS = 2_000;
 
 export interface OpenSessionOptions {
   /** The sign-in name this device typed, when it did. */
@@ -553,6 +555,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   let linkLost = false;
   let lostTimer: (() => void) | null = null;
   const clock = o.scheduler ?? realScheduler;
+  const openedAt = clock.now();
   const turns = createTurnStreams();
   const frameListeners = new Set<(f: { t: string; [k: string]: unknown }) => void>();
   let sendFrame: (f: unknown) => boolean = () => false;
@@ -570,7 +573,11 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       // back after a drop (the server restarted or deployed): hand the kept key back through the key door before anything needs it, so the next turn runs on the person's own account
       if (handOnLive(live, s, door)) void rehandKey(o.baseUrl, token ?? "").catch(() => false);
       live = s;
-      if (s === "live") everLive = true;
+      if (s === "live") {
+        // nothing replays what changed in a chat while there was no link, so the page is read once now
+        if (everLive || clock.now() - openedAt > SLOW_CONNECT_MS) refresh();
+        everLive = true;
+      }
       else turns.reset();
       if (s === "live") {
         lostTimer?.();
@@ -823,7 +830,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         now: o.now ?? Date.now,
       }),
     screens: hooks,
-    changes: { subscribe: (l) => hooks.onInvalidate(l), quietMs: QUIET_MS, held: chatHold.left },
+    changes: { subscribe: (l) => hooks.onInvalidate(l), every: true, quietMs: QUIET_MS, held: chatHold.left },
     turns,
     frames: {
       subscribe: (l) => {

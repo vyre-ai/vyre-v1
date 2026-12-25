@@ -52,7 +52,8 @@ function assignee(ctx: TelCtx, kind: unknown, id: unknown): { kind: (typeof ASSI
 }
 
 async function recordingDefault(ctx: TelCtx): Promise<(typeof RECORDING)[number]> {
-  return setting(ctx, "telephony.recording_default", "off", recordingOk);
+  // not a sending rule: if it can not be read, do not record
+  return setting(ctx, "telephony.recording_default", "off" as (typeof RECORDING)[number], recordingOk).catch(() => "off" as const);
 }
 
 function insertNumber(

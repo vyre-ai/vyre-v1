@@ -1,6 +1,6 @@
 # goals.confirm
 
-Start a drafted goal: the owner presses Start, or an agent acting for the owner starts it in a turn the owner began with their own message (the server checks; messageId is no longer read). An agent start grants no permission. The standing permissions it names hold from this press
+Start a drafted goal: the owner presses Start, or their agent does in a turn their own message began. An agent start grants no permission. The standing permissions it names hold from this press
 
 | | |
 |---|---|

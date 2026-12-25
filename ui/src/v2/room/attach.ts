@@ -1,6 +1,7 @@
 // Files on the new chat's box: chosen with the plus, shown above the box, and kept there until the message they go with is on the server.
 import type { SurfaceCtx } from "../surface.ts";
 import { again, forget, replace } from "../outbox.ts";
+import { letGo } from "../file-chips.ts";
 import type { RoomState } from "./view.ts";
 
 export const KEPT = "Your words and files are still here.";
@@ -40,7 +41,11 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
     drop(i) {
       const v = state.view;
       if (!v || state.sending[v.thread.id]) return;
+      letGo(list().slice(i, i + 1));
       state.files[v.thread.id] = list().filter((_, n) => n !== i);
+      // the one that failed is gone: nothing is left to try again
+      const up = state.upload[v.thread.id];
+      if (up && !list().includes(up.files[up.stored] as File)) delete state.upload[v.thread.id];
       repaint();
     },
     async send(text) {
@@ -59,22 +64,31 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       replace({ key: mine.key, me: state.me, thread, text: t, at: ctx().now(), held: true, files: files.map((f) => f.name).join(", "), mark });
       const quote = state.msg?.quote?.thread === thread ? state.msg.quote : undefined;
       state.sending[thread] = true;
+      const up = { files, stored: 0, failed: false };
+      state.upload[thread] = up;
+      const onStored = (n: number): void => {
+        up.stored = n;
+        repaint();
+      };
       state.notice = null;
       state.pop = null;
       repaint();
       let why = "That did not send.";
       let ok = false;
       try {
-        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
+        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, onStored, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
       } catch (e) {
         why = (e as { sentence?: string }).sentence ?? why;
       }
       delete state.sending[thread];
       if (!ok) {
+        up.failed = true;
         if (state.view?.thread.id === thread) state.notice = `${why} ${KEPT}${t ? ONLY_WORDS : ""}`;
         return repaint();
       }
       tried.delete(thread);
+      delete state.upload[thread];
+      letGo(files);
       if (quote && state.msg?.quote === quote) delete state.msg.quote;
       forget(mine.key);
       state.files[thread] = (state.files[thread] ?? []).filter((f) => !files.includes(f));

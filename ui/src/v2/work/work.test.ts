@@ -1,11 +1,10 @@
 // Work (L57): the prototype's 31 behaviour checks (scratchpad/proc/test.mjs), ported to run on the sample provider in headless Chromium.
 // The surface and its sample are bundled into one page (tests/page.ts); each check mounts fresh, presses real buttons and reads the real DOM, so layout-dependent checks (the pointer, the scroll) mean something.
+// @reads /ui/src/v2/work/tests/shoot.ts
 import test from "node:test";
-import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright-core";
+import { chromePath } from "./tests/chrome.ts";
 import { buildPage } from "./tests/page.ts";
 import { normalizeStart } from "./start.ts";
 import { keyMessages, pointOf } from "./liveview.ts";
@@ -18,19 +17,6 @@ let page: Page;
 const errors: string[] = [];
 
 /** CHROME_BIN, else the headless shell playwright installed, else playwright's own default. */
-function chromePath(fallback: string): string {
-  if (process.env["CHROME_BIN"]) return process.env["CHROME_BIN"];
-  const root = join(process.env["PLAYWRIGHT_BROWSERS_PATH"] || join(homedir(), ".cache", "ms-playwright"));
-  try {
-    for (const d of readdirSync(root).filter((x) => x.startsWith("chromium_headless_shell"))) {
-      const exe = join(root, d, "chrome-headless-shell-linux64", "chrome-headless-shell");
-      if (existsSync(exe)) return exe;
-    }
-  } catch {
-    return fallback;
-  }
-  return fallback;
-}
 
 test.before(async () => {
   const { chromium } = await import("playwright-core");
@@ -102,19 +88,13 @@ test("3. typing in a terminal under control", async () => {
   assert.ok(await page.evaluate(() => document.querySelector(".g-tout")!.lastElementChild!.classList.contains("g-prompt")), "the prompt follows the last output");
 });
 
-test("4. close a tab and restore it", async () => {
+test("4. close a tab; the plus menu opens a tab or a terminal, nothing else", async () => {
   await load();
   const before = await count(".w-tab");
   await click(".w-tab[data-id=t4] .w-x");
   assert.equal(await count(".w-tab"), before - 1, "closing a tab removes it");
   await click("[data-a=wplus]");
-  assert.equal(await count(".w-menu .w-mi"), 3, "the plus menu has three rows");
-  await click("[data-a=wsub]");
-  assert.equal(await count(".w-menu [data-a=wrest]"), 4, "recently closed lists four");
-  assert.match((await txt(".w-menu [data-a=wrest]")) ?? "", /Google Calendar/, "the newest closed is on top");
-  await click(".w-menu [data-a=wrest]");
-  assert.equal(await count(".w-tab"), before, "restoring brings the tab back");
-  assert.equal(await count(".w-menu"), 0);
+  assert.equal(await count(".w-menu .w-mi"), 2);
 });
 
 test("5. the plus menu: a new tab, a new terminal", async () => {

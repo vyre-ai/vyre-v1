@@ -17,3 +17,5 @@ export function visibleText(text: string, max: number): string {
     )
     .join("");
 }
+/** Somebody's words whole, as they are: line breaks and tabs stay, every other hidden character shows as its code. */
+export const visibleWords = (s: string): string => s.split(/([\n\t])/).map((p) => (p === "\n" || p === "\t" ? p : visibleText(p, p.length))).join("");

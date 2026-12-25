@@ -1,6 +1,6 @@
 # goals.number.set
 
-The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered
+Set a goal number kept by hand. With at (past, two years at most), its owner or manager enters one history reading
 
 | | |
 |---|---|

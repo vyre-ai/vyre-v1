@@ -3,6 +3,7 @@ import { actorOf, ensure, makeAccess, orNull, raise, readFact, rowsOf, str } fro
 import type { Fact, MemCtx } from "../projections.ts";
 import { PLACE_KINDS, diffValue, kindOf, stateOf } from "../place.ts";
 import { trashFact } from "./lifecycle.ts";
+import { endRequests } from "./requests.ts";
 import { trail } from "../trail.ts";
 import { factItems } from "../holds.ts";
 import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
@@ -129,6 +130,7 @@ export async function sourceRemoved(ctx: MemCtx, input: { threadId: string; mess
       continue;
     ctx.db.run("UPDATE memory_facts SET state = 'source_removed' WHERE id = ?", f.id);
     trashFact(ctx, f, { reason: "source removed", action: "delete", source: `message:${input.messageId}` });
+    await endRequests(ctx, [f.id], "Its message was deleted");
     dropped++;
     // the statement it replaced was true until then: it holds again
     if (f.replaces) {
@@ -186,6 +188,7 @@ export async function placeArchive(
   if (input.action === "delete")
     await refuseHeld(ctx, factItems(ctx.db, mine.flatMap((f) => [f.id, ...markers(f.id)])), "memory");
   let n = 0;
+  await endRequests(ctx, mine.map((f) => f.id), input.action === "delete" ? "Its place was deleted" : "Its place was archived");
   for (const f of mine) {
     if (input.action === "delete") {
       for (const m of markers(f.id)) ctx.db.run("DELETE FROM memory_facts WHERE id = ?", m);

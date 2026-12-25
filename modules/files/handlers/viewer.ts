@@ -7,7 +7,7 @@
 // check access to the comment's file themselves.
 // @reads ../migrations/0004_viewer.sql
 
-import { writeCsv } from "./sheets.ts";
+import { plainWorkbook, writeCsv } from "./sheets.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import {
   contentMime,
@@ -93,7 +93,7 @@ const GRID_BYTES = 200_000;
 export const GRID_MAX_BYTES = 10 * 1024 * 1024;
 const GRID_ROWS = 500;
 
-/** The text the viewer's grid reads for a spreadsheet file: a delimited file as it is (cut between rows when it is long), a workbook's first sheet as CSV. */
+/** The text the viewer's grid reads for a spreadsheet file: a delimited file as it is (cut between rows when it is long), a workbook's first sheet as CSV when it reads cleanly. */
 async function gridText(
   ctx: Ctx,
   file: Obj,
@@ -117,6 +117,8 @@ async function gridText(
   }
   const first = Array.isArray(sheets) ? (sheets[0] as { name?: unknown; columns?: unknown } | undefined) : undefined;
   if (versionId !== undefined || !first || !Array.isArray(first.columns)) return undefined;
+  // a wrong value is worse than none: a sheet that does not read cleanly as a table is left to Download
+  if (!(await plainWorkbook(ctx, str(file.fileId)).catch(() => false))) return undefined;
   const columns = first.columns.filter((c): c is string => typeof c === "string");
   const r = await tryCall<{ rows?: { values?: Record<string, unknown> }[] }>(ctx, "sheets.read_rows", {
     fileId: str(file.fileId),

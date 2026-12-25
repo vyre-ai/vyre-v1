@@ -341,10 +341,10 @@ test("release hands the number back to Twilio once no call is in progress, and a
 });
 
 const draft = {
-  legalName: "Freeman Wine LLC",
+  legalName: "Hollis Vale LLC",
   ein: "12-3456789",
   website: "https://example.com",
-  contactName: "Dana Wine",
+  contactName: "Dana Vale",
   contactEmail: "dana@example.com",
   useCase: "MIXED",
   sampleMessages: ["Your consult is Friday at 3. Reply STOP to opt out."],
@@ -376,10 +376,10 @@ test("registration: draft, validate, submit to Twilio, then follow Twilio's revi
   );
 
   const partial = out(
-    out(await h.registrationSave(t.ctx, { legalName: "Freeman Wine LLC", ein: "12-3456789" })).registration,
+    out(await h.registrationSave(t.ctx, { legalName: "Hollis Vale LLC", ein: "12-3456789" })).registration,
   );
   assert.deepEqual(contractErrors("telephony.registration.save", "out", { registration: partial }), []);
-  assert.deepEqual([partial.state, partial.legalName, partial.ein], ["draft", "Freeman Wine LLC", "12-3456789"]);
+  assert.deepEqual([partial.state, partial.legalName, partial.ein], ["draft", "Hollis Vale LLC", "12-3456789"]);
   assert.equal(
     await refusedWith(h.registrationSubmit(t.ctx, { registrationId: String(partial.id), idempotencyKey: "k-sub" })),
     "validation.precondition_failed",
@@ -406,18 +406,18 @@ test("registration: draft, validate, submit to Twilio, then follow Twilio's revi
   assert.deepEqual(contractErrors("telephony.registration.submit", "out", { registration: sent }), []);
   assert.equal(sent.state, "submitted");
   assert.deepEqual(t.calls("twilio.a2p.create_brand")[0]?.input, {
-    legalName: "Freeman Wine LLC",
+    legalName: "Hollis Vale LLC",
     ein: "12-3456789",
     website: "https://example.com",
     address: draft.address,
-    contactName: "Dana Wine",
+    contactName: "Dana Vale",
     contactEmail: "dana@example.com",
     idempotencyKey: "k-sub:brand",
   });
   assert.deepEqual(t.calls("twilio.a2p.create_campaign")[0]?.input, {
     brandSid: "BN00000000000000000000000000000007",
     useCase: "MIXED",
-    description: "Freeman Wine LLC: MIXED",
+    description: "Hollis Vale LLC: MIXED",
     sampleMessages: draft.sampleMessages,
     optInDescription: draft.optInDescription,
     idempotencyKey: "k-sub:campaign",
@@ -470,7 +470,7 @@ test("a rejected registration says why, goes back to draft when saved again, and
   assert.equal(out(out(await h.numberGet(t.ctx, { numberId: id })).number).a2p, "rejected");
   assert.equal(t.named("registration.status_changed").at(-1)?.payload.state, "rejected");
 
-  const fixed = out(out(await h.registrationSave(t.ctx, { ...draft, legalName: "Freeman Wine, LLC" })).registration);
+  const fixed = out(out(await h.registrationSave(t.ctx, { ...draft, legalName: "Hollis Vale, LLC" })).registration);
   assert.deepEqual([fixed.id, fixed.state, fixed.rejectedReason], [reg.id, "draft", undefined]);
   assert.equal(out(out(await h.numberGet(t.ctx, { numberId: id })).number).a2p, "none");
   t.script("twilio.a2p.status", () => ({ brand: "pending", campaign: "failed" }));

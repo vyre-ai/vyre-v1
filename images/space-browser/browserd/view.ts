@@ -2,14 +2,18 @@
 // everyone watching in the same wire format as the agent computer's live view (MJPEG over HTTP at /stream, a WebSocket at /ws that also carries the person's input), so the viewer is unchanged.
 // A viewer needs a ticket that `stream` handed out for one profile; input is applied only while a person has taken that profile over. Input goes in as DevTools Input events.
 //
-// Messages from the viewer (JSON text): {t:"move",x,y,seq} {t:"down",n,seq} {t:"up",n,seq} {t:"key",name,down,seq} {t:"scroll",dx,dy,seq} {t:"type",text,seq} {t:"ping",seq}
-// Each is answered {t:"ack",seq,x,y,ms} once the browser has the input, or {t:"refused",seq,reason}.
+// Messages from the viewer (JSON text): {t:"move",x,y,seq} {t:"down",n,seq} {t:"up",n,seq} {t:"key",name,down,seq} {t:"scroll",dx,dy,seq} {t:"type",text,seq} {t:"ping",seq} {t:"go",...} (page.ts) {t:"tab",...} (tabs.ts)
+// Each is answered {t:"ack",seq,x,y,ms} once the browser has the input, or {t:"refused",seq,reason}. The viewer also hears where the page is, {t:"page",...} (page.ts), and which tabs are open, {t:"tabs",...} (tabs.ts).
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { sleep } from "../../agent-computer/agentd/errors.ts";
 import { acceptWebSocket } from "../../agent-computer/agentd/ws.ts";
+import { followPage, forWatcher, goOf, goTo } from "./page.ts";
+import type { Go, PageAt } from "./page.ts";
+import { tabMoveOf, tabsAt, tabsForWatcher } from "./tabs.ts";
+import type { MakeTabMove } from "./tabs.ts";
 import { requestTargetOk, safeUrl } from "../../agent-computer/agentd/safe-url.ts";
 
 const TOKEN_TTL_MS = 5 * 60_000;
@@ -18,15 +22,19 @@ const BOUNDARY = "vyreframe";
 // ---- frames ----------------------------------------------------------------------------------------------------------------------------------------
 
 export interface Hub {
-  watch(onFrame: (jpeg: Buffer) => void): () => void;
+  /** `onPage` hears where the front tab is, and `onTabs` which tabs are open: at once when that is known, and after every change. */
+  watch(onFrame: (jpeg: Buffer) => void, onPage?: (p: PageAt) => void, onTabs?: (open: HubTab[]) => void): () => void;
+  /** Resolves once everybody who watches has heard which tabs are open and where the front one is now. */
+  tellPage(): Promise<void>;
   viewers(): number;
   lastFrameAt(): number | null;
   latest(): Buffer | null;
 }
 
 /** What the hub needs of a running browser: its tabs, the front one first, and a connection to one (over the browser's own DevTools pipe; no port). */
+export type HubTab = { id: string; url: string; title: string };
 export interface HubBrowser {
-  tabs(): Promise<Array<{ id: string }>>;
+  tabs(): Promise<HubTab[]>;
   attach(targetId: string): Promise<Cdp>;
 }
 
@@ -47,6 +55,11 @@ export interface HubOptions {
 /** Frames of the front tab of one browser. Starts when the first viewer comes, follows the front tab, and stops a few seconds after the last viewer leaves. */
 export function createScreencastHub(o: HubOptions): Hub {
   const watchers = new Set<(jpeg: Buffer) => void>();
+  const readers = new Set<(p: PageAt) => void>();
+  const listers = new Set<(open: HubTab[]) => void>();
+  let page: PageAt | null = null;
+  let open: HubTab[] = [];
+  let where: ReturnType<typeof followPage> | null = null;
   let last: Buffer | null = null;
   let lastAt: number | null = null;
   let conn: Cdp | null = null;
@@ -62,10 +75,8 @@ export function createScreencastHub(o: HubOptions): Hub {
     for (const w of watchers) w(jpeg);
   };
 
-  async function front(b: HubBrowser): Promise<{ id: string } | null> {
-    return (await b.tabs())[0] ?? null;
-  }
-
+  /** How long a tab may take to answer: no other look at the tabs starts before that. */
+  const ANSWER_MS = 5000;
   async function attach(b: HubBrowser, t: { id: string }): Promise<void> {
     conn?.close();
     const c = await b.attach(t.id);
@@ -76,41 +87,63 @@ export function createScreencastHub(o: HubOptions): Hub {
       if (typeof data === "string") push(Buffer.from(data, "base64"));
       c.send("Page.screencastFrameAck", { sessionId: p["sessionId"] }).catch(() => undefined);
     });
-    await c.send("Page.enable");
+    const mine = followPage(c, (p) => {
+      if (conn !== c) return;
+      page = p;
+      for (const f of readers) f(p);
+    }, log);
+    await c.send("Page.enable", {}, ANSWER_MS);
+    where = mine;
+    void mine.read();
     await c.send("Page.startScreencast", {
       format: "jpeg",
       quality: o.quality ?? 60,
       maxWidth: o.width ?? 1280,
       maxHeight: o.height ?? 800,
       everyNthFrame: 1,
-    });
-    // A page that is not changing sends no frame: give the viewer the picture as it is now.
+    }, ANSWER_MS);
+    // A page that is not changing sends no frame: give the viewer the picture as it is now. Nothing waits for it: of a page that is never drawn there is none, and the next look at the tabs comes after this.
+    c.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: o.quality ?? 60 }).then(
+      (shot) => {
+        if (conn === c) push(Buffer.from(shot.data, "base64"));
+      },
+      () => undefined, // the next frame will do
+    );
+  }
+
+  /** Look which tabs are open: tell it when that changed (or `again`), and follow the front one. */
+  async function look(again: boolean): Promise<void> {
     try {
-      const shot = await c.send<{ data: string }>("Page.captureScreenshot", {
-        format: "jpeg",
-        quality: o.quality ?? 60,
-      });
-      push(Buffer.from(shot.data, "base64"));
-    } catch {
-      /* the next frame will do */
+      const b = o.chrome();
+      const now = (await b?.tabs()) ?? [];
+      // no tabs is what a list that could not be read looks like too
+      if (!b || now.length === 0 || watchers.size === 0) return;
+      const changed = JSON.stringify(now) !== JSON.stringify(open);
+      open = now;
+      if (changed || again) for (const f of listers) f(open);
+      if (now[0]!.id !== target || conn === null) await attach(b, now[0]!);
+    } catch (e) {
+      log(`screencast: ${e instanceof Error ? e.message : "failed"}`);
+      conn?.close();
+      conn = null;
+      target = null;
     }
   }
+  // one look at a time: two would open two connections to the same tab
+  let looked: Promise<void> = Promise.resolve();
+  const lookNow = (again: boolean): Promise<void> => (looked = looked.then(() => look(again)));
 
   async function run(gen: number): Promise<void> {
     while (gen === generation && watchers.size > 0) {
       try {
-        const b = o.chrome();
-        if (b === null) {
+        if (o.chrome() === null) {
           await o.wake();
           continue;
         }
-        const t = await front(b);
-        if (t && (t.id !== target || conn === null)) await attach(b, t);
       } catch (e) {
         log(`screencast: ${e instanceof Error ? e.message : "failed"}`);
-        conn = null;
-        target = null;
       }
+      await lookNow(false);
       await sleep(700);
     }
   }
@@ -123,11 +156,16 @@ export function createScreencastHub(o: HubOptions): Hub {
     conn?.close();
     conn = null;
     target = null;
+    page = null;
+    where = null;
+    open = [];
   };
 
   return {
-    watch(onFrame) {
+    watch(onFrame, onPage, onTabs) {
       watchers.add(onFrame);
+      if (onPage) readers.add(onPage);
+      if (onTabs) listers.add(onTabs);
       o.activity?.();
       if (stopTimer) {
         clearTimeout(stopTimer);
@@ -138,11 +176,19 @@ export function createScreencastHub(o: HubOptions): Hub {
         loop = run(generation);
       }
       if (last) onFrame(last);
+      if (page) onPage?.(page);
+      if (open.length > 0) onTabs?.(open);
       return () => {
         watchers.delete(onFrame);
+        if (onPage) readers.delete(onPage);
+        if (onTabs) listers.delete(onTabs);
         o.activity?.();
         if (watchers.size === 0 && !stopTimer) stopTimer = setTimeout(stop, o.lingerMs ?? 3000);
       };
+    },
+    tellPage: async () => {
+      await lookNow(true);
+      await where?.read();
     },
     viewers: () => watchers.size,
     lastFrameAt: () => lastAt,
@@ -238,7 +284,8 @@ export function createCdpInput(page: () => Promise<Cdp>): Input {
           } else throw new Error(`I do not know the key ${name}`);
         } else if (op === "type") {
           await c.send("Input.insertText", { text: String(req["text"] ?? "") });
-        } else throw new Error("I do not know that input");
+        } else if (op === "go") await goTo(c, req["go"] as Go);
+        else throw new Error("I do not know that input");
         return at;
       } finally {
         c.close();
@@ -253,6 +300,8 @@ export function createCdpInput(page: () => Promise<Cdp>): Input {
 export interface ViewOf {
   hub: Hub;
   input: Input;
+  /** Open, use or close a tab for the person who has the controls. */
+  tab: MakeTabMove;
   takenOver(): boolean;
   /** Something the person did (counts, never what they typed), for the audit. */
   onInput(e: Record<string, unknown>): void;
@@ -362,10 +411,14 @@ export function startViewServer(d: ViewDeps): ViewServer {
     viewers += 1;
     count(keyOf(got), 1);
     if (got.personId) d.seen?.(got.profileId, got.personId);
-    const stop = view.hub.watch((jpeg) => {
-      ws.send(jpeg);
-    });
+    const stop = view.hub.watch(
+      (jpeg) => ws.send(jpeg),
+      (p) => ws.send(JSON.stringify({ t: "page", ...(view.takenOver() ? p : forWatcher(p)) })),
+      (open) => ws.send(JSON.stringify({ t: "tabs", tabs: (view.takenOver() ? tabsAt : tabsForWatcher)(open) })),
+    );
+    let gone = false;
     ws.onClose(() => {
+      gone = true;
       stop();
       viewers -= 1;
       count(keyOf(got), -1);
@@ -385,6 +438,10 @@ export function startViewServer(d: ViewDeps): ViewServer {
         dx?: number;
         dy?: number;
         text?: string;
+        to?: string;
+        url?: string;
+        do?: string;
+        id?: string;
       };
       try {
         m = JSON.parse(data);
@@ -411,15 +468,23 @@ export function startViewServer(d: ViewDeps): ViewServer {
       else if (m.t === "scroll") req2 = { op: "scroll", dx: Number(m.dx ?? 0), dy: Number(m.dy ?? 0) };
       else if (m.t === "type" && typeof m.text === "string" && m.text.length <= 2000)
         req2 = { op: "type", text: m.text };
-      if (!req2) {
+      const go = m.t === "go" ? goOf(m) : null;
+      if (go) req2 = { op: "go", go };
+      const tab = m.t === "tab" ? tabMoveOf(m) : null;
+      if (!req2 && !tab) {
         ws.send(JSON.stringify({ t: "refused", seq, reason: "I do not know that input." }));
         return;
       }
-      view.input.call(req2).then(
-        (p) => {
-          // What the person typed is not written down: a count for text, and a key's name only when it is a named key (Enter, Tab), never a letter.
-          const what =
-            m.t === "type"
+      const done: Promise<Partial<Pointer>> = tab ? view.tab(tab, () => !gone).then(() => ({})) : view.input.call(req2!);
+      done.then(
+        async (p) => {
+          if (go || tab) await view.hub.tellPage();
+          // What the person typed is not written down: a count for text, and a key's name only when it is a named key (Enter, Tab), never a letter. An address is typed too: only that they went somewhere.
+          const what = tab
+            ? { do: tab.do }
+            : go
+            ? { to: go.to }
+            : m.t === "type"
               ? { chars: m.text?.length }
               : m.t === "key"
                 ? { down: m.down === true, ...(String(m.name).length > 1 ? { name: m.name } : {}) }

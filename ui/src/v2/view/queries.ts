@@ -13,6 +13,9 @@ export type Queries = SignQueries & {
   "file.accept": Q<{ file: string; n: number }, { ok: true }>;
   "file.leave": Q<{ file: string; n: number }, { ok: true }>;
   "file.undo": Q<{ file: string; n: number }, { ok: true }>;
+  // typing in a Google file goes to Google: a Doc's line, a Sheet's cell
+  "file.gline": Q<{ file: string; find: string; replace: string; key: string }, { replaced?: number }>;
+  "file.gcell": Q<{ file: string; range: string; value: string; key: string }, { ok: true }>;
   "file.restore": Q<{ file: string; version: number; vid?: string }, { ok: true }>;
   "file.say": Q<{ file: string; name: string; text: string; marked?: string; by?: string; key: string }, { agentId: string; name: string; thread: string; seq?: number }>;
   // what the asked agent said after our message

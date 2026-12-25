@@ -1,13 +1,18 @@
 // Files on the Forum screen: choosing them, showing a photo, and saving any other file. The bytes come from forum.file, which asks who may read the post each time.
 import { esc } from "../esc.ts";
+import { PICTURE, sizeWords } from "../file-chips.ts";
+import type { Chip } from "../file-chips.ts";
 import type { FileMeta, Picked, Queries } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
 
 export const MOST = 4;
 const TOGETHER = 3 * 1024 * 1024;
-const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
 
-export const size = (n: number): string => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** What waits to be posted, as the shared chips take it. */
+export const chipOfPicked = (p: Picked): Chip => {
+  const kind = /\.(png|jpe?g|gif|webp)$/i.exec(p.name)?.[1]?.toLowerCase();
+  return { name: p.name, size: p.size, ...(kind ? { src: `data:image/${kind === "jpg" ? "jpeg" : kind};base64,${p.data}` } : {}) };
+};
 
 /** What a post shows of its files: photos as photos, everything else by name. */
 export function filesHtml(postId: string, files: FileMeta[] | undefined): string {
@@ -17,7 +22,7 @@ export function filesHtml(postId: string, files: FileMeta[] | undefined): string
     .map((f) =>
       f.image
         ? `<img class="f-pic" ${at(f)} alt="${esc(f.name)}">`
-        : `<button class="f-file" data-a="save" ${at(f)} title="Download"><b>${esc(f.name)}</b><span>${esc(size(f.size))}</span></button>`,
+        : `<button class="f-file" data-a="save" ${at(f)} title="Download"><b>${esc(f.name)}</b><span>${esc(sizeWords(f.size))}</span></button>`,
     )
     .join("")}</div>`;
 }

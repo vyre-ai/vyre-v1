@@ -134,6 +134,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           box?.setSelectionRange(u.draft.length, u.draft.length);
           break;
         }
+        case 'file-line':
+          h.ctx().onOpen({ kind: 'file', id: b.dataset['id'] ?? '' });
+          break;
         case 'space':
           u.navOpen = !u.navOpen;
           if (u.navOpen) u.meOpen = false;
@@ -175,9 +178,15 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         }
         case 'retry': {
           const thread = h.ctx().id ?? '';
-          b.setAttribute('disabled', '');
+          const key = 'r' + (b.dataset['turn'] ?? '');
+          if (u.open[key]) break;
+          u.open[key] = true;
+          const back = (): void => { u.open[key] = false; render(); };
+          render();
           // the failure goes when it is tried again: read the chat at once rather than at the next change
           void h.ctx().data.act('phone.retry', { turn: b.dataset['turn'] ?? '' })
+            // a press the server dropped starts nothing and says nothing: the button comes back
+            .then(() => void h.ctx().later(20_000, back))
             .then(() => h.ctx().data.get('phone.thread', { id: thread }))
             .then((t) => {
               u.note = '';
@@ -185,7 +194,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
               render();
             }, (e: unknown) => {
               u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
-              render();
+              back();
             });
           break;
         }

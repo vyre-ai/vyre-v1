@@ -44,6 +44,8 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   const id = typeof t.id === "string" ? t.id : "";
   if (kind === "back") return "back";
   if (kind === "home") return PHONE_HOME;
+  // "Chats" is the search screen, listing chats alone
+  if (kind === "chats") return own("find", "chats");
   // a chat of no project is the phone's own thread screen, under "c"
   if (kind === "chat") return id ? own("thread", `c:${id}`) : null;
   if (kind === "files" || kind === "data" || kind === "library") return { surface: kind, view: "", id };

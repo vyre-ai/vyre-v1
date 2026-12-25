@@ -113,5 +113,5 @@ test("the live address, waking, and names that are not ours pass straight throug
 test("every name the surface asks is mapped, to a capability that exists in the client", () => {
   assert.deepEqual(Object.keys(maps.get!).sort(), ["work.list", "work.state", "work.term"]);
   assert.deepEqual(Object.keys(maps.stream!), ["work.frames", "work.term.live"]);
-  assert.deepEqual(Object.keys(maps.act!).sort(), ["work.close", "work.control", "work.new", "work.reload", "work.restore", "work.signin", "work.term.input", "work.wake"]);
+  assert.deepEqual(Object.keys(maps.act!).sort(), ["work.close", "work.control", "work.new", "work.signin", "work.term.input", "work.wake"]);
 });

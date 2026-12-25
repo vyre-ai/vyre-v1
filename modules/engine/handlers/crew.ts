@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { EngineCtx } from "../projections.ts";
 import { agentDisplay } from "../agent-names.ts";
+import { shortName } from "../../../lib/words/agent-name.ts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -342,7 +343,7 @@ async function makeMate(
   ctx: EngineCtx,
   o: { threadId: string; projectId?: string; name?: string; brief: string; taken: number },
 ): Promise<{ agentId: string; name: string }> {
-  const base = (o.name?.trim() || MATE_NAMES[o.taken % MATE_NAMES.length]!).slice(0, 40);
+  const base = shortName(o.name ?? "", 40) || MATE_NAMES[o.taken % MATE_NAMES.length]!;
   const role = o.brief.replace(/\s+/g, " ").slice(0, 200);
   for (const name of [base, `${base} ${o.threadId.slice(-4)}`]) {
     try {

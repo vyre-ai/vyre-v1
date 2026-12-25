@@ -16,7 +16,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.delete](../capabilities/agents.delete.md): Move an agent to Trash (its folder and memory follow the folder rules)
 - [agents.delete_for_good](../capabilities/agents.delete_for_good.md): Delete an agent in Trash for good: its memory, its one-to-one chats, its computer, its folder, its access and what it ran are erased; what others built that names it asks them to choose another agent. Not an Assistant
 - [agents.delete_preview](../capabilities/agents.delete_preview.md): What deleting this agent for good would remove, with real counts, and what made by others names it and needs someone
-- [agents.draft](../capabilities/agents.draft.md): Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing
+- [agents.draft](../capabilities/agents.draft.md): Draft a role, team and first duties for a new agent from one sentence, and name close ones. Makes nothing
 - [agents.erased](../capabilities/agents.erased.md): The agents deleted for good, by the name they had, for the places that still show what they said (a chat or channel shows the name with a quiet deleted mark). Never a person's Assistant
 - [agents.exists](../capabilities/agents.exists.md): Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them
 - [agents.fresh_start.move_files](../capabilities/agents.fresh_start.move_files.md): Bring every file people kept in an agent's folder to one folder per person, before the agents go. The same people can open them afterwards. Only the owner may do it; pressing again finishes a move that stopped
@@ -25,9 +25,9 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.guide.get](../capabilities/agents.guide.get.md): The Vyre agent guide (.vyre/guide.md): version and text, rewritten by app updates, loaded into every chat before VYRE.md
 - [agents.instruction.append](../capabilities/agents.instruction.append.md): Make a lesson an instruction: one line added to the agent's AGENT.md under Lessons from corrections, as a new version with an inline Undo; needs Edit on the agent
 - [agents.instruction.list](../capabilities/agents.instruction.list.md): The things a person taught an agent by correcting it, one line each
-- [agents.instruction.remove](../capabilities/agents.instruction.remove.md): Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent
+- [agents.instruction.remove](../capabilities/agents.instruction.remove.md): Take back one taught line, as a new AGENT.md version with Undo; needs Edit
 - [agents.limits.get](../capabilities/agents.limits.get.md): Effective limits of an agent: agent.toml capped by Space caps
-- [agents.line](../capabilities/agents.line.md): An agent and every maker above it, with the money limit on each, for the server that adds up what a family of helpers spends
+- [agents.line](../capabilities/agents.line.md): An agent and its makers with each money limit, for adding up what helpers spend
 - [agents.list](../capabilities/agents.list.md): List agents you are in or that are shared with you (admins may toggle All in the Space)
 - [agents.memory_key.get](../capabilities/agents.memory_key.get.md): The Vault handle that pays for an agent memory upkeep, for the memory module and the nightly job (the server reads it without seeing the agent page)
 - [agents.next](../capabilities/agents.next.md): Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only
@@ -49,7 +49,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
 - [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"
 - [agents.routines.list](../capabilities/agents.routines.list.md): Routines of an agent (schedules set by the owner)
-- [agents.set_chief](../capabilities/agents.set_chief.md): Make one of your own agents your Chief of Staff: it becomes private to you, and the former one stays private without the role
+- [agents.set_chief](../capabilities/agents.set_chief.md): Make your own agent your private Chief of Staff; the former one stays private
 - [agents.set_owner](../capabilities/agents.set_owner.md): Hand an agent to another active person: its home folder and the agent change owner with it and the previous owner keeps nothing on them
 - [agents.share_class](../capabilities/agents.share_class.md): How an agent is shared, for the modules that decide who may watch its work (its browser): private to its person (an Assistant or an outside agent), personal (shared with nobody), shared with named people, or with the whole Space. Only for an agent the caller can see
 - [agents.snapshot.take](../capabilities/agents.snapshot.take.md): Take the file snapshot a run uses; changes to the files apply between runs
@@ -108,7 +108,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [skills.grant](../capabilities/skills.grant.md): Give an agent use, edit or manage of a skill, or take it back (level null). Use puts it in the agent's list; edit lets it save versions; manage lets it share the skill on
 - [skills.grants](../capabilities/skills.grants.md): Who owns a skill and which agents hold it, at what level
 - [skills.history](../capabilities/skills.history.md): The versions of a skill, newest first, each with who saved it and what changed
-- [skills.list](../capabilities/skills.list.md): Skills a chat with this agent can load: Vyre built-in, the Space library and the agent own skills/ folder, one line each. Two with one name are both listed, the one not used marked shadowedBy; a broken one is marked broken. With no agentId, the Space library and built-in ones
+- [skills.list](../capabilities/skills.list.md): Skills a chat with this agent can load: built-in, the Space library and its own skills/ folder, one line each. Of two with one name the unused is marked shadowedBy; a broken one, broken. No agentId: library and built-in
 - [skills.load](../capabilities/skills.load.md): Load the full text of one skill by name (SKILL.md body and its supporting files); agent skills win over Space ones, Space ones over built-in
 - [skills.members](../capabilities/skills.members.md): Console: the skills each member keeps for themselves, by name only; contents only of the ones they shared
 - [skills.mine.add](../capabilities/skills.mine.add.md): Add a skill for yourself and your agents (Mine), or replace one of yours. A name already taken is kept, and this one is renamed with its source

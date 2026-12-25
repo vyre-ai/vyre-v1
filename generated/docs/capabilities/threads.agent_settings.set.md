@@ -1,6 +1,6 @@
 # threads.agent_settings.set
 
-Set how and when one agent answers in one chat: mode lead (answers everything), listen (when tagged) or quiet (listening, posts only when poked); when always, topics or hours; topics, hours and style (short or full). A tag or a poke still reaches an agent that is not quiet
+How and when one agent answers in one chat: mode lead (all), listen (when tagged) or quiet (only when poked); when always, topics or hours; topics, hours, style (short or full). A tag or poke still reaches one not quiet
 
 | | |
 |---|---|

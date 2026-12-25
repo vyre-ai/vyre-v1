@@ -11,7 +11,7 @@ import type { ErrorCode } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
 import { fail as hostFail } from "../../../host/src/routes/errors.ts";
 import { peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
-import { anyClosed, closedDetails, membersIn, notOpen } from "../../../lib/closed-words.ts";
+import { anyClosed, closedDetails, membersIn, notOpen, theirsToGive } from "../../../lib/closed-words.ts";
 
 export const KINDS = [
   "agent",
@@ -474,7 +474,7 @@ async function refuseClosedWords(ctx: Ctx, ref: string): Promise<void> {
   if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined || place === undefined) return;
   const reads = peekReads(place, ctx.principal.id, ctx.actingFor).filter((r) => r.id !== ref);
   if (await anyClosed(ctx, reads, membersIn(ctx), ctx.actingFor))
-    fail(ctx, "validation.precondition_failed", notOpen("in the company, so no template was saved"), closedDetails(!reads.some((r) => r.others)));
+    fail(ctx, "validation.precondition_failed", notOpen("in the company, so no template was saved"), closedDetails(await theirsToGive(ctx, reads, ctx.actingFor)));
 }
 
 async function save(ctx: Ctx, input: unknown): Promise<{ template: TemplateRow }> {

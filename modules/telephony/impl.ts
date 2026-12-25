@@ -29,6 +29,7 @@ export const handlers: Record<string, Handler> = {
   "telephony.voice_token": (ctx, i) => h.voiceToken(ctx, i),
   "telephony.send_sms": (ctx, i) => h.sendSms(ctx, i),
   "telephony.sms.list": (ctx, i) => h.smsList(ctx, i),
+  "telephony.sms.file": (ctx, i) => h.smsFile(ctx, i),
   "telephony.sms.erase": (ctx, i) => h.smsErase(ctx, i),
   "telephony.call.erase": (ctx, i) => h.callErase(ctx, i),
   "telephony.ingest_voice": (ctx, i) => h.ingestVoice(ctx, i),

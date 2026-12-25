@@ -53,6 +53,10 @@ const ALLOW: Record<string, string> = {
     "a picture of a PowerPoint file: an object address made on this page from the file's own bytes (URL.createObjectURL in places/files/viewer/office.ts), never a Space blob address",
   "ui/src/v2/forum/files.ts":
     "a photo on a Forum post: a data address made from the bytes forum.file returns after asking who may read the post now, never a Space blob address",
+  "ui/src/v2/file-chips.ts":
+    "a small picture of a file waiting to be sent: an object address made on this page from that file (URL.createObjectURL), or a data address made from forum.file's bytes (forum/files.ts), never a Space blob address",
+  "ui/src/v2/phone/threads.ts":
+    "a picture sent with a chat message: a data address the chat's own read made from the file's bytes (picture() in room/live.ts), never a Space blob address",
   "ui/src/v2/welcome/frame.ts":
     "the photo the person just picked on this device: an object address made on this page from that file (URL.createObjectURL), never a Space blob address",
 };

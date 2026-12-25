@@ -401,6 +401,8 @@ export function createSampleData(): SampleData {
               return { ok: true };
             case "room.lead":
               return { ok: true };
+            case "room.viewing":
+              return { ok: true };
             case "room.seen": {
               const v = view(i["thread"]);
               delete v.since;
@@ -422,7 +424,7 @@ export function createSampleData(): SampleData {
 }
 
 const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "chatmenu.me", "chatmenu.channels", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.full", "room.composer", "room.people", "room.last"];
-const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.retry", "room.pause", "room.resume", "room.goal.start"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

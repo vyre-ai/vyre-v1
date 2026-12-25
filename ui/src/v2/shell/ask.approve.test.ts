@@ -127,3 +127,27 @@ t("a single ask has no '1 of 1'", () =>
     },
     { reads: { "shell.asks": [ASKS[0]] } },
   ));
+
+const goes = (line: string, body: string) => ({ line, body });
+const OPENED = [{ ...ASKS[0], goes: goes("The new agent: Bookkeeper", "Match every bill.\n".repeat(60)) }, ASKS[1], { ...ASKS[0], id: "t3", goes: goes("The new agent: Scout", "Finds customers") }];
+t("the words a person opened on a card stay open, where they were read, when the list changes under them", () =>
+  withShell(
+    async (h) => {
+      await h.page.click(".sg-need");
+      const fold = '.sg-tray .dcard[data-id="t1"] .x7-goes';
+      await h.page.click(`${fold} summary`);
+      await h.page.$eval(`${fold} > div`, (e) => { e.scrollTop = 60; });
+      await h.page.evaluate(() => { (document.querySelector(".sg-tray") as HTMLElement).dataset["old"] = "1"; });
+      await h.page.click('.sg-tray .dcard[data-id="t2"] [data-act="reject"]');
+      await h.page.waitForFunction(() => document.querySelectorAll(".sg-tray .dcard").length === 2);
+      assert.equal(await h.page.$$eval(".sg-tray[data-old]", (e) => e.length), 0, "the list was drawn again");
+      assert.deepEqual(await h.page.$$eval(".sg-tray .x7-goes", (e) => e.map((d) => (d as HTMLDetailsElement).open)), [true, false], "only the opened one is open");
+      assert.equal(await h.page.$eval(`${fold} > div`, (e) => e.scrollTop), 60, "still at the line being read");
+      await h.page.click('.sg-tray .dcard[data-id="t3"] [data-act="reject"]');
+      await h.page.waitForFunction(() => document.querySelectorAll(".sg-tray .dcard").length === 1);
+      assert.equal(await h.page.$eval(fold, (e) => (e as HTMLDetailsElement).open), true);
+      await h.page.click(`${fold} summary`);
+      assert.equal(await h.page.$eval(fold, (e) => (e as HTMLDetailsElement).open), false, "a second press closes it");
+    },
+    { reads: { "shell.asks": OPENED, "test.push shell.decide.reject": { "shell.asks": [OPENED[0], OPENED[2]] }, "test.push shell.reject": { "shell.asks": [OPENED[0]] } } },
+  ));

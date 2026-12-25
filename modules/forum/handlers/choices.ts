@@ -31,6 +31,7 @@ export function choicesOut(ctx: ForumCtx, postId: string) {
 
 export async function choose(ctx: ForumCtx, input: { postId: string; choice: number; on?: boolean }) {
   const r: PostRow = await visible(ctx, input.postId);
+  if (ctx.principal.kind === "agent" && r.author_kind === "agent" && r.author_id === ctx.principal.id) raise(ctx, "permission.no_grant", "This is your own question. Someone else picks the answer.");
   const offered = choicesOut(ctx, r.id);
   if (!offered?.[input.choice]) raise(ctx, "validation.bad_input", "That is not one of the choices.");
   if (input.on === false) ctx.db.run("DELETE FROM forum_pick WHERE post_id = ? AND by_id = ? AND choice = ?", r.id, ctx.principal.id, input.choice);

@@ -26,7 +26,7 @@ export const maps: LiveMaps = {
       input: () => ({}),
       out: (raw): AppCard[] => list(rec(raw)["sites"]).map((x) => {
         const kind = str(x["kind"]), hosted = kind === "site" || kind === "artifact", addr = host(str(x["productionUrl"]) || str(x["url"]) || str(x["stagingUrl"]));
-        return { id: str(x["siteId"]), name: str(x["name"]), by: str(x["owner"]) || "agent", byName: str(x["owner"]) || "An agent", for: addr, used: x["updatedAt"] ? "Updated " + at(num(x["updatedAt"])) : "", pic: kind === "site" ? "site" : kind === "app" ? "board" : "table", ...(hosted ? { host: true } : {}), ...(x["live"] === true ? { live: true } : {}), ...(addr ? { addr } : {}) } satisfies AppCard;
+        return { id: str(x["siteId"]), name: str(x["name"]), by: str(x["owner"]), byName: "", for: addr, used: x["updatedAt"] ? "Updated " + at(num(x["updatedAt"])) : "", pic: kind === "site" ? "site" : kind === "app" ? "board" : "table", ...(hosted ? { host: true } : {}), ...(x["live"] === true ? { live: true } : {}), ...(addr ? { addr } : {}) } satisfies AppCard;
       }),
     },
     "site.get": {
@@ -34,8 +34,9 @@ export const maps: LiveMaps = {
       input: (i) => ({ siteId: siteId(i) }),
       out: (raw, i): Site => {
         const s = rec(rec(raw)["site"]), addr = host(str(s["productionUrl"]) || str(s["url"])), id = siteId(i);
+        const live = s["live"];
         // one deploy is all one capability tells: the list of deploys, the preview, the variables and the logs line are gaps (GAPS.md)
-        return { id, name: str(s["name"]), addr, kind: str(s["kind"]) === "app" ? "app" : "site", by: str(s["owner"]) || "agent", byName: str(s["owner"]) || "An agent", upDays: 0, since: s["updatedAt"] ? "on " + at(num(s["updatedAt"])) : "", cur: "current", deploys: [{ id: "current", n: 1, w: at(num(s["updatedAt"])), by: str(s["owner"]) || "An agent", t: "The version that is live" }], live: null, preview: null, previewAt: "", changes: [], failed: str(s["state"]) === "failed" ? { n: 1, w: at(num(s["updatedAt"])), step: "the build", why: "The build did not finish.", tried: "", kept: "The live version is unchanged." } : null, visits: [], visitsLine: "", logsLine: "Its logs are here.", vars: [], members: [] };
+        return { id, name: str(s["name"]), addr, kind: str(s["kind"]) === "app" ? "app" : "site", by: str(s["owner"]), byName: "", partial: true, ...(typeof live === "boolean" ? { isLive: live } : {}), upDays: 0, since: s["updatedAt"] ? "on " + at(num(s["updatedAt"])) : "", cur: "current", deploys: [{ id: "current", n: 1, w: at(num(s["updatedAt"])), by: "", t: "The version that is live" }], live: null, preview: null, previewAt: "", changes: [], failed: str(s["state"]) === "failed" ? { n: 1, w: at(num(s["updatedAt"])), step: "the build", why: "The build did not finish.", tried: "", kept: "The live version is unchanged." } : null, visits: [], visitsLine: "", logsLine: "Its logs are here.", vars: [], members: [] };
       },
     },
     "site.logs": {
@@ -46,13 +47,14 @@ export const maps: LiveMaps = {
     "outreach.get": {
       cap: "records.query",
       input: () => ({ type: "leads", limit: 400 }),
-      out: (raw): OutreachData => {
+      out: (raw, i): OutreachData => {
+        const now = num(rec(i)["now"]);
         const leads: Lead[] = list(rec(raw)["rows"]).map((r) => {
           const f = rec(r["fields"]), step = (STEPS as string[]).includes(str(f["step"])) ? (str(f["step"]) as Step) : "Ready";
           const last = num(f["lastTouch"]);
-          return { id: str(r["id"]), clinic: str(f["clinic"]) || str(f["name"]), person: str(f["person"]), role: str(f["role"]), city: str(f["city"]), tz: str(f["tz"]), step, touch: last ? Math.max(0, Math.round((num(r["updatedAt"]) - last) / 60000)) : null, email: str(f["email"]) === "Risky" ? "Risky" : "Verified", seats: num(f["seats"]), sentOn: "", ver: "Subject A", found: "" };
+          return { id: str(r["id"]), clinic: str(f["clinic"]) || str(f["name"]), person: str(f["person"]), role: str(f["role"]), city: str(f["city"]), tz: str(f["tz"]), step, touch: last && now ? Math.max(0, Math.round((now - last) / 60000)) : null, email: str(f["email"]) === "Risky" ? "Risky" : str(f["email"]) === "Verified" ? "Verified" : "", seats: num(f["seats"]), sentOn: "", ver: "", found: "" };
         });
-        return { deals: [], gates: {}, flow: { nodes: [], edges: [], rules: {}, options: {}, values: {} }, calendar: { days: [], sent: {}, huddles: [], today: 0 }, leads, replies: [], numbers: { days: [], dayN: [], total: 0, marks: { bars: [], vers: [], kinds: [] }, versions: [], kinds: [] }, sentToday: 0, nextSend: "", nowLabel: "" };
+        return { partial: true, deals: [], gates: {}, flow: { nodes: [], edges: [], rules: {}, options: {}, values: {} }, calendar: { days: [], sent: {}, huddles: [], today: 0 }, leads, replies: [], numbers: { days: [], dayN: [], total: 0, marks: { bars: [], vers: [], kinds: [] }, versions: [], kinds: [] }, sentToday: 0, nextSend: "", nowLabel: "" };
       },
     },
   },

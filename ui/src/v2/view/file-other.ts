@@ -32,9 +32,10 @@ export function otherHtml(f: ViewFile): string {
 
 /** The provider's own address for the file, when it has one. With none the page shows Download only. */
 export async function withLink(ctx: SurfaceCtx, f: ViewFile): Promise<ViewFile> {
-  if (!f.other) return f;
+  if (!f.other && !f.google) return f;
   const link = (await ctx.data.get("file.link", { id: f.id }).catch(() => null)) as { url: string; app: string } | null; // standard-ok: no address, no link
-  return link ? { ...f, other: { ...f.other, link } } : f;
+  if (!link) return f;
+  return f.google ? { ...f, google: { ...f.google, link } } : { ...f, other: { ...f.other!, link } };
 }
 
 async function download(el: HTMLElement, ctx: SurfaceCtx, f: ViewFile): Promise<void> {

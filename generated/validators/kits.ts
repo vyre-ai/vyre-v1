@@ -809,17 +809,17 @@ if ("channel" in o4796) lf(o4796["channel"], p + "/versions" + '/' + i4795 + "/c
 
 function e335_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8319 = v;
-const g8319 = typeOf(x8319);
-const b8319: string[] = []; lf(x8319, p, b8319, L0); if (b8319.length) e.push(...b8319);
-if (g8319 === "object") {
-if (g8319 === 'object') { const o8319 = x8319 as Record<string, unknown>;
-if (!("kitId" in o8319)) e.push(p + "/kitId" + ': required');
-if (!("version" in o8319)) e.push(p + "/version" + ': required');
-if (!("failures" in o8319)) e.push(p + "/failures" + ': required');
-if ("kitId" in o8319) lf(o8319["kitId"], p + "/kitId", e, L74);
-if ("version" in o8319) lf(o8319["version"], p + "/version", e, L1);
-if ("failures" in o8319) lf(o8319["failures"], p + "/failures", e, L2);
+const x8321 = v;
+const g8321 = typeOf(x8321);
+const b8321: string[] = []; lf(x8321, p, b8321, L0); if (b8321.length) e.push(...b8321);
+if (g8321 === "object") {
+if (g8321 === 'object') { const o8321 = x8321 as Record<string, unknown>;
+if (!("kitId" in o8321)) e.push(p + "/kitId" + ': required');
+if (!("version" in o8321)) e.push(p + "/version" + ': required');
+if (!("failures" in o8321)) e.push(p + "/failures" + ': required');
+if ("kitId" in o8321) lf(o8321["kitId"], p + "/kitId", e, L74);
+if ("version" in o8321) lf(o8321["version"], p + "/version", e, L1);
+if ("failures" in o8321) lf(o8321["failures"], p + "/failures", e, L2);
 }
 }
 }
@@ -827,15 +827,15 @@ if ("failures" in o8319) lf(o8319["failures"], p + "/failures", e, L2);
 
 function e337_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8320 = v;
-const g8320 = typeOf(x8320);
-const b8320: string[] = []; lf(x8320, p, b8320, L0); if (b8320.length) e.push(...b8320);
-if (g8320 === "object") {
-if (g8320 === 'object') { const o8320 = x8320 as Record<string, unknown>;
-if (!("kitId" in o8320)) e.push(p + "/kitId" + ': required');
-if (!("to" in o8320)) e.push(p + "/to" + ': required');
-if ("kitId" in o8320) lf(o8320["kitId"], p + "/kitId", e, L74);
-if ("to" in o8320) lf(o8320["to"], p + "/to", e, L1);
+const x8322 = v;
+const g8322 = typeOf(x8322);
+const b8322: string[] = []; lf(x8322, p, b8322, L0); if (b8322.length) e.push(...b8322);
+if (g8322 === "object") {
+if (g8322 === 'object') { const o8322 = x8322 as Record<string, unknown>;
+if (!("kitId" in o8322)) e.push(p + "/kitId" + ': required');
+if (!("to" in o8322)) e.push(p + "/to" + ': required');
+if ("kitId" in o8322) lf(o8322["kitId"], p + "/kitId", e, L74);
+if ("to" in o8322) lf(o8322["to"], p + "/to", e, L1);
 }
 }
 }
@@ -843,17 +843,17 @@ if ("to" in o8320) lf(o8320["to"], p + "/to", e, L1);
 
 function e338_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8321 = v;
-const g8321 = typeOf(x8321);
-const b8321: string[] = []; lf(x8321, p, b8321, L0); if (b8321.length) e.push(...b8321);
-if (g8321 === "object") {
-if (g8321 === 'object') { const o8321 = x8321 as Record<string, unknown>;
-if (!("kitId" in o8321)) e.push(p + "/kitId" + ': required');
-if (!("from" in o8321)) e.push(p + "/from" + ': required');
-if (!("to" in o8321)) e.push(p + "/to" + ': required');
-if ("kitId" in o8321) lf(o8321["kitId"], p + "/kitId", e, L74);
-if ("from" in o8321) lf(o8321["from"], p + "/from", e, L1);
-if ("to" in o8321) lf(o8321["to"], p + "/to", e, L1);
+const x8323 = v;
+const g8323 = typeOf(x8323);
+const b8323: string[] = []; lf(x8323, p, b8323, L0); if (b8323.length) e.push(...b8323);
+if (g8323 === "object") {
+if (g8323 === 'object') { const o8323 = x8323 as Record<string, unknown>;
+if (!("kitId" in o8323)) e.push(p + "/kitId" + ': required');
+if (!("from" in o8323)) e.push(p + "/from" + ': required');
+if (!("to" in o8323)) e.push(p + "/to" + ': required');
+if ("kitId" in o8323) lf(o8323["kitId"], p + "/kitId", e, L74);
+if ("from" in o8323) lf(o8323["from"], p + "/from", e, L1);
+if ("to" in o8323) lf(o8323["to"], p + "/to", e, L1);
 }
 }
 }
@@ -861,17 +861,17 @@ if ("to" in o8321) lf(o8321["to"], p + "/to", e, L1);
 
 function e579_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8537 = v;
-const g8537 = typeOf(x8537);
-const b8537: string[] = []; lf(x8537, p, b8537, L0); if (b8537.length) e.push(...b8537);
-if (g8537 === "object") {
-if (g8537 === 'object') { const o8537 = x8537 as Record<string, unknown>;
-if (!("kitId" in o8537)) e.push(p + "/kitId" + ': required');
-if (!("what" in o8537)) e.push(p + "/what" + ': required');
-if (!("traceId" in o8537)) e.push(p + "/traceId" + ': required');
-if ("kitId" in o8537) lf(o8537["kitId"], p + "/kitId", e, L74);
-if ("what" in o8537) lf(o8537["what"], p + "/what", e, L1);
-if ("traceId" in o8537) lf(o8537["traceId"], p + "/traceId", e, L83);
+const x8539 = v;
+const g8539 = typeOf(x8539);
+const b8539: string[] = []; lf(x8539, p, b8539, L0); if (b8539.length) e.push(...b8539);
+if (g8539 === "object") {
+if (g8539 === 'object') { const o8539 = x8539 as Record<string, unknown>;
+if (!("kitId" in o8539)) e.push(p + "/kitId" + ': required');
+if (!("what" in o8539)) e.push(p + "/what" + ': required');
+if (!("traceId" in o8539)) e.push(p + "/traceId" + ': required');
+if ("kitId" in o8539) lf(o8539["kitId"], p + "/kitId", e, L74);
+if ("what" in o8539) lf(o8539["what"], p + "/what", e, L1);
+if ("traceId" in o8539) lf(o8539["traceId"], p + "/traceId", e, L83);
 }
 }
 }

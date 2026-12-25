@@ -36,6 +36,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "telephony.registration.submit": async (ctx) => { throw new VyreErr(notImplemented("telephony.registration.submit", ctx.trace)); },
   "telephony.send_sms": async (ctx) => { throw new VyreErr(notImplemented("telephony.send_sms", ctx.trace)); },
   "telephony.sms.erase": async (ctx) => { throw new VyreErr(notImplemented("telephony.sms.erase", ctx.trace)); },
+  "telephony.sms.file": async (ctx) => { throw new VyreErr(notImplemented("telephony.sms.file", ctx.trace)); },
   "telephony.sms.list": async (ctx) => { throw new VyreErr(notImplemented("telephony.sms.list", ctx.trace)); },
   "telephony.transfer": async (ctx) => { throw new VyreErr(notImplemented("telephony.transfer", ctx.trace)); },
   "telephony.voice_token": async (ctx) => { throw new VyreErr(notImplemented("telephony.voice_token", ctx.trace)); },

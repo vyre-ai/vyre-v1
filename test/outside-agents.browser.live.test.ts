@@ -38,7 +38,7 @@ test(
     try {
       await page.goto(claimOnEdge(space.claim!, web.origin));
       for (const [id, value] of [
-        ["claim-name", "Dana Wine"],
+        ["claim-name", "Dana Vale"],
         ["claim-username", "dana"],
         ["claim-password", "fixture password123"],
         ["claim-confirm", "fixture password123"],

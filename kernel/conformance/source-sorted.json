@@ -100,6 +100,7 @@
     "updates": "check history status",
     "vault": "exports.list folders.list generate health import_parse item.get item.history item.reveal item.usage items.list items.match login.check policy.get requests.get requests.list site_rules.list",
     "views": "get list",
+    "watchdog": "rules.list",
     "webhooks": "get list"
   },
   "handsOn": {
@@ -277,7 +278,7 @@
     "sync_types": "confirm_deletes create make_native pause resolve_conflict restore_field resume review_schema undo_push update",
     "talk": "ask_key configure connect session_end space.configure space.connect",
     "tasks": "act agent_on_it archive ask assign block create decide delegate delete dependencies.add dependencies.remove done_when escalate followers.add followers.remove held_revise links.add links.remove plan release restore review snooze still_answer submit take transition unarchive withdraw working_notes.delete working_notes.set",
-    "telephony": "answer call.attach_summary call.erase call.log_task decline dial hangup hold number.assign number.buy number.import number.release number.set_hours number.set_recording number.set_route record registration.refresh registration.submit send_sms sms.erase transfer",
+    "telephony": "answer call.attach_summary call.erase call.log_task decline dial hangup hold number.assign number.buy number.import number.release number.set_hours number.set_recording number.set_route record registration.refresh registration.submit send_sms sms.erase sms.file transfer",
     "templates": "install save",
     "terminal": "close give_back input interrupt job.start job.stop key.allow keys open open_server rename resize rules.set run stream take_over",
     "threads": "main settle_replies",

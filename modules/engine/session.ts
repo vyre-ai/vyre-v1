@@ -15,6 +15,7 @@ import {
   WIN_SSH_AGENT_PIPE,
   accessFromEnv,
   engineAccess,
+  projectKeeps,
   macDeveloperTools,
   ruleFromEnv,
 } from "../../sandbox/src/index.ts";
@@ -497,12 +498,14 @@ export function accessHere(
   const sock = Object.hasOwn(o, "sshAuthSock")
     ? o.sshAuthSock
     : (process.env["SSH_AUTH_SOCK"] ?? (platform === "win32" ? WIN_SSH_AGENT_PIPE : undefined));
+  const folders = asked.folders.filter((f) => fs.existsSync(f)).map(real);
   const access = engineAccess({
     where: asked.where,
     home: o.home ?? os.homedir(),
     dataDir: data,
     platform,
-    folders: asked.folders.filter((f) => fs.existsSync(f)).map(real),
+    folders,
+    ...(asked.where === "own" && platform !== "win32" ? { projects: projectKeeps(folders) } : {}),
     own,
     toolbox,
     ...(asked.where === "own" && sock ? { sshAuthSock: sock } : {}),

@@ -6,7 +6,7 @@ Requires: nothing.
 
 ## Capabilities (21)
 
-- [license.activate](../capabilities/license.activate.md): Activate this Space with a license code from Vyre (sends only the code, the Space's public key, the seat count and the version)
+- [license.activate](../capabilities/license.activate.md): Activate this Space with a Vyre license code (sends code, public key, seats, version)
 - [license.install](../capabilities/license.install.md): Install a license file Vyre sent, for a Space that cannot reach Vyre
 - [license.status](../capabilities/license.status.md): The Space's license: state, who it is for, seats, when it ends, the notice to show, and what activation sends
 - [settings.contact.status](../capabilities/settings.contact.status.md): Whether my email and phone are verified, whether a code is waiting, and whether this Space can send one (no phone line: no Verify)

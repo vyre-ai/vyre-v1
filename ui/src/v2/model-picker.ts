@@ -30,11 +30,37 @@ const COMPANIES: Record<string, string> = { anthropic: "Anthropic", openai: "Ope
 export function companyOf(m: PickerModel): string {
   const slash = m.id.indexOf("/");
   const key = (slash > 0 ? m.id.slice(0, slash) : (m.provider ?? "")).replace(/^~/, "").toLowerCase();
-  return COMPANIES[key] ?? (key ? key[0]!.toUpperCase() + key.slice(1) : "Other");
+  if (COMPANIES[key]) return COMPANIES[key]!;
+  // an account added by its own address is filed under the name the person gave it
+  const word = key.replace(/^custom-/, "").replace(/^./, (c) => c.toUpperCase());
+  return (key.startsWith("custom-") ? word.replace(/-/g, " ") : word) || "Other";
 }
 
 const matches = (words: string[], text: string): boolean => words.every((w) => text.toLowerCase().includes(w));
-const highestFirst = (a: PickerModel, b: PickerModel): number => b.name.localeCompare(a.name, "en", { numeric: true, sensitivity: "base" });
+/** The version in a model's id: 5.6 in claude-opus-5-6, 4 in gpt-4o. A size (120b) or a date is not one. */
+function versionOf(m: PickerModel): number {
+  const found = /(?<![\d.])(\d{1,2})(?:[.-](\d{1,2}))?(?![\dbk])/i.exec(m.id);
+  return found ? Number(found[1]) + Number(found[2] ?? 0) / 100 : 0;
+}
+const SMALL = /(?:^|[/_ .-])(?:mini|nano|lite|small|tiny|instant|haiku|flash-lite)(?:$|[_ .:-])/i;
+const LARGE = /(?:^|[/_ .-])(?:opus|pro|max|large|ultra)(?:$|[_ .:-])/i;
+const weight = (m: PickerModel): number => (SMALL.test(m.id) ? -1 : LARGE.test(m.id) ? 1 : 0);
+const highestFirst = (a: PickerModel, b: PickerModel): number => versionOf(b) - versionOf(a) || b.name.localeCompare(a.name, "en", { numeric: true, sensitivity: "base" });
+const bestFirst = (a: PickerModel, b: PickerModel): number => Number(SMALL.test(a.id)) - Number(SMALL.test(b.id)) || versionOf(b) - versionOf(a) || weight(b) - weight(a) || highestFirst(a, b);
+
+/** The companies most people look for, in the order their best model is offered. */
+const KNOWN = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Meta", "Mistral"];
+
+/** Each company's best, then each company's second, and so on. */
+function bestOfEach(models: readonly PickerModel[]): PickerModel[] {
+  const rank = (title: string): number => (KNOWN.indexOf(title) + 1 || KNOWN.length + 1);
+  const by = new Map<string, PickerModel[]>();
+  for (const m of models) by.set(companyOf(m), [...(by.get(companyOf(m)) ?? []), m]);
+  const lists = [...by].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "en")).map(([, list]) => list.sort(bestFirst));
+  const out: PickerModel[] = [];
+  for (let i = 0; out.length < models.length; i++) for (const list of lists) if (list[i]) out.push(list[i]!);
+  return out;
+}
 
 function byCompany(models: readonly PickerModel[], row: (m: PickerModel) => Row): Group[] {
   const groups = new Map<string, PickerModel[]>();
@@ -42,19 +68,23 @@ function byCompany(models: readonly PickerModel[], row: (m: PickerModel) => Row)
   return [...groups].sort(([a], [b]) => a.localeCompare(b, "en")).map(([title, list]) => ({ title, rows: list.sort(highestFirst).map(row) }));
 }
 
-/** The one in use, then what was used lately, then the account's default, then the account's own order. */
+/** The one in use, then what was used lately, then the account's default. After that the account's own order when it names a default, else the best of each company. */
 function preferred(p: Picker): PickerModel[] {
   const by = new Map(p.models.map((m) => [m.id, m]));
   const lately = p.recent.filter((id) => id !== p.current && by.has(id)).slice(0, LATELY);
-  const ids = [p.current, ...lately, ...p.models.filter((m) => m.isDefault).map((m) => m.id), ...by.keys()];
+  const named = p.models.filter((m) => m.isDefault).map((m) => m.id);
+  const rest = named.length || p.models.length <= PLAIN ? [...by.keys()] : bestOfEach(p.models).map((m) => m.id);
+  const ids = [p.current, ...lately, ...named, ...rest];
   return [...new Set(ids)].flatMap((id) => by.get(id) ?? []);
 }
 
 export function arrangeModels(p: Picker): Arranged {
-  const row = (m: { id: string; name: string }): Row => ({ id: m.id, name: m.name, on: m.id === p.current });
+  const named = new Map<string, number>();
+  for (const m of p.models) named.set(m.name, (named.get(m.name) ?? 0) + 1);
+  const row = (m: PickerModel): Row => ({ id: m.id, name: (named.get(m.name) ?? 0) > 1 ? `${m.name} (${companyOf(m)})` : m.name, on: m.id === p.current });
   const search = p.models.length > PLAIN;
   const words = search ? p.find.toLowerCase().split(/\s+/).filter(Boolean) : [];
-  const extra = p.extra && matches(words, p.extra.name) ? [row(p.extra)] : [];
+  const extra = p.extra && matches(words, p.extra.name) ? [{ id: p.extra.id, name: p.extra.name, on: p.extra.id === p.current }] : [];
   if (words.length) {
     const found = p.models.filter((m) => matches(words, `${m.name} ${m.id} ${companyOf(m)}`));
     return { search, top: extra, groups: byCompany(found, row), more: false };

@@ -2,7 +2,7 @@
 // A person's own layer is only ever read for that person (the call acts for the asker). A memory that is slow, off or failing never holds a turn up: the turn runs without the lines.
 import { asksForWords, recallable } from "../../lib/recall-intent.ts";
 import { noteReads } from "../../host/src/seams/answer-reads.ts";
-import { behindQuote } from "../../host/src/seams/answer-kept.ts";
+import { behindQuote, perAsker } from "../../host/src/seams/answer-kept.ts";
 import type { TeamKnows } from "./team-knows.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
@@ -28,7 +28,7 @@ interface QuoteRow {
 function noteQuoted(input: TurnInput, quotes: readonly QuoteRow[]): void {
   const into = { thread: input.threadId, agent: input.agent.id, asker: input.asker };
   noteReads(into, quotes.map((q) => ({ type: "thread", id: q.threadId })), true);
-  noteReads(into, quotes.flatMap(behindQuote).map(({ type, id }) => ({ type, id })));
+  noteReads(into, quotes.flatMap(behindQuote).flatMap(perAsker).map(({ type, id, person, opened }) => ({ type, id, ...(opened && person === input.asker ? { opened } : {}) })));
 }
 
 /** The lines memory recalls for the message that caused this turn: facts from the pointer and the exact words of past chat lines, both as the asker; none for a wake, a resumed call or a message nobody wrote. */

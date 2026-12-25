@@ -26,6 +26,6 @@ test("navHtml renders all ten sections", () => {
 
 test("a section that only the app as it was can show is left out when it does not open here", () => {
   const html = navHtml(0, 48, () => null);
-  for (const gone of ["Chats", "Calendar", "Tasks"]) assert.doesNotMatch(html, new RegExp(`>${gone}<`), gone);
-  assert.match(html, />Files</);
+  for (const gone of ["Calendar", "Tasks"]) assert.doesNotMatch(html, new RegExp(`>${gone}<`), gone);
+  for (const kept of ["Chats", "Files"]) assert.match(html, new RegExp(`>${kept}<`), kept);
 });

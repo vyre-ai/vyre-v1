@@ -4,9 +4,10 @@
 import { esc } from "../esc.ts";
 import { normalizeStart, still, token } from "./start.ts";
 import { createHandlers } from "./handlers.ts";
+import { createLiveSlot } from "./liveslot.ts";
 import { createPointer } from "./pointer.ts";
-import { createLiveView } from "./liveview.ts";
 import type { LiveHandle } from "./liveview.ts";
+import { createRealTabs, createStripScroll } from "./tabs.ts";
 import { followTerm } from "./term-feed.ts";
 import { forget, keepState, keepTerm, seenState, seenTerm } from "./kept.ts";
 import { agentName, capOf as capOfV, face as faceV, listHtml as listHtmlV, mainHtml as mainHtmlV, pageHtml, stripHtml as stripHtmlV, termLinesHtml, typesIn } from "./html.ts";
@@ -33,8 +34,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let lastSig = "";
   let lastPage = "";
   let focusTerm = false;
-  let lv: { id: string; h: LiveHandle } | null = null;
-  const ui = { active: null as string | null, menu: false, sub: false, waking: null as string | null, note: "", taking: null as string | null, given: null as string | null, unsent: new Map<string, { count: number; hidden: boolean }>() };
+  const ui = { active: null as string | null, menu: false, waking: null as string | null, note: "", taking: null as string | null, given: null as string | null, back: null as string | null, unsent: new Map<string, { count: number; hidden: boolean }>() };
 
   const view = (): string => (ctx.view === "list" ? "list" : "work");
   const project = (): string => ctx.id ?? "calls";
@@ -48,10 +48,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** The state as the item in front has it: control is of that one tab or terminal, where the product says so. */
   const front = (): WorkState | null => {
     const t = cur();
-    const held = t && ui.given === t.id ? true : t?.held;
+    const held = t && ui.given === t.id ? true : t && ui.back === t.id ? false : t?.held;
     return state && held !== undefined && held !== state.control ? { ...state, control: held } : state;
   };
-  const vw = (): Vw => ({ state: front(), ui, cur: cur(), termView, listData });
+  const vw = (): Vw => ({ state: front(), ui, cur: cur(), real: real.of, termView, listData });
   const capOf = (t: Item | undefined) => capOfV(vw(), t);
   const face = (k: string | undefined, s: number, st: string): string => faceV(vw(), k, s, st);
   const stripHtml = (): string => stripHtmlV(vw());
@@ -79,38 +79,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!s) return "none";
     const t = cur();
     const cap = capOf(t);
-    return JSON.stringify([view(), ctx.theme, s.asleep, s.since, s.control, ui.active, ui.menu, ui.sub, ui.waking, ui.note, ui.taking, s.closed.map((c) => c.title + c.at), s.tabs.map((a) => [a.id, a.title, a.url, a.icon, a.agent, a.working, a.asleep, a.signin, a.page.kind, a.page.kind === "stand-in" ? a.page.page : ""]), s.terms.map((x) => [x.id, x.name, x.agent, x.running, x.minutes, x.finished]), cap ? [cap.face, cap.tone] : null, cap ? 1 : 0]);
+    return JSON.stringify([view(), ctx.theme, s.asleep, s.since, s.control, ui.active, ui.menu, ui.waking, ui.note, ui.taking, s.tabs.map((a) => [a.id, real.of(a.id), a.title, a.url, a.icon, a.agent, a.working, a.asleep, a.signin, a.page.kind, a.page.kind === "stand-in" ? a.page.page : ""]), s.terms.map((x) => [x.id, x.name, x.agent, x.running, x.minutes, x.finished]), cap ? [cap.face, cap.tone] : null, cap ? 1 : 0]);
   };
 
   const liveFor = (t: Item | undefined): LiveHandle | null => {
-    const control = !!front()?.control;
-    if (!state || state.asleep || !t || !t.web || t.page.kind !== "live" || ui.waking === t.id) {
-      if (lv) {
-        lv.h.dispose();
-        lv = null;
-      }
-      return null;
-    }
-    if (lv && lv.id !== t.id) {
-      lv.h.dispose();
-      lv = null;
-    }
-    if (!lv) {
-      const id = t.id;
-      lv = {
-        id,
-        h: createLiveView({
-          control,
-          stream: (control, on) => ctx.data.stream("work.frames", { project: project(), tab: id, control }, on),
-          note: (text) => {
-            ui.note = text;
-            paint();
-          },
-        }),
-      };
-    }
-    lv.h.setControl(control);
-    return lv.h;
+    if (state && !state.asleep && t && t.web && t.page.kind === "live" && ui.waking !== t.id) return live.show(t.id, !!front()?.control);
+    live.drop();
+    return null;
   };
 
   const full = (): void => {
@@ -121,19 +96,25 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const was = q<HTMLInputElement>("[data-in=term]");
     const wasFor = was?.dataset["term"];
     line.keep(was);
+    live.address.keep();
+    scroll.keep();
     const caret = was?.matches(":focus") && wasFor === ui.active ? [was.selectionStart, was.selectionEnd] : null; // someone is typing: the cursor, or what is selected, goes back as it was
-    if (lv) lv.h.el.remove();
+    const shown = live.now();
+    const inPage = !!shown && shown.el === document.activeElement; // the keyboard is in the page: it stays there
+    shown?.el.remove();
     if (view() === "list") el.innerHTML = listHtml(); // standard-ok: markup from html.ts, every value esc()'d there
     else if (!state) el.innerHTML = `<div class="w-root">${failed ? FAILED : heard ? '<div class="w-asleep"><p>Nothing to show here yet</p></div>' : ""}</div>`; // standard-ok: fixed words, no value in it
     else el.innerHTML = `<div class="w-root" data-wid="${esc(project())}">${stripHtml()}${mainHtml()}</div>`; // standard-ok: markup from html.ts, every value esc()'d there
     if (view() === "list" || !state) return;
     fold();
+    scroll.put();
     const t = cur();
     const h = liveFor(t);
     const g = q(".w-pg");
     if (h && g) {
       g.classList.add("g-live");
       g.appendChild(h.el);
+      if (inPage) h.el.focus({ preventScroll: true });
     } else if (g) g.scrollTop = pgTop;
     lastPage = t && t.web && t.page.kind === "stand-in" ? pageHtml(t) : "";
     const out = q(".g-tout");
@@ -148,6 +129,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         focusTerm = false;
       }
     }
+    live.address.put();
     pointer.place(false);
   };
 
@@ -193,6 +175,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     } else patch();
   };
 
+  const real = createRealTabs(paint);
+  const scroll = createStripScroll(el);
   const pointer = createPointer({ root: el, vw, face, quiet: () => still(start()) });
 
   /* ---------- data in ---------- */
@@ -234,10 +218,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (a) ui.active = a.id;
     }
     if (token(st, "term") && s.terms[0]) ui.active = s.terms[0].id;
-    if (token(st, "closed")) {
-      ui.menu = true;
-      ui.sub = true;
-    }
     if (token(st, "done")) ui.active = s.terms.find((x) => x.id === "x1")?.id ?? ui.active;
     if (token(st, "sleeptab")) {
       const z = s.tabs.find((a) => a.asleep);
@@ -272,16 +252,25 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       return paint();
     }
     if (!find(ui.active)) ui.active = items()[0]?.id ?? null;
+    real.keep(state.tabs.filter((t) => t.asleep === undefined).map((t) => t.id));
     if (ui.waking) {
       const z = state.tabs.find((a) => a.id === ui.waking);
       if (!z || !z.asleep) ui.waking = null;
     }
     if (ui.taking && (find(ui.taking)?.held ?? state.control)) ui.taking = ui.given = null;
+    if (ui.given && find(ui.given)?.held) ui.given = null;
+    if (ui.back && !find(ui.back)?.held) ui.back = null;
     if (!booted) boot();
     watchTerm();
     paint();
   };
 
+  /** A new watch in place of the old one, so an answer that was on its way before cannot come after it. */
+  const reread = (): void => {
+    if (gone || view() === "list") return;
+    offState?.();
+    offState = ctx.data.watch("work.state", { project: project(), start: start() }, onState);
+  };
   const subscribe = (): void => {
     offState?.();
     offState = null;
@@ -306,7 +295,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ui.active = items()[0]?.id ?? null;
       watchTerm();
     }
-    offState = ctx.data.watch("work.state", { project: project(), start: start() }, onState);
+    reread();
   };
 
   /* ---------- presses and keys ---------- */
@@ -331,6 +320,23 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     wantTermFocus: () => {
       focusTerm = true;
     },
+    live: () => live.now(),
+    tabs: real,
+    reread,
+  });
+
+  const live = createLiveSlot({
+    root: el,
+    control: () => !!front()?.control,
+    takeControl,
+    tabs: real,
+    stream: (id, control, on) => ctx.data.stream("work.frames", { project: project(), tab: id, control }, on),
+    note: (text, lost) => {
+      ui.note = text;
+      if (lost) ui.given = null; // whether the controls are still theirs is asked again
+      paint();
+      if (lost) reread();
+    },
   });
 
   el.addEventListener("click", click);
@@ -353,17 +359,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ctx = { ...ctx, ...next };
       if (next.theme) el.dataset["theme"] = next.theme;
       if (ctx.id !== was.id || ctx.view !== was.view || ctx.data !== was.data) {
-        Object.assign(ui, { active: null, menu: false, sub: false, waking: null, note: "", taking: null, given: null });
+        Object.assign(ui, { active: null, menu: false, waking: null, note: "", taking: null, given: null, back: null });
         line.reset();
         state = null;
         failed = false;
         heard = false;
         booted = false;
         lastSig = "";
-        if (lv) {
-          lv.h.dispose();
-          lv = null;
-        }
+        live.drop();
+        real.keep([]);
         subscribe();
       }
       lastSig = "";
@@ -384,8 +388,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       el.removeEventListener("click", click);
       el.removeEventListener("keydown", keydown);
       el.removeEventListener("input", line.mask);
-      if (lv) lv.h.dispose();
-      lv = null;
+      live.dispose();
       el.classList.remove("v2", "v2-work");
       delete el.dataset["theme"];
       el.innerHTML = "";

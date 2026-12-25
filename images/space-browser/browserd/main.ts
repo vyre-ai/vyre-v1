@@ -29,6 +29,8 @@ import type { AdoptReport } from "./adopt.ts";
 import { createProfileManager, checkProfileId, memoryLimitMb, pidsLimit, slotsFor } from "./profiles.ts";
 import { createCdpInput, createScreencastHub, startViewServer } from "./view.ts";
 import type { Hub, ViewOf } from "./view.ts";
+import { createTabMoves } from "./tabs.ts";
+import type { MakeTabMove } from "./tabs.ts";
 
 const env = process.env;
 const ROOT = env["VYRE_BROWSER_ROOT"] ?? "/data";
@@ -152,6 +154,20 @@ const control = createControl({
   },
 });
 
+const tabMoves = new Map<string, MakeTabMove>();
+const tabMovesOf = (id: string): MakeTabMove => {
+  let moves = tabMoves.get(id);
+  if (!moves) {
+    moves = createTabMoves({
+      tool: (args) => manager.tool({ profileId: id, tool: "chrome_tabs", args, timeoutMs: 10_000, by: "person" }),
+      turn: () => manager.get(id).state.takeover,
+      start: () => starts?.url() ?? "about:blank",
+    });
+    tabMoves.set(id, moves);
+  }
+  return moves;
+};
+
 const views = startViewServer({
   port: PORT,
   address,
@@ -162,6 +178,7 @@ const views = startViewServer({
     return {
       hub: hubOf(id),
       input: createCdpInput(() => pageOf(id)),
+      tab: tabMovesOf(id),
       takenOver: () => p.state.takeover !== null,
       onInput: (event) => {
         audit.push({ profileId: id, at: Date.now(), event });
@@ -344,7 +361,9 @@ async function dispatch(action: string, a: Args): Promise<Args> {
     case "takeover": {
       const pid = checkProfileId(a["profileId"]);
       if (typeof a["spaceId"] === "string") manager.setSpace(pid, a["spaceId"]);
-      return manager.takeover(pid, text(a, "personId"));
+      const taken = manager.takeover(pid, text(a, "personId"));
+      void hubOf(pid).tellPage(); // the view they have open showed a watcher's address: now they get the whole one
+      return taken;
     }
     case "give_back":
       manager.giveBack(checkProfileId(a["profileId"]), typeof a["before"] === "number" ? a["before"] : undefined);

@@ -70,3 +70,19 @@ test("pressing the model on an agent's page lists what can be picked, and one pr
   assert.equal(await s.page.locator(".mods").count(), 0);
   await s.page.close();
 });
+
+test("a very long name keeps the column its width, stops at two lines, and the button reads Talk", async () => {
+  const s = await boot("mira");
+  assert.equal(await s.page.locator('aside [data-a="talk"]').innerText(), "Talk");
+  assert.equal(await s.page.locator("aside .nmp").getAttribute("dir"), "auto");
+  for (const name of ["Bartholomewmaximiliankonstantinopolousvanderbiltsonhousenx", "مساعد المبيعات والتسويق وخدمة العملاء الخاص بفريق الشمال الكبير"]) {
+    const got = await s.page.locator("aside .nmp").evaluate((el, text) => {
+      el.textContent = text;
+      const height = el.getBoundingClientRect().height;
+      return { column: el.parentElement!.getBoundingClientRect().width, width: el.getBoundingClientRect().width, lines: Math.round(height / parseFloat(getComputedStyle(el).lineHeight)) };
+    }, name);
+    assert.deepEqual([got.column, got.lines], [220, 2], name);
+    assert.ok(got.width <= 220, `the name is ${got.width} wide`);
+  }
+  await s.page.close();
+});

@@ -16,7 +16,6 @@ const VIEWS: Array<[string, { view?: string; id?: string; start?: string[]; widt
   ["term-done", { start: ["done", "still"] }],
   ["sleeptab", { start: ["sleeptab", "still"] }],
   ["asleep", { start: ["asleep", "still"] }],
-  ["closed", { start: ["closed", "still"] }],
   ["signin", { id: "ads", start: ["signin", "still"] }],
   ["ads", { id: "ads", start: ["still"] }],
   ["web-pr", { id: "web", start: ["tab=2", "still"] }],

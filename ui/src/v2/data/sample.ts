@@ -12,7 +12,7 @@ const rnd = (n: number): number => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
   return Math.floor((seed / 4294967296) * n);
 };
-const A1 = ["Alder", "Birch", "Cobalt", "Delta", "Ember", "Fable", "Granite", "Harbor", "Ivory", "Juniper", "Kestrel", "Lantern", "Maple", "Nimbus", "Orchard", "Pioneer", "Quarry", "Redwood", "Summit", "Tidewater", "Upland", "Vista", "Willow", "Yarrow", "Zephyr", "Copper", "Meadow", "Sparrow"];
+const A1 = ["Alder", "Birch", "Cobalt", "Delta", "Ember", "Fable", "Granite", "Harbor", "Ivory", "Juniper", "Kestrel", "Lantern", "Maple", "Nimbus", "Orchard", "Pioneer", "Quarry", "Cedar", "Summit", "Tidewater", "Upland", "Vista", "Willow", "Yarrow", "Zephyr", "Copper", "Meadow", "Sparrow"];
 const A2 = ["Labs", "Studio", "Works", "Foods", "Supply", "Partners", "Logistics", "Media", "Group", "Co", "Systems", "Goods"];
 const company = (i: number): string => `${A1[(i * 5 + 3) % A1.length]} ${A2[(Math.floor(i / 28) + (i % 28) * 5) % A2.length]}`;
 /** An item of a list, or the stated default when the list has none there. */

@@ -12,8 +12,8 @@ test("ShellHost's signOut revokes through revokeToken for every case, and never 
   assert.ok(body.length > 0, "found signOut");
   assert.match(
     body,
-    /void revokeToken\(\{[^}]*spaceId: stored\.def\.spaceId[^}]*\}\);/,
-    "only the address, token and Space id are passed",
+    /void revokeToken\(\{[^}]*spaceId: stored\.def\.spaceId \}, \{ first \}\);/,
+    "only the address, token and Space id are passed, after the deletes still waiting",
   );
   assert.doesNotMatch(body, /identity\.sign_out/, "no unqueued call");
   assert.doesNotMatch(body, /if \(session\)/, "no branch that skips the queue");

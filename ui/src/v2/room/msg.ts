@@ -147,6 +147,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     const menu = ui().menu;
     if (!menu || menu.id !== id || menu.chats === undefined) return;
     menu.chats = (all ?? []).filter((c) => c.id !== from);
+    d.focus("menu");
     repaint();
   }
 
@@ -164,6 +165,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     },
     msgmenu: (m) => {
       ui().menu = { id: m.id };
+      d.focus("menu");
     },
     msgedit: edit,
     msgdel: (m) => remove(m.id),

@@ -2,7 +2,7 @@
 // the words were made from is kept with the fact or page: an agent in a new chat that reads them knows it too. A person who writes or moves memory themselves is never stopped: they know what they show.
 // The same rule as for tasks (modules/tasks/handlers/read-words.ts).
 import { notePlaces, peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { keptReads } from "../../host/src/seams/answer-kept.ts";
+import { keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
 import { behindLines, closedInChat, noteSources } from "../../host/src/seams/made-from.ts";
 import { besidesItself } from "../../lib/answer-closed.ts";
 import { anyClosed, closedDetails, everyoneIn, notOpen } from "../../lib/closed-words.ts";
@@ -10,7 +10,7 @@ import { placeOf } from "./place.ts";
 import { raise, rowsOf, str } from "./projections.ts";
 import type { Db, Fact, Layer, MemCtx } from "./projections.ts";
 
-export type Read = { type: string; id: string | null; person: string; others?: boolean };
+export type Read = { type: string; id: string | null; person: string; others?: boolean; opened?: boolean };
 export type Kept = { kind: "fact" | "page"; id: string };
 /** Who will read the words: a layer, or the chat they are kept for. `owner`: the person of a person layer. */
 export interface Target {
@@ -47,9 +47,7 @@ export function readNow(ctx: MemCtx): Read[] {
 export const readIn = (threadId: string, agentId: string | null): Read[] =>
   agentId === null
     ? []
-    : besidesItself(keptReads(threadId, agentId), agentId).flatMap((r) =>
-        r.askers.map((person) => ({ type: r.type, id: r.id, person })),
-      );
+    : besidesItself(keptReads(threadId, agentId), agentId).flatMap(perAsker);
 
 /** What the words of these facts and pages were made from. */
 export function sourcesOf(db: Db, of: readonly Kept[]): Read[] {

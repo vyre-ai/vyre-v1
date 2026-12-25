@@ -1,6 +1,6 @@
 // May everyone who gets an agent's words also open what the agent read? One question for each place those words are kept for others: a task, an Automation, a template.
-import { closedFor } from "./answer-closed.ts";
-import type { ClosedDeps, Thing } from "./answer-closed.ts";
+import { closedFor, judgedOf } from "./answer-closed.ts";
+import type { ClosedDeps, Held } from "./answer-closed.ts";
 
 export interface ClosedCtx {
   call?(cap: string, input: unknown): Promise<unknown>;
@@ -90,8 +90,8 @@ export async function openersOf(ctx: ClosedCtx, land: WordsLand | null, asker: s
   return [...readers];
 }
 
-/** Is one of these closed to one of `people`? Not known who they are (null) counts as closed. `asker` is whom it was read for, so they count only for what was read for somebody else. */
-export async function anyClosed(ctx: ClosedCtx, reads: readonly (Thing & { others?: boolean })[], people: readonly string[] | null, asker: string): Promise<boolean> {
+/** Is one of these closed to one of `people`? Not known who they are (null) counts as closed. `asker` is whom it was read for, so they count only for what was read for somebody else, or can be closed to them since. */
+export async function anyClosed(ctx: ClosedCtx, reads: readonly Held[], people: readonly string[] | null, asker: string): Promise<boolean> {
   if (reads.length === 0) return false;
   if (people === null) return true;
   const d: ClosedDeps = {
@@ -99,7 +99,10 @@ export async function anyClosed(ctx: ClosedCtx, reads: readonly (Thing & { other
     ...(ctx.mayAll ? { mayAll: ctx.mayAll.bind(ctx) } : {}),
     ...(ctx.readsChat ? { readsChat: ctx.readsChat.bind(ctx) } : {}),
   };
-  const others = people.filter((p) => p !== asker);
-  for (const r of reads) if (await closedFor(d, r, r.others ? people : others, asker)) return true;
+  for (const r of reads) if (await closedFor(d, r, judgedOf(r, people, asker), asker)) return true;
   return false;
 }
+
+/** May the person the agent works for let these words out with a yes? All of it was read for them, and nothing of it is closed to them now. */
+export const theirsToGive = async (ctx: ClosedCtx, reads: readonly Held[], asker: string): Promise<boolean> =>
+  !reads.some((r) => r.others) && !(await anyClosed(ctx, reads, [asker], asker));

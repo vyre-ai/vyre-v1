@@ -21,12 +21,17 @@ import { missedPresses } from "./missed.ts";
 import { oldWorkPresses } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
+import { dayOf } from "./old-work.ts";
+import { namedChats } from "./chat-list.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
 /** The width of .sg-menu (shell.css). */
 const MORE_W = 270;
 const two = (n: number): string => String(n).padStart(2, "0");
 /** The clock time Away began, in the person's own time, from the app's clock. */
+/** How many chats search shows before anything is typed. */
+const LATEST = 5;
+
 export const hhmm = (ms: number): string => `${two(new Date(ms).getHours())}:${two(new Date(ms).getMinutes())}`;
 
 export interface Actions {
@@ -34,7 +39,7 @@ export interface Actions {
   table: Record<string, (b: HTMLElement) => void>;
   palQuery(q: string): Promise<void>;
   palPick(h: Hit): void;
-  openPalette(): Promise<void>;
+  openPalette(only?: boolean): Promise<void>;
   send(): void;
 }
 
@@ -230,22 +235,30 @@ export function installActions(app: App): Actions {
     S.screen = 0;
     await app.load();
   };
-  const openPalette = async (): Promise<void> => {
+  /** A chat as a row of search, with when it last moved. */
+  const chatHits = (q: string): Hit[] =>
+    namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id } }));
+  /** Search. From "Chats" it lists every chat; else the latest few come first, before anything is typed. */
+  const openPalette = async (only = false): Promise<void> => {
     app.closeLayers();
-    S.pal = { q: "", sel: 0, hits: await searchHits("") };
+    const [chats, people] = await Promise.all([app.get("shell.chats"), app.get("shell.people")]);
+    S.pal = { q: "", sel: 0, hits: [], only, failed: !chats, chats: chats ?? [], people: people ?? {} };
+    S.pal.hits = await searchHits("");
     app.renderTop();
     app.renderLayers();
   };
   /** Search through the product when it can, else over the projects and the places the shell knows. */
   const searchHits = async (q: string): Promise<Hit[]> => {
+    if (S.pal?.only) return chatHits(q);
+    const latest = q.trim() ? [] : chatHits("").slice(0, LATEST);
     const got = await app.get("shell.search", { q });
-    if (got && (got.length > 0 || q.trim())) return got; // the product answered (an empty page for a blank query is not an answer)
+    if (got && (got.length > 0 || q.trim())) return [...latest, ...got]; // the product answered (an empty page for a blank query is not an answer)
     const n = q.trim().toLowerCase();
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
     ];
-    return all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8);
+    return [...latest, ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8)];
   };
   let palSeq = 0;
   const palQuery = async (q: string): Promise<void> => {
@@ -306,6 +319,11 @@ export function installActions(app: App): Actions {
     if (!text && !files.length) return;
     const f = speaksTo(app);
     const l = f ? app.live.get(f.key) : undefined;
+    if (files.length && !f) {
+      app.field.value = "";
+      keep(app);
+      return void app.ask(text, files);
+    }
     if (files.length) {
       /* files only ever go to the surface they were chosen for; if it cannot take them now, they and the words stay */
       if (!l?.surface?.say?.(text, files)) return;
@@ -443,6 +461,7 @@ export function installActions(app: App): Actions {
       });
     },
     "open-tool": (b) => {
+      if (b.dataset["k"] === "chats") return void openPalette(true);
       const old = b.dataset["p"] ? undefined : OLD_SECTIONS[b.dataset["k"] ?? ""];
       if (!old) return app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
       app.closeLayers();
@@ -559,7 +578,7 @@ export function installActions(app: App): Actions {
     },
     signout: () => {
       app.closeLayers();
-      void app.tell("shell.signout");
+      // the app does the signing out: it sends the deletes still waiting first, which needs the sign-in
       ctx.onAction({ type: "signout" });
       app.renderTop();
     },

@@ -88,7 +88,7 @@ const NAMES = [
   "Orchard Group",
   "Pinecone Retail",
   "Quarry Bay",
-  "Redwood Supply",
+  "Cedar Supply",
   "Stonebridge",
 ];
 const row = (i: number, stage: string, ageDays: number, amount: number | null, agreement = "none"): RecordRow => ({

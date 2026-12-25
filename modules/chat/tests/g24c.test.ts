@@ -462,6 +462,7 @@ test("open_tab by an agent tells the person's devices, leaves a tab_opened line,
   const line = (await g["chat.messages.list"]!(hn.ctx, { threadId: c.mainThreadId })).messages[0];
   assert.equal(line.blocks[0].type, "tab_opened");
   assert.equal(line.blocks[0].data.title, "Notes");
+  assert.equal(line.blocks[0].data.personId, DANA, "the line says who it was opened for, so only their screen opens it");
   const t = await chat(hn);
   await run(hn, "chat.open_tab", hn.agent(INTAKE, DANA), {
     threadId: t,

@@ -19,7 +19,7 @@ Requires: nothing.
 - [state.read](../capabilities/state.read.md): Mark a thing read up to a position, mark it unread, or mark it unread from a position. Give exactly one of upto, unread, fromPos
 - [state.read_scope](../capabilities/state.read_scope.md): Mark everything in one badge read, or only what arrived before a time
 - [state.retract](../capabilities/state.retract.md): Host only: an entry was removed from a thing; recount every row of it from its entries
-- [state.set](../capabilities/state.set.md): Mark a thing done or open again, star it, follow or leave it, set Alert me on replies, mute it, or pin it (`pin: {}` puts it last among my pins of this kind, `{ after: null }` first, `{ after: thing }` right below that pin; `pin: null` takes it off). Give at least one
+- [state.set](../capabilities/state.set.md): Mark a thing done or open, star, follow or leave, Alert me on replies, mute, or pin (`pin: {}` last among my pins of this kind, `{ after: null }` first, `{ after: thing }` below that pin, `pin: null` off). Give at least one
 - [state.verify](../capabilities/state.verify.md): Host only: compare every head, unread and badge with the entries and the rows; with repair, fix what differs. Runs at module start and in the doctor
 
 ## Events (3)

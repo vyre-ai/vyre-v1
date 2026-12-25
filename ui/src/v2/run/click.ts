@@ -279,7 +279,8 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
         R();
         break;
       case 'addgo': {
-        const u = parse(S.board.addText);
+        const typed = S.board.addText;
+        const u = parse(typed);
         if (!u) return;
         const nid = 'n' + S.b.loops.length;
         const P0 = u.wt ? 'inv' : 'support';
@@ -304,9 +305,24 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
         S.board.add = false;
         S.board.addText = '';
         S.board.open[nid] = true;
-        S.board.note = `Started. ${whoName(u.a, AG[u.a])} will run it ${u.next.toLowerCase()}.`;
+        S.board.note = '';
         emit({ type: 'added', id: nid, text: u.name });
-        void act('run.add', { text: u.name, loop: nl }).catch(() => lost('It was not started. Nothing was changed.'));
+        void act('run.add', { text: u.name, loop: nl }).then(
+          () => {
+            S.board.note = `Started. ${whoName(u.a, AG[u.a])} will run it ${u.next.toLowerCase()}.`;
+            R();
+          },
+          () => {
+            S.b.loops = S.b.loops.filter((x) => x.id !== nid);
+            delete S.board.open[nid];
+            // The typed sentence goes back in the box, unless a new one is already there.
+            if (!S.board.addText) {
+              S.board.add = true;
+              S.board.addText = typed;
+            }
+            lost('It was not started. Nothing was changed.');
+          },
+        );
         R();
         break;
       }
@@ -317,9 +333,16 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
       case 'askgo': {
         const v = (S.askText[id] ?? '').trim();
         if (!v) return;
-        S.asked[id] = 'Understood. Vyre will change it and tell you when it is done.';
-        emit({ type: 'ask', id, text: v });
-        void act('run.ask', { id, text: v }).catch(() => lost('That was not sent.'));
+        delete S.asked[id];
+        // "Understood" is said only once the change was taken
+        void act('run.ask', { id, text: v }).then(
+          () => {
+            S.asked[id] = 'Understood. Vyre will change it and tell you when it is done.';
+            emit({ type: 'ask', id, text: v });
+            R();
+          },
+          () => lost('That was not sent.'),
+        );
         S.askText[id] = '';
         R();
         break;

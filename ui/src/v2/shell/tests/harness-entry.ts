@@ -48,6 +48,7 @@ window.vyreShell = {
     const ctxOf: Record<string, SurfaceCtx> = {};
     const clock = createTestClock(TEST_START);
     const failing = fail ?? [];
+    const watching: { q: string; on: (v: never) => void }[] = [];
     const base = createSampleProvider(sample, clock);
     const data: ShellCtx["data"] = {
       ...base,
@@ -55,7 +56,9 @@ window.vyreShell = {
         if (failing.includes(q)) return () => {};
         if (!reads || !(q in reads)) return base.watch(q, i, on);
         queueMicrotask(() => on(reads[q] as never));
-        return () => {};
+        const w = { q, on: on as (v: never) => void };
+        watching.push(w);
+        return () => void watching.splice(watching.indexOf(w), 1);
       },
       stream: (n, i, h) => base.stream(n, i, h),
       act: (a, input) => {
@@ -63,6 +66,10 @@ window.vyreShell = {
         if (failing.includes(a)) return Promise.reject(Object.assign(new Error(a), { sentence: "The server said no." }));
         /* what the server answers once this was done: { "test.after shell.project.start": { "shell.projects": [...] } } */
         if (reads) Object.assign(reads, reads["test.after " + a] ?? {});
+        /* the same, and the server also tells whoever watches: { "test.push shell.reject": { "shell.asks": [...] } } */
+        const pushed = (reads?.["test.push " + a] ?? {}) as Record<string, unknown>;
+        if (reads) Object.assign(reads, pushed);
+        for (const w of [...watching]) if (w.q in pushed) queueMicrotask(() => w.on(pushed[w.q] as never));
         if (reads && "test.answer " + a in reads) return Promise.resolve(reads["test.answer " + a] as never);
         return base.act(a, input);
       },
@@ -103,7 +110,7 @@ window.vyreShell = {
           },
           say: (text, files) => {
             log.push(`say ${name}: ${text}${files?.length ? ` [${files.map((f) => f.name).join(", ")}]` : ""}`);
-            return name === "mail" || name === "forum";
+            return name === "mail" || name === "forum" || (name === "room" && !!files?.length);
           },
           ...(name === "data" && (c.id ?? "").includes("~") ? { hint: () => "Write to Mira" } : {}),
           ...(name === "forum" ? { files: () => "Everyone who works here can open this. Guests cannot.", hint: () => box.querySelector("[data-words]")?.textContent ?? "Post to everyone" } : {}),

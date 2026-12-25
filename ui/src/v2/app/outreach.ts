@@ -16,7 +16,7 @@ export interface Lead {
   step: Step;
   /** minutes since the last touch; null when there has been none */
   touch: number | null;
-  email: "Verified" | "Risky";
+  email: "Verified" | "Risky" | ""; // "" when the record does not say
   seats: number;
   slot?: string;
   price?: boolean;
@@ -28,7 +28,7 @@ export interface Lead {
   peak?: number;
   /** the day the first email went, and which subject */
   sentOn: string;
-  ver: "Subject A" | "Subject B";
+  ver: "Subject A" | "Subject B" | ""; // "" when the record does not say
   found: string;
   msg?: string;
 }
@@ -93,6 +93,8 @@ export interface CalDay { n: string; d: number; w: number }
 export interface Calendar { days: CalDay[]; sent: Record<number, number>; huddles: number[]; today: number }
 
 export interface OutreachData {
+  /** only the lead records were read: no deals, flow, calendar, replies, numbers or sending */
+  partial?: true;
   /** the agent that works this app, when the product says which; absent: no conversation or agent line is invented */
   agent?: { id: string; name: string };
   deals: Deal[];
@@ -111,7 +113,7 @@ export interface OutreachData {
 
 export interface MoveResult { ok: boolean; note?: string }
 export type OutreachQueries = {
-  "outreach.get": { in: { id: string }; out: OutreachData };
+  "outreach.get": { in: { id: string; now?: number }; out: OutreachData };
   "outreach.move": { in: { id: string; lead: string; to: string; why?: { k: string; on?: string }; slot?: string }; out: MoveResult };
   "outreach.deal": { in: { id: string; deal: string; what: "move" | "fill" | "set" | "all"; to?: string; key?: string; value?: string; reason?: string }; out: MoveResult & { value?: string } };
   "outreach.gate": { in: { id: string; col: string; req?: string[]; strict?: boolean; ask?: string }; out: MoveResult };

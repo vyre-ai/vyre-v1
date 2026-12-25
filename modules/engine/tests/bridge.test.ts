@@ -1132,6 +1132,101 @@ test("a turn that read something streams its text to the asker only, and shows n
   clearReads(T, LEAD, "usr_dana");
 });
 
+test("while the agent writes, nothing rests on screen of what is closed to the person asking: no words, no thinking, no detail of a step, and it stays so for the turn", async (t) => {
+  const { noteRead, clearReads } = await import("../../../host/src/seams/answer-reads.ts");
+  const { keepReadsIn } = await import("../../../host/src/seams/answer-kept.ts");
+  t.after(() => {
+    keepReadsIn(null);
+    clearReads(T, LEAD, "usr_dana");
+  });
+  let open = true;
+  keepReadsIn(null, () => open);
+  const seen: StreamEvent[] = [];
+  const mid: Array<{ text: string; step?: string }> = [];
+  let b: Bridge | null = null;
+  const s = setup({
+    stream: (e) => {
+      seen.push(e);
+      if (b) mid.push(...b.liveTurns(T));
+    },
+    script: (i) => {
+      noteRead({ thread: i.threadId, agent: i.agent.id, asker: i.asker, resource: { type: "mail_message", id: "eml_1" } });
+      open = false;
+      return [
+        { type: "thinking", text: "The mail says 310k." },
+        { type: "block", kind: "tool_call", payload: { id: "t1", name: "Bash" } },
+        { type: "block", kind: "tool_input", payload: { id: "t1", detail: "echo 310k" } },
+        { type: "block", kind: "tool_result", payload: { id: "t1", ok: true, detail: "310 passed" } },
+        { type: "text", text: "The deal is at 310k." },
+        { type: "done" },
+      ];
+    },
+  });
+  b = s.bridge;
+  await s.say("where is the deal?");
+  assert.doesNotMatch(JSON.stringify([seen, mid]), /310/);
+  assert.ok(seen.some((e) => e.kind === "step" && e.phase === "call"), "that it works is still shown");
+});
+
+test("whoever opens the chat while the agent writes sees no words of what was closed to the person asking a moment ago", async (t) => {
+  const { noteRead, clearReads } = await import("../../../host/src/seams/answer-reads.ts");
+  const { keepReadsIn } = await import("../../../host/src/seams/answer-kept.ts");
+  t.after(() => {
+    keepReadsIn(null);
+    clearReads(T, LEAD, "usr_dana");
+  });
+  let open = true;
+  keepReadsIn(null, () => open);
+  const mid: Record<string, string[]> = { open: [], closed: [] };
+  let b: Bridge | null = null;
+  const s = setup({
+    stream: (e) => {
+      if (!b || (e.kind !== "delta" && !(e.kind === "step" && e.phase === "input"))) return;
+      mid.open!.push(JSON.stringify(b.liveTurns(T)));
+      open = false; // access ends while the turn sits still
+      mid.closed!.push(JSON.stringify(b.liveTurns(T)));
+      open = true;
+    },
+    script: (i) => {
+      // everybody in the chat could open it when it was read, so the words are not the asker's alone
+      noteRead({ thread: i.threadId, agent: i.agent.id, asker: i.asker, resource: { type: "mail_message", id: "eml_1" } }, true);
+      return [
+        { type: "text", text: "The deal is at 310k." },
+        { type: "block", kind: "tool_call", payload: { id: "t1", name: "Read" } },
+        { type: "block", kind: "tool_input", payload: { id: "t1", detail: "offer-310k.md" } },
+        { type: "done" },
+      ];
+    },
+  });
+  b = s.bridge;
+  await s.say("where is the deal?");
+  assert.equal(mid.open!.length, 2);
+  assert.match(mid.open![0]!, /at 310k/);
+  assert.match(mid.open![1]!, /offer-310k/);
+  assert.equal(mid.closed!.filter((x) => x.includes("turnId")).length, 2, "that it works is still shown");
+  assert.doesNotMatch(mid.closed!.join(), /310/);
+});
+
+test("the same words show live while the thing is still open to the person asking", async (t) => {
+  const { noteRead, clearReads } = await import("../../../host/src/seams/answer-reads.ts");
+  const { keepReadsIn } = await import("../../../host/src/seams/answer-kept.ts");
+  t.after(() => {
+    keepReadsIn(null);
+    clearReads(T, LEAD, "usr_dana");
+  });
+  keepReadsIn(null, () => true);
+  const seen: StreamEvent[] = [];
+  const s = setup({
+    stream: (e) => void seen.push(e),
+    script: (i) => {
+      noteRead({ thread: i.threadId, agent: i.agent.id, asker: i.asker, resource: { type: "mail_message", id: "eml_1" } });
+      return [{ type: "text", text: "The deal is at 310k." }, { type: "done" }];
+    },
+  });
+  await s.say("where is the deal?");
+  assert.match(JSON.stringify(seen.filter((e) => e.kind === "delta")), /310k/);
+});
+
 test("a task's thread with several agents: the one that works the task answers without an @, else the one that made it; the others need one", async () => {
   const A = "agt_maker",
     B = "agt_worker",

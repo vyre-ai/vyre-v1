@@ -50,9 +50,9 @@ test("boosted words: trimmed, listed once, product first, kept short; Nova 3 tak
     product: "Vyre",
     space: " Hart & Reyes ",
     agents: ["Intake", "vyre"],
-    people: ["Maya Chen", "A", "x".repeat(60), "Dana, Wine"],
+    people: ["Maya Chen", "A", "x".repeat(60), "Dana, Vale"],
   });
-  assert.deepEqual(terms, ["Vyre", "Hart Reyes", "Intake", "Maya Chen", "Dana Wine"]);
+  assert.deepEqual(terms, ["Vyre", "Hart Reyes", "Intake", "Maya Chen", "Dana Vale"]);
   assert.equal(
     boostTerms({ product: "Vyre", people: Array.from({ length: 100 }, (_, i) => `Person ${i}`) }).length,
     40,

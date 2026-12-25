@@ -61,9 +61,9 @@ export const scan = (el: Element): void => {
   faces()?.scan?.(el);
 };
 
-/** Ages, one scale: N min, N h, Yesterday, N d, N w. */
+/** Ages, one scale: N min, N h, Yesterday, N d, N w. A thing with no known time has no age. */
 export const age = (m: number): string =>
-  m < 1 ? "Now" : m < 60 ? `${Math.round(m)} min` : m < D ? `${Math.round(m / 60)} h` : m < 2 * D ? "Yesterday" : m < 14 * D ? `${Math.floor(m / D)} d` : `${Math.floor(m / (7 * D))} w`;
+  !Number.isFinite(m) ? "" : m < 1 ? "Now" : m < 60 ? `${Math.round(m)} min` : m < D ? `${Math.round(m / 60)} h` : m < 2 * D ? "Yesterday" : m < 14 * D ? `${Math.floor(m / D)} d` : `${Math.floor(m / (7 * D))} w`;
 
 export interface Kind {
   id: KindId;

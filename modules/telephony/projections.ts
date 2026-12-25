@@ -3,7 +3,8 @@
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { fail } from "../../host/src/routes/errors.ts";
+import { HostError, fail } from "../../host/src/routes/errors.ts";
+import { RULES_UNREAD } from "../../lib/send-limits.ts";
 import { mintUuid } from "../../lib/ids.ts";
 
 export interface TelDb {
@@ -32,7 +33,7 @@ export interface TelCtx {
     opts?: { vis?: "space" | "participants" | "owner" | "private" },
   ): unknown;
   call(cap: string, input: unknown, opts?: { traceId?: string }): Promise<unknown>;
-  schedule?(at: number, cap: string, input: unknown): Promise<string>;
+  schedule?(at: number, cap: string, input: unknown, opts?: { system?: boolean }): Promise<string>;
   log: {
     info(msg: string, attrs?: Record<string, unknown>): void;
     warn(msg: string, attrs?: Record<string, unknown>): void;
@@ -189,8 +190,10 @@ export async function setting<T>(ctx: TelCtx, key: string, fallback: T, ok: (v: 
   try {
     const value = obj(obj(await ctx.call("settings.get", { key })).row).value;
     return ok(value) ? value : fallback;
-  } catch {
-    return fallback;
+  } catch (e) {
+    // no such setting: the company never chose. Anything else: a rule that can not be read must not be skipped
+    if (e instanceof HostError && e.error.code === "validation.not_found") return fallback;
+    throw fail("validation.precondition_failed", ctx.trace.traceId, { message: RULES_UNREAD });
   }
 }
 

@@ -82,3 +82,7 @@ test("the address of one agent or person opens their page on the phone, not the 
   assert.deepEqual(screenOfPlace("w/team/agt_1/on/work"), { surface: "team", view: "work", id: "agt_1" });
   assert.deepEqual(phoneTarget({ kind: "team", id: "agt_1", view: "work" }), { surface: "team", view: "work", id: "agt_1" });
 });
+
+test("Chats on Home opens the search screen with chats alone", () => {
+  assert.deepEqual(phoneTarget({ kind: "chats" }), { surface: "phone", view: "find", id: "chats" });
+});

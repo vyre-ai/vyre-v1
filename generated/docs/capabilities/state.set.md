@@ -1,6 +1,6 @@
 # state.set
 
-Mark a thing done or open again, star it, follow or leave it, set Alert me on replies, mute it, or pin it (`pin: {}` puts it last among my pins of this kind, `{ after: null }` first, `{ after: thing }` right below that pin; `pin: null` takes it off). Give at least one
+Mark a thing done or open, star, follow or leave, Alert me on replies, mute, or pin (`pin: {}` last among my pins of this kind, `{ after: null }` first, `{ after: thing }` below that pin, `pin: null` off). Give at least one
 
 | | |
 |---|---|

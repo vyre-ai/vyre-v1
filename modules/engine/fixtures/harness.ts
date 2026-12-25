@@ -116,6 +116,8 @@ export function harness(o: HarnessOptions = {}) {
           },
         };
       }
+      // the chat keeps the picked account on its own row; its own tests cover what it writes
+      if (cap === "threads.agent.configure") return {};
       if (cap === "engine.accounts.list" && o.accounts)
         return { accounts: o.accounts.map((a) => ({ status: "ok", ...a })) };
       if (cap === "engine.models.list" && o.modelRows) return { models: o.modelRows };

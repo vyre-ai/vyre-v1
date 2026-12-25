@@ -15,6 +15,7 @@ import type { CredentialFile, ExecResult, ExecSpec, Roots, Sandbox, SandboxSpec 
 import { toolProxyEnv } from "../egress-policy.ts";
 import { sshFiles } from "../engine-access.ts";
 import type { EngineAccess } from "../engine-access.ts";
+import { keptPlaces, placesOf } from "../self-run.ts";
 import { GUEST_BRIDGE, GUEST_CONNECT, GUEST_DIR, GUEST_PORT, GUEST_SOCKET } from "./guest.ts";
 import { startNetWall } from "./host.ts";
 import type { NetWall, NetWallOptions } from "./host.ts";
@@ -54,6 +55,26 @@ export interface BwrapWallOptions {
   basePath?: string;
 }
 
+/** Where the open folders are mounted, the outer ones first. One that is a link inside another is opened where it leads: nothing can be mounted on a link. */
+function openedAt(rw: readonly string[]): string[] {
+  const at = new Set<string>();
+  for (const p of [...rw].sort((a, b) => a.length - b.length)) at.add([...at].some((r) => p.startsWith(`${r}/`)) ? placesOf(p, at).real : p);
+  return [...at];
+}
+
+/**
+ * The folders between an open one and something closed (or read only) inside it, outermost first. Each is bound onto itself: the system refuses to rename or remove a folder something is mounted on. Without
+ * this a program moves `~/.local/share` away, and the next turn closes the old name while Vyre's data lies open under the new one.
+ */
+function heldBetween(opened: readonly string[], shut: readonly string[]): string[] {
+  const held = new Set<string>();
+  for (const d of shut)
+    for (const r of opened)
+      if (d.startsWith(`${r}/`) && fs.existsSync(d))
+        for (let p = path.posix.dirname(d); p.length > r.length; p = path.posix.dirname(p)) held.add(p);
+  return [...held].sort((a, b) => a.length - b.length);
+}
+
 export interface WalledCommand {
   cmd: string;
   args: string[];
@@ -81,7 +102,9 @@ export function bwrapWallCommand(
   // --unshare-all and no --share-net: a new network namespace, which bwrap brings loopback up in and nothing else.
   const a: string[] = ["--die-with-parent", "--new-session", "--unshare-all", "--cap-drop", "ALL"];
   const prefix = nodePrefix(node);
-  for (const p of [...SYSTEM_RO, ...(prefix ? [prefix] : []), ...(o.programRead ?? [])]) a.push("--ro-bind-try", p, p);
+  // without a slash at the end or "..", so that a folder is known as the closed one it is
+  const programs = (o.programRead ?? []).map((p) => path.posix.resolve(p));
+  for (const p of [...SYSTEM_RO, ...(prefix ? [prefix] : []), ...programs]) a.push("--ro-bind-try", p, p);
   a.push(
     ...identityBinds(o.identity, [
       ...checked.mounts.filter((m) => m.mode === "rw").map((m) => m.host),
@@ -115,14 +138,32 @@ export function bwrapWallCommand(
   const acc = o.access;
   if (acc) {
     // the person's folders and package locations; then over them what stays closed (an empty folder over a folder, /dev/null over a file); then the configs; the work folder and scratch follow
-    for (const p of acc.rw) a.push("--bind-try", p, p);
-    const opened = [...acc.rw, ...(o.programRead ?? [])];
-    for (const d of acc.deny) {
-      if (!opened.some((r) => d === r || d.startsWith(`${r}/`) || r.startsWith(`${d}/`)) || !fs.existsSync(d)) continue;
+    const rw = openedAt(acc.rw);
+    const stops = new Set(rw);
+    const real = (p: string): string => placesOf(p, stops).real;
+    const inside = (p: string): boolean => rw.some((r) => p === r || p.startsWith(`${r}/`));
+    const deny = [...new Set(acc.deny.map(real))];
+    const ro = acc.roFiles.map((p) => (inside(p) ? real(p) : p));
+    const keep = keptPlaces(acc.keep, stops).places.filter((k) => rw.some((r) => k.path.startsWith(`${r}/`) && fs.existsSync(r)) && !deny.some((d) => k.path === d || k.path.startsWith(`${d}/`)));
+    // only what is there can be closed: an empty folder that means nothing is made, a file that is missing is not, because an empty one could change how the person's terminal starts
+    for (const k of keep) if (k.make && !fs.existsSync(k.path)) fs.mkdirSync(k.path, { recursive: true });
+    for (const p of rw) a.push("--bind-try", p, p);
+    for (const p of heldBetween(rw, [...deny, ...ro, ...keep.map((k) => k.path)])) a.push("--bind", p, p);
+    const opened = [...rw, ...programs];
+    const close = (d: string): void => {
+      if (!fs.existsSync(d)) return;
       if (fs.statSync(d).isDirectory()) a.push("--tmpfs", d);
       else a.push("--ro-bind", "/dev/null", d);
+    };
+    for (const d of deny)
+      if (opened.some((r) => d === r || d.startsWith(`${r}/`) || r.startsWith(`${d}/`))) close(d);
+    // the AI programs Vyre installed itself lie inside its data folder, which was just closed: that one folder opens again, read only, and what is closed inside it closes again
+    for (const p of programs) {
+      if (!deny.some((d) => p.startsWith(`${d}/`))) continue;
+      a.push("--ro-bind-try", p, p);
+      for (const d of deny) if (d.startsWith(`${p}/`)) close(d);
     }
-    for (const p of acc.roFiles) a.push("--ro-bind-try", p, p);
+    for (const p of [...ro, ...keep.map((k) => k.path)]) a.push("--ro-bind-try", p, p);
     if (acc.sshAuthSock && fs.existsSync(acc.sshAuthSock)) a.push("--bind", acc.sshAuthSock, acc.sshAuthSock);
   }
   for (const m of checked.mounts) a.push(m.mode === "rw" ? "--bind" : "--ro-bind", m.host, m.host);

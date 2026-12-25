@@ -1,6 +1,6 @@
 // Everyone who may open an Automation reads the words in it. So an agent does not write in one, or bring somebody to one, when what it read is closed to one of them. A person's own press is theirs.
 import { peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { anyClosed, closedDetails, everyoneIn, membersIn, notOpen } from "../../lib/closed-words.ts";
+import { anyClosed, closedDetails, everyoneIn, membersIn, notOpen, theirsToGive } from "../../lib/closed-words.ts";
 import { heldReads, onThePage, versionWritten } from "./authors.ts";
 import type { Written } from "./authors.ts";
 import { raise } from "./projections.ts";
@@ -25,7 +25,7 @@ export async function refuseClosedWords(ctx: AutoCtx, a: Automation | string): P
   const reads = peekReads(place, ctx.principal.id, ctx.actingFor).filter((r) => own === undefined || r.type !== "automation" || r.id !== own);
   if (reads.length === 0) return;
   const people = typeof a === "string" ? [a] : viewersOf(ctx, a);
-  if (await anyClosed(ctx, reads, people, ctx.actingFor)) refuse(ctx, "who can open this automation, so it was not saved", !reads.some((r) => r.others));
+  if (await anyClosed(ctx, reads, people, ctx.actingFor)) refuse(ctx, "who can open this automation, so it was not saved", await theirsToGive(ctx, reads, ctx.actingFor));
 }
 
 /** The name of a folder is read by the whole company, whatever is in it. */
@@ -33,7 +33,7 @@ export async function refuseClosedFolder(ctx: AutoCtx): Promise<void> {
   const place = readPlace(ctx);
   if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined || place === undefined) return;
   const reads = peekReads(place, ctx.principal.id, ctx.actingFor);
-  if (await anyClosed(ctx, reads, membersIn(ctx), ctx.actingFor)) refuse(ctx, "in the company, and everyone sees the names of folders, so it was not saved", !reads.some((r) => r.others));
+  if (await anyClosed(ctx, reads, membersIn(ctx), ctx.actingFor)) refuse(ctx, "in the company, and everyone sees the names of folders, so it was not saved", await theirsToGive(ctx, reads, ctx.actingFor));
 }
 
 async function refuseHeld(ctx: AutoCtx, written: readonly Written[], people: readonly string[] | null, what: string): Promise<void> {

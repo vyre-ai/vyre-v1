@@ -64,6 +64,14 @@ test("a chat's rule belongs to the chat: who is not in it cannot see, add or rem
   assert.equal((await w.call(remove, { ruleId: rule.ruleId })).removed, true);
 });
 
+test("an agent reads a chat's rules only from inside that chat, so another chat's people are not told", async () => {
+  const w = harness();
+  await w.call(add, { text: RULE, threadId: CHAT });
+  const agent = { id: ME, forAgent: "agt_rook" };
+  assert.equal(await failed(w.call(list, { threadId: CHAT }, { ...agent, thread: "thr_own" })), "permission.no_grant");
+  assert.equal((await w.call(list, { threadId: CHAT }, { ...agent, thread: CHAT })).rules.length, 1);
+});
+
 test("news of a rule goes to the project's people, and of a chat's or the Space's rule to nobody else", async () => {
   const w = harness();
   await w.call(add, { text: RULE, ...here });

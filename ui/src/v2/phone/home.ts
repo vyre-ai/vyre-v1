@@ -1,4 +1,5 @@
 // The Home screen of the phone: the top line, one card per project, the composer. Pure functions of the data; every value from data goes through esc().
+import { fileSays } from '../shell/home.ts';
 import { beginHtml } from '../begin.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import { esc } from '../esc.ts';
@@ -105,6 +106,7 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
   };
   return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="menu" aria-expanded="${navOpen}"><b>${E(h.space || 'Home')}</b></button>${navOpen ? navList() : ''}<span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, 'mail', h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!h.messages) : ''}</div>
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
+    ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
     <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${h.needs === 1 ? '1 thing needs you' : `${h.needs} things need you`}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
     ${composer(h.placeholder, draft)}</div>`;

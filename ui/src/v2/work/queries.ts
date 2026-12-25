@@ -65,12 +65,6 @@ export interface TermInfo {
   held?: boolean;
 }
 
-export interface ClosedTab {
-  title: string;
-  icon: PageKind;
-  at: string;
-}
-
 export interface WorkState {
   project: string;
   /** the whole browser sleeps */
@@ -78,7 +72,6 @@ export interface WorkState {
   since?: string;
   tabs: TabInfo[];
   terms: TermInfo[];
-  closed: ClosedTab[];
   /** the person holds the controls */
   control: boolean;
   /** the person who may hold them: name and the ring colour on the tab */
@@ -119,8 +112,6 @@ export type Actions = {
   "work.wake": { in: { project: string; tab?: string }; out: { ok: boolean } };
   "work.close": { in: { project: string; tab: string }; out: { ok: boolean } };
   "work.new": { in: { project: string; kind: "tab" | "term" }; out: { id: string } };
-  "work.restore": { in: { project: string; index: number }; out: { id: string } };
-  "work.reload": { in: { project: string; tab: string }; out: { ok: boolean } };
   /** A line typed in a terminal under control. */
   "work.term.input": { in: { project: string; term: string; line: string }; out: { ok: boolean } };
   /** The sign-in sheet: Sign in here (the person takes the page) or Run in my Chrome. */

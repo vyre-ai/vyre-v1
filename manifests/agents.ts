@@ -314,7 +314,7 @@ export default defineManifest({
         errors: ["validation.not_found"],
       },
     ),
-    read("agents.line", "An agent and every maker above it, with the money limit on each, for the server that adds up what a family of helpers spends", {
+    read("agents.line", "An agent and its makers with each money limit, for adding up what helpers spend", {
       in: { agentId: t.str() },
       out: { line: t.arr(t.obj({ id: t.str(), name: t.str(), ownerId: t.str(), dayCostMicros: t.opt(t.int()), monthCostMicros: t.opt(t.int()) })) },
       label: "check",
@@ -468,7 +468,7 @@ export default defineManifest({
       tool: "agents",
       errors: ["validation.not_found"],
     }),
-    write("agents.instruction.remove", "Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent", {
+    write("agents.instruction.remove", "Take back one taught line, as a new AGENT.md version with Undo; needs Edit", {
       idem: "natural",
       gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
       in: { ...target, line: t.str({ maxLength: 240 }) },
@@ -489,7 +489,7 @@ export default defineManifest({
       offline: "patch",
       errors: ["validation.bad_input"],
     }),
-    write("agents.draft", "Who is joining: a role, a team and first duties drafted from one sentence, with the agents you already have that are close to it. Makes nothing", {
+    write("agents.draft", "Draft a role, team and first duties for a new agent from one sentence, and name close ones. Makes nothing", {
       in: { sentence: t.str({ maxLength: 500 }) },
       out: {
         role: t.str(),
@@ -768,7 +768,7 @@ export default defineManifest({
         errors: ["validation.bad_input", "internal.unexpected"],
       },
     ),
-    write("agents.set_chief", "Make one of your own agents your Chief of Staff: it becomes private to you, and the former one stays private without the role", {
+    write("agents.set_chief", "Make your own agent your private Chief of Staff; the former one stays private", {
       in: target,
       out: { agent: agentRow },
       on: ["agent", "/agentId"],
@@ -1080,7 +1080,7 @@ export default defineManifest({
     ),
     read(
       "skills.list",
-      "Skills a chat with this agent can load: Vyre built-in, the Space library and the agent own skills/ folder, one line each. Two with one name are both listed, the one not used marked shadowedBy; a broken one is marked broken. With no agentId, the Space library and built-in ones",
+      "Skills a chat with this agent can load: built-in, the Space library and its own skills/ folder, one line each. Of two with one name the unused is marked shadowedBy; a broken one, broken. No agentId: library and built-in",
       {
         in: { agentId: t.opt(id.agent), includeOff: t.opt(t.bool()) },
         out: { skills: t.arr(skillRow) },
@@ -1384,9 +1384,9 @@ export default defineManifest({
       planMode: "allowed",
       blocks: ["plan"],
     }),
-    atool("open_tab", "Open a side tab beside the chat for the person (a file, record, diff, terminal)", {
+    atool("open_tab", "Open beside the chat. opened false: say press the name, not that you did", {
       in: { targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()) },
-      out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device")) },
+      out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "unknown_kind")) },
       cap: "chat.open_tab",
       effects: "write",
       planMode: "blocked",

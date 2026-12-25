@@ -1,9 +1,11 @@
 // The viewer's markup: one drawer for each kind of file, and the redraw (split from file.ts). Every value from data goes through esc().
+import { moveChoices } from "./file-move.ts";
 import { mdHtml } from "../md.ts";
 import { castName } from '../cast.ts';
 import { agentName, esc as E, face, mmss, money, scanFaces, setMarkup, w } from "./dom.ts";
 import { changes, textOf, workLine } from "./file-work.ts";
 import { otherHtml } from "./file-other.ts";
+import { docHtml, googleLead, gridHtml } from "./file-google.ts";
 import type { Block, Cell, DocxPara, SheetTab, Slide, Suggestion } from "./types.ts";
 import { COLS, IMG_FALLBACK } from "./file-types.ts";
 import type { SgState, FileScope } from "./file-types.ts";
@@ -71,7 +73,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     if (!first) return "Nothing waits on you here.";
     return `<span class="sgc">${o.length} suggestion${o.length > 1 ? "s" : ""} from ${w("agent", E(agentName(first.agent)), `data-id="${E(first.agent)}"`, "q")}.</span>`;
   };
-  const placeChoices = (): string => `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
+  const placeChoices = (): string => S.moveto !== undefined ? moveChoices(S.moveto) : `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
   <button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
   const head = (): string => {
@@ -102,6 +104,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   /* ---------- kinds ---------- */
   const docHTML = (blocks: Block[]): string => `<div class="doc">${blocks.map(([t, x]) => blk(t, x, t === "p" ? "" : t)).join("")}</div>`;
   const kindDoc = (): string => {
+    if (F.google?.lines) return docHtml(F.google.lines, F.google.edit && S.look == null);
     if (F.md !== undefined) return `<div class="doc md">${mdHtml(F.md)}</div>`;
     const blocks = F.blocksAt ? (F.blocksAt[lvl()] ?? F.blocksAt[3] ?? []) : (F.blocks ?? []);
     const places = F.places
@@ -236,6 +239,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     });
   const numeric = F.id === "plans27";
   const kindSheet = (): string => {
+    if (F.sheet?.real) return gridHtml(F);
     const tabs = sheetTabs();
     const tb = tabs[Math.min(S.tab, tabs.length - 1)];
     if (!tb) return "";
@@ -272,14 +276,14 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   };
 
   const IMG = F.image ?? { ...IMG_FALLBACK, src: "", crop: undefined };
-  const natH = (): number => (S.cropped && IMG.crop ? IMG.crop.h : IMG.h);
+  const natH = (): number => (S.cropped && IMG.crop ? IMG.crop.h : IMG.h || IMG_FALLBACK.h);
   const pct = (): number => {
     const b = R.querySelector<HTMLElement>(".im");
     const r = b ? b.getBoundingClientRect() : { width: 800, height: 500 };
-    return Math.round(Math.min(r.width / IMG.w, r.height / natH()) * S.zoom * 100);
+    return Math.round(Math.min(r.width / (IMG.w || IMG_FALLBACK.w), r.height / natH()) * S.zoom * 100);
   };
   const kindImage = (): string =>
-    `<div class="imgk"><p class="zline grey">${S.cropped ? `Cropped to ${IMG.w} by ${natH()}.` : `Full size is ${IMG.w} by ${IMG.h}.`} Showing it at <span class="zp tn" data-zp>${pct()}</span>%. ${w("zoomto", "Fit", 'data-z="fit"', S.zoom === 1 && S.fitMode ? "on" : "")}, ${w("zoomto", "100%", 'data-z="100"')} or ${w("zoomto", "200%", 'data-z="200"')}. Zoom with the wheel or two fingers, move it by dragging.</p>
+    `<div class="imgk"><p class="zline grey" data-zl ${IMG.w ? "" : "hidden"}><span data-full>${S.cropped ? `Cropped to ${IMG.w} by ${natH()}.` : `Full size is ${IMG.w} by ${IMG.h}.`}</span> Showing it at <span class="zp tn" data-zp>${pct()}</span>%. ${w("zoomto", "Fit", 'data-z="fit"', S.zoom === 1 && S.fitMode ? "on" : "")}, ${w("zoomto", "100%", 'data-z="100"')} or ${w("zoomto", "200%", 'data-z="200"')}. Zoom with the wheel or two fingers, move it by dragging.</p>
   <div class="im" data-im><div class="imw" data-imw><div class="hsvg" data-pic></div></div></div></div>`;
 
   const kindHtml = (): string => `<div class="hfx"><div class="hfx-in" data-frame></div></div>`;
@@ -288,6 +292,8 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
 
   const KIND: Record<string, () => string> = { doc: kindDoc, pdf: kindPdf, docx: kindDocx, pptx: kindPptx, video: kindVideo, audio: kindAudio, code: kindCode, sheet: kindSheet, image: kindImage, html: kindHtml, other: kindOther };
   const lead = (): string => {
+    if (F.google) return googleLead(F);
+    if (F.kind === "sheet" && F.sheet?.real) return E(F.lead ?? "");
     switch (F.kind) {
       case "pdf":
       case "video":
@@ -298,7 +304,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
       case "docx":
         return `${(F.docx ?? []).length} pages, with notes from the agents in the margin.`;
       case "code":
-        return `${E(F.lead ?? "")} ${w("run", "Run it")}.`;
+        return F.lead ? `${E(F.lead)} ${w("run", "Run it")}.` : "";
       default:
         return "";
     }

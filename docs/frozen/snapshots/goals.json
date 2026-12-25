@@ -9,7 +9,7 @@
     "goals.budget_card@1": "fba94a9b5174eba31f094a43e64774d1ebad58ea306d2778042e355127651f29",
     "goals.checklist.tick@1": "f4a63f127e405c44f7cc847e21e35a8679c2776c1e83930a430456aa185655e4",
     "goals.complete@1": "a74cadd099d2ea62d6c40a12f6ea4ed47e910b33ec85e4878a515f9d85e8fcbb",
-    "goals.confirm@1": "a5db981f0ab48fda278d23c1190c180f0916d8132d70562c057808f03f9b9156",
+    "goals.confirm@1": "81b7440914e8680aeda3d0629937b9b1e5b8b3ff0dacee4c8c38ea5ae49a34f8",
     "goals.count@1": "a5d410e405c14a20148eb39e82344a49e1ee185a420b10e1c37c18d7a39b1c34",
     "goals.create@1": "ad050876654b471a15c9195b5fdb1bbb87efac41f664940af9d8ab78288f0f52",
     "goals.criteria.check@1": "592951e7dd9b7bb55afc276d71ebbdd3704f37790ba49e587af8649e3223477a",
@@ -22,7 +22,7 @@
     "goals.key_back@1": "df4240be0adcf8c93276e50ca9b82824aa6abd16fbb7e026e8b0e6af5872d287",
     "goals.list@1": "daa94cac0d1a1da6041e2f366149ecc683ea6077f9691172208e9c0b1c38b43b",
     "goals.mark_stuck@1": "9526ca816ebbba22a3e072375f307c654a0b03ee7fab4b8b788153832e7a6d60",
-    "goals.number.set@1": "65596825917c105495eb4612780e143e8fe718e145dea76ac38f5fcc066ca956",
+    "goals.number.set@1": "1978eb3489ab35278f335f9f47af480ce705310daaaf717182d50844ccb55b94",
     "goals.pause@1": "a1c76ba019478c426dbdb78fd843e721c08d41e97000cf1cd0ed9fa4499d9e3b",
     "goals.pending_raise@1": "c8b321cc94380909c26ca2724e66b03591c149d2df0e6706ddb6a6378924b14e",
     "goals.plan@1": "eccdea596914c07deb64b95b84a4105621ed1204157759317a9be14fbd1c150f",
@@ -35,7 +35,7 @@
     "goals.sources@1": "8f157fffa3e21cc939d21c57dbc937d135053cef8d63b0d6a4e4a44369fcb3d1",
     "goals.step@1": "db25831193d76dd85750f2495e8b59a1638cbfe2d2b374b1349c29baed49ef00",
     "goals.stop@1": "bf82de76674e4721245fe7218d83052f42456858509a2c2b63f1ac0fba85a24c",
-    "goals.update@1": "3899d2381c913958406a9ed06af36dddf4a53f98720f59e8f3c041ce9492e93f",
+    "goals.update@1": "52db0b7b6dc247a6b567c181d7611a83419af043a29ece521b97d95fc8496a6f",
     "goals.wake_claim@1": "10b861ccb20e85d1b2e868ebabe51a7b4ee51cd5b7f5bbec3e1a023404b23d47"
   },
   "events": {

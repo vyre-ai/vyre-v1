@@ -1,6 +1,6 @@
 # gate.left.add
 
-System: an agent left something undone in a chat on Never ask. The server says it for a refused step, the chat for a question or a command it kept
+System: record what an agent left undone in a chat on Never ask
 
 | | |
 |---|---|

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import { registry } from "../../../generated/registry.ts";
 import { configureRoutes } from "../handlers/route.ts";
-import { forgetViewing, VIEWING_MS } from "../handlers/viewing.ts";
+import { forgetViewing, VIEWING_MS } from "../../../lib/chat-viewing.ts";
 import { handlers } from "../impl.ts";
 import { harness as base } from "../fixtures/world.ts";
 

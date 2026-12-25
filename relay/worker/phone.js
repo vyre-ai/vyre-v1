@@ -192,6 +192,7 @@ export const INFRA = Object.freeze(
     "tracker",
     "tess",
     "updates",
+    "hollisvale",
     "vyreqa-lab7",
   ]),
 );

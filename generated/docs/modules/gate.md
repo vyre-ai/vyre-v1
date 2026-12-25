@@ -8,7 +8,7 @@ Requires: nothing.
 
 - [gate.acts.list](../capabilities/gate.acts.list.md): The ten Gate act kinds with risk, preview and who they apply to
 - [gate.agent_lines.get](../capabilities/gate.agent_lines.get.md): An agent's two lists for the person looking: what it does by itself and what it asks first, one line each
-- [gate.agent_lines.set](../capabilities/gate.agent_lines.set.md): Move one line: ask first, or do by itself (their own Always allow for 30 days, or the agent's own rule). The Gate rules apply as ever: money always asks, sending needs an admin
+- [gate.agent_lines.set](../capabilities/gate.agent_lines.set.md): Set one line to ask first or do by itself (30-day Always allow, or the agent's rule). Money still asks, sending needs an admin
 - [gate.allow.list](../capabilities/gate.allow.list.md): What may go without asking: your Always allow rules and the automations your press gave permission to
 - [gate.allow.remove](../capabilities/gate.allow.remove.md): Take an Always allow rule or an automation's permission back. It stops at the next act
 - [gate.allow.set](../capabilities/gate.allow.set.md): Always allow: a rule the Gate reads, for one agent or one chat, one act and one target, with an expiry. Local changes are a person's to allow; an outward act needs an admin; money is never allowed this way
@@ -26,7 +26,7 @@ Requires: nothing.
 - [gate.holds.revise](../capabilities/gate.holds.revise.md): Change what a held message says before it is sent. The approval is bound to the new words and the card says it was edited
 - [gate.keys.list](../capabilities/gate.keys.list.md): List the calls that began and never said how they ended, so a person can check the other side
 - [gate.keys.release](../capabilities/gate.keys.release.md): Free a call that began and never said how it ended, after looking on the other side: the same call may then be made again
-- [gate.left.add](../capabilities/gate.left.add.md): System: an agent left something undone in a chat on Never ask. The server says it for a refused step, the chat for a question or a command it kept
+- [gate.left.add](../capabilities/gate.left.add.md): System: record what an agent left undone in a chat on Never ask
 - [gate.left.clear](../capabilities/gate.left.clear.md): Take lines off your own list of what agents left undone. Nothing is done or allowed by it
 - [gate.left.done](../capabilities/gate.left.done.md): System: a step that was left undone went through after all, so its line leaves the list. Only the server may call it
 - [gate.left.list](../capabilities/gate.left.list.md): What your agents left undone because nobody was asked: refused steps, and questions and commands kept for later

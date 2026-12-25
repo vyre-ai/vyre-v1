@@ -8,7 +8,7 @@ const KIND: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/(^|[._])(send|remind|reply|forward|launch|invite|share|publish|deploy)($|[._])/, "send"],
   [/(^|[._])(create|add|put|make|post|save|upload|start|new|append|import|capture|request)($|[._])/, "add"],
   [
-    /(^|[._])(update|set|edit|rename|move|label|pin|pause|mute|assign|transition|complete|tick|change|merge|resume|decide|apply|allow|deny|discuss|assist|adopt|setup)($|[._])/,
+    /(^|[._])(update|set|edit|rename|move|label|choose|pin|pause|mute|assign|transition|complete|tick|change|merge|resume|decide|apply|allow|deny|discuss|assist|adopt|setup)($|[._])/,
     "change",
   ],
   [
@@ -23,6 +23,7 @@ const NOUN: Readonly<Record<string, readonly [string, string]>> = {
   goals: ["a goal", "goals"],
   files: ["a file", "files"],
   notes: ["a note", "notes"],
+  forum: ["a post", "posts"],
   chat: ["a chat", "chats"],
   threads: ["a chat", "chats"],
   channels: ["a channel", "channels"],

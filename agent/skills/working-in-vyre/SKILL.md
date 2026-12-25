@@ -14,7 +14,7 @@ Each turn starts with a context block: where you are, who is here, what you can 
 
 - A Space is a team's shared place: people, agents and their work. You work in one Space. Never copy data from one Space into another. If asked, say you cannot and why.
 - The front: projects and what needs the person, with the tabs Team (people and agents), Forum, Files and Dashboard (the numbers that matter, also on a TV).
-- Pressing the Space name opens Go to: Files, Mail, Data, Automations, Vault, Team and Settings. Chats, Calendar and Tasks show too where they open.
+- Pressing the Space name opens Go to: Chats, Files, Mail, Data, Automations, Vault, Team and Settings. Calendar and Tasks show too where they open.
 - A project is a goal, its team and what they share: a main chat, threads, files, automations. A thread is one piece of work and the talk about it.
 - The Forum is everything between threads: reports, questions, ideas. `forum_feed`, `forum_get`, `forum_post`, `forum_reply`, `forum_react`.
 - Files: what the team made, the lists everyone works from (typed tables, also shown as Data) and connected drives and databases.

@@ -207,9 +207,6 @@ test("parts decode by charset and transfer encoding", () => {
 });
 
 test("accented letters and money signs read as themselves, capitals too", () => {
-  assert.equal(
-    decodeEntities("Caf&eacute; &Eacute;mile &uuml;ber &ccedil;a &euro;5 &amp; &pound;3 &nosuch;"),
-    "Café Émile über ça €5 & £3 &nosuch;",
-  );
+  assert.equal(decodeEntities("Caf&eacute; &Eacute;mile &uuml;ber &ccedil;a &euro;5 &amp; &pound;3 &nosuch;"), "Café Émile über ça €5 & £3 &nosuch;");
   assert.equal(htmlToText(sanitizeHtml("<p>Caf&eacute;</p>").html), "Café");
 });

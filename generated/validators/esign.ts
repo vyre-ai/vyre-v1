@@ -619,17 +619,17 @@ if ("bySpace" in o3507) lf(o3507["bySpace"], p + "/bySpace", e, L3);
 
 function e612_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8568 = v;
-const g8568 = typeOf(x8568);
-const b8568: string[] = []; lf(x8568, p, b8568, L0); if (b8568.length) e.push(...b8568);
-if (g8568 === "object") {
-if (g8568 === 'object') { const o8568 = x8568 as Record<string, unknown>;
-if (!("envelopeId" in o8568)) e.push(p + "/envelopeId" + ': required');
-if (!("signer" in o8568)) e.push(p + "/signer" + ': required');
-if ("envelopeId" in o8568) lf(o8568["envelopeId"], p + "/envelopeId", e, L319);
-if ("signer" in o8568) lf(o8568["signer"], p + "/signer", e, L1);
-if ("reason" in o8568) lf(o8568["reason"], p + "/reason", e, L1);
-if ("recordId" in o8568) lf(o8568["recordId"], p + "/recordId", e, L35);
+const x8570 = v;
+const g8570 = typeOf(x8570);
+const b8570: string[] = []; lf(x8570, p, b8570, L0); if (b8570.length) e.push(...b8570);
+if (g8570 === "object") {
+if (g8570 === 'object') { const o8570 = x8570 as Record<string, unknown>;
+if (!("envelopeId" in o8570)) e.push(p + "/envelopeId" + ': required');
+if (!("signer" in o8570)) e.push(p + "/signer" + ': required');
+if ("envelopeId" in o8570) lf(o8570["envelopeId"], p + "/envelopeId", e, L319);
+if ("signer" in o8570) lf(o8570["signer"], p + "/signer", e, L1);
+if ("reason" in o8570) lf(o8570["reason"], p + "/reason", e, L1);
+if ("recordId" in o8570) lf(o8570["recordId"], p + "/recordId", e, L35);
 }
 }
 }
@@ -637,16 +637,16 @@ if ("recordId" in o8568) lf(o8568["recordId"], p + "/recordId", e, L35);
 
 function e614_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8569 = v;
-const g8569 = typeOf(x8569);
-const b8569: string[] = []; lf(x8569, p, b8569, L0); if (b8569.length) e.push(...b8569);
-if (g8569 === "object") {
-if (g8569 === 'object') { const o8569 = x8569 as Record<string, unknown>;
-if (!("envelopeId" in o8569)) e.push(p + "/envelopeId" + ': required');
-if (!("provider" in o8569)) e.push(p + "/provider" + ': required');
-if ("envelopeId" in o8569) lf(o8569["envelopeId"], p + "/envelopeId", e, L319);
-if ("recordId" in o8569) lf(o8569["recordId"], p + "/recordId", e, L35);
-if ("provider" in o8569) lf(o8569["provider"], p + "/provider", e, L803);
+const x8571 = v;
+const g8571 = typeOf(x8571);
+const b8571: string[] = []; lf(x8571, p, b8571, L0); if (b8571.length) e.push(...b8571);
+if (g8571 === "object") {
+if (g8571 === 'object') { const o8571 = x8571 as Record<string, unknown>;
+if (!("envelopeId" in o8571)) e.push(p + "/envelopeId" + ': required');
+if (!("provider" in o8571)) e.push(p + "/provider" + ': required');
+if ("envelopeId" in o8571) lf(o8571["envelopeId"], p + "/envelopeId", e, L319);
+if ("recordId" in o8571) lf(o8571["recordId"], p + "/recordId", e, L35);
+if ("provider" in o8571) lf(o8571["provider"], p + "/provider", e, L803);
 }
 }
 }
@@ -654,16 +654,16 @@ if ("provider" in o8569) lf(o8569["provider"], p + "/provider", e, L803);
 
 function e615_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8570 = v;
-const g8570 = typeOf(x8570);
-const b8570: string[] = []; lf(x8570, p, b8570, L0); if (b8570.length) e.push(...b8570);
-if (g8570 === "object") {
-if (g8570 === 'object') { const o8570 = x8570 as Record<string, unknown>;
-if (!("envelopeId" in o8570)) e.push(p + "/envelopeId" + ': required');
-if (!("fileId" in o8570)) e.push(p + "/fileId" + ': required');
-if ("envelopeId" in o8570) lf(o8570["envelopeId"], p + "/envelopeId", e, L319);
-if ("fileId" in o8570) lf(o8570["fileId"], p + "/fileId", e, L41);
-if ("recordId" in o8570) lf(o8570["recordId"], p + "/recordId", e, L35);
+const x8572 = v;
+const g8572 = typeOf(x8572);
+const b8572: string[] = []; lf(x8572, p, b8572, L0); if (b8572.length) e.push(...b8572);
+if (g8572 === "object") {
+if (g8572 === 'object') { const o8572 = x8572 as Record<string, unknown>;
+if (!("envelopeId" in o8572)) e.push(p + "/envelopeId" + ': required');
+if (!("fileId" in o8572)) e.push(p + "/fileId" + ': required');
+if ("envelopeId" in o8572) lf(o8572["envelopeId"], p + "/envelopeId", e, L319);
+if ("fileId" in o8572) lf(o8572["fileId"], p + "/fileId", e, L41);
+if ("recordId" in o8572) lf(o8572["recordId"], p + "/recordId", e, L35);
 }
 }
 }
@@ -671,16 +671,16 @@ if ("recordId" in o8570) lf(o8570["recordId"], p + "/recordId", e, L35);
 
 function e616_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8571 = v;
-const g8571 = typeOf(x8571);
-const b8571: string[] = []; lf(x8571, p, b8571, L0); if (b8571.length) e.push(...b8571);
-if (g8571 === "object") {
-if (g8571 === 'object') { const o8571 = x8571 as Record<string, unknown>;
-if (!("envelopeId" in o8571)) e.push(p + "/envelopeId" + ': required');
-if (!("signer" in o8571)) e.push(p + "/signer" + ': required');
-if ("envelopeId" in o8571) lf(o8571["envelopeId"], p + "/envelopeId", e, L319);
-if ("signer" in o8571) lf(o8571["signer"], p + "/signer", e, L1);
-if ("recordId" in o8571) lf(o8571["recordId"], p + "/recordId", e, L35);
+const x8573 = v;
+const g8573 = typeOf(x8573);
+const b8573: string[] = []; lf(x8573, p, b8573, L0); if (b8573.length) e.push(...b8573);
+if (g8573 === "object") {
+if (g8573 === 'object') { const o8573 = x8573 as Record<string, unknown>;
+if (!("envelopeId" in o8573)) e.push(p + "/envelopeId" + ': required');
+if (!("signer" in o8573)) e.push(p + "/signer" + ': required');
+if ("envelopeId" in o8573) lf(o8573["envelopeId"], p + "/envelopeId", e, L319);
+if ("signer" in o8573) lf(o8573["signer"], p + "/signer", e, L1);
+if ("recordId" in o8573) lf(o8573["recordId"], p + "/recordId", e, L35);
 }
 }
 }

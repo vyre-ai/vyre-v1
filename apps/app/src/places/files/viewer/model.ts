@@ -11,6 +11,9 @@ import type {
 } from "../../../../../../ui/src/Viewer/index.tsx";
 import { googleAppOf } from "../google.ts";
 import { isPipeRow, isPipeRule } from "../../../../../../lib/html-text.ts";
+import { docsMarkdown, parseCsv } from "../../../../../../ui/src/v2/files/google-text.ts";
+
+export { docsMarkdown, parseCsv };
 
 export type ViewerData = CapMap["files.viewer_data"]["out"];
 export type FileComment = CapMap["files.comments.list"]["out"]["comments"][number];
@@ -64,29 +67,6 @@ export function viewerKindOf(d: {
   if (app === "gdrawings" && d.previewUrl) return "image";
   if (words) return "document";
   return d.previewUrl ? "image" : "other";
-}
-
-/**
- * A Google Doc's Markdown as the viewer draws it: Drive escapes punctuation ("1\. Scope"), and a table is rows of pipes with a rule under the header. The escapes go, a table row reads as
- * its cells, and the rule is dropped. Headings, lists and bold stay Markdown for textToBlocks.
- */
-export function docsMarkdown(text: string): string {
-  return text
-    .split("\n")
-    .filter((l) => !isPipeRule(l))
-    .map((l) =>
-      isPipeRow(l)
-        ? l
-            .trim()
-            .slice(1, -1)
-            .split("|")
-            .map((c) => c.trim())
-            .filter((c) => c !== "")
-            .join(" \u00b7 ")
-        : l,
-    )
-    .map((l) => l.replace(/\\([\\`*_{}[\]()#+\-.!|<>~=])/g, "$1"))
-    .join("\n");
 }
 
 /** A Word, PowerPoint or OpenDocument file: its words are read from the file, and it is edited in its own app, never by saving the words over it. */
@@ -227,40 +207,6 @@ export function blocksToText(blocks: readonly DocBlock[], kind: FileKind): strin
     else lines.push(b.text);
   }
   return `${lines.join("\n")}\n`;
-}
-
-/** CSV text to a sheet: quoted cells and doubled quotes are read; the first line is the header. */
-export function parseCsv(text: string): Sheet {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (c === '"') quoted = false;
-      else cell += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      cell = "";
-      if (row.length > 1 || row[0] !== "") rows.push(row);
-      row = [];
-    } else cell += c;
-  }
-  if (cell !== "" || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  const [head = [], ...body] = rows;
-  return { cols: head, rows: body };
 }
 
 /** Comments anchored to an area become numbered pins on the image, in the order they were made. */

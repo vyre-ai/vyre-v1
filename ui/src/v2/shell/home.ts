@@ -26,9 +26,10 @@ export function headlineHtml({ needs, projects }: Headline): string {
 }
 
 const DID: Record<FileLine["state"], string> = { working: "is working on", changed: "changed", answered: "answered about", failed: "could not finish on" };
+export const fileSays = (l: FileLine): string => `${l.agent || "Your agent"} ${DID[l.state]} ${l.name || "your file"}`;
 /** One line about the file an agent was asked about; pressing it opens the file. */
 export function fileLineHtml(l: FileLine): string {
-  return `<div class="x7-first"><p class="x7-firsth"><button class="x7-next" data-act="open-tool" data-k="file" data-p="${esc(l.file)}">${esc(`${l.agent || "Your agent"} ${DID[l.state]} ${l.name || "your file"}`)}</button></p></div>`;
+  return `<div class="x7-first"><p class="x7-firsth"><button class="x7-next" data-act="open-tool" data-k="file" data-p="${esc(l.file)}">${esc(fileSays(l))}</button></p></div>`;
 }
 
 /** The first steps of a new owner, in sentences, and where each is done. The words are ours; which steps exist and which are done is the product's (home.checklist).

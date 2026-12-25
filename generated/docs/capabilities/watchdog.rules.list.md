@@ -1,6 +1,6 @@
 # watchdog.rules.list
 
-The rules that hold here, with those of the wider places you may see
+The rules that hold here, and the wider ones you may see
 
 | | |
 |---|---|
@@ -17,7 +17,7 @@ The rules that hold here, with those of the wider places you may see
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/watchdog/rules/list |
-| MCP tool | none |
+| MCP tool | watchdog_rules_list (automations, deferred) |
 | CLI | none |
 | Emits | none |
 

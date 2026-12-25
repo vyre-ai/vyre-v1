@@ -106,6 +106,7 @@ const NOT_HELD: [RegExp, string][] = [
     /^telephony\.(answer|decline|hangup|hold|record)$/,
     "acts on a live call the person is on; it adds no destination (telephony.transfer, which sends a call to another number, is held)",
   ],
+  [/^telephony\.sms\.file$/, "the server files a text that has already left into the Inbox; it sends nothing and only the server may call it"],
   [/^telephony\.ingest_(status|voice)$/, "the provider's call events, not a person's or an agent's choice"],
   [
     /^telephony\.registration\.(refresh|save|submit)$|^twilio\.(a2p\.create_brand|a2p\.create_campaign|twiml_app\.ensure)$/,

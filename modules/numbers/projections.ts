@@ -85,6 +85,9 @@ export const asker = (ctx: NumbersCtx): string => ctx.actingFor ?? ctx.principal
 export const insider = (ctx: NumbersCtx): boolean =>
   ctx.authorize({ perm: null, level: "view" }, { type: "space", id: ctx.space }).effect === "allow";
 
+/** Who the company's meanings are for: people in it, their agents, and a service let in to show them (a TV). Not a guest. */
+export const seesMeanings = (ctx: NumbersCtx): boolean => ctx.principal.kind === "service" || insider(ctx);
+
 export const codeOf = (e: unknown): string =>
   (e as { error?: { code?: string } } | null)?.error?.code ?? (e as { code?: string } | null)?.code ?? "";
 

@@ -2,6 +2,9 @@
 // configs open, Vyre's data folder and the key stores closed even inside an added folder, the turn's own folders open again after; on a server only the Space's toolbox. Plain JSON throughout.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { accessFromEnv, addedFolder, engineAccess, seatbeltProfile, sshFiles, validateSpec } from "../src/index.ts";
 import { bwrapWallCommand } from "../src/net/index.ts";
 
@@ -154,6 +157,41 @@ test("bwrap: the folders bound, an empty folder over a closed one inside them, t
     undefined,
     "a tool the person has not set up keeps its default under the engine's home",
   );
+});
+
+test("bwrap: the programs Vyre keeps inside its closed data folder open again, read only; the rest of it, and what is closed inside the programs' folder, stays closed", () => {
+  const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-access-engines-")));
+  try {
+    const engines = path.join(data, "engines");
+    const shut = path.join(engines, "private");
+    const work = path.join(data, "work", "usr_dana", "thr_1");
+    for (const d of [shut, work]) fs.mkdirSync(d, { recursive: true });
+    const a = engineAccess({ where: "own", home: "/home/dana", dataDir: data, platform: "linux", own: [work] });
+    const { args } = bwrapWallCommand(
+      { id: "vyre-sbx-dana", person: "usr_dana", kind: "bwrap", mounts: [{ host: work, mode: "rw" }], egressHosts: [] },
+      { work: [path.join(data, "work")], scratch: [] },
+      ["/bin/true"],
+      { wallDir: "/tmp/w", node: "/usr/bin/node", access: { ...a, deny: [shut, ...a.deny] }, programRead: [engines] },
+    );
+    // the last mount on a folder is the one a program meets
+    const last = (dir: string): string => {
+      const at = args.map((x, i) => (x === dir && /^--(?:tmpfs|(?:ro-)?bind(?:-try)?)$/.test(args[i - 1] ?? "") ? i : -1));
+      return args[Math.max(...at) - 1] as string;
+    };
+    const place = (flag: string, dir: string): number =>
+      args.findLastIndex((x, i) => x === flag && args[i + 1] === dir);
+    assert.equal(last(data), "--tmpfs", "the data folder itself is an empty one");
+    assert.equal(last(engines), "--ro-bind-try", "the programs are there, and nobody can write to them");
+    assert.ok(place("--ro-bind-try", engines) > place("--tmpfs", data), "after the data folder was closed, or it hides them");
+    assert.ok(place("--tmpfs", shut) > place("--ro-bind-try", engines), "what is closed inside the programs' folder is closed again");
+    assert.deepEqual(
+      args.filter((x, i) => x.startsWith(data) && args[i - 1]?.startsWith("--") && ![data, engines, shut, work].includes(x)),
+      [],
+      "nothing else of the data folder is opened",
+    );
+  } finally {
+    fs.rmSync(data, { recursive: true, force: true });
+  }
 });
 
 test("what the Space asks travels as JSON and nothing else is taken", () => {

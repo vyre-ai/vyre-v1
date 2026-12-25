@@ -85,8 +85,9 @@ t("a chosen file can be taken out, and does not follow to another post", () =>
 
 t("where files cannot go, the plus says so instead of doing nothing", () =>
   withShell(async (h) => {
+    await h.page.click('.x7-wall [data-act="open-tool"][data-k="team"]');
     await h.page.click('[data-act="plus"]');
-    assert.match((await h.page.textContent(".x7-askn")) ?? "", /Files can be added to Forum posts/);
+    assert.match((await h.page.textContent(".x7-askn")) ?? "", /Files can't be added here/);
   }));
 
 const words = (h: Harness) => h.page.getAttribute(".x7-field", "placeholder");

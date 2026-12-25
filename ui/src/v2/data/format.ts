@@ -55,12 +55,26 @@ export const scan = (el: Element): void => {
 
 export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const WD = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-export const dnum = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+const MIDNIGHT = /T00:00(:00(\.0+)?)?Z$/;
+/** The day a moment falls on where the reader is. A day without a time, also one kept as midnight, is that day everywhere. */
+export const dayOf = (v: string | number): string => {
+  if (typeof v === "string" && (!v.includes("T") || MIDNIGHT.test(v))) return v.slice(0, 10);
+  const d = new Date(v);
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return Number.isNaN(d.getTime()) ? String(v) : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+const utc = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+export const dnum = (at: string): number => utc(dayOf(at));
 export const addDays = (iso: string, n: number): string => new Date((dnum(iso) + n) * 864e5).toISOString().slice(0, 10);
 /** A day in words. The year is left out when it is this one (`today`). */
-export const fdate = (iso: string, today = "2026"): string =>
-  `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}${iso.slice(0, 4) === today.slice(0, 4) ? "" : " " + iso.slice(0, 4)}`;
+export const fdate = (at: string, today = "2026"): string => {
+  const iso = dayOf(at);
+  return `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}${iso.slice(0, 4) === today.slice(0, 4) ? "" : " " + iso.slice(0, 4)}`;
+};
 export const dow = (iso: string): number => new Date(dnum(iso) * 864e5).getUTCDay();
 export const fday = (iso: string): string => `${WD[dow(iso)]} ${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 export const money = (n: number | string): string => "$" + Number(n).toLocaleString("en-US");
 export const nf = (n: number | string): string => Number(n).toLocaleString("en-US");
+
+/** Said when the server refuses a press: nothing was done, and no screen says it was. */
+export const CANT = "That can not be done here yet.";

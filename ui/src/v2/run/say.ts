@@ -39,6 +39,8 @@ export function makeSay(h: Host, a: Actions): (text: string) => boolean {
         doPause(id, false);
         return true;
       }
+      /* a kept loop's steps are only read here: nothing can save an edit, so none is made */
+      if (l.kept) return false;
       if ((m = low.match(/^(?:make (?:this |the )?(?:step )?(\d+)?\s*exact|automate (?:this |the )?(?:step )?(\d+)?)$/))) {
         const n0 = m[1] ?? m[2];
         const i = n0 ? Number(n0) - 1 : st.list.findIndex((x) => !x.ex);
@@ -123,9 +125,16 @@ export function makeSay(h: Host, a: Actions): (text: string) => boolean {
     const bo = S.board.open;
     const openId = Object.keys(bo).find((k) => bo[k]);
     if (openId) {
-      S.asked[openId] = 'Understood. Vyre will change it and tell you when it is done.';
-      emit({ type: 'ask', id: openId, text: t });
-      void act('run.ask', { id: openId, text: t }).catch(() => lost('That was not sent.'));
+      delete S.asked[openId];
+      // "Understood" is said only once the change was taken
+      void act('run.ask', { id: openId, text: t }).then(
+        () => {
+          S.asked[openId] = 'Understood. Vyre will change it and tell you when it is done.';
+          emit({ type: 'ask', id: openId, text: t });
+          R();
+        },
+        () => lost('That was not sent.'),
+      );
       R();
       return true;
     }

@@ -8,6 +8,10 @@ const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
 const TRACE = "0123456789abcdef0123456789abcdef";
 export const ADMIN = { id: "usr_admin" };
 export const BO = { id: "usr_bo" };
+/** Someone let into one corner of the Space: not in the company. */
+export const GUEST = { id: "usr_guest" };
+/** A TV that was let in: it reads as itself. */
+export const TV = { id: "svc_tv", kind: "service" as const };
 
 /** The fields a test reads from any numbers answer. */
 export interface Answer {
@@ -22,7 +26,7 @@ export interface Answer {
 
 export interface Who {
   id: string;
-  kind?: "person" | "agent";
+  kind?: "person" | "agent" | "service";
   actingFor?: string;
   /** The person whose own message started the turn this agent is in. */
   asked?: string;
@@ -79,9 +83,16 @@ export function harness(o: { counts?: (filter: unknown) => number; rows?: unknow
         if (!f) throw new Error(`unexpected call to ${c}`);
         return f(i as { filter?: unknown });
       },
-      // everyone here is in the company; only the admin manages it
+      // only the guest and the TV are not in the company; only the admin manages it
       mayAll: (people, action) => action.level === "view" || people.every((p) => p === ADMIN.id),
-      authorize: (action) => ({ effect: action.level === "view" || who.id === ADMIN.id ? "allow" : "deny" }),
+      authorize: (action, resource) => ({
+        effect:
+          resource.type === "space" && (who.id === GUEST.id || who.id === TV.id)
+            ? "deny"
+            : action.level === "view" || who.id === ADMIN.id
+              ? "allow"
+              : "deny",
+      }),
     };
     const h = (handlers as Record<string, (ctx: NumbersCtx, input: never) => Promise<unknown>>)[cap]!;
     const result = await h(ctx, input as never);

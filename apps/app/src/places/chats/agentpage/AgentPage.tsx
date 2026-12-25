@@ -246,7 +246,7 @@ function PageView({ tab: controlled, initialTab, onTab, window }: AgentPageProps
           )}
           <View style={st.who}>
             <View style={st.nameRow}>
-              <Text accessibilityRole="header" testID="agent-name" numberOfLines={1} style={st.name}>
+              <Text accessibilityRole="header" testID="agent-name" numberOfLines={2} style={st.name}>
                 {name}
               </Text>
               <View
@@ -423,7 +423,7 @@ const st = StyleSheet.create({
   headNarrow: { flexWrap: "wrap", paddingTop: 16 },
   who: { flex: 1, minWidth: 180, gap: 2 },
   nameRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 },
-  name: { flexShrink: 1, fontSize: 22, lineHeight: 28, fontWeight: "600", color: "var(--ink)" as string },
+  name: { flexShrink: 1, minWidth: 0, maxWidth: "100%", fontSize: 22, lineHeight: 28, fontWeight: "600", color: "var(--ink)" as string },
   status: {
     flexDirection: "row",
     alignItems: "center",

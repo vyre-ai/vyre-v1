@@ -14,6 +14,9 @@ export function viewFind(d: FindResult, q: string, space: string): string {
     .map((g) => `<h4>${E(g.kind)}</h4>${g.items.map((o) => { n++; return `<button class="row2 fr" data-a="fopen" data-n="${n}"><span class="r2t"><b>${E(o.t)}</b><span>${E(o.r)}</span></span>${I.chev}</button>`; }).join('')}`)
     .join('');
   void flat;
-  return `<div class="sc"><div class="edge"></div><div class="at pg fd">${rows || `<p class="dim">Nothing in ${here} is called that.</p>`}</div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">Find anything</span><span class="rbtn"></span></div>
-    <div class="cm vg vg-cap${q ? ' has' : ''}"><span class="cm-f ph">${I.search}</span><input data-in="find" type="text" placeholder="Find anything in ${here}" value="${E(q)}" autocomplete="off" aria-label="Find anything in ${here}"></div></div>`;
+  const title = d.chats ? 'Chats' : 'Find anything';
+  const hint = d.chats ? 'Search chats' : `Find anything in ${here}`;
+  const none = d.chats ? (q ? 'No chat is called that.' : 'No chats yet.') : `Nothing in ${here} is called that.`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg fd">${rows || `<p class="dim">${none}</p>`}</div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">${title}</span><span class="rbtn"></span></div>
+    <div class="cm vg vg-cap${q ? ' has' : ''}"><span class="cm-f ph">${I.search}</span><input data-in="find" type="text" placeholder="${hint}" value="${E(q)}" autocomplete="off" aria-label="${hint}"></div></div>`;
 }

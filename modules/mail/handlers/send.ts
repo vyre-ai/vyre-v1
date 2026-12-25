@@ -26,6 +26,7 @@ import {
   capOk,
   heldText,
   planSend,
+  RULES_UNREAD,
   throttleOk,
   windowOk,
 } from "../../../lib/send-limits.ts";
@@ -220,8 +221,10 @@ async function setting<T>(ctx: SendCtx, key: string, fallback: T, ok: (v: unknow
   try {
     const value = obj(obj(await ctx.call("settings.get", { key })).row).value;
     return ok(value) ? value : fallback;
-  } catch {
-    return fallback; // the manifest default stands when the settings service gives nothing
+  } catch (e) {
+    // no such setting: the company never chose. Anything else: a rule that can not be read must not be skipped
+    if (e instanceof HostError && e.error.code === "validation.not_found") return fallback;
+    return refuse(ctx, RULES_UNREAD);
   }
 }
 
@@ -259,7 +262,8 @@ async function reserveSlot(
   mayHold = true,
   ownRetry = false,
 ): Promise<{ at: number; note: string | null }> {
-  const zone = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk);
+  // the sender's own time zone, not a company rule: an Automation has no profile and counts in UTC
+  const zone = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk).catch(() => "UTC");
   const ticks: number[] = [];
   for (const r of rowsOf(ctx.db.all(`SELECT * FROM mail_send_tick`))) {
     if (num(r, "at") < p.now - 2 * DAY) ctx.db.run(`DELETE FROM mail_send_tick WHERE id = ?`, str(r, "id"));

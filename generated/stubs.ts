@@ -3238,6 +3238,7 @@ export function stubs(ctx: CallCtx) {
       send_sms: call("telephony.send_sms"),
       sms: {
         erase: call("telephony.sms.erase"),
+        file: call("telephony.sms.file"),
         list: call("telephony.sms.list"),
       },
       transfer: call("telephony.transfer"),

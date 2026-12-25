@@ -11,10 +11,11 @@ import { accessActs, needAccess } from "./access-live.ts";
 import { needMessage, newestNeeds } from "./needs.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
+import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
 import { uploadAttachments } from "../chat-upload.ts";
-import { size } from "../forum/files.ts";
+import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
 import { brain, brainSet } from "./brain-maps.ts";
@@ -97,10 +98,10 @@ export function messagesOf(r: Row): Message[] {
       continue;
     }
     if (b.type !== "turn_status") {
-      const line = unseenLine(b, r.body);
+      const line = unseenLine(b.type === "tab_opened" ? { type: b.type, data: named(obj(b.data)) } : b, r.body);
       // a line of Vyre's own already says it in its words; the same thing twice in one message is said once
       const written = r.kind !== "agent" && r.kind !== "text" && r.body.trim() !== "";
-      if (line && !written && !out.some((m) => m.k === "line" && m.text === line)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line });
+      if (line && !written && !out.some((m) => m.k === "line" && m.text === line)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
       continue;
     }
     const base = { id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt };
@@ -222,8 +223,10 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   // the thread's own row (name, faces) is filled in by the room from the thread list
   const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages, ...(out.hasMore && rows[0] ? { older: rows[0].threadSeq } : {}) };
   const filed = client && rows.some((r) => r.attachments?.length) ? withFiles(client, rows, messages) : null;
-  if (!call) return filed ? filed.then((m) => ({ ...view, messages: m })) : view;
-  return Promise.resolve(filed ?? messages).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
+  // an "Opened" line that came without the file's name reads it
+  const full = client && messages.some(nameless) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
+  if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;
+  return Promise.resolve(full ?? messages).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
 
 const thread: LiveMap = {
@@ -429,6 +432,24 @@ const aside: LiveMap = {
   },
 };
 
+/** What is already in Files, so trying a send again stores nothing twice. */
+const held = new WeakMap<File, string>();
+
+/** Store the files not yet stored. Each try has its own key: the server never runs a refused or cut try again. */
+async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files: readonly File[], message: string, onStored?: (n: number) => void): Promise<string[]> {
+  const todo = files.filter((f) => !held.has(f));
+  const done = files.length - todo.length;
+  const keep = (ids: readonly string[]): void => ids.forEach((id, k) => held.set(todo[k] as File, id));
+  if (done) onStored?.(done);
+  try {
+    keep(await uploadAttachments(client, todo.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${message}:${key()}`, (n) => onStored?.(done + n)));
+  } catch (e) {
+    keep((e as { stored?: string[] }).stored ?? []);
+    throw e;
+  }
+  return files.map((f) => held.get(f) as string);
+}
+
 export const maps: LiveMaps = {
   get: { ...chatMenuMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
@@ -448,8 +469,7 @@ export const maps: LiveMaps = {
         const post = { threadId: str(obj(i)["thread"]), body: str(obj(i)["text"]), idempotencyKey: str(obj(i)["key"]) || key(), ...(str(obj(i)["replyTo"]) ? { replyTo: str(obj(i)["replyTo"]) } : {}), ...called(str(obj(i)["text"]), client) };
         const files = (obj(i)["files"] ?? []) as File[];
         if (!files.length || !client) return post;
-        // stored first, under keys made from the send's own, so trying again stores nothing twice
-        const attachments = await uploadAttachments(client, files.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${post.idempotencyKey}`);
+        const attachments = await storeOnce(client, files, post.idempotencyKey, obj(i)["onStored"] as ((n: number) => void) | undefined);
         return { ...post, attachments };
       },
       out: (raw) => {
@@ -496,6 +516,8 @@ export const maps: LiveMaps = {
     "room.ask_person": { cap: "chat.start", input: (i) => ({ kind: "chat", agentIds: [], personId: str(obj(i)["person"]), idempotencyKey: key() }), out: (raw) => ({ thread: (raw as CapMap["chat.start"]["out"]).thread.threadId }) },
     // reading a thread marks it read: the next visit draws "Since you were here" from what was unread
     "room.seen": { cap: "threads.mark_read", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },
+    // said while the chat is on screen: an agent's "open it here" opens only then (the server keeps it for 75 seconds)
+    "room.viewing": { cap: "sites.chat_viewing", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },
     // a pick or words for an agent's question: the block itself, so it is answered also when no task was made for it
     "room.answer.question": {
       cap: "chat.answer_block",

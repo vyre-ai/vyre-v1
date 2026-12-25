@@ -46,6 +46,7 @@ export {
   winFolder,
   winSystemFolders,
 } from "./engine-access.ts";
+export { projectKeeps } from "./self-run.ts";
 export type { AccessAsked, EngineAccess, EngineAccessInput, EngineWhere } from "./engine-access.ts";
 export type { EgressEvent, EgressOptions, EgressProxy } from "./egress.ts";
 export {

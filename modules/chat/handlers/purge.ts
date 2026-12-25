@@ -2,6 +2,7 @@
 // and the field clocks of each, and the inline threads under it. A channel goes with its main thread and every thread that names it. A private chat's per-turn audit rows go too when that table exists.
 // DECISION: attachments in a message are Files files the people own; they are not deleted here (governance finds files on its own). The search index follows the events.
 // DECISION: the age purge deletes canonical transcript rows and messages (with their blocks) older than the cutoff, in threads not listed in skipThreadIds (governance passes held threads), oldest first. The thread row and its title stay.
+import { leaving } from "../../../host/src/seams/answer-kept.ts";
 import { heldAmong, refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import { ensure } from "../projections.ts";
 import { deletedBefore, forgetDeleted } from "./archive-state.ts";
@@ -108,6 +109,7 @@ export async function dropFamily(ctx: ChatCtx, input: { threadId: string }) {
   const ids = family(ctx, input.threadId);
   const made = ownedIn(ctx, ids); // agents the chat made for itself: gone with it
   for (const id of ids) await dropTranscriptFile(ctx, id);
+  leaving(ids); // all of them first: a thread is open by the chat it is under
   for (const id of ids) dropThread(ctx, id);
   await trashOwned(ctx, made);
   ctx.emit("thread.erased", `entity/${input.threadId}`, { threadId: input.threadId });
@@ -132,6 +134,7 @@ export async function channelErase(ctx: ChatCtx, input: { channelId: string; ide
   await refuseHeld(ctx, [{ id: input.channelId }, ...[...seen].map((id) => threadHoldItem(ctx, id))], "channel");
   const made = ownedIn(ctx, [...seen]); // agents the channel made for itself: gone with it
   for (const id of seen) await dropTranscriptFile(ctx, id);
+  leaving([input.channelId, ...seen]); // all of them first: a thread is open by its channel, and a channel by its main thread
   for (const id of seen) dropThread(ctx, id);
   await trashOwned(ctx, made);
   ctx.db.run(`DELETE FROM chat_channel WHERE id = ?`, input.channelId);
@@ -159,6 +162,7 @@ export async function transcriptPurge(
   for (const id of deletedBefore(ctx, input.before, keepChats, limit)) {
     const ids = family(ctx, id);
     for (const t of ids) await dropTranscriptFile(ctx, t);
+    leaving(ids);
     for (const t of ids) dropThread(ctx, t);
     forgetDeleted(ctx, id);
     // every thread of the family went, so the modules that keep data by thread drop it for each

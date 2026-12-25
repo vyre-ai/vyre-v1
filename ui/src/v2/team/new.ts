@@ -1,5 +1,6 @@
 // New agent: "Who is joining?", then a name, then the setup. Ported from the approved prototype; everything shown comes from agents.draft and the team list.
 import { faceSeed, newFace, recipeOf } from "../../../../lib/faces.ts";
+import { suggestName } from "../../../../lib/words/agent-name.ts";
 import { esc, setText } from "../esc.ts";
 import { COLOURS } from "../faces/shapes.ts";
 import { face } from "./face.ts";
@@ -68,8 +69,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   let menu: "team" | "share" | null = null;
 
   const q = <T extends HTMLElement>(sel: string): T | null => box.querySelector<T>(sel);
-  const shownName = (p: Person): string => p.name || (p.drafted ? p.role : "New agent");
-  const noun = (p: Person): string => (p.drafted ? low(p.role).replace(/^youTube/, "YouTube") : "new agent");
+  const shownName = (p: Person): string => p.name || "New agent";
+  const noun = (p: Person): string => (p.drafted && p.role.length <= 24 ? low(p.role).replace(/^youTube/, "YouTube") : "new agent");
   const alert = (): string => `<p class="err" role="alert"${error ? "" : " hidden"}>${esc(error)}</p>`;
 
   function showError(text: string): void {
@@ -104,11 +105,11 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     return `<div class="pks co">${HUES.map(dot).join("")}</div>`;
   }
 
-  const similar = (p: Person): string => (p.similar.length ? `<p class="similar ds">Someone like this is already here: ${esc(listed(p.similar.map((s) => (s.role ? `${s.name} (${s.role})` : s.name))))}.</p>` : "");
+  const similar = (p: Person): string => (p.similar.length ? `<p class="similar ds">Someone like this is already here: ${esc(listed(p.similar.map((s) => s.name)))}.</p>` : "");
 
   function naming(p: Person): string {
     const mates = o.members.map((m) => `<span>${face(m.face, 44, "awake")}<i>${esc(m.name)}</i></span>`).join("");
-    return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 220, "awake")}</span><button class="b1" data-a="next">Next</button><button class="lk sm" data-a="again">Back</button></aside><div class="pg"><h1 class="say2">Name your ${esc(noun(p))}. <span>The name makes the face.</span></h1><input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="${esc(p.drafted ? p.role : "Name")}" aria-label="Name" spellcheck="false" autocomplete="off">${alert()}${similar(p)}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><p class="bt">With everyone else</p><div class="mates">${mates}<span class="me">${face(faceOf(p, o.members), 44, "awake")}<i>${esc(shownName(p))}</i></span></div></div></div>`;
+    return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 220, "awake")}</span><button class="b1" data-a="next">Next</button><button class="lk sm" data-a="again">Back</button></aside><div class="pg"><h1 class="say2">Name your ${esc(noun(p))}. <span>The name makes the face.</span></h1><input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off">${alert()}${similar(p)}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><p class="bt">With everyone else</p><div class="mates">${mates}<span class="me">${face(faceOf(p, o.members), 44, "awake")}<i>${esc(shownName(p))}</i></span></div></div></div>`;
   }
 
   const word = (k: "team" | "share", text: string): string => `<button class="w" data-a="menu" data-k="${k}" aria-haspopup="true" aria-expanded="${menu === k}">${esc(text)}</button>`;
@@ -125,8 +126,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const ed = (k: "role" | "instructions", cls: string, label: string, text: string): string =>
       `<span class="ed${cls}" contenteditable="plaintext-only" spellcheck="false" data-e="${k}" role="textbox" aria-label="${label}">${esc(text)}</span>`;
     const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "", "Instructions", p.instructions)}</p></div>` : "";
-    const add = error ? "Try again" : p.name ? `Add ${p.name}` : "Add to the team";
-    return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 150, "awake")}</span><span class="nmp">${esc(shownName(p))}</span>${p.name && p.drafted ? `<span class="st">${esc(p.role)}</span>` : ""}<button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(add)}</button><button class="lk sm" data-a="prev">Back</button></aside><div class="pg"><h1 class="say2">${p.name ? `${esc(p.name)}, ` : ""}${ed("role", " ink", "Role", p.role)}.</h1>${alert()}${similar(p)}<div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div></div></div>`;
+    const add = error ? "Try again" : `Add ${p.name}`;
+    return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 150, "awake")}</span><span class="nmp">${esc(shownName(p))}</span>${p.drafted ? `<span class="st">${esc(p.role)}</span>` : ""}<button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(add)}</button><button class="lk sm" data-a="prev">Back</button></aside><div class="pg"><h1 class="say2">${esc(p.name)}, ${ed("role", " ink", "Role", p.role)}.</h1>${alert()}${similar(p)}<div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div></div></div>`;
   }
 
   function draw(focus?: string): void {
@@ -144,6 +145,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
       m.style.top = `${at.bottom - base.top + 8}px`;
     }
     if (focus) q(focus)?.focus();
+    // the offered name is selected, so typing another replaces it
+    if (focus === ".nm2") q<HTMLInputElement>(".nm2")?.select?.();
   }
 
   /** The parts of the name step that change with each letter, without redrawing the field being typed in. */
@@ -164,9 +167,10 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
 
   /** Why this name cannot be used, or "". */
   function refused(name: string): string {
+    if (!name) return "Give it a name.";
     if (name.length > MAX_NAME) return `A name can have ${MAX_NAME} letters.`;
     const taken = o.members.find((m) => m.name.toLowerCase() === name.toLowerCase());
-    return name && taken ? `There is already a ${taken.name} here. Pick another name.` : "";
+    return taken ? `There is already a ${taken.name} here. Pick another name.` : "";
   }
 
   /** On a computer the description is typed in the shell's one box: ask for the cursor there. A phone has a box on the page and keeps its keyboard down. */
@@ -200,7 +204,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     try {
       const d = (await ctx.data.act("team.draft", { sentence })) as Draft;
       if (gone) return;
-      x = { name: "", role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, key: newKey(ctx.now()) };
+      const name = suggestName(`${sentence} ${d.role}`, o.members.map((m) => m.name));
+      x = { name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, key: newKey(ctx.now()) };
       busy = false;
       kept = "";
       go(2);

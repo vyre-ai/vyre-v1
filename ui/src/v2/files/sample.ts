@@ -113,7 +113,7 @@ export const sample: SampleSet = {
     const files = (FILES[id] ?? []).map((f) => ({ ...f, folderId: id }));
     return { folders, files, total: folders.length + files.length };
   },
-  "files.place.lists": { types: [{ key: "customer", plural: "Customers", rowCount: 214 }, { key: "lead", plural: "Leads", rowCount: 318 }] },
+  "files.place.lists": { types: [{ key: "customers", plural: "Customers", rowCount: 214 }, { key: "leads", plural: "Leads", rowCount: 318 }] },
   "files.place.drives": { mounts: [{ folderId: "f_drive", name: "Marketing", provider: "Google Drive", state: "ok" }] },
   "files.place.databases": { databases: [{ databaseId: "mdb_shop", name: "Shop" }] },
   "files.place.dbTables": { tables: [{ id: "public.orders", schema: "public", name: "orders" }, { id: "public.customers", schema: "public", name: "customers" }] },

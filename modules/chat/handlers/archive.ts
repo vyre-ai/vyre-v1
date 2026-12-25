@@ -5,6 +5,7 @@
 //             first. The existing retention purge (chat.transcript.purge) removes a deleted chat for good once it is older than the cutoff; there is no second purge path.
 //   leave     a chat with other people: I stop being a member; they keep it.
 // A channel is none of these: channels keep channels.archive and channels.leave. The pipeline checked the capability level; a private chat also answers to its members (load).
+import { leaving, putBack } from "../../../host/src/seams/answer-kept.ts";
 import { askerOf, ensure, isMember, membersOf, raise } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { ensureArchiveTables } from "./archive-state.ts";
@@ -101,6 +102,7 @@ export async function deleteChat(ctx: ChatCtx, input: { threadId: string }) {
   const now = ctx.now();
   // the agents this chat made for itself go to Trash with it
   await trashOwned(ctx, ownedIn(ctx, family(ctx, t.id)));
+  leaving(family(ctx, t.id));
   for (const id of family(ctx, t.id)) {
     ctx.db.run(
       'UPDATE chat_message SET "deleted_at" = ?, "updated_at" = ? WHERE "thread" = ? AND "deleted_at" IS NULL',
@@ -154,6 +156,7 @@ export async function restoreChat(ctx: ChatCtx, input: { threadId: string }) {
     );
   }
   ctx.db.run('DELETE FROM chat_thread_deleted WHERE "thread" = ?', input.threadId);
+  putBack(family(ctx, input.threadId));
   await trashOwned(ctx, ownedIn(ctx, family(ctx, input.threadId)), true);
   ctx.emit("thread.restored", input.threadId, { person, threadId: input.threadId });
   return out(ctx, input.threadId);

@@ -10,6 +10,8 @@
 // Denied always, even inside a folder the person added: Vyre's data folder (Vault, databases, keys), private key files and the other key stores, other apps' credential stores and browser profiles.
 // The turn's own work and scratch folders sit inside Vyre's data folder and are opened again after the deny.
 import path from "node:path";
+import { homeKeeps } from "./self-run.ts";
+import type { Keep } from "./self-run.ts";
 
 export type EngineWhere = "own" | "server";
 
@@ -25,6 +27,8 @@ export interface EngineAccess {
   tools?: string[];
   /** Never, even inside an rw folder. */
   deny: string[];
+  /** Never written, even inside an rw folder: the files this computer runs by itself (self-run.ts). */
+  keep: Keep[];
   /** Opened again after `deny` (the turn's own folders inside Vyre's data folder). */
   reopen: string[];
   /** The SSH agent's socket, when there is one. */
@@ -43,6 +47,8 @@ export interface EngineAccessInput {
   platform: NodeJS.Platform;
   /** The folders the person added to Vyre from this computer (mounts.engine_folders), absolute paths. Ignored on a server. */
   folders?: readonly string[];
+  /** The git settings and hooks in those folders (projectKeeps). */
+  projects?: readonly Keep[];
   /** The turn's own folders inside the data folder (work, scratch), opened again after the data folder is denied. */
   own?: readonly string[];
   /** The Space's toolbox on a server. Default `<dataDir>/toolbox`. */
@@ -316,6 +322,7 @@ export function engineAccess(i: EngineAccessInput): EngineAccess {
       added: [],
       roFiles: [],
       deny: [],
+      keep: [],
       reopen: own,
       env: {
         npm_config_prefix: t("npm"),
@@ -362,6 +369,7 @@ export function engineAccess(i: EngineAccessInput): EngineAccess {
       h(".ssh/config"),
     ].filter(exists),
     deny: [i.dataDir, ...homeDenies(i.home, i.platform)],
+    keep: [...homeKeeps(i.home, i.platform), ...(i.projects ?? [])],
     reopen: own,
     ...(sock ? { sshAuthSock: sock } : {}),
     // HOME stays the engine's own (its sign-in and sessions); these point the tools at the person's own install locations, so what they install is on the computer and there the next turn. A tool the

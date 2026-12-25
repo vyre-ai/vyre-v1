@@ -1,6 +1,6 @@
 # license.activate
 
-Activate this Space with a license code from Vyre (sends only the code, the Space's public key, the seat count and the version)
+Activate this Space with a Vyre license code (sends code, public key, seats, version)
 
 | | |
 |---|---|

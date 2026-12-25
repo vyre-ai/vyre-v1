@@ -29,6 +29,8 @@ export interface Ui {
   history: "" | "busy" | "failed";
   /** why the last Pause or Carry on was refused, in one sentence */
   notice?: string;
+  /** a line for the board that could not be saved, back in its field */
+  line?: string;
   /** the `capped` start token: spent shows as the whole budget */
   capped: boolean;
   /** pieces assigned in this session, so the plan says where the work stands */
@@ -290,7 +292,7 @@ function boardTab(d: Data, ui: Ui): string {
   };
   const sec = (h: string, rows: BoardLine[]): string => `<section><div class="g-h">${h}</div>${rows.map(lineHtml).join("")}</section>`;
   return `<div class="g-bd">${sec("Open questions", [...settle, ...b.questions])}${sec("Decisions", b.decisions)}${sec("Facts", facts)}
-    <form class="g-add" data-add><input data-addf placeholder="Add a question, a decision or a fact" aria-label="Add a question, a decision or a fact"><button type="submit" class="g-tx">Add</button></form>
+    <form class="g-add" data-add><input data-addf value="${esc(ui.line ?? "")}" placeholder="Add a question, a decision or a fact" aria-label="Add a question, a decision or a fact"><button type="submit" class="g-tx">Add</button></form>
     <p class="g-note">A line ending in a question mark is a question. A line starting with “Decided” is a decision.</p></div>`;
 }
 

@@ -1,6 +1,7 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
 import type { MissedState } from "./missed.ts";
+import type { ChatRow } from "./chat-list.ts";
 import type { Naming } from "./first-project.ts";
 import type { Made } from "../begin.ts";
 import { addHtml, setHtml } from "./dom.ts";
@@ -70,7 +71,8 @@ export interface ShellState {
   ov: boolean;
   /** The account menu, a history list, or a window's "More" is open. */
   menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
-  pal: { q: string; sel: number; hits: Hit[] } | null;
+  /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
+  pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; chats: ChatRow[]; people: Record<string, string> } | null;
   stage: Stage;
 }
 
@@ -141,7 +143,7 @@ export interface App {
   /** Read the projects' money from the spend log, all in one call (engine.spend.by_space), and put it on the cards; while the log cannot answer they keep the goals' own figures. */
   spend(): Promise<void>;
   /** The one composer's sentence: start a real chat with the Assistant, post it, open it. */
-  ask(text: string): Promise<void>;
+  ask(text: string, files?: File[]): Promise<void>;
   /** The projects with the ask that waits on each joined on. */
   join(): void;
   /** Rebuild the asks and their count from both sources. */

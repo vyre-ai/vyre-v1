@@ -10,7 +10,7 @@
 // @reads ../migrations/0003_routes.sql
 
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
-import { isViewing, noteViewing } from "./viewing.ts";
+import { isViewing, noteViewing } from "../../../lib/chat-viewing.ts";
 import { addVersion, historyOf, writerModel } from "./artifact-history.ts";
 import type { PageVersion } from "./artifact-history.ts";
 import { onePage } from "./artifact-inline.ts";

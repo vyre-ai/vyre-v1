@@ -41,3 +41,14 @@ t("a file alone turns Send on, and taking it out turns it off", () =>
     await h.page.click('[data-act="drop-file"]');
     assert.equal(await off(h), true);
   }));
+
+t("the plus on Home takes a file, says who gets it, and Send hands it to your chat with the Assistant", () =>
+  withShell(async (h) => {
+    await h.page.click('[data-act="plus"]');
+    await h.page.waitForSelector(".x7-tray .v-chip");
+    assert.match((await h.page.textContent(".x7-tray")) ?? "", /Your Assistant gets these/);
+    await h.page.fill(".x7-field", "Read this");
+    await h.page.click(SEND);
+    await h.page.waitForFunction(() => !document.querySelector(".x7-tray"));
+    await h.page.waitForFunction(() => window.__shell.log.some((l) => l === "say room: Read this [plan.txt]"));
+  }));

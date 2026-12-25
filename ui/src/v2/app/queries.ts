@@ -100,6 +100,10 @@ export interface Site {
   members: string[];
   /** a short sentence the server wants shown ("Version 15 is live.") */
   note?: string;
+  /** the product told only the address, state and time: no deploys, preview, variables, visits or members */
+  partial?: true;
+  /** whether it is live now, when the product said */
+  isLive?: boolean;
 }
 
 export interface LogLine {

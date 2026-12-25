@@ -70,12 +70,18 @@ const CHATS: ReadonlySet<string> = new Set(["thread", "channel"]);
 const opensIt = (d: ClosedDeps, people: readonly string[], r: Thing): boolean =>
   r.type !== "skill" && d.mayAll?.(people, { perm: null, level: "view" }, r) === true && (!CHATS.has(r.type) || d.readsChat?.(people, r) === true);
 
-/** Is one of these closed to the person asking now (it was read for somebody else)? Then not even a private answer may carry it. */
-export const closedToAsker = (d: ClosedDeps, closed: readonly (Thing & { others?: boolean })[], asker: string): boolean =>
-  closed.some((r) => r.others === true && !opensIt(d, [asker], r));
+/** `others`: it was read for somebody else. `opened`: the person asking could open it when it was read for them. In both cases they are asked about like everybody else: it may be closed to them now. */
+export type Held = Thing & { others?: boolean; opened?: boolean };
+const askerToo = (r: Held): boolean => r.others === true || r.opened === true;
+
+/** The ones that are closed to the person asking now. Then not even a private answer may carry them. */
+export const closedToAsker = <R extends Held>(d: ClosedDeps, closed: readonly R[], asker: string): R[] => closed.filter((r) => askerToo(r) && !opensIt(d, [asker], r));
+
+/** Those of `people` who are asked about for this read: not the person it was read for, unless it can be closed to them. */
+export const judgedOf = (r: Held, people: readonly string[], asker: string): string[] => people.filter((p) => p !== asker || askerToo(r));
 
 /** The resources among `reads` that some other reader of the chat may not open. `asker` is the person the agent works for. `judged`: what is left to judge once it is known who reads there; when that is not known, all of it counts as closed. */
-export async function closedReads<R extends Thing & { others?: boolean }>(
+export async function closedReads<R extends Held>(
   d: ClosedDeps,
   reads: readonly R[],
   q: { threadId: string; asker: string },
@@ -84,11 +90,10 @@ export async function closedReads<R extends Thing & { others?: boolean }>(
   if (reads.length === 0) return [];
   const readers = await readersOf(d, q.threadId, q.asker);
   if (readers === null || !d.mayAll) return [...reads]; // who reads the chat, or what they may open, cannot be known: never share
-  const others = readers.filter((p) => p !== q.asker);
+  const all = [...new Set([...readers, q.asker])];
   const closed: R[] = [];
   for (const r of judged(readers)) {
-    // read for somebody else in this chat: the person asking now must be able to open it too
-    if (await closedFor(d, r, r.others ? [...others, q.asker] : others, q.asker)) closed.push(r);
+    if (await closedFor(d, r, judgedOf(r, all, q.asker), q.asker)) closed.push(r);
   }
   return closed;
 }

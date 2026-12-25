@@ -6,6 +6,7 @@ import { createRoot } from "test-renderer";
 import { flush, installDom } from "../../../../../ui/src/testing/dom.ts";
 import { createRegistry } from "../../../../../ui/src/v2/registry.ts";
 import type { Surface, SurfaceCtx } from "../../../../../ui/src/v2/surface.ts";
+import { next, resume } from "../../../../../ui/src/v2/welcome/path.ts";
 import { ShellRuntimeProvider } from "../../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../../shell/providers/runtime.tsx";
 import { V2Route } from "../V2Route.tsx";
@@ -85,8 +86,24 @@ test("a member with no agent lands on the face step, as somebody who has an acco
   try {
     assert.equal(o.mounted.at(-1), "welcome");
     assert.deepEqual(o.asked, [{ personId: "usr_1" }]);
-    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "have", name: "Mira" } });
+    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "invited", name: "Mira" } });
     assert.ok(o.seen.welcome!.call(), "the steps can reach the server");
+  } finally {
+    o.undo();
+  }
+});
+
+test("a member with no agent is also asked what they do and shown what is known, as somebody just invited", async () => {
+  const o = await open();
+  try {
+    const world = { has: () => true, needsLicense: true, claimed: true };
+    let { at, facts } = resume(await o.seen.welcome!.saved(), world);
+    const seen: string[] = [];
+    while (at !== "home") {
+      seen.push(at);
+      at = next(at, { ...facts, about: "We roof houses" }, world);
+    }
+    assert.deepEqual(seen, ["face", "ai", "chats", "knows"]);
   } finally {
     o.undo();
   }
@@ -126,7 +143,7 @@ test("where a person is is kept on the device, for this person at this Space", a
 test("a note that names an agent which is gone starts again at the face", async () => {
   const o = await open({ note: HALF });
   try {
-    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "have", name: "Mira" } });
+    assert.deepEqual(await o.seen.welcome!.saved(), { at: "face", facts: { how: "invited", name: "Mira" } });
   } finally {
     o.undo();
   }

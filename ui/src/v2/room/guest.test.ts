@@ -162,7 +162,7 @@ test("a guest sees the chat's own name, and the box does not name one agent as t
 
 test("a member still has every button", async () => {
   const c = await open(null, false);
-  for (const a of ["msgmenu", "copyctx", "huddle", "pop", "retry", "send"]) assert.ok(c.acts().includes(a), a);
+  for (const a of ["msgmenu", "copyctx", "huddle", "attach", "retry", "send"]) assert.ok(c.acts().includes(a), a);
   assert.equal(c.asked.includes("access.reach"), false);
   assert.ok(c.asked.includes("goals.get"));
 });

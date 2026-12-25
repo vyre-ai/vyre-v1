@@ -19,7 +19,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   el.appendChild(root);
 
   const model = createModel(
-    { data: ctx.data, onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), changed: () => { if (!dead) render(); } },
+    { data: ctx.data, now: () => ctx.now(), onAction: (a) => live.onAction(a), onOpen: (t) => live.onOpen(t), changed: () => { if (!dead) render(); } },
     { view: ctx.view, id: ctx.id ?? "", start: ctx.start },
   );
 

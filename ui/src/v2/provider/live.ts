@@ -16,6 +16,8 @@ import type {
 import { CALM_READS } from "./calm.ts";
 import { createPeek } from "./device.ts";
 import { openFramesStream } from "./frames.ts";
+import { againAfter, lostOnTheWay, oneWait } from "./lost.ts";
+import { recalled } from "./recalled.ts";
 import { openTurnsStream } from "./turns.ts";
 import type { SoFar } from "./turns.ts";
 import { fingerprint } from "./util.ts";
@@ -64,33 +66,6 @@ function parseFrame(data: unknown): unknown {
 
 const encodeFrame = (msg: unknown): string | ArrayBuffer => (msg instanceof ArrayBuffer ? msg : JSON.stringify(msg));
 
-/** A watch's answer made from saved answers alone, without asking the Space anything; undefined when any part of it is missing or the map needs a call to make it. */
-function recalled(client: LiveClient, m: LiveMap, input: unknown): unknown {
-  if (!client.recall) return undefined;
-  const noCall = (): never => {
-    throw new Error("needs a call");
-  };
-  const ready = (v: unknown): unknown => {
-    if (!(v instanceof Promise)) return v;
-    // a map that needs a call rejects: that answer is "not saved", and the Space is asked as before
-    void v.catch((e: unknown) => ({ notSaved: e }));
-    return undefined;
-  };
-  const saved = (cap: string, i: unknown): unknown => (i === undefined || (typeof i === "object" && i !== null) ? client.recall?.(cap, i as Record<string, unknown> | undefined) : undefined);
-  try {
-    const asked = m.input ? ready(m.input(input, noCall)) : input;
-    if (m.input && asked === undefined) return undefined;
-    const main = saved(m.cap, asked);
-    if (main === undefined) return undefined;
-    const also = m.also ? saved(m.also.cap, m.also.input ? m.also.input(input) : input) : undefined;
-    if (m.also && also === undefined) return undefined;
-    return m.out ? ready(m.out(main, input, also, noCall)) : main;
-  } catch {
-    // a map that cannot be made from what was saved waits for the Space, as before
-    return undefined;
-  }
-}
-
 /**
  * @param client the app's runtime (call, changes, address)
  * @param maps   the surface's live.ts: names mapped to capabilities
@@ -133,6 +108,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
   };
 
   return {
+    ...(client.changes?.every ? { follows: true } : {}),
     answers: (name) => !!(maps.get?.[name] || maps.act?.[name]),
     peek: createPeek(client, maps),
     saved(q, input) {
@@ -187,9 +163,11 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       let running = false;
       let again = false;
       let lastAt = clock.now();
-      let held: (() => void) | null = null;
+      // reads lost on the way, one after the other
+      let lost = 0;
       // what is on screen came from what was saved and the Space has not confirmed it yet
       let fromSaved = false;
+      const next = oneWait(clock, () => void read());
       const read = async (): Promise<void> => {
         // one read at a time; a change that arrives during a read asks for one more after it
         if (running) {
@@ -205,6 +183,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
               const v = await run(m, input);
               if (!live) return;
               fromSaved = false;
+              lost = 0;
               const s = fingerprint(v);
               if (s !== last) {
                 last = s;
@@ -217,8 +196,10 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
                 on(m.gone);
                 continue;
               }
-              // a failed read keeps the last answer on screen and is kept for errors(); the next change reads again
+              // a failed read keeps the last answer on screen and is kept for errors(); a lost one is asked again until it is answered, any other waits for the next change
               failures.push({ name: q, sentence: failed.sentence });
+              lost = lostOnTheWay(failed) ? lost + 1 : 0;
+              if (live && lost) next.in(againAfter(lost));
               if (live && fromSaved && client.refused?.(failed.cause)) {
                 fromSaved = false;
                 last = fingerprint(m.gone ?? null);
@@ -244,19 +225,15 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
         const wait = Math.max((client.changes?.quietMs?.[m.cap] ?? 0) - (clock.now() - lastAt), client.changes?.held?.(m.cap) ?? 0);
         if (!now && wait > 0) {
           // inside the quiet time: one read when it is up, however many changes came meanwhile
-          held ??= clock.later(wait, () => {
-            held = null;
-            void read();
-          });
+          next.in(wait);
           return;
         }
-        held?.();
-        held = null;
+        next.stop();
         void read();
       });
       return () => {
         live = false;
-        held?.();
+        next.stop();
         off?.();
       };
     },

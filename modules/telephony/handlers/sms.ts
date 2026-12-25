@@ -43,6 +43,7 @@ import {
 import { agentsMaySend, statements } from "../projections.ts";
 import type { Json, Row, TelCtx } from "../projections.ts";
 import { zoneOfNumber } from "./zones.ts";
+import { isHostService } from "../../../lib/trust.ts";
 import {
   DAY as LIMIT_DAY,
   DEFAULT_LIMITS,
@@ -155,7 +156,8 @@ async function reserveSlot(
   id: string,
 ): Promise<{ at: number; note: string | null }> {
   ensureTicks(ctx);
-  const own = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk);
+  // the sender's own time zone, not a company rule: an Automation has no profile and counts in UTC
+  const own = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk).catch(() => "UTC");
   const zone = zoneOfNumber(to) ?? own;
   const limits: SendLimits = {
     cap: await setting(ctx, "send.cap", DEFAULT_LIMITS.cap, capOk),
@@ -343,7 +345,8 @@ export async function sendSms(ctx: TelCtx, input: SendIn): Promise<SendOut> {
   let when = wanted;
   if (bulk) {
     const win = await setting<Window>(ctx, "telephony.send_window", DEFAULT_WINDOW, windowOk);
-    const own = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk);
+    // the sender's own time zone, not a company rule: an Automation has no profile and counts in UTC
+    const own = await setting<string>(ctx, "profile.timezone", "UTC", zoneOk).catch(() => "UTC");
     const zone = win.zone === "recipient" ? (zoneOfNumber(input.to) ?? own) : own;
     const open = nextWindowStart(wanted, zone, win);
     if (open === null)
@@ -416,16 +419,45 @@ export async function sendSms(ctx: TelCtx, input: SendIn): Promise<SendOut> {
       now,
     );
   ctx.emit("message.sent", `entity/${id}`, { messageId: id, channel: "sms", ...(contactId ? { contactId } : {}) });
+  // The text has left. Nothing from here on may fail the send: a failed step is retried, and the person would get the text twice.
+  await fileSent(ctx, id);
+  return { smsId: id, status: status === "queued" ? "queued" : "sent" };
+}
+
+async function linkSent(ctx: TelCtx, smsId: string): Promise<boolean> {
+  const sms = ctx.db.all(`SELECT "numberId", "to", "body", "at" FROM telephony_sms WHERE "id" = ?`, smsId)[0] as Row | undefined;
+  if (!sms) return false; // erased since
   await ctx.call("inbox.link_message", {
     channel: "sms",
-    ref: { kind: "sms", id },
-    address: input.to,
+    ref: { kind: "sms", id: smsId },
+    address: str(sms, "to"),
     direction: "out",
-    at: now,
-    numberId: input.numberId,
-    preview: input.body.slice(0, 140),
+    at: Number(sms.at),
+    numberId: str(sms, "numberId"),
+    preview: str(sms, "body").slice(0, 140),
   });
-  return { smsId: id, status: status === "queued" ? "queued" : "sent" };
+  return true;
+}
+
+/** Puts a sent text into its Inbox conversation. A shared automation may send from a number without being allowed to file in the Inbox, so what is refused here is filed by the server. */
+async function fileSent(ctx: TelCtx, smsId: string): Promise<void> {
+  try {
+    await linkSent(ctx, smsId);
+  } catch (e) {
+    const code = (e as { error?: { code?: string } } | null)?.error?.code ?? "failed";
+    ctx.log.info("telephony: the server files this sent text in the Inbox", { smsId, code });
+    try {
+      await ctx.schedule!(ctx.now(), "telephony.sms.file", { smsId }, { system: true });
+    } catch (later) {
+      ctx.log.warn("telephony: a sent text is not in the Inbox", { smsId, error: later instanceof Error ? later.name : "unknown" });
+    }
+  }
+}
+
+/** The server's own follow-up of a send (telephony.sms.file). */
+export async function smsFile(ctx: TelCtx, input: { smsId: string }): Promise<{ filed: boolean }> {
+  if (!isHostService(ctx.principal)) throw fail("permission.no_grant", ctx.trace.traceId, { message: "Only the server files a sent text." });
+  return { filed: await linkSent(ctx, input.smsId) };
 }
 
 function stripUndefined(input: SendIn): Record<string, unknown> {

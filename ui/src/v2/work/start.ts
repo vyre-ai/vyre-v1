@@ -1,4 +1,4 @@
-// Start tokens of the prototype (ctl=me, tab=2, term, closed, still ...) and the old ones older screens used.
+// Start tokens of the prototype (ctl=me, tab=2, term, still ...) and the old ones older screens used.
 /** The prototype's own start tokens that older screens used, mapped to today's. */
 const OLD_OPEN: Record<string, string> = { sf: "tab=1", sa: "tab=3", mt: "term", mc: "tab=1", op: "tab=1", om: "tab=1" };
 export function normalizeStart(start: string[] | undefined): string[] {

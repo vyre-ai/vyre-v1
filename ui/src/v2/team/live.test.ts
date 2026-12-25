@@ -30,14 +30,15 @@ test("the list and a profile carry the face, the team and the role", async () =>
   assert.equal(w.calls[1]!.input.agentId, ID);
 });
 
-test("a new agent with no name goes by its role, and what is sent is what the server accepts", async () => {
+test("what is sent as a new agent's name is what was typed, cleaned, and never the description", async () => {
   const w = world({ "agents.create": { agent } });
-  assert.deepEqual(await w.data.act("team.create", { name: "  ", role: "Runs our YouTube / shorts\n channel", team: "Marketing", onlyMe: true, key: "k1" }), { id: ID });
+  assert.deepEqual(await w.data.act("team.create", { name: " Shorts / Editor ", role: "Runs our YouTube / shorts\n channel", team: "Marketing", onlyMe: true, key: "k1" }), { id: ID });
   const sent = w.calls[0]!.input;
-  assert.equal(sent.name, "Runs our YouTube shorts channel");
+  assert.equal(sent.name, "Shorts Editor");
+  assert.equal(sent.role, "Runs our YouTube / shorts channel");
   assert.equal(sent.sharing, "me");
   assert.deepEqual(contractErrors("agents.create", "in", sent), []);
-  assert.equal(nameFor({ name: "", role: "x".repeat(90) }).length, 60);
+  assert.equal(nameFor({ name: "" }), "");
 });
 
 test("moving a line, joining a team and forgetting a lesson send what the server accepts", async () => {

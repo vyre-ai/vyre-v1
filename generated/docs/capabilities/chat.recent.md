@@ -1,6 +1,6 @@
 # chat.recent
 
-Sidebar Recent: Starred, Today, Yesterday, Earlier with unread counts and the working pulse, then the chats I archived (they are in no other group)
+Recent chats by day with unread counts and who is working; starred first, archived last
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Sidebar Recent: Starred, Today, Yesterday, Earlier with unread counts and the wo
 ```ts
 type In = {
   filter?: "all" | "unread" | "people" | "agents";
+  limit?: number;
 };
 ```
 
@@ -121,7 +122,8 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "filter": "all"
+    "filter": "all",
+    "limit": 1
   },
   "output": {
     "archived": [

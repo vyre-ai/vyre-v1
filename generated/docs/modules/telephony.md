@@ -4,7 +4,7 @@ Lane L5. Kind module. Version 0.1.0.
 
 Requires: mail.
 
-## Capabilities (34)
+## Capabilities (35)
 
 - [telephony.answer](../capabilities/telephony.answer.md): Answer a ringing call
 - [telephony.call.attach_summary](../capabilities/telephony.call.attach_summary.md): Attach a transcript and summary to a call (an Automation AI step or an agent writes it)
@@ -37,6 +37,7 @@ Requires: mail.
 - [telephony.registration.submit](../capabilities/telephony.registration.submit.md): Submit the Space's brand and campaign registration to Twilio
 - [telephony.send_sms](../capabilities/telephony.send_sms.md): Send a text through the single send API: suppression, SMS consent, send window, caps, Gate for agents and automations
 - [telephony.sms.erase](../capabilities/telephony.sms.erase.md): Erase one text message for good (governance erase)
+- [telephony.sms.file](../capabilities/telephony.sms.file.md): Vyre-only: put a sent text into its Inbox conversation
 - [telephony.sms.list](../capabilities/telephony.sms.list.md): List texts for a number or contact
 - [telephony.transfer](../capabilities/telephony.transfer.md): Transfer a call to a teammate or an agent (warm or cold)
 - [telephony.voice_token](../capabilities/telephony.voice_token.md): Mint a short-lived Voice SDK token for the softphone (TwiML app per Space)

@@ -1,3 +1,4 @@
+import type { FileLine } from '../shell/types.ts';
 import { esc } from '../esc.ts';
 // What each screen of the phone reads, and how its data becomes markup. The state of what is open lives in the surface; the data lives here in one object.
 import { deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
@@ -7,6 +8,7 @@ import { viewAsk } from './ask.ts';
 import type { AskUi } from './ask.ts';
 import { viewDoor } from './door.ts';
 import { viewFind } from './find.ts';
+import { findPage, readChats, type Chats } from './chat-find.ts';
 import { viewHuddle, viewRing } from './huddle.ts';
 import type { HuddleUi } from './huddle.ts';
 import { viewHome, withAsks } from './home.ts';
@@ -60,6 +62,7 @@ export interface Data {
   me: string;
   space: string;
   home: Home | null;
+  fileLine: FileLine | null;
   /** Each part of Home draws when its own answer has come back. */
   away: Away | null;
   catchup: CatchUp | null;
@@ -77,6 +80,7 @@ export interface Data {
   settings: Settings | null;
   mail: Mail | null;
   find: FindResult | null;
+  chats: Chats;
   running: RunBoard | null;
   knows: Knows | null;
   huddle: Huddle | null;
@@ -88,7 +92,7 @@ export interface Data {
   spent: Spent | null;
   board: Board3 | null;
 }
-export const emptyData = (): Data => ({ me: '', space: '', home: null, away: null, catchup: null, threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null });
+export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null });
 
 /** What the person has open, per screen. */
 export interface Ui {
@@ -128,7 +132,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: D.catchup } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: D.catchup } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -330,7 +334,9 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     });
   } else if (v === 'find') {
     for (const t of tokens) if (t.startsWith('find=')) u.q = t.slice(5);
-    D.find = (await ctx.data.get('phone.find', { q: u.q })) as FindResult;
+    const only = ctx.id === 'chats' || tokens.includes('chats');
+    D.chats = await readChats(ctx.data, only);
+    D.find = await findPage(ctx.data, D.chats, u.q, only, ctx.now());
   } else if (v === 'mail') {
     if (ctx.id === 'texts' || tokens.includes('texts')) u.mail.channel = 'texts';
     const m = (await ctx.data.get(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {})) as Mail;

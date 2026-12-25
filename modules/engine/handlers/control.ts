@@ -389,6 +389,14 @@ export async function setModel(
     raise(ctx, "validation.precondition_failed", "Name the provider for this model.", { model });
   const effort = input.effort ?? (saved?.effort as "low" | "medium" | "high" | "max" | null | undefined) ?? undefined;
   const accountRef = input.accountRef ?? saved?.accountRef ?? agent.accountRef;
+  // The account that pays is read from the chat row, so a picked one is written there too, with who picked it. First, so a refused pick is never shown as in use.
+  if (input.accountRef !== undefined)
+    await ctx.call("threads.agent.configure", {
+      threadId: input.threadId,
+      agentId: input.agentId,
+      accountRef: input.accountRef,
+      ...(input.model === undefined ? {} : { model, provider }),
+    });
   engine.setAgent(input.threadId, input.agentId, { model, ...(accountRef === undefined ? {} : { accountRef }) });
   saveState(ctx, input.threadId, input.agentId, {
     model,

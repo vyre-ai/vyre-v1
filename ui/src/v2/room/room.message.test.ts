@@ -329,3 +329,23 @@ test("a read that finds a changed message is not thrown away", async () => {
   for (const change of [{ text: "Other words" }, { edited: true }, { pinned: true }, { hearts: ["p_someone"] }])
     assert.notEqual(viewSig(with_(change)), viewSig(v), JSON.stringify(change));
 });
+
+test("an opened menu takes the focus, from more, and again when its rows are the chats to forward to", async () => {
+  const { room } = await open();
+  room.takeFocus();
+  const mine = said(room, true);
+  await room.act("msgmenu", { id: mine.id });
+  assert.equal(room.takeFocus(), "menu");
+  const ids = findAll(q(room, "rm-mmenu")[0]!, (v) => hasCls(v, "opt")).map((v) => v.attrs?.["id"]);
+  assert.deepEqual(ids, ids.map((_, i) => "rm-mi-" + i));
+  await room.act("msgforward", { id: mine.id });
+  await settle();
+  assert.equal(room.takeFocus(), "menu");
+});
+
+test("the More button keeps its name, so the focus can go back to it when the chat redraws", async () => {
+  const { room } = await open();
+  const m = said(room, true);
+  const more = findAll(room.tree(), (v) => v.act === "msgmenu" && v.data?.["id"] === m.id)[0]!;
+  assert.equal(more.attrs?.["id"], "rm-more-" + m.id);
+});

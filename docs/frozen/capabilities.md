@@ -1271,6 +1271,12 @@ Signed: 27 Nov 2026, lead.
 
 - `agents.fresh_start.move_files@1` (write, level manage; the handler answers only the Space's owner, signed in in person) brings every file people kept in an agent's folder to one folder per person. No agent has a tool for it.
 
+## Taking over a browser hands out the pass for the view that is open (25 Dec 2026)
+
+- `computers.browser.take_over@1`: the output gains optional `ticket`, the same one-use, sixty-second ticket `computers.browser.stream@1` gives to whoever has the controls. Input, level, permission, events and errors are the same.
+- Why: the person's view threw its line away and opened a new one before their first press reached the page, almost two seconds from far away. Now the ticket goes down the line that is open. The line takes input only for a take-over ticket of the same person for the same browser, and only while they have the controls.
+- Tests: host/src/routes/browser-stream.input.test.ts, ui/src/v2/work/work.wire.test.ts, modules/computers/tests/sbrowser.handlers.test.ts. Snapshot: `docs/frozen/snapshots/computers.json`.
+
 ## 25 Dec 2026: tasks.needs_you can be asked for one chat (v2-verifier-tray)
 
 - `tasks.needs_you@1` takes an optional `askedIn` (a chat's id) and then lists only the requests that were asked in that chat. Someone who may not open the chat gets an empty list. Without it nothing changes.

@@ -14,13 +14,22 @@ export function workedFor(secs: number): string {
 const fold = (key: string, open: boolean, cls: string, label: string): VNode =>
   h("button", { cls, act: "note", data: { id: key }, attrs: { type: "button", "aria-expanded": String(open) } }, label);
 
-export function workedView(id: string, work: Worked, open: boolean): VNode {
-  // quick work stays out of the way until the message is pointed at
-  const quick = work.secs < 30 && work.steps.length < 5;
+// quick work stays out of the way until the message is pointed at, and takes no line of its own
+const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.length < 5;
+
+/** The button for quick work, which sits beside the name. */
+export function workedHead(id: string, work: Worked, open: boolean): VNode | null {
+  return isQuick(work) ? fold("work:" + id, open, "workl" + (open ? "" : " quick"), workedFor(work.secs)) : null;
+}
+
+/** What goes above the words: the line for long work, and the steps of any work once opened. */
+export function workedView(id: string, work: Worked, open: boolean): VNode | null {
+  const quick = isQuick(work);
+  if (quick && !open) return null;
   return h(
     "div",
-    { cls: "work" + (quick && !open ? " quick" : "") },
-    fold("work:" + id, open, "workl", workedFor(work.secs)),
+    { cls: "work" },
+    quick ? null : fold("work:" + id, open, "workl", workedFor(work.secs)),
     open ? h("ul", { cls: "steps" }, work.steps.map((s) => h("li", null, h("span", null, s.title), h("small", null, s.did)))) : null,
   );
 }

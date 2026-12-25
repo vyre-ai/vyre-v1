@@ -18,8 +18,8 @@ const opened = async (p: Page): Promise<Array<Record<string, unknown>>> => (awai
 
 test('with nothing typed: three of each kind, by kind, with one field at the thumb', async () => {
   const p = await boot();
-  assert.deepEqual(await p.locator('.fd h4').allInnerTexts(), ['Projects', 'Files', 'Tables', 'Apps', 'Keys and logins', 'Automations']);
-  assert.equal(await p.locator('.row2.fr').count(), 3 + 3 + 3 + 3 + 1 + 3);
+  assert.deepEqual(await p.locator('.fd h4').allInnerTexts(), ['Chats', 'Projects', 'Files', 'Tables', 'Apps', 'Keys and logins', 'Automations']);
+  assert.equal(await p.locator('.row2.fr').count(), 3 + 3 + 3 + 3 + 3 + 1 + 3);
   assert.equal(await p.locator('input[data-in=find]').getAttribute('placeholder'), 'Find anything in Northwind');
   assert.equal(await p.locator('.at-top .cap').innerText(), 'Find anything');
   await p.close();
@@ -28,7 +28,7 @@ test('with nothing typed: three of each kind, by kind, with one field at the thu
 test('typing finds by the start of a word, across kinds; nothing found says so', async () => {
   const p = await boot();
   await p.locator('input[data-in=find]').fill('da');
-  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length > 0 && document.querySelectorAll('.row2.fr').length < 19);
+  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length > 0 && document.querySelectorAll('.row2.fr').length < 22);
   const names = await p.locator('.row2.fr b').allInnerTexts();
   assert.ok(names.includes('Daily report') && !names.includes('Email version 1'));
   assert.equal(await p.locator('input[data-in=find]').inputValue(), 'da');
@@ -44,7 +44,7 @@ test('a result opens its thing: a project, a file, a table, a key, an automation
   await p.locator('input[data-in=find]').fill('pricing');
   await p.locator('.row2.fr', { hasText: 'pricing.md' }).click();
   await p.locator('input[data-in=find]').fill('');
-  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length === 16);
+  await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length === 19);
   await p.locator('.row2.fr', { hasText: 'Leads' }).click();
   await p.locator('.row2.fr', { hasText: 'The Vault' }).click();
   await p.locator('.row2.fr', { hasText: 'Reply watcher' }).click();
@@ -64,4 +64,20 @@ test('start token find=<text> types it; both themes and widths draw without side
     assert.equal(unnamed, 0);
     await p.close();
   }
+});
+
+test('Chats lists every chat, newest first; typing narrows; a press opens the chat', async () => {
+  const s = await openSurface('phone', { view: 'find', start: ['chats'], size: { width: 390, height: 844 } });
+  await s.waitFor('.fd');
+  const p = s.page as unknown as Page;
+  assert.equal(await p.locator('.at-top .cap').innerText(), 'Chats');
+  assert.equal(await p.locator('input[data-in=find]').getAttribute('placeholder'), 'Search chats');
+  assert.deepEqual(await p.locator('.row2.fr b').allInnerTexts(), ['Launch plan', 'Sam Ortiz', 'Price list']);
+  await p.locator('input[data-in=find]').fill('zzzz');
+  await p.waitForSelector('.dim');
+  assert.equal(await p.locator('.dim').innerText(), 'No chat is called that.');
+  await p.locator('input[data-in=find]').fill('pri');
+  await p.locator('.row2.fr', { hasText: 'Price list' }).click();
+  assert.deepEqual(await opened(p), [{ kind: 'chat', id: 'ch_price' }]);
+  await p.close();
 });

@@ -3238,6 +3238,7 @@ export function createClient(transport: Transport) {
       send_sms: call("telephony.send_sms", 1),
       sms: {
         erase: call("telephony.sms.erase", 1),
+        file: call("telephony.sms.file", 1),
         list: call("telephony.sms.list", 1),
       },
       transfer: call("telephony.transfer", 1),

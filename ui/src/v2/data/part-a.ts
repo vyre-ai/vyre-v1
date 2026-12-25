@@ -1,11 +1,13 @@
 // The data surface, part A: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
+import { figure } from "../dashboard/model.ts";
+import { amount, amountTotal } from "./row-values.ts";
 import { CastName, castName } from '../cast.ts';
 import { compareCells } from "../table/columns.ts";
 import { keyOf, labelOf, placeOf } from "./field-cols.ts";
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { ColumnAsk, Resolved, XCDef } from "./fns.ts";
 import type { Clause, Col, DRow, EditLike, MenuState, Opts, Sp, Store, TState, Table } from "./types.ts";
-import { CHEV, E, MON, NAMES, P, SEARCH, TICK, WD, XI, addDays, dnum, dow, face, fdate, money, nf } from "./format.ts";
+import { CANT, CHEV, E, MON, NAMES, P, SEARCH, TICK, WD, XI, addDays, dnum, dow, face, fdate, money, nf } from "./format.ts";
 import type { Cell, ColType, Row, TableDef } from "./queries.ts";
 
 export function installA(Z: Scope): void {
@@ -26,7 +28,7 @@ function changesHtml(i: number) {
   const t = ST.mounts, rs = CHG[i]; if (!rs) return ''; const lim = t.more[i] ? rs.length : 5;
   return `<div class="dt-chs">${rs.slice(0, lim).map((r, ri) => {
     const key = i + ':' + ri, see = t.see[key], back = t.back[key];
-    return `<div class="dt-cr"><span class="dt-cw">${face(r[0], 24, 'resting')}</span><span class="dt-ct"><b>${NAMES[r[0]]} ${r[1]} ${E(r[2])}</b><span>${E(r[4])}, in ${E(r[3])}</span></span>${back ? '' : `<span class="dt-ca"><button data-a="csee" data-k="${key}">${see ? 'Hide the change' : 'See what changed'}</button><button data-a="cback" data-k="${key}">Bring it back</button></span>`}${back ? `<p class="dt-bk">Brought back. The newer version stays in the history. <button class="dt-lk" data-a="cundo" data-k="${key}">Undo</button></p>` : ''}${see && !back ? `<div class="dt-df"><p>${E(r[5])}</p><div><i>Before</i><span>${E(r[6])}</span></div><div><i>Now</i><span>${E(r[7])}</span></div></div>` : ''}</div>`;
+    return `<div class="dt-cr"><span class="dt-cw">${face(r[0], 24, 'resting')}</span><span class="dt-ct"><b>${NAMES[r[0]]} ${r[1]} ${E(r[2])}</b><span>${E(r[4])}, in ${E(r[3])}</span></span>${back ? '' : `<span class="dt-ca"><button data-a="csee" data-k="${key}">${see ? 'Hide the change' : 'See what changed'}</button><button data-a="cback" data-k="${key}">Bring it back</button></span>`}${back ? `<p class="dt-bk">Brought back. The newer version stays in the history. <button class="dt-lk" data-a="cundo" data-k="${key}">Undo</button></p>` : ''}${t.failed === key ? `<p class="dt-bk" role="status">${CANT}</p>` : ''}${see && !back ? `<div class="dt-df"><p>${E(r[5])}</p><div><i>Before</i><span>${E(r[6])}</span></div><div><i>Now</i><span>${E(r[7])}</span></div></div>` : ''}</div>`;
   }).join('')}${rs.length > lim ? `<div class="dt-gm"><button data-a="cmore" data-i="${i}">Show ${rs.length - lim} more</button></div>` : ''}</div>`;
 }
 
@@ -63,7 +65,8 @@ const test = (c: Col, cl: Clause, r: Row): boolean => {
 };
 const OPS: Record<string, Array<[string, string]>> = { enum: [['is', 'is'], ['is not', 'is not']], num: [['over', 'over'], ['under', 'under']], ago: [['over', 'over'], ['within', 'within the last']], ahead: [['within', 'within'], ['after', 'after']] };
 const opLabel = (c: Col, cl: Clause) => ((OPS[c.ty ?? ''] ?? []).find((x) => x[0] === cl.op) ?? OPS[c.ty ?? '']?.[0] ?? ['', ''])[1];
-const valLabel = (c: Col, cl: Clause): string => (c.ty === 'enum' ? labelOf(c, cl.v) : c.ty === 'num' ? (c.money ? money(cl.v) : String(cl.v)) : c.ty === 'ago' && cl.op === 'over' ? `${cl.v} days ago` : `${cl.v} days`);
+const inMoney = (c: Col, n: string | number): string => (c.cur === undefined ? money(n) : figure(Number(n), c.cur));
+const valLabel = (c: Col, cl: Clause): string => (c.ty === 'enum' ? labelOf(c, cl.v) : c.ty === 'num' ? (c.money ? inMoney(c, cl.v) : String(cl.v)) : c.ty === 'ago' && cl.op === 'over' ? `${cl.v} days ago` : `${cl.v} days`);
 const PRESETS: Record<string, number[]> = { num: [1, 5, 10, 25, 50, 100], money: [500, 5000, 10000, 25000], days: [7, 14, 30, 60, 90] };
 const presets = (c: Col): number[] => (c.ty === 'num' ? (c.money ? PRESETS.money ?? [] : PRESETS.num ?? []) : PRESETS.days ?? []);
 const defClause = (c: Col, s: TState): Clause => (c.ty === 'enum' ? { k: c.k, op: 'is', v: distinct(s, c)[0] ?? '' } : { k: c.k, op: OPS[c.ty ?? '']?.[0]?.[0] ?? 'over', v: c.ty === 'num' ? presets(c)[2] ?? 0 : 30 });
@@ -125,8 +128,8 @@ const cell = (c: Col, r: DRow) => {
   const v = cval(c, r);
   if (v == null) return c.custom ? '' : '\u2014';
   if (c.date === 'rel') return frel(String(v)); if (c.date === 'abs') return fdate(String(v), V.TODAY);
-  if (c.choices) return labelOf(c, v);
-  if (c.money) return money(Number(v));
+  if (c.choices || c.people) return labelOf(c, v);
+  if (c.money) return c.cur === undefined ? money(Number(v)) : amount(c, r, v);
   if (c.drawn && c.k === 'rating') return v + ' of 5';
   if (c.num && typeof v === 'number') return v.toLocaleString('en-US');
   return v;
@@ -135,7 +138,7 @@ const view = (id: string, s: TState) => {
   const sp = SP(s), cols = colsOf(id, sp), q = s.find.trim().toLowerCase();
   let r = s.rows.map((x, i) => (x._i = i, x));
   sp.f.forEach((cl) => { const c = cols.find((x) => x.k === cl.k); if (c) r = r.filter((x) => test(c, cl, x)); });
-  if (q) r = r.filter((x) => Object.values(x).some((v) => String(v).toLowerCase().includes(q)) || cols.some((c) => c.choices && labelOf(c, x[c.k]).toLowerCase().includes(q)));
+  if (q) r = r.filter((x) => Object.values(x).some((v) => String(v).toLowerCase().includes(q)) || cols.some((c) => (c.choices || c.people) && x[c.k] != null && labelOf(c, x[c.k]).toLowerCase().includes(q)));
   let k = s.sort[0], d = s.sort[1], col = cols.find((x) => x.k === k);
   if (!col) { k = TB(id).sort[0]; d = TB(id).sort[1]; col = cols.find((x) => x.k === k); }
   const by = col;
@@ -146,6 +149,7 @@ const view = (id: string, s: TState) => {
 
 const aggOf = (id: string, s: TState, rows: DRow[], c: Col) => {
   const fn = s.tot[0]; if (fn === 'count') return nf(rows.length);
+  if (c.money && c.cur !== undefined) return amountTotal(c, rows, fn === 'average');
   const vs = rows.map((r) => cval(c, r)).filter((v): v is number => typeof v === "number"), sum = vs.reduce((a, b) => a + b, 0);
   const n = fn === 'sum' ? sum : vs.length ? sum / vs.length : 0;
   const out = fn === 'average' ? (c.money ? nf(Math.round(n)) : nf(Math.round(n * 10) / 10)) : nf(n);
@@ -158,7 +162,7 @@ function menuItems(id: string, s: TState, sp: Sp, mm: MenuState): Array<[string,
   if (mm.m === 'k') return cols.filter((c) => c.ty).map((c): [string, string, boolean] => [c.k, c.t, sp.f[mm.i]?.k === c.k]);
   const cl = sp.f[mm.i], c = cl && cols.find((x) => x.k === cl.k);
   if (mm.m === 'op') return (c && cl ? OPS[c.ty ?? ''] ?? [] : []).map((o): [string, string, boolean] => [o[0], o[1], cl?.op === o[0]]);
-  if (mm.m === 'v') return !c ? [] : c.ty === 'enum' ? distinct(s, c).map((v): [string, string, boolean] => [v, labelOf(c, v), cl?.v === v]) : presets(c).map((n): [string, string, boolean] => [String(n), c.ty === 'num' ? (c.money ? money(n) : String(n)) : `${n} days`, cl?.v === n]);
+  if (mm.m === 'v') return !c ? [] : c.ty === 'enum' ? distinct(s, c).map((v): [string, string, boolean] => [v, labelOf(c, v), cl?.v === v]) : presets(c).map((n): [string, string, boolean] => [String(n), c.ty === 'num' ? (c.money ? inMoney(c, n) : String(n)) : `${n} days`, cl?.v === n]);
   if (mm.m === 'g') return ([['', 'Nothing', !sp.g]] as Array<[string, string, boolean]>).concat(cols.filter((c) => c.ty === 'enum').map((c): [string, string, boolean] => [c.k, c.t, sp.g === c.k]));
   if (mm.m === 'agg') return ([['count', 'Count', s.tot[0] === 'count']] as Array<[string, string, boolean]>).concat(cols.some((c) => c.num) ? ([['sum', 'Sum', s.tot[0] === 'sum'], ['average', 'Average', s.tot[0] === 'average']] as Array<[string, string, boolean]>) : []);
   if (mm.m === 'aggc') return cols.filter((c) => c.num).map((c): [string, string, boolean] => [c.k, c.t, s.tot[1] === c.k]);
@@ -277,7 +281,7 @@ function parseDate(t0: string, c?: Col | null) {
 }
 const EXAMPLE: Record<string, string> = { seats: '12', amount: '5000', price: '29', customers: '40', rating: '4' };
 const kindOf = (c: Col) => (c.ty === 'enum' ? (c.drawn && c.k === 'owner' ? 'person' : 'choice') : c.date ? 'date' : c.num ? 'number' : 'text');
-const choicesOf = (s: TState, c: Col) => (c.drawn && c.k === 'owner' ? [`${CastName("jordan")}`, `${CastName("priya")}`, 'Sam'] : [...new Set([...(c.choices ?? []).map((x) => x.title), ...distinct(s, c).map((v) => labelOf(c, v))])]);
+const choicesOf = (s: TState, c: Col) => (c.drawn && c.k === 'owner' ? [`${CastName("jordan")}`, `${CastName("priya")}`, 'Sam'] : c.people ? (c.choices ?? []).map((x) => x.title) : [...new Set([...(c.choices ?? []).map((x) => x.title), ...distinct(s, c).map((v) => labelOf(c, v))])]);
 const lockMsg = (id: string, c: Col) => { const t = TB(id); if (t.readonly) return t.readonly; if (t.locked && t.locked[c.k]) return t.locked[c.k]; if (c.val) return `${c.t} is worked out from other columns. Change those instead.`; return ''; };
 const UNIT = (c: Col) => (c.money ? ['pre', '$'] : !c.drawn ? null : c.k === 'amount' || c.k === 'price' ? ['pre', '$'] : c.k === 'seats' ? ['suf', 'seats'] : c.k === 'rating' ? ['suf', 'of 5'] : c.k === 'customers' ? ['suf', 'customers'] : null);
 const curText = (c: Col, r: DRow) => { const v = cval(c, r); if (v == null) return ''; if (c.date) return fdate(String(v), V.TODAY); return labelOf(c, v); };
@@ -292,6 +296,7 @@ function resolve(id: string, s: TState, c: Col, text: Cell, e: EditLike | null):
     const list = choicesOf(s, c), ee = e || { typed: true, val: t, dd: null, orig: '' };
     const f = optionsOf(s, c, ee), exact = list.find((x) => x.toLowerCase() === t.toLowerCase());
     const hit = ee.dd != null ? f[Math.min(ee.dd, f.length - 1)] : exact || (ee.typed && t ? f[0] : null);
+    if (!hit && c.people) return { ok: 0, msg: `Nobody here is called ${t}.` };
     return hit ? { ok: 1, v: keyOf(c, hit) } : { ok: 0, msg: list.length < 2 ? (list.length ? `${c.t} can only be ${list[0]}.` : `${c.t} has no choices yet.`) : `${c.t} is ${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}.` };
   }
   if (k === 'number') {

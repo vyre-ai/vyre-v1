@@ -330,8 +330,23 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const onFocusOut = (e: Event): void => {
     if (drawing) return;
     const t = e.target as Element | null;
+    // another window or browser tab came in front: the field is still the one in use, and nobody said the number is finished
+    if (t && t.ownerDocument?.activeElement === t) return;
     if (t?.matches?.("[data-bud]") && ui.budEdit) saveBudget(true);
     else if (t?.matches?.("[data-lim]") && ui.edit >= 0) saveRule(true);
+  };
+  /** A line that could not be saved goes back into its field, as it was typed. */
+  const addLine = async (typed: string, input: Record<string, unknown>): Promise<void> => {
+    const g = id();
+    ui.notice = "";
+    try {
+      await ctx.data.act("goal.board.add", { id: g, ...input });
+    } catch (e) {
+      if (g !== id()) return;
+      ui.line = typed;
+      ui.notice = (e as { sentence?: string }).sentence ?? "The line could not be added. Try again.";
+    }
+    await reload();
   };
   const onSubmit = (e: Event): void => {
     const f = (e.target as Element | null)?.closest?.("[data-add]");
@@ -340,9 +355,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const i = f.querySelector("[data-addf]") as HTMLInputElement | null;
     const text = i?.value.trim() ?? "";
     if (!i || !text) return;
-    i.value = "";
+    i.value = i.defaultValue = ui.line = "";
     const kind = /\?$/.test(text) ? "question" : /^decided\b/i.test(text) ? "decision" : "fact";
-    void act("goal.board.add", { kind, text: kind === "decision" ? text.replace(/^decided:?\s*/i, "") : text });
+    void addLine(text, { kind, text: kind === "decision" ? text.replace(/^decided:?\s*/i, "") : text });
     tell({ type: "board", kind, text });
   };
   const onInput = (e: Event): void => {
@@ -373,7 +388,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       if (id() !== prevId || loadedId !== id()) {
         for (const k of Object.keys(data)) delete (data as Record<string, unknown>)[k];
         ui.history = "";
-        ui.notice = "";
+        ui.notice = ui.line = "";
         loaded = false;
         subscribe();
         void reload();

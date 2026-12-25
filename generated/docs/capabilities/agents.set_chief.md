@@ -1,6 +1,6 @@
 # agents.set_chief
 
-Make one of your own agents your Chief of Staff: it becomes private to you, and the former one stays private without the role
+Make your own agent your private Chief of Staff; the former one stays private
 
 | | |
 |---|---|

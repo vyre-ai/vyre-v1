@@ -27,7 +27,7 @@ const open = async (height = 760): Promise<Opened> => {
 
 test("a button held while the chat redraws still does its job", async () => {
   const s = await open();
-  const at = await middle(s, ".rm-comp [aria-label=Add]");
+  const at = await middle(s, ".rm-comp [aria-label=Model]");
   await mouse(s).move(at.x, at.y);
   await mouse(s).down();
   await s.say("a new message arrives");

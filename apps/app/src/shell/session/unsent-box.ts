@@ -13,6 +13,17 @@ export const dropUnsent = (store: KeyValueStore | undefined, spaceId: string): v
   store?.removeItem(name(spaceId, "models"));
 };
 
+/** The deletes this person made that have not gone out yet: sign-out sends them before the sign-in is given up. */
+export function waitingDeletes(store: KeyValueStore | undefined, spaceId: string, personId: string): { threadId: string; messageId: string }[] {
+  try {
+    const list = JSON.parse(unsentBox(store, spaceId, personId)?.getItem("vyre.deleting") ?? "[]") as unknown;
+    if (!Array.isArray(list)) return [];
+    return (list as { thread?: unknown; id?: unknown }[]).flatMap((x) => (typeof x?.thread === "string" && typeof x.id === "string" ? [{ threadId: x.thread, messageId: x.id }] : []));
+  } catch {
+    return [];
+  }
+}
+
 export function unsentBox(store: KeyValueStore | undefined, spaceId: string, personId: string, kind: "unsent" | "drafts" | "models" = "unsent"): Pick<KeyValueStore, "getItem" | "setItem"> | null {
   if (!store) return null;
   // the outbox keeps two lists in what it is given: in one place, the one would be read as the other

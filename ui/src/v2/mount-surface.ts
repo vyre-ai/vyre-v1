@@ -40,6 +40,8 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
     let inner: Surface | null = null;
     let latest: SurfaceCtx = childCtx;
     const pending: Partial<SurfaceCtx>[] = [];
+    // files handed over before the code arrived wait here: Home hands them over as the window opens
+    const handed: [string, File[]][] = [];
     const ctxFor = (r: ResolvedSurface, from: SurfaceCtx): SurfaceCtx => {
       const c: SurfaceCtx = {
         ...from,
@@ -67,6 +69,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         clear();
         inner = r.module.mount(el, ctxFor(r, latest));
         for (const p of pending.splice(0)) inner.update(p);
+        for (const [text, files] of handed.splice(0)) inner.say?.(text, files);
       },
       () => (clear = showLoadLine(el)),
     );
@@ -90,7 +93,12 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         if (inner) inner.update(patch);
         else pending.push(patch);
       },
-      say: (text, files) => inner?.say?.(text, files) ?? false,
+      say(text, files) {
+        if (inner) return inner.say?.(text, files) ?? false;
+        if (!files?.length) return false;
+        handed.push([text, files]);
+        return true;
+      },
       files: () => inner?.files?.() ?? null,
       addFiles: () => inner?.addFiles?.() ?? false,
       hint: () => inner?.hint?.() ?? "",
@@ -99,6 +107,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         stop();
         clear();
         pending.length = 0;
+        handed.length = 0;
         const s = inner;
         inner = null;
         s?.unmount();

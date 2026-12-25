@@ -81,6 +81,8 @@
 /* The files waiting on the one composer, just above the bar, with who will be able to open them. */
 .v2-shell .x7-tray{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;z-index:26;display:flex;flex-direction:column;gap:var(--sp-2);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));padding:var(--sp-2) var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop)}
 .v2-shell .x7-tray p{margin:0;font-size:var(--fs-13);color:var(--ink3)}
+/* with files waiting, a note stands above them */
+.v2-shell .x7-tray~.x7-askn,.v2-shell .x7-askn:has(~ .x7-tray){bottom:180px}
 /* a chat's pill that renames it: a hand, a light highlight, and its words are never selected by the press */
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)){cursor:pointer;user-select:none;-webkit-user-select:none}
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)):hover{background:var(--sel)}

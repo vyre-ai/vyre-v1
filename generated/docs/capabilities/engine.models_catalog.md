@@ -1,6 +1,6 @@
 # engine.models_catalog
 
-Every AI account the asker can use with its models, what each can do (tools, images, context), a cost tier (cheap, standard or strong) and whether the probe found it available; for helpers that pick a model across accounts. Reads saved lists and the probe's marks only
+Every AI account the asker can use, its models, what each can do (tools, images, context), cost tier (cheap, standard, strong) and whether it was found available; for helpers that pick a model.
 
 | | |
 |---|---|

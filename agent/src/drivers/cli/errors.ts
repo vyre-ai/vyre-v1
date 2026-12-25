@@ -16,8 +16,10 @@ const CONTEXT = /context.{0,20}(length|window)|prompt is too long|too many token
 
 /** A sandbox that could not start the program says so on stderr (bwrap, sandbox-exec). The program's name is what the chat needs, never the rest of the line. */
 const NOT_THERE = /\bexecvp(?:\(\))?(?: of)? '?([\w./-]+?)'?(?: failed)?: No such file or directory/;
+/** The same from the network bridge, which starts the program inside the Linux wall (sandbox/src/net/guest.ts). */
+const NOT_STARTED = /^bridge: could not start ([^\n:]+): spawn [^\n]+ ENOENT$/m;
 export function missingProgram(message: string): string | null {
-  const path = NOT_THERE.exec(message)?.[1];
+  const path = (NOT_THERE.exec(message) ?? NOT_STARTED.exec(message))?.[1];
   return path === undefined ? null : path.slice(path.lastIndexOf("/") + 1);
 }
 

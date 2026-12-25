@@ -2,7 +2,7 @@ import { madeAt } from "../../../lib/text-from.ts";
 // The rules that do not need a booted daemon: who may change a meaning, personal meanings, typed numbers, and totals that cannot be given in full.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { harness, ADMIN, BO } from "../fixtures/harness.ts";
+import { harness, ADMIN, BO, GUEST, TV } from "../fixtures/harness.ts";
 
 const typed = { kind: "typed" };
 async function approved(h: ReturnType<typeof harness>, name: string, rule: unknown) {
@@ -134,4 +134,16 @@ test("an agent can not put its own suggestion in force, even when asked", async 
   const h = harness();
   const { suggestionId } = await h.call("numbers.suggest", { name: "Mood", sentence: "Mine", rule: typed }, agentOf(ADMIN.id));
   await assert.rejects(h.call("numbers.approve", { name: "Mood", suggestionId }, askedBy(ADMIN.id)), /person/i);
+});
+
+test("a guest is told no company number or what it means, and a TV still reads it", async () => {
+  const h = harness({ counts: () => 3 });
+  await approved(h, "Customers", { kind: "records", type: "lead" });
+  assert.deepEqual(await h.call("numbers.list", {}, GUEST), { numbers: [] });
+  assert.deepEqual(await h.call("numbers.get", { name: "Customers" }, GUEST), {});
+  const said = await h.call("numbers.value", { name: "Customers" }, GUEST);
+  assert.deepEqual([said.known, said.value], [false, undefined]);
+  assert.doesNotMatch(JSON.stringify(said), /as agreed/);
+  assert.equal((await h.call("numbers.value", { name: "Customers" }, TV)).value, 3);
+  assert.match(JSON.stringify(await h.call("numbers.get", { name: "Customers" }, TV)), /as agreed/);
 });

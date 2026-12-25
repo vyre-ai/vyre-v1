@@ -28,7 +28,7 @@ export const maps: LiveMaps = {
     "library.items.tables": {
       cap: "schema.types.list",
       input: () => ({ section: "space" }),
-      out: (raw): Item[] => list<TypeIn>(raw, "types").map((t) => ({ k: "data", id: t.key, name: t.plural, where: `${t.syncedFrom ?? "In this Space"}, ${t.rowCount.toLocaleString("en-US")} rows`, m: 1440, kw: t.plural.toLowerCase() })),
+      out: (raw): Item[] => list<TypeIn>(raw, "types").map((t) => ({ k: "data", id: t.key, name: t.plural, where: `${t.syncedFrom ?? "In this Space"}, ${t.rowCount.toLocaleString("en-US")} rows`, m: Infinity, kw: t.plural.toLowerCase() })),
     },
     "library.items.loops": {
       cap: "automations.list",
@@ -38,7 +38,7 @@ export const maps: LiveMaps = {
     "library.items.calls": {
       cap: "meetings.list",
       input: () => ({}),
-      out: (raw): Item[] => list<MeetingIn>(raw, "meetings").map((m) => ({ k: "calls", id: m.id, name: m.title, where: m.status === "scheduled" ? "Coming up" : "Held", ...who(m.organizer), m: 0, at: m.startsAt })),
+      out: (raw): Item[] => list<MeetingIn>(raw, "meetings").map((m) => ({ k: "calls", id: m.id, name: m.title, where: m.status === "scheduled" ? "Coming up" : m.status === "live" ? "Live now" : m.status === "canceled" ? "Canceled" : "Held", ...who(m.organizer), m: Infinity, ...(m.status === "ended" ? { at: m.startsAt } : {}) })),
     },
     "library.items.docs": {
       cap: "documents.templates.list",
@@ -49,7 +49,7 @@ export const maps: LiveMaps = {
     "library.items.templates": {
       cap: "automations.templates.list",
       input: () => ({}),
-      out: (raw): Item[] => list<AutoTemplateIn>(raw, "templates").map((t) => ({ k: "template", id: t.key, name: t.title, where: t.summary ?? "", runs: 0, fails: 0, m: 0, kw: "template loop" })),
+      out: (raw): Item[] => list<AutoTemplateIn>(raw, "templates").map((t) => ({ k: "template", id: t.key, name: t.title, where: t.summary ?? "", runs: 0, fails: 0, m: Infinity, kw: "template loop" })),
     },
     "library.files.total": { cap: "files.list", input: () => ({ limit: 1 }), out: (raw) => (raw as { total?: number } | null)?.total ?? null },
     "library.places": { cap: "mounts.list", input: () => ({}), out: (raw) => list<unknown>(raw, "mounts").length },
@@ -60,6 +60,7 @@ export const maps: LiveMaps = {
       cap: "files.recent",
       input: () => ({ limit: 14 }),
       out: (raw): Touched => ({
+        recent: true,
         projects: { files: "Recent files" },
         touched: list<FileIn>(raw, "files").map((f) => ({ p: "files", k: "file", id: f.fileId, name: f.name, what: f.source?.provider ?? "This Space", who: f.updatedBy ?? "", m: 0, at: f.updatedAt })),
       }),

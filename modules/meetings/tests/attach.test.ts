@@ -70,11 +70,11 @@ test("a Zoom recording lands in the meeting folder and its transcript on the Mee
   });
 
   // the transcript: text on the Meeting, segments with their times and speakers
-  assert.equal(h.fields(id)["transcript"], "Dana Wine: Thanks for joining.\nPat Lee: Glad to be here.");
+  assert.equal(h.fields(id)["transcript"], "Dana Vale: Thanks for joining.\nPat Lee: Glad to be here.");
   const segs = out(await m.transcriptGet(h.ctx, { meetingId: id }));
   assert.deepEqual(contractErrors("meetings.transcript.get", "out", segs), []);
   assert.deepEqual(segs.segments, [
-    { startMs: 1000, endMs: 4500, speaker: "Dana Wine", text: "Thanks for joining." },
+    { startMs: 1000, endMs: 4500, speaker: "Dana Vale", text: "Thanks for joining." },
     { startMs: 5000, endMs: 9000, speaker: "Pat Lee", text: "Glad to be here." },
   ]);
   assert.deepEqual(h.named("meeting.transcript_ready")[0]?.payload, { meetingId: id, source: "zoom" });
@@ -84,7 +84,7 @@ test("a Zoom recording lands in the meeting folder and its transcript on the Mee
   assert.deepEqual(contractErrors("meetings.get", "out", got), []);
   assert.deepEqual(
     [out(got.meeting).recordingState, out(got.meeting).hasTranscript, got.recordingFileId, got.transcript],
-    ["attached", true, "fil_zoomrec1", "Dana Wine: Thanks for joining.\nPat Lee: Glad to be here."],
+    ["attached", true, "fil_zoomrec1", "Dana Vale: Thanks for joining.\nPat Lee: Glad to be here."],
   );
   const listed = out(await m.listMeetings(h.ctx, { contactId: PAT }));
   assert.equal((listed.meetings as Json[])[0]?.hasTranscript, true);

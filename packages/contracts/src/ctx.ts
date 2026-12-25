@@ -167,6 +167,8 @@ export interface Ctx {
   readsChat?(people: readonly string[], chat: ResourceRef): boolean;
   /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
   aloneIn?(person: string, threadId: string): boolean;
+  /** Why this file, folder or item may not leave where it is for the folder `to` (it belongs to a closed project), in words for the person; null when it may. Ask before anything is written. `lies`: the folder it lies in now, for a file that was put on a shared shelf and hangs there. */
+  staysPut?(id: string, to: string, lies?: string): string | null;
   /**
    * Every active person of the company, whoever asks: for a check that must hold for all of them. Never an answer to a caller, who may not see everybody. Throws while access is being read again.
    * Present on a booted daemon; a hand-built test ctx may omit it.

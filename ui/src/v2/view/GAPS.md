@@ -11,7 +11,6 @@ Each line: the query, the shape needed, the module that should own it. Until the
 | `file.get` sheet cells with how each was made | `sheet.tabs[].rows[][] = { v, f }`. `files.viewer_data` returns sheet names and columns; `sheets.*` reads cells, but nothing says how a value was made. | files |
 | `file.get` docx margin notes, pptx slides with speaker notes | `docx` pages with `note` per paragraph, `slides[]`. `previews.*` renders pictures. | previews |
 | `file.get` video and audio transcript | `media.lines: [at, speaker, text][]`. No transcript capability for a file. | meetings |
-| `file.get` picture size | `image.w` and `image.h`. `files.viewer_data` gives `previewUrl` only, so live uses 1600 by 1000. | files |
 | `file.get` version `ago`/`who` | Names for `by` ids come from the shell's `who(id)`; the note is `reason` or "Saved". | shell |
 | The Source of a value (kernel law 6) | For any cell or text: where it came from, as `{ kind, name, at, how }`. Does not exist yet; the sheet cell sentence stands in. | kernel |
 | `canvas.page`, `canvas.kit` | A project page as its list of block descriptions (the page's whole description), the person's views, the blocks that can be asked back. No capability stores a page. | goals |

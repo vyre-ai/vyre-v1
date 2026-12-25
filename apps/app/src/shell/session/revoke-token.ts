@@ -32,15 +32,26 @@ export interface Revoke {
 }
 type Probe = (address: string) => Promise<string | null>;
 
+/** How long the deletes may take before the sign-in is given up anyway. */
+const DELETES_MS = 5000;
+
+/** Messages deleted a moment ago go out while the token still works. One that is refused or never answered does not hold up the sign-out. */
+async function deletedFirst(call: CapCall, deletes: { threadId: string; messageId: string }[], limit: AbortSignal): Promise<void> {
+  const late = new Promise<void>((done) => limit.addEventListener("abort", () => done(), { once: true }));
+  await Promise.race([Promise.allSettled(deletes.map((d) => call("chat.delete_message", d))), late]);
+}
+
 export async function revokeToken(
   s: Revoke,
-  o: { make?: Maker; queue?: RevokeQueue; now?: () => number } = {},
+  o: { make?: Maker; queue?: RevokeQueue; now?: () => number; first?: { threadId: string; messageId: string }[]; limit?: AbortSignal } = {},
 ): Promise<void> {
   const queue = o.queue ?? queueOf();
   const entry = { baseUrl: s.baseUrl, token: s.token, spaceId: s.spaceId };
   // written down as it is sent, not after: a reload in the middle of the call leaves it to the next start
   const written = queue.add({ ...entry, at: (o.now ?? Date.now)() });
-  const done = await sent((o.make ?? make)(entry));
+  const call = (o.make ?? make)(entry);
+  if (o.first?.length) await deletedFirst(call, o.first, o.limit ?? AbortSignal.timeout(DELETES_MS));
+  const done = await sent(call);
   await written.catch(() => undefined);
   if (done) await queue.remove(entry).catch(() => undefined);
 }

@@ -2077,3 +2077,44 @@ test("session: a picture is fetched with the person's token only from the Space'
   assert.equal(s.runtime.blobOrigin, "http://s.test");
   s.close();
 });
+
+test("session: when the live link is back the page is read again, so what was said while it was away is not missed; a first quick connect asks nothing twice", async () => {
+  const { manualScheduler } = await import("../../../../../client/src/connection/scheduler.ts");
+  for (const slow of [false, true]) {
+    const sched = manualScheduler();
+    const srv = fakeServer();
+    const gw = sessionGateway({ "GET /v1/files/list": () => ({ body: { data: { items: [] } } }) });
+    const url = "ws://s.test";
+    if (slow) srv.slow(url);
+    const s = await openRealSession({
+      baseUrl: "http://s.test",
+      token: "t",
+      fetch: gw.fetch,
+      routes: async () => ROUTES,
+      screens: async () => SCREENS,
+      dial: srv.dial,
+      scheduler: sched,
+      pollMs: 1_000_000,
+    });
+    let rounds = 0;
+    const off = s.runtime.changes!.subscribe(() => rounds++);
+    await settle();
+    await wait(200);
+    assert.equal(rounds, 0, "nothing asked twice while the page opens");
+    if (slow) {
+      // the link needs long the first time: what changed meanwhile was announced to nobody
+      sched.advance(3_000);
+      srv.slow(url, false);
+    } else {
+      srv.sockets[0]!.link.cut("server stopped");
+      await settle();
+      await elapse(sched, 10_000, 1_000);
+    }
+    await settle();
+    assert.equal(srv.open(), 1, "live");
+    await wait(200);
+    assert.equal(rounds, 1, slow ? "a slow first connect" : "a link that came back");
+    off();
+    s.close();
+  }
+});

@@ -1,6 +1,6 @@
 import { forumAsk } from "./forum-ask.ts";
 import type { WiderPost } from "./forum-ask.ts";
-import { peekReads, readPlace } from "../seams/answer-reads.ts";
+import { peekReads, readPlace, shutTo } from "../seams/answer-reads.ts";
 import { ownChat } from "../seams/own-chat.ts";
 import { strangersElsewhere } from "../gateway/chat-words.ts";
 import { insidePass } from "./pass-context.ts";
@@ -406,6 +406,7 @@ import type { PushTransportDeps, SeamDeps, SeamDriver, SeamSetters, VaultPort, W
 import { createLiveHub } from "../ws.ts";
 import type { LiveHub, SyncHubPort } from "../ws.ts";
 import { bootstrapSpace, mintOwner } from "./bootstrap.ts";
+import { nameForUnnamed } from "./space-name.ts";
 import {
   createAccess,
   createAccessRun,
@@ -2397,7 +2398,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       bootMark("before migrations");
       migrate(db, codeRoot, now);
       bootMark("migrations");
-      keepReadsIn(db);
+      keepReadsIn(db, (p, r) => {
+        if (staleFor(p)) throw new Error("access is being read again");
+        return mayOpen(p, { perm: null, level: "view" }, r) && ((r.type !== "thread" && r.type !== "channel") || readsChat(p, r));
+      });
       closers.push(() => keepReadsIn(null));
       const owed = createOwedEvents({
         db,
@@ -4186,6 +4190,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (person === undefined) return null;
           const w = (await hookRunner.call("forum.wider", { person, agent: seed.principal.id, ...(seed.thread === undefined ? {} : { thread: seed.thread }), input }, behindCall(seed))) as WiderPost | null;
           return w === null ? null : { input: w.input, readers: w.readers, what: forumAsk(w, person, (id) => access.snap.info(id)?.p.name ?? "someone") };
+        },
+        shutToAsker: async (seed) => {
+          const { id: agent } = seed.principal;
+          const { actingFor: asker } = seed;
+          const place = readPlace(seed);
+          // the quick look first: it also counts what the exact rule lets through (a team agent's own browser), never less
+          if (place === undefined || asker === undefined || !shutTo(place, agent, asker)) return false;
+          return (await hookRunner.call("tasks.words_shut", { taskIds: [], to: [{ kind: "person", id: asker }], place, agent, asker, seen: [`agent:${agent}`] }, behindCall(seed))) !== "open";
         },
         carriedWordsShut: async (seed, ask) => {
           const { id: agent } = seed.principal;
@@ -8370,11 +8382,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         } catch {
           /* the profile table is made by the spaces module */
         }
-        const name =
+        let name =
           current ||
           (made
             ? ((JSON.parse(new TextDecoder().decode(made.payload)) as { name?: string }).name ?? spaceId)
             : spaceId);
+        const account = db?.all("SELECT name FROM identity_accounts WHERE person_id = ?", access.owner() ?? "")[0];
+        const owned = nameForUnnamed(name, spaceId, (account as { name?: string } | undefined)?.name);
+        if (owned) {
+          name = owned;
+          if (loaded.serving.get("spaces") === "live") await hookRunner.call("spaces.name_unnamed", { name });
+        }
         await hookRunner.call("identity.ensure_space", { name, github: githubNow() !== null }).catch((e: unknown) =>
           sink.log({
             space: spaceId,

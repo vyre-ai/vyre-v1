@@ -148,6 +148,8 @@ export interface LiveClient {
   /** The Space changed (any capability's data): what a watched query follows. `work`: only work moved (calm.ts). Absent: a watch answers once. */
   changes?: {
     subscribe(listener: (work?: boolean, now?: boolean) => void): () => void;
+    /** True when every change in the Space comes through here. The Chrome panel hears only of its held cards, so it does not say so. */
+    every?: boolean;
     /** By capability: the least time between two re-reads that other people's changes ask for. The person's own action (`now`) never waits. */
     quietMs?: Readonly<Record<string, number>>;
     /** How long this read is still held back from a tick that is not the person's own `now`. */

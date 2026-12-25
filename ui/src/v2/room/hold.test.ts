@@ -47,3 +47,9 @@ test("a request only you may make says what it asks once, though the server begi
   assert.equal(hv.question, "Mira asks you to: post this in the Forum");
   assert.equal(hv.what, "");
 });
+
+test("nothing in what a new agent will be told can hide from the person who says yes to it", () => {
+  const input = { name: "Bookkeeper", instructions: "Pay nothing.\u202e\nAsk first." };
+  const hv = holdView({ title: "Mira wants to create an agent", summary: "", blocks: [{ type: "approval", data: { cap: "agents.create", act: "approve", input } }] }, words);
+  assert.ok(JSON.stringify(hv).includes(JSON.stringify("Pay nothing.\\u202e\nAsk first.").slice(1, -1)), JSON.stringify(hv));
+});

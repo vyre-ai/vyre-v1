@@ -7,9 +7,10 @@ import type { Words } from "../../lib/pinned-words.ts";
 import { visibleText } from "../../lib/visible-text.ts";
 import { LOCKED } from "./stands-list.ts";
 import { insideOf, recordOf, sourceSent, vaultFolder } from "./stands-inside.ts";
+import { ownerLine } from "./stands-owner.ts";
 import { wordsGoing } from "./stands-words.ts";
 import { sha } from "./projections.ts";
-import type { GateCtx } from "./projections.ts";
+import type { GateCtx, Hold } from "./projections.ts";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -183,11 +184,13 @@ function asAsker(ctx: GateCtx, who: Asker | undefined): GateCtx {
   return { ...ctx, call: async (cap, input) => readAs(who, cap, input) };
 }
 
-export async function standsFor(by: GateCtx, capName: string, input: unknown, who?: Asker): Promise<Stands> {
+export async function standsFor(by: GateCtx, capName: string, input: unknown, who?: Asker & Partial<Pick<Hold, "approver">>): Promise<Stands> {
   const ctx = asAsker(by, who);
   const all = obj(input);
   const about: string[] = [];
   const facts: unknown[] = [];
+  const owner = await ownerLine(by, capName, input, who);
+  if (owner) about.push(owner);
   let unread = false;
   let shut = false;
   const files: Pin[] = [];

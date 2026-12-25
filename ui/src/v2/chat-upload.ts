@@ -16,10 +16,14 @@ export interface UploadFile {
 /** Most bytes sent inline in one call; a bigger file goes through the one-time upload address. */
 export const INLINE_LIMIT = 3 * 1024 * 1024;
 
-const withSuffix = (name: string, n: number): string => {
+const withSuffix = (name: string, tag: string): string => {
   const dot = name.lastIndexOf(".");
-  return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
+  return dot > 0 ? `${name.slice(0, dot)} (${tag})${name.slice(dot)}` : `${name} (${tag})`;
 };
+
+/** The name to ask for on the n-th try. A pasted picture is always "image.png", so after a few numbers a random tag takes over: a name never runs out. */
+const nameFor = (name: string, n: number): string =>
+  n === 1 ? name : withSuffix(name, n <= 4 ? String(n) : globalThis.crypto.randomUUID().slice(0, 6));
 
 interface BlobLike {
   arrayBuffer(): Promise<ArrayBuffer>;
@@ -48,22 +52,24 @@ export async function uploadFolder(data: Pick<UploadData, "call">): Promise<stri
   return made.folder.folderId;
 }
 
-/** Store each file in Files and return their ids, in order. A name already taken in the folder gets (2), (3). Nothing is sent if one cannot be read. */
+/** Store each file in Files and return their ids, in order. A name already taken in the folder gets (2), (3), then a random tag. Nothing is sent if one cannot be read. */
 export async function uploadAttachments(
   data: UploadData,
   files: readonly UploadFile[],
   key: string,
+  onStored?: (count: number) => void,
 ): Promise<string[]> {
   if (files.length === 0) return [];
-  return storeFiles(data, await uploadFolder(data), files, key);
+  return storeFiles(data, await uploadFolder(data), files, key, onStored);
 }
 
-/** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3)). */
+/** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3), then a random tag). */
 export async function storeFiles(
   data: UploadData,
   folderId: string,
   files: readonly UploadFile[],
   key: string,
+  onStored?: (count: number) => void,
 ): Promise<string[]> {
   const ids: string[] = [];
   try {
@@ -87,7 +93,7 @@ export async function storeFiles(
         try {
           made = (await data.call("files.create", {
             folderId,
-            name: n === 1 ? f.name : withSuffix(f.name, n),
+            name: nameFor(f.name, n),
             content,
             mime,
             idempotencyKey: `${key}:${i}:${n}`,
@@ -98,6 +104,7 @@ export async function storeFiles(
       }
       if (!made) throw new Error(`${f.name} could not be saved`);
       ids.push(made.file.fileId);
+      onStored?.(ids.length);
     }
   } catch (e) {
     // the files stored before the failure are handed back on the error, so the send keeps them and a retry does not upload them again

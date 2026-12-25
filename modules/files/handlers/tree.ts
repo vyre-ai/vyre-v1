@@ -1877,6 +1877,12 @@ function underPath(row: Row, ancestor: Row): boolean {
   return String(row.id) === String(ancestor.id) || path === root || path.startsWith(`${root}/`);
 }
 
+/** What belongs to a closed project stays in it, and a project's own folder stays where it is (the host knows which: ctx.staysPut). Asked before the first write. */
+function staysWithProject(ctx: Ctx, id: unknown, to: unknown, lies: unknown): void {
+  const why = ctx.staysPut?.(String(id), String(to), isNull(lies) ? undefined : String(lies));
+  if (why) fail(ctx, "validation.precondition_failed", why);
+}
+
 async function folderMove(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut }> {
   ensureReady(ctx);
   const o = rec(ctx, input);
@@ -1900,6 +1906,7 @@ async function folderMove(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   }
   await staysInHeldFolder(ctx, "folder", row.parent_id, dest.id);
+  staysWithProject(ctx, row.id, dest.id, row.parent_id);
   const fromParent = isNull(row.parent_id) ? undefined : String(row.parent_id);
   const oldPath = String(row.path);
   const newPath = `${String(dest.path)}/${String(row.name)}`;
@@ -2413,6 +2420,7 @@ async function filesMove(ctx: Ctx, input: unknown): Promise<{ file: FileOut }> {
   guardPolicyName(ctx, name, String(file.id));
   await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, fromFolder, String(dest.id));
   await staysInHeldFolder(ctx, "file", fromFolder, dest.id);
+  staysWithProject(ctx, file.id, dest.id, fromFolder);
   if (nameTaken(ctx, String(dest.id), name, { kind: "file", id: String(file.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");
   }
@@ -2524,6 +2532,7 @@ async function filesRestore(ctx: Ctx, input: unknown): Promise<{ file: FileOut }
       fail(ctx, "validation.precondition_failed", "That file is not in the Trash. Move it instead.");
     await keepsInAgentFolder(ctx, { type: "file", id: String(file.id) }, String(file.folder_id), folderId);
     await staysInHeldFolder(ctx, "file", file.folder_id, folderId);
+    staysWithProject(ctx, file.id, folderId, file.folder_id);
   }
   if (!isNull(file.deleted_at) && nameTaken(ctx, folderId, String(file.name), { kind: "file", id: String(file.id) })) {
     fail(ctx, "validation.duplicate", "That name is already in this folder.");

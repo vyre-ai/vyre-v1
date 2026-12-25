@@ -44,6 +44,7 @@ import {
   mayStartWaiting,
 } from "./state.ts";
 import { keepsPerson } from "./own-work.ts";
+import { promotionOf } from "../request-words.ts";
 import type { Policy } from "../projections.ts";
 import { syncThread } from "./thread.ts";
 import { markResumed } from "./resume.ts";
@@ -243,6 +244,15 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   const checked = checkMove(ctx, t, to, { note }, policy); // nothing is written or released before every rule has passed
 
   const result: Record<string, unknown> = { action: key };
+  // memory decides what it remembers, whichever way the yes comes: it saves the fact and closes this card. What it refuses, the person hears, and the card stays
+  const promotionId = promotionOf(t);
+  if (promotionId !== undefined && (key === "approve" || key === "reject")) {
+    if (!ctx.call) raise(ctx, "internal.unavailable", "Memory is not available right now.", { service: "call" });
+    if (key === "approve") await ctx.call("memory.promotion.approve", { promotionId });
+    else await ctx.call("memory.promotion.reject", clean({ promotionId, note: note || undefined }));
+    const now = getTask(ctx, t.id);
+    if (!isOpen(now.state)) return { task: out(ctx, now), result };
+  }
   if (gate && (key === "approve" || key === "reject")) {
     if (key === "approve") {
       if (!ctx.call) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "call" });

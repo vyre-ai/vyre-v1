@@ -9,7 +9,7 @@ export const HOST_TABLES = `
 CREATE TABLE IF NOT EXISTS host_migration (module TEXT NOT NULL, file TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (module, file));
 
 CREATE TABLE IF NOT EXISTS host_agent_read (
-  thread TEXT NOT NULL, agent TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT NOT NULL, asker TEXT NOT NULL, cleared INTEGER NOT NULL,
+  thread TEXT NOT NULL, agent TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT NOT NULL, asker TEXT NOT NULL, cleared INTEGER NOT NULL, opened INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (thread, agent, resource_type, resource_id, asker)
 );
 
@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS network_phone (
 /** Every `modules/<id>/migrations/*.sql` under `codeRoot` that has not run yet, in module then file order. Returns what ran. */
 export function migrate(db: HostDb, codeRoot: string, now: () => number): { module: string; file: string }[] {
   db.exec(HOST_TABLES);
+  // a server from before this column has the table without it
+  if (!db.all("SELECT 1 AS x FROM pragma_table_info('host_agent_read') WHERE name = 'opened'").length) db.exec("ALTER TABLE host_agent_read ADD COLUMN opened INTEGER NOT NULL DEFAULT 0");
+  db.exec("CREATE INDEX IF NOT EXISTS host_agent_read_what ON host_agent_read(resource_id)");
   const ran: { module: string; file: string }[] = [];
   const modulesDir = path.join(codeRoot, "modules");
   let ids: string[] = [];

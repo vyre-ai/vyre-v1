@@ -3,11 +3,29 @@
 // person's presses, wheel and keys up. Wire format: host/src/routes/browser-stream.ts and images/space-browser/browserd/view.ts.
 // Ported from apps/app/src/places/chats/rightpane/BrowserLive.tsx (pointOf, keyMessages, the painter) without React.
 import type { StreamHandle, StreamHandlers, StreamState } from "../surface.ts";
+import { tabsIn } from "./tabs.ts";
+import type { RealTab, TabMove } from "./tabs.ts";
+
+/** Where the page is, and whether there is one before and after it. */
+export interface PageAt {
+  url: string;
+  back: boolean;
+  forward: boolean;
+}
+export type Move = { to: "back" | "forward" | "reload" } | { to: "url"; url: string };
 
 export interface LiveHandle {
   el: HTMLElement;
-  /** Take or give back the controls: the stream opens again on a ticket for that. */
+  /** Send the page somewhere; it waits for the controls like a letter does. */
+  go(m: Move): void;
+  /** Open, use or close a tab of the browser; it waits for the controls the same way. */
+  tab(m: TabMove): void;
+  /** Take the controls: the stream opens again on a ticket for that. Give them back: the open line stays and only shows. */
   setControl(on: boolean): void;
+  /** The controls are given: the pass goes down the open line, and what was typed right behind it. Without a pass or an open line it opens again. */
+  take(pass: string | undefined): void;
+  /** The controls are asked for: the keyboard goes to the page, and what is typed is kept until they are there. With false they were refused, and it is thrown away. */
+  expect(on: boolean): void;
   dispose(): void;
 }
 export interface LiveDeps {
@@ -15,12 +33,20 @@ export interface LiveDeps {
   stream(control: boolean, on: StreamHandlers): StreamHandle;
   /** Whether the person already holds the controls when the view opens. */
   control?: boolean;
-  /** One quiet line about the view ("A person has to take over before the view takes input."). */
-  note?(text: string): void;
+  /** One quiet line about the view, and whether it means that the controls are gone ("A person has to take over before the view takes input."). */
+  note?(text: string, lost: boolean): void;
+  /** Where the page is, when the view opens and after every move. */
+  page?(p: PageAt): void;
+  /** Which tabs are open, when the view opens and after every change. */
+  tabs?(list: RealTab[]): void;
+  /** No move is on its way any more: the browser took the last one and said where the page is, or it was refused or lost. */
+  settled?(): void;
 }
 
 export const BROWSER_VIEW = { width: 1280, height: 800 } as const;
 export const LEFT_BUTTON = 1;
+/** How many presses and letters are kept while the view opens. */
+const KEPT = 500;
 
 /** A press at (x, y) in a box, in the units of a frame; the picture is drawn "contain", so a press on a bar goes to the nearest edge. */
 export function pointOf(x: number, y: number, box: { width: number; height: number }, frame: { width: number; height: number } = BROWSER_VIEW): { x: number; y: number } {
@@ -31,14 +57,20 @@ export function pointOf(x: number, y: number, box: { width: number; height: numb
   return { x: Math.min(frame.width - 1, Math.max(0, Math.round((x - ox) / k))), y: Math.min(frame.height - 1, Math.max(0, Math.round((y - oy) / k))) };
 }
 
-/** What a key sends: a letter or digit alone is text; a named key or one with Ctrl, Alt or Meta is a press and release. Tab and Escape are how a person leaves the view. */
+/** A message the browser answers after it said where the page is and which tabs are open. */
+const isMove = (m: Record<string, unknown>): boolean => m["t"] === "go" || m["t"] === "tab";
+
+/** The keys the agent's browser knows, by its names for them. */
+const KEY_NAMES: Record<string, string> = { Enter: "Enter", Backspace: "Backspace", Delete: "Delete", Home: "Home", End: "End", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", PageUp: "Page_Up", PageDown: "Page_Down" };
+
+/** What a key sends: a letter or digit alone is text; a key the browser knows by name is a press and release; any other key is nothing. Tab and Escape are how a person leaves the view. */
 export function keyMessages(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): Array<Record<string, unknown>> {
-  if (e.key === "Tab" || e.key === "Escape") return [];
   if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) return [{ t: "type", text: e.key }];
-  if (e.key.length > 32 || e.key === "Dead" || e.key === "Unidentified") return [];
+  const name = Object.hasOwn(KEY_NAMES, e.key) ? KEY_NAMES[e.key]! : null;
+  if (!name) return [];
   return [
-    { t: "key", name: e.key, down: true },
-    { t: "key", name: e.key, down: false },
+    { t: "key", name, down: true },
+    { t: "key", name, down: false },
   ];
 }
 
@@ -65,12 +97,38 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   let waiting: ArrayBuffer | null = null;
   let painting = false;
   let unreadable = 0;
+  let expected = false;
+  let ready = false;
+  let kept: Record<string, unknown>[] = [];
+  /** The moves the browser has not answered yet, by their number. */
+  const moves = new Set<number>();
+  /** The last message sent when the browser refused one: the first one it takes after that ends what was said about it. */
+  let refusedAt: number | null = null;
 
   const say = (text: string | null): void => {
     line.hidden = text == null;
     line.textContent = text ?? "";
   };
-  const send = (m: Record<string, unknown>): void => handle?.send({ ...m, seq: ++seq });
+  const send = (m: Record<string, unknown>): void => {
+    if (control && ready) {
+      handle?.send({ ...m, seq: ++seq });
+      if (isMove(m)) moves.add(seq);
+    } else if (kept.length < KEPT) kept.push(m);
+  };
+
+  /** What waits is thrown away, and moves on their way get no answer any more. */
+  const drop = (): void => {
+    const was = moves.size > 0 || kept.some(isMove);
+    kept = [];
+    moves.clear();
+    if (was) deps.settled?.();
+  };
+
+  const flush = (): void => {
+    const all = kept;
+    kept = [];
+    all.forEach(send);
+  };
 
   const paint = async (): Promise<void> => {
     painting = true;
@@ -104,6 +162,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   const open = (): void => {
     handle?.close();
     failed = false;
+    ready = false;
     say(null);
     handle = deps.stream(control, {
       frame(f) {
@@ -112,11 +171,24 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
           if (!painting) void paint();
           return;
         }
-        const m = f as { t?: string; reason?: string } | null;
-        if (m && m.t === "refused" && m.reason) deps.note?.(m.reason);
+        const m = f as { t?: string; seq?: number; reason?: string; lost?: boolean; url?: string; back?: boolean; forward?: boolean; tabs?: unknown } | null;
+        if (!m) return;
+        if (m.t === "page") deps.page?.({ url: String(m.url ?? ""), back: m.back === true, forward: m.forward === true });
+        if (m.t === "tabs") deps.tabs?.(tabsIn(m));
+        if ((m.t === "ack" || m.t === "refused") && moves.delete(m.seq ?? -1) && moves.size === 0) deps.settled?.();
+        if (m.t === "refused" && m.reason) {
+          refusedAt = seq;
+          deps.note?.(m.reason, m.lost === true);
+        } else if (m.t === "ack" && refusedAt !== null && (m.seq ?? 0) > refusedAt) {
+          refusedAt = null;
+          deps.note?.("", false);
+        }
       },
       state(st) {
         failed = st === "unavailable";
+        ready = st === "open";
+        if (ready && control) flush();
+        else if (failed || st === "reconnecting") drop(); // typed into a line that broke: never sent later, when the page may be another
         say(STATE_LINE[st] ?? null);
       },
     });
@@ -124,7 +196,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
 
   const onPress = (e: MouseEvent): void => {
     if (failed) return open();
-    if (!control) return;
+    if (!control && !expected) return;
     const r = el.getBoundingClientRect();
     const p = pointOf(e.clientX - r.left, e.clientY - r.top, { width: r.width, height: r.height }, natural ?? BROWSER_VIEW);
     send({ t: "move", x: p.x, y: p.y });
@@ -133,13 +205,13 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     el.focus();
   };
   const onWheel = (e: WheelEvent): void => {
-    if (!control) return;
+    if (!control || !ready) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
     send({ t: "scroll", dx: e.deltaX * k, dy: e.deltaY * k });
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (!control) return;
+    if (!control && !expected) return;
     const out = keyMessages(e);
     if (out.length === 0) return;
     e.preventDefault();
@@ -151,12 +223,41 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   el.addEventListener("keydown", onKey, true);
   open();
 
+  const setControl = (on: boolean): void => {
+    // the news that control is ours can come before the answer that brings the pass: opening now would lose the open line
+    if (on === control || (on && expected)) return;
+    openWith(on);
+  };
+  const openWith = (on: boolean): void => {
+    if (on === control) return;
+    control = on;
+    expected = false;
+    if (on) return open();
+    drop();
+    // the picture stays on its line: nothing is sent without control, the Space refuses it too, and the next take-over sends its own pass
+    if (!ready) open();
+  };
+  /** A press on a view that could not be reached tries again, and the move goes with it. */
+  const move = (m: Record<string, unknown>): void => {
+    if (failed) open();
+    send(m);
+  };
   return {
     el,
-    setControl(on) {
-      if (on === control) return;
-      control = on;
-      open();
+    go: (m) => move({ t: "go", ...m }),
+    tab: (m) => move({ t: "tab", ...m }),
+    setControl,
+    take(pass) {
+      if (control || !pass || !ready) return openWith(true);
+      control = true;
+      expected = false;
+      handle?.send({ t: "control", ticket: pass, seq: ++seq });
+      flush();
+    },
+    expect(on) {
+      expected = on;
+      drop();
+      if (on) el.focus({ preventScroll: true });
     },
     dispose() {
       gone = true;

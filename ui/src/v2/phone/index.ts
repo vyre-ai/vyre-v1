@@ -1,6 +1,8 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { findPage } from './chat-find.ts';
+import { fileLines } from '../shell/file-line.ts';
 import { atList, atNames } from '../at-list.ts';
 import { keptWords } from '../kept-words.ts';
 import type { Surface, SurfaceCtx } from '../surface.ts';
@@ -55,11 +57,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
   const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); } });
+  const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
   const render = (): void => {
     if (!alive || gate.wait()) return;
     const v = view();
     if (v === 'work') return writing.leave(), mountWork();
     D.asks = withJoins(D.asks, joins.asks());
+    if (v === 'home') D.fileLine = files.read();
     const body = lost ? viewLost(v, lost) : bodyOf(v, D, u);
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -246,9 +250,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const t = e.target as HTMLInputElement;
       if (t.dataset['in'] === 'find') {
         u.q = t.value;
-        void ctx.data.get('phone.find', { q: u.q }).then((r) => {
-          if ((r as FindResult).q !== u.q) return; // an answer to words that were typed over since
-          D.find = r as FindResult;
+        void findPage(ctx.data, D.chats, u.q, D.find?.chats === true, ctx.now()).then((r) => {
+          if (r.q !== u.q) return; // an answer to words that were typed over since
+          D.find = r;
           render();
           if (gate.picking()) return;
           const f = el.querySelector<HTMLInputElement>('input[data-in=find]');
@@ -364,6 +368,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       again.stop();
       child?.unmount();
       cards.stop();
+      files.stop();
       writing.stop();
       child = null;
       cancelHud();

@@ -13,12 +13,13 @@ import {
   opens,
   raise,
   requireAsker,
+  seesMeanings,
 } from "../projections.ts";
 import type { Meaning, NumbersCtx, Row, Rule } from "../projections.ts";
 
 async function view(ctx: NumbersCtx, key: string) {
-  const now = inForce(ctx.db, key);
-  // a guest sees no suggestions
+  // a guest sees no suggestions and no company meaning, only their own
+  const now = seesMeanings(ctx) ? inForce(ctx.db, key) : undefined;
   const waiting = insider(ctx)
     ? (ctx.db.all("SELECT * FROM numbers_suggestion WHERE key = ? ORDER BY at DESC, rowid DESC", key) as Row[])
     : [];

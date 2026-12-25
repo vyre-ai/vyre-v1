@@ -6,6 +6,7 @@
 // @reads /generated/modules/files/schema.sql
 
 import test from "node:test";
+import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
@@ -615,6 +616,43 @@ test("viewer_data: a big CSV is cut at a whole row, never shown empty", async ()
   assert.ok(v.text.startsWith("client,fee\n"));
 });
 
+async function workbook(rows: unknown[][], merge?: string): Promise<string> {
+  const { Workbook } = createRequire(import.meta.url)("exceljs") as {
+    Workbook: new () => {
+      addWorksheet(n: string): { addRow(v: unknown[]): unknown; mergeCells(r: string): void };
+      xlsx: { writeBuffer(): Promise<ArrayBuffer> };
+    };
+  };
+  const wb = new Workbook();
+  const ws = wb.addWorksheet("Fees");
+  for (const r of rows) ws.addRow(r);
+  if (merge) ws.mergeCells(merge);
+  return Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+}
+
+test("viewer_data: a workbook that would read wrong as a table gets no table, so the page says it can not show it", async () => {
+  const { ctx } = world((cap) => {
+    if (cap === "sheets.info") return { sheets: [{ name: "Fees", rows: 1, columns: ["Name", "Phone"] }] };
+    if (cap === "sheets.read_rows") return { rows: [{ rowId: "r1", values: { Name: "Mira", Phone: "999" } }], total: 1 };
+    return undefined;
+  });
+  const bad: [string, unknown[][], string?][] = [
+    ["title above the table", [["Leads 2026"], ["Name", "City", "Phone"], ["Mira", "Austin", "111"]]],
+    ["two headings alike", [["Name", "Phone", "Phone"], ["Mira", "111", "999"]]],
+    ["an empty row between", [["Name", "Phone"], ["Mira", "111"], [], ["Ana", "222"]]],
+    ["a value beside the table", [["Name", "Phone"], ["Mira", "111", "note"]]],
+    ["a column with no heading", [["Name", "", "Phone"], ["Mira", "x", "111"]]],
+    ["a formula with no answer", [["Name", "Phone"], ["Mira", { formula: "1+2" }]]],
+    ["merged cells", [["Name", "Phone"], ["Mira", "111"], ["Ana", "222"]], "A2:A3"],
+  ];
+  for (const [i, [why, rows, merge]] of bad.entries()) {
+    const id = await make(ctx, `bad${i}.xlsx`, "spreadsheet", { base64: await workbook(rows, merge) });
+    assert.equal((await call(ctx, "files.viewer_data", { fileId: id })).text, undefined, why);
+  }
+  const good = await make(ctx, "good.xlsx", "spreadsheet", { base64: await workbook([["Name", "Phone"], ["Mira", "999"]]) });
+  assert.equal((await call(ctx, "files.viewer_data", { fileId: good })).text, "Name,Phone\nMira,999\n");
+});
+
 test("viewer_data: a workbook's first sheet arrives as CSV text for the grid", async () => {
   const { ctx } = world((cap) => {
     if (cap === "sheets.info") return { sheets: [{ name: "Fees", rows: 2, columns: ["client", "fee"] }] };
@@ -628,7 +666,7 @@ test("viewer_data: a workbook's first sheet arrives as CSV text for the grid", a
       };
     return undefined;
   });
-  const xls = await make(ctx, "fees.xlsx", "spreadsheet", { base64: "UEsDBA==" });
+  const xls = await make(ctx, "fees.xlsx", "spreadsheet", { base64: await workbook([["client", "fee"], ["Acme", 10]]) });
   const v = await call(ctx, "files.viewer_data", { fileId: xls });
   assert.equal(v.text, 'client,fee\nAcme,10\n"Beta, Inc",20\n');
 });
@@ -689,7 +727,7 @@ test("every viewer kind gets its content: csv, a two-sheet workbook, pdf, image,
   const csv = await call(ctx, "files.viewer_data", { fileId: await make(ctx, "a.csv", "spreadsheet", { text: CSV }) });
   assert.equal(csv.text, CSV);
   const xls = await call(ctx, "files.viewer_data", {
-    fileId: await make(ctx, "b.xlsx", "spreadsheet", { base64: "UEsDBA==" }),
+    fileId: await make(ctx, "b.xlsx", "spreadsheet", { base64: await workbook([["client", "fee"], ["Acme", 10]]) }),
   });
   assert.equal(xls.sheets.length, 2);
   assert.match(xls.text, /Acme/);

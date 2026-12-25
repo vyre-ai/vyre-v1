@@ -133,6 +133,7 @@ const SPLIT: Record<string, string> = {
   "dashboard.save": "gate.persons_draft(input)",
   "numbers.approve": "gate.after_outside(input)",
   "numbers.dismiss": "gate.after_outside(input)",
+  "numbers.mine": "gate.after_outside(input)",
   "numbers.type": "gate.after_outside(input)",
   "tv.add": "gate.tv_slide_shown(input)",
   "tv.change": "gate.tv_slide_shown(input)",

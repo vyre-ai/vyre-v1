@@ -4,6 +4,7 @@ import type { Later } from "../../../../lib/later-words.ts";
 import { goalTermLines } from "../../../../lib/goal-terms.ts";
 import { readable } from "../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
+import { visibleWords } from "../../../../lib/visible-text.ts";
 import { KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "../../../../lib/hold-phrases.ts";
 import { appName, hubById } from "../../../../lib/mcp-hubs.ts";
@@ -145,7 +146,8 @@ export function excerptLines(input: Obj, cap?: string): { label: string; text: s
   for (const [k, v] of Object.entries(input)) {
     if (SKIP.has(k) || (k === "content" && body) || /Id$/.test(k) || k === "id") continue;
     const t = readable(v);
-    if (t) out.push({ label: label(k), text: t });
+    // what a new agent will be told is read here before the yes: nothing in it may hide
+    if (t) out.push({ label: label(k), text: cap === "agents.create" ? visibleWords(t) : t });
   }
   return out;
 }

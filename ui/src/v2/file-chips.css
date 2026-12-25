@@ -6,3 +6,13 @@
 .v2 .v-chip button{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);flex:none}
 .v2 .v-chip button:hover{background:var(--line)}
 .v2 .v-chip button:focus-visible{outline:2px solid var(--act);outline-offset:1px}
+.v2 .v-chip.pic{padding-left:3px}
+.v2 .v-chip img{width:24px;height:24px;border-radius:50%;object-fit:cover;flex:none}
+.v2 .v-chip small{flex:none;font-size:var(--fs-13);color:var(--ink3)}
+.v2 .v-chip.going{position:relative;overflow:hidden}
+.v2 .v-chip.going::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:var(--ink2);animation:v-going 1.1s ease-in-out infinite alternate}
+.v2 .v-chip.failed{box-shadow:inset 0 0 0 1px var(--red)}
+.v2 .v-again{height:30px;padding:0 12px;border-radius:var(--r-pill);font-size:var(--fs-14);font-weight:600;color:var(--ink)}
+.v2 .v-again:hover{background:var(--field)}
+@keyframes v-going{from{left:0}to{left:60%}}
+@media (prefers-reduced-motion:reduce){.v2 .v-chip.going::after{animation:none;width:100%}}

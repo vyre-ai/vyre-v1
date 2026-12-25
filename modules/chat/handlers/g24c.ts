@@ -291,7 +291,7 @@ const PREVIEW = 120;
  * Read cursors, stars and the working pulse live with other capabilities (threads.mark_read and the engine), so unread is 0, starred false and working false here.
  */
 /** `max` is for the sidebar read, which pages the whole list itself; the capability's own input has none, so a person or agent calling chat.recent still gets the latest RECENT_MAX. */
-export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | "people" | "agents"; max?: number }) {
+export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | "people" | "agents"; limit?: number; max?: number }) {
   ensure(ctx.db);
   const asker = askerOf(ctx);
   const filter = input.filter ?? "all";
@@ -361,7 +361,7 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     archived: [] as Row[],
   };
   // the chats I archived leave the day groups and wait in one section at the foot; the others in a group chat still see theirs where it was
-  for (const { lastAt, row, archived } of rows.slice(0, input.max ?? RECENT_MAX))
+  for (const { lastAt, row, archived } of rows.slice(0, input.max ?? input.limit ?? RECENT_MAX))
     (archived ? out.archived : lastAt >= today ? out.today : lastAt >= today - DAY ? out.yesterday : out.earlier).push(
       row,
     );
@@ -462,7 +462,7 @@ export async function openTab(
       type: "tab_opened",
       v: 1,
       id: mintId("blk", ctx.now()),
-      data: { targetType, targetId, title, agentId },
+      data: { targetType, targetId, title, agentId, personId },
       state: "done",
       traceId: ctx.trace.traceId,
     },

@@ -129,3 +129,16 @@ test("over the speed a text waits for the next minute, and goes then", async () 
   await h.sendSms(t.ctx, t.scheduled[0]?.input as Parameters<typeof h.sendSms>[1]);
   assert.equal(t.calls("twilio.sms.send").length, 3);
 });
+
+test("only the server files a sent text: a person, an agent, an actor and another service are refused", async () => {
+  const t = harness();
+  const numberId = await setup(t);
+  const sent = out(await send(t, numberId));
+  for (const principal of [
+    { kind: "person", id: "usr_x" },
+    { kind: "agent", id: "agt_x" },
+    { kind: "actor", id: "act_x" },
+    { kind: "service", id: "svc_flow" },
+  ] as const)
+    assert.equal((await refusal(h.smsFile({ ...t.ctx, principal }, { smsId: String(sent.id) }))).code, "permission.no_grant");
+});

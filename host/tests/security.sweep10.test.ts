@@ -233,7 +233,9 @@ test("every module trust of kind service is reviewed: the sites below are the wh
       "engine/step-turn.ts", // an AI step run by a service caller may use only the Space's shared accounts, never a person's own (a restriction, not a power)
       "git/handlers/ops.ts", // a label in a log line, not a decision
       "goals/projections.ts", // display only: whether an Activity sentence names who did it; no access or trust decision. Reviewed by the lead, 13 Nov 2026.
+      "numbers/projections.ts", // who is told what the company's numbers mean: a service let in to show them (the TV) is, a guest is not; it shows and changes nothing. Added 25 Dec 2026
       "members/handlers/invite.ts", // the join retry reads the audit log for role and group changes made to the invited person since the step failed; read only (lane f-revoke, signed: lead, 12 Nov 2026)
+      "settings/handlers/registry.ts", // a service reads the company sending rules by name (lib/send-limits.ts SENDING_RULES) and no other setting, so a send it makes obeys them. Attacked by guard, 25 Dec 2026
       "spaces/handlers/extra/core.ts", // spaces.delete_due runs only for the host's minute job, so a person or agent cannot trigger a due deletion early
       "tasks/handlers/state.ts", // automation.* notes are taken at create only from a service; every reader honours them only when createdBy is that automation's own svc_<id>, so any other service's note is inert, and after create they are server-only (r-runsas, 12 Nov)
       "tv/handlers/show.ts", // a TV reads the slides as itself: kind service AND the id of a screen a person let in. Read by checker and the lead, 23 Dec 2026

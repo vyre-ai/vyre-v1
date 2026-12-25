@@ -298,6 +298,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         return void act(() => ctx.data.act("team.line", { id, act: d["k"], asks: d["asks"] === "1" }));
       case "forget":
         return void act(() => ctx.data.act("team.forget", { id, line: sheet?.taught[Number(d["i"])] ?? "" }));
+      case "rename":
+        return void act(() => ctx.data.act("team.rename", { id, name: d["name"] ?? "" }));
       case "pause":
         return void act(() => ctx.data.act(sheet?.who.status === "paused" ? "team.resume" : "team.pause", { id }));
       case "suspend":

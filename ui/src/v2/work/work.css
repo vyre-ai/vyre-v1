@@ -8,6 +8,7 @@
 .v2-work[data-theme=dark]{--w-frame:var(--floor);--w-pg:#1C1D20;--w-pg2:#25272B;--w-pgl:rgba(255,255,255,.1);--w-pgi:#ECEDEF;--w-pgi2:#9AA0AA;--w-pgi3:#6F7580; /* standard-ok: the stand-in page, dark */
   --w-tbg:#121214;--w-tfg:#E4E4E6;--w-tdim:#7C7F86} /* standard-ok: the stand-in terminal ground, dark */
 .v2-work *{box-sizing:border-box}
+.v2-work ::selection{background:var(--sel)}
 :where(.v2-work) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default;text-align:inherit}
 .v2-work input{font:inherit;color:inherit}
 .v2-work .ic{width:16px;height:16px;display:block;flex:none}
@@ -17,6 +18,7 @@
 .w-root:where(.v2-work,.v2-work *){container:wroot/inline-size;position:absolute;inset:0;display:flex;flex-direction:column;background:var(--w-frame);overflow:hidden}
 .w-strip:where(.v2-work,.v2-work *){flex:none;height:40px;display:flex;align-items:flex-end;padding:0 132px 0 8px;position:relative;z-index:12}
 .w-tabs:where(.v2-work,.v2-work *){flex:1 1 auto;display:flex;align-items:flex-end;min-width:0;gap:2px}
+.w-tl:where(.v2-work,.v2-work *){flex:0 1 auto;display:flex;align-items:flex-end;min-width:0;gap:2px;overflow-x:auto;scrollbar-width:none}
 .w-tab:where(.v2-work,.v2-work *){flex:0 1 auto;max-width:200px;min-width:40px;height:32px;display:flex;align-items:center;gap:8px;padding:0 12px 0 10px;border-radius:12px 12px 0 0;font-size:12px;line-height:16px;color:var(--ink2);position:relative;cursor:default}
 .w-tab:hover:where(.v2-work,.v2-work *){background:var(--hover)}
 .w-tab.on:where(.v2-work,.v2-work *){background:var(--w-bar);color:var(--ink);flex-shrink:.02}
@@ -33,17 +35,17 @@
 .w-sa:where(.v2-work,.v2-work *){margin-left:auto;display:flex;align-items:center;gap:2px;padding-bottom:6px;position:relative;flex:none}
 .w-ib:where(.v2-work,.v2-work *){width:28px;height:28px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--ink3);cursor:pointer}
 .w-ib:hover:where(.v2-work,.v2-work *),.w-ib.on:where(.v2-work,.v2-work *){background:var(--hover);color:var(--ink)}
-.w-ib:focus-visible:where(.v2-work,.v2-work *),.w-tab:focus-visible:where(.v2-work,.v2-work *),.w-mi:focus-visible:where(.v2-work,.v2-work *),.w-btn:focus-visible:where(.v2-work,.v2-work *){outline:2px solid var(--act);outline-offset:1px}
+.w-ib:focus-visible:where(.v2-work,.v2-work *),.w-ab:focus-visible:where(.v2-work,.v2-work *),.w-tab:focus-visible:where(.v2-work,.v2-work *),.w-mi:focus-visible:where(.v2-work,.v2-work *),.w-btn:focus-visible:where(.v2-work,.v2-work *){outline:2px solid var(--act);outline-offset:1px}
+.w-tab:focus-visible:where(.v2-work,.v2-work *){outline-offset:-2px}
 .w-menu:where(.v2-work,.v2-work *){position:absolute;left:-4px;top:34px;min-width:232px;padding:6px;border-radius:12px;background:var(--w-bar);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);z-index:30}
 .w-mi:where(.v2-work,.v2-work *){display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border-radius:8px;font-size:14px;white-space:nowrap;cursor:pointer}
-.w-mi:hover:where(.v2-work,.v2-work *){background:var(--hover)}.w-mi:where(.v2-work,.v2-work *) span{flex:1}.w-mi:where(.v2-work,.v2-work *) em{font-style:normal;color:var(--ink3);font-size:12px}.w-mi:where(.v2-work,.v2-work *) .ic{color:var(--ink3)}.w-mi.dim:where(.v2-work,.v2-work *) span{color:var(--ink3)}
-.w-hr:where(.v2-work,.v2-work *){display:block;height:1px;background:var(--line);margin:4px 6px}
-.w-mn:where(.v2-work,.v2-work *){margin:0;padding:8px 10px;color:var(--ink3);font-size:14px}
+.w-mi:hover:where(.v2-work,.v2-work *){background:var(--hover)}.w-mi:where(.v2-work,.v2-work *) span{flex:1}.w-mi:where(.v2-work,.v2-work *) .ic{color:var(--ink3)}
 .w-main:where(.v2-work,.v2-work *){flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:var(--w-bar)}
 .w-adr:where(.v2-work,.v2-work *){flex:none;height:32px;background:var(--w-bar);display:flex;align-items:center;gap:2px;padding:0 12px;box-shadow:0 1px 0 var(--line);position:relative;z-index:2}
 .w-ab:where(.v2-work,.v2-work *){width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--ink3);cursor:pointer}
 .w-ab:hover:where(.v2-work,.v2-work *){background:var(--hover);color:var(--ink)}.w-ab.off:where(.v2-work,.v2-work *){opacity:.35;cursor:default}.w-ab.off:hover:where(.v2-work,.v2-work *){background:none;color:var(--ink3)}
-.w-au:where(.v2-work,.v2-work *){margin-left:8px;font-size:13px;line-height:20px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w-au:where(.v2-work,.v2-work *) em{font-style:normal;color:var(--ink3)}
+.w-au:where(.v2-work,.v2-work *){flex:1;min-width:0;position:relative;margin-left:8px;cursor:text;font-size:13px;line-height:20px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w-au:where(.v2-work,.v2-work *) em{font-style:normal;color:var(--ink3)}
+.w-au:where(.v2-work,.v2-work *) input{position:absolute;inset:0;width:100%;padding:0;background:none;border:0;outline:0;opacity:0}.w-au:where(.v2-work,.v2-work *) input:focus{opacity:1}.w-au:focus-within:where(.v2-work,.v2-work *) span{visibility:hidden}
 .w-pgw:where(.v2-work,.v2-work *){flex:1;min-height:0;position:relative;overflow:hidden;background:var(--w-pg);container-type:inline-size}
 .w-pg:where(.v2-work,.v2-work *){position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;color:var(--w-pgi);font-size:14px;line-height:20px}
 .w-btn:where(.v2-work,.v2-work *){height:36px;padding:0 16px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:inset 0 0 0 1px var(--line2);cursor:pointer;white-space:nowrap}
@@ -123,7 +125,7 @@
 .w-rw:where(.v2-work,.v2-work *){flex:none;width:20px;display:flex}.w-rt:where(.v2-work,.v2-work *){flex:none;width:128px;text-align:right;color:var(--ink3);font-size:13px;white-space:nowrap}
 
 @container wroot (max-width:760px){
-  .w-tab:where(.v2-work,.v2-work *){flex:0 0 40px;padding:0;justify-content:center}.w-tab.on:where(.v2-work,.v2-work *){flex-basis:48px}
+  .w-tab:where(.v2-work,.v2-work *){flex:none;width:40px;padding:0;justify-content:center}.w-tab.on:where(.v2-work,.v2-work *){width:48px}
   .w-tt:where(.v2-work,.v2-work *){display:none}.w-af:where(.v2-work,.v2-work *){position:absolute;right:0;top:0;margin:0}.w-x:where(.v2-work,.v2-work *){display:none!important} /* standard-ok: beats the hover rule that shows the close button; a selector fix would need a new wrapper */
   .w-strip:where(.v2-work,.v2-work *){padding-right:132px}
   .w-rt:where(.v2-work,.v2-work *){width:96px}

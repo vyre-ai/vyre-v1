@@ -28,12 +28,13 @@ import { waitingForLead } from "./unled.ts";
 import { editBox, editing, goneRow, msgBar, quoted, quoteLine } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
 import { h, textWithLinks } from "./vnode.ts";
+import { chipOf, sizeWords } from "../file-chips.ts";
 import { mdNodes } from "../md.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, type Back, type Find } from "./find.ts";
 import type { VNode } from "./vnode.ts";
-import { liveBody, workedView, writingDots } from "./work.ts";
+import { liveBody, workedHead, workedView, writingDots } from "./work.ts";
 import { crewView } from "./crew.ts";
 
 export interface RoomState {
@@ -60,7 +61,7 @@ export interface RoomState {
   fit: HeadFit;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
-  pop: null | "model" | "account" | "plus" | "lead" | "first-lead";
+  pop: null | "model" | "account" | "lead" | "first-lead";
   openNotes: Record<string, boolean>;
   /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
   picker?: { find: string; all: boolean };
@@ -84,6 +85,8 @@ export interface RoomState {
   aside?: Aside;
   /** Files waiting on the box, by thread, and the threads whose send is out. */
   files: Record<string, File[]>;
+  /** The last send that carried files: which went, how many are stored, and whether it failed. */
+  upload: Record<string, { files: File[]; stored: number; failed: boolean }>;
   sending: Record<string, boolean>;
   /** one plain sentence when an action was refused or failed; gone at the next action */
   notice: string | null;
@@ -322,13 +325,13 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
         const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
-        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, m.at, mark, seen), waits, bar));
+        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, bar, m.at, mark, seen), waits));
       }
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -350,6 +353,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
+      if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon("file"), h("em", null, m.text));
       return m.thread
         ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
         : h("div", { cls: "ref quiet" }, h("em", null, m.text));
@@ -453,7 +457,6 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
 function popView(s: RoomState): VNode | null {
   const c = s.composer;
   if (!s.pop || !c || s.pop === "first-lead") return null; // that list opens under the message (side.ts)
-  if (s.pop === "plus") return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": "Add" } }, h("button", { cls: "opt", act: "attach", attrs: { type: "button", role: "menuitem" } }, "Attach a file"));
   if (s.pop === "lead")
     return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
   if (s.pop === "model") return modelMenu(s, fullBlock(s));
@@ -469,6 +472,31 @@ function leadView(s: RoomState, lead: string): VNode {
   const role = s.compName && s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null;
   if (!s.project || s.project.team.length < 2) return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, inside, role);
   return h("button", { cls: "lead pick" + (s.pop === "lead" ? " on" : ""), act: "pop", data: { kind: "lead" }, attrs: { type: "button", id: "rm-lead", "aria-label": "Lead: " + nameOf(s, lead), title: "Who leads", "aria-haspopup": "menu", "aria-expanded": String(s.pop === "lead") } }, inside, s.compName ? h("span", { cls: "role" }, "lead") : null, icon("down"));
+}
+
+/** What waits above the box. While it goes, the one being stored shows it; if it did not go, it is marked and can be tried again. */
+function filesRow(files: File[], up: RoomState["upload"][string] | undefined, sending: boolean): VNode {
+  const at = up?.files[up.stored];
+  const failed = !sending && !!up?.failed;
+  const goes = up?.files.length ?? 0;
+  return h(
+    "div",
+    { cls: "v-chips rm-files" },
+    files.map((f, i) => {
+      const c = chipOf(f);
+      const state = f !== at ? "" : sending ? " going" : failed ? " failed" : "";
+      return h(
+        "span",
+        { cls: "v-chip" + (c.src ? " pic" : "") + state, attrs: { title: c.name } },
+        c.src ? h("img", { attrs: { alt: "" }, draw: { kind: "own", paint: (el) => el.setAttribute("src", c.src as string) } }) : null,
+        h("span", null, c.name),
+        !c.src && c.size ? h("small", null, sizeWords(c.size)) : null,
+        sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + c.name } }, "\u00d7"),
+      );
+    }),
+    sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, goes > 1 && up && up.stored < goes ? `Uploading ${up.stored + 1} of ${goes}` : "Sending\u2026") : null,
+    failed ? h("button", { cls: "v-again", act: "send-files", attrs: { type: "button" } }, "Try again") : null,
+  );
 }
 
 export function composerView(s: RoomState): VNode {
@@ -494,14 +522,7 @@ export function composerView(s: RoomState): VNode {
     compactingLine(s),
     crewView(s),
     asideView(s),
-    c && files.length
-      ? h(
-          "div",
-          { cls: "v-chips rm-files" },
-          files.map((f, i) => h("span", { cls: "v-chip" }, h("span", null, f.name), sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + f.name } }, "\u00d7"))),
-          sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, "Sending\u2026") : null,
-        )
-      : null,
+    c && files.length ? filesRow(files, s.upload[thread], sending) : null,
     c ? quoteLine(s) : null,
     c
       ? h(
@@ -509,7 +530,7 @@ export function composerView(s: RoomState): VNode {
           { cls: "rm-comp" },
           c.lead ? leadView(s, c.lead) : null,
           h("textarea", { cls: "field", attrs: { id: "rm-field", rows: "1", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
-          iconButton("pop", "Add", "plus", { data: { kind: "plus" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "plus") } }),
+          iconButton("attach", "Add files", "plus"),
           c.models.length ? iconButton("pop", nearlyFull(s) === null ? "Model" : `Model, this chat is ${nearlyFull(s)}% full`, "model", { cls: [s.pop === "model" ? "on" : "", nearlyFull(s) === null ? "" : "full"].filter(Boolean).join(" "), data: { kind: "model" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "model") } }) : null,
           c.accounts.length ? iconButton("pop", "AI account", "account", { cls: s.pop === "account" ? "on" : "", data: { kind: "account" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "account") } }) : null,
           stopMode || (listening && working)

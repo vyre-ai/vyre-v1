@@ -8,7 +8,7 @@ import { mount as mountData } from "../data/index.ts";
 import type { Counts, Index, Item, KindId, Touch, Touched } from "./queries.ts";
 
 import { AG, DIRECT, IC, KIND, MARK, NAMES, NO_SCREEN, OWN, age, face, scan, templateLine, word } from "./bits.ts";
-import { alsoHere, countLine } from "./sentence.ts";
+import { alsoHere, countLine, nothing, streamHead } from "./sentence.ts";
 import { searchOver } from "./search.ts";
 import { fragment, setMarkup } from "./markup.ts";
 import { tidy } from "./tidy.ts";
@@ -21,6 +21,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let counts: Counts | null = null;
   let touched: Touched = { projects: {}, touched: [] };
   let records: string[] = [];
+  let unlisted: KindId[] = [];
   let child: Surface | null = null;
   let mo: MutationObserver | null = null;
 
@@ -67,7 +68,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const order = Object.keys(groups).sort((a, b) => (groups[a]?.[0]?.m ?? 0) - (groups[b]?.[0]?.m ?? 0));
     const more = counts ? alsoHere(counts) : "";
     return (
-      `<div class="lb-slot"><span>Touched today</span></div>` +
+      streamHead(touched) +
       order
         .map(
           (p) =>
@@ -106,15 +107,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         .join("")
     );
   }
-  const nothing = (id: string): string => `<p class="lb-note">No ${esc((KIND[id]?.label ?? id).toLowerCase())} yet.</p>`;
-  const plain = (id: string): string => (itemsOf(id).length ? `<section class="lb-g">${itemsOf(id).map((t) => row(t, { what: t.where })).join("")}</section>` : nothing(id));
+  const plain = (id: string): string => (itemsOf(id).length ? `<section class="lb-g">${itemsOf(id).map((t) => row(t, { what: t.where })).join("")}</section>` : nothing(id, unlisted));
 
   /** A kind this surface draws itself: its rows with one action each. */
   const r2 = (it: Item, meta: string, act: string): string =>
     `<div class="lb-r2">${line(it, "lb-row lb-rb", `<span class="lb-mark">${IC[MARK[it.k]]}</span><span class="lb-tx two"><b>${esc(it.name)}</b><i>${meta}</i></span><span class="lb-who">${it.who ? face(it.who, 22) : ""}</span>`)}${act}</div>`;
   const who = (id: string | undefined): string => (id ? whoName(id, AG[id] ?? NAMES[id]) : "");
   function ownView(k: string): string {
-    if (!itemsOf(k).length) return slotAll() + nothing(k);
+    if (!itemsOf(k).length) return slotAll() + nothing(k, unlisted);
     if (k === "skills")
       return (
         slotAll() +
@@ -167,7 +167,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
               ? `<span class="lb-act done">Filled for ${esc(done)}, waiting for your OK</span>`
               : st
                 ? `<span class="lb-act pick">${records.map((r) => `<button class="lb-w" data-a="fill" data-id="${esc(d.id)}" data-r="${esc(r)}">${esc(r)}</button>`).join("")}</span>`
-                : `<button class="lb-act" data-a="fillopen" data-id="${esc(d.id)}">Fill from a record</button>`;
+                : records.length ? `<button class="lb-act" data-a="fillopen" data-id="${esc(d.id)}">Fill from a record</button>` : "";
             return r2(d, `Word template, fills ${esc(d.blanks ?? "")}`, act);
           })
           .join("") +
@@ -358,6 +358,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     counts = r.counts;
     touched = r.touched;
     records = r.records;
+    unlisted = r.unlisted;
     applyStart();
     draw();
   }
@@ -366,6 +367,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (dead) return;
     index = r.index;
     counts = r.counts;
+    unlisted = r.unlisted;
     draw();
   }
   shell();

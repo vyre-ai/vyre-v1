@@ -32,6 +32,7 @@
     "telephony.registration.submit@1": "d85c37079dc1b1ede2182d235ec1af861fb7bfb14b98ed134b7ec48d37bb0c89",
     "telephony.send_sms@1": "dd9bde3d98675e84103b5313bc710b1c58faf7d205d580b95472e92694de2981",
     "telephony.sms.erase@1": "4188e0f028fec37a4d4f9ce712039e9fe86557b4380a06d659c905bca592d911",
+    "telephony.sms.file@1": "265d8005f01c453079277a213edff45ee50c45a8890a9f913d16d809452b1263",
     "telephony.sms.list@1": "0c18b8ecca3f8f1f591d5c49d6e2f2f7040caab23c69597dedf511117b994a69",
     "telephony.transfer@1": "393bb29d770bf040fb12bd1453afc42b19853549d1dc88c29abce6467366baa7",
     "telephony.voice_token@1": "1ee3f7fae0345a9908a9cddeb95b55f33689c30dd207cb5cbbcc66a5f95b965e"

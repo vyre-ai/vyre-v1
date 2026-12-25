@@ -1,8 +1,11 @@
 // The prototype's sample data, answering every query. Friday 12 December 2026, about 13:45.
 // Prices: Starter $9, Team $29 (was $25), Business $59 (was $49).
+import { GOOGLE_FILES } from "./sample-google.ts";
+import { PICTURE_FILES, pictureBytes } from "./sample-picture.ts";
 import { DataError } from "../provider/types.ts";
 import type { SampleSet } from "../provider/types.ts";
 import { signSample } from "../sign/sample.ts";
+import { sample as shareSample } from "../share/sample.ts";
 import type { Ad, Block, CanvasKit, CanvasPage, Cell, DocxPara, MediaLine, SheetTab, Slide, Version, ViewFile } from "./types.ts";
 
 /* ---------- versions, newest first: [who, ago, note, today, lvl] ---------- */
@@ -132,6 +135,8 @@ const heroSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"
 const mk = (id: string, o: Omit<ViewFile, "id" | "sg"> & { sg?: ViewFile["sg"] }): ViewFile => ({ id, sg: [], ...o });
 
 export const FILES: Record<string, ViewFile> = {
+  ...GOOGLE_FILES,
+  ...PICTURE_FILES,
   pricing: mk("pricing", {
     name: "pricing.md", kind: "doc", size: "2 KB", place: "Website", pid: "website",
     vers: V([["mira", "12 min ago", "Listed the six places that show the prices", 1, 3], ["mira", "1 h ago", "Business is now $59", 1, 3], ["mira", "3 h ago", "Team is now $29", 1, 2]], 4),
@@ -363,6 +368,7 @@ const livePage = (i: unknown): unknown => {
 
 export const sample: SampleSet = {
   ...signSample,
+  ...shareSample,
   "page.open": livePage,
   "page.changed": () => ((globalThis as { __pageGone?: boolean }).__pageGone ? { gone: true } : { updatedAt: pageAt() }),
   "file.get": (i) => {
@@ -383,6 +389,8 @@ export const sample: SampleSet = {
   "canvas.page": (i) => PAGES[(i as { id?: string } | undefined)?.id ?? "calls"] ?? null,
   "canvas.kit": () => KIT,
   "file.answer": {},
+  "files.place.roots": { roots: [{ key: "personal", title: "Personal", folderId: "f_me", count: 0 }, { key: "shared", title: "Team papers", folderId: "f_team", count: 2 }] },
+  "file.bytes": (i) => pictureBytes((i as { id?: string } | undefined)?.id ?? ""),
   "file.say": { agentId: "agt_mira", name: "Mira", thread: "th_mira" },
   ...Object.fromEntries(["file.accept", "file.leave", "file.move", "file.rename", "file.restore", "file.undo", "canvas.decision", "canvas.make", "canvas.save", "canvas.start"].map((a) => [a, ok])),
 };

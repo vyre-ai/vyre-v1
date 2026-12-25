@@ -7,7 +7,7 @@ Requires: nothing.
 ## Capabilities (3)
 
 - [watchdog.rules.add](../capabilities/watchdog.rules.add.md): Give the Watchdog a rule in plain words, for a project, one chat, or the whole Space when neither is named
-- [watchdog.rules.list](../capabilities/watchdog.rules.list.md): The rules that hold here, with those of the wider places you may see
+- [watchdog.rules.list](../capabilities/watchdog.rules.list.md): The rules that hold here, and the wider ones you may see
 - [watchdog.rules.remove](../capabilities/watchdog.rules.remove.md): Take a rule away
 
 ## Events (2)

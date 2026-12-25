@@ -1,8 +1,24 @@
 // Local history is untrusted source material. This boundary runs before preview
 // and again before persistence, including direct capability callers.
-const REDACTED = "[REDACTED]";
+import { cutLabelled, REDACTED, TALK } from "./import-labels.ts";
+
 const WRAPPERS =
   "environment_context|environment_details|environment_variables|user_instructions|instructions|system-reminder|system|developer";
+
+// What the labels above have cut already, the end of a bold label, and an ordinary word in marks.
+const LEAVE = `(?!\\*\\*\\s|[*_\`"']{0,4}\\[REDACTED\\][^\\w\\s]{0,8}(?:[\\s,;}]|$)|[*_\`]{1,3}(?:${TALK})[*_\`.])`;
+const MARKED = "`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*";
+
+const SAID = new RegExp(
+  `(\\b(?:password|passwd|passcode|mot de passe|pin(?: code)?)\\b(?:[ \\t]+(?:for|to|of)[ \\t]+[^.:=\\n]{1,40}?)?(?:[ \\t]+(?:is|est)[ \\t]+(?:now[ \\t]+)?|[ \\t]*[:=][ \\t]*))(?!(?:${TALK})(?![\\w-])|\\[)${LEAVE}(${MARKED}|"[^"\\n]*"|'[^'\\n]*'|[^\\s,;}"']+)`,
+  "gi",
+);
+
+// Common credential assignments in JSON, YAML and pasted prose.
+const ASSIGNED = new RegExp(
+  `((?:["']?)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd|authorization|secret|token)(?:["']?)\\s*[:=]\\s*)(?!-\\s)${LEAVE}(?:${MARKED}|"[^"\\n]*"|'[^'\\n]*'|(?:Bearer|Basic|Token|ApiKey)[ \\t]+[^\\s,;}\\n]+|[^\\s,;}\\n]+)`,
+  "gi",
+);
 
 // Every rule here walks the text once. A pattern that can start again inside its own match takes
 // minutes on a long odd line, and this runs on the server.
@@ -60,12 +76,17 @@ function cutSignedTokens(run: string): string {
 }
 
 export function sanitizeImportedText(text: string): string {
+  return cutSecrets(dropBlocks(text));
+}
+
+/** Cuts passwords and keys, and nothing else: in a file the person wrote as instructions, an <instructions> block is their own words. */
+export function cutSecrets(text: string): string {
   let out = text;
-  out = dropBlocks(out);
   out = out.replace(
     /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----|$)/g,
     REDACTED,
   );
+  out = cutLabelled(out);
   // Dotenv and shell exports: preserve the variable name, never its value.
   out = out.replace(/(^|\n)([ \t]*(?:export[ \t]+)?[A-Z_][A-Z0-9_]*[ \t]*=)[^\r\n]*/g, `$1$2${REDACTED}`);
   // A sign-in inside an address of any kind (a database, a cache, a mail server).
@@ -91,20 +112,13 @@ export function sanitizeImportedText(text: string): string {
   );
   out = out.replace(/(รหัสผ่าน[ \t]*(?:ของ[^\n]{0,30}?)?(?:คือ|เป็น|[:=])[ \t]*)(?!ไม่|\[)([^\s,;"']+)/g, `$1${REDACTED}`);
   // A password or PIN said in a sentence. A word that only talks about it ("is wrong") stays.
-  out = out.replace(
-    /(\b(?:password|passwd|passcode|mot de passe|pin(?: code)?)\b(?:[ \t]+(?:for|to|of)[ \t]+[^.:=\n]{1,40}?)?(?:[ \t]+(?:is|est)[ \t]+(?:now[ \t]+)?|[ \t]*[:=][ \t]*))(?!(?:wrong|not|required|missing|incorrect|invalid|expired|empty|too|in|the|a|an|no|now|still|reset|changed|correct)\b|\[)("[^"\n]*"|'[^'\n]*'|[^\s,;}"']+)/gi,
-    `$1${REDACTED}`,
-  );
+  out = out.replace(SAID, `$1${REDACTED}`);
   // the same inside JSON that is itself inside a string
   out = out.replace(
     /(\\"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|token)\\"\s*:\s*\\")[^"\\\n]+/gi,
     `$1${REDACTED}`,
   );
-  // Common credential assignments in JSON, YAML and pasted prose.
-  out = out.replace(
-    /((?:["']?)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd|authorization|secret|token)(?:["']?)\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|(?:Bearer|Basic|Token|ApiKey)[ \t]+[^\s,;}\n]+|[^\s,;}\n]+)/gi,
-    `$1${REDACTED}`,
-  );
+  out = out.replace(ASSIGNED, `$1${REDACTED}`);
   out = out.replace(
     /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}|\d{8,10}:AA[A-Za-z0-9_-]{32,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b/g,
     REDACTED,

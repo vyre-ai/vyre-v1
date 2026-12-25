@@ -4,10 +4,11 @@ import { CastName, castName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
 import type { Col, DataAct, DRow, Opts, Prov, TState, Table } from "./types.ts";
-import { NAMES, addDays, fdate, money, nf } from "./format.ts";
+import { plainTable } from "./row-values.ts";
+import { CANT, NAMES, addDays, fdate, money, nf } from "./format.ts";
 import type { Row, Source, TableDef } from "./queries.ts";
 
-const WRITES = new Set(["edit-cells", "add-row", "add-column", "save-view", "move-table", "dnc-add", "note", "restore"]);
+const WRITES = new Set(["edit-cells", "add-row", "add-column"]);
 export function installD(Z: Scope): void {
   const { TABLES, LOADED, SRC, SRCASK } = Z;
   const V = Z.v;
@@ -70,25 +71,33 @@ function addEntry(o: Opts, id: string, s: TState) {
     const why = /unsub/i.test(t) ? 'Unsubscribed' : /legal|hold/i.test(t) ? 'Legal hold' : /bounce/i.test(t) ? 'Bounced twice' : 'Asked by mail';
     const name = t.replace(/\b(unsubscribed?|unsubscribe|asked( by)?( mail| email)?|by mail|legal( hold)?|hold|bounced?( twice)?)\b/gi, '').replace(/[\s,.:;-]+$/g, '').replace(/\s+/g, ' ').trim();
     if (!name) return;
-    s.rows.unshift({ _i: 0, name, co: null, why, added: V.TODAY });
-    s.saved = `Added ${name} to the list. Every send checks it first.`; s.undo = null;
-    act(o, { type: 'dnc-add', name, why });
+    claim(o, { type: 'dnc-add', name, why }, () => {
+      s.rows.unshift({ _i: 0, name, co: null, why, added: V.TODAY });
+      s.saved = `Added ${name} to the list. Every send checks it first.`; s.undo = null; added(s);
+    }, () => { s.saved = `${name} is not on the list. ${CANT}`; s.undo = null; });
   } else {
     const m = t.match(/^(?:https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?)$/i);
-    if (m) { const host = m[1] ?? '', title = LINKT[host] || ((host.split('/')[0] ?? '').split('.').slice(-2, -1)[0] ?? '').replace(/^./, (x) => x.toUpperCase()) + ' page'; s.rows.unshift({ _i: 0, name: title, text: '', link: title, host, from: 'Typed by you', agent: '', added: V.TODAY }); }
-    else { const cut = t.length > 48 ? t.slice(0, 48).replace(/\s+\S*$/, '') : t; s.rows.unshift({ _i: 0, name: cut, text: t.length > 48 ? t : '', link: '', host: '', from: 'Typed by you', agent: '', added: V.TODAY }); }
-    s.saved = 'Kept in Notes.'; s.undo = null; act(o, { type: 'note', text: t });
+    const host = m?.[1] ?? '', cut = t.length > 48 ? t.slice(0, 48).replace(/\s+\S*$/, '') : t;
+    const title = m ? LINKT[host] || ((host.split('/')[0] ?? '').split('.').slice(-2, -1)[0] ?? '').replace(/^./, (x) => x.toUpperCase()) + ' page' : '';
+    const row = m ? { _i: 0, name: title, text: '', link: title, host } : { _i: 0, name: cut, text: t.length > 48 ? t : '', link: '', host: '' };
+    claim(o, { type: 'note', text: t }, () => {
+      s.rows.unshift({ ...row, from: 'Typed by you', agent: '', added: V.TODAY });
+      s.saved = 'Kept in Notes.'; s.undo = null; added(s);
+    }, () => { s.saved = CANT; s.undo = null; });
   }
-  s.addd = ''; s.sel.clear(); s.shown = 40; s.find = ''; render(o);
+  render(o);
 }
+/** The add box empties and the list starts from the top: only once the entry is really in. */
+function added(s: TState): void { s.addd = ''; s.sel.clear(); s.shown = 40; s.find = ''; }
 function saveView(o: Opts, id: string, s: TState) {
   let name = (s.saving || '').trim() || 'New view'; for (let n = 2; s.views.some((v) => v.name === name); n++) name = name.replace(/ \d+$/, '') + ' ' + n;
-  const base = SP(s), key = 'v' + s.views.length + '_' + (++V.keySeq);
-  s.views.push({ key, name });
-  s.sp[key] = { f: base.f.map((x) => Object.assign({}, x)), g: base.g, x: base.x.slice() };
-  s.sp[s.view] = newSp(); s.view = key; s.saving = null; s.sel.clear();
-  s.saved = `Saved as ${name}. It stays current as the rows change.`; s.undo = null;
-  act(o, { type: 'save-view', id, name }); render(o);
+  claim(o, { type: 'save-view', id, name }, () => {
+    const base = SP(s), key = 'v' + s.views.length + '_' + (++V.keySeq);
+    s.views.push({ key, name });
+    s.sp[key] = { f: base.f.map((x) => Object.assign({}, x)), g: base.g, x: base.x.slice() };
+    s.sp[s.view] = newSp(); s.view = key; s.saving = null; s.sel.clear();
+    s.saved = `Saved as ${name}. It stays current as the rows change.`; s.undo = null;
+  }, () => { s.saved = CANT; s.undo = null; });
 }
 /** The words and the rows they are about, by id: what a row says is somebody else's text and never goes into an instruction. */
 function tell(id: string, rows: string[], words: string): boolean {
@@ -159,12 +168,14 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
   }
   async function loadTable(id: string): Promise<string> {
     if (LOADED[id]) return id;
-    const [def, page] = await Promise.all([V.ctx.data.get("data.table.def", { id }), V.ctx.data.get("data.table.rows", { id })]);
-    const got = def ? { def: { ...(def as TableDef), rows: (page as { total: number } | null)?.total ?? 0 }, rows: ((page as { rows: Row[] } | null)?.rows ?? []) } : null;
-    if (!got) {
-      const alt = V.LIST.find((x) => x.id !== id)?.id;
-      return alt && !LOADED[alt] ? loadTable(alt) : alt ?? id;
-    }
+    const [found, page] = await Promise.all([V.ctx.data.get("data.table.def", { id }), V.ctx.data.get("data.table.rows", { id })]);
+    if (!found) return id; // nothing to show; never another table in its place
+    const def = found as TableDef;
+    const { rows, total } = (page as { rows: Row[]; total: number } | null) ?? { rows: [], total: 0 };
+    // names are extra: without them a person reads "Someone", and the table still opens
+    const names = (q: string): Promise<unknown> => (def.cols.some((c) => c.people) ? V.ctx.data.get(q).catch(() => null) : Promise.resolve(null));
+    const got = def.drawn ? { def, rows } : plainTable(def, rows, ...(await Promise.all([names("data.row.people"), names("data.row.agents")])));
+    got.def = { ...got.def, rows: total };
     LOADED[id] = got;
     delete ST.t[id]; // anything that looked before the rows came kept an empty table
     TABLES[id] = buildTable(got.def);
@@ -193,6 +204,15 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
       });
     }
     V.ctx.onAction(a);
+  };
+
+  /** A press that says something was done: the words come only after the server says yes. */
+  const claim = (o: Opts, a: DataAct, yes: () => void, no: () => void): void => {
+    const { type, ...rest } = a;
+    V.ctx.data.act(`data.${type}`, rest as never).then(
+      () => { if (V.dead) return; V.ctx.onAction(a); yes(); render(o); },
+      () => { if (V.dead) return; no(); render(o); },
+    );
   };
 
   /* ---------- the Source of a value: a session edit speaks for itself, anything else is asked for ---------- */
@@ -286,5 +306,5 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
     }
   }
   }
-  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, askRemove, display, buildTable, loadTable, act, srcKey, provOf, askSource, applyTokens });
+  Object.assign(Z.f, { askFind, LINKT, addEntry, saveView, bulkSend, askRemove, display, buildTable, loadTable, act, claim, srcKey, provOf, askSource, applyTokens });
 }

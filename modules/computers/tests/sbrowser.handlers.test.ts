@@ -646,6 +646,21 @@ test("the stream relay cuts a viewer whose ticket was minted before another pers
   }
 });
 
+test("a ticket for the controls that is used after they were given back only shows the page", async () => {
+  rig();
+  try {
+    const { ctx } = as(DANA, false);
+    const mine = async (): Promise<string> => /ticket=([^&]+)/.exec((await tool["computers.browser.stream"]!(ctx, { agentId: "agt_named" })).url)![1]!;
+    await tool["computers.browser.take_over"]!(ctx, { agentId: "agt_named" });
+    const [now, late] = [await mine(), await mine()];
+    assert.equal((await browserStreamOpen(ctx, { ticket: now, agentId: "agt_named" }))?.input, true, "with the controls it takes input");
+    await tool["computers.browser.give_back"]!(ctx, { agentId: "agt_named" });
+    assert.equal((await browserStreamOpen(ctx, { ticket: late, agentId: "agt_named" }))?.input, false, "without them it only shows");
+  } finally {
+    off();
+  }
+});
+
 test("the browser picture fails closed: when the hold look-up itself fails, preview answers no picture and stream is refused", async () => {
   const r = rig();
   try {

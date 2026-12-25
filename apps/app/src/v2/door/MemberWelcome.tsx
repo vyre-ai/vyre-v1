@@ -56,8 +56,8 @@ export function MemberWelcome({ reg, onReady, children }: { reg: Registry; onRea
         if (gone || !answer) return;
         const has = !!(answer as { agentId?: unknown }).agentId;
         const note = halfWay(rt);
-        // with no agent there is nothing to go on with: whatever a note names is gone
-        if (!has) setEnv(memberEnv(rt, { at: "face", facts: { how: "have", name: rt.me.name } }));
+        // with no agent there is nothing to go on with: whatever a note names is gone. The steps are those of somebody just invited, so what they do is asked, or what Memory says is shown
+        if (!has) setEnv(memberEnv(rt, { at: "face", facts: { how: "invited", name: rt.me.name } }));
         else if (note) setEnv(memberEnv(rt, note));
       },
       () => undefined, // a lost line or an older server: the shell is the right place

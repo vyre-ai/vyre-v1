@@ -1,6 +1,6 @@
 # agents.instruction.remove
 
-Take back one thing an agent was taught: the line leaves AGENT.md as a new version with an inline Undo; needs Edit on the agent
+Take back one taught line, as a new AGENT.md version with Undo; needs Edit
 
 | | |
 |---|---|

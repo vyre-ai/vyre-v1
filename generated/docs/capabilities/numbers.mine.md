@@ -11,7 +11,7 @@ Your own meaning for a number, used only for your own answers; leave sentence an
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (data) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

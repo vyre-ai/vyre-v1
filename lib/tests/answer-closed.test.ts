@@ -2,8 +2,9 @@
 // channel and not what the agent read is one.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { besidesItself, closedFor, closedReads } from "../answer-closed.ts";
+import { besidesItself, closedFor, closedReads, closedToAsker } from "../answer-closed.ts";
 import type { ClosedDeps } from "../answer-closed.ts";
+import { anyClosed, theirsToGive } from "../closed-words.ts";
 
 const OLIVIA = "usr_olivia";
 const read = { type: "thread", id: "thr_read" };
@@ -71,4 +72,34 @@ test("the skill of an agent is open to whoever may ask that agent: a private age
   assert.equal(await closedFor(with_("shared", false), skill, ["usr_guest"], OLIVIA), true, "a guest who may not ask the agent");
   assert.equal(await closedFor(with_("private"), skill, ["usr_noah"], OLIVIA), true);
   assert.deepEqual(besidesItself([skill, { type: "agent", id: "agt_h" }], "agt_h"), [skill]);
+});
+
+const MAIL = { type: "mail_message", id: "eml_1" };
+/** Olivia, alone in a chat with an agent. `shut`: what is closed to her now. */
+const alone = (shut: readonly string[]): ClosedDeps => ({
+  call: async () => ({ thread: { kind: "chat", starter: OLIVIA, members: [{ kind: "person", id: OLIVIA }] } }),
+  mayAll: (_who, _action, r) => !shut.includes(r.id!),
+  readsChat: () => true,
+});
+
+test("what was read for the person asking while they could open it is closed to them once it is", async () => {
+  const [q, was] = [{ threadId: "thr_own", asker: OLIVIA }, { ...MAIL, opened: true }];
+  assert.deepEqual(await closedReads(alone(["eml_1"]), [was], q), [was]);
+  assert.deepEqual(closedToAsker(alone(["eml_1"]), [was], OLIVIA), [was]);
+  assert.deepEqual(await closedReads(alone([]), [was], q), []);
+  assert.deepEqual(closedToAsker(alone([]), [was], OLIVIA), []);
+});
+
+test("what an agent was let into and its person never was is told as before", async () => {
+  assert.deepEqual(await closedReads(alone(["eml_1"]), [MAIL], { threadId: "thr_own", asker: OLIVIA }), []);
+});
+
+test("words kept for the person alone are held to what is closed to them now, and no yes of theirs is asked for it", async () => {
+  const was = { ...MAIL, opened: true };
+  for (const [shut, closed] of [[["eml_1"], true], [[], false]] as const) {
+    const ctx = alone(shut);
+    assert.equal(await anyClosed(ctx, [was], [OLIVIA], OLIVIA), closed);
+    assert.equal(await theirsToGive(ctx, [was], OLIVIA), !closed);
+  }
+  assert.equal(await theirsToGive(alone([]), [{ ...MAIL, others: true }], OLIVIA), false, "it was read for somebody else");
 });

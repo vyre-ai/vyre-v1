@@ -1,6 +1,6 @@
 # skills.list
 
-Skills a chat with this agent can load: Vyre built-in, the Space library and the agent own skills/ folder, one line each. Two with one name are both listed, the one not used marked shadowedBy; a broken one is marked broken. With no agentId, the Space library and built-in ones
+Skills a chat with this agent can load: built-in, the Space library and its own skills/ folder, one line each. Of two with one name the unused is marked shadowedBy; a broken one, broken. No agentId: library and built-in
 
 | | |
 |---|---|

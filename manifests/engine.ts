@@ -1477,7 +1477,7 @@ export default defineManifest({
     ),
     read(
       "engine.models_catalog",
-      "Every AI account the asker can use with its models, what each can do (tools, images, context), a cost tier (cheap, standard or strong) and whether the probe found it available; for helpers that pick a model across accounts. Reads saved lists and the probe's marks only",
+      "Every AI account the asker can use, its models, what each can do (tools, images, context), cost tier (cheap, standard, strong) and whether it was found available; for helpers that pick a model.",
       {
         in: { accountRef: t.opt(accountRef) },
         out: {
@@ -1851,7 +1851,7 @@ export default defineManifest({
       risk: "low",
       agent: false,
     }),
-    read("engine.spend.limits_of", "Which limits a step of an answer counts against besides its project and the Space's month: the day and month of the person, the agent and its makers, and the Space's day, only those that are set (the budget door's call)", {
+    read("engine.spend.limits_of", "Which person, agent, maker and Space day limits a step of an answer counts against (for the budget door)", {
       in: { asker: t.opt(t.str()), agentId: t.opt(t.str()) },
       out: { scopes: t.arr(t.str()) },
       agent: false,

@@ -1,10 +1,12 @@
 // Chat finish (P-L2_26): the limits the four handler groups of P-L2_24 reported, each fixed by wrapping the group's own function.
 //   chat.recent           real unread counts (the read cursor of threads.mark_read), the unread filter, nextUnread and the Threads row's count.
 //   chat.composer.suggest the / table: the commands chat itself runs.
-//   chat.open_tab         respects the person's tab setting (chat.agent_tabs) and answers no_device when none of their devices is online.
+//   chat.open_tab         respects the person's tab setting (chat.agent_tabs) answers no_device when none of their devices is online, and says opened only when
+//                         the chat is on their screen.
 //   question, plan, helper and handoff messages in a thread that is already sealed: refused, because the server writes them in plain text and a sealed thread takes only envelopes of its own key.
 // index.ts spreads g26Handlers after the groups, so these replace the group's entries of the same name.
 import { CHAT_COMMANDS } from "../../../lib/chat-commands.ts";
+import { isViewing } from "../../../lib/chat-viewing.ts";
 import { askerOf, ensure, raise, threadBy } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { composerSuggest, openTab, recent } from "./g24c.ts";
@@ -26,7 +28,7 @@ const THREADS_MAX = 100;
 
 export async function recentWithUnread(
   ctx: ChatCtx,
-  input: { filter?: "all" | "unread" | "people" | "agents"; max?: number },
+  input: { filter?: "all" | "unread" | "people" | "agents"; limit?: number; max?: number },
 ) {
   const asker = askerOf(ctx);
   const filter = input.filter ?? "all";
@@ -34,6 +36,7 @@ export async function recentWithUnread(
   const base = (await recent(ctx, {
     filter: filter === "unread" ? "all" : filter,
     ...(input.max !== undefined ? { max: input.max } : {}),
+    ...(input.limit !== undefined ? { limit: input.limit } : {}),
   })) as Record<Section, Row[]> & {
     nextUnread: string | null;
   };
@@ -107,6 +110,8 @@ export async function composerWithCommands(
 
 /** A device counts as online when the server heard from it in the last two minutes (the same rule engine placement uses). */
 const ONLINE_MS = 120_000;
+/** What an app can open beside a chat. */
+const OPENABLE: ReadonlySet<string> = new Set(["file", "page", "task", "project", "chat", "agent", "goal"]);
 
 export async function openTabChecked(
   ctx: ChatCtx,
@@ -137,7 +142,15 @@ export async function openTabChecked(
       /* devices cannot be read: do not turn a tab away on a guess */
     }
   }
-  return openTab(ctx, input);
+  if (ctx.principal.kind !== "agent") return openTab(ctx, input);
+  if (!OPENABLE.has(input.targetType.trim())) return { opened: false, reason: "unknown_kind" as const };
+  const out = await openTab(ctx, input);
+  // The line is in the chat either way, so it can be pressed later. "Opened" is only true when an app that can open it has this chat on screen now.
+  const person = askerOf(ctx);
+  const thread = threadBy(ctx.db, input.threadId);
+  const onScreen =
+    isViewing(person, input.threadId, ctx.now()) || (thread !== null && isViewing(person, rootOf(ctx, thread).id, ctx.now()));
+  return onScreen ? out : { opened: false, reason: "not_on_screen" as const };
 }
 
 // ---- the sealed-thread guard for messages the server writes ---------------------------------------------------------------------------------------------

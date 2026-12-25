@@ -2,7 +2,7 @@
 @import "../model-picker.css";
 @import url("../faces/faces.css");
 /* The conversation surface. Prototype rules from next-b (bz-t7.css, b-style.css), scoped under .v2-room, shared tokens only. */
-.v2-room { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; color: var(--ink); font-size: 15px; background: var(--main); }
+.v2-room { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; color: var(--ink); font-size: 15px; background: var(--main); }
 .v2-room *, .v2-room *::before, .v2-room *::after { box-sizing: border-box; }
 .v2-room button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .v2-room button:focus-visible, .v2-room input:focus-visible, .v2-room textarea:focus-visible, .v2-room [role="option"]:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
@@ -103,13 +103,16 @@
 .v2-room :is(.livew, .hd) .dots i:nth-child(2) { animation-delay: .18s; }
 .v2-room :is(.livew, .hd) .dots i:nth-child(3) { animation-delay: .36s; }
 .v2-room .work .workl { padding: 0 0 4px; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink3); cursor: pointer; }
-.v2-room .work.quick .workl { opacity: 0; }
-.v2-room .msg:hover .work.quick .workl, .v2-room .work.quick .workl:focus-visible { opacity: 1; }
+.v2-room .hd .workl { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink3); white-space: nowrap; cursor: pointer; }
+.v2-room .workl.quick { opacity: 0; }
+.v2-room .msg:hover .workl.quick, .v2-room .workl.quick:focus-visible { opacity: 1; }
 .v2-room .steps { list-style: none; margin: 4px 0 8px; padding: 0 0 0 10px; border-left: 1px solid var(--line); font-size: 13px; color: var(--ink2); }
 .v2-room .steps li { padding: 2px 0; overflow-wrap: anywhere; }
 .v2-room .steps li small { display: block; color: var(--ink3); }
 .v2-room .steps li.failed { color: var(--red); }
-@media (hover: none) { .v2-room .work.quick .workl { opacity: 1; } }
+@media (hover: none) { .v2-room .workl.quick { opacity: 1; } }
+/* a long command wraps inside the chat, with no sideways bar */
+.v2-room .msg .md pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .v2-room .since { display: flex; align-items: center; gap: 12px; margin: 22px 0 14px; font-size: 12.5px; font-weight: 500; color: var(--amber); }
 .v2-room .since::before, .v2-room .since::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--amber) 35%, transparent); }
@@ -195,7 +198,7 @@
 :is(.v2-room, [data-askcard]) .rm-notice { margin-bottom: 8px; padding: 0 4px; font-size: 13px; color: var(--ink2); }
 :is(.v2-room, [data-askcard]) .hold { margin-top: 10px; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
 :is(.v2-room, [data-askcard]) .hrow { display: flex; gap: 10px; padding: 2px 0; min-width: 0; }
-:is(.v2-room, [data-askcard]) .hrow .hl { flex: none; width: 62px; color: var(--ink3); }
+:is(.v2-room, [data-askcard]) .hrow .hl { flex: none; width: 82px; color: var(--ink3); }
 :is(.v2-room, [data-askcard]) .hrow .ht { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard]) .hrow .ht { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow-y: auto; }
 :is(.v2-room, [data-askcard]) .hrow .hbody { white-space: pre-wrap; padding: 6px 10px; border-radius: 10px; background: var(--hover); }
@@ -292,7 +295,8 @@
 .v2-room ::highlight(rm-find-now) { background-color: var(--ink); color: var(--main); }
 /* one message: its buttons, its menu, an edit, a quote and the Undo where it was */
 .v2-room .rm-bar { position: relative; display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
-.v2-room .msg.mine .rm-bar { margin: 2px 0 0; }
+/* on the time's own line, and no taller than it: hidden buttons must not leave a gap above the answer */
+.v2-room .msg.mine .tm .rm-bar { margin: -7px 4px -7px 0; }
 .v2-room .msg:hover .rm-bar .mt, .v2-room .rm-bar .mt:focus-visible { opacity: 1; }
 .v2-room .msg.mine .rm-bar .mt { margin-top: 0; }
 .v2-room .rm-heart.on { color: var(--ink); }
@@ -325,6 +329,9 @@
 .v2-room .rm-pop .rm-full { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line2); }
 .v2-room .rm-pop .rm-full p { margin: 0; padding: 4px 10px 6px; font-size: 13px; opacity: .7; }
 .v2-room .rm-pop .rm-keep { width: 100%; box-sizing: border-box; min-height: 34px; padding: 0 10px; border-radius: 9px; border: 0; background: var(--hover); color: inherit; font: inherit; font-size: 14px; }
+/* A file held over a chat: the chat softens and says where it would go. It never takes the pointer. */
+.v2-room .v2-drop{position:absolute;inset:0;z-index:60;pointer-events:none;display:grid;place-items:center;padding:24px;text-align:center;font-size:17px;font-weight:500;color:var(--ink);background:color-mix(in srgb,var(--main) 86%,transparent);box-shadow:inset 0 0 0 2px var(--line)}
+.v2-room .v2-drop.no{color:var(--ink2);font-weight:400}
 
 /* a title that renames its chat: a hand, a light highlight, and its words are never selected by the press */
 .v2-room button.rm-proj.solo { border-radius: 8px; padding: 4px 8px; margin: 0 -8px; cursor: pointer; user-select: none; -webkit-user-select: none; }

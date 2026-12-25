@@ -3,10 +3,9 @@
 // as browserd wants them (move, down, up, type), and handing back closes the controlling view. The Space is fake; nothing here reaches a real browser.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
+import { chromePath } from "./tests/chrome.ts";
 import { buildPage } from "./tests/page.ts";
 import { startWsServer } from "./tests/ws-server.ts";
 import type { WsServer } from "./tests/ws-server.ts";
@@ -20,19 +19,6 @@ async function until(f: () => boolean | Promise<boolean>, what: string, limit = 
     await ms(25);
   }
   assert.fail(`timed out waiting for ${what} (sockets so far: ${conns.length}, calls: ${calls.map((c) => c.cap).join(",")})`);
-}
-function chromePath(fallback: string): string {
-  if (process.env["CHROME_BIN"]) return process.env["CHROME_BIN"];
-  const root = join(process.env["PLAYWRIGHT_BROWSERS_PATH"] || join(homedir(), ".cache", "ms-playwright"));
-  try {
-    for (const d of readdirSync(root).filter((x) => x.startsWith("chromium_headless_shell"))) {
-      const exe = join(root, d, "chrome-headless-shell-linux64", "chrome-headless-shell");
-      if (existsSync(exe)) return exe;
-    }
-  } catch {
-    return fallback;
-  }
-  return fallback;
 }
 
 let browser: Browser;
@@ -52,6 +38,11 @@ let other: typeof term;
 /** How long the Space takes to answer a take-over, and whether it refuses it. */
 let takeAfter = 0;
 let refuseTake = false;
+/** How long after the news of a take-over in the browser its answer comes, and whether that answer is lost. */
+let answerAfter = 0;
+let answerLost = false;
+/** The pass a take-over answers with: with it the open line takes the input. A Space from before it gives none, and the view opens again. */
+let pass: string | undefined;
 /** The lines the terminal took: only from the one who holds it. */
 const sent: string[] = [];
 /** What happens to one line on its way: it takes long, or it never arrives. */
@@ -108,12 +99,16 @@ test.before(async () => {
       case "computers.browser.stream":
         return { url: "/mjpeg", ws: `ws://127.0.0.1:${port}/s?t=${++tickets}`, width: 1280, height: 800, expiresAt: 1 };
       case "computers.browser.take_over":
+        await ms(takeAfter);
+        if (refuseTake) throw new Error("held by someone else");
         takeoverBy = "usr_me";
-        setTimeout(() => void page.evaluate(() => window.__fire?.()), 0);
-        return { profile: {} };
+        if (!deaf) fire();
+        await ms(answerAfter);
+        if (answerLost) throw new Error("the answer never came");
+        return { profile: {}, ...(pass ? { ticket: pass } : {}) };
       case "computers.browser.give_back":
         takeoverBy = undefined;
-        setTimeout(() => void page.evaluate(() => window.__fire?.()), 0);
+        if (!deaf) fire();
         return { profile: {} };
       default:
         throw new Error("no " + cap);
@@ -129,7 +124,11 @@ test.beforeEach(() => {
   slow.clear();
   lost.clear();
   term = other = undefined;
+  takeoverBy = undefined;
   stall = 0;
+  pass = undefined;
+  answerAfter = 0;
+  answerLost = false;
 });
 test.after(async () => {
   await browser?.close();
@@ -149,7 +148,7 @@ const jpeg = (): Promise<string> =>
     return btoa(s);
   });
 
-test("the page area is the live picture; a press takes control and opens the view again; presses and keys reach the page; giving back closes it", async () => {
+test("the page area is the live picture; a press takes control and opens the view again; presses and keys reach the page; after giving back the picture stays and nothing is sent", async () => {
   await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
   await page.waitForSelector(".w-live canvas");
 
@@ -194,9 +193,149 @@ test("the page area is the live picture; a press takes control and opens the vie
   // giving back
   await page.click("[data-a=whand]");
   await until(() => calls.some((c) => c.cap === "computers.browser.give_back"), "give_back");
-  await until(() => conns.length === 3, "the watching socket again");
-  assert.equal(conns[1]!.closed, true);
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  const sent = conns[1]!.messages.length;
+  await page.keyboard.type("b");
+  await ms(100);
+  assert.equal(conns[1]!.messages.length, sent, "without control nothing is sent");
+  assert.equal(conns.length, 2, "the picture stays on its line");
+  assert.equal(conns[1]!.closed, false);
   assert.deepEqual(await page.evaluate(() => window.__log.map((l) => (l.value as { type?: string }).type)), ["control", "giveback"]);
+});
+
+const typed = (c: WsServer["conns"][number]): string => c.messages.filter((m) => m["t"] === "type").map((m) => String(m["text"])).join("");
+const inThePage = (): Promise<boolean> => page.evaluate(() => document.activeElement?.classList.contains("w-live") === true);
+
+test("the hand on the browser: control is there when the Space says yes, though no news comes; what is typed meanwhile reaches the page, whole and in order; giving back is seen at once too", async () => {
+  deaf = true;
+  takeAfter = 300;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await page.keyboard.type("hello");
+  await page.waitForSelector("[data-a=whand].on");
+  await until(() => conns.length === n + 2, "the controlling socket");
+  await page.keyboard.type(" there");
+  await until(() => typed(conns[n + 1]!) === "hello there", "every letter, in order");
+  assert.equal(typed(conns[n]!), "", "nothing goes to the view that only watches");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  await page.keyboard.type("x");
+  await ms(100);
+  assert.equal(typed(conns[n + 1]!), "hello there", "without control nothing is sent");
+  assert.equal(conns.length, n + 2, "the picture stays on its line");
+});
+
+test("with a pass the open line takes the input: nothing opens again, the pass goes first and what was typed follows it whole; after giving back the picture stays and nothing typed is sent; the next hand uses the same line again", async () => {
+  pass = "the-pass";
+  takeAfter = 200;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  conns[n]!.sendBinary(Buffer.from(await jpeg(), "base64"));
+  await page.click("[data-a=whand]");
+  await page.keyboard.type("hello");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.keyboard.type(" there");
+  await until(() => typed(conns[n]!) === "hello there", "every letter, in order, on the first line");
+  const got = conns[n]!.messages.filter((m) => ["control", "type"].includes(String(m["t"])));
+  assert.deepEqual([got[0]!["t"], got[0]!["ticket"]], ["control", "the-pass"], "the pass goes before the first letter");
+  assert.equal(got.filter((m) => m["t"] === "control").length, 1);
+  await ms(300);
+  assert.equal(conns.length, n + 1, "no second line");
+  assert.equal(conns[n]!.closed, false);
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  await page.keyboard.type("x");
+  await ms(100);
+  assert.equal(typed(conns[n]!), "hello there", "without control nothing is sent");
+  await page.click("[data-a=whand]");
+  await page.keyboard.type("!");
+  await until(() => typed(conns[n]!) === "hello there!", "the next hand, on the same line");
+  assert.equal(conns[n]!.messages.filter((m) => m["t"] === "control").length, 2, "each hand shows its own pass");
+  assert.equal(conns.length, n + 1);
+  assert.equal(conns[n]!.closed, false);
+});
+
+test("the news of the take-over comes before its answer, as from far away: the open line stays and waits for the pass", async () => {
+  pass = "the-pass";
+  answerAfter = 500;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.keyboard.type("early");
+  await until(() => typed(conns[n]!) === "early", "what was typed before the answer, on the first line");
+  await ms(300);
+  assert.equal(conns.length, n + 1, "no second line");
+  assert.equal(conns[n]!.messages.filter((m) => m["t"] === "control").length, 1);
+});
+
+test("the news of the take-over comes and its answer is lost: the view opens again with the controls", async () => {
+  pass = "the-pass";
+  answerAfter = 200;
+  answerLost = true;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await until(() => conns.length === n + 2, "a line with the controls");
+  await until(async () => {
+    await page.locator(".w-live").focus();
+    await page.keyboard.type("k");
+    return typed(conns.at(-1)!).includes("k");
+  }, "a letter on it");
+});
+
+test("a line that breaks after the pass comes back with the controls, and the pass is not sent a second time", async () => {
+  pass = "the-pass";
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await until(() => conns[n]!.messages.some((m) => m["t"] === "control"), "the pass");
+  conns[n]!.terminate();
+  await until(() => conns.length >= n + 2, "the socket again", 6000);
+  await until(async () => (await page.locator(".w-live-n").isHidden()) === true, "the line is open");
+  await until(inThePage, "the keyboard in the page");
+  await page.keyboard.type("ok");
+  await until(() => typed(conns.at(-1)!) === "ok", "the letters");
+  assert.ok(!conns.at(-1)!.messages.some((m) => m["t"] === "control"), "a pass opens once");
+});
+
+test("the page keeps the keyboard when the screen around it is drawn again", async () => {
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await until(() => conns.length === n + 2, "the controlling socket");
+  await until(inThePage, "the keyboard in the page");
+  sageTabs = 7;
+  fire();
+  await until(async () => /7 tabs/.test((await page.textContent(".w-tab.on .w-tt")) ?? ""), "the strip drawn again");
+  sageTabs = 3;
+  assert.equal(await inThePage(), true);
+  await page.keyboard.type("ok");
+  await until(() => typed(conns[n + 1]!) === "ok", "the letters");
+});
+
+test("when control of the browser can not be had it says so, and what was typed goes nowhere, also after the next yes", async () => {
+  refuseTake = true;
+  takeAfter = 200;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await page.keyboard.type("secret");
+  await until(async () => /You could not take control\. Try again\./.test((await page.textContent(".w-cap")) ?? ""), "the words");
+  refuseTake = false;
+  await page.click("[data-a=whand]");
+  await until(() => conns.length === n + 2, "the controlling socket");
+  await page.keyboard.type("b");
+  await until(() => typed(conns[n + 1]!).endsWith("b"), "the new letter");
+  assert.equal(typed(conns[n + 1]!), "b");
 });
 
 test("a lost socket is opened again by the provider, on a new ticket", async () => {

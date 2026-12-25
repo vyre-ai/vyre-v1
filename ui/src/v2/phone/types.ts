@@ -7,6 +7,7 @@ import type { Need } from '../mail/queries.ts';
 
 /** A question waiting for the person: the amber line on a card. */
 import type { Absent } from '../room/absent.ts';
+import type { FileLine } from "../shell/types.ts";
 export interface Ask {
   id: string;
   q: string;
@@ -57,6 +58,8 @@ export interface Home {
   asksApart?: true;
   /** Messages waiting (mail, texts); nothing at zero. */
   messages: number;
+  /** The newest file an agent was asked about, while there is something to say about it. */
+  file?: FileLine;
   /** What Home says about the license: with a press for whoever can enter the code. */
   license?: LicenseLine;
   /** The agents somebody made. */
@@ -105,7 +108,7 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies }
   | { k: 'since'; t: string }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
   | { k: 'note'; t: string; to?: string }
@@ -294,6 +297,8 @@ export interface Found {
 }
 export interface FindResult {
   q: string;
+  /** Opened from "Chats": chats alone. */
+  chats?: boolean;
   /** Results grouped by kind, the kinds in a fixed order; three of a kind when nothing was typed, eight when something was. */
   groups: Array<{ kind: string; items: Found[] }>;
 }

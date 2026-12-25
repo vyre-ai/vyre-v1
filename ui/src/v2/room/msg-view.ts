@@ -15,6 +15,8 @@ const button = (act: string, label: string, glyph: string, id: string, extra = "
     icon(glyph),
   );
 
+// a name of its own, so the focus stays on it when the chat redraws
+const named = (v: VNode, id: string): VNode => ({ ...v, attrs: { ...v.attrs, id } });
 const opt = (act: string, label: string, data: Record<string, string>): VNode =>
   h("button", { cls: "opt", act, data, attrs: { type: "button", role: "menuitem" } }, label);
 
@@ -37,10 +39,12 @@ function menu(s: RoomState, m: Said, mine: boolean): VNode {
         : chats.length
           ? chats.map((c) => opt("msgsend", c.name, { id, to: c.id, name: c.name }))
           : [h("p", { cls: "rm-empty" }, "No other chats yet.")];
+  // each line has a name of its own, so the focus stays on it when the chat redraws
+  const lines = rows.filter((r): r is VNode => r !== null).map((r, i) => (r.act ? { ...r, attrs: { ...r.attrs, id: "rm-mi-" + i } } : r));
   return h(
     "div",
     { cls: "rm-mmenu", attrs: { role: "menu", "aria-label": chats === undefined ? "Message" : "Forward to" } },
-    rows,
+    lines,
   );
 }
 
@@ -70,7 +74,7 @@ export function msgBar(s: RoomState, m: Said, mine: boolean): VNode {
   const quiet = open ? " on" : " mt";
   const reading = s.read?.now === m.id;
   const aloud = s.read?.can && !s.guest && m.seq !== undefined && m.text.trim() !== "" ? button("readaloud", reading ? "Stop reading" : "Read aloud", "sound", m.id, reading ? " on" : quiet) : null;
-  return h("div", { cls: "rm-bar" }, button("mcopy", "Copy", "copy", m.id, quiet), heart, button("reply", "Reply", "reply", m.id, quiet), aloud, more ? button("msgmenu", "More", "more", m.id, quiet) : null, open ? menu(s, m, mine) : null);
+  return h("div", { cls: "rm-bar" }, button("mcopy", "Copy", "copy", m.id, quiet), heart, button("reply", "Reply", "reply", m.id, quiet), aloud, more ? named(button("msgmenu", "More", "more", m.id, quiet), "rm-more-" + m.id) : null, open ? menu(s, m, mine) : null);
 }
 
 /** The words a reply answers, one line above it. */

@@ -2,9 +2,10 @@
 // open goes to the asker privately and the chat gets one line; an answer everyone may see is posted as it is. A check that cannot be made shares nothing.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PRIVATELY, screenAnswer, NOT_FOR_YOU } from "../answer-audience.ts";
+import { NOT_ANY_MORE, PRIVATELY, screenAnswer, NOT_FOR_YOU } from "../answer-audience.ts";
 import type { AnswerAudienceDeps } from "../answer-audience.ts";
 import { hasReads, noteRead, takeReads } from "../../../host/src/seams/answer-reads.ts";
+import { keepReadsIn } from "../../../host/src/seams/answer-kept.ts";
 
 const DANA = "usr_dana",
   MAYA = "usr_maya",
@@ -244,4 +245,19 @@ test("words that are not finished are checked without using up the turn's reads:
   read("thr_keep", "record", "rec_h");
   assert.equal((await screenAnswer(w.d, { threadId: "thr_keep", agentId: AGENT, asker: DANA, reply, keep: true })).withheld, true);
   assert.equal((await screenAnswer(w.d, { threadId: "thr_keep", agentId: AGENT, asker: DANA, reply })).withheld, true);
+});
+
+test("a mail read for Dana while she could open it, and closed to her since, is not told to her, in her own chat or privately", async (t) => {
+  t.after(() => keepReadsIn(null));
+  keepReadsIn(null, () => true);
+  for (const members of [[DANA], [DANA, GUS]]) {
+    const thread = `thr_shut_${members.length}`;
+    read(thread, "mail_message", "eml_1");
+    const open = deps({ members });
+    assert.equal((await screenAnswer(open.d, { threadId: thread, agentId: AGENT, asker: DANA, reply })).withheld, false);
+    const shut = deps({ members, closedTo: { [DANA]: ["mail_message:eml_1"], [GUS]: ["mail_message:eml_1"] } });
+    const s = await screenAnswer(shut.d, { threadId: thread, agentId: AGENT, asker: DANA, reply });
+    assert.equal(s.body, NOT_ANY_MORE);
+    assert.equal(shut.posts.length, 0);
+  }
 });

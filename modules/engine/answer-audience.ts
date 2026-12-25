@@ -14,6 +14,9 @@ export const PRIVATELY =
 export const NOT_FOR_YOU =
   "I can not answer that here: earlier in this chat I read something for somebody else that is not open to you. Ask me in a new chat.";
 
+export const NOT_ANY_MORE =
+  "I can not answer that here: something I read earlier in this chat is no longer open to you. Ask me in a new chat.";
+
 export interface AnswerAudienceDeps extends ClosedDeps {
   /** Post as the agent, for the person it works for. */
   postAs?(
@@ -89,8 +92,9 @@ export async function screenAnswer(
   const closed = await closedReads(d, reads, q);
   if (closed.length === 0) return { body: q.reply, withheld: false, closed };
   if (q.reply.trim() === "") return { body: "", withheld: true, closed };
-  // read for somebody else and closed to this person too: nothing of the answer goes anywhere
-  if (closedToAsker(d, closed, q.asker)) return { body: NOT_FOR_YOU, withheld: true, closed };
+  // closed to this person too: nothing of the answer goes anywhere
+  const shut = closedToAsker(d, closed, q.asker);
+  if (shut.length > 0) return { body: shut.some((r) => r.others) ? NOT_FOR_YOU : NOT_ANY_MORE, withheld: true, closed };
   await sendPrivately(d, q);
   return { body: PRIVATELY, withheld: true, closed };
 }

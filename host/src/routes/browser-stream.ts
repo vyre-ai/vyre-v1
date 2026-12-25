@@ -2,6 +2,7 @@
 //   viewer -> Space  GET /browsers/<agent>/stream?ticket=...  (MJPEG) or /browsers/<agent>/ws?ticket=...  (WebSocket: frames down, the person's input up). The ticket is the one
 //                    computers.browser.stream or computers.browser.take_over handed out: one use, sixty seconds, for this agent's browser only. It is spent by the computers module (computers.browser_stream_open),
 //                    which asks the browser service for its own ticketed address; that address never leaves the Space.
+//                    A viewer that watches and then takes over sends the ticket of the take-over on its open line, {t:"control",ticket,seq}, and that line takes input from then on.
 //   input            goes upstream only for a take-over ticket whose person still holds the controls, asked again (at most twice a second) so a give-back stops it at once. A watch ticket gets frames and nothing else.
 // The browser service (images/space-browser) serves the same two transports as an agent computer, so the viewer is the same one.
 import type http from "node:http";
@@ -17,7 +18,8 @@ const VIEW_PATH = /^\/browsers\/([A-Za-z0-9][A-Za-z0-9_-]{2,79})\/(stream|ws)$/;
 const MAX_VIEWER_MESSAGE = 4 * 1024;
 const MAX_VIEWS = 16;
 const INPUT_CHECK_MS = 500;
-const INPUT = new Set(["move", "down", "up", "key", "scroll", "type"]);
+const NOT_YOURS = "A person has to take over before the view takes input.";
+const INPUT = new Set(["move", "down", "up", "key", "scroll", "type", "go", "tab"]);
 
 export interface BrowserOpened {
   url: string;
@@ -96,6 +98,11 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
     if ((await yesInTime(deps.maySee(agentId, opened.personId), deps.answerMs)) && !view.gone) return { ...opened, view };
     open.delete(view);
     return null;
+  };
+  /** A ticket shown on an open line: a take-over ticket of the same person for the same browser, and they still have the controls. */
+  const mayTakeInput = async (ticket: unknown, agentId: string, personId: string): Promise<boolean> => {
+    const given = typeof ticket === "string" ? await deps.open(ticket, agentId) : null;
+    return given !== null && given.input && given.personId === personId && (await deps.mayInput(agentId, personId));
   };
   const endWhere = (which: (v: OpenView) => boolean): number => {
     let n = 0;
@@ -291,7 +298,7 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
         }
         return;
       }
-      let inputOk = { at: 0, ok: false };
+      let input = { askedAt: 0, ok: Promise.resolve(false) };
       Object.assign(entry, {
         // alive or closed: pinged every PING_MS, closed when nothing came back for DEAD_MS
         ping: () => {
@@ -338,7 +345,7 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
       peer.onMessage((data, binary) => {
         if (binary) return;
         const text = data.toString("utf8");
-        let m: { t?: unknown; seq?: unknown };
+        let m: { t?: unknown; seq?: unknown; ticket?: unknown };
         try {
           m = JSON.parse(text) as typeof m;
         } catch {
@@ -349,23 +356,31 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
           peer.send(JSON.stringify({ t: "pong", seq }));
           return;
         }
+        if (m.t === "control") {
+          // what comes behind the ticket waits for this answer, so the first press needs no trip of its own
+          const ok = yesInTime(mayTakeInput(m.ticket, agentId, opened.personId), deps.answerMs);
+          input = { askedAt: now(), ok };
+          void ok.then((yes) => {
+            if (yes) opened.input = true;
+            peer.send(JSON.stringify(yes ? { t: "ack", seq } : { t: "refused", seq, reason: NOT_YOURS, lost: true }));
+          });
+          return;
+        }
         if (typeof m.t !== "string" || !INPUT.has(m.t)) {
           peer.send(JSON.stringify({ t: "refused", seq, reason: "I do not know that input." }));
           return;
         }
-        void (async () => {
-          const at = now();
-          // only a take-over ticket, and only while its person still holds the controls: the service is asked again, not more than twice a second
-          if (opened.input && at - inputOk.at >= INPUT_CHECK_MS)
-            inputOk = { at, ok: await deps.mayInput(agentId, opened.personId).catch(() => false) };
-          if (!opened.input || !inputOk.ok) {
-            peer.send(
-              JSON.stringify({ t: "refused", seq, reason: "A person has to take over before the view takes input." }),
-            );
-            return;
-          }
-          if (up.readyState === 1) up.send(text);
-        })();
+        // only a take-over ticket, and only while its person still holds the controls: the service is asked again, not more than twice a second. What comes meanwhile waits for that one answer, in order
+        const at = now();
+        if (opened.input && at - input.askedAt >= INPUT_CHECK_MS) {
+          const answers = Promise.all([yesInTime(deps.mayInput(agentId, opened.personId), deps.answerMs), input.ok]);
+          input = { askedAt: at, ok: answers.then(([ok]) => ok) };
+        }
+        void input.ok.then((ok) => {
+          if (ok && up.readyState === 1) up.send(text);
+          if (ok) return;
+          peer.send(JSON.stringify({ t: "refused", seq, reason: NOT_YOURS, ...(opened.input ? { lost: true } : {}) }));
+        });
       });
     })().catch(() => {
       release();

@@ -1,5 +1,6 @@
 // What the person does with the keyboard and the pointer: presses, keys, the drag handle between two windows, Away after 15 minutes. `attach` returns how to take it all off again.
 import { filesIn } from "../drop-files.ts";
+import { notice } from "./ask.ts";
 import { atList, atNames } from "../at-list.ts";
 import { keep } from "./box.ts";
 import { picksAWord } from '../keys.ts';
@@ -217,7 +218,7 @@ export function attach(app: App, a: Actions): () => void {
   for (const ev of activity) document.addEventListener(ev, active, { passive: true });
   active();
   const offAt = atList(root, (el) => el === field, atNames(ctx.data));
-  const offFiles = filesIn(root, (chosen) => app.attach.add(chosen));
+  const offFiles = filesIn(root, (chosen) => app.attach.add(chosen), { over: () => app.attach.over(), say: (s) => notice(app, s) });
   return () => {
     offFiles();
     offAt();

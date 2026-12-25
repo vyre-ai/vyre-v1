@@ -3,13 +3,19 @@ import { mmss } from "./dom.ts";
 import { IMG_FALLBACK } from "./file-types.ts";
 import type { FileScope } from "./file-types.ts";
 
+/** What files.read gives for a file, as bytes. */
+export type Bytes = () => Promise<{ base64?: string; mime?: string } | null>;
+
+// an img never runs script, so an SVG may be drawn too
+const DRAWN = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]);
+
 export const stopTimer = (k: FileScope): void => {
   if (k.timer !== null) cancelAnimationFrame(k.timer);
   k.timer = null;
 };
 
 /* image zoom: wheel, pinch, drag. Direct style updates, no redraw. */
-export function bindImage(k: FileScope): void {
+export function bindImage(k: FileScope, bytes: Bytes, failed: () => void): void {
   const R = k.root;
   const S = k.s;
   const F = k.f;
@@ -23,28 +29,53 @@ export function bindImage(k: FileScope): void {
   img.alt = F.name;
   img.draggable = false;
   img.style.cssText = "display:block;position:absolute;left:0;top:0;max-width:none";
-  // Only a picture that carries its own bytes is drawn: a data address or an object address the host made on this page, never a Space blob address (which would answer 401).
-  if (IMG.src && /^(data:image\/(png|jpeg|webp|gif);base64,|data:image\/svg\+xml[;,]|blob:)/.test(IMG.src)) img.src = IMG.src; // an img never runs script
+  // Only a picture that carries its own bytes is drawn: a Space address on an img would answer 401. So one that is only an address is read through files.read first.
+  const own = /^(data:image\/(png|jpeg|webp|gif);base64,|data:image\/svg\+xml[;,]|blob:)/.test(IMG.src);
+  const wide = (): number => IMG.w || IMG_FALLBACK.w;
+  const high = (): number => IMG.h || IMG_FALLBACK.h;
   pic.style.cssText += ";position:relative;overflow:hidden";
   pic.replaceChildren(img);
-  const nat = (): number => (S.cropped && IMG.crop ? IMG.crop.h : IMG.h);
+  const nat = (): number => (S.cropped && IMG.crop ? IMG.crop.h : high());
   const base = (): number => {
     const r = im.getBoundingClientRect();
-    return Math.min(r.width / IMG.w, r.height / nat());
+    return Math.min(r.width / wide(), r.height / nat());
   };
   const paint = (): void => {
     const fit = base();
-    wrap.style.width = IMG.w * fit + "px";
+    wrap.style.width = wide() * fit + "px";
     wrap.style.height = nat() * fit + "px";
     wrap.style.transform = `translate(${S.px}px,${S.py}px) scale(${S.zoom})`;
-    img.style.width = IMG.w * fit + "px";
-    img.style.height = IMG.h * fit + "px";
+    img.style.width = wide() * fit + "px";
+    img.style.height = high() * fit + "px";
     img.style.top = S.cropped && IMG.crop ? -IMG.crop.y * fit + "px" : "0";
     const zp = R.querySelector("[data-zp]");
     if (zp) zp.textContent = String(Math.round(fit * S.zoom * 100));
   };
   paint();
   k.paintImg = paint;
+  // the size is the picture's own, so it is said only once the picture is here
+  img.addEventListener("load", () => {
+    if (IMG.w || !img.naturalWidth) return;
+    IMG.w = img.naturalWidth;
+    IMG.h = img.naturalHeight;
+    const full = R.querySelector("[data-full]");
+    if (full) full.textContent = `Full size is ${IMG.w} by ${IMG.h}.`;
+    R.querySelector<HTMLElement>("[data-zl]")?.removeAttribute("hidden");
+    paint();
+  });
+  img.addEventListener("error", () => {
+    if (pic.contains(img)) failed();
+  });
+  if (own) img.src = IMG.src;
+  else
+    void bytes()
+      .catch(() => null) // standard-ok: said on the page by failed()
+      .then((got) => {
+        if (!pic.contains(img)) return;
+        if (typeof got?.base64 !== "string" || !DRAWN.has(got.mime ?? "")) return failed();
+        IMG.src = `data:${got.mime};base64,${got.base64}`;
+        img.src = IMG.src;
+      });
   const zoomAt = (nz0: number, cx: number, cy: number): void => {
     const nz = Math.max(0.25, Math.min(8, nz0));
     const k = nz / S.zoom;

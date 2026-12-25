@@ -1,7 +1,7 @@
 {
   "module": "settings",
   "capabilities": {
-    "license.activate@1": "0e06ff8a771265bd660b8ea041ed150369379a974c17e13d048bc6e361d248e4",
+    "license.activate@1": "83e72f27128363a2f8ea71778f6e0e0669121b3db4064ba7ef1b688e617c1c99",
     "license.install@1": "0b5e763bf9f0b355e2041483e01c2d4f5af67cc4af3ce5045e9c7ccb1e2dbb8b",
     "license.status@1": "8a44bd439cbf156cb35ffef37ff6ecb80cbe47a1246b11bf1a9ee4b686fcdce8",
     "settings.contact.status@1": "a0256c009d29a3547cb3be326ce2970c4602f8f0a60209e02ffdf1cb135182c2",

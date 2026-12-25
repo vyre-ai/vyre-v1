@@ -94,11 +94,11 @@ test("flatten gives every character its document index, reads table cells, and b
 test("replace_text sends one replaceAllText and says how many places changed", async () => {
   const h = ready();
   h.on("POST", `${DOCS}/d1:batchUpdate`, { body: { replies: [{ replaceAllText: { occurrencesChanged: 3 } }] } });
-  const out = await docReplace(h.ctx, { ...act, documentId: "d1", find: "Client Name", replace: "Dana Wine" });
+  const out = await docReplace(h.ctx, { ...act, documentId: "d1", find: "Client Name", replace: "Dana Vale" });
   assert.deepEqual(out, { replaced: 3 });
   assert.deepEqual(conforms("google.docs.replace_text", "output", out), []);
   assert.deepEqual(sent(h).requests, [
-    { replaceAllText: { containsText: { text: "Client Name", matchCase: false }, replaceText: "Dana Wine" } },
+    { replaceAllText: { containsText: { text: "Client Name", matchCase: false }, replaceText: "Dana Vale" } },
   ]);
   await docReplace(h.ctx, { ...act, documentId: "d1", find: "Client", replace: "X", matchCase: true });
   assert.equal(

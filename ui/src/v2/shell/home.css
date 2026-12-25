@@ -87,6 +87,9 @@
 .v2-shell .x7-old li:hover button,.v2-shell .x7-old li button:focus-visible{opacity:1}
 .v2-shell .x7-old time{flex:none;color:var(--ink3);font-size:14px}
 @media (hover:none){.v2-shell .x7-old li button{opacity:1}}
+/* A file held over a chat: the chat softens and says where it would go. It never takes the pointer. */
+.v2-shell .v2-drop{position:absolute;inset:0;z-index:60;pointer-events:none;display:grid;place-items:center;padding:24px;text-align:center;font-size:17px;font-weight:500;color:var(--ink);background:color-mix(in srgb,var(--main) 86%,transparent);box-shadow:inset 0 0 0 2px var(--line)}
+.v2-shell .v2-drop.no{color:var(--ink2);font-weight:400}
 .v2-shell .x7-missed{display:block}
 .v2-shell .x7-missed .x7-mday{display:block;box-sizing:border-box;width:100%;max-width:220px;height:36px;margin-top:10px;padding:0 10px;border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line2);background:none;color:var(--ink);font:500 var(--fs-14)/20px var(--font);color-scheme:light}
 .v2-shell[data-theme=dark] .x7-missed .x7-mday{color-scheme:dark}

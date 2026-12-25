@@ -2,7 +2,7 @@
 // How it plugs in: the registry hands `client` below to the host, which wraps the app's capability client in it before it makes the provider. The maps name virtual capabilities ("work:state"); `workClient` answers those by composing the
 // real ones and passes every other name straight through. What has no capability behind it answers `{ ok: false }` or an empty list and is written in GAPS.md.
 // A browser belongs to one agent (one browser per project does not exist yet: GAPS.md 1). So a project or a goal shows the browsers and terminals of the agents on it, and an agent's id shows its own.
-import type { ClosedTab, Line, ListRow, Pointer, TabInfo, TermInfo, TermView, Tone, WorkState } from "./queries.ts";
+import type { Line, ListRow, Pointer, TabInfo, TermInfo, TermView, Tone, WorkState } from "./queries.ts";
 
 import { SHOWN_LINES, plainLines } from "./term-feed.ts";
 import { ownedBy } from "./kept.ts";
@@ -38,7 +38,7 @@ interface Term {
   heldBy?: string;
 }
 
-/** The one tab an agent's browser shows: its tabs are not listed by any capability yet (GAPS.md 2). In a project or a goal the tab also names its agent. */
+/** The one tab an agent's browser shows: the live view tells its real tabs (tabs.ts), and they take this one's place in the strip. In a project or a goal the tab also names its agent. */
 export const BROWSER_TAB = "browser";
 const tabOf = (project: string, agentId: string): string => (project === agentId ? BROWSER_TAB : `${BROWSER_TAB}:${agentId}`);
 /** The agent a browser tab names; undefined for the plain tab. */
@@ -66,8 +66,6 @@ export const maps: LiveMaps = {
     "work.wake": { cap: "work:wake" },
     "work.close": { cap: "work:close" },
     "work.new": { cap: "work:new" },
-    "work.restore": { cap: "work:restore" },
-    "work.reload": { cap: "work:reload" },
     "work.term.input": { cap: "work:term.input" },
     "work.signin": { cap: "work:signin" },
   },
@@ -171,7 +169,7 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
       }),
     );
     const control = [...tabs, ...tl].some((x) => x.held);
-    return { project, asleep: tabs.length === 0 && tl.length === 0, tabs, terms: tl, closed: [] as ClosedTab[], control };
+    return { project, asleep: tabs.length === 0 && tl.length === 0, tabs, terms: tl, control };
   };
   /** A watch never hears of a failed read, so a failure is an answer of its own. One the Space refuses is the same as nothing there. */
   const answered = (project: string): Promise<WorkState | null | { failed: true }> => state(project).catch((e: unknown) => (client.refused?.(e) ? null : { failed: true as const }));
@@ -208,7 +206,10 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
     "work:control": async (i: { project: string; on: boolean; tab?: string }) => {
       const verb = i.on ? "take_over" : "give_back";
       if (isTerm(i.tab)) await call(`terminal.${verb}`, { terminalId: i.tab });
-      else await call(`computers.browser.${verb}`, { agentId: await agentFor(i) });
+      else {
+        const r = (await call(`computers.browser.${verb}`, { agentId: await agentFor(i) })) as { ticket?: string };
+        if (i.on) return { pass: r.ticket };
+      }
       if (!i.on) {
         // handing back hands back everything this person holds in the project
         for (const t of await terminals(await teamOf(i.project))) if (mine(t.heldBy) && t.terminalId !== i.tab) await call("terminal.give_back", { terminalId: t.terminalId }).catch(() => null);
@@ -236,8 +237,6 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
       await call("terminal.take_over", { terminalId: r.terminal.terminalId }).catch(() => null);
       return { id: r.terminal.terminalId };
     },
-    "work:restore": async () => ({ id: BROWSER_TAB }),
-    "work:reload": async () => ({ ok: false }),
     "work:term.input": async (i: { term: string; line: string }) => {
       await call("terminal.input", { terminalId: i.term, data: i.line + "\r" });
       return { ok: true };

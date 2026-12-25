@@ -2,7 +2,7 @@
   "module": "watchdog",
   "capabilities": {
     "watchdog.rules.add@1": "ad7d26d045ac16342300a6480008c0ace56fed4ea78f593f845857b4173d3fa1",
-    "watchdog.rules.list@1": "3b879a7d54a8b8f1b63af9a861d0a1ab50f0361f3b4f02bcc8b8202cd493f997",
+    "watchdog.rules.list@1": "347a140cd58e4289ccec40cde6105103b1981565d2c22977d27e92eb9ca21dfe",
     "watchdog.rules.remove@1": "109e603747f7c48926c5fe88815362ce1c5269000293b08fd6170198f74abb20"
   },
   "events": {

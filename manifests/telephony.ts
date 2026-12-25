@@ -346,6 +346,12 @@ export default defineManifest({
   ],
   capabilities: [
     // ---- erase and purge (P-CC_39)
+    write("telephony.sms.file", "Vyre-only: put a sent text into its Inbox conversation", {
+      // the host's own follow-up of a send, not reachable by a person or an agent
+      in: { smsId: t.id("sms") },
+      out: { filed: t.bool() },
+      idem: "natural",
+    }),
     write("telephony.sms.erase", "Erase one text message for good (governance erase)", {
       level: "manage",
       perm: "policy.manage",

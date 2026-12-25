@@ -3,7 +3,9 @@
 import type { Item, Ui } from "./html.ts";
 import { createLine } from "./line.ts";
 import type { TermLine } from "./line.ts";
+import type { LiveHandle } from "./liveview.ts";
 import type { WorkState } from "./queries.ts";
+import type { RealTabs, TabMove } from "./tabs.ts";
 
 export interface Host {
   view(): string;
@@ -25,6 +27,12 @@ export interface Host {
   box(): HTMLInputElement | null;
   /** The next paint puts the cursor in the terminal's input. */
   wantTermFocus(): void;
+  /** The live page, when it is on screen. */
+  live(): LiveHandle | null;
+  /** The tabs that are really open in the browsers. */
+  tabs: RealTabs;
+  /** Ask the Space for the state again: a browser that changes hands sends no news. */
+  reread(): void;
 }
 
 export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e: KeyboardEvent): void; takeControl(): Promise<void>; giveBack(): Promise<void>; line: TermLine } {
@@ -44,6 +52,9 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
     line.clear(ui.active);
     const x = h.cur();
     const where = h.project();
+    // the keyboard goes to the page with the press; what is typed before the Space's yes waits for it
+    const live = x?.web ? h.live() : null;
+    live?.expect(true);
     if (x && !x.web) {
       // the line to type in is there at once: the news that control is ours comes later, and no letter may be lost until then
       ui.taking = x.id;
@@ -51,26 +62,64 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
       h.wantTermFocus();
       h.paint();
     }
-    asked = h.act("work.control", { on: true, tab: ui.active ?? undefined }).then((r) => r !== null);
+    const answer = h.act<{ pass?: string }>("work.control", { on: true, tab: ui.active ?? undefined });
+    asked = answer.then((r) => r !== null);
     const ok = await asked;
     asked = null;
     if (where !== h.project()) return;
     if (ok) {
-      ui.given = ui.taking;
+      if (live && live === h.live()) live.take((await answer)?.pass);
+      ui.given = x?.web ? x.id : ui.taking;
+      ui.back = null;
       h.emit({ type: "control", id: where });
     } else {
+      live?.expect(false);
       ui.taking = null;
       ui.note = "You could not take control. Try again.";
     }
     h.paint();
+    if (ok && x?.web) h.reread();
   }
   const giveBack = async (): Promise<void> => {
     ui.taking = null;
     ui.given = null;
     line.clear(ui.active);
+    const x = h.cur();
+    const where = h.project();
     const r = await h.act<{ note?: string }>("work.control", { on: false, tab: ui.active ?? undefined });
+    if (where !== h.project()) return;
+    if (r && x?.web) ui.back = x.id;
     ui.note = r?.note ?? "";
-    h.emit({ type: "giveback", id: h.project() });
+    h.emit({ type: "giveback", id: where });
+    h.paint();
+    if (x?.web) h.reread();
+  };
+
+  /** Puts a tab or a terminal in front; one that sleeps wakes. */
+  const bring = (id: string): void => {
+    const x = h.find(id);
+    if (!x) return;
+    ui.active = id;
+    ui.note = "";
+    ui.waking = null;
+    if (x.web && x.asleep !== undefined) {
+      ui.waking = id;
+      h.paint();
+      void h.act("work.wake", { tab: id });
+      return;
+    }
+    h.watchTerm();
+    h.paint();
+  };
+  /** A press on a browser's own tabs: that browser comes in front, and without the controls they are taken first. */
+  const onTabs = (row: string, m: TabMove): void => {
+    bring(row);
+    const live = h.live();
+    if (!live) return;
+    // taking the controls empties what was kept, so the move comes after it
+    if (!h.state()?.control) void takeControl();
+    if (m.do === "use") h.tabs.going(row, m.id);
+    live.tab(m);
     h.paint();
   };
 
@@ -86,7 +135,6 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
     if (!state) return;
     if (ui.menu && !tgt.closest(".w-menu,[data-a=wplus]")) {
       ui.menu = false;
-      ui.sub = false;
       if (!tgt.closest("[data-a]")) return h.paint();
     }
     const b = tgt.closest<HTMLElement>("[data-a]");
@@ -99,42 +147,32 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
     const tab = ui.active ?? undefined;
     switch (a) {
       case "wtab": {
-        const t0 = h.find(d);
-        if (!t0) return;
-        ui.active = d;
-        ui.note = "";
-        if (t0.web && t0.asleep) {
-          ui.waking = d;
-          h.paint();
-          void h.act("work.wake", { tab: d });
-          return;
-        }
-        ui.waking = null;
-        h.watchTerm();
-        h.paint();
-        return;
+        const own = b.dataset["tab"];
+        if (own === undefined || h.tabs.of(d)?.find((t) => t.id === own)?.front) return bring(d);
+        return onTabs(d, { do: "use", id: own });
       }
       case "wx":
         e.stopPropagation();
+        if (b.dataset["tab"] !== undefined) return onTabs(d, { do: "close", id: b.dataset["tab"] });
         void h.act("work.close", { tab: d }).then(() => h.emit({ type: "close", id: d }));
         return;
       case "wplus":
         ui.menu = !ui.menu;
-        ui.sub = false;
-        return h.paint();
-      case "wsub":
-        ui.sub = true;
-        return h.paint();
-      case "wsubx":
-        ui.sub = false;
-        return h.paint();
-      case "wnew":
+          return h.paint();
+      case "wnew": {
         ui.menu = false;
+        ui.note = "";
+        const x = h.cur();
+        const open = x?.web ? x : state.tabs[0];
+        if (open?.page.kind === "live") return open.asleep === undefined ? onTabs(open.id, { do: "new" }) : bring(open.id);
+        h.paint();
         void h.act<{ id: string }>("work.new", { kind: "tab" }).then((r) => {
           if (r) ui.active = r.id;
+          else ui.note = "The browser did not open. Try again.";
           h.paint();
         });
         return;
+      }
       case "wnewterm":
         ui.menu = false;
         h.wantTermFocus();
@@ -142,14 +180,6 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
           if (r) ui.active = r.id;
           h.watchTerm();
           h.repaint();
-        });
-        return;
-      case "wrest":
-        ui.menu = false;
-        ui.sub = false;
-        void h.act<{ id: string }>("work.restore", { index: Number(b.dataset["i"]) }).then((r) => {
-          if (r) ui.active = r.id;
-          h.paint();
         });
         return;
       case "whand":
@@ -160,9 +190,6 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
         return h.open({ kind: "room", id: h.project() });
       case "wwake":
         void h.act("work.wake", {}).then(() => h.emit({ type: "wake", id: h.project() }));
-        return;
-      case "wreload":
-        void h.act("work.reload", { tab });
         return;
       case "wsignin":
         void h.act("work.signin", { tab, how: "here" }).then(() => h.paint());
@@ -182,7 +209,6 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
     const tgt = e.target as HTMLElement;
     if (e.key === "Escape" && ui.menu) {
       ui.menu = false;
-      ui.sub = false;
       return h.paint();
     }
     if ((e.key === "Enter" || e.key === " ") && tgt.getAttribute && tgt.getAttribute("role") === "tab") {

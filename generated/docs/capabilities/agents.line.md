@@ -1,6 +1,6 @@
 # agents.line
 
-An agent and every maker above it, with the money limit on each, for the server that adds up what a family of helpers spends
+An agent and its makers with each money limit, for adding up what helpers spend
 
 | | |
 |---|---|

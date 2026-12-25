@@ -1,6 +1,6 @@
 # engine.spend.limits_of
 
-Which limits a step of an answer counts against besides its project and the Space's month: the day and month of the person, the agent and its makers, and the Space's day, only those that are set (the budget door's call)
+Which person, agent, maker and Space day limits a step of an answer counts against (for the budget door)
 
 | | |
 |---|---|

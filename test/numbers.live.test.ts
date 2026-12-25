@@ -243,6 +243,13 @@ test("a guest can not suggest a meaning and sees no suggestions", async () => {
   await own("numbers.suggest", { idempotencyKey: key(), name: "waiting one", sentence: "Still waiting", rule: { kind: "typed" } });
   assert.doesNotMatch(JSON.stringify(await guest.call("numbers.list", {})), /waiting one|Still waiting/);
   assert.match(JSON.stringify(await member.call("numbers.list", {})), /Still waiting/);
+  // nor anything already agreed
+  await own("numbers.suggest", { idempotencyKey: key(), name: "agreed one", sentence: "Agreed words", rule: { kind: "typed" } });
+  const made = (await own("numbers.get", { name: "agreed one" })) as unknown as { number: { suggestions: Array<{ suggestionId: string }> } };
+  await own("numbers.approve", { idempotencyKey: key(), name: "agreed one", suggestionId: made.number.suggestions[0]!.suggestionId });
+  assert.match(JSON.stringify(await member.call("numbers.list", {})), /Agreed words/);
+  assert.doesNotMatch(JSON.stringify(await guest.call("numbers.list", {})), /Agreed words|agreed one/);
+  assert.deepEqual(await guest.call("numbers.get", { name: "agreed one" }), {});
 });
 
 test("a new suggestion waits beside the old one", async () => {

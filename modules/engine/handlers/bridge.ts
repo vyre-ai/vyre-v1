@@ -28,7 +28,7 @@ import { realClock } from "../../../kernel/src/clock/index.ts";
 import { eraseOwn } from "../own-subagents.ts";
 import { followDelete, followEdit } from "../cli-sessions.ts";
 import { engineSaid, safeReason } from "../../../lib/engine-said.ts";
-import { carryReads, hasShown } from "../../../host/src/seams/answer-reads.ts";
+import { carryReads, hasShown, shutTo } from "../../../host/src/seams/answer-reads.ts";
 import { ANSWER_HELD } from "../../../agent/src/turn-engine/engine.ts";
 import { PRIVATELY } from "../answer-audience.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
@@ -313,6 +313,8 @@ interface Segment {
   /** the call it is inside now, in plain words once asked */ step?: { id: string; name: string; detail?: string };
   calls?: Map<string, { name: string; at: number }>;
   /** its live text goes to the asker only */ private?: boolean;
+  /** the agent holds something here that is closed to the asker now: for the rest of the turn nothing it writes or touches shows live, not even to them */ held?: boolean;
+  /** when that was last asked; unset after a call, which may have read something new */ asked?: number;
   /** the model really running this turn */ model?: string;
   /** words already posted on their own before a card, so the reply the engine stores does not say them twice */ posted?: string;
 }
@@ -1007,7 +1009,9 @@ export function createBridge(o: BridgeOptions): Bridge {
       if (c) {
         calls.delete(id);
         // the saved reply keeps the step, so "Worked 3s · 1 step" shows under it as under a CLI model's reply: the name and how long, never what the call touched
-        live.get(c.turnId)?.blocks.push({
+        const seg = live.get(c.turnId);
+        if (seg) delete seg.asked;
+        seg?.blocks.push({
           type: "tool_result",
           v: 1,
           data: {
@@ -1048,8 +1052,17 @@ export function createBridge(o: BridgeOptions): Bridge {
         const owed = unmarked.get(input.threadId);
         if (owed !== undefined) await markWebRead(s, input, owed);
         live.set(input.turnId, seg);
+        // asked again after every call and at most once a second while it writes: access can end in the middle of a turn
+        const held = (): boolean => {
+          const now = (o.now ?? Date.now)();
+          if (seg.held || (seg.asked !== undefined && now - seg.asked < 1000)) return seg.held === true;
+          seg.asked = now;
+          seg.held = shutTo(input.threadId, input.agent.id, input.asker);
+          return seg.held;
+        };
         const subCalls = new Map<string, string>(); // a subagent's own calls: id -> tool name
         for await (const ev of s.send(input)) {
+          if (ev.type === "tool_call" || (ev.type === "block" && ev.kind === "tool_result")) delete seg.asked;
           // a line a subagent of the engine works through (its call carries the id of the Agent call that started it): told to the crew rows and the live line, never kept in the reply's own trail
           if (
             ev.type === "block" &&
@@ -1079,7 +1092,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                 agentId: input.agent.id,
                 id,
                 parent: p.parent,
-                ...(typeof p.said === "string" ? { said: p.said } : {}),
+                ...(typeof p.said === "string" && !held() ? { said: p.said } : {}),
                 ...(p.usage && typeof p.usage === "object" ? { usage: p.usage as never } : {}),
               });
             } else if (id !== "") {
@@ -1098,7 +1111,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                 parent: p.parent,
                 asker: input.asker,
                 ...(name ? { name } : {}),
-                ...(typeof p.detail === "string" && ev.kind === "tool_input" ? { detail: p.detail } : {}),
+                ...(typeof p.detail === "string" && ev.kind === "tool_input" && !held() ? { detail: p.detail } : {}),
                 ...(ev.kind === "tool_result" && typeof p.ok === "boolean" ? { ok: p.ok } : {}),
               });
               if (ev.kind === "tool_result") subCalls.delete(id);
@@ -1117,7 +1130,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             seg.text += t;
             // once the turn has read something, what it writes may rest on what not everyone here may open: live, it goes to the asker only (gap 6); the checked answer is posted for all
             if (hasShown(input.threadId, input.agent.id, input.asker)) seg.private = true;
-            if (ev.text !== "")
+            if (ev.text !== "" && !held())
               emit({
                 kind: "delta",
                 threadId: input.threadId,
@@ -1179,7 +1192,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               });
             }
           } else if (ev.type === "thinking") {
-            if (ev.text !== "")
+            if (ev.text !== "" && !held())
               emit({
                 kind: "thinking",
                 threadId: input.threadId,
@@ -1195,7 +1208,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             const agentCall =
               typeof p.id === "string" && /^(Agent|Task)$/.test(seg.calls?.get(p.id)?.name ?? "") ? p.id : "";
             if (agentCall !== "") {
-              if (typeof p.detail === "string" && p.detail !== "")
+              if (typeof p.detail === "string" && p.detail !== "" && !held())
                 emit({
                   kind: "step",
                   threadId: input.threadId,
@@ -1211,7 +1224,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             } else {
               if (seg.step && seg.step.id === p.id && typeof p.detail === "string" && p.detail !== "")
                 seg.step.detail = p.detail;
-              if (typeof p.id === "string" && typeof p.detail === "string" && p.detail !== "")
+              if (typeof p.id === "string" && typeof p.detail === "string" && p.detail !== "" && !held())
                 emit({
                   kind: "step",
                   threadId: input.threadId,
@@ -1232,7 +1245,8 @@ export function createBridge(o: BridgeOptions): Bridge {
               call &&
               /^(Read|Edit|Write|MultiEdit|NotebookEdit|files_read|files_create|files_write)/i.test(nm) &&
               fileBase(String(p.detail)) !== "" &&
-              !shared
+              !shared &&
+              !held()
             )
               call.data = { ...(call.data as Record<string, unknown>), label: fileBase(String(p.detail)) };
           } else if (ev.type === "block") {
@@ -1261,7 +1275,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               // the step stays as the latest one until the next call: a helper that is thinking between calls still shows what it did last (the helper rows and the Island read it)
               // only the summary lines of a shell command's output travel with the step (a test run says how many passed and which failed); the output itself is never kept in the chat
               const said =
-                typeof (p as { detail?: unknown }).detail === "string" && call && SHELL_STEP.test(call.name)
+                typeof (p as { detail?: unknown }).detail === "string" && call && SHELL_STEP.test(call.name) && !held()
                   ? testLines((p as { detail: string }).detail)
                   : "";
               emit({
@@ -1275,13 +1289,14 @@ export function createBridge(o: BridgeOptions): Bridge {
                 ...(typeof p.ok === "boolean" ? { ok: p.ok } : {}),
                 ...((p as { launched?: unknown }).launched === true ? { launched: true } : {}),
                 ...((p as { launched?: unknown }).launched === true &&
-                typeof (p as { title?: unknown }).title === "string"
+                typeof (p as { title?: unknown }).title === "string" &&
+                !held()
                   ? { detail: (p as { title: string }).title }
                   : said !== ""
                     ? { detail: said }
                     : {}),
                 // what a subagent returned is for its crew row; the reply keeps only that it ran
-                ...(call && /^(Agent|Task)$/.test(call.name) && typeof (p as { result?: unknown }).result === "string"
+                ...(call && /^(Agent|Task)$/.test(call.name) && typeof (p as { result?: unknown }).result === "string" && !held()
                   ? { result: (p as { result: string }).result }
                   : {}),
               });
@@ -2106,17 +2121,20 @@ export function createBridge(o: BridgeOptions): Bridge {
     liveTurns(threadId) {
       const out: Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }> = [];
       // a turn whose text is the asker's alone for now shows no text to whoever opens the chat mid-turn: its answer arrives checked
-      for (const [turnId, w] of writing)
-        if (w.threadId === threadId)
-          out.push({
-            turnId,
-            agentId: w.agentId,
-            text: live.get(turnId)?.private ? "" : (live.get(turnId)?.text ?? ""),
-            ...(live.get(turnId)?.model ? { model: live.get(turnId)!.model! } : {}),
-            ...(live.get(turnId)?.step
-              ? { step: stepWords(live.get(turnId)!.step!.name, live.get(turnId)!.step!.detail) }
-              : {}),
-          });
+      for (const [turnId, w] of writing) {
+        if (w.threadId !== threadId) continue;
+        const seg = live.get(turnId);
+        const asker = askerOfTurn.get(turnId);
+        // asked now, not only when the last word came: a turn can sit still while access ends
+        const held = seg?.held === true || (asker !== undefined && shutTo(threadId, w.agentId, asker));
+        out.push({
+          turnId,
+          agentId: w.agentId,
+          text: held || seg?.private ? "" : (seg?.text ?? ""),
+          ...(seg?.model ? { model: seg.model } : {}),
+          ...(seg?.step ? { step: stepWords(seg.step.name, held ? undefined : seg.step.detail) } : {}),
+        });
+      }
       return out;
     },
     resend() {

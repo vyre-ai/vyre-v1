@@ -1,7 +1,7 @@
 // The Forum: the list, and a page for each post. One surface, so that going back from a post lands on the exact spot it was opened from.
 // ctx.id is empty (everything you may read), a project's id (that project's Forum) or a post's id (its page).
-import type { Feed, PostPage, Actions, Picked } from "./queries.ts";
-import { add, createFiles, refusal } from "./files.ts";
+import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
+import { add, chipOfPicked, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
 import { atList, atNames } from "../at-list.ts";
 import { knownFor, preview, readNames } from "./known.ts";
@@ -137,7 +137,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
 
   /** What waits to be posted, and who will be able to open it: said before it is sent. */
   const drawPicked = () => {
-    chips.innerHTML = picked.length ? fileChipsHtml(picked.map((f) => f.name), "data-a", "drop") : ""; // standard-ok: fileChipsHtml puts every value through esc()
+    chips.innerHTML = picked.length ? fileChipsHtml(picked.map(chipOfPicked), "data-a", "drop") : ""; // standard-ok: fileChipsHtml puts every value through esc()
     readers.hidden = !picked.length;
     readers.textContent = openers(v);
   };

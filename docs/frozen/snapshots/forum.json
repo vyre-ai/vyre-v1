@@ -1,7 +1,7 @@
 {
   "module": "forum",
   "capabilities": {
-    "forum.choose@1": "e322892bb8664fb567e2b838d652e48551427d8adbe93f9777acfdb46d907429",
+    "forum.choose@1": "823a5699f89b0aeea2a823d99bc59d833f1597d759982fe6694243335c09826c",
     "forum.did@1": "014b8196e4879b5868c198b49dc57382bdf24b6e937abae272902e22ba9afb83",
     "forum.feed@1": "d05c0e8ab1b0c8e39610f6093da8a22411d8a647d0de998fced15c53c8057eea",
     "forum.file@1": "81909ae153ed2b94839c9c16a16f753623910bf1ed5ed44ffb2bbf6fef5e18f4",

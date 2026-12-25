@@ -1,6 +1,6 @@
 # machines.list
 
-Every machine you may see with its load, what Vyre runs on it, what it can run and its room left; agent computers nested under their host. An admin sees all, a member their own; on a member's computer an admin sees only name, online, capacity and Vyre's own work
+Every machine you may see: load, what Vyre runs on it, what it can run, room left; agent computers under their host. An admin sees all, a member their own; on a member's computer an admin sees only name, online, capacity and Vyre's work
 
 | | |
 |---|---|

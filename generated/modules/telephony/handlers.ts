@@ -36,6 +36,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "telephony.registration.submit": Handler<"telephony.registration.submit", X>;
   "telephony.send_sms": Handler<"telephony.send_sms", X>;
   "telephony.sms.erase": Handler<"telephony.sms.erase", X>;
+  "telephony.sms.file": Handler<"telephony.sms.file", X>;
   "telephony.sms.list": Handler<"telephony.sms.list", X>;
   "telephony.transfer": Handler<"telephony.transfer", X>;
   "telephony.voice_token": Handler<"telephony.voice_token", X>;

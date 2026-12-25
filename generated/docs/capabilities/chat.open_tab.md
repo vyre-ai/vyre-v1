@@ -1,6 +1,6 @@
 # chat.open_tab
 
-Open a side tab beside the chat for the person (a file, record, diff, terminal); respects the person tab setting and posts a line
+Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it
 
 | | |
 |---|---|
@@ -37,7 +37,7 @@ type In = {
 ```ts
 type Out = {
   opened: boolean;
-  reason?: "disabled_by_person" | "no_device";
+  reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "unknown_kind";
 };
 ```
 

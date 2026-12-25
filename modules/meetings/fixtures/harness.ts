@@ -201,7 +201,7 @@ export function harness() {
       return { runId };
     },
     "zoom.transcripts.get": () => ({
-      vtt: "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.500\nDana Wine: Thanks for joining.\n\n2\n00:00:05.000 --> 00:00:09.000\nPat Lee: Glad to be here.",
+      vtt: "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.500\nDana Vale: Thanks for joining.\n\n2\n00:00:05.000 --> 00:00:09.000\nPat Lee: Glad to be here.",
     }),
     "files.tree": () => ({
       roots: [

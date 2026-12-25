@@ -27,6 +27,10 @@ export const hostSeams: SeamSetters = { configureSpaceAdmin };
 
 /** The Space\'s profile, made once at boot from the space.created event: its name and where people reach it. Nothing is overwritten except the kind, which follows the node's --space-kind. */
 export const hostCalls = {
+  /** The host names a Space nobody named (host/src/daemon/space-name.ts). The host has already checked that it has no name. */
+  "spaces.name_unnamed": (ctx: Ctx, i: { name: string }): void => {
+    ctx.db.run("UPDATE spaces_profile SET name = ? WHERE id = ?", i.name, ctx.space);
+  },
   "spaces.ensure_profile": (
     ctx: Ctx,
     i: { name: string; kind?: "team" | "personal"; address?: string | null },

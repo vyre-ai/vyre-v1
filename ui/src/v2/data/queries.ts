@@ -13,6 +13,9 @@ export interface ColDef {
   w: string; // a grid width
   num?: Flag;
   money?: Flag;
+  cur?: string; // the one currency of a real money column, empty when its rows differ; absent on the sample's columns
+  people?: Flag; // holds a person or an agent by id: shown by name
+  stamp?: "made" | "changed"; // when the row was made or last changed, kept by the server
   date?: "rel" | "abs";
   ty?: ColType; // what a filter may say about it; absent: not filterable
   choices?: ReadonlyArray<{ key: string; title: string }>; // what a choice may be: the key is saved, the title is shown

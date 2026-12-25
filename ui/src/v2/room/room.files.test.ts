@@ -101,12 +101,13 @@ test("on the product the file is stored first, then posted, and the message show
   assert.deepEqual(m.blocks, [{ kind: "file", name: "plan.txt", meta: "2 KB", id: "fil_1" }]);
 });
 
-test('files handed over by the shell box are refused, so the shell keeps them and nothing is sent without them', async () => {
-  const sent: unknown[] = [];
-  const { r } = await room(async (i) => (sent.push(i), { ok: true }));
-  assert.equal(r.say('Here it is', [file('other.txt')]), false);
+test("files handed over by the shell box go with their words as one message", async () => {
+  const sent: { text: string; files: File[] }[] = [];
+  const { r } = await room(async (i) => (sent.push(i as { text: string; files: File[] }), { ok: true }));
+  await r.act("drop-file", { k: "0" });
+  assert.equal(r.say("Here it is", [file("other.txt")]), true);
   await settle();
-  assert.equal(sent.length, 0);
+  assert.deepEqual(sent.map((s) => [s.text, s.files.map((f) => f.name)]), [["Here it is", ["other.txt"]]]);
 });
 
 test("words sent with a file that did not get through are still there after a reload, and it asks for the file again", async () => {
@@ -161,4 +162,48 @@ test("the same file chosen again after a reload is the same request, so a lost a
     assert.equal(keys.length, 2);
     assert.equal(keys[1] === keys[0], same, name);
   }
+});
+
+/** The server as it behaves: a try is taken once. Asking again under the key of a refused or cut try is not run. */
+function store(taken: string[], failOnce: string) {
+  const tried = new Set<string>();
+  const made: string[] = [];
+  let fail = true;
+  const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "files.tree") return { roots: [{ key: "personal", folderId: "root" }] };
+    if (cap === "files.list") return { folders: [{ name: "Chat uploads", folderId: "up" }] };
+    const i = input as { name: string; idempotencyKey: string };
+    if (tried.has(i.idempotencyKey)) throw Object.assign(new Error("This may already have gone through."), { code: "validation.precondition_failed" });
+    tried.add(i.idempotencyKey);
+    if (taken.includes(i.name) || made.includes(i.name)) throw Object.assign(new Error("taken"), { code: "validation.duplicate" });
+    if (i.name === failOnce && fail) {
+      fail = false;
+      throw new Error("cut");
+    }
+    made.push(i.name);
+    return { file: { fileId: `id:${i.name}` } };
+  };
+  return { client: { call } as unknown as LiveClient, made };
+}
+
+test("Try again after a failed upload works for a name already in use, and stores nothing twice", async () => {
+  const sendMap = maps.act?.["room.send"] as unknown as { input(i: unknown, call: unknown, client: LiveClient): Promise<{ attachments: string[] }> };
+  const { client, made } = store(["image.png"], "b.txt");
+  const files = [file("image.png"), file("b.txt")];
+  const counts: number[] = [];
+  const ask = { thread: "t", text: "hi", key: "one-message", files, onStored: (n: number) => counts.push(n) };
+  await assert.rejects(sendMap.input(ask, undefined, client), /cut/);
+  const post = await sendMap.input(ask, undefined, client);
+  assert.deepEqual(post.attachments, ["id:image (2).png", "id:b.txt"]);
+  assert.deepEqual(made, ["image (2).png", "b.txt"]);
+  assert.deepEqual(counts, [1, 1, 2]);
+});
+
+test("a name used many times over can still be sent", async () => {
+  const sendMap = maps.act?.["room.send"] as unknown as { input(i: unknown, call: unknown, client: LiveClient): Promise<{ attachments: string[] }> };
+  const used = ["image.png", ...Array.from({ length: 30 }, (_, k) => `image (${k + 2}).png`)];
+  const { client, made } = store(used, "");
+  const post = await sendMap.input({ thread: "t", text: "", key: "another-message", files: [file("image.png")] }, undefined, client);
+  assert.equal(post.attachments.length, 1);
+  assert.match(made[0] ?? "", /^image \([0-9a-f]{6}\)\.png$/);
 });

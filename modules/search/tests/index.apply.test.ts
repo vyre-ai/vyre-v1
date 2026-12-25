@@ -49,6 +49,20 @@ test("a record becomes its title and the words of its fields, never a credential
   assert.deepEqual(h.calls("records.get")[0]!.input, { recordId: "rec_a", type: "client" });
 });
 
+// the server reads a task whole when it indexes it, and an admin may open the task: so the words stay out of what everybody searches
+test("a request only its people may read is not put where a search finds it, any other task is", async () => {
+  const kinds: Record<string, Record<string, unknown>> = {
+    tsk_held: { source: { kind: "gate", id: "dec_x" }, workingNotes: { "gate.person_only": "1" } },
+    tsk_remember: { source: { kind: "manual", id: "prm_x" }, workingNotes: {} },
+    tsk_anyadmin: { source: { kind: "gate", id: "dec_y" }, workingNotes: {} },
+    tsk_plain: { workingNotes: {} },
+  };
+  const h = harness({ respond: { "tasks.get": (i) => ({ task: { id: i["taskId"], title: "Send quokkas", summary: "quokkas", ...kinds[String(i["taskId"])] } }) } });
+  let seq = 0;
+  for (const id of Object.keys(kinds)) await indexApply(h.ctx, { entity: "task", id, op: "upsert", seq: ++seq });
+  assert.deepEqual(h.rows("SELECT id FROM search_docs ORDER BY id").map((r) => r["id"]), ["tsk_anyadmin", "tsk_plain"]);
+});
+
 test("a record's fields that hold ids (its folder, its people) are not words of it: no id reaches the index body or a snippet (owner, 13 Nov 2026)", async () => {
   const h = harness({
     respond: {

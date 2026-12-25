@@ -4,6 +4,7 @@ import { whoName } from "../../../../lib/who.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { signMaps } from "../sign/calls.ts";
 import { colOf, lockedOf, type FieldDef } from "./field-cols.ts";
+import { CHANGED, MADE } from "./row-values.ts";
 import type { Cell, ListItem, MountRow, Row, Source, SourceIn, TableDef } from "./queries.ts";
 
 interface TypeDetail {
@@ -23,6 +24,8 @@ interface TypeSummary {
 interface RecordRow {
   id: string;
   fields: Record<string, Cell>;
+  createdAt?: number;
+  updatedAt?: number;
 }
 interface MountIn {
   name: string;
@@ -61,7 +64,7 @@ function defOf(raw: unknown, input: unknown): TableDef | null {
     cols: [lead, ...cols.filter((c) => c !== lead)],
     locked: lockedOf(d.fields),
     sort: [lead.k, 1],
-    tot: ["count", lead.k],
+    tot: ["count", (cols.find((c) => c.num) ?? lead).k],
     noun: d.plural.toLowerCase(),
     one: d.title.toLowerCase(),
     hint: "Say what to show, like “Stage is Replied”.",
@@ -112,7 +115,7 @@ const rowMaps: LiveMaps["get"] = {
     input: (i) => ({ type: (i as { id: string }).id }),
     out: (raw) => (raw as { types: unknown[] }).types[0] ?? null,
   },
-  "data.row.people": part("members.list", "people", () => ({})),
+  "data.row.people": part("members.list", "people", () => ({ limit: 500 })),
   "data.row.agents": {
     cap: "agents.list",
     input: () => ({}),
@@ -161,7 +164,7 @@ export const maps: LiveMaps = {
       input: (i) => ({ type: (i as { id: string }).id, limit: 500 }),
       out: (raw) => {
         const page = raw as { rows: RecordRow[]; total?: number };
-        const rows: Row[] = page.rows.map((r) => ({ ...r.fields, id: r.id }));
+        const rows: Row[] = page.rows.map((r) => ({ ...r.fields, id: r.id, [MADE]: r.createdAt, [CHANGED]: r.updatedAt }));
         return { rows, total: page.total ?? rows.length };
       },
     },

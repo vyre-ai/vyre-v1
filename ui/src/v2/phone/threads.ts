@@ -70,6 +70,10 @@ export const startButton = (id: string): string => `<button class="hb-b on" data
 /** "Clara isn't in this chat", with Add for who may. */
 const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p))))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
 
+/** The files of a message: a picture is seen, anything else is its name and size. */
+const filesHtml = (files: { name: string; meta: string; src?: string }[] | undefined): string =>
+  (files ?? []).map((f) => (f.src ? `<img class="ms-pic" src="${E(f.src)}" alt="${E(f.name)}">` : `<div class="ms-file"><b>${E(f.name)}</b><span>${E(f.meta)}</span></div>`)).join('');
+
 function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null): string {
   switch (m.k) {
     case 'day':
@@ -81,6 +85,8 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'note':
       return m.to ? `<button class="nt" data-a="thread-note" data-id="${E(m.to)}">${E(m.t)}</button>` : `<div class="nt">${E(m.t)}</div>`;
     case 'fail':
+      // the try asked for here is on its way; a try that fails too brings a new turn, so its own card says why
+      if (m.turn && open['r' + m.turn]) return `<div class="fl" role="status"><span class="fl-t">Trying again</span></div>`;
       return `<div class="fl" role="alert"><span class="fl-t">${E(m.t)}${m.why ? ` <span class="fl-w">${E(m.why)}</span>` : ''}</span>${m.ai ? '<button class="hb-b" data-a="acct-go" data-to="ai">AI accounts</button>' : ''}${m.fix && m.fix === p.me ? '<button class="hb-b" data-a="settings">Enter the code</button>' : ''}${m.turn ? `<button class="hb-b" data-a="retry" data-turn="${E(m.turn)}">Try again</button>` : ''}${m.ask ? `<button class="hb-b" data-a="askowner" data-person="${E(m.ask)}">Ask ${E((m.askName ?? '').split(' ')[0] || 'the owner')}</button>` : ''}</div>`;
     case 'settled': {
       const on = !!open['n' + i];
@@ -93,8 +99,8 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
       return `<div class="ps sb">${who(m.by, 18)}<span>${E(nameOf(m.by))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${'<i></i>'.repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ''}</div>`;
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
-      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"><div class="ms-t">${E(m.t)}</div><div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p) })}</div>${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p) })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }

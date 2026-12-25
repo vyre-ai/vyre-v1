@@ -123,7 +123,7 @@ export function harness(o: HarnessOptions = {}) {
         return { requestId: i.requestId, audio: toBase64(pcm), format: "pcm_16000", ms: Math.round((o.secondsPerSentence ?? 1) * 1000), characters: i.text.length };
       }
       if (cap === "agents.list") return { agents: agentList.filter((a) => !answers.hidden[principal.id]?.includes(a.id)).map((a) => ({ agentId: a.id, name: a.name, ...(a.voice ? { voice: a.voice } : {}) })) };
-      if (cap === "members.list") return { people: [{ id: DANA, name: "Dana Wine" }, { id: MAYA, name: "Maya Chen" }] };
+      if (cap === "members.list") return { people: [{ id: DANA, name: "Dana Vale" }, { id: MAYA, name: "Maya Chen" }] };
       if (cap === "chat.post") return { message: { messageId: `msg_${calls.length}` } };
       if (cap === "chat.messages.list") return { messages: answers.messages };
       if (cap === "comms.senders.list") {
@@ -136,7 +136,7 @@ export function harness(o: HarnessOptions = {}) {
         if (a instanceof Error) throw a;
         return a ?? { status: "sent" };
       }
-      if (cap === "access.principals.list") return { principals: [{ id: DANA, name: "Dana Wine" }, { id: MAYA, name: "Maya Chen" }] };
+      if (cap === "access.principals.list") return { principals: [{ id: DANA, name: "Dana Vale" }, { id: MAYA, name: "Maya Chen" }] };
       if (cap === "engine.spend.limit" || cap === "engine.spend.used") {
         const b = answers.budget;
         if (b instanceof Error) throw b;

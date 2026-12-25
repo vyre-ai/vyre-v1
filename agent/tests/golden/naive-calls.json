@@ -2203,6 +2203,10 @@
   "forms_update": {
     "formId": "frm_a1b2c3"
   },
+  "forum_choose": {
+    "postId": "pst_a1b2c3",
+    "choice": 1
+  },
   "forum_feed": {},
   "forum_get": {
     "postId": "pst_a1b2c3"
@@ -4035,6 +4039,9 @@
   "network_status": {},
   "notes_create": {},
   "notes_get": {
+    "noteId": "nte_a1b2c3"
+  },
+  "notes_label": {
     "noteId": "nte_a1b2c3"
   },
   "notes_list": {},
@@ -6396,6 +6403,7 @@
       "event": "Quarterly planning"
     }
   },
+  "watchdog_rules_list": {},
   "webhooks_create": {
     "name": "Quarterly planning",
     "url": "https://acme.test/plan",

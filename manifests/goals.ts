@@ -437,7 +437,7 @@ export default defineManifest({
     ),
     write(
       "goals.confirm",
-      "Start a drafted goal: the owner presses Start, or an agent acting for the owner starts it in a turn the owner began with their own message (the server checks; messageId is no longer read). An agent start grants no permission. The standing permissions it names hold from this press",
+      "Start a drafted goal: the owner presses Start, or their agent does in a turn their own message began. An agent start grants no permission. The standing permissions it names hold from this press",
       {
         in: {
           ...target,
@@ -560,7 +560,7 @@ export default defineManifest({
     ),
     write(
       "goals.update",
-      "Change a goal: its title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or an agent acting for the owner in a turn the owner began with their own message; the change is logged with that message)",
+      "Change a goal: title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or their agent in a turn their own message began; logged)",
       {
         gate: { act: "authority", scope: "money", when: "goals.sets_budget(input)" },
         in: {
@@ -658,7 +658,7 @@ export default defineManifest({
       emits: EMITS,
       errors: ["validation.not_found"],
     }),
-    write("goals.number.set", "The owner updates the number of a goal whose source is a number they keep. With at (a time in the past, within two years) a person who owns or manages the goal enters one reading of its history, marked entered", {
+    write("goals.number.set", "Set a goal number kept by hand. With at (past, two years at most), its owner or manager enters one history reading", {
       in: { ...target, value: t.num(), at: t.opt(t.ts({ description: "A time in the past: this is a reading of the number then, entered by a person" })) },
       out: { goal: goalRow },
       level: "member",

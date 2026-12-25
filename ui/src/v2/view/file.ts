@@ -1,5 +1,6 @@
 // The file viewer: every kind of file opens as the thing itself, with one sentence for its head (ported from prototypes/next-view/view.js).
 // All state lives inside mountFile. Values from data go through esc(); the preview of an HTML file or a site is a sandboxed frame set by property, never markup.
+import { foldersFor, moveFile } from "./file-move.ts";
 import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { AGN, INITIAL, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
@@ -13,12 +14,15 @@ import { mountStrip } from "../sign/strip.ts";
 import type { SignStrip } from "../sign/strip.ts";
 import { drawFile } from "./file-draw.ts";
 import { bindOther, withLink } from "./file-other.ts";
+import { fileShare } from "./file-share.ts";
+import { bindGoogle } from "./file-google.ts";
 import { follower } from "./file-follow.ts";
 import { recall } from "./file-work.ts";
 import { DataError } from "../provider/types.ts";
 import { fileBox } from "./file-box.ts";
 import { bindFrame } from "./file-frame.ts";
 import { sender } from "./file-send.ts";
+import type { Bytes } from "./file-media.ts";
 import { bindImage, stopTimer as stopT, startTimer as startT, paintPlay as paintP, total as totalOf } from "./file-media.ts";
 
 export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint(): string } {
@@ -34,6 +38,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   let sign: SignStrip | null = null;
   let me = "";
   const box = fileBox((text) => surface.say(text));
+  const share = fileShare({ el, ctx: () => ctx });
   const k: FileScope = {
     get ctx() {
       return ctx;
@@ -71,12 +76,19 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   };
   const draw = (): void => {
     const at = document.activeElement;
-    drawFile(k, { bindImage: () => bindImage(k), bindFrame: () => bindFrame(k) });
+    drawFile(k, { bindImage: () => bindImage(k, () => ctx.data.get("file.bytes", { id: f!.id }) as ReturnType<Bytes>, noPicture), bindFrame: () => bindFrame(k) });
     box.place(root, ctx.ownBox === true);
     // the signing line is its own piece: it goes back under the head as it was
     if (!sign) return;
     root?.querySelector(".sub")?.after(sign.node);
     if (at instanceof HTMLElement && sign.node.contains(at)) at.focus();
+  };
+  // a picture that does not come is shown as a file that can not be drawn, with Download
+  const noPicture = (): void => {
+    if (gone || !f || !root || f.kind !== "image") return;
+    f = { ...f, kind: "other", other: { what: "a picture", google: false } };
+    bindOther(root, () => ctx, f, ac.signal);
+    draw();
   };
   const stopTimer = (): void => stopT(k);
   const startTimer = (): void => startT(k);
@@ -201,10 +213,25 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
         const n = Number(b.dataset["n"]);
         const id = b.dataset["id"] ?? "";
         switch (a) {
-          case "place": S.popen = !S.popen; break;
+          case "place": S.popen = !S.popen; S.moveto = undefined; break;
           case "placego": open({ kind: "project", id: F.pid }); S.popen = false; return;
-          case "moveask": S.popen = false; act({ type: "compose", text: "Move this to " }); break;
-          case "shareask": S.popen = false; open({ kind: "share", id: F.id }); return;
+          case "moveask":
+            S.moveto = null;
+            void foldersFor(ctx, F.pid ?? "")
+              .catch(() => []) // standard-ok: the list then says there is no other folder
+              .then((list) => {
+                if (gone || S.moveto !== null) return;
+                S.moveto = list;
+                draw();
+              });
+            break;
+          case "moveto":
+            S.popen = false;
+            S.moveto = undefined;
+            draw();
+            void moveFile({ ctx, file: F, to: { id, name: b.dataset["name"] ?? "that folder" }, say: share.say, draw: () => { if (!gone) draw(); } });
+            return;
+          case "shareask": S.popen = false; draw(); share.open(F.id, F.name); return;
           case "placeopen": open({ kind: "place", id }); return;
           case "agent": open({ kind: "agent", id }); return;
           case "vers": S.vopen = !S.vopen; break;
@@ -354,15 +381,14 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     el.append(root);
     wire();
     bindOther(root, () => ctx, f, ac.signal);
+    bindGoogle(root, () => ctx, k, ac.signal);
     if (canSignFile(f.name)) sign = mountStrip(el, () => ctx, { fileId: f.id, name: f.name });
     draw();
     if (s.playing && f.media) startTimer();
-    // left while an agent was at it: it is followed again from where it stood
     const saved = recall(f.id, ctx.now());
     if (saved) follow.begin(saved);
   };
   void load();
-
   const surface: Required<Pick<Surface, "say">> & Surface & { hint(): string } = {
     update(p: Partial<SurfaceCtx>): void {
       const idBefore = fileId();
@@ -390,6 +416,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       gone = true;
       follow.stop();
       sign?.unmount();
+      share.close();
       stopTimer();
       ac.abort();
       ro?.disconnect();

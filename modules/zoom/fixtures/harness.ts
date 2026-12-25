@@ -95,7 +95,7 @@ export const RECORDED = {
     ],
     next_page_token: "",
   },
-  vtt: "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nDana Wine: Hello.",
+  vtt: "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nDana Vale: Hello.",
 } as const;
 
 export interface Reply {

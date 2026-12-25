@@ -267,6 +267,7 @@ const openedBy = (seed: CtxSeed, depth: number, approved: boolean): OpenedBy | u
 const agentChat = (seed: CtxSeed): string | undefined =>
   seed.principal.kind === "agent" || seed.origin === "mcp" ? seed.thread : undefined;
 /** The call as one its person is asked about, never run ahead of their yes: it shows words from something not everybody who gets them may open. */
+const CLOSED_TO_ASKER = "Something you used here is closed to the person you work for now, so this was not saved. Tell them that in your answer, without its words. A new chat starts clean.";
 const askAboutWords = (seed: CtxSeed): CtxSeed => ({ ...seed, askPerson: "always", setupGrant: undefined, closedWords: true });
 /** What others read an agent's words in: the setup grant does not write there for one that has read something closed. */
 const KEEPS_WORDS = /^(tasks|automations|templates|chat|threads|channels|forum|projects|records|journeys|skills)\./;
@@ -405,6 +406,8 @@ export interface InvokeDeps {
    */
   /** Who the agent belongs to: the person asked when its work has nobody behind it. */
   agentOwner?: (agentId: string) => string | undefined;
+  /** Is something the agent read where it works closed now to the person it works for? Then nothing it writes for them is saved, whatever the action: its answers are held back the same way. */
+  shutToAsker?: (seed: CtxSeed) => Promise<boolean>;
   carriedWordsShut?: (seed: CtxSeed, ask: { closed: boolean; guest: boolean; chat: string; into?: string; land: WordsLand | null; seen?: readonly string[]; post?: { cap: string; input: unknown; readers?: readonly string[] | null } }) => Promise<WordsVerdict>;
   /** An agent's Forum post that others would read: the post as it will be written, who reads it, and the question for its person. Null: it needs no yes. It throws what the person's own post would be refused with. */
   widerPost?: (seed: CtxSeed, input: unknown) => Promise<{ input: unknown; readers: readonly string[] | null; what: string } | null>;
@@ -1516,6 +1519,11 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         const why = { closed: (opens || CHECKED.has(c.name)) && !automationAnswers(c.name, input, person, deps.shapes, deps.savedAutomation), guest: wrote.words && !GUEST_ANSWERED.has(c.name) && plainPost(c.name, input) === null, chat: typeof to === "string" ? to : (spoken ?? ""), ...(spoken === undefined ? {} : { into: spoken }) };
         const said = { where: wrote.where, words: wrote.words || opens };
         const at = `${readPlace(seed)}\n${seed.principal.id}\n${person}\n${c.name}\n${said.where}`;
+        // no yes given before stands in for this, and no list names the actions: a note, a label or whatever is added later all reach the person it is closed to
+        if (said.words && !approved && !ANSWERED.has(c.name) && (await deps.shutToAsker?.(forPerson)) === true) {
+          await deps.audit?.(audit("deny", "not_open_to_asker"));
+          throw fail("validation.precondition_failed", traceId, { message: CLOSED_TO_ASKER, details: { cap: c.name, reason: "not_open_to_everyone" } });
+        }
         await deps.noteOwnChat?.(forPerson);
         if (said.words && approved) {
           keep(yeses, at, [...new Set([...(yeses.get(at) ?? []), ...(askedReads.get(question(at, input)) ?? [])])]);
@@ -2144,6 +2152,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     // P-H_16: every object this call created becomes a resource in the same commit, so it is authorizable at once (one place for every module)
     const births: ResourceRow[] = [];
     if (deps.resources && events.length) {
+      const stays = deps.resources.refuses?.({ events, principal: seed.principal });
+      if (stays) throw fail("validation.precondition_failed", trace.traceId, { message: stays, details: { cap: c.name, reason: "closed_move" } });
       for (const row of deps.resources.register({
         cap: c,
         input,
@@ -2424,6 +2434,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(deps.members ? { members: () => deps.members!() } : {}),
       readsChat: (people: readonly string[], chat: { type: string; id: string | null }): boolean => people.every((p) => deps.readsChat?.(p, chat) === true),
       aloneIn: (person: string, threadId: string): boolean => deps.aloneIn?.(person, threadId) === true,
+      staysPut: (id: string, to: string, lies?: string): string | null => deps.resources?.staysPut?.(id, to, seed.principal, lies) ?? null,
       // each person on their own grants, as no one's agent: what a chat's audience may open (lib/audience.ts). A check that cannot run says no.
       mayAll(people, action, resource): boolean {
         return people.every((p) => {

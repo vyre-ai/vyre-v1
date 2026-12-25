@@ -56,8 +56,13 @@ export function openRaw(): RawDb {
 
 const SEAL = createCtxSeal({ key: "memory-test-seal-key-0123456789abcdef", keyId: "k1" });
 
+/** Who each approval task was given to, for every caller on one database. */
+const given = new WeakMap<RawDb, Map<string, unknown>>();
+
 export function harness(o: HarnessOptions = {}) {
   const raw = o.raw ?? openRaw();
+  const askedOf = given.get(raw) ?? new Map<string, unknown>();
+  given.set(raw, askedOf);
   const clock = o.clock ?? { t: NOW };
   const emitted: Emitted[] = [];
   const called: Called[] = [];
@@ -110,7 +115,12 @@ export function harness(o: HarnessOptions = {}) {
         return {
           row: settings[String(body["key"])] === undefined ? undefined : { value: settings[String(body["key"])] },
         };
-      if (cap === "tasks.create") return { task: { id: `tsk_prom${++tasks}` } };
+      if (cap === "tasks.create") {
+        const id = `tsk_prom${++tasks}`;
+        askedOf.set(id, body["assigned"]);
+        return { task: { id } };
+      }
+      if (cap === "tasks.get") return { task: { id: body["taskId"], assigned: askedOf.get(String(body["taskId"])) } };
       if (cap === "tasks.transition") return { task: { id: String(body["taskId"]) } };
       // nothing is on legal hold unless a test says so
       if (cap === "host.hook.call.governance.on_hold") return { held: [], overridden: false };

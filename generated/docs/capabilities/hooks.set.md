@@ -1,6 +1,6 @@
 # hooks.set
 
-Add or change a hook that runs at an event (before a tool, before anything leaves Vyre, a message, a turn end, a helper) as a command, a check or one action. For yourself: scope agent, chat or run. It can stop something, add a note or run its own action; never skip a rule
+Add or change a hook run at an event (before a tool or a send out, a message, a turn end, a helper): a command, check or action. For yourself: scope agent, chat or run. It can stop, note or act; never skip a rule
 
 | | |
 |---|---|

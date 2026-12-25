@@ -51,6 +51,27 @@ export function installAsk(app: App): void {
   onArrived((e) => {
     if ((e.from ?? e.thread) === "" && field.value === e.text) field.value = "";
   });
+  /** Files cannot be written down to go later: they stay in the box until your chat with the Assistant has taken them. */
+  const askWithFiles = async (text: string, files: File[]): Promise<void> => {
+    const stays = (sentence: string, action?: Parameters<typeof notice>[2]): void => {
+      giveBack(app, "", text);
+      notice(app, sentence, action);
+    };
+    try {
+      const accounts = await app.get("shell.accounts");
+      if (accounts && accounts.count === 0) return stays("No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
+      const who = await app.get("shell.assistant");
+      if (!who) return stays("There is no Assistant in this Space yet.");
+      const started = (await ctx.data.act("shell.chat.main", { agentId: who.agentId })) as { threadId?: string } | null;
+      if (!started?.threadId) throw new Error("no thread");
+      app.go({ kind: "chat", id: started.threadId, title: who.name });
+      const chat = [...app.live.values()].find((l) => l.pane.id === "c:" + started.threadId);
+      if (chat?.surface?.say?.(text, files)) app.attach.clear();
+      else stays("Your files did not go. Add them again in the chat.");
+    } catch (err) {
+      stays((err as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+    }
+  };
   const toChat = (id: string, title: string): void => app.go({ kind: "chat", id, title });
   /** The window shown while a first message finds its chat goes once the chat's own is there, or when it did not get there.
    *  `from` is the window the words were typed in: it comes back when they did not go, unless the person has moved on. */
@@ -67,8 +88,9 @@ export function installAsk(app: App): void {
   /** No AI account: the words are in the chat, and it says why nobody answers. */
   const noAccount = (): void => notice(app, "No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
 
-  app.ask = async (text) => {
+  app.ask = async (text, files) => {
     clearAskNotice(app);
+    if (files?.length) return askWithFiles(text, files);
     const at = placeNow(app);
     const from = speaksTo(app);
     const back = (): void => giveBack(app, at, text); // nothing was sent: the words stay where they were typed

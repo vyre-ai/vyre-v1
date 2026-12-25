@@ -39,3 +39,12 @@ test("a Space setting is readable by a person, an agent, the host service and an
     (e) => codeOf(e) === "auth.unauthenticated",
   );
 });
+
+test("a company automation reads the sending rules by name, and no other company setting", async () => {
+  const h = harness();
+  const auto = as(h, { kind: "service", id: "svc_0123456789abcdef0123456789abcdef" });
+  for (const key of ["send.cap", "send.window", "send.throttle", "mail.provider", "contacts.sms_requires_consent"])
+    assert.equal((await get(auto, key)).row.value !== undefined, true, key);
+  for (const key of ["memory.require_review", "comms.agents_may_send"])
+    await assert.rejects(() => get(auto, key), (e) => codeOf(e) === "auth.unauthenticated", key);
+});

@@ -699,6 +699,12 @@ export default defineManifest({
         in: { agentId: id.agent },
         out: {
           profile: browserRow,
+          ticket: t.opt(
+            t.str({
+              description:
+                "A pass for your own open live view: sent on it, the view takes your input. It opens once, for one minute, and only while you have the controls",
+            }),
+          ),
           note: t.opt(
             t.str({
               description:

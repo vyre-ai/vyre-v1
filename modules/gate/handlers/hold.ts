@@ -481,7 +481,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   // a turn in the task thread of an Automation's outside-started Run: the card says which Automation and what set it off, read from the task (its automation and trigger, written when the
   // Run's step made it), so a message typed in the thread never takes the line away (lead 12 Nov, pass 2, 2)
   const startedBy = typeof input.threadId === "string" ? await automationStartLine(ctx, input.threadId) : "";
-  const stands = await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor });
+  const stands = await standsFor(ctx, input.capName, input.input, { principal, actingFor: input.actingFor, approver });
   if (stands.shut) raise(ctx, "validation.precondition_failed", "A file in this request can not be opened, so nobody was asked.", { reason: "file_closed" });
   // a file the agent may not open itself was named by its id: the look above read its name, so the list says it too
   if (names.attachments) names.attachments = names.attachments.map((n) => visibleText(stands.files.find((p) => p.fileId === n)?.name || n, 120));

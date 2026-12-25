@@ -1360,15 +1360,15 @@ if ("relayOlder" in o5759) lf(o5759["relayOlder"], p + "/relayOlder", e, L3);
 
 function e434_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8416 = v;
-const g8416 = typeOf(x8416);
-const b8416: string[] = []; lf(x8416, p, b8416, L0); if (b8416.length) e.push(...b8416);
-if (g8416 === "object") {
-if (g8416 === 'object') { const o8416 = x8416 as Record<string, unknown>;
-if (!("host" in o8416)) e.push(p + "/host" + ': required');
-if (!("reason" in o8416)) e.push(p + "/reason" + ': required');
-if ("host" in o8416) lf(o8416["host"], p + "/host", e, L1);
-if ("reason" in o8416) lf(o8416["reason"], p + "/reason", e, L1);
+const x8418 = v;
+const g8418 = typeOf(x8418);
+const b8418: string[] = []; lf(x8418, p, b8418, L0); if (b8418.length) e.push(...b8418);
+if (g8418 === "object") {
+if (g8418 === 'object') { const o8418 = x8418 as Record<string, unknown>;
+if (!("host" in o8418)) e.push(p + "/host" + ': required');
+if (!("reason" in o8418)) e.push(p + "/reason" + ': required');
+if ("host" in o8418) lf(o8418["host"], p + "/host", e, L1);
+if ("reason" in o8418) lf(o8418["reason"], p + "/reason", e, L1);
 }
 }
 }
@@ -1376,15 +1376,15 @@ if ("reason" in o8416) lf(o8416["reason"], p + "/reason", e, L1);
 
 function e435_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8417 = v;
-const g8417 = typeOf(x8417);
-const b8417: string[] = []; lf(x8417, p, b8417, L0); if (b8417.length) e.push(...b8417);
-if (g8417 === "object") {
-if (g8417 === 'object') { const o8417 = x8417 as Record<string, unknown>;
-if (!("host" in o8417)) e.push(p + "/host" + ': required');
-if (!("expiresAt" in o8417)) e.push(p + "/expiresAt" + ': required');
-if ("host" in o8417) lf(o8417["host"], p + "/host", e, L1);
-if ("expiresAt" in o8417) lf(o8417["expiresAt"], p + "/expiresAt", e, L11);
+const x8419 = v;
+const g8419 = typeOf(x8419);
+const b8419: string[] = []; lf(x8419, p, b8419, L0); if (b8419.length) e.push(...b8419);
+if (g8419 === "object") {
+if (g8419 === 'object') { const o8419 = x8419 as Record<string, unknown>;
+if (!("host" in o8419)) e.push(p + "/host" + ': required');
+if (!("expiresAt" in o8419)) e.push(p + "/expiresAt" + ': required');
+if ("host" in o8419) lf(o8419["host"], p + "/host", e, L1);
+if ("expiresAt" in o8419) lf(o8419["expiresAt"], p + "/expiresAt", e, L11);
 }
 }
 }
@@ -1392,15 +1392,15 @@ if ("expiresAt" in o8417) lf(o8417["expiresAt"], p + "/expiresAt", e, L11);
 
 function e436_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8418 = v;
-const g8418 = typeOf(x8418);
-const b8418: string[] = []; lf(x8418, p, b8418, L0); if (b8418.length) e.push(...b8418);
-if (g8418 === "object") {
-if (g8418 === 'object') { const o8418 = x8418 as Record<string, unknown>;
-if (!("address" in o8418)) e.push(p + "/address" + ': required');
-if (!("mode" in o8418)) e.push(p + "/mode" + ': required');
-if ("address" in o8418) lf(o8418["address"], p + "/address", e, L1);
-if ("mode" in o8418) lf(o8418["mode"], p + "/mode", e, L1008);
+const x8420 = v;
+const g8420 = typeOf(x8420);
+const b8420: string[] = []; lf(x8420, p, b8420, L0); if (b8420.length) e.push(...b8420);
+if (g8420 === "object") {
+if (g8420 === 'object') { const o8420 = x8420 as Record<string, unknown>;
+if (!("address" in o8420)) e.push(p + "/address" + ': required');
+if (!("mode" in o8420)) e.push(p + "/mode" + ': required');
+if ("address" in o8420) lf(o8420["address"], p + "/address", e, L1);
+if ("mode" in o8420) lf(o8420["mode"], p + "/mode", e, L1008);
 }
 }
 }
@@ -1408,16 +1408,16 @@ if ("mode" in o8418) lf(o8418["mode"], p + "/mode", e, L1008);
 
 function e437_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8419 = v;
-const g8419 = typeOf(x8419);
-const b8419: string[] = []; lf(x8419, p, b8419, L0); if (b8419.length) e.push(...b8419);
-if (g8419 === "object") {
-if (g8419 === 'object') { const o8419 = x8419 as Record<string, unknown>;
-if (!("serviceId" in o8419)) e.push(p + "/serviceId" + ': required');
-if (!("address" in o8419)) e.push(p + "/address" + ': required');
-if ("serviceId" in o8419) lf(o8419["serviceId"], p + "/serviceId", e, L1);
-if ("address" in o8419) lf(o8419["address"], p + "/address", e, L1);
-if ("label" in o8419) lf(o8419["label"], p + "/label", e, L1);
+const x8421 = v;
+const g8421 = typeOf(x8421);
+const b8421: string[] = []; lf(x8421, p, b8421, L0); if (b8421.length) e.push(...b8421);
+if (g8421 === "object") {
+if (g8421 === 'object') { const o8421 = x8421 as Record<string, unknown>;
+if (!("serviceId" in o8421)) e.push(p + "/serviceId" + ': required');
+if (!("address" in o8421)) e.push(p + "/address" + ': required');
+if ("serviceId" in o8421) lf(o8421["serviceId"], p + "/serviceId", e, L1);
+if ("address" in o8421) lf(o8421["address"], p + "/address", e, L1);
+if ("label" in o8421) lf(o8421["label"], p + "/label", e, L1);
 }
 }
 }
@@ -1425,51 +1425,21 @@ if ("label" in o8419) lf(o8419["label"], p + "/label", e, L1);
 
 function e438_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8420 = v;
-const g8420 = typeOf(x8420);
-const b8420: string[] = []; lf(x8420, p, b8420, L0); if (b8420.length) e.push(...b8420);
-if (g8420 === "object") {
-if (g8420 === 'object') { const o8420 = x8420 as Record<string, unknown>;
-if (!("serviceId" in o8420)) e.push(p + "/serviceId" + ': required');
-if (!("address" in o8420)) e.push(p + "/address" + ': required');
-if ("serviceId" in o8420) lf(o8420["serviceId"], p + "/serviceId", e, L1);
-if ("address" in o8420) lf(o8420["address"], p + "/address", e, L1);
+const x8422 = v;
+const g8422 = typeOf(x8422);
+const b8422: string[] = []; lf(x8422, p, b8422, L0); if (b8422.length) e.push(...b8422);
+if (g8422 === "object") {
+if (g8422 === 'object') { const o8422 = x8422 as Record<string, unknown>;
+if (!("serviceId" in o8422)) e.push(p + "/serviceId" + ': required');
+if (!("address" in o8422)) e.push(p + "/address" + ': required');
+if ("serviceId" in o8422) lf(o8422["serviceId"], p + "/serviceId", e, L1);
+if ("address" in o8422) lf(o8422["address"], p + "/address", e, L1);
 }
 }
 }
 }
 
 function e439_payload(v: unknown, p: string, e: string[]): void {
-{
-const x8421 = v;
-const g8421 = typeOf(x8421);
-const b8421: string[] = []; lf(x8421, p, b8421, L0); if (b8421.length) e.push(...b8421);
-if (g8421 === "object") {
-if (g8421 === 'object') { const o8421 = x8421 as Record<string, unknown>;
-if (!("serverId" in o8421)) e.push(p + "/serverId" + ': required');
-if (!("name" in o8421)) e.push(p + "/name" + ': required');
-if ("serverId" in o8421) lf(o8421["serverId"], p + "/serverId", e, L995);
-if ("name" in o8421) lf(o8421["name"], p + "/name", e, L1);
-}
-}
-}
-}
-
-function e440_payload(v: unknown, p: string, e: string[]): void {
-{
-const x8422 = v;
-const g8422 = typeOf(x8422);
-const b8422: string[] = []; lf(x8422, p, b8422, L0); if (b8422.length) e.push(...b8422);
-if (g8422 === "object") {
-if (g8422 === 'object') { const o8422 = x8422 as Record<string, unknown>;
-if (!("serverId" in o8422)) e.push(p + "/serverId" + ': required');
-if ("serverId" in o8422) lf(o8422["serverId"], p + "/serverId", e, L995);
-}
-}
-}
-}
-
-function e441_payload(v: unknown, p: string, e: string[]): void {
 {
 const x8423 = v;
 const g8423 = typeOf(x8423);
@@ -1478,10 +1448,40 @@ if (g8423 === "object") {
 if (g8423 === 'object') { const o8423 = x8423 as Record<string, unknown>;
 if (!("serverId" in o8423)) e.push(p + "/serverId" + ': required');
 if (!("name" in o8423)) e.push(p + "/name" + ': required');
-if (!("fingerprint" in o8423)) e.push(p + "/fingerprint" + ': required');
 if ("serverId" in o8423) lf(o8423["serverId"], p + "/serverId", e, L995);
 if ("name" in o8423) lf(o8423["name"], p + "/name", e, L1);
-if ("fingerprint" in o8423) lf(o8423["fingerprint"], p + "/fingerprint", e, L1);
+}
+}
+}
+}
+
+function e440_payload(v: unknown, p: string, e: string[]): void {
+{
+const x8424 = v;
+const g8424 = typeOf(x8424);
+const b8424: string[] = []; lf(x8424, p, b8424, L0); if (b8424.length) e.push(...b8424);
+if (g8424 === "object") {
+if (g8424 === 'object') { const o8424 = x8424 as Record<string, unknown>;
+if (!("serverId" in o8424)) e.push(p + "/serverId" + ': required');
+if ("serverId" in o8424) lf(o8424["serverId"], p + "/serverId", e, L995);
+}
+}
+}
+}
+
+function e441_payload(v: unknown, p: string, e: string[]): void {
+{
+const x8425 = v;
+const g8425 = typeOf(x8425);
+const b8425: string[] = []; lf(x8425, p, b8425, L0); if (b8425.length) e.push(...b8425);
+if (g8425 === "object") {
+if (g8425 === 'object') { const o8425 = x8425 as Record<string, unknown>;
+if (!("serverId" in o8425)) e.push(p + "/serverId" + ': required');
+if (!("name" in o8425)) e.push(p + "/name" + ': required');
+if (!("fingerprint" in o8425)) e.push(p + "/fingerprint" + ': required');
+if ("serverId" in o8425) lf(o8425["serverId"], p + "/serverId", e, L995);
+if ("name" in o8425) lf(o8425["name"], p + "/name", e, L1);
+if ("fingerprint" in o8425) lf(o8425["fingerprint"], p + "/fingerprint", e, L1);
 }
 }
 }

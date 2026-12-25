@@ -1,5 +1,5 @@
 // What the Library reads when it mounts: one list for each kind, a few totals, what was touched and the records a document can be filled from.
-// A query the product cannot answer yet comes back null (or fails) and is read as nothing: no list, a zero. Nothing is invented.
+// A query the product cannot answer yet comes back null (or fails) and is read as not known: no rows and no number. Nothing is invented.
 import type { SurfaceCtx } from "../surface.ts";
 import type { Counts, Index, Item, KindId, Touch, Touched } from "./queries.ts";
 
@@ -10,6 +10,7 @@ export interface Loaded {
   counts: Counts;
   touched: Touched;
   records: string[];
+  unlisted: KindId[]; // the kinds whose list was not read: not the same as empty
 }
 
 const minutesSince = (now: number, at: number): number => Math.max(0, Math.round((now - at) / 60000));
@@ -24,33 +25,37 @@ export async function loadLibrary(ctx: SurfaceCtx): Promise<Loaded> {
   };
   const now = ctx.now();
   const timed = <T extends { m: number; at?: number }>(x: T): T => (x.at === undefined ? x : { ...x, m: minutesSince(now, x.at) });
+  const unlisted: KindId[] = [];
   const lists = await Promise.all(KIND_IDS.map(async (k) => {
     const v = await ask(`library.items.${k}`);
-    return Array.isArray(v) ? (v as Item[]).map(timed) : [];
+    if (Array.isArray(v)) return (v as Item[]).map(timed);
+    unlisted.push(k);
+    return [];
   }));
   const index = Object.fromEntries(KIND_IDS.map((k, i) => [k, lists[i] ?? []])) as Index;
   const [total, places, conns, space, touchedRaw, recordsRaw] = await Promise.all([ask("library.files.total"), ask("library.places"), ask("library.conns"), ask("library.space"), ask("library.touched"), ask("library.records")]);
-  const num = (v: unknown, or: number): number => (typeof v === "number" ? v : or);
+  const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
+  const listed = (k: KindId): number | null => (unlisted.includes(k) ? null : index[k].length);
   const sessions = index.sessions;
   const counts: Counts = {
     space: typeof space === "string" ? space : "This Space",
-    files: num(total, index.files.length),
-    places: num(places, 0),
-    tables: index.tables.length,
-    loops: index.loops.length,
-    apps: index.apps.length,
-    learned: index.learned.length,
-    keys: index.vault.length,
-    skills: index.skills.length,
-    conns: num(conns, 0),
-    calls: index.calls.length,
-    sessions: sessions.reduce((n, s) => n + (s.cc ?? 0) + (s.cx ?? 0), 0),
-    folders: sessions.length,
-    templates: index.templates.length,
-    emails: index.emails.length,
-    docs: index.docs.length,
+    files: num(total),
+    places: num(places),
+    tables: listed("tables"),
+    loops: listed("loops"),
+    apps: listed("apps"),
+    learned: listed("learned"),
+    keys: listed("vault"),
+    skills: listed("skills"),
+    conns: num(conns),
+    calls: listed("calls"),
+    sessions: unlisted.includes("sessions") ? null : sessions.reduce((n, s) => n + (s.cc ?? 0) + (s.cx ?? 0), 0),
+    folders: listed("sessions"),
+    templates: listed("templates"),
+    emails: listed("emails"),
+    docs: listed("docs"),
   };
   const t = touchedRaw as Touched | null;
-  const touched: Touched = t && Array.isArray(t.touched) ? { projects: t.projects, touched: t.touched.map((x: Touch) => timed(x)) } : { projects: {}, touched: [] };
-  return { index, counts, touched, records: Array.isArray(recordsRaw) ? (recordsRaw as string[]) : [] };
+  const touched: Touched = t && Array.isArray(t.touched) ? { projects: t.projects, touched: t.touched.map((x: Touch) => timed(x)), ...(t.recent ? { recent: true as const } : {}) } : { projects: {}, touched: [] };
+  return { index, counts, touched, records: Array.isArray(recordsRaw) ? (recordsRaw as string[]) : [], unlisted };
 }

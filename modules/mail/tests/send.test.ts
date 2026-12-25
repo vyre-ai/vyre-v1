@@ -395,15 +395,8 @@ test("an agent, an automation or an approved request cannot name one person and 
     const r = rig({ principal: { kind: "agent", id: "agt_scout01" } });
     const base = { mailboxId: "mbx_hello", text: "Hi, the offer is ready for you." };
     const made = async (key: string, more: object) =>
-      (
-        await draft(r.ctx, {
-          ...base,
-          subject: `Offer ${key}`,
-          to: [{ address: "pat@acme.test" }],
-          idempotencyKey: `d-${key}`,
-          ...more,
-        })
-      ).draftId; // its own subject: the same one again would change the earlier draft
+      (await draft(r.ctx, { ...base, subject: `Offer ${key}`, to: [{ address: "pat@acme.test" }], idempotencyKey: `d-${key}`, ...more })) // its own subject: the same one again would change the earlier draft
+        .draftId;
     const other = await made("to", { to: [{ address: "eve@evil.test" }] });
     const cc = await made("cc", { cc: [{ address: "eve@evil.test" }] });
     const bcc = await made("bcc", { bcc: [{ address: "eve@evil.test" }] });
@@ -412,13 +405,7 @@ test("an agent, an automation or an approved request cannot name one person and 
     r.ctx.principal = principal;
     if (approvedBy) r.ctx.approvedBy = approvedBy;
     const go = (draftId: string, to = "pat@acme.test") =>
-      send(r.ctx, {
-        mailboxId: "mbx_hello",
-        to: [{ address: to }],
-        subject: "Offer",
-        draftId,
-        idempotencyKey: `s-${draftId}`,
-      });
+      send(r.ctx, { mailboxId: "mbx_hello", to: [{ address: to }], subject: "Offer", draftId, idempotencyKey: `s-${draftId}` });
     for (const id of [other, cc, bcc]) await assert.rejects(() => go(id), /eve@evil\.test/, `${principal.kind} ${id}`);
     assert.equal(r.calls("resend.send_email").length, 0, "nothing left");
     await go(same, "Pat@Acme.test");

@@ -95,7 +95,7 @@ export const ensureSteps = (l: Loop): NonNullable<Loop['steps']> => {
   return l.steps;
 };
 export const sumText = (l: Loop): string => {
-  let t = l.sum ?? (/^(When|Every|Mira|Checks on)/.test(l.n) ? l.n : `${l.when}, ${agName(l.a)} ${l.n.charAt(0).toLowerCase() + l.n.slice(1)}.`);
+  let t = l.sum ?? (l.kept || /^(When|Every|Mira|Checks on)/.test(l.n) ? l.n : `${l.when}, ${agName(l.a)} ${l.n.charAt(0).toLowerCase() + l.n.slice(1)}.`);
   if (t.includes('@wait')) {
     const x = l.steps?.list[0];
     t = t.replace('@wait', x ? plainOf(x.t).replace(/^Wait /i, '').toLowerCase() : '2 days');
@@ -265,7 +265,7 @@ export const viewLoop = (S: State, id: string): string => {
       ${l.failed ? `<p class="rn-ln1"><span class="am">Stopped last time:</span> ${E(l.failed)}.</p>` : ''}
       ${keptBy(l)}${numbers(l) ? `<p class="rn-ln1">${E(numbers(l))}</p>` : ''}${spendLine(S, l)}${pacedLine(S)}${S.board.fail === 'slept' && l.missed ? '<p class="rn-ln1 rn-miss">3 runs missed while this Mac slept; ran once at 08:12.</p>' : ''}${S.board.fail === 'cause' && l.cause ? `<p class="rn-ln1 rn-miss">Stopped at 02:10 because Instantly renamed a field. ${CastName("rook")} fixed it at 02:31 and this ran again.</p>` : ''}${will}${notice}${S.board.note ? `<p class="rn-ln1" role="status">${E(S.board.note)}${connectButton(S)}</p>` : ''}</div>
     <div class="rn-tabs" role="tablist"><button class="rn-tab${tab === 'steps' ? ' on' : ''}" role="tab" aria-selected="${tab === 'steps'}" data-a="ptab" data-id="${E(l.id)}" data-v="steps">Steps</button><button class="rn-tab${tab === 'runs' ? ' on' : ''}" role="tab" aria-selected="${tab === 'runs'}" data-a="ptab" data-id="${E(l.id)}" data-v="runs">Runs</button>
-      <span class="rn-sa">${tab === 'steps' ? (ts ? ib('testx', I.xi, 'Close', l.id) : ib('test', I.play, 'Test', l.id)) : ib('ledger', I.list, 'Activity')}${ib('who', I.people, 'Shared with', l.id)}${ib('pause', pz ? I.run : I.pause, pz ? 'Resume' : 'Pause', l.id)}</span></div>
+      <span class="rn-sa">${tab === 'steps' ? (ts ? ib('testx', I.xi, 'Close', l.id) : ib('test', I.play, 'Test', l.id)) : ib('ledger', I.list, 'Activity')}${l.kept ? '' : ib('who', I.people, 'Shared with', l.id)}${ib('pause', pz ? I.run : I.pause, pz ? 'Resume' : 'Pause', l.id)}</span></div>
     ${S.page.whoOpen[l.id] ? `<p class="rn-who2">${sentence(S, who, l.id + ':w')}</p>` : ''}
     ${
       tab === 'steps'

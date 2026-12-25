@@ -226,7 +226,10 @@ test("the opened note says where it was saved from, with a way to the message; a
   const now = Date.UTC(2026, 10, 3, 12, 0);
   const at = Date.UTC(2026, 10, 3, 9, 12);
   assert.deepEqual(
-    fromLine({ from: { threadId: "thr_1", messageId: "msg_1", title: "Halloway Law prep", at, readable: true } }, now),
+    fromLine(
+      { from: { threadId: "thr_1", messageId: "msg_1", title: "Halloway Law prep", at, readable: true } },
+      now,
+    ),
     { text: "From: Halloway Law prep, 9:12", open: { threadId: "thr_1", messageId: "msg_1" } },
   );
   assert.deepEqual(fromLine({ from: { at, readable: false } }, now), {

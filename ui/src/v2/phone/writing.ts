@@ -126,6 +126,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     };
     const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => here() && live.frame(f, thread), state: () => undefined });
     let cancel = (): void => undefined;
+    // where every change is heard of, one look after opening is enough: it finds what came while the page was still connecting
     const tick = (): void => {
       cancel = ctx.later(POLL_MS, () => {
         if (!here()) return;
@@ -133,7 +134,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
           (v) => {
             if (!here()) return;
             if (v) read(v);
-            tick();
+            if (!ctx.data.follows) tick();
           },
           () => here() && tick(),
         );

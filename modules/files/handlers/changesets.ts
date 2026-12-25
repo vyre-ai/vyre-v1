@@ -791,6 +791,9 @@ async function planOf(ctx: Ctx, e: Row): Promise<Plan> {
     const intoFolder = toFolderId ?? String(file.folder_id);
     if (toFolderId !== undefined && !live(one(ctx, "SELECT * FROM files_folder WHERE id = ?", toFolderId)))
       return { entry: e, kind: "conflict", reason: "The folder this file moves to was deleted." };
+    // known before the first change is written, so a set is accepted whole or not at all
+    const stays = toFolderId === undefined ? null : ctx.staysPut?.(fileId, toFolderId, String(file.folder_id));
+    if (stays) return { entry: e, kind: "conflict", reason: stays };
     if (
       many(ctx, "SELECT * FROM files_file WHERE folder_id = ? AND name = ?", intoFolder, target).some(
         (r) => live(r) && String(r.id) !== fileId,

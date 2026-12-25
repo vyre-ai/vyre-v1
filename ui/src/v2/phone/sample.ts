@@ -315,6 +315,15 @@ export const sample: SampleSet = {
     const out: FindResult = { q, groups: FIND_KINDS.map((k) => ({ kind: FIND_PLURAL[k] ?? k, items: all.filter((o) => o.r === k).slice(0, q ? 8 : 3) })).filter((g) => g.items.length) };
     return out;
   },
+  'phone.chats': () => {
+    const DAY = 86_400_000, now = Date.UTC(2026, 11, 17, 9);
+    return [
+      { id: 'ch_launch', title: 'Launch plan', at: now, agents: ['mira'], people: [] },
+      { id: 'ch_sam', title: 'New chat', at: now - DAY, agents: [], people: ['per_s'] },
+      { id: 'ch_price', title: 'Price list', at: now - 2 * DAY, agents: ['otto'], people: [] },
+    ];
+  },
+  'phone.people': { per_s: 'Sam Ortiz' },
   'phone.mail': () => buildMail('mail'),
   'phone.texts': () => buildMail('texts'),
   'phone.textSend': (input, h) => {

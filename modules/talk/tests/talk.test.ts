@@ -263,7 +263,7 @@ test("a session asks the provider to favour Vyre, the Space, its agents and its 
   const url = new URL((await h.session(mia, {})).url);
   assert.deepEqual(
     url.searchParams.getAll("keyterm"),
-    ["Vyre", "Hart Reyes Law", "Intake", "Maya Chen", "Dana Wine"],
+    ["Vyre", "Hart Reyes Law", "Intake", "Maya Chen", "Dana Vale"],
     "someone else's private agent is not named",
   );
   await h.spaceConnect(w.as(person("usr_admin")), { provider: "elevenlabs", fields: fields(), idempotencyKey: "s9" });
@@ -273,11 +273,11 @@ test("a session asks the provider to favour Vyre, the Space, its agents and its 
     "Hart Reyes Law",
     "Intake",
     "Maya Chen",
-    "Dana Wine",
+    "Dana Vale",
   ]);
   assert.equal(
     eleven.context,
-    "Words that may come up: Vyre, Hart Reyes Law, Intake, Maya Chen, Dana Wine.",
+    "Words that may come up: Vyre, Hart Reyes Law, Intake, Maya Chen, Dana Vale.",
     "the same words as a line for the first audio chunk",
   );
   assert.equal(new URL(url.toString()).searchParams.has("keyterm"), true);

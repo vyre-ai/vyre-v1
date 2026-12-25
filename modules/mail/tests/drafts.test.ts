@@ -576,7 +576,7 @@ test("the same agent writing the same new email twice (naming no message it answ
   h.advance(60_000);
   const second = await draft(h.ctx, {
     mailboxId: MBX,
-    to: [{ address: "Noel@BIRCH.test" }],
+    to: [{ address: "Noel@Birch.test" }],
     subject: "RE:  claude in chrome for Clio Grow",
     text: "Confirmed for Wednesday, 4 November at 2:00 pm Pacific time.",
     idempotencyKey: key(),

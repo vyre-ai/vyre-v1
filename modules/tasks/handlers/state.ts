@@ -49,7 +49,7 @@ import { REQUEST_NOTE } from "./resume.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
-import { knowsWords } from "../request-words.ts";
+import { guardPromotion, knowsWords, promotionOf } from "../request-words.ts";
 import type {
   ActionDef,
   Assignee,
@@ -676,6 +676,9 @@ export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
   if ((input.source as { kind?: string } | undefined)?.kind === "gate" && !mayMakeGateTask(ctx))
     raise(ctx, "validation.field_locked", "Only the Gate makes a held act.", { field: "source" });
   if (input.source) t.source = input.source as TaskSource;
+  // the same for a request to remember something: Allow on its card is a yes to the request it names, so only memory makes one
+  if (promotionOf(t) !== undefined && ctx.callerModule !== "memory" && !isTrustedService(ctx.principal))
+    raise(ctx, "validation.field_locked", "Only memory makes a request to remember something.", { field: "source" });
   if (input.parentTaskId !== undefined) t.parentTaskId = input.parentTaskId;
   if (input.expiresAt !== undefined) t.expiresAt = input.expiresAt;
   // the moment it stops mattering: what the caller said; an agent that said nothing gets one (due plus a day, else 14 days), so nothing an agent opens lives forever
@@ -929,7 +932,11 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Reopen the task before editing it.", { reason: "closed" });
   // two people editing the same task: the second save is told it changed and what it is now, and nothing is overwritten
   if (typeof input.expectedVersion === "number" && input.expectedVersion !== t.version) staleVersion(ctx, t, input);
-  const locked = t.source?.kind === "gate" || t.payloadHash !== undefined;
+  const remembers = promotionOf(t) !== undefined && !isTrustedService(ctx.principal);
+  const locked = t.source?.kind === "gate" || t.payloadHash !== undefined || remembers;
+  // what is remembered is the fact itself, so other words here would have the person say yes to something they did not read
+  if (remembers && (input.summary !== undefined || input.why !== undefined))
+    raise(ctx, "validation.field_locked", "This request says what would be remembered, so its words are locked.", { field: input.summary !== undefined ? "summary" : "why" });
   const changed: string[] = [];
   const set = (
     k:
@@ -1089,6 +1096,9 @@ export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
   // the same for calling a held act off: the person it asks decides, not an agent. No card is made for it (tasks.move_asks), so it is refused here
   if (input.to === "canceled" && isOpen(t.state) && mayNotTakeOff(ctx, t) === "held_act")
     raise(ctx, "validation.precondition_failed", "This waits for a person to decide.", { reason: "held_act" });
+  // memory saves what is approved and closes the card itself; closing only the card would remember nothing
+  if (promotionOf(t) !== undefined && !isTrustedService(who) && ctx.callerModule !== "memory" && t.state === "awaiting_approval")
+    raise(ctx, "validation.precondition_failed", "Allow or deny this from the request itself.", { reason: "use_act" });
   if (input.to === "doing") await mayStartWaiting(ctx, t);
   const to = input.to as TaskState;
   await checkMaker(ctx, t, to);
@@ -1423,6 +1433,7 @@ export function guardOwnAnswer(ctx: TasksCtx, t: Task): void {
  * person it acts for or otherwise. The marker is a note only the server writes.
  */
 export function guardGateSlots(ctx: TasksCtx, t: Task): void {
+  guardPromotion(ctx, t);
   if (t.source?.kind !== "gate" || isTrustedService(ctx.principal)) return;
   if (t.workingNotes["gate.person_only"] === "1")
     raise(

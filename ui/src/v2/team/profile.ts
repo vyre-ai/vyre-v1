@@ -1,4 +1,5 @@
 // One agent's page: Threads first when there are any, About otherwise, and Work: what it did. A person's page. Every string from data goes through esc().
+import { looksLikeDescription, suggestName } from "../../../../lib/words/agent-name.ts";
 import { modelName } from "../../../../lib/model-names.ts";
 import { esc } from "../esc.ts";
 import { face } from "./face.ts";
@@ -44,7 +45,7 @@ function chatRow(c: Chat, now: number, people: Everyone["people"]): string {
 /** The main chat first (always there), then what is only yours, what is shared and what belongs to a project. */
 function threads(sheet: Sheet, everyone: Everyone, l: Look): string {
   const all = sheet.chats;
-  if (!all.length) return `<div class="none"><p class="bt">No threads yet</p><button class="b1" data-a="talk">Talk to ${esc(sheet.who.name)}</button></div>`;
+  if (!all.length) return `<div class="none"><p class="bt">No threads yet</p><button class="b1" data-a="talk">Talk</button></div>`;
   const row = (c: Chat): string => chatRow(c, l.now, everyone.people);
   const part = (head: string, rows: string[]): string => (rows.length ? `<div class="ths">${head ? `<p class="bt">${head}</p>` : ""}${rows.join("")}</div>` : "");
   const main = all.find((c) => c.main);
@@ -100,10 +101,10 @@ function about(sheet: Sheet, everyone: Everyone, l: Look): string {
   const does = esc(w.role || "has no role yet");
   const role =
     !l.manage
-      ? `<p class="s1">${esc(w.name)} ${does}</p>`
+      ? `<p class="s1"><bdi>${esc(w.name)}</bdi> ${does}</p>`
       : l.editing === "role"
       ? box("role", w.role, "What they do", [])
-      : `<p class="s1">${esc(w.name)} <button class="ed" data-a="edit" data-k="role" title="Change what ${esc(w.name)} does">${does}</button></p>`;
+      : `<p class="s1"><bdi>${esc(w.name)}</bdi> <button class="ed" data-a="edit" data-k="role" title="Change what ${esc(w.name)} does">${does}</button></p>`;
   const team =
     !l.manage
       ? w.team
@@ -118,8 +119,8 @@ function about(sheet: Sheet, everyone: Everyone, l: Look): string {
   const skills = sheet.skills.length ? `<div class="blk"><p class="bt">Knows how to</p>${sheet.skills.map((s) => `<div class="rwb"><b>${esc(s.name)}</b><span>${esc(s.summary)}</span></div>`).join("")}</div>` : "";
   const rules = sheet.taught.map((t, i) => `<p class="rl">${esc(t)} <button class="lk sm" data-a="forget" data-i="${i}">Remove</button></p>`).join("");
   const rule = l.editing === "rule" ? box("rule", "", `A rule for ${w.name}, in your own words`, []) : `<p><button class="lk sm" data-a="edit" data-k="rule">Add a rule</button></p>`;
-  const made = owner ? `<p>${owner.id === l.me ? "You" : `<button class="lk0" data-a="person" data-id="${esc(owner.id)}">${esc(owner.name)}</button>`} made ${esc(w.name)}.</p>` : "";
-  const taught = l.manage ? `<div class="blk"><p class="bt">What you taught ${esc(w.name)}</p>${rules || `<p class="bd">Nothing yet.</p>`}${rule}</div>` : "";
+  const made = owner ? `<p>${owner.id === l.me ? "You" : `<button class="lk0" data-a="person" data-id="${esc(owner.id)}">${esc(owner.name)}</button>`} made <bdi>${esc(w.name)}</bdi>.</p>` : "";
+  const taught = l.manage ? `<div class="blk"><p class="bt">What you taught <bdi>${esc(w.name)}</bdi></p>${rules || `<p class="bd">Nothing yet.</p>`}${rule}</div>` : "";
   return `${role}${two(sheet.lines, w.name, l.manage)}<div class="ln">${team}${model}${computer}${access}${mine ? "" : made}${mine && owner ? made : ""}</div>${taught}${skills}${end(sheet, l)}`;
 }
 
@@ -127,9 +128,17 @@ function end(sheet: Sheet, l: Look): string {
   const w = sheet.who;
   if (w.assistant || !l.manage) return "";
   if (l.asking)
-    return `<div class="blk fin"><p class="bd">Remove ${esc(w.name)}? ${esc(w.name)} stops working and leaves the team. The threads stay readable.</p><div class="acts"><button class="b2" data-a="remove">Remove ${esc(w.name)}</button><button class="b2" data-a="keep">Keep</button></div></div>`;
+    return `<div class="blk fin"><p class="bd">Remove <bdi>${esc(w.name)}</bdi>? <bdi>${esc(w.name)}</bdi> stops working and leaves the team. The threads stay readable.</p><div class="acts"><button class="b2" data-a="remove">Remove ${esc(w.name)}</button><button class="b2" data-a="keep">Keep</button></div></div>`;
   const pause = w.status === "paused" ? "Start again" : `Pause ${w.name}`;
   return `<div class="blk fin"><button class="lk sm" data-a="pause">${esc(pause)}</button><button class="lk sm" data-a="ask">Remove from the team</button></div>`;
+}
+
+/** One press to a short name, for an agent whose name is its own description cut off. Nothing is renamed until it is pressed. */
+function shorter(sheet: Sheet, everyone: Everyone, l: Look): string {
+  const w = sheet.who;
+  if (w.assistant || !l.manage || !looksLikeDescription(w.name, w.role)) return "";
+  const name = suggestName(`${w.name} ${w.role}`, everyone.members.map((m) => m.name));
+  return name ? `<button class="lk sm" data-a="rename" data-name="${esc(name)}">Rename to ${esc(name)}</button>` : "";
 }
 
 export function agentHtml(sheet: Sheet, everyone: Everyone, l: Look): string {
@@ -138,8 +147,8 @@ export function agentHtml(sheet: Sheet, everyone: Everyone, l: Look): string {
   const need = !paused && sheet.chats.some((c) => c.ask);
   const state = paused ? (w.pausedReason ? `Paused: ${w.pausedReason}` : "Paused") : need ? "Waiting for you" : statusWord(w);
   const tabs = (["threads", "work", "about"] as const).map((t) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? "on2" : ""}" data-a="tab" data-k="${t}">${{ threads: "Threads", work: "Work", about: "About" }[t]}</button>`).join("");
-  const talk = l.tab === "threads" && !sheet.chats.length ? "" : `<button class="b1" data-a="talk">Talk to ${esc(w.name)}</button><button class="lk sm hu" data-a="huddle">Huddle</button>`;
-  return `<div class="on"><aside><span class="big">${face(w.face, 176, stateOf(w.status))}</span><span class="nmp">${esc(w.name)}</span><span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
+  const talk = l.tab === "threads" && !sheet.chats.length ? "" : `<button class="b1" data-a="talk">Talk</button><button class="lk sm hu" data-a="huddle">Huddle</button>`;
+  return `<div class="on"><aside><span class="big">${face(w.face, 176, stateOf(w.status))}</span><span class="nmp" dir="auto" title="${esc(w.name)}">${esc(w.name)}</span>${shorter(sheet, everyone, l)}<span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
 }
 
 function standing(p: Person, everyone: Everyone, asking: boolean): string {
@@ -156,5 +165,5 @@ export function personHtml(p: Person, everyone: Everyone, asking = false): strin
   const made = everyone.members.filter((m) => m.ownerId === p.id && !m.assistant);
   const rows = made.map((m) => `<button class="agr" data-a="open" data-id="${esc(m.id)}">${face(m.face, 44, stateOf(m.status))}<span><b>${esc(m.name)}</b></span><span>${esc(m.role)}</span></button>`).join("");
   const msg = mine || p.suspended ? "" : `<button class="b1" data-a="message">Message ${esc(p.name.split(" ")[0]!)}</button>`;
-  return `<div class="on per"><aside><span class="big">${initials(p.name, 148)}</span><span class="nmp">${esc(p.name)}</span><span class="st">${mine ? "This is you" : p.suspended ? "Suspended" : ""}</span>${msg}<button class="lk sm" data-a="all">Everyone</button></aside><div class="pg"><p class="bt">${mine ? "Agents you made" : `Agents ${esc(p.name.split(" ")[0]!)} made`}</p>${rows || `<p class="bd">None yet.</p>`}${standing(p, everyone, asking)}</div></div>`;
+  return `<div class="on per"><aside><span class="big">${initials(p.name, 148)}</span><span class="nmp" dir="auto" title="${esc(p.name)}">${esc(p.name)}</span><span class="st">${mine ? "This is you" : p.suspended ? "Suspended" : ""}</span>${msg}<button class="lk sm" data-a="all">Everyone</button></aside><div class="pg"><p class="bt">${mine ? "Agents you made" : `Agents ${esc(p.name.split(" ")[0]!)} made`}</p>${rows || `<p class="bd">None yet.</p>`}${standing(p, everyone, asking)}</div></div>`;
 }

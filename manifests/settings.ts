@@ -92,7 +92,7 @@ export default defineManifest({
       },
       perm: null,
     }),
-    write("license.activate", "Activate this Space with a license code from Vyre (sends only the code, the Space's public key, the seat count and the version)", {
+    write("license.activate", "Activate this Space with a Vyre license code (sends code, public key, seats, version)", {
       gate: { act: "authority", scope: "system", when: "gate.by_actor(input)" },
       in: { code: t.str({ minLength: 16, maxLength: 64 }) },
       out: { state: licenseState },

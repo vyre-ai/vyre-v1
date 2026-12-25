@@ -51,7 +51,7 @@ Requires: nothing.
 - [engine.mcp.read](../capabilities/engine.mcp.read.md): Call a tool of an outside tool server or connection (app hub, OAuth server, remote MCP) that only reads, as mcp_tools lists it with readOnly true; a tool that may change things goes through mcp_call
 - [engine.mcp.tools](../capabilities/engine.mcp.tools.md): The MCP servers a chat with this agent connects to and the tools each offers (starts the server in the sandbox if it is not running)
 - [engine.models.list](../capabilities/engine.models.list.md): An account's models; forbidden ones greyed, with why
-- [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use with its models, what each can do (tools, images, context), a cost tier (cheap, standard or strong) and whether the probe found it available; for helpers that pick a model across accounts. Reads saved lists and the probe's marks only
+- [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use, its models, what each can do (tools, images, context), cost tier (cheap, standard, strong) and whether it was found available; for helpers that pick a model.
 - [engine.my_ai](../capabilities/engine.my_ai.md): What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
 - [engine.my_model.get](../capabilities/engine.my_model.get.md): The caller's own choice of model for one agent. Empty when they use what the agent starts with
 - [engine.my_model.set](../capabilities/engine.my_model.set.md): Choose the model the caller's own turns with one agent run on, in any chat that keeps none of its own. No model goes back to what the agent starts with
@@ -88,7 +88,7 @@ Requires: nothing.
 - [engine.spend.charge](../capabilities/engine.spend.charge.md): Charge a hold that ran out at its ceiling, on its project or the Space (the budget door's call)
 - [engine.spend.get](../capabilities/engine.spend.get.md): Spend against caps for the Space, a person or an agent (today, this month, pause state)
 - [engine.spend.limit](../capabilities/engine.spend.limit.md): What the Space may spend in a month (its budget setting, or the Space monthly cap if that is more, plus what was raised this month), or none. An existing Space monthly cap therefore also limits the door (the budget door's call)
-- [engine.spend.limits_of](../capabilities/engine.spend.limits_of.md): Which limits a step of an answer counts against besides its project and the Space's month: the day and month of the person, the agent and its makers, and the Space's day, only those that are set (the budget door's call)
+- [engine.spend.limits_of](../capabilities/engine.spend.limits_of.md): Which person, agent, maker and Space day limits a step of an answer counts against (for the budget door)
 - [engine.spend.pause_all](../capabilities/engine.spend.pause_all.md): Pause all AI spend in the Space
 - [engine.spend.raise](../capabilities/engine.spend.raise.md): Raise a limit once or for good (the Needs you card "Raise once or Stop"); an agent asking passes the Gate
 - [engine.spend.record_tool](../capabilities/engine.spend.record_tool.md): Record the money a paid tool cost, in the chat and project it was spent in (the server's call for a connector's charge)

@@ -24,7 +24,7 @@ test("the composer: the lead's face, a placeholder that names them, icon control
     assert.equal(b.attrs?.["title"], b.attrs?.["aria-label"]);
     assert.equal(textOf(b), "", "no words on an icon control");
   }
-  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add", "Model", "AI account", "Send"]);
+  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add files", "Model", "AI account", "Send"]);
 });
 
 test("narrow: the lead's name leaves the composer, the face stays", async () => {

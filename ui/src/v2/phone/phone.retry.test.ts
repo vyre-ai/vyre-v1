@@ -43,8 +43,9 @@ test('pressing Try again retries that turn and reads the chat again', async () =
   };
   const b = { dataset: { a: 'retry', turn: 'trn_1' }, setAttribute: () => undefined };
   const D: { thread?: Thread } = {};
+  let draws = 0; // the first draw is the press itself, the next one has what the server said
   await new Promise<void>((done) => {
-    const h = { el: { contains: () => true }, ctx: () => ({ id: 'g1:th1', data }), D, u: { note: '' }, undoCancel: {}, render: done, view: () => 'thread' } as unknown as Host;
+    const h = { el: { contains: () => true }, ctx: () => ({ id: 'g1:th1', data, later: () => () => undefined }), D, u: { note: '', open: {} }, undoCancel: {}, render: () => void (++draws > 1 && done()), view: () => 'thread' } as unknown as Host;
     makeClick(h)({ target: { closest: () => b } } as unknown as MouseEvent);
   });
   assert.deepEqual(seen, ['phone.retry {"turn":"trn_1"}', 'phone.thread']);
@@ -56,11 +57,47 @@ test('the chat keeps its names after Try again, though the chat read again has o
   const data = { act: async () => ({ ok: true }), get: async () => codes };
   const b = { dataset: { a: 'retry', turn: 'trn_1' }, setAttribute: () => undefined };
   const D: { thread?: Thread } = { thread: thread([]) };
+  let draws = 0; // the first draw is the press itself, the next one has what the server said
   await new Promise<void>((done) => {
-    const h = { el: { contains: () => true }, ctx: () => ({ id: 'g1:th1', data }), D, u: { note: '' }, undoCancel: {}, render: done, view: () => 'thread' } as unknown as Host;
+    const h = { el: { contains: () => true }, ctx: () => ({ id: 'g1:th1', data, later: () => () => undefined }), D, u: { note: '', open: {} }, undoCancel: {}, render: () => void (++draws > 1 && done()), view: () => 'thread' } as unknown as Host;
     makeClick(h)({ target: { closest: () => b } } as unknown as MouseEvent);
   });
   assert.deepEqual(D.thread, thread([]));
+});
+
+test('after a press the card says it is trying again, and offers no second press', () => {
+  const t = thread([{ k: 'fail', t: 'That reply did not finish.', why: 'The model was busy.', turn: 'trn_1' }]);
+  const html = viewThread(t, { rtrn_1: true }, '');
+  assert.match(html, /role="status"[^>]*><span class="fl-t">Trying again</);
+  assert.doesNotMatch(html, /data-a="retry"|The model was busy/);
+  // the next try failed too: it is a new turn, so its card says why again
+  assert.match(viewThread(thread([{ k: 'fail', t: 'That reply did not finish.', turn: 'trn_2' }]), { rtrn_1: true }, ''), /data-turn="trn_2"/);
+});
+
+const pressRetry = async (act: () => Promise<unknown>) => {
+  const u = { note: '', open: {} as Record<string, boolean> };
+  const drawn: boolean[] = [];
+  const timers: Array<() => void> = [];
+  const b = { dataset: { a: 'retry', turn: 'trn_1' }, setAttribute: () => undefined };
+  const data = { act, get: async () => thread([]) };
+  const h = { el: { contains: () => true }, ctx: () => ({ id: 'g1:th1', data, later: (_ms: number, fn: () => void) => (timers.push(fn), () => undefined) }), D: {}, u, undoCancel: {}, render: () => void drawn.push(u.open['rtrn_1'] === true), view: () => 'thread' } as unknown as Host;
+  makeClick(h)({ target: { closest: () => b } } as unknown as MouseEvent);
+  await new Promise((r) => setImmediate(r));
+  return { u, drawn, timers };
+};
+
+test('the card changes at once on the press, and the button comes back when nothing starts', async () => {
+  const { u, drawn, timers } = await pressRetry(async () => ({ ok: true }));
+  assert.equal(drawn[0], true);
+  assert.equal(timers.length, 1);
+  timers[0]!();
+  assert.equal(u.open['rtrn_1'], false);
+});
+
+test('a refused Try again gives the button back and says why', async () => {
+  const { u } = await pressRetry(() => Promise.reject(Object.assign(new Error('no'), { sentence: 'You cannot do that here.' })));
+  assert.equal(u.open['rtrn_1'], false);
+  assert.equal(u.note, 'You cannot do that here.');
 });
 
 const openProject = async (record: () => Promise<unknown>): Promise<string> => {

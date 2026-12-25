@@ -111,7 +111,7 @@ export default defineManifest({
     }),
     write(
       "home.away_digest",
-      "Write my While you were away digest for the time since I was last here: what my agents and routines did, changes on records I follow and the quiet notices that waited (an agent past its interrupt cap, a person who joined), by name. Writes nothing when nothing happened",
+      "Write my While you were away digest since I was last here: what my agents and routines did, changes on records I follow and quiet notices that waited, by name. Writes nothing when nothing happened",
       {
         in: { since: t.ts() },
         out: { digestId: t.opt(digestId), items: t.int({ minimum: 0 }) },

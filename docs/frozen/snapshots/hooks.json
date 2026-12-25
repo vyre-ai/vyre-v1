@@ -14,8 +14,8 @@
     "hooks.policy.set@1": "50cf8c4c16790f4bedc062f56d0f524723338b5c06547a659487e601fd63114a",
     "hooks.remove@1": "ca25c093e8e114da9b686b8ea86adbddf6bb38765f955dae7821e6f0b0c90b5a",
     "hooks.runs.latest@1": "9f945373d790d94bd104dea35986d9dfb2da34a8915c3aa75328f8bbb1bb2e68",
-    "hooks.runs.list@1": "940dc6114721db7006dabf84c7965904561dcd6a3a15772b07b687c6c4f5c484",
-    "hooks.set@1": "3b08c9d474e6de3907cefb54f65c902280ba5221fe88dbe5ea50c1238ed9b527"
+    "hooks.runs.list@1": "881a3313815a5daf10d457bc078e7caa75ec26289631f2364d2909302cc3f084",
+    "hooks.set@1": "db529596899ac0e7bda11799458fc89a0b0e003b4b6d2fff0456418f26ba3180"
   },
   "events": {
     "hook.admin_asked": "f5d03c981358e6122f9b2851fd8536c68741a7211d8470871179ecd8ba1d1a8c",

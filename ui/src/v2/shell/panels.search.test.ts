@@ -46,7 +46,7 @@ t("search: Cmd K opens it with the focus in the field; typing narrows; Return op
   withShell(async (h) => {
     await h.page.keyboard.press("Control+k");
     assert.equal(await h.page.evaluate(() => document.activeElement?.className), "x7-palq");
-    assert.equal(await h.page.$$eval(".pal-r", (e) => e.length), 8);
+    assert.equal(await h.page.$$eval(".pal-r", (e) => e.length), 11, "the three sample chats, then eight of the rest");
     await h.page.keyboard.type("sam");
     await h.page.waitForFunction(() => document.querySelectorAll(".pal-r:not(.ask)").length === 1);
     assert.deepEqual(await texts(h, ".pal-r b"), ["Sam Ortiz", "Ask: sam"]);

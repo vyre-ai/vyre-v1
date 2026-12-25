@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLive } from "./turns.ts";
-import { liveBody, workedFor, workedView } from "./work.ts";
+import { liveBody, workedFor, workedHead, workedView } from "./work.ts";
 import { messageOf } from "./live.ts";
 import type { LiveNow } from "./queries.ts";
 import { findAll, textOf, type VNode } from "./vnode.ts";
@@ -62,4 +62,14 @@ test("a finished reply says how long it worked, and opens to what each step did"
   assert.match(textOf(workedView(m.id, m.work, true)), /Reading plan\.md.*Done in 4m\./);
   assert.equal(workedFor(14), "Worked 14 sec");
   assert.equal(workedFor(4320), "Worked 1 h 12 min");
+});
+
+test("quick work keeps no empty line above the answer: its button sits by the name, its steps open under it", () => {
+  const work = { secs: 4, steps: [{ title: "Reading plan.md", did: "Done in 4s." }] };
+  assert.equal(workedView("m1", work, false), null, "nothing between the name and the words");
+  const head = workedHead("m1", work, false);
+  assert.ok(head);
+  assert.equal(textOf(head), "Worked 4 sec");
+  assert.match(textOf(workedView("m1", work, true)!), /Reading plan\.md/);
+  assert.equal(workedHead("m2", { secs: 250, steps: [] }, false), null, "long work keeps its own line");
 });

@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.3",
+  "version": "2.0.1-beta.4",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Vyre opens much faster, and a chat you opened before is on the screen at once.",
-    "Find words in a chat with Cmd F.",
-    "Agents find the right tool from everyday words far more often.",
-    "A request that waits for your OK now shows in its chat, with Allow and Deny.",
-    "Forum topics are down the side. Start one by typing its name."
+    "The AI account you pick in a chat is now the one that pays.",
+    "On a computer, ask an agent to open something and it opens beside the chat.",
+    "A CSV file or a simple Excel sheet opens as a table you can read.",
+    "Google Docs and Sheets from Drive open with their real content.",
+    "Watch an agent browse with the page address on top, and take over at once."
   ]
 }

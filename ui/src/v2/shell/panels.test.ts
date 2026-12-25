@@ -91,11 +91,12 @@ t("the Spaces this device is signed in to are listed with the current one, and a
     { reads: { "shell.spaces": [{ id: "sp_1", name: "Northwind", active: true }], "session.spaces": [{ id: "sp_1", name: "Northwind", active: true }, { id: "sp_9", name: "Acme Legal", active: false }] } },
   ));
 
-t("sign out goes through the app and tells it", () =>
+// the app sends the waiting deletes and only then gives up the sign-in, so the screen must not end it first
+t("sign out goes one way, through the app", () =>
   withShell(async (h) => {
     await h.page.click(".sg-me");
     await h.page.click('.x7-acct [aria-label="Sign out"]');
-    assert.ok((await acts(h)).some((a) => a.a === "shell.signout"));
+    assert.deepEqual((await acts(h)).filter((a) => a.a === "shell.signout"), []);
     assert.deepEqual((await h.page.evaluate(() => window.__shell.actions)).filter((a) => a["type"] !== "history"), [{ type: "signout" }]);
   }));
 

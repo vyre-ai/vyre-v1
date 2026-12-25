@@ -324,3 +324,15 @@ test("a Space that never answers does not hold the start: the app opens and the 
   const u = desktopUpdates(tauri, () => new Promise(() => undefined))!;
   assert.equal((await u.startup(5)).phase, "checking");
 });
+
+test("one Space far behind does not keep a beta app old: it goes with the Space that runs the newer beta", () => {
+  const spaces = [at("Larkin", "2.0.1-beta.3"), at("Birch Law Firm", "1.0.0")];
+  assert.equal(followed("2.0.1-beta.1", spaces), "2.0.1-beta.3");
+  assert.equal(holdFor("2.0.1-beta.3", "2.0.1-beta.1", spaces), null);
+});
+
+test("with the next beta out, the app waits for the Space it is level with, not for the one far behind", () => {
+  const spaces = [at("Birch Law Firm", "1.0.0"), at("Larkin", "2.0.1-beta.3")];
+  assert.equal(followed("2.0.1-beta.3", spaces), null);
+  assert.equal(holdFor("2.0.1-beta.4", "2.0.1-beta.3", spaces), "Larkin has to update first. It still runs Vyre 2.0.1-beta.3.");
+});

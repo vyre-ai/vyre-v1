@@ -583,7 +583,7 @@ test("release: the jobs that build two-platform images make room and set up the 
   const text = (name: string) => rel.jobs.find((j) => j.name === name)!.text;
   for (const [name, steps] of [
     ["agent-images", ["docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"]],
-    ["package", ["Free disk space", "docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"]],
+    ["package", ["docker/setup-qemu-action@", "docker/setup-buildx-action@", "wait \"$cleared\"", "node scripts/release/cli.ts stage-chrome"]],
   ] as const) {
     const order = steps.map((x) => text(name).indexOf(x));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `${name}: ${order.join(", ")}`);
@@ -693,6 +693,18 @@ test("the Windows setup program reaches the release as VyreSetup.exe with a SHA-
   const ps1 = fs.readFileSync(path.resolve(dir, "../../scripts/install/windows/install.ps1"), "utf8");
   assert.match(ps1, /"\$ReleaseBase\/VyreSetup\.exe"/);
   assert.match(ps1, /"\$ReleaseBase\/SHA256SUMS"/);
+});
+
+test("the server package clears the disk while the app is exported, and both are done before the image is built", () => {
+  const pk = wf("release").jobs.find((j) => j.name === "package")!;
+  const clear = pk.text.indexOf("sudo rm -rf /usr/share/dotnet");
+  const started = pk.text.indexOf("cleared=$!");
+  const exported = pk.text.indexOf("node scripts/app-export.mjs");
+  const waited = pk.text.indexOf('wait "$cleared"');
+  const built = pk.text.indexOf("docker buildx bake -f images/vyred/docker-bake.hcl --push");
+  assert.ok(clear > 0 && clear < started, "clearing starts first and does not hold the export");
+  assert.ok(started < exported && exported < waited, "the export runs beside it, then the step waits for it");
+  assert.ok(waited < built, "the image has the room and the export");
 });
 
 test("the Windows leg proves the install end to end, and it blocks release the way the Mac leg does", () => {

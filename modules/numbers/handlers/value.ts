@@ -1,6 +1,6 @@
 // The number itself, and the numbers a person types in.
 import { countRule, dayOf } from "./count.ts";
-import { asker, codeOf, ensure, inForce, keyOf, opens, insider, managesSpace, removed, meaningOf, one, raise, requireAsker } from "../projections.ts";
+import { asker, codeOf, ensure, inForce, keyOf, opens, insider, managesSpace, removed, meaningOf, one, raise, requireAsker, seesMeanings } from "../projections.ts";
 import { validZone } from "../../../lib/zones.ts";
 import type { NumbersCtx } from "../projections.ts";
 
@@ -27,7 +27,7 @@ export async function value(ctx: NumbersCtx, input: { name: string; from?: strin
   const today = dayOf(ctx.now(), zone);
   const key = keyOf(input.name);
   const own = input.mine ? one(ctx.db, "SELECT * FROM numbers_personal WHERE key = ? AND person = ?", key, asker(ctx)) : undefined;
-  const row = own ?? inForce(ctx.db, key);
+  const row = own ?? (seesMeanings(ctx) ? inForce(ctx.db, key) : undefined);
   if (!row) {
     // a guest hears nothing of what is waiting
     const waiting = insider(ctx) && one(ctx.db, "SELECT name FROM numbers_suggestion WHERE key = ?", key);

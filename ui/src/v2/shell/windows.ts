@@ -23,7 +23,7 @@ export function headHtml(p: Pane, o: HeadOpts): string {
   const forum = p.conv && p.project && !two ? `<button class="ib" data-act="open-tool" data-k="forum" data-p="${esc(p.project)}" aria-label="Forum" title="Forum">${ic("forum")}</button>` : "";
   const title = p.conv
     ? ""
-    : `<span class="sg-ic x7-ic">${ic(p.icon)}</span><div class="sg-pt"><b>${esc(p.title)}</b>${p.state ? `<span>${esc(p.state)}</span>` : ""}</div>`;
+    : `<span class="sg-ic x7-ic">${ic(p.icon)}</span><div class="sg-pt"><b dir="auto">${esc(p.title)}</b>${p.state ? `<span>${esc(p.state)}</span>` : ""}</div>`;
   return `<div class="sg-ph" data-act="focus" data-id="${o.i}">${title}<span class="sp"></span>${forum}${work}${fs}${o.more ? btn("more", o.i, "more", "More", "x7-mb") : ""}${btn("shelve", o.i, "minus", "Minimise")}${btn("close", o.i, "close", "Close")}</div>`;
 }
 
@@ -33,11 +33,11 @@ export function capHtml(p: Project): string {
   const more = p.team.length - shown.length;
   const said = p.num ? `${p.num} ${p.of}` : (p.word ?? "");
   const spark = p.traj && p.traj.length > 1 ? sparkHtml(p.traj) : "";
-  return `<span class="x7-capslot"><button class="x7-cap vg" data-act="overview" data-id="${esc(p.id)}" aria-label="${esc(p.title)}" title="${esc(p.title)}, ${esc(said)}">${stackHtml(shown, 20)}${more > 0 ? `<span class="x7-capmore">+${more}</span>` : ""}<span class="x7-capx"><span class="x7-capnm"><b>${esc(p.title)}</b></span><span class="x7-capn">${esc(said)}</span><span class="x7-capt">${esc(p.trend)}</span>${spark ? `<span class="x7-caps">${spark}</span>` : ""}</span>${ic("down")}</button></span>`;
+  return `<span class="x7-capslot"><button class="x7-cap vg" data-act="overview" data-id="${esc(p.id)}" aria-label="${esc(p.title)}" title="${esc(p.title)}, ${esc(said)}">${stackHtml(shown, 20)}${more > 0 ? `<span class="x7-capmore">+${more}</span>` : ""}<span class="x7-capx"><span class="x7-capnm"><b dir="auto">${esc(p.title)}</b></span><span class="x7-capn">${esc(said)}</span><span class="x7-capt">${esc(p.trend)}</span>${spark ? `<span class="x7-caps">${spark}</span>` : ""}</span>${ic("down")}</button></span>`;
 }
 /** The pill of a chat that is not a project (a person, an agent, a group): its name, and nothing else that is not true of it. */
 export function chatCapHtml(p: Pane, i = 0): string {
-  const name = `<span class="x7-capx"><span class="x7-capnm"><b>${esc(p.title)}</b></span></span>`;
+  const name = `<span class="x7-capx"><span class="x7-capnm"><b dir="auto">${esc(p.title)}</b></span></span>`;
   // a title this person may change is a button; to anyone else it is plain text
   if (p.renamable) return `<span class="x7-capslot"><button class="x7-cap vg x7-retitle" data-act="retitle" data-id="${i}" aria-label="${esc(p.title)}" title="Rename">${name}</button></span>`;
   return `<span class="x7-capslot"><span class="x7-cap vg" role="img" aria-label="${esc(p.title)}">${name}</span></span>`;

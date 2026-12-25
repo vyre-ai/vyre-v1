@@ -1,4 +1,4 @@
-// Which chat a person has open right now, as their app last said. The app says it when it opens a chat and again every half minute while the chat stays open (sites.chat_viewing). An
+// Which chat a person has open right now, as their app last said (read by sites, for a published page, and by chat, for a tab an agent opens). The app says it when it opens a chat and again every half minute while the chat stays open (sites.chat_viewing). An
 // artifact an agent publishes in a turn that person asked is opened for them only while this says the chat is open; otherwise the card in the chat says Open. Memory only: a restart
 // forgets, and then a card is all that happens. Nothing here is kept, shown to anyone else, or about where the person is beyond "this chat is open for them".
 

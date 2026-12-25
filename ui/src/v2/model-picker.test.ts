@@ -100,3 +100,16 @@ test("lately used models are kept on the device, newest first", () => {
   usedModel("c");
   assert.deepEqual(recentModels(), []);
 });
+
+test("with no favourite named, the short list is the best of each company, not the start of the alphabet", () => {
+  const ids = ["amazon/nova-pro-v1", "anthropic/claude-3.5-haiku", "anthropic/claude-haiku-5.5", "anthropic/claude-opus-5.6", "anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash-lite", "google/gemini-3-pro", "mistralai/magistral-medium", "openai/gpt-4o-mini", "openai/gpt-5.2", "openai/gpt-5.2-mini", "x-ai/grok-4", "cohere/command-a"];
+  const models = ids.map((id) => ({ id, name: id.split("/")[1]!, provider: "openrouter" }));
+  const top = arrangeModels({ models, current: "mistralai/magistral-medium", recent: [], find: "", all: false }).top;
+  assert.deepEqual(top.slice(0, 5).map((r) => r.id), ["mistralai/magistral-medium", "anthropic/claude-opus-5.6", "openai/gpt-5.2", "google/gemini-3-pro", "x-ai/grok-4"]);
+});
+
+test("two models with one name say which company each is from", () => {
+  const models = [{ id: "openai/gpt-5", name: "GPT 5", provider: "openrouter" }, { id: "gpt-5", name: "GPT 5", provider: "custom-my-own-server" }, { id: "x", name: "X", provider: "openrouter" }];
+  assert.deepEqual(names(arrangeModels(look({ models, current: "x" })).top), ["X", "GPT 5 (OpenAI)", "GPT 5 (My own server)"]);
+  assert.equal(companyOf(models[1]!), "My own server");
+});

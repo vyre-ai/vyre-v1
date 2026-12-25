@@ -64,20 +64,29 @@ test("words changed after that Enter are not sent", async () => {
   room.destroy();
 });
 
-test("plus pressed before the chat is there opens its menu once it is", async () => {
+test("a menu pressed before the chat is there opens once it is", async () => {
   const { room, open } = held();
-  await room.act("pop", { kind: "plus" });
+  await room.act("pop", { kind: "model" });
   await open();
   assert.ok(room.state.pop, "the menu is open");
   room.destroy();
 });
 
-test("plus pressed twice early leaves it closed", async () => {
+test("a menu pressed twice early leaves it closed", async () => {
   const { room, open } = held();
-  await room.act("pop", { kind: "plus" });
-  await room.act("pop", { kind: "plus" });
+  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "model" });
   await open();
   assert.equal(room.state.pop, null);
+  room.destroy();
+});
+
+test("the plus pressed before the chat is there says why no file window opened", async () => {
+  const { room, open } = held();
+  await room.act("attach");
+  assert.equal(room.state.notice, "The chat is still opening.");
+  await open();
+  assert.equal(room.state.notice, null);
   room.destroy();
 });
 

@@ -62,8 +62,11 @@ function unpack(which: "old" | "new"): Package {
   fs.writeFileSync(path.join(dir, "try.yml"), `services:\n  vyred:\n    networks: [default, model]\nnetworks:\n  model:\n    external: true\n    name: ${modelNet}\n`);
   return { dir, version: fs.readFileSync(path.join(dir, "VERSION"), "utf8").trim() };
 }
-const compose = (p: Package, ...args: string[]): Promise<{ stdout: string }> =>
-  run("docker", ["compose", "-p", project, "--env-file", "compose.env", "-f", "compose.server.yml", "-f", "try.yml", ...args], { cwd: p.dir, maxBuffer: 64 << 20 });
+/** Goes off when the try is told to end: whatever Docker is still doing for a step is ended first, so nothing starts again behind the cleaning. */
+const halt = new AbortController();
+const compose = (p: Package, ...args: string[]): Promise<{ stdout: string }> => composeUntil(p, halt.signal, ...args);
+const composeUntil = (p: Package, signal: AbortSignal | undefined, ...args: string[]): Promise<{ stdout: string }> =>
+  run("docker", ["compose", "-p", project, "--env-file", "compose.env", "-f", "compose.server.yml", "-f", "try.yml", ...args], { cwd: p.dir, maxBuffer: 64 << 20, ...(signal ? { signal } : {}) });
 const freePort = (): Promise<number> =>
   new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -77,13 +80,16 @@ const port = await freePort();
 const bind = `127.${10 + (process.pid % 200)}.${(process.pid >> 8) % 250}.7`; // an address of this machine only, so ports 80 and 443 meet nobody else's
 const base = `http://127.0.0.1:${port}`;
 
-/** A network of its own for the stand-in, in the addresses kept for documentation (203.0.113.0/24): no real server has one, and the packaged server sees an endpoint on the internet, as a customer's is. */
+/** A network of its own for the stand-in, in 192.88.99.0/24: a retired range no real server has, and the packaged server sees an endpoint on the internet, as a customer's is. Not one of the three
+ * ranges kept for documentation: the sandbox tests use those, and a try left standing there made them fail for everybody (25 Dec 2026). */
+let netMade = false;
 function makeModelNet(): string {
   for (let i = 0; i < 32; i++) {
     const at = ((process.pid + i) % 32) * 8;
     try {
-      execFileSync("docker", ["network", "create", "--subnet", `203.0.113.${at}/29`, "--gateway", `203.0.113.${at + 1}`, modelNet], { stdio: "pipe" });
-      return `203.0.113.${at + 1}`;
+      execFileSync("docker", ["network", "create", "--subnet", `192.88.99.${at}/29`, "--gateway", `192.88.99.${at + 1}`, modelNet], { stdio: "pipe" });
+      netMade = true;
+      return `192.88.99.${at + 1}`;
     } catch (e) {
       if (!/overlap/i.test(String((e as { stderr?: unknown }).stderr))) throw e;
     }
@@ -177,6 +183,7 @@ async function step(what: string, f: () => Promise<unknown>): Promise<void> {
   const t = clock();
   const secs = (): string => `${((clock() - t) / 1000).toFixed(1).padStart(5)} s`;
   try {
+    halt.signal.throwIfAborted(); // told to end: no step begins behind the cleaning
     await f();
     console.log(`ok   ${secs()}  ${what}`);
   } catch (e) {
@@ -191,13 +198,19 @@ async function agentStep(what: string, f: () => Promise<unknown>): Promise<void>
   leftOut.push(what);
   console.log(`LEFT OUT     ${what} (no license)`);
 }
-async function clean(): Promise<void> {
+let cleaning: Promise<void> | undefined;
+/** Once, however many ask: the end of the walk, the time limit and a signal may come together. */
+const clean = (): Promise<void> => (cleaning ??= takeDown());
+async function takeDown(): Promise<void> {
+  halt.abort();
   await model?.close();
-  if (last && !process.argv.includes("--keep")) await compose(last, "down", "-v", "--remove-orphans", "-t", "5").catch((e: unknown) => console.log(`could not remove the try's server: ${String(e)}`));
-  if (!process.argv.includes("--keep")) {
-    await run("docker", ["network", "rm", modelNet]).catch((e: unknown) => console.log(`could not remove the try's network: ${String(e)}`));
-    fs.rmSync(work, { recursive: true, force: true });
-  } else console.log(`kept: ${work}, project ${project}, ${base}`);
+  if (process.argv.includes("--keep")) {
+    console.log(`kept: ${work}, project ${project}, ${base}`);
+    return;
+  }
+  if (last) await composeUntil(last, undefined, "down", "-v", "--remove-orphans", "-t", "5").catch((e: unknown) => console.log(`could not remove the try's server: ${String(e)}`));
+  if (netMade) await run("docker", ["network", "rm", modelNet]).catch((e: unknown) => console.log(`could not remove the try's network: ${String(e)}`));
+  fs.rmSync(work, { recursive: true, force: true });
 }
 async function serverLog(): Promise<void> {
   if (!last) return;
@@ -220,10 +233,12 @@ async function walk(): Promise<void> {
     old = unpack("old");
     fresh = unpack("new");
     console.log(`     from ${old.version} to ${fresh.version}`);
-    model = await startModel(makeModelNet());
+    last = old;
   });
   for (const p of [old, fresh]) await step(`the images of ${p.version} are here`, () => compose(p, "pull", "--policy", "missing", "-q"));
-  last = old;
+  await step("the stand-in model listens", async () => {
+    model = await startModel(makeModelNet());
+  });
   await step(`${old.version} starts`, () => up(old));
   await step("a person claims it and signs in", async () => {
     await claim(old);
@@ -277,6 +292,17 @@ async function walk(): Promise<void> {
   });
 }
 
+// stopped from outside, or the connection it was started over is gone: it still takes down what it started
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+  process.on(signal, () => {
+    console.log(`RED  stopped with ${signal}`);
+    void clean().finally(() => process.exit(1));
+  });
+for (const out of [process.stdout, process.stderr])
+  out.on("error", () => {
+    // nobody reads any more, so there is nobody to tell
+    void clean().finally(() => process.exit(1));
+  });
 const limit = setTimeout(() => {
   console.log(`RED  not done after ${LIMIT_MS / 60_000} minutes`);
   void serverLog().then(clean).finally(() => process.exit(1));
