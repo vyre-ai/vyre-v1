@@ -17,6 +17,6 @@ test("a daemon with the Vault boots with the engine host's budget door in place"
 
 test("the composition root wraps the engine host in withBudgetDoor and hands it the port", () => {
   const src = readFileSync(new URL("../host/src/daemon/daemon.ts", import.meta.url), "utf8");
-  assert.match(src, /engineSeam = withBudgetDoor\(createEngineHost\(/);
+  assert.match(src, /engineSeam = withBudgetDoor\(\s*createEngineHost\(/);
   assert.match(src, /stepBudget: \(stepBudgetPort \?\?= createStepBudgetPort\(/);
 });
