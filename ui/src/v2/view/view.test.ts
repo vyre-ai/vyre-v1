@@ -48,11 +48,20 @@ test("versions open in place, look at one, bring one back as a new version", asy
 test("the one composer speaks to the file: accept all, show version 2, anything else goes to the agent", async () => {
   const h = await open({ id: "pricing" });
   await h.ready();
-  assert.equal(await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("accept all")), true);
+  assert.equal(
+    await h.page.evaluate(() =>
+      (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("accept all"),
+    ),
+    true,
+  );
   assert.match(await text(h, ".sub"), /Nothing waits on you here/);
-  await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("show version 2"));
+  await h.page.evaluate(() =>
+    (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("show version 2"),
+  );
   assert.match(await text(h, ".lk"), /looking at version 2/);
-  await h.page.evaluate(() => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("make it shorter"));
+  await h.page.evaluate(() =>
+    (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say("make it shorter"),
+  );
   assert.match(await text(h, ".nt"), /has it and will say when it is done/);
   assert.ok((await h.log()).some((l) => l.v["type"] === "say"));
   await h.close();
@@ -154,19 +163,37 @@ test("scripts are off unless the host passes allowscripts; the file's data canno
   const on = await open({ id: "landing", start: ["allowscripts"] });
   await on.ready();
   assert.equal(await on.page.locator("iframe.hfx-fr").getAttribute("sandbox"), "allow-scripts");
-  assert.ok(((await on.page.locator("iframe.hfx-fr").getAttribute("srcdoc")) ?? "").includes("script-src 'unsafe-inline'"));
+  assert.ok(
+    ((await on.page.locator("iframe.hfx-fr").getAttribute("srcdoc")) ?? "").includes("script-src 'unsafe-inline'"),
+  );
   await on.close();
 });
 
 test("a frame address must be https, without sign-in, and not this computer or a private network", () => {
-  for (const ok of ["https://example.com/a", "https://sub.site.co/x?y=1", "https://8.8.8.8/"]) assert.equal(frameUrlOk(ok), true, ok);
-  for (const bad of ["http://example.com", "https://user:pw@example.com", "https://localhost/", "https://app.local/", "https://127.0.0.1/", "https://10.0.0.5/", "https://192.168.1.1/", "https://172.16.0.1/", "https://169.254.169.254/", "https://[::1]/", "https://intranet/", "javascript:alert(1)", "not a url"])
+  for (const ok of ["https://example.com/a", "https://sub.site.co/x?y=1", "https://8.8.8.8/"])
+    assert.equal(frameUrlOk(ok), true, ok);
+  for (const bad of [
+    "http://example.com",
+    "https://user:pw@example.com",
+    "https://localhost/",
+    "https://app.local/",
+    "https://127.0.0.1/",
+    "https://10.0.0.5/",
+    "https://192.168.1.1/",
+    "https://172.16.0.1/",
+    "https://169.254.169.254/",
+    "https://[::1]/",
+    "https://intranet/",
+    "javascript:alert(1)",
+    "not a url",
+  ])
     assert.equal(frameUrlOk(bad), false, bad);
 });
 
 /* ---------- the canvas ---------- */
 const pageOf = (h: Harness) => h.page.locator(".b");
-const say = (h: Harness, t: string) => h.page.evaluate((x) => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say(x), t);
+const say = (h: Harness, t: string) =>
+  h.page.evaluate((x) => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say(x), t);
 
 test("canvas: the calls page draws seven blocks that keep the kit's rules", async () => {
   const h = await open({ view: "page", id: "calls" });
@@ -240,7 +267,14 @@ test("canvas: the kit shows twelve specimens and the seven rules", async () => {
 });
 
 test("canvas rules, pure: widths, rows of three, titles of four words, a source", () => {
-  const b = (id: string, w: number, title = "Calls booked"): CBlock => ({ id, t: "number", w, title, src: "Leads", d: {} });
+  const b = (id: string, w: number, title = "Calls booked"): CBlock => ({
+    id,
+    t: "number",
+    w,
+    title,
+    src: "Leads",
+    d: {},
+  });
   assert.deepEqual(check([b("a", 4), b("b", 4), b("c", 4)]), []);
   assert.deepEqual(check([b("a", 5)]), ["a: width 5"]);
   assert.deepEqual(check([b("a", 3), b("b", 3), b("c", 3), b("d", 3)]), ["d: four blocks in a row"]);
@@ -250,7 +284,10 @@ test("canvas rules, pure: widths, rows of three, titles of four words, a source"
   assert.equal(arrangeSpec([b("a", 3)], "narrower", "a"), null, "a block cannot go below its smallest width");
   assert.equal(arrangeSpec([b("a", 12)], "wider", "a"), null, "nothing is wider than twelve");
   assert.equal(arrangeSpec(spec, "remove", "a")?.spec.length, 2);
-  assert.deepEqual(arrangeSpec(spec, "move", "a", "c", true)?.spec.map((x) => x.id), ["b", "c", "a"]);
+  assert.deepEqual(
+    arrangeSpec(spec, "move", "a", "c", true)?.spec.map((x) => x.id),
+    ["b", "c", "a"],
+  );
   assert.equal(askSpec(spec, "nothing the kit knows", {}, []), null);
 });
 

@@ -1,6 +1,6 @@
 // Show, Copy, Change and Delete on an item: offered only when the server says the caller may, and no value is on the page before Show.
-import { useSampleCast } from "../cast.ts";
-useSampleCast();
+import { showSampleCast } from "../cast.ts";
+showSampleCast();
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FakeEl, flush } from "./fakedom.ts";
@@ -12,17 +12,47 @@ const SECRET = "hunter2-" + "Q".repeat(12);
 type May = { reveal: boolean; change: boolean; delete: boolean };
 async function rig(may: May) {
   const base = createSampleData();
-  const acts: { a: string; input: Record<string, unknown> }[] = [], copied: string[] = [], timers: { ms: number; fn: () => void }[] = [];
+  const acts: { a: string; input: Record<string, unknown> }[] = [],
+    copied: string[] = [],
+    timers: { ms: number; fn: () => void }[] = [];
   const data: SurfaceCtx["data"] = {
     ...base,
     get: async (q, i) => (q === "vault.item" ? { may, fields: [{ key: "password", secret: true }] } : base.get(q, i)),
-    act: async (a, input) => { acts.push({ a, input: input as Record<string, unknown> }); return a === "vault.reveal" ? { ok: true, value: SECRET } : ["vault.change", "vault.delete", "vault.restore"].includes(a) ? { ok: true } : base.act(a, input); },
+    act: async (a, input) => {
+      acts.push({ a, input: input as Record<string, unknown> });
+      return a === "vault.reveal"
+        ? { ok: true, value: SECRET }
+        : ["vault.change", "vault.delete", "vault.restore"].includes(a)
+          ? { ok: true }
+          : base.act(a, input);
+    },
   };
   const el = new FakeEl();
-  const ctx: SurfaceCtx = { view: "vault", theme: "light", now: () => 0, later: (ms, fn) => { const t = { ms, fn }; timers.push(t); return () => { timers.splice(timers.indexOf(t), 1); }; }, start: [], data, copy: async (t) => { copied.push(await t); }, onAction: () => {}, onOpen: () => {} };
+  const ctx: SurfaceCtx = {
+    view: "vault",
+    theme: "light",
+    now: () => 0,
+    later: (ms, fn) => {
+      const t = { ms, fn };
+      timers.push(t);
+      return () => {
+        timers.splice(timers.indexOf(t), 1);
+      };
+    },
+    start: [],
+    data,
+    copy: async (t) => {
+      copied.push(await t);
+    },
+    onAction: () => {},
+    onOpen: () => {},
+  };
   const s = mount(el as unknown as HTMLElement, ctx);
   await flush();
-  const press = async (d: Record<string, string>) => { el.pressData(d); await flush(); };
+  const press = async (d: Record<string, string>) => {
+    el.pressData(d);
+    await flush();
+  };
   await press({ a: "toggle", id: "stripe" });
   return { el, s, acts, copied, timers, press };
 }
@@ -45,7 +75,8 @@ test("no value is on the page before Show; Show asks the server, and the value h
   assert.ok(r.el.innerHTML.includes(SECRET));
   const t = r.timers.find((x) => x.ms === 60_000);
   assert.ok(t, "a one minute timer");
-  t.fn(); await flush();
+  t.fn();
+  await flush();
   assert.ok(!r.el.innerHTML.includes(SECRET));
 });
 

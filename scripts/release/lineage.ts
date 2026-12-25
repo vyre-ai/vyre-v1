@@ -1,4 +1,4 @@
-// Lineage of a release tag (the patch fast lane): a tag whose commit is not on main must be the next patch of the newest published stable release and sit on origin/hotfix/<tag>.
+// Lineage of a release tag (the patch fast lane): a tag whose commit is not on main must be the next patch of the newest published stable release, or a beta or rc of it, and sit on origin/hotfix/<tag>.
 const STABLE = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 export function nextPatchTag(tag: string): string | null {
@@ -29,7 +29,11 @@ export function lineage(f: LineageFacts): string[] {
   if (f.prev === null) return ["there is no published stable release for this commit to descend from"];
   const out: string[] = [];
   if (!f.prevIsAncestor) out.push(`the newest published stable release ${f.prev} is not an ancestor of this commit`);
-  if (nextPatchTag(f.prev) !== f.tag)
+  const next = nextPatchTag(f.prev);
+  if (
+    next === null ||
+    (f.tag !== next && !(f.tag.startsWith(next) && /^-(beta|rc)\.\d+$/.test(f.tag.slice(next.length))))
+  )
     out.push(`${f.tag} is not the next patch after ${f.prev} (${nextPatchTag(f.prev) ?? "none"})`);
   if (!f.onHotfixBranch) out.push(`this commit is not on origin/hotfix/${f.tag}`);
   return out;

@@ -27,5 +27,7 @@
   "modules/settings/handlers/contact.ts#contactVerifyStart": "the send counter (settings_contact_sent) counts the attempt it refuses; a code that could not be sent is deleted before the refusal",
   "modules/settings/handlers/contact.ts#contactVerifyConfirm": "the wrong-code count must survive the refusal (it ends the code after the tries run out); a changed, expired or used-up code is dropped before its refusal, and every refusal emits settings.contact_code_failed",
   "modules/github/handlers/me.ts#again": "marks the person's GitHub connection as needing a reconnect and then refuses with provider.auth_failed; the mark must survive the refusal, it is how Settings knows to ask them to connect again. The one-line layout hid this until the 13 Nov format.",
-  "modules/engine/handlers/rewind.ts#go": "the \"going back\" row is written BEFORE the files move on purpose (a crash must leave a record with Undo); when the chat step after the restore fails the call refuses with the plain words and the row stays, listed as interrupted with Undo"
+  "modules/engine/handlers/rewind.ts#go": "the \"going back\" row is written BEFORE the files move on purpose (a crash must leave a record with Undo); when the chat step after the restore fails the call refuses with the plain words and the row stays, listed as interrupted with Undo",
+  "modules/identity/handlers/scan.ts#scanClaim": "single-use claim: the conditional UPDATE changes no row when it refuses",
+  "modules/kits/handlers/install.ts#applyChanges": "records what stayed: an added item whose undo failed is written to the ledger before the failure is told, so trying again can finish"
 }

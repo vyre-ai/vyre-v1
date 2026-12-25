@@ -83,7 +83,8 @@ function save(list: Unsent[]): boolean {
   }
 }
 
-export const unsent = (thread: string, me: string): Unsent[] => all().filter((e) => e.thread === thread && e.me === me && !e.held);
+export const unsent = (thread: string, me: string): Unsent[] =>
+  all().filter((e) => e.thread === thread && e.me === me && !e.held);
 export const forget = (key: string): void => void save(all().filter((e) => e.key !== key));
 
 /** The words for the box: one message that did not get through, or waited too long to send by itself. It stays kept. */
@@ -98,19 +99,25 @@ export const keep = (e: Unsent): boolean => save([...all().filter((x) => x.key !
 
 /** True while the same words to the same chat are still on their way: with the words left in the box, a second press must not say them twice. */
 export const onItsWay = (e: Unsent): boolean =>
-  all().some((x) => x.key !== e.key && going.has(x.key) && x.me === e.me && x.text === e.text && (!e.thread || x.thread === e.thread));
+  all().some(
+    (x) =>
+      x.key !== e.key && going.has(x.key) && x.me === e.me && x.text === e.text && (!e.thread || x.thread === e.thread),
+  );
 
-export const newKey = (): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+export const newKey = (): string =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** words that did not get through: they are in the box, and stay on this device until they are sent or deleted */
-const waiting = (box: string, me: string): Unsent[] => all().filter((e) => (e.thread === box || e.from === box) && e.me === me && e.held);
+const waiting = (box: string, me: string): Unsent[] =>
+  all().filter((e) => (e.thread === box || e.from === box) && e.me === me && e.held);
 /** What a box holds: one waiting message, its own before one from elsewhere. Two joined would be sent as a new third, and one of them may already have arrived. */
 const shown = (box: string, me: string): Unsent | undefined => {
   const all = waiting(box, me);
   return all.find((e) => (e.from ?? e.thread) === box) ?? all[0];
 };
 /** The same words waiting in this box: sending them again is the same message. */
-export const again = (me: string, box: string, text: string): Unsent | undefined => waiting(box, me).find((e) => e.text === text);
+export const again = (me: string, box: string, text: string): Unsent | undefined =>
+  waiting(box, me).find((e) => e.text === text);
 /** Words that also wait in another box (typed on Home, sent from the chat) stay one message there, so that box hears when it arrives. */
 export const alsoIn = (me: string, box: string, text: string): Pick<Unsent, "from"> => {
   const from = again(me, box, text)?.from;
@@ -165,7 +172,7 @@ export async function resend(me: string, now: number, post: (e: Unsent) => Promi
       (ok) => ok,
       () => false,
     );
-    if (arrived) forget(e.key), arrivedNow(e);
+    if (arrived) (forget(e.key), arrivedNow(e));
     going.delete(e.key);
   }
 }

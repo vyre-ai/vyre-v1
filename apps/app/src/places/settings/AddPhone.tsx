@@ -91,6 +91,7 @@ function Digits({ phase, onType }: { phase: Extract<Phase, { kind: "number" }>; 
       <Avatar kind="assistant" name="Assistant" size={64} state="waiting" />
       <Text style={s.line}>Type the number your iPhone shows.</Text>
       <View style={s.digits}>
+        {/* ui-rows-lint: not a list (the two boxes of a two-digit number) */}
         {[0, 1].map((i) => (
           <View key={i} style={[s.box, i === Math.min(phase.digits.length, 1) && s.boxOn]}>
             <Text style={s.digit}>{phase.digits[i] ?? ""}</Text>
@@ -190,7 +191,14 @@ const s = StyleSheet.create({
   small: { fontSize: 12.5, textAlign: "center", color: "var(--ink-3)" as string, fontVariant: ["tabular-nums"] },
   error: { fontSize: 12.5, textAlign: "center", color: "var(--danger)" as string },
   strong: { fontWeight: "600", color: "var(--ink)" as string },
-  bar: { alignSelf: "stretch", height: 3, marginHorizontal: 40, borderRadius: 2, overflow: "hidden", backgroundColor: "var(--line)" as string },
+  bar: {
+    alignSelf: "stretch",
+    height: 3,
+    marginHorizontal: 40,
+    borderRadius: 2,
+    overflow: "hidden",
+    backgroundColor: "var(--line)" as string,
+  },
   barLeft: { height: 3, backgroundColor: "var(--ink)" as string },
   digits: { flexDirection: "row", gap: 10 },
   box: {

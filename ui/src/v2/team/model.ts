@@ -56,7 +56,15 @@ export async function loadEveryone(data: SurfaceData): Promise<Everyone> {
     .filter((p) => (p.kind ?? "person") === "person" && !agents.has(p.id) && !out.some((x) => x.id === p.id))
     .map((p) => ({ id: p.id, name: p.name, ...(owners.has(p.id) ? { owner: true } : {}) }))
     .concat(out.map((p) => ({ id: p.id, name: p.name, suspended: true })));
-  return { members, people, me: me.id ?? "", admin: /^(owner|admin)$/i.test(account.role ?? ""), asks: asks?.asks ?? null, busy: busy.chats ?? [], autos };
+  return {
+    members,
+    people,
+    me: me.id ?? "",
+    admin: /^(owner|admin)$/i.test(account.role ?? ""),
+    asks: asks?.asks ?? null,
+    busy: busy.chats ?? [],
+    autos,
+  };
 }
 
 /** A chat with its project named and what waits in it. */
@@ -78,5 +86,11 @@ export async function loadSheet(data: SurfaceData, id: string): Promise<Sheet> {
     orElse<{ asks?: { thread: string; text: string }[] }>(data.get("team.asks", {}), {}),
   ]);
   if (!who) throw new Error("no profile");
-  return { who: who as Profile, lines: lines.lines ?? [], skills: skills.skills ?? [], taught: taught.lines ?? [], chats: (chats.chats ?? []).map((c) => placed(c, projects.names ?? {}, asks.asks ?? [])) };
+  return {
+    who: who as Profile,
+    lines: lines.lines ?? [],
+    skills: skills.skills ?? [],
+    taught: taught.lines ?? [],
+    chats: (chats.chats ?? []).map((c) => placed(c, projects.names ?? {}, asks.asks ?? [])),
+  };
 }

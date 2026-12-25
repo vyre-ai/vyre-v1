@@ -30,7 +30,9 @@ const changed = (ctx: TvCtx, id: string): void => void ctx.emit("tv.changed", id
 
 export async function code(ctx: TvCtx, input: { from?: string }) {
   onlyHost(ctx);
-  const open = ctx.db.all("SELECT id, code, house FROM tv_screen WHERE paired_by IS NULL ORDER BY made, rowid") as Array<{
+  const open = ctx.db.all(
+    "SELECT id, code, house FROM tv_screen WHERE paired_by IS NULL ORDER BY made, rowid",
+  ) as Array<{
     id: string;
     code: string;
     house: string;
@@ -70,9 +72,15 @@ export async function pair(ctx: TvCtx, input: { code: string }) {
   const [row] = ctx.db.all("SELECT id FROM tv_screen WHERE code = ? AND paired_by IS NULL", typed) as Array<{
     id: string;
   }>;
-  if (!row) return raise(ctx, "validation.not_found", "That code is not on any TV. Read it again, or start the TV again.");
+  if (!row)
+    return raise(ctx, "validation.not_found", "That code is not on any TV. Read it again, or start the TV again.");
   // the code is spent: it is wiped as the TV is let in
-  ctx.db.run("UPDATE tv_screen SET code = '', paired_by = ?, paired_at = ? WHERE id = ?", ctx.principal.id, ctx.now(), row.id);
+  ctx.db.run(
+    "UPDATE tv_screen SET code = '', paired_by = ?, paired_at = ? WHERE id = ?",
+    ctx.principal.id,
+    ctx.now(),
+    row.id,
+  );
   ctx.emit("tv.paired", row.id, { id: row.id });
   await shareLists(ctx, [row.id]);
   changed(ctx, row.id);
@@ -88,14 +96,22 @@ export async function screen(ctx: TvCtx, input: { secret: string }) {
   if (!row) return { state: "off" as const };
   if (!row.paired_by) return { state: "waiting" as const };
   // whoever let it in is asked about again every time: a TV does not outlive their right to show it
-  const still = ctx.mayAll?.([row.paired_by], { perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space });
-  return still === true ? { state: "on" as const, by: row.paired_by, as: tvService(row.id) } : { state: "off" as const };
+  const still = ctx.mayAll?.(
+    [row.paired_by],
+    { perm: "policy.manage", level: "manage" },
+    { type: "space", id: ctx.space },
+  );
+  return still === true
+    ? { state: "on" as const, by: row.paired_by, as: tvService(row.id) }
+    : { state: "off" as const };
 }
 
 export async function screens(ctx: TvCtx) {
   requireAdminPress(ctx);
   sweep(ctx);
-  const rows = ctx.db.all("SELECT id, paired_at FROM tv_screen WHERE paired_by IS NOT NULL ORDER BY paired_at, id") as Array<{
+  const rows = ctx.db.all(
+    "SELECT id, paired_at FROM tv_screen WHERE paired_by IS NOT NULL ORDER BY paired_at, id",
+  ) as Array<{
     id: string;
     paired_at: number;
   }>;
@@ -105,8 +121,9 @@ export async function screens(ctx: TvCtx) {
 export async function stop(ctx: TvCtx, input: { id: string }) {
   requireAdminPress(ctx);
   ensure(ctx.db);
-  if (!ctx.db.run("DELETE FROM tv_screen WHERE id = ? AND paired_by IS NOT NULL", input.id).changes)
+  if (!ctx.db.all("SELECT 1 FROM tv_screen WHERE id = ? AND paired_by IS NOT NULL", input.id).length)
     return raise(ctx, "validation.not_found", "That TV is already off.");
+  ctx.db.run("DELETE FROM tv_screen WHERE id = ?", input.id);
   await ctx.call("access.tv_lists", { screenId: input.id, lists: [] });
   ctx.emit("tv.stopped", input.id, { id: input.id });
   changed(ctx, input.id);

@@ -3,7 +3,17 @@ import type { SampleHelpers, SampleSet } from "../provider/types.ts";
 import type { Line, Member, Profile } from "./queries.ts";
 
 const T = Date.UTC(2026, 11, 17, 9, 0, 0);
-const member = (id: string, name: string, role: string, o: Partial<Member> = {}): Member => ({ id, name, role, face: `f.${id}`, ownerId: id === "otto" ? "usr_priya" : "usr_jordan", status: "asleep", outside: false, assistant: false, ...o });
+const member = (id: string, name: string, role: string, o: Partial<Member> = {}): Member => ({
+  id,
+  name,
+  role,
+  face: `f.${id}`,
+  ownerId: id === "otto" ? "usr_priya" : "usr_jordan",
+  status: "asleep",
+  outside: false,
+  assistant: false,
+  ...o,
+});
 
 interface World {
   members: Member[];
@@ -49,7 +59,12 @@ const ok = { ok: true } as const;
 
 export const sample: SampleSet = {
   "session.me": { id: "usr_jordan", name: "Jordan" },
-  "team.active": { people: [{ id: "usr_jordan", name: "Jordan", owner: true }, { id: "usr_priya", name: "Priya", owner: false }] },
+  "team.active": {
+    people: [
+      { id: "usr_jordan", name: "Jordan", owner: true },
+      { id: "usr_priya", name: "Priya", owner: false },
+    ],
+  },
   "team.suspended": (_i, h) => ({ people: world(h).out.map((id) => ({ id, name: "Priya", owner: false })) }),
   "team.suspend": (i, h) => (world(h).out.push(idOf(i)), ok),
   "team.letback": (i, h) => ((world(h).out = world(h).out.filter((x) => x !== idOf(i))), ok),
@@ -67,7 +82,10 @@ export const sample: SampleSet = {
     vaultKeys: idOf(i) === "mira" ? ["Mail"] : [],
   }),
   "team.lines": (i, h) => ({ lines: (world(h).lines[idOf(i)] ?? []).map((l) => ({ ...l })) }),
-  "team.skills": (i) => ({ skills: idOf(i) === "mira" ? [{ name: "Clinic emails", summary: "Writes the first email to a clinic.", own: true }] : [] }),
+  "team.skills": (i) => ({
+    skills:
+      idOf(i) === "mira" ? [{ name: "Clinic emails", summary: "Writes the first email to a clinic.", own: true }] : [],
+  }),
   "team.models": { models: [{ id: "claude-sonnet-5-5" }, { id: "claude-opus-5-5" }] },
   "team.model": (i, h) => ((world(h).model[idOf(i)] = (i as { model: string }).model), ok),
   "team.taught": (i, h) => ({ lines: [...(world(h).taught[idOf(i)] ?? [])] }),
@@ -75,22 +93,75 @@ export const sample: SampleSet = {
     chats:
       idOf(i) === "mira"
         ? [
-            { id: "t_main", title: "Mira", line: "Morning. Three things for today", at: T - 10 * 60_000, working: false, main: true, shared: false, with: [] },
-            { id: "t_emails", title: "Version 3 of the clinic email", line: "Ready for your OK", at: T - 40 * 60_000, working: false, main: false, shared: false, with: [], projectId: "p_clinics" },
-            { id: "t_list", title: "Clinics to write to", line: "Adding the last twenty", at: T - 3 * 3600_000, working: true, main: false, shared: false, with: [] },
-            { id: "t_price", title: "What to charge", line: "Priya: lower for the first ten", at: T - 5 * 3600_000, working: false, main: false, shared: true, with: ["usr_priya"] },
+            {
+              id: "t_main",
+              title: "Mira",
+              line: "Morning. Three things for today",
+              at: T - 10 * 60_000,
+              working: false,
+              main: true,
+              shared: false,
+              with: [],
+            },
+            {
+              id: "t_emails",
+              title: "Version 3 of the clinic email",
+              line: "Ready for your OK",
+              at: T - 40 * 60_000,
+              working: false,
+              main: false,
+              shared: false,
+              with: [],
+              projectId: "p_clinics",
+            },
+            {
+              id: "t_list",
+              title: "Clinics to write to",
+              line: "Adding the last twenty",
+              at: T - 3 * 3600_000,
+              working: true,
+              main: false,
+              shared: false,
+              with: [],
+            },
+            {
+              id: "t_price",
+              title: "What to charge",
+              line: "Priya: lower for the first ten",
+              at: T - 5 * 3600_000,
+              working: false,
+              main: false,
+              shared: true,
+              with: ["usr_priya"],
+            },
           ]
         : [],
   }),
   "team.waiting": { asking: false },
   "team.projects": { names: { p_clinics: "Clinic outreach" } },
-  "team.asks": (_i, h) => ({ asks: world(h).members.some((m) => m.id === "mira") ? [{ thread: "t_emails", text: "Send version 3 to 40 clinics?" }, { thread: "", text: "Publish the price page?", by: "otto", kind: "approve" }] : [] }),
+  "team.asks": (_i, h) => ({
+    asks: world(h).members.some((m) => m.id === "mira")
+      ? [
+          { thread: "t_emails", text: "Send version 3 to 40 clinics?" },
+          { thread: "", text: "Publish the price page?", by: "otto", kind: "approve" },
+        ]
+      : [],
+  }),
   "team.busy": { chats: [{ title: "Clinics to write to", agents: ["mira"] }] },
   "team.autos": { on: 12, more: false },
   "team.main": (i) => ({ threadId: idOf(i) === "mira" ? "t_main" : `t_main_${idOf(i)}` }),
   "team.post": ok,
-  "team.join_line": { url: "https://northwind.example/mcp", claudeCode: "claude mcp add --transport http vyre https://northwind.example/mcp" },
-  "team.draft": (i) => ({ role: "Developer", team: "Dev", instructions: `Reviews changes and fixes bugs. ${(i as { sentence: string }).sentence}`, drafted: true, similar: [] }),
+  "team.join_line": {
+    url: "https://northwind.example/mcp",
+    claudeCode: "claude mcp add --transport http vyre https://northwind.example/mcp",
+  },
+  "team.draft": (i) => ({
+    role: "Developer",
+    team: "Dev",
+    instructions: `Reviews changes and fixes bugs. ${(i as { sentence: string }).sentence}`,
+    drafted: true,
+    similar: [],
+  }),
   "team.create": (i, h) => {
     const n = i as { name: string; role: string; team?: string };
     const w = world(h);
@@ -106,7 +177,7 @@ export const sample: SampleSet = {
     if (l) l.asks = asks;
     return ok;
   },
-  "team.teach": (i, h) => (((world(h).taught[idOf(i)] ??= []).push((i as { line: string }).line)), ok),
+  "team.teach": (i, h) => ((world(h).taught[idOf(i)] ??= []).push((i as { line: string }).line), ok),
   "team.forget": (i, h) => {
     const w = world(h);
     w.taught[idOf(i)] = (w.taught[idOf(i)] ?? []).filter((l) => l !== (i as { line: string }).line);

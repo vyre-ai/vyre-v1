@@ -8,7 +8,6 @@ import type { Data, Tab, Ui } from "./view.ts";
 
 type View = "tile" | "goal" | "plan";
 
-
 /** Fold keys that `open=<key>` opens in both the goal pane and the plan. */
 const ALL_FOLDS = ["learned", "exact", "spent", "report", "ladder"];
 
@@ -31,7 +30,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   // a read the product cannot answer yet is null: the goal itself is what must be there; the rest draws as empty
   const ready = (): Data | null =>
     data.snap
-      ? ({ ...data, now: ctx.now(), pieces: data.pieces ?? [], notes: data.notes ?? {}, board: data.board ?? { facts: [], decisions: [], questions: [] }, act: data.act ?? [] } as Data)
+      ? ({
+          ...data,
+          now: ctx.now(),
+          pieces: data.pieces ?? [],
+          notes: data.notes ?? {},
+          board: data.board ?? { facts: [], decisions: [], questions: [] },
+          act: data.act ?? [],
+        } as Data)
       : null;
 
   /* ---------- start tokens ---------- */
@@ -80,7 +86,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   /** Start, Pause, Carry on, the budget and the number say why when they are refused; every other action is put right by the read that follows. */
-  const control = async (name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number", input: Record<string, unknown> = {}): Promise<void> => {
+  const control = async (
+    name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number",
+    input: Record<string, unknown> = {},
+  ): Promise<void> => {
     ui.notice = "";
     try {
       await ctx.data.act(name, { id: id(), ...input });
@@ -98,7 +107,13 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     "goal.board": (v) => (data.board = v as Board),
     "goal.activity": (v) => (data.act = v as ActRow[]),
   };
-  const names = (): string[] => ["goal.snap", "goal.pieces", "goal.notes", "goal.board", ...(ui.tab === "activity" ? ["goal.activity"] : [])];
+  const names = (): string[] => [
+    "goal.snap",
+    "goal.pieces",
+    "goal.notes",
+    "goal.board",
+    ...(ui.tab === "activity" ? ["goal.activity"] : []),
+  ];
 
   async function reload(): Promise<void> {
     if (!alive) return;
@@ -108,7 +123,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         try {
           const v = await ctx.data.get(q, { id: g });
           if (alive && g === id()) apply[q]!(v);
-        } catch { // standard-ok: a failed read keeps what was shown
+        } catch {
+          // standard-ok: a failed read keeps what was shown
         }
       }),
     );
@@ -119,7 +135,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         await ctx.data.act("goal.assign", { id: g, piece: "follow", to: data.snap.owner });
         const v = await ctx.data.get("goal.pieces", { id: g });
         if (alive) data.pieces = v as Piece[];
-      } catch { // standard-ok: the token is a test affordance; a failure leaves the plan as read
+      } catch {
+        // standard-ok: the token is a test affordance; a failure leaves the plan as read
       }
     }
     // only while it still waits for money: a window brought back later opens as it always does
@@ -152,7 +169,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const act = async (name: string, input: Record<string, unknown>): Promise<void> => {
     try {
       await ctx.data.act(name, { id: id(), ...input });
-    } catch { // standard-ok: a failed action is followed by a read that puts back what is true
+    } catch {
+      // standard-ok: a failed action is followed by a read that puts back what is true
     }
     await reload();
   };
@@ -186,8 +204,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         ui.tab = "plan";
         draw();
       }
-    }
-    else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
+    } else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
     else if (a === "check") {
       const i = Number(k);
       if (b.dataset.scope === "plan") {
@@ -257,7 +274,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const number = ui.budEdit === "number";
     const v = number ? typedNumber(i.value) : typedDollars(i.value);
     ui.budEdit = "";
-    ui.notice = save && v === null && i.value.trim() ? (number ? "That is not a number. Type one like 3." : "That is not an amount. Type one like 20.") : "";
+    ui.notice =
+      save && v === null && i.value.trim()
+        ? number
+          ? "That is not a number. Type one like 3."
+          : "That is not an amount. Type one like 20."
+        : "";
     if (number) {
       if (save && v !== null) void control("goal.number", { value: v });
       return draw();

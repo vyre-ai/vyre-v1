@@ -147,6 +147,8 @@ test("the title bar says what changed and Undo undoes it: Records board, Notes, 
       await p.getByTestId("lane-lead").waitFor({ timeout: 30_000 });
     };
     const moveOne = async (p: typeof page): Promise<void> => {
+      // the columns are drawn before their cards arrive: keys pressed then move nothing, so wait for the card a person would be looking at
+      await p.getByTestId("lane-lead").getByText("Harbor Co").waitFor({ timeout: 30_000 });
       await p.evaluate(() => {
         const e = document.querySelector<HTMLElement>("[data-testid=board-sheet]")!;
         e.tabIndex = 0;

@@ -14,7 +14,9 @@ async function world() {
   const h = harness();
   await provisionAccount(h.anon, P);
   const signIn = async (deviceClass: "desktop" | "web" | "phone" | "extension" | "daemon" = MAC.deviceClass) => {
-    const s = (await handlers["identity.sign_in"](h.anon, { username: "maya", password: P.secret, ...MAC, deviceClass })).session!;
+    const s = (
+      await handlers["identity.sign_in"](h.anon, { username: "maya", password: P.secret, ...MAC, deviceClass })
+    ).session!;
     return h.as(P.personId, { id: s.sessionId, deviceId: s.deviceId });
   };
   const computer = await signIn();
@@ -167,7 +169,11 @@ test("only a computer shows a picture or a code: a phone, an extension or a daem
     const at = await w.signIn(kind);
     await assert.rejects(w.start(at), (e) => codeOf(e) === "permission.no_grant", kind);
     for (const purpose of ["app", "extension", "daemon"] as const)
-      await assert.rejects(handlers["identity.pair_create"](at, { purpose }), (e) => codeOf(e) === "permission.no_grant", `${kind} ${purpose}`);
+      await assert.rejects(
+        handlers["identity.pair_create"](at, { purpose }),
+        (e) => codeOf(e) === "permission.no_grant",
+        `${kind} ${purpose}`,
+      );
   }
   const browser = await w.signIn("web");
   assert.ok((await w.start(browser)).secret);
@@ -202,7 +208,12 @@ test("a phone's name is one short line, whatever it sends", async () => {
   const long = (await named(`Vyre support ${"asks you to press yes ".repeat(20)}`))[0]!;
   assert.ok(long.length <= 40, long);
   assert.deepEqual(await named("\u200b\u2060\n "), [undefined, "Phone"]);
-  await handlers["identity.sign_in"](w.h.anon, { username: "maya", password: P.secret, deviceName: `Mac\n${"x".repeat(300)}`, deviceClass: "desktop" });
+  await handlers["identity.sign_in"](w.h.anon, {
+    username: "maya",
+    password: P.secret,
+    deviceName: `Mac\n${"x".repeat(300)}`,
+    deviceClass: "desktop",
+  });
   const typed = w.h.registered.at(-1)!.name;
   assert.ok(typed.startsWith("Mac x") && typed.length <= 80, "the list of devices too");
 });
@@ -215,5 +226,8 @@ test("an old scan is cleared away a day later, a finished one too", async () => 
   await w.phone(mine).collect(scan.scanId);
   w.h.advance(26 * 3_600_000);
   const fresh = await w.start();
-  assert.deepEqual((w.h.db.all("SELECT id FROM identity_scans") as { id: string }[]).map((r) => r.id), [fresh.scanId]);
+  assert.deepEqual(
+    (w.h.db.all("SELECT id FROM identity_scans") as { id: string }[]).map((r) => r.id),
+    [fresh.scanId],
+  );
 });

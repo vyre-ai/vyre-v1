@@ -32,10 +32,17 @@ test("the tile opens the goal", async () => {
 test("the overview reads each objective against its target, the threads, what waits, what needs a person and the money", async () => {
   const r = await rig("goal");
   const h = r.html();
-  assert.match(h, /<dt>Progress<\/dt><dd><p>Read from the calendar\.<\/p>/, "the big number says 3 of 10, so it is not said twice");
+  assert.match(
+    h,
+    /<dt>Progress<\/dt><dd><p>Read from the calendar\.<\/p>/,
+    "the big number says 3 of 10, so it is not said twice",
+  );
   assert.equal(h.split("calls booked").length - 1, 1);
   assert.match(h, /<b>7\.9% of emails replied<\/b> \(19 of 240\), read from Instantly\. The line is 5%\./);
-  assert.match(h, /Sage is checking 94 new emails, step 6 of 10\. Otto is reading version 3 of the email, step 2 of 5\./);
+  assert.match(
+    h,
+    /Sage is checking 94 new emails, step 6 of 10\. Otto is reading version 3 of the email, step 2 of 5\./,
+  );
   assert.match(h, /Mira’s follow-ups are waiting for this Mac, 59 to go\./);
   assert.match(h, /You: 3 decisions\. Version 3 holds Mira\./);
   assert.match(h, /<dt>Spent<\/dt>/);
@@ -82,7 +89,11 @@ test("the funnel, an agent and an automation open where the prototype opens them
   await r.press("app", "replies");
   await r.press("agent", "mira");
   await r.press("open", "automations");
-  assert.deepEqual(r.opens, [{ kind: "app", id: "outreach", view: "replies" }, { kind: "agent", id: "mira" }, { kind: "tool", id: "automations" }]);
+  assert.deepEqual(r.opens, [
+    { kind: "app", id: "outreach", view: "replies" },
+    { kind: "agent", id: "mira" },
+    { kind: "tool", id: "automations" },
+  ]);
   r.unmount();
 });
 
@@ -109,7 +120,12 @@ test("an agent's notes open read only, and saying something to the agent sends i
   assert.match(r.html(), /Written by Mira for this goal\. You can read them, not edit them\./);
   assert.match(r.html(), /Tried subject A against B on 300 sends each/);
   await r.press("say", "mira", { i: "0" });
-  assert.deepEqual(r.actions.at(-1), { type: "say", to: "mira", about: "Tried subject A against B on 300 sends each. Expect A to keep winning until version 3 goes out. When it arrives, try it on the first 40 sends, not all 120." });
+  assert.deepEqual(r.actions.at(-1), {
+    type: "say",
+    to: "mira",
+    about:
+      "Tried subject A against B on 300 sends each. Expect A to keep winning until version 3 goes out. When it arrives, try it on the first 40 sends, not all 120.",
+  });
   assert.match(r.html(), /Sent to Mira/);
   r.unmount();
 });
@@ -146,12 +162,21 @@ test("dark mode is the host element's data-theme", async () => {
 test("text from data never becomes markup", async () => {
   const sample = makeSample();
   const base = sample["goal.snap"] as () => GoalSnap;
-  sample["goal.snap"] = () => ({ ...base(), sentence: "<img src=x onerror=alert(1)>", names: { ...base().names, mira: "<b>Mira</b>" } });
+  sample["goal.snap"] = () => ({
+    ...base(),
+    sentence: "<img src=x onerror=alert(1)>",
+    names: { ...base().names, mira: "<b>Mira</b>" },
+  });
   const pieces = sample["goal.pieces"] as () => { title: string }[];
   const p = pieces();
   p[0]!.title = "<script>alert(1)</script>";
   sample["goal.pieces"] = () => p;
-  for (const [view, start] of [["tile", []], ["goal", []], ["goal", ["tab=plan"]], ["goal", ["tab=board"]]] as [string, string[]][]) {
+  for (const [view, start] of [
+    ["tile", []],
+    ["goal", []],
+    ["goal", ["tab=plan"]],
+    ["goal", ["tab=board"]],
+  ] as [string, string[]][]) {
     const r = await rig(view, start, "light", createSampleProvider(sample));
     assert.doesNotMatch(r.html(), /<img|<script|<b>Mira<\/b>/, `${view} ${start.join(",")}`);
     r.unmount();

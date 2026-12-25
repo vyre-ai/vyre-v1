@@ -82,5 +82,8 @@ test("a channel is never asked for as a chat: the server only refuses it, one ro
     () => undefined,
   ).thread("chn_1");
   assert.deepEqual(acted, [{ t: "chat", threadId: "chn_1" }]);
-  assert.equal(s.calls.some((c) => c.cap === "threads.get"), false);
+  assert.equal(
+    s.calls.some((c) => c.cap === "threads.get"),
+    false,
+  );
 });

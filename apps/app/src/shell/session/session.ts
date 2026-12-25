@@ -700,7 +700,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   };
 
   // every click that opens something goes through this one door, and reach decides: the Console page or the item must be one this person can open (shell/reach/target.ts)
-  const links = createLinkPolicy({ call: (cap, input) => shared.read(cap, input), ...(o.notice ? { flash: o.notice } : {}) });
+  const links = createLinkPolicy({
+    call: (cap, input) => shared.read(cap, input),
+    ...(o.notice ? { flash: o.notice } : {}),
+  });
   const judging: Judge = {
     links,
     viewer: () => ({ id: me.id, spaceId: space.id, ...(livePerms ? { perms: livePerms } : {}) }),

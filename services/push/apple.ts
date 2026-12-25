@@ -29,7 +29,11 @@ async function bearer(key: string, keyId: string, team: string, now: number): Pr
   const signing = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const head = toB64url(text.encode(JSON.stringify({ alg: "ES256", kid: keyId })));
   const claims = toB64url(text.encode(JSON.stringify({ iss: team, iat: Math.floor(now / 1000) })));
-  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signing, text.encode(`${head}.${claims}`));
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    signing,
+    text.encode(`${head}.${claims}`),
+  );
   proof = { key: which, at: now, value: `${head}.${claims}.${toB64url(signature)}` };
   return proof.value;
 }
@@ -58,7 +62,11 @@ export async function sendToApple(
     ...(m.collapse ? { "apns-collapse-id": m.collapse } : {}),
   };
   const res = await io
-    .fetch(`https://${host}/3/device/${ticket.token}`, { method: "POST", headers, body: JSON.stringify({ aps, ...(m.packet ? { p: m.packet } : {}) }) })
+    .fetch(`https://${host}/3/device/${ticket.token}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ aps, ...(m.packet ? { p: m.packet } : {}) }),
+    })
     .then(
       (r) => r,
       () => null,

@@ -25,14 +25,24 @@ const at = (name: string, version: string | null, address = `https://${name.toLo
 });
 
 test("an update waits for a server that is older, and for one that does not answer", () => {
-  assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", "1.0.0")]), "Larkin has to update first. It still runs Vyre 1.0.0.");
-  assert.equal(holdFor("2.0.0", "1.0.0", [at("Larkin", null)]), "Larkin did not answer, so Vyre waits with the update.");
+  assert.equal(
+    holdFor("2.0.0", "1.0.0", [at("Larkin", "1.0.0")]),
+    "Larkin has to update first. It still runs Vyre 1.0.0.",
+  );
+  assert.equal(
+    holdFor("2.0.0", "1.0.0", [at("Larkin", null)]),
+    "Larkin did not answer, so Vyre waits with the update.",
+  );
   assert.match(
     holdFor("2.0.0", "1.0.0", [at("Larkin", null), at("Larkin", "1.0.0")]) ?? "",
     /^Larkin has to update/,
     "the older one is named first",
   );
-  assert.match(holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]) ?? "", /^Larkin/, "one is enough");
+  assert.match(
+    holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0"), at("Larkin", "1.0.0")]) ?? "",
+    /^Larkin/,
+    "one is enough",
+  );
   assert.match(
     holdFor("2.0.0", "1.0.0", [at("Larkin", "2.0.0-beta.3")]) ?? "",
     /beta\.3/,
@@ -322,7 +332,11 @@ test("a beta that is not signed for a release app takes nothing away: the releas
     assert.equal(held.version, "2.0.1", "the shell installs what it holds");
   }
   const { tauri } = channels("2.0.0", null, [], ["2.1.0-beta.4"]);
-  assert.equal((await desktopUpdates(tauri, async () => [at("Larkin", "2.1.0-beta.4")])!.check()).phase, "none", "and it is not moved to the beta");
+  assert.equal(
+    (await desktopUpdates(tauri, async () => [at("Larkin", "2.1.0-beta.4")])!.check()).phase,
+    "none",
+    "and it is not moved to the beta",
+  );
   resetUpdateState();
 });
 

@@ -90,14 +90,54 @@ export interface Item {
 }
 
 export type Message =
-  | (Item & { k: "m"; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string })
-  | (Item & { k: "note"; by?: string; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
-  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & {
+      k: "m";
+      by: string;
+      text: string;
+      blocks?: Block[];
+      /** the drafted goal this message is about: it opens it, where Start is */ goal?: string;
+      seenBy?: string[];
+      /** the answers in the thread under it */ replies?: Replies;
+      /** the agents this message calls by name */ calls?: string[];
+      /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean;
+      /** who gave it a heart */ hearts?: string[];
+      pinned?: boolean;
+      edited?: boolean;
+      /** the message it answers */ replyTo?: string;
+    })
+  | (Item & {
+      k: "note";
+      by?: string;
+      text: string;
+      facts: { why: string; used: string; allowedBy: string; checked: string };
+    })
+  | (Item & {
+      k: "ask";
+      by: string;
+      question: string;
+      what: string;
+      yes: string;
+      no: string;
+      price?: string;
+      task?: string;
+      answered?: "yes" | "no";
+      q?: Question;
+      /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] };
+    })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
   | (Item & { k: "line"; text: string; thread?: string })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
-  | (Item & { k: "fail"; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
+  | (Item & {
+      k: "fail";
+      text: string;
+      why?: string;
+      turn?: string;
+      fix?: string;
+      ask?: string;
+      askName?: string;
+      ai?: true;
+    });
 
 export interface ThreadView {
   thread: Thread;
@@ -128,7 +168,10 @@ export interface Queries {
   "room.threads": { in: { project: string }; out: Thread[] };
   /** the project behind a window's id, and what hangs off it (project-data.ts) */
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
-  "room.record": { in: { projectId: string }; out: { name: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.record": {
+    in: { projectId: string };
+    out: { name: string; channelId?: string; folderId?: string; lead?: string } | null;
+  };
   "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
   "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
   "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
@@ -160,9 +203,23 @@ export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
-  "room.send": { in: { files?: File[]; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean } };
+  "room.send": {
+    in: {
+      files?: File[];
+      thread: string;
+      text: string;
+      key: string;
+      replyTo?: string;
+      model?: string;
+      account?: string;
+    };
+    out: { ok: boolean };
+  };
   "room.stop": { in: { thread: string }; out: { ok: boolean } };
-  "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
+  "room.answer.question": {
+    in: { thread: string; block: string; keys: string[]; text?: string };
+    out: { ok: boolean };
+  };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean } };
@@ -174,7 +231,10 @@ export interface Actions {
   /** the agent leads the project, where nobody did */
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** asks an agent, by name, to answer one message */
-  "room.ask": { in: { thread: string; message: string; agent: string; name: string; me: string }; out: { ok: boolean } };
+  "room.ask": {
+    in: { thread: string; message: string; agent: string; name: string; me: string };
+    out: { ok: boolean };
+  };
   "room.message.heart": { in: { thread: string; message: string; remove: boolean }; out: { ok: boolean } };
   "room.message.edit": { in: { thread: string; message: string; text: string }; out: { ok: boolean } };
   "room.message.delete": { in: { thread: string; message: string }; out: { ok: boolean } };
@@ -213,4 +273,9 @@ export interface KeyBind {
 }
 
 /** An agent's question in a chat: its choices, and whether words of one's own are taken. */
-export interface Question { block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean }
+export interface Question {
+  block: string;
+  mode: "single" | "multi" | "free";
+  options: { key: string; label: string }[];
+  other: boolean;
+}

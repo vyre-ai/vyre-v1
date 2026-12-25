@@ -295,7 +295,7 @@ export async function runAgentGate(
     await trail.step(
       "a send she asks for in her own words goes out with no hold, once",
       async () => {
-        const body = `send pat@acme.test ${mailbox!}`;
+        const body = `send pat@acme.test from ${mailbox!}`;
         assert.deepEqual(askedIn(body), [{ act: "send", target: "pat@acme.test" }], "her words ask for this send");
         await post("golden-7g-asked", body);
         const end = Date.now() + 40_000;
@@ -353,7 +353,16 @@ export async function runAgentGate(
     await trail.step(
       "she approves and the send goes out once",
       async () => {
-        expectStatus(await s.call("tasks.act", admin, { taskId: first!.taskId, action: "approve" }), 200, "tasks.act");
+        const { taskId } = first!;
+        const read = expectStatus(await s.call("tasks.get", admin, { taskId }), 200, "tasks.get").task;
+        assert.ok(read.digest, `the held mail says which words she read: ${short(read)}`);
+        const unread = await s.call("tasks.act", admin, { taskId, action: "approve" });
+        assert.equal(unread.status, 422, `a yes that does not say what was read sends nothing: ${short(unread.body)}`);
+        expectStatus(
+          await s.call("tasks.act", admin, { taskId, action: "approve", digest: read.digest }),
+          200,
+          "tasks.act",
+        );
         const holds = expectStatus(
           await s.call("gate.holds.list", admin, { states: ["approved"] }),
           200,

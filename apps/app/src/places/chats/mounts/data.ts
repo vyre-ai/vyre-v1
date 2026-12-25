@@ -311,7 +311,8 @@ export function terminalData(
 /** The person's one main chat with an agent (threads.main finds it or makes it). Null when it could not be had. */
 export async function chatWith(rt: Pick<ShellRuntime, "call">, agentId: string): Promise<string | null> {
   try {
-    return ((await rt.call("threads.main", { agentId, idempotencyKey: newKey() })) as CapMap["threads.main"]["out"]).thread.threadId;
+    return ((await rt.call("threads.main", { agentId, idempotencyKey: newKey() })) as CapMap["threads.main"]["out"])
+      .thread.threadId;
   } catch {
     return null;
   }

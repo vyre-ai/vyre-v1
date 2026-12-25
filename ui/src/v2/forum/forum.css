@@ -1,84 +1,483 @@
 /* The Forum: one flowing column, ported from the approved prototype and scoped under .v2-forum. Colours come from the shared tokens. */
 @import url("../faces/faces.css");
-.v2-forum{font:16px/1.5 var(--font);color:var(--ink);background:var(--floor);height:100%;overflow-y:auto;overflow-x:hidden;container-type:inline-size;-webkit-font-smoothing:antialiased;--vf-ring:var(--main)}
-.v2-forum *{box-sizing:border-box}
-.v2-forum p{margin:0}
-:where(.v2-forum) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
-.v2-forum button:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:var(--r-8)}
-.v2-forum .f-fd{max-width:672px;margin:0 auto;padding:16px 16px 40px}
-.v2-forum .f-here{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:8px}
-.v2-forum .f-here b{font-size:var(--fs-17);font-weight:600}
-.v2-forum .f-back{width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
-.v2-forum .f-back:hover{background:var(--hover)}
-.v2-forum .f-pt{background:var(--main);padding:20px 22px 12px;border-top:1px solid var(--line)}
-.v2-forum .f-body>.f-pt:first-child,.v2-forum .f-here+.f-pt{border-radius:var(--r-26) var(--r-26) 0 0;border-top:0}
-.v2-forum .f-body>.f-pt:last-child{border-radius:0 0 var(--r-26) var(--r-26)}
-.v2-forum .f-body>.f-pt:first-child:last-child,.v2-forum .f-here+.f-pt:last-child{border-radius:var(--r-26)}
-.v2-forum .f-find{margin-bottom:10px}
-.v2-forum .f-find[hidden]{display:none}
-.v2-forum .f-find input{width:100%;height:40px;border:0;border-radius:var(--r-pill);background:var(--field);color:var(--ink);font:inherit;font-size:var(--fs-15);padding:0 16px}
-.v2-forum .f-find input::placeholder{color:var(--ink3)}
-.v2-forum .f-find input:focus-visible{outline:2px solid var(--act);outline-offset:1px}
-.v2-forum .f-note{padding:28px 22px;color:var(--ink2);text-align:center}
-.v2-forum .f-rw{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;position:relative;padding-bottom:10px;width:100%}
-.v2-forum .f-rw[data-open]{cursor:pointer;border-radius:var(--r-14)}
-.v2-forum .f-rw[data-open]:focus-visible{outline:2px solid var(--act);outline-offset:2px}
-.v2-forum .f-fc{display:flex;justify-content:center;align-items:flex-start;position:relative;z-index:1}
-.v2-forum .f-rw.ln::before{content:"";position:absolute;left:23px;top:50px;bottom:2px;width:2px;border-radius:var(--r-2);background:var(--line2)}
-.v2-forum .f-rw+.f-rw.ln::before{top:40px}
-.v2-forum .vfp{--s: 34px;--c: var(--ink3);display:grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:var(--act-ink);font-size:calc(var(--s) * .36);font-weight:600;flex:none}
-.v2-forum.dark .vfp{color:var(--ink)}
-.v2-forum .f-bd{min-width:0;position:relative}
-.v2-forum .f-nm{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-15)}
-.v2-forum .f-nm b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v2-forum .f-where{color:var(--ink3);font-size:var(--fs-14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-forum .f-tm{margin-left:auto;white-space:nowrap;color:var(--ink3);font-size:var(--fs-14)}
-.v2-forum .f-tm:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-.v2-forum .f-tx,.v2-forum .f-more{white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;font-size:var(--fs-16);line-height:1.42}
-.v2-forum .f-more{margin-top:10px;color:var(--ink2)}
-.v2-forum .f-rw .f-bd .f-tx:first-of-type{min-height:1.42em}
-.v2-forum .f-pt>.f-rw:first-child .f-tx{font-size:var(--fs-17)}
-.v2-forum .f-rw.big .f-bd>.f-tx{font-size:21px;line-height:1.38;letter-spacing:-.012em}
-.v2-forum .at{font-weight:600}
-.v2-forum .f-lk{text-decoration:underline;text-underline-offset:4px;color:var(--ink2);font-size:var(--fs-15);margin-top:6px}
-.v2-forum .f-ac{display:flex;gap:4px;margin:6px 0 0 -8px;color:var(--ink2)}
-.v2-forum .f-ac button{display:flex;align-items:center;gap:5px;height:34px;padding:0 8px;border-radius:17px;font-size:var(--fs-14);font-variant-numeric:tabular-nums}
-.v2-forum .f-ac button:hover{background:var(--hover);color:var(--ink)}
-.v2-forum .f-ac [aria-pressed=true]{color:var(--ink)}
-.v2-forum .f-mr{color:var(--ink2);font-size:var(--fs-15);align-items:center;padding-bottom:6px}
-.v2-forum .f-mr:hover{color:var(--ink)}
-.v2-forum .f-rs{padding-top:8px}
-.v2-forum .f-br{padding:12px 0 2px}
-.v2-forum .f-br+.f-br,.v2-forum .f-mo.all+.f-br{border-top:1px solid var(--line)}
-.v2-forum .f-mo{display:block;margin:-2px 0 8px 60px;height:32px;font-size:var(--fs-15);color:var(--ink2)}
-.v2-forum .f-mo:hover{color:var(--ink)}
-.v2-forum .f-mo.all{margin:0;width:100%;height:48px;border-top:1px solid var(--line);text-align:center;font-weight:500;color:var(--ink)}
-.v2-forum .f-card{position:absolute;top:28px;right:0;width:min(310px,100%);padding:14px 16px 8px;font-size:var(--fs-15);line-height:1.45;background:var(--raised);border-radius:var(--r-16);box-shadow:var(--pop);z-index:4}
-.v2-forum .f-when{margin:4px 0 8px;font-size:var(--fs-13);color:var(--ink3);font-variant-numeric:tabular-nums}
-.v2-forum .f-card a{color:inherit;text-decoration:none;display:block;width:calc(100% + 16px);margin:0 -8px;padding:9px 8px;border-radius:var(--r-10);font-weight:500}
-.v2-forum .f-card a:hover{background:var(--hover)}
-.v2-forum .f-comp{position:sticky;bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px;padding:7px 7px 7px 10px;border-radius:var(--r-26);background:var(--main);box-shadow:0 0 0 1px var(--line2),var(--shadow2);z-index:3}
-.v2-forum .f-comp[hidden]{display:none}
-.v2-forum .f-comp textarea{flex:1;min-width:0;height:26px;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;line-height:26px;padding:0}
-.v2-forum .f-comp:focus-within{box-shadow:0 0 0 2px var(--act),var(--shadow2)}
-.v2-forum .f-comp textarea::placeholder{color:var(--ink3)}
-.v2-forum .f-send{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:var(--act-ink)}
-@container (max-width:480px){.v2-forum .f-fd{padding:8px 8px 32px}.v2-forum .f-pt{padding:16px 14px 10px}.v2-forum .f-rw{grid-template-columns:40px minmax(0,1fr);gap:10px}.v2-forum .f-rw.ln::before{left:19px}.v2-forum .f-mo{margin-left:50px}.v2-forum .f-rw.big .f-bd>.f-tx{font-size:19px}}
-.v2-forum .f-add{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);flex:none}
-.v2-forum .f-add:hover{background:var(--hover);color:var(--ink)}
-.v2-forum .f-add[hidden]{display:none}
-.v2-forum .f-chips{width:100%;padding:0 6px}
-.v2-forum .f-chips:empty{display:none}
-.v2-forum .f-who{width:100%;padding:0 10px 2px;font-size:var(--fs-13);color:var(--ink3)}
-.v2-forum .f-who[hidden]{display:none}
-.v2-forum .f-files{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.v2-forum .f-pic{max-width:100%;max-height:360px;min-width:48px;min-height:48px;border-radius:var(--r-14);background:var(--field);object-fit:contain}
-.v2-forum .f-pic.gone{opacity:.5}
-.v2-forum .f-file{display:flex;flex-direction:column;max-width:100%;padding:9px 14px;border-radius:var(--r-14);background:var(--field);font-size:var(--fs-14);line-height:1.35}
-.v2-forum .f-file b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.v2-forum .f-file span{color:var(--ink3);font-size:var(--fs-13)}
-.v2-forum .f-rw .f-bd .f-tx:empty{display:none}
-.v2-forum .f-skill{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink2)}
-.v2-forum .f-skill b{color:var(--ink);font-weight:600}
-.v2-forum .f-sending .f-bd{opacity:.65}
-.v2-forum .f-ac svg{transform-origin:center}
+.v2-forum {
+  font: 16px/1.5 var(--font);
+  color: var(--ink);
+  background: var(--floor);
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: inline-size;
+  -webkit-font-smoothing: antialiased;
+  --vf-ring: var(--main);
+}
+.v2-forum * {
+  box-sizing: border-box;
+}
+.v2-forum p {
+  margin: 0;
+}
+:where(.v2-forum) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+.v2-forum button:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+  border-radius: var(--r-8);
+}
+.v2-forum .f-fd {
+  max-width: 672px;
+  margin: 0 auto;
+  padding: 16px 16px 40px;
+}
+.v2-forum .f-here {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+.v2-forum .f-here b {
+  font-size: var(--fs-17);
+  font-weight: 600;
+}
+.v2-forum .f-back {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.v2-forum .f-back:hover {
+  background: var(--hover);
+}
+.v2-forum .f-pt {
+  background: var(--main);
+  padding: 20px 22px 12px;
+  border-top: 1px solid var(--line);
+}
+.v2-forum .f-body > .f-pt:first-child,
+.v2-forum .f-here + .f-pt {
+  border-radius: var(--r-26) var(--r-26) 0 0;
+  border-top: 0;
+}
+.v2-forum .f-body > .f-pt:last-child {
+  border-radius: 0 0 var(--r-26) var(--r-26);
+}
+.v2-forum .f-body > .f-pt:first-child:last-child,
+.v2-forum .f-here + .f-pt:last-child {
+  border-radius: var(--r-26);
+}
+.v2-forum .f-find {
+  margin-bottom: 10px;
+}
+.v2-forum .f-find[hidden] {
+  display: none;
+}
+.v2-forum .f-find input {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-15);
+  padding: 0 16px;
+}
+.v2-forum .f-find input::placeholder {
+  color: var(--ink3);
+}
+.v2-forum .f-find input:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+.v2-forum .f-note {
+  padding: 28px 22px;
+  color: var(--ink2);
+  text-align: center;
+}
+.v2-forum .f-rw {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  position: relative;
+  padding-bottom: 10px;
+  width: 100%;
+}
+.v2-forum .f-rw[data-open] {
+  cursor: pointer;
+  border-radius: var(--r-14);
+}
+.v2-forum .f-rw[data-open]:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+.v2-forum .f-fc {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  position: relative;
+  z-index: 1;
+}
+.v2-forum .f-rw.ln::before {
+  content: "";
+  position: absolute;
+  left: 23px;
+  top: 50px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: var(--r-2);
+  background: var(--line2);
+}
+.v2-forum .f-rw + .f-rw.ln::before {
+  top: 40px;
+}
+.v2-forum .vfp {
+  --s: 34px;
+  --c: var(--ink3);
+  display: grid;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: var(--c);
+  color: var(--act-ink);
+  font-size: calc(var(--s) * 0.36);
+  font-weight: 600;
+  flex: none;
+}
+.v2-forum.dark .vfp {
+  color: var(--ink);
+}
+.v2-forum .f-bd {
+  min-width: 0;
+  position: relative;
+}
+.v2-forum .f-nm {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-15);
+}
+.v2-forum .f-nm b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2-forum .f-where {
+  color: var(--ink3);
+  font-size: var(--fs-14);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2-forum .f-tm {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--ink3);
+  font-size: var(--fs-14);
+}
+.v2-forum .f-tm:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.v2-forum .f-tx,
+.v2-forum .f-more {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  font-size: var(--fs-16);
+  line-height: 1.42;
+}
+.v2-forum .f-more {
+  margin-top: 10px;
+  color: var(--ink2);
+}
+.v2-forum .f-rw .f-bd .f-tx:first-of-type {
+  min-height: 1.42em;
+}
+.v2-forum .f-pt > .f-rw:first-child .f-tx {
+  font-size: var(--fs-17);
+}
+.v2-forum .f-rw.big .f-bd > .f-tx {
+  font-size: 21px;
+  line-height: 1.38;
+  letter-spacing: -0.012em;
+}
+.v2-forum .at {
+  font-weight: 600;
+}
+.v2-forum .f-lk {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--ink2);
+  font-size: var(--fs-15);
+  margin-top: 6px;
+}
+.v2-forum .f-ac {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 0 -8px;
+  color: var(--ink2);
+}
+.v2-forum .f-ac button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 17px;
+  font-size: var(--fs-14);
+  font-variant-numeric: tabular-nums;
+}
+.v2-forum .f-ac button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.v2-forum .f-ac [aria-pressed="true"] {
+  color: var(--ink);
+}
+.v2-forum .f-mr {
+  color: var(--ink2);
+  font-size: var(--fs-15);
+  align-items: center;
+  padding-bottom: 6px;
+}
+.v2-forum .f-mr:hover {
+  color: var(--ink);
+}
+.v2-forum .f-rs {
+  padding-top: 8px;
+}
+.v2-forum .f-br {
+  padding: 12px 0 2px;
+}
+.v2-forum .f-br + .f-br,
+.v2-forum .f-mo.all + .f-br {
+  border-top: 1px solid var(--line);
+}
+.v2-forum .f-mo {
+  display: block;
+  margin: -2px 0 8px 60px;
+  height: 32px;
+  font-size: var(--fs-15);
+  color: var(--ink2);
+}
+.v2-forum .f-mo:hover {
+  color: var(--ink);
+}
+.v2-forum .f-mo.all {
+  margin: 0;
+  width: 100%;
+  height: 48px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-weight: 500;
+  color: var(--ink);
+}
+.v2-forum .f-card {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  width: min(310px, 100%);
+  padding: 14px 16px 8px;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  background: var(--raised);
+  border-radius: var(--r-16);
+  box-shadow: var(--pop);
+  z-index: 4;
+}
+.v2-forum .f-when {
+  margin: 4px 0 8px;
+  font-size: var(--fs-13);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.v2-forum .f-card a {
+  color: inherit;
+  text-decoration: none;
+  display: block;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--r-10);
+  font-weight: 500;
+}
+.v2-forum .f-card a:hover {
+  background: var(--hover);
+}
+.v2-forum .f-comp {
+  position: sticky;
+  bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 7px 7px 7px 10px;
+  border-radius: var(--r-26);
+  background: var(--main);
+  box-shadow:
+    0 0 0 1px var(--line2),
+    var(--shadow2);
+  z-index: 3;
+}
+.v2-forum .f-comp[hidden] {
+  display: none;
+}
+.v2-forum .f-comp textarea {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 26px;
+  padding: 0;
+}
+.v2-forum .f-comp:focus-within {
+  box-shadow:
+    0 0 0 2px var(--act),
+    var(--shadow2);
+}
+.v2-forum .f-comp textarea::placeholder {
+  color: var(--ink3);
+}
+.v2-forum .f-send {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--act);
+  color: var(--act-ink);
+}
+@container (max-width:480px) {
+  .v2-forum .f-fd {
+    padding: 8px 8px 32px;
+  }
+  .v2-forum .f-pt {
+    padding: 16px 14px 10px;
+  }
+  .v2-forum .f-rw {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .v2-forum .f-rw.ln::before {
+    left: 19px;
+  }
+  .v2-forum .f-mo {
+    margin-left: 50px;
+  }
+  .v2-forum .f-rw.big .f-bd > .f-tx {
+    font-size: 19px;
+  }
+}
+.v2-forum .f-add {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  flex: none;
+}
+.v2-forum .f-add:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.v2-forum .f-add[hidden] {
+  display: none;
+}
+.v2-forum .f-chips {
+  width: 100%;
+  padding: 0 6px;
+}
+.v2-forum .f-chips:empty {
+  display: none;
+}
+.v2-forum .f-who {
+  width: 100%;
+  padding: 0 10px 2px;
+  font-size: var(--fs-13);
+  color: var(--ink3);
+}
+.v2-forum .f-who[hidden] {
+  display: none;
+}
+.v2-forum .f-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.v2-forum .f-pic {
+  max-width: 100%;
+  max-height: 360px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: var(--r-14);
+  background: var(--field);
+  object-fit: contain;
+}
+.v2-forum .f-pic.gone {
+  opacity: 0.5;
+}
+.v2-forum .f-file {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: var(--r-14);
+  background: var(--field);
+  font-size: var(--fs-14);
+  line-height: 1.35;
+}
+.v2-forum .f-file b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.v2-forum .f-file span {
+  color: var(--ink3);
+  font-size: var(--fs-13);
+}
+.v2-forum .f-rw .f-bd .f-tx:empty {
+  display: none;
+}
+.v2-forum .f-skill {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.v2-forum .f-skill b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.v2-forum .f-sending .f-bd {
+  opacity: 0.65;
+}
+.v2-forum .f-ac svg {
+  transform-origin: center;
+}

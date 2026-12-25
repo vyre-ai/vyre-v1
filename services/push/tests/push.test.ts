@@ -6,15 +6,27 @@ import { b64url, world } from "./world.ts";
 test("a phone's ticket lets its server ring it, with only fixed words in clear", async () => {
   const w = await world();
   const ticket = await w.ticket("aa", w.server);
-  assert.ok(!Buffer.from(ticket, "base64url").toString("latin1").includes(w.token("aa")), "the server can not read the phone's token");
-  assert.deepEqual(await w.send(w.server, { ticket, packet: "c2VjcmV0", kind: "needs_you", collapse: "abc123", badge: 2 }), { status: 200, body: { sent: true } });
+  assert.ok(
+    !Buffer.from(ticket, "base64url").toString("latin1").includes(w.token("aa")),
+    "the server can not read the phone's token",
+  );
+  assert.deepEqual(
+    await w.send(w.server, { ticket, packet: "c2VjcmV0", kind: "needs_you", collapse: "abc123", badge: 2 }),
+    { status: 200, body: { sent: true } },
+  );
   const [a] = w.apple;
   assert.equal(a.url, `https://api.push.apple.com/3/device/${w.token("aa")}`);
   assert.equal(a.headers["apns-topic"], "test.app");
   assert.equal(a.headers["apns-collapse-id"], "abc123");
   assert.match(a.headers.authorization, /^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
   assert.deepEqual(a.body, {
-    aps: { alert: { title: "Vyre", body: "Something needs you" }, sound: "default", "mutable-content": 1, category: "needs_you", badge: 2 },
+    aps: {
+      alert: { title: "Vyre", body: "Something needs you" },
+      sound: "default",
+      "mutable-content": 1,
+      category: "needs_you",
+      badge: 2,
+    },
     p: "c2VjcmV0",
   });
 });
@@ -22,7 +34,14 @@ test("a phone's ticket lets its server ring it, with only fixed words in clear",
 test("a server's own words are refused, not passed on", async () => {
   const w = await world();
   const ticket = await w.ticket("aa", w.server);
-  for (const extra of [{ title: "Your bank" }, { alert: "pay now" }, { kind: "anything" }, { collapse: "Larkin invoice" }, { packet: "x".repeat(3001) }, { badge: -1 }])
+  for (const extra of [
+    { title: "Your bank" },
+    { alert: "pay now" },
+    { kind: "anything" },
+    { collapse: "Larkin invoice" },
+    { packet: "x".repeat(3001) },
+    { badge: -1 },
+  ])
     assert.equal((await w.send(w.server, { ticket, ...extra })).status, 400, JSON.stringify(extra).slice(0, 60));
   assert.equal(w.apple.length, 0);
 });
@@ -75,7 +94,11 @@ test("a copied message can not ring the phone again, a changed one is refused, a
   assert.deepEqual(await w.raw("/v1/send", wire), { status: 409, body: { error: "seen" } });
   const changed = { ...wire, message: wire.message.replace('"nonce":"', '"nonce":"x') };
   assert.equal((await w.raw("/v1/send", changed)).status, 403);
-  for (const off of [-6 * 60_000, 6 * 60_000]) assert.deepEqual(await w.send(w.server, { ticket, at: w.clock.now + off }), { status: 409, body: { error: "stale" } });
+  for (const off of [-6 * 60_000, 6 * 60_000])
+    assert.deepEqual(await w.send(w.server, { ticket, at: w.clock.now + off }), {
+      status: 409,
+      body: { error: "stale" },
+    });
   // a message signed for one path does nothing on the other
   assert.equal((await w.raw("/v1/end", await w.wire("/v1/send", w.server, { ticket }))).status, 403);
   // and it stays refused for as long as its time would still be accepted

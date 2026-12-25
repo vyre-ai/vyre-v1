@@ -30,11 +30,22 @@ interface VersionRow {
 }
 
 const KIND: Record<string, FileKindName> = {
-  markdown: "doc", text: "doc", document: "doc", pdf: "pdf", spreadsheet: "sheet", presentation: "pptx", image: "image", video: "video", audio: "audio", code: "code", archive: "other",
+  markdown: "doc",
+  text: "doc",
+  document: "doc",
+  pdf: "pdf",
+  spreadsheet: "sheet",
+  presentation: "pptx",
+  image: "image",
+  video: "video",
+  audio: "audio",
+  code: "code",
+  archive: "other",
 };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const bytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const bytes = (n: number): string =>
+  n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
 /** A moment as a date in words ("Thu 4 Dec"). A map holds no clock, so it cannot say "12 min ago". */
 export function dated(at: number): string {
@@ -47,7 +58,12 @@ export function told(vers: readonly Version[], me: string, now: number): Version
   return vers.map((v) => {
     if (v.at === undefined) return v;
     const today = new Date(v.at).toDateString() === new Date(now).toDateString();
-    return { ...v, who: me && v.who === me ? "jordan" : v.who, ago: when(v.at, now).replace(/^Just now$/, "just now"), today };
+    return {
+      ...v,
+      who: me && v.who === me ? "jordan" : v.who,
+      ago: when(v.at, now).replace(/^Just now$/, "just now"),
+      today,
+    };
   });
 }
 
@@ -91,12 +107,27 @@ export function fileOf(vd: ViewerData): ViewFile {
 export function versionsOf(raw: { versions: VersionRow[] }): Version[] {
   return [...raw.versions]
     .sort((a, b) => b.n - a.n)
-    .map((r) => ({ n: r.n, who: r.by, ago: dated(r.at), at: r.at, note: r.reason ?? "Saved", today: false, vid: r.versionId }));
+    .map((r) => ({
+      n: r.n,
+      who: r.by,
+      ago: dated(r.at),
+      at: r.at,
+      note: r.reason ?? "Saved",
+      today: false,
+      vid: r.versionId,
+    }));
 }
 
 /** sites.artifact_open to the page as it opens. An older server sends no versions: the page still opens. */
-export function pageOf(a: { url?: string; title?: string; updatedAt?: number; versions?: LivePage["versions"] }): LivePage | null {
-  return a.url ? { url: a.url, title: a.title ?? "Page", updatedAt: a.updatedAt ?? 0, versions: a.versions ?? [] } : null;
+export function pageOf(a: {
+  url?: string;
+  title?: string;
+  updatedAt?: number;
+  versions?: LivePage["versions"];
+}): LivePage | null {
+  return a.url
+    ? { url: a.url, title: a.title ?? "Page", updatedAt: a.updatedAt ?? 0, versions: a.versions ?? [] }
+    : null;
 }
 
 const ok = (): { ok: true } => ({ ok: true });
@@ -104,15 +135,44 @@ const ok = (): { ok: true } => ({ ok: true });
 export const maps: LiveMaps = {
   get: {
     ...signMaps.get,
-    "page.open": { cap: "sites.artifact_open", input: (i) => ({ artifactId: (i as { id: string }).id, idempotencyKey: crypto.randomUUID() }), out: (a) => pageOf(a as Parameters<typeof pageOf>[0]) },
-    "page.changed": { cap: "sites.get", input: (i) => ({ siteId: (i as { id: string }).id }), out: (a) => ({ updatedAt: (a as { site: { updatedAt: number } }).site.updatedAt }), gone: { gone: true } },
-    "file.get": { cap: "files.viewer_data", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => fileOf(a as ViewerData) },
-    "file.versions": { cap: "files.versions", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => versionsOf(a as { versions: VersionRow[] }) },
+    "page.open": {
+      cap: "sites.artifact_open",
+      input: (i) => ({ artifactId: (i as { id: string }).id, idempotencyKey: crypto.randomUUID() }),
+      out: (a) => pageOf(a as Parameters<typeof pageOf>[0]),
+    },
+    "page.changed": {
+      cap: "sites.get",
+      input: (i) => ({ siteId: (i as { id: string }).id }),
+      out: (a) => ({ updatedAt: (a as { site: { updatedAt: number } }).site.updatedAt }),
+      gone: { gone: true },
+    },
+    "file.get": {
+      cap: "files.viewer_data",
+      input: (i) => ({ fileId: (i as { id: string }).id }),
+      out: (a) => fileOf(a as ViewerData),
+    },
+    "file.versions": {
+      cap: "files.versions",
+      input: (i) => ({ fileId: (i as { id: string }).id }),
+      out: (a) => versionsOf(a as { versions: VersionRow[] }),
+    },
   },
   act: {
     ...signMaps.act,
-    "file.rename": { cap: "files.rename", input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }), out: ok },
-    "file.move": { cap: "files.move", input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }), out: ok },
-    "file.restore": { cap: "files.restore_version", input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }), out: ok },
+    "file.rename": {
+      cap: "files.rename",
+      input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }),
+      out: ok,
+    },
+    "file.move": {
+      cap: "files.move",
+      input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }),
+      out: ok,
+    },
+    "file.restore": {
+      cap: "files.restore_version",
+      input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }),
+      out: ok,
+    },
   },
 };

@@ -1,6 +1,6 @@
 // A key somebody asked for waits at the top of the Vault: it says who and why, takes the value, and the value is never put into the page.
-import { useSampleCast } from "../cast.ts";
-useSampleCast();
+import { showSampleCast } from "../cast.ts";
+showSampleCast();
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FakeEl, flush } from "./fakedom.ts";
@@ -9,7 +9,13 @@ import { createSampleData } from "./sample.ts";
 import type { SurfaceCtx } from "../surface.ts";
 
 const SECRET = "sk-" + "Z".repeat(20);
-const ASK = { id: "vrq_1", name: "Lawmatics key", fields: ["api_key"], reason: "To read the new <b>leads</b>.", by: "rook" };
+const ASK = {
+  id: "vrq_1",
+  name: "Lawmatics key",
+  fields: ["api_key"],
+  reason: "To read the new <b>leads</b>.",
+  by: "rook",
+};
 async function rig(answer: { ok: boolean; msg?: string } = { ok: true }) {
   const base = createSampleData();
   const acts: { a: string; input: Record<string, unknown> }[] = [];
@@ -17,13 +23,30 @@ async function rig(answer: { ok: boolean; msg?: string } = { ok: true }) {
   const data: SurfaceCtx["data"] = {
     ...base,
     get: async (q, i) => (q === "vault.asks" ? waiting : base.get(q, i)),
-    act: async (a, input) => { if (!a.startsWith("vault.ask.")) return base.act(a, input); acts.push({ a, input: input as Record<string, unknown> }); if (answer.ok) waiting = []; return answer; },
+    act: async (a, input) => {
+      if (!a.startsWith("vault.ask.")) return base.act(a, input);
+      acts.push({ a, input: input as Record<string, unknown> });
+      if (answer.ok) waiting = [];
+      return answer;
+    },
   };
   const el = new FakeEl();
-  const ctx: SurfaceCtx = { view: "vault", theme: "light", now: () => 0, later: () => () => {}, start: [], data, onAction: () => {}, onOpen: () => {} };
+  const ctx: SurfaceCtx = {
+    view: "vault",
+    theme: "light",
+    now: () => 0,
+    later: () => () => {},
+    start: [],
+    data,
+    onAction: () => {},
+    onOpen: () => {},
+  };
   mount(el as unknown as HTMLElement, ctx);
   await flush();
-  const press = async (d: Record<string, string>) => { el.pressData(d); await flush(); };
+  const press = async (d: Record<string, string>) => {
+    el.pressData(d);
+    await flush();
+  };
   const type = (value: string) => el.type({ ask: "vrq_1", af: "api_key" }, value);
   return { el, acts, press, type };
 }
@@ -40,7 +63,9 @@ test("Save gives the typed value to the request and the value is never in the pa
   r.type(SECRET);
   assert.ok(!r.el.innerHTML.includes(SECRET));
   await r.press({ a: "askgive", id: "vrq_1" });
-  assert.deepEqual(r.acts, [{ a: "vault.ask.give", input: { id: "vrq_1", values: [{ key: "api_key", value: SECRET }] } }]);
+  assert.deepEqual(r.acts, [
+    { a: "vault.ask.give", input: { id: "vrq_1", values: [{ key: "api_key", value: SECRET }] } },
+  ]);
   assert.match(r.el.text, /Saved\. Rook can use Lawmatics key now\./);
   assert.ok(!r.el.has("askgive"));
 });

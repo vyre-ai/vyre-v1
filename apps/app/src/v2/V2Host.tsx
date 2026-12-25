@@ -23,14 +23,27 @@ const AddPhone = lazyPart(() => import("../places/settings/AddPhone.tsx").then((
 /** Lifts the app's opening screen (the same mark the v1 shell's first place sets). */
 const lift = (): void => mark("app.usable");
 
-export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
+export function V2Host({
+  runtime,
+  onSignOut,
+  onAddSpace,
+  onSwitchSpace,
+}: {
+  runtime: ShellRuntime;
+  onSignOut?: () => void;
+  onAddSpace?: () => void;
+  onSwitchSpace?: (id: string) => void;
+}): ReactElement {
   useEffect(forgetBack, []);
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
   useState(() => keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id)));
   useState(() => linkMessagesWith(messageLink));
   const [upgraded] = useState(() =>
-    newLookThisLoad(webUiStateStore().read().lastPlace, (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage),
+    newLookThisLoad(
+      webUiStateStore().read().lastPlace,
+      (globalThis as { localStorage?: Parameters<typeof newLookThisLoad>[1] }).localStorage,
+    ),
   );
   // a link held by the app (the desktop app's vyre://open) is opened by its address, which the front (front.ts) turns into its 2.0 place or its old page
   useEffect(() => {
@@ -38,7 +51,9 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
       const item = takeOpen();
       if (!item) return;
       const tail = item.at ? `/${encodeURIComponent(item.at)}` : "";
-      (globalThis as { location?: { assign(u: string): void } }).location?.assign(`/open/${item.kind}/${encodeURIComponent(item.id)}${tail}`);
+      (globalThis as { location?: { assign(u: string): void } }).location?.assign(
+        `/open/${item.kind}/${encodeURIComponent(item.id)}${tail}`,
+      );
     };
     open();
     return onOpenHeld(open);
@@ -52,7 +67,13 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
       ) : (
         <>
           <FindRoute onReady={lift}>
-            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} />
+            <V2Route
+              onReady={lift}
+              {...(onSignOut ? { onSignOut } : {})}
+              {...(onAddSpace ? { onAddSpace } : {})}
+              {...(onSwitchSpace ? { onSwitchSpace } : {})}
+              onAddPhone={() => setAddingPhone(true)}
+            />
           </FindRoute>
           <NewLook show={upgraded} />
           {addingPhone ? (

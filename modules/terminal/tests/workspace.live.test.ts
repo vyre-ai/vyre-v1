@@ -316,7 +316,10 @@ test(
     bindPlace(async () => ({ team: true, agentComputer: false, runsOn: "space" }));
     const values = fakeValues({ "#Dana_Api.key": SECRET, "#Db.password": EVIL });
     const used: string[] = [];
-    bindValues({ exists: (handle, who) => values.exists(handle, who), lookup: (handle, who) => (used.push(handle), values.lookup(handle, who)) });
+    bindValues({
+      exists: (handle, who) => values.exists(handle, who),
+      lookup: (handle, who) => (used.push(handle), values.lookup(handle, who)),
+    });
     bindHost(
       createLocalHost(
         {
@@ -342,25 +345,54 @@ test(
       env: { K: "#Dana_Api.key" },
     };
     // Dana has no rule for this command: it is refused, the Vault is asked to use nothing, and nothing is typed
-    await assert.rejects(async () => h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-no" }), /runs only when you have allowed that command/);
+    await assert.rejects(
+      async () => h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-no" }),
+      /runs only when you have allowed that command/,
+    );
     assert.deepEqual(used, [], "no use of a value is left behind");
-    assert.doesNotMatch(await raw("sh", "-c", "tmux list-sessions -F '#S' 2>/dev/null | while read -r t; do tmux capture-pane -p -J -t \"$t\" -S -; done; true"), /printf|seen=/, "nothing was typed");
+    assert.doesNotMatch(
+      await raw(
+        "sh",
+        "-c",
+        "tmux list-sessions -F '#S' 2>/dev/null | while read -r t; do tmux capture-pane -p -J -t \"$t\" -S -; done; true",
+      ),
+      /printf|seen=/,
+      "nothing was typed",
+    );
     // Asked, Dana says yes on the card: that one command runs on the real machine with its values, and only once
+    let card: unknown;
     const asking: TermCtx = {
       ...dana,
-      call: async (cap: string) => {
+      call: async (cap: string, input: unknown) => {
         if (cap === "agents.get") return { agent: { ownerId: "usr_dana" } };
-        throw Object.assign(new Error("A person has to say yes first."), { error: { code: "permission.needs_approval" } });
+        if (cap === "terminal.key.allow") card = input;
+        throw Object.assign(new Error("A person has to say yes first."), {
+          error: { code: "permission.needs_approval" },
+        });
       },
     };
-    await assert.rejects(async () => h["terminal.run"]!(asking, { ...asked, idempotencyKey: "w6-live-ask" }), /say yes first/);
+    await assert.rejects(
+      async () => h["terminal.run"]!(asking, { ...asked, idempotencyKey: "w6-live-ask" }),
+      /say yes first/,
+    );
+    // a yes that does not name the folder and the computer of the card is a yes to something else
     await h["terminal.key.allow"]!({ ...dana, approvedBy: "usr_dana" }, { command: asked.command, env: asked.env });
+    await assert.rejects(
+      async () => h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-elsewhere" }),
+      /runs only when you have allowed that command/,
+    );
+    await h["terminal.key.allow"]!({ ...dana, approvedBy: "usr_dana" }, card);
     const once = await h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-yes" });
     assert.equal(once.exitCode, 0, once.output);
     assert.equal(once.output.includes(SECRET), false);
-    await assert.rejects(async () => h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-twice" }), /runs only when you have allowed that command/);
+    await assert.rejects(
+      async () => h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-twice" }),
+      /runs only when you have allowed that command/,
+    );
     // with Dana's own rule for it, the same command works through the team agent
-    await h["terminal.rules.set"]!(hn.as({ kind: "person", id: "usr_dana" }, "usr_dana"), { rules: { allow: ["printf", "wc", "echo"], ask: [], deny: [], folders: [] } });
+    await h["terminal.rules.set"]!(hn.as({ kind: "person", id: "usr_dana" }, "usr_dana"), {
+      rules: { allow: ["printf", "wc", "echo"], ask: [], deny: [], folders: [] },
+    });
     const a = await h["terminal.run"]!(dana, { ...asked, idempotencyKey: "w6-live-a" });
     assert.equal(a.exitCode, 0, a.output);
     assert.deepEqual(

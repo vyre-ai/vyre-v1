@@ -383,12 +383,16 @@ export default defineManifest({
       },
     ),
 
-    read("access.company_holds", "Whether the whole company holds an agent, yes or no, for a screen that may read no sharing list", {
-      level: "member",
-      in: { agentId: t.str() },
-      out: { holds: t.bool() },
-      label: "check",
-    }),
+    read(
+      "access.company_holds",
+      "Whether the whole company holds an agent, yes or no, for a screen that may read no sharing list",
+      {
+        level: "member",
+        in: { agentId: t.str() },
+        out: { holds: t.bool() },
+        label: "check",
+      },
+    ),
 
     // ---- roles
     read("access.roles.list", "List roles with their permissions, clearance and holder counts", {
@@ -887,7 +891,10 @@ export default defineManifest({
         emits: ["grant.created", "grant.revoked", "access.changed"],
         audit: "always",
         agent: false,
-        gate: { act: "none", reason: "system only: it gives and takes use on one thread for the people seated in it, nothing else" },
+        gate: {
+          act: "none",
+          reason: "system only: it gives and takes use on one thread for the people seated in it, nothing else",
+        },
         errors: ["permission.no_grant", "validation.not_found"],
       },
     ),
@@ -944,7 +951,7 @@ export default defineManifest({
       in: { grantId: id.grant, level: t.opt(level), conditions: t.opt(conditions) },
       out: { grant: grantRow },
       gate: { act: "admit", when: "gate.by_actor(input)" },
-      emits: ["grant.updated", "grant.revoked", "access.changed"],
+      emits: ["grant.created", "grant.updated", "grant.revoked", "access.changed"],
       audit: "always",
       tool: "meta",
       team: true,

@@ -140,7 +140,10 @@ export async function rotateSpaceKey(ctx: DevicesCtx, _input: { reason?: string 
 
 // ---- system halves: sign-in, sync and the identity/members modules call these
 
-export async function register(ctx: DevicesCtx, input: { person: string; name: string; class: DeviceClass; letInBy?: string }) {
+export async function register(
+  ctx: DevicesCtx,
+  input: { person: string; name: string; class: DeviceClass; letInBy?: string },
+) {
   // removed while this one was on its way in: removing it can no longer take this one along, so it stays out
   const by = input.letInBy ? deviceById(ctx, input.letInBy) : undefined;
   if (by && by.revokedAt !== null) raise(ctx, "auth.unauthenticated", "the device that let this one in was removed");
@@ -174,7 +177,8 @@ export async function register(ctx: DevicesCtx, input: { person: string; name: s
     null,
     null,
   );
-  if (input.letInBy) ctx.db.run(`INSERT INTO devices_let_in (device_id, by_device_id) VALUES (?, ?)`, id, input.letInBy);
+  if (input.letInBy)
+    ctx.db.run(`INSERT INTO devices_let_in (device_id, by_device_id) VALUES (?, ?)`, id, input.letInBy);
   ctx.emit("device.registered", id, {
     deviceId: id,
     person: input.person,
@@ -303,8 +307,11 @@ export async function presence(ctx: TouchCtx, input: { people?: string[] }) {
   for (const [personId, at] of seen) {
     if (want && !want.has(personId)) continue;
     const until = away.get(personId);
-    const state: Presence["state"] =
-      away.has(personId) ? "away" : now - (live.get(personId) ?? -Infinity) < ONLINE_MS ? "online" : "offline";
+    const state: Presence["state"] = away.has(personId)
+      ? "away"
+      : now - (live.get(personId) ?? -Infinity) < ONLINE_MS
+        ? "online"
+        : "offline";
     people.push({
       personId,
       state,

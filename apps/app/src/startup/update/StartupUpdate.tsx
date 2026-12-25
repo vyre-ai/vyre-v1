@@ -107,7 +107,8 @@ export function StartupUpdate(props: {
   const open = stage.kind === "open";
   useEffect(() => {
     if (!updates || !open) return undefined;
-    const timer = setInterval(() => { // standard-ok: the app on a computer has no kernel scheduler, and it must look for an update when no server answers
+    const timer = setInterval(() => {
+      // standard-ok: the app on a computer has no kernel scheduler, and it must look for an update when no server answers
       if (updateState().installing) return;
       void updates.check().then(
         (check) => {

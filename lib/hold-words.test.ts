@@ -27,7 +27,10 @@ test("a held removal says who goes, what is deleted for good, and who gets the r
     holdShort("members.remove", { personId: "usr_d", plan: [] }, { leaver: "Dana" }),
     "remove Dana from the Space and give their things to whoever approves",
   );
-  assert.equal(holdShort("members.suspend", { personId: "usr_d" }, { leaver: "Dana" }), "suspend Dana, so they can not get in");
+  assert.equal(
+    holdShort("members.suspend", { personId: "usr_d" }, { leaver: "Dana" }),
+    "suspend Dana, so they can not get in",
+  );
 });
 
 test("the ask before an added app's connect card names the app, with hidden characters written out", () => {
@@ -37,7 +40,10 @@ test("the ask before an added app's connect card names the app, with hidden char
 });
 
 test("a name that looks like an address never stands in for the real one in the headline", () => {
-  const to = [{ address: "eve@evil.test", name: "dana@fox.test" }, { address: "pat@north.test", name: "Pat" }];
+  const to = [
+    { address: "eve@evil.test", name: "dana@fox.test" },
+    { address: "pat@north.test", name: "Pat" },
+  ];
   const said = holdShort("mail.send", { to, subject: "Fee", text: "90" });
   assert.match(said, /eve@evil\.test/);
   assert.match(said, /Pat/);
@@ -45,6 +51,9 @@ test("a name that looks like an address never stands in for the real one in the 
 });
 
 test("signing a device out says so when the devices it let in go too", () => {
-  assert.match(holdShort("devices.revoke", { deviceId: "dev_1", andLetIn: true }), /sign a device out, and every device it let in/);
+  assert.match(
+    holdShort("devices.revoke", { deviceId: "dev_1", andLetIn: true }),
+    /sign a device out, and every device it let in/,
+  );
   assert.doesNotMatch(holdShort("devices.revoke", { deviceId: "dev_1" }), /let in/);
 });

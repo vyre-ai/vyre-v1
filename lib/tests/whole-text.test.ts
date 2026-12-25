@@ -21,7 +21,7 @@ test("half an emoji is sent as a sign a phone can read, and everything else as i
   assert.doesNotMatch(sent, /\\ud[89a-f]/);
   assert.deepEqual(JSON.parse(sent), { list: ["a\ufffd", "\ufffdb", "\ufffd\ufffd"], ["key\ufffd"]: 1 });
   // somebody typed a backslash and the letters: that is their text
-  for (const fine of ["\u{1F600} hi", "\\ud83d", "\\\\ud83d", "a\\", "\u2028\"\n"]) {
+  for (const fine of ["\u{1F600} hi", "\\ud83d", "\\\\ud83d", "a\\", '\u2028"\n']) {
     assert.equal(wholeJson([fine]), JSON.stringify([fine]));
     assert.deepEqual(JSON.parse(wholeJson([fine, "\ud83d"])), [fine, "\ufffd"]);
   }

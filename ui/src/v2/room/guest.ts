@@ -8,16 +8,27 @@ export type GuestLevel = "asking" | "none" | "view" | "reply";
 
 const MAY: ReadonlySet<string> = new Set(["thread", "note", "dismiss", "mcopy"]);
 /** And what needs a say in the chat: the server lets a guest who may write do these to messages. */
-const WRITES: ReadonlySet<string> = new Set(["send", "heart", "reply", "quotecancel", "msgmenu", "msgedit", "editsave", "editcancel", "msgdel", "msgundo"]);
+const WRITES: ReadonlySet<string> = new Set([
+  "send",
+  "heart",
+  "reply",
+  "quotecancel",
+  "msgmenu",
+  "msgedit",
+  "editsave",
+  "editcancel",
+]);
 
-export const guestMay = (act: string, level: GuestLevel): boolean => MAY.has(act) || (WRITES.has(act) && level === "reply");
+export const guestMay = (act: string, level: GuestLevel): boolean =>
+  MAY.has(act) || (WRITES.has(act) && level === "reply");
 
 /** The room as a guest sees it: no button they may not press, no request for an OK, and the message box only when they may write. */
 export function forGuest(n: VNode, level: GuestLevel): VNode {
   const children = n.children.flatMap((c): (VNode | string)[] => {
     if (typeof c === "string") return [c];
     if (hasCls(c, "askc") || (c.act !== undefined && !guestMay(c.act, level))) return [];
-    if (hasCls(c, "rm-comp") && level !== "reply") return level === "view" ? [h("p", { cls: "rm-empty" }, "You can read this chat, but not write in it.")] : [];
+    if (hasCls(c, "rm-comp") && level !== "reply")
+      return level === "view" ? [h("p", { cls: "rm-empty" }, "You can read this chat, but not write in it.")] : [];
     return [forGuest(c, level)];
   });
   return { ...n, children };

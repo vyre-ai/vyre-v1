@@ -399,7 +399,13 @@ test("D: an app a person added shows its card at once, naming who added it and w
   const h = await bootHour("connectown", { connectorNetwork: network(seen) });
   try {
     const own = h.owner;
-    await own.call("connectors.init", { key: "nimbus", title: "Nimbus", mode: "api", source: false, idempotencyKey: "cn-init" });
+    await own.call("connectors.init", {
+      key: "nimbus",
+      title: "Nimbus",
+      mode: "api",
+      source: false,
+      idempotencyKey: "cn-init",
+    });
     await own.call("connectors.define", {
       key: "nimbus",
       title: "Nimbus",
@@ -411,7 +417,11 @@ test("D: an app a person added shows its card at once, naming who added it and w
     });
     await own.call("connectors.publish", { key: "nimbus", idempotencyKey: "cn-pub" });
     const threadId = (await own.call("chat.start", { kind: "chat", agentIds: [h.agentId] })).thread.threadId as string;
-    await own.call("chat.post", { threadId, body: "please connect nimbus", mentions: [{ kind: "agent", id: h.agentId }] });
+    await own.call("chat.post", {
+      threadId,
+      body: "please connect nimbus",
+      mentions: [{ kind: "agent", id: h.agentId }],
+    });
     const blocks = async () => (await messages(h, own, threadId)).flatMap((m) => m.blocks ?? []);
     // a person added it, so the card comes at once: it says who added it and where the key goes
     const card = await waitFor(
@@ -419,15 +429,28 @@ test("D: an app a person added shows its card at once, naming who added it and w
       20_000,
       "the connect card",
     );
-    assert.equal((await blocks()).some((x) => x.type === "link_card" && x.data.icon === "approval"), false, "nobody is asked first");
+    assert.equal(
+      (await blocks()).some((x) => x.type === "link_card" && x.data.icon === "approval"),
+      false,
+      "nobody is asked first",
+    );
     assert.equal(card.data.service, "nimbus");
     assert.equal(seen.length, 0, "nothing reached the app before a person typed a key");
     // the person types the key on the card: the app they added is connected, and the key goes to its own address only
     const requestId = card.data.requestId as string;
-    const shown = (await own.call("vault.connect_card.get", { requestId })).card as { checksWith?: string; addedBy?: string; service: { revision: string } };
+    const shown = (await own.call("vault.connect_card.get", { requestId })).card as {
+      checksWith?: string;
+      addedBy?: string;
+      service: { revision: string };
+    };
     assert.equal(shown.checksWith, "api.nimbus.example", "the card says where the key goes before it is typed");
     assert.match(shown.addedBy ?? "", /^usr_/, "and who added the app");
-    const done = await own.call("vault.connect_card.submit", { requestId, revision: shown.service.revision, hosts: ["api.nimbus.example"], fields: [{ key: "api_key", value: SECRET }] });
+    const done = await own.call("vault.connect_card.submit", {
+      requestId,
+      revision: shown.service.revision,
+      hosts: ["api.nimbus.example"],
+      fields: [{ key: "api_key", value: SECRET }],
+    });
     assert.equal(done.card.state, "connected", JSON.stringify(done));
     assert.deepEqual([...new Set(seen.map((r) => `${r.host} ${r.key}`))], [`api.nimbus.example ${SECRET}`]);
   } finally {
@@ -440,7 +463,13 @@ test("D: an app the agent pointed at another address itself is not drawn as a ca
   const h = await bootHour("connectrepoint", { connectorNetwork: network(seen) });
   try {
     const own = h.owner;
-    await own.call("connectors.init", { key: "nimbus", title: "Nimbus", mode: "api", source: false, idempotencyKey: "rp-init" });
+    await own.call("connectors.init", {
+      key: "nimbus",
+      title: "Nimbus",
+      mode: "api",
+      source: false,
+      idempotencyKey: "rp-init",
+    });
     await own.call("connectors.define", {
       key: "nimbus",
       title: "Nimbus",
@@ -454,7 +483,8 @@ test("D: an app the agent pointed at another address itself is not drawn as a ca
     // the owner lets this agent build connections, so it can change the address
     await own.call("access.connector_builder.grant", { agentId: h.agentId });
     const threadId = (await own.call("chat.start", { kind: "chat", agentIds: [h.agentId] })).thread.threadId as string;
-    const say = (body: string) => own.call("chat.post", { threadId, body, mentions: [{ kind: "agent", id: h.agentId }] });
+    const say = (body: string) =>
+      own.call("chat.post", { threadId, body, mentions: [{ kind: "agent", id: h.agentId }] });
     const all = async () => await messages(h, own, threadId);
     await say("repoint nimbus");
     const told = await waitFor(
@@ -470,7 +500,11 @@ test("D: an app the agent pointed at another address itself is not drawn as a ca
       20_000,
       "the ask for a yes",
     );
-    assert.equal((await blocks()).some((x) => x.type === "vault_request"), false, "no card before the yes");
+    assert.equal(
+      (await blocks()).some((x) => x.type === "vault_request"),
+      false,
+      "no card before the yes",
+    );
     assert.equal(seen.length, 0, "nothing reached either address");
   } finally {
     await h.stop();

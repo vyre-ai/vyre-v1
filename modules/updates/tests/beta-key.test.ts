@@ -12,7 +12,12 @@ const call = (name: string, ctx: UpdateCtx, input: unknown): Promise<unknown> =>
   (handlers as unknown as Record<string, Fn>)[name]!(ctx, input as never);
 
 /** A server following `channel`; its feed offers `version` in a manifest that says `says`, signed with `signer`. Returns the version offered, or the refusal. */
-async function check(channel: "stable" | "beta" | "nightly", signer: "release" | "beta" | "other", version: string, says = channel): Promise<string> {
+async function check(
+  channel: "stable" | "beta" | "nightly",
+  signer: "release" | "beta" | "other",
+  version: string,
+  says = channel,
+): Promise<string> {
   const w = await world({ version: "1.0.0" });
   const beta = await keyPair();
   const key = signer === "release" ? w.key : signer === "beta" ? beta : await keyPair();

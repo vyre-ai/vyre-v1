@@ -252,7 +252,9 @@ export const NOT_CARRYING: Readonly<Record<string, string>> = {
     "a direct message to a teammate, which may reuse their existing chat; a post into another chat does not mark it (lead 12 Nov)",
   "channels.home_join": "joins the Space's home channel, which other people use",
   "projects.open_task_thread": "opens the thread of a task that already exists",
-  "threads.start": "starts a thread for the person it acts for; a task or a project it names already exists, and the mark is carried by what makes them",
+  "threads.start":
+    "starts a thread for the person it acts for; a task or a project it names already exists, and the mark is carried by what makes them",
   "threads.continue_from": "carries on from a message of a thread the caller may already speak in, in the same project",
-  "threads.main": "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
+  "threads.main":
+    "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
 };

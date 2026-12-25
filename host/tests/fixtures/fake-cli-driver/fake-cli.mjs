@@ -8,7 +8,7 @@
 //   leak      the key value in the reply text AND on stderr (the scrubber must remove both)
 //   die       writes the key to stderr and exits 3 without a result
 //   authfail  a result line that is an error (an expired sign-in)
-//   send      "send <address> [mailboxId]": calls the mail_send tool over the Vyre MCP server named in --mcp-config (stdio shim or loopback URL, the same ways the real CLI would) and answers with
+//   send      "send <address> [from] [mailboxId]": calls the mail_send tool over the Vyre MCP server named in --mcp-config (stdio shim or loopback URL, the same ways the real CLI would) and answers with
 //             what the tool said, "mail_send answered: <text>" or "mail_send refused: <text>" (a Gate hold, a refusal) or "mcp error: <message>". Lets a test drive the Gate path end to end.
 //   tool      "tool <name> <json arguments>": calls any tool over the Vyre MCP server and answers "<name> answered: <text>" or "<name> refused: <text>" (or "mcp error: ..."). A model that reads memory through its tools.
 //   toolslow  "toolslow <ms> <name> <json arguments>": waits <ms> (another agent's turn is made in that time), then finds the tool with tool_search and calls it, answering as "tool" does. A model that reads nothing and writes later.
@@ -202,7 +202,8 @@ async function mcpOpen() {
 }
 
 async function sendMail(prompt) {
-  const [, address, mailbox] = prompt.trim().split(/\s+/);
+  const [, address, ...rest] = prompt.trim().split(/\s+/);
+  const mailbox = rest[0] === "from" ? rest[1] : rest[0];
   if (!address) {
     reply(["mcp error: say who to send to"]);
     return;

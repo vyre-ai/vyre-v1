@@ -10,7 +10,12 @@ import { toMatrix } from "./qr.ts";
 import type { CapCall } from "../shell/session/caps.ts";
 
 const KEY = "k".repeat(43);
-const CLAIMED = { state: "claimed", url: "https://alex.vyre.run", link: `https://alex.vyre.run/#box=${KEY}`, online: true };
+const CLAIMED = {
+  state: "claimed",
+  url: "https://alex.vyre.run",
+  link: `https://alex.vyre.run/#box=${KEY}`,
+  online: true,
+};
 
 async function open(address: string, network: unknown = { state: "none", online: false }) {
   installDom();

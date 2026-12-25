@@ -6,7 +6,8 @@ import { boot } from "./test-boot.ts";
 import { msgView } from "./view.ts";
 import { findAll, textOf } from "./vnode.ts";
 
-const ANSWER = "**Two** things:\n\n- first\n- second\n\n| who | when |\n|---|---|\n| Eve | Monday |\n\n```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```";
+const ANSWER =
+  "**Two** things:\n\n- first\n- second\n\n| who | when |\n|---|---|\n| Eve | Monday |\n\n```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```";
 
 test("an answer with bold, a list, a table, code and a diagram shows none of its signs", async () => {
   const sample = createSampleData();

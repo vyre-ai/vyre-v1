@@ -151,15 +151,27 @@ export interface GateCtx {
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): { id: string };
   call?(cap: string, input: unknown, opts?: CallOpts): Promise<unknown>;
-  readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
+  readAs?(
+    who: { principal: { kind: string; id: string }; actingFor?: string | undefined },
+    cap: string,
+    input: unknown,
+  ): Promise<unknown>;
   /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
-  wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
+  wordsAlong?(
+    person: string,
+    cap: string,
+    input: unknown,
+  ): Promise<{ id: string; title: string | null; from: string[] }[]>;
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
   ): { effect: string };
   /** May every one of these people do this, each on their own grants */
-  mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: { type: string; id: string | null }): boolean;
+  mayAll?(
+    people: readonly string[],
+    action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
+    resource: { type: string; id: string | null },
+  ): boolean;
   schedule?(at: number | string, cap: string, input: unknown): Promise<string>;
   keys?: {
     started(): Promise<Array<{ key: string; principal: string; cap: string; at: number }>>;
@@ -691,7 +703,8 @@ export function summaryLine(a: ActDef, capName: string, input: unknown): string 
 }
 
 /** What the card of a held act says when the server stopped while the act was running. */
-export const INTERRUPTED = "Vyre stopped while this was being done. It may already have happened, in part or whole. Check before you approve it again.";
+export const INTERRUPTED =
+  "Vyre stopped while this was being done. It may already have happened, in part or whole. Check before you approve it again.";
 
 /** The sentence the card of a held signature send carries when the sender chose a preview copy: built by the server, with no word from the caller in it, so the person pressing Allow is told what it is. */
 export function plainCopyNote(a: ActDef, input: unknown): string | undefined {
@@ -751,7 +764,9 @@ export function previewBlocks(
   if (outward && names?.attachments) outward.attachments = names.attachments;
   // an earlier try was cut off: the card says so above everything else, because approving it again may do it twice
   const own = capName === KEY_CAP ? keyCardNote(input) : plainCopyNote(a, input);
-  const note = [possiblySent ? INTERRUPTED : "", own || unnamed?.note || names?.note || ""].filter((x) => x !== "").join(" ");
+  const note = [possiblySent ? INTERRUPTED : "", own || unnamed?.note || names?.note || ""]
+    .filter((x) => x !== "")
+    .join(" ");
   return [
     {
       type: a.block,
@@ -775,7 +790,14 @@ export { bindPayloadHash, payloadHasher } from "../../lib/payload-hasher.ts";
 export type { PayloadHasher } from "../../lib/payload-hasher.ts";
 
 /** Replace a held call's input and the two hashes made from it (the edit of a held message). */
-export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false): void {
+export function reviseHoldInput(
+  db: Db,
+  h: Hold,
+  input: unknown,
+  inputHash: string,
+  payloadHash: string,
+  inRelease = false,
+): void {
   db.run(
     // inRelease: the release itself writes the call out again, so it is the one that holds sending_at
     `UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ? WHERE id = ? AND state = 'held'${inRelease ? "" : " AND sending_at IS NULL"}`,

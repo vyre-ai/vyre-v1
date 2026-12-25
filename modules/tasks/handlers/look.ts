@@ -154,8 +154,7 @@ export async function lookOnce(
   let tasks = candidates(ctx);
   if (tasks.length === 0) return none;
   let seen = await Promise.all(tasks.map((t) => describe(ctx, deps, t)));
-  const request = () =>
-    deps.ask(SYSTEM, promptOf(seen), [...new Set(seen.flatMap((s) => (s.chat ? [s.chat] : [])))]);
+  const request = () => deps.ask(SYSTEM, promptOf(seen), [...new Set(seen.flatMap((s) => (s.chat ? [s.chat] : [])))]);
   const answer = await request()
     .catch((e: unknown) => {
       // a chat the Space's AI rule keeps from this company costs only its own tasks their look

@@ -11,9 +11,18 @@ const v2 = join(here, "..", "..");
 const out = process.argv[2] ?? join(here, "shots");
 mkdirSync(out, { recursive: true });
 
-const bundle = await build({ entryPoints: [join(here, "entry.ts")], bundle: true, write: false, format: "iife", target: "es2022" });
+const bundle = await build({
+  entryPoints: [join(here, "entry.ts")],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: "es2022",
+});
 const js = bundle.outputFiles[0].text;
-const css = readFileSync(join(v2, "tokens.css"), "utf8") + readFileSync(join(v2, "faces", "faces.css"), "utf8") + readFileSync(join(here, "..", "goal.css"), "utf8");
+const css =
+  readFileSync(join(v2, "tokens.css"), "utf8") +
+  readFileSync(join(v2, "faces", "faces.css"), "utf8") +
+  readFileSync(join(here, "..", "goal.css"), "utf8");
 const page = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}body.tile #host{height:auto;max-width:620px;margin:0 auto;padding:40px 0}body.narrow.tile #host{max-width:300px}#host{height:100vh}${css}</style></head><body><div id="host"></div><script>${js}</script></body></html>`;
 writeFileSync(join(out, "harness.html"), page);
 

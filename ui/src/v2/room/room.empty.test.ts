@@ -17,7 +17,19 @@ async function opened(empty: boolean): Promise<string | null> {
     },
   };
   const clock = createTestClock();
-  const room = createRoom({ view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: () => undefined, onOpen: () => undefined }, () => undefined);
+  const room = createRoom(
+    {
+      view: "room",
+      id: "calls",
+      theme: "light",
+      data,
+      now: clock.now,
+      later: clock.later,
+      onAction: () => undefined,
+      onOpen: () => undefined,
+    },
+    () => undefined,
+  );
   await room.ready;
   const got = room.takeFocus();
   room.destroy();

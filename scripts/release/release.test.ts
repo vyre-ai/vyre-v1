@@ -97,6 +97,25 @@ test("a bad lineage is refused with every reason; a proper next patch on its hot
   assert.match(bad.join("\n"), /origin\/hotfix\/v0.2.4/);
 });
 
+test("a beta or rc of the next patch passes like the patch itself; a prerelease of anything else is refused", () => {
+  const at = (tag: string): string[] => lineage({ tag, prev: "v2.0.0", prevIsAncestor: true, onHotfixBranch: true });
+  assert.deepEqual(at("v2.0.1-beta.1"), []);
+  assert.deepEqual(at("v2.0.1-rc.2"), []);
+  for (const tag of [
+    "v2.0.2-beta.1",
+    "v2.1.0-beta.1",
+    "v2.0.0-beta.1",
+    "v2.0.1-alpha.1",
+    "v2.0.1-beta",
+    "v2.0.10-beta.1",
+    "v2.0.1-beta.1-x",
+  ])
+    assert.match(at(tag).join("\n"), /not the next patch after v2\.0\.0/, tag);
+  const off = lineage({ tag: "v2.0.1-beta.1", prev: "v2.0.0", prevIsAncestor: false, onHotfixBranch: false });
+  assert.match(off.join("\n"), /not an ancestor/);
+  assert.match(off.join("\n"), /origin\/hotfix\/v2\.0\.1-beta\.1/);
+});
+
 test("the signature verifies with the public key, in the way the server verifies it, and with nothing else", async () => {
   const k = keys();
   const manifest = manifestFor("server", "stable", rel("1.0.0"));

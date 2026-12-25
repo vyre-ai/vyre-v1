@@ -11,7 +11,10 @@ import { agentHtml, personHtml, tabOf } from "./profile.ts";
 import type { Look, Tab } from "./profile.ts";
 import type { Model } from "./queries.ts";
 
-export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
+export function mount(
+  el: HTMLElement,
+  ctx0: SurfaceCtx,
+): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
   let ctx = ctx0;
   let gone = false;
   let gen = 0;
@@ -49,7 +52,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   }
 
   function body(): string {
-    if (failed) return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
+    if (failed)
+      return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!everyone) return `<p class="undo">Opening Team.</p>`;
     const p = person();
     if (p) return personHtml(p, everyone, asking);
@@ -57,7 +61,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (!sheet) return `<p class="undo">Opening.</p>`;
       const teams = [...new Set(everyone.members.flatMap((m) => (m.team ? [m.team] : [])))];
       const manage = everyone.admin || sheet.who.ownerId === everyone.me;
-      return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, models, teams });
+      return agentHtml(sheet, everyone, {
+        tab: tabOf(sheet, tab),
+        now: ctx.now(),
+        me: everyone.me,
+        manage,
+        asking,
+        editing,
+        models,
+        teams,
+      });
     }
     return listHtml(everyone, left);
   }
@@ -75,7 +88,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     el.scrollTop = top;
     const field = el.querySelector<HTMLInputElement>("form input");
     if (field) field.focus({ preventScroll: true });
-    else if (had) Array.from(el.querySelectorAll<HTMLElement>("[data-a]")).find((x) => spot(x) === had)?.focus({ preventScroll: true });
+    else if (had)
+      Array.from(el.querySelectorAll<HTMLElement>("[data-a]"))
+        .find((x) => spot(x) === had)
+        ?.focus({ preventScroll: true });
     // Escape is heard here, so a redraw that took the focus away gives it back to the screen
     if (at && !el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
   }

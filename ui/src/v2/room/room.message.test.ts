@@ -14,12 +14,36 @@ import { viewSig } from "./model.ts";
 import { keepIn } from "../outbox.ts";
 import { linkMessagesWith } from "../message-link.ts";
 
-async function open(refuse: string[] = [], code = "permission"): Promise<{ room: Room; log: { a: string; input: Record<string, unknown> }[]; copied: string[]; wait(ms: number): Promise<void> }> {
+async function open(
+  refuse: string[] = [],
+  code = "permission",
+): Promise<{
+  room: Room;
+  log: { a: string; input: Record<string, unknown> }[];
+  copied: string[];
+  wait(ms: number): Promise<void>;
+}> {
   const sample = createSampleData();
   const clock = createTestClock();
   const copied: string[] = [];
-  const data: SurfaceCtx["data"] = { ...sample.data, act: (a, i) => (refuse.includes(a) ? Promise.reject(Object.assign(new Error("no"), { code, sentence: "Only the writer can do that." })) : sample.data.act(a, i)) };
-  const ctx: SurfaceCtx = { view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: () => {}, onOpen: () => {}, copy: async (t) => void copied.push(await t) };
+  const data: SurfaceCtx["data"] = {
+    ...sample.data,
+    act: (a, i) =>
+      refuse.includes(a)
+        ? Promise.reject(Object.assign(new Error("no"), { code, sentence: "Only the writer can do that." }))
+        : sample.data.act(a, i),
+  };
+  const ctx: SurfaceCtx = {
+    view: "room",
+    id: "calls",
+    theme: "light",
+    data,
+    now: clock.now,
+    later: clock.later,
+    onAction: () => {},
+    onOpen: () => {},
+    copy: async (t) => void copied.push(await t),
+  };
   const room = createRoom(ctx, () => {});
   await room.ready;
   await room.act("thread", { id: "v3" });
@@ -38,14 +62,21 @@ const row = (room: Room, id: string): VNode => {
   assert.ok(r, "the message is drawn");
   return r;
 };
-const pressable = (room: Room, id: string): string[] => findAll(row(room, id), (v) => v.act !== undefined).map((v) => String(v.act));
-const menu = (room: Room): string[] => findAll(q(room, "rm-mmenu")[0] ?? room.tree(), (v) => hasCls(v, "opt")).map(textOf);
-const sent = (log: { a: string; input: Record<string, unknown> }[], a: string) => log.filter((c) => c.a === a).map((c) => c.input);
+const pressable = (room: Room, id: string): string[] =>
+  findAll(row(room, id), (v) => v.act !== undefined).map((v) => String(v.act));
+const menu = (room: Room): string[] =>
+  findAll(q(room, "rm-mmenu")[0] ?? room.tree(), (v) => hasCls(v, "opt")).map(textOf);
+const sent = (log: { a: string; input: Record<string, unknown> }[], a: string) =>
+  log.filter((c) => c.a === a).map((c) => c.input);
 const bar = ["mcopy", "heart", "reply", "msgmenu"];
 
 test("each message carries copy, heart, reply and more, and no menu until asked", async () => {
   const { room } = await open();
-  for (const mine of [true, false]) assert.deepEqual(pressable(room, said(room, mine).id).filter((a) => bar.includes(a)), bar);
+  for (const mine of [true, false])
+    assert.deepEqual(
+      pressable(room, said(room, mine).id).filter((a) => bar.includes(a)),
+      bar,
+    );
   assert.equal(q(room, "rm-mmenu").length, 0);
 });
 
@@ -66,7 +97,10 @@ test("a heart fills at once, a second press takes it back, and a refusal puts it
   await room.act("heart", { id: m.id });
   assert.equal(on(room), false);
   await settle();
-  assert.deepEqual(sent(log, "room.message.heart").map((i) => i.remove), [false, true]);
+  assert.deepEqual(
+    sent(log, "room.message.heart").map((i) => i.remove),
+    [false, true],
+  );
   const no = await open(["room.message.heart"]);
   await no.room.act("heart", { id: said(no.room, false).id });
   await settle();
@@ -77,7 +111,15 @@ test("a heart fills at once, a second press takes it back, and a refusal puts it
 test("more offers edit and delete on your own words only", async () => {
   const { room } = await open();
   await room.act("msgmenu", { id: said(room, true).id });
-  assert.deepEqual(menu(room), ["Edit", "Forward", "Pin", "Make a task", "Copy link", "Continue in a new thread", "Delete"]);
+  assert.deepEqual(menu(room), [
+    "Edit",
+    "Forward",
+    "Pin",
+    "Make a task",
+    "Copy link",
+    "Continue in a new thread",
+    "Delete",
+  ]);
   await room.act("dismiss");
   assert.equal(q(room, "rm-mmenu").length, 0);
   await room.act("msgmenu", { id: said(room, false).id });
@@ -111,7 +153,10 @@ test("delete hides at once and Undo brings it back without telling the server", 
   const { room, log, wait } = await open();
   const m = said(room, true);
   await room.act("msgdel", { id: m.id });
-  assert.equal(q(room, "msg").some((v) => v.data?.["mk"] === m.id), false);
+  assert.equal(
+    q(room, "msg").some((v) => v.data?.["mk"] === m.id),
+    false,
+  );
   await room.act("msgundo");
   row(room, m.id);
   await wait(10_000);
@@ -153,7 +198,10 @@ test("a delete still waiting when the app closes is done when it opens again", a
   await a.room.act("msgdel", { id: m.id });
   const b = await open(); // reloaded inside the Undo: nothing of the first page runs on
   assert.deepEqual(sent(b.log, "room.message.delete"), [{ thread: "v3", message: m.id }]);
-  assert.equal(q(b.room, "msg").some((v) => v.data?.["mk"] === m.id), false);
+  assert.equal(
+    q(b.room, "msg").some((v) => v.data?.["mk"] === m.id),
+    false,
+  );
   const c = await open();
   assert.equal(sent(c.log, "room.message.delete").length, 0);
   keepIn(store());
@@ -193,7 +241,10 @@ test("a delete that could not reach the server stays hidden and is tried again",
   const m = said(a.room, true);
   await a.room.act("msgdel", { id: m.id });
   await a.wait(10_000);
-  assert.equal(q(a.room, "msg").some((v) => v.data?.["mk"] === m.id), false);
+  assert.equal(
+    q(a.room, "msg").some((v) => v.data?.["mk"] === m.id),
+    false,
+  );
   const b = await open();
   assert.equal(sent(b.log, "room.message.delete").length, 1);
 });
@@ -228,8 +279,11 @@ test("pin, make a task and forward go to the server", async () => {
 });
 
 test("a guest who may write can heart, reply and edit their own; never pin, forward or make a task", () => {
-  for (const a of ["mcopy", "heart", "reply", "msgmenu", "msgedit", "editsave", "msgdel", "msgundo"]) assert.equal(guestMay(a, "reply"), true, a);
-  for (const a of ["msgpin", "msgtask", "msgforward", "msgsend", "continue"]) assert.equal(guestMay(a, "reply"), false, a);
+  for (const a of ["mcopy", "heart", "reply", "msgmenu", "msgedit", "editsave"])
+    assert.equal(guestMay(a, "reply"), true, a);
+  // no Delete for now: the server refuses a guest that, so it is not offered until it works
+  for (const a of ["msgdel", "msgundo", "msgpin", "msgtask", "msgforward", "msgsend", "continue"])
+    assert.equal(guestMay(a, "reply"), false, a);
   for (const a of ["heart", "reply", "msgedit", "msgdel"]) assert.equal(guestMay(a, "view"), false, a);
   assert.equal(guestMay("mcopy", "view"), true);
 });
@@ -247,7 +301,10 @@ test("copy link gives the Space's own address, and says so when there is none", 
   assert.deepEqual(copied, [`https://acme.example/open/message/v3/${m.id}`]);
 });
 
-for (const [how, code] of [["is refused", "permission"], ["does not get through", "offline"]] as const)
+for (const [how, code] of [
+  ["is refused", "permission"],
+  ["does not get through", "offline"],
+] as const)
   test(`an edit that ${how} opens again with the new words and says why`, async () => {
     const { room } = await open(["room.message.edit"], code);
     const m = said(room, true);
@@ -267,6 +324,8 @@ test("a read that finds a changed message is not thrown away", async () => {
   const { room } = await open();
   const v = room.state.view!;
   const m = said(room, false);
-  const with_ = (change: object) => ({ ...v, messages: v.messages.map((x) => (x.id === m.id ? { ...x, ...change } : x)) }) as typeof v;
-  for (const change of [{ text: "Other words" }, { edited: true }, { pinned: true }, { hearts: ["p_someone"] }]) assert.notEqual(viewSig(with_(change)), viewSig(v), JSON.stringify(change));
+  const with_ = (change: object) =>
+    ({ ...v, messages: v.messages.map((x) => (x.id === m.id ? { ...x, ...change } : x)) }) as typeof v;
+  for (const change of [{ text: "Other words" }, { edited: true }, { pinned: true }, { hearts: ["p_someone"] }])
+    assert.notEqual(viewSig(with_(change)), viewSig(v), JSON.stringify(change));
 });

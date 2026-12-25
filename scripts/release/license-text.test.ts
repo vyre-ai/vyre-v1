@@ -27,3 +27,9 @@ test("our own packages declare the same license", () => {
   assert.match(read("images/vyred/Dockerfile"), /org\.opencontainers\.image\.licenses="Elastic-2\.0"/);
   assert.match(read("apps/desktop/src-tauri/Cargo.toml"), /^license = "Elastic-2\.0"$/m);
 });
+
+test("the license check accepts the Elastic License for our own desktop crate and for nothing else", () => {
+  const deny = read("scripts/security/deny.toml");
+  assert.match(deny, /\[\[licenses\.exceptions\]\]\ncrate = "vyre-desktop"\nallow = \["Elastic-2\.0"\]/);
+  assert.equal(deny.match(/"Elastic-2\.0"/g)?.length, 1);
+});

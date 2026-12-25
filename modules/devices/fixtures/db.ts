@@ -248,7 +248,9 @@ export class FakeDevicesDb implements RawDb {
   readonly log: string[] = [];
 
   constructor(migrationPath: string = MIGRATION) {
-    this.tables = parseMigration(readFileSync(migrationPath, "utf8") + (migrationPath === MIGRATION ? `\n${readFileSync(LET_IN, "utf8")}` : ""));
+    this.tables = parseMigration(
+      readFileSync(migrationPath, "utf8") + (migrationPath === MIGRATION ? `\n${readFileSync(LET_IN, "utf8")}` : ""),
+    );
   }
 
   rows(table: string): Row[] {

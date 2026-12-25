@@ -1,10 +1,12 @@
-// Golden flow 15: a Personal Space reached through the relay (spec 2.1, ARCH 5.13). The node is a Personal Space (--space-kind personal) with a relay link; the phone pairs with a code from the signed-in
-// device, then does everything over the relay with its own token: its replica pulls, and a document the host edits reaches it as real Yjs text. The Personal matrix refuses what needs a Team Space,
+// Golden flow 15: a Personal Space reached through the relay (spec 2.1, ARCH 5.13). The node is a Personal Space (--space-kind personal) with a relay link; the phone is let in by a scan
+// and the number it shows, then does everything over the relay with its own token: its replica pulls, and a document the host edits reaches it as real Yjs text. The Personal matrix refuses what needs a Team Space,
 // and revoking the phone ends it. Through the gateway with real tokens; the relay is a real relay node on loopback.
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import * as Y from "yjs";
 import { openChannel, request, webCrypto } from "../../relay/client/index.js";
 import { bootFlowSpace, expectStatus, short, Trail } from "./02-space.ts";
+import { SEED_TEST_PASSWORD } from "../../testkit/src/seed-password.ts";
 import type { FlowSpace, Gap } from "./02-space.ts";
 import type { Observed } from "../harness/index.ts";
 
@@ -101,22 +103,62 @@ export async function runPersonal(live: readonly string[]): Promise<{ events: Ob
         await new Promise((r) => setTimeout(r, 100));
       }
     });
-    const phone = await trail.step("the phone pairs with a code from the signed-in device", async () => {
+    await trail.step("refusal: a bare code never lets a phone in", async () => {
       const made = expectStatus(
         await space.call("identity.pair_create", admin, { idempotencyKey: "golden-15-pair", purpose: "app" }),
         200,
         "identity.pair_create",
       );
-      const out = expectStatus(
-        await space.call("identity.pair_redeem", null, {
-          code: made.code as string,
-          deviceName: "Olivia phone",
-          deviceClass: "phone",
+      const r = await space.call("identity.pair_redeem", null, {
+        code: made.code as string,
+        deviceName: "Olivia phone",
+        deviceClass: "phone",
+      });
+      assert.equal(r.status, 401, `a phone with a bare code: ${r.status} ${short(r.body)}`);
+      assert.equal(r.body?.error?.code, "auth.invalid_code");
+    });
+    const phone = await trail.step("the phone is let in by a scan and the number it shows", async () => {
+      // only a computer somebody signed in on shows the picture; the bootstrap token is no such sign-in
+      const computer = expectStatus(
+        await space.call("identity.sign_in", null, {
+          username: "olivia",
+          password: SEED_TEST_PASSWORD,
+          deviceName: "Olivia computer",
+          deviceClass: "desktop",
         }),
         200,
-        "identity.pair_redeem",
+        "identity.sign_in",
+      ).session.token as string;
+      const verifier = randomBytes(32).toString("base64url");
+      const shown = expectStatus(
+        await space.call("identity.scan_start", computer, { idempotencyKey: "golden-15-scan" }),
+        200,
+        "identity.scan_start",
       );
-      assert.equal(out.status, "ok", `pair_redeem ${short(out)}`);
+      const claimed = expectStatus(
+        await space.call("identity.scan_claim", null, {
+          secret: shown.secret as string,
+          challenge: createHash("sha256").update(verifier).digest("hex"),
+          deviceName: "Olivia phone",
+        }),
+        200,
+        "identity.scan_claim",
+      );
+      const collect = () => space.call("identity.scan_collect", null, { scanId: shown.scanId as string, verifier });
+      const early = await collect();
+      assert.equal(early.status, 401, `nothing for the phone before the yes: ${early.status} ${short(early.body)}`);
+      const yes = expectStatus(
+        await space.call("identity.scan_approve", computer, {
+          idempotencyKey: "golden-15-approve",
+          scanId: shown.scanId as string,
+          number: claimed.number as string,
+        }),
+        200,
+        "identity.scan_approve",
+      );
+      assert.equal(yes.state, "approved", `scan_approve ${short(yes)}`);
+      const out = expectStatus(await collect(), 200, "identity.scan_collect");
+      assert.equal(out.status, "ok", `scan_collect ${short(out)}`);
       return { device: out.session.deviceId as string, token: out.session.token as string };
     });
     /** The phone's call: through the relay, with its own token, as a person's phone would make it. */
@@ -158,7 +200,7 @@ export async function runPersonal(live: readonly string[]): Promise<{ events: Ob
         const r = await viaRelay("/sync/v1/pull", { cursor: 0, epoch: 0 });
         assert.equal(r.status, 200, `pull through the relay: ${r.status} ${short(r.body)}`);
       },
-      ["the endpoint list carries the relay, healthy", "the phone pairs with a code from the signed-in device"],
+      ["the endpoint list carries the relay, healthy", "the phone is let in by a scan and the number it shows"],
     );
     const memo = await trail.step("the host makes a memo with a body", async () => {
       const t = await space.call("schema.apply", admin, { idempotencyKey: "golden-15-type", ops: [MEMO] });
@@ -208,7 +250,7 @@ export async function runPersonal(live: readonly string[]): Promise<{ events: Ob
         const r = await space.call("devices.revoke", phone!.token, { deviceId: "dev_hostcomputer" });
         assert.ok(r.status >= 400 && r.status < 500, `a phone revoking a device it does not own: ${r.status}`);
       },
-      ["the phone pairs with a code from the signed-in device"],
+      ["the phone is let in by a scan and the number it shows"],
     );
     await trail.step(
       "revoking the phone ends it, through the relay too",
@@ -217,7 +259,7 @@ export async function runPersonal(live: readonly string[]): Promise<{ events: Ob
         const r = await viaRelay("/sync/v1/pull", { cursor: 0, epoch: 0 });
         assert.equal(r.status, 401, `the phone's token after revoke: ${r.status}`);
       },
-      ["the phone pairs with a code from the signed-in device"],
+      ["the phone is let in by a scan and the number it shows"],
     );
     return { events: await space.events(), trail };
   } finally {

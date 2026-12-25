@@ -12,13 +12,43 @@ import { findAll, hasCls, textOf } from "./vnode.ts";
 import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
-const block = (id: string, data: Record<string, unknown>) => ({ type: "turn_status", v: 1, id, traceId: "t", state: data["state"], data });
-const row = (n: number, more: Record<string, unknown>) => ({ messageId: "m" + n, threadSeq: n, author: { kind: "agent", id: "agt_a" }, kind: "agent", body: "", blocks: [], createdAt: NOW, depth: 0, attachments: [], reactions: [], pinned: false, ...more });
+const block = (id: string, data: Record<string, unknown>) => ({
+  type: "turn_status",
+  v: 1,
+  id,
+  traceId: "t",
+  state: data["state"],
+  data,
+});
+const row = (n: number, more: Record<string, unknown>) => ({
+  messageId: "m" + n,
+  threadSeq: n,
+  author: { kind: "agent", id: "agt_a" },
+  kind: "agent",
+  body: "",
+  blocks: [],
+  createdAt: NOW,
+  depth: 0,
+  attachments: [],
+  reactions: [],
+  pinned: false,
+  ...more,
+});
 const MESSAGES = [
   row(0, { body: "I wrote the plan.", blocks: [{ type: "goal", data: { kind: "draft", goalId: "gol_web" } }] }),
   row(1, { body: "Welcome." }),
-  row(2, { blocks: [block("b1", { state: "failed", turnId: "tr_1", code: "provider.auth_failed", message: "Your AI account needs you to sign in again." })] }),
+  row(2, {
+    blocks: [
+      block("b1", {
+        state: "failed",
+        turnId: "tr_1",
+        code: "provider.auth_failed",
+        message: "Your AI account needs you to sign in again.",
+      }),
+    ],
+  }),
   row(3, { blocks: [block("b2", { state: "waiting_approval", turnId: "tr_2", taskId: "tsk_1" })] }),
+  row(4, { author: { kind: "person", id: "usr_me" }, kind: "text", body: "Thanks, both." }),
 ];
 
 async function open(level: string | null, guest = true, drafts?: Map<string, string>, sends = true) {
@@ -30,26 +60,55 @@ async function open(level: string | null, guest = true, drafts?: Map<string, str
   const named = new Set<() => void>();
   const client = {
     changes: { subscribe: (f: () => void) => (heard.add(f), () => heard.delete(f)) },
-    session: { read: (k: string) => (k === "me" ? { id: "usr_me", name: "Gus", ...(guest ? { guest: true } : {}) } : k === "principals" ? (guest && now === "none" ? [] : [{ id: "agt_a", name: "Dex", kind: "agent" }]) : {}), subscribe: (f: () => void) => (named.add(f), () => named.delete(f)) },
+    session: {
+      read: (k: string) =>
+        k === "me"
+          ? { id: "usr_me", name: "Gus", ...(guest ? { guest: true } : {}) }
+          : k === "principals"
+            ? guest && now === "none"
+              ? []
+              : [{ id: "agt_a", name: "Dex", kind: "agent" }]
+            : {},
+      subscribe: (f: () => void) => (named.add(f), () => named.delete(f)),
+    },
     call: (cap: string, input: Record<string, unknown>) => {
       asked.push(cap);
       // the server gives nothing of a chat to somebody who was taken out of it
       if (guest && now === "none" && cap !== "access.reach") return Promise.reject(new Error("refused " + cap));
       if (cap === "chat.messages.list") return Promise.resolve({ messages: MESSAGES, hasMore: false });
-      if (cap === "access.reach" && now !== null) return Promise.resolve({ items: [{ type: "thread", id: "th_c", level: now }] });
-      if (cap === "threads.get") return Promise.resolve({ thread: { threadId: "th_c", kind: "channel", title, agents: [], members: [], createdAt: NOW } });
-      if (cap === "threads.list" && !guest) return Promise.resolve({ threads: [{ threadId: "th_c", kind: "chat", title, agents: [], members: [], createdAt: NOW }] });
+      if (cap === "access.reach" && now !== null)
+        return Promise.resolve({ items: [{ type: "thread", id: "th_c", level: now }] });
+      if (cap === "threads.get")
+        return Promise.resolve({
+          thread: { threadId: "th_c", kind: "channel", title, agents: [], members: [], createdAt: NOW },
+        });
+      if (cap === "threads.list" && !guest)
+        return Promise.resolve({
+          threads: [{ threadId: "th_c", kind: "chat", title, agents: [], members: [], createdAt: NOW }],
+        });
       if (cap === "chat.post" && sends) return (posted.push(String(input["body"])), Promise.resolve({ message: {} }));
       return Promise.reject(new Error("refused " + cap));
     },
   } as unknown as LiveClient;
   const clock = createTestClock(NOW);
-  const ctx: SurfaceCtx = { view: "room", id: "c:th_c", theme: "light", data: createLiveProvider(client, maps, clock), now: clock.now, later: clock.later, onAction: () => {}, onOpen: () => {}, ...(drafts ? { drafts } : {}) };
+  const ctx: SurfaceCtx = {
+    view: "room",
+    id: "c:th_c",
+    theme: "light",
+    data: createLiveProvider(client, maps, clock),
+    now: clock.now,
+    later: clock.later,
+    onAction: () => {},
+    onOpen: () => {},
+    ...(drafts ? { drafts } : {}),
+  };
   const room = createRoom(ctx, () => {});
   await room.ready;
   await settle();
   return {
-    room, asked, posted,
+    room,
+    asked,
+    posted,
     acts: () => [...new Set(findAll(room.tree(), (v) => v.act !== undefined).map((v) => v.act))].sort(),
     has: (cls: string) => findAll(room.tree(), (v) => hasCls(v, cls)),
     box: () => findAll(room.tree(), (v) => v.tag === "textarea").length === 1,
@@ -78,6 +137,17 @@ test("a guest who may write is offered sending and their own say on messages, no
   assert.equal(c.room.key("field", "Enter"), true);
   await settle();
   assert.deepEqual(c.posted, ["Hello"]);
+});
+
+test("a guest has More only on their own message: on anybody else's it would open an empty box", async () => {
+  const c = await open("use");
+  const more = () => findAll(c.room.tree(), (v) => v.act === "msgmenu").map((v) => v.data?.["id"]);
+  assert.deepEqual(more(), ["m4"]);
+  await c.room.act("msgmenu", { id: "m1" });
+  assert.equal(c.has("rm-mmenu").length, 0, "nor by a right click");
+  await c.room.act("msgmenu", { id: "m4" });
+  const rows = findAll(c.has("rm-mmenu")[0]!, (v) => v.tag === "button").map(textOf);
+  assert.deepEqual(rows, ["Edit"], "no Delete: the server refuses a guest that today");
 });
 
 test("a guest sees the chat's own name, and the box does not name one agent as the one who gets it", async () => {
@@ -132,7 +202,8 @@ test("until the server has said what a guest may do there is no message box and 
 test("what a guest may not do is refused by the page too, not only hidden", async () => {
   const c = await open("use");
   const before = c.asked.length;
-  for (const a of ["stop", "retry", "continue", "huddle", "answer", "thread-new"]) await c.room.act(a, { id: "m1", turn: "tr_1", answer: "yes" });
+  for (const a of ["stop", "retry", "continue", "huddle", "answer", "thread-new"])
+    await c.room.act(a, { id: "m1", turn: "tr_1", answer: "yes" });
   assert.equal(c.asked.length, before);
 });
 

@@ -13,7 +13,13 @@ const SCRIPTS = ["vyre-server", "install.sh", "../macos/install.sh"].map((f) => 
 const openssl = (...args: string[]): void => assert.equal(spawnSync("openssl", args).status, 0, `openssl ${args[0]}`);
 
 /** The machine follows `channel`; the feed offers `version`, its manifest says `says`, signed with `signer`. */
-function read(script: string, channel: string, signer: "release" | "beta" | "other", version: string, says = channel): string {
+function read(
+  script: string,
+  channel: string,
+  signer: "release" | "beta" | "other",
+  version: string,
+  says = channel,
+): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-keys-"));
   const at = (name: string): string => path.join(dir, name);
   for (const who of ["release", "beta", "other"]) {
@@ -52,7 +58,11 @@ for (const script of SCRIPTS) {
     assert.match(read(script, "beta", "release", "2.0.1-beta.1"), TAKEN);
     assert.match(read(script, "beta", "release", "2.0.1", "stable"), TAKEN);
     assert.match(read(script, "stable", "release", "2.0.1"), TAKEN);
-    assert.match(read(script, "stable", "beta", "2.0.1", "stable"), /signature does not match/, "whatever the file says about itself");
+    assert.match(
+      read(script, "stable", "beta", "2.0.1", "stable"),
+      /signature does not match/,
+      "whatever the file says about itself",
+    );
     assert.match(read(script, "nightly", "beta", "2.0.1-beta.2"), /signature does not match/);
     assert.match(read(script, "beta", "other", "2.0.1-beta.2"), /signature does not match/);
   });
@@ -67,7 +77,12 @@ test("the beta key from the environment counts in test mode only", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-keys-"));
   const r = spawnSync("sh", ["-c", `. "${SCRIPTS[0]}"\nTMP=${dir}; cat "$(beta_key_file)"`], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", VYRE_SOURCE_ONLY: "1", VYRE_DIR: dir, VYRE_RELEASE_BETA_KEY_PEM: "/nonexistent" },
+    env: {
+      PATH: process.env.PATH ?? "",
+      VYRE_SOURCE_ONLY: "1",
+      VYRE_DIR: dir,
+      VYRE_RELEASE_BETA_KEY_PEM: "/nonexistent",
+    },
   });
   assert.match(r.stdout, /BEGIN PUBLIC KEY/, "the pinned key, not the one from the environment");
   fs.rmSync(dir, { recursive: true, force: true });

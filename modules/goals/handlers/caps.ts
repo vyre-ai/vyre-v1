@@ -98,8 +98,11 @@ const extrasOf = (ctx: GoalsCtx, g: Goal) => {
   };
 };
 // an admin may pause and carry on, but only the owner starts a draft (confirm below), so a draft offers its button to nobody else
-const mayControl = (ctx: GoalsCtx, g: Goal): boolean => isSystem(ctx) || isOwner(ctx, g) || (g.status !== "draft" && isAdmin(ctx));
-const out = (ctx: GoalsCtx, g: Goal) => ({ goal: { ...goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), mayControl: mayControl(ctx, g) } });
+const mayControl = (ctx: GoalsCtx, g: Goal): boolean =>
+  isSystem(ctx) || isOwner(ctx, g) || (g.status !== "draft" && isAdmin(ctx));
+const out = (ctx: GoalsCtx, g: Goal) => ({
+  goal: { ...goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), mayControl: mayControl(ctx, g) },
+});
 /** The activity as an agent or an older app reads it: the tokens filled in, times in the goal's zone, names from the directory. `tpl` keeps the sentence with its tokens so an app can fill them in for its own reader. */
 async function worded(ctx: GoalsCtx, g: Goal, rows: ReturnType<typeof activity>) {
   const names = new Map<string, string>();
@@ -163,10 +166,19 @@ async function cardOf(ctx: GoalsCtx, g: Goal) {
   const ask = waits(ctx, g.id)[0];
   const pace = paceState(g, ctx.now());
   /* a number with a line to draw gets a word from its own readings; anything else keeps the status */
-  const aim = pace === undefined ? undefined
-    : { target: g.finish.target!, down: g.finish.direction === "down", startAt: g.createdAt, start: g.startValue!, deadline: g.deadline };
+  const aim =
+    pace === undefined
+      ? undefined
+      : {
+          target: g.finish.target!,
+          down: g.finish.direction === "down",
+          startAt: g.createdAt,
+          start: g.startValue!,
+          deadline: g.deadline,
+        };
   const verdict = aim && verdictOf(aim, trend, ctx.now());
-  const expected = aim && trend.length > 1 ? [lineAt(aim, trend[0]!.at), lineAt(aim, trend[trend.length - 1]!.at)] : undefined;
+  const expected =
+    aim && trend.length > 1 ? [lineAt(aim, trend[0]!.at), lineAt(aim, trend[trend.length - 1]!.at)] : undefined;
   return clean({
     team: [...seat.values()],
     trend,
@@ -459,9 +471,14 @@ async function mustBeOwnersYes(ctx: GoalsCtx, g: Goal, shown: unknown): Promise<
   }
   const now = await goalTerms({ ...out(ctx, g), draftPlan: draftPlanOf(ctx, g) });
   if (!now || !sameTerms(shown, now))
-    raise(ctx, "validation.precondition_failed", "The goal changed after it was shown, so it did not start. Ask again.", {
-      reason: "goal_changed",
-    });
+    raise(
+      ctx,
+      "validation.precondition_failed",
+      "The goal changed after it was shown, so it did not start. Ask again.",
+      {
+        reason: "goal_changed",
+      },
+    );
 }
 
 export async function confirm(ctx: GoalsCtx, input: In) {
@@ -520,7 +537,17 @@ export async function get(ctx: GoalsCtx, input: In) {
   for (const t of planTasks(ctx, g.id).slice(0, 60)) {
     const got = (
       await tryCall<{
-        task?: { id: string; key?: string; title: string; state: string; assigned?: Who; blocked?: boolean; threadId?: string; workerThread?: string; updatedAt?: number };
+        task?: {
+          id: string;
+          key?: string;
+          title: string;
+          state: string;
+          assigned?: Who;
+          blocked?: boolean;
+          threadId?: string;
+          workerThread?: string;
+          updatedAt?: number;
+        };
       }>(ctx, "tasks.get", { taskId: t.taskId })
     )?.task;
     chats.push([got?.workerThread, got?.threadId]);
@@ -534,7 +561,9 @@ export async function get(ctx: GoalsCtx, input: In) {
         assigned: got?.assigned,
         blocked: got?.blocked === true,
         // stopping a goal withdraws its open work: that work was cut off, unlike a step somebody withdrew before
-        ...(g.status === "stopped" && got?.state === "canceled" && (got.updatedAt ?? 0) >= (g.endedAt ?? Infinity) ? { left: true } : {}),
+        ...(g.status === "stopped" && got?.state === "canceled" && (got.updatedAt ?? 0) >= (g.endedAt ?? Infinity)
+          ? { left: true }
+          : {}),
         ...(crit.items.length ? { criteria: crit.items, setBy: crit.setBy } : {}),
       }),
     );
@@ -615,7 +644,8 @@ export async function count(ctx: GoalsCtx, input: In) {
 /** A person's sign-in is back. A check-in of theirs that waited for a yes to a paid key can run on that sign-in, so it is asked now and not at its hour. A check-in that waits for anything else keeps its time. */
 export async function keyBack(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
-  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  if (!isSystem(ctx))
+    raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
   let started = 0;
   for (const g of allGoals(ctx.db, "owner = ?", input.personId)) {
     if (ENDED.has(g.status) || g.status === "paused" || blockOf(ctx.db, g.id)?.code !== "paid_fallback") continue;
@@ -630,7 +660,8 @@ export async function keyBack(ctx: GoalsCtx, input: In) {
 /** The budgets of a project's open goals, numbers only, whoever may open them: what the budget door counts a project's spend against. Only the server may ask; a person or an agent is told it is not theirs. */
 export async function projectBudgets(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
-  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  if (!isSystem(ctx))
+    raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
   const goals = allGoals(ctx.db, "project_id = ?", input.projectId)
     .filter((g) => !ENDED.has(g.status) && typeof g.budget.spendMicros === "number")
     .map((g) => ({ goalId: g.id, budgetMicros: g.budget.spendMicros as number, startedAt: g.createdAt }));
@@ -651,14 +682,16 @@ export async function raiseFromCard(ctx: GoalsCtx, g: Goal, cardTaskId: string):
   g.budgetWarned = false;
   note(ctx, g.id, "budget", `${whoToken(g.owner)} raised the budget from ${money(before)} to ${money(to)}.`);
   emit(ctx, g, "goal.updated", { fields: ["budget"], by: g.owner });
-  if (g.status === "paused" && g.statusReason?.startsWith("The budget is used") && !overBudget(g)) await resumeGoal(ctx, g, "budget_raised");
+  if (g.status === "paused" && g.statusReason?.startsWith("The budget is used") && !overBudget(g))
+    await resumeGoal(ctx, g, "budget_raised");
   saveGoal(ctx, g);
 }
 
 /** The goal and the amount a budget card would raise it to, from the goal's record: what the approval of an agent's press says. Only the server may ask; a task that is not the goal's current card has nothing. */
 export async function pendingRaise(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
-  if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  if (!isSystem(ctx))
+    raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
   const known = goalOfTask(ctx.db, String(input.taskId));
   const g = known ? getGoal(ctx.db, known.goalId) : undefined;
   const p = g?.pendingRaise;
@@ -779,14 +812,13 @@ export async function update(ctx: GoalsCtx, input: In) {
     if (isOwner(ctx, g)) {
       // saving a finish line agrees to what it counts, but not to a connected app or an outside tool somebody else chose: the owner has not seen what is sent to it
       if (!sendsOut(next) || !same) g.sourceBy = g.owner;
-      if (next && !press && !sameJson(g.finish.source, next)) input.finish = { ...input.finish, source: namedByVyre(next) };
+      if (next && !press && !sameJson(g.finish.source, next))
+        input.finish = { ...input.finish, source: namedByVyre(next) };
     } else if (!isSystem(ctx) && !sameJson(g.finish.source, next))
-      raise(
-        ctx,
-        "validation.precondition_failed",
-        "Only the owner of a goal changes where its number comes from.",
-        { reason: "owner_only", field: "finish.source" },
-      );
+      raise(ctx, "validation.precondition_failed", "Only the owner of a goal changes where its number comes from.", {
+        reason: "owner_only",
+        field: "finish.source",
+      });
     if (input.finish.kind === "checklist")
       input.finish.items = input.finish.items.map((i: { id: string; done?: boolean }) => ({
         ...i,
@@ -864,7 +896,8 @@ export async function update(ctx: GoalsCtx, input: In) {
     g.budgetWarned = false;
   }
   // a card made for another budget or another owner can raise nothing any more, and a No to it says nothing about the new one
-  const askAgain = g.budget.spendMicros !== budgetBefore.spendMicros || g.budget.turns !== budgetBefore.turns || g.owner !== wasOwner;
+  const askAgain =
+    g.budget.spendMicros !== budgetBefore.spendMicros || g.budget.turns !== budgetBefore.turns || g.owner !== wasOwner;
   const staleCard = askAgain ? g.budgetTaskId : undefined;
   if (askAgain) {
     delete g.budgetTaskId;
@@ -1053,7 +1086,12 @@ export async function numberSet(ctx: GoalsCtx, input: In) {
   g.value = input.value;
   if (g.value !== before) {
     const of = `${g.value} of ${g.finish.target}${g.finish.unit ? ` ${g.finish.unit}` : ""}`;
-    note(ctx, g.id, "number", said(ctx, before === undefined ? `set the number to ${of}.` : `changed the number from ${before} to ${of}.`));
+    note(
+      ctx,
+      g.id,
+      "number",
+      said(ctx, before === undefined ? `set the number to ${of}.` : `changed the number from ${before} to ${of}.`),
+    );
   }
   await readNow(ctx, g, "owner");
   if (LIVE.has(g.status) && reached(g)) await endGoal(ctx, g, "done");

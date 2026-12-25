@@ -638,7 +638,8 @@ export function auditPhrase(action: string, resource?: string): string {
   if (resource !== undefined && resource !== "" && SAID[action] !== undefined) {
     const p0 = actParts(action);
     const prep0 = PREP[p0.key];
-    if (prep0 !== undefined && p0.subject !== "") return `${p0.verb} ${article(p0.subject)} ${p0.subject} ${prep0} ${resource}`;
+    if (prep0 !== undefined && p0.subject !== "")
+      return `${p0.verb} ${article(p0.subject)} ${p0.subject} ${prep0} ${resource}`;
   }
   const kindOf = SAID_OF[action];
   if (kindOf !== undefined)

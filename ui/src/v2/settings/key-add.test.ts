@@ -10,9 +10,15 @@ const KEY = "sk-test-SECRET0123456789abcdefghij";
 
 async function open(refuse?: Error) {
   const el = fakeEl();
-  const k = fakeCtx({ "sys.load": makeSysLoad(), "session.space": { kind: "person" } }, { view: "ai", start: ["still"] });
+  const k = fakeCtx(
+    { "sys.load": makeSysLoad(), "session.space": { kind: "person" } },
+    { view: "ai", start: ["still"] },
+  );
   // the door says no, as the server does for a wrong key
-  if (refuse) k.ctx.data.act = async () => { throw refuse; };
+  if (refuse)
+    k.ctx.data.act = async () => {
+      throw refuse;
+    };
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
   press(el, "Paste a key");
@@ -26,7 +32,10 @@ test("Add with nothing pasted, or with something that is no key, says why", asyn
   type(el, "key", "hello");
   press(el, "Add");
   assert.ok(words(el).includes("Vyre does not know this one yet."));
-  assert.deepEqual(acts.filter((a) => a.a.startsWith("sys.key-add")), []);
+  assert.deepEqual(
+    acts.filter((a) => a.a.startsWith("sys.key-add")),
+    [],
+  );
 });
 
 test("a refused key is said in the server's words and the field stays open", async () => {

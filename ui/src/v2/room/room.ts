@@ -22,7 +22,21 @@ import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { chooseBrain, readBrain } from "./brain.ts";
 import { createLive } from "./turns.ts";
-import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onItsWay, resend, said, takeOld, unsent } from "../outbox.ts";
+import {
+  alsoIn,
+  CANNOT_KEEP,
+  deliver,
+  forget,
+  keep,
+  keyFor,
+  letGo,
+  lostFiles,
+  onItsWay,
+  resend,
+  said,
+  takeOld,
+  unsent,
+} from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView } from "./view.ts";
@@ -41,7 +55,11 @@ export interface Room {
   /** "Copy context": the page of the chat now showing, onto the clipboard */
   copyContext(anchor: HTMLElement): Promise<void>;
   input(which: "field" | "filter" | "cmname" | "edit" | `own:${string}`, value: string): boolean;
-  key(scope: "field" | "filter" | "menu" | "edit", key: string, mods?: { shift?: boolean; composing?: boolean }): boolean;
+  key(
+    scope: "field" | "filter" | "menu" | "edit",
+    key: string,
+    mods?: { shift?: boolean; composing?: boolean },
+  ): boolean;
   say(text: string, more?: File[]): boolean;
   hint(): string;
   setWidth(w: number): void;
@@ -61,7 +79,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   let gen = 0;
 
   const state: RoomState = {
-    chat: null, me: "",
+    chat: null,
+    me: "",
     people: new Map(),
     head: null,
     threads: [],
@@ -98,7 +117,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     state.now = ctx.now();
     if (alive) paint();
   };
-  const rows = (): string[] => rowOrder(groupThreads(state.threads, state.menu.filter), state.menu.doneOpen || (state.menu.filter.trim() !== "" && groupThreads(state.threads, state.menu.filter).done.length > 0));
+  const rows = (): string[] =>
+    rowOrder(
+      groupThreads(state.threads, state.menu.filter),
+      state.menu.doneOpen ||
+        (state.menu.filter.trim() !== "" && groupThreads(state.threads, state.menu.filter).done.length > 0),
+    );
 
   /** Does the list stand beside the chat: a project, or chats of one, in a wide enough window. */
   function fitSide(): void {
@@ -109,7 +133,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   async function readThreads(): Promise<Thread[]> {
     const q = listQuery();
     // a guest may open a chat they are in but may not list chats: the one asked for is read alone
-    const listed = state.guest ? await ctx.data.get("room.row", { thread: project.slice(2) }).then((t) => [t], () => []) : await ctx.data.get(q.name, q.input);
+    const listed = state.guest
+      ? await ctx.data.get("room.row", { thread: project.slice(2) }).then(
+          (t) => [t],
+          () => [],
+        )
+      : await ctx.data.get(q.name, q.input);
     return tidy.threads(withMain(state.project, listed));
   }
 
@@ -119,9 +148,26 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
 
   const tidy = createTidy(state, () => ctx.now());
   /** Takes a thread's view, and reads what each held approval in it asks (once per task). */
-  const asks = createAsks(ctx, state, (id) => firstName(state, id), () => repaint(), () => alive);
-  const goals = createGoals(ctx, state, project, () => repaint(), () => alive);
-  const absent = createAbsent(ctx, state, () => repaint(), () => alive);
+  const asks = createAsks(
+    ctx,
+    state,
+    (id) => firstName(state, id),
+    () => repaint(),
+    () => alive,
+  );
+  const goals = createGoals(
+    ctx,
+    state,
+    project,
+    () => repaint(),
+    () => alive,
+  );
+  const absent = createAbsent(
+    ctx,
+    state,
+    () => repaint(),
+    () => alive,
+  );
   const setView = (v: ThreadView | null): void => {
     state.view = v;
     // a guest answers no request and starts no goal, so neither is asked for
@@ -147,11 +193,14 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   );
 
   /** Vyre did not answer: nothing of another chat stays under the sentence. Said once, not at every try. */
-  const again = createAgain((ms, fn) => ctx.later(ms, fn), (why) => {
-    if (state.lost === why && !state.view) return;
-    [state.view, state.head, state.gone, state.lost] = [null, null, false, why];
-    repaint();
-  });
+  const again = createAgain(
+    (ms, fn) => ctx.later(ms, fn),
+    (why) => {
+      if (state.lost === why && !state.view) return;
+      [state.view, state.head, state.gone, state.lost] = [null, null, false, why];
+      repaint();
+    },
+  );
   let unwatchPeople: (() => void) | undefined;
 
   async function loadThread(id: string): Promise<void> {
@@ -160,7 +209,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     live.reset();
     for (const u of unwatch) u();
     unwatch = [];
-    const read = await Promise.all([ctx.data.get("room.head", { project, thread: id }), ctx.data.get("room.thread", { thread: id })]).catch((e: unknown) => {
+    const read = await Promise.all([
+      ctx.data.get("room.head", { project, thread: id }),
+      ctx.data.get("room.thread", { thread: id }),
+    ]).catch((e: unknown) => {
       if (alive && my === gen && troubleOf(e) !== null) throw e;
       return null;
     });
@@ -178,7 +230,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     const [head, view] = read;
     setView(tidy.view(view));
     const row = state.threads.find((t) => t.id === id);
-    state.head = (head as RoomHead | null) ?? (state.view || row ? plainHead(state.project, project, row ?? (state.view as ThreadView).thread) : null);
+    state.head =
+      (head as RoomHead | null) ??
+      (state.view || row ? plainHead(state.project, project, row ?? (state.view as ThreadView).thread) : null);
     state.menu.open = false;
     state.pop = null;
     if (state.project && state.composer) state.composer = { ...state.composer, lead: row?.lead || state.project.lead };
@@ -187,7 +241,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     unwatch.push(
       ...watchThread(ctx, listQuery(), id, () => alive && my === gen, {
         frame: (f) => live.frame(f, id),
-        live: (t) => live.read(t ? { by: t.by, text: firstName(state, t.by) + " is writing" + (t.text ? ": " + t.text : "") } : null),
+        live: (t) =>
+          live.read(
+            t ? { by: t.by, text: firstName(state, t.by) + " is writing" + (t.text ? ": " + t.text : "") } : null,
+          ),
         view: (v) => {
           const tv = tidy.view(v);
           // a re-read that found nothing new does not redraw
@@ -202,7 +259,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
           tellNeeds();
           void ctx.data.get("room.head", { project, thread: id }).then((hd) => {
             const r = state.threads.find((t) => t.id === id);
-            if (alive && my === gen) (state.head = (hd as RoomHead | null) ?? (r ? plainHead(state.project, project, r) : state.head)), repaint();
+            if (alive && my === gen)
+              ((state.head = (hd as RoomHead | null) ?? (r ? plainHead(state.project, project, r) : state.head)),
+                repaint());
           });
         },
       }),
@@ -218,7 +277,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     let out = false;
     const on = (l: unknown): void => {
       if (!alive || my !== gen) return;
-      if (out && l !== "none") return void again.run(async () => ((state.threads = await readThreads()), loadThread(id)));
+      if (out && l !== "none")
+        return void again.run(async () => ((state.threads = await readThreads()), loadThread(id)));
       out = l === "none";
       if (out || !state.gone) setLevel(l as GuestLevel | null);
     };
@@ -261,11 +321,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   }
 
   /** The chat the address names, or else the one this project opens on. */
-  const target = (): string | undefined => state.threads.find((t) => t.id === ctx.view)?.id ?? (state.project && mainRow(state.project)?.id) ?? undefined;
+  const target = (): string | undefined =>
+    state.threads.find((t) => t.id === ctx.view)?.id ?? (state.project && mainRow(state.project)?.id) ?? undefined;
 
   const first = async (): Promise<void> => {
     fitSide();
-    const [info, composer, last] = await Promise.all([loadProject(ctx.data, project), ctx.data.get("room.composer", { project }), ctx.data.get("room.last", { project })]);
+    const [info, composer, last] = await Promise.all([
+      loadProject(ctx.data, project),
+      ctx.data.get("room.composer", { project }),
+      ctx.data.get("room.last", { project }),
+    ]);
     state.project = info;
     goals.read(state.view);
     const who = await readPeople(ctx.data, project);
@@ -274,7 +339,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     if (who.guest) {
       state.guest = "asking";
       // a guest is told names only of who shares a chat with them: let back in, the names come after the chat
-      unwatchPeople ??= ctx.data.watch("session.principals", {}, () => void readPeople(ctx.data, project).then((p) => ((state.people = p.people), repaint())));
+      unwatchPeople ??= ctx.data.watch(
+        "session.principals",
+        {},
+        () => void readPeople(ctx.data, project).then((p) => ((state.people = p.people), repaint())),
+      );
     }
     state.threads = await readThreads();
     if (!alive) return;
@@ -289,7 +358,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     // a chat that belongs to no project is opened alone, as "c:<thread>"
     // a project opens on its main chat: you never have to think about where to write
     const main = info ? mainRow(info)?.id : undefined;
-    const start = asked && state.threads.some((t) => t.id === asked) ? asked : project.startsWith("c:") ? project.slice(2) : main ?? pickInitial(state.threads, (last as string | null) ?? null);
+    const start =
+      asked && state.threads.some((t) => t.id === asked)
+        ? asked
+        : project.startsWith("c:")
+          ? project.slice(2)
+          : (main ?? pickInitial(state.threads, (last as string | null) ?? null));
     tellNeeds();
     // at a later try the sentence is already on the page: it is not read out again
     if (!state.lost) repaint();
@@ -312,10 +386,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     throw e;
   });
 
-  const files = createFiles(() => ctx, state, () => repaint(), async (thread) => {
-    const tv = tidy.view(await ctx.data.get("room.thread", { thread }).catch(() => null));
-    if (alive && tv && state.view?.thread.id === thread) setView(tv);
-  }, () => globalThis.crypto.randomUUID());
+  const files = createFiles(
+    () => ctx,
+    state,
+    () => repaint(),
+    async (thread) => {
+      const tv = tidy.view(await ctx.data.get("room.thread", { thread }).catch(() => null));
+      if (alive && tv && state.view?.thread.id === thread) setView(tv);
+    },
+    () => globalThis.crypto.randomUUID(),
+  );
 
   async function send(text: string): Promise<void> {
     const t = text.trim();
@@ -332,7 +412,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     if (!t || !here) return;
     const id = here.thread.id;
     const quote = state.msg?.quote?.thread === id ? state.msg.quote : undefined;
-    const e: Unsent = { key: keyFor(state.me, id, t), me: state.me, thread: id, text: t, at: ctx.now(), had: said(here, state.me, t), ...alsoIn(state.me, id, t), ...(quote ? { replyTo: quote.id } : {}) };
+    const e: Unsent = {
+      key: keyFor(state.me, id, t),
+      me: state.me,
+      thread: id,
+      text: t,
+      at: ctx.now(),
+      had: said(here, state.me, t),
+      ...alsoIn(state.me, id, t),
+      ...(quote ? { replyTo: quote.id } : {}),
+    };
     // words this browser cannot keep stay in the box until the server has them
     const safe = keep(e);
     if (!safe && onItsWay(e)) return forget(e.key);
@@ -365,7 +454,14 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   /** Sends one kept message, and reads the chat again before it stops showing as "Sending". */
   async function post(e: Unsent): Promise<boolean> {
     if (!e.thread) return false;
-    const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, ...(e.replyTo ? { replyTo: e.replyTo } : {}), model: state.model, account: state.account })) as { ok?: boolean };
+    const r = (await ctx.data.act("room.send", {
+      thread: e.thread,
+      text: e.text,
+      key: e.key,
+      ...(e.replyTo ? { replyTo: e.replyTo } : {}),
+      model: state.model,
+      account: state.account,
+    })) as { ok?: boolean };
     if (!r?.ok) return false;
     const tv = tidy.view(await ctx.data.get("room.thread", { thread: e.thread }).catch(() => null));
     if (alive && tv && state.view?.thread.id === e.thread) {
@@ -396,154 +492,164 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
   }
 
   async function act1(name: string, data: Record<string, string>): Promise<void> {
-  switch (name) {
-    case "goal-start":
-      return goals.start(data["id"] ?? "");
-    case "pause":
-    case "resume": {
-      await ctx.data.act(name === "pause" ? "room.pause" : "room.resume", { project });
-      await goals.again(project);
-      return;
-    }
-    case "huddle": {
-      const v = state.view;
-      if (v) ctx.onOpen({ kind: "huddle", id: v.thread.id, view: "huddle" });
-      return;
-    }
-    case "menu": {
-      if (state.head?.solo) return;
-      state.menu.open = !state.menu.open;
-      state.pop = null;
-      if (state.menu.open) {
-        state.menu.filter = "";
-        state.menu.doneOpen = false;
-        state.menu.sel = state.head?.thread.id ?? rows()[0] ?? null;
-        const cur = state.threads.find((t) => t.id === state.menu.sel);
-        if (cur?.status === "done") state.menu.doneOpen = true;
-        focus = "filter";
-      } else focus = "thread";
-      return repaint();
-    }
-    case "thread":
-      // a chat that is not one of this list's has its own address: the app goes there
-      if (data["id"] && !state.threads.some((t) => t.id === data["id"])) return ctx.onOpen({ kind: "chat", id: data["id"] });
-      if (data["id"]) await open(data["id"]);
-      return;
-    case "thread-new": {
-      const r = (await ctx.data.act("room.thread.new", { project: state.project?.id ?? project, lead: state.composer?.lead, ...(state.project ? { real: true } : {}) })) as { thread: string };
-      state.threads = await readThreads();
-      await open(r.thread);
-      return;
-    }
-    case "continue": {
-      const v = state.view;
-      if (!v || !data["id"]) return;
-      const r = (await ctx.data.act(state.project ? "room.thread.continue" : "room.thread.fork", { thread: v.thread.id, message: data["id"] })) as { thread: string };
-      state.threads = await readThreads();
-      await open(r.thread);
-      return;
-    }
-    case "done":
-      state.menu.doneOpen = !state.menu.doneOpen;
-      return repaint();
-    case "note":
-      if (data["id"]) state.openNotes[data["id"]] = !state.openNotes[data["id"]];
-      return repaint();
-    case "unfold":
-      if (data["id"]) (state.unfolded ??= {})[data["id"]] = true;
-      return repaint();
-    case "goal":
-      return ctx.onOpen({ kind: "goal", id: data["id"] ?? "", ...(data["view"] ? { view: data["view"] } : {}) });
-    case "ai":
-      return ctx.onOpen({ kind: "sys", id: "ai" });
-    case "license":
-      return ctx.onOpen({ kind: "settings", view: "general" });
-    case "askowner": {
-      const made = (await ctx.data.act("room.ask_person", { person: data["person"] })) as { thread: string };
-      await ctx.data.act("room.send", { thread: made.thread, text: ASK_FOR_LICENSE });
-      return ctx.onOpen({ kind: "chat", id: made.thread });
-    }
-    case "answer": {
-      const v = state.view;
-      const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
-      if (!v || ask?.k !== "ask") return;
-      const held = await asks.answer(v.thread.id, ask, data["answer"] === "yes");
-      if (!held) return reread(v.thread.id);
-      state.notice = held;
-      return repaint();
-    }
-    case "qpick":
-    case "qsend": {
-      const v = state.view;
-      const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
-      if (!v || ask?.k !== "ask") return;
-      const held = await asks.question(v.thread.id, ask, data["key"]);
-      if (held) {
+    switch (name) {
+      case "goal-start":
+        return goals.start(data["id"] ?? "");
+      case "pause":
+      case "resume": {
+        await ctx.data.act(name === "pause" ? "room.pause" : "room.resume", { project });
+        await goals.again(project);
+        return;
+      }
+      case "huddle": {
+        const v = state.view;
+        if (v) ctx.onOpen({ kind: "huddle", id: v.thread.id, view: "huddle" });
+        return;
+      }
+      case "menu": {
+        if (state.head?.solo) return;
+        state.menu.open = !state.menu.open;
+        state.pop = null;
+        if (state.menu.open) {
+          state.menu.filter = "";
+          state.menu.doneOpen = false;
+          state.menu.sel = state.head?.thread.id ?? rows()[0] ?? null;
+          const cur = state.threads.find((t) => t.id === state.menu.sel);
+          if (cur?.status === "done") state.menu.doneOpen = true;
+          focus = "filter";
+        } else focus = "thread";
+        return repaint();
+      }
+      case "thread":
+        // a chat that is not one of this list's has its own address: the app goes there
+        if (data["id"] && !state.threads.some((t) => t.id === data["id"]))
+          return ctx.onOpen({ kind: "chat", id: data["id"] });
+        if (data["id"]) await open(data["id"]);
+        return;
+      case "thread-new": {
+        const r = (await ctx.data.act("room.thread.new", {
+          project: state.project?.id ?? project,
+          lead: state.composer?.lead,
+          ...(state.project ? { real: true } : {}),
+        })) as { thread: string };
+        state.threads = await readThreads();
+        await open(r.thread);
+        return;
+      }
+      case "continue": {
+        const v = state.view;
+        if (!v || !data["id"]) return;
+        const r = (await ctx.data.act(state.project ? "room.thread.continue" : "room.thread.fork", {
+          thread: v.thread.id,
+          message: data["id"],
+        })) as { thread: string };
+        state.threads = await readThreads();
+        await open(r.thread);
+        return;
+      }
+      case "done":
+        state.menu.doneOpen = !state.menu.doneOpen;
+        return repaint();
+      case "note":
+        if (data["id"]) state.openNotes[data["id"]] = !state.openNotes[data["id"]];
+        return repaint();
+      case "unfold":
+        if (data["id"]) (state.unfolded ??= {})[data["id"]] = true;
+        return repaint();
+      case "goal":
+        return ctx.onOpen({ kind: "goal", id: data["id"] ?? "", ...(data["view"] ? { view: data["view"] } : {}) });
+      case "ai":
+        return ctx.onOpen({ kind: "sys", id: "ai" });
+      case "license":
+        return ctx.onOpen({ kind: "settings", view: "general" });
+      case "askowner": {
+        const made = (await ctx.data.act("room.ask_person", { person: data["person"] })) as { thread: string };
+        await ctx.data.act("room.send", { thread: made.thread, text: ASK_FOR_LICENSE });
+        return ctx.onOpen({ kind: "chat", id: made.thread });
+      }
+      case "answer": {
+        const v = state.view;
+        const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
+        if (!v || ask?.k !== "ask") return;
+        const held = await asks.answer(v.thread.id, ask, data["answer"] === "yes");
+        if (!held) return reread(v.thread.id);
         state.notice = held;
         return repaint();
       }
-      // a choice of several is only marked; an answer that went is read back
-      return ask.q?.mode === "multi" && data["key"] !== undefined ? undefined : reread(v.thread.id);
-    }
-    case "retry": {
-      const v = state.view;
-      if (!v || !data["turn"]) return;
-      await ctx.data.act("room.retry", { thread: v.thread.id, turn: data["turn"] });
-      return reread(v.thread.id);
-    }
-    case "send":
-      return send(state.draft);
-    case "stop": {
-      const v = state.view;
-      if (v) await ctx.data.act("room.stop", { thread: v.thread.id });
-      return;
-    }
-    case "pop": {
-      const k = data["kind"];
-      if (k === "model" || k === "account" || k === "plus" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
-      return repaint();
-    }
-    case "choose":
-      state.pop = null; // closed at once: a second press cannot pick a second agent
-      repaint();
-      if (data["kind"] === "lead" && data["id"]) await chooseLead(ctx.data, state, data["id"]);
-      if (data["kind"] === "first-lead" && data["id"]) await pickFirstLead(ctx.data, state, data["id"]);
-      if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
-      if (data["kind"] === "add-absent") await absent.add();
-      if ((data["kind"] === "model" || data["kind"] === "account") && data["id"]) await chooseBrain(ctx.data, state, data["kind"], data["id"], repaint);
-      if (data["kind"] === "lead") await readBrain(ctx.data, state, repaint);
-      focus = "field";
-      return repaint();
-    case "side-done":
-      state.sideDone = !state.sideDone;
-      return repaint();
-    case "files": {
-      const folder = state.project?.folderId;
-      return ctx.onOpen({ kind: "files", ...(folder ? { id: folder } : {}) });
-    }
-    case "automations":
-      return ctx.onOpen({ kind: "running", ...(initial.id ? { id: initial.id } : {}) });
-    case "attach": {
-      // the picker opens on the press itself, so it is asked for before anything is awaited
-      const picking = files.pick();
-      state.pop = null;
-      repaint();
-      return picking;
-    }
-    case "drop-file":
-      return files.drop(Number(data["k"]));
-    case "open-file":
-      return ctx.onOpen({ kind: "file", id: data["id"] ?? "" });
-    case "dismiss":
-      if (state.menu.open || state.pop) {
-        state.menu.open = false;
+      case "qpick":
+      case "qsend": {
+        const v = state.view;
+        const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
+        if (!v || ask?.k !== "ask") return;
+        const held = await asks.question(v.thread.id, ask, data["key"]);
+        if (held) {
+          state.notice = held;
+          return repaint();
+        }
+        // a choice of several is only marked; an answer that went is read back
+        return ask.q?.mode === "multi" && data["key"] !== undefined ? undefined : reread(v.thread.id);
+      }
+      case "retry": {
+        const v = state.view;
+        if (!v || !data["turn"]) return;
+        await ctx.data.act("room.retry", { thread: v.thread.id, turn: data["turn"] });
+        return reread(v.thread.id);
+      }
+      case "send":
+        return send(state.draft);
+      case "stop": {
+        const v = state.view;
+        if (v) await ctx.data.act("room.stop", { thread: v.thread.id });
+        return;
+      }
+      case "pop": {
+        const k = data["kind"];
+        if (k === "model" || k === "account" || k === "plus" || k === "lead" || k === "first-lead")
+          state.pop = state.pop === k ? null : k;
+        return repaint();
+      }
+      case "choose":
+        state.pop = null; // closed at once: a second press cannot pick a second agent
+        repaint();
+        if (data["kind"] === "lead" && data["id"]) await chooseLead(ctx.data, state, data["id"]);
+        if (data["kind"] === "first-lead" && data["id"]) await pickFirstLead(ctx.data, state, data["id"]);
+        if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
+        if (data["kind"] === "add-absent") await absent.add();
+        if ((data["kind"] === "model" || data["kind"] === "account") && data["id"])
+          await chooseBrain(ctx.data, state, data["kind"], data["id"], repaint);
+        if (data["kind"] === "lead") await readBrain(ctx.data, state, repaint);
+        focus = "field";
+        return repaint();
+      case "side-done":
+        state.sideDone = !state.sideDone;
+        return repaint();
+      case "files": {
+        const folder = state.project?.folderId;
+        return ctx.onOpen({ kind: "files", ...(folder ? { id: folder } : {}) });
+      }
+      case "automations":
+        return ctx.onOpen({ kind: "running", ...(initial.id ? { id: initial.id } : {}) });
+      case "attach": {
+        // the picker opens on the press itself, so it is asked for before anything is awaited
+        const picking = files.pick();
         state.pop = null;
         repaint();
+        return picking;
       }
-      return;
-    default:
-      return;
-  }
+      case "drop-file":
+        return files.drop(Number(data["k"]));
+      case "open-file":
+        return ctx.onOpen({ kind: "file", id: data["id"] ?? "" });
+      case "dismiss":
+        if (state.menu.open || state.pop) {
+          state.menu.open = false;
+          state.pop = null;
+          repaint();
+        }
+        return;
+      default:
+        return;
+    }
   }
 
   /** A refused or failed action says why in plain words and changes nothing else. */
@@ -567,12 +673,28 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       else ctx.onOpen({ kind: "back" });
     },
   });
-  const msg = createMsgActions({ state, ctx: () => ctx, repaint, focus: (f) => void (focus = f), key: () => globalThis.crypto.randomUUID() });
+  const msg = createMsgActions({
+    state,
+    ctx: () => ctx,
+    repaint,
+    focus: (f) => void (focus = f),
+    key: () => globalThis.crypto.randomUUID(),
+  });
   // a window that closes does not wait out the Undo; a request it cuts off is still written down and goes at the next open
-  const page = globalThis as { addEventListener?: (n: string, f: () => void) => void; removeEventListener?: (n: string, f: () => void) => void };
+  const page = globalThis as {
+    addEventListener?: (n: string, f: () => void) => void;
+    removeEventListener?: (n: string, f: () => void) => void;
+  };
   const closing = (): void => msg.flush();
   page.addEventListener?.("pagehide", closing);
-  const roomKeys = createKeys({ state, rows, repaint, send: (t) => void send(t), open: (id) => void open(id), focus: (f) => void (focus = f) });
+  const roomKeys = createKeys({
+    state,
+    rows,
+    repaint,
+    send: (t) => void send(t),
+    open: (id) => void open(id),
+    focus: (f) => void (focus = f),
+  });
 
   const room: Room = {
     state,
@@ -586,7 +708,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
     async copyContext(anchor) {
       const thread = state.head?.thread.id;
       if (!thread || state.guest) return;
-      await copyContext({ anchor, copy: ctx.copy, later: (ms, fn) => ctx.later(ms, fn), page: async () => String((await ctx.data.get("room.brief", { thread })) ?? "") });
+      await copyContext({
+        anchor,
+        copy: ctx.copy,
+        later: (ms, fn) => ctx.later(ms, fn),
+        page: async () => String((await ctx.data.get("room.brief", { thread })) ?? ""),
+      });
     },
     async act(name, data = {}) {
       if (state.guest && !guestMay(name, state.guest)) return;
@@ -628,10 +755,18 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       if (before && !value.trim() && state.view) letGo(state.view.thread.id, state.me);
       return before !== (value.trim() !== "");
     },
-    key: (scope, key, mods) => chat.key(key) || msg.key(scope, key, mods) || (scope !== "edit" && roomKeys(scope, key, mods)),
+    key: (scope, key, mods) =>
+      chat.key(key) || msg.key(scope, key, mods) || (scope !== "edit" && roomKeys(scope, key, mods)),
     say(text, more) {
       // words alone: files are chosen on the room's own box, and are never taken here and dropped
-      if (more?.length || !text.trim() || !state.view || !box.on(state.view.thread.id) || (state.guest && !guestMay("send", state.guest))) return false;
+      if (
+        more?.length ||
+        !text.trim() ||
+        !state.view ||
+        !box.on(state.view.thread.id) ||
+        (state.guest && !guestMay("send", state.guest))
+      )
+        return false;
       void send(text);
       return true;
     },
@@ -649,13 +784,19 @@ export function createRoom(initial: SurfaceCtx, paint: () => void): Room {
       ctx = { ...ctx, ...next };
       if (next.id && next.id !== project) {
         project = next.id;
-        void room.ready.then(() => again.run(state.opening ? first : async () => {
-          state.project = await loadProject(ctx.data, project);
-          state.threads = await readThreads();
-          const to = target() ?? pickInitial(state.threads, null) ?? undefined;
-          box.show(to);
-          if (to) await loadThread(to);
-        }));
+        void room.ready.then(() =>
+          again.run(
+            state.opening
+              ? first
+              : async () => {
+                  state.project = await loadProject(ctx.data, project);
+                  state.threads = await readThreads();
+                  const to = target() ?? pickInitial(state.threads, null) ?? undefined;
+                  box.show(to);
+                  if (to) await loadThread(to);
+                },
+          ),
+        );
       } else if (moved) {
         // the address moved inside this project: to a thread, or back to the project itself
         void room.ready.then(async () => {

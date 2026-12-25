@@ -24,7 +24,8 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   let thread = "";
   let alive = true;
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
-    if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
+    if (d.kind === "face")
+      drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
   const fill = (): void => {
@@ -38,10 +39,16 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
         continue;
       }
       const note = notices.get(ask.id);
-      const nodes = [askView(state, ask), ...(note ? [h("div", { cls: "rm-notice", attrs: { role: "status" } }, note)] : [])];
+      const nodes = [
+        askView(state, ask),
+        ...(note ? [h("div", { cls: "rm-notice", attrs: { role: "status" } }, note)] : []),
+      ];
       // words being typed stay where they are when the card is drawn again
       const active = root.ownerDocument.activeElement;
-      const typing = active instanceof HTMLInputElement && slot.contains(active) ? { id: active.id, at: active.selectionStart } : null;
+      const typing =
+        active instanceof HTMLInputElement && slot.contains(active)
+          ? { id: active.id, at: active.selectionStart }
+          : null;
       slot.replaceChildren(...nodes.map((n) => materialize(root.ownerDocument, n, faces)));
       const back = typing ? slot.querySelector<HTMLInputElement>("#" + CSS.escape(typing.id)) : null;
       back?.focus({ preventScroll: true });
@@ -61,7 +68,12 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       return fill();
     }
     notices.delete(ask.id);
-    send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
+    send(
+      ask,
+      b.dataset["act"] === "answer"
+        ? asks.answer(thread, ask, b.dataset["answer"] === "yes")
+        : asks.question(thread, ask, b.dataset["key"]),
+    );
   };
   const send = (ask: AskMessage, away: Promise<string | null>): void => {
     void away.then(
@@ -70,7 +82,10 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
         fill();
       },
       (err: unknown) => {
-        notices.set(ask.id, (err as { sentence?: string }).sentence ?? (err instanceof Error ? err.message : "That did not work."));
+        notices.set(
+          ask.id,
+          (err as { sentence?: string }).sentence ?? (err instanceof Error ? err.message : "That did not work."),
+        );
         fill();
       },
     );
@@ -98,7 +113,13 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       shown = messages;
       state.me = me;
       state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
-      asks ??= createAsks(ctx(), state, (id) => firstName(state, id), fill, () => alive);
+      asks ??= createAsks(
+        ctx(),
+        state,
+        (id) => firstName(state, id),
+        fill,
+        () => alive,
+      );
       asks.read({ messages });
       fill();
     },

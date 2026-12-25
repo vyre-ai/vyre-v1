@@ -39,7 +39,12 @@ class El {
   }
 }
 function page(): Document {
-  const doc = { createElement: (tag: string) => new El(tag, doc), createTextNode: (t: string) => t, querySelector: () => null, defaultView: null };
+  const doc = {
+    createElement: (tag: string) => new El(tag, doc),
+    createTextNode: (t: string) => t,
+    querySelector: () => null,
+    defaultView: null,
+  };
   return doc as unknown as Document;
 }
 const settle = () => new Promise((r) => setImmediate(r));

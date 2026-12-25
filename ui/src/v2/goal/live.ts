@@ -5,26 +5,117 @@ import { whoName } from "../../../../lib/who.ts";
 import { partsIn, validZone } from "../../../../lib/zones.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
-import type { ActRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, Piece, PieceState, Spend, WhoId } from "./queries.ts";
+import type {
+  ActRow,
+  Board,
+  BoardLine,
+  Draft,
+  GoalSnap,
+  Now,
+  Note,
+  Objective,
+  Piece,
+  PieceState,
+  Spend,
+  WhoId,
+} from "./queries.ts";
 
 type Who = { kind: string; id: string };
-interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; left?: boolean; threadId?: string; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
-interface WaitLine { taskId: string; kind: string; title: string; assigned?: Who; since: number }
-interface Activity { at: number; kind: string; text: string; by?: string; ref?: string }
-interface Finish { kind: string; line: string; target?: number; unit?: string; source?: { kind: string; label?: string } }
-interface GoalRow {
-  id: string; title: string; finish: Finish; deadline: number; owner: string; leadAgentId: string; helpers: Who[]; budget: { spendMicros?: number };
-  rhythm: { every: string; at?: string }; zone: string; permissions: { label: string; granted?: boolean }[]; status: string; statusReason?: string;
-  progress: { value?: number; target?: number; error?: string; readAt?: number; items?: number; itemsDone?: number; tasks?: number; tasksDone?: number }; spentMicros: number; createdAt: number; endedAt?: number; projectId?: string; threadId?: string; pausedBy?: string; pausedAt?: number; mayControl?: boolean;
+interface TaskLine {
+  taskId: string;
+  key?: string;
+  title: string;
+  state: string;
+  assigned?: Who;
+  blocked: boolean;
+  left?: boolean;
+  threadId?: string;
+  criteria?: { text: string; how?: string; met: boolean }[];
+  setBy?: Who;
+  was?: Who;
 }
-export interface GoalsGet { goal: GoalRow; draftPlan?: { key: string; title: string; assigned: Who; doneMeans?: string[] }[]; tasks: TaskLine[]; waiting: WaitLine[]; activity: Activity[] }
+interface WaitLine {
+  taskId: string;
+  kind: string;
+  title: string;
+  assigned?: Who;
+  since: number;
+}
+interface Activity {
+  at: number;
+  kind: string;
+  text: string;
+  by?: string;
+  ref?: string;
+}
+interface Finish {
+  kind: string;
+  line: string;
+  target?: number;
+  unit?: string;
+  source?: { kind: string; label?: string };
+}
+interface GoalRow {
+  id: string;
+  title: string;
+  finish: Finish;
+  deadline: number;
+  owner: string;
+  leadAgentId: string;
+  helpers: Who[];
+  budget: { spendMicros?: number };
+  rhythm: { every: string; at?: string };
+  zone: string;
+  permissions: { label: string; granted?: boolean }[];
+  status: string;
+  statusReason?: string;
+  progress: {
+    value?: number;
+    target?: number;
+    error?: string;
+    readAt?: number;
+    items?: number;
+    itemsDone?: number;
+    tasks?: number;
+    tasksDone?: number;
+  };
+  spentMicros: number;
+  createdAt: number;
+  endedAt?: number;
+  projectId?: string;
+  threadId?: string;
+  pausedBy?: string;
+  pausedAt?: number;
+  mayControl?: boolean;
+}
+export interface GoalsGet {
+  goal: GoalRow;
+  draftPlan?: { key: string; title: string; assigned: Who; doneMeans?: string[] }[];
+  tasks: TaskLine[];
+  waiting: WaitLine[];
+  activity: Activity[];
+}
 
 const DAY = 86_400_000;
 /** "Now" for a read, without reading the clock: the latest moment the goal itself shows (its number read, its newest activity). The answers say "as of" this moment. */
-export const asOf = (g: GoalsGet): number => Math.max(g.goal.createdAt, g.goal.progress.readAt ?? 0, ...g.activity.map((a) => a.at));
+export const asOf = (g: GoalsGet): number =>
+  Math.max(g.goal.createdAt, g.goal.progress.readAt ?? 0, ...g.activity.map((a) => a.at));
 
 // Times are read in the goal's zone through lib/zones.ts (the one place that does zone math).
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const zoneOf = (zone: string): string => (validZone(zone) ? zone : "UTC");
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -36,14 +127,26 @@ const clock = (ms: number, zone: string): string => {
   const p = partsIn(ms, zoneOf(zone));
   return `${pad(p.hour)}:${pad(p.minute)}`;
 };
-const weekdayDate = (ms: number, zone: string): string => `${WEEKDAYS[partsIn(ms, zoneOf(zone)).dow]} ${dayMonth(ms, zone)}`;
+const weekdayDate = (ms: number, zone: string): string =>
+  `${WEEKDAYS[partsIn(ms, zoneOf(zone)).dow]} ${dayMonth(ms, zone)}`;
 const when = (ms: number, now: number, zone: string): string => {
   const days = Math.floor((now - ms) / DAY);
-  return days <= 0 ? `Today ${clock(ms, zone)}` : days === 1 ? `Yesterday ${clock(ms, zone)}` : `${weekdayDate(ms, zone)} ${clock(ms, zone)}`;
+  return days <= 0
+    ? `Today ${clock(ms, zone)}`
+    : days === 1
+      ? `Yesterday ${clock(ms, zone)}`
+      : `${weekdayDate(ms, zone)} ${clock(ms, zone)}`;
 };
 
 /** "At this pace, 10 by about 22 January." from the number so far; says so plainly when there is nothing to go on. */
-export function paceLine(got: number, n: number, createdAt: number, now: number, deadline: number, zone: string): string {
+export function paceLine(
+  got: number,
+  n: number,
+  createdAt: number,
+  now: number,
+  deadline: number,
+  zone: string,
+): string {
   if (n <= 0) return "";
   if (got >= n) return "The number is reached.";
   const used = Math.max(1, (now - createdAt) / DAY);
@@ -58,9 +161,17 @@ export type Names = (ids: string[]) => Promise<Record<string, string>>;
 /** How a goal ended, in a person's words; undefined while it is not over. */
 const ENDED: Record<string, string | undefined> = { done: "Done", missed: "Deadline missed", stopped: "Stopped" };
 /** A task that was not finished when its goal ended: nobody works on it for the goal any longer. */
-const leftOpen = (g: GoalsGet, t: TaskLine): boolean => ENDED[g.goal.status] !== undefined && (t.left === true || (t.state !== "done" && t.state !== "canceled"));
+const leftOpen = (g: GoalsGet, t: TaskLine): boolean =>
+  ENDED[g.goal.status] !== undefined && (t.left === true || (t.state !== "done" && t.state !== "canceled"));
 
-const stateOf = (t: TaskLine): PieceState => (t.state === "done" ? "done" : t.state === "in_review" || t.state === "awaiting_approval" ? "needs" : t.blocked ? "rests" : "running");
+const stateOf = (t: TaskLine): PieceState =>
+  t.state === "done"
+    ? "done"
+    : t.state === "in_review" || t.state === "awaiting_approval"
+      ? "needs"
+      : t.blocked
+        ? "rests"
+        : "running";
 const statusOf = (t: TaskLine, name: (k: string) => string): string => {
   if (t.state === "done") return "Done";
   if (t.state === "canceled") return "Withdrawn";
@@ -79,28 +190,66 @@ export function piecesOf(g: GoalsGet, name: (k: string) => string): Piece[] {
       const status = leftOpen(g, t) ? "Left open" : statusOf(t, name);
       const agent = t.was?.id ?? (t.assigned?.kind === "agent" ? t.assigned.id : g.goal.leadAgentId);
       return {
-        id: t.taskId, title: t.title, agent, owner, back: agent, by: t.setBy?.id ?? g.goal.owner, state: leftOpen(g, t) ? "rests" : stateOf(t), status, stand: status.toLowerCase(),
+        id: t.taskId,
+        title: t.title,
+        agent,
+        owner,
+        back: agent,
+        by: t.setBy?.id ?? g.goal.owner,
+        state: leftOpen(g, t) ? "rests" : stateOf(t),
+        status,
+        stand: status.toLowerCase(),
         criteria: (t.criteria ?? []).map((c) => ({ text: c.text, how: c.how ?? "", met: c.met })),
       };
     });
 }
 
-interface BLine { id: string; kind: string; text: string; by: Who; at: number; evidence?: { kind: string; id: string; note: string }; clash?: string; ask?: boolean; waitingOn?: Who }
-export interface BoardAnswer { questions: BLine[]; decisions: BLine[]; facts: BLine[]; zone: string }
+interface BLine {
+  id: string;
+  kind: string;
+  text: string;
+  by: Who;
+  at: number;
+  evidence?: { kind: string; id: string; note: string };
+  clash?: string;
+  ask?: boolean;
+  waitingOn?: Who;
+}
+export interface BoardAnswer {
+  questions: BLine[];
+  decisions: BLine[];
+  facts: BLine[];
+  zone: string;
+}
 
 /** goals.board.list to the board of the Decisions tab: the open questions (what agents asked first), the decisions and the facts. */
 export function boardFrom(a: BoardAnswer, name: (k: string) => string): Board {
   const line = (l: BLine): BoardLine => ({
-    id: l.id, by: l.by.id, at: `${weekdayDate(l.at, a.zone)} ${clock(l.at, a.zone)}`, text: l.text,
-    ev: l.evidence?.kind === "file" ? "file" : l.evidence?.kind === "ledger" ? "ledger" : "", evId: l.evidence?.id ?? "",
-    evidence: l.evidence?.note || (l.ask ? (l.waitingOn && name(l.waitingOn.id) !== "Someone" ? `Waiting on ${name(l.waitingOn.id)}.` : "Waiting on a person.") : "No record is attached."),
+    id: l.id,
+    by: l.by.id,
+    at: `${weekdayDate(l.at, a.zone)} ${clock(l.at, a.zone)}`,
+    text: l.text,
+    ev: l.evidence?.kind === "file" ? "file" : l.evidence?.kind === "ledger" ? "ledger" : "",
+    evId: l.evidence?.id ?? "",
+    evidence:
+      l.evidence?.note ||
+      (l.ask
+        ? l.waitingOn && name(l.waitingOn.id) !== "Someone"
+          ? `Waiting on ${name(l.waitingOn.id)}.`
+          : "Waiting on a person."
+        : "No record is attached."),
     ...(l.clash ? { clash: l.clash } : {}),
   });
   return { facts: a.facts.map(line), decisions: a.decisions.map(line), questions: a.questions.map(line) };
 }
 
 /** engine.spend.by_project: a project's real money, never zero rows. */
-export interface SpendAnswer { totalMicros: number; byTool: { tool: string; micros: number }[]; byDay: { day: string; micros: number }[]; byThread: { threadId: string; name?: string; micros: number }[] }
+export interface SpendAnswer {
+  totalMicros: number;
+  byTool: { tool: string; micros: number }[];
+  byDay: { day: string; micros: number }[];
+  byThread: { threadId: string; name?: string; micros: number }[];
+}
 
 /** The money of a goal as the card and the Spent sheet read it: one total, then by tool, by day and by thread, in dollars. Nothing at zero. */
 export function spendOf(s: SpendAnswer, goalThread: string | undefined): Spend {
@@ -119,7 +268,9 @@ export function spendOf(s: SpendAnswer, goalThread: string | undefined): Spend {
     total: usd(s.totalMicros),
     byTool: [...tools].map(([k, m]) => [k, usd(m)]),
     byDay: s.byDay.filter((r) => r.micros > 0).map((r) => [dayWords(r.day), usd(r.micros)]),
-    byThread: s.byThread.filter((r) => r.micros > 0).map((r) => [r.name ?? (r.threadId === goalThread ? "Goal chat" : short(r.threadId)), usd(r.micros)]),
+    byThread: s.byThread
+      .filter((r) => r.micros > 0)
+      .map((r) => [r.name ?? (r.threadId === goalThread ? "Goal chat" : short(r.threadId)), usd(r.micros)]),
   };
 }
 
@@ -129,7 +280,13 @@ function endedLine(goal: GoalRow, zone: string): string | undefined {
   return how && `${how}${goal.endedAt ? ` on ${dayMonth(goal.endedAt, zone)}` : ""}`;
 }
 
-export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, ids: string[], money?: SpendAnswer): GoalSnap {
+export function snapOf(
+  g: GoalsGet,
+  now: number,
+  name: (k: string) => string,
+  ids: string[],
+  money?: SpendAnswer,
+): GoalSnap {
   const { goal } = g;
   const zone = goal.zone || "UTC";
   // a goal is reached by a number, by a list of conditions, or when its owner says so: only the first two are counted
@@ -137,13 +294,25 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   const n = (list ? goal.progress.items : (goal.finish.target ?? goal.progress.target)) ?? 0;
   const got = (list ? goal.progress.itemsDone : goal.progress.value) ?? 0;
   const unit = list ? (n === 1 ? "condition met" : "conditions met") : (goal.finish.unit ?? "");
-  const spend = money ? spendOf(money, goal.threadId) : { total: goal.spentMicros / 1e6, byTool: [], byDay: [], byThread: [] };
+  const spend = money
+    ? spendOf(money, goal.threadId)
+    : { total: goal.spentMicros / 1e6, byTool: [], byDay: [], byThread: [] };
   // beside a budget stands what the budget itself counted: the project can hold other chats and goals, and the goal stops at its own count
   const spent = goal.budget.spendMicros ? goal.spentMicros / 1e6 : spend.total;
   const ended = endedLine(goal, zone);
   // a goal that is over has no pace: only that the number was reached is still worth saying
   const pace = list || (ended && got < n) ? "" : paceLine(got, n, goal.createdAt, now, goal.deadline, zone);
-  const from = goal.finish.source?.label ?? ({ records: "the records", connection: "the connection", mcp: "the connected app", automation: "the automation", watch: "the watched page" } as Record<string, string>)[goal.finish.source?.kind ?? ""];
+  const from =
+    goal.finish.source?.label ??
+    (
+      {
+        records: "the records",
+        connection: "the connection",
+        mcp: "the connected app",
+        automation: "the automation",
+        watch: "the watched page",
+      } as Record<string, string>
+    )[goal.finish.source?.kind ?? ""];
   const manual = goal.finish.source?.kind === "manual";
   const { tasks = 0, tasksDone = 0 } = goal.progress;
   const objectives: Objective[] = [
@@ -151,11 +320,19 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
       ? tasks > 0
         ? { bold: `${tasksDone} of ${tasks} ${tasks === 1 ? "piece" : "pieces"}`, rest: " of the plan done." }
         : { bold: "Nothing is finished yet", rest: "." }
-    : manual && goal.progress.value === undefined
-      ? { bold: "No number set yet", rest: `. The goal is ${n}${unit ? ` ${unit}` : ""}.`, after: "No number set yet." }
-    : goal.progress.error
-      ? { bold: goal.finish.line, rest: `. The number could not be read: ${goal.progress.error}` }
-      : { bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`, rest: `${manual ? ", counted by hand" : from ? `, read from ${from}` : ""}.${pace ? ` ${pace}` : ""}`, after: manual ? "Counted by hand." : from ? `Read from ${from}.` : "" },
+      : manual && goal.progress.value === undefined
+        ? {
+            bold: "No number set yet",
+            rest: `. The goal is ${n}${unit ? ` ${unit}` : ""}.`,
+            after: "No number set yet.",
+          }
+        : goal.progress.error
+          ? { bold: goal.finish.line, rest: `. The number could not be read: ${goal.progress.error}` }
+          : {
+              bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`,
+              rest: `${manual ? ", counted by hand" : from ? `, read from ${from}` : ""}.${pace ? ` ${pace}` : ""}`,
+              after: manual ? "Counted by hand." : from ? `Read from ${from}.` : "",
+            },
   ];
   const pause = pauseOf(goal);
   const live = g.tasks.filter((t) => leftOpen(g, t) || (t.state !== "done" && t.state !== "canceled"));
@@ -163,10 +340,29 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
     .filter((t) => t.assigned?.kind === "agent")
     .map((t) => {
       // the chat the work was done in, else the goal's own
-      const chat = t.threadId ? { chat: { id: t.threadId, title: t.title } } : goal.threadId ? { chat: { id: goal.threadId, title: goal.title } } : {};
-      if (ended) return { who: t.assigned!.id, thread: t.title, line: "Left open", state: "resting", left: true, ...chat } as Now;
+      const chat = t.threadId
+        ? { chat: { id: t.threadId, title: t.title } }
+        : goal.threadId
+          ? { chat: { id: goal.threadId, title: goal.title } }
+          : {};
+      if (ended)
+        return {
+          who: t.assigned!.id,
+          thread: t.title,
+          line: "Left open",
+          state: "resting",
+          left: true,
+          ...chat,
+        } as Now;
       const review = t.state === "in_review" || t.state === "awaiting_approval";
-      return { who: t.assigned!.id, thread: t.title, line: t.state === "doing" && !t.blocked ? "Working on it" : statusOf(t, name), state: review ? "needs" : t.state === "doing" ? "working" : "resting", ...(review ? { need: 1 } : {}), ...chat } as Now;
+      return {
+        who: t.assigned!.id,
+        thread: t.title,
+        line: t.state === "doing" && !t.blocked ? "Working on it" : statusOf(t, name),
+        state: review ? "needs" : t.state === "doing" ? "working" : "resting",
+        ...(review ? { need: 1 } : {}),
+        ...chat,
+      } as Now;
     });
   const mine = g.waiting.filter((w) => w.assigned?.id === goal.owner);
   const others = g.waiting.filter((w) => w.assigned?.id !== goal.owner);
@@ -174,22 +370,57 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   const roster = [goal.leadAgentId, ...goal.helpers.filter((h) => h.kind === "agent").map((h) => h.id)];
   const draft: Draft = {
     sentence: { pre: goal.finish.line, mid: "", n: String(n), date: dayMonth(goal.deadline, zone) },
-    teamLine: roster.map(name).join(", "), team: roster.map((k) => [k, ""]), accessLine: "", access: [], budgetLine: goal.budget.spendMicros ? `$${goal.budget.spendMicros / 1e6}` : "",
-    estimate: null, rehearsalLine: "", rehearsal: "",
+    teamLine: roster.map(name).join(", "),
+    team: roster.map((k) => [k, ""]),
+    accessLine: "",
+    access: [],
+    budgetLine: goal.budget.spendMicros ? `$${goal.budget.spendMicros / 1e6}` : "",
+    estimate: null,
+    rehearsalLine: "",
+    rehearsal: "",
   };
   return {
-    id: goal.id, sentence: goal.finish.line || goal.title, n, got, unit, day: Math.max(1, Math.floor((now - goal.createdAt) / DAY) + 1), days: Math.max(1, Math.ceil((goal.deadline - goal.createdAt) / DAY)),
-    endsOn: dayMonth(goal.deadline, zone), pause, ...(manual && pause.may && (pause.live || pause.paused) ? { counted: true } : {}), pace, started: `${goal.status === "draft" ? "Drafted" : "Started"} on ${dayMonth(goal.createdAt, zone)}`, ...(goal.status === "draft" ? { drafted: true } : {}), ...(ended ? { ended } : {}), lead: goal.leadAgentId, owner: goal.owner,
-    budget: goal.budget.spendMicros ? goal.budget.spendMicros / 1e6 : null, spent, reportAt: goal.rhythm.every === "day" ? (goal.rhythm.at ?? "") : "",
+    id: goal.id,
+    sentence: goal.finish.line || goal.title,
+    n,
+    got,
+    unit,
+    day: Math.max(1, Math.floor((now - goal.createdAt) / DAY) + 1),
+    days: Math.max(1, Math.ceil((goal.deadline - goal.createdAt) / DAY)),
+    endsOn: dayMonth(goal.deadline, zone),
+    pause,
+    ...(manual && pause.may && (pause.live || pause.paused) ? { counted: true } : {}),
+    pace,
+    started: `${goal.status === "draft" ? "Drafted" : "Started"} on ${dayMonth(goal.createdAt, zone)}`,
+    ...(goal.status === "draft" ? { drafted: true } : {}),
+    ...(ended ? { ended } : {}),
+    lead: goal.leadAgentId,
+    owner: goal.owner,
+    budget: goal.budget.spendMicros ? goal.budget.spendMicros / 1e6 : null,
+    spent,
+    reportAt: goal.rhythm.every === "day" ? (goal.rhythm.at ?? "") : "",
     asOf: `As of ${weekdayDate(now, zone)}, ${clock(now, zone)}`,
     names: Object.fromEntries([...ids, goal.owner].map((k) => [k, k === goal.owner ? "You" : name(k)])),
-    objectives, funnel: [], now: now_,
+    objectives,
+    funnel: [],
+    now: now_,
     waiting: others.map((w) => `${w.title}${w.assigned ? `, waiting on ${name(w.assigned.id)}` : ""}.`),
     needs: mine.length ? [`You: ${mine.length} ${mine.length === 1 ? "decision" : "decisions"}.`] : [],
-    learned: [], exact: [], report: report ? { by: report.by ?? goal.leadAgentId, when: when(report.at, now, zone), text: report.text } : null,
+    learned: [],
+    exact: [],
+    report: report ? { by: report.by ?? goal.leadAgentId, when: when(report.at, now, zone), text: report.text } : null,
     spend,
-    team: roster.map((k) => ({ id: k, name: name(k), what: "", lane: "", model: "", account: "" })), access: [], limits: [], held: goal.permissions.map((p) => p.label), runs: [], runsLine: "", runsNote: "",
-    automated: null, ladder: [], checkin: 1, draft,
+    team: roster.map((k) => ({ id: k, name: name(k), what: "", lane: "", model: "", account: "" })),
+    access: [],
+    limits: [],
+    held: goal.permissions.map((p) => p.label),
+    runs: [],
+    runsLine: "",
+    runsNote: "",
+    automated: null,
+    ladder: [],
+    checkin: 1,
+    draft,
   };
 }
 
@@ -204,7 +435,15 @@ export function activityOf(g: GoalsGet, now: number, name: (k: string) => string
 }
 
 /** The ids a goal names, to look up names for. */
-const idsOf = (g: GoalsGet): string[] => [...new Set([g.goal.leadAgentId, ...(g.goal.pausedBy ? [g.goal.pausedBy] : []), ...g.goal.helpers.map((h) => h.id), ...g.tasks.flatMap((t) => (t.assigned ? [t.assigned.id] : [])), ...g.waiting.flatMap((w) => (w.assigned ? [w.assigned.id] : []))])];
+const idsOf = (g: GoalsGet): string[] => [
+  ...new Set([
+    g.goal.leadAgentId,
+    ...(g.goal.pausedBy ? [g.goal.pausedBy] : []),
+    ...g.goal.helpers.map((h) => h.id),
+    ...g.tasks.flatMap((t) => (t.assigned ? [t.assigned.id] : [])),
+    ...g.waiting.flatMap((w) => (w.assigned ? [w.assigned.id] : [])),
+  ]),
+];
 
 type Call = (cap: string, input: unknown) => Promise<unknown>;
 
@@ -218,12 +457,15 @@ async function namesOf(call: Call | undefined, ids: string[]): Promise<Record<st
   const book = books.get(call);
   if (book && ids.every((id) => !id.startsWith("agt_") || id in book.names || book.asked.has(id))) return book.names;
   try {
-    const r = (await call("agents.list", { teammates: "include", limit: 500 })) as { agents?: { agentId: string; name: string; face?: string }[] }; // a goal's agents belong to its project, and are left out unless asked for
+    const r = (await call("agents.list", { teammates: "include", limit: 500 })) as {
+      agents?: { agentId: string; name: string; face?: string }[];
+    }; // a goal's agents belong to its project, and are left out unless asked for
     knowFaces(r.agents ?? []);
     const names = Object.fromEntries((r.agents ?? []).map((a) => [a.agentId, a.name]));
     books.set(call, { names, asked: new Set([...(book?.asked ?? []), ...ids]) });
     return names;
-  } catch { // standard-ok: a goal still opens when the names cannot be read
+  } catch {
+    // standard-ok: a goal still opens when the names cannot be read
     return book?.names ?? {};
   }
 }
@@ -233,7 +475,8 @@ async function moneyOf(call: Call | undefined, g: GoalsGet): Promise<SpendAnswer
   if (!call || !g.goal.projectId) return undefined;
   try {
     return (await call("engine.spend.by_project", { projectId: g.goal.projectId })) as SpendAnswer;
-  } catch { // standard-ok: no answer keeps the goal's own spend
+  } catch {
+    // standard-ok: no answer keeps the goal's own spend
     return undefined;
   }
 }
@@ -248,7 +491,11 @@ export function createMaps(own?: Call): LiveMaps {
     return (k) => whoName(k, d[k]);
   };
   const goal: LiveMap = { cap: "goals.get", input: (i) => ({ goalId: (i as { id: string }).id }) };
-  const act = (cap: string, input: (i: Record<string, unknown>) => unknown): LiveMap => ({ cap, input: (i) => input(i as Record<string, unknown>), out: () => ({ ok: true }) });
+  const act = (cap: string, input: (i: Record<string, unknown>) => unknown): LiveMap => ({
+    cap,
+    input: (i) => input(i as Record<string, unknown>),
+    out: () => ({ ok: true }),
+  });
   return {
     get: {
       "goal.snap": {
@@ -260,21 +507,44 @@ export function createMaps(own?: Call): LiveMaps {
           return snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money);
         },
       },
-      "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet))) },
+      "goal.pieces": {
+        ...goal,
+        out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet))),
+      },
       "goal.board": {
         cap: "goals.board.list",
         input: (i) => ({ goalId: (i as { id: string }).id }),
         out: async (a, _i, _also, call = own) => {
           const b = a as BoardAnswer;
-          return boardFrom(b, await namer(call, [...b.questions, ...b.decisions, ...b.facts].flatMap((l) => [l.by.id, ...(l.waitingOn ? [l.waitingOn.id] : [])])));
+          return boardFrom(
+            b,
+            await namer(
+              call,
+              [...b.questions, ...b.decisions, ...b.facts].flatMap((l) => [
+                l.by.id,
+                ...(l.waitingOn ? [l.waitingOn.id] : []),
+              ]),
+            ),
+          );
         },
       },
-      "goal.activity": { ...goal, out: async (a, _i, _also, call = own) => activityOf(a as GoalsGet, asOf(a as GoalsGet), await namer(call, idsOf(a as GoalsGet))) },
+      "goal.activity": {
+        ...goal,
+        out: async (a, _i, _also, call = own) =>
+          activityOf(a as GoalsGet, asOf(a as GoalsGet), await namer(call, idsOf(a as GoalsGet))),
+      },
       "goal.notes": { ...goal, out: () => ({}) as Record<WhoId, Note[]> },
     },
     act: {
-      "goal.assign": act("tasks.assign", (i) => ({ taskId: i.piece, slot: "assigned", to: { kind: String(i.to).startsWith("agt_") ? "agent" : "person", id: i.to } })),
-      "goal.budget": act("goals.update", (i) => ({ goalId: i.id, budget: { spendMicros: Math.round(Number(i.value) * 1e6) } })),
+      "goal.assign": act("tasks.assign", (i) => ({
+        taskId: i.piece,
+        slot: "assigned",
+        to: { kind: String(i.to).startsWith("agt_") ? "agent" : "person", id: i.to },
+      })),
+      "goal.budget": act("goals.update", (i) => ({
+        goalId: i.id,
+        budget: { spendMicros: Math.round(Number(i.value) * 1e6) },
+      })),
       "goal.number": act("goals.number.set", (i) => ({ goalId: i.id, value: i.value })),
       "goal.pause": act("goals.pause", (i) => ({ goalId: i.id })),
       "goal.resume": act("goals.resume", (i) => ({ goalId: i.id })),

@@ -6,7 +6,7 @@ import type { CallEntry, DataProvider, GapEntry, SampleHelpers, SampleSet } from
 import { FRAME_TYPES } from "./frames.ts";
 import { recordedTurn } from "./turns.ts";
 import { fingerprint } from "./util.ts";
-import { useSampleCast } from "../cast.ts";
+import { showSampleCast } from "../cast.ts";
 
 interface Watcher {
   q: string;
@@ -19,7 +19,7 @@ interface Watcher {
 const copy = <T>(v: T): T => (v === undefined || typeof v === "function" ? v : structuredClone(v));
 
 export function createSampleProvider(samples: SampleSet, clock: Clock = createTestClock()): DataProvider {
-  useSampleCast();
+  showSampleCast();
   const log: CallEntry[] = [];
   const watchers = new Set<Watcher>();
   const h: SampleHelpers = { invalidate: () => void refresh(), now: () => clock.now() };

@@ -1,6 +1,6 @@
 // The viewer's markup: one drawer for each kind of file, and the redraw (split from file.ts). Every value from data goes through esc().
 import { mdHtml } from "../md.ts";
-import { castName } from '../cast.ts';
+import { castName } from "../cast.ts";
 import { agentName, esc as E, face, mmss, money, scanFaces, setMarkup } from "./dom.ts";
 import type { Block, Cell, DocxPara, SheetTab, Slide, Suggestion } from "./types.ts";
 import { COLS, IMG_FALLBACK } from "./file-types.ts";
@@ -63,8 +63,18 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const allRows = (): string => F.sg.map((g) => rowsFor([g.n])).join("");
 
   /* ---------- the head ---------- */
-  const agoW = (a: string): string => (/^(Yesterday|Today)$/.test(a) ? a.toLowerCase() : /^((Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\d+ [A-Z]/.test(a) ? "on " + a : a);
-  const whoWord = (who: string): string => (who === "jordan" ? "You" : /^(usr|svc)_/.test(who) ? E(agentName(who)) : w("agent", E(agentName(who)), `data-id="${E(who)}"`, "q"));
+  const agoW = (a: string): string =>
+    /^(Yesterday|Today)$/.test(a)
+      ? a.toLowerCase()
+      : /^((Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\d+ [A-Z]/.test(a)
+        ? "on " + a
+        : a;
+  const whoWord = (who: string): string =>
+    who === "jordan"
+      ? "You"
+      : /^(usr|svc)_/.test(who)
+        ? E(agentName(who))
+        : w("agent", E(agentName(who)), `data-id="${E(who)}"`, "q");
   const sgCount = (): string => {
     if (!F.sg.length) return "";
     const o = openSg();
@@ -72,13 +82,16 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     if (!first) return "Nothing waits on you here.";
     return `<span class="sgc">${o.length} suggestion${o.length > 1 ? "s" : ""} from ${w("agent", E(agentName(first.agent)), `data-id="${E(first.agent)}"`, "q")}.</span>`;
   };
-  const placeChoices = (): string => `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
+  const placeChoices =
+    (): string => `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
   <button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
   const head = (): string => {
     const v0 = S.vers[0];
     // a name, a face and a date; the version, the place and what waits on you are each one press
-    const by = v0 ? `<span class="by">${face(v0.who, 20)}${whoWord(v0.who)}</span><span class="tn">${E(v0.ago)}</span>` : "";
+    const by = v0
+      ? `<span class="by">${face(v0.who, 20)}${whoWord(v0.who)}</span><span class="tn">${E(v0.ago)}</span>`
+      : "";
     return `<h1 class="hs"><span class="fn">${E(F.name)}</span></h1>
   <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}</p>${S.popen ? placeChoices() : ""}`;
   };
@@ -87,7 +100,10 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     const show = S.older ? S.vers : S.vers.slice(0, 5);
     return `<div class="vl rise"><ul>${show
       .map(
-        (v, i) => `<li class="vr${S.look === v.n ? " on" : ""}"><span class="vn tn">Version ${v.n}</span><span class="vw">${v.who === "jordan" ? "You" : E(agentName(v.who))}, ${E(v.ago)}. ${E(v.note)}.</span>
+        (
+          v,
+          i,
+        ) => `<li class="vr${S.look === v.n ? " on" : ""}"><span class="vn tn">Version ${v.n}</span><span class="vw">${v.who === "jordan" ? "You" : E(agentName(v.who))}, ${E(v.ago)}. ${E(v.note)}.</span>
     <span class="va">${i === 0 && S.look == null ? '<span class="grey">This is the one you see</span>' : (S.look === v.n ? '<span class="grey">Looking at it</span>' : w("look", "Look at it", `data-n="${v.n}"`)) + (i === 0 ? "" : w("restore", "Bring it back", `data-n="${v.n}"`))}</span></li>`,
       )
       .join("")}</ul>
@@ -101,7 +117,8 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   };
 
   /* ---------- kinds ---------- */
-  const docHTML = (blocks: Block[]): string => `<div class="doc">${blocks.map(([t, x]) => blk(t, x, t === "p" ? "" : t)).join("")}</div>`;
+  const docHTML = (blocks: Block[]): string =>
+    `<div class="doc">${blocks.map(([t, x]) => blk(t, x, t === "p" ? "" : t)).join("")}</div>`;
   const kindDoc = (): string => {
     if (F.md !== undefined) return `<div class="doc md">${mdHtml(F.md)}</div>`;
     const blocks = F.blocksAt ? (F.blocksAt[lvl()] ?? F.blocksAt[3] ?? []) : (F.blocks ?? []);
@@ -116,14 +133,20 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     return docHTML(blocks) + places;
   };
 
-  const paper = (inner: string, label: string): string => `<figure class="paper"><div class="pp">${inner}</div><figcaption class="grey sm">${E(label)}</figcaption></figure>`;
+  const paper = (inner: string, label: string): string =>
+    `<figure class="paper"><div class="pp">${inner}</div><figcaption class="grey sm">${E(label)}</figcaption></figure>`;
   const kindPdf = (): string => {
     const P = F.pdf;
     if (!P) return "";
     const total = P.invoices.reduce((a, r) => a + r.amount, 0);
     const sum = `<div class="ph">${E(P.title)}</div><div class="pk">${E(P.sub)}</div>${P.invoices
-      .map((r, i) => `<div class="pl2"><span class="tn grey">${i + 1}</span><span>${E(r.client)}</span><span class="tn">${money(r.amount)}</span></div>`)
-      .join("")}<div class="pl2 tot"><span></span><span>Total, ${P.invoices.length} invoices</span><span class="tn">${money(total)}</span></div>`;
+      .map(
+        (r, i) =>
+          `<div class="pl2"><span class="tn grey">${i + 1}</span><span>${E(r.client)}</span><span class="tn">${money(r.amount)}</span></div>`,
+      )
+      .join(
+        "",
+      )}<div class="pl2 tot"><span></span><span>Total, ${P.invoices.length} invoices</span><span class="tn">${money(total)}</span></div>`;
     const inv = (i: number): { h: string; rows: number[] } => {
       const r = P.invoices[i];
       if (!r) return { h: "", rows: [] };
@@ -139,7 +162,9 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
       const v = inv(i);
       out += paper(v.h, `Page ${i + 2} of ${P.pages}`) + rowsFor(v.rows);
     }
-    out += S.more ? "" : `<div class="more grey">${w("morepages", P.invoices.length - 2 + " more pages, one invoice each", "", "q")}</div>`;
+    out += S.more
+      ? ""
+      : `<div class="more grey">${w("morepages", P.invoices.length - 2 + " more pages, one invoice each", "", "q")}</div>`;
     return `<div class="papers">${out}</div>`;
   };
 
@@ -147,12 +172,13 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     const pages: DocxPara[][] = F.docx ?? [];
     return `<div class="pages">${pages
       .map(
-        (pg, i) => `<div class="pgx"><div class="pgb">${pg
-          .map((p) => {
-            const tr = tracked(p.text);
-            return `<div class="pb"><${p.tag}${p.tag === "p" ? "" : ` class="${p.tag}"`}>${tr.h}</${p.tag}>${rowsFor(tr.rows)}${p.note ? `<aside class="mn">${face(p.note.agent, 16)}<span><b>${E(agentName(p.note.agent))}</b> ${E(p.note.text)}</span></aside>` : ""}</div>`;
-          })
-          .join("")}</div><div class="pcap grey sm">Page ${i + 1} of ${pages.length}</div></div>`,
+        (pg, i) =>
+          `<div class="pgx"><div class="pgb">${pg
+            .map((p) => {
+              const tr = tracked(p.text);
+              return `<div class="pb"><${p.tag}${p.tag === "p" ? "" : ` class="${p.tag}"`}>${tr.h}</${p.tag}>${rowsFor(tr.rows)}${p.note ? `<aside class="mn">${face(p.note.agent, 16)}<span><b>${E(agentName(p.note.agent))}</b> ${E(p.note.text)}</span></aside>` : ""}</div>`;
+            })
+            .join("")}</div><div class="pcap grey sm">Page ${i + 1} of ${pages.length}</div></div>`,
       )
       .join("")}</div>`;
   };
@@ -172,7 +198,8 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     const rows = [...new Set(sl.b.join(" ").match(/\{\{\d+\}\}/g) ?? [])].map((m) => +m.replace(/\D/g, ""));
     return `<div class="deck"><div class="fs">${slides()
       .map(
-        (_, k) => `<button class="th${k === i ? " on" : ""}" data-a="slide" data-n="${k}" aria-label="Slide ${k + 1}"><span class="tnum tn">${k + 1}</span><span class="tth">${slideHTML(k).replace(/\{\{\d+\}\}/g, "")}</span></button>`,
+        (_, k) =>
+          `<button class="th${k === i ? " on" : ""}" data-a="slide" data-n="${k}" aria-label="Slide ${k + 1}"><span class="tnum tn">${k + 1}</span><span class="tth">${slideHTML(k).replace(/\{\{\d+\}\}/g, "")}</span></button>`,
       )
       .join("")}</div>
     <div class="big"><div class="bs">${slideHTML(i)}</div><p class="grey sm bn">${E(sl.note)}</p>${rowsFor(rows)}</div></div>`;
@@ -206,7 +233,9 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   <div class="ctl"><span role="button" tabindex="0" class="w" data-a="play">${S.playing ? "Pause" : "Play"}</span><span class="tn grey"><span data-tm>${mmss(S.t)}</span> of ${mmss(M.len)}</span></div>
   <div class="trk" data-trk="${M.len}"><span class="trf" data-trf style="width:${((S.t / M.len) * 100).toFixed(2)}%"></span></div></div>${transcript()}</div>`;
   };
-  const bars = Array.from({ length: 64 }, (_, i) => Math.round(8 + 38 * Math.abs(Math.sin(i * 0.61) * Math.cos(i * 0.19 + 1)) + 6 * Math.abs(Math.sin(i * 2.3))));
+  const bars = Array.from({ length: 64 }, (_, i) =>
+    Math.round(8 + 38 * Math.abs(Math.sin(i * 0.61) * Math.cos(i * 0.19 + 1)) + 6 * Math.abs(Math.sin(i * 2.3))),
+  );
   const kindAudio = (): string => {
     const M = F.media;
     if (!M) return "";
@@ -250,11 +279,15 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     let say = "Press any cell and it says how it was made.";
     if (c) {
       const cell = tb.rows[c.r]?.[c.c];
-      if (cell) say = `${COLS[c.c] ?? ""}${c.r + 2} is ${E(subst(cell.v) || "empty")}. ${E(cell.f || "Nothing is in it.")}`;
+      if (cell)
+        say = `${COLS[c.c] ?? ""}${c.r + 2} is ${E(subst(cell.v) || "empty")}. ${E(cell.f || "Nothing is in it.")}`;
     }
     const g =
-      '<table class="sh"><thead><tr><th class="rn"></th>' + tb.head.map((_, i) => `<th class="lt">${COLS[i] ?? ""}</th>`).join("") + '</tr><tr class="hr"><th class="rn tn">1</th>' +
-      tb.head.map((h, i) => `<th class="hd${i && numeric ? " num" : ""}">${E(h)}</th>`).join("") + "</tr></thead><tbody>" +
+      '<table class="sh"><thead><tr><th class="rn"></th>' +
+      tb.head.map((_, i) => `<th class="lt">${COLS[i] ?? ""}</th>`).join("") +
+      '</tr><tr class="hr"><th class="rn tn">1</th>' +
+      tb.head.map((h, i) => `<th class="hd${i && numeric ? " num" : ""}">${E(h)}</th>`).join("") +
+      "</tr></thead><tbody>" +
       tb.rows
         .map(
           (r, ri) =>
@@ -268,7 +301,8 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
               .join("") +
             "</tr>",
         )
-        .join("") + "</tbody></table>";
+        .join("") +
+      "</tbody></table>";
     return `<div class="sheet">${tabWords}<p class="say sm grey" data-say>${say}</p><div class="gw">${g}</div></div>`;
   };
 
@@ -288,7 +322,19 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const kindOther = (): string =>
     `<p class="oth">I cannot show ${/\.zip$/.test(F.name) ? "a zip file" : "this kind of file"} here. It is an archive of 214 files, ${E(F.size)}. I can ${w("ask", "list what is inside", 'data-t="list what is inside"')}, ${w("ask", "open one file from it", 'data-t="open one file from it"')}, or ${w("ask", "unpack it into Files", 'data-t="unpack it into Files"')}.</p>${S.asked ? `<p class="grey sm rise">${face("mira", 16)} ${castName("mira")} has it: ${E(S.asked)}. Nothing has changed yet.</p>` : ""}`;
 
-  const KIND: Record<string, () => string> = { doc: kindDoc, pdf: kindPdf, docx: kindDocx, pptx: kindPptx, video: kindVideo, audio: kindAudio, code: kindCode, sheet: kindSheet, image: kindImage, html: kindHtml, other: kindOther };
+  const KIND: Record<string, () => string> = {
+    doc: kindDoc,
+    pdf: kindPdf,
+    docx: kindDocx,
+    pptx: kindPptx,
+    video: kindVideo,
+    audio: kindAudio,
+    code: kindCode,
+    sheet: kindSheet,
+    image: kindImage,
+    html: kindHtml,
+    other: kindOther,
+  };
   const lead = (): string => {
     switch (F.kind) {
       case "pdf":
@@ -313,8 +359,11 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const body = (KIND[F.kind] ?? kindOther)();
   const ld = lead();
   const rest = F.kind === "sheet" || F.kind === "image" ? allRows() : "";
-  setMarkup(R, `<div class="sc${F.kind === "sheet" ? " fit" : ""}"><div class="col k-${E(F.kind)}">${head()}${ld ? `<p class="ld grey">${ld}</p>` : ""}${versions()}${lookBanner()}<div class="bodyk">${body}</div>${rest ? `<div class="sgs">${rest}</div>` : ""}<div class="pad"></div></div></div>
-    <div class="cmp"><div class="cc">${S.note ? `<p class="nt grey sm rise">${E(S.note)}</p>` : ""}</div></div>`);
+  setMarkup(
+    R,
+    `<div class="sc${F.kind === "sheet" ? " fit" : ""}"><div class="col k-${E(F.kind)}">${head()}${ld ? `<p class="ld grey">${ld}</p>` : ""}${versions()}${lookBanner()}<div class="bodyk">${body}</div>${rest ? `<div class="sgs">${rest}</div>` : ""}<div class="pad"></div></div></div>
+    <div class="cmp"><div class="cc">${S.note ? `<p class="nt grey sm rise">${E(S.note)}</p>` : ""}</div></div>`,
+  );
   R.dataset["ready"] = "1";
   const sc = R.querySelector<HTMLElement>(".sc");
   if (sc) sc.scrollTop = scTop;
@@ -337,4 +386,3 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   hooks.bindImage();
   hooks.bindFrame();
 }
-

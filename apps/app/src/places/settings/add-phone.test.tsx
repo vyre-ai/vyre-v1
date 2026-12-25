@@ -28,7 +28,11 @@ function server() {
     }
     return { ok: true };
   };
-  const flow = new AddPhoneFlow(call, () => clock.now, () => "n");
+  const flow = new AddPhoneFlow(
+    call,
+    () => clock.now,
+    () => "n",
+  );
   const named = (cap: string) => calls.filter(([c]) => c === cap).map(([, i]) => i);
   return { flow, calls, clock, box, named };
 }
@@ -141,11 +145,25 @@ test("the picture's text is the address, the secret, then the computer's key", (
 
 const shown = (phase: Phase): string =>
   renderToStaticMarkup(
-    <PhoneWindow phase={phase} link="https://a.vyre.run/#scan=s" onType={() => {}} onAgain={() => {}} onClose={() => {}} />,
+    <PhoneWindow
+      phase={phase}
+      link="https://a.vyre.run/#scan=s"
+      onType={() => {}}
+      onAgain={() => {}}
+      onClose={() => {}}
+    />,
   ).replaceAll("<!-- -->", "");
 
 test("the window asks for the number and never offers a button that lets the phone in", () => {
-  const out = shown({ kind: "number", scanId: "s", deviceName: "<b>x</b>", expiresAt: 1, digits: "", sending: false, error: "" });
+  const out = shown({
+    kind: "number",
+    scanId: "s",
+    deviceName: "<b>x</b>",
+    expiresAt: 1,
+    digits: "",
+    sending: false,
+    error: "",
+  });
   assert.ok(out.includes("Type the number your iPhone shows") && out.includes("Not me"));
   assert.ok(!out.includes("Let it in"));
   assert.ok(!out.includes("<b>x</b>"), "a phone's own name is only text");

@@ -2,7 +2,7 @@ name: check
 # Per push affected-only checks, budget 5 minutes (ARCH-DECISIONS 13). Required checks on main (and for the merge queue): check, golden, contracts. budget only reports, on branch pushes.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**", "wip/**"] # lane branches are tested on the lane box; CI runs on pull requests and integration branches
+    branches-ignore: [main, "gh-readonly-queue/**", "wip/**", "hotfix/**"] # lane branches are tested on the lane box; CI runs on pull requests and integration branches. A release is pushed as wip/ first and its browser walks are started by hand, so the release name starts nothing that stands in the release queue
   # the merge queue runs the same required checks on each batch (ruling: merge queue on main)
   merge_group:
   # hourly full run on main: l2-heavy (the real-engine golden halves, chat.live, the sandbox and computers proofs) is affected-only on branches, so main gets one complete result an hour
@@ -300,6 +300,8 @@ jobs:
         env:
           VYRE_HEAVY_DOCKER: "1"
           VYRE_SHOT_DIR: ${{ runner.temp }}/computer-shots
+          # this step does not go through the test runner, which gives every other test its license for tests (scripts/lib/test-env.mjs)
+          VYRE_DEV_LICENSE: "1"
         run: node --test --test-force-exit --test-timeout=600000 --test-reporter=spec agent/tests/sandbox.heavy.test.ts modules/terminal/tests/tmux.heavy.test.ts modules/engine/tests/sandbox.heavy.test.ts modules/engine/tests/cli.heavy.test.ts golden/steps/07-reply.heavy.test.ts golden/steps/07-gate.heavy.test.ts host/tests/chat.live.test.ts host/tests/computers.lifecycle.live.test.ts host/tests/computers.control.live.test.ts host/tests/computers.home-sync.live.test.ts host/tests/computers.home-links.live.test.ts host/tests/computers.home-changes.live.test.ts
       - name: Run code in real bubblewrap, alone (its limits are timed and the computers tests above starved it past its 12 s wall on 23 Nov)
         if: always() && steps.scope.outputs.changed == 'true'
@@ -432,6 +434,8 @@ jobs:
         env:
           VYRE_HEAVY_DOCKER: "1"
           VYRE_WORKSPACE_TEST_IMAGE: vyre/agent-workspace:ci-${{ github.run_id }}
+          # this step does not go through the test runner, which gives every other test its license for tests (scripts/lib/test-env.mjs)
+          VYRE_DEV_LICENSE: "1"
         run: |
           set -o pipefail
           node --test --test-force-exit --test-timeout=1800000 --test-reporter=spec modules/terminal/tests/workspace.isolation.heavy.test.ts modules/terminal/tests/workspace.trash.heavy.test.ts modules/sites/tests/site-networks.heavy.test.ts test/terminal.assistant-attach.heavy.test.ts test/terminal.stop.heavy.test.ts test/terminal.restart.heavy.test.ts modules/terminal/tests/workspace.scale.heavy.test.ts 2>&1 | tee workspace-scale.log
@@ -443,6 +447,8 @@ jobs:
         env:
           VYRE_HEAVY_DOCKER: "1"
           VYRE_WORKSPACE_TEST_IMAGE: vyre/agent-workspace:ci-${{ github.run_id }}
+          # this step does not go through the test runner, which gives every other test its license for tests (scripts/lib/test-env.mjs)
+          VYRE_DEV_LICENSE: "1"
         run: |
           set -o pipefail
           # the upgrade from an rc.28 workspace is built from the release's tag: the tags are fetched here
@@ -492,7 +498,11 @@ jobs:
           VYRE_REQUIRE_CHROME: "1"
         run: |
           set -o pipefail
-          for f in apps/chrome/tests/ext-panel.e2e.test.ts apps/chrome/tests/ext-show.e2e.test.ts apps/chrome/tests/ext-inpage.e2e.test.ts apps/chrome/tests/ext-artifact.e2e.test.ts apps/chrome/tests/ext-core.signin.e2e.test.ts apps/chrome/tests/ext-agent.tabs.e2e.test.ts; do
+          # The recording walk skips itself while recording is switched off (apps/chrome/src/ui/recording.js), so it is left out for exactly that long: the switch itself is read here, and on brings the walk back.
+          recording="$(node -e 'import("./apps/chrome/src/ui/recording.js").then((m) => console.log(m.RECORDING))')"
+          show=apps/chrome/tests/ext-show.e2e.test.ts
+          if [ "$recording" = false ]; then show=""; echo "recording is switched off: ext-show.e2e.test.ts is left out"; fi
+          for f in apps/chrome/tests/ext-panel.e2e.test.ts $show apps/chrome/tests/ext-inpage.e2e.test.ts apps/chrome/tests/ext-artifact.e2e.test.ts apps/chrome/tests/ext-core.signin.e2e.test.ts apps/chrome/tests/ext-agent.tabs.e2e.test.ts; do
             echo "== $f"
             node --test --test-reporter=spec "$f" 2>&1 | tee chrome-walk.out
             grep -q '^ℹ fail 0$' chrome-walk.out

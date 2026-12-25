@@ -12,7 +12,14 @@ import { createNotes, imageOf } from "../src/worker/notes.js";
 import { ago, applyDelta, chips, groupThreads, modelGroups, modelLabel, suggestions } from "../src/panel/model.js";
 import { BRIDGE_OPS, CAPABILITIES, parseIncoming, request } from "../src/worker/protocol.js";
 import { createStore } from "../src/worker/store.js";
-import { CHROME_CAPABILITIES, CHROME_OWN_DECISIONS, KEYED, createChromeApp, gatewayCall, routeOf } from "../../../lib/chrome-app.ts";
+import {
+  CHROME_CAPABILITIES,
+  CHROME_OWN_DECISIONS,
+  KEYED,
+  createChromeApp,
+  gatewayCall,
+  routeOf,
+} from "../../../lib/chrome-app.ts";
 import { routes } from "../../../generated/routes.ts";
 
 function memoryArea() {
@@ -154,7 +161,8 @@ function fakePanelWorld(o: { incognito?: boolean; url?: string; privacy?: any[] 
     },
     async invoke(cap: string, input: any = {}) {
       invokes.push({ cap, input });
-      if (cap === "computers.chrome.held") return { connected: true, cards: [{ id: "hld_ext1", holdId: "hld_1", taskId: "tsk_5", kind: "send" }] };
+      if (cap === "computers.chrome.held")
+        return { connected: true, cards: [{ id: "hld_ext1", holdId: "hld_1", taskId: "tsk_5", kind: "send" }] };
       if (cap === "engine.models.list")
         return {
           models: [
@@ -513,10 +521,7 @@ test("the new pushes are understood and checked, and every new call is on the ex
     [...CHROME_CAPABILITIES, ...CHROME_OWN_DECISIONS].sort(),
     "the app allows what the extension may call, and the Space's socket the two decisions on its own held sends",
   );
-  assert.deepEqual(
-    [...CHROME_OWN_DECISIONS],
-    ["tasks.act", "gate.deny"],
-  );
+  assert.deepEqual([...CHROME_OWN_DECISIONS], ["tasks.act", "gate.deny"]);
   assert.throws(() => request("r1", "invoke", "notes.delete", {}), /may not call/);
 });
 
@@ -673,7 +678,10 @@ test("every call runs with the picked Space's own session; with nobody signed in
   await f.app.invoke("notes.clip", { url: "https://a.test" });
   assert.equal(f.calls.at(-1)!.as, "vst_mine", "the clip goes with the picked Space's session");
   await assert.rejects(f.app.op("space.select", { id: "spc_other" }), (e: any) => e.code === "validation.not_found");
-  await assert.rejects(f.app.invoke("records.delete", {}), (e: unknown) => (e as { code?: string }).code === "not_allowed");
+  await assert.rejects(
+    f.app.invoke("records.delete", {}),
+    (e: unknown) => (e as { code?: string }).code === "not_allowed",
+  );
   const out = fakeApp({ signedIn: false });
   assert.deepEqual(await out.app.op("hello", {}), {
     version: "1",
@@ -711,7 +719,11 @@ test("agents, record matches and app.open", async () => {
   });
   await assert.rejects(f.app.op("app.open", {}), (e: any) => e.code === "not_available");
   for (const cap of CHROME_OWN_DECISIONS)
-    await assert.rejects(f.app.invoke(cap, { taskId: "tsk_1", action: "approve" }), (e: { code?: string }) => e.code === "not_allowed", `${cap}: the desktop app's path never decides a send`);
+    await assert.rejects(
+      f.app.invoke(cap, { taskId: "tsk_1", action: "approve" }),
+      (e: { code?: string }) => e.code === "not_allowed",
+      `${cap}: the desktop app's path never decides a send`,
+    );
 });
 
 test("the gateway call: the capability's route, the person's bearer session, a key where the route takes one, and the Space's own error codes", async () => {
@@ -932,20 +944,51 @@ test("the worker takes over only a real artifact link, opens what the Space gave
 });
 
 test("the panel is told of a held card and of its withdrawal, in the words the card has and nothing more", () => {
-  const e = { event: "held", id: "hld_1", kind: "send", why: "The page sends in script.", summary: "Mira's press on a.test is about to send 2 requests", name: "Mira", agent: "agt_mira", space: "spc_a", tab: 7, thread: "thr_x", card: { requests: "POST a.test/cart\nPUT b.test/x (another site)", body: "card=4242" } };
+  const e = {
+    event: "held",
+    id: "hld_1",
+    kind: "send",
+    why: "The page sends in script.",
+    summary: "Mira's press on a.test is about to send 2 requests",
+    name: "Mira",
+    agent: "agt_mira",
+    space: "spc_a",
+    tab: 7,
+    thread: "thr_x",
+    card: { requests: "POST a.test/cart\nPUT b.test/x (another site)", body: "card=4242" },
+  };
   assert.deepEqual(heldPush(e), {
     type: "held",
-    card: { event: "held", id: "hld_1", kind: "send", why: "The page sends in script.", summary: "Mira's press on a.test is about to send 2 requests", name: "Mira", card: { requests: ["POST a.test/cart", "PUT b.test/x (another site)"] } },
+    card: {
+      event: "held",
+      id: "hld_1",
+      kind: "send",
+      why: "The page sends in script.",
+      summary: "Mira's press on a.test is about to send 2 requests",
+      name: "Mira",
+      card: { requests: ["POST a.test/cart", "PUT b.test/x (another site)"] },
+    },
   });
   assert.equal(JSON.stringify(heldPush(e)).includes("4242"), false);
   assert.equal(JSON.stringify(heldPush(e)).includes("thr_x"), false);
   // a press hold has no requests: the card says so by leaving them out
   assert.equal("card" in (heldPush({ ...e, card: undefined }) as { card: object }).card, false);
   // once the agent asked to send it: the ids it is decided with, and the structured rows its fingerprint is made from
-  const asked = heldPush({ ...e, rows: [{ method: "POST", host: "a.test", path: "/cart", other: false }, { method: "PUT", host: "b.test", path: "/x", other: true, body: "never" }], taskId: "tsk_1", holdId: "hld_gate1" }) as { card: Record<string, unknown> };
+  const asked = heldPush({
+    ...e,
+    rows: [
+      { method: "POST", host: "a.test", path: "/cart", other: false },
+      { method: "PUT", host: "b.test", path: "/x", other: true, body: "never" },
+    ],
+    taskId: "tsk_1",
+    holdId: "hld_gate1",
+  }) as { card: Record<string, unknown> };
   assert.equal(asked.card["taskId"], "tsk_1");
   assert.equal(asked.card["holdId"], "hld_gate1");
-  assert.deepEqual(asked.card["rows"], [{ method: "POST", host: "a.test", path: "/cart", other: false }, { method: "PUT", host: "b.test", path: "/x", other: true }]);
+  assert.deepEqual(asked.card["rows"], [
+    { method: "POST", host: "a.test", path: "/cart", other: false },
+    { method: "PUT", host: "b.test", path: "/x", other: true },
+  ]);
   assert.equal("taskId" in (heldPush(e) as { card: object }).card, false, "no ids before the agent asked");
   assert.deepEqual(heldPush({ event: "held_gone", id: "hld_1", why: "decided" }), { type: "held_gone", id: "hld_1" });
   assert.equal(heldPush({ event: "acted", id: "x" }), null);

@@ -4,7 +4,15 @@ export type Phase =
   | { kind: "making" }
   | { kind: "failed" }
   | { kind: "code"; scanId: string; secret: string; expiresAt: number; left: number }
-  | { kind: "number"; scanId: string; deviceName: string; expiresAt: number; digits: string; sending: boolean; error: string }
+  | {
+      kind: "number";
+      scanId: string;
+      deviceName: string;
+      expiresAt: number;
+      digits: string;
+      sending: boolean;
+      error: string;
+    }
   | { kind: "in"; deviceName: string }
   | { kind: "ended"; why: Why };
 
@@ -31,7 +39,11 @@ export class AddPhoneFlow {
   private readonly now: () => number;
   private readonly nonce: () => string;
 
-  constructor(call: Call, now: () => number, nonce: () => string = () => globalThis.crypto?.randomUUID?.() ?? `at-${now()}`) {
+  constructor(
+    call: Call,
+    now: () => number,
+    nonce: () => string = () => globalThis.crypto?.randomUUID?.() ?? `at-${now()}`,
+  ) {
     this.call = call;
     this.now = now;
     this.nonce = nonce;
@@ -100,7 +112,15 @@ export class AddPhoneFlow {
       const expiresAt = status.expiresAt ?? at.expiresAt;
       if (at.kind === "number") this.set({ ...at, expiresAt });
       else
-        this.set({ kind: "number", scanId, deviceName: nameOf(status.deviceName), expiresAt, digits: "", sending: false, error: "" });
+        this.set({
+          kind: "number",
+          scanId,
+          deviceName: nameOf(status.deviceName),
+          expiresAt,
+          digits: "",
+          sending: false,
+          error: "",
+        });
       return;
     }
     if (status.state === "ended") {
@@ -129,7 +149,8 @@ export class AddPhoneFlow {
       if (out.state === "ended") this.set({ kind: "ended", why: out.reason ?? "cancelled" });
       else this.set({ kind: "in", deviceName: at.deviceName });
     } catch {
-      if (round === this.round) this.set({ ...at, digits: "", sending: false, error: "That did not send. Type it again." });
+      if (round === this.round)
+        this.set({ ...at, digits: "", sending: false, error: "That did not send. Type it again." });
     }
   }
 

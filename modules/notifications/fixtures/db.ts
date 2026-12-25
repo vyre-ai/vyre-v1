@@ -133,7 +133,9 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.origin ? { origin: who.origin } : {}),
       ...(who.forwarded ? { forwarded: true } : {}),
       now: () => clock,
-      ...(o.opens ? { authorize: (_action, resource) => ({ effect: o.opens!(who, resource) ? "allow" : "deny" }) } : {}),
+      ...(o.opens
+        ? { authorize: (_action, resource) => ({ effect: o.opens!(who, resource) ? "allow" : "deny" }) }
+        : {}),
       db: scopedDb("notifications", raw, TRACE),
       emit(name, subject, payload) {
         if (allowed && !allowed.has(name)) throw new Error(`${cap} emitted ${name}, which it does not declare`);

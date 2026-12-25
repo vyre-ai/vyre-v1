@@ -377,6 +377,9 @@ function viewerData(): FilesViewerData {
     async call(cap, input) {
       const i = (input ?? {}) as Record<string, unknown>;
       switch (cap) {
+        // the file page asks what kind of file it is before the rest: no answer here left every scene on its failed page
+        case "files.get":
+          return { file: need(i["fileId"]).data.file };
         case "files.viewer_data":
           return need(i["fileId"]).data;
         case "files.comments.list":

@@ -19,5 +19,6 @@
   "connectors.test connection.needs_reconnect": "markReconnect() in modules/connectors/handlers/runtime.ts runs only when the action has a connection and persist is not false; the test harness passes persist: false and no connection",
   "connectors.publish connection.needs_reconnect": "markReconnect() in modules/connectors/handlers/runtime.ts runs only when the action has a connection and persist is not false; the test harness passes persist: false and no connection",
   "webhooks.test webhook.disabled": "attempt() in modules/events/handlers/webhooks.ts reaches webhook.disabled only from state gave_up, which needs retry; this handler calls attempt with retry false, so the state is failed at most",
-  "webhooks.replay_delivery webhook.disabled": "attempt() in modules/events/handlers/webhooks.ts reaches webhook.disabled only from state gave_up, which needs retry; this handler calls attempt with retry false, so the state is failed at most"
+  "webhooks.replay_delivery webhook.disabled": "attempt() in modules/events/handlers/webhooks.ts reaches webhook.disabled only from state gave_up, which needs retry; this handler calls attempt with retry false, so the state is failed at most",
+  "threads.promote thread.closed": "shared helper: promote asks settleOne with force=promote, which returns before the move that closes the chain"
 }

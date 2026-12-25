@@ -31,7 +31,12 @@ const profile = (a: Agent): Profile => ({
 
 /** Until a person types a name, the agent goes by its role (the characters a name may not hold are dropped). */
 export const nameFor = (n: Pick<NewAgent, "name" | "role">): string =>
-  (n.name.trim() || n.role).replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+/, "").slice(0, MAX_NAME).trim();
+  (n.name.trim() || n.role)
+    .replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[. ]+/, "")
+    .slice(0, MAX_NAME)
+    .trim();
 
 const oneLineRole = (s: string): string => s.replace(/\s+/g, " ").trim().slice(0, 200);
 const createInput = (i: unknown): CapMap["agents.create"]["in"] => {
@@ -58,7 +63,17 @@ export function chatsOf(answer: unknown, input?: unknown): { chats: Chat[] } {
     chats: chats.map((r) => {
       const more = r as { people?: string[]; projectId?: string; mainWith?: string };
       const others = more.people ?? [];
-      return { id: r.threadId, title: r.title, line: r.preview ?? "", at: r.lastAt, working: r.working, main: more.mainWith === id, shared: r.kind === "channel" || others.length > 0, with: others, ...(more.projectId ? { projectId: more.projectId } : {}) };
+      return {
+        id: r.threadId,
+        title: r.title,
+        line: r.preview ?? "",
+        at: r.lastAt,
+        working: r.working,
+        main: more.mainWith === id,
+        shared: r.kind === "channel" || others.length > 0,
+        with: others,
+        ...(more.projectId ? { projectId: more.projectId } : {}),
+      };
     }),
   };
 }
@@ -69,14 +84,21 @@ export function asksByChat(answer: unknown): { asks: Waiting[] } {
     asks: items.map((it) => {
       const t = it.task ?? {};
       const { by } = waiter(t);
-      return { thread: String(t["askThreadId"] || t["threadId"] || ""), text: sentenceOf(t), ...(by ? { by } : {}), ...(t["kind"] ? { kind: String(t["kind"]) } : {}) };
+      return {
+        thread: String(t["askThreadId"] || t["threadId"] || ""),
+        text: sentenceOf(t),
+        ...(by ? { by } : {}),
+        ...(t["kind"] ? { kind: String(t["kind"]) } : {}),
+      };
     }),
   };
 }
 /** chat.recent to the chats in which an agent is working now, latest first. */
 export function busyOf(answer: unknown): { chats: { title: string; agents: string[] }[] } {
   const a = answer as CapMap["chat.recent"]["out"];
-  const rows = [...a.starred, ...a.today, ...a.yesterday, ...a.earlier].filter((r) => r.working).sort((x, y) => y.lastAt - x.lastAt);
+  const rows = [...a.starred, ...a.today, ...a.yesterday, ...a.earlier]
+    .filter((r) => r.working)
+    .sort((x, y) => y.lastAt - x.lastAt);
   return { chats: rows.map((r) => ({ title: r.title, agents: r.agents })) };
 }
 /** automations.list to how many are switched on. `more`: the list did not fit in one answer. */
@@ -88,9 +110,16 @@ export function autosOn(answer: unknown): { on: number; more: boolean } {
 const PICKABLE: ReadonlySet<string> = new Set(["checking", "not_checked", "slow", "usage_limit"]);
 
 /** The models an agent can be given: of the one account it always runs on, else of the accounts the Space holds, else (none) of the person's own. */
-async function modelsOf(answer: unknown, input: unknown, _also: unknown, call?: LiveCall): Promise<{ models: Model[] }> {
+async function modelsOf(
+  answer: unknown,
+  input: unknown,
+  _also: unknown,
+  call?: LiveCall,
+): Promise<{ models: Model[] }> {
   const { agent } = (await call!("agents.get", who(input))) as CapMap["agents.get"]["out"];
-  const ready = (answer as CapMap["engine.accounts.list"]["out"]).accounts.filter((x) => (x.status === "ok" || x.status === "untested") && x.usable !== false);
+  const ready = (answer as CapMap["engine.accounts.list"]["out"]).accounts.filter(
+    (x) => (x.status === "ok" || x.status === "untested") && x.usable !== false,
+  );
   const pin = agent.accountPolicy === "key" ? agent.accountKey : undefined;
   const shared = ready.filter((x) => !x.mine);
   const from = pin ? ready.filter((x) => x.ref === pin || x.aliases?.includes(pin)) : shared.length ? shared : ready;
@@ -113,14 +142,21 @@ const whom = (i: unknown): { personId: string } => ({ personId: (i as { id: stri
 const done = (): { ok: true } => ({ ok: true });
 
 const standing = (a: unknown): { people: Standing[] } => ({
-  people: (a as CapMap["members.list"]["out"]).people.map((p) => ({ id: p.id, name: p.name, owner: p.roles.includes(OWNER_ROLE) })),
+  people: (a as CapMap["members.list"]["out"]).people.map((p) => ({
+    id: p.id,
+    name: p.name,
+    owner: p.roles.includes(OWNER_ROLE),
+  })),
 });
 
 export const maps: LiveMaps = {
   get: {
     "team.active": { cap: "members.list", input: () => ({ limit: 500 }), out: standing },
     "team.suspended": { cap: "members.list", input: () => ({ status: "suspended", limit: 500 }), out: standing },
-    "team.list": { cap: "agents.list", input: () => ({ limit: 500 }), out: (a) => {
+    "team.list": {
+      cap: "agents.list",
+      input: () => ({ limit: 500 }),
+      out: (a) => {
         const rows = (a as CapMap["agents.list"]["out"]).agents;
         knowFaces(rows);
         return { members: rows.map(member) };
@@ -128,12 +164,20 @@ export const maps: LiveMaps = {
     },
     "team.account": { cap: "spaces.switcher", out: (a) => ({ role: (a as CapMap["spaces.switcher"]["out"]).role }) },
     "team.profile": { cap: "agents.get", input: who, out: (a) => profile((a as CapMap["agents.get"]["out"]).agent) },
-    "team.lines": { cap: "gate.agent_lines.get", input: who, out: (a) => ({ lines: (a as CapMap["gate.agent_lines.get"]["out"]).lines as Line[] }) },
+    "team.lines": {
+      cap: "gate.agent_lines.get",
+      input: who,
+      out: (a) => ({ lines: (a as CapMap["gate.agent_lines.get"]["out"]).lines as Line[] }),
+    },
     "team.skills": {
       cap: "skills.list",
       input: who,
       // what this agent wrote or was given: the built-in skills every agent carries are not its own progress
-      out: (a) => ({ skills: (a as CapMap["skills.list"]["out"]).skills.filter((s) => s.tier !== "builtin").map((s): Skill => ({ name: s.name, summary: s.description, own: s.tier === "agent" })) }),
+      out: (a) => ({
+        skills: (a as CapMap["skills.list"]["out"]).skills
+          .filter((s) => s.tier !== "builtin")
+          .map((s): Skill => ({ name: s.name, summary: s.description, own: s.tier === "agent" })),
+      }),
     },
     "team.models": { cap: "engine.accounts.list", input: () => ({ place: "chat" }), out: modelsOf },
     "team.taught": { cap: "agents.instruction.list", input: who },
@@ -141,7 +185,9 @@ export const maps: LiveMaps = {
     "team.projects": {
       cap: "projects.list",
       input: () => ({ limit: 200 }),
-      out: (a) => ({ names: Object.fromEntries((a as CapMap["projects.list"]["out"]).projects.map((p) => [p.projectId, p.title])) }),
+      out: (a) => ({
+        names: Object.fromEntries((a as CapMap["projects.list"]["out"]).projects.map((p) => [p.projectId, p.title])),
+      }),
     },
     "team.asks": { cap: "tasks.needs_you", input: () => ({ limit: 50 }), out: asksByChat },
     "team.busy": { cap: "chat.recent", input: () => ({ filter: "all" }), out: busyOf },
@@ -154,22 +200,57 @@ export const maps: LiveMaps = {
       cap: "agents.draft",
       out: (a) => {
         const d = a as CapMap["agents.draft"]["out"];
-        return { ...d, similar: d.similar.map((s) => ({ id: s.agentId, name: s.name, role: s.role ?? "" })) } satisfies Draft;
+        return {
+          ...d,
+          similar: d.similar.map((s) => ({ id: s.agentId, name: s.name, role: s.role ?? "" })),
+        } satisfies Draft;
       },
     },
-    "team.create": { cap: "agents.create", input: createInput, out: (a) => ({ id: (a as CapMap["agents.create"]["out"]).agent.agentId }) },
-    "team.role": { cap: "agents.role_line.set", input: (i) => ({ ...who(i), description: oneLineRole((i as { role: string }).role) }), out: done },
-    "team.join": { cap: "agents.team.set", input: (i) => ({ ...who(i), team: (i as { team: string }).team }), out: done },
-    "team.line": { cap: "gate.agent_lines.set", input: (i) => ({ ...who(i), act: (i as { act: string }).act, asks: (i as { asks: boolean }).asks }), out: done },
-    "team.model": { cap: "agents.update", input: (i) => ({ ...who(i), patch: { model: (i as { model: string }).model || null } }), out: done },
-    "team.teach": { cap: "agents.instruction.append", input: (i) => ({ ...who(i), line: (i as { line: string }).line }), out: done },
-    "team.forget": { cap: "agents.instruction.remove", input: (i) => ({ ...who(i), line: (i as { line: string }).line }), out: done },
+    "team.create": {
+      cap: "agents.create",
+      input: createInput,
+      out: (a) => ({ id: (a as CapMap["agents.create"]["out"]).agent.agentId }),
+    },
+    "team.role": {
+      cap: "agents.role_line.set",
+      input: (i) => ({ ...who(i), description: oneLineRole((i as { role: string }).role) }),
+      out: done,
+    },
+    "team.join": {
+      cap: "agents.team.set",
+      input: (i) => ({ ...who(i), team: (i as { team: string }).team }),
+      out: done,
+    },
+    "team.line": {
+      cap: "gate.agent_lines.set",
+      input: (i) => ({ ...who(i), act: (i as { act: string }).act, asks: (i as { asks: boolean }).asks }),
+      out: done,
+    },
+    "team.model": {
+      cap: "agents.update",
+      input: (i) => ({ ...who(i), patch: { model: (i as { model: string }).model || null } }),
+      out: done,
+    },
+    "team.teach": {
+      cap: "agents.instruction.append",
+      input: (i) => ({ ...who(i), line: (i as { line: string }).line }),
+      out: done,
+    },
+    "team.forget": {
+      cap: "agents.instruction.remove",
+      input: (i) => ({ ...who(i), line: (i as { line: string }).line }),
+      out: done,
+    },
     "team.pause": { cap: "agents.pause", input: who, out: done },
     "team.resume": { cap: "agents.resume", input: who, out: done },
     "team.remove": { cap: "agents.delete", input: who, out: done },
     "team.suspend": { cap: "members.suspend", input: whom, out: done },
     "team.letback": { cap: "members.reactivate", input: whom, out: done },
-    "team.main": { cap: "threads.main", input: who, out: (a) => ({ threadId: (a as CapMap["threads.main"]["out"]).thread.threadId }) },
+    "team.main": {
+      cap: "threads.main",
+      input: who,
+      out: (a) => ({ threadId: (a as CapMap["threads.main"]["out"]).thread.threadId }),
+    },
     "team.post": {
       cap: "chat.post",
       input: (i) => {

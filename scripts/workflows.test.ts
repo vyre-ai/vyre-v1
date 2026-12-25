@@ -180,7 +180,11 @@ test("native stays non-blocking for live while the macOS desktop artifact gates 
   // every job that can run on a release tag is non-blocking; one that is limited to main never runs there, and fails out loud so a missing beta is heard
   const yml = fs.readFileSync(new URL("../.github/workflows/native.yml", import.meta.url), "utf8");
   for (const j of wf("native").jobs)
-    assert.ok(j.continueOnError || new RegExp(`\\n  ${j.name}:\\n(?: {4}[^\\n]*\\n)*? {4}if: [^\\n]*github\\.ref == 'refs/heads/main'`).test(yml), `native.yml job ${j.name}`);
+    assert.ok(
+      j.continueOnError ||
+        new RegExp(`\\n  ${j.name}:\\n(?: {4}[^\\n]*\\n)*? {4}if: [^\\n]*github\\.ref == 'refs/heads/main'`).test(yml),
+      `native.yml job ${j.name}`,
+    );
   const gates = all.flatMap((w) =>
     w.jobs.filter((j) => /^(live|merge-ok|deploy|check|golden|budget)$/.test(j.name)).map((j) => ({ w: w.file, j })),
   );
@@ -345,7 +349,14 @@ test("a desktop job installs the lockfile tree before it runs Vyre's tests, in e
         assert.ok(installed, `desktop.yml: job ${j.name} ${part} runs ${needy.join(", ")} before npm ci`);
       }
     }
-  for (const n of ["sandbox-windows", "winfix-windows", "parity-windows", "mac-app install", "mac-app personal", "windows-app setup"])
+  for (const n of [
+    "sandbox-windows",
+    "winfix-windows",
+    "parity-windows",
+    "mac-app install",
+    "mac-app personal",
+    "windows-app setup",
+  ])
     assert.ok(checked.includes(n), n);
 });
 
@@ -365,17 +376,37 @@ test("whatever is asked of the app build runs something: one job asked for by na
         return Boolean(vm.runInNewContext(filled));
       })
       .map((j) => j.name);
-  const named = [...new Set(jobs.flatMap((j) => [...j.text.matchAll(/inputs\.only == '([\w-]+)'/g)].map((m) => m[1]!)))];
+  const named = [
+    ...new Set(jobs.flatMap((j) => [...j.text.matchAll(/inputs\.only == '([\w-]+)'/g)].map((m) => m[1]!))),
+  ];
   assert.ok(named.includes("update-proof") && named.includes("frame-macos"));
   for (const only of named)
     for (const os of ["", "macos", "windows"])
-      assert.deepEqual(running(only, os), only === "update-proof" ? ["desktop", "windows-app"] : [only], `${only} ${os}`);
-  assert.deepEqual(running("", ""), jobs.map((j) => j.name));
-  for (const [os, other] of [["macos", "windows"], ["windows", "macos"]] as const) {
+      assert.deepEqual(
+        running(only, os),
+        only === "update-proof" ? ["desktop", "windows-app"] : [only],
+        `${only} ${os}`,
+      );
+  assert.deepEqual(
+    running("", ""),
+    jobs.map((j) => j.name),
+  );
+  for (const [os, other] of [
+    ["macos", "windows"],
+    ["windows", "macos"],
+  ] as const) {
     const on = running("", os);
     // A job for both systems picks its machines by the system asked for.
-    const picks = (n: string) => jobs.find((j) => j.name === n)!.text.replaceAll(")", "").includes(`inputs.os == '${os}' && fromJSON('["${os}-latest"]'`);
-    assert.deepEqual(on.filter((n) => new RegExp(`${other}-latest`).test(jobs.find((j) => j.name === n)!.text) && !picks(n)), [], `${os} does not wait for ${other}`);
+    const picks = (n: string) =>
+      jobs
+        .find((j) => j.name === n)!
+        .text.replaceAll(")", "")
+        .includes(`inputs.os == '${os}' && fromJSON('["${os}-latest"]'`);
+    assert.deepEqual(
+      on.filter((n) => new RegExp(`${other}-latest`).test(jobs.find((j) => j.name === n)!.text) && !picks(n)),
+      [],
+      `${os} does not wait for ${other}`,
+    );
     assert.ok(on.includes(os === "macos" ? "mac-app" : "windows-app"));
   }
 });
@@ -411,7 +442,9 @@ test("the app is built once and every proof of it still runs, beside each other"
     ["windows-app", "update", /update-proof-badsig\.json/],
   ];
   for (const [name, part, what] of proofs) {
-    const steps = job(name).text.split(/^ {6}- /m).filter((s) => what.test(s));
+    const steps = job(name)
+      .text.split(/^ {6}- /m)
+      .filter((s) => what.test(s));
     assert.equal(steps.length, 1, `${name} runs ${what} once`);
     const only = /if: matrix\.part == '(\w+)'/.exec(steps[0]!)?.[1] ?? "";
     assert.equal(only, part, `${name} runs ${what} in part ${part}`);
@@ -510,18 +543,43 @@ test("check, main and release run their shards through the one run-shard action:
 
 // Our own runners were deleted (15 Dec 2026), so a job that names one waits forever. The repo is public, so GitHub's machines are free. Only these still name a machine of our own: the signing job
 // (docs/release/runbook.md step 4), the speed measurements (a shared machine can not be trusted with a time limit) and the runner prewarm; all but signing start by hand only.
-const OWN_MACHINE = ["perf-affected.yml:perf", "perf.yml:shards", "prewarm.yml:prewarm", "release.yml:sign", "shots.yml:perf", "spike.yml:s13-kernel", "spike.yml:s13-embedder"];
-const code = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+const OWN_MACHINE = [
+  "perf-affected.yml:perf",
+  "perf.yml:shards",
+  "prewarm.yml:prewarm",
+  "release.yml:sign",
+  "shots.yml:perf",
+  "spike.yml:s13-kernel",
+  "spike.yml:s13-embedder",
+];
+const code = (t: string) =>
+  t
+    .split("\n")
+    .filter((l) => !/^\s*#/.test(l))
+    .join("\n");
 
 test("every job runs on a GitHub machine, but for signing and the speed jobs, and none of those starts on a clock", () => {
   const own: string[] = [];
-  for (const w of all) for (const j of w.jobs) if (/^ {4}runs-on:[^\n]*(self-hosted|fromJSON)/m.test(j.text)) own.push(`${w.file}:${j.name}`);
-  assert.deepEqual(own.filter((n) => !OWN_MACHINE.includes(n)), []);
+  for (const w of all)
+    for (const j of w.jobs)
+      if (/^ {4}runs-on:[^\n]*(self-hosted|fromJSON)/m.test(j.text)) own.push(`${w.file}:${j.name}`);
+  assert.deepEqual(
+    own.filter((n) => !OWN_MACHINE.includes(n)),
+    [],
+  );
   for (const n of own.filter((x) => x !== "release.yml:sign" && x !== "shots.yml:perf")) {
     const text = code(all.find((w) => w.file === n.split(":")[0])!.text);
-    assert.doesNotMatch(text.slice(0, text.indexOf("\njobs:")), /^ {2}(schedule|push|merge_group|pull_request):/m, `${n} would start by itself and wait for a machine that is not there`);
+    assert.doesNotMatch(
+      text.slice(0, text.indexOf("\njobs:")),
+      /^ {2}(schedule|push|merge_group|pull_request):/m,
+      `${n} would start by itself and wait for a machine that is not there`,
+    );
   }
-  assert.match(wf("shots").jobs.find((j) => j.name === "perf")!.text, /^ {4}if: .*inputs\.perf == 'true'.*\[perf\]/m, "the speed run of shots is asked for, never automatic");
+  assert.match(
+    wf("shots").jobs.find((j) => j.name === "perf")!.text,
+    /^ {4}if: .*inputs\.perf == 'true'.*\[perf\]/m,
+    "the speed run of shots is asked for, never automatic",
+  );
 });
 
 // GitHub's machine has an older node on its path than the code needs (our own had 24).
@@ -532,7 +590,8 @@ test("a job on a GitHub machine that runs node sets up node 24 first", () => {
       if (!/^ {4}runs-on: ubuntu-latest$/m.test(j.text) || /^ {4}container:/m.test(j.text)) continue;
       const c = code(j.text);
       const first = /(?<![\w./-])(node|npm|npx) [\w"$./-]|tools\/gen\/check\.sh/.exec(c);
-      if (first && !/actions\/setup-node|actions\/deps|actions\/run-shard/.test(c.slice(0, first.index))) bad.push(`${w.file}:${j.name}`);
+      if (first && !/actions\/setup-node|actions\/deps|actions\/run-shard/.test(c.slice(0, first.index)))
+        bad.push(`${w.file}:${j.name}`);
     }
   assert.deepEqual(bad, []);
 });
@@ -540,8 +599,16 @@ test("a job on a GitHub machine that runs node sets up node 24 first", () => {
 test("release: the jobs that build two-platform images make room and set up the builder first", () => {
   for (const name of ["agent-images", "package"]) {
     const t = wf("release").jobs.find((j) => j.name === name)!.text;
-    const order = ["Free disk space", "docker/setup-qemu-action@", "docker/setup-buildx-action@", "node scripts/release/cli.ts stage-chrome"].map((x) => t.indexOf(x));
-    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `${name}: ${order.join(", ")}`);
+    const order = [
+      "Free disk space",
+      "docker/setup-qemu-action@",
+      "docker/setup-buildx-action@",
+      "node scripts/release/cli.ts stage-chrome",
+    ].map((x) => t.indexOf(x));
+    assert.ok(
+      order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)),
+      `${name}: ${order.join(", ")}`,
+    );
   }
 });
 
@@ -890,10 +957,15 @@ test("release: publish runs hosted, holds no signing key, fetches its artifacts 
 test("release: nothing is built without Vyre's license key and address, and both builds that check a license are stamped and checked", () => {
   const rel = wf("release");
   const job = (n: string) => rel.jobs.find((j) => j.name === n)!;
-  const code = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const code = (t: string) =>
+    t
+      .split("\n")
+      .filter((l) => !/^\s*#/.test(l))
+      .join("\n");
   // the first job stops the release
   assert.match(code(job("guard").text), /license-stamp\.ts --inputs/);
-  for (const v of ["VYRE_LICENSE_PUBKEY", "VYRE_LICENSE_URL", "VYRE_LICENSE_PUBKEY_FINGERPRINT"]) assert.ok(job("guard").text.includes(`${v}: \${{ vars.${v} }}`), v);
+  for (const v of ["VYRE_LICENSE_PUBKEY", "VYRE_LICENSE_URL", "VYRE_LICENSE_PUBKEY_FINGERPRINT"])
+    assert.ok(job("guard").text.includes(`${v}: \${{ vars.${v} }}`), v);
   // the server image: stamped before the bake, and the pushed image is read back
   const pk = code(job("package").text);
   const stamp = pk.indexOf("license-stamp.ts kernel/src/license/build.ts");
@@ -912,20 +984,39 @@ test("release: nothing is built without Vyre's license key and address, and both
 test("release: every copy of the server that ships carries the same stamp", () => {
   const root = path.resolve(dir, "../..");
   // site-builders copy a customer's own site and hold no Vyre code
-  const dockerfiles = fs.readdirSync(path.join(root, "images"), { withFileTypes: true })
+  const dockerfiles = fs
+    .readdirSync(path.join(root, "images"), { withFileTypes: true })
     .filter((d) => d.isDirectory() && d.name !== "site-builders")
-    .flatMap((d) => fs.readdirSync(path.join(root, "images", d.name)).filter((f) => /^Dockerfile(\.(?!dockerignore)\w+)?$/.test(f)).map((f) => `images/${d.name}/${f}`));
+    .flatMap((d) =>
+      fs
+        .readdirSync(path.join(root, "images", d.name))
+        .filter((f) => /^Dockerfile(\.(?!dockerignore)\w+)?$/.test(f))
+        .map((f) => `images/${d.name}/${f}`),
+    );
   const carriesServer = dockerfiles.filter((f) =>
-    fs.readFileSync(path.join(root, f), "utf8").split("\n").some((l) => /^COPY\s/.test(l) && /\s(\.|\.\/|kernel\S*|host\S*)\s+\S+$/.test(l)),
+    fs
+      .readFileSync(path.join(root, f), "utf8")
+      .split("\n")
+      .some((l) => /^COPY\s/.test(l) && /\s(\.|\.\/|kernel\S*|host\S*)\s+\S+$/.test(l)),
   );
-  assert.deepEqual(carriesServer, ["images/vyred/Dockerfile"], "a second image with the server needs its own stamp step and check, then a line here");
+  assert.deepEqual(
+    carriesServer,
+    ["images/vyred/Dockerfile"],
+    "a second image with the server needs its own stamp step and check, then a line here",
+  );
   const tauri = JSON.parse(fs.readFileSync(path.join(root, "apps/desktop/src-tauri/tauri.conf.json"), "utf8"));
-  assert.ok(tauri.bundle.resources.includes("runtime/**/*"), "the desktop app's copy is the one the desktop job checks");
+  assert.ok(
+    tauri.bundle.resources.includes("runtime/**/*"),
+    "the desktop app's copy is the one the desktop job checks",
+  );
   // both are stamped from the one pair the first job read
   const rel = wf("release");
   const pk = rel.jobs.find((j) => j.name === "package")!.text;
   const desk = rel.jobs.find((j) => j.name === "desktop")!.text;
-  for (const [out, env] of [["license_pubkey", "VYRE_LICENSE_PUBKEY"], ["license_url", "VYRE_LICENSE_URL"]] as const) {
+  for (const [out, env] of [
+    ["license_pubkey", "VYRE_LICENSE_PUBKEY"],
+    ["license_url", "VYRE_LICENSE_URL"],
+  ] as const) {
     assert.ok(pk.includes(`${env}: \${{ needs.guard.outputs.${out} }}`), `server image: ${env}`);
     assert.ok(desk.includes(`${out}: \${{ needs.guard.outputs.${out} }}`), `desktop app: ${out}`);
   }
@@ -945,7 +1036,11 @@ test("a GitHub-hosted shard brings its own browser and the one old release tag a
   const browser = step(/name: Chromium of playwright-core/);
   assert.match(browser, /if: runner\.environment == 'github-hosted'\n/, "every hosted job, not only the perf one");
   assert.match(browser, /playwright-core install chromium\n/);
-  assert.match(browser, /CHROME_BIN=.*GITHUB_ENV/, "the hosted image points CHROME_BIN at its own Google Chrome, which loads no unpacked extension");
+  assert.match(
+    browser,
+    /CHROME_BIN=.*GITHUB_ENV/,
+    "the hosted image points CHROME_BIN at its own Google Chrome, which loads no unpacked extension",
+  );
   const tag = step(/name: The released tag/);
   assert.match(tag, /contains\(inputs\.files, 'test\/automations\.rc28\.live'\)/);
   assert.match(tag, /git fetch --no-tags --depth=1 origin .*refs\/tags\/v1\.0\.0-rc\.28/);

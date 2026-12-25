@@ -10,7 +10,11 @@ import type { VNode } from "./room/vnode.ts";
 /** md.ts's `code` hook: takes a finished mermaid block, leaves everything else as code. */
 export function diagramCode(lang: string, text: string, closed: boolean): VNode | null {
   if (lang !== "mermaid" || !closed) return null;
-  return h("div", { cls: "md-diagram", draw: { kind: "own", paint: (el) => drawDiagram(el, text) } }, h("pre", { data: { lang } }, h("code", null, text)));
+  return h(
+    "div",
+    { cls: "md-diagram", draw: { kind: "own", paint: (el) => drawDiagram(el, text) } },
+    h("pre", { data: { lang } }, h("code", null, text)),
+  );
 }
 
 // Screens repaint by replacing their nodes: a drawing already made goes in at once, so it does not blink back to its source.

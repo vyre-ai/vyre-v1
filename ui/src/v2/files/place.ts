@@ -2,17 +2,68 @@
 import type { SurfaceData } from "../surface.ts";
 import type { Front, Inside, Node } from "./queries.ts";
 
-export interface FileIn { fileId: string; folderId?: string; name: string; kind?: string; updatedAt: number; updatedBy?: string; source?: { provider: string } }
-export interface FolderIn { folderId: string; parentId?: string; name: string; fileCount: number; folderCount: number; updatedAt?: number; createdBy?: string; source?: { provider: string } }
-export interface RootIn { key: string; title: string; folderId?: string; count: number; folderCount?: number }
-export interface ListIn { key: string; plural: string; rowCount: number; system?: boolean; syncedFrom?: string }
-export interface DriveIn { folderId: string; name: string; provider: string; state: string }
-export interface DatabaseIn { databaseId: string; name: string }
-export interface TableIn { id: string; schema: string; name: string }
+export interface FileIn {
+  fileId: string;
+  folderId?: string;
+  name: string;
+  kind?: string;
+  updatedAt: number;
+  updatedBy?: string;
+  source?: { provider: string };
+}
+export interface FolderIn {
+  folderId: string;
+  parentId?: string;
+  name: string;
+  fileCount: number;
+  folderCount: number;
+  updatedAt?: number;
+  createdBy?: string;
+  source?: { provider: string };
+}
+export interface RootIn {
+  key: string;
+  title: string;
+  folderId?: string;
+  count: number;
+  folderCount?: number;
+}
+export interface ListIn {
+  key: string;
+  plural: string;
+  rowCount: number;
+  system?: boolean;
+  syncedFrom?: string;
+}
+export interface DriveIn {
+  folderId: string;
+  name: string;
+  provider: string;
+  state: string;
+}
+export interface DatabaseIn {
+  databaseId: string;
+  name: string;
+}
+export interface TableIn {
+  id: string;
+  schema: string;
+  name: string;
+}
 /** A page an agent published: its own folder holds its files, and Files shows the page instead of them. */
-export interface SiteIn { siteId: string; name: string; updatedAt: number; folderId?: string }
+export interface SiteIn {
+  siteId: string;
+  name: string;
+  updatedAt: number;
+  folderId?: string;
+}
 export type Pages = ReadonlyMap<string, SiteIn>;
-export interface PageIn { files?: FileIn[]; folders?: FolderIn[]; total?: number; next?: string }
+export interface PageIn {
+  files?: FileIn[];
+  folders?: FolderIn[];
+  total?: number;
+  next?: string;
+}
 
 /** A database\x27s id, as mounts.database_add makes it. */
 export const isDatabase = (id: string): boolean => id.startsWith("mdb_") && !id.includes("|");
@@ -43,9 +94,19 @@ function asPages(nodes: readonly Node[], files: ReadonlyMap<string, string>, pag
     return [pageNode(site)];
   });
 }
-const folderOf = (files: readonly FileIn[]): Map<string, string> => new Map(files.flatMap((f) => (f.folderId ? [[f.fileId, f.folderId] as const] : [])));
+const folderOf = (files: readonly FileIn[]): Map<string, string> =>
+  new Map(files.flatMap((f) => (f.folderId ? [[f.fileId, f.folderId] as const] : [])));
 
-const fileNode = (f: FileIn): Node => ({ kind: "file", id: f.fileId, name: f.name, at: f.updatedAt, ...(f.updatedBy ? { by: f.updatedBy } : {}), ...(f.kind ? { type: f.kind } : {}), ...(f.source ? { from: f.source.provider } : {}), ...(f.folderId ? { parent: f.folderId } : {}) });
+const fileNode = (f: FileIn): Node => ({
+  kind: "file",
+  id: f.fileId,
+  name: f.name,
+  at: f.updatedAt,
+  ...(f.updatedBy ? { by: f.updatedBy } : {}),
+  ...(f.kind ? { type: f.kind } : {}),
+  ...(f.source ? { from: f.source.provider } : {}),
+  ...(f.folderId ? { parent: f.folderId } : {}),
+});
 const folderNode = (f: FolderIn): Node => ({
   kind: "folder",
   id: f.folderId,
@@ -57,8 +118,20 @@ const folderNode = (f: FolderIn): Node => ({
   ...(f.source ? { from: f.source.provider } : {}),
   ...(f.parentId ? { parent: f.parentId } : {}),
 });
-const listNode = (t: ListIn): Node => ({ kind: "list", id: t.key, name: t.plural, count: t.rowCount, ...(t.syncedFrom ? { from: t.syncedFrom } : {}) });
-const driveNode = (d: DriveIn): Node => ({ kind: "drive", id: d.folderId, name: d.name, from: d.provider, ...(d.state === "failing" || d.state === "device_offline" ? { away: true } : {}) });
+const listNode = (t: ListIn): Node => ({
+  kind: "list",
+  id: t.key,
+  name: t.plural,
+  count: t.rowCount,
+  ...(t.syncedFrom ? { from: t.syncedFrom } : {}),
+});
+const driveNode = (d: DriveIn): Node => ({
+  kind: "drive",
+  id: d.folderId,
+  name: d.name,
+  from: d.provider,
+  ...(d.state === "failing" || d.state === "device_offline" ? { away: true } : {}),
+});
 
 const databaseNode = (d: DatabaseIn): Node => ({ kind: "database", id: d.databaseId, name: d.name, from: "Database" });
 
@@ -75,7 +148,11 @@ async function roots(data: SurfaceData): Promise<RootIn[]> {
 
 async function page(data: SurfaceData, folderId: string, pages: Pages, cursor?: string): Promise<Inside> {
   const p = await get<PageIn>(data, "files.place.folder", { folderId, ...(cursor ? { cursor } : {}) });
-  const nodes = asPages([...(p.folders ?? []).map(folderNode), ...(p.files ?? []).map(fileNode)], folderOf(p.files ?? []), pages);
+  const nodes = asPages(
+    [...(p.folders ?? []).map(folderNode), ...(p.files ?? []).map(fileNode)],
+    folderOf(p.files ?? []),
+    pages,
+  );
   return { nodes, total: p.total ?? nodes.length, ...(p.next ? { next: p.next } : {}) };
 }
 
@@ -100,19 +177,51 @@ export async function loadFront(data: SurfaceData): Promise<Front> {
   const knowledge = all.find((r) => r.key === "shared_knowledge");
   const [changed, drives, databases, lists, made] = await Promise.all([
     part("changed", loadChanged(data, pages), []),
-    part("drives", get<{ mounts: DriveIn[] }>(data, "files.place.drives").then((r) => r.mounts.map(driveNode)), []),
-    part("databases", get<{ databases: DatabaseIn[] }>(data, "files.place.databases").then((r) => r.databases.map(databaseNode)), []),
+    part(
+      "drives",
+      get<{ mounts: DriveIn[] }>(data, "files.place.drives").then((r) => r.mounts.map(driveNode)),
+      [],
+    ),
+    part(
+      "databases",
+      get<{ databases: DatabaseIn[] }>(data, "files.place.databases").then((r) => r.databases.map(databaseNode)),
+      [],
+    ),
     part("lists", get<{ types: ListIn[] }>(data, "files.place.lists").then(workLists), []),
     projects ? whole(data, projects, pages) : Promise.resolve<Inside>({ nodes: [], total: 0 }),
   ]);
   const mounted = new Set(drives.map((d) => d.id));
-  const company: Node = { kind: "company", id: COMPANY_ID, name: COMPANY_NAME, count: lists.length + (knowledge?.count ?? 0) };
+  const company: Node = {
+    kind: "company",
+    id: COMPANY_ID,
+    name: COMPANY_NAME,
+    count: lists.length + (knowledge?.count ?? 0),
+  };
   const others = all
     .filter((r) => r.folderId !== undefined && !NOT_A_PLACE.has(r.key) && (r.key === "personal" || r.count > 0))
-    .map((r): Node => ({ kind: "folder", id: r.folderId as string, name: r.title, count: r.count, fixed: true, ...(r.folderCount ? { folders: r.folderCount } : {}) }));
-  const folders = [...made.nodes.filter((n) => n.kind === "folder" && !mounted.has(n.id)).sort(byName), company, ...others];
+    .map(
+      (r): Node => ({
+        kind: "folder",
+        id: r.folderId as string,
+        name: r.title,
+        count: r.count,
+        fixed: true,
+        ...(r.folderCount ? { folders: r.folderCount } : {}),
+      }),
+    );
+  const folders = [
+    ...made.nodes.filter((n) => n.kind === "folder" && !mounted.has(n.id)).sort(byName),
+    company,
+    ...others,
+  ];
   const own = all.find((r) => r.key === "personal" && r.folderId !== undefined);
-  return { changed, folders, drives: [...drives, ...databases].sort(byName), ...(own ? { home: { id: own.folderId as string, name: own.title } } : {}), missing };
+  return {
+    changed,
+    folders,
+    drives: [...drives, ...databases].sort(byName),
+    ...(own ? { home: { id: own.folderId as string, name: own.title } } : {}),
+    missing,
+  };
 }
 
 /** What changed lately: the Space's files and the person's own. Not `files.recent`, which also counts a file that was only opened. */
@@ -138,12 +247,22 @@ export async function loadFind(data: SurfaceData, text: string): Promise<Node[]>
   if (!q) return [];
   const [folders, hits] = await Promise.all([
     get<{ folders: (FolderIn & { path: string })[] }>(data, "files.place.findFolders", { q }),
-    get<{ hits: { id: string; title: string; path?: string; updatedAt?: number }[] }>(data, "files.place.findFiles", { q }),
+    get<{ hits: { id: string; title: string; path?: string; updatedAt?: number }[] }>(data, "files.place.findFiles", {
+      q,
+    }),
   ]);
   const where = (path: string | undefined): string | undefined => path?.split("/").filter(Boolean).slice(-2, -1)[0];
   return [
     ...folders.folders.map((f) => ({ ...folderNode(f), ...(where(f.path) ? { where: where(f.path) as string } : {}) })),
-    ...hits.hits.map((h): Node => ({ kind: "file", id: h.id, name: h.title, ...(h.updatedAt !== undefined ? { at: h.updatedAt } : {}), ...(where(h.path) ? { where: where(h.path) as string } : {}) })),
+    ...hits.hits.map(
+      (h): Node => ({
+        kind: "file",
+        id: h.id,
+        name: h.title,
+        ...(h.updatedAt !== undefined ? { at: h.updatedAt } : {}),
+        ...(where(h.path) ? { where: where(h.path) as string } : {}),
+      }),
+    ),
   ];
 }
 
@@ -151,7 +270,9 @@ export async function loadFind(data: SurfaceData, text: string): Promise<Node[]>
 export async function loadInside(data: SurfaceData, id: string, cursor?: string): Promise<Inside> {
   if (isDatabase(id)) {
     const r = await get<{ tables: TableIn[] }>(data, "files.place.dbTables", { databaseId: id });
-    const nodes = r.tables.map((t): Node => ({ kind: "dbtable", id: `${id}|${t.id}`, name: t.schema === "public" ? t.name : t.id }));
+    const nodes = r.tables.map(
+      (t): Node => ({ kind: "dbtable", id: `${id}|${t.id}`, name: t.schema === "public" ? t.name : t.id }),
+    );
     return { nodes, total: nodes.length };
   }
   const pages = await loadPages(data).catch(() => new Map<string, SiteIn>()); // the folder still opens, with the files themselves
@@ -162,5 +283,10 @@ export async function loadInside(data: SurfaceData, id: string, cursor?: string)
     knowledge ? page(data, knowledge, pages, cursor) : Promise.resolve<Inside>({ nodes: [], total: 0 }),
   ]);
   const own = lists.map(listNode).sort(byName);
-  return { nodes: [...own, ...shared.nodes], total: own.length + shared.total, ...(shared.next ? { next: shared.next } : {}), ...(knowledge ? { into: knowledge } : {}) };
+  return {
+    nodes: [...own, ...shared.nodes],
+    total: own.length + shared.total,
+    ...(shared.next ? { next: shared.next } : {}),
+    ...(knowledge ? { into: knowledge } : {}),
+  };
 }

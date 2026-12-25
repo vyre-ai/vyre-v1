@@ -1,5 +1,6 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
-import { picksAWord } from '../keys.ts';
+import { picksAWord } from "../keys.ts";
+import { onRightClick } from "../../Menu/right-click.ts";
 import { createRoom } from "./room.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
@@ -19,14 +20,18 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
 
   /** Faces come from the shared faces module, never from text in the tree. */
   const drawFaces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
-    if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
+    if (d.kind === "face")
+      drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
 
   const paint = (): void => {
     const active = doc.activeElement as HTMLElement | null;
     const keep = active && root.contains(active) ? active.id : "";
-    const sel = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
+    const sel =
+      active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement
+        ? [active.selectionStart, active.selectionEnd]
+        : null;
     const old = root.querySelector<HTMLElement>("#rm-scroll");
     const atBottom = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 48;
     const top = old?.scrollTop ?? 0;
@@ -49,10 +54,28 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
 
     const want = room.takeFocus();
-    const target = want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
+    const target =
+      want === "filter"
+        ? filter
+        : want === "field"
+          ? field
+          : want === "edit"
+            ? edit
+            : want === "thread"
+              ? root.querySelector<HTMLElement>(".rm-thread")
+              : keep
+                ? root.querySelector<HTMLElement>("#" + CSS.escape(keep))
+                : null;
     if (target) {
       target.focus({ preventScroll: true });
-      if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
+      if (
+        !want &&
+        sel &&
+        (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) &&
+        sel[0] != null &&
+        sel[1] != null
+      )
+        target.setSelectionRange(sel[0], sel[1]);
     }
 
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
@@ -91,13 +114,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
     if (!t?.closest(".rm-menu, .rm-pop, .rm-mmenu")) void room.act("dismiss");
   });
-  root.addEventListener("contextmenu", (e) => {
-    const t = e.target instanceof Element ? e.target : null;
-    const id = t?.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"];
+  onRightClick(root, (t) => {
+    const id = t.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"];
     // a link, a box and selected words keep the browser's own menu
-    if (!id || t?.closest("a, textarea") || doc.getSelection()?.toString()) return;
-    e.preventDefault();
+    if (!id || t.closest("a, textarea") || doc.getSelection()?.toString()) return false;
     void room.act("msgmenu", { id });
+    return true;
   });
   root.addEventListener("input", (e) => {
     const t = e.target;
@@ -117,14 +139,25 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (e.key === "Enter" && !picksAWord(e)) void room.act("qsend", { id: own });
       return;
     }
-    const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
+    const scope =
+      t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : "menu";
     if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e) })) e.preventDefault();
   });
   // Escape closes the chat's menu and a message's menu wherever the focus is, also outside the room
   const away = new AbortController();
-  doc.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.defaultPrevented && (room.state.chat || room.state.msg?.menu) && !root.contains(e.target as Node)) room.key("menu", "Escape");
-  }, { signal: away.signal });
+  doc.addEventListener(
+    "keydown",
+    (e) => {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        (room.state.chat || room.state.msg?.menu) &&
+        !root.contains(e.target as Node)
+      )
+        room.key("menu", "Escape");
+    },
+    { signal: away.signal },
+  );
 
   let ro: ResizeObserver | null = null;
   if (typeof ResizeObserver !== "undefined") {

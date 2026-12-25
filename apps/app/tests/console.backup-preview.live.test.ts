@@ -43,7 +43,7 @@ test("production restore preview binds the latest selection and clears an earlie
     await page.getByTestId("backup-sheet").getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Backup target saved", { exact: true }).waitFor();
     await guard.check("after saving the backup target");
-    for (let index = 0; index < 2; index++) {
+    for (let index = 0; index < 3; index++) {
       await page.getByTestId("backup-run").click();
       await page.getByText("Backup completed", { exact: true }).waitFor();
       await page.waitForFunction(
@@ -51,12 +51,14 @@ test("production restore preview binds the latest selection and clears an earlie
         index + 1,
       );
     }
-    await guard.check("after two backups");
+    await guard.check("after three backups");
     const buttons = page.getByTestId(/^restore-bkp_/),
       a = (await buttons.nth(0).getAttribute("data-testid"))!.slice("restore-".length),
-      b = (await buttons.nth(1).getAttribute("data-testid"))!.slice("restore-".length);
+      b = (await buttons.nth(1).getAttribute("data-testid"))!.slice("restore-".length),
+      // refused, and never previewed before: the app hands out an answer it already has for a moment (shell/session/shared-reads.ts), so a refusal of a or b would not be asked for
+      refused = (await buttons.nth(2).getAttribute("data-testid"))!.slice("restore-".length);
     let hit = () => {},
-      failB = false;
+      refusals = 0;
     const entered = new Promise<void>((resolve) => {
         hit = resolve;
       }),
@@ -70,7 +72,8 @@ test("production restore preview binds the latest selection and clears an earlie
           request.method() === "GET"
             ? new URL(request.url()).searchParams.get("backupId")
             : request.postDataJSON().backupId;
-      if (id === b && failB) {
+      if (id === refused) {
+        refusals++;
         await route.fulfill({
           status: 403,
           contentType: "application/json",
@@ -119,10 +122,10 @@ test("production restore preview binds the latest selection and clears an earlie
     await note.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.getByTestId(`restore-${a}`).click();
     await page.getByTestId("backup-restore-confirm").waitFor();
-    failB = true;
-    await page.getByTestId(`restore-${b}`).click();
+    await page.getByTestId(`restore-${refused}`).click();
     await page.getByText(/No backup is selected for restore/).waitFor();
     assert.equal(await page.getByTestId("backup-restore-confirm").count(), 0);
+    assert.equal(refusals, 1, "the refused preview was asked for");
     assert.deepEqual(errors, []);
     await guard.check("after the failed preview");
     const dir = process.env.VYRE_CONSOLE_SHOTS;

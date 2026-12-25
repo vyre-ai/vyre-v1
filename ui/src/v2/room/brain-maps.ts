@@ -16,7 +16,13 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 const modelsFor = async (call: LiveCall, threadId: string, accountRef: string, refresh: boolean): Promise<Model[]> =>
-  ((await call("engine.models.list", { threadId, ...(accountRef ? { accountRef } : {}), ...(refresh ? { refresh: true } : {}) })) as CapMap["engine.models.list"]["out"]).models.filter((m) => m.allowed);
+  (
+    (await call("engine.models.list", {
+      threadId,
+      ...(accountRef ? { accountRef } : {}),
+      ...(refresh ? { refresh: true } : {}),
+    })) as CapMap["engine.models.list"]["out"]
+  ).models.filter((m) => m.allowed);
 
 export const brain: LiveMap = {
   cap: "threads.get",
@@ -27,13 +33,21 @@ export const brain: LiveMap = {
     const member = members.find((m) => m.agentId === want) ?? members.find((m) => m.mode === "lead") ?? members[0];
     // nobody in the chat who could be set: no buttons
     if (!member || !call) return null;
-    const accounts = ((await call("engine.accounts.list", {})) as CapMap["engine.accounts.list"]["out"]).accounts.filter((a) => a.status === "ok" || a.status === "untested");
+    const accounts = (
+      (await call("engine.accounts.list", {})) as CapMap["engine.accounts.list"]["out"]
+    ).accounts.filter((a) => a.status === "ok" || a.status === "untested");
     // with none chosen yet, the first account of the agent's provider (else the first) is the one in use
-    const account = member.accountRef ?? accounts.find((a) => a.provider === member.provider)?.ref ?? accounts[0]?.ref ?? "";
+    const account =
+      member.accountRef ?? accounts.find((a) => a.provider === member.provider)?.ref ?? accounts[0]?.ref ?? "";
     const models = await modelsFor(call, str(obj(i)["thread"]), account, true);
     return {
       models: models.map((m) => ({ id: m.model, name: m.title, provider: m.provider })),
-      accounts: accounts.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", ...(a.provider ? { provider: a.provider } : {}) })),
+      accounts: accounts.map((a) => ({
+        id: a.ref,
+        name: a.title,
+        sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone",
+        ...(a.provider ? { provider: a.provider } : {}),
+      })),
       model: member.model ?? models.find((m) => m.isDefault)?.model ?? "",
       account,
     };
@@ -53,7 +67,13 @@ export const brainSet: LiveMap = {
       const has = await modelsFor(call, threadId, accountRef, false);
       model = (has.find((m) => m.isDefault) ?? has[0])?.model ?? "";
     }
-    return { threadId, agentId: str(q["agent"]), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(accountRef ? { accountRef } : {}) };
+    return {
+      threadId,
+      agentId: str(q["agent"]),
+      ...(model ? { model } : {}),
+      ...(provider ? { provider } : {}),
+      ...(accountRef ? { accountRef } : {}),
+    };
   },
   out: () => ({ ok: true }),
 };

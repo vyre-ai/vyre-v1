@@ -22,12 +22,18 @@ export function knownFor(data: object): Known {
 const inPage = (p: PostPage): Post[] => [...p.above, p.post, ...p.replies.flatMap((b: Branch) => [b, ...b.then])];
 
 /** A post's page from what is already on screen, to show while the real one is read: the post itself, and how many answers it had. */
-export function preview(id: string, posts: Feed["posts"] | null, page: PostPage | null): { page: PostPage; answers: number } | null {
+export function preview(
+  id: string,
+  posts: Feed["posts"] | null,
+  page: PostPage | null,
+): { page: PostPage; answers: number } | null {
   for (const p of posts ?? []) {
     if (p.postId === id) return { page: { post: p, above: [], replies: [] }, answers: p.replies };
     const under = p.latest.find((x) => x.postId === id);
     if (under) return { page: { post: under, above: [], replies: [] }, answers: 0 };
   }
   const found = page ? inPage(page).find((x) => x.postId === id) : undefined;
-  return found ? { page: { post: found, above: [], replies: [] }, answers: (found as Partial<Branch>).replies ?? 0 } : null;
+  return found
+    ? { page: { post: found, above: [], replies: [] }, answers: (found as Partial<Branch>).replies ?? 0 }
+    : null;
 }

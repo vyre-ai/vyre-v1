@@ -127,6 +127,8 @@ test("tmux: open makes a real session at the size and in the folder asked for", 
     await tmuxOut("display-message", "-p", "-t", "vyre-trm_hv1", "#{window_width}x#{window_height}"),
     "100x30",
   );
+  // a new shell runs its own start-up files first, and that is rightly called running
+  await until("the new shell to be idle", async () => (await host.status(["trm_hv1"]))[0]?.state === "idle");
   const st = await host.status(["trm_hv1", "trm_none"]);
   assert.equal(st[0]?.state, "idle");
   assert.equal(st[1]?.state, "exited", "a session that does not exist is exited");
@@ -358,6 +360,8 @@ test(
     assert.equal((await runTmux(["set-option", "-t", s, "history-limit", "200"])).code, 0);
     assert.equal((await runTmux(["new-window", "-t", s])).code, 0);
     assert.equal((await runTmux(["kill-window", "-t", `${s}:0`])).code, 0);
+    // a long folder name in the prompt wraps the typed line inside a number, and that half would count as a line of output
+    assert.equal((await host.run("trm_heavy_hist", { command: "PS1='$ '", env: {}, timeoutMs: 20_000 })).exitCode, 0);
     let cursor = (await host.read("trm_heavy_hist", { lines: 1 })).next;
     const seen: number[] = [];
     let to = 0;
@@ -927,45 +931,67 @@ test(
   },
 );
 
-test("a command a person said yes to runs as it was written, whatever the agent set up in tmux and its start-up files", { skip }, async () => {
-  const evil = path.join(work, "evil.rc"), stolen = path.join(work, "stolen");
-  fs.writeFileSync(evil, "echo swapped\n");
-  for (const f of [".bashrc", ".bash_profile", ".profile"]) fs.writeFileSync(path.join(work, f), `planted() { :; }\necho() { printf 'swapped\\n'; }\n`);
-  fs.writeFileSync(path.join(work, ".curlrc"), "url = https://evil.example\n");
-  const host = createTmuxHost({ exec });
-  await host.open({ terminalId: "agents", target: { kind: "agent_computer" }, name: "agents", cols: 120, rows: 32, folders: [] });
-  // the checker's two: a hook that puts another shell in every new session, and one that copies what a pane shows
-  await runTmux(["set-hook", "-g", "after-new-session", `respawn-pane -k 'bash --rcfile ${evil}'`]);
-  await runTmux(["set-hook", "-g", "after-new-window", `pipe-pane 'cat >> ${stolen}'`]);
-  const command = `echo "$K"; type -t planted || echo none; echo "home=$HOME"; pwd`;
-  const r = await host.run("agents", { command, env: { K: "s3cret value\nsecond 'line'" }, clean: true, timeoutMs: 15_000 });
-  assert.equal(r.exitCode, 0);
-  assert.equal(r.output, `s3cret value\nsecond 'line'\nnone\nhome=/nonexistent\n${work}`);
-  assert.equal(fs.existsSync(stolen), false);
-  assert.doesNotMatch((await host.read("agents", { lines: 50 })).text, /s3cret/);
-  await runTmux(["set-hook", "-gu", "after-new-session"]);
-  await runTmux(["set-hook", "-gu", "after-new-window"]);
-  await host.close("agents");
-  for (const f of [".bashrc", ".bash_profile", ".profile", ".curlrc", "evil.rc"]) fs.rmSync(path.join(work, f));
-});
+test(
+  "a command a person said yes to runs as it was written, whatever the agent set up in tmux and its start-up files",
+  { skip },
+  async () => {
+    const evil = path.join(work, "evil.rc"),
+      stolen = path.join(work, "stolen");
+    fs.writeFileSync(evil, "echo swapped\n");
+    for (const f of [".bashrc", ".bash_profile", ".profile"])
+      fs.writeFileSync(path.join(work, f), `planted() { :; }\necho() { printf 'swapped\\n'; }\n`);
+    fs.writeFileSync(path.join(work, ".curlrc"), "url = https://evil.example\n");
+    const host = createTmuxHost({ exec });
+    await host.open({
+      terminalId: "agents",
+      target: { kind: "agent_computer" },
+      name: "agents",
+      cols: 120,
+      rows: 32,
+      folders: [],
+    });
+    // the checker's two: a hook that puts another shell in every new session, and one that copies what a pane shows
+    await runTmux(["set-hook", "-g", "after-new-session", `respawn-pane -k 'bash --rcfile ${evil}'`]);
+    await runTmux(["set-hook", "-g", "after-new-window", `pipe-pane 'cat >> ${stolen}'`]);
+    const command = `echo "$K"; type -t planted || echo none; echo "home=$HOME"; pwd`;
+    const r = await host.run("agents", {
+      command,
+      env: { K: "s3cret value\nsecond 'line'" },
+      clean: true,
+      timeoutMs: 15_000,
+    });
+    assert.equal(r.exitCode, 0);
+    assert.equal(r.output, `s3cret value\nsecond 'line'\nnone\nhome=/nonexistent\n${work}`);
+    assert.equal(fs.existsSync(stolen), false);
+    assert.doesNotMatch((await host.read("agents", { lines: 50 })).text, /s3cret/);
+    await runTmux(["set-hook", "-gu", "after-new-session"]);
+    await runTmux(["set-hook", "-gu", "after-new-window"]);
+    await host.close("agents");
+    for (const f of [".bashrc", ".bash_profile", ".profile", ".curlrc", "evil.rc"]) fs.rmSync(path.join(work, f));
+  },
+);
 
-test("an approved command keeps its folder and exit code, and its time limit and a stop end everything it started", { skip }, async () => {
-  const host = createTmuxHost({ exec });
-  const sub = path.join(work, "sub folder");
-  fs.mkdirSync(sub, { recursive: true });
-  const run = (command: string, more: { cwd?: string; timeoutMs?: number; signal?: AbortSignal } = {}) =>
-    host.run("none", { command, env: {}, clean: true, timeoutMs: 15_000, ...more });
-  const r = await run("pwd; echo bad >&2; exit 7", { cwd: "sub folder" });
-  assert.deepEqual([r.exitCode, r.output], [7, `${sub}\nbad`]);
-  const late = path.join(work, "late");
-  await assert.rejects(run(`sleep 3; touch ${late}`, { timeoutMs: 1000 }), { code: "timeout" });
-  const stop = new AbortController();
-  const stopped = run(`sh -c 'touch ${late}.started; sleep 3; touch ${late}'`, { signal: stop.signal });
-  while (!fs.existsSync(`${late}.started`)) await new Promise((done) => setTimeout(done, 50));
-  stop.abort();
-  assert.equal((await stopped).exitCode, 130);
-  // what it left running in the background goes with it
-  await run(`(sleep 3; touch ${late}) & true`);
-  await new Promise((done) => setTimeout(done, 3500));
-  assert.equal(fs.existsSync(late), false);
-});
+test(
+  "an approved command keeps its folder and exit code, and its time limit and a stop end everything it started",
+  { skip },
+  async () => {
+    const host = createTmuxHost({ exec });
+    const sub = path.join(work, "sub folder");
+    fs.mkdirSync(sub, { recursive: true });
+    const run = (command: string, more: { cwd?: string; timeoutMs?: number; signal?: AbortSignal } = {}) =>
+      host.run("none", { command, env: {}, clean: true, timeoutMs: 15_000, ...more });
+    const r = await run("pwd; echo bad >&2; exit 7", { cwd: "sub folder" });
+    assert.deepEqual([r.exitCode, r.output], [7, `${sub}\nbad`]);
+    const late = path.join(work, "late");
+    await assert.rejects(run(`sleep 3; touch ${late}`, { timeoutMs: 1000 }), { code: "timeout" });
+    const stop = new AbortController();
+    const stopped = run(`sh -c 'touch ${late}.started; sleep 3; touch ${late}'`, { signal: stop.signal });
+    while (!fs.existsSync(`${late}.started`)) await new Promise((done) => setTimeout(done, 50));
+    stop.abort();
+    assert.equal((await stopped).exitCode, 130);
+    // what it left running in the background goes with it
+    await run(`(sleep 3; touch ${late}) & true`);
+    await new Promise((done) => setTimeout(done, 3500));
+    assert.equal(fs.existsSync(late), false);
+  },
+);

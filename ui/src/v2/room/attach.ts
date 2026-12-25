@@ -15,7 +15,13 @@ export interface RoomFiles {
   send(text: string): Promise<void>;
 }
 
-export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: () => void, sent: (thread: string) => Promise<void>, key: () => string): RoomFiles {
+export function createFiles(
+  ctx: () => SurfaceCtx,
+  state: RoomState,
+  repaint: () => void,
+  sent: (thread: string) => Promise<void>,
+  key: () => string,
+): RoomFiles {
   // the same words and files pressed again are the same request, so a lost answer does not post them twice
   const tried = new Map<string, { text: string; files: File[]; key: string }>();
   const list = (): File[] => (state.view ? (state.files[state.view.thread.id] ?? []) : []);
@@ -23,7 +29,11 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
     list,
     async pick() {
       const thread = state.view?.thread.id;
-      const chosen = thread ? await ctx().pickFile?.({ multiple: true }).catch(() => null) : null;
+      const chosen = thread
+        ? await ctx()
+            .pickFile?.({ multiple: true })
+            .catch(() => null)
+        : null;
       if (!thread || !chosen?.length) return;
       state.files[thread] = [...(state.files[thread] ?? []), ...chosen];
       repaint();
@@ -40,14 +50,24 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       if (!thread || !files.length || state.sending[thread]) return;
       const t = text.trim();
       const last = tried.get(thread);
-      const same = last && last.text === t && last.files.length === files.length && files.every((f, i) => f === last.files[i]);
+      const same =
+        last && last.text === t && last.files.length === files.length && files.every((f, i) => f === last.files[i]);
       // after a reload the files are chosen again: by name and size they are the same request
       const mark = files.map((f) => `${f.name}:${f.size}`).join("/");
       const kept = again(state.me, thread, t);
       const mine = same ? last : { text: t, files, key: kept?.mark === mark ? kept.key : key() };
       tried.set(thread, mine);
       // the words are written down until the server has them; files cannot be, so their names are, to ask for them again
-      replace({ key: mine.key, me: state.me, thread, text: t, at: ctx().now(), held: true, files: files.map((f) => f.name).join(", "), mark });
+      replace({
+        key: mine.key,
+        me: state.me,
+        thread,
+        text: t,
+        at: ctx().now(),
+        held: true,
+        files: files.map((f) => f.name).join(", "),
+        mark,
+      });
       const quote = state.msg?.quote?.thread === thread ? state.msg.quote : undefined;
       state.sending[thread] = true;
       state.notice = null;
@@ -56,7 +76,17 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       let why = "That did not send.";
       let ok = false;
       try {
-        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
+        ok = !!(
+          (await ctx().data.act("room.send", {
+            thread,
+            text: t,
+            key: mine.key,
+            files,
+            ...(quote ? { replyTo: quote.id } : {}),
+            model: state.model,
+            account: state.account,
+          })) as { ok?: boolean } | null
+        )?.ok;
       } catch (e) {
         why = (e as { sentence?: string }).sentence ?? why;
       }

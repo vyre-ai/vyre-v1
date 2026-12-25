@@ -1,25 +1,140 @@
 /* The small picture of a file and of a folder. Paper stays white in dark. */
 
-.v2-files .pv { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 16px; background: var(--paper-ground); overflow: hidden; container-type: inline-size; color: var(--paper-ink); text-align: left; transition: box-shadow .2s; pointer-events: none; }
-.v2-files .pv .pg { position: absolute; left: 14%; right: 14%; top: 13%; bottom: -4%; background: var(--paper); border-radius: 2cqw 2cqw 0 0; box-shadow: var(--shadow2); padding: 6.5cqw 6cqw; font-size: 4.1cqw; line-height: 1.42; overflow: hidden; overflow-wrap: anywhere; transition: transform .28s cubic-bezier(.2, .8, .3, 1); z-index: 1; }
-.v2-files .pv .pg b { display: block; font-size: 5.4cqw; line-height: 1.22; letter-spacing: -.01em; margin-bottom: 2.4cqw; }
-.v2-files .pv .pg p { margin: 0 0 2.2cqw; }
-.v2-files .pv .pg i { display: block; height: 1.6cqw; border-radius: 1cqw; background: var(--paper-bar); margin: 0 0 3cqw; }
-.v2-files .pv .pg.md :is(p, ul, ol, pre, blockquote, .tw) { margin: 0 0 2.2cqw; }
-.v2-files .pv .pg.md :is(th, td) { padding: .8cqw 2.4cqw .8cqw 0; border-color: var(--paper-line); color: var(--paper-ink); }
-.v2-files .pv .pg.md :is(code, pre) { background: var(--paper-head); }
-.v2-files .pv .pg.md .box { border-color: var(--paper-ink2); }
-.v2-files .pv .pg.md li.done .box { background: var(--paper-ink); }
-.v2-files .pv .pg.md li.done .box::after { border-color: var(--paper); }
-.v2-files .pv .im, .v2-files .pv .im img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.v2-files .pv .im img { object-fit: cover; }
-.v2-files .pv .sl { position: absolute; left: 9%; right: 9%; top: 17%; bottom: 17%; background: var(--paper-brand); color: var(--paper); border-radius: 2cqw; padding: 7cqw; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; overflow-wrap: anywhere; box-shadow: var(--shadow2); transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
-.v2-files .pv .sl b { font-size: 8.4cqw; line-height: 1.1; letter-spacing: -.02em; }
-.v2-files .pv .sh { position: absolute; left: 10%; right: -6%; top: 15%; bottom: -5%; background: var(--paper); border-radius: 2cqw 0 0 0; box-shadow: var(--shadow2); display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-auto-rows: 13.5cqw; font-size: 4.1cqw; align-content: start; overflow: hidden; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
-.v2-files .pv .sh span { padding: 0 3.4cqw; display: flex; align-items: center; border-right: 1px solid var(--paper-line); border-bottom: 1px solid var(--paper-line); }
-.v2-files .pv .sh .h { color: var(--paper-ink2); background: var(--paper-head); }
-.v2-files button:hover > .pv { box-shadow: var(--pop); }
-.v2-files button:hover > .pv :is(.pg, .sl, .sh) { transform: translateY(-1.8cqw); }
+.v2-files .pv {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  background: var(--paper-ground);
+  overflow: hidden;
+  container-type: inline-size;
+  color: var(--paper-ink);
+  text-align: left;
+  transition: box-shadow 0.2s;
+  pointer-events: none;
+}
+.v2-files .pv .pg {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 13%;
+  bottom: -4%;
+  background: var(--paper);
+  border-radius: 2cqw 2cqw 0 0;
+  box-shadow: var(--shadow2);
+  padding: 6.5cqw 6cqw;
+  font-size: 4.1cqw;
+  line-height: 1.42;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+  z-index: 1;
+}
+.v2-files .pv .pg b {
+  display: block;
+  font-size: 5.4cqw;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  margin-bottom: 2.4cqw;
+}
+.v2-files .pv .pg p {
+  margin: 0 0 2.2cqw;
+}
+.v2-files .pv .pg i {
+  display: block;
+  height: 1.6cqw;
+  border-radius: 1cqw;
+  background: var(--paper-bar);
+  margin: 0 0 3cqw;
+}
+.v2-files .pv .pg.md :is(p, ul, ol, pre, blockquote, .tw) {
+  margin: 0 0 2.2cqw;
+}
+.v2-files .pv .pg.md :is(th, td) {
+  padding: 0.8cqw 2.4cqw 0.8cqw 0;
+  border-color: var(--paper-line);
+  color: var(--paper-ink);
+}
+.v2-files .pv .pg.md :is(code, pre) {
+  background: var(--paper-head);
+}
+.v2-files .pv .pg.md .box {
+  border-color: var(--paper-ink2);
+}
+.v2-files .pv .pg.md li.done .box {
+  background: var(--paper-ink);
+}
+.v2-files .pv .pg.md li.done .box::after {
+  border-color: var(--paper);
+}
+.v2-files .pv .im,
+.v2-files .pv .im img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.v2-files .pv .im img {
+  object-fit: cover;
+}
+.v2-files .pv .sl {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 17%;
+  bottom: 17%;
+  background: var(--paper-brand);
+  color: var(--paper);
+  border-radius: 2cqw;
+  padding: 7cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow2);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.v2-files .pv .sl b {
+  font-size: 8.4cqw;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.v2-files .pv .sh {
+  position: absolute;
+  left: 10%;
+  right: -6%;
+  top: 15%;
+  bottom: -5%;
+  background: var(--paper);
+  border-radius: 2cqw 0 0 0;
+  box-shadow: var(--shadow2);
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-auto-rows: 13.5cqw;
+  font-size: 4.1cqw;
+  align-content: start;
+  overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.v2-files .pv .sh span {
+  padding: 0 3.4cqw;
+  display: flex;
+  align-items: center;
+  border-right: 1px solid var(--paper-line);
+  border-bottom: 1px solid var(--paper-line);
+}
+.v2-files .pv .sh .h {
+  color: var(--paper-ink2);
+  background: var(--paper-head);
+}
+.v2-files button:hover > .pv {
+  box-shadow: var(--pop);
+}
+.v2-files button:hover > .pv :is(.pg, .sl, .sh) {
+  transform: translateY(-1.8cqw);
+}
 
-.v2-files .fc { border-radius: 18px; }
-
+.v2-files .fc {
+  border-radius: 18px;
+}
