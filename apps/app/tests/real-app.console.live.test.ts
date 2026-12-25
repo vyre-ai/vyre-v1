@@ -681,7 +681,8 @@ test("the real app on a booted daemon: the Console uses real backup, device and 
         await page.getByRole("tab", { name: "Activity", exact: true }).click();
         await page.getByText("Changed an access policy", { exact: true }).waitFor();
         await openConsole("access.policies");
-        await page.getByText("Sign-in", { exact: true }).last().click();
+        // The rule opened before can still be on screen here, and the menu has a "Sign-in" too: press the one in the list
+        await page.getByTestId("row-object-row-sign_in").click();
         await page.getByText("The Space owner must set up an authenticator first.", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Edit rule", exact: true }).click();
         await page.getByTestId("object-sheet").locator('button[aria-label="Authenticator requirement"]').click();
