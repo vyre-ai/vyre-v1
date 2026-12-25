@@ -65,6 +65,7 @@ function fakeApi(o: {
   recent: ShotsRun[];
   jobs: Record<number, ShotsJob[]>;
   trees: Record<string, string>;
+  compare?: Record<string, { status: string; files: Array<{ filename: string; previous_filename?: string }> }>;
 }) {
   const urls: string[] = [];
   const get: Getter = async (url) => {
@@ -75,13 +76,16 @@ function fakeApi(o: {
     const slice = <T>(all: T[]) => all.slice((page - 1) * per, page * per);
     if (/\/workflows\/shots\.yml\/runs$/.test(u.pathname)) {
       if (u.searchParams.get("head_sha")) return { status: 200, json: async () => ({ workflow_runs: slice(o.exact) }) };
-      assert.equal(u.searchParams.get("status"), "success");
+      assert.equal(u.searchParams.get("status"), "completed");
       return { status: 200, json: async () => ({ workflow_runs: o.recent }) };
     }
     const m = /\/runs\/(\d+)\/jobs$/.exec(u.pathname);
     if (m) return { status: 200, json: async () => ({ jobs: slice(o.jobs[Number(m[1])] ?? []) }) };
     const c = /\/git\/commits\/([0-9a-f]{40})$/.exec(u.pathname);
     if (c) return { status: 200, json: async () => ({ tree: { sha: o.trees[c[1]!] ?? "tree-" + c[1] } }) };
+    const d = /\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(u.pathname);
+    const cmp = d && d[2] === SHA ? o.compare?.[d[1]!] : undefined;
+    if (cmp) return { status: 200, json: async () => cmp };
     return { status: 404, json: async () => ({}) };
   };
   return { get, urls };
@@ -137,4 +141,65 @@ test("no run for the commit, or only runs on other files, finds nothing and says
 test("a lookup that keeps failing throws, so the gate stops the release instead of letting it through", async () => {
   const get: Getter = async () => ({ status: 502, json: async () => ({}) });
   await assert.rejects(findShotsRun({ ...common, get, attempts: 2 }), /github api 502/);
+});
+
+const CLICKS = ["release-evidence-clicks (team)", "release-evidence-clicks (personal)"];
+const buttonsRed = (): ShotsJob[] => [
+  ...green().map((j) => (CLICKS.includes(j.name) ? { ...j, conclusion: "failure" } : j)),
+  { name: "aggregate-shots", conclusion: "skipped" },
+];
+const redRun = (o: Partial<ShotsRun> = {}) => run({ conclusion: "failure", ...o });
+
+test("a red button check does not stop the release, and the line names it instead of saying it succeeded", async () => {
+  const api = fakeApi({ exact: [redRun()], recent: [], jobs: { 10: buttonsRed() }, trees: {} });
+  const r = await findShotsRun({ ...common, get: api.get });
+  assert.equal(r.found?.run.id, 10);
+  const line = r.found!.line;
+  assert.match(line, /NOT PASSED: release-evidence-clicks \(team\), release-evidence-clicks \(personal\)/);
+  assert.match(line, /actions\/runs\/10/);
+  assert.doesNotMatch(line, /clicks[^.]*succeeded/);
+});
+
+test("only the button check may be red: a red walk, another red job, or a button check that did not run still stops", () => {
+  const with_ = (name: string, conclusion: string) =>
+    whyShotsNotGreen(redRun(), [...buttonsRed().filter((j) => j.name !== name), { name, conclusion }]).join(" | ");
+  assert.match(with_("release-evidence-walks-c", "failure"), /release-evidence-walks-c is failure/);
+  assert.match(with_("release-evidence", "failure"), /release-evidence is failure/);
+  assert.match(with_("shots (9)", "failure"), /job shots \(9\) failure/);
+  assert.match(with_("aggregate-shots", "failure"), /job aggregate-shots failure/);
+  assert.match(with_("release-evidence-clicks (team)", "skipped"), /clicks \(team\) is skipped/);
+  assert.match(with_("release-evidence-clicks (team)", "cancelled"), /clicks \(team\) is cancelled/);
+  assert.match(
+    whyShotsNotGreen(redRun(), buttonsRed().filter((j) => j.name !== "release-evidence-walks")).join(),
+    /release-evidence-walks is missing/,
+  );
+  // a red run with no red button check is red for a reason this gate cannot see
+  assert.match(whyShotsNotGreen(redRun(), green()).join(), /it failure/);
+  assert.match(whyShotsNotGreen(run({ conclusion: "cancelled" }), buttonsRed()).join(), /it cancelled/);
+});
+
+const later = (files: string[], status = "ahead") => ({
+  exact: [],
+  recent: [redRun({ id: 20, head_sha: INT })],
+  jobs: { 20: buttonsRed() },
+  trees: { [SHA]: "new", [INT]: "old" },
+  compare: { [INT]: { status, files: files.map((filename) => ({ filename })) } },
+});
+const GATE = ["scripts/release/shots-gate.ts", "scripts/release/shots-gate.test.ts"];
+
+test("walks of an earlier commit count when the later one changes only the gate and its test", async () => {
+  const r = await findShotsRun({ ...common, get: fakeApi(later(GATE)).get });
+  assert.equal(r.found?.run.id, 20);
+  assert.match(r.found!.line, /only the release gate differs/);
+});
+
+test("any other changed file, a renamed one, a commit that does not come after, or a comparison that fails: no", async () => {
+  const found = async (o: Parameters<typeof fakeApi>[0]) =>
+    (await findShotsRun({ ...common, get: fakeApi(o).get, attempts: 1 })).found;
+  assert.equal(await found(later([...GATE, "apps/app/src/a.tsx"])), null);
+  const moved = later(GATE);
+  moved.compare[INT]!.files = [{ filename: GATE[0]!, previous_filename: "ui/src/a.ts" } as { filename: string }];
+  assert.equal(await found(moved), null);
+  assert.equal(await found(later(GATE, "diverged")), null);
+  assert.equal(await found({ ...later(GATE), compare: {} }), null);
 });
