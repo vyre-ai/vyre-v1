@@ -148,9 +148,11 @@ export interface AskFull {
   /** The one answer there is, with nothing to refuse: the server's word for it (tasks.act) and the button's label. */
   only?: { key: string; label: string };
   /** It must be read whole before a yes: the one button opens where it can be read, and nothing is answered from this card. */
-  open?: { kind: 'chat' | 'project' | 'link'; id: string };
+  open?: { kind: 'chat' | 'project' | 'link' | 'loop'; id: string };
   /** Whether the person can answer in their own words: "only" is a question with no choices, "none" has no way to send words. */
   reply?: 'only' | 'none';
+  /** A warning can be put away from its card without being opened. */
+  later?: string;
   by: string;
   job: string;
   jobN: string;

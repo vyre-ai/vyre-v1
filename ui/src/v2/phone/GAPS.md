@@ -33,7 +33,7 @@ Slice 1 (Home) has no live map yet: `phone.home` and `phone.say` are answered fr
 | `phone.lock { away }` | the lock screen's one grouped notification: urgent lines `{ id, title, why, where, decide }` and one ask when not away; the live line; what was settled from here | notifications |
 | Urgent | a typed reason on an ask: send window closing, key expiring today, a person mentioning you | gate |
 | `phone.home` catch-up | `{ needs (three, urgent first), more, done: { id, text, undone }[], changed: string[] }` while away; Away since from presence | host, notifications |
-| `phone.undoDone`, `phone.catchRead` | undo something done while away; mark the catch-up read | runs, host |
+| `phone.catchRead` | mark the catch-up read | runs, host |
 
 ## Slice 4: the account sheet
 
@@ -41,8 +41,6 @@ Slice 1 (Home) has no live map yet: `phone.home` and `phone.say` are answered fr
 |---|---|---|
 | `phone.account` | `identity.me`: name, email, picture; `spaces.list`: `{ id, name, current }[]` | identity, spaces |
 | `phone.switchSpace { id }` | `spaces.switch`; switching is a move, so Back returns to the space you came from | spaces |
-| `phone.setAway { away }` | a presence state, `presence.set { away }`; Away turns on after 15 minutes when set so in Settings; it ends only here, never by opening the app | host, notifications |
-| `phone.signOut` | `identity.sign_out` for this device | identity |
 | Rows Team, AI accounts, Skills & Connectors, Customize, Settings | open other screens through onOpen; no data of their own | shell |
 
 ## Slice 5: Settings

@@ -147,7 +147,8 @@ export interface LiveClient {
   putBlob?(url: string, bytes: Uint8Array): Promise<void>;
   /** The Space changed (any capability's data): what a watched query follows. `work`: only work moved (calm.ts). Absent: a watch answers once. */
   changes?: {
-    subscribe(listener: (work?: boolean, now?: boolean) => void): () => void;
+    /** `typed`: only keys went to a terminal, so a read with a quiet time is left alone. */
+    subscribe(listener: (work?: boolean, now?: boolean, typed?: boolean) => void): () => void;
     /** True when every change in the Space comes through here. The Chrome panel hears only of its held cards, so it does not say so. */
     every?: boolean;
     /** By capability: the least time between two re-reads that other people's changes ask for. The person's own action (`now`) never waits. */

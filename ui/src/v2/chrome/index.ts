@@ -72,11 +72,15 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
 
   async function reload(): Promise<void> {
     let dirty = false;
+    const where = (): string => `${ctx.view}|${ctx.id}|${thread ?? ""}`;
+    const at = where();
     for (const q of names()) {
       try {
         const v = await ctx.data.get(q, input(q));
+        if (where() !== at) return; // another project or thread was opened since, and reads its own
         if (alive && commit(q, v)) dirty = true;
       } catch { // standard-ok: a failed read keeps what was shown
+        if (where() !== at) return;
       }
     }
     loaded = true;

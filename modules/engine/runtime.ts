@@ -51,7 +51,7 @@ import { recordToolUse, topTools } from "./tool-use.ts";
 import { buildNodeOpener, buildOpener, roleBlocks } from "./session.ts";
 import { remoteLauncher, routed, waitsForComputer } from "./node-turns.ts";
 import { bindRelay } from "./relay.ts";
-import { finishRoutineRun, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
+import { carryRoutineRun, finishRoutineRun, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
 import { withHeldNotes } from "./held-notes.ts";
 import { DEVICE_WAIT_LINE, DEVICE_WAIT_STEP, SLEPT_WAIT_LINE } from "./device-turns.ts";
 import type { NodeRelay } from "./node-turns.ts";
@@ -1711,6 +1711,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             h.log?.("an old stop card was not taken back", { threadId: turn.threadId, error: e instanceof Error ? e.message : String(e) }),
           );
       }
+      if (ev.type === "wake.queued") return carryRoutineRun(ctx, ev.threadId, ev.turnId, ev.qseq);
       if (ev.type === "routine.folded") {
         // the run's row is written right after wake() returns, and the fold can be said before that: finish it on a later turn of the loop, and once more if the row was not there yet
         const finish = (again: boolean): void => {
@@ -1739,6 +1740,13 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         };
         setTimeout(() => finish(true), 0).unref?.();
         return;
+      }
+      // a stopped turn's card goes back, so a yes pressed after Stop does nothing
+      if (ev.type === "turn.cancelled" && ev.heldTaskId !== undefined) {
+        const taskId = ev.heldTaskId;
+        void h.call("tasks.withdraw", { taskId, note: "Stopped before it was answered." }).catch((err: unknown) =>
+          h.log?.("the card of a stopped turn was not taken back", { taskId, error: err instanceof Error ? err.message : String(err) }),
+        );
       }
       if (ev.type === "turn.started") waitingFor.delete(ev.threadId);
       // a message for an agent that runs outside Vyre waits in its queue: the owner's only, the queue checks that

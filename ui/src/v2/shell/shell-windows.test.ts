@@ -176,7 +176,7 @@ t("home for a new owner: a first-run checklist in sentences, a check where a ste
     assert.equal((await texts(h, ".x7-firsth > span"))[0], "Getting started. 2 of 5 done.");
     assert.equal(await h.page.$$eval(".x7-first li", (e) => e.length), 0, "one line until asked");
     await h.page.click('.x7-first [data-act="ck-all"]');
-    assert.deepEqual(await texts(h, ".x7-first li"), ["Enter your license code in Settings, under General. No agent works without one.", "Connect an AI account. Nothing else works without one.", "Meet your agent and say what you want done.", "Open your first project.", "Invite someone to your company."]);
+    assert.deepEqual(await texts(h, ".x7-first li"), ["Enter your license code in Settings, under General. No agent works without one.", "Connect an AI account. Your agents need one to work.", "Meet your agent and say what you want done.", "Open your first project.", "Invite someone to your company."]);
     assert.equal(await h.page.$eval(".x7-first ul", (e) => getComputedStyle(e).listStyleType), "none", "no bullets");
     assert.equal(await h.page.$$eval(".x7-first li > button", (e) => e.filter((x) => getComputedStyle(x).display === "flex").length), 3, "each arrow sits beside its words");
     assert.equal(await h.page.$$eval(".x7-first li.done", (e) => e.length), 2);

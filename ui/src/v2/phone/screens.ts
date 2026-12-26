@@ -28,6 +28,7 @@ import { viewUsage } from './usage.ts';
 import type { SkillsUi } from './skills.ts';
 import type { SettingsUi } from './settings.ts';
 import { keepNames, person, viewThread, viewThreads } from './threads.ts';
+import type { People } from './threads.ts';
 import { findAbsent } from '../room/absent.ts';
 import type { PauseState } from '../pause.ts';
 import { goalsIn, noteDraft, readDrafts } from '../start.ts';
@@ -67,12 +68,14 @@ export interface Data {
   /** Each part of Home draws when its own answer has come back. */
   away: Away | null;
   catchup: CatchUp | null;
+  /** Catch-up items the server has said yes to undoing: it keeps them in the list, so the page says it. */
+  undone: Set<string>;
   threads: Threads | null;
   /** The project behind the chats on screen, "" when they hang on a goal alone. */
   behind?: string;
   thread: Thread | null;
   /** Who is who, for the names beside messages. */
-  people: { me: string; names: Record<string, string> };
+  people: People;
   asks: Asks | null;
   /** Goals that wait for this person to start them. */
   starts?: AskFull[];
@@ -93,7 +96,7 @@ export interface Data {
   spent: Spent | null;
   board: Board3 | null;
 }
-export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null });
+export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null });
 
 /** What the person has open, per screen. */
 export interface Ui {
@@ -133,7 +136,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: D.catchup } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -167,6 +170,13 @@ export interface Env {
 const nameIn = (x: unknown): string => {
   const n = (x as { name?: unknown } | null)?.name;
   return typeof n === 'string' ? n : '';
+};
+
+const madeOf = (x: unknown): NonNullable<Data['made']> => (x as { made?: Data['made'] } | null)?.made ?? [];
+
+const peopleOf = (me: string, all: unknown): People => {
+  const rows = (Array.isArray(all) ? all : []) as { id: string; name: string; private?: boolean; hidden?: boolean }[];
+  return { me, names: Object.fromEntries(rows.map((p) => [p.id, p.name])), closed: rows.filter((p) => p.private || p.hidden).map((p) => p.id) };
 };
 
 /** A project's own name, from the Home cards; "" for a chat with no project or a project Home does not show. */
@@ -205,7 +215,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
   const [me, space, all] = await Promise.all(['session.me', 'session.space', 'session.principals'].map((q) => ctx.data.get(q).catch(() => null)));
   D.me = nameIn(me);
   D.space = nameIn(space);
-  D.people = { me: String((me as { id?: unknown } | null)?.id ?? ''), names: Object.fromEntries(((Array.isArray(all) ? all : []) as { id: string; name: string }[]).map((p) => [p.id, p.name])) };
+  D.people = peopleOf(String((me as { id?: unknown } | null)?.id ?? ''), all);
   if (v === 'threads') {
     const id = ctx.id ?? 'calls';
     const pid = id.split(':')[0] ?? '';
@@ -347,7 +357,9 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     D.find = await findPage(ctx.data, D.chats, u.q, only, ctx.now());
   } else if (v === 'mail') {
     if (ctx.id === 'texts' || tokens.includes('texts')) u.mail.channel = 'texts';
-    const m = (await ctx.data.get(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {})) as Mail;
+    const channel = u.mail.channel;
+    const m = (await ctx.data.get(channel === 'texts' ? 'phone.texts' : 'phone.mail', {})) as Mail;
+    if (u.mail.channel !== channel) return; // the other tab was pressed since, and reads its own
     D.mail = m;
     if (tokens.includes('open')) u.mail.open = m.needs[0]?.id ?? '';
     watch(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {}, (x) => {
@@ -415,13 +427,26 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     });
     watch('phone.made', {}, (x) => {
-      D.made = (x as { made?: Data['made'] } | null)?.made ?? [];
+      D.made = madeOf(x);
       env.render();
     });
     watch('phone.catchup', {}, (x) => {
       D.catchup = x as CatchUp | null;
       env.render();
     });
+  }
+  if (v === 'threads' || v === 'thread') {
+    // right after a reload the names are not there yet: they are drawn when they come
+    watch('session.principals', {}, (x) => {
+      if (!Array.isArray(x)) return;
+      D.people = peopleOf(D.people.me, x);
+      env.render();
+    });
+    // reading the agents is what tells the faces they chose; Home has done it when the person came from there
+    if (!D.made) void ctx.data.get('phone.made', {}).then((m) => {
+      D.made = madeOf(m);
+      env.render();
+    }, () => undefined);
   }
 }
 
@@ -433,7 +458,7 @@ async function loadHome(ctx: SurfaceCtx, away: { away: boolean }, D: Data, env: 
   D.starts = await readStarts(ctx.data, D.home);
   env.render();
   const [a, c, l, m] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {})]);
-  if (m.status === 'fulfilled') D.made = (m.value as { made?: Data['made'] } | null)?.made ?? [];
+  if (m.status === 'fulfilled') D.made = madeOf(m.value);
   if (l.status === 'fulfilled') D.license = l.value as LicenseLine | null;
   if (a.status === 'fulfilled') D.away = a.value as Away;
   if (c.status === 'fulfilled') D.catchup = c.value as CatchUp | null;

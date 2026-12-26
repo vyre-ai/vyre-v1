@@ -102,6 +102,8 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   const board = createBoard({ data: host.data, ...(host.now ? { now: () => host.now!() } : {}), act, open, changed });
 
   const load = async (): Promise<void> => {
+    const { view, id } = s;
+    const left = (): boolean => s.view !== view || s.id !== id; // another one was opened while this was read
     try {
       if (s.view === "gallery") {
         s.apps = (await host.data.get("apps.list")) as AppCard[];
@@ -111,10 +113,14 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
       } else if (s.view === "app") {
         await board.load(s.id, t);
       } else if (s.view === "build") {
-        s.plan = (await host.data.get("build.get", { id: s.id })) as BuildPlan;
+        const plan = (await host.data.get("build.get", { id })) as BuildPlan;
+        if (left()) return;
+        s.plan = plan;
         if (has("building") || has("built")) { s.building = true; if (has("built")) s.built = 7; await ack("build.start", { id: s.id }); watchBuild(); }
       } else {
-        s.site = (await host.data.get("site.get", { id: s.id })) as Site;
+        const site = (await host.data.get("site.get", { id })) as Site;
+        if (left()) return;
+        s.site = site;
         if (has("preview")) s.mode = "preview";
         if (has("review")) { s.mode = "preview"; s.review = true; }
         if (has("deploys")) s.open = "deploys";
@@ -123,7 +129,10 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
         if (has("visits")) s.open = "visits";
         if (has("vars")) s.open = "vars";
       }
-    } catch { s.error = "This could not be loaded. Nothing was changed."; }
+    } catch {
+      if (left()) return;
+      s.error = "This could not be loaded. Nothing was changed.";
+    }
     if (s.site?.failed && s.view === "site") s.failed = true;
     changed();
   };
@@ -256,7 +265,12 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
 
   const take = (r: unknown): void => { s.site = r as Site; };
   /** An effect on a site, then the site read again: what the product says it is now is what is drawn. */
-  const change = async (a: string, input: unknown): Promise<void> => { await host.data.act(a, input); take(await host.data.get("site.get", { id: s.id })); };
+  const change = async (a: string, input: unknown): Promise<void> => {
+    const { id } = s;
+    await host.data.act(a, input);
+    const site = await host.data.get("site.get", { id });
+    if (s.id === id) take(site);
+  };
   const press = async (a: string, d: Record<string, string>): Promise<void> => {
     const id = d["id"] ?? "", k = d["k"] ?? "";
     if (s.view === "app") { await board.press(a, d); return; }

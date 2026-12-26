@@ -113,7 +113,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
       m.done = doneFor(k, facts);
       m.step = 'done';
       const shown = h.D.thread;
-      if (k === 'rename' && shown) h.D.thread = { ...shown, thread: { ...shown.thread, n: value } };
+      if (k === 'rename' && shown?.thread.id === facts.threadId) h.D.thread = { ...shown, thread: { ...shown.thread, n: value } };
     } catch (e) {
       m.err = words(e);
     }
@@ -157,7 +157,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     m.busy = true;
     try {
       await send(m.done.undo);
-      u.menu = null;
+      if (u.menu === m) u.menu = null;
     } catch (e) {
       m.err = words(e);
       m.busy = false;

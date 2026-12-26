@@ -129,7 +129,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     m.busy = true;
     try {
       await send(m.done.undo);
-      state.chat = null;
+      if (state.chat === m) state.chat = null;
     } catch (e) {
       m.err = words(e);
       m.busy = false;

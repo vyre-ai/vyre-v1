@@ -65,6 +65,9 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "chat.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
   "memory.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
   "search.fresh_start_clear": ["host.hook.periodic.agents.erase_job"],
+  // was a chat that is gone open to everybody: only for the project that gets a new one in its place
+  "chat.was_open": ["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"],
+  "projects.new_chats": ["host.hook.periodic.agents.erase_job"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],

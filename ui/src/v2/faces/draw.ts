@@ -69,6 +69,9 @@ const ring = (st: FaceState, size: number): string =>
     : `<circle class="vf-tr" cx="50" cy="50" r="49" vector-effect="non-scaling-stroke"/><g class="vf-sp"><circle class="vf-arc" cx="50" cy="50" r="49" pathLength="100" stroke-dasharray="18 82" transform="rotate(-90 50 50)" vector-effect="non-scaling-stroke"/></g>`;
 
 /** One face as an SVG string, `size` px square. */
+/** Which look an id is drawn with: the default Assistant always has its one fixed mark, whatever its id. */
+export const lookFor = (id: string, name: string | undefined): string => (name?.trim().toLowerCase() === "assistant" ? "assistant" : id);
+
 export function faceSvg(id: string, size: number, state: FaceState = "idle"): string {
   const r = recipe(id),
     s = SHAPES[r.shape] ?? SHAPES["pebble"]!,

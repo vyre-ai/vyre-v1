@@ -104,7 +104,7 @@ test("a late answer for the chat that was left never shows in the chat that is o
   await p.evaluate(`new Promise((r) => setTimeout(r, 0))`);
   assert.match(await words(p), /Words of b/);
   assert.doesNotMatch(await words(p), /Words of a/);
-  assert.deepEqual(await p.evaluate(`watching`), ["phone.thread c:b", "room.live b"], "nothing of the chat that was left is still listened to");
+  assert.deepEqual(await p.evaluate(`watching`), ["phone.thread c:b", "room.live b", "session.principals "], "nothing of the chat that was left is still listened to");
   await p.close();
 });
 

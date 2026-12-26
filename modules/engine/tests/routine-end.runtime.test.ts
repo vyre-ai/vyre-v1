@@ -5,7 +5,9 @@ import { handlers, hostSeams } from "../impl.ts";
 import { ensureRuntime } from "../runtime.ts";
 import { bindEngine } from "../projections.ts";
 import { harness } from "../fixtures/harness.ts";
-import { onRoutineRun } from "../handlers/routine-run.ts";
+import { onRoutineRun, onRoutineRunStopped, settleRoutineRuns } from "../handlers/routine-run.ts";
+import type { RoutineHost } from "../handlers/routine-run.ts";
+import type { EngineCtx } from "../projections.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
 import { until } from "../../../agent/src/turn-engine/harness.ts";
 import type { EngineHostSeam } from "../runtime.ts";
@@ -25,14 +27,19 @@ interface Play {
   recording?: () => Promise<void>;
   /** what happens while the cost of the turn is booked */
   metering?: (engine: TurnEngine) => Promise<void>;
+  /** what a tool call answers */
+  invoke?: () => Promise<unknown>;
+  script2?: unknown[];
 }
 /** The routine starts on the real runtime, and the runs it ended are kept in the order they were told. */
-async function play(p: Play): Promise<{ ended: unknown[]; engine: TurnEngine }> {
+async function play(p: Play): Promise<{ ended: unknown[]; dropped: unknown[]; engine: TurnEngine; ctx: EngineCtx; host: RoutineHost }> {
   bindEngine(null);
   const h = harness({ threads: [THREAD] });
   const ended: unknown[] = [];
+  const dropped: unknown[] = [];
   let engine: TurnEngine | undefined;
   const answers: Record<string, (input: never) => unknown> = {
+    "tasks.withdraw": (i: { taskId: string }) => dropped.push(i.taskId),
     "threads.get": () => ({ thread: THREAD }),
     "agents.status": () => ({ status: "awake" }),
     "agents.routines.list": () => ({ routines: [ROUTINE] }),
@@ -52,10 +59,10 @@ async function play(p: Play): Promise<{ ended: unknown[]; engine: TurnEngine }> 
   };
   const host = {
     holder: "host:one",
-    openSession: scriptedProvider({ script: () => p.script as never }).openSession,
+    openSession: scriptedProvider({ script: (i: { resumed?: unknown }) => (i.resumed && p.script2 ? p.script2 : p.script) as never }).openSession,
     now: () => h.clock.t,
     space: "spc_test",
-    invoke: async () => ({ ok: true, status: 200, body: {} }),
+    invoke: p.invoke ?? (async () => ({ ok: true, status: 200, body: {} })),
     call: async (cap: string, input: unknown) => {
       if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.turn.record") {
@@ -86,7 +93,7 @@ async function play(p: Play): Promise<{ ended: unknown[]; engine: TurnEngine }> 
       requestedBy: "watch:msg_1",
     },
   });
-  return { ended, engine: running };
+  return { ended, dropped, engine: running, ctx: h.ctx, host: host as unknown as RoutineHost };
 }
 const rounds = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
@@ -133,3 +140,50 @@ for (const [when, speaks] of [
     await until(() => ended.length > 0);
     assert.deepEqual(ended, [["run_1", "failed"]]);
   });
+
+const HELD = async () => ({ status: "held", taskId: "tsk_ask", traceId: "tr_1" });
+const ASKS = [{ type: "tool_call", id: "call_1", name: "tasks_create", input: { title: "x" } }, { type: "done" }];
+
+test("a routine run that waited for a yes is finished when the agent has answered after it", async () => {
+  const { ended, engine, ctx, host } = await play({ script: ASKS, script2: [{ type: "text", text: "Done." }, { type: "done" }], invoke: HELD });
+  await engine.idle(THREAD.threadId);
+  assert.deepEqual(ended, [], "it waits for the person");
+  // a server that starts while the card is open leaves the run waiting
+  await settleRoutineRuns(ctx, host);
+  assert.deepEqual(ended, [], "it still waits after a start");
+  assert.notEqual(engine.resume("tsk_ask", { approved: true, result: { ok: true, content: {} } }), null);
+  await engine.idle(THREAD.threadId);
+  await rounds(100);
+  assert.deepEqual(ended, [["run_1", "succeeded"]]);
+});
+
+test("Stop in a chat while the card is open ends the run as stopped and takes the card back, so a later yes does nothing", async () => {
+  const { ended, dropped, engine, ctx, host } = await play({ script: ASKS, invoke: HELD });
+  await engine.idle(THREAD.threadId);
+  await engine.stop(THREAD.threadId, { clearQueue: true, by: { id: "usr_dana", kind: "person" } });
+  await rounds(100);
+  assert.deepEqual(ended, [["run_1", "stopped"]]);
+  assert.deepEqual(dropped, ["tsk_ask"]);
+  assert.equal(engine.resume("tsk_ask", { approved: true, result: { ok: true, content: {} } }), null);
+  await settleRoutineRuns(ctx, host);
+  assert.equal(ended.length, 1, "told once");
+});
+
+test("stopping the run itself while its card is open takes the card back and leaves nothing waiting", async () => {
+  const { dropped, engine, ctx } = await play({ script: ASKS, invoke: HELD });
+  await engine.idle(THREAD.threadId);
+  await rounds(100);
+  assert.deepEqual(await onRoutineRunStopped(ctx, engine, async () => {}, "run_1"), ["run_1"]);
+  await rounds(100);
+  assert.deepEqual(dropped, ["tsk_ask"]);
+  assert.deepEqual(engine.waiting(THREAD.threadId), []);
+  assert.equal(engine.resume("tsk_ask", { approved: true, result: { ok: true, content: {} } }), null);
+});
+
+test("a restart of the app for an update takes no card back", async () => {
+  const { dropped, engine } = await play({ script: ASKS, invoke: HELD });
+  await engine.idle(THREAD.threadId);
+  await engine.stop(THREAD.threadId, { clearQueue: true, reason: "update" });
+  await rounds(100);
+  assert.deepEqual(dropped, []);
+});

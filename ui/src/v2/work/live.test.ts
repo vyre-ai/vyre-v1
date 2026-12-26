@@ -80,6 +80,17 @@ test("take control and give back go to the browser or the terminal in front", as
   ]);
 });
 
+test("giving back one terminal only leaves the others with the person", async () => {
+  const held = { ...world({ terms: [term("trm_1", { heldBy: "usr_me" }), term("trm_2", { heldBy: "usr_me" })] }), "terminal.give_back": {} };
+  const f = fake(held);
+  const c = workClient(f, { me: "usr_me" });
+  const backs = (): unknown[] => f.calls.filter((x) => x.cap === "terminal.give_back").map((x) => (x.input as { terminalId: string }).terminalId);
+  await c.call("work:control", { project: "agt_sage", on: false, tab: "trm_1", only: true });
+  assert.deepEqual(backs(), ["trm_1"]);
+  await c.call("work:control", { project: "agt_sage", on: false, tab: "trm_1" });
+  assert.deepEqual(backs(), ["trm_1", "trm_1", "trm_2"]);
+});
+
 test("a terminal's screen is plain lines; a line typed goes with its Enter", async () => {
   const f = fake({ ...world(), "terminal.read": { text: "\u001b[32mok\u001b[0m 1\r\nok 2\n\n", next: 3 }, "terminal.get": { terminal: term("trm_1") }, "terminal.input": { ok: true } });
   const c = workClient(f);

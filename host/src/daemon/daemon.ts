@@ -2856,10 +2856,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           } catch {
             /* no agents table yet: nothing to repair */
           }
+          // the access tables say who is here: somebody who joined by invitation is not in this start's own list, and that list does not hear that a person was suspended or left
+          const hasPeople = db!.all(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'access_principals'`).length > 0;
+          const people = new Map(
+            (hasPeople ? (db!.all(`SELECT "id", "status" FROM access_principals WHERE "kind" = 'person'`) as { id: string; status: string | null }[]) : []).map((p) => [p.id, p.status]),
+          );
+          const isHere = (id: string): boolean => (people.has(id) ? people.get(id) === "active" : access.snap.info(id) !== null);
           const known = rows.filter(
             (r) =>
               access.snap.info(r.id) !== null &&
-              access.snap.info(r.ownerId) !== null &&
+              isHere(r.ownerId) &&
               r.folderId !== null &&
               access.snap.resource(r.folderId) !== undefined,
           );

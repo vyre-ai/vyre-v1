@@ -13,6 +13,7 @@ import { madeByNow, ownedThings } from "./handlers/owned-things.ts";
 import type { OldChannels } from "../../host/src/seams/old-channels.ts";
 import type { OwnedProject } from "../../host/src/seams/closed-projects.ts";
 import { itemOf, offer } from "./handlers/attach.ts";
+import { newChats, onChatErased } from "./handlers/rechat.ts";
 import { projectBy, projectRow, shownFields } from "./projections.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 
@@ -28,6 +29,13 @@ export const consumers = {
     async run(ctx: Ctx, event: { payload: Record<string, unknown> }): Promise<void> {
       const id = event.payload["projectId"];
       if (typeof id === "string") await grantOnProject(ctx as never, id);
+    },
+  },
+  /** A project whose chat was erased for good gets a new, empty one for its people; one in the Trash gets it when it is brought back (handlers/rechat.ts). */
+  "projects.new_chat": {
+    on: ["channel.erased", "thread.erased", "record.restored"],
+    async run(ctx: Ctx, event: { id?: string; name: string; payload: Record<string, unknown> }): Promise<void> {
+      await onChatErased(ctx as never, event);
     },
   },
   /** Whoever closes the main chat of a project, or takes somebody out of it, means the project too (handlers/follow-chat.ts). */
@@ -108,6 +116,8 @@ const leads = (ctx: Ctx, person: string): { projectId: string }[] => {
   }
 };
 export const hostCalls = {
+  /** The chats of a fresh start went: each project that had one of them gets its new one now. */
+  "projects.new_chats": (ctx: Ctx, i: { ids: string[] }) => newChats(ctx as never, i),
   "projects.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     const named: NonNullable<Footprint["named"]> = tryAll(
       ctx.db,

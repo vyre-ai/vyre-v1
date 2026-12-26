@@ -150,15 +150,24 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   const load = async (): Promise<void> => {
     const v = view();
+    const at = id();
+    const left = (): boolean => !alive || view() !== v || id() !== at; // another one was opened while this was read
     heard = false;
     try {
-      if (v === 'parts') kinds = ((await ctx.data.get('make.kinds', {})) ?? null) as Kinds | null;
-      else if (v === 'assemble') {
+      if (v === 'parts') {
+        const got = ((await ctx.data.get('make.kinds', {})) ?? null) as Kinds | null;
+        if (left()) return;
+        kinds = got;
+      } else if (v === 'assemble') {
         el.innerHTML = '';
-        setup = ((await ctx.data.get('make.setup', { id: id(), mode: mode() })) ?? null) as Setup | null;
+        const got = ((await ctx.data.get('make.setup', { id: at, mode: mode() })) ?? null) as Setup | null;
+        if (left()) return;
+        setup = got;
         subscribe();
       } else {
-        made = ((await ctx.data.get('make.made', { id: id() })) ?? null) as Made | null;
+        const got = ((await ctx.data.get('make.made', { id: at })) ?? null) as Made | null;
+        if (left()) return;
+        made = got;
         const key = `${id()}:${tokens().join('|')}`;
         if (!seeded.has(key)) {
           seeded.add(key);
@@ -172,7 +181,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         el.innerHTML = '<div class="mk-pane"><p class="mk-lead">Nothing here yet.</p></div>';
       }
     } catch {
-      if (!alive) return;
+      if (left()) return;
       el.classList.add('v2', 'v2-make');
       el.innerHTML = '<div class="mk-pane"><p class="mk-lead">This could not be read. Nothing was changed.</p></div>';
     }

@@ -16,7 +16,7 @@ const ai = { key: 'connect_ai_account', title: 'Connect an AI account' };
 
 test('no AI account is said on Home and opens AI accounts', async () => {
   const html = viewHome({ ...(home as object), license: await read([ai]) } as never, '', 'O');
-  assert.match(html, /<button[^>]*data-a="me-go" data-to="ai"[^>]*>Connect an AI account\. Nothing else works without one\.</);
+  assert.match(html, /<button[^>]*data-a="me-go" data-to="ai"[^>]*>Connect an AI account\. Your agents need one to work\.</);
 });
 
 test('the license comes first, and a connected account says nothing', async () => {

@@ -328,6 +328,8 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
   /* ---------- load ---------- */
   const load = async (): Promise<void> => {
     const id = fileId();
+    /** Closed, or another file was opened while this one was read. */
+    const left = (): boolean => gone || fileId() !== id;
     // a file that is gone or closed to this person answers with a refusal, not with nothing: both end at the same sentence
     let cut = "";
     const lost = (name: string, e: unknown): null => {
@@ -336,18 +338,18 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       return null;
     };
     const got = (await ctx.data.get("file.get", { id }).catch((e: unknown) => lost("file.get", e))) as ViewFile | null;
-    if (gone) return;
+    if (left()) return;
     sign?.unmount();
     sign = null;
     f = got;
     if (f) {
       const vs = (await ctx.data.get("file.versions", { id }).catch((e: unknown) => lost("file.versions", e))) as Version[] | null;
-      if (gone) return;
+      if (left()) return;
       if (vs && vs.length) f = { ...f, vers: vs };
       // names are only asked for where the server said when: that is a real file, written by someone with an id
       if (f.vers.some((v) => v.at !== undefined)) {
         const [people, who] = await Promise.all([loadPeople(ctx.data), ctx.data.get("session.me").catch(() => null)]); // standard-ok: with no names, a writer reads as "Someone"
-        if (gone) return;
+        if (left()) return;
         for (const [id, p] of people) AGN[id] ??= p.name;
         me = (who as { id?: string } | null)?.id ?? "";
         /* "You" wears the first letter of the person's own name */
@@ -368,7 +370,9 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       el.append(none);
       return;
     }
-    if ((f = await withLink(ctx, f)) && gone) return;
+    const linked = await withLink(ctx, f);
+    if (left()) return;
+    f = linked;
     follow.stop();
     s = fresh(f);
     act({ type: "title", title: f.name });

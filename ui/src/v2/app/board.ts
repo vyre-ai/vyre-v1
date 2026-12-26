@@ -94,7 +94,9 @@ export function createBoard(h: BoardHost): Board {
   });
   const load = async (id: string, start: string[]): Promise<void> => {
     appId = id;
-    s.data = (await h.data.get("outreach.get", { id, ...(h.now ? { now: h.now() } : {}) })) as OutreachData;
+    const got = (await h.data.get("outreach.get", { id, ...(h.now ? { now: h.now() } : {}) })) as OutreachData;
+    if (appId !== id) return; // another app was opened while this one was read
+    s.data = got;
     const has = (k: string): boolean => start.includes(k);
     const tab = TABS.find((t) => has(t[0])); if (tab) s.tab = tab[0];
     s.rsel = s.data.replies.find((r) => r.kind === "price")?.id ?? s.data.replies[0]?.id ?? "";

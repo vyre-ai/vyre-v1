@@ -8,10 +8,10 @@ export const clock = () => createTestClock();
 export function fakeClient(): LiveClient & {
   calls: [string, unknown][];
   changes: NonNullable<LiveClient["changes"]>;
-  fire(work?: boolean, now?: boolean): void;
+  fire(work?: boolean, now?: boolean, typed?: boolean): void;
   answers: Record<string, unknown>;
 } {
-  const listeners = new Set<(work?: boolean, now?: boolean) => void>();
+  const listeners = new Set<(work?: boolean, now?: boolean, typed?: boolean) => void>();
   const c = {
     calls: [] as [string, unknown][],
     answers: { "chats.list": [{ id: 1 }] } as Record<string, unknown>,
@@ -21,13 +21,13 @@ export function fakeClient(): LiveClient & {
       return c.answers[cap];
     },
     changes: {
-      subscribe(l: (work?: boolean, now?: boolean) => void) {
+      subscribe(l: (work?: boolean, now?: boolean, typed?: boolean) => void) {
         listeners.add(l);
         return () => void listeners.delete(l);
       },
     } as NonNullable<LiveClient["changes"]>,
-    fire(work?: boolean, now?: boolean) {
-      for (const l of [...listeners]) l(work, now);
+    fire(work?: boolean, now?: boolean, typed?: boolean) {
+      for (const l of [...listeners]) l(work, now, typed);
     },
   };
   return c;

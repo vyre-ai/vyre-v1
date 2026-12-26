@@ -299,7 +299,7 @@ export function mountCanvas(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint
     const v = view();
     const id = ctx.id ?? "calls";
     const [pg, kt] = await Promise.all([v === "page" ? ctx.data.get("canvas.page", { id }) : Promise.resolve(null), v === "kit" ? ctx.data.get("canvas.kit", {}) : ctx.data.get("canvas.kit", {}).catch(() => null)]);
-    if (gone) return;
+    if (gone || view() !== v || (ctx.id ?? "calls") !== id) return; // closed, or another page was opened meanwhile
     page = (pg as CanvasPage | null) ?? null;
     kit = (kt as CanvasKit | null) ?? null;
     ac.abort();

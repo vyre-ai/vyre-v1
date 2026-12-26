@@ -167,6 +167,9 @@ test("a sign-in failure fails the turn, opens an Unblock task and raises agent.b
   assert.deepEqual(contractErrors("engine.turn.finish", "out", out), []);
   assert.equal(h.named("turn.failed")[0]?.payload["code"], "provider.auth_failed");
   assert.equal(h.named("agent.blocked")[0]?.payload["taskId"], "tsk_card1");
+  // the card says who is stuck by name, and is marked as a warning, so Needs you gives it one button that leads to the chat
+  const card = h.calls("tasks.create")[0]?.input as { title: string; summary: string; notes: Record<string, string> };
+  assert.deepEqual([card.title, card.summary, card.notes], ["An agent is stuck", "Your AI account needs you to sign in again.", { warning: "stuck" }]);
   assert.deepEqual(assertEventsConform(h), []);
 
   const h2 = harness();

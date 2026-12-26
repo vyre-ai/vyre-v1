@@ -200,6 +200,19 @@ export function routineRunOf(ctx: Pick<EngineCtx, "db">, threadId: string, qseq:
   return str(row?.["run_id"]) || undefined;
 }
 
+/** The turn a run woke waited for a person and was answered: what goes on has its own queue number, and the run goes with it. */
+export function carryRoutineRun(ctx: Pick<EngineCtx, "db">, threadId: string, turnId: string, qseq: number): void {
+  ensureExtra(ctx.db);
+  ctx.db.run(TURNS);
+  ctx.db.run(
+    `UPDATE engine_routine_turns SET qseq = ? WHERE thread_id = ? AND state = 'queued'
+       AND qseq = (SELECT COALESCE(row_qseq, qseq) FROM engine_turns WHERE turn_id = ? ORDER BY started_at DESC LIMIT 1)`,
+    qseq,
+    threadId,
+    turnId,
+  );
+}
+
 /** The status a run ends with, from how its turn ended. */
 export const runStatusOf = (
   ended: "turn.completed" | "turn.failed" | "turn.cancelled",
@@ -224,7 +237,8 @@ export async function finishRoutineRun(
   qseqOf: (turnId: string) => number | undefined,
 ): Promise<string | null> {
   ctx.db.run(TURNS);
-  const qseq = ev.qseq ?? qseqOf(ev.turnId);
+  // a turn parked before a restart is not in the engine's memory: what was written down has its queue number
+  const qseq = ev.qseq ?? qseqOf(ev.turnId) ?? recordedQseq(ctx, ev.turnId);
   if (qseq === undefined) return null;
   const row = ctx.db.all(
     `SELECT run_id, owner FROM engine_routine_turns WHERE thread_id = ? AND qseq = ? AND (state = 'queued' OR state LIKE '${WELL}%')`,
@@ -238,6 +252,12 @@ export async function finishRoutineRun(
     return null;
   }
   return endRun(ctx, host, str(row["run_id"]), ev);
+}
+
+function recordedQseq(ctx: Pick<EngineCtx, "db">, turnId: string): number | undefined {
+  ensureExtra(ctx.db);
+  const row = ctx.db.all("SELECT COALESCE(row_qseq, qseq) AS qseq FROM engine_turns WHERE turn_id = ?", turnId)[0] as Obj | undefined;
+  return row ? Number(row["qseq"]) : undefined;
 }
 
 const answerSaved = (ctx: Pick<EngineCtx, "db">, threadId: string, qseq: number): boolean =>
@@ -313,7 +333,8 @@ export async function settleRoutineRuns(
        FROM engine_routine_turns r
        JOIN engine_thread_queue q ON q.thread_id = r.thread_id AND q.qseq = r.qseq AND q.state IN ('done', 'cancelled')
        LEFT JOIN engine_turns t ON t.turn_id = (SELECT turn_id FROM engine_turns WHERE thread_id = r.thread_id AND COALESCE(row_qseq, qseq) = r.qseq ORDER BY started_at DESC LIMIT 1)
-      WHERE ${threadId === undefined ? `(r.state IN ('queued', 'ending') OR r.state LIKE '${WELL}%')` : `r.thread_id = ? AND ${well}`}`,
+      WHERE (t.state IS NOT 'waiting' OR NOT EXISTS (SELECT 1 FROM engine_waits w WHERE w.turn_id = t.turn_id))
+        AND ${threadId === undefined ? `(r.state IN ('queued', 'ending') OR r.state LIKE '${WELL}%')` : `r.thread_id = ? AND (${well})`}`,
     ...(threadId === undefined ? [] : [threadId]),
   ) as Obj[];
   const out: string[] = [];
@@ -358,7 +379,13 @@ export async function onRoutineRunStopped(
   ctx.db.run("UPDATE engine_routine_turns SET state = 'stopping' WHERE run_id = ?", runId);
   const threadId = str(row["thread_id"]);
   await open(threadId, str(row["owner"]));
-  await engine.stopTurn(threadId, Number(row["qseq"]), "stop");
+  const qseq = Number(row["qseq"]);
+  // no queued or running turn there: it is parked on a card, which goes back with it
+  if ((await engine.stopTurn(threadId, qseq, "stop")) === null) {
+    ensureExtra(ctx.db);
+    const turn = ctx.db.all("SELECT turn_id FROM engine_turns WHERE thread_id = ? AND COALESCE(row_qseq, qseq) = ? ORDER BY started_at DESC LIMIT 1", threadId, qseq)[0] as Obj | undefined;
+    if (turn) engine.stopParked(threadId, str(turn["turn_id"]), "stop");
+  }
   ctx.db.run("UPDATE engine_routine_turns SET state = 'done' WHERE run_id = ?", runId);
   return [runId];
 }

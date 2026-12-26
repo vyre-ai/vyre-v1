@@ -2,7 +2,6 @@
 import { opensAs } from '../md.ts';
 import { addAbsent } from '../room/absent.ts';
 import { startInBox } from '../begin.ts';
-import { openHit } from './send.ts';
 import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
 import { copyContext } from '../copy-context.ts';
 import type { SurfaceCtx } from '../surface.ts';
@@ -33,6 +32,8 @@ export interface Host {
   hit(to: { kind?: unknown; id?: unknown }): void;
   /** A new chat in a project: it opens, or the screen says why not. */
   newChat(project: string): void;
+  /** Says, later, whether the person is still where they are now. */
+  staying(): () => boolean;
   off(): void;
   setOff(fn: () => void): void;
 }
@@ -59,12 +60,14 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
       u.ask.hold = false;
       render();
     });
+    const asked = u.ask.id;
     u.ask.hold = true;
     u.ask.err = '';
     render();
     void sent.then((r) => {
       landed(r);
-      u.ask.id = '';
+      // another question opened meanwhile stays on screen
+      if (u.ask.id === asked) u.ask.id = '';
       return reloadAsks();
     }).then(rest, (e: unknown) => {
       u.ask.err = e instanceof Error ? e.message : String(e);
@@ -134,7 +137,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           }
           // an agent named on Home opens your chat with them, the way every door does
           if (way === 'meet') {
-            void openHit({ ctx: () => h.ctx(), view: () => 'home', failed: (_words, why) => { u.note = why; render(); } }, { kind: 'agent', id: b.dataset['id'] ?? '' });
+            h.ctx().onOpen({ kind: 'agent', id: b.dataset['id'] ?? '' });
             break;
           }
           if (way === 'files') {
@@ -166,9 +169,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'send':
           send();
           break;
-        // a chat takes no files yet: the press says so, in the computer's words
+        // a chat on a phone takes no files yet: the press says so, and where it can be done
         case 'plus':
-          u.note = 'Files can be added to Forum posts so far.';
+          u.note = 'A chat on a phone takes no files yet. Add them on a computer.';
           render();
           break;
         case 'thread':
@@ -237,12 +240,13 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'askowner': {
           const c = h.ctx();
           const person = b.dataset['person'] ?? '';
+          const still = h.staying();
           b.setAttribute('disabled', '');
           void c.data.act('phone.chatStart', { personId: person, key: `phone:ask:${person}:${c.now()}` })
             .then(async (made) => {
               const thread = (made as { threadId: string }).threadId;
               await c.data.act('phone.askLicense', { thread });
-              c.onOpen({ kind: 'chat', id: thread });
+              if (still()) c.onOpen({ kind: 'chat', id: thread });
             })
             .catch((e: unknown) => {
               u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
@@ -362,6 +366,15 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           });
           break;
         }
+        case 'later': {
+          const a = D.asks?.asks.find((x) => x.id === id);
+          if (!a?.later || u.ask.hold) break;
+          u.ask.sent = id;
+          answer(h.ctx().data.act('phone.reject', { id, kind: a.kind, note: a.later }), () => {
+            u.ask.done = 'Done.';
+          });
+          break;
+        }
         case 'askread': {
           const to = D.asks?.asks.find((x) => x.id === id)?.open;
           if (to?.kind === 'link') globalThis.open(to.id, '_blank', 'noopener');
@@ -379,25 +392,32 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'fopen': {
           const f = D.find?.groups.flatMap((g) => g.items)[Number(b.dataset['n'])];
           const to = f?.open as { kind?: unknown; id?: unknown } | undefined;
-          if (to && (to.kind === 'agent' || to.kind === 'person' || to.kind === 'goal')) h.hit(to);
+          // an agent or a person has a screen of its own while the chat is found: it says so, and Back leaves it
+          if (to?.kind === 'goal') h.hit(to);
           else if (f) h.ctx().onOpen(f.open);
           break;
         }
-        case 'mtab':
-          u.mail.channel = (b.dataset['k'] as 'mail' | 'texts') ?? 'mail';
+        case 'mtab': {
+          const channel = (b.dataset['k'] as 'mail' | 'texts') ?? 'mail';
+          const q = channel === 'texts' ? 'phone.texts' : 'phone.mail';
+          u.mail.channel = channel;
           u.mail.open = u.mail.aopen = '';
           u.mail.filter = '';
           u.mail.more = false;
           h.off();
-          void h.ctx().data.get(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {}).then((x) => {
+          void h.ctx().data.get(q, {}).then((x) => {
+            // the other tab was pressed since, or another screen is open
+            if (view() !== 'mail' || u.mail.channel !== channel) return;
             D.mail = x as Mail;
-            h.setOff(h.ctx().data.watch(u.mail.channel === 'texts' ? 'phone.texts' : 'phone.mail', {}, (y) => {
+            h.off();
+            h.setOff(h.ctx().data.watch(q, {}, (y) => {
               D.mail = y as Mail;
               render();
             }));
             render();
           });
           break;
+        }
         case 'mopen':
           u.mail.open = u.mail.open === id ? '' : id;
           render();
@@ -474,6 +494,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           void h.ctx().data.act('phone.settingsAct', { id });
           break;
         case 'switchspace':
+          // the Space you are in: there is nowhere to go, so the sheet closes
+          if (D.account?.spaces.find((s) => s.id === id)?.current) {
+            h.ctx().onOpen({ kind: 'back' });
+            return;
+          }
           if (D.account?.spaces.find((s) => s.id === id)?.here) {
             h.ctx().onAction({ type: 'open-space', id, here: true });
             return;
@@ -495,7 +520,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'away': {
           const on = !(D.account?.away ?? false);
           h.ctx().onAction({ type: 'away', value: on });
-          void h.ctx().data.act(on ? 'phone.setAway' : 'phone.clearAway', on ? { away: true } : {});
+          void h.ctx().data.act(on ? 'phone.setAway' : 'phone.clearAway', on ? { away: true } : {}).then(() => h.ctx().data.get('phone.away', {})).then((a) => {
+            if (D.account) D.account = { ...D.account, away: on };
+            D.away = a as Data['away'];
+            render();
+          }, () => undefined);
           break;
         }
         case 'look':
@@ -506,8 +535,8 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           openReportProblem();
           break;
         case 'signout':
+          // the app signs out by itself
           h.ctx().onAction({ type: 'signout' });
-          void h.ctx().data.act('phone.signOut', {});
           break;
         case 'lkx':
           u.lockOpen = !u.lockOpen;
@@ -538,7 +567,18 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           break;
         case 'cuundo':
           h.ctx().onAction({ type: 'undo', id });
-          void h.ctx().data.act('phone.undoDone', { id });
+          // "Undone" only after a yes; a refusal says why
+          void h.ctx().data.act('phone.undoDone', { id }).then(async () => {
+            D.undone.add(id);
+            u.note = '';
+            render();
+            const c = await h.ctx().data.get('phone.catchup', {});
+            if (c) D.catchup = c as Data['catchup'];
+            render();
+          }).catch((e: unknown) => {
+            u.note = (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
+            render();
+          });
           break;
         case 'curead':
           h.ctx().onAction({ type: 'read' });

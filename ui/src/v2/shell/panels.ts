@@ -53,6 +53,8 @@ export interface TrayOpts {
   away: boolean;
   /** Set when the person has just come back: the panel reads as the one catch-up. */
   catchup?: CatchUp | null;
+  /** The catch-up items undone just now: the server keeps them in the list, so the panel says it. */
+  undone?: ReadonlySet<string> | undefined;
   /** The app's clock, for how long each one has waited. */
   now?: number | undefined;
   /** The choice picked on each question, not yet approved. */
@@ -92,7 +94,8 @@ export function trayHtml(o: TrayOpts): string {
     .join("");
   const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {
     const p = o.projects.find((x) => x.id === t.project);
-    return `<div class="x7-catch-r"><span>${esc(t.text)}${p ? `<span class="dim"> ${esc(p.short)}</span>` : ""}</span>${undo ? `<button class="x7-catch-u" data-act="undo" data-id="${esc(t.id)}">Undo</button>` : ""}</div>`;
+    const gone = undo && !!o.undone?.has(t.id);
+    return `<div class="x7-catch-r"><span>${esc(t.text)}${p ? `<span class="dim"> ${esc(p.short)}</span>` : ""}</span>${undo ? `<button class="x7-catch-u" data-act="undo" data-id="${esc(t.id)}"${gone ? " disabled>Undone" : ">Undo"}</button>` : ""}</div>`;
   };
   const c = o.catchup;
   const more = c

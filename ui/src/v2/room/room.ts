@@ -594,6 +594,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     repaint();
   }
 
+  /** Says, later, whether the person is still in the chat they are in now: what opens late does not open over another one. */
+  function staying(): () => boolean {
+    const id = state.view?.thread.id;
+    return id && box.on(id) ? () => alive && box.on(id) : () => alive;
+  }
+
   async function act1(name: string, data: Record<string, string>): Promise<void> {
   switch (name) {
     case "findopen":
@@ -640,18 +646,18 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       if (data["id"]) await open(data["id"]);
       return;
     case "thread-new": {
+      const still = staying();
       const r = (await ctx.data.act("room.thread.new", { project: state.project?.id ?? project, lead: state.composer?.lead, ...(state.project ? { real: true } : {}) })) as { thread: string };
       state.threads = await readThreads();
-      await open(r.thread);
-      return;
+      return still() ? open(r.thread) : repaint();
     }
     case "continue": {
       const v = state.view;
       if (!v || !data["id"]) return;
+      const still = staying();
       const r = (await ctx.data.act(state.project ? "room.thread.continue" : "room.thread.fork", { thread: v.thread.id, message: data["id"] })) as { thread: string };
       state.threads = await readThreads();
-      await open(r.thread);
-      return;
+      return still() ? open(r.thread) : repaint();
     }
     case "done":
       state.menu.doneOpen = !state.menu.doneOpen;
@@ -669,9 +675,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "license":
       return ctx.onOpen({ kind: "settings", view: "general" });
     case "askowner": {
+      const still = staying();
       const made = (await ctx.data.act("room.ask_person", { person: data["person"] })) as { thread: string };
       await ctx.data.act("room.send", { thread: made.thread, text: ASK_FOR_LICENSE });
-      return ctx.onOpen({ kind: "chat", id: made.thread });
+      return still() ? ctx.onOpen({ kind: "chat", id: made.thread }) : undefined;
     }
     case "invited-done":
       delete state.links?.[data["id"] ?? ""];
@@ -824,7 +831,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     go: (id) => ctx.onOpen({ kind: "chat", id }),
     gone: async () => {
       const was = state.view?.thread.id;
+      const still = staying();
       state.threads = (await readThreads()).filter((t) => t.id !== was);
+      if (!still()) return repaint(); // another chat was pressed meanwhile
       const next = pickInitial(state.threads, null);
       if (next) await open(next);
       else ctx.onOpen({ kind: "back" });

@@ -366,6 +366,19 @@ test("the home repair writes the two ruling 99 grants only for an agent whose ho
     [],
     "the agent's grant removed by a person is not put back",
   );
+  // the same folder with a second and a third owner: every right has its own name, short enough for an event (80 characters, with evt_agent_home_ in front)
+  const long = "0123456789abcdef0123456789abcdef";
+  const names = new Set<string>();
+  const log: { type: string; payload: Record<string, unknown> }[] = [];
+  for (const ownerId of ["usr_a", "usr_b", "usr_c"]) {
+    const made = missingAgentHomeEvents({ events: log, agents: [{ id: `agt_${long}`, ownerId, folderId: `fld_${long}` }] });
+    const right = made.filter((e) => e.payload["subject_id"] === ownerId);
+    assert.equal(right.length, 1);
+    assert.ok(`evt_agent_home_${right[0]!.id}`.length <= 80);
+    names.add(right[0]!.id);
+    log.push(...made.map((e) => ({ type: e.type, payload: e.payload })));
+  }
+  assert.equal(names.size, 3);
   // an agent with no folder, or an owner that is not a person, is left alone
   assert.deepEqual(
     missingAgentHomeEvents({

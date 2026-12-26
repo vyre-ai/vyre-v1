@@ -9,6 +9,8 @@ import { elapse, fakeServer, settle } from "../../../../../client/src/connection
 import { createLiveLink, socketBase, socketPath } from "./live.ts";
 import { createRemoteScreenHooks, stableJson } from "./remote-hooks.ts";
 import { openRealSession, targetHash } from "./session.ts";
+import { createLiveProvider } from "../../../../../ui/src/v2/provider/live.ts";
+import { createTestClock } from "../../../../../ui/src/v2/clock.ts";
 import {
   clearStored,
   openVerifiedSession,
@@ -581,6 +583,97 @@ test("session: the person's own action re-reads a side list at once, not after t
   await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
   await wait(250);
   assert.equal(reads - before, 1);
+  s.close();
+});
+
+test("session: a line typed in a terminal reads that terminal again, and none of the lists round the edges", async () => {
+  const read: string[] = [];
+  const list = (cap: string) => () => {
+    read.push(cap);
+    return { body: { data: { items: [] } } };
+  };
+  const gw = sessionGateway({
+    "GET /v1/agents/list": list("agents.list"),
+    "GET /v1/connections/list": list("connections.list"),
+    "GET /v1/terminal/read": list("terminal.read"),
+    "POST /v1/terminal/input": () => ({ body: { data: {} } }),
+  });
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => [
+      ...ROUTES,
+      { method: "GET", path: "/v1/agents/list", cap: "agents.list", v: 1 },
+      { method: "GET", path: "/v1/connections/list", cap: "connections.list", v: 1 },
+      { method: "GET", path: "/v1/terminal/read", cap: "terminal.read", v: 1 },
+      { method: "POST", path: "/v1/terminal/input", cap: "terminal.input", v: 1 },
+    ],
+    screens: async () =>
+      new Map([
+        [
+          "files.list",
+          screen({
+            agents: { cap: "agents.list", input: {}, live: true },
+            connections: { cap: "connections.list", input: {}, live: true },
+            output: { cap: "terminal.read", input: {}, live: true },
+          }),
+        ],
+      ]),
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+  });
+  for (const q of ["agents", "connections", "output"]) s.runtime.screens.query("files.list", q).subscribe(() => undefined);
+  await wait(50);
+  read.length = 0;
+  for (let i = 0; i < 2; i++) {
+    await s.runtime.call("terminal.input", { terminalId: "trm_1", data: "ls\r" });
+    await wait(250);
+  }
+  assert.deepEqual(read, ["terminal.read", "terminal.read"]);
+  s.close();
+});
+
+test("session: a line typed in a terminal leaves the lists of the newer screens alone too, and the person's rights", async () => {
+  const read: string[] = [];
+  const list = (cap: string) => () => {
+    read.push(cap);
+    return { body: { data: { items: [] } } };
+  };
+  const gw = sessionGateway({
+    "POST /v1/identity/whoami": () => {
+      read.push("identity.whoami");
+      return { body: { data: { ...WHOAMI, permissions: ["files.read"] } } };
+    },
+    "GET /v1/agents/list": list("agents.list"),
+    "GET /v1/connections/list": list("connections.list"),
+    "GET /v1/terminal/read": list("terminal.read"),
+    "POST /v1/terminal/input": () => ({ body: { data: {} } }),
+  });
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => [
+      ...ROUTES,
+      { method: "GET", path: "/v1/agents/list", cap: "agents.list", v: 1 },
+      { method: "GET", path: "/v1/connections/list", cap: "connections.list", v: 1 },
+      { method: "GET", path: "/v1/terminal/read", cap: "terminal.read", v: 1 },
+      { method: "POST", path: "/v1/terminal/input", cap: "terminal.input", v: 1 },
+    ],
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+  });
+  const clock = createTestClock();
+  const p = createLiveProvider(s.runtime, { get: { agents: { cap: "agents.list" }, connections: { cap: "connections.list" }, output: { cap: "terminal.read" } } }, clock);
+  for (const q of ["agents", "connections", "output"]) p.watch(q, {}, () => undefined);
+  await wait(600);
+  clock.advance(60_000);
+  read.length = 0;
+  await s.runtime.call("terminal.input", { terminalId: "trm_1", data: "ls\r" });
+  await wait(700);
+  assert.deepEqual(read, ["terminal.read"]);
   s.close();
 });
 

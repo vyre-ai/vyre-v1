@@ -39,10 +39,10 @@ export interface Ui {
   menu: boolean;
   waking: string | null;
   note: string;
-  /** The terminal being taken: its line to type in shows at once, what is typed waits until control is there. */
-  taking: string | null;
-  /** The terminal the Space said yes for: ours, though the news of it may come much later on a slow line. */
-  given: string | null;
+  /** The terminals being taken: the line to type in shows at once, what is typed waits until control is there. */
+  taking: Set<string>;
+  /** What the Space said yes for: ours, though the news of it may come much later on a slow line. */
+  given: Set<string>;
   /** The browser tab the person gave back, until the Space's own answer says so. */
   back: string | null;
   /** The terminals where commands may not have arrived: how many, and whether all of it was typed at a hidden prompt (line.ts). */
@@ -104,10 +104,13 @@ const webTabs = (vw: Vw, t: TabInfo): string => {
   const real = vw.state?.asleep || t.asleep !== undefined || t.page.kind !== "live" ? undefined : vw.real(t.id);
   return real ? real.map((x) => tabHtml(vw, item, x)).join("") : tabHtml(vw, item);
 };
+/** A terminal somebody else opened: nobody but them can type there. */
+export const othersTerm = (t: Item | undefined): boolean => !!t && !t.web && !!t.theirs;
 export const stripHtml = (vw: Vw): string => {
   const s = vw.state!;
+  const hand = othersTerm(vw.cur) ? "" : `<button class="w-ib${s.control ? " on" : ""}" data-a="whand" aria-label="${s.control ? "Give back" : "Take control"}" aria-pressed="${s.control}" title="${s.control ? "Give back" : "Take control"}">${I.hand}</button>`;
   return `<div class="w-strip"><div class="w-tabs"><div class="w-tl" role="tablist" aria-label="Pages and terminals">${s.tabs.map((t) => webTabs(vw, t)).join("")}${s.terms.length ? '<i class="w-sep"></i>' : ""}${s.terms.map((x) => tabHtml(vw, { ...x, web: false })).join("")}</div><span class="w-pl"><button class="w-ib" data-a="wplus" aria-label="New tab or terminal" aria-haspopup="menu" title="New">${I.plus}</button>${menuHtml(vw)}</span></div>
-<div class="w-sa"><button class="w-ib${s.control ? " on" : ""}" data-a="whand" aria-label="${s.control ? "Give back" : "Take control"}" aria-pressed="${s.control}" title="${s.control ? "Give back" : "Take control"}">${I.hand}</button></div></div>`;
+<div class="w-sa">${hand}</div></div>`;
 };
 
 export const pageHtml = (t: TabInfo): string => {
@@ -123,7 +126,7 @@ export const termLinesHtml = (v: TermView | null, control: boolean, running: boo
   return ls.map((l, i) => (l[0] === "p" ? `<div class="g-l"><i>$</i> ${esc(l[1])}` : `<div class="g-l ${l[0]}">${esc(l[1])}`) + (running && !control && i === ls.length - 1 ? cr : "") + "</div>").join("");
 };
 /** The person types in this terminal: they hold it, or are taking it. */
-export const typesIn = (vw: Vw, id: string): boolean => !!vw.state?.control || vw.ui.taking === id;
+export const typesIn = (vw: Vw, id: string): boolean => !!vw.state?.control || vw.ui.taking.has(id);
 const termHtml = (vw: Vw, x: TermInfo): string => {
   const mine = typesIn(vw, x.id);
   const running = x.running && !x.finished;
@@ -145,7 +148,7 @@ export const mainHtml = (vw: Vw): string => {
   const t = vw.cur;
   const cap = capOf(vw, t);
   let inner = "";
-  if (s.asleep) inner = `<div class="w-asleep"><p>Asleep. Wakes when someone needs it.</p><button class="w-btn" data-a="wwake">Wake</button></div>`;
+  if (s.asleep) inner = `<div class="w-asleep"><p>${esc(ui.note || "Asleep. Wakes when someone needs it.")}</p><button class="w-btn" data-a="wwake">Wake</button></div>`;
   else if (!t) inner = '<div class="w-asleep"><p>Nothing is open</p></div>';
   else if (t.web && ui.waking === t.id) inner = `<div class="w-asleep"><p>Asleep since ${esc(t.asleep ?? s.since ?? "")}</p></div>`;
   else if (t.web) {
@@ -155,7 +158,7 @@ export const mainHtml = (vw: Vw): string => {
   <div class="w-ptr" data-ptr></div></div>`;
   } else inner = termHtml(vw, t);
   const showCap = !s.asleep && cap;
-  const capText = s.control ? `<button class="w-ct" data-a="wgive" aria-label="Give back" title="Give back">${esc(cap?.text)}</button>` : `<span class="w-ct">${esc(cap?.text)}</span>`;
+  const capText = s.control ? `<button class="w-ct" data-a="wgive" aria-label="Give back" title="Give back">${esc(cap?.text)}</button>` : `<span class="w-ct" title="${esc(cap?.text)}">${esc(cap?.text)}</span>`;
   return `<div class="w-main" data-main>${inner}${showCap ? `<div class="w-cap" data-cap><span class="w-cf">${face(vw, cap.face, 28, cap.tone)}</span>${capText}<button class="w-ib" data-a="wchat" aria-label="Open the chat" title="Open the chat">${I.chat}</button></div>` : ""}</div>`;
 };
 

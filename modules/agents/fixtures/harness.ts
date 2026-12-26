@@ -136,6 +136,7 @@ export function fakeFiles(clock: { t: number }) {
     "host.hook.call.backup.fresh_start": () => ({ backupId: "bkp_test" }),
     "host.hook.call.chat.fresh_start_clear": () => ({ held: false, ids: [], left: 0 }),
     "host.hook.call.memory.fresh_start_clear": () => ({ held: false, moved: 0, erased: 0 }),
+    "host.hook.call.projects.new_chats": () => ({ done: true }),
     "host.hook.call.search.fresh_start_clear": () => ({ done: true }),
     "host.hook.call.chat.fresh_start": () => ({ chats: 0, channels: 0, messages: 0 }),
     // the Vault's list of what the caller may use, asked before a key is named in an address: no items unless a test says otherwise

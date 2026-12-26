@@ -17,6 +17,17 @@ export function placeNow(app: App): string {
   return f ? `${f.key} ${f.at ?? ""}` : "";
 }
 
+/** Says, later, whether the window in front is still the one that is in front now: what is found late does not open over something else. */
+export function staying(app: App): () => boolean {
+  const front = (): string => {
+    const { panes, focus, wallOver } = app.S.stage;
+    const p = wallOver || focus == null ? undefined : panes[focus];
+    return p ? `${p.key} ${p.at ?? ""}` : "";
+  };
+  const was = front();
+  return () => front() === was;
+}
+
 const drafts = new WeakMap<App, { at: string; words: Map<string, string> }>();
 
 /** Words stay with the place they were typed for, where other people may read them, and are there again on return. */

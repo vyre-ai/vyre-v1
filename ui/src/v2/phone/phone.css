@@ -294,3 +294,9 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 @keyframes ph-dot{0%,100%{opacity:.25}50%{opacity:1}} @media (prefers-reduced-motion:reduce){.v2-phone :is(.livew,.ms-m) .dots i{animation:none}}
 /* a question pinned over the box covers more than the box does: the chat ends above it, so the words being written can be read */
 .v2-phone .at.thr:has(~ .pca.pin){padding-bottom:188px}
+/* words that do not fit wrap, and what a person wrote keeps its lines */
+.v2-phone :is(.ms-t,.ak-q,.ak-mail,.mmsg p){overflow-wrap:anywhere} .v2-phone .ms.me .ms-t{white-space:pre-wrap}
+.v2-phone .nwb{min-width:0} .v2-phone .nwb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .v2-phone .hm-s{flex:none}
+/* a finger needs 44 */
+.v2-phone :is(button.hm-lic,button.nt,.se-h,.pca-go,.w.mm){min-height:44px} .v2-phone .se-h{align-items:center} .v2-phone .hb-b{height:44px;border-radius:22px}
+.v2-phone [data-askcard] :is(.do,.undo){height:44px;padding:0 18px;border-radius:22px;font-size:15px} .v2-phone [data-askcard] :is(.qopt,.qown){min-height:44px;font-size:16px}

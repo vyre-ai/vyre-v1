@@ -5,6 +5,15 @@ import type { Host } from './click.ts';
 export function makeClickMore(h: Host): (e: MouseEvent) => void {
   const { el, D, u, render, view, reloadAsks, send } = h;
   void [view, reloadAsks, send];
+  const openDoor = (to: string): void => {
+    u.door.id = to;
+    u.door.note = '';
+    void h.ctx().data.get('phone.door', { id: to }).then((x) => {
+      if (u.door.id !== to) return; // another page was pressed since
+      D.door = x as Door;
+      render();
+    });
+  };
   return (e: MouseEvent): void => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
       if (!b || !el.contains(b)) return;
@@ -69,12 +78,7 @@ export function makeClickMore(h: Host): (e: MouseEvent) => void {
           const b2 = D.door?.buttons[Number(b.dataset['i'])];
           if (!b2 || !D.door) break;
           if (b2.to) {
-            u.door.id = b2.to;
-            u.door.note = '';
-            void h.ctx().data.get('phone.door', { id: b2.to }).then((x) => {
-              D.door = x as Door;
-              render();
-            });
+            openDoor(b2.to);
           } else if (b2.act) {
             h.ctx().onAction({ type: 'door', act: b2.act, id: D.door.id });
             const says = b2.act === 'newlink' || b2.act === 'newinvite' || b2.act === 'tellme';
@@ -89,12 +93,7 @@ export function makeClickMore(h: Host): (e: MouseEvent) => void {
           break;
         }
         case 'doorlink':
-          u.door.id = b.dataset['to'] ?? 'out';
-          u.door.note = '';
-          void h.ctx().data.get('phone.door', { id: u.door.id }).then((x) => {
-            D.door = x as Door;
-            render();
-          });
+          openDoor(b.dataset['to'] ?? 'out');
           break;
         case 'ptab':
           u.project.tab = (b.dataset['k'] ?? 'overview') as typeof u.project.tab;

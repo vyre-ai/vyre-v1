@@ -78,12 +78,11 @@ test('an agent in search opens your main chat with them, a person their chat wit
   assert.deepEqual(person.acts.map((a) => a.name), ['phone.chatStart']);
 });
 
-test('a waiting task in search opens its question; any other says where it opens', async () => {
+test('a waiting task in search opens its question; any other opens its own page', async () => {
   const waits = host('find', '', { 'phone.asks': { asks: [{ id: 't1' }] } });
   await openHit(waits.h, { kind: 'goal', id: 't1' });
   assert.deepEqual(waits.opened, [{ kind: 'ask', id: 't1' }]);
   const other = host('find', '', { 'phone.asks': { asks: [] } });
   await openHit(other.h, { kind: 'goal', id: 't2' });
-  assert.equal(other.opened.length, 0);
-  assert.match(other.failed[0]!.why, /on a computer/);
+  assert.deepEqual([other.opened, other.failed], [[{ kind: 'goal', id: 't2' }], []]);
 });

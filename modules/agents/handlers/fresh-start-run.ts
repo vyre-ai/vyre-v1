@@ -120,6 +120,8 @@ async function onePass(ctx: AgentsCtx, job: Row): Promise<number> {
     }
     if (step === "log") {
       const ids = (ctx.db.all("SELECT id FROM agents_erase_ids WHERE agentId = ?", LOG_IDS) as Row[]).map((r) => String(r["id"]));
+      // before the log forgets which chats went: a project that lost its chat gets a new one
+      await hook(ctx, "projects.new_chats", { ids });
       await hook(ctx, "search.fresh_start_clear", { ids });
       if (ids.length > 0) await ctx.call?.("host.hook.call.governance.erase_agent", { input: { agentId: ids[0], ids } });
       ctx.db.run("DELETE FROM agents_erase_ids WHERE agentId = ?", LOG_IDS);

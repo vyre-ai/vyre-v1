@@ -1,6 +1,7 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 import { freshStartChat, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
+import { wasOpen } from "./handlers/purge.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onAutomationTrouble, onTimeMissed } from "./handlers/trouble-line.ts";
 import type { TimeMissed, Trouble } from "./handlers/trouble-line.ts";
@@ -193,6 +194,8 @@ export const hostCalls = {
   "chat.fresh_start_clear": (ctx: ChatCtx, i: Parameters<typeof freshStartClearChats>[1]) => freshStartClearChats(ctx, i),
   /** Delete for good (F77): see handlers/erase-agent.ts. */
   "chat.erase_agent": (ctx: ChatCtx, i: Parameters<typeof eraseAgent>[1]) => eraseAgent(ctx, i),
+  /** Was this erased channel open to everybody? See handlers/purge.ts. */
+  "chat.was_open": (ctx: ChatCtx, i: { channelId: string }) => wasOpen(ctx, i),
   /** Is this chat or channel on legal hold? See handlers/holds.ts. */
   "chat.held": (ctx: ChatCtx, i: Parameters<typeof chatHeld>[1]) => chatHeld(ctx, i),
   "chat.owned_by": ownedBy,

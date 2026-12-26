@@ -4,7 +4,7 @@
 import type { App } from "./app.ts";
 import { again, CANNOT_KEEP, deliver, forget, keep, letGo, mainChat, newKey, onArrived, onItsWay, replace, resend, setMainChat, takeOld } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
-import { giveBack, placeNow, speaksTo } from "./box.ts";
+import { giveBack, placeNow, speaksTo, staying } from "./box.ts";
 import { closePane, openPane } from "./stage.ts";
 import type { Pane } from "./stage.ts";
 import { unvisit } from "./nav.ts";
@@ -105,6 +105,7 @@ export function installAsk(app: App): void {
     let name = main?.name ?? "Your agent";
     // the chat opens now, with the words in it: nothing has been asked yet
     if (safe) toChat(e.thread || "new", name);
+    const still = staying(app); // the window in front once the words are in their chat
     let sending = false;
     try {
       if (!main) {
@@ -141,7 +142,7 @@ export function installAsk(app: App): void {
         if (field.value === text) field.value = "";
       }
       if (!main) {
-        toChat(e.thread, name);
+        if (still()) toChat(e.thread, name); // gone elsewhere meanwhile: it is sent, and nothing opens over that
         dropNew();
       }
       const who = await app.get("shell.assistant").catch(() => null);

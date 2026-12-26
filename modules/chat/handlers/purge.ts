@@ -137,11 +137,19 @@ export async function channelErase(ctx: ChatCtx, input: { channelId: string; ide
   leaving([input.channelId, ...seen]); // all of them first: a thread is open by its channel, and a channel by its main thread
   for (const id of seen) dropThread(ctx, id);
   await trashOwned(ctx, made);
+  // a project that loses its chat gets a new one, as open as this was
+  if (ch["visibility"] === "public") ctx.db.run(`INSERT OR IGNORE INTO chat_was_open (channelId) VALUES (?)`, input.channelId);
   ctx.db.run(`DELETE FROM chat_channel WHERE id = ?`, input.channelId);
   ctx.emit("channel.erased", `entity/${input.channelId}`, { channelId: input.channelId });
   // and each of its threads, so the modules that keep data by thread drop it too
   for (const id of seen) ctx.emit("thread.erased", `entity/${id}`, { threadId: id });
   return { erased: true };
+}
+
+/** Could everybody in the company read this channel when it was erased? Told only to the jobs that make a project's new chat (MODULE_PATH_CALL). */
+export function wasOpen(ctx: ChatCtx, input: { channelId: string }): { open: boolean } {
+  ensure(ctx.db);
+  return { open: ctx.db.all(`SELECT 1 FROM chat_was_open WHERE channelId = ?`, input.channelId).length > 0 };
 }
 
 export async function transcriptPurge(

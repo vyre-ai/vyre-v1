@@ -1,5 +1,6 @@
 // What a press or a key does in the Work surface: pick a tab, close, the plus menu, take control and give back, wake, the sign-in sheet, and typing in a terminal under control.
 // Every effect is one `act` through ctx.data; what the surface tells the shell goes out through `emit` and `open`.
+import { othersTerm } from "./html.ts";
 import type { Item, Ui } from "./html.ts";
 import { createLine } from "./line.ts";
 import type { TermLine } from "./line.ts";
@@ -16,7 +17,8 @@ export interface Host {
   project(): string;
   find(id: string): Item | undefined;
   cur(): Item | undefined;
-  act<T>(name: string, input?: Record<string, unknown>): Promise<T | null>;
+  /** Null when it failed. `unlicensed` hears the Space's own words when the reason is a missing license: trying again does not help then. */
+  act<T>(name: string, input?: Record<string, unknown>, unlicensed?: (why: string) => void): Promise<T | null>;
   emit(a: { type: string; [k: string]: unknown }): void;
   open(t: { kind: string; id?: string }): void;
   paint(): void;
@@ -35,54 +37,86 @@ export interface Host {
   reread(): void;
 }
 
+/** A take-over on its way. */
+interface Ask {
+  /** Whether control was given; no, at once, when the person gave back meanwhile. */
+  given: Promise<boolean>;
+  cancelled: boolean;
+  cancel(): void;
+}
+
 export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e: KeyboardEvent): void; takeControl(): Promise<void>; giveBack(): Promise<void>; line: TermLine } {
   const { ui } = h;
-  /** The take-over that is on its way: whether control was given. */
-  let asked: Promise<boolean> | null = null;
+  /** The take-overs on their way, each by its tab or terminal. */
+  const asked = new Map<string, Ask>();
+  /** The last take-over of each, also when it is over: an older one that is answered late leaves it alone. */
+  const newest = new Map<string, Ask>();
   const line = createLine({
     ui,
     box: h.box,
     send: async (term, words) => (await h.act("work.term.input", { term, line: words })) !== null,
-    asked: (term) => (ui.taking === term ? asked : null),
+    asked: (term) => (ui.taking.has(term) ? (asked.get(term)?.given ?? null) : null),
     paint: h.paint,
   });
   async function takeControl(): Promise<void> {
-    if (asked) return;
+    const tab = ui.active ?? "";
+    const x = h.cur();
+    if (asked.has(tab) || othersTerm(x)) return;
     ui.note = "";
     line.clear(ui.active);
-    const x = h.cur();
     const where = h.project();
     // the keyboard goes to the page with the press; what is typed before the Space's yes waits for it
     const live = x?.web ? h.live() : null;
     live?.expect(true);
     if (x && !x.web) {
       // the line to type in is there at once: the news that control is ours comes later, and no letter may be lost until then
-      ui.taking = x.id;
-      ui.given = null;
+      ui.taking.add(x.id);
+      ui.given.delete(x.id);
       h.wantTermFocus();
       h.paint();
     }
-    const answer = h.act<{ pass?: string }>("work.control", { on: true, tab: ui.active ?? undefined });
-    asked = answer.then((r) => r !== null);
-    const ok = await asked;
-    asked = null;
+    let why = "";
+    const answer = h.act<{ pass?: string; elsewhere?: true }>("work.control", { on: true, tab: ui.active ?? undefined }, (w) => (why = w));
+    const yes = answer.then((r) => r !== null && !r.elsewhere);
+    let stop = (): void => {};
+    const stopped = new Promise<boolean>((done) => (stop = () => done(false)));
+    const ask: Ask = {
+      given: Promise.race([yes, stopped]),
+      cancelled: false,
+      cancel() {
+        ask.cancelled = true;
+        live?.expect(false);
+        stop();
+      },
+    };
+    asked.set(tab, ask);
+    newest.set(tab, ask);
+    const ok = await ask.given;
+    if (ask.cancelled) {
+      // given back while the Space was still thinking: a yes that comes now is handed back, and only that one
+      if ((await yes) && newest.get(tab) === ask) await h.act("work.control", { project: where, on: false, tab: tab || undefined, only: true });
+      return;
+    }
+    asked.delete(tab);
     if (where !== h.project()) return;
     if (ok) {
       if (live && live === h.live()) live.take((await answer)?.pass);
-      ui.given = x?.web ? x.id : ui.taking;
+      if (x && (x.web || ui.taking.has(x.id))) ui.given.add(x.id);
       ui.back = null;
       h.emit({ type: "control", id: where });
     } else {
       live?.expect(false);
-      ui.taking = null;
-      ui.note = "You could not take control. Try again.";
+      ui.taking.delete(tab);
+      if (ui.active === tab) ui.note = (await answer)?.elsewhere ? "Someone else is using this terminal." : why || "You could not take control. Try again.";
     }
     h.paint();
     if (ok && x?.web) h.reread();
   }
   const giveBack = async (): Promise<void> => {
-    ui.taking = null;
-    ui.given = null;
+    for (const a of asked.values()) a.cancel();
+    asked.clear();
+    ui.taking.clear();
+    ui.given.clear();
     line.clear(ui.active);
     const x = h.cur();
     const where = h.project();
@@ -105,7 +139,11 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
     if (x.web && x.asleep !== undefined) {
       ui.waking = id;
       h.paint();
-      void h.act("work.wake", { tab: id });
+      void h.act("work.wake", { tab: id }, (why) => {
+        if (ui.active !== id) return;
+        ui.note = why;
+        h.paint();
+      });
       return;
     }
     h.watchTerm();
@@ -166,22 +204,27 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
         const open = x?.web ? x : state.tabs[0];
         if (open?.page.kind === "live") return open.asleep === undefined ? onTabs(open.id, { do: "new" }) : bring(open.id);
         h.paint();
-        void h.act<{ id: string }>("work.new", { kind: "tab" }).then((r) => {
+        let why = "";
+        void h.act<{ id: string }>("work.new", { kind: "tab" }, (w) => (why = w)).then((r) => {
           if (r) ui.active = r.id;
-          else ui.note = "The browser did not open. Try again.";
+          else ui.note = why || "The browser did not open. Try again.";
           h.paint();
         });
         return;
       }
-      case "wnewterm":
+      case "wnewterm": {
         ui.menu = false;
+        ui.note = "";
         h.wantTermFocus();
-        void h.act<{ id: string }>("work.new", { kind: "term" }).then((r) => {
+        let why = "";
+        void h.act<{ id: string }>("work.new", { kind: "term" }, (w) => (why = w)).then((r) => {
           if (r) ui.active = r.id;
+          else ui.note = why || "The terminal did not open. Try again.";
           h.watchTerm();
           h.repaint();
         });
         return;
+      }
       case "whand":
         return void (state.control ? giveBack() : takeControl());
       case "wgive":
@@ -189,7 +232,10 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
       case "wchat":
         return h.open({ kind: "room", id: h.project() });
       case "wwake":
-        void h.act("work.wake", {}).then(() => h.emit({ type: "wake", id: h.project() }));
+        void h.act("work.wake", {}, (why) => {
+          ui.note = why;
+          h.repaint();
+        }).then(() => h.emit({ type: "wake", id: h.project() }));
         return;
       case "wsignin":
         void h.act("work.signin", { tab, how: "here" }).then(() => h.paint());
@@ -207,6 +253,11 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
   const keydown = (e: KeyboardEvent): void => {
     if (h.view() === "list") return;
     const tgt = e.target as HTMLElement;
+    if (tgt.dataset?.["lost"] && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === "Enter")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.key === "Escape" && ui.menu) {
       ui.menu = false;
       return h.paint();

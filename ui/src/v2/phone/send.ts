@@ -14,10 +14,14 @@ export interface SendHost {
   me?(): string;
   /** how many messages of theirs in the chat on screen already say this */
   had?(text: string): number;
+  /** False once the person has gone somewhere else: nothing opens over what they opened since. */
+  still?(): boolean;
   /** This browser cannot keep the words: put them back in the box until they have arrived, and take them out then. */
   unkept?(text: string): void;
   arrived?(text: string): void;
 }
+
+const here = (h: SendHost): boolean => h.still?.() !== false;
 
 const chatOf = (thread: string): string => thread.split(':')[1] ?? '';
 
@@ -95,7 +99,7 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   if (project) {
     const made = await newProjectChat(ctx, project);
     await say(h, `${project}:${made}`, text, first);
-    ctx.onOpen({ kind: 'thread', id: `${project}:${made}` });
+    if (here(h)) ctx.onOpen({ kind: 'thread', id: `${project}:${made}` });
     return;
   }
   const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
@@ -105,7 +109,7 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   const started = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
   if (!started?.threadId) throw new Error('no thread');
   await say(h, `c:${started.threadId}`, text, first);
-  ctx.onOpen({ kind: 'thread', id: `c:${started.threadId}` });
+  if (here(h)) ctx.onOpen({ kind: 'thread', id: `c:${started.threadId}` });
 }
 
 export async function sendWords(h: SendHost, text: string): Promise<void> {
@@ -120,28 +124,32 @@ export async function sendWords(h: SendHost, text: string): Promise<void> {
 /** The plus on a project's page: a new chat that opens, or one line saying why it did not. */
 export async function openNewChat(h: SendHost, project: string): Promise<void> {
   try {
-    h.ctx().onOpen({ kind: 'thread', id: `${project}:${await newProjectChat(h.ctx(), project)}` });
+    const made = await newProjectChat(h.ctx(), project);
+    if (here(h)) h.ctx().onOpen({ kind: 'thread', id: `${project}:${made}` });
   } catch (e) {
+    if (!here(h)) return;
     h.failed('', why(e) === NOT_SENT ? 'A new chat could not be started. Try again.' : why(e));
   }
 }
 
-/** A search result that takes a read before it can open: an agent or a person is your chat with them, a task is its question if it waits for you. Every press ends somewhere or says why not. */
+/** A search result that takes a read before it can open: an agent or a person is your chat with them, a goal is its question if it waits for you, else its own page. Every press ends somewhere or says why not. */
 export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }): Promise<void> {
   const ctx = h.ctx();
   const id = String(hit.id ?? '');
   try {
     if (hit.kind === 'goal') {
       const asks = (await ctx.data.get('phone.asks', {})) as { asks: { id: string }[] } | null;
+      if (!here(h)) return;
       if (asks?.asks.some((a) => a.id === id)) return ctx.onOpen({ kind: 'ask', id });
-      return h.failed('', 'This one opens on a computer for now.');
+      return ctx.onOpen({ kind: 'goal', id });
     }
     const person = hit.kind === 'person';
     // an agent has one main chat with you, and every door opens it
     const made = (await (person ? ctx.data.act('phone.chatStart', { personId: id, key: `phone:open:${id}:${ctx.now()}` }) : ctx.data.act('phone.chatMain', { agentId: id }))) as { threadId?: string } | null;
     if (!made?.threadId) throw new Error('no thread');
-    ctx.onOpen({ kind: 'chat', id: made.threadId });
+    if (here(h)) ctx.onOpen({ kind: 'chat', id: made.threadId });
   } catch (e) {
+    if (!here(h)) return;
     h.failed('', why(e) === NOT_SENT ? 'This could not be opened. Try again.' : why(e));
   }
 }

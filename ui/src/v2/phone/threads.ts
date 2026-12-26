@@ -9,6 +9,7 @@ import { whoName } from "../../../../lib/who.ts";
 import { COPY_ICON } from '../copy-context.ts';
 import { esc } from '../esc.ts';
 import { mdHtml } from '../md.ts';
+import { lookFor } from '../faces/draw.ts';
 import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
 import { I } from './icons.ts';
@@ -21,6 +22,8 @@ const PPL: Record<string, string> = { jordan: 'You', priya: 'Priya', sam: 'Sam' 
 export interface People {
   me: string;
   names: Record<string, string>;
+  /** Agents this person may not call: somebody else's own, or one kept from them. */
+  closed?: string[];
 }
 const NOBODY: People = { me: '', names: {} };
 /** A name for an id, never the id itself. */
@@ -37,7 +40,7 @@ interface Faces {
 }
 /** An agent has a face, a person a picture; with neither available the name's first letter stands in. */
 export const who = (k: string, s: number, state = 'awake', people: People = NOBODY): string => {
-  if (AG[k] || k.startsWith('agt_')) return face(k, s, state);
+  if (AG[k] || k.startsWith('agt_')) return face(lookFor(k, people.names[k]), s, state);
   const p = (globalThis as unknown as { VyFaces?: Faces }).VyFaces?.person;
   return p ? p(k, { size: s }) : `<span class="vf" data-size="${s}" style="--s:${s}px" aria-hidden="true">${E(nameOf(k, people).charAt(0))}</span>`;
 };
@@ -95,12 +98,12 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'settled': {
       const on = !!open['n' + i];
       const has = m.body.length > 0;
-      return `<div class="se${has ? ' has' : ''}${on ? ' on' : ''}"><button class="se-h" data-a="${has ? 'more' : 'none'}" data-key="n${i}" aria-expanded="${on}"><span class="se-i">${who(m.by, 18)}</span><span class="se-t">${E(m.t)}</span><span class="se-m">${E(m.m)}</span>${has ? I.chev : ''}</button>${on && has ? `<div class="se-b">${m.body.map((t) => `<p>${E(t)}</p>`).join('')}</div>` : ''}</div>`;
+      return `<div class="se${has ? ' has' : ''}${on ? ' on' : ''}"><button class="se-h" data-a="${has ? 'more' : 'none'}" data-key="n${i}" aria-expanded="${on}"><span class="se-i">${who(m.by, 18, 'awake', p)}</span><span class="se-t">${E(m.t)}</span><span class="se-m">${E(m.m)}</span>${has ? I.chev : ''}</button>${on && has ? `<div class="se-b">${m.body.map((t) => `<p>${E(t)}</p>`).join('')}</div>` : ''}</div>`;
     }
     case 'pass':
-      return `<div class="ps">${who(m.from, 18)}<span>${E(nameOf(m.from))} passed this to</span>${who(m.to, 18)}<span><b>${E(nameOf(m.to))}</b>, ${E(m.why)}</span></div>`;
+      return `<div class="ps">${who(m.from, 18, 'awake', p)}<span>${E(nameOf(m.from, p))} passed this to</span>${who(m.to, 18, 'awake', p)}<span><b>${E(nameOf(m.to, p))}</b>, ${E(m.why)}</span></div>`;
     case 'subs':
-      return `<div class="ps sb">${who(m.by, 18)}<span>${E(nameOf(m.by))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${'<i></i>'.repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ''}</div>`;
+      return `<div class="ps sb">${who(m.by, 18, 'awake', p)}<span>${E(nameOf(m.by, p))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${'<i></i>'.repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ''}</div>`;
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
@@ -120,7 +123,7 @@ function untouched(t: Thread, p: People, still: boolean): string {
 }
 
 export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false): string {
-  const agent = t.thread.who.find((k) => AG[k] || k.startsWith('agt_'));
+  const agent = t.thread.who.find((k) => (AG[k] || k.startsWith('agt_')) && !p.closed?.includes(k));
   // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
   const last = t.messages.at(-1);
   const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;

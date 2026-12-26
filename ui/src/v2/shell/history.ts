@@ -4,6 +4,7 @@ import { note, step } from "./nav.ts";
 import type { Entry, Vis } from "./nav.ts";
 import { placeOf, targetOf } from "./place.ts";
 import { findProject, known, unlisted } from "./find-project.ts";
+import { staying } from "./box.ts";
 import { focusPane, paneFor, swapIn, toggleWall } from "./stage.ts";
 import type { Pane } from "./stage.ts";
 
@@ -47,7 +48,10 @@ export function installHistory(app: App): void {
       toggleWall(S.stage, true);
       return app.renderStage();
     }
-    if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
+    if (unlisted(t, known(app))) {
+      const still = staying(app);
+      return void findProject(app, t.id!).then((found) => void (still() && (found ? app.go(t) : app.lose())));
+    }
     const p = paneFor(t, known(app));
     if (!p) return app.renderStage();
     const at = S.stage.panes.findIndex((x) => x.key === p.key);

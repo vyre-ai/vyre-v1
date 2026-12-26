@@ -60,6 +60,7 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "settings" && id === "members") return { surface: "team", view: "", id: "" };
   // the people page of Settings, which the Team page calls "team"
   if (kind === "settings" && (t.view === "members" || t.view === "team")) return { surface: "settings", view: "members", id: "" };
+  if (kind === "settings" && id === "ai") return { surface: "settings", view: "ai", id: "" };
   if (kind === "account" || kind === "space" || kind === "settings" || kind === "customize") return { surface: "settings", view: "", id: "" };
   if (kind === "skills") return { surface: "library", view: "", id: "" };
   // no phone screen of their own, and the desktop's fit a narrow window: they open over it too

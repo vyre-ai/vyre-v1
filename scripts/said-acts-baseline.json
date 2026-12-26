@@ -76,9 +76,7 @@
     "phone.mailUnleave",
     "phone.setSetting",
     "phone.settingsAct",
-    "phone.signOut",
-    "phone.switchSpace",
-    "phone.undoDone"
+    "phone.switchSpace"
   ],
   "settings": [
     "settings.clipboard",

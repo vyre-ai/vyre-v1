@@ -129,6 +129,7 @@ export async function world(
         image: o.realBrowser,
         user: { uid: 10001, gid: 10001 },
         startTimeoutMs: 90_000,
+        channel: true, // as the product makes it (modules/computers/impl.ts)
       })
     : null;
   bindSpaceBrowser(real ?? browserd.sb);

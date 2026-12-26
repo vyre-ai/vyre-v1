@@ -19,7 +19,7 @@ import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, res
 import type { JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
 import { createMemoryMessages, createMemoryWaits } from "./stores.ts";
-import type { MessageStore, WaitStore } from "./stores.ts";
+import type { MessageStore, WaitRow, WaitStore } from "./stores.ts";
 import { PRIORITY_INTERRUPT } from "./queue.ts";
 import { preview, withMode } from "./lead.ts";
 import type {
@@ -439,6 +439,8 @@ export interface TurnEngine {
   parkedOn(taskId: string): boolean;
   /** A question the turn parked on was answered or withdrawn: the wait is over. The answer itself wakes the agent as a message (chat tellAgent), so nothing is queued here. False when no turn waits on it. */
   release(blockId: string): boolean;
+  /** Stop a turn that is parked on a held call and take its card back. False when this turn waits on nothing. */
+  stopParked(threadId: string, turnId: string, reason: string): boolean;
   /** Turns parked on a held tool call in this thread. */
   /** How many wake causes wait for their turn to start (a test hook: a dropped wake leaves none). */
   pendingWakeCauses(): number;
@@ -980,6 +982,27 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         .map((m) => m.author.id),
     );
     askedAll.set(st.thread.id, new Set(r.responders.filter((a) => !answered.has(a))));
+  }
+
+  /** A turn parked on a held call is over: its wait goes, and everyone who follows the turn hears that it was stopped (its record, its routine run, and with takeCard the card it waited on). */
+  function letGo(st: ThreadState, w: WaitRow, reason: string, by: StoppedBy | undefined, takeCard: boolean): void {
+    waits.remove(w.taskId);
+    const row = turnRows.find((t) => t.id === w.turnId);
+    if (row && row.state === "waiting") {
+      row.state = "cancelled";
+      row.endedAt = now();
+    }
+    emit({
+      type: "turn.cancelled",
+      threadId: st.thread.id,
+      turnId: w.turnId,
+      agentId: w.agentId,
+      reason,
+      ...(by ? { stoppedBy: by } : {}),
+      asker: w.asker,
+      ...(row ? { qseq: row.qseq } : {}),
+      ...(takeCard ? { heldTaskId: w.taskId } : {}),
+    });
   }
 
   /** Cancel the queued rows that would answer one message. Returns how many. */
@@ -2598,17 +2621,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         for (const w of waits.open(threadId)) {
           if (only !== undefined && w.agentId !== only) continue;
           if (!mineOnly(w.asker)) continue;
-          waits.remove(w.taskId);
-          const row = turnRows.find((t) => t.id === w.turnId);
-          if (row && row.state === "waiting") {
-            row.state = "cancelled";
-            row.endedAt = now();
-          }
+          // a person's Stop is pressed (by is set): the card goes back with the turn. An update or a move ends the wait and leaves the card
+          letGo(st, w, o?.reason ?? "stop", o?.by, o?.by !== undefined);
           released.push({ turnId: w.turnId, agentId: w.agentId, taskId: w.taskId });
         }
       }
       await Promise.all(hit.map((r) => cancelRunning(st, r, o?.reason ?? "stop", o?.by)));
       return { stopped, released, dropped, ...(early.length > 0 ? { starting: early.length } : {}) };
+    },
+    stopParked(threadId, turnId, reason) {
+      const st = need(threadId);
+      const w = waits.open(threadId).find((x) => x.turnId === turnId && x.resolution === null);
+      if (!w) return false;
+      letGo(st, w, reason, undefined, true);
+      return true;
     },
     dropQueued(threadId, messageId) {
       need(threadId);
@@ -2703,6 +2729,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         queue.setState(w.threadId, item.qseq, "cancelled");
         return null;
       }
+      emit({ type: "wake.queued", threadId: w.threadId, turnId: w.turnId, qseq: item.qseq });
       kick(st);
       return item.qseq;
     },

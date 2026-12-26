@@ -89,6 +89,14 @@ window.__boot = (o = {}) => {
 window.__calls = () => (cur ? cur.calls() : []);
 const listeners = new Set<() => void>();
 const changes = { subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)) };
+/** One call to the test Space. An error loses its code on the way out of the test, so a refusal comes as an answer and is thrown here. */
+const asked = async (cap: string, input: unknown): Promise<unknown> => {
+  const r = await window.__call(cap, input);
+  const no = (r as { refusal?: { code: string; message: string } } | null)?.refusal;
+  if (no) throw Object.assign(new Error(no.message), { code: no.code });
+  return r;
+};
+
 window.__bootLive = (o) => {
   if (cur) {
     cur.stop();
@@ -105,7 +113,7 @@ window.__bootLive = (o) => {
   document.body.appendChild(host);
   window.__fire = () => listeners.forEach((l) => l());
   // one runtime for every live mount of this page, as in the app, where it outlives the surface
-  const client = workClient({ call: (c, i) => window.__call(c, i), changes }, o.me ? { me: o.me } : {});
+  const client = workClient({ call: asked, changes }, o.me ? { me: o.me } : {});
   const sample = createSample();
   const s = mount(host, {
     view: "work",

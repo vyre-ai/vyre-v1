@@ -72,7 +72,10 @@ async function stopSidecar(r: Running, dataDir: string): Promise<void> {
     await Promise.race([
       done,
       new Promise<void>((_, reject) =>
-        setTimeout(() => reject(new Error("authenticated HTTP stop did not let vyred exit naturally")), 5000),
+        setTimeout(
+          () => reject(new Error(`authenticated HTTP stop did not let vyred exit naturally in 5 s:\n${r.out().slice(-4000)}`)),
+          5000,
+        ),
       ),
     ]);
   } finally {

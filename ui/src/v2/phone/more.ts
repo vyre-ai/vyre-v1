@@ -1,5 +1,5 @@
 // "More" on a phone: the same list as a window's on a computer (../more.ts), put at the right of a phone screen's head.
-import { hasMore, moreHtml, newPlace } from '../more.ts';
+import { moreHtml, newPlace } from '../more.ts';
 import type { MoreWindow } from '../more.ts';
 import { openOld } from '../older.ts';
 import type { Older, OlderId } from '../older.ts';
@@ -15,9 +15,10 @@ export function phoneWindow(view: string, id: string, projectId = ''): MoreWindo
   return real ? { kind: 'room', surface: 'room', projectId: real } : null;
 }
 
-/** Puts the button, and the menu it opens, into `bar`. Nothing when this person has nothing behind it. */
+/** Puts the button, and the menu it opens, into `bar`. Nothing when this person can open nothing behind it on a phone. */
 export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined, go: (kind: string) => void): void {
-  if (!hasMore(w, older)) return;
+  // what only a computer can open is no reason for a button here
+  if (!moreHtml(w, older, 0, 0).includes('role="menuitem"')) return;
   const doc = bar.ownerDocument;
   const button = doc.createElement('button');
   button.type = 'button';

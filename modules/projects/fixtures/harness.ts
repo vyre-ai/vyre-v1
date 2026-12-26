@@ -78,6 +78,8 @@ export function fakeWorld(clock: { t: number }) {
     ["contact", { key: "contact", title: "Contact" }],
   ]);
   const down = new Set<string>();
+  /** The erased chats that everybody in the company could read. */
+  const wasOpen = new Set<string>();
   /** access.audience_set refuses the follows branch (a caller without Manage on the folder). */
   /** Files folders closed to the people added (what access.folder_narrow does). */
   const closed = new Set<string>();
@@ -98,6 +100,18 @@ export function fakeWorld(clock: { t: number }) {
     const out = make();
     if (k) keys.set(k, out);
     return out;
+  };
+  const asked = new Map<string, string>();
+  const sameAsked = (o: { idempotencyKey?: string } | undefined, i: unknown): undefined => {
+    if (!o?.idempotencyKey) return undefined;
+    const now = JSON.stringify(i);
+    if ((asked.get(o.idempotencyKey) ?? now) !== now) fail("validation.idempotency_conflict", "That key was already used with different input.");
+    asked.set(o.idempotencyKey, now);
+    return undefined;
+  };
+  const freeName = (name: string, mine?: string): void => {
+    if ([...channels.values()].some((c) => c.name === name && c.channelId !== mine))
+      throw Object.assign(new Error("taken"), { error: { code: "validation.bad_input", message: "A channel with that name already exists.", details: { name } } });
   };
   const taskRow = (t: FakeTask) => ({
     id: t.id,
@@ -259,7 +273,10 @@ export function fakeWorld(clock: { t: number }) {
         ? fail("validation.not_found", "no such file")
         : { file: { fileId: i.fileId, name: "x.pdf" } },
     "channels.create": (i, o) =>
+      sameAsked(o, i) ??
       keyed(o, "cc", () => {
+        freeName(i.name);
+        if (i.recordId && [...channels.values()].some((c) => c.recordId === i.recordId)) fail("validation.bad_input", "That record already has a channel.");
         const channelId = next("chn");
         const c = {
           channelId,
@@ -270,9 +287,16 @@ export function fakeWorld(clock: { t: number }) {
           ...(i.recordId ? { recordId: i.recordId } : {}),
         };
         channels.set(channelId, c);
+        channelPeople.set(channelId, new Set([...(i.memberIds ?? []), ...(i.agentIds ?? [])]));
         return { channel: c };
       }),
+    "host.hook.call.chat.was_open": (i) => ({ open: wasOpen.has(i.input.channelId) }),
     "channels.get": (i) => ({ channel: channels.get(i.channelId) ?? fail("validation.not_found", "no such channel") }),
+    "channels.update": (i) => {
+      freeName(i.name, i.channelId);
+      channels.get(i.channelId)!.name = i.name;
+      return { channel: channels.get(i.channelId) };
+    },
     "channels.members.add": (i) => {
       const set = channelPeople.get(i.channelId) ?? new Set<string>();
       for (const id of i.personIds as string[]) set.add(id);
@@ -442,6 +466,7 @@ export function fakeWorld(clock: { t: number }) {
     handlers,
     root,
     down,
+    wasOpen,
     refuse,
     closed,
     follows,

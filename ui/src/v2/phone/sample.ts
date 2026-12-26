@@ -375,7 +375,6 @@ export const sample: SampleSet = {
     h.invalidate();
     return { ok: true };
   },
-  'phone.signOut': { ok: true },
   // the sample company's own name, as the host would give it
   'session.space': { name: 'Northwind' },
   // words typed on Home start a chat with the Assistant

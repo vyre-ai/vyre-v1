@@ -8,7 +8,7 @@ import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
 import { newPlace } from "../more.ts";
 import { OLD_SECTIONS } from "./panels.ts";
-import { speaksTo } from "./box.ts";
+import { speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
 import { closePane, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
@@ -55,8 +55,14 @@ export function installActions(app: App): Actions {
     if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
     if (t.kind === "home") return app.goPlace("");
     /* a task has no window of its own: it opens where it is worked on */
-    if (t.kind === "task" && t.id) return void app.get("shell.task", { taskId: t.id }).then((o) => app.go(o ?? { kind: "tasks", id: t.id as string }), () => app.lose());
-    if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
+    if (t.kind === "task" && t.id) {
+      const still = staying(app);
+      return void app.get("shell.task", { taskId: t.id }).then((o) => void (still() && app.go(o ?? { kind: "tasks", id: t.id as string })), () => void (still() && app.lose()));
+    }
+    if (unlisted(t, known(app))) {
+      const still = staying(app);
+      return void findProject(app, t.id!).then((found) => void (still() && (found ? app.go(t) : app.lose())));
+    }
     const p = paneFor(t, known(app));
     if (!p) return;
     S.lost = "";
@@ -79,27 +85,32 @@ export function installActions(app: App): Actions {
     toggleWall(S.stage, true);
     app.render();
   };
+  /** A press with no line of its own: what the server refused is said above the bar. */
+  const said = (name: Parameters<App["tell"]>[0], input?: unknown): Promise<boolean> =>
+    app.tell(name, input).then((why) => (why === null ? true : (notice(app, why), false)));
   app.setAway = (on) => {
     S.menu = null;
     if (on) {
-      void app.tell("shell.away", { on });
+      void said("shell.away", { on }).then((ok) => {
+        if (!ok) ((S.awayOn = null), app.renderTop());
+      });
       S.awayOn = hhmm(ctx.now());
       S.catchup = null;
       app.renderTop();
       app.renderLayers();
       return;
     }
+    const since = S.awayOn;
     S.awayOn = null;
     /* back: the server lets what waited through and writes the catch-up (shell.away.clear); then one catch-up is read, which goes when it is read */
-    void app
-      .tell("shell.away.clear")
-      .then(() => app.get("shell.catchup"))
-      .then((c) => {
-        S.catchup = { id: c?.id, asks: c && c.asks.length ? c.asks : S.asks, did: c?.did ?? [], changed: c?.changed ?? [] };
-        S.tray = true;
-        app.renderTop();
-        app.renderLayers();
-      });
+    void said("shell.away.clear").then(async (ok) => {
+      if (!ok) return void ((S.awayOn = since), app.renderTop());
+      const c = await app.get("shell.catchup");
+      S.catchup = { id: c?.id, asks: c && c.asks.length ? c.asks : S.asks, did: c?.did ?? [], changed: c?.changed ?? [] };
+      S.tray = true;
+      app.renderTop();
+      app.renderLayers();
+    });
   };
   app.spend = async () => {
     /* one answer for every card. When the spend log cannot answer, the goals' own figures stay; a project it does not name has spent nothing, which is shown as nothing (L59) */
@@ -276,7 +287,7 @@ export function installActions(app: App): Actions {
   };
   /* with an agent: your one main chat, which the product finds or makes. With a person: your one direct chat */
   let opens = 0;
-  const openChat = async (h: Pick<Hit, "kind" | "id" | "title">): Promise<void> => {
+  const openChat = async (h: Pick<Hit, "kind" | "id" | "title">, still = staying(app)): Promise<void> => {
     let threadId: string | undefined;
     try {
       const got = h.kind === "person" ? await app.ctx.data.act("shell.chat.start", { personId: h.id, key: `open:${h.id}:${app.ctx.now()}:${++opens}` }) : await app.ctx.data.act("shell.chat.main", { agentId: h.id });
@@ -285,7 +296,7 @@ export function installActions(app: App): Actions {
     } catch (e) {
       return notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
     }
-    app.go({ kind: "chat", id: threadId, title: h.title });
+    if (still()) app.go({ kind: "chat", id: threadId, title: h.title });
   };
   /* the key stays with the name, so a second press after a lost answer makes no second project */
   let projectKey = { name: "", key: "" };
@@ -294,6 +305,7 @@ export function installActions(app: App): Actions {
     if (!n || n.busy) return;
     if (projectKey.name !== n.name.trim()) projectKey = { name: n.name.trim(), key: `first-project:${app.ctx.now()}` };
     S.naming = { ...n, busy: true, error: "" };
+    const still = staying(app);
     app.renderWall();
     try {
       const { projectId } = await startProject(app.ctx.data, n.name, projectKey.key);
@@ -301,7 +313,7 @@ export function installActions(app: App): Actions {
       await app.load();
       if (projectId) {
         if (unlisted({ kind: "project", id: projectId }, known(app))) remember(app, projectId, n.name.trim());
-        app.go({ kind: "project", id: projectId });
+        if (still()) app.go({ kind: "project", id: projectId });
       }
     } catch (e) {
       S.naming = { ...n, busy: false, error: (e as { sentence?: string }).sentence ?? "Couldn't start the project. Try again." };
@@ -351,7 +363,7 @@ export function installActions(app: App): Actions {
 
   const addScreen = (): void => {
     S.screens.push({ name: "Screen " + (S.screens.length + 1), items: [] } satisfies Screen);
-    void app.tell("shell.screens.save", S.screens);
+    void said("shell.screens.save", S.screens);
     app.renderWall();
     goScreen(S.screens.length - 1, true);
   };
@@ -370,7 +382,8 @@ export function installActions(app: App): Actions {
       }
       if (b.dataset["key"] !== "meet_assistant") return app.go(t.open);
       /* which chat is theirs is the product's to say: there is none with the id "assistant" */
-      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }) : notice(app, NO_AGENT_LINE)));
+      const still = staying(app);
+      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }, still) : notice(app, NO_AGENT_LINE)));
     },
     /* the three presses of an empty Home */
     begin: (b) => {
@@ -394,17 +407,18 @@ export function installActions(app: App): Actions {
     },
     "ask-owner": (b) => {
       const person = b.dataset["id"] ?? "";
+      const still = staying(app);
       b.setAttribute("disabled", "");
       void (async () => {
         const made = (await app.ctx.data.act("shell.chat.start", { personId: person, key: `ask:${person}:${app.ctx.now()}` })) as { threadId: string };
         await app.ctx.data.act("shell.chat.ask_license", { thread: made.threadId });
-        app.go({ kind: "chat", id: made.threadId });
+        if (still()) app.go({ kind: "chat", id: made.threadId });
       })().catch(() => b.removeAttribute("disabled"));
     },
     "ck-hide": () => {
       S.checklist = null;
       app.renderWall();
-      void app.tell("shell.checklist.dismiss");
+      void said("shell.checklist.dismiss");
     },
     plus: () => void app.attach.pick(),
     "drop-file": (b) => app.attach.drop(Number(b.dataset["k"])),
@@ -420,6 +434,10 @@ export function installActions(app: App): Actions {
       const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
       if (ask?.link) {
         window.open(ask.link, "_blank", "noopener");
+        return;
+      }
+      if (ask?.opens) {
+        app.go(ask.opens);
         return;
       }
       const pick = b.dataset["pick"];
@@ -537,7 +555,9 @@ export function installActions(app: App): Actions {
       if (typeof S.menu === "object" && S.menu !== null && "unread" in S.menu) return app.closeLayers();
       const at = b.getBoundingClientRect();
       const base = app.root.getBoundingClientRect();
+      const still = staying(app);
       void app.get("shell.unread").then((rows) => {
+        if (!still()) return; /* another window was opened while the list was on its way */
         app.closeLayers();
         if (!rows?.length) return app.go({ kind: "mail" });
         S.menu = { unread: { rows, x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y: at.bottom - base.top + 6 } };
@@ -566,7 +586,7 @@ export function installActions(app: App): Actions {
         ctx.onAction({ type: "open-space", id, address: to.address });
         return app.renderTop();
       }
-      void app.tell("shell.space.switch", { id }).then(resetSpace);
+      void said("shell.space.switch", { id }).then((ok) => ok && resetSpace());
     },
     "space-add": () => {
       app.closeLayers();
@@ -610,7 +630,8 @@ export function installActions(app: App): Actions {
     undo: (b) => {
       const id = b.dataset["id"];
       if (!id) return;
-      void app.tell("shell.undo", { id }).then(async () => {
+      void said("shell.undo", { id }).then(async (ok) => {
+        if (ok) S.undone.add(id);
         const c: CatchUp | null = await app.get("shell.catchup");
         if (c) S.catchup = c;
         app.renderLayers();

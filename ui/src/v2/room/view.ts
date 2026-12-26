@@ -7,6 +7,7 @@ import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
+import { lookFor } from "../faces/draw.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
@@ -182,8 +183,7 @@ export const firstName = (s: CardState, id: string): string => {
 const FACE_PX = [16, 20, 24, 28, 32, 44];
 const nearestPx = (n: number): number => FACE_PX.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
 
-/** Which look an id is drawn with: the default Assistant always has its one fixed mark, whatever its id. */
-const lookOf = (s: CardState, id: string): string => (s.people.get(id)?.name.trim().toLowerCase() === "assistant" ? "assistant" : id);
+const lookOf = (s: CardState, id: string): string => lookFor(id, s.people.get(id)?.name);
 
 /** An agent's face. The shared faces module draws it when the room is mounted; the initial is what shows without it. */
 export function face(s: CardState, id: string, size = 28, extra = ""): VNode {

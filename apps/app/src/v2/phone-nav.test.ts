@@ -70,7 +70,11 @@ test("an agent or a person pressed anywhere leads to your chat with them", () =>
 
 test("Team in the account sheet opens the team page, where an agent is made", () => {
   assert.deepEqual(phoneTarget({ kind: "settings", id: "members" }), { surface: "team", view: "", id: "" });
-  assert.equal(phoneTarget({ kind: "settings", id: "ai" }) !== null, true);
+});
+
+test("AI accounts, in the account sheet and under an answer that failed, opens AI accounts and not the first page of Settings", () => {
+  assert.deepEqual(phoneTarget({ kind: "settings", id: "ai" }), phoneTarget({ kind: "ai" }));
+  assert.notDeepEqual(phoneTarget({ kind: "settings", id: "ai" }), phoneTarget({ kind: "settings" }));
 });
 
 test("the people page of Settings opens on the people, from your list and from the Team page's invite", () => {

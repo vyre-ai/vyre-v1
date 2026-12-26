@@ -41,8 +41,8 @@ export async function compactNow(data: SurfaceData, state: RoomState, redraw: ()
     running.delete(thread);
     redraw();
   }
-  // the words stay in the box when it was refused, and are cleared once it has been done
-  if (state.typed) delete state.typed[keptFor(thread)];
+  // the words stay in the box when it was refused, and are cleared once it has been done, unless more was typed meanwhile
+  if (state.typed && (state.typed[keptFor(thread)] ?? "").trim() === keep) delete state.typed[keptFor(thread)];
   await readFull(data, state, redraw);
 }
 

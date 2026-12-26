@@ -3,7 +3,7 @@
 // by that source: Lead manage, Member edit, Reviewer and Guest view.
 // DECISION: the Overview's recent decisions and linked records come from modules this one does not call yet; both lists are empty until those modules offer a read, never made up.
 // DECISION: a read-only link is a token the host serves at /share/project/<token>; it lives in projects_share until it expires or is revoked.
-import { chatNameOf, folderNameOf } from "./names.ts";
+import { chatNameOf, folderNameOf, nameTaken } from "./names.ts";
 import {
   isoOf,
   msOf,
@@ -180,6 +180,9 @@ async function tasksOrNone(ctx: ProjectsCtx, p: Project): Promise<TaskView[]> {
 
 // ---- people ----
 
+/** The project as it stands now. Read it in the queue: while a call waited there, the project may have got a new chat, and the role belongs on that one. */
+const asItIs = (ctx: ProjectsCtx, p: Project): Project => projectBy(ctx.db, p.projectId) ?? p;
+
 /** Give a principal a role: the previous grants of that source go, the new ones are written on the project, its folder and its channel. */
 export function applyRole(
   ctx: ProjectsCtx,
@@ -189,7 +192,7 @@ export function applyRole(
   announce = true,
   deferProject = false,
 ): Promise<{ member: Member; previous?: Role }> {
-  return oneAtATime(ctx, p.projectId, () => applyRoleNow(ctx, p, principal, role, announce, deferProject));
+  return oneAtATime(ctx, p.projectId, () => applyRoleNow(ctx, asItIs(ctx, p), principal, role, announce, deferProject));
 }
 async function applyRoleNow(
   ctx: ProjectsCtx,
@@ -290,7 +293,7 @@ async function replaceRole(
  * One role grant. A person's own assistant holds at most Edit on what it makes, so it cannot hand out Manage, but the person who made the project already owns its folder and its channel and
  * holds Manage through that. A grant the owner does not need is skipped for the owner, never an error: making a project is all or nothing, and the maker is not the one to be refused.
  */
-async function shareRole(
+export async function shareRole(
   ctx: ProjectsCtx,
   p: Project,
   r: { type: string; id: string },
@@ -388,7 +391,7 @@ export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> 
 
 /** Take a principal off a project: its grants of this project go, the lead field is cleared if it was the lead, and the project says so. */
 export function removeMember(ctx: ProjectsCtx, p: Project, m: Member): Promise<void> {
-  return oneAtATime(ctx, p.projectId, () => removeMemberNow(ctx, p, m));
+  return oneAtATime(ctx, p.projectId, () => removeMemberNow(ctx, asItIs(ctx, p), m));
 }
 async function removeMemberNow(ctx: ProjectsCtx, p: Project, asked: Member): Promise<void> {
   const m = memberOf(ctx.db, p.projectId, asked.principal) ?? asked; // the role as it stands now, in the queue (a change may have run while this waited)
@@ -449,7 +452,7 @@ export function removeIfMember(
   return oneAtATime(ctx, p.projectId, async () => {
     const m = memberOf(ctx.db, p.projectId, principal);
     if (!m || (only && !only(m))) return false;
-    await removeMemberNow(ctx, p, m);
+    await removeMemberNow(ctx, asItIs(ctx, p), m);
     return true;
   });
 }
@@ -622,11 +625,11 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
   let threadId = o.channel?.threadId;
   if (!channelId) {
     const ids = [...members.keys()];
-    const ch = await call<{ channel?: { channelId?: string; mainThreadId?: string } }>(
+    const make = (name: string, key: string) => call<{ channel?: { channelId?: string; mainThreadId?: string } }>(
       ctx,
       "channels.create",
       {
-        name: chatNameOf(o.title),
+        name,
         visibility: "invite",
         recordId,
         folderId,
@@ -635,8 +638,12 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
         // the first AI teammate leads, so a plain message is answered (a channel's listeners wait to be named). Without one nobody leads, and each writer's own Assistant answers (modules/chat/handlers/no-lead.ts)
         ...(ids.some((i) => i.startsWith("agt_")) ? { leadAgentId: ids.find((i) => i.startsWith("agt_")) } : {}),
       },
-      { idempotencyKey: `prj-channel:${o.key}` },
+      { idempotencyKey: key },
     );
+    const ch = await make(chatNameOf(o.title), `prj-channel:${o.key}`).catch((e: unknown) => {
+      if (!nameTaken(e)) throw e;
+      return make(chatNameOf(o.title, recordId.slice(-4)), `prj-channel:${o.key}:apart`);
+    });
     channelId = ch.channel?.channelId;
     threadId = ch.channel?.mainThreadId;
     if (!channelId) raise(ctx, "internal.unexpected", "The project channel was not created.");

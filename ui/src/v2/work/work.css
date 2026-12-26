@@ -144,3 +144,4 @@
 .v2-work .w-live-c{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .v2-work .w-live-n{position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:var(--w-bar);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);font-size:13px;color:var(--ink2);z-index:4}
 .v2-work .w-live:focus-visible{outline:2px solid var(--act);outline-offset:-2px}
+.v2-work .g-term[data-lost]{outline:none}

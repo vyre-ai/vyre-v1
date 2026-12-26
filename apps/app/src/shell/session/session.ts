@@ -1,4 +1,4 @@
-import { QUIET_MS, createChatHold, isOwnAction } from "./quiet-reads.ts";
+import { QUIET_MS, createChatHold, isOwnAction, isTyping } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { createSharedReads } from "./shared-reads.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
@@ -418,16 +418,18 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     refused: refusedBySpace,
   });
   hooks.onInvalidate(() => shared.drop());
-  const stopPerms = livePerms ? hooks.onInvalidate(rereadPerms) : (): void => undefined;
+  const stopPerms = livePerms ? hooks.onInvalidate((_work, _now, typed) => (typed ? undefined : rereadPerms())) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
   // a tick asks for ONE round of re-reads, started once the round in flight is over and its short wait has passed, however many ticks came meanwhile (round-coalesce.ts)
   const reread = (urgent = false): void => {
     // a round is only about work when every tick in it was
     const now = urgent || ownAction;
     const work = !now && !moreThanWork;
+    const typed = work && !moreThanTyping;
     moreThanWork = false;
+    moreThanTyping = false;
     ownAction = false;
-    if (!closed) hooks.invalidate(now ? { now } : work ? { work } : undefined);
+    if (!closed) hooks.invalidate(now ? { now } : work ? { work, typed } : undefined);
   };
   const rounds = createRoundCoalescer({
     run: () => reread(),
@@ -438,10 +440,12 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     page: { busy: () => hooks.pageBusy(), onIdle: (f) => hooks.onPageIdle(f), holdMs: PAGE_FIRST_MS },
   });
   let moreThanWork = false;
+  let moreThanTyping = false;
   // the person did something: the next round reads the side lists too, without their wait (quiet-reads.ts)
   let ownAction = false;
-  const refresh = (_seq?: number, work?: boolean): void => {
+  const refresh = (_seq?: number, work?: boolean, typing = false): void => {
     if (!work) moreThanWork = true;
+    if (!typing) moreThanTyping = true;
     shared.drop();
     if (!closed) rounds.tick();
   };
@@ -520,7 +524,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     if (!reads?.has(cap)) {
       shared.drop();
       if (reads !== null && isOwnAction(cap)) ownAction = true;
-      /^automations\.(create|templates\.use|promote|make_personal_copy)$/.test(cap) ? reread(true) : refresh();
+      /^automations\.(create|templates\.use|promote|make_personal_copy)$/.test(cap) ? reread(true) : refresh(undefined, isTyping(cap), isTyping(cap));
     }
     return r;
   };

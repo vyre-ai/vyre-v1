@@ -70,7 +70,7 @@ test('your picture opens a small list under it: your agents, the team, settings;
   await me.click();
   assert.equal(await me.getAttribute('aria-expanded'), 'true');
   const rows = await p.getByRole('menuitem').allInnerTexts();
-  assert.deepEqual(rows.filter((x) => x !== 'Mail'), ['New project', 'Your agents', 'Team', 'Settings', 'Report a problem']);
+  assert.deepEqual(rows.filter((x) => x !== 'Mail'), ['New project', 'Your agents', 'Team', 'Settings', 'Account', 'Report a problem']);
   const [at, list] = [await me.boundingBox(), await p.getByRole('menu').boundingBox()];
   assert.ok(at && list && list.y >= at.y + at.height - 4 && list.x >= 0 && Math.abs(list.x + list.width - (at.x + at.width)) < 12, 'under the picture, on screen');
   await p.mouse.click(20, 700);
@@ -81,6 +81,16 @@ test('your picture opens a small list under it: your agents, the team, settings;
   await me.click();
   await p.getByRole('menuitem', { name: 'Settings' }).click();
   assert.deepEqual(await opened(p), [{ kind: 'settings', view: 'members' }, { kind: 'settings' }]);
+  await p.close();
+});
+
+// sign out, Away and your Spaces are on the account sheet: without this line nothing opens it
+test('Account under your initial opens the account sheet', async () => {
+  const p = await boot();
+  await p.locator('button[aria-label=You]').click();
+  await p.getByRole('menuitem', { name: 'Account' }).click();
+  assert.equal(await p.getByRole('menu').count(), 0);
+  assert.deepEqual(await opened(p), [{ kind: 'spaces' }]);
   await p.close();
 });
 

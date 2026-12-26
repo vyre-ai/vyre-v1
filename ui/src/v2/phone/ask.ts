@@ -82,7 +82,7 @@ export function viewAsk(d: Asks, u: AskUi): string {
     : a.start
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
     : a.open
-    ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>`
+    ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}`
     : a.only
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.only.label)}</button>`
     : a.reply === 'only'

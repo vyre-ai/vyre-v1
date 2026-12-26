@@ -38,7 +38,7 @@ export const CHECK_STEPS: Record<string, { text: string; open: { kind: string; i
   enter_license: { text: "Enter your license code in Settings, under General. No agent works without one.", open: { kind: "settings", view: "general" } },
   // its words are the license's own, with the day and how long is left: they come from home.checklist
   license_grace: { text: "", open: { kind: "settings", view: "general" } },
-  connect_ai_account: { text: "Connect an AI account. Nothing else works without one.", open: { kind: "ai" } },
+  connect_ai_account: { text: "Connect an AI account. Your agents need one to work.", open: { kind: "ai" } },
   meet_assistant: { text: "Meet your agent and say what you want done.", open: { kind: "chat", id: "assistant", title: "Your agent" } },
   open_first_project: { text: "Open your first project.", open: { kind: "goal", view: "new" } },
   invite_someone: { text: "Invite someone to your company.", open: { kind: "settings", view: "team" } },

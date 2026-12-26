@@ -26,6 +26,7 @@ test("what the app writes by itself is not the person's own action", () => {
   assert.equal(isOwnAction("projects.create"), true);
   assert.equal(isOwnAction("threads.mark_read"), false);
   assert.equal(isOwnAction("devices.touch"), false);
+  assert.equal(isOwnAction("terminal.input"), false);
 });
 
 test("a message sent or a chat opened asks the open chat again, and Home's lists only when their quiet time is up", async () => {
@@ -49,5 +50,24 @@ test("a message sent or a chat opened asks the open chat again, and Home's lists
   hooks.invalidate({ now: true }); // any other press of the person's own is still read at once
   await settle();
   assert.deepEqual(read.sort(), ["chat.messages.list", "projects.list", "tasks.needs_you"]);
+  hooks.close();
+});
+
+test("a line typed in a terminal leaves the lists round the edges alone, however old they are; the next change of anybody reads them", async () => {
+  const read: string[] = [];
+  let at = 1_000_000;
+  const hooks = createRemoteScreenHooks({ screens: new Map(), read: async (cap) => (read.push(cap), {}), quietMs: QUIET_MS, now: () => at });
+  for (const c of ["agents.list", "connections.list", "spaces.switcher", "terminal.list"]) hooks.capQuery(c).subscribe(() => undefined);
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  await settle();
+  at += 60_000;
+  read.length = 0;
+  hooks.invalidate({ work: true, typed: true });
+  await settle();
+  assert.deepEqual(read, ["terminal.list"]);
+  read.length = 0;
+  hooks.invalidate();
+  await settle();
+  assert.deepEqual(read.sort(), ["agents.list", "connections.list", "spaces.switcher", "terminal.list"]);
   hooks.close();
 });

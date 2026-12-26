@@ -29,12 +29,13 @@ const calls: Array<{ cap: string; input: unknown }> = [];
 let takeoverBy: string | undefined;
 let port = 0;
 /** The one terminal of the Space, when a test opens one; the surface hears of a take-over only `hearAfter` ms later, as in the real app. */
-let term: { terminalId: string; name: string; host: string; agentId: string; state: string; exitCode: null; heldBy?: string } | undefined;
+let term: { terminalId: string; name: string; host: string; agentId: string; state: string; exitCode: null; heldBy?: string; elsewhere?: boolean } | undefined;
 let hearAfter = 0;
 /** The news of a take-over never comes: the line to the Space is slow or broken. */
 let deaf = false;
 /** A second terminal, when a test needs one. */
 let other: typeof term;
+const termOf = (input: unknown): NonNullable<typeof term> => (other && (input as { terminalId?: string }).terminalId === other.terminalId ? other : term!);
 /** How long the Space takes to answer a take-over, and whether it refuses it. */
 let takeAfter = 0;
 let refuseTake = false;
@@ -57,6 +58,9 @@ let stall = 0;
 let reads = "$ ";
 let lineOpen = false;
 
+/** What the Space says to work that needs a license, when it has none. */
+let unlicensed = "";
+
 test.before(async () => {
   const html = await buildPage();
   ws = await startWsServer(html);
@@ -68,6 +72,7 @@ test.before(async () => {
   await page.exposeFunction("__call", async (cap: string, input: unknown) => {
     calls.push({ cap, input });
     if (stall) await ms(stall);
+    if (unlicensed && /\.(take_over|open|warm)$/.test(cap)) return { refusal: { code: "permission.license_required", message: unlicensed } };
     switch (cap) {
       case "computers.browser.profiles":
         return { profiles: [{ agentId: "agt_sage", running: true, tabs: sageTabs, busy: !takeoverBy, viewers: 1, state: "running", line: "Sage is checking 94 new emails, 61 done", access: "owner", ...(takeoverBy ? { takeoverBy } : {}) }], maxRunning: 4 };
@@ -81,13 +86,22 @@ test.before(async () => {
         if (!lineOpen) throw new Error("no live line");
         return { ws: `ws://127.0.0.1:${port}/s`, ticket: `one-use-${++tickets}`, expiresAt: 1 };
       case "terminal.get":
-        return { terminal: term };
+        return { terminal: termOf(input) };
       case "terminal.take_over":
+        if (termOf(input) === other) {
+          other!.heldBy = "usr_me"; // the second one is given at once
+          fire();
+          return { terminal: other };
+        }
         await ms(takeAfter);
         if (refuseTake) throw new Error("held by someone else");
         term!.heldBy = "usr_me";
         if (!deaf) fire(hearAfter);
         return { terminal: term };
+      case "terminal.give_back":
+        termOf(input).heldBy = undefined;
+        fire();
+        return { terminal: termOf(input) };
       case "terminal.input":
         if (term?.heldBy !== "usr_me") throw new Error("not held");
         await ms(slow.get((input as { data: string }).data) ?? 0);
@@ -129,6 +143,7 @@ test.beforeEach(() => {
   pass = undefined;
   answerAfter = 0;
   answerLost = false;
+  unlicensed = "";
 });
 test.after(async () => {
   await browser?.close();
@@ -319,6 +334,44 @@ test("the page keeps the keyboard when the screen around it is drawn again", asy
   assert.equal(await inThePage(), true);
   await page.keyboard.type("ok");
   await until(() => typed(conns[n + 1]!) === "ok", "the letters");
+});
+
+test("given back between the news and its answer, the page takes no keys any more", async () => {
+  answerAfter = 600;
+  const n = conns.length;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await until(() => conns.length === n + 1, "the watching socket");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  const free = await page.evaluate(() => {
+    const view = document.querySelector(".g-live")!.lastElementChild!;
+    return view.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true }));
+  });
+  assert.equal(free, true, "the key is not held back for the page");
+  await ms(700); // the late answer
+  assert.equal(takeoverBy, undefined, "nobody holds the browser");
+});
+
+test("in a Space without a license the panel says that, not to try again: for the browser, a new terminal and a terminal", async () => {
+  unlicensed = "This Space has no Vyre license yet. An admin enters the code in Settings, under General.";
+  const says = async (): Promise<string> => (await page.textContent(".w-cap")) ?? "";
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await page.click("[data-a=whand]");
+  await until(async () => (await says()).includes("no Vyre license"), "the words for the browser");
+  assert.equal(await page.getAttribute(".w-ct", "title"), unlicensed, "the whole sentence is there to read");
+
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await page.click("[data-a=wplus]");
+  await page.click("[data-a=wnewterm]");
+  await until(async () => (await says()).includes("no Vyre license"), "the words for a new terminal");
+
+  term = { terminalId: "trm_1", name: "build", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null } as typeof term;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await page.click(".w-tab >> nth=1");
+  await page.click("[data-a=whand]");
+  await until(async () => (await says()).includes("no Vyre license"), "the words for a terminal");
 });
 
 test("when control of the browser can not be had it says so, and what was typed goes nowhere, also after the next yes", async () => {
@@ -603,6 +656,38 @@ test("at a hidden prompt the letters are dots, are sent as typed and never come 
   }
 });
 
+test("half a command waits when control is given back and taken again; half a password does not", async () => {
+  lineOpen = true;
+  const from = conns.length;
+  const lines = (): WsServer["conns"] => conns.slice(from).filter((c) => c.messages[0]?.["t"] === "hello");
+  const type = (): Promise<string> => page.evaluate(() => document.querySelector<HTMLInputElement>("[data-in=term]")!.type);
+  const backAndAgain = async (): Promise<void> => {
+    await page.click("[data-a=whand]");
+    await page.waitForSelector("[data-in=term]", { state: "detached" });
+    await until(() => term!.heldBy === undefined, "given back");
+    await page.click("[data-a=whand]");
+    await page.waitForSelector("[data-in=term]");
+  };
+  try {
+    await holdTerminal();
+    await until(() => lines().length === 1, "the live line");
+    await page.click("[data-in=term]");
+    await page.keyboard.type("half");
+    await backAndAgain();
+    assert.equal((await box()).value, "half");
+    await page.fill("[data-in=term]", "");
+    lines().at(-1)!.sendText(JSON.stringify({ t: "screen", rev: 1, text: "Password: ", cols: 80, rows: 24, cursor: null, history: 0, hidden: true }));
+    await until(async () => (await type()) === "password", "dots");
+    await page.click("[data-in=term]");
+    await page.keyboard.type("hun");
+    await backAndAgain();
+    assert.equal((await box()).value, "");
+    assert.deepEqual(sent, []);
+  } finally {
+    lineOpen = false;
+  }
+});
+
 test("what is typed for one terminal stays with it, and so does a command that was lost", async () => {
   slow.set("make\r", 300);
   lost.add("make\r");
@@ -627,6 +712,134 @@ test("what is typed for one terminal stays with it, and so does a command that w
   assert.equal(await warned(), true);
   await page.click(tab("trm_other"));
   await until(async () => (await box()).value === "ls", "what was typed for the other one");
+});
+
+test("while one terminal waits for control, the hand on another one works; what is half typed stays with its own terminal", async () => {
+  takeAfter = 800;
+  other = { terminalId: "trm_2", name: "second", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null };
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.keyboard.type("rm");
+  await page.locator(".w-tab").nth(2).click();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on", { timeout: 500 });
+  assert.equal(term!.heldBy, undefined, "the first one still waits");
+  assert.equal(await page.inputValue("[data-in=term]"), "", "the other terminal does not get its letters");
+  await page.locator(".w-tab").nth(1).click();
+  assert.equal(await page.inputValue("[data-in=term]"), "rm", "the first still has its line, and what was typed on it");
+  await page.waitForSelector("[data-a=whand].on");
+  term = undefined;
+});
+
+/** The first terminal waits for control with a command and half of the next; then the second one is taken and given back. */
+async function givenBackWhileWaiting(): Promise<void> {
+  takeAfter = 800;
+  other = { terminalId: "trm_2", name: "second", host: "agent_computer", agentId: "agt_sage", state: "running", exitCode: null };
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await enter("early one");
+  await page.keyboard.type("half");
+  await page.locator(".w-tab").nth(2).click();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  assert.equal(term!.heldBy, undefined, "the first one still waits");
+}
+const backs = (from: number): unknown[] => calls.slice(from).filter((c) => c.cap === "terminal.give_back").map((c) => (c.input as { terminalId: string }).terminalId);
+
+test("giving back also ends the wait for another terminal: a late yes is handed back, nothing is sent, and the half line stays", async () => {
+  const from = calls.length;
+  await givenBackWhileWaiting();
+  await until(() => backs(from).includes("trm_1"), "the late yes is handed back");
+  await until(() => term!.heldBy === undefined, "nobody holds it");
+  assert.deepEqual(sent, []);
+  takeAfter = 0;
+  await page.locator(".w-tab").nth(1).click();
+  await page.waitForSelector("[data-a=whand]:not(.on)");
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-in=term]");
+  assert.equal(await page.inputValue("[data-in=term]"), "half");
+  assert.deepEqual(sent, []);
+});
+
+test("a late yes hands back only its own terminal, not one taken again meanwhile", async () => {
+  const from = calls.length;
+  await givenBackWhileWaiting();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await until(() => backs(from).includes("trm_1"), "the late yes is handed back");
+  await until(() => term!.heldBy === undefined, "nobody holds the first");
+  await ms(100);
+  assert.deepEqual(backs(from), ["trm_2", "trm_1"]);
+  assert.equal(other!.heldBy, "usr_me");
+});
+
+test("a terminal asked for again after giving back is kept when the first yes comes late, and what is typed then is sent once", async () => {
+  const from = calls.length;
+  await givenBackWhileWaiting();
+  await page.locator(".w-tab").nth(1).click();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-in=term]");
+  await page.fill("[data-in=term]", "ls");
+  await page.press("[data-in=term]", "Enter");
+  await until(() => sent.length > 0, "the new command");
+  assert.deepEqual(sent, ["ls\r"]);
+  assert.equal(term!.heldBy, "usr_me");
+  assert.equal(backs(from).includes("trm_1"), false, "the old yes does not take the new one away");
+});
+
+test("when the line goes away under the hands, letters do nothing on the page; keys with Ctrl still do", async () => {
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.evaluate(() => {
+    const w = window as unknown as { __keys: string[]; __onKey: (e: KeyboardEvent) => void };
+    w.__keys = [];
+    w.__onKey = (e) => void w.__keys.push(e.key);
+    document.addEventListener("keydown", w.__onKey);
+  });
+  term!.heldBy = "usr_noah"; // an admin took it
+  fire();
+  await page.waitForSelector("[data-in=term]", { state: "detached" });
+  await page.keyboard.type("w");
+  await page.evaluate(() => document.querySelector(".g-term")!.setAttribute("data-before", "1"));
+  sageTabs += 1; // and the panel is painted once more: the terminal is a new one, the hands are still there
+  fire();
+  await page.waitForSelector(".g-term[data-before]", { state: "detached" });
+  await page.keyboard.type("w");
+  await page.keyboard.press("Control+k");
+  const keys = await page.evaluate(() => {
+    const w = window as unknown as { __keys: string[]; __onKey: (e: KeyboardEvent) => void };
+    document.removeEventListener("keydown", w.__onKey);
+    return w.__keys;
+  });
+  assert.deepEqual(keys, ["Control", "k"]);
+  term = undefined;
+});
+
+test("a terminal somebody else opened has no hand, and pressing in it asks for nothing", async () => {
+  await terminalInFront();
+  await page.waitForSelector("[data-a=whand]");
+  term!.elsewhere = true;
+  fire();
+  await page.waitForSelector("[data-a=whand]", { state: "detached" });
+  const before = calls.length;
+  await page.click(".g-term");
+  await page.locator(".w-tab").nth(0).click();
+  await page.waitForSelector("[data-a=whand]");
+  assert.deepEqual(calls.slice(before).filter((c) => c.cap === "terminal.take_over"), []);
+  term = undefined;
+});
+
+test("a terminal someone else holds says so", async () => {
+  await terminalInFront();
+  term!.heldBy = "usr_noah";
+  refuseTake = true;
+  await page.click("[data-a=whand]");
+  await until(async () => /Someone else is using this terminal\./.test((await page.textContent(".w-cap").catch(() => "")) ?? ""), "the words");
+  refuseTake = false;
+  term = undefined;
 });
 
 test("a slow command does not pull the cursor back: who goes on writing in the chat stays there; who stays in the terminal keeps the cursor", async () => {

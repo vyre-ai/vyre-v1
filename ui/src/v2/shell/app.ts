@@ -54,6 +54,8 @@ export interface ShellState {
   awayOn: string | null;
   /** The person has just come back: the need-you panel reads as the one catch-up. */
   catchup: CatchUp | null;
+  /** Catch-up items the server has said yes to undoing. */
+  undone: Set<string>;
   /** The first-run checklist, while it is not done or dismissed. */
   checklist: Checklist | null;
   /** The checklist's full list is showing. */
@@ -190,6 +192,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     made: [],
     awayOn: null,
     catchup: null,
+    undone: new Set(),
     checklist: null,
     checklistOpen: false,
     naming: null,

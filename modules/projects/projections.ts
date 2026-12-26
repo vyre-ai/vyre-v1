@@ -4,6 +4,7 @@
 // @reads /modules/projects/migrations/0004_archive.sql
 // @reads /modules/projects/migrations/0005_mark.sql
 // @reads /modules/projects/migrations/0006_from_channel.sql
+// @reads /modules/projects/migrations/0007_lost_open.sql
 // Projects: rows, ports to the modules a project works through, and the plan arithmetic (spec 3.4, 2.12; ARCH 7.4).
 // A project is a record of the `project` type (or a type cloned from it): its fields live in records. This module keeps what only the project knows (channel, folder, roles, stages, the start of a
 // task, dependency arrows, cascade proposals, the status update, pins). Tasks are owned by module tasks and are read through tasks.list; the due date is the task's own.
@@ -86,7 +87,7 @@ export const isPerson = (ctx: Pick<ProjectsCtx, "principal" | "actingFor">): boo
 
 // ---- schema ----
 
-const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql", "0006_from_channel.sql"].flatMap((file) =>
+const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql", "0006_from_channel.sql", "0007_lost_open.sql", "0008_new_chat.sql"].flatMap((file) =>
   readFileSync(new URL(`./migrations/${file}`, import.meta.url), "utf8")
     .split("\n")
     .filter((l) => !l.trimStart().startsWith("--"))
@@ -107,6 +108,8 @@ export function ensure(db: Db): void {
     db.all("SELECT projectId FROM projects_archived WHERE projectId = ?", "probe");
     db.all("SELECT projectId FROM projects_mark WHERE projectId = ?", "probe");
     db.all("SELECT key FROM projects_from_channel WHERE key = ?", "probe");
+    db.all("SELECT projectId FROM projects_lost_open WHERE projectId = ?", "probe");
+    db.all("SELECT projectId FROM projects_new_chat WHERE projectId = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }

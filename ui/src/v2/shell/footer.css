@@ -12,6 +12,7 @@
 .v2-shell .x7-catch-r{display:flex;align-items:baseline;gap:var(--sp-3);padding:9px 4px;border-top:1px solid var(--line);font-size:var(--fs-14);line-height:1.4;color:var(--ink)}
 .v2-shell .x7-catch-r>span{flex:1;min-width:0}
 .v2-shell .x7-catch-u{font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:2px;padding:0}
+.v2-shell .x7-catch-u:disabled{color:var(--ink3);text-decoration:none}
 .v2-shell .x7-catch-u:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:4px}
 /* The mark says what it does only after the pointer has rested on it for 600 ms (a delay on the way in, none on the way out). */
 .v2-shell .x7-home[data-vn][data-tip]::after{transition-delay:.6s}
@@ -19,7 +20,7 @@
 .v2-shell .x7-ovrow{display:flex;align-items:center;gap:4px}
 .v2-shell .x7-ovrow .x7-ovt{flex:1}
 /* The one composer's notice: why nothing was sent, with a button when there is something to do. It sits just above the bar. */
-.v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;z-index:26;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
+.v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;z-index:42;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
 .v2-shell .x7-askn-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);white-space:nowrap}
 /* The top line's state is one sentence in words ("21 running, 4 need you, 7 new messages"): no icon, no pill, no dot. Colour only on what needs the person. */
 .v2-shell .sg-top .x7-state{gap:var(--sp-2);align-items:baseline}

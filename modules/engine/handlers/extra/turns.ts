@@ -18,12 +18,12 @@ import { isInChat } from "../../../../lib/in-chat.ts";
 import { isSystemCall } from "../../../../lib/trust.ts";
 import type { ErrShape, Row, TurnOut, TurnState } from "./util.ts";
 import { safeReason } from "../../../../lib/engine-said.ts";
+import { SIGN_IN_CODES, clearStuck, raiseStuck } from "./stuck.ts";
+import type { Stuck } from "./stuck.ts";
 
 type Kind = "message" | "interrupt" | "wake" | "handoff";
 /** A completed turn this long raises agent.task_finished (a long agent task, the "it finished" notification). */
 export const LONG_TASK_MS = 60_000;
-/** Failures that mean the agent cannot go on until a person signs in again; they raise agent.blocked with an Unblock task. */
-const BLOCKING_CODES: ReadonlySet<string> = new Set(["provider.auth_failed", "auth.expired"]);
 const DEFAULT_SAMPLE_PERCENT = 5;
 
 /** The server a turn ran on, when its chat was pinned to one, and every place it ran, in order (node-turns.ts). */
@@ -276,6 +276,20 @@ export function turnWait(
 
 // ---- finish
 
+/** A sign-in failure puts the agent's one card in Needs you and says so on the log. */
+async function blocked(ctx: EngineCtx, t: Stuck, error: ErrShape): Promise<void> {
+  if (!SIGN_IN_CODES.has(error.code)) return;
+  const taskId = await raiseStuck(ctx, t, error);
+  if (taskId !== undefined)
+    ctx.emit("agent.blocked", t.threadId, {
+      agentId: t.agentId,
+      threadId: t.threadId,
+      turnId: t.turnId,
+      taskId,
+      what: error.message,
+    });
+}
+
 /** Stable share of turns for review sampling: the same turn always lands on the same side of the percentage. */
 function bucketOf(turnId: string): number {
   let h = 0x811c9dc5;
@@ -292,24 +306,6 @@ async function samplePercent(ctx: EngineCtx): Promise<number> {
     return typeof p === "number" && p >= 0 && p <= 100 ? p : DEFAULT_SAMPLE_PERCENT;
   } catch {
     return DEFAULT_SAMPLE_PERCENT;
-  }
-}
-
-async function unblockCard(ctx: EngineCtx, t: Row, error: ErrShape | undefined): Promise<string | undefined> {
-  try {
-    const out = (await ctx.call("tasks.create", {
-      idempotencyKey: `engine.unblock:${str(t["turn_id"])}`,
-      kind: "unblock",
-      title: `${str(t["agent_id"])} is blocked`,
-      summary: error?.message ?? "The agent cannot go on.",
-      why: error?.code ?? "provider.auth_failed",
-      assigned: { kind: "person", id: str(t["asker"]) },
-      source: { kind: "chat", id: str(t["thread_id"]) },
-    })) as { task?: { id?: string } };
-    return out.task?.id;
-  } catch (e) {
-    ctx.log.warn("unblock card was not created", { error: e instanceof Error ? e.message : "unknown" });
-    return undefined;
   }
 }
 
@@ -399,17 +395,7 @@ export async function turnFinish(
       code: error?.code ?? "unknown",
       message: error?.message ?? "The turn failed.",
     });
-    if (error !== undefined && BLOCKING_CODES.has(error.code)) {
-      const taskId = await unblockCard(ctx, t, error);
-      if (taskId !== undefined)
-        ctx.emit("agent.blocked", threadId, {
-          agentId,
-          threadId,
-          turnId: input.turnId,
-          taskId,
-          what: error.message,
-        });
-    }
+    if (error !== undefined) await blocked(ctx, { turnId: input.turnId, threadId, agentId, asker: str(t["asker"]) }, error);
   } else {
     ctx.emit("turn.cancelled", threadId, { turnId: input.turnId, threadId, agentId, by: actorOf(ctx) });
   }
@@ -579,6 +565,7 @@ export async function turnRecord(
     agentId = input.agentId;
   if (input.phase === "completed") {
     ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros });
+    await clearStuck(ctx, { agentId, asker: str(row["asker"]) });
     const durationMs = now - num(row["started_at"]);
     if (durationMs >= LONG_TASK_MS)
       ctx.emit("agent.task_finished", threadId, { agentId, threadId, turnId: input.turnId, durationMs });
@@ -605,6 +592,8 @@ export async function turnRecord(
         : {}),
       ...(typeof input.waits === "number" && Number.isFinite(input.waits) ? { waits: Math.trunc(input.waits) } : {}),
     });
+    if (error !== undefined)
+      await blocked(ctx, { turnId: input.turnId, threadId, agentId, asker: str(row["asker"]) }, error);
   } else {
     if (input.stoppedBy) setTurnStop(ctx.db, input.turnId, input.stoppedBy);
     ctx.emit("turn.cancelled", threadId, {

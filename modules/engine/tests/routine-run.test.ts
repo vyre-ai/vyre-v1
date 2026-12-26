@@ -439,3 +439,13 @@ test("a routine's failed Run says none of the program's words, live or when it i
   await settleRoutineRuns(later.ctx, w2.host);
   assert.deepEqual(w2.calls.find((c) => c.cap === "runs.finish")!.input["error"], safe);
 });
+
+test("a turn that was parked before a restart and then stopped ends its run as stopped, though the engine no longer remembers it", async () => {
+  const h = harness();
+  const w = world(base);
+  await onRoutineRun(h.ctx, w.host, w.engine, w.open, due);
+  leftOver(h, "done", "waiting");
+  const stopped = { type: "turn.cancelled", turnId: "trn_1", threadId: "thr_intake" } as const;
+  assert.equal(await finishRoutineRun(h.ctx, w.host, stopped, () => undefined), "run_w1");
+  assert.deepEqual(finishes(w), [["run_w1", "stopped"]]);
+});

@@ -8,6 +8,9 @@ import { WHATS_NEW_MAX, splitFragment, whatsNewProblems } from "../changelog/ass
 import { releaseCounter, tagVersion } from "./version.ts";
 
 export const BETA_LINE = "This is a beta: an early version, with changes that are still being tested.";
+/** The saved 1.0 companies, and the checkouts of the released versions, on the build machine. */
+const OLD_COMPANIES = "/root/fixtures/migrate";
+const RELEASED = "/root/wt/released";
 /** The script that leaves private things out and makes the public commit; it lives outside the repo because its lists are private. */
 const PUBLIC_COPY = "/root/private/names/public-beta.sh";
 
@@ -156,6 +159,14 @@ function main(argv: string[]): number {
   if (card.borrowed.length > 0) console.log(`== taken from change notes, read them: ${card.borrowed.length}`);
   if (card.silent.length > 0) console.log(`== nothing to say on the card: ${card.silent.join(", ")}`);
   if (argv.includes("--notes-only")) return 0;
+
+  // a new company never shows what an old one does: beta 6 passed every test and did not start at a customer (test/upgrade-1-to-2/chain.ts)
+  const past = spawnSync("sh", ["test/upgrade-1-to-2/before-tag.sh", source, process.env["VYRE_OLD_COMPANIES"] ?? OLD_COMPANIES, process.env["VYRE_RELEASED"] ?? RELEASED], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
+  console.log(`${past.stdout ?? ""}${past.stderr ?? ""}`);
+  if (past.status !== 0) {
+    console.error("cut: this version does not start on a company with a past, or that could not be tried. No beta.");
+    return 1;
+  }
 
   const published = tags.get(`v${previous}`) ?? "";
   const run = spawnSync("sh", [process.env["VYRE_PUBLIC_COPY"] ?? PUBLIC_COPY, source, version, news], {

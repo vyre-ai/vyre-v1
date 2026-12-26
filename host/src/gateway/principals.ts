@@ -6,6 +6,7 @@
 // The agent is never above the person who made it: its role is Member only when its maker may edit the Space, else Guest, and its Space grant is the maker's own level (edit, view, or none).
 import { decodePayload } from "../../../lib/decode-payload.ts";
 import { tvService } from "../../../lib/tv-service.ts";
+import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 
 export interface PrincipalEvent {
@@ -300,8 +301,9 @@ export function missingAgentHomeEvents(a: {
         revoked.some((g) => sameSubjectResource(g, shape))
       )
         continue;
-      // the id names the agent; a second home (a new folder) keeps the id of the first only if that one is gone, so it never shadows a live grant
-      const id = liveById.has(w.id) ? `${w.id}${agent.folderId.slice(4, 12)}` : w.id;
+      // the id names the agent; a second home (a new folder) or a second owner keeps the id of the first only if that one is gone, so it never shadows a live grant. The longer id says which
+      // folder and which holder, shortened because an event id has at most 80 characters: the event is named after it, and one name for two people stops the start of the server
+      const id = liveById.has(w.id) ? `${w.id}${sha256Hex(`${agent.folderId}:${w.subject}`).slice(0, 16)}` : w.id;
       out.push({
         type: "grant.created",
         entity: "grant",

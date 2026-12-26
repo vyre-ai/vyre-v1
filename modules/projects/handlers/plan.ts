@@ -161,7 +161,7 @@ export async function openTaskThread(ctx: ProjectsCtx, input: In): Promise<unkno
     ctx,
     "chat.post",
     { threadId: p.threadId, body: `Task: ${task.title}` },
-    { idempotencyKey: `prj-task-card:${p.projectId}:${task.taskId}` },
+    { idempotencyKey: `prj-task-card:${p.threadId}:${task.taskId}` },
   );
   const messageId = posted.message?.messageId;
   if (!messageId) raise(ctx, "internal.unexpected", "The task card was not posted.");

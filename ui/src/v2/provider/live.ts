@@ -220,8 +220,9 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
           on(saved);
         });
       void read();
-      const off = client.changes?.subscribe((work, now) => {
+      const off = client.changes?.subscribe((work, now, typed) => {
         if (work && last !== null && CALM_READS.has(m.cap)) return;
+        if (typed && last !== null && client.changes?.quietMs?.[m.cap] !== undefined) return;
         const wait = Math.max((client.changes?.quietMs?.[m.cap] ?? 0) - (clock.now() - lastAt), client.changes?.held?.(m.cap) ?? 0);
         if (!now && wait > 0) {
           // inside the quiet time: one read when it is up, however many changes came meanwhile

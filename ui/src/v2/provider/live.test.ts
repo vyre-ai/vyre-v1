@@ -279,6 +279,26 @@ test("a change from others re-reads a list at most once in its quiet time, and a
   assert.equal(c.calls.length, 3, "nothing is asked after the watch ended");
 });
 
+test("a line typed in a terminal re-reads no list with a quiet time, however old it is; the next change of anybody does", async () => {
+  const c = fakeClient();
+  const t = clock();
+  c.answers["terminal.read"] = "";
+  c.changes.quietMs = { "chats.list": 5000 };
+  const p = createLiveProvider(c, { get: { list: { cap: "chats.list" }, output: { cap: "terminal.read" } } }, t);
+  p.watch("list", {}, () => undefined);
+  p.watch("output", {}, () => undefined);
+  await tick();
+  t.advance(60_000);
+  c.calls.length = 0;
+  c.fire(true, false, true);
+  await tick();
+  assert.deepEqual(c.calls.map((x) => x[0]), ["terminal.read"]);
+  c.calls.length = 0;
+  c.fire(true);
+  await tick();
+  assert.deepEqual(c.calls.map((x) => x[0]).sort(), ["chats.list", "terminal.read"]);
+});
+
 test("a watch shows what this device saved at once, then what the Space says", async () => {
   const c = fakeClient();
   c.recall = (cap: string) => (cap === "chats.list" ? [{ id: "saved" }] : undefined);

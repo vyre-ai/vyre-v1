@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { eraseAgent } from "../handlers/erase-agent.ts";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { DANA, DRAFTER, INTAKE, MAYA, assertEventsConform, harness as baseHarness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -217,4 +217,18 @@ test("an agent's chats on legal hold: chat itself refuses and clears nothing, wh
   held = "";
   await eraseAgent(hn.ctx, { agentId: INTAKE });
   assert.equal(count(hn, "chat_thread"), 0);
+});
+
+test("an erased channel leaves behind whether everybody could read it at the end, and nothing else", async () => {
+  const hn = harness();
+  const wasOpen = (channelId: string) => hostCalls["chat.was_open"](hn.ctx, { channelId });
+  const mk = async (name: string, visibility: string) =>
+    (await h["channels.create"]!(hn.ctx, { name, visibility, memberIds: [MAYA], idempotencyKey: key() })).channel.channelId as string;
+  const erase = (channelId: string) => h["channels.erase"]!(hn.ctx, { channelId, idempotencyKey: key() });
+  const [open, shut, shutLater] = [await mk("Open", "public"), await mk("Shut", "invite"), await mk("Shut later", "public")];
+  hn.db.run("UPDATE chat_channel SET visibility = 'invite' WHERE id = ?", shutLater);
+  assert.deepEqual(wasOpen(open), { open: false }, "it is still there: this tells only of chats that went");
+  for (const id of [open, shut, shutLater]) await erase(id);
+  assert.deepEqual([open, shut, shutLater, "chn_never"].map((id) => wasOpen(id).open), [true, false, false, false]);
+  assert.deepEqual(hn.rows("SELECT * FROM chat_was_open").map((r) => ({ ...r })), [{ channelId: open }]);
 });

@@ -251,6 +251,13 @@ const RESULT_SCHEMA = readFileSync(new URL("./migrations/0019_thread_result.sql"
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const WAS_OPEN_SCHEMA = readFileSync(new URL("./migrations/0020_was_open.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const MAIN_SCHEMA = readFileSync(new URL("./migrations/0013_agent_main.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -377,6 +384,11 @@ export function ensure(db: Db): void {
     db.all("SELECT key FROM chat_call_key WHERE caller = ?", "probe");
   } catch {
     for (const stmt of CALL_KEY_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT channelId FROM chat_was_open WHERE channelId = ?", "probe");
+  } catch {
+    for (const stmt of WAS_OPEN_SCHEMA) db.run(stmt);
   }
   ready.add(db);
 }

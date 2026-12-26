@@ -215,12 +215,24 @@ export function waiter(t: Rec): { by?: string; since: number | undefined } {
 }
 
 
+/** Where a warning leads: a failed run to its automation, else to the chat it was asked in. Nothing for a question, or with nowhere to go. */
+function warningAt(t: Rec): Ask["opens"] {
+  const notes = rec(t.workingNotes);
+  const failed = str(notes["run.failed"]);
+  if (str(t.kind) !== "unblock" || (!failed && !str(notes.warning))) return undefined;
+  if (failed.startsWith("aut_")) return { kind: "loop", id: failed };
+  const chat = str(t.askThreadId) || str(rec(t.source).kind === "chat" ? rec(t.source).id : "");
+  return chat ? { kind: "chat", id: chat } : undefined;
+}
+
 function askOf(t: Rec): Ask {
   const project = str(t.goalId) || str(rec(t.workingNotes)["goal.id"]) || str(t.projectId);
   const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
   const choices = choicesOf(t);
   const goes = goesOf(t);
   const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}) };
+  const opens = warningAt(t);
+  if (opens) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Open", opens, no: { key: "cannot", label: "Not now" } };
   if (str(t.kind) === "work") return { ...base, ...workOf(t) };
   if (str(t.kind) === "answer") {
     const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Not now" } } : {};

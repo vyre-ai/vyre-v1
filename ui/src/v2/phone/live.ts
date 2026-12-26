@@ -48,7 +48,7 @@ const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), .
 
 const licenseOf = (c: Checklist): LicenseLine | null => {
   const open = (...keys: string[]) => c.items.find((x) => !x.done && keys.includes(x.key));
-  // a license that stops things comes first; then an AI account, without which nothing works; a reminder with days still to run waits for both
+  // a license that stops things comes first; then an AI account, which every agent needs; a reminder with days still to run waits for both
   const stops = open('enter_license', 'license_other');
   const ai = stops ? undefined : open('connect_ai_account');
   if (ai) return { text: CHECK_STEPS[ai.key]!.text, press: true, to: 'ai' };
@@ -84,6 +84,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     : { ch: (a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
   done: 'Done.',
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
+  ...(a.opens ? { ch: [], reply: 'none' as const, open: { kind: a.opens.kind as 'chat' | 'loop', id: a.opens.id }, ...(a.no ? { later: a.no.label } : {}) } : {}),
   ...(a.readIn && (a.readIn.threadId || a.kind !== 'answer') ? { ch: [], reply: 'none' as const, open: a.readIn.threadId ? { kind: 'chat' as const, id: a.readIn.threadId } : { kind: 'project' as const, id: a.project } } : {}),
 });
 
@@ -341,7 +342,9 @@ export const maps: LiveMaps = {
     'phone.mailUnsend': mailAct('mail.undo'),
     // Undo of Leave it has no capability on a live Space (GAPS.md)
     'phone.mailLeave': { ...mailAct('mail.discard'), input: (i) => { const m = mailAct('mail.discard'); const x = ({ id: str(rec(i)['id']), send: rec(i)['send'] }); return m.input ? m.input(x) : x; }, out: () => ({ ok: true }) },
+    'phone.setAway': act(shellMaps, 'shell.away'),
     'phone.clearAway': act(shellMaps, 'shell.away.clear'),
+    'phone.undoDone': act(shellMaps, 'shell.undo'),
     'phone.catchRead': { ...act(shellMaps, 'shell.catchup.seen'), input: (i) => act(shellMaps, 'shell.catchup.seen').input!({ id: str(rec(i)['id']) }), out: () => ({ ok: true }) },
     // a held act or request is answered with tasks.act; only a work hand-in is decided with tasks.decide (the click picks by the ask's kind)
     'room.answer': roomMaps.act!['room.answer']!,

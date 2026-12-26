@@ -36,6 +36,8 @@ interface Term {
   state: "running" | "idle" | "exited";
   exitCode: number | null;
   heldBy?: string;
+  /** Not this person's to look into or type in. */
+  elsewhere?: boolean;
 }
 
 /** The one tab an agent's browser shows: the live view tells its real tabs (tabs.ts), and they take this one's place in the strip. In a project or a goal the tab also names its agent. */
@@ -163,7 +165,7 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
     const tabs = await Promise.all(profiles.map((p) => browserTab(project, p)));
     const tl: TermInfo[] = await Promise.all(
       terms.map(async (t) => {
-        const o: TermInfo = { id: t.terminalId, name: t.name, agent: key(await nameOf(t.agentId!)), running: t.state === "running", line: null, held: mine(t.heldBy) };
+        const o: TermInfo = { id: t.terminalId, name: t.name, agent: key(await nameOf(t.agentId!)), running: t.state === "running", line: null, held: mine(t.heldBy), ...(t.elsewhere ? { theirs: true as const } : {}) };
         if (t.state === "exited") o.finished = t.exitCode == null ? "Finished." : `Finished, exit ${t.exitCode}.`;
         return o;
       }),
@@ -203,14 +205,21 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
       const a = (await call("computers.browser.stream", { agentId: await agentFor(i) })) as { url: string; ws?: string; width?: number; height?: number; expiresAt?: number };
       return a;
     },
-    "work:control": async (i: { project: string; on: boolean; tab?: string }) => {
+    "work:control": async (i: { project: string; on: boolean; tab?: string; only?: true }) => {
       const verb = i.on ? "take_over" : "give_back";
-      if (isTerm(i.tab)) await call(`terminal.${verb}`, { terminalId: i.tab });
-      else {
+      if (isTerm(i.tab)) {
+        try {
+          await call(`terminal.${verb}`, { terminalId: i.tab });
+        } catch (e) {
+          const t = i.on ? ((await call("terminal.get", { terminalId: i.tab }).catch(() => null)) as { terminal: Term } | null) : null;
+          if (t?.terminal.heldBy && !mine(t.terminal.heldBy)) return { elsewhere: true };
+          throw e;
+        }
+      } else {
         const r = (await call(`computers.browser.${verb}`, { agentId: await agentFor(i) })) as { ticket?: string };
         if (i.on) return { pass: r.ticket };
       }
-      if (!i.on) {
+      if (!i.on && !i.only) {
         // handing back hands back everything this person holds in the project
         for (const t of await terminals(await teamOf(i.project))) if (mine(t.heldBy) && t.terminalId !== i.tab) await call("terminal.give_back", { terminalId: t.terminalId }).catch(() => null);
       }

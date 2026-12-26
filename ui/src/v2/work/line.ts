@@ -10,6 +10,14 @@ interface Owed {
   words: string | null;
 }
 
+/** The line went away under the hands: the next letters stop at the terminal (handlers.ts), they are not meant for the page. */
+export function stopLetters(terminal: HTMLElement | null): void {
+  if (!terminal) return;
+  terminal.tabIndex = -1;
+  terminal.dataset["lost"] = "1";
+  terminal.focus();
+}
+
 export interface TermLine {
   /** Enter was pressed in the line. */
   enter(term: string, box: HTMLInputElement): void;
@@ -19,7 +27,7 @@ export interface TermLine {
   keep(box: HTMLInputElement | null): void;
   /** After it was painted: put it back. */
   put(box: HTMLInputElement | null): void;
-  /** The line of this terminal is gone. */
+  /** The line of this terminal is gone, control is not ours now. A half typed command waits for the next time; half a password does not. */
   drop(term: string): void;
   /** Dots or letters, as it should be now. */
   mask(): void;
@@ -136,7 +144,7 @@ export function createLine(h: {
       box.value = drafts.get(box.dataset["term"] ?? "") ?? "";
       mask();
     },
-    drop: (term) => void drafts.delete(term),
+    drop: (term) => void (dots.has(term) && drafts.delete(term)),
     clear(term) {
       if (term === null) return;
       owed.delete(term);

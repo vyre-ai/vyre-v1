@@ -140,3 +140,29 @@ test("an answer that comes back after another chat was opened does not put the o
   await settle();
   assert.equal(room.state.view?.thread.id, "list");
 });
+
+test("Edit that could not take the old message out says so in its own chat only", async () => {
+  const { room, sample, id } = await waits();
+  let fail = (): void => {};
+  bend(sample, "act", (n, _i, go) => (n === "room.unsay" ? new Promise((_r, no) => (fail = () => no(new Error("line down")))) : go()));
+  const pressed = room.act("queued-edit", { id });
+  await settle();
+  await open(room, "list");
+  fail();
+  await pressed;
+  assert.equal(room.state.notice ?? "", "");
+});
+
+test("words added to what Compact should keep while it runs are still there afterwards", async () => {
+  const { room, sample } = await full();
+  let free = (): void => {};
+  bend(sample, "act", (n, _i, go) => (n === "room.compact" ? new Promise<void>((r) => (free = r)).then(go) : go()));
+  (await keepBox(room)).type("the dates");
+  const pressed = room.act("compact");
+  await settle();
+  (await keepBox(room)).type("the dates and the prices");
+  free();
+  await pressed;
+  await settle();
+  assert.equal((await keepBox(room)).value, "the dates and the prices");
+});

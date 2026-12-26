@@ -68,7 +68,7 @@ export function installRender(app: App): void {
     const reading = document.activeElement?.matches(".sg-tray .x7-goes summary") ? document.activeElement.closest<HTMLElement>(".dcard")?.dataset["id"] : undefined;
     sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm").forEach((n) => n.remove());
     if (S.tray) {
-      addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
+      addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
       for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-goes"))) {
         const id = n.closest<HTMLElement>(".dcard")?.dataset["id"], was = opened.find((o) => o.id === id);

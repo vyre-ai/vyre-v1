@@ -46,6 +46,8 @@ export interface Ask {
   no?: Answer | undefined;
   /** A question answered on a page of its own: the main button opens it. */
   link?: string | undefined;
+  /** A warning (a failed run, a stuck agent): the main button goes to the thing and answers nothing. */
+  opens?: { kind: string; id: string } | undefined;
   /** The agent that is waiting on the answer. */
   by?: string | undefined;
   /** The agent's own choices: pressing one is the answer. */

@@ -1,0 +1,2 @@
+-- The new chats that are being made (handlers/rechat.ts). input is what the chat was asked for with, so a try that is made again asks for the same one and never makes a second, and channelId is there once it is made. The row goes when everybody is in.
+CREATE TABLE IF NOT EXISTS "projects_new_chat" ("projectId" TEXT PRIMARY KEY, "erased" TEXT, "key" TEXT NOT NULL, "input" TEXT NOT NULL, "channelId" TEXT);

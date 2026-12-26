@@ -1728,6 +1728,20 @@ function hostMayCloseFolder(store: AccessStore, res: ResourceRec): boolean {
   );
 }
 
+/** The two jobs of projects that make a project's new chat after the old one was erased for good (modules/projects/handlers/rechat.ts). */
+const NEW_CHAT_JOBS = new Set(["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"]);
+/** The first share of the chat such a job just made: the server made it, no person owns it and nobody was given it yet. From then on it carries the project's grant like any project chat. */
+function firstShareOfNewChat(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
+  const c = ctx as ShareCtx & { callerCap?: string; callerModule?: string };
+  return (
+    res.type === "channel" &&
+    c.callerModule === "projects" &&
+    NEW_CHAT_JOBS.has(c.callerCap ?? "") &&
+    (res.ownerId === null || res.ownerId === ctx.principal.id) &&
+    ![...store.grants.values()].some((g) => g.resource.type === res.type && g.resource.id === res.id)
+  );
+}
+
 /**
  * The host writing a project's roles is not a person delegating (a Space admin without Manage on the project changes a role through projects.members.set, which checked the right; the host then writes
  * the grants). It is only that for the project's own things: the grant carries source project:<id>, and the resource is project <id> itself, or one that already carries a grant of that same source
@@ -1744,6 +1758,7 @@ function hostWritesProjectGrant(
   if (isHostService(ctx.principal) && res.type === "folder" && /^projfolder(-maker)?:/.test(source ?? "")) return true;
   if (!isHostService(ctx.principal) || !source?.startsWith("project:")) return false;
   if (res.type === "project") return res.id === source.slice("project:".length);
+  if (firstShareOfNewChat(ctx, store, res)) return true;
   return [...store.grants.values()].some(
     (g) => g.source === source && g.resource.type === res.type && g.resource.id === res.id,
   );

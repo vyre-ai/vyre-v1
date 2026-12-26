@@ -268,6 +268,7 @@ test("two projects may share a name; each still gets its own folder and channel"
   assert.notEqual(a.folderId, b.folderId);
   assert.notEqual(a.channelId, b.channelId);
   assert.match(h.world.folders.get(b.folderId)!.name, /^Intake [a-z0-9]{4}$/);
+  assert.deepEqual([a, b].map((p) => h.world.channels.get(p.channelId)!.name), ["Intake", `Intake ${b.recordId.slice(-4)}`]);
 });
 
 test("a name no folder can have still makes a project: it keeps the name, its folder gets the nearest one", async () => {

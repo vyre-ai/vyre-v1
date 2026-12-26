@@ -80,7 +80,8 @@ export function createQueued(d: QueuedDeps) {
       // the words are being written again: a reply line still pointing at the old message would block the send
       if (state.msg?.quote?.id === id) delete state.msg.quote;
       if (gone) await d.reread(thread);
-      else state.notice = "Your words are back in the box. The old message is still in the chat, and will not be answered.";
+      // said only under the chat it is about
+      else if (state.view?.thread.id === thread) state.notice = "Your words are back in the box. The old message is still in the chat, and will not be answered.";
       d.repaint();
     },
   };

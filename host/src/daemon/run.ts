@@ -10,6 +10,7 @@ import { CaddyAdmin, CaddyRouter } from "../caddy/index.ts";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import type { DaemonConfig } from "./config.ts";
+import { endChild } from "./end-child.ts";
 import { startDaemon } from "./daemon.ts";
 import { cacheVersion } from "./compile-cache.ts";
 import {
@@ -286,10 +287,6 @@ export async function run(announce: (d: Daemon) => void): Promise<number> {
     }),
   ]);
   // the warm-up of the compile cache ends with the server: a process still writing into the data directory after the stop would keep it from being removed (an update, an uninstall, a test)
-  if (warmer && warmer.exitCode === null) {
-    const ended = new Promise<void>((r) => warmer!.once("exit", () => r()));
-    warmer.kill();
-    await Promise.race([ended, new Promise<void>((r) => setTimeout(r, 3_000))]);
-  }
+  if (warmer) await endChild(warmer, 3_000);
   return 0;
 }

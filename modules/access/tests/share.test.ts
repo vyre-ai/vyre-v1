@@ -1226,3 +1226,32 @@ test("a channel gives an Automation use of that channel and no sight of the comp
   await automationSenders(press, { automationId: "aut_post", give: [], keep: [open] });
   assert.deepEqual(held(), [["chn_open", "use"]], "a channel alone does not hold on to sight of the company");
 });
+
+test("the server may give a project's people the chat it just made for them, only from that job and only the first time", async () => {
+  const job = { callerModule: "projects", callerCap: "host.hook.consumer.projects.new_chat" };
+  const tryIt = async (over: Record<string, unknown>, owner: string | null = "svc_host", type = "channel", given = false) => {
+    const r = rig();
+    r.item("chn_new", owner as string, type);
+    r.store.resources.get("chn_new")!.ownerId = owner;
+    if (given) {
+      r.store.resources.get("chn_new")!.ownerId = "usr_admin";
+      await share(r.ctx, { resource: { type, id: "chn_new" }, subject: { kind: "person", id: "usr_c" }, level: "view" });
+      r.store.resources.get("chn_new")!.ownerId = owner;
+    }
+    const ctx = { ...r.ctx, principal: { kind: "service", id: "svc_host" }, ...job, ...over } as typeof r.ctx;
+    const give = (id: string) => share(ctx, { resource: { type, id: "chn_new" }, subject: { kind: "person", id }, level: "edit", source: "project:prj_x" });
+    const first = await code(give("usr_b"));
+    return first === "no error" ? await code(give("usr_a")) : first;
+  };
+  assert.equal(await tryIt({}), "no error", "both people get it");
+  assert.equal(await tryIt({ callerCap: "host.hook.call.projects.new_chats" }), "no error");
+  for (const [why, got] of [
+    ["another job", await tryIt({ callerCap: "projects.members.set" })],
+    ["another module under the same name", await tryIt({ callerModule: "app_x" })],
+    ["a person", await tryIt({ principal: { kind: "person", id: "usr_c" } })],
+    ["a chat somebody owns", await tryIt({}, "usr_admin")],
+    ["a chat somebody was given already", await tryIt({}, "svc_host", "channel", true)],
+    ["something that is not a chat", await tryIt({}, "svc_host", "site")],
+  ] as const)
+    assert.equal(got, "permission.no_grant", why);
+});

@@ -26,6 +26,8 @@ export interface Started {
   clock: TestClock;
   /** What the file page remembers after somebody asks about a file. */
   remember: typeof remember;
+  /** What the shell reads and acts through: a test may hold an answer back. */
+  data: ShellCtx["data"];
 }
 
 declare global {
@@ -75,7 +77,8 @@ window.vyreShell = {
       },
       get: async (q, i) => {
         if (failing.includes(q)) throw new Error(q);
-        const v = await base.get(q, i);
+        // a read the sample has no answer for is answered by the test, where it gives one
+        const v = await base.get(q, i).catch((e: unknown) => { if (reads && q in reads) return undefined as never; throw e; });
         if (reads && reads[q] === "test.never") return new Promise<never>(() => {}); // a server that has not answered this one yet
         if (reads && q in reads) return reads[q];
         if (q === "shell.spend" && spend) return { byProject: { ...(v as { byProject: Record<string, number> }).byProject, ...spend } };
@@ -118,6 +121,6 @@ window.vyreShell = {
         };
       },
     };
-    return { surface: mount(el, ctx), actions, opened, acts, log, ctxOf, clock, fail: failing, remember };
+    return { surface: mount(el, ctx), actions, opened, acts, log, ctxOf, clock, data, fail: failing, remember };
   },
 };

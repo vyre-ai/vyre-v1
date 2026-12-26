@@ -63,6 +63,8 @@ export interface TermInfo {
   line: Line | null;
   /** see TabInfo.held */
   held?: boolean;
+  /** Somebody else opened it: only they type there, so there is no hand on it. */
+  theirs?: true;
 }
 
 export interface WorkState {
@@ -106,8 +108,8 @@ export type Queries = {
 };
 
 export type Actions = {
-  /** Take control (on) or give it back (off). Answers the line the agent says where things stand. */
-  "work.control": { in: { project: string; on: boolean; tab?: string }; out: { note?: string } };
+  /** Take control (on) or give it back (off): everything the person holds here, or with `only` just this tab. Answers the line the agent says where things stand. */
+  "work.control": { in: { project: string; on: boolean; tab?: string; only?: true }; out: { note?: string } };
   /** Wake a sleeping tab, or the whole browser when `tab` is absent. */
   "work.wake": { in: { project: string; tab?: string }; out: { ok: boolean } };
   "work.close": { in: { project: string; tab: string }; out: { ok: boolean } };

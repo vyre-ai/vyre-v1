@@ -47,6 +47,9 @@ test("one failure task per automation: it stays open, counts, and closes itself 
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0].state, "todo", "it stays open after the run ended");
     assert.equal(tasks[0].source.id, first);
+    // Needs you hands the screen the mark that names the automation: it is what the Open button follows
+    const waiting = (await ok("tasks.needs_you", {})).items.map((i: Json) => i.task).find((t: Json) => t.id === tasks[0].id);
+    assert.equal(waiting?.workingNotes["run.failed"], automationId);
 
     const second = await run("failed");
     tasks = await all();

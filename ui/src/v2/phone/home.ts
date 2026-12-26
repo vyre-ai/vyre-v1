@@ -6,7 +6,7 @@ import { esc } from '../esc.ts';
 import { lookSigns } from './account.ts';
 import { I } from './icons.ts';
 import type { Asks, Card, CatchUp, Home } from './types.ts';
-const AGENTS = ['mira', 'otto', 'sage', 'rook'];
+const AGENTS = ['mira', 'otto', 'sage', 'rook', 'assistant'];
 
 const E = esc;
 
@@ -53,7 +53,7 @@ const count = (icon: string, n: number, act: string, label: string, amber: boole
   n ? `<button class="hm-c${amber ? ' am' : ''}" data-a="${act}" aria-label="${n} ${E(label)}" title="${n} ${E(label)}">${icon}<b>${n}</b></button>` : '';
 
 export function composer(placeholder: string, draft: string): string {
-  return `<div class="cm vg vg-cap${draft ? ' has' : ''}"><button class="cm-p" data-a="plus" aria-label="Add" title="Add">${I.plus}</button><input data-in="draft" type="text" placeholder="${E(placeholder)}" value="${E(draft)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}"><button class="mic" data-a="mic" aria-label="Dictate" title="Dictate">${I.mic}</button><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div>`;
+  return `<div class="cm vg vg-cap${draft ? ' has' : ''}"><button class="cm-p" data-a="plus" aria-label="Add" title="Add">${I.plus}</button><input data-in="draft" type="text" placeholder="${E(placeholder)}" value="${E(draft)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}"><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div>`;
 }
 
 /** While away: what needs the person, what was done meanwhile (each with Undo), what changed. The check marks it read. */
@@ -77,12 +77,14 @@ export function withAsks(h: Home, asks: Asks | null): Home {
   return { ...h, needs: asks.total, cards, ...(catchup ? { catchup } : {}) };
 }
 
+const needWords = (n: number): string => (n === 1 ? '1 thing needs you' : `${n} things need you`);
+
 const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 
 /** The short list under your picture. Mail is in it while no unread mail puts its own count on the top line. */
 const meList = (mail: boolean): string => {
   const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
-  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
+  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
 };
 
 export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false): string {
@@ -108,6 +110,7 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
-    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${h.needs === 1 ? '1 thing needs you' : `${h.needs} things need you`}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
+    ${h.needs && h.cards.length && !h.catchup ? `<button class="hm-lic" data-a="asks">${needWords(h.needs)}</button>` : ''}
+    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
     ${composer(h.placeholder, draft)}</div>`;
 }

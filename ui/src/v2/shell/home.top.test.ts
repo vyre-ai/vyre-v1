@@ -48,7 +48,7 @@ test("once there is any project, even a draft, Home no longer asks you to open y
 });
 test("with a project under way only what stops the agents is said, not the other first steps", () => {
   const html = wall({ checklist: steps });
-  assert.match(html, /Connect an AI account\. Nothing else works without one\./);
+  assert.match(html, /Connect an AI account\. Your agents need one to work\./);
   assert.doesNotMatch(html, /Meet your Assistant|Hide this|See all/);
   assert.doesNotMatch(wall({ checklist: { visible: true, items: [steps.items[0]] } }), /Getting started/);
 });

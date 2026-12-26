@@ -28,7 +28,9 @@ import { atEnd } from '../room/atend.ts';
 import { createWriting } from './writing.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
-  let ctx: SurfaceCtx = { ...ctx0 };
+  /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
+  let opens = 0;
+  let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (opens++, ctx0.onOpen(t)) };
   const ac = new AbortController();
   let alive = true;
   let off: () => void = () => undefined;
@@ -198,6 +200,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** Unsent words stay with the screen they were typed on. */
   const drafts = keptWords('phone');
   const place = (): string => `${ctx.view}:${ctx.id ?? ''}`;
+  /** Says, later, whether the person is still where they are now. */
+  const staying = (): (() => boolean) => {
+    const at = place();
+    const n = opens;
+    return () => alive && place() === at && opens === n;
+  };
   const keep = (): void => void drafts.set(place(), u.draft);
   if (!u.draft) u.draft = drafts.get(place()) ?? '';
   // words that arrived from another screen leave every box that still shows them
@@ -213,6 +221,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const text = u.draft.trim();
     if (!text) return;
     const at = place();
+    const still = staying();
     u.draft = '';
     u.note = '';
     keep();
@@ -241,15 +250,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (u.note === CANNOT_KEEP) u.note = '';
       render();
     };
-    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, ...mine }, text).then(() => alive && render());
+    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, still, ...mine }, text).then(() => alive && render());
     render();
   };
 
   el.classList.add('v2', 'v2-phone', 'v2-faces');
   const offAt = atList(el, (t) => (t as HTMLElement).dataset['in'] === 'draft', atNames(ctx.data));
-  const said = { ctx: () => ctx, view, failed: (_words: string, why: string): void => { u.note = why; render(); } };
+  const said = () => ({ ctx: () => ctx, view, still: staying(), failed: (_words: string, why: string): void => { u.note = why; render(); } });
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
-  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, hit: (to) => void openHit(said, to), newChat: (project) => void openNewChat(said, project), off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
   el.addEventListener(
     'input',
     (e) => {

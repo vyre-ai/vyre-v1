@@ -139,25 +139,25 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
     if (o.view === "table" && !Z.LOADED[o.id]) return void blank("This table has nothing to show yet.");
     render(o);
   };
-  const open = (id: string): void => {
+  /** Reads a table and makes it the one to draw. False when it could not be read, or the person went on meanwhile. */
+  const bring = async (id: string): Promise<boolean> => {
     const mine = ++turn;
     failed = false;
     wanted = id;
-    void loadTable(id).then(
-      (got) => {
-        if (V.dead || mine !== turn) return;
-        wanted = null;
-        o.id = got;
-        draw();
-      },
-      (e: unknown) => {
-        if (V.dead || mine !== turn) return;
-        wanted = null;
-        o.id = id;
-        fail(e);
-      },
-    );
+    let got: string | null = null;
+    let why: unknown;
+    try {
+      got = await loadTable(id);
+    } catch (e) {
+      why = e; // said below, in the panel
+    }
+    if (V.dead || mine !== turn) return false;
+    wanted = null;
+    o.id = got ?? id;
+    if (got === null) fail(why);
+    return got !== null;
   };
+  const open = (id: string): void => void bring(id).then((there) => there && draw());
   function retry(): void {
     if (V.dead || !failed) return;
     if (V.LOADED_ALL) open(o.id);
@@ -178,10 +178,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
       V.MOUNTS.forEach((mm, i) => {
         if (mm.changes) CHG[i] = mm.changes.map((c) => [c.by, c.what, c.file, c.place, c.when, c.field, c.before, c.now]);
       });
-      if (o.view === "table") o.id = await loadTable(o.id || V.LIST[0]?.id || "customers");
-      if (V.dead) return;
-      const tk = o.start as string[];
       { const vw = visW(el); V.narrow = !!(vw && vw < 560); V.mid = !V.narrow && !!(vw && vw < 960); }
+      // from here on a press is answered at once: the first table is read like any other, and gives way to one asked for since
+      V.LOADED_ALL = true;
+      if (o.view === "table" && !(await bring(o.id || V.LIST[0]?.id || "customers"))) return;
+      const tk = o.start as string[];
       if (o.view === "mounts" && tk.includes("changes")) { ST.mounts.chg = 0; ST.mounts.see["0:0"] = true; }
       if (o.view === "table" && Z.LOADED[o.id]) {
         LIVE[o.id] = o;
@@ -190,7 +191,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
       }
       const w0 = visW(el);
       Z.wst = w0 ? stateOf(w0) : undefined;
-      V.LOADED_ALL = true;
       draw();
       if (o.view === "table" && tk.includes("edit") && !o.stillTok) {
         const i = el.querySelector<HTMLInputElement>(".dt-ed");
@@ -219,12 +219,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
       o.view = view;
       if (moved && view !== "table") o.id = next.id ?? "";
       const asked = next.id && o.view === "table" && next.id !== (wanted ?? o.id) ? next.id : null;
-      if (!V.LOADED_ALL && failed) {
-        // the first read failed: asking for something again reads again
-        if (viewed || next.id) {
-          if (next.id) o.id = next.id;
-          void boot();
-        }
+      if (!V.LOADED_ALL) {
+        // the first read is still on its way and opens what is asked for by then; when it failed, asking for something reads again
+        if (next.id) o.id = next.id;
+        if (failed && (viewed || next.id)) void boot();
         return;
       }
       if (asked) return open(asked);
@@ -234,7 +232,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
         failed = false;
         wanted = null;
       } else if (failed && next.id) return retry();
-      if (V.LOADED_ALL) draw();
+      draw();
     },
     agentEdit,
     unmount(): void {
