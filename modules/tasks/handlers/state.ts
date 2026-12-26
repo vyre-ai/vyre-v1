@@ -47,6 +47,8 @@ import { addFailure, FAILURE_OF, isFailureNote } from "./failures.ts";
 import { checkProof } from "./proof.ts";
 import { REQUEST_NOTE } from "./resume.ts";
 import { markReminder } from "./clock.ts";
+import { namesFor } from "./card-names.ts";
+import { withDue } from "./due-day.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { byId } from "./person-named.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
@@ -581,8 +583,7 @@ const MAX_START_NOTES = 20;
 const MAX_NOTE_CHARS = 50_000;
 
 export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
-  // "in 5 minutes" is summed here: a model's own clock is as old as its prompt, so its sum can name a time that has passed
-  const input: In = typeof asked.dueInMinutes === "number" ? { ...asked, due: ctx.now() + asked.dueInMinutes * 60_000 } : asked;
+  const input: In = await withDue(ctx, asked);
   const policy = readPolicy(ctx.db);
   const kind: TaskKind = input.kind ?? "work";
   const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -1170,6 +1171,7 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
   const from = t[slot] ?? null;
   if (sameAssignee(from ?? undefined, to ?? undefined)) return { task: out(ctx, t) };
   await refuseHandover(ctx, t, to);
+  await namesFor(ctx, t, to);
   if (to === null) delete (t as unknown as Record<string, unknown>)[slot];
   else t[slot] = to;
   if (slot === "assigned") {

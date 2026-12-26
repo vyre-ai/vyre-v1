@@ -261,3 +261,14 @@ test("a mail read for Dana while she could open it, and closed to her since, is 
     assert.equal(shut.posts.length, 0);
   }
 });
+
+test("Vyre's line about a held-back answer goes with the private copy, and to nobody when there is no copy", async () => {
+  const sent: unknown[] = [];
+  const w = deps({ members: [DANA, MAYA], closedTo: { [MAYA]: ["record:rec_l"] } });
+  const d = { ...w.d, postAs: async (_a: string, post: { blocks: unknown[] }) => void sent.push(post.blocks) } as AnswerAudienceDeps;
+  read("thr_line", "record", "rec_l");
+  await screenAnswer(d, { threadId: "thr_line", agentId: AGENT, asker: DANA, reply, line: "Not found in Vyre: x." });
+  assert.deepEqual(sent, [[{ type: "turn_status", v: 1, data: { state: "note", text: "Not found in Vyre: x." } }]]);
+  assert.equal((await screenAnswer(d, { threadId: "thr_line", agentId: AGENT, asker: MAYA, reply, line: "Not found in Vyre: x." })).body, NOT_FOR_YOU);
+  assert.equal(sent.length, 1);
+});

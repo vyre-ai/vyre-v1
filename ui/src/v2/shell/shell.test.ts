@@ -113,11 +113,11 @@ t("one composer at the bottom: typing a sentence and pressing Return hands it to
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.press(".x7-field", "Enter");
     assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "");
-    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.chat.post"));
-    const said = (await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.chat.post");
+    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.home.say"));
+    const said = (await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.home.say");
     assert.deepEqual(said.map((a) => (a.input as { text: string }).text), ["Draft the Friday email"]);
     await h.page.press(".x7-field", "Enter");
-    assert.equal((await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.chat.post").length, 1, "an empty field sends nothing");
+    assert.equal((await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.home.say").length, 1, "an empty field sends nothing");
   }));
 
 t("words from data are text, never markup", () =>

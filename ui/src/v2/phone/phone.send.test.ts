@@ -10,7 +10,7 @@ function host(view: string, id: string, over: Record<string, unknown> = {}) {
   const acts: Array<{ name: string; input: unknown }> = [];
   const opened: unknown[] = [];
   const failed: Array<{ text: string; why: string }> = [];
-  const answers: Record<string, unknown> = { 'phone.accounts': { count: 1 }, 'phone.assistant': { agentId: 'agt_a' }, 'phone.chatStart': { threadId: 'thr_1' }, 'phone.chatMain': { threadId: 'thr_1' }, 'phone.newThread': { id: 'thr_2' }, 'phone.say': { ok: true }, ...over };
+  const answers: Record<string, unknown> = { 'phone.accounts': { count: 1 }, 'phone.assistant': { agentId: 'agt_a' }, 'phone.chatStart': { threadId: 'thr_1' }, 'phone.chatMain': { threadId: 'thr_1' }, 'phone.newThread': { id: 'thr_2' }, 'phone.say': { ok: true }, 'phone.homeSay': { sent: true, reason: '', agentId: 'agt_a', name: 'Mira', threadId: 'thr_1' }, ...over };
   const answer = async (name: string): Promise<unknown> => {
     const a = answers[name];
     if (a instanceof Error) throw a;
@@ -20,16 +20,22 @@ function host(view: string, id: string, over: Record<string, unknown> = {}) {
   return { h: { ctx: () => ctx, view: () => view, failed: (text: string, why: string) => void failed.push({ text, why }) }, acts, opened, failed };
 }
 
-test('words typed on Home go into your main chat with the Assistant, and it opens', async () => {
+test('words typed on Home are said to your Assistant as a new question, and that chat opens', async () => {
   const w = host('home', '');
   await sendWords(w.h, 'Book the room');
-  assert.deepEqual(w.acts.map((a) => a.name), ['phone.chatMain', 'phone.say']);
-  assert.deepEqual(w.acts[0]!.input, { agentId: 'agt_a' });
+  assert.deepEqual(w.acts.map((a) => a.name), ['phone.chatMain', 'phone.homeSay']);
   const { key, ...words } = w.acts[1]!.input as { key: string };
   assert.match(key, /^[0-9a-f]{32}$/);
-  assert.deepEqual(words, { text: 'Book the room', thread: 'c:thr_1' });
+  assert.deepEqual(words, { text: 'Book the room' });
   assert.deepEqual(w.opened, [{ kind: 'thread', id: 'c:thr_1' }]);
   assert.deepEqual(w.failed, []);
+});
+
+test('when the server says nobody can answer, the words are kept and the person is told why', async () => {
+  const w = host('home', '', { 'phone.homeSay': { sent: false, reason: 'no_account', agentId: '', name: '', threadId: '' } });
+  await sendWords(w.h, 'Book the room');
+  assert.deepEqual(w.failed.map((f) => [f.text, f.why]), [['Book the room', 'No AI account is set up, so nobody can answer yet.']]);
+  assert.deepEqual(w.opened, []);
 });
 
 test('with no AI account the words are kept and the person is told why', async () => {

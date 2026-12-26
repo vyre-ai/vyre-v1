@@ -8,6 +8,7 @@ import { sweep } from "./handlers/approve.ts";
 import { dropPlaceholderHolds } from "./handlers/placeholders.ts";
 import { dropHoldOfTask, expireStaleHolds } from "./handlers/stale.ts";
 import { GOAL_EVENTS, dropGoalStarts } from "./handlers/goal-changed.ts";
+import { cardFor } from "./handlers/card-for.ts";
 import { dropLeftOf, dropOldLeft } from "./handlers/left.ts";
 import { syncPolicy } from "./projections.ts";
 import type { GateCtx } from "./projections.ts";
@@ -93,6 +94,8 @@ export const consumers = {
 export const hostCalls = {
   /** At start, before anything can be approved again: what was running when the server stopped goes back to being a question, with a warning on its card. Only the host asks it (HOST_ONLY_CALL). */
   "gate.recover": async (ctx: GateCtx): Promise<string[]> => recover(ctx),
+  /** The names on a card that is passed on, chosen again for its new reader. Only the calls that hand a task on may ask (MODULE_PATH_CALL). */
+  "gate.card_for": cardFor,
   "gate.erase_agent": eraseTables([
     ["gate_rules", "agent_id"],
     ["gate_grants", "agent_id"],

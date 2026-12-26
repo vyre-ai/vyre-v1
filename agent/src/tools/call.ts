@@ -5,10 +5,11 @@ import { HostError, makeError } from "../../../host/src/routes/errors.ts";
 import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
 import { heldCard, heldCardNamed, recordWork, workCardOf } from "./work-cards.ts";
 import { modelError } from "./model-error.ts";
+import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { limited, shapeOutput } from "./compact.ts";
-import { turnCauseOf, turnStartOf, turnTriggerOf } from "./turn-start.ts";
+import { idsIn, noteDid, turnCauseOf, turnStartOf, turnTriggerOf } from "./turn-start.ts";
 import { RepeatReads, repeatLine } from "./repeat-read.ts";
 import {
   HIDDEN_FROM_MODEL,
@@ -265,12 +266,20 @@ export function createToolSession(deps: CallDeps): ToolSession {
     }
   }
 
-  async function call(
-    ctx: ToolCtx,
-    name: string,
-    input: unknown,
-    opts: { approval?: string; inScript?: boolean } = {},
-  ): Promise<ToolOutcome> {
+  /** Every call, also each step of a script: made, and what came of it noted with the turn (turn-start.ts), so an answer can be compared with what was done. */
+  async function call(ctx: ToolCtx, name: string, input: unknown, opts: { approval?: string; inScript?: boolean } = {}): Promise<ToolOutcome> {
+    const out = await callOnce(ctx, name, input, opts);
+    const t = deps.catalog.byName(name);
+    if (t && t.effects !== "read") {
+      const i = (input ?? {}) as { title?: unknown; name?: unknown };
+      const called = [i.title, i.name].find((x): x is string => typeof x === "string");
+      const how = out.kind === "held" ? "held" : out.result.ok ? "ok" : "failed";
+      noteDid(ctx.thread.threadId, ctx.agentId, { cap: t.cap, how, ids: idsIn([input, how === "ok" ? (out.result.content as { data?: unknown } | null)?.data : null], 4), ...(called === undefined ? {} : { name: called }) });
+    }
+    return out;
+  }
+
+  async function callOnce(ctx: ToolCtx, name: string, input: unknown, opts: { approval?: string; inScript?: boolean }): Promise<ToolOutcome> {
     // a CLI engine's call comes through its long-lived MCP session with no turn of its own: the engine noted when this agent's turn began, so a read and a write of one turn meet the same memory
     if (ctx.turnStartedAt === undefined) {
       const began = turnStartOf(ctx.thread.threadId, ctx.agentId);
@@ -679,7 +688,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
           taskId: res.taskId,
           traceId: res.traceId,
           ...(res.runId === undefined ? {} : { runId: res.runId }),
-          result: { ok: false, content: { held: true, taskId: res.taskId, message: "Waiting for approval." } },
+          result: { ok: false, content: { held: true, taskId: res.taskId, message: WAITS_FOR_YES } },
         };
       }
       // A Flow the agent drafted in a chat leaves its card there. Done here, after the call returned, because only now is the new draft registered in access, so the card's handler (chat.flow_card) can read it
@@ -743,7 +752,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
           taskId: held.taskId,
           traceId,
           of: { cap: "terminal.key.allow", input },
-          result: { ok: false, content: { held: true, taskId: held.taskId, message: "Waiting for approval. After a yes, run the same command again." } },
+          result: { ok: false, content: { held: true, taskId: held.taskId, message: `${WAITS_FOR_YES} After a yes, run the same command again.` } },
         };
       }
       // An agent that asks for a computer is refused for want of the grant; what it needs to hear is what it has, not that it lacks permission, and no person has anything to press.
@@ -828,7 +837,7 @@ function backgroundOutcome(r: { status: string; output?: unknown }): {
   held?: boolean;
 } {
   if (r.status !== "ok")
-    return { ok: false, held: true, summary: "It waits for a person's approval; it starts when allowed." };
+    return { ok: false, held: true, summary: "Not started yet: it waits for a person's approval and starts when allowed. Do not say it runs." };
   const o = (r.output ?? {}) as { exitCode?: number | null; durationMs?: number };
   const mins = typeof o.durationMs === "number" ? Math.max(1, Math.round(o.durationMs / 60_000)) : undefined;
   const took = mins === undefined ? "" : mins < 2 ? " after about a minute" : ` after ${mins} minutes`;

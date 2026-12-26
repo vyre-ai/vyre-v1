@@ -6991,6 +6991,25 @@ const routes1: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/chat/talk",
+    "cap": "chat.talk",
+    "v": 1,
+    "module": "chat",
+    "effects": "read",
+    "permission": null,
+    "level": "view",
+    "resource": {
+      "type": "thread",
+      "id": "/threadId"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/chat/thread",
     "cap": "chat.thread",
     "v": 1,
@@ -11104,7 +11123,10 @@ const routes1: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes2: Route[] = [
   {
     "method": "POST",
     "path": "/v1/documents/fill",
@@ -11124,10 +11146,7 @@ const routes1: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes2: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/documents/make",
@@ -16646,7 +16665,10 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes3: Route[] = [
   {
     "method": "POST",
     "path": "/v1/gate/holds/get",
@@ -16664,10 +16686,7 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes3: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/gate/holds/list",
@@ -22128,7 +22147,10 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes4: Route[] = [
   {
     "method": "POST",
     "path": "/v1/identity/sso_link",
@@ -22146,10 +22168,7 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes4: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/identity/sso_sign_in",
@@ -27608,7 +27627,10 @@ const routes4: Route[] = [
     "offline": "queue",
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes5: Route[] = [
   {
     "method": "POST",
     "path": "/v1/memory/page/set_visibility",
@@ -27626,10 +27648,7 @@ const routes4: Route[] = [
     "offline": "queue",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes5: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/memory/page/versions",
@@ -33116,7 +33135,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/projects/plan",
@@ -33135,10 +33157,7 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/projects/post_update",
@@ -38677,7 +38696,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/sites/stop",
@@ -38696,10 +38718,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/sites/table_create",
@@ -44176,7 +44195,10 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes8: Route[] = [
   {
     "method": "POST",
     "path": "/v1/threads/main",
@@ -44194,10 +44216,7 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes8: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/threads/make_channel",

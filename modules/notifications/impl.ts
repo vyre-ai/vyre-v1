@@ -108,6 +108,8 @@ async function taskOf(
       assigned?: Assignee;
       workingNotes?: Record<string, string>;
       takenBy?: string;
+      createdFor?: string;
+      source?: { kind?: string; id?: string };
     }
   | undefined
 > {
@@ -186,11 +188,13 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
     }));
   }
   if (e.name === "task.assigned") {
-    const to = not(await peopleOf(ctx, p.to as Assignee));
+    let to = not(await peopleOf(ctx, p.to as Assignee));
     if (to.length === 0) return [];
     // a request made just now says so itself (task.requested): its holder is not told twice
     const t = p.from === null || typeof p.title !== "string" ? await taskOf(ctx, taskId) : undefined;
     if (p.from === null && t?.kind !== undefined && t.kind !== "work") return [];
+    // a task your own agent made for you in your chat with it is what you just asked for, not news; a scheduled run or a review still tells you
+    if (p.from === null && p.slot === "assigned" && t?.source?.kind === "chat") to = to.filter((id) => id !== t.createdFor);
     const what =
       p.slot === "reviewer"
         ? "asked you to review"

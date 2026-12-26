@@ -220,3 +220,14 @@ test("flood guard: the same ask again is the same hold and no new card; past fiv
   await h.call("gate.park", other(99), as(bot));
   assert.equal(h.callsTo("tasks.create").length, MAX_OPEN_ASKS + 2);
 });
+
+test("a no with a reason to what an agent asked in the person's name teaches that agent; without a reason it teaches nothing", async () => {
+  const h = harness();
+  const quiet = await parkAsk(h);
+  await h.call("gate.deny", { holdId: quiet.holdId, taskId: quiet.taskId, mode: "send_back" }, as(alice));
+  assert.equal(h.callsTo("memory.corrections.record").length, 0);
+  const p = await parkAsk(h, { decisionId: "dec_2" });
+  await h.call("gate.deny", { holdId: p.holdId, taskId: p.taskId, mode: "send_back", note: "Never post on a Friday" }, as(alice));
+  const told = h.callsTo("memory.corrections.record").map((c) => [c.input["agentId"], c.input["note"]]);
+  assert.deepEqual(told, [[bot.id, "Never post on a Friday"]]);
+});

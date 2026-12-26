@@ -1,6 +1,7 @@
 // Whose turn is it, on the API engine, on a real daemon? Olivia and Mia (one Space, one public channel, one agent, a shared Team AI account) type to the agent in turn. The model is a stand-in that, when
 // asked, calls goals_list (scope mine) or goals_get through the real tool pipeline; the test reads who the turn ran for and what the tool call could see. Olivia has a goal;
-// Mia has neither and must never see Olivia's, even right after Olivia's turn, and Olivia must still see hers right after Mia's.
+// Mia has neither and must never see Olivia's, even right after Olivia's turn, and Olivia must still get hers right after Mia's. Mia reads the channel, so a list asked there leaves
+// Olivia's goal out and she is told privately; alone with the agent her list is whole.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
@@ -135,10 +136,10 @@ test(
         agentIds: [agent],
       });
       const threadId = ch.channel.mainThreadId as string;
-      const turn = async (who: string, tool: string, args: unknown): Promise<Seen> => {
+      const turn = async (who: string, tool: string, args: unknown, tid = threadId): Promise<Seen> => {
         const before = seen.length;
         await ok(who, "chat.post", {
-          threadId,
+          threadId: tid,
           body: `${tool} ${JSON.stringify(args)}`,
           mentions: [{ kind: "agent", id: agent }],
         });
@@ -156,7 +157,6 @@ test(
         rows.push(await turn(who, "goals_list", { scope: "mine" }));
         rows.push(await turn(who, "goals_get", { goalId }));
       }
-      void listAll;
       console.log(
         `API EVIDENCE ${JSON.stringify(rows.map((r) => [r.asker, r.tool, r.account === teamRef ? "team" : r.account, r.ok, /Olivia's own goal/.test(r.text) ? "SEES OLIVIA'S" : "nothing of Olivia's"]))}`,
       );
@@ -166,9 +166,11 @@ test(
           !(r.asker === "usr_mia" && r.tool === "goals_get"),
           `Mia is told there is no such goal; Olivia is not: ${JSON.stringify(r).slice(0, 300)}`,
         );
+        const hers = r.asker === "usr_olivia";
+        if (hers && r.tool === "goals_list") assert.match(r.text, /leftOut/, "the agent is told that the list asked in front of Mia is not whole");
         assert.equal(
           /Olivia's own goal/.test(r.text),
-          r.asker === "usr_olivia",
+          hers && r.tool === "goals_get",
           `the ${r.tool} call of ${r.asker}'s turn saw ${/Olivia's/.test(r.text) ? "Olivia's data" : "nothing of Olivia's"}: ${r.text.slice(0, 300)}`,
         );
         assert.equal(
@@ -177,6 +179,24 @@ test(
           `the turn of ${r.asker} ran on the account of ${r.asker}, not on the previous asker's`,
         );
       }
+      const privately = async (who: string): Promise<string[]> => {
+        const out: string[] = [];
+        for (const th of (await api(who, "threads.list", {})).data.threads.filter((x: { title: string }) => x.title === "Private answers"))
+          out.push(...((await listAll<{ body?: string }>(api, who, th.threadId)) ?? []).map((m) => m.body ?? ""));
+        return out;
+      };
+      await waitFor(
+        async () => {
+          await d.hooks?.pump?.();
+          return (await privately("usr_olivia")).some((b) => /left some things out/.test(b)) || null;
+        },
+        20_000,
+        () => hostLog(d),
+      );
+      assert.deepEqual(await privately("usr_mia"), [], "Mia is told nothing privately");
+      const solo = (await ok("usr_olivia", "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId as string;
+      const alone = await turn("usr_olivia", "goals_list", { scope: "mine" }, solo);
+      assert.match(alone.text, /Olivia's own goal/, "alone with the agent, Olivia's list holds her goal");
     } finally {
       globalThis.fetch = realFetch;
       await stop(d);

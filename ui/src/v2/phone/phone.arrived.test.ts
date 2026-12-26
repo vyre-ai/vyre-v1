@@ -24,7 +24,8 @@ test("Home empties its box once its words have arrived from the chat", async () 
         stream: (n, i, on) => base.stream(n, i, on),
         act: async (n) => {
           if (n === "phone.chatMain") return { threadId: "calls" };
-          if (n === "phone.say" && lost) throw new Error("no answer");
+          if ((n === "phone.say" || n === "phone.homeSay") && lost) throw new Error("no answer");
+          if (n === "phone.homeSay") return { sent: true, reason: "", agentId: "a", name: "Mira", threadId: "calls" };
           return { ok: true };
         },
       };

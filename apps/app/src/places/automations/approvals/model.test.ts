@@ -53,11 +53,11 @@ test("nobody else is offered the card, and a decided task is not offered at all"
   assert.equal(approvalCard({ task: { ...task, state: "done" }, me: "usr_me", node: { id: "ask" }, say }), null);
 });
 
-test("Allow is one answer on the task, Deny needs a reason and says so in a sentence", () => {
+test("Allow is one answer on the task, Deny takes a reason or none", () => {
   assert.deepEqual(answerFor("tsk_1", "allow"), { cap: "tasks.act", input: { taskId: "tsk_1", action: "approve" } });
   assert.deepEqual(answerFor("tsk_1", "deny", "Not this month"), {
     cap: "tasks.act",
     input: { taskId: "tsk_1", action: "reject", note: "Not this month" },
   });
-  assert.throws(() => answerFor("tsk_1", "deny", "  "), /Say why/);
+  assert.deepEqual(answerFor("tsk_1", "deny", "  "), { cap: "tasks.act", input: { taskId: "tsk_1", action: "reject" } });
 });

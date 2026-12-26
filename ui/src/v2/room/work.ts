@@ -1,4 +1,4 @@
-// The living line under a reply being written, and "Worked 4 min" under a finished one. Each opens to its steps where it is pressed.
+// The line a face walks while an agent works (one stop for each step), the living line under a reply being written, and "Worked 4 min" under a finished one. Each opens to its steps where it is pressed.
 import { h, type VNode } from "./vnode.ts";
 import { mdNodes, type MdOptions } from "../md.ts";
 import type { LiveNow, Worked } from "./queries.ts";
@@ -40,13 +40,43 @@ const dots = (): VNode[] => [h("i", null), h("i", null), h("i", null)];
 /** The three dots that say someone is still writing. */
 export const writingDots = (): VNode => h("span", { cls: "dots", attrs: { "aria-hidden": "true" } }, dots());
 
-/** `dotsAbove`: the caller has a name line and puts the dots there once words are coming, so the row is as high while it is written as when it is saved. */
-export function liveBody(live: LiveNow, open: boolean, md: MdOptions, dotsAbove = false): (VNode | null)[] {
-  const many = (live.steps?.length ?? 0) > 0;
+/** The face on its line: a stop for each step behind it, the way still to come ahead. A new stop grows from nothing, which walks the face on; the two class names take turns so that it hops each time. */
+function walk(steps: NonNullable<LiveNow["steps"]>, walker: VNode): VNode {
+  return h(
+    "div",
+    { cls: "rail" },
+    steps.map((s, i) => h("i", { cls: "stop" + (s.state === "failed" ? " failed" : ""), attrs: { "aria-hidden": "true" }, data: { key: "stop" + i } })),
+    h("span", { cls: "walker", data: { key: "walker" } }, walker),
+    h("i", { cls: "rest", data: { key: "rest" } }),
+  );
+}
+
+/** The face that walks, and its own colour, which the line takes. */
+export type Walker = { face: VNode; colour: string };
+
+/** While there are steps: the walk, and one plain sentence that opens to them. */
+function walking(live: LiveNow, steps: NonNullable<LiveNow["steps"]>, open: boolean, { face, colour }: Walker): VNode {
+  const now = live.now ?? "";
+  return h(
+    "div",
+    { cls: "run " + (steps.length % 2 ? "odd" : "even"), data: { key: "run" }, vars: { "--walk": colour } },
+    walk(steps, face),
+    h("button", { cls: "livel", act: "note", data: { id: "live:" + live.by }, attrs: { type: "button", "aria-expanded": String(open) } }, h("span", { data: { key: now } }, now)),
+  );
+}
+
+const stepList = (steps: NonNullable<LiveNow["steps"]>): VNode => h("ul", { cls: "steps" }, steps.map((s) => h("li", { cls: s.state }, h("span", null, s.label), s.state === "failed" ? h("small", null, "Failed") : null)));
+
+/** `walker`: the agent's face, when the caller gives it up to the line for as long as there are steps. `dotsAbove`: the caller has a name line and puts the dots there once words are coming, so the row is as high while it is written as when it is saved. */
+export function liveBody(live: LiveNow, open: boolean, md: MdOptions, dotsAbove = false, walker?: Walker): (VNode | null)[] {
+  const steps = live.steps ?? [];
+  const many = steps.length > 0;
+  const words = live.words ? h("div", { cls: "md livet" }, mdNodes(live.words, { ...md, streaming: true })) : null;
+  if (many && walker) return [walking(live, steps, open, walker), open ? stepList(steps) : null, words];
   const line = !live.text ? null : many ? fold("live:" + live.by, open, "livel", live.text) : h("p", { cls: "livel" }, live.text);
   return [
-    live.words ? h("div", { cls: "md livet" }, mdNodes(live.words, { ...md, streaming: true })) : null,
+    words,
     dotsAbove && live.words ? (line ? h("div", { cls: "livew" }, line) : null) : h("div", { cls: "livew" }, line, writingDots()),
-    open && many ? h("ul", { cls: "steps" }, (live.steps ?? []).map((s) => h("li", { cls: s.state }, h("span", null, s.label)))) : null,
+    open && many ? stepList(steps) : null,
   ];
 }

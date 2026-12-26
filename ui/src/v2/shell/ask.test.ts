@@ -30,10 +30,9 @@ t("a sentence in the bar goes to your main chat with the Assistant, and opens th
   withShell(async (h) => {
     await type(h, "Draft the Friday email");
     await h.page.waitForSelector(".sg-pane");
-    const made = (await acts(h)).filter((a) => a.a.startsWith("shell.chat."));
-    assert.deepEqual(made.map((a) => a.a), ["shell.chat.main", "shell.chat.post"], "find the chat, then post, in that order");
-    assert.equal((made[0]?.input as { agentId: string }).agentId, "mira");
-    assert.deepEqual([(made[1]?.input as { threadId: string; text: string }).threadId, (made[1]?.input as { text: string }).text], ["th_new", "Draft the Friday email"]);
+    const made = (await acts(h)).filter((a) => /^shell\.(chat|home)\./.test(a.a));
+    assert.deepEqual(made.map((a) => a.a), ["shell.home.say"], "one press says it, as a new question");
+    assert.equal((made[0]?.input as { text: string }).text, "Draft the Friday email");
     assert.deepEqual(await keys(h), ["room.c:th_new"], "the chat is open");
     assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Mira"]);
     assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "", "the bar is empty");
@@ -47,7 +46,7 @@ t("pressing the Send button sends the sentence too, and the bar holds no button 
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.click('.sg-dockbar button[aria-label="Send"]');
     await h.page.waitForSelector(".sg-pane");
-    assert.deepEqual((await acts(h)).filter((a) => a.a.startsWith("shell.chat.")).map((a) => a.a), ["shell.chat.main", "shell.chat.post"]);
+    assert.deepEqual((await acts(h)).filter((a) => /^shell\.(chat|home)\./.test(a.a)).map((a) => a.a), ["shell.home.say"]);
   }));
 
 t("the sentence from the search row 'Ask: ...' does the same", () =>
@@ -67,7 +66,7 @@ t("no AI account: it says so plainly, keeps the words in the bar, sends nothing,
       await h.page.waitForSelector(".x7-askn");
       assert.deepEqual(await texts(h, ".x7-askn span"), ["No AI account is set up, so nobody can answer yet."]);
       assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "Draft the Friday email");
-      assert.equal((await acts(h)).some((a) => a.a.startsWith("shell.chat.")), false, "no chat was started");
+      assert.equal((await acts(h)).some((a) => /^shell\.(chat|home)\./.test(a.a)), false, "nothing was said");
       assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 0);
       await h.page.click(".x7-askn-b");
       assert.ok((await keys(h)).includes("ai"), "AI accounts opened");
@@ -97,7 +96,7 @@ t("when the product cannot say how many accounts there are, the shell just tries
     { reads: { "shell.accounts": null } },
   ));
 
-t("a failure to find the chat shows the server's sentence, keeps the words, and opens nothing; Dismiss puts the notice away", () =>
+t("a failure to say it shows the server's sentence, keeps the words, and opens nothing; Dismiss puts the notice away", () =>
   withShell(
     async (h) => {
       await type(h, "hello again");
@@ -108,7 +107,7 @@ t("a failure to find the chat shows the server's sentence, keeps the words, and 
       await h.page.click('.x7-askn [data-act="askn-x"]');
       assert.equal(await h.page.$$eval(".x7-askn", (e) => e.length), 0);
     },
-    { fail: ["shell.chat.main"] },
+    { fail: ["shell.home.say"] },
   ));
 
 /* ---------- "new messages", and how a chat window is named ---------- */
@@ -159,13 +158,14 @@ t("a chat that has no name yet reads Chat, not its id", () =>
     assert.ok(!(await h.page.$eval(".sg-pane .x7-capslot", (e) => e.outerHTML)).includes("thr_77ab"), "the id is in neither the name nor its labels");
   }));
 
-t("a failure to post leaves no half-opened window and keeps the words", () =>
+t("an answer that says it did not go, with no reason, leaves no half-opened window and keeps the words", () =>
   withShell(
     async (h) => {
       await type(h, "one more");
       await h.page.waitForSelector(".x7-askn");
-      assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 0, "the chat opens only after the post went through");
+      assert.deepEqual(await texts(h, ".x7-askn span"), ["Couldn't send that. Try again."]);
+      assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 0, "the chat opens only once it went");
       assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "one more");
     },
-    { fail: ["shell.chat.post"] },
+    { reads: { "test.answer shell.home.say": { sent: false, reason: "", agentId: "", name: "", threadId: "" } } },
   ));

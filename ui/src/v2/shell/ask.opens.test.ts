@@ -34,7 +34,7 @@ const enterNow = (h: Harness, text: string) =>
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     return {
       panes: [...document.querySelectorAll<HTMLElement>(".sg-pane")].map((x) => x.dataset["key"]),
-      posted: window.__shell.acts.filter((a) => a.a === "shell.chat.post").length,
+      posted: window.__shell.acts.filter((a) => a.a === "shell.home.say").length,
     };
   }, text);
 
@@ -49,13 +49,13 @@ t("Enter opens the chat at once, before the server has answered anything", () =>
 t("the next time, Enter opens your own chat with the Assistant at once", () =>
   withShell(async (h) => {
     await type(h, "first");
-    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.chat.post"));
+    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.home.say"));
     const shut = await h.page.$('.sg-pane [data-act="shut"], .sg-pane .x7-x');
     if (shut && (await shut.isVisible())) await shut.click();
     const after = await enterNow(h, "second");
     assert.ok(after.panes.includes("room.c:th_new"), "the same chat, at once: " + after.panes.join());
     assert.equal(after.posted, 2, "and the words are already on their way");
-    assert.equal((await acts(h)).filter((a) => a.a === "shell.chat.main").length, 1, "the chat is not looked for again");
+    assert.equal((await acts(h)).filter((a) => a.a.startsWith("shell.chat.")).length, 0, "both went as new questions, not as chat messages");
   }));
 
 t("after a first message, Back leads to where you were, not to the empty chat", () =>

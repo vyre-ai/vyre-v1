@@ -1,5 +1,6 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { homeSayMap } from '../home-say.ts';
 import { chatMenuMaps } from '../chatmenu/live.ts';
 import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
 import { whoName } from "../../../../lib/who.ts";
@@ -11,6 +12,7 @@ import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.
 import { maps as shellMaps } from '../shell/live.ts';
 import { CHECK_STEPS } from '../shell/home.ts';
 import { moneyOf } from '../shell/util.ts';
+import { kind, state } from '../shell/tile.ts';
 import type { Ask, CatchUp as ShellCatchUp, Checklist, Hit, Project } from '../shell/types.ts';
 import { maps as runMaps } from '../run/live.ts';
 import { maps as goalMaps } from '../goal/live.ts';
@@ -45,7 +47,10 @@ const roomThreads = get(roomMaps, 'room.threads');
 const roomThread = get(roomMaps, 'room.thread');
 const roomBrief = get(roomMaps, 'room.brief');
 
-const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}) });
+export const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}), ...(counted(p) ? { facts: p, word: false, st: state(p) } : {}) });
+
+/** Stages passed and days gone are said by the tile's own rule, when the card is drawn: a day number needs the clock of that moment. */
+const counted = (p: Project): boolean => kind(p) === 'stops' || kind(p) === 'days';
 
 const licenseOf = (c: Checklist): LicenseLine | null => {
   const open = (...keys: string[]) => c.items.find((x) => !x.done && keys.includes(x.key));
@@ -97,10 +102,10 @@ const filesOf = (m: Message): { files?: { name: string; meta: string; src?: stri
 };
 
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
-  if (m.k === 'note') return { k: 'note', t: m.text };
+  if (m.k === 'note') return m.fresh ? { k: 'fresh' } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };
 };
@@ -175,8 +180,15 @@ const findOf = (q: string, hits: Hit[]): FindResult => {
   return { q, groups };
 };
 
-/** A no carries its reason; the server asks for one. */
+/** Sending work back carries a reason; the server asks for one. */
 const reason = (i: unknown): string => str(rec(i)['note']).trim() || 'No reason given';
+
+/** A no to a held act carries only what the person wrote: the agent learns from it as their own words. */
+const noOf = (i: unknown): { action: string; note?: string } => {
+  const action = answersOf(str(rec(i)['kind'])).no;
+  const own = str(rec(i)['note']).trim();
+  return action === 'reject' ? { action, ...(own ? { note: own } : {}) } : { action, note: reason(i) };
+};
 
 const decide = (verdict: 'approve' | 'reject'): LiveMap => ({
   cap: 'tasks.decide',
@@ -365,14 +377,14 @@ export const maps: LiveMaps = {
       input: (i) => {
         const k = answersOf(str(rec(i)['kind']));
         const own = str(rec(i)['key']);
-        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? { action: k.no, note: reason(i) } : { action: own || k.yes }) };
+        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? noOf(i) : { action: own || k.yes }) };
       },
       out: () => ({ ok: true, done: 'Done.' }),
     },
     // an answer in the person's own words to a question (the note is the answer)
     'phone.reply': { cap: 'tasks.act', input: (i) => ({ taskId: str(rec(i)['id']), action: 'answer', note: str(rec(i)['text']) }), out: () => ({ ok: true, done: 'Sent.' }) },
     'phone.decide': decide('approve'),
-    'phone.reject': { cap: 'tasks.act', input: (i) => ({ taskId: str(rec(i)['id']), action: answersOf(str(rec(i)['kind'])).no, note: reason(i) }), out: () => ({ ok: true, done: 'Done.' }) },
+    'phone.reject': { cap: 'tasks.act', input: (i) => ({ taskId: str(rec(i)['id']), ...noOf(i) }), out: () => ({ ok: true, done: 'Done.' }) },
     'phone.rejectWork': decide('reject'),
     'phone.newThread': {
       cap: act(roomMaps, 'room.thread.new').cap,
@@ -386,6 +398,7 @@ export const maps: LiveMaps = {
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
     'phone.goalExtend': act(shellMaps, 'shell.extend'),
     'phone.goalClose': act(shellMaps, 'shell.close'),
+    'phone.homeSay': homeSayMap,
     'phone.askLicense': { cap: 'chat.post', input: (i) => ({ threadId: (i as { thread: string }).thread, body: ASK_FOR_LICENSE, idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },
     'phone.say': {
       cap: act(roomMaps, 'room.send').cap,

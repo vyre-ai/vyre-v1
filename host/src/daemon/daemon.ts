@@ -376,7 +376,7 @@ import {
   matchProvenAddress,
   ssoProvidersIn,
 } from "../seams/people.ts";
-import { seatRule, takesOver, triesAsPerson } from "../seams/project-chat-people.ts";
+import { saidYes, seatRule, takesOver, triesAsPerson } from "../seams/project-chat-people.ts";
 import type { Seat } from "../seams/project-chat-people.ts";
 import { createRecoveryCommit } from "../seams/recovery.ts";
 import { LEAVER_CAPS, callForLeaver } from "../seams/leaver.ts";
@@ -4101,7 +4101,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const r = await invoke(cap, input, as);
           return r.status === "ok" ? r.output : undefined;
         };
-      }, aloneIn);
+      }, aloneIn, {
+        everyone,
+        readsChat: (people, chat) => people.every((person) => readsChat(person, chat)),
+        mayAll: (people, action, resource) =>
+          people.every((person) => {
+            try {
+              return !staleFor(person) && mayOpen(person, action, resource);
+            } catch {
+              return false;
+            }
+          }),
+      });
       const invoke = createInvoke({
         owed,
         secrets: () => [token],
@@ -4212,6 +4223,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         agentOwner: (agentId) =>
           (db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as { ownerId?: string } | undefined)?.ownerId,
         readByOthers: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
+        closedThere: (asker, thread, things) => chatsSeen.closed(asker, thread, things),
         noteOwnChat: async ({ principal, actingFor: asker, thread }) => {
           if (thread !== undefined && asker !== undefined) await chatsSeen.note(principal.id, asker, thread);
         },
@@ -4613,6 +4625,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     return typeof i.recordId === "string" && its[0]?.["recordId"] === i.recordId;
                   };
                   const pass = ctx.call as (n: string, i: unknown, o?: unknown) => Promise<unknown>;
+                  const asWhoSaidYes = async (person: string, name: string, callInput: unknown): Promise<unknown> => {
+                    const by = { principal: { kind: "person" as const, id: person }, forAgent: ctx.principal.id, auditAll: true };
+                    const r = await invoke(name, callInput, { space: spaceId, ...by, origin: "gate", trace: ctx.trace, depth: ctx.depth + 1, callerCap: cap, callerModule: "projects" });
+                    if (r.status !== "ok") throw fail("permission.no_grant", ctx.trace.traceId);
+                    return r.output;
+                  };
                   // a closed chat is for the people in it: the project brings nobody in for somebody outside (host/src/seams/project-chat-people.ts)
                   const chat = own();
                   const adds = cap === "projects.members.set" ? String((input as { principal?: unknown }).principal ?? "") : undefined;
@@ -4638,8 +4656,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                           if (way === "caller") return pass(name, callInput, opts);
                           return system(name, callInput, ctx.trace).catch((e: unknown) => {
                             const code = (e as { error?: { code?: string } } | null)?.error?.code;
-                            if (!triesAsPerson({ cap, name, byPerson: ctx.principal.kind === "person", code })) throw e;
-                            return pass(name, callInput, opts);
+                            const yes = saidYes(ctx);
+                            if (!triesAsPerson({ cap, name, byPerson: ctx.principal.kind === "person" || yes !== null, code })) throw e;
+                            return yes === null ? pass(name, callInput, opts) : asWhoSaidYes(yes, name, callInput);
                           });
                         }
                         const out = await pass(name, callInput, opts).catch((e: unknown) => {

@@ -61,7 +61,7 @@ function data(calls: { cap: string; input: unknown }[], state?: string) {
   } as never;
 }
 
-test("the words: who wants what, the excerpt without ids and keys, the done line, the default deny note", () => {
+test("the words: who wants what, the excerpt without ids and keys, the done line, a deny sends only what was written", () => {
   const held = heldOf(task().task.blocks);
   assert.equal(held.cap, "files.write");
   assert.equal(wantsLine("Intake", held.cap, "Q4 pricing.docx"), "Intake wants to edit Q4 pricing.docx");
@@ -70,7 +70,7 @@ test("the words: who wants what, the excerpt without ids and keys, the done line
   assert.deepEqual(excerptLines(held.input), [{ label: "New text", text: "Q4 pricing\nBasic 49" }]);
   assert.equal(doneLine("allowed", "files.write", "Q4 pricing.docx"), "Allowed · edit Q4 pricing.docx");
   assert.equal(doneLine("denied", "mail.send"), "Denied · send an email");
-  assert.equal(denyNote("  "), "Not allowed.");
+  assert.equal(denyNote("  "), undefined, "nothing written, nothing sent");
   assert.equal(
     wantsLine("Intake", "access.share", "the key Shop_Key with Bo"),
     "Intake wants to share the key Shop_Key with Bo",

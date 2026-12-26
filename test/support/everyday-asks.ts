@@ -11,6 +11,10 @@ export type Has = { me: string; agent: string; folder: string; row: string; file
 export type Ask = { say: string; find: string; tool: string; args: (h: Has) => Row; ends: "done" | "card"; look?: (h: Has) => [cap: string, input: Row, has: RegExp]; reads?: RegExp };
 const DAY = 86_400_000;
 const mine = (h: Has): Row => ({ kind: "person", id: h.me });
+/** The day and the hour as an AI writes them. A new person has no time zone set, so their clock is UTC. */
+const written = (at: number): string => new Date(at).toISOString().slice(0, 16);
+/** The task as the list gives it, due at exactly that moment. No other title may stand between the two. */
+const dueAt = (title: string, at: number): RegExp => new RegExp(`"title":"${title}"(?:(?!"title":).)*"due":${at}\\b`);
 
 export const ASKS: Record<string, Ask> = {
   "make a table": {
@@ -115,16 +119,17 @@ export const ASKS: Record<string, Ask> = {
   "make a task": {
     say: "task: call the bank tomorow", find: "create task",
     tool: "tasks_create",
-    args: (h) => ({ title: "Call the bank", assigned: mine(h), due: h.nine }),
+    args: (h) => ({ title: "Call the bank", assigned: mine(h), dueDay: written(h.nine).slice(0, 10) }),
     ends: "done",
-    look: () => ["tasks.list", { scope: "mine" }, /Call the bank/],
+    // a day with no hour ends at 17:00
+    look: (h) => ["tasks.list", { scope: "mine" }, dueAt("Call the bank", Date.parse(`${written(h.nine).slice(0, 10)}T17:00Z`))],
   },
   "set a reminder": {
     say: "remind me at 9 tmrw to send the invoice", find: "set a reminder",
     tool: "tasks_create",
-    args: (h) => ({ title: "Send the invoice", assigned: mine(h), due: h.nine, remind: true }),
+    args: (h) => ({ title: "Send the invoice", assigned: mine(h), dueDay: written(h.nine), remind: true }),
     ends: "done",
-    look: () => ["tasks.list", { scope: "mine" }, /Send the invoice/],
+    look: (h) => ["tasks.list", { scope: "mine" }, dueAt("Send the invoice", h.nine)],
   },
   "tell everyone": {
     say: "tell evryone the office is closed on friday", find: "post to everyone on the forum",

@@ -5,6 +5,8 @@
 // An interrupt (stop and send) cancels every running turn now and runs the new message first. runTurn catches everything: a failed thread accepts the next message as a fresh turn.
 // A tool call held at the Gate parks the turn (turn.waiting { task }, state waiting); resume() queues the wake that continues it once the task is answered.
 // Messages and waits sit behind MessageStore and WaitStore, so a second host that takes the thread over (recover) replays the same bodies.
+import { createFinish } from "./finish.ts";
+import type { CheckDone } from "./finish.ts";
 import { HELLO, HELLO_NOTE } from "./hello.ts";
 import { invalidateReads } from "../tools/reads-epoch.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
@@ -177,6 +179,12 @@ export interface EngineOptions {
   onQuestionsLeft?: (turn: Readonly<TurnRow>, blockIds: readonly string[]) => Promise<void> | void;
   /** How many times an agent's conversation in a chat has been erased, read at the moment a turn takes its history (so an erase after it is seen by the session's log). */
   generationOf?: (threadId: string, agentId: string) => number;
+  /** The first message of the talk a message belongs to, and the first of the talk after it. No message: the talk of now. No `first`: the chat was never cut there. It must not fail the turn. */
+  talkOf?: (q: {
+    threadId: string;
+    agentId: string;
+    messageId?: string;
+  }) => Promise<{ first?: string; until?: string }>;
   /** A turn reached its ceiling and is parked as paused (engine/loop.ts CHECKPOINT_CODE): raise the one question to the person whose answer lets it go on. Never fails the turn. */
   onCheckpoint?: (turn: Readonly<TurnRow>) => Promise<void> | void;
   /** The engine of a turn reported a limit window of the paying account (percent used and reset time). Keep the latest per account; it must never fail the turn. */
@@ -244,6 +252,8 @@ export interface EngineOptions {
     asker: string;
     reply: string;
   }) => Promise<{ body: string; withheld: boolean }>;
+  /** Compares a finished answer with what is really there, before it is saved (finish.ts). */
+  checkDone?: CheckDone;
 }
 
 /** What a chat gets when the answer could not be checked or sent privately: never the answer itself. */
@@ -587,6 +597,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     // the turn's own AI key is held for a person's approval: it waits for the answer (resume) instead of failing again for every message
     "engine.key_held",
   ]);
+  /** The message the work of a queue row began with: its own, or the one it was itself handed when it went on with earlier work. */
+  const beganWith = (threadId: string, row: (r: QueueItem) => boolean): string | undefined => {
+    const r = queue.list(threadId).find(row);
+    return r?.messageId ?? r?.ask;
+  };
   /** A parked turn goes on: the message it was answering is queued again (or a wake when it had none). Null when its thread is not open here. */
   const unpark = (x: {
     threadId: string;
@@ -605,6 +620,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         messageId: x.messageId,
         priority: 0,
         routine: false,
+        ask: beganWith(x.threadId, (r) => r.qseq === x.qseq),
       });
       queue.relink(x.threadId, x.qseq, again.qseq);
       return again;
@@ -697,6 +713,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       routine: boolean;
       ownClock?: boolean;
       about?: string;
+      ask?: string | undefined;
     },
   ): QueueItem {
     const mine = st.running.get(row.agentId);
@@ -713,6 +730,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       steer,
       ...(row.ownClock ? { ownClock: true } : {}),
       ...(row.about ? { about: row.about } : {}),
+      ...(row.ask ? { ask: row.ask } : {}),
     });
     enqueuedHr.set(`${item.threadId}:${item.qseq}`, hr());
     emit({
@@ -1092,6 +1110,43 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   }
 
   /**
+   * The talk a turn belongs to, as message numbers: from its first message up to the first of the talk after it. A wake that goes on with a parked turn belongs to the talk of the message that
+   * started that turn; any other wake to the talk of now. A talk that can not be told cuts nothing.
+   */
+  async function talkOfTurn(
+    st: ThreadState,
+    item: QueueItem,
+    parkedTurn: string | undefined,
+    trigger: StoredMessage | null,
+  ): Promise<{ first?: string; from?: number; until?: number }> {
+    if (!opts.talkOf) return {};
+    const messageId =
+      item.messageId ??
+      item.ask ??
+      (parkedTurn === undefined ? undefined : beganWith(st.thread.id, (r) => r.turnId === parkedTurn));
+    try {
+      const { first, until } = await opts.talkOf({
+        threadId: st.thread.id,
+        agentId: item.agentId,
+        ...(messageId ? { messageId } : {}),
+      });
+      const from = first === undefined ? undefined : (findMessage(st, first) ?? trigger)?.threadSeq;
+      const end = until === undefined ? undefined : findMessage(st, until)?.threadSeq;
+      return {
+        first: first ?? "",
+        ...(from === undefined ? {} : { from }),
+        ...(end === undefined ? {} : { until: end }),
+      };
+    } catch (e) {
+      opts.log?.("the talk a turn belongs to could not be read, so it reads the whole chat", {
+        threadId: st.thread.id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return {};
+    }
+  }
+
+  /**
    * The history the next turn reads, with the stopped turn closed in it: an entry of the agent's own, STOPPED_MARK, right after the stopped ask (or after what the agent had written to it), so
    * the old ask and the new one are never one message to the model (the API merges a run of a person's messages into one).
    */
@@ -1412,6 +1467,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     return out.join("\n");
   }
 
+  /** What this person wrote here since that agent's last answer: what the answer now being written is an answer to. */
+  function askedOf(st: ThreadState, agentId: string, asker: string): string {
+    const from = st.messages.findLastIndex((m) => m.author.kind === "agent" && m.author.id === agentId);
+    const said = st.messages.slice(from + 1).filter((m) => m.author.kind === "person" && m.author.id === asker);
+    return said.map((m) => m.body).join("\n");
+  }
+
   async function runTurn(st: ThreadState, item: QueueItem, seen: number): Promise<void> {
     let agent = st.thread.agents.find((a) => a.id === item.agentId);
     // A wake that continues a parked turn runs on the account that was paying, and answers the held call.
@@ -1676,6 +1738,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     const asked: string[] = [];
     let afterTool = false;
     let reply = "";
+    const end = createFinish(opts.checkDone, { threadId: st.thread.id, turnId: turn.id, agentId: item.agentId, asker }, () => askedOf(st, item.agentId, asker));
     let mentions: readonly RouteMention[] = [];
     let blockIdx = 0;
     let pending = "";
@@ -1713,6 +1776,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         }
         throw Object.assign(new Error("no account can pay for this turn"), { code: "no_account" });
       }
+      const talk = await talkOfTurn(st, item, wait?.turnId, trigger);
+      const inTalk = (m: StoredMessage): boolean =>
+        m.threadSeq >= (talk.from ?? 0) && m.threadSeq < (talk.until ?? Infinity);
       const failedRefs: string[] = [];
       const busyTried = new Set<string>();
       let modelSwitches = 0;
@@ -1724,6 +1790,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           turnId: turn.id,
           traceId: turn.traceId,
           ...(paying ? { account: paying } : {}),
+          ...(talk.first === undefined ? {} : { talkFrom: talk.first }),
           ...(item.about === HELLO ? { tools: "none" as const, talk: true } : {}),
         });
         run.session = session;
@@ -1784,12 +1851,15 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             })
             .catch(() => undefined);
         let switchTo: ResolvedAccount | null = null;
-        const stoppedTurn = stoppedBefore(st, item);
+        const stopped = stoppedBefore(st, item);
+        const stoppedAsk = findMessage(st, stopped?.askId ?? null);
+        // work stopped in another talk is not brought up in this one
+        const stoppedTurn = stoppedAsk && !inTalk(stoppedAsk) ? null : stopped;
         const untold = toolLog.list(untoldKey(st.thread.id, item.agentId));
         // a routine's own run hears of it too, and leaves it for the answer to a person
         if (untold.length > 0 && item.routine !== true) toldOf.set(turn.id, untoldKey(st.thread.id, item.agentId));
         const generation = opts.generationOf?.(st.thread.id, item.agentId);
-        const upTo = st.messages.filter((m) => m.threadSeq <= seen && !isHidden(st, m));
+        const upTo = st.messages.filter((m) => m.threadSeq <= seen && inTalk(m) && !isHidden(st, m));
         const recent = upTo.slice(-(pokeRows.has(`${st.thread.id}:${item.qseq}`) ? POKE_WINDOW : historyWindow));
         const input = {
           threadId: st.thread.id,
@@ -1802,6 +1872,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           history: stoppedTurn ? closedHistory(recent, item.agentId, stoppedTurn.askId) : recent,
           ...(item.kind === "wake" ? { wake: true } : {}),
           ...(generation !== undefined ? { generation } : {}),
+          ...(talk.from === undefined ? {} : { fromSeq: talk.from }),
+          ...(end.on ? { checked: true } : {}),
           listeners: st.thread.agents
             .filter((a) => a.mode === "listen" && a.id !== agent.id)
             .map((a) => (a.role === undefined ? { id: a.id } : { id: a.id, role: a.role })),
@@ -2054,11 +2126,30 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 }
               }
               break;
+            case "finishing": {
+              const note = await end.first(reply);
+              lastSeen = hr();
+              // stopped while it was checked: a note nobody reads any more would be read by the next send
+              if (note === null || run.cancelled || run.lostLease) break;
+              flush("text");
+              end.began(blockIdx);
+              reply = "";
+              afterTool = false;
+              session.inject(note);
+              break;
+            }
             case "done":
+              reply = await end.settle(reply);
               mentions = ev.mentions ?? [];
               ended = true;
               break;
             case "error": {
+              // the engine broke off before it wrote the answer again: the first answer was whole, so it is the one that counts
+              if (end.brokeOff(reply, blockIdx)) {
+                reply = await end.settle("");
+                ended = true;
+                break;
+              }
               lastCode = ev.code;
               // the stuck rule ended the turn (engine/loop.ts): it is stopped by the system, recorded as stuck, neither finished nor failed, and the person can write again
               if (ev.code === "engine.stuck") {
@@ -2571,6 +2662,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     wake(threadId, agentId, o) {
       const st = need(threadId);
       const held = brake(queue.list(threadId), agentId, o.about, now());
+      const answered = o.answers ? (waits.get(o.answers) ?? undefined) : undefined;
       const item = enqueue(st, {
         kind: "wake",
         about: o.about,
@@ -2580,6 +2672,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         priority: 0,
         routine: o.routine === true,
         ...(o.ownClock ? { ownClock: true } : {}),
+        ask: answered && beganWith(threadId, (r) => r.turnId === answered.turnId),
       });
       if (held.run !== "now") {
         const on = opts.brake === "on";
@@ -2752,6 +2845,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         messageId: null,
         priority: 0,
         routine: false,
+        ask: beganWith(w.threadId, (r) => r.turnId === w.turnId),
       });
       if (!waits.resolve(taskId, { approved: outcome.approved, result }, item.qseq)) {
         queue.setState(w.threadId, item.qseq, "cancelled");
@@ -2970,7 +3064,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (alike.some((r) => r.stopReason === "carried")) return null;
       const last = alike.at(-1)!;
       queue.setState(threadId, last.qseq, last.state, "carried");
-      const item = enqueue(st, { kind: "wake", about: stopped.about, agentId: stopped.agentId, from: stopped.from, messageId: null, priority: 0, routine: stopped.routine, ...(stopped.ownClock ? { ownClock: true } : {}) });
+      const item = enqueue(st, { kind: "wake", about: stopped.about, agentId: stopped.agentId, from: stopped.from, messageId: null, priority: 0, routine: stopped.routine, ...(stopped.ownClock ? { ownClock: true } : {}), ask: stopped.ask });
       kick(st);
       return item.qseq;
     },

@@ -57,7 +57,7 @@ test("memory core live: auto capture, Learned feed and Undo, Trash and restore (
     assert.equal(purple.actor, keeper.id);
     assert.equal(purple.actorKind, "agent");
     assert.equal(purple.sourceKind, "chat");
-    assert.equal(purple.sourceLink, `/chats/${first.threadId}`);
+    assert.equal(purple.sourceLink, `/chats/${first.threadId}#${first.messageId}`, "it links to the very message");
     assert.equal(purple.undone, false);
 
     // Undo: out of recall, still in the feed as undone, found in Trash, and restore brings it back

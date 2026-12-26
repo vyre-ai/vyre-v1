@@ -1,5 +1,5 @@
-// The one composer's door: a sentence typed in "Ask anyone, or start anything" goes to your main chat with your own agent and opens it. The reply, and an approval it holds,
-// are drawn by the conversation window (the room surface); here the shell does what only it can: find that agent, find that chat, post the sentence, open the window,
+// The one composer's door: a sentence typed in "Ask anyone, or start anything" goes to your own agent as a new question, and its chat opens. The reply, and an approval it holds,
+// are drawn by the conversation window (the room surface); here the shell does what only it can: send the sentence, open the window,
 // and say plainly when there is no AI account to answer with (with a button to set one up) or when something failed (the sentence comes back to the bar).
 import type { App } from "./app.ts";
 import { again, CANNOT_KEEP, deliver, forget, keep, letGo, mainChat, newKey, onArrived, onItsWay, replace, resend, setMainChat, takeOld } from "../outbox.ts";
@@ -11,6 +11,8 @@ import { unvisit } from "./nav.ts";
 import { addHtml } from "./dom.ts";
 import { esc, ic } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
+import { fromHome, homeSaid, NO_AI } from "../home-say.ts";
+import type { HomeSaid } from "../home-say.ts";
 
 /** The notice above the bar: one line, a button when there is something to do, and a way to put it away. */
 export function notice(app: App, text: string, action?: { act: string; k?: string; label: string }): void {
@@ -23,16 +25,16 @@ export const clearAskNotice = (app: App): void => void app.sg.querySelector(".x7
 export function installAsk(app: App): void {
   const { ctx, field } = app;
   const myId = async (): Promise<string> => (await app.get("session.me").catch(() => null))?.id ?? "";
-  /** Finds the chat if the message does not have one yet, and posts it. The server posts it once however often it arrives. */
+  /** Words from Home start a talk of their own; the answer says where they landed. */
+  const sayHome = async (e: Unsent): Promise<HomeSaid> => {
+    const said = homeSaid(await ctx.data.act("shell.home.say", { text: e.text, key: e.key }));
+    e.thread = said.threadId;
+    return said;
+  };
+  /** Sends one kept message. The server posts it once however often it arrives. */
   const post = async (e: Unsent): Promise<boolean> => {
-    if (!e.thread) {
-      const who = await app.get("shell.assistant");
-      if (!who) return false;
-      const started = (await ctx.data.act("shell.chat.main", { agentId: who.agentId })) as { threadId?: string } | null;
-      if (!started?.threadId) throw new Error("no thread");
-      e.thread = started.threadId;
-      keep(e);
-    }
+    if (fromHome(e)) return !!(await sayHome(e));
+    if (!e.thread) return false;
     await ctx.data.act("shell.chat.post", { threadId: e.thread, text: e.text, key: e.key });
     return true;
   };
@@ -51,28 +53,43 @@ export function installAsk(app: App): void {
   onArrived((e) => {
     if ((e.from ?? e.thread) === "" && field.value === e.text) field.value = "";
   });
-  /** Files cannot be written down to go later: they stay in the box until your chat with the Assistant has taken them. */
+  const toChat = (id: string, title: string): void => app.go({ kind: "chat", id, title });
+  /** No AI account: it says so, with the way to set one up. */
+  const noAccount = (): void => notice(app, NO_AI, { act: "open-tool", k: "ai", label: "Set up an AI account" });
+  const refusedFor = (err: unknown, other: string): void => {
+    const why = err as { sentence?: string; reason?: string };
+    if (why.reason === "no_account") return noAccount();
+    notice(app, why.sentence ?? other);
+  };
+  /* the same words with the same files, tried again, keep their key: the server then says them once */
+  const tried = new WeakMap<File, { text: string; files: File[]; key: string }>();
+  let filesGoing = false;
+  /** Files cannot be written down to go later: they stay in the box until your Assistant has them. */
   const askWithFiles = async (text: string, files: File[]): Promise<void> => {
-    const stays = (sentence: string, action?: Parameters<typeof notice>[2]): void => {
-      giveBack(app, "", text);
-      notice(app, sentence, action);
-    };
+    const back = (): void => giveBack(app, "", text);
+    if (filesGoing) return back();
+    filesGoing = true;
+    const still = staying(app);
     try {
       const accounts = await app.get("shell.accounts");
-      if (accounts && accounts.count === 0) return stays("No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
-      const who = await app.get("shell.assistant");
-      if (!who) return stays("There is no Assistant in this Space yet.");
-      const started = (await ctx.data.act("shell.chat.main", { agentId: who.agentId })) as { threadId?: string } | null;
-      if (!started?.threadId) throw new Error("no thread");
-      app.go({ kind: "chat", id: started.threadId, title: who.name });
-      const chat = [...app.live.values()].find((l) => l.pane.id === "c:" + started.threadId);
-      if (chat?.surface?.say?.(text, files)) app.attach.clear();
-      else stays("Your files did not go. Add them again in the chat.");
+      if (accounts && accounts.count === 0) return (back(), noAccount());
+      if (!(await app.get("shell.assistant"))) return (back(), notice(app, NO_AGENT_LINE));
+      const old = tried.get(files[0] as File);
+      const key = old && old.text === text && old.files.length === files.length && old.files.every((f, i) => f === files[i]) ? old.key : newKey();
+      tried.set(files[0] as File, { text, files, key });
+      notice(app, "Sending your files…");
+      const said = homeSaid(await ctx.data.act("shell.home.say", { text, key, files }));
+      clearAskNotice(app);
+      app.attach.clear();
+      setMainChat({ me: writer || (await myId()), thread: said.threadId, name: said.name, agent: said.agentId });
+      if (still()) toChat(said.threadId, said.name);
     } catch (err) {
-      stays((err as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+      back();
+      refusedFor(err, "Your files did not go. Try again.");
+    } finally {
+      filesGoing = false;
     }
   };
-  const toChat = (id: string, title: string): void => app.go({ kind: "chat", id, title });
   /** The window shown while a first message finds its chat goes once the chat's own is there, or when it did not get there.
    *  `from` is the window the words were typed in: it comes back when they did not go, unless the person has moved on. */
   const dropNew = (from?: Pane): void => {
@@ -85,9 +102,6 @@ export function installAsk(app: App): void {
     if (from && i >= 0 && !home && !st.panes.length && st.shelf.some((p) => p.key === from.key)) openPane(st, from);
     if (i >= 0) app.renderStage();
   };
-  /** No AI account: the words are in the chat, and it says why nobody answers. */
-  const noAccount = (): void => notice(app, "No AI account is set up, so nobody can answer yet.", { act: "open-tool", k: "ai", label: "Set up an AI account" });
-
   app.ask = async (text, files) => {
     clearAskNotice(app);
     if (files?.length) return askWithFiles(text, files);
@@ -133,29 +147,24 @@ export function installAsk(app: App): void {
         notice(app, CANNOT_KEEP);
       }
       sending = true;
-      // with its chat already open, an AI account is asked about beside the sending, never before it
-      const checked = main ? app.get("shell.accounts").then((a) => (a?.count === 0 ? noAccount() : undefined), () => undefined) : null;
-      await deliver(e, post);
-      await checked;
+      let said = null as HomeSaid | null;
+      await deliver(e, async (x) => !!(said = await sayHome(x)));
       if (!safe) {
         clearAskNotice(app);
         if (field.value === text) field.value = "";
       }
-      if (!main) {
-        if (still()) toChat(e.thread, name); // gone elsewhere meanwhile: it is sent, and nothing opens over that
-        dropNew();
-      }
-      const who = await app.get("shell.assistant").catch(() => null);
-      // a different Assistant since last time: the next Enter finds the chat again
-      setMainChat(!who ? null : main && who.agentId !== main.agent ? null : { me, thread: e.thread, name: who.name, agent: who.agentId });
+      if (!said) return;
+      // gone elsewhere meanwhile: it is sent, and nothing opens over that
+      if ((!main || said.threadId !== main.thread) && still()) toChat(said.threadId, said.name || name);
+      if (!main) dropNew();
+      setMainChat({ me, thread: said.threadId, name: said.name, agent: said.agentId });
     } catch (err) {
       // once it was on its way, deliver has already kept or dropped it
       if (!sending) stays();
       else if (main) setMainChat(null);
       if (!main) dropNew(from);
       back();
-      const sentence = (err as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.";
-      notice(app, sentence);
+      refusedFor(err, "Couldn't send that. Try again.");
     }
   };
 }

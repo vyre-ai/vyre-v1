@@ -70598,6 +70598,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "dueDay": {
+            "description": "Day or time: YYYY-MM-DD[THH:MM]",
+            "type": "string"
+          },
           "dueInMinutes": {
             "maximum": 525600,
             "minimum": 1,

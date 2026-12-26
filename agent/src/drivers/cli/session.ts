@@ -707,6 +707,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
           : defaultPrompt(input, fresh, steered, sentContext);
       const first = steer.splice(0, steer.length);
       let prompt = build(first);
+      let finishing = false;
       for (;;) {
         let outcome = yield* turn(prompt, input.asker, ac.signal, false, input.wake === true);
         if (outcome === "gone") {
@@ -720,6 +721,10 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
           outcome = yield* turn(prompt, input.asker, ac.signal);
         }
         if (outcome !== "done") return;
+        if (steer.length === 0 && input.checked === true && !finishing) {
+          finishing = true;
+          yield { type: "finishing" };
+        }
         // Steering takes the next turn of this send.
         if (steer.length === 0) break;
         prompt = steer

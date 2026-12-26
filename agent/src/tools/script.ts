@@ -278,7 +278,7 @@ function held(deps: ScriptDeps, id: string, taskId: string, of?: HeldOf): ToolOu
         held: true,
         taskId,
         script: id,
-        message: `Waiting for approval. The script is saved. After the answer, run run_script with {"resume":"${id}"}. Finished steps are not done again.`,
+        message: `Waiting for approval. This step was not done yet, so do not say it was. The script is saved. After the answer, run run_script with {"resume":"${id}"}. Finished steps are not done again.`,
       },
     },
   };

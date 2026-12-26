@@ -137,6 +137,12 @@ export function saveResumeId(db: Db, k: SessionKey, sessionId: string | null, no
   );
 }
 
+/** Forget Vyre's summary of an agent's chat (the next turn belongs to another talk). */
+export function forgetCompaction(db: Db, threadId: string, agentId: string): void {
+  ensure(db);
+  db.run("DELETE FROM engine_compactions WHERE thread_id = ? AND agent_id = ?", threadId, agentId);
+}
+
 /** Forget every engine session of an agent in a chat (Vyre compacted it, or the people in it changed: the next turn starts a new one from the chat). Returns how many were forgotten. */
 export function forgetSessions(db: Db, threadId: string, agentId: string): number {
   ensure(db);

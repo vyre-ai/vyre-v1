@@ -370,7 +370,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const a = D.asks?.asks.find((x) => x.id === id);
           if (!a?.later || u.ask.hold) break;
           u.ask.sent = id;
-          answer(h.ctx().data.act('phone.reject', { id, kind: a.kind, note: a.later }), () => {
+          answer(h.ctx().data.act('phone.reject', { id, kind: a.kind, ...(a.kind === 'unblock' ? { note: a.later } : {}) }), () => {
             u.ask.done = 'Done.';
           });
           break;

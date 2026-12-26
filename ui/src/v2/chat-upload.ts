@@ -113,3 +113,21 @@ export async function storeFiles(
   }
   return ids;
 }
+
+/** What is already in Files, so trying a send again stores nothing twice. */
+const held = new WeakMap<File, string>();
+
+/** Store the files not yet stored. Each try has its own key: the server never runs a refused or cut try again. */
+export async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files: readonly File[], message: string, onStored?: (n: number) => void): Promise<string[]> {
+  const todo = files.filter((f) => !held.has(f));
+  const done = files.length - todo.length;
+  const keep = (ids: readonly string[]): void => ids.forEach((id, k) => held.set(todo[k] as File, id));
+  if (done) onStored?.(done);
+  try {
+    keep(await uploadAttachments(client, todo.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${message}:${globalThis.crypto.randomUUID()}`, (n) => onStored?.(done + n)));
+  } catch (e) {
+    keep((e as { stored?: string[] }).stored ?? []);
+    throw e;
+  }
+  return files.map((f) => held.get(f) as string);
+}

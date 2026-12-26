@@ -1,5 +1,6 @@
 // The Home screen of the phone: the top line, one card per project, the composer. Pure functions of the data; every value from data goes through esc().
 import { fileSays } from '../shell/home.ts';
+import { figure } from '../shell/tile.ts';
 import { beginHtml } from '../begin.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import { esc } from '../esc.ts';
@@ -26,7 +27,11 @@ function path(series: number[], w: number, h: number, pad: number): { d: string;
 }
 
 /** The middle of a card: the number with its line, and the trajectory with one word. */
-function mid(p: Card): string {
+function mid(p: Card, clock: () => number): string {
+  if (p.facts) {
+    const f = figure(p.facts, clock());
+    p = { ...p, num: f.big, of: f.of };
+  }
   if (p.steps) {
     const at = p.stepAt ?? 0;
     return `<span class="pc-m"><span class="pc-num"><b class="w">${E(p.steps[at])}</b><span>step ${at + 1} of ${p.steps.length}</span></span><span class="pc-trw"><span class="pc-steps">${p.steps.map((_x, j) => `<i class="${j < at ? 'done' : j === at ? 'now' : ''}"></i>`).join('')}</span><span class="pc-st">${E(p.st)}</span></span></span>`;
@@ -38,7 +43,7 @@ function mid(p: Card): string {
 }
 
 /** One project: the outcome and one sentence; under it the question in amber if one waits (it opens the decision), and the money if any was spent. */
-export function card(p: Card): string {
+export function card(p: Card, clock: () => number = () => 0): string {
   const a = p.ask;
   const urg = a?.urgent ? `<em class="urg">Urgent</em> ` : '';
   const why = a?.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : '';
@@ -46,7 +51,7 @@ export function card(p: Card): string {
   const waits = a?.start
     ? `<div class="pca pca-start"><span>${E(a.q)}${a.allows ? `<small>${E(a.allows)}</small>` : ''}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
     : '';
-  return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${a?.start ? '' : mid(p)}<span class="pc-s">${E(p.now)}</span></button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
+  return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${a?.start ? '' : mid(p, clock)}<span class="pc-s">${E(p.now)}</span></button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
 }
 
 const count = (icon: string, n: number, act: string, label: string, amber: boolean): string =>
@@ -87,7 +92,7 @@ const meList = (mail: boolean): string => {
   return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
 };
 
-export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false): string {
+export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false, clock: () => number = () => 0): string {
   const cards = [...h.cards].sort((a, b) => waits(b) - waits(a));
   const navList = (): string => {
     const row = (to: string, label: string): string =>
@@ -111,6 +116,6 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}
     ${h.needs && h.cards.length && !h.catchup ? `<button class="hm-lic" data-a="asks">${needWords(h.needs)}</button>` : ''}
-    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map(card).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
+    <div class="scrs"><div class="scrt"><div class="scr"><div class="wgrid">${h.catchup ? catchup(h.catchup) : ''}${cards.map((c) => card(c, clock)).join('')}${h.cards.length || h.catchup ? '' : (h.needs ? `<p class="wempty"><button data-a="asks">${needWords(h.needs)}</button></p>` : beginHtml('data-a', (h.made ?? []).map((a) => ({ ...a, face: face(a.id, 32) })), h.license?.to === 'ai'))}</div></div></div></div></div>
     ${composer(h.placeholder, draft)}</div>`;
 }

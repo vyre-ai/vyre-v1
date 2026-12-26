@@ -17,6 +17,7 @@ import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
 import { toolDetail } from "./detail.ts";
+import { classifyCli } from "./errors.ts";
 import { redact } from "../../transcript/sanitize.ts";
 import { claudeSettings } from "./hooks-config.ts";
 import type { Json } from "./json.ts";
@@ -123,6 +124,10 @@ export function createClaudeDecoder(): CliDecoder {
     return apart ? `\n\n${text}` : text;
   };
   let sid = "";
+  /** What the program wrote in its own name this turn (the model "<synthetic>": a full plan, a refused request). Not the agent's words: a failure says it, and a turn with no other words has it as its answer. */
+  let ownWords = "";
+  /** The windows the program said are full, and when each is free again (epoch ms). It may say so once and refuse more than one turn, so it is kept until a line says that window is open. */
+  const fullUntil = new Map<string, number>();
   /** The model the engine says it ran on (the init line, then each message): a chat that picked none runs on the engine's own default, and this is the only place its name is. */
   let model = "";
   /** What the latest request of the turn sent (fresh and cached): the size of the context as the model last saw it. The result line's totals add every request of the turn together. */
@@ -199,6 +204,10 @@ export function createClaudeDecoder(): CliDecoder {
     const m = obj(j["message"]);
     if (!m) return [];
     const id = str(m["id"]);
+    if (parent === "" && str(m["model"]) === "<synthetic>") {
+      ownWords = arr(m["content"]).map((p) => str(obj(p)?.["text"])).filter((t) => t !== "").join("\n") || ownWords;
+      return [];
+    }
     if (parent === "") sawModel(str(m["model"]));
     const tally = tallyOf(obj(m["usage"]));
     // the size of the main agent's context is its own: a subagent's request is a different, smaller context
@@ -420,7 +429,9 @@ export function createClaudeDecoder(): CliDecoder {
     out.push(...session(str(j["session_id"])));
     const failed = j["is_error"] === true || str(j["subtype"]).startsWith("error");
     const text = str(j["result"]);
-    if (!failed && !sawText && text !== "") out.push({ type: "text", text });
+    const own = ownWords;
+    ownWords = "";
+    if (!failed && !sawText && (text || own) !== "") out.push({ type: "text", text: text || own });
     const u = obj(j["usage"]);
     let total = tallyOf(u);
     if (!u) {
@@ -475,13 +486,11 @@ export function createClaudeDecoder(): CliDecoder {
       str(j["startup_failure_reason"]) === "resume_target_not_found" ? ["No conversation found with session ID"] : [];
     const reasons = [...gone, ...arr(j["errors"]).map(str)].filter((e) => e !== "").join("\n");
     const code = subtype === "error_max_turns" ? "engine.step_limit" : undefined;
+    const message = text || reasons || own || subtype || "the engine reported an error";
+    const limited = fullUntil.size > 0 && classifyCli(message) === "provider.rate_limited";
     out.push({
       type: "end",
-      error: {
-        ...(code ? { code } : {}),
-        message:
-          text !== "" ? text : reasons !== "" ? reasons : subtype !== "" ? subtype : "the engine reported an error",
-      },
+      error: { ...(code ? { code } : {}), message, ...(limited ? { resetsAt: Math.max(...fullUntil.values()) } : {}) },
     });
     return out;
   }
@@ -523,8 +532,14 @@ export function createClaudeDecoder(): CliDecoder {
           return onUser(j, str(j["parent_tool_use_id"]));
         case "result":
           return onResult(j);
-        case "rate_limit_event":
-          return limitsOf(obj(j["rate_limit_info"]));
+        case "rate_limit_event": {
+          const info = obj(j["rate_limit_info"]);
+          const at = num(info?.["resetsAt"]);
+          const which = str(info?.["rateLimitType"]);
+          if (str(info?.["status"]) === "rejected" && at > 0) fullUntil.set(which, Math.round(at * 1000));
+          else fullUntil.delete(which);
+          return limitsOf(info);
+        }
         default:
           return [];
       }

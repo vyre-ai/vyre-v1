@@ -123,6 +123,8 @@ const ALLOW_CALL: Record<string, string> = {
     "a queued job of the agent's own conversation: the message is the agent's, found by the job's own payload",
   "post.ts: messageBy(ctx.db, input.clientId":
     "the retry of the caller's own post under the same key: the same message comes back to the same person",
+  "fresh-context.ts: messageBy(ctx.db, input.messageId":
+    "chat.talk answers the host's own service only (fresh-context.test.ts), so there is no person to floor by; it gives back message ids of that one thread, never words",
   "round.ts: messageBy(ctx.db, p.messageId":
     "the discussion-outcome subscriber (message.received): the message is the agent's own, named by the event payload and checked kind agent, not an id a person sent; the subscriber has no person to floor by",
 };

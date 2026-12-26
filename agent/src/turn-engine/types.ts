@@ -127,6 +127,8 @@ export interface QueueItem {
   ownClock?: boolean;
   /** The one thing a wake is for (brake.ts). */
   about?: string;
+  /** A wake that goes on with earlier work: the message that work began with, however many cards came in between. */
+  ask?: string;
 }
 
 export interface TurnRow {
@@ -334,6 +336,11 @@ export type DriverEvent =
     }
   /** A subscription limit window as the engine reported it (percent used 0 to 100, reset time in epoch ms). Kept per account; shown only when reported. */
   | { type: "limits"; window: "session" | "week"; pct: number; resetsAt?: number }
+  /**
+   * The model has nothing more to say and the send is about to end. Only a send that asked for it (TurnInput.checked) says it, at most once: the session waits here, and a message injected before the next event is read
+   * is answered in this same send.
+   */
+  | { type: "finishing" }
   | { type: "done"; mentions?: readonly RouteMention[] }
   /** resetsAt: a limit refusal that said when the account or model is usable again (epoch ms). */
   | { type: "error"; code: string; message: string; resetsAt?: number; taskId?: string };
@@ -377,6 +384,9 @@ export interface TurnInput {
   asker: string;
   /** The turn is a wake (a held call answered, a background task finished), not a message: nothing a person wrote started it. */
   wake?: boolean;
+  /** The talk this turn belongs to starts at this message's number: `history` holds nothing older, and neither may anything else the model is given. Absent: the chat was never cut. */
+  fromSeq?: number;
+  /** Say "finishing" and wait there before the send ends (DriverEvent). */ checked?: boolean;
   /** How many times this agent's conversation in this chat had been erased when the history above was taken (an edit or a delete bumps it). The session's log refuses to be written to when it has moved since. */
   generation?: number;
   /** Set on the wake that continues a turn parked on a held tool call: the answer to that call. */
@@ -503,6 +513,8 @@ export interface SessionSpec {
   mode?: ChatMode;
   /** "none": the session has no Vyre tools and no tools of its own (an automation's AI step answers in words and sends nothing). Absent: the agent's tools. */
   tools?: "none";
+  /** The first message of the talk the turn belongs to, "" for a chat that was never cut (modules/engine/fresh-talk.ts). Absent: not known, or not a turn of a chat. */
+  talkFrom?: string;
   /** With tools "none": still the agent talking as itself, with its own role and the chat (a new agent's hello), not the one-line prompt of an automation step. */
   talk?: boolean;
   /** The CLI engine's own tools the agent's lists switch off (tools/builtins.ts). An API driver has none of its own and ignores it. */

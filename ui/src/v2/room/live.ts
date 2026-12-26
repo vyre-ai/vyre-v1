@@ -1,6 +1,8 @@
 // The room's queries and actions mapped to what the product answers today (threads.*, chat.*, engine.*), for the shared live provider (ui/src/v2/provider).
 // In 1.0 a thread is a chat and a project is the scope those chats carry. A name with no mapping is "not available yet" (GAPS.md): the provider answers null or refuses, and the room says so.
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
+import { homeSayMap } from "../home-say.ts";
+import { isFreshLine } from "../fresh.ts";
 import { invitedOf } from "./invited.ts";
 import { called } from "./called.ts";
 import { pauseOf } from "../pause.ts";
@@ -15,7 +17,7 @@ import { unseenLine } from "./unseen.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
-import { uploadAttachments } from "../chat-upload.ts";
+import { storeOnce } from "../chat-upload.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
@@ -59,7 +61,7 @@ export function messageOf(r: Row): Message {
   if (kept) return { k: "m", ...base, by: r.author.id, text: `Side question: ${str(kept["title"])}\n\n${str(kept["body"])}` };
   // system and quiet lines become Notes. What they used and what allowed them is not on the message (GAPS.md), and is said so rather than invented.
   const none = "Not recorded on this line yet";
-  return { k: "note", ...base, ...(r.author.kind === "agent" ? { by: r.author.id } : {}), text: r.body, facts: { why: none, used: none, allowedBy: none, checked: none } };
+  return { k: "note", ...base, ...(isFreshLine(r.kind, r.body) ? { fresh: true as const } : {}), ...(r.author.kind === "agent" ? { by: r.author.id } : {}), text: r.body, facts: { why: none, used: none, allowedBy: none, checked: none } };
 }
 
 const failedData = (r: Row): Record<string, unknown> | undefined => (r.blocks ?? []).map((b) => (b.type === "turn_status" ? obj(b.data) : {})).find((d) => d["state"] === "failed");
@@ -415,24 +417,6 @@ const aside: LiveMap = {
   },
 };
 
-/** What is already in Files, so trying a send again stores nothing twice. */
-const held = new WeakMap<File, string>();
-
-/** Store the files not yet stored. Each try has its own key: the server never runs a refused or cut try again. */
-async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files: readonly File[], message: string, onStored?: (n: number) => void): Promise<string[]> {
-  const todo = files.filter((f) => !held.has(f));
-  const done = files.length - todo.length;
-  const keep = (ids: readonly string[]): void => ids.forEach((id, k) => held.set(todo[k] as File, id));
-  if (done) onStored?.(done);
-  try {
-    keep(await uploadAttachments(client, todo.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${message}:${key()}`, (n) => onStored?.(done + n)));
-  } catch (e) {
-    keep((e as { stored?: string[] }).stored ?? []);
-    throw e;
-  }
-  return files.map((f) => held.get(f) as string);
-}
-
 export const maps: LiveMaps = {
   get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
@@ -447,6 +431,7 @@ export const maps: LiveMaps = {
     "room.goal.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(obj(i)["id"]) }), out: () => ({ ok: true }) },
     "room.pause": { cap: "goals.pause", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
     "room.resume": { cap: "goals.resume", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
+    "room.home.say": homeSayMap,
     "room.send": {
       cap: "chat.post",
       input: async (i, _call, client) => {
@@ -512,10 +497,10 @@ export const maps: LiveMaps = {
     ...accessActs,
     // the yes to "Turn on your agent's tools?": the task is done, and the server turns them on
     "room.turnon": { cap: "tasks.transition", input: (i) => ({ taskId: str(obj(i)["task"]), to: "done" }), out: () => ({ ok: true }) },
-    // Allow or Deny on a held approval: the task the hold is. A no needs a reason, so it says what the main screen says
+    // Allow or Deny on a held approval: the task the hold is. A no goes without a note: nobody wrote one
     "room.answer": {
       cap: "tasks.act",
-      input: (i) => ({ taskId: str(obj(i)["ask"]).replace(/^ask:/, ""), ...(obj(i)["answer"] === "yes" ? { action: "approve", ...(obj(i)["digest"] ? { digest: str(obj(i)["digest"]) } : {}) } : { action: "reject", note: "Not now" }) }),
+      input: (i) => ({ taskId: str(obj(i)["ask"]).replace(/^ask:/, ""), ...(obj(i)["answer"] === "yes" ? { action: "approve", ...(obj(i)["digest"] ? { digest: str(obj(i)["digest"]) } : {}) } : { action: "reject" }) }),
       out: (raw) => ({ ok: true, ...invitedOf(raw) }),
     },
   },

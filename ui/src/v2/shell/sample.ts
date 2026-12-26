@@ -151,6 +151,7 @@ export const sample: SampleSet = {
   },
   "shell.chat.start": (i) => ({ threadId: "th_new_" + (i as { personId: string }).personId }),
   "shell.chat.post": { ok: true },
+  "shell.home.say": { sent: true, reason: "", agentId: "mira", name: "Mira", threadId: "th_new" },
   "shell.project.goal": { ok: true },
   "shell.old_work.settle": null,
   "shell.old_work.continue": { threadId: "th_new" },

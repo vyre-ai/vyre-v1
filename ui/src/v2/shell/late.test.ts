@@ -43,7 +43,7 @@ t("a person picked in search opens when you wait for it", () =>
 
 t("a sentence sent from Home, then a project: it is sent, and its chat does not open over the project", () =>
   withShell(async (h) => {
-    await hold(h, "shell.chat.post");
+    await hold(h, "shell.home.say");
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.press(".x7-field", "Enter");
     await asked(h);
@@ -52,7 +52,7 @@ t("a sentence sent from Home, then a project: it is sent, and its chat does not 
     await openCalls(h);
     await arrive(h);
     assert.deepEqual(await keys(h), ["room.calls"]);
-    assert.equal((await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.chat.post").length, 1);
+    assert.equal((await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.home.say").length, 1);
   }));
 
 t("a project looked up by its link, then another thing: what was not found does not send you Home", () =>

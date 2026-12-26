@@ -115,6 +115,21 @@ test("a comparison that can not be made is an error, never nothing missing", (t)
   assert.throws(() => carried(w.dir, "v2.0.0", "shared"), /first cleaned copy of v2\.0\.0 was not saved/);
 });
 
+test("a release tagged a second time is compared with the copy saved for its version, never with another version's", (t) => {
+  const w = world(t);
+  w.git("update-ref", "-d", "refs/cleaned/v2.0.0");
+  w.git("checkout", "-q", "public");
+  w.git("commit", "-q", "--amend", "-m", "Vyre 2.0.1-beta.9");
+  const tag = w.git("rev-parse", "HEAD");
+  w.git("checkout", "-q", "shared");
+  const copy = (version: string) =>
+    w.git("commit-tree", `${w.base}^{tree}`, "-m", `first cleaned copy of ${version}`);
+  w.git("update-ref", "refs/cleaned/earlier", copy("2.0.1-beta.8"));
+  assert.throws(() => carried(w.dir, tag, "shared"), /was not saved/);
+  w.git("update-ref", "refs/cleaned/the-first-tag", copy("2.0.1-beta.9"));
+  assert.deepEqual(carried(w.dir, tag, "shared"), { compared: 2, missing: ["a.ts", "new.test.ts"], unclear: [] });
+});
+
 test("when git itself fails to compare, that is an error too", (t) => {
   const w = world(t);
   w.put({ "a.ts": lines({ 0: "a private name", 15: "newer work" }) }, "work goes on");

@@ -376,6 +376,16 @@ test("turning down what an agent was about to do teaches it: memory keeps a less
   assert.equal(h.callsTo("memory.corrections.record").length, before);
 });
 
+test("a Deny without a word is a no for this time: memory is told nothing, whichever way it was closed", async () => {
+  const h = harness();
+  for (const [i, mode] of (["drop", "send_back"] as const).entries()) {
+    const p = await park(h, { decisionId: `dec_${i + 1}` });
+    await h.call("gate.deny", { holdId: p.holdId, taskId: p.taskId, mode, ...(i ? { note: "  " } : {}) }, person(alice));
+    assert.equal(findHold(h.db, p.holdId)!.state, "denied");
+  }
+  assert.equal(h.callsTo("memory.corrections.record").length, 0);
+});
+
 test("a question closed because the yes could not work teaches the agent nothing: nobody turned it down", async () => {
   const h = harness();
   h.callee("mail.send", () => {

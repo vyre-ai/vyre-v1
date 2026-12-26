@@ -67,12 +67,6 @@ test("approve closes an Approve request and says who approved", async () => {
 test("denying a request ends it (Canceled, shown as Not approved), keeps the note, and says rejected in its history", async () => {
   const h = harness();
   const id = await create(h, { kind: "approve", assigned: bob });
-  await refused(
-    h.call("tasks.act", { taskId: id, action: "reject" }, { id: bob.id }),
-    "validation.precondition_failed",
-    "note_required",
-  );
-  assert.equal(await state(h, id), "awaiting_approval");
   const r = await h.call("tasks.act", { taskId: id, action: "reject", note: "wrong client" }, { id: bob.id });
   assert.equal(r.task.state, "canceled", "an approval that is refused has no work to go back to");
   assert.deepEqual(names(h), ["task.transitioned", "task.rejected"]);
@@ -262,18 +256,22 @@ test("sending a held act back drops it through gate.deny with the note", async (
   const h = harness();
   h.callee("gate.deny", () => ({ ok: true }));
   const id = await gateTask(h);
-  await refused(
-    h.call("tasks.act", { taskId: id, action: "reject" }, asAlice),
-    "validation.precondition_failed",
-    "note_required",
-  );
-  assert.equal(h.calls.length, 0);
   const r = await h.call("tasks.act", { taskId: id, action: "reject", note: "wrong recipient" }, asAlice);
   assert.equal(r.task.state, "canceled");
   assert.deepEqual(h.calls[0], {
     cap: "gate.deny",
     input: { holdId: "hld_1", taskId: id, mode: "send_back", note: "wrong recipient" },
   });
+});
+
+test("a no needs no reason, on a held act and on a plain request: it ends there, and no words are made up for the person", async () => {
+  const h = harness();
+  h.callee("gate.deny", () => ({ ok: true }));
+  const held = await gateTask(h);
+  assert.equal((await h.call("tasks.act", { taskId: held, action: "reject" }, asAlice)).task.state, "canceled");
+  assert.deepEqual(h.calls[0], { cap: "gate.deny", input: { holdId: "hld_1", taskId: held, mode: "send_back" } });
+  const plain = await create(h, { kind: "approve", assigned: bob });
+  assert.equal((await h.call("tasks.act", { taskId: plain, action: "reject", note: "  " }, { id: bob.id })).task.state, "canceled");
 });
 
 test("a held act is approved exactly as shown: no edits, no status shortcut, no title or preview change", async () => {

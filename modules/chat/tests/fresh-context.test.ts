@@ -1,0 +1,196 @@
+// A sentence from Home starts a talk of its own in the main chat (#adk4agpw): a line "Fresh context" goes in above it, and chat.talk tells the engine where a talk starts and ends.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handlers } from "../impl.ts";
+import { insertMessage } from "../projections.ts";
+import { DANA, DRAFTER, INTAKE, MAYA, contractErrors, failure, harness } from "../fixtures/harness.ts";
+import type { Harness, Loose } from "../fixtures/harness.ts";
+
+const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: Loose) => Promise<Loose>>;
+const MIN = 60_000;
+type Turn = { state: string };
+
+function world(o: { turns?: () => Turn[] } = {}) {
+  const hn = harness({
+    real: ["chat.post", "threads.main"],
+    calls: {
+      "agents.assistant_of": () => ({ agentId: INTAKE }),
+      "agents.get": () => ({ agent: { id: INTAKE, name: "Mira" } }),
+      "engine.accounts.list": () => ({ accounts: [{ status: "ok" }] }),
+      "engine.turns.list": (i) => ({
+        turns: (o.turns?.() ?? []).filter((t) => !Array.isArray(i["state"]) || i["state"].includes(t.state)),
+      }),
+      "files.resolve": () => ({ file: null }),
+    },
+  });
+  let n = 0;
+  const say = (body: string, ctx = hn.person(DANA), key = `k${++n}`) =>
+    h["chat.to_assistant"]!(ctx, { body, idempotencyKey: key });
+  const answer = (threadId: string, body: string) => insertMessage(hn.ctx, threadId, { author: INTAKE, kind: "agent", body });
+  const lines = () => hn.rows("SELECT body FROM chat_message ORDER BY threadSeq").map((r) => r["body"]);
+  const talk = (threadId: string, messageId?: string) =>
+    h["chat.talk"]!(hn.as({ kind: "service", id: "svc_host" }), { threadId, ...(messageId ? { messageId } : {}) });
+  return { hn, say, answer, lines, talk };
+}
+const FRESH = "Fresh context";
+const remove = (hn: Harness, threadId: string, messageId: string) => h["chat.delete_message"]!(hn.person(DANA), { threadId, messageId });
+
+test("the first words in the chat have no line above them; the next ones from Home do", async () => {
+  const w = world();
+  const first = await w.say("one");
+  assert.deepEqual(w.lines(), ["one"]);
+  w.answer(first.threadId, "done");
+  await w.say("two");
+  assert.deepEqual(w.lines(), ["one", "done", FRESH, "two"]);
+  const line = w.hn.rows("SELECT kind, author FROM chat_message WHERE body = ?", FRESH)[0]!;
+  assert.deepEqual([line["kind"], line["author"]], ["system", DANA]);
+  assert.equal(w.hn.named("message.received").length, 2, "the line wakes nobody");
+});
+
+test("asked twice with one key: one line and one message", async () => {
+  const w = world();
+  w.answer((await w.say("one")).threadId, "done");
+  await w.say("two", undefined, "same");
+  await w.say("two", undefined, "same");
+  assert.deepEqual(w.lines(), ["one", "done", FRESH, "two"]);
+});
+
+test("files and called names go along from Home", async () => {
+  const w = world();
+  const first = await w.say("one");
+  w.answer(first.threadId, "done");
+  const ask = (more: Loose) => h["chat.to_assistant"]!(w.hn.person(DANA), more);
+  const mentions = [{ kind: "agent", id: DRAFTER }];
+  const sent = { body: "look", attachments: ["fil_a1"], mentions, idempotencyKey: "f1" };
+  assert.deepEqual((await ask(sent)).message.attachments, ["fil_a1"]);
+  await ask(sent);
+  const asked = w.hn.callLog.filter((c) => c.cap === "chat.post").at(-1)!;
+  assert.deepEqual((asked.input as Loose).mentions, mentions);
+  assert.deepEqual(w.lines(), ["one", "done", FRESH, "look"], "asked twice is still one line and one message");
+  const named = await ask({ body: "next", idempotencyKey: "f2" });
+  assert.notEqual(named.threadId, first.threadId, "the called agent came into that chat, so it is no longer theirs alone: Home goes on in a new one");
+});
+
+test("a file goes from Home without words, below a new line; nothing at all does not", async () => {
+  const w = world();
+  const first = await w.say("one");
+  w.answer(first.threadId, "done");
+  const ask = (more: Loose) => h["chat.to_assistant"]!(w.hn.person(DANA), more);
+  const sent = await ask({ body: "", attachments: ["fil_b2"], idempotencyKey: "f2" });
+  assert.deepEqual([sent.sent, sent.threadId], [true, first.threadId]);
+  assert.deepEqual(w.lines(), ["one", "done", FRESH, ""]);
+  assert.equal(await failure(() => ask({ body: " ", attachments: [], idempotencyKey: "f3" })), "validation.bad_input");
+});
+
+test("the server stops between the line and the message: asked again, or asked something else, there is one line", async () => {
+  for (const body of ["two", "three"]) {
+    const w = world();
+    w.answer((await w.say("one")).threadId, "done");
+    const real = w.hn.ctx.call!;
+    const cut = {
+      ...w.hn.person(DANA),
+      call: async (cap: string, i: unknown) => {
+        if (cap === "chat.post") throw new Error("stopped");
+        return real.call(w.hn.person(DANA), cap, i);
+      },
+    } as Harness["ctx"];
+    await assert.rejects(w.say("two", cut, "x"), /stopped/);
+    assert.deepEqual(w.lines(), ["one", "done", FRESH]);
+    await w.say(body, undefined, body === "two" ? "x" : "y");
+    assert.deepEqual(w.lines(), ["one", "done", FRESH, body]);
+  }
+});
+
+test("words sent while the agent works, or right after words nobody answered yet, belong to the same talk", async () => {
+  let turns: Turn[] = [];
+  const w = world({ turns: () => turns });
+  const { threadId } = await w.say("one");
+  await w.say("and this");
+  assert.deepEqual(w.lines(), ["one", "and this"], "nobody answered yet, seconds later");
+  w.hn.advance(2 * MIN);
+  for (const state of ["queued", "running"]) {
+    turns = [{ state }];
+    await w.say(state);
+  }
+  assert.deepEqual(w.lines(), ["one", "and this", "queued", "running"], "it works on them now");
+  turns = [{ state: "waiting" }];
+  w.answer(threadId, "May I send it?");
+  await w.say("something else");
+  assert.deepEqual(w.lines().slice(-2), [FRESH, "something else"], "a card that waits does not hold the old talk open");
+});
+
+test("unanswered words from longer ago do not hold the talk open", async () => {
+  const w = world();
+  await w.say("one");
+  w.hn.advance(MIN + 1);
+  await w.say("two");
+  assert.deepEqual(w.lines(), ["one", FRESH, "two"]);
+});
+
+test("the turns cannot be read: the message goes out, in the same talk", async () => {
+  const w = world({
+    turns: () => {
+      throw new Error("busy");
+    },
+  });
+  w.answer((await w.say("one")).threadId, "done");
+  assert.equal((await w.say("two")).sent, true);
+  assert.deepEqual(w.lines(), ["one", "done", "two"]);
+});
+
+test("a talk goes from the first words under its line to the first words under the next", async () => {
+  const w = world();
+  const one = await w.say("one");
+  w.answer(one.threadId, "done");
+  const two = await w.say("two");
+  w.answer(one.threadId, "done too");
+  const more = await h["chat.post"]!(w.hn.person(DANA), { threadId: one.threadId, body: "more", idempotencyKey: "m" });
+  const late = w.answer(one.threadId, "and that");
+  const three = await w.say("three");
+  const [a, b, c] = [one, two, three].map((x) => x.message.messageId as string);
+  const t = one.threadId;
+  assert.deepEqual(await w.talk(t, a), { until: b }, "before the first line there is no start to give");
+  assert.deepEqual(await w.talk(t, b), { first: b, until: c });
+  assert.deepEqual(await w.talk(t, more.message.messageId), { first: b, until: c });
+  assert.deepEqual(await w.talk(t, late.id), { first: b, until: c });
+  assert.deepEqual(await w.talk(t, c), { first: c });
+  assert.deepEqual(await w.talk(t), { first: c }, "with no message: the talk of now");
+  assert.deepEqual(await w.talk(t, "msg_nowhere"), { first: c });
+  assert.deepEqual(contractErrors("chat.talk", "out", await w.talk(t, b)), []);
+});
+
+test("a line with no words of a person under it starts nothing", async () => {
+  const w = world();
+  const { threadId } = await w.say("one");
+  insertMessage(w.hn.ctx, threadId, { author: DANA, kind: "system", body: FRESH });
+  const late = w.answer(threadId, "done");
+  assert.deepEqual(await w.talk(threadId), {});
+  assert.deepEqual(await w.talk(threadId, late.id), {});
+});
+
+test("the first words of a talk are deleted: the talk still starts there, at the next words that are left", async () => {
+  const w = world();
+  const one = await w.say("one");
+  w.answer(one.threadId, "done");
+  const two = await w.say("two");
+  const more = await h["chat.post"]!(w.hn.person(DANA), { threadId: one.threadId, body: "more", idempotencyKey: "m" });
+  await remove(w.hn, one.threadId, two.message.messageId);
+  assert.deepEqual(await w.talk(one.threadId), { first: more.message.messageId });
+  await remove(w.hn, one.threadId, more.message.messageId);
+  assert.ok((await w.talk(one.threadId)).first, "never back into the older talk");
+});
+
+test("words a person typed that only look like the line are words", async () => {
+  const w = world();
+  const { threadId } = await w.say("one");
+  await h["chat.post"]!(w.hn.person(DANA), { threadId, body: FRESH, idempotencyKey: "m" });
+  await h["chat.post"]!(w.hn.person(DANA), { threadId, body: "two", idempotencyKey: "n" });
+  assert.deepEqual(await w.talk(threadId), {});
+});
+
+test("only the server asks where a talk starts", async () => {
+  const w = world();
+  const { threadId } = await w.say("one");
+  for (const ctx of [w.hn.person(DANA), w.hn.person(MAYA), w.hn.agent(INTAKE, DANA)])
+    assert.equal(await failure(() => h["chat.talk"]!(ctx, { threadId })), "permission.no_grant");
+});

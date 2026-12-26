@@ -57,3 +57,7 @@ test("a job line that says what the agent does is never offered as its name", ()
   for (const line of ["Waters plants", "Does taxes", "Plans trips"]) assert.equal(suggestName(line, [], line), "");
   assert.equal(suggestName("A hand with everything", [], "Gardener"), "Gardener");
 });
+
+test("a job title whose first word ends in s is still offered as a name", () => {
+  for (const title of ["Sales rep", "News editor", "Press officer"]) assert.equal(suggestName("A hand with everything", [], title), title);
+});

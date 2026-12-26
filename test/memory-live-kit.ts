@@ -234,7 +234,7 @@ export async function say(
   agentId: string,
   body: string,
   key: string,
-): Promise<{ threadId: string; reply: string }> {
+): Promise<{ threadId: string; messageId: string; reply: string }> {
   const started = await call(d, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: `${key}-start` });
   assert.equal(started.status, 200, JSON.stringify(started.data));
   const threadId = started.data.thread.threadId as string;
@@ -257,7 +257,7 @@ export async function say(
     40_000,
     () => hostLog(d),
   );
-  return { threadId, reply };
+  return { threadId, messageId: posted.data.message.messageId as string, reply };
 }
 
 export async function close(d: Daemon, threadId: string): Promise<void> {

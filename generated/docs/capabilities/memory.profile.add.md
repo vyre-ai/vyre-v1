@@ -72,6 +72,7 @@ type Out = {
     versions?: number;
     place: "public" | "private";
     suggested?: boolean;
+    unconfirmed?: string;
     lineLink?: string;
   };
 };
@@ -130,6 +131,7 @@ type Out = {
       "text": "example",
       "trashReason": "example",
       "trashedAt": 1760000000000,
+      "unconfirmed": "example",
       "validFrom": 1760000000000,
       "validTo": 1760000000000,
       "versions": 1

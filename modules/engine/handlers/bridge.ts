@@ -30,7 +30,7 @@ import { followDelete, followEdit } from "../cli-sessions.ts";
 import { engineSaid, safeReason } from "../../../lib/engine-said.ts";
 import { carryReads, hasShown, shutTo } from "../../../host/src/seams/answer-reads.ts";
 import { ANSWER_HELD } from "../../../agent/src/turn-engine/engine.ts";
-import { PRIVATELY } from "../answer-audience.ts";
+import { NOT_ANY_MORE, NOT_FOR_YOU, PRIVATELY } from "../answer-audience.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { findProgram } from "../cli-programs.ts";
@@ -43,12 +43,14 @@ import { forgetModes, stateOf } from "./control.ts";
 import type { ReplyOutbox } from "../reply-outbox.ts";
 import type { EngineCtx } from "../projections.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
+import { isCheckNote } from "../../../agent/src/turn-engine/finish.ts";
 import type {
   DriverEvent,
   EngineAgent,
   EngineEvent,
   EngineSession,
   OpenSession,
+  StoredMessage,
   ThreadKind,
   TurnInput,
 } from "../../../agent/src/turn-engine/types.ts";
@@ -301,6 +303,10 @@ export interface Bridge {
   /** The agents of a chat changed (added, removed, Listening, topics, hours, style): the engine reads the line-up again before the next message. */
   /** The agents of a chat changed. `seat`: the agent that was given a place, and which one. */
   rosterChanged(threadId: string, seat?: { agentId: string; mode: string }): void;
+  /** A line of Vyre's own under the answer this turn is about to post. */
+  addLine(turnId: string, text: string): void;
+  /** That line, for the private copy of an answer that is held back. */
+  lineOf(turnId: string): string | undefined;
   /** The turns being written in a thread right now, with the text so far (a chat opened or reconnected mid-turn). */
   liveTurns(threadId: string): Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }>;
 }
@@ -317,6 +323,9 @@ interface Segment {
   /** when that was last asked; unset after a call, which may have read something new */ asked?: number;
   /** the model really running this turn */ model?: string;
   /** words already posted on their own before a card, so the reply the engine stores does not say them twice */ posted?: string;
+  /** where the answer that counts starts in `text`: Vyre's check sent the agent back, and what it wrote before is not the answer any more */ from?: number;
+  /** what `posted` held before that */ before?: string;
+  /** a line of Vyre's own about the finished answer. It says names from it, so it is kept apart from the blocks and goes only where the answer goes */ line?: string;
 }
 interface Ready {
   blocks: PostBlock[];
@@ -325,7 +334,15 @@ interface Ready {
   routineOwner: string | null;
   turnId: string;
   posted?: string;
+  before?: string;
+  line?: string;
 }
+
+/** The words of a turn that ended early: those written after the check sent the agent back, or what it had said when there are none. */
+const endWords = (seg: Segment): string => {
+  const now = seg.text.slice(seg.from ?? 0);
+  return now.trim() === "" || seg.from === undefined ? seg.text : now.trimStart();
+};
 
 const SHELL_STEP = /^(?:bash|shell|terminal_run|exec|run_command|command_execution|command)$/i;
 /** The lines of a command's output that say how a test run went: counts and the names that failed. Nothing else is kept. */
@@ -398,6 +415,9 @@ export interface Words {
   withheld: boolean;
 }
 
+/** What the chat reads in the place of an answer that was held back. */
+const HELD_BACK: ReadonlySet<string> = new Set([PRIVATELY, NOT_FOR_YOU, NOT_ANY_MORE, ANSWER_HELD]);
+const noteBlock = (text: string): PostBlock => ({ type: "turn_status", v: 1, data: { state: "note", text } });
 /** A card's title is the agent's own words about what it read: it goes with them. */
 const noCards = (blocks: readonly PostBlock[]): PostBlock[] => blocks.filter((b) => b.type !== "link_card");
 
@@ -876,8 +896,9 @@ export function createBridge(o: BridgeOptions): Bridge {
         });
         const asked = askerFor(e.threadId, e.turnId);
         if ((parked || held) && asked !== undefined) carryReads(e.threadId, e.agentId, asked);
-        const words = checked(e.threadId, e.agentId, seg?.text ?? "", e.turnId, blocks);
-        if (blocks.length === 0 && (seg?.text ?? "") === "") {
+        const wrote = seg ? endWords(seg) : "";
+        const words = checked(e.threadId, e.agentId, wrote, e.turnId, blocks);
+        if (blocks.length === 0 && wrote === "") {
           emit({ kind: "final", threadId: e.threadId, turnId: e.turnId, agentId: e.agentId, messageId: null });
           return;
         }
@@ -886,7 +907,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           e.agentId,
           {
             threadId: e.threadId,
-            body: seg?.text ?? "",
+            body: wrote,
             blocks,
             mentions: askerMention(e.threadId, e.agentId, e.turnId),
             clientId: brgId(),
@@ -941,16 +962,16 @@ export function createBridge(o: BridgeOptions): Bridge {
         if (!r) return;
         ready.delete(`${e.threadId}:${e.authorId}`);
         // words already posted before a card are not said again
-        const said = r.posted ?? "";
+        const said = [r.posted ?? "", r.before ?? ""].find((w) => w !== "" && msg.body.startsWith(w)) ?? "";
         const body =
-          said !== "" && msg.body.startsWith(said) ? msg.body.slice(said.length).replace(/^\s+/, "") : msg.body;
+          said !== "" ? msg.body.slice(said.length).replace(/^\s+/, "") : msg.body;
         enqueuePost(
           e.threadId,
           e.authorId,
           {
             threadId: e.threadId,
             body,
-            blocks: body === PRIVATELY || body === ANSWER_HELD ? noCards(r.blocks) : (r?.blocks ?? []),
+            blocks: HELD_BACK.has(body) ? noCards(r.blocks) : r.line === undefined ? r.blocks : [...r.blocks, noteBlock(r.line)],
             mentions: [
               ...msg.mentions,
               ...askerMention(e.threadId, e.authorId, r?.turnId).filter(
@@ -1034,6 +1055,15 @@ export function createBridge(o: BridgeOptions): Bridge {
       }
       return s.sendToolResult(id, result as never);
     };
+    let writing: Segment | undefined;
+    const inject = (m: StoredMessage): void => {
+      if (writing && isCheckNote(m)) {
+        writing.from = writing.text.length;
+        writing.before = writing.posted ?? "";
+        delete writing.posted;
+      }
+      s.inject(m);
+    };
     const send = (input: TurnInput): AsyncIterable<DriverEvent> =>
       (async function* () {
         const seg: Segment = { blocks: [], text: "", mentions: 0, t0: (o.now ?? Date.now)(), calls: new Map() };
@@ -1052,6 +1082,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         const owed = unmarked.get(input.threadId);
         if (owed !== undefined) await markWebRead(s, input, owed);
         live.set(input.turnId, seg);
+        writing = seg;
         // asked again after every call and at most once a second while it writes: access can end in the middle of a turn
         const held = (): boolean => {
           const now = (o.now ?? Date.now)();
@@ -1122,7 +1153,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           if (ev.type === "text") {
             // words that come after a tool call are a new paragraph, not a continuation of the sentence before it
             const t =
-              afterBlock && ev.text !== "" && seg.text !== "" && !/\s$/.test(seg.text) && !/^\s/.test(ev.text)
+              (afterBlock || seg.from === seg.text.length) && ev.text !== "" && seg.text !== "" && !/\s$/.test(seg.text) && !/^\s/.test(ev.text)
                 ? `\n\n${ev.text}`
                 : ev.text;
             if (ev.text !== "") afterBlock = false;
@@ -1160,20 +1191,22 @@ export function createBridge(o: BridgeOptions): Bridge {
               });
               seg.blocks.push({ type: "tool_call", v: 1, data: { id: ev.id, name } });
               // a card the tool is about to post (a plan, a question) comes after the words that lead up to it: the words so far go out as their own message first, before the tool runs
-              if (CARD_TOOLS.has(name) && seg.text.trim() !== "") {
+              const lead = seg.text.slice(seg.from ?? 0).trimStart();
+              if (CARD_TOOLS.has(name) && lead.trim() !== "") {
                 const askerNow = askerFor(input.threadId, input.turnId);
                 try {
-                  const v = await checked(input.threadId, input.agent.id, seg.text, input.turnId);
+                  const v = await checked(input.threadId, input.agent.id, lead, input.turnId);
                   await o.postAs(input.agent.id, {
                     threadId: input.threadId,
-                    body: v?.body ?? seg.text,
+                    body: v?.body ?? lead,
                     blocks: [],
                     mentions: [],
                     clientId: brgId(),
                     ...(askerNow ? { actingFor: askerNow } : {}),
                   });
-                  seg.posted = (seg.posted ?? "") + seg.text;
+                  seg.posted = (seg.posted ?? "") + lead;
                   seg.text = "";
+                  delete seg.from;
                 } catch (e) {
                   warn("the words before a card were not posted first", {
                     threadId: input.threadId,
@@ -1340,6 +1373,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       get(target, prop) {
         if (prop === "send") return send;
         if (prop === "sendToolResult") return sendToolResult;
+        if (prop === "inject") return inject;
         const v = Reflect.get(target, prop, target) as unknown;
         return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
       },
@@ -1621,22 +1655,36 @@ export function createBridge(o: BridgeOptions): Bridge {
       try {
         const ask = reader(ctx, authorId, threadId);
         // what the agent last said, when this is a plain yes to it: the yes opens that one kind of act, once. Every message since the agent's last reply counts as asked, so a second one with no words does not undo the first.
+        // Home does not show the talk above its line (chat.talk), so neither an offer nor an order from up there counts for words typed below it.
         let lastAgent: { body: string; at: number } | undefined;
+        let since: number | undefined;
         try {
+          const { first } = (await ctx.call("chat.talk", { threadId, messageId })) as { first?: string };
           const recent = (
             (await ask("chat.messages.list", { threadId, limit: 30 })) as {
               messages: Array<Row & { createdAt?: number }>;
             }
           ).messages;
+          // a first message that is not among these is older than all of them
+          const opens = first === undefined || first === messageId ? undefined : recent.find((r) => r.messageId === first);
+          const from = first === messageId ? got.message.threadSeq : opens?.threadSeq;
           const before = [...recent]
             .filter(
               (r) =>
+                (r.threadSeq ?? 0) >= (from ?? 0) &&
                 (r.threadSeq ?? 0) < (got.message.threadSeq ?? Number.MAX_SAFE_INTEGER) && r.author.kind === "agent",
             )
             .sort((x, y) => (y.threadSeq ?? 0) - (x.threadSeq ?? 0))[0];
           if (before) lastAgent = { body: before.body, at: before.createdAt ?? 0 };
-        } catch {
-          /* the proposal could not be read: the person's own words still count */
+          // no reply yet in this talk: its own orders stand, from its first message on
+          since = lastAgent ? lastAgent.at : opens?.createdAt === undefined ? undefined : opens.createdAt - 1;
+        } catch (e) {
+          // the person's own words still count; a plain yes answers nothing
+          warn("what the agent last said in this talk could not be read, so a plain yes to it opens nothing", {
+            threadId,
+            messageId,
+            error: e instanceof Error ? e.message : String(e),
+          });
         }
         // a yes to one message is no yes to another: an answer is read against the message it answers, not against the newest
         let offer = lastAgent?.body;
@@ -1664,7 +1712,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           named: namedIn(str(got.message.body)),
           changes: changedIn(str(got.message.body)),
           ends: endsIn(str(got.message.body)),
-          ...(lastAgent && lastAgent.at > 0 ? { since: lastAgent.at } : {}),
+          ...(since !== undefined && since > 0 ? { since } : {}),
         };
         await ask("gate.grants.ask", { threadId, ...grantArgs });
       } catch (e) {
@@ -2118,6 +2166,11 @@ export function createBridge(o: BridgeOptions): Bridge {
       event.name === "message.edited"
         ? onEdited(ctx, event.payload)
         : onReceived(ctx, event.payload, event.device, event.outsider),
+    addLine(turnId, text) {
+      const seg = live.get(turnId);
+      if (seg) seg.line = text;
+    },
+    lineOf: (turnId) => [...ready.values()].find((r) => r.turnId === turnId)?.line,
     liveTurns(threadId) {
       const out: Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }> = [];
       // a turn whose text is the asker's alone for now shows no text to whoever opens the chat mid-turn: its answer arrives checked

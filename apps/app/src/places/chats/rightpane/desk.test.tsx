@@ -818,7 +818,7 @@ test("a send waiting for approval: the bar says so with what it is, offers Allow
     );
     await press(find(root, "browser-deny"));
     await flush();
-    assert.ok(r.asked.includes('tasks.act {"taskId":"tsk_1","action":"reject","note":"Not now"}'));
+    assert.ok(r.asked.includes('tasks.act {"taskId":"tsk_1","action":"reject"}'));
     // someone who may not answer sees what waits and is offered nothing
     r.push({ state: "open", canTakeOver: true, sites: [], held: { count: 2, what: "", taskId: "", mayAnswer: false } });
     await flush();

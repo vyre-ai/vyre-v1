@@ -1,4 +1,4 @@
-// What a held new project, new task or new agent of a project is, row by row, in the names the person who is asked may see. The rows stand in the place of the raw call on the card, so every field of the call has a row:
+// What a held new project, new task, new agent of a project or new member of one is, row by row, in the names the person who is asked may see. The rows stand in the place of the raw call on the card, so every field of the call has a row:
 // one this file does not know is read out as it is, and a name that can not be read stays the id. When a row can not be worked out at all there are no rows, and the card shows the call itself.
 import type { CardRow } from "../../../lib/hold-rows.ts";
 import { readable } from "../../../lib/hold-fold.ts";
@@ -20,9 +20,15 @@ const labelOf = (k: string): string => {
   return line(w.charAt(0).toUpperCase() + w.slice(1));
 };
 
+export interface Reader {
+  kind: string;
+  id: string;
+}
 export interface Asked {
   /** who answers the card: one person, or everybody who holds the role. A name is on it only when each of them, and the person it is asked for, may read it */
-  approver: { kind: string; id: string };
+  approver: Reader;
+  /** who else reads the card: the one it is passed on from, and its followers */
+  readers?: readonly Reader[];
   /** who makes it: the person an agent works for, or whoever calls */
   maker: string;
   self: { kind: string; id: string };
@@ -235,19 +241,30 @@ const taskRows = (say: Say, input: Obj): Promise<CardRow[]> =>
 const mateRows = (say: Say, input: Obj): Promise<CardRow[]> =>
   rowsFor(input, { name: ["Name", line], projectId: ["Project", say.thing("project")], role: ["Role", (v) => labelOf(line(v))], brief: ["Use it for", words] }, ["idempotencyKey"]);
 
+const addRows = (say: Say, input: Obj): Promise<CardRow[]> =>
+  rowsFor(input, { principal: ["Who", say.person], projectId: ["Project", say.thing("project")], role: ["Role", (v) => labelOf(line(v))] }, ["idempotencyKey"]);
+
 const ROWS: Readonly<Record<string, (ctx: GateCtx, say: Say, input: Obj, q: Asked) => Promise<CardRow[]>>> = {
   "projects.create": projectRows,
   "tasks.create": (_ctx, say, input) => taskRows(say, input),
   "projects.teammates.create": (_ctx, say, input) => mateRows(say, input),
+  "projects.members.set": (_ctx, say, input) => addRows(say, input),
 };
 
+export const hasRows = (cap: string): boolean => Object.hasOwn(ROWS, cap);
+
+/** Everybody this reader stands for. Who is in a group is not known here. */
+const peopleOf = async (ctx: GateCtx, asker: string, r: Reader): Promise<string[]> =>
+  r.kind === "person" ? [r.id] : r.kind === "role" ? await answersFor(ctx, asker, { kind: "role", id: r.id }) : [];
+
 export async function holdRows(ctx: GateCtx, cap: string, input: unknown, q: Asked): Promise<CardRow[] | undefined> {
-  const rows = Object.hasOwn(ROWS, cap) ? ROWS[cap] : undefined;
+  const rows = hasRows(cap) ? ROWS[cap] : undefined;
   if (!rows) return undefined;
   try {
-    const answer = q.approver.kind === "person" ? [q.approver.id] : q.approver.kind === "role" ? await answersFor(ctx, q.maker, { kind: "role", id: q.approver.id }) : [];
+    const answer = await peopleOf(ctx, q.maker, q.approver);
+    const others = (await Promise.all((q.readers ?? []).map((r) => peopleOf(ctx, q.maker, r)))).flat();
     // the person it is asked for reads the card as well, while somebody else answers it. With nobody known to answer there is no name at all
-    const viewers = answer.length > 0 && q.maker.startsWith("usr_") ? [...new Set([...answer, q.maker])] : answer;
+    const viewers = answer.length > 0 ? [...new Set([...answer, ...others, ...(q.maker.startsWith("usr_") ? [q.maker] : [])])] : [];
     return await rows(ctx, await sayer(ctx, viewers), obj(input), q);
   } catch {
     return undefined; // the card shows the call as it is, every field of it

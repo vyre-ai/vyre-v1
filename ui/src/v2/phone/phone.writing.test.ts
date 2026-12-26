@@ -29,7 +29,7 @@ const stopped = async (s: Opened): Promise<number> => (await s.calls()).filter((
 const stopSeen = (s: Opened): Promise<boolean> => s.page.evaluate(`(() => { const b = document.querySelector('.cm [aria-label=Stop]'); return !!b && b.getBoundingClientRect().width > 0; })()`);
 const row = async (s: Opened): Promise<string> => (await s.text('.ms.live')).replace(/\s+/g, ' ').trim();
 
-test('the words show while they are written, under the name, and stay until the reply is over and saved', async () => {
+test('the words show while they are written, with who is writing them, and stay until the reply is over and saved', async () => {
   const s = await open();
   assert.equal(await s.count('.ms.live'), 0);
   assert.equal(await stopSeen(s), false);
@@ -39,7 +39,9 @@ test('the words show while they are written, under the name, and stay until the 
   assert.equal(await stopSeen(s), true);
   await s.advance(400);
   await s.waitFor('.ms.live .livet');
-  assert.match(await row(s), /^Mira Version 3 is/);
+  // this reply takes steps, so the face has left the name's place for the line
+  assert.equal(await s.count('.ms.live .walker .vf'), 1);
+  assert.match(await row(s), /Version 3 is/);
   await s.advance(3000);
   // the reply is over and its saved message is not in the chat yet: the words do not vanish
   assert.match(await row(s), /first send of something new/);
@@ -170,6 +172,102 @@ test('a failure with the agent at work again under it says Trying again, and off
   await s.advance(11_000);
   await s.page.waitForFunction(() => !document.querySelector('.ms.live'));
   await s.waitFor('.thr .fl [data-a=retry]');
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+/** A chat on the phone whose agent takes the steps the test sends, one frame at a time. */
+const working = async (inChat = ['mira', 'jordan']): Promise<{ s: Opened; frame: (f: object) => Promise<void> }> => {
+  const s = await openSurface('phone', { view: 'home', size: { width: 390, height: 844 } });
+  await s.page.evaluate(`(() => {
+    const p = window.__v2.provider, stream = p.stream.bind(p);
+    p.stream = (name, input, on) => (name === 'session.turns' ? ((window.__frame = on.frame), { send: () => {}, close: () => {} }) : stream(name, input, on));
+    const get = p.get.bind(p), watch = p.watch.bind(p), seat = (name, v) => (name === 'phone.thread' ? { ...v, thread: { ...v.thread, who: ${JSON.stringify(inChat)} } } : v);
+    p.get = async (name, input) => seat(name, await get(name, input));
+    p.watch = (name, input, on, ...more) => watch(name, input, (v) => on(seat(name, v)), ...more);
+    window.__v2.surface.update({ view: 'thread', id: 'calls:v3' });
+  })()`);
+  await s.waitFor('.cm textarea');
+  // the line is drawn on the page's own clock, which only the test moves
+  const frame = async (f: object): Promise<void> => {
+    await s.page.evaluate(`window.__frame(${JSON.stringify({ turnId: 't', ...f })})`);
+    await s.advance(100);
+  };
+  return { s, frame };
+};
+const READ = { id: 'a', name: 'Read', state: 'done', detail: 'plan.md' };
+
+test('with steps the face walks a line on the phone too, and the sentence under it opens to them', async () => {
+  const { s, frame } = await working();
+  await frame({ type: 'start', agentId: 'mira' });
+  await s.waitFor('.ms.live');
+  assert.equal(await s.count('.ms.live .run'), 0);
+  assert.equal(await s.count('.ms.live .ms-m .vf'), 1, 'with no step yet the face waits where faces stand');
+  await frame({ type: 'step', steps: [READ, { id: 'b', name: 'web_search', state: 'failed' }] });
+  await s.waitFor('.ms.live .run');
+  assert.equal(await s.count('.ms.live .rail .stop'), 2);
+  assert.equal(await s.count('.ms.live .rail .stop.failed'), 1);
+  assert.equal(await s.count('.ms.live .vf'), 1, 'one face, and it is the one on the line');
+  assert.equal(await s.count('.ms.live .walker .vf'), 1);
+  assert.match(await s.text('.ms.live .livel'), /Searching the web/);
+  const drawn = await s.page.evaluate<{ rail: string; tall: number }>(`({ rail: getComputedStyle(document.querySelector('.ms.live .rail')).display, tall: document.querySelector('.ms.live .livel').getBoundingClientRect().height })`);
+  assert.equal(drawn.rail, 'flex', 'the line is drawn, not a bare list');
+  assert.ok(drawn.tall >= 44, 'big enough to press');
+  await s.click('.ms.live .livel');
+  assert.equal(await s.count('.ms.live .steps li'), 2);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test('on the phone the face stands on its stop, and a long sentence stays inside the screen', async () => {
+  const { s, frame } = await working();
+  await frame({ type: 'start', agentId: 'mira' });
+  await frame({ type: 'step', steps: [{ ...READ, detail: 'quarterly-figures-'.repeat(14) + '.md' }] });
+  await s.waitFor('.ms.live .run');
+  await s.advance(1000);
+  assert.equal(await s.page.evaluate(`getComputedStyle(document.querySelector('.ms.live .walker')).marginBottom`), '0px');
+  assert.equal(await s.page.evaluate(`(() => { const c = document.querySelector('.thr .chat'); const l = document.querySelector('.ms.live .livel'); return l.getBoundingClientRect().right <= c.getBoundingClientRect().right && c.scrollWidth <= c.clientWidth; })()`), true);
+  await s.close();
+});
+
+test('the phone names who is on the line only when more than one agent is in the chat', async () => {
+  for (const [inChat, names] of [[['mira', 'jordan'], 0], [['mira', 'sage', 'jordan'], 1]] as const) {
+    const { s, frame } = await working([...inChat]);
+    await frame({ type: 'start', agentId: 'mira' });
+    await frame({ type: 'step', steps: [READ] });
+    await s.waitFor('.ms.live .run');
+    assert.equal(await s.count('.ms.live .ms-m b'), names, inChat.join(' '));
+    await s.close();
+  }
+});
+
+test('with movement turned off nothing on the phone line moves', async () => {
+  const { s, frame } = await working();
+  await s.page.emulateMedia({ reducedMotion: 'reduce' });
+  await frame({ type: 'start', agentId: 'mira' });
+  await frame({ type: 'step', steps: [READ] });
+  await s.waitFor('.ms.live .run');
+  const names = await s.page.evaluate<string[]>(`Array.from(document.querySelectorAll('.ms.live .run *'), (e) => getComputedStyle(e).animationName).filter((n) => n !== 'none')`);
+  assert.deepEqual(names, []);
+  await s.close();
+});
+
+test('a finished answer on the phone says how long it worked, and opens to what it did', async () => {
+  const s = await openSurface('phone', { view: 'home', size: { width: 390, height: 844 } });
+  await s.page.evaluate(`(() => {
+    const p = window.__v2.provider, get = p.get.bind(p);
+    const saved = { k: 'm', id: 'msg_worked', by: 'mira', at: '', t: 'Done.', work: { secs: 41, steps: [{ title: 'Reading plan.md', did: 'Done in 4s.' }] } };
+    p.get = async (name, input) => { const v = await get(name, input); return name === 'phone.thread' ? { ...v, messages: [...v.messages, saved] } : v; };
+    const watch = p.watch.bind(p);
+    // the sample's watch hands over its own copy of the chat, without this answer
+    p.watch = (name, input, on) => (name === 'phone.thread' ? () => {} : watch(name, input, on));
+  })()`);
+  await s.page.evaluate(`window.__v2.surface.update({ view: 'thread', id: 'calls:v3' })`);
+  await s.waitFor('.ms .work .workl');
+  assert.equal(await s.text('.ms .work .workl'), 'Worked 41 sec');
+  assert.equal(await s.count('.ms .work .steps'), 0);
+  await s.click('.ms .work .workl');
+  assert.match(await s.text('.ms .work .steps'), /Reading plan\.md/);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

@@ -2,6 +2,7 @@
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld } from '../outbox.ts';
 import type { Unsent } from '../outbox.ts';
+import { fromHome, homeSaid, NO_AI } from '../home-say.ts';
 import { leadOfProject } from '../room/project-data.ts';
 import type { SurfaceCtx } from '../surface.ts';
 
@@ -30,13 +31,18 @@ export const boxOf = (view: string, id: string): string | null => (view === 'thr
 
 /** Sends one kept message. The server posts it once however often it arrives. */
 const post = (ctx: SurfaceCtx, thread: string) => async (e: Unsent): Promise<boolean> => {
+  // words from Home start a talk of their own; the answer says in which chat
+  if (fromHome(e)) {
+    e.thread = homeSaid(await ctx.data.act('phone.homeSay', { text: e.text, key: e.key })).threadId;
+    return true;
+  }
   if (!e.thread) return false;
   await ctx.data.act('phone.say', { text: e.text, thread: thread || `c:${e.thread}`, key: e.key });
   return true;
 };
 
-/** Words into a chat: written down on this device until the server has them. */
-async function say(h: SendHost, thread: string, text: string, typed?: Unsent): Promise<boolean> {
+/** Words on their way: written down on this device until the server has them. Gives back the message once it went, with the chat it is in. */
+async function say(h: SendHost, thread: string, text: string, typed?: Unsent): Promise<Unsent | null> {
   const ctx = h.ctx();
   const me = h.me?.() ?? '';
   const key = again(me, chatOf(thread), text)?.key ?? typed?.key ?? keyFor(me, chatOf(thread), text);
@@ -46,11 +52,11 @@ async function say(h: SendHost, thread: string, text: string, typed?: Unsent): P
   const safe = keep(e);
   if (!safe) {
     h.unkept?.(text);
-    if (onItsWay(e)) return forget(e.key), false;
+    if (onItsWay(e)) return forget(e.key), null;
   }
   const ok = await deliver(e, post(ctx, thread));
   if (!safe && ok) h.arrived?.(text);
-  return ok;
+  return ok ? e : null;
 }
 
 /** What a weak line or a reload cut off goes out again. Words too old to send by themselves come back, for the box of the chat on screen. */
@@ -83,9 +89,9 @@ export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<strin
 }
 
 /** said with a button beside it that opens AI accounts */
-export const NO_AI = 'No AI account is set up, so nobody can answer yet.';
+export { NO_AI };
 
-/** From Home the words go to your main chat with the Assistant; from a project's page they start a chat in that project. It opens once the words are in it. */
+/** From Home the words go to your Assistant as a new question; from a project's page they start a chat in that project. It opens once the words are in it. */
 async function startChat(h: SendHost, text: string): Promise<void> {
   const ctx = h.ctx();
   const project = h.view() === 'home' ? '' : (ctx.id ?? '').split(':')[0] ?? '';
@@ -106,10 +112,11 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   if (accounts && accounts.count === 0) return h.failed(text, NO_AI);
   const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
   if (!who) return h.failed(text, NO_AGENT_LINE);
-  const started = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
-  if (!started?.threadId) throw new Error('no thread');
-  await say(h, `c:${started.threadId}`, text, first);
-  if (here(h)) ctx.onOpen({ kind: 'thread', id: `c:${started.threadId}` });
+  // the chat is found first: if the answer to the words gets lost, the chat they went to is known and can tell Home when they arrive
+  const main = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
+  if (!main?.threadId) throw new Error('no thread');
+  const sent = await say(h, `c:${main.threadId}`, text, first);
+  if (sent && here(h)) ctx.onOpen({ kind: 'thread', id: `c:${sent.thread}` });
 }
 
 export async function sendWords(h: SendHost, text: string): Promise<void> {

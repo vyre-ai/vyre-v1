@@ -43,6 +43,7 @@ import { bindScriptHost } from "./script-host.ts";
 import { activeSubNodes } from "./sub-nodes.ts";
 import { createSpendGate, holdOff } from "./spend-hold.ts";
 import { bindSubagentGate } from "../../agent/src/tools/hooks.ts";
+import { turnDidOf } from "../../agent/src/tools/turn-start.ts";
 import { nameTag, nodeNoteBody } from "../../lib/helper-result.ts";
 import { UNNAMED_AGENT, agentDisplay } from "./agent-names.ts";
 import { createBackground, helpersWake } from "./background.ts";
@@ -60,6 +61,7 @@ import { DEVICE_WAIT_LINE, DEVICE_WAIT_STEP, SLEPT_WAIT_LINE } from "./device-tu
 import type { NodeRelay } from "./node-turns.ts";
 import { withRecall } from "./recall.ts";
 import { teamKnows } from "./team-knows.ts";
+import { checkDone } from "./done-check.ts";
 import { withAudienceReset } from "./audience-reset.ts";
 import { withChatSettings } from "./chat-settings.ts";
 import { withSpaceKeyTurns } from "./space-key-turns.ts";
@@ -88,6 +90,7 @@ import { linkReply } from "./handlers/extra/reply-info.ts";
 import { costOf, isPlan, resolveLocalBase, unlistedMicros } from "./turn-cost.ts";
 import { workFolder } from "./sandbox.ts";
 import { createCompactor, withCompaction } from "./compact.ts";
+import { talkReader, withFreshTalk } from "./fresh-talk.ts";
 import type { Compactor } from "./compact.ts";
 import {
   generationOf,
@@ -1235,6 +1238,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       ...(h.everyone ? { everyone: h.everyone } : {}),
       ...(h.postAs ? { postAs: (agentId: string, post: unknown) => h.postAs!(agentId, post as never) } : {}),
       newId: () => BRIDGE_PREFIX + mintEngineId("b", now()).slice(2),
+      ...(h.log ? { log: h.log } : {}),
     });
     const bridge = h.postAs
       ? createBridge({
@@ -1415,13 +1419,21 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
                   withCompaction(
                     withTranscript(
                       withRecall(
-                        withAudienceReset(withToolLimits(bridge ? bridge.tap(openSession) : openSession, h.call), {
-                          db: ctx.db,
-                          call: h.call,
-                          now,
-                          ...(opener ? { drop: (threadId: string) => opener.pool.drop(threadId) } : {}),
-                          ...(h.log ? { log: h.log } : {}),
-                        }),
+                        withFreshTalk(
+                          withAudienceReset(withToolLimits(bridge ? bridge.tap(openSession) : openSession, h.call), {
+                            db: ctx.db,
+                            call: h.call,
+                            now,
+                            ...(opener ? { drop: (threadId: string) => opener.pool.drop(threadId) } : {}),
+                            ...(h.log ? { log: h.log } : {}),
+                          }),
+                          {
+                            db: ctx.db,
+                            now,
+                            ...(opener ? { drop: (threadId: string) => opener.pool.drop(threadId) } : {}),
+                            ...(h.log ? { log: h.log } : {}),
+                          },
+                        ),
                         h.call,
                         teamLookup,
                       ),
@@ -1506,6 +1518,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           }
         }
       },
+      talkOf: talkReader(ctx.db, h.call, h.log),
       generationOf: (threadId, agentId) => generationOf(ctx.db, { threadId, agentId }),
       // a turn parked at its ceiling: one question to the person it runs for, whose answer lets it go on (handlers/checkpoint.ts)
       onCheckpoint: async (turn) => {
@@ -1537,7 +1550,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               asker: string;
               reply: string;
             }) => {
-              const s = await screenAnswer(audienceDeps(), q).catch((e: unknown) => {
+              const s = await screenAnswer(audienceDeps(), { ...q, line: bridge?.lineOf(q.turnId) }).catch((e: unknown) => {
                 settleAnswer(q.turnId, { body: ANSWER_HELD, withheld: true });
                 throw e;
               });
@@ -1553,6 +1566,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             },
           }
         : {}),
+      // an answer that says a project or an agent is made is compared with what is there, before it is saved
+      checkDone: (q) => checkDone({ call: (cap, input) => h.call(cap, input, q.asker), line: (text) => bridge?.addLine(q.turnId, text) }, { ...q, did: turnDidOf(q.threadId, q.agentId) }),
       ...(apiTools
         ? {
             callTool: apiTools.runner,

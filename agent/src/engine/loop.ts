@@ -179,6 +179,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       const base = turnCeiling(model);
       const ceiling = ctx.ceiling?.off ? { steps: Infinity, tokens: Infinity } : ctx.ceiling ? { steps: ctx.ceiling.steps, tokens: ctx.ceiling.tokens } : base;
       let turnSteps = 0;
+      let finishing = false;
       let turnTokens = 0;
       const lastTools: string[] = [];
       for (;;) {
@@ -341,6 +342,16 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           return;
         }
         if (pending.length === 0 && steer.length === 0) {
+          if (input.checked === true && !finishing) {
+            finishing = true;
+            yield { type: "finishing" };
+            const more = fresh(injected.splice(0, injected.length));
+            if (more.length > 0) {
+              for (const m of more) log.push(steerRow(m, input.asker));
+              await persist(false);
+              continue;
+            }
+          }
           yield { type: "done" };
           return;
         }

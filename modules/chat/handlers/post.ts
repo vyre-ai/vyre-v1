@@ -173,6 +173,13 @@ export function answeredCard(
 }
 
 /**
+ * Words the person said on Home: chat.to_assistant posts them for the person who called it, one step down. Straight from the person only (depth 1, so that call itself was at 0); an action that asks it on
+ * is deeper. The module is checked as well as the name, because an installed app can choose a name and never a module (host/src/invoke.ts). Where the call began is judged by deliver, as for any post.
+ */
+const saidOnHome = (ctx: ChatCtx): boolean =>
+  ctx.depth === 1 && ctx.callerModule === "chat" && ctx.callerCap === "chat.to_assistant";
+
+/**
  * What a message sets in motion, once it is stored: message.received for the engine and the replicas, then the notices people get.
  * `author` is who the event names (the call's principal); a mention of a person who cannot see the thread notifies nobody (a private chat gains people only by threads.members.add, so a person it does not hold hears nothing).
  * `notify: false` sends message.received only. chat.start declares no message.direct, so the first message of a new direct message cannot notify the other person from there (a contract gap, see the packet comment).
@@ -225,7 +232,7 @@ export function deliver(
     opts.quiet !== true &&
     m.kind !== "system" &&
     m.kind !== "quiet" &&
-    (ctx.depth === 0 || opts.answered === true)
+    (ctx.depth === 0 || saidOnHome(ctx) || opts.answered === true)
       ? { typed: true }
       : {}),
     // a poke starts a turn for that agent now (threads.poke); its line is never the person's own typed request

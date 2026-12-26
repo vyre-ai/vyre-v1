@@ -33,7 +33,8 @@ import type { Compaction } from "./cli-sessions.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import type { PostAs } from "./handlers/bridge.ts";
 import { CLI_DRIVERS } from "./node-turns.ts";
-import { mintId } from "./projections.ts";
+import { heldTalk } from "./fresh-talk.ts";
+import { mintId, sqlMessages } from "./projections.ts";
 import type { Db } from "./projections.ts";
 import { safeReason } from "../../lib/engine-said.ts";
 
@@ -137,6 +138,14 @@ type NativeOutcome =
   | { ok: false; code: string };
 
 export function createCompactor(d: CompactDeps) {
+  /** The messages of the talk the agent is in, and whether older talk stands above them. */
+  function talkNow(req: CompactRequest): { msgs: readonly StoredMessage[]; cut: boolean } {
+    const msgs = d.engine()?.messages(req.threadId) ?? [];
+    const first = heldTalk(d.db, req.threadId, req.agentId);
+    const from = first === "" ? undefined : sqlMessages(d.db, d.now).get(first)?.threadSeq;
+    return from === undefined ? { msgs, cut: false } : { msgs: msgs.filter((m) => m.threadSeq >= from), cut: true };
+  }
+
   async function native(req: CompactRequest, account: ResolvedAccount, s: ChatSettings): Promise<NativeOutcome> {
     const engine = d.engine();
     const base = engine?.agents(req.threadId).find((a) => a.id === req.agentId);
@@ -178,7 +187,7 @@ export function createCompactor(d: CompactDeps) {
         agent,
         trigger: null,
         // the chat itself: the engine's loop compacts it when it has no log of its own yet (Claude Code reads its own session and ignores it)
-        history: d.engine()?.messages(req.threadId) ?? [],
+        history: talkNow(req).msgs,
         listeners: [],
         asker: req.asker,
         compact: { keep: req.keep },
@@ -207,21 +216,28 @@ export function createCompactor(d: CompactDeps) {
 
   async function vyre(req: CompactRequest, model: string | null, provider: string | null): Promise<Compaction> {
     let rolling = "";
-    try {
-      await d.call(
-        "chat.transcript.summarize",
-        { threadId: req.threadId, idempotencyKey: `compact:${req.traceId}` },
-        req.asker,
-      );
-      rolling = String(
-        ((await d.call("chat.transcript.summary", { threadId: req.threadId }, req.asker)) as { summary?: unknown })
-          .summary ?? "",
-      );
-    } catch {
-      /* the latest messages still stand for the chat */
+    const { msgs, cut: fresh } = talkNow(req);
+    // the running summary is of the whole chat: a talk that began fresh is summed up from its own messages alone
+    if (!fresh) {
+      try {
+        await d.call(
+          "chat.transcript.summarize",
+          { threadId: req.threadId, idempotencyKey: `compact:${req.traceId}` },
+          req.asker,
+        );
+        rolling = String(
+          ((await d.call("chat.transcript.summary", { threadId: req.threadId }, req.asker)) as { summary?: unknown })
+            .summary ?? "",
+        );
+      } catch (e) {
+        // the latest messages still stand for the chat
+        d.log?.("the running summary could not be read for a compact", {
+          threadId: req.threadId,
+          error: safeReason("internal", e instanceof Error ? e.message : String(e)),
+        });
+      }
     }
     const engine = d.engine();
-    const msgs = engine ? engine.messages(req.threadId) : [];
     const names = new Map<string, string>();
     try {
       for (const a of engine?.agents(req.threadId) ?? []) names.set(a.id, a.name ?? a.id);

@@ -33,4 +33,14 @@ export const openers = (v: View): string => {
 };
 
 /** Said after a send when someone named after @ was left out. The words themselves are saved. */
-export const missedOut = (v: View, ids: string[]): string => `Saved. Not told, because this is not open to them: ${ids.map((id) => nameOf(v.who, id)).join(", ")}.`;
+export const missedOut = (v: View, ids: string[]): string => {
+  const names = (agents: boolean): string => {
+    const all = ids.filter((id) => id.startsWith("agt_") === agents).map((id) => nameOf(v.who, id));
+    return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join("");
+  };
+  const people = names(false);
+  const agents = names(true);
+  if (!agents) return `Saved. Not told, because this is not open to them: ${people}.`;
+  const idle = `${agents} ${ids.filter((id) => id.startsWith("agt_")).length > 1 ? "were" : "was"} not started. An agent answers in a project it can open.`;
+  return people ? `Saved. Not told, because this is not open to them: ${people}. ${idle}` : `Saved, but ${idle}`;
+};

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { boot, seededDir, stop } from "./support/eco-live.ts";
+import { boot, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { EngineSession, OpenSession } from "../agent/src/turn-engine/types.ts";
 
@@ -61,9 +61,12 @@ test(
     let teamCalendarId = "";
     let modules = "";
     try {
-      const cals = await first.as("usr_noah", "calendar.list_calendars", {});
-      assert.equal(cals.status, 200, JSON.stringify(cals.data));
-      calendarId = (cals.data.calendars as Array<{ id: string; personal?: boolean }>).find((c) => c.personal)!.id;
+      // the server makes the Personal calendars in the background once it serves, so Noah's may come a moment after the first answer
+      calendarId = await waitFor(async () => {
+        const cals = await first.as("usr_noah", "calendar.list_calendars", {});
+        assert.equal(cals.status, 200, JSON.stringify(cals.data));
+        return (cals.data.calendars as Array<{ id: string; personal?: boolean }>).find((c) => c.personal)?.id ?? null;
+      });
       // and a Space calendar, which every member shares
       const team = await first.as("usr_olivia", "calendar.create_calendar", { title: "Team", personal: false });
       assert.equal(team.status, 200, JSON.stringify(team.data));

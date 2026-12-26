@@ -152,6 +152,28 @@ test("only a person typing at the top of a call marks a message typed", async ()
   assert.equal(await typed({ ...hn.agent(), origin: "user", depth: 0 } as Harness["ctx"]), undefined, "an agent");
 });
 
+test("words said on Home are typed by the person, and nothing else that asks for the same is", async () => {
+  const hn = harness();
+  const id = await chatOf(hn);
+  const HOME = { ...hn.ctx, origin: "user", depth: 1, callerModule: "chat", callerCap: "chat.to_assistant" };
+  const typed = async (more: object = {}): Promise<unknown> => {
+    hn.clear();
+    await h["chat.post"]!({ ...HOME, ...more } as Harness["ctx"], { threadId: id, body: "send it", idempotencyKey: `p${++n}` });
+    const got = hn.named("message.received");
+    assert.equal(got.length, 1, "the message itself always goes in");
+    return got[0]?.payload["typed"];
+  };
+  assert.equal(await typed(), true);
+  assert.equal(await typed({ origin: "sync" }), true, "said while the device was away");
+  for (const origin of ["agent", "automation", "module", "engine", "system"])
+    assert.equal(await typed({ origin }), undefined, `begun by ${origin}`);
+  assert.equal(await typed({ depth: 2 }), undefined, "another action asked Home to say it");
+  assert.equal(await typed({ callerModule: "app_x" }), undefined, "an installed app that chose the same name");
+  assert.equal(await typed({ callerCap: "chat.share" }), undefined, "another action of the chat");
+  assert.equal(await typed({ callerModule: undefined, callerCap: undefined }), undefined, "nobody says who asked");
+  assert.equal(await typed({ principal: hn.agent().principal, actingFor: hn.agent().actingFor }), undefined, "an agent");
+});
+
 test("a fork keeps the mode of the chat it came from", async () => {
   const hn = harness();
   const id = await chatOf(hn);

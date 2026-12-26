@@ -37,9 +37,10 @@ function doing(steps: TurnNow["steps"]): string {
 export function liveNow(t: TurnNow, nameOf: (id: string) => string): LiveNow {
   const step = doing(t.steps);
   const steps = t.steps.map((s) => ({ label: stepLabel(s.name, s.detail), state: s.state }));
+  const now = step || steps[steps.length - 1]?.label;
   // once words are coming they are the news: the line under them says only a step that is running
   const text = t.text ? step : nameOf(t.by) + " is writing" + (step ? ": " + step : "");
-  return { by: t.by, text, ...(t.text ? { words: t.text } : {}), ...(steps.length ? { steps } : {}) };
+  return { by: t.by, text, ...(t.text ? { words: t.text } : {}), ...(steps.length ? { steps } : {}), ...(now ? { now } : {}) };
 }
 
 /** A message of the chat as it was last read, as far as the live line needs it. */

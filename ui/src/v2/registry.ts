@@ -118,7 +118,7 @@ add("shell", "Shell", {
 });
 add("room", "Room", {
   load: () => import("./room/index.ts"),
-  css: () => import("./room/room.css"),
+  css: () => Promise.all([import("./room/room.css"), import("./fresh.css")]),
   sample: () => import("./room/sample.ts"),
   live: () => import("./room/live.ts"),
 });
@@ -214,7 +214,7 @@ add("huddle", "Huddle", {
 });
 add("phone", "Phone", {
   load: () => import("./phone/index.ts"),
-  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./room/room.css"), import("./begin.css")]),
+  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./room/room.css"), import("./begin.css"), import("./fresh.css")]),
   sample: () => import("./phone/sample.ts"),
   live: () => import("./phone/live.ts"),
 });

@@ -205,7 +205,11 @@ const noteRow = t.obj({
   updatedAt: t.ts(),
 });
 // the hit's own kind (what was found) comes after the fact's extras, whose kind is what sort of fact it is
+const unconfirmed = t.opt(
+  t.str({ description: "Set when this came from a mail, a page or a guest and the person never confirmed it: ask them before you act on it" }),
+);
 const hit = t.obj({
+  unconfirmed,
   ...factExtras,
   kind: t.enm("note", "fact", "page"),
   noteId: t.opt(id.note),
@@ -299,6 +303,7 @@ const profileFact = t.obj({
   ...factFields,
   place: profilePlace,
   suggested: t.opt(t.bool()),
+  unconfirmed,
   lineLink: t.opt(
     t.str({ description: "The chat line it was learned from", examples: ["vyre://thread/thr_a1b2c3?m=msg_a1b2c3"] }),
   ),

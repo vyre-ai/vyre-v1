@@ -111,6 +111,9 @@ const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = {
   "chat.handoff": ["idempotencyKey"],
   // an agent for a project is made with projects.teammates.create: only that puts it among the project's members
   "agents.create": ["projectId"],
+  // a model names the day (dueDay); summing up milliseconds itself, it was a day off or left it out
+  // the other two are the Gate's own marks on a card
+  "tasks.create": ["due", "decisionId", "payloadHash"],
   // the Gate writes the goal as the question showed it, whatever the model sent
   "goals.confirm": ["shown"],
   "goals.resume": ["shown"],
@@ -146,7 +149,7 @@ export function modelSchema(schema: unknown, cap?: string): { schema: unknown; k
   const whom = cap === undefined ? undefined : forAskerField(cap);
   if (whom !== undefined && whom in props) {
     const p = props[whom] as { description?: string };
-    props[whom] = { ...p, description: p.description ?? "Who it is for. Leave it out for the person you work for." };
+    props[whom] = { ...p, description: p.description ?? "For whom: the person the text names (short name from people_status); ask only if it fits two or nobody. Omit for the person you work for." };
     required = required.filter((r) => r !== whom);
   }
   // a folder a new thing goes in is the chat's folder, else the person's own files, unless the model names another (agent/src/tools/place.ts)

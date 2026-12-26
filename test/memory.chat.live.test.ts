@@ -166,7 +166,7 @@ async function say(
   agentId: string,
   body: string,
   key: string,
-): Promise<{ threadId: string; reply: string }> {
+): Promise<{ threadId: string; messageId: string; reply: string }> {
   const started = await call(d, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: `${key}-start` });
   assert.equal(started.status, 200, JSON.stringify(started.data));
   const threadId = started.data.thread.threadId as string;
@@ -189,7 +189,7 @@ async function say(
     40_000,
     () => hostLog(d),
   );
-  return { threadId, reply };
+  return { threadId, messageId: posted.data.message.messageId as string, reply };
 }
 
 async function close(d: Daemon, threadId: string): Promise<void> {
@@ -229,8 +229,10 @@ test("memory live: a fact stated in chat 1 is captured on close and recalled in 
       20_000,
       () => hostLog(d),
     );
+    // the link names the very message the person wrote, not only its chat
+    const source = `/chats/${first.threadId}#${first.messageId}`;
     assert.ok(
-      kept.some((f) => f.text.includes("purple folders") && f.sourceLink === `/chats/${first.threadId}`),
+      kept.some((f) => f.text.includes("purple folders") && f.sourceLink === source),
       JSON.stringify(kept),
     );
 
@@ -238,7 +240,7 @@ test("memory live: a fact stated in chat 1 is captured on close and recalled in 
     const second = await say(d, keeper, "which folders do I prefer for client invoices?", "keep2");
     assert.match(second.reply, /From memory/);
     assert.match(second.reply, /purple folders/);
-    assert.ok(second.reply.includes(`source: /chats/${first.threadId}`), `the source is named: ${second.reply}`);
+    assert.ok(second.reply.includes(`source: ${source}`), `the source is named: ${second.reply}`);
 
     // an agent whose capture is off keeps nothing, however plain the preference
     const quiet = await say(d, silent, "I prefer green binders for client invoices.", "off1");

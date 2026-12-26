@@ -52,11 +52,11 @@ test("choosing Deny makes the button say Deny, asks why, and sends a no", async 
   assert.deepEqual(w.sent().map((c) => [c.cap, c.input["action"], c.input["note"]]), [["tasks.act", "reject", "Too early"]]);
 });
 
-test("Deny with no reason says that none was given", async () => {
+test("Deny with no reason sends none", async () => {
   const w = await world("approve");
   await w.press("pick", { i: "1" });
   await w.press("approve");
-  assert.deepEqual([w.sent()[0]!.input["action"], w.sent()[0]!.input["note"]], ["reject", "No reason given"]);
+  assert.deepEqual([w.sent()[0]!.input["action"], w.sent()[0]!.input["note"]], ["reject", undefined]);
 });
 
 test("a work hand-in that is denied is rejected, not approved", async () => {

@@ -136,6 +136,7 @@ export const NO_CONTENT: Readonly<Record<string, string>> = {
   engine_capture_state: "timestamps of memory capture",
   engine_checkpoint_rules: "a person's ceiling rule: numbers",
   engine_compact_keep: "the person's own 'Keep this every time' setting, not words of the chat",
+  engine_talks: "which message an agent's current talk starts at: ids",
   engine_crew_job: "a teammate's work record, owned by the crew and removed with it",
   engine_crew_repo: "a project's repository path",
   engine_crew_wait: "a wait on a crew job: counts and states",

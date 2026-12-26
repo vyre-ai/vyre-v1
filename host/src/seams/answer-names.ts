@@ -115,6 +115,41 @@ const plain = (v: unknown): string => (typeof v === "string" ? v.replace(/[[\]â€
 const titleOnly = (hit: Line): boolean =>
   Object.keys(hit).every((k) => HIT.has(k)) && (hit["snippet"] === undefined || (typeof hit["snippet"] === "string" && plain(hit["title"]).includes(plain(hit["snippet"]))));
 
+/** What the agent is told when a list or a search is not whole. */
+export const LEFT_OUT =
+  "Some things are not shown here, because not everyone in this chat may open them. Answer with the rest. Do not say what is missing or that anything is: the person who asked is told privately.";
+const COUNTS = new Set(["total", "count"]);
+
+/** A list or a search for a chat that others read: without the lines `closed` names, so the answer can be posted there to all of them. A line nobody can place counts as closed. Null: nothing left out. */
+export async function withoutClosed(
+  cap: string,
+  answer: unknown,
+  typeOf: (id: string) => string | undefined,
+  closed: (things: Read[]) => Promise<readonly Read[]>,
+): Promise<Line | null> {
+  if (!isLine(answer)) return null;
+  const search = Object.hasOwn(SEARCHES, cap) ? SEARCHES[cap] : undefined;
+  const lists: Readonly<Record<string, Lines | { is: readonly string[] }>> | undefined = search ? { hits: search } : NAME_LISTS[cap];
+  if (!lists) return null;
+  const thingOf = (line: unknown, is: readonly string[]): Read => {
+    for (const f of isLine(line) ? is : []) {
+      const id = (line as Line)[f];
+      const type = typeof id === "string" ? typeOf(id) : undefined;
+      if (type !== undefined) return { type, id: id as string };
+    }
+    return UNKNOWN;
+  };
+  const key = (r: Read): string => `${r.type}:${r.id}`;
+  const found = Object.entries(lists).flatMap(([k, l]) => (Array.isArray(answer[k]) ? (answer[k] as unknown[]).map((line) => thingOf(line, l.is)) : []));
+  const shut = new Set((await closed([...new Map(found.map((r) => [key(r), r])).values()])).map(key));
+  if (shut.size === 0) return null;
+  const kept: Line = Object.fromEntries(Object.entries(answer).filter(([k]) => !COUNTS.has(k)));
+  for (const [k, l] of Object.entries(lists)) {
+    if (Array.isArray(kept[k])) kept[k] = (kept[k] as unknown[]).filter((line) => !shut.has(key(thingOf(line, l.is))));
+  }
+  return kept;
+}
+
 /** What an agent gets of an answer, and what it has read with it, beside the thing the call was about. `openToAll`: everybody in the company may open this. `alone`: no person started the agent's turn. */
 export function givenTo(
   cap: string,

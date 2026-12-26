@@ -12,11 +12,15 @@ import { mdHtml } from '../md.ts';
 import { lookFor } from '../faces/draw.ts';
 import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
+import { workedFor } from '../room/work.ts';
 import { I } from './icons.ts';
+import type { Worked } from '../room/queries.ts';
 import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
 
 const E = esc;
 const AG: Record<string, string> = { mira: 'Mira', sage: 'Sage', otto: 'Otto', rook: 'Rook' };
+/** An agent's id, not a person's. */
+export const isAgent = (k: string): boolean => !!AG[k] || k.startsWith('agt_');
 const PPL: Record<string, string> = { jordan: 'You', priya: 'Priya', sam: 'Sam' };
 /** Who the person is and what the Space calls everyone; empty on sample data. */
 export interface People {
@@ -80,10 +84,18 @@ const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="s
 const filesHtml = (files: { name: string; meta: string; src?: string }[] | undefined): string =>
   (files ?? []).map((f) => (f.src ? `<img class="ms-pic" src="${E(f.src)}" alt="${E(f.name)}">` : `<div class="ms-file"><b>${E(f.name)}</b><span>${E(f.meta)}</span></div>`)).join('');
 
+/** "Worked 41 sec" over a finished answer, which opens to its steps. A phone has no pointing at a message, so it is always there. */
+function workedHtml(w: Worked, key: string, open: Record<string, boolean>): string {
+  const on = !!open[key];
+  const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li><span>${E(s.title)}</span><small>${E(s.did)}</small></li>`).join('')}</ul>` : '';
+  return `<div class="work"><button class="workl" data-a="more" data-key="${E(key)}" aria-expanded="${on}">${E(workedFor(w.secs))}</button>${steps}</div>`;
+}
 function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null): string {
   switch (m.k) {
     case 'day':
       return `<div class="dy">${E(m.t)}</div>`;
+    case 'fresh':
+      return '<div class="fr-gap"></div>';
     case 'since':
       return `<div class="sn-l"><span>${E(m.t)}</span></div>`;
     case 'ask':
@@ -107,10 +119,14 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
+
+/** The messages, and after them the words still on their way. Below the latest fresh start is the new talk; what stands above it is faded. */
+const talk = (all: string[], cut: number, going: string): string =>
+  cut < 0 ? all.join('') + going : `<div class="fr-old">${all.slice(0, cut).join('')}</div>${all[cut]}<div class="fr-now">${all.slice(cut + 1).join('')}${going}</div>`;
 
 /** A chat with not one word in it says who gets the first one, where that is certain, so nobody writes into the dark (the computer: ../room/empty.ts). */
 function untouched(t: Thread, p: People, still: boolean): string {
@@ -140,7 +156,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)), t.messages.map((m) => m.k).lastIndexOf('fresh'), going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

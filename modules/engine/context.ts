@@ -834,7 +834,9 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     // how long replies are in this chat, as the person set it for this agent (the Add people and agents sheet): one line, kept with the identity
     const mine = arr(th?.["agents"]).find((x) => x["agentId"] === agentId);
     // taken out of the channel and named here again: it reads this thread from that message on, and nothing of the channel
-    const back = typeof mine?.["fromSeq"] === "number" ? (mine["fromSeq"] as number) : undefined;
+    const cameBack = typeof mine?.["fromSeq"] === "number" ? (mine["fromSeq"] as number) : undefined;
+    // a new talk in this chat: the same cut, from the talk's first message on (fresh-talk.ts)
+    const back = input.fromSeq === undefined ? cameBack : Math.max(cameBack ?? 0, input.fromSeq);
     const styleLine =
       mine?.["style"] === "short" ? "Keep replies short." : mine?.["style"] === "full" ? "Give full detail." : "";
     const md = agent ? await agentMd(agent, asker) : undefined;
@@ -844,7 +846,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       "identity",
       true,
       [...(md?.from ?? []), ...(always?.from ?? []), ...roleGiven(agentId, role)],
-      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${md.text}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always.text, 8_000)}` : ""}`,
+      `You are ${name} (agentId ${agentId}), an agent in Vyre.${role ? ` ${role}` : ""}${styleLine ? `\n${styleLine}` : ""}${input.fromSeq !== undefined ? "\nThis talk began fresh. There is older talk above it in this chat that you were not given. Only when the person means something from it, read it with chat_history_page." : ""}\nTo show the person anything you made, use artifact_publish: it stays private and shows as a card the person opens; say it opened in a tab only when the result says opened is true. Report only what a tool result confirms. Never leave it as a loose file or send them to localhost. A file the person asks for goes into their Files: files_create with no folder, not your own file tools, whose work folder they never see. A table or list they ask for is sheets_create with its columns, made even when you have no rows yet; say it is empty.${md ? `\n\nYour AGENT.md:\n${md.text}` : ""}${always ? `\n\nWhat you always know (your context folder):\n${cutTo(always.text, 8_000)}` : ""}`,
     );
     add(
       "rules",
@@ -1333,7 +1335,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       sections: ordered,
       names: spoken,
       ...(screen ? { screen } : {}),
-      ...(roomKeep ? { keepHistory: 1 } : older ? { keepHistory: KEEP_TURNS } : {}),
+      ...(roomKeep ? { keepHistory: 1 } : older && cutFromSeq === undefined ? { keepHistory: KEEP_TURNS } : {}),
       ...(cutFromSeq !== undefined ? { historyFromSeq: cutFromSeq } : {}),
     };
   }

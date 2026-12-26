@@ -81,8 +81,8 @@ t("search: a sentence can always be asked; Esc puts it away", () =>
     await h.page.keyboard.type("draft the Friday email");
     await h.page.waitForFunction(() => document.querySelectorAll(".pal-r:not(.ask)").length === 0);
     await h.page.keyboard.press("Enter");
-    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.chat.post"));
-    assert.deepEqual((await acts(h)).filter((a) => a.a === "shell.chat.post").map((a) => (a.input as { text: string }).text), ["draft the Friday email"]);
+    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.home.say"));
+    assert.deepEqual((await acts(h)).filter((a) => a.a === "shell.home.say").map((a) => (a.input as { text: string }).text), ["draft the Friday email"]);
     await h.page.keyboard.press("Control+k");
     await h.page.keyboard.press("Escape");
     assert.equal(await h.page.$$eval(".pal", (e) => e.length), 0);

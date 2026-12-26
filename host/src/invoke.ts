@@ -54,8 +54,8 @@ import type { RateLimiter } from "../../kernel/src/door/index.ts";
 import { isMarkedNoEffect, NoEffect, noEffect } from "../../kernel/src/idempotency/index.ts";
 export { NoEffect };
 import type { OwedCall, OwedEvents } from "./daemon/owed-events.ts";
-import { handOnToNamed, NOTES_ITSELF, ONLY_FINE, notePlaces, noteReads, takeFallback } from "./seams/answer-reads.ts";
-import { givenTo } from "./seams/answer-names.ts";
+import { handOnToNamed, NOTES_ITSELF, ONLY_FINE, notePlaces, noteReads, noteLeftOut, takeFallback } from "./seams/answer-reads.ts";
+import { givenTo, withoutClosed, LEFT_OUT } from "./seams/answer-names.ts";
 import type { Decision as KernelDecision, Req as AuthReq, ResourceRef, ResourceRow } from "../../kernel/src/authorize/index.ts";
 import type { EventEnvelope } from "../../packages/contracts/src/envelope.ts";
 import type { CallOpts, Ctx, Decision, EmitOpts, Logger, StepRef } from "../../packages/contracts/src/ctx.ts";
@@ -444,6 +444,8 @@ export interface InvokeDeps {
   noteOwnChat?: (seed: CtxSeed) => Promise<void>;
   /** Do people besides this agent's person read the chat? */
   readByOthers?: (seed: CtxSeed, thread: string) => Promise<boolean>;
+  /** Which of these may somebody in the chat not open? A list or a search for a chat others read leaves them out (seams/answer-names.ts). Absent in a hand-built pipeline. */
+  closedThere?: (asker: string, thread: string, things: { type: string; id: string | null }[]) => Promise<readonly { type: string; id: string | null }[]>;
   /** An agent was refused its hand-in for those words: what waits for it is ended (daemon/hand-in-refused.ts). */
   handInRefused?: (taskId: string, seed: CtxSeed) => Promise<void>;
   /** Does this task, file or folder sit in a project the caller may not view? Then it reads as one that does not exist. */
@@ -1052,7 +1054,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           });
           const found = await handBack(c, input, await scoped.finish(), seed, traceId, { top: depth === 0, opened: openedBy(seed, depth, false), startedAt: t0 });
           const give = noterOf(c, seed, depth, resource);
-          const rows = give ? give(found) : found;
+          const rows = give ? await give(found) : found;
           return { status: "ok", output: rows, traceId };
         }
       }
@@ -2019,7 +2021,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     );
     let answer = finishOutput ? await finishOutput() : output;
     answer = await handBack(c, input, answer, seed, traceId, { top: depth === 0 || approved, opened: openedBy(seed, depth, approved), startedAt });
-    if (noteGiven) answer = noteGiven(answer);
+    if (noteGiven) answer = await noteGiven(answer);
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
     const wrote = seed.principal.kind === "agent" ? seed.principal.id : seed.forAgent;
     const from = readPlace(seed);
@@ -2092,13 +2094,23 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const fine = Object.hasOwn(ONLY_FINE, c.name) ? ONLY_FINE[c.name] : undefined;
     if (!fine) note([about]);
     if (!typeOf && !fine) return undefined;
-    return (shown) => {
+    return async (shown) => {
       if (fine?.(shown)) return shown;
       if (fine) note([about]);
       if (!typeOf) return shown;
-      const given = givenTo(c.name, about, shown, typeOf, openToAll, seed.turn?.kind === "wake");
+      // in a chat others read, what one of them may not open is left out, so the answer can still be posted there
+      let here = shown;
+      for (const thread of places) {
+        if (!deps.closedThere || (await deps.readByOthers?.({ ...seed, actingFor: asker }, thread)) !== true) continue;
+        const less = await withoutClosed(c.name, here, typeOf, (things) => deps.closedThere!(asker, thread, things));
+        if (less === null) continue;
+        here = less;
+        noteLeftOut(thread, agent, asker);
+      }
+      const given = givenTo(c.name, about, here, typeOf, openToAll, seed.turn?.kind === "wake");
       note(given.reads);
-      return given.answer;
+      // said after the reads are counted: these words are ours, not something it read
+      return here === shown ? given.answer : { ...(given.answer as object), leftOut: LEFT_OUT };
     };
   }
 

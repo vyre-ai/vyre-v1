@@ -276,11 +276,10 @@ export function Desk({
       const h = view.held;
       if (!h || !h.taskId) return;
       run(async () => {
-        // the Approve task is answered at its source (tasks.act); tasks.decide is for work tasks and refuses it. A refusal needs its reason: "Not now".
+        // the Approve task is answered at its source (tasks.act); tasks.decide is for work tasks and refuses it. A no goes without a note: nobody wrote one.
         await session.call("tasks.act", {
           taskId: h.taskId,
           action: verdict,
-          ...(verdict === "reject" ? { note: "Not now" } : {}),
         });
       });
     },

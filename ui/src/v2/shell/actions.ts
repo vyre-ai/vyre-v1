@@ -489,7 +489,9 @@ export function installActions(app: App): Actions {
       if (!id) return;
       /* "Not now" says no to a held act with tasks.act (reject); only a work hand-in is rejected with tasks.decide. The server may refuse: its sentence shows. */
       const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
-      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, note: ask?.no?.label ?? "Not now", ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
+      // a no to a held act goes without a note: the agent would learn the word on the button as the person's reason
+      const bare = ask?.kind !== "work" && (ask?.no?.key ?? "reject") === "reject";
+      void app.tell(ask?.kind === "work" ? "shell.decide.reject" : "shell.reject", { ask: id, ...(bare ? {} : { note: ask?.no?.label ?? "Not now" }), ...(ask?.no ? { key: ask.no.key } : {}) }).then((sentence) => {
         if (sentence) notice(app, sentence);
       });
     },

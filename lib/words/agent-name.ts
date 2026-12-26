@@ -81,7 +81,8 @@ export function suggestName(about: string, taken: readonly string[], role = ""):
   if (found) return found;
   const own = role.trim();
   // a line that says what the agent does ("Waters plants") is not something to call it
-  const does = /^[a-z]+s /i.test(own);
+  // "Sales rep" and "Press officer" begin with an s too, so a line that ends in a job title is kept
+  const does = /^[a-z]+s /i.test(own) && !/ (rep|editor|officer|manager|lead|clerk|chief|head|agent|assistant|writer|helper|coach|planner|buyer|keeper|admin|analyst|adviser|advisor|desk)$/i.test(own);
   return own && !does && own.length <= 14 && free(own) ? own.charAt(0).toUpperCase() + own.slice(1) : "";
 }
 

@@ -535,6 +535,7 @@ export function createClient(transport: Transport) {
       search: call("chat.search", 1),
       share: call("chat.share", 1),
       start: call("chat.start", 1),
+      talk: call("chat.talk", 1),
       thread: call("chat.thread", 1),
       title_make: call("chat.title_make", 1),
       to_assistant: call("chat.to_assistant", 1),

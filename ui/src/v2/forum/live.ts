@@ -28,10 +28,9 @@ type Reply = Actions["forum.reply"]["in"];
 /** What forum.post and forum.reply take at most. */
 const MOST = 20;
 
-/** Who the typed words name after @. A post that is not in a project reaches people only. */
-function tagged(body: string, place: Post["place"] | undefined, client: LiveClient | undefined): Pick<ReturnType<typeof called>, "mentions"> {
-  const all = called(body, client).mentions ?? [];
-  const mentions = (place && place !== "project" ? all.filter((m) => m.kind === "person") : all).slice(0, MOST);
+/** Who the typed words name after @. All of them go along: the Forum says who it could not tell, and the page says that to the writer. */
+function tagged(body: string, client: LiveClient | undefined): Pick<ReturnType<typeof called>, "mentions"> {
+  const mentions = (called(body, client).mentions ?? []).slice(0, MOST);
   return mentions.length ? { mentions } : {};
 }
 
@@ -64,10 +63,10 @@ export const maps: LiveMaps = {
     },
   },
   act: {
-    "forum.post": { cap: "forum.post", input: (i, _call, client) => ({ ...(i as Post), ...tagged((i as Post).body, (i as Post).place, client) }) },
+    "forum.post": { cap: "forum.post", input: (i, _call, client) => ({ ...(i as Post), ...tagged((i as Post).body, client) }) },
     "forum.follow": { cap: "forum.follow" },
     "forum.show": { cap: "forum.show" },
-    "forum.reply": { cap: "forum.reply", input: (i, _call, client) => ({ ...(i as Reply), ...tagged((i as Reply).body, undefined, client) }) },
+    "forum.reply": { cap: "forum.reply", input: (i, _call, client) => ({ ...(i as Reply), ...tagged((i as Reply).body, client) }) },
     "forum.react": { cap: "forum.react" },
     "forum.choose": { cap: "forum.choose" },
   },

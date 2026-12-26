@@ -215,7 +215,8 @@ test("lessonText: the person's own note first; with none, the draft's words, but
   );
   assert.equal(
     lessonText({ how: "refuse", was: "Send the invoice to Dana" }, false),
-    "Ask me before you do this again: Send the invoice to Dana",
+    null,
+    "a no without a reason means not now",
   );
   assert.equal(
     lessonText({ how: "edit", now: "Revenue $51,900, up 8%." }, true),
@@ -559,6 +560,7 @@ test("a correction from the person's own chat still links back to it", async () 
   const out = await recordCorrection(h.ctx, {
     agentId: AGENT,
     how: "refuse",
+    note: "Send offers only with a price",
     was: "Send the offer to Rivera",
     threadId: THREAD,
     ref: "hld_3",
@@ -609,6 +611,7 @@ test("sharing a lesson goes through memory.promote: it waits for a person to acc
     agentId: AGENT,
     how: "refuse",
     was: "Send the invoice to Dana",
+    note: "ask me first",
     ref: "gate_1",
   });
   const id = made.lesson!.factId;
@@ -658,4 +661,115 @@ test("a lesson never joins text of two messages: each line of the person's makes
     ["Show me your draft text here first"],
     "one lesson, from message 3 alone: message 4 does not follow the agent's work, and nothing of it is added",
   );
+});
+
+for (const answer of ["Sure, I will remember that.", '{"ops":[{"op":"lesson","line":3,', '{"notes":[]}'])
+  test(`an answer of the model nobody can read (${answer}) does not lose the correction: the word rules keep it`, async () => {
+    const messages = [
+      say(1, "Draft the October note for Sara."),
+      say(2, DRAFT, agent),
+      say(3, "No, keep notes to Sara to three lines, the number first."),
+    ];
+    const h = harness({ respond: chat({ messages, answer: () => answer }) });
+    assert.equal((await capture(h.ctx, turn())).via, "rules");
+    assert.equal(lessons(h).length, 1);
+  });
+
+test("a note on a Deny that only says no, or is about this moment, teaches nothing", () => {
+  for (const note of [
+    "Not allowed.",
+    "No reason given",
+    "Not now",
+    "no",
+    ".",
+    "........",
+    "No, not allowed.",
+    "No thanks.",
+    "Not now, maybe later",
+    "Wait until Monday",
+    "Maybe tomorrow.",
+    "Not today please",
+    "Don't send it.",
+    "Do not send this again.",
+    "That's wrong.",
+    "Later please",
+    "Not this month",
+    "Let's do this next week.",
+    "After lunch",
+    "Wait a bit",
+    "I will do it myself",
+    "I'll send the invoice myself.",
+    "I already sent it.",
+    "Already done",
+    "I changed my mind",
+    "Wrong person",
+    "Wrong client.",
+    "Send it on Monday",
+    "Do not send it tomorrow",
+    "Do not send it on Monday.",
+    "Send them on Monday please",
+    "Do not send them tomorrow",
+    "Do not call them next week",
+    "Why do you want to do this?",
+    "Why did you not ask me first?",
+  ])
+    assert.equal(lessonText({ how: "refuse", was: "Send the invoice to Dana", note }, false), null, note);
+});
+
+test("a reason on a Deny teaches, without the part that is about this moment", () => {
+  for (const [note, kept] of [
+    ["Always ask me about prices first", "Always ask me about prices first"],
+    ["Not now. Ask me about prices first.", "Ask me about prices first."],
+    ["No, never on a Friday", "Never on a Friday"],
+    ["Do not mail clients later than 8 pm", "Do not mail clients later than 8 pm"],
+    ["Do not call them on Sunday", "Do not call them on Sunday"],
+    ["Please don't call them on Sunday", "Please don't call them on Sunday"],
+    ["Do not send them after work", "Do not send them after work"],
+    ["We send them on Monday", "We send them on Monday"],
+    ["Wait for Ana to approve prices", "Wait for Ana to approve prices"],
+    ["We only send invoices next month, after the 5th", "We only send invoices next month, after the 5th"],
+    ["I will approve prices over 500 myself", "I will approve prices over 500 myself"],
+    ["I have said this before: use euros", "I have said this before: use euros"],
+    ["Could you ask me first?", "Could you ask me first?"],
+    ["Wrong person. Offers go to Ana.", "Offers go to Ana."],
+    ["Do not mail this client again", "Do not mail this client again"],
+    ["No emojis in mails please", "No emojis in mails please"],
+    ["Not without my yes", "Not without my yes"],
+  ] as const)
+    assert.equal(lessonText({ how: "refuse", was: "Send it", note }, false), kept, note);
+});
+
+for (const [name, ops] of [
+  ["an empty entry", "[null]"],
+  ["entries that are only words", '["Keep notes to three lines"]'],
+  ["an entry for no line", '[{"op":"lesson","line":"third","text":"Three lines for Sara."}]'],
+] as const)
+  test(`an answer of the model with ${name} and nothing usable does not lose the correction`, async () => {
+    const messages = [say(1, "Draft the October note for Sara."), say(2, DRAFT, agent), say(3, "No, keep notes to Sara to three lines, the number first.")];
+    const h = harness({ respond: chat({ messages, answer: () => `{"ops":${ops}}` }) });
+    assert.equal((await capture(h.ctx, turn())).via, "rules");
+    assert.equal(lessons(h).length, 1);
+  });
+
+test("an empty entry beside a good one is passed over, and the good one is kept", async () => {
+  const messages = [say(1, "Draft the October note for Sara."), say(2, DRAFT, agent), say(3, "No, keep notes to Sara to three lines, the number first.")];
+  const h = harness({ respond: chat({ messages, answer: () => '{"ops":[null,{"op":"lesson","line":3,"text":"Notes to Sara: three lines.","how":"edit"}]}' }) });
+  assert.equal((await capture(h.ctx, turn())).via, "model");
+  assert.equal(lessons(h).length, 1);
+});
+
+for (const body of ["No, I always want the number first in notes.", "No, remember to put the number first."])
+  test(`one correction is kept once, as a lesson: ${body}`, async () => {
+    const messages = [say(1, "Draft the October note for Sara."), say(2, DRAFT, agent), say(3, body)];
+    const h = harness({ respond: chat({ messages }) });
+    await capture(h.ctx, turn(null));
+    await capture(h.ctx, { threadId: THREAD, reason: "idle" });
+    assert.deepEqual(h.rows("SELECT kind FROM memory_facts").map((r) => r["kind"]), ["lesson"]);
+  });
+
+test("what the person says beside a correction is still kept", async () => {
+  const messages = [say(1, "Draft the October note for Sara."), say(2, DRAFT, agent), say(3, "No, keep notes to Sara to three lines. Here is some more about how the work goes on our side of the table in general. We decided to close the Hill Road shop.")];
+  const h = harness({ respond: chat({ messages }) });
+  await capture(h.ctx, turn(null));
+  assert.deepEqual(h.rows("SELECT kind FROM memory_facts ORDER BY kind").map((r) => r["kind"]), ["decision", "lesson"]);
 });

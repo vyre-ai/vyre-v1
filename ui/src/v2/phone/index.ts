@@ -73,7 +73,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (v === 'work') return writing.leave(), mountWork();
     D.asks = withJoins(D.asks, joins.asks());
     if (v === 'home') D.fileLine = files.read();
-    const body = lost ? viewLost(v, lost) : bodyOf(v, D, u);
+    const body = lost ? viewLost(v, lost) : bodyOf(v, D, u, () => ctx.now());
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
     el.dataset['theme'] = ctx.theme;

@@ -21,7 +21,7 @@ export function recentHtml(recent: Recent, typed: string, now: number): string {
       const agent = row?.agents[0];
       const person = recent.people[row?.people[0] ?? ""] ?? "";
       const who = agent ? (knownName(agent) ?? "") : "";
-      return `<button data-act="recent-open" data-id="${esc(c.id)}" data-t="${esc(c.title)}">${agent ? faceHtml({ id: agent, name: who }, 20) : person ? personHtml(personOf(person, person), 20) : "<i></i>"}<b>${esc(c.title)}</b><span>${esc(who)}</span><em>${esc(dayOf(c.at, now))}</em></button>`;
+      return `<button data-act="recent-open" data-id="${esc(c.id)}" data-t="${esc(c.title)}">${agent ? faceHtml({ id: agent, name: who }, 20) : person ? personHtml(personOf(person, person), 20) : "<i></i>"}<b>${esc(c.title)}</b><span>${esc(c.title.split(", ").includes(who) ? "" : who)}</span><em>${esc(dayOf(c.at, now))}</em></button>`;
     })
     .join("");
 }

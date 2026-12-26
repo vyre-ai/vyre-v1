@@ -1,5 +1,7 @@
 // The chat to engine bridge (P-L2_23a): a person's message reaches engine.receive under chat's own id, the agent's text and blocks come back as chat posts in order,
 // a routine turn is labelled via, and the agent's own posts never loop back into the engine. Real SQLite for the engine tables, a small in-memory chat for the other side.
+import { NOT_ANY_MORE, NOT_FOR_YOU, PRIVATELY } from "../answer-audience.ts";
+import { ANSWER_HELD } from "../../../agent/src/turn-engine/engine.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answeredNote } from "../answered-message.ts";
@@ -46,6 +48,8 @@ function setup(opts: {
   /** The server stopped between the wait and the start: this bridge is new and never heard that the turn was waiting. */
   afterRestart?: boolean;
   agents?: Array<{ agentId: string; mode: "lead" | "listen"; watches?: string }>;
+  /** Where the talk of a message starts, as the chat says it (chat.talk). */
+  talk?: () => { first?: string };
   /** Hold an agent's turn until this promise is settled, so two turns of two agents would overlap if the engine let them. */
   gate?: (agentId: string) => Promise<void> | undefined;
   screenWords?: (q: { threadId: string; agentId: string; asker: string; reply: string }) => Promise<{ body: string; withheld: boolean }>;
@@ -76,6 +80,7 @@ function setup(opts: {
         if (b.fileId === "fil_gone") throw new Error("not found");
         return { file: { fileId: b.fileId, name: b.fileId === "fil_1" ? "brief.docx" : "other.pdf" } };
       }
+      if (cap === "chat.talk") return opts.talk?.() ?? {};
       if (cap === "chat.messages.list")
         return { messages: chat.filter((r) => r.threadId === b.threadId), hasMore: false };
       return h.ctx.call(cap, input);
@@ -333,6 +338,34 @@ test("a yes that answers a message counts for that message, never for what someb
     if (!answered) continue;
     assert.equal(told?.author.id, "agt_answered", "an agent at work can be told which message it is");
     assert.ok(told!.body.includes(answered));
+  }
+});
+
+test("below the line of a new talk nothing from above it counts: no offer for a plain yes, no order nobody answered", async () => {
+  const OFFER = "Shall I send the email to bob@acme.test?";
+  const send = [{ act: "send", target: "" }];
+  const down = (): never => {
+    throw new Error("down");
+  };
+  // who wrote what, in order, before the yes; the talk starts at `first`
+  for (const [what, before, talk, asked, since, replyTo] of [
+    ["the yes opens the new talk", ["offer"], () => ({ first: "msg_yes" }), [], undefined, undefined],
+    ["the yes is the second line of the new talk", ["offer", "hello"], () => ({ first: "hello" }), [], 199, undefined],
+    ["the offer was made in the new talk", ["hello", "offer"], () => ({ first: "hello" }), send, 200, undefined],
+    ["the new talk began before all that is read", ["offer"], () => ({ first: "msg_long_ago" }), send, 100, undefined],
+    ["the older offer is answered by name", ["offer"], () => ({ first: "msg_yes" }), send, undefined, "offer"],
+    ["the chat can not say where the talk starts", ["offer"], down, [], undefined, undefined],
+  ] as const) {
+    const s = setup({ script: reply("Done."), talk });
+    before.forEach((id, i) =>
+      s.chat.push({
+        messageId: id, threadId: T, threadSeq: i + 1, body: id === "offer" ? OFFER : "Hello", blocks: [], mentions: [], depth: 0, createdAt: (i + 1) * 100,
+        author: id === "offer" ? { kind: "agent", id: LEAD } : { kind: "person", id: "usr_dana" },
+      } as ChatRow),
+    );
+    await s.say("Yes", [], "msg_yes", { typed: true, ...(replyTo ? { replyTo } : {}) });
+    assert.deepEqual(s.asks.at(-1)!.asked, asked, what);
+    assert.equal(s.asks.at(-1)!.since, since, `${what}: orders up to here are over`);
   }
 });
 
@@ -1796,4 +1829,28 @@ test("a check of unfinished words that fails shows none of them", async () => {
   await s.say("Go");
   const post = s.chat.find((r) => r.author.id === LEAD);
   assert.doesNotMatch(post?.body ?? "310k", /310k/);
+});
+
+test("Vyre's line about an answer goes with the answer: under it, and nowhere when the answer was held back", async () => {
+  const LINE = 'Not found in Vyre: "Scout" as a member of "Merger Acme".';
+  const said = async (text: string): Promise<ChatRow | undefined> => {
+    let b: Bridge | undefined;
+    const s = setup({
+      script: (i) => {
+        recordWork(i.turnId, workCardOf("tasks.create", {}, { task: { id: "tsk_1", title: "Call Acme" } }));
+        b!.addLine(i.turnId, LINE);
+        return [{ type: "text", text }, { type: "done" }];
+      },
+    });
+    b = s.bridge;
+    await s.say("Go");
+    return s.chat.find((r) => r.author.id === LEAD);
+  };
+  const open = await said("I added Scout.");
+  assert.deepEqual((open?.blocks as { type: string; data: { text?: string } }[]).map((x) => x.data.text ?? x.type), ["link_card", LINE]);
+  for (const held of [PRIVATELY, NOT_FOR_YOU, NOT_ANY_MORE, ANSWER_HELD]) {
+    const post = await said(held);
+    assert.equal(post?.body, held);
+    assert.deepEqual(post?.blocks, [], held);
+  }
 });

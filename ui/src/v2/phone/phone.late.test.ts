@@ -64,7 +64,7 @@ test('a question, a new chat or a sent sentence that is ready after the person w
   for (const run of runs) {
     const opened: unknown[] = [];
     const said: string[] = [];
-    const answers: Record<string, unknown> = { 'phone.asks': { asks: [{ id: 't1' }] }, 'phone.accounts': { count: 1 }, 'phone.assistant': { agentId: 'a' }, 'phone.chatMain': { threadId: 'th' }, 'phone.newThread': { id: 'th' }, 'phone.say': { ok: true } };
+    const answers: Record<string, unknown> = { 'phone.asks': { asks: [{ id: 't1' }] }, 'phone.accounts': { count: 1 }, 'phone.assistant': { agentId: 'a' }, 'phone.chatMain': { threadId: 'th' }, 'phone.newThread': { id: 'th' }, 'phone.say': { ok: true }, 'phone.homeSay': { sent: true, reason: '', agentId: 'a', name: 'Mira', threadId: 'th' } };
     const get = async (n: string): Promise<unknown> => answers[n] ?? null;
     const ctx = { id: '', now: () => 1, onOpen: (t: unknown) => opened.push(t), data: { get, act: get } } as unknown as SurfaceCtx;
     let here = true;

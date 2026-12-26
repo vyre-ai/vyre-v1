@@ -8,10 +8,13 @@ import { createLive } from '../room/turns.ts';
 import { materialize } from '../room/vnode.ts';
 import { POLL_MS } from '../room/watches.ts';
 import { liveBody, writingDots } from '../room/work.ts';
+import { holdFold } from '../room/fold.ts';
+import { lookFor } from '../faces/draw.ts';
+import { COLOURS, recipe } from '../faces/shapes.ts';
 import type { LiveNow } from '../room/queries.ts';
 import type { SurfaceCtx } from '../surface.ts';
 import { I } from './icons.ts';
-import { keepNames, named, nameOf, who } from './threads.ts';
+import { isAgent, keepNames, named, nameOf, who } from './threads.ts';
 import type { People } from './threads.ts';
 import type { Thread } from './types.ts';
 import { NOT_DONE } from './watched.ts';
@@ -56,15 +59,25 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const row = doc.createElement('div');
     row.className = 'ms live';
     row.dataset['key'] = 'live';
+    row.dataset['by'] = l.by;
     row.setAttribute('role', 'status');
     const head = doc.createElement('div');
     head.className = 'ms-m';
-    head.innerHTML = who(l.by, 22, 'thinking', host.people()) + (l.words ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
+    // while there are steps the face leaves its place and walks them; with none yet it waits where faces stand
+    const walks = !!l.steps?.length;
+    // the face on the line says who it is only while one agent is in the chat
+    const many = new Set([...(host.shown()?.thread.who.filter(isAgent) ?? []), l.by]).size > 1;
+    const face22 = walks ? '' : who(l.by, 22, 'thinking', host.people());
+    head.innerHTML = face22 + ((walks ? many : l.words) ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
     const body = doc.createElement('div');
     body.className = 'ms-t';
-    if (l.words) head.append(materialize(doc, writingDots()));
-    body.append(...liveBody(l, steps, { name: named(host.people()) }, true).flatMap((n) => (n ? [materialize(doc, n)] : [])));
-    row.append(head, body);
+    if (l.words && !walks) head.append(materialize(doc, writingDots()));
+    const colour = COLOURS[recipe(lookFor(l.by, host.people().names[l.by])).colour]?.body ?? 'currentColor';
+    const walker = walks ? { face: { tag: 'span', cls: 'wface', children: [] }, colour } : undefined;
+    body.append(...liveBody(l, steps, { name: named(host.people()) }, true, walker).flatMap((n) => (n ? [materialize(doc, n)] : [])));
+    const face = body.querySelector('.wface');
+    if (face) face.innerHTML = who(l.by, 32, 'thinking', host.people()); // standard-ok: the app's own face drawing
+    row.append(...(walks && !head.firstChild ? [body] : [head, body]));
     return row;
   };
 
@@ -182,8 +195,10 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       if (chat && drawn === chat && el.querySelector('.at.thr')) {
         const next = doc.createElement('template');
         next.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built
+        const settle = holdFold(el);
         paint(next.content);
         morph(el, next.content);
+        settle();
         // a box that was typed in does not follow its value attribute
         const box = el.querySelector<HTMLInputElement>('input[data-in="draft"]');
         const words = box?.getAttribute('value') ?? '';

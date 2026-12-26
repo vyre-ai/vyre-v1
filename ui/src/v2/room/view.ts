@@ -7,6 +7,7 @@ import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { lookFor } from "../faces/draw.ts";
+import { COLOURS, recipe } from "../faces/shapes.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
@@ -342,6 +343,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
       );
     }
     case "note": {
+      if (m.fresh) return h("div", { cls: "fr-gap", data: { mk: m.id } });
       const open = !!s.openNotes[m.id];
       return h(
         "div",
@@ -381,10 +383,12 @@ export function listView(s: RoomState): VNode {
   const lastMineId = mine[mine.length - 1]?.id ?? null;
   const waits = waitingForLead(s);
   const out: VNode[] = [];
+  let cut = -1; // where the latest fresh start stands
   for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
+      if (e.msg.k === "note" && e.msg.fresh) cut = out.length;
       out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId)]));
       if (e.msg.k === "m" && e.msg.replies) out.push(repliesView(s, e.msg.replies, e.msg.by === s.me));
       const kids = kidsView(s, e.msg.id);
@@ -399,8 +403,19 @@ export function listView(s: RoomState): VNode {
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
   const live = v.live ?? s.live;
-  if (live) out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, face(s, live.by, 32, "thinking"), h("div", { cls: "bd" }, live.words ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null, liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true))));
-  return h("div", { cls: "rm-conv" }, out.length ? out : emptyView(s));
+  if (live) {
+    // while there are steps the face leaves its place and walks them; with none yet it waits where faces stand
+    const walks = !!live.steps?.length;
+    const who = face(s, live.by, 32, "thinking");
+    // the face on the line says who it is only while one agent is in the chat
+    const many = new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
+    const named = walks ? many : !!live.words;
+    const name = named ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), walks ? null : writingDots()) : null;
+    const body = liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true, walks ? { face: who, colour: COLOURS[recipe(lookOf(s, live.by)).colour]?.body ?? "currentColor" } : undefined);
+    out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, walks ? null : who, h("div", { cls: "bd" }, name, body)));
+  }
+  const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
+  return h("div", { cls: "rm-conv" }, out.length ? shown : emptyView(s));
 }
 
 /* ---------------- the decision card and the composer ---------------- */

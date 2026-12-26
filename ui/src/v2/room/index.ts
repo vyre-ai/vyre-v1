@@ -12,6 +12,7 @@ import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
 import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
+import { holdFold } from "./fold.ts";
 import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
 import type { Draw, Own } from "./vnode.ts";
 
@@ -86,8 +87,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     // only what changed is changed: a button held down and a box being typed in stay the ones they were
     const next = doc.createDocumentFragment();
     next.appendChild(materialize(doc, room.tree(), drawFaces));
+    const settle = holdFold(root);
     morph(root, next);
     painting = false;
+    settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
 
     const field = root.querySelector<HTMLTextAreaElement>("#rm-field");

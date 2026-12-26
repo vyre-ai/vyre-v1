@@ -58,8 +58,10 @@ export async function company() {
     void (await as(who, "chat.post", { threadId, body: order(lines), mentions: [{ kind: "agent", id: agent }], ...key() }));
   /** One request of somebody; answers with what the tools said, or that the answer went to her privately. */
   const turnOf = async (who: string, threadId: string, ...lines: string[]): Promise<string> => {
+    const under = async (): Promise<string[]> => ((await as(who, "threads.list", { parentThreadId: threadId })).threads as Any[]).map((t) => t.threadId);
+    // in a channel the agent answers in the thread under the message
     const answers = async (): Promise<Any[]> =>
-      ((await as(who, "chat.messages.list", { threadId })).messages as Any[]).filter((m) => /TOOL RESULT|sent you the details privately|can not answer that here/.test(String(m.body)));
+      (await Promise.all([threadId, ...(await under())].map(async (id) => (await as(who, "chat.messages.list", { threadId: id })).messages as Any[]))).flat().filter((m) => /TOOL RESULT|sent you the details privately|can not answer that here/.test(String(m.body)));
     const was = new Set((await answers()).map((m) => m.id ?? m.messageId));
     await say(who, threadId, ...lines);
     return waitFor(async () => {

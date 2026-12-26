@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { profileAdd, profileContext, profileGet, profileMove, profileSuggest } from "../handlers/profile.ts";
-import { erase, factCorrect, factsRemove } from "../handlers/facts.ts";
+import { erase, factCorrect, factsRemove, pointer, search } from "../handlers/facts.ts";
 import { restore } from "../handlers/lifecycle.ts";
 import { asPerson, harness, seedFact } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -124,6 +124,28 @@ for (const [name, respond] of [
     assert.ok(text(got).includes(PUBLIC));
   });
 }
+
+test("a private line made after an agent read a mail or a page says it is not confirmed, and only that line", async () => {
+  const h = harness({ respond: chat([DANA]), outside: ["fct_mail", "fct_said"] });
+  const own = { layer: "person", ownerRef: DANA, kind: "preference", agentId: INTAKE } as const;
+  seedFact(h, { id: "fct_mail", text: "Prefers invoices sent to pay@other-firm.example.", ...own });
+  seedFact(h, { id: "fct_own", text: "Prefers calls before noon.", ...own });
+  seedFact(h, { id: "fct_said", text: "Likes short mails.", ...own });
+  await publish(h, "fct_said");
+  const me = (await profileContext(h.ctx, { threadId: "thr_mine" })).people[0]!;
+  assert.deepEqual(me.private.filter((l) => l.includes("not confirmed")).map((l) => l.slice(0, 10)), ["[fct_mail]"]);
+  assert.ok(me.private.some((l) => l.includes("before noon")));
+  assert.equal(me.public.length, 1, "what the person put on their page themselves is confirmed");
+  assert.ok(!text(me.public).includes("not confirmed"));
+  // the same warning when an agent reads the profile, searches its memory, or is handed a line that fits the message
+  const got = await profileGet(h.ctx, { threadId: "thr_mine" });
+  assert.deepEqual(got.private.filter((p) => "unconfirmed" in p).map((p) => p.factId), ["fct_mail"]);
+  const { hits } = await search(h.ctx, { q: "prefers invoices calls likes short mails" });
+  assert.equal(hits.length, 3);
+  assert.deepEqual(hits.flatMap((x) => ("unconfirmed" in x && "factId" in x ? [x.factId] : [])), ["fct_mail"]);
+  const { lines } = await pointer(h.ctx, { threadId: "thr_mine", agentId: INTAKE, text: "prefers invoices sent, prefers calls before noon" });
+  assert.deepEqual(lines.map((l) => [l.ref, l.fact!.includes("not confirmed")]).sort(), [["fct_mail", true], ["fct_own", false]]);
+});
 
 test("Dana's own Ask pane on a record is private to her: both parts load", async () => {
   const h = seeded(recordAskPane);

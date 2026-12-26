@@ -46,7 +46,9 @@ test("a held call is the turn waiting: no output reaches the model, only the tas
   const out = await session.call(ctx(), "mail_send", { to: "x" });
   assert.equal(out.kind, "held");
   if (out.kind !== "held") return;
-  assert.deepEqual(out.result.content, { held: true, taskId: out.taskId, message: "Waiting for approval." });
+  const { message, ...rest } = out.result.content as { message: string };
+  assert.deepEqual(rest, { held: true, taskId: out.taskId });
+  assert.match(message, /^Nothing was done yet.*Do not write that it is done, sent or posted/);
 });
 
 test("only the Gate resume path supplies an approval token, and it reaches invoke unchanged", async () => {

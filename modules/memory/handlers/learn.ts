@@ -15,7 +15,7 @@ import { IMPORTED_PREAMBLE } from "../../../lib/recall-intent.ts";
 import { outsideOf } from "../outside.ts";
 import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../factcore.ts";
 import { cheapestModel } from "../learn-model.ts";
-import { HOWS, correctionOf, groundedIn, lessonsOn, writeLesson } from "../lessons.ts";
+import { HOWS, bareOf, correctionOf, groundedIn, lessonsOn, writeLesson } from "../lessons.ts";
 import type { How } from "../lessons.ts";
 import type { ListedModel } from "../learn-model.ts";
 import {
@@ -156,21 +156,22 @@ export interface LearnOp {
   id?: string;
   how?: How;
 }
-/** The ops in a model's answer: the first JSON object in the text, each op checked for the fields it needs. Anything else is dropped. */
-export function parseOps(text: string): LearnOp[] {
+/** The ops in a model's answer: the first JSON object in the text, each op checked for the fields it needs. Anything else is dropped. Null when the answer holds no list of ops at all: nobody read the lines then. */
+function readOps(text: string): LearnOp[] | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return [];
+  if (start < 0 || end <= start) return null;
   let obj: unknown;
   try {
     obj = JSON.parse(text.slice(start, end + 1));
   } catch {
-    return [];
+    return null;
   }
   const list = (obj as { ops?: unknown }).ops;
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) return null;
   const out: LearnOp[] = [];
-  for (const o of list as Array<Record<string, unknown>>) {
+  for (const o of list as Array<Record<string, unknown> | null>) {
+    if (o === null || typeof o !== "object") continue;
     const line = typeof o["line"] === "number" ? o["line"] : Number(o["line"]);
     if (!Number.isInteger(line)) continue;
     const words = typeof o["text"] === "string" ? o["text"].trim() : "";
@@ -188,8 +189,10 @@ export function parseOps(text: string): LearnOp[] {
         how: typeof o["how"] === "string" && HOWS.has(o["how"]) ? (o["how"] as How) : "rewrite",
       });
   }
-  return out;
+  // a list with entries and none that can be used was not an answer: null, so the word rules read the lines
+  return list.length > 0 && out.length === 0 ? null : out;
 }
+export const parseOps = (text: string): LearnOp[] => readOps(text) ?? [];
 
 interface Line {
   n: number;
@@ -397,8 +400,10 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     // the free rules: the quota is spent, the account is paused or out, or no cheap model is there
     countRulePass(ctx, asker, day);
     // only here: a model that read the lines can tell a lasting correction from an order for the moment, and the word rules would add back what it left out
-    if (keepLessons) lessonRules(w, lines, tally, from >= 0);
+    const spotted = keepLessons && agentId ? lessonRules(w, lines, tally, from >= 0) : new Map<string, string>();
     for (const c of heuristicExtract(mineOnly)) {
+      // "No, I always want the number first." is one thing the person said: kept as a lesson, it is not kept a second time as a preference
+      if (spotted.get(c.messageId)?.includes(normal(bareOf(c.text)).slice(0, 180))) continue;
       // in a place others read, the asker's own lines of every kind become the place's memory (the kinds a model keeps are the model's call); elsewhere only what they say about themselves
       if (shared && !place && !SELF_KINDS.has(c.kind)) continue;
       addFact(
@@ -422,7 +427,7 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
   };
 }
 
-/** One model pass on the asker's account, inside the day's quota. False when it did not run (the caller then uses the rules); a provider's limit or fault never leaves this function. */
+/** One model pass on the asker's account, inside the day's quota. False when it did not run or its answer could not be read (the caller then uses the rules); a provider's limit or fault never leaves this function. */
 async function modelPass(
   ctx: MemCtx,
   input: LearnIn,
@@ -478,9 +483,11 @@ async function modelPass(
   const tokensIn = num(out.tokensIn);
   settle(ctx, p.asker, p.day, held, { tokensIn, tokensOut: num(out.tokensOut) });
   accountServed(ctx, acct.ref, chars, tokensIn);
+  const ops = readOps(String(out.text ?? ""));
+  if (!ops) return false; // paid for, but not readable: the free rules read the lines, so what the person said is not lost
   const byLine = new Map(p.lines.map((l) => [l.n, l]));
   const knownById = new Map(p.known.map((f) => [f.id, f]));
-  for (const op of parseOps(String(out.text ?? ""))) {
+  for (const op of ops) {
     const line = byLine.get(op.line);
     if (!line?.mine) continue; // a fact comes from something the asker said, never from an agent's reply or another person
     const key = `${input.threadId}:${line.m.messageId}:learn`;
@@ -708,20 +715,24 @@ function addLesson(
 }
 
 /** The rules for lessons: a line of the person's straight after the agent's that says no, undoes, or asks for it another way. */
-function lessonRules(w: Writer, lines: Line[], tally: Tally, hadBefore: boolean): void {
+/** The corrections the word rules find become lessons. Answers which message gave which words, so nothing else keeps them again. */
+function lessonRules(w: Writer, lines: Line[], tally: Tally, hadBefore: boolean): Map<string, string> {
+  const spotted = new Map<string, string>();
   lines.forEach((l, i) => {
     // straight after the agent's line; the first line of a pass follows whatever an earlier pass read, which is the agent's last word when the chat had one
     const afterAgent = i === 0 ? hadBefore : lines[i - 1]?.mine === false;
     if (!l.mine || !afterAgent) return;
     const spot = correctionOf(l.m.body);
-    if (spot)
-      addLesson(
-        w,
-        { text: spot.text, how: spot.how, messageId: l.m.messageId, key: `${w.threadId}:${l.m.messageId}:lesson` },
-        lines,
-        tally,
-      );
+    if (!spot) return;
+    addLesson(
+      w,
+      { text: spot.text, how: spot.how, messageId: l.m.messageId, key: `${w.threadId}:${l.m.messageId}:lesson` },
+      lines,
+      tally,
+    );
+    spotted.set(l.m.messageId, normal(spot.text));
   });
+  return spotted;
 }
 
 /** A line changed something known. With saving on, the old fact closes now (its end date is this moment) and the new one replaces it; otherwise the new one waits with a question beside it. */

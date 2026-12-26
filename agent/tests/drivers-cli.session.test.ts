@@ -392,3 +392,18 @@ test("a sandbox that cannot find the program is a missing engine, named, not a b
   assert.equal(missingProgram(bridge.replace("ENOENT", "EACCES")), null, "a program that is there but may not run is not missing");
   assert.equal(missingProgram("Something went wrong inside the engine"), null);
 });
+
+test("a checked send says finishing once when the engine is done, and a message given there is answered in the same send", async () => {
+  const spy = newSpy();
+  const session = await claude(spy).open(specOf());
+  const seen: string[] = [];
+  for await (const e of session.send({ ...turnOf("text"), checked: true })) {
+    seen.push(e.type);
+    if (e.type === "finishing") session.inject(message("text", "check:t", { author: { kind: "agent", id: "Vyre" } }));
+  }
+  assert.deepEqual(seen.filter((k) => k !== "usage"), ["text", "text", "finishing", "text", "done"]);
+  assert.equal(JSON.parse(spy.writes[1] ?? "{}").message.content[0].text, "Vyre: text", "it is named, so it is not taken for the person");
+  const after = await collect(session.send(turnOf("text")));
+  assert.deepEqual(kinds(after), ["text", "text", "usage", "done"], "a send that did not ask never hears it");
+  await session.close();
+});

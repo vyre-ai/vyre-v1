@@ -430,6 +430,7 @@ test("a call held at the Gate is reported as waiting for a person, with the task
   const out = await r.callTool("drv", gated.name, {});
   assert.equal(out.result.isError, true);
   assert.equal(out.result.structuredContent.held, true);
+  assert.match(out.result.structuredContent.message, /^Nothing was done yet.*Do not write that it is done, sent or posted/);
   assert.match(out.result.structuredContent.taskId, /^task_/);
   assert.match(out.result.structuredContent.message, /approve/);
   assert.deepEqual(r.calls.at(-1), { tool: gated.name, outcome: "held" });

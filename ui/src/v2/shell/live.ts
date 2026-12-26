@@ -2,6 +2,7 @@
 // rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
 import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
+import { homeSayMap } from "../home-say.ts";
 import { called } from "../room/called.ts";
 import { assistantOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
@@ -38,7 +39,8 @@ function headOf(g: Rec, p: Rec, hasNumber: boolean, tasks: number): Pick<Project
   const over = OVER[str(g.status)];
   if (over) return { num: "", of: "", word: over };
   if (tasks === 1) return { num: "", of: "", word: num(p.tasksDone) ? "Finished" : str(rec(g.question).taskId) ? "Waiting for you" : str(g.status) === "paused" ? "Paused" : "In progress" };
-  return { num: String(num(p.tasksDone)), of: tasks ? `of ${tasks} tasks` : "" };
+  /* with no tasks there is nothing to count, and a lone 0 says nothing */
+  return tasks ? { num: String(num(p.tasksDone)), of: `of ${tasks} tasks` } : { num: "", of: "" };
 }
 
 /** A goal is a project of the wall until projects carry their own card facts (GAPS.md: project card). */
@@ -415,7 +417,7 @@ export const maps: LiveMaps = {
     "shell.close": { cap: "goals.stop", input: (i) => ({ goalId: str(rec(i).id), onlyMissed: true }) },
     "shell.approve": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "approve"), ...(str(rec(i).pick) ? { answer: { keys: [str(rec(i).pick)] } } : {}) }) },
     "shell.decide": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "approve" }) },
-    "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), note: str(rec(i).note) }) },
+    "shell.reject": { cap: "tasks.act", input: (i) => ({ taskId: str(rec(i).ask), action: str(rec(i).key, "reject"), ...(str(rec(i).note) ? { note: str(rec(i).note) } : {}) }) },
     "shell.decide.reject": { cap: "tasks.decide", input: (i) => ({ taskId: str(rec(i).ask), verdict: "reject", reason: str(rec(i).note) }) },
     "shell.signout": { cap: "identity.sign_out", input: () => ({}) },
     "shell.away": { cap: "notifications.away.set", input: () => ({}) }, // open-ended Away, no delegate (L58)
@@ -427,6 +429,7 @@ export const maps: LiveMaps = {
     "shell.chat.ask_license": { cap: "chat.post", input: (i) => ({ threadId: str(rec(i).thread), body: ASK_FOR_LICENSE, idempotencyKey: globalThis.crypto.randomUUID() }), out: () => ({ ok: true }) },
     "shell.chat.start": { cap: "chat.start", input: (i) => ({ kind: "chat", agentIds: [], personId: str(rec(i).personId), idempotencyKey: str(rec(i).key) }), out: threadIdOf },
     "shell.project.start": { cap: "projects.create", input: (i) => ({ type: "project", title: str(rec(i).name), idempotencyKey: str(rec(i).key) }), out: (a) => ({ projectId: str(rec(a).projectId), recordId: str(rec(a).recordId) }) },
+    "shell.home.say": homeSayMap,
     "shell.chat.post": { cap: "chat.post", input: (i, _call, client) => ({ threadId: str(rec(i).threadId), body: str(rec(i).text), idempotencyKey: str(rec(i).key), ...called(str(rec(i).text), client) }), out: (a) => ({ ok: !!rec(a).message }) },
     "shell.project.goal": { cap: "records.update", input: (i) => ({ type: "project", recordId: str(rec(i).recordId), patch: { goal: str(rec(i).goal) } }), out: () => ({ ok: true }) },
     "shell.old_work.settle": { cap: "sessions.settle_work", input: (i) => ({ conversationIds: list(rec(i).conversationIds).map((x) => str(x)) }) },

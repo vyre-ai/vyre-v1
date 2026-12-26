@@ -1,5 +1,6 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { ChatRow } from "./chat-list.ts";
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
@@ -74,6 +75,8 @@ export type Actions = {
   /** Your direct chat with a person. Two people have one, so the same one comes back. */
   "shell.chat.start": { in: { personId: string; key: string }; out: { threadId: string } };
   "shell.chat.ask_license": { in: { thread: string }; out: { ok: true } };
+  /** Words typed on Home: to your own Assistant, as a new question. `sent: false` says why nobody can answer. */
+  "shell.home.say": { in: HomeSayIn; out: HomeSaid };
   /** Say something in a chat the person is in. */
   "shell.chat.post": { in: { threadId: string; text: string; key: string }; out: { ok: boolean } };
   /** Approve a held act or request (tasks.act). */

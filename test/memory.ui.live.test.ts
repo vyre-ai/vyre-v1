@@ -41,7 +41,7 @@ test("memory UI live: a fact learned in chat is in Learned and on the person's p
       () => hostLog(d),
     );
     assert.equal(item.sourceKind, "chat");
-    assert.equal(item.sourceLink, `/chats/${chat.threadId}`);
+    assert.equal(item.sourceLink, `/chats/${chat.threadId}#${chat.messageId}`, "it links to the very message");
     const factId = item.fact.factId;
 
     const onPage = async (): Promise<boolean> =>

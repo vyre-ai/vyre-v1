@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { boot, connect, scriptedModel, seededDir, stop } from "./support/eco-live.ts";
+import { boot, connect, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const people = ["usr_olivia", "usr_noah", "usr_sana"];
@@ -56,8 +56,11 @@ test(
     const space = { folder: "", calendar: "" };
     try {
       await connect(first.d);
-      const cals = ok(await first.as("usr_noah", "calendar.list_calendars", {}), "calendars");
-      mine.calendar = cals.calendars.find((c: { personal?: boolean }) => c.personal).id;
+      // the server makes the Personal calendars in the background once it serves, so Noah's may come a moment after the first answer
+      mine.calendar = await waitFor(async () => {
+        const cals = ok(await first.as("usr_noah", "calendar.list_calendars", {}), "calendars");
+        return (cals.calendars as Array<{ id: string; personal?: boolean }>).find((c) => c.personal)?.id ?? null;
+      });
       mine.event = ok(
         await first.as("usr_noah", "calendar.create_event", {
           calendarId: mine.calendar,

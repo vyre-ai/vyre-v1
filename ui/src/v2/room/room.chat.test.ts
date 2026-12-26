@@ -127,7 +127,7 @@ for (const [what, how] of [["Deny here", "here"], ["decided on another screen", 
     if (how === "here") {
       const deny = findAll(q(room, "askc")[0] as VNode, (v) => v.act === "answer")[1] as VNode;
       await room.act("answer", deny.data as Record<string, string>);
-      assert.deepEqual(calls.find((c) => c.cap === "tasks.act")?.input, { taskId: "tk_1", action: "reject", note: "Not now" });
+      assert.deepEqual(calls.find((c) => c.cap === "tasks.act")?.input, { taskId: "tk_1", action: "reject" });
     } else {
       await client.call("tasks.act", {});
     }

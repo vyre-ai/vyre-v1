@@ -535,6 +535,7 @@ export function stubs(ctx: CallCtx) {
       search: call("chat.search"),
       share: call("chat.share"),
       start: call("chat.start"),
+      talk: call("chat.talk"),
       thread: call("chat.thread"),
       title_make: call("chat.title_make"),
       to_assistant: call("chat.to_assistant"),

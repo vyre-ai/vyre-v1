@@ -56,6 +56,7 @@ export function paintTiles(root: ParentNode, projects: readonly Project[]): void
     const edge = matchMedia("(max-width:620px)").matches ? 20 : 24;
     setHtml(pic, picture(p, width, edge));
     dropStub(el);
+    fitFigure(el);
     if (first) {
       ridden.add(root);
       el.classList.add("ride");
@@ -71,6 +72,18 @@ function dropStub(el: HTMLElement): void {
   if (!line) return;
   line.hidden = false;
   if (line.scrollWidth > line.clientWidth) line.hidden = true;
+}
+
+/** A long number is set smaller, never cut or rounded, until it and the word on the right are both inside the tile. */
+function fitFigure(el: HTMLElement): void {
+  const row = el.querySelector<HTMLElement>(".x7-c2n:not(.word)");
+  const b = row?.querySelector<HTMLElement>("b");
+  const word = row?.querySelector<HTMLElement>("i.tr");
+  if (!row || !b || !word) return;
+  b.style.fontSize = "";
+  if (row.scrollWidth <= row.clientWidth) return;
+  const room = row.clientWidth - word.offsetWidth - parseFloat(getComputedStyle(row).columnGap);
+  b.style.fontSize = `${Math.floor((parseFloat(getComputedStyle(b).fontSize) * room) / b.offsetWidth)}px`;
 }
 
 /** A figure that is a plain whole number counts up to itself, once. */

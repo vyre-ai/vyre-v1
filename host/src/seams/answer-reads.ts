@@ -115,6 +115,14 @@ const bare = (r: HeldRead & { cleared: boolean }): HeldRead => ({
   ...(r.opened ? { opened: true } : {}),
 });
 
+// A list or a search of this turn was cut down for the people in the chat (seams/answer-names.ts): the person who asked is told, privately, when the answer is posted.
+const cut = new Set<string>();
+export function noteLeftOut(thread: string, agent: string, asker: string): void {
+  if (cut.size >= MAX_KEYS) cut.delete(cut.keys().next().value as string);
+  cut.add(keyOf(thread, agent, asker));
+}
+export const takeLeftOut = (thread: string, agent: string, asker: string): boolean => cut.delete(keyOf(thread, agent, asker));
+
 /** Does the agent hold, in this chat, anything that is closed to the person asking now? Then nothing it writes shows, not even to them. */
 export const shutTo = (thread: string, agent: string, asker: string): boolean => shutNow(asker, readsOf(thread, agent, asker));
 

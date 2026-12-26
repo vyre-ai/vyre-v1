@@ -73,6 +73,7 @@ test('words written on Home with no line are still in the box after the app is o
   assert.equal(catchUp(h), 'Call them on Monday');
 });
 
+const said = { sent: true, reason: "", agentId: "a", name: "Mira", threadId: "th1" };
 const home = (kept: ReturnType<typeof disk>, act: (n: string, i: unknown) => Promise<unknown>): SurfaceCtx => {
   const answers: Record<string, unknown> = { "phone.accounts": { count: 1 }, "phone.assistant": { agentId: "a" } };
   keepIn(kept);
@@ -86,7 +87,7 @@ test("words from Home whose answer got lost are one message when sent again from
     if (n === "phone.chatMain") return { threadId: "th1" };
     keys.push((i as { key: string }).key);
     if (lost) throw new Error("no answer");
-    return { ok: true };
+    return n === "phone.homeSay" ? said : { ok: true };
   });
   const h = { ctx: () => ctx, view: () => "home", failed: () => undefined, me: () => "usr_a" };
   await sendWords(h, "Call them");
@@ -102,7 +103,7 @@ test("words from Home whose answer got lost are one message when sent again from
 test("something else sent from Home leaves the words waiting in the chat where they are", async () => {
   const kept = disk();
   kept.setItem("vyre.unsent", JSON.stringify([{ key: "k", me: "usr_a", thread: "th1", text: "Still waiting", at: 1000, held: true }]));
-  const ctx = home(kept, async (n) => (n === "phone.chatMain" ? { threadId: "th1" } : { ok: true }));
+  const ctx = home(kept, async (n) => (n === "phone.chatMain" ? { threadId: "th1" } : n === "phone.homeSay" ? said : { ok: true }));
   await sendWords({ ctx: () => ctx, view: () => "home", failed: () => assert.fail("nothing failed"), me: () => "usr_a" }, "Another thing");
   const chat = { ...ctx, id: "c:th1" } as SurfaceCtx;
   assert.equal(catchUp({ ctx: () => chat, view: () => "thread", failed: () => undefined, me: () => "usr_a" }), "Still waiting");

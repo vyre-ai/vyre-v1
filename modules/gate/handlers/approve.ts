@@ -446,15 +446,20 @@ export async function deny(ctx: GateCtx, input: In): Promise<unknown> {
   return { ok: true };
 }
 
-/** A person turned down what an agent was about to do: memory keeps a lesson from it (memory.corrections.record, as the person), when their switch is on. A failing memory never holds the denial up. */
+/**
+ * A person turned down what an agent was about to do and said why: memory keeps a lesson from it (memory.corrections.record, as the person), when their switch is on. A Deny without a word means not now:
+ * one press once became a rule in every later chat (26 Dec 2026). A failing memory never holds the denial up.
+ */
 async function learnFromDenial(ctx: GateCtx, h: Hold, note: string | undefined): Promise<void> {
-  if (!ctx.call || h.principal.kind !== "agent" || ctx.principal.kind !== "person") return;
+  // asked in a person's name (a Forum post): the act runs as them, and the agent that asked is the one to learn
+  const agent = h.principal.kind === "agent" ? h.principal : h.askedBy;
+  if (!ctx.call || agent?.kind !== "agent" || !note || ctx.principal.kind !== "person") return;
   try {
     await ctx.call("memory.corrections.record", {
-      agentId: h.principal.id,
+      agentId: agent.id,
       how: "refuse",
       was: h.summary,
-      ...(note ? { note } : {}),
+      note,
       ...(h.threadId ? { threadId: h.threadId } : {}),
       ref: h.id,
     });

@@ -83,9 +83,10 @@ export function withTranscript(open: OpenSession, call: Call, now: () => number 
   const written = new Map<string, number>();
   // What a tool returned is the asker's private turn detail: it is not in the shared transcript (chat.transcript.append keeps it for them), so an API engine, which keeps no session of its own
   // between turns, would forget its own work. It is kept here per chat, agent and asker, and only a later turn for that same person is given it.
+  // It is kept per talk as well: what a tool returned in one talk of the chat is not given to another (fromSeq).
   // Each entry is stamped with the number of the message that started its turn, so a person who joined the chat later is never given what a tool returned before they came (historyFromSeq).
   const recent = new Map<string, Array<{ seq: number; lines: string[] }>>();
-  const keyOf = (i: TurnInput): string => `${i.threadId}|${i.agent.id}|${i.asker}`;
+  const keyOf = (i: TurnInput): string => `${i.threadId}|${i.agent.id}|${i.asker}|${i.fromSeq ?? 0}`;
   const append = async (threadId: string, turnId: string, rows: Row[], asker: string): Promise<void> => {
     if (rows.length === 0) return;
     try {

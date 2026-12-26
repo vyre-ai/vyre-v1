@@ -1,6 +1,6 @@
 {
-  "code": 7435,
-  "measuredOn": "2026-12-25",
+  "code": 7436,
+  "measuredOn": "2026-12-26",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
     { "code": 6397, "reason": "the one clock (K10): now, timers, a test clock; the lines are the price of simulating a month" },
@@ -55,6 +55,7 @@
     { "code": 7408, "reason": "one person on their own computer needs no license: the state free, which the host answers on every ask (license/keeper.ts free, license/rule.ts); a license that works, its days after the end and the 30 days after 1.0 come first, and a code that connects a server is refused without a license" },
     { "code": 7410, "reason": "a folder, calendar, automation or Vault folder somebody closed is not Personal: its person's agent gets in by name only (authorize/index.ts home)" },
     { "code": 7427, "reason": "an agent kept private to one person, such as their Chief of Staff, reaches their own things, so only that person or the agent changes what is in its folder, whatever a grant says (authorize/index.ts, snapshot.ts setPrivate)" },
-    { "code": 7435, "reason": "a company automation posts in a channel only while the person it belongs to now is neither suspended nor a guest; the service keeps its first owner, so the host is asked whose it is today (authorize/index.ts ownerWorksHere, snapshot.ts automationOwnerOf)" }
+    { "code": 7435, "reason": "a company automation posts in a channel only while the person it belongs to now is neither suspended nor a guest; the service keeps its first owner, so the host is asked whose it is today (authorize/index.ts ownerWorksHere, snapshot.ts automationOwnerOf)" },
+    { "code": 7436, "reason": "one line in the guest table: a guest never asks where a talk starts in a chat (chat.talk), only the engine does" }
   ]
 }

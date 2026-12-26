@@ -146,6 +146,8 @@ export function createScreencastHub(o: HubOptions): Hub {
       await lookNow(false);
       await sleep(700);
     }
+    // nobody watched for a moment: who comes back before stop() needs a new loop
+    if (gen === generation) loop = null;
   }
 
   const stop = (): void => {

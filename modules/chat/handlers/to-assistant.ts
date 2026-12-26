@@ -1,13 +1,16 @@
 // @reads /modules/chat/call-key.ts
 // "Say this to my Assistant" as one question (DESIGN-FAST-CHAT-2026-12-25.md, A2). The app used to ask four in a row before a sentence typed on Home was saved, and far from the server each one is a wait.
-// It decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
-import { askerOf, ensure, messageBy, raise } from "../projections.ts";
+// What is said from Home starts a talk of its own (fresh-context.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
+import { askerOf, ensure, messageBy, raise, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { callKey } from "../call-key.ts";
 import { approveInChat } from "./agent-dm.ts";
+import { atWork, startFresh } from "./fresh-context.ts";
 
 interface Input {
   body: string;
+  attachments?: string[];
+  mentions?: Array<{ kind: "person" | "agent"; id: string }>;
   idempotencyKey?: string;
 }
 type Posted = { message: { messageId: string } & Record<string, unknown> };
@@ -31,7 +34,8 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     raise(ctx, "validation.precondition_failed", "Only a person writes to their own Assistant.");
   if (!ctx.call)
     raise(ctx, "internal.unavailable", "Your Assistant cannot be reached just now. Try again in a moment.");
-  if (input.body.trim() === "") raise(ctx, "validation.bad_input", "Write something first.");
+  if (input.body.trim() === "" && !input.attachments?.length)
+    raise(ctx, "validation.bad_input", "Write something first.");
   ensure(ctx.db);
   // which chat it goes to is written down before the message is: asked again after a stop at any point, the same words go to the same chat, and chat.post keeps them to one message
   const once = callKey<{ agentId: string; name: string; threadId: string }>(ctx, "chat.to_assistant", input);
@@ -49,11 +53,22 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     ]);
     to = { agentId, name: got.agent?.name?.trim() || "Assistant", threadId: main.thread.threadId };
     if (!answers) return { sent: false, reason: "no_account" as const, ...to };
-    once.keep(to);
+    const chosen = to;
+    const busy = await atWork(ctx, chosen.threadId);
+    // the line and the choice of the chat are one step: asked again after a stop, there is no second line
+    to = together(ctx, () => {
+      const made = once.made();
+      if (made) return made;
+      if (!busy) startFresh(ctx, chosen.threadId, person);
+      once.keep(chosen);
+      return chosen;
+    });
   }
   const words = {
     threadId: to.threadId,
     body: input.body,
+    ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+    ...(input.mentions === undefined ? {} : { mentions: input.mentions }),
     ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
   };
   const again = callKey<{ messageId: string }>(ctx, "chat.post", words).made() !== undefined;

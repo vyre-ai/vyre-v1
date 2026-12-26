@@ -309,3 +309,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .cm.v-box.working:not(.has) .snd{display:none}
 .v2-phone .cm.v-box.working.has .stp{display:grid;background:var(--hover);color:var(--ink)}
 .v2-phone .cm.v-box .cm-p{display:grid;place-items:center}
+/* a long word without a space breaks inside its card */
+.v2-phone :is(.pc-n,.pc-s,.pca){overflow-wrap:anywhere}
+/* the line an agent walks: what is pressed is a thumb high, and the face has no foot under it, so it needs no room to stand on the line */
+.work .workl:is(.v2-phone *),.run .livel:is(.v2-phone *){min-height:44px} .run .rail .walker:is(.v2-phone *){margin-bottom:0}

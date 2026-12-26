@@ -194,8 +194,8 @@ export function sentLine(outcome: "allowed" | "denied", subject?: string, inChat
   return outcome === "allowed" ? `Sent to ${who}${inChat ? " · approved in chat" : ""}` : `Not sent to ${who}`;
 }
 
-/** What goes back to the agent with a Deny: the person's words, or a plain default (a send back needs a note). */
-export const denyNote = (reason: string): string => (reason.trim() === "" ? "Not allowed." : reason.trim());
+/** What goes back to the agent with a Deny: the person's own words, or nothing. Never words of ours: the agent would learn them as the person's. */
+export const denyNote = (reason: string): string | undefined => reason.trim() || undefined;
 
 /** The outcome of a task that has already ended, read from its state. */
 export const outcomeOf = (state: string): "allowed" | "denied" | null =>

@@ -57,6 +57,22 @@ export function leftBehind(cwd: string, from: string, next: string): string[] {
   return [...missing, ...unclear].sort();
 }
 
+/**
+ * A release tagged a second time is a new commit that nobody saved a copy under. Its first cleaned copy is the oldest one saved for the same version:
+ * the older the copy, the more was changed since, so this can only name more to look at. 26 Dec 2026: beta 10's cut stopped on beta 9's second tag.
+ */
+function sameVersion(cwd: string, release: string): string | undefined {
+  const git = (...a: string[]): string => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+  const version = /^Vyre (\S+)$/.exec(git("log", "-1", "--format=%s", release))?.[1];
+  if (!version) return undefined;
+  const saved = git("for-each-ref", "--sort=committerdate", "--format=%(objectname)%09%(subject)", "refs/cleaned");
+  for (const line of saved.split("\n")) {
+    const [copy, subject] = line.split("\t");
+    if (subject === `first cleaned copy of ${version}` && copy !== release) return copy;
+  }
+  return undefined;
+}
+
 export function carried(cwd: string, release: string, next: string): Carried | "taken in" {
   const git = (...a: string[]): string => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
   const id = (name: string): string => git("rev-parse", "--verify", "--end-of-options", `${name}^{commit}`);
@@ -68,9 +84,9 @@ export function carried(cwd: string, release: string, next: string): Carried | "
   const joins = git("rev-list", "--merges", "--parents", n).split("\n");
   if (joins.some((line) => line.split(" ").slice(2).includes(r))) return "taken in";
   const saved = `refs/cleaned/${release}`;
-  if (spawnSync("git", ["rev-parse", "--verify", "--quiet", saved], { cwd }).status !== 0)
-    throw new Error(`the first cleaned copy of ${release} was not saved (${saved}), so nothing can be compared`);
-  const b = id(saved);
+  const own = spawnSync("git", ["rev-parse", "--verify", "--quiet", saved], { cwd }).status === 0;
+  const b = own ? id(saved) : sameVersion(cwd, r);
+  if (!b) throw new Error(`the first cleaned copy of ${release} was not saved (${saved}), so nothing can be compared`);
   if (b === r)
     throw new Error("the first cleaned copy and the release are the same commit, so there is nothing to compare");
   const { missing, unclear } = laid(cwd, b, n, r);

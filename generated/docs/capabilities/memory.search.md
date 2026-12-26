@@ -39,6 +39,7 @@ type In = {
 ```ts
 type Out = {
   hits: Array<{
+      unconfirmed?: string;
       kind: "note" | "fact" | "page";
       lesson?: {
         how?: "edit" | "refuse" | "reverse" | "rewrite";
@@ -126,6 +127,7 @@ type Out = {
         "text": "example",
         "title": "example",
         "trueSince": 1760000000000,
+        "unconfirmed": "example",
         "versions": 1
       }
     ],

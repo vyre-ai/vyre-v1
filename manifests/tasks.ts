@@ -451,6 +451,7 @@ export default defineManifest({
         approver: t.opt(assignee),
         due: t.opt(ms()),
         dueInMinutes: t.opt(t.int({ minimum: 1, maximum: 525600 })),
+        dueDay: t.opt(t.str({ description: "Day or time: YYYY-MM-DD[THH:MM]" })),
         remind: t.opt(t.bool({ description: "Notifies at the due time; the asker only, due ahead." })),
         effort: t.opt(t.int({ minimum: 0 })),
         priority: t.opt(priority),

@@ -71,6 +71,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "tasks.chats_gone": ["host.hook.periodic.agents.erase_job"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
+  // the names on a held card, chosen again for whoever it is passed on to
+  "gate.card_for": ["tasks.assign", "tasks.delegate", "tasks.escalate"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // whom a saved Forum post still has to tell: only what starts the agents and what sends the notices may ask
   "forum.told": ["host.hook.consumer.engine.forum_posted", "host.hook.consumer.notifications.fanout"],
@@ -388,7 +390,7 @@ export interface HookRunner {
 }
 
 /** What the door asks of everybody who calls, a guest too (invoke.ts): may they know of this chat, run or task? A guest has no view on the Space, so asked for that they would be shut out of the one chat they were let into. */
-const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.lead_refusal", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
+const ASKED_OF_ALL = new Set(["gate.card_for", "files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.lead_refusal", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
 const capName = (kind: "consumer" | "periodic" | "call", name: string): string => `host.hook.${kind}.${name}`;
 
 export function createHookRunner(d: HookRunnerDeps): HookRunner {

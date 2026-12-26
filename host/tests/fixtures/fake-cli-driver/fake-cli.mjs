@@ -659,6 +659,11 @@ async function askHold(prompt) {
 
 async function run(raw) {
   const prompt = withoutContext(raw);
+  // memory's learning pass (LEARN_SYSTEM in modules/memory/handlers/learn.ts) asks for a list of what to keep: read, and nothing worth keeping
+  if (`${argv.join("\n")}\n${raw}`.includes("You keep one person's private memory.")) {
+    reply(['{"ops":[]}']);
+    return;
+  }
   const lastLine = (prompt.trim().split("\n").at(-1) ?? "").trim();
   keep(lastLine);
   if (lastLine === "resumecheck") {

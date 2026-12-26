@@ -176,7 +176,9 @@ t("the notice and its Try again go away once what failed has gone through", () =
   withShell(async (h) => {
     await openForum(h);
     const report = (a: Record<string, unknown>) => h.page.evaluate((x) => window.__shell.ctxOf["forum"]?.onAction(x as never), a);
+    await report({ type: "failed", what: "reply", sentence: "Saved, but Vera was not started." });
     await report({ type: "failed", what: "reply", sentence: "Could not send.", retry: undefined });
+    assert.deepEqual(await h.page.$$eval(".x7-notice span:first-child", (e) => e.map((x) => x.textContent)), ["Could not send."], "one line, and it says the latest");
     await report({ type: "sent", what: "like" });
     assert.equal(await h.page.locator(".x7-notice").count(), 1, "something else going through leaves it");
     await report({ type: "sent", what: "reply" });

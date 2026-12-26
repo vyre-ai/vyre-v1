@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.10",
+  "version": "2.0.1-beta.11",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Home is new: each project is a tile with its figure, how it stands and a picture.",
-    "The message box is the same everywhere, with one button for the AI.",
-    "Name a teammate in a project's post: a person is told, and an agent starts on it.",
-    "Making an agent is one page: name, team, who it is shared with and instructions.",
-    "Agents can search inside files, and find a file by name in any folder you may see."
+    "A new question from Home starts a fresh talk, the earlier one faded above. An order typed on Home goes out at once.",
+    "While an agent works, its face walks a line with a stop for each step. Then it folds into how long it took.",
+    "In a chat with several people, an agent now answers even if it found something not everyone may see. That part is left out.",
+    "When an agent makes tasks from notes or a call, each goes to the person the text names, on the day it names.",
+    "When an agent asks to add somebody to a project, Allow adds them, and the card says who, where and with which role."
   ]
 }

@@ -57,10 +57,14 @@ test(
       const base = Date.now();
       const turnAt = await send(s, threadId, agentId, "I prefer plain text.\nslowwhere", "ml-t2");
       let turnDoneAt: number | undefined;
-      const turnReply = replyAfter(s, threadId, turnAt).then((r) => {
-        turnDoneAt = Date.now();
-        return r;
-      });
+      // a failure is kept and thrown where the reply is read: when a check below fails first, the servers stop while this still asks, and its broken connection must not be shown in place of that check
+      const turnReply = replyAfter(s, threadId, turnAt).then(
+        (text) => {
+          turnDoneAt = Date.now();
+          return { text };
+        },
+        (error: unknown) => ({ error }),
+      );
       await new Promise<void>((r) => setTimeout(r, 300));
       const t0 = Date.now();
       const pass = learn("ml-l2");
@@ -76,7 +80,9 @@ test(
         undefined,
         `the pass returned only after the slow turn had finished (the pass took ${Date.now() - t0} ms, the turn's own time is ${SLOW_MS} ms)`,
       );
-      const reply = await turnReply;
+      const settled = await turnReply;
+      if ("error" in settled) throw settled.error;
+      const reply = settled.text;
       const turnMs = Date.now() - base;
       assert.match(reply, /ran-on=device handover=no$/);
       assert.ok(

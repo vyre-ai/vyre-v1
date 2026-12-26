@@ -79,7 +79,7 @@ test('the ask: what needs the person, from tasks.needs_you; Allow and Deny are t
   await w.p.act('phone.decide', { id: 't2', choice: 0 });
   await w.p.act('phone.reject', { id: 't1' });
   await w.p.act('phone.rejectWork', { id: 't2' });
-  assert.deepEqual(w.calls.filter((c) => c.cap === 'tasks.act').map((c) => c.input), [{ taskId: 't1', action: 'approve' }, { taskId: 't1', action: 'reject', note: 'No reason given' }]);
+  assert.deepEqual(w.calls.filter((c) => c.cap === 'tasks.act').map((c) => c.input), [{ taskId: 't1', action: 'approve' }, { taskId: 't1', action: 'reject' }]);
   assert.deepEqual(w.calls.filter((c) => c.cap === 'tasks.decide').map((c) => c.input), [{ taskId: 't2', verdict: 'approve' }, { taskId: 't2', verdict: 'reject', reason: 'No reason given' }]);
   const bad = world({ 'tasks.act': () => { throw new Error('That needs the owner.'); } });
   await assert.rejects(bad.p.act('phone.approve', { id: 't1', choice: 0 }), /That needs the owner/);

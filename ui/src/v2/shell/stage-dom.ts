@@ -11,7 +11,7 @@ import { hasMore } from "../more.ts";
 import { moreWindow } from "./stage.ts";
 import { capHtml, chatCapHtml, headHtml, overlayHtml } from "./windows.ts";
 
-/** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice, never a second one. */
+/** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice with the latest words, never a second one. */
 const GROUP_MS = 10_000;
 export function noticeFor(app: App, p: Pane, a: Record<string, unknown>): void {
   const what = String(a["what"] ?? "");
@@ -19,12 +19,13 @@ export function noticeFor(app: App, p: Pane, a: Record<string, unknown>): void {
   const had = app.notices.get(p.key);
   const sentence = typeof a["sentence"] === "string" && a["sentence"] ? a["sentence"] : "Couldn't load this. Try again.";
   const retry = typeof a["retry"] === "function" ? (a["retry"] as () => void) : null;
-  if (had && had.what === what && now - had.at < GROUP_MS) {
+  const said = !a["sentence"] || had?.sentence === sentence;
+  if (had && said && had.what === what && now - had.at < GROUP_MS) {
     had.at = now;
     had.retry = retry ?? had.retry; // Try again means what failed last; a report without one keeps the button working
     return;
   }
-  app.notices.set(p.key, { what, at: now, sentence, retry });
+  app.notices.set(p.key, { what, at: now, sentence, retry: retry ?? (had?.what === what ? had.retry : null) });
   const art = app.live.get(p.key)?.article;
   if (art) drawNotice(app, p.key, art);
 }

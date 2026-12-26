@@ -38,9 +38,19 @@ test("a member reads who can see the new project, and an owner who answers reads
       return Object.fromEntries((task.blocks[0].data.rows ?? []).map((r: { label: string; text: string }) => [r.label, r.text]));
     };
     const mine = await cardFor(MIA, "Office move");
+    const last = [...seen].at(-1)!;
     assert.equal(mine["Members"], "Ledger (agent) as reviewer");
     assert.equal(mine["Not added yet"], "Quietone (agent). You can add them once it is made.");
     assert.equal(mine["Who can see it"], "Everyone in the Space can open its page and files. Only members can read its chat.");
+
+    // Mia hands her card to the owner: the name of her private agent does not go with it
+    await okAs(d, MIA, "tasks.assign", { taskId: last, slot: "approver", to: { kind: "person", id: OWNER } });
+    const { task: passed } = await okAs(d, OWNER, "tasks.get", { taskId: last });
+    assert.ok(!JSON.stringify(passed).includes("Quietone"), "the new reader gets no private name");
+    const rows = Object.fromEntries(passed.blocks[0].data.rows.map((x: { label: string; text: string }) => [x.label, x.text]));
+    assert.equal(rows["Name"], "Office move");
+    assert.equal(rows["Lead"], "Mia Chen");
+    assert.equal(rows["Not added yet"], `${quiet} (agent). Mia Chen can add them once it is made.`);
 
     await okAs(d, OWNER, "gate.rules.set", { act: "authority", scope: "space", mode: "hold", approvers: "owner" });
     const theirs = await cardFor(OWNER, "Second move");

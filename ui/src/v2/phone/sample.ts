@@ -434,6 +434,7 @@ export const sample: SampleSet = {
     return { ok: true };
   },
   'phone.say': { ok: true },
+  'phone.homeSay': { sent: true, reason: '', agentId: 'mira', name: 'Mira', threadId: 'v3' },
   // one chat has a reply already being written when it is opened
   'room.live': (input) => (String((input as { thread: string }).thread) === 'followup' ? [{ by: 'mira', text: 'Reading the replies' }] : []),
   'room.stop': { ok: true },

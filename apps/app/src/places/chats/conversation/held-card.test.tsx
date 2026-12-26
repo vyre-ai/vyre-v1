@@ -276,8 +276,8 @@ test("Deny asks for a reason that goes back to the agent, and the card reads Not
   await flush();
   assert.deepEqual(
     none.calls.find((c) => c.cap === "tasks.act")!.input,
-    { taskId: "tsk_1", action: "reject", note: "Not allowed." },
-    "no reason: the plain default",
+    { taskId: "tsk_1", action: "reject" },
+    "no reason: none is made up",
   );
 });
 

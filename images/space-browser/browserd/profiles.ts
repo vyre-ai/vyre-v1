@@ -413,13 +413,14 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
   async function ensure(id: string): Promise<Profile> {
     const p = get(id);
     p.lastActiveAt = now();
-    if (p.chrome?.alive()) return p;
-    if (p.importingUntil > now())
-      throw unavailable("This agent's browser is taking in its sign-ins from its old computer. Try again in a minute.");
+    // a start under way is waited for to its end, also when the browser already runs: until then its first tab is still sent to the start page, and that would replace the address this call opens
     if (p.starting) {
       await p.starting;
       return p;
     }
+    if (p.chrome?.alive()) return p;
+    if (p.importingUntil > now())
+      throw unavailable("This agent's browser is taking in its sign-ins from its old computer. Try again in a minute.");
     p.starting = (async () => {
       try {
         await startIn(p);

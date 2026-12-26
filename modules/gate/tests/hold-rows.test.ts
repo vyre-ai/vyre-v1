@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harness, type Harness } from "../fixtures/db.ts";
 import { NOW, alice, as, bot, parkInput } from "../fixtures/seed.ts";
-import { recover } from "../impl.ts";
+import { hostCalls, recover } from "../impl.ts";
 import { inSeat } from "../../../lib/seat.ts";
 
 const NAMES: Record<string, string> = { usr_alice: "Alice", usr_ben: "Ben", agt_bot: "Mira", agt_own: "Assistant", agt_zed: "Zed" };
@@ -232,4 +232,30 @@ test("hidden signs in a long text are written out, and a stage that says more th
   assert.equal(t["Summary"], "Pay\\u202e Ben\\u200b\nnow");
   assert.match(t["Stages"]!, /Plan, Build/);
   assert.match(t["Stages"]!, /usr_ben/);
+});
+
+test("a card that is passed on is told in names the new reader may see too, and one it was closed to stays its id", async () => {
+  const h = world();
+  h.callee("access.principals.get", (i: { principal: { id: string } }, who: { id: string }) => {
+    if (i.principal.id === "agt_zed" && who.id === "usr_ben") throw new Error("not found");
+    return { principal: { name: NAMES[i.principal.id], owner: alice.id } };
+  });
+  const card = await cardOf(h, "tasks.create", { title: "A", assigned: { kind: "person", id: "usr_ben" }, reviewer: { kind: "agent", id: "agt_zed" } });
+  assert.deepEqual([told(card)["Assigned to"], told(card)["Reviewer"]], ["Ben", "Zed (agent)"]);
+  const passed = async (to: { kind: string; id: string }): Promise<Record<string, string>> =>
+    told({ cap: "", input: null, rows: (await hostCalls["gate.card_for"](h.ctxFor(null, alice), { taskId: "tsk_g1", to, readers: [] })).rows ?? [] });
+  const ben = await passed({ kind: "person", id: "usr_ben" });
+  assert.deepEqual([ben["Task"], ben["Assigned to"], ben["Reviewer"]], ["A", "Ben", "agt_zed (agent)"]);
+  assert.equal((await passed({ kind: "group", id: "grp_fin" }))["Assigned to"], "usr_ben", "nobody known to answer: no name at all");
+  assert.deepEqual(await hostCalls["gate.card_for"](h.ctxFor(null, alice), { taskId: "tsk_other", to: alice, readers: [] }), {}, "a task that is no held act is left as it is");
+});
+
+test("a card that adds somebody to a project says who, to which project and as what, in names; a name one reader may not see stays its id", async () => {
+  const h = world();
+  h.callee("projects.get", () => ({ project: { projectId: "prj_1", title: "Office move" } }));
+  const t = told(await cardOf(h, "projects.members.set", { projectId: "prj_1", principal: "agt_zed", role: "lead", idempotencyKey: "k", odd: "kept" }));
+  assert.deepEqual(t, { Who: "Zed (agent)", Project: "Office move", Role: "Lead", Odd: "kept" });
+  const shut = world();
+  shut.callee("access.principals.get", () => { throw new Error("not found"); });
+  assert.equal(told(await cardOf(shut, "projects.members.set", { projectId: "prj_1", principal: "agt_zed", role: "member" }))["Who"], "agt_zed (agent)");
 });

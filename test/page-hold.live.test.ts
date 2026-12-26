@@ -23,7 +23,9 @@ test("publishing a private page asks nothing; a page others see, or one from out
   const asked = (await call(d, "gate.holds.list", { states: ["held"] })).data["holds"] as Row[];
   const task = JSON.stringify(await ok("tasks.get", { taskId: asked.at(-1)?.["taskId"] }));
   assert.match(task, /change the page “Trip”, which .*Tess.* can see/, task);
-  await ok("gate.deny", { holdId: asked.at(-1)?.["id"], taskId: asked.at(-1)?.["taskId"], mode: "drop" });
+  // a Deny with a reason leaves a lesson in the company's memory, which every later chat of this agent is given: the guest further down may not open it
+  await ok("gate.deny", { holdId: asked.at(-1)?.["id"], taskId: asked.at(-1)?.["taskId"], mode: "drop", note: "Always ask me before you change a page that others can see" });
+  assert.equal(q("memory_facts", "SELECT 1 AS x FROM memory_facts").length, 1, "the reason is kept");
 
   // the file behind that page: changing it in Files is no way around the question
   const folder = String(q("sites_site", "SELECT target_folder FROM sites_site WHERE id = ?", trip)[0]!["target_folder"]);
@@ -58,7 +60,7 @@ test("publishing a private page asks nothing; a page others see, or one from out
   await sayIn(changing, tool("files_write", { fileId: String(ownFile["id"]), content: { text: "<p>new</p>" } }), () => ownVersion() !== ownFile["version"]);
   assert.notEqual(ownVersion(), ownFile["version"], "a page without outside words changes as before");
   assert.deepEqual(holds(changing), [], "and asks nothing");
-  // Tess is a guest: she may not open the company, and memory gave this agent words from it. With her as a reader the same change asks once
+  // Tess is a guest: she may not open the company, and memory gave this agent words from it (the reason above). With her as a reader the same change asks once
   await ok("access.share", { resource: { type: "site", id: String(own["id"]) }, subject: { kind: "person", id: "usr_tess" }, level: "view" });
   const before = ownVersion();
   const guest = await start();

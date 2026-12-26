@@ -82,6 +82,7 @@ t("Not now says no through tasks.act (a held act) or tasks.decide (a work hand-i
       await h.page.click('.sg-tray .dcard[data-id="t2"] [data-act="reject"]');
       const no = (await acts(h)).filter((a) => a.a === "shell.reject" || a.a === "shell.decide.reject");
       assert.deepEqual(no.map((a) => [a.a, (a.input as { ask: string }).ask]), [["shell.reject", "t1"], ["shell.decide.reject", "t2"]]);
+      assert.equal("note" in (no[0]!.input as object), false, "nobody wrote a reason, so none is sent");
       await h.page.waitForSelector(".x7-askn");
       assert.deepEqual(await texts(h, ".x7-askn span"), ["The server said no."]);
     },

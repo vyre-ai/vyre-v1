@@ -188,6 +188,7 @@ const SCHEMA = [
   "0035_wait_held.sql",
   "0036_wake_about.sql",
   "0037_agent_hello.sql",
+  "0038_wake_ask.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -368,6 +369,7 @@ function itemOf(r: Row): QueueItem {
     ...(r["turn_id"] == null ? {} : { turnId: str(r["turn_id"]) }),
     ...(num(r["own_clock"]) === 1 ? { ownClock: true } : {}),
     ...(r["about"] == null ? {} : { about: str(r["about"]) }),
+    ...(r["ask_id"] == null ? {} : { ask: str(r["ask_id"]) }),
     ...(typeof r["stop_reason"] === "string" && r["stop_reason"] !== ""
       ? { stopReason: r["stop_reason"] as string }
       : {}),
@@ -428,8 +430,8 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
         );
         try {
           db.run(
-            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer, own_clock, about)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)`,
+            `INSERT INTO engine_thread_queue (thread_id, qseq, kind, message_id, agent_id, from_principal, priority, state, enqueued_at, routine, steer, own_clock, about, ask_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
             item.threadId,
             next,
             item.kind,
@@ -442,6 +444,7 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
             item.steer ? 1 : 0,
             item.ownClock ? 1 : 0,
             item.about ?? null,
+            item.ask ?? null,
           );
           return { ...item, qseq: next, state: "queued" };
         } catch (e) {

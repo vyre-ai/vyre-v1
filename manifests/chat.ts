@@ -539,7 +539,7 @@ export default defineManifest({
       "chat.to_assistant",
       "Say something to my own Assistant in our main chat, in one go: finds the Assistant and the chat, and posts the message there",
       {
-        in: { body: t.str() },
+        in: { body: t.str(), attachments: t.opt(t.arr(id.file)), mentions: t.opt(t.arr(mention)) },
         out: {
           sent: t.bool({
             description: "False when nothing was posted; `reason` says why, and the words stay with whoever sent them",
@@ -2625,6 +2625,16 @@ export default defineManifest({
         label: "check",
       },
     ),
+    read("chat.talk", "The engine only: where the talk a message belongs to starts and ends in a chat that was started fresh", {
+      in: { ...threadT, messageId: t.opt(id.message) },
+      out: {
+        first: t.opt(id.message),
+        until: t.opt(id.message),
+      },
+      on: ["thread", "/threadId"],
+      agent: false,
+      errors: ["validation.not_found", "permission.no_grant"],
+    }),
     write("chat.transcript.summarize", "Refresh the rolling summary on a cheap model in the background", {
       in: threadT,
       out: { upToIdx: t.int() },

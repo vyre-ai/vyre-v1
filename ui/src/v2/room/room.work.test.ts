@@ -5,6 +5,7 @@ import { createLive } from "./turns.ts";
 import { liveBody, workedFor, workedHead, workedView } from "./work.ts";
 import { messageOf } from "./live.ts";
 import type { LiveNow } from "./queries.ts";
+import { listView, type RoomState } from "./view.ts";
 import { findAll, textOf, type VNode } from "./vnode.ts";
 
 const node = (xs: (VNode | null)[]): VNode => ({ tag: "div", cls: "", children: xs.filter((x) => x !== null) }) as unknown as VNode;
@@ -72,4 +73,43 @@ test("quick work keeps no empty line above the answer: its button sits by the na
   assert.equal(textOf(head), "Worked 4 sec");
   assert.match(textOf(workedView("m1", work, true)!), /Reading plan\.md/);
   assert.equal(workedHead("m2", { secs: 250, steps: [] }, false), null, "long work keeps its own line");
+});
+
+test("with steps, the face walks the line: one stop for each step, and one plain sentence under it", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  const walker = { face: { tag: "span", cls: "face", children: [] } as unknown as VNode, colour: "#78C6EC" };
+  assert.equal(cls(node(liveBody(f.now() as LiveNow, false, {}, false, walker)), "run").length, 0, "nothing walks before there is a step");
+  f.push({ type: "step", steps: [{ id: "a", name: "Read", state: "done", detail: "plan.md" }, { id: "b", name: "web_search", state: "live" }] });
+  const body = node(liveBody(f.now() as LiveNow, false, {}, false, walker));
+  assert.deepEqual(findAll(body, (v) => v.cls?.startsWith("run ") === true)[0]?.vars, { "--walk": "#78C6EC" }, "the line is the agent's own colour");
+  assert.equal(cls(body, "stop").length, 2);
+  assert.equal(cls(body, "face").length, 1);
+  assert.equal(textOf(cls(body, "livel")[0] as VNode), "Searching the web");
+  assert.equal((cls(body, "livel")[0] as VNode).act, "note");
+  // between two steps it still says where it is, and a step that failed is marked on the line
+  f.push({ type: "step", steps: [{ id: "a", name: "Read", state: "done", detail: "plan.md" }, { id: "b", name: "web_search", state: "failed" }] });
+  const after = node(liveBody(f.now() as LiveNow, false, {}, false, walker));
+  assert.equal(textOf(cls(after, "livel")[0] as VNode), "Searching the web");
+  assert.equal(cls(after, "failed").length, 1);
+});
+
+test("a screen reader hears nothing of the stops, and the list says in words which step failed", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  f.push({ type: "step", steps: [{ id: "a", name: "Read", state: "done", detail: "plan.md" }, { id: "b", name: "web_search", state: "failed" }] });
+  const body = node(liveBody(f.now() as LiveNow, true, {}, false, { face: { tag: "span", cls: "face", children: [] } as unknown as VNode, colour: "#78C6EC" }));
+  assert.deepEqual(cls(body, "stop").map((v) => v.attrs?.["aria-hidden"]), ["true", "true"]);
+  assert.deepEqual(findAll(body, (v) => v.tag === "li").map((v) => textOf(v).includes("Failed")), [false, true]);
+});
+
+test("the walking line carries a name when the chat has more than one agent, and none when it has one", () => {
+  const live = { by: "mira", text: "", words: "", steps: [{ id: "a", label: "Reading", state: "live" }], now: "Reading" };
+  const named = (faces: string[]): string[] => {
+    const s = { me: "usr_anna", people: new Map([["mira", { id: "mira", name: "Mira", agent: true }]]), threads: [], openNotes: {}, view: { thread: { id: "th_1", faces }, messages: [], live } } as unknown as RoomState;
+    const row = cls(listView(s), "live")[0] as VNode;
+    return findAll(row, (v) => v.tag === "b").map(textOf);
+  };
+  assert.deepEqual(named(["mira"]), []);
+  assert.deepEqual(named(["mira", "noah"]), ["Mira"]);
 });

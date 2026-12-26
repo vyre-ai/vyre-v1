@@ -1,4 +1,5 @@
 // Every read and action of the phone. The desktop surfaces answer the same data in other layouts; the phone adds only what is its own.
+import type { HomeSaid, HomeSayIn } from '../home-say.ts';
 import type { Made } from '../begin.ts';
 import type { PauseState } from '../pause.ts';
 import type { Account, Asks, Away, CatchUp, Door, FindResult, Home, LicenseLine, Knows, Lock, Mail, Huddle, Ring, Board3, Piece, ProjectState, Settings, Spent, Thread, Threads, Usage } from './types.ts';
@@ -73,6 +74,7 @@ export interface Queries {
 }
 export interface Actions {
   /** Said in the composer on Home: start something, or ask anyone. */
+  'phone.homeSay': { in: HomeSayIn; out: HomeSaid };
   'phone.say': { in: { text: string; thread?: string }; out: { ok: true } };
   /** Approve an ask with a choice (the suggested one unless the person picked another). */
   'phone.approve': { in: { id: string; choice: number; kind?: string }; out: { ok: true; done: string } };

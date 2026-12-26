@@ -1,4 +1,4 @@
-// The approval card (rc.32 lane r32-auto, item 6): Allow is one answer on the task; Deny asks why first and sends nothing until it is written; a refusal is one sentence under the card.
+// The approval card (rc.32 lane r32-auto, item 6): Allow is one answer on the task; Deny asks why first and also goes without a reason; a refusal is one sentence under the card.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRoot } from "test-renderer";
@@ -49,22 +49,33 @@ test("Allow answers the task once and tells the page", async () => {
   assert.deepEqual(done, ["done"]);
 });
 
-test("Deny asks why first: nothing is sent without a reason, then the reason goes with the no", async () => {
+test("Deny asks why first, and the reason goes with the no", async () => {
   const done: string[] = [];
   const { root, acts } = await open(done);
   await press(find(root as never, "ap-deny-tsk_1"));
   await flush();
   assert.ok(find(root as never, "ap-reason-tsk_1"), "the reason is asked for");
-  await press(find(root as never, "ap-deny-go-tsk_1"));
-  await flush();
-  assert.equal(acts().length, 0, "no reason, no call");
-  assert.match(textOf(find(root as never, "ap-note-tsk_1")), /Say why/);
+  assert.equal(acts().length, 0, "nothing is sent before the second press");
   await typeInto(find(root as never, "ap-reason-tsk_1"), "Not this month");
   await press(find(root as never, "ap-deny-go-tsk_1"));
   await flush();
   assert.deepEqual(
     acts().map((c) => c.input),
     [{ taskId: "tsk_1", action: "reject", note: "Not this month" }],
+  );
+  assert.deepEqual(done, ["done"]);
+});
+
+test("Deny with the reason left empty is sent as a plain no, with no words of its own", async () => {
+  const done: string[] = [];
+  const { root, acts } = await open(done);
+  await press(find(root as never, "ap-deny-tsk_1"));
+  await flush();
+  await press(find(root as never, "ap-deny-go-tsk_1"));
+  await flush();
+  assert.deepEqual(
+    acts().map((c) => c.input),
+    [{ taskId: "tsk_1", action: "reject" }],
   );
   assert.deepEqual(done, ["done"]);
 });

@@ -1,7 +1,7 @@
 // Who is tried again when the host may not share a project's folder or channel: the person who pressed, never an agent.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { seatRule, takesOver, triesAsPerson } from "./project-chat-people.ts";
+import { saidYes, seatRule, takesOver, triesAsPerson } from "./project-chat-people.ts";
 
 const refused = { cap: "projects.members.set", name: "access.share", byPerson: true, code: "permission.no_grant" };
 
@@ -22,6 +22,17 @@ test("nothing but giving a role is tried again, and only after a refusal of acce
   assert.equal(triesAsPerson({ ...refused, name: "access.unshare" }), false);
   assert.equal(triesAsPerson({ ...refused, code: "validation.bad_input" }), false);
   assert.equal(triesAsPerson({ ...refused, code: undefined }), false);
+});
+
+test("Allow counts as the person's own press only for the one the agent works for, on the card's own request", () => {
+  const asked = { principal: { kind: "agent" }, actingFor: "usr_anna", approvedBy: "usr_anna", callerCap: "gate.release" };
+  assert.equal(saidYes(asked), "usr_anna");
+  assert.equal(saidYes({ ...asked, approvedBy: undefined }), null, "nobody pressed");
+  assert.equal(saidYes({ ...asked, approvedBy: "usr_olivia" }), null, "somebody else's yes gives nothing of Anna's");
+  assert.equal(saidYes({ ...asked, callerCap: "projects.create" }), null, "a yes for something else");
+  assert.equal(saidYes({ ...asked, callerCap: undefined }), null);
+  assert.equal(saidYes({ ...asked, actingFor: undefined, approvedBy: undefined }), null, "an agent that works for nobody");
+  assert.equal(saidYes({ ...asked, principal: { kind: "service" } }), null);
 });
 
 // Who may be given the lead of a project whose closed chat they are not in: only somebody the server itself hands it to, and never for anybody else.

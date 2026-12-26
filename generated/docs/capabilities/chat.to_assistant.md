@@ -26,6 +26,11 @@ Say something to my own Assistant in our main chat, in one go: finds the Assista
 ```ts
 type In = {
   body: string;
+  attachments?: Array<string>;
+  mentions?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
   idempotencyKey: string;
 };
 ```
@@ -97,8 +102,17 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "attachments": [
+      "fil_a1b2c3"
+    ],
     "body": "example",
-    "idempotencyKey": "idem_1"
+    "idempotencyKey": "idem_1",
+    "mentions": [
+      {
+        "id": "usr_a1b2c3",
+        "kind": "person"
+      }
+    ]
   },
   "output": {
     "agentId": "agt_a1b2c3",

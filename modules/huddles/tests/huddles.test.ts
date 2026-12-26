@@ -63,8 +63,10 @@ test("bring: an outside guest is invited, not in; the contact is never in an eve
   const guest = view(r).parties.find((p) => p["kind"] === "outside")!;
   assert.equal(guest["state"], "invited");
   assert.equal(guest["name"], "Sam");
-  assert.ok(!JSON.stringify(r).includes("555"), "no contact value in the answer");
-  assert.ok(!JSON.stringify(w.emitted).includes("555"), "no contact value in any event");
+  // the whole number, with or without spaces: three digits alone turn up in a random id
+  const number = /650\s*555\s*0100/;
+  assert.doesNotMatch(JSON.stringify(r), number, "no contact value in the answer");
+  assert.doesNotMatch(JSON.stringify(w.emitted), number, "no contact value in any event");
   assert.deepEqual(w.names(), ["huddle.invited"]);
   assert.equal(w.rows('SELECT "contact" FROM "huddles_party" WHERE "kind" = ?', "outside")[0]!["contact"], "+1 650 555 0100");
   // the same guest again, once the wait is over, is the same seat

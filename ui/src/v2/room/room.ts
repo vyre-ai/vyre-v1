@@ -1,4 +1,5 @@
 // The room's behaviour, with no document in it: state in, trees out, presses and keys in. `mount` (index.ts) is the thin layer that draws the trees.
+import { fromHome, homeSaid } from "../home-say.ts";
 import { opensAs } from "../md.ts";
 import type { SlashAction } from "../at-list.ts";
 import { createAside, sideQuestion } from "./aside.ts";
@@ -564,11 +565,15 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   /** Sends one kept message, and reads the chat again before it stops showing as "Sending". */
   async function post(e: Unsent): Promise<boolean> {
-    if (!e.thread) return false;
-    const busy = state.view?.thread.id === e.thread && !!(state.view.live ?? state.live);
-    const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, ...(e.replyTo ? { replyTo: e.replyTo } : {}), model: state.model, account: state.account })) as { ok?: boolean; message?: string };
-    if (!r?.ok) return false;
-    if (busy) queued.sent(r.message);
+    // words from Home that did not get through go out the way they were first said, as a new question
+    if (fromHome(e) && !e.replyTo) e.thread = homeSaid(await ctx.data.act("room.home.say", { text: e.text, key: e.key })).threadId;
+    else {
+      if (!e.thread) return false;
+      const busy = state.view?.thread.id === e.thread && !!(state.view.live ?? state.live);
+      const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, ...(e.replyTo ? { replyTo: e.replyTo } : {}), model: state.model, account: state.account })) as { ok?: boolean; message?: string };
+      if (!r?.ok) return false;
+      if (busy) queued.sent(r.message);
+    }
     const tv = tidy.view(await ctx.data.get("room.thread", { thread: e.thread }).catch(() => null));
     if (alive && tv && state.view?.thread.id === e.thread) {
       forget(e.key);

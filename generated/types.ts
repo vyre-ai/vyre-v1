@@ -10681,6 +10681,14 @@ export type ChatStartOut = {
     preview?: string;
   };
 };
+export type ChatTalkIn = {
+  threadId: string;
+  messageId?: string;
+};
+export type ChatTalkOut = {
+  first?: string;
+  until?: string;
+};
 export type ChatThreadIn = {
   threadId: string;
   messageId: string;
@@ -10773,6 +10781,11 @@ export type ChatTitleMakeOut = {
 };
 export type ChatToAssistantIn = {
   body: string;
+  attachments?: Array<string>;
+  mentions?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
   idempotencyKey: string;
 };
 export type ChatToAssistantOut = {
@@ -32690,6 +32703,7 @@ export type MemoryProfileAddOut = {
     versions?: number;
     place: "public" | "private";
     suggested?: boolean;
+    unconfirmed?: string;
     lineLink?: string;
   };
 };
@@ -32754,6 +32768,7 @@ export type MemoryProfileGetOut = {
       versions?: number;
       place: "public" | "private";
       suggested?: boolean;
+      unconfirmed?: string;
       lineLink?: string;
     }>;
   private: Array<{
@@ -32793,6 +32808,7 @@ export type MemoryProfileGetOut = {
       versions?: number;
       place: "public" | "private";
       suggested?: boolean;
+      unconfirmed?: string;
       lineLink?: string;
     }>;
 };
@@ -32838,6 +32854,7 @@ export type MemoryProfileMoveOut = {
     versions?: number;
     place: "public" | "private";
     suggested?: boolean;
+    unconfirmed?: string;
     lineLink?: string;
   };
 };
@@ -32884,6 +32901,7 @@ export type MemoryProfileSuggestOut = {
     versions?: number;
     place: "public" | "private";
     suggested?: boolean;
+    unconfirmed?: string;
     lineLink?: string;
   };
 };
@@ -33255,6 +33273,7 @@ export type MemorySearchIn = {
 };
 export type MemorySearchOut = {
   hits: Array<{
+      unconfirmed?: string;
       kind: "note" | "fact" | "page";
       lesson?: {
         how?: "edit" | "refuse" | "reverse" | "rewrite";
@@ -48381,6 +48400,7 @@ export type TasksCreateIn = {
   };
   due?: number;
   dueInMinutes?: number;
+  dueDay?: string;
   remind?: boolean;
   effort?: number;
   priority?: "urgent" | "high" | "normal" | "low";
@@ -57064,6 +57084,7 @@ export interface CapMap {
   "chat.search": { in: ChatSearchIn; out: ChatSearchOut };
   "chat.share": { in: ChatShareIn; out: ChatShareOut };
   "chat.start": { in: ChatStartIn; out: ChatStartOut };
+  "chat.talk": { in: ChatTalkIn; out: ChatTalkOut };
   "chat.thread": { in: ChatThreadIn; out: ChatThreadOut };
   "chat.title_make": { in: ChatTitleMakeIn; out: ChatTitleMakeOut };
   "chat.to_assistant": { in: ChatToAssistantIn; out: ChatToAssistantOut };

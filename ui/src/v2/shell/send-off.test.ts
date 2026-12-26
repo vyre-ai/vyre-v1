@@ -50,5 +50,5 @@ t("the plus on Home takes a file, says who gets it, and Send hands it to your ch
     await h.page.fill(".x7-field", "Read this");
     await h.page.click(SEND);
     await h.page.waitForFunction(() => !document.querySelector(".x7-tray"));
-    await h.page.waitForFunction(() => window.__shell.log.some((l) => l === "say room: Read this [plan.txt]"));
+    await h.page.waitForFunction(() => window.__shell.acts.some((a) => a.a === "shell.home.say" && (a.input as { text: string }).text === "Read this" && (a.input as { files?: File[] }).files?.[0]?.name === "plan.txt"));
   }));

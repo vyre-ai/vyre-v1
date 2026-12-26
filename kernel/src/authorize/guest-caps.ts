@@ -75,6 +75,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.thread": "reply", // open the reply thread under a message
   "chat.title_make": "never",
   "chat.transcript.append": "never",
+  "chat.talk": "never",
   "chat.transcript.brief": "never",
   "chat.transcript.get": "never",
   "chat.transcript.read": "never",

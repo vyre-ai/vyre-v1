@@ -1,5 +1,6 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
 
+import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { Invited } from "./invited.ts";
 import type { Replies } from "./replies.ts";
 import type { PauseState } from "../pause.ts";
@@ -92,7 +93,7 @@ export interface Item {
 
 export type Message =
   | (Item & { k: "m"; work?: Worked; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
-  | (Item & { k: "note"; by?: string; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
+  | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
@@ -106,6 +107,8 @@ export interface LiveNow {
   text: string;
   words?: string;
   steps?: { label: string; state: "live" | "done" | "failed" }[];
+  /** where it is on its steps: the one running, else the last one */
+  now?: string;
 }
 
 /** One helper or teammate still at it; `chat` when it has a chat of its own to open. */
@@ -217,6 +220,7 @@ export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
   "room.pause": { in: { project: string }; out: { ok: boolean } };
   "room.resume": { in: { project: string }; out: { ok: boolean } };
+  "room.home.say": { in: HomeSayIn; out: HomeSaid };
   "room.send": { in: { files?: File[]; onStored?: (count: number) => void; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean; message?: string } };
   "room.now": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.crew.stop": { in: { thread: string }; out: { stopped: number } };

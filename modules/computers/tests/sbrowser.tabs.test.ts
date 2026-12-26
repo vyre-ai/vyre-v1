@@ -3,6 +3,9 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { START, world } from "./sbrowser.view-kit.ts";
+import type { Cdp } from "../../../images/agent-computer/agentd/cdp.ts";
+import { createScreencastHub } from "../../../images/space-browser/browserd/view.ts";
+import type { HubTab } from "../../../images/space-browser/browserd/view.ts";
 
 const A = { id: "a", url: "https://mail.example/in?token=hush", title: "Inbox (3)" };
 const B = { id: "b", url: "https://www.bank.example/acc/77?key=hush", title: "Balance 4,200" };
@@ -195,4 +198,36 @@ test("a page Chrome never draws does not hold up the list of tabs", async (t) =>
   await v.tabs((x) => x.length === 1);
   w.open = [B, A];
   await v.tabs((x) => x.length === 2);
+});
+
+test("a viewer who leaves and comes back a moment later hears about the tabs like before, from one look at a time", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  };
+  const pass = async (ms: number): Promise<void> => {
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  let title = "";
+  let looks = 0;
+  const page = { send: async () => ({ data: "" }), on: () => undefined, close: () => undefined } as unknown as Cdp;
+  const tabs = async (): Promise<HubTab[]> => (looks++, [{ id: "one", url: "https://a.example/", title }]);
+  const hub = createScreencastHub({ chrome: () => ({ tabs, attach: async () => page }), wake: async () => undefined, lingerMs: 3000 });
+  for (const away of [100, 800, 4000]) {
+    const leave = hub.watch(() => undefined);
+    await settle();
+    leave();
+    await pass(away);
+    const heard: string[] = [];
+    const leaveAgain = hub.watch(() => undefined, undefined, (open) => void heard.push(open[0]!.title));
+    await pass(700);
+    title = `The page after ${away}`;
+    looks = 0;
+    await pass(700);
+    assert.equal(heard.at(-1), title, `away for ${away} ms`);
+    assert.equal(looks, 1, `one look at a time, away for ${away} ms`);
+    leaveAgain();
+    await pass(4000);
+  }
 });

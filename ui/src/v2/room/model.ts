@@ -45,6 +45,8 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
   const firstNew = view.since ? view.messages.findIndex((m) => m.id === view.since) : -1;
   view.messages.forEach((m, i) => {
     if (m.k === "ask" && !m.answered) return;
+    // the line of a fresh start belongs to no day: the day is said under it, by the first message there
+    if (m.k === "note" && m.fresh) return void out.push({ kind: "item", key: m.id, msg: m });
     if (m.day !== day) {
       day = m.day;
       out.push({ kind: "day", key: "day:" + m.id, label: m.day });

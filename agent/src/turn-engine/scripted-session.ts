@@ -12,6 +12,8 @@ import type {
 
 export interface ScriptedOptions {
   script: readonly DriverEvent[] | ((input: TurnInput, spec: SessionSpec) => readonly DriverEvent[]);
+  /** What the model says when a message reaches it at the end of a checked send (TurnInput.checked). */
+  onFinish?: (msg: StoredMessage) => readonly DriverEvent[];
   /** Provider latency before the first event. */
   latencyMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -75,10 +77,24 @@ export function scriptedProvider(opts: ScriptedOptions): ScriptedProvider {
         inputs.push(input);
         if (opts.latencyMs && opts.latencyMs > 0) await Promise.race([sleep(opts.latencyMs), cancelSignal]);
         const events = typeof opts.script === "function" ? opts.script(input, spec) : opts.script;
-        for (let i = 0; i < events.length; i++) {
+        const queue = [...events];
+        let finishing = false;
+        for (let i = 0; i < queue.length; i++) {
           if (cancelled) return;
-          const ev = events[i];
+          const ev = queue[i];
           if (!ev) continue;
+          if (ev.type === "done" && input.checked === true && opts.onFinish && !finishing) {
+            finishing = true;
+            const had = injected.length;
+            yield { type: "finishing" };
+            if (cancelled) return;
+            const more = injected.slice(had).flatMap((m) => opts.onFinish!(m));
+            if (more.length > 0) {
+              queue.splice(i, queue.length - i, ...more);
+              i -= 1;
+              continue;
+            }
+          }
           if (opts.beforeEvent) await Promise.race([Promise.resolve(opts.beforeEvent(i, ev, spec)), cancelSignal]);
           if (cancelled) return;
           yield ev;

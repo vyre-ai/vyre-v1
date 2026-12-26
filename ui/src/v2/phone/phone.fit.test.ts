@@ -59,3 +59,12 @@ test("Home says in words how many things need you, and a long Space name leaves 
   assert.match(one, />1 thing needs you</);
   assert.doesNotMatch(bodyOf("home", { ...emptyData(), home: { ...home, needs: 0 } }, { draft: "", meOpen: false } as never), /hm-lic/);
 });
+
+test("one very long word stays inside its project card", async () => {
+  const word = "Antidisestablishmentarianism".repeat(4);
+  const home = { space: "Acme", needs: 1, messages: 0, placeholder: "Ask", cards: [{ id: "g1", n: word, num: "3", of: "of 10", st: "", now: word, ask: { id: "a1", q: word } }] } as Home;
+  const s = await show(bodyOf("home", { ...emptyData(), home }, { draft: "", meOpen: false } as never));
+  const out = await s.page.evaluate<number[]>(`[...document.querySelectorAll(".pc-n, .pc-s, .pca")].map((e) => e.scrollWidth - e.clientWidth)`);
+  assert.equal(out.length, 3);
+  for (const o of out) assert.ok(o <= 0, String(out));
+});

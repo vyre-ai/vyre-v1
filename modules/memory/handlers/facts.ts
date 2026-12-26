@@ -23,7 +23,7 @@ import { extrasFor, factRows } from "../enrich.ts";
 import { LESSON, lessonsThatFit } from "../lessons.ts";
 import { meaningScores } from "../meaning.ts";
 import { carryPlace } from "../profile.ts";
-import { outsideOf } from "../outside.ts";
+import { UNCONFIRMED, outsideOf, unconfirmedOf } from "../outside.ts";
 import { postNoted, writeShared } from "../shared.ts";
 import { kindOf, placeOf, privateIntent } from "../place.ts";
 import { reviewRequired } from "../policy.ts";
@@ -1093,6 +1093,9 @@ export async function search(
       .filter((f): f is Fact => f !== null)
       .map((f) => (f.text === "" ? { ...f, text: shown.find((h) => h.doc.id === f.id)?.doc.text ?? "" } : f)),
   );
+  // what came from outside says so here too, as in the profile a turn loads. The trail knows a note by its file
+  const trailId = (d: Doc): string => (d.kind === "note" && d.link ? d.link.replace("/files/", "") : d.id);
+  const outside = await unconfirmedOf(ctx, shown.map((h) => trailId(h.doc)));
   return {
     hits: shown.map(({ doc, score }) => ({
       kind: doc.kind,
@@ -1105,6 +1108,7 @@ export async function search(
       ...(doc.link ? { sourceLink: doc.link } : {}),
       score: Math.round(score * 10_000) / 10_000,
       ...(doc.kind === "fact" ? (extra.get(doc.id) ?? {}) : {}),
+      ...(outside.has(trailId(doc)) ? { unconfirmed: UNCONFIRMED } : {}),
     })),
     tookMs: Math.max(0, Math.round(performance.now() - t0)),
     ...(locked ? { locked: LOCKED_LINE } : {}),
@@ -1329,6 +1333,12 @@ export async function pointer(
     );
   }
   if (lines.length === 0) return { lines: [], tokens: 0, skipped: "duplicate" as const, ...lock };
+  const outside = await unconfirmedOf(ctx, lines.flatMap((l) => (l.ref ? [l.ref] : [])));
+  for (const l of lines)
+    if (l.fact && l.ref && outside.has(l.ref)) {
+      l.fact += ` (${UNCONFIRMED})`;
+      tokenCount += Math.ceil((UNCONFIRMED.length + 3) / 4);
+    }
   // the agent can only say who said it if it is told a name: resolved as the asker reads people (a name the asker may not see stays an id)
   const names = new Map<string, string>();
   for (const l of lines)

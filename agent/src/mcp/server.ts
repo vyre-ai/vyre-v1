@@ -6,6 +6,7 @@
 // Nothing here decides access. A tool being listed grants nothing.
 import { safeContent } from "../tools/model-error.ts";
 
+import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import { createToolSession } from "../tools/call.ts";
 import { fullSchema } from "../tools/share.ts";
@@ -625,7 +626,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         held: true,
         taskId: out.taskId,
         ...(out.runId === undefined ? {} : { runId: out.runId }),
-        message: "Waiting for a person to approve this.",
+        message: WAITS_FOR_YES,
         // a script that stopped says how it goes on
         ...((): { script?: string; message?: string } => {
           const c = out.result.content as { script?: string; message?: string } | null;

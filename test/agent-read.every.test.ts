@@ -51,6 +51,7 @@ const ANSWERS: Record<string, string> = {
   "vault.import_parse": "not switched on",
   "chat.plan.propose": NOT_READ,
   "chat.post": NOT_READ,
+  "chat.to_assistant": "only a person may call it, and it hands the id on to chat.post without opening the file",
   "conflicts.log_binary": NOT_READ,
   "contacts.suppression.import": OPENS,
   "documenso.create": OPENS,

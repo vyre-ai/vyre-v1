@@ -15,7 +15,7 @@ import type { LaunchFn } from "../../../images/space-browser/browserd/profiles.t
 import type { Chrome } from "../../../images/agent-computer/agentd/chrome.ts";
 import { AgentError } from "../../../images/agent-computer/agentd/errors.ts";
 
-function rig(o: { maxRunning?: number; idleMs?: number } = {}) {
+function rig(o: { maxRunning?: number; idleMs?: number; onStarted?: () => Promise<void> } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-sbrowser-"));
   const clock = { t: 1_000_000 };
   const launched: Array<{
@@ -81,6 +81,7 @@ function rig(o: { maxRunning?: number; idleMs?: number } = {}) {
     now: () => clock.t,
     ...(o.maxRunning ? { maxRunning: o.maxRunning } : {}),
     ...(o.idleMs ? { idleMs: o.idleMs } : {}),
+    ...(o.onStarted ? { onStarted: o.onStarted } : {}),
   });
   const call = (profileId: string, tool = "chrome_state", extra: Record<string, unknown> = {}) =>
     m.tool({ profileId, tool, args: {}, timeoutMs: 5000, ...extra });
@@ -928,6 +929,34 @@ test("a call that arrives while a warm start is under way joins that start: one 
     } finally {
       r2.done();
     }
+  } finally {
+    r.done();
+  }
+});
+
+test("an address that comes while the start page is still being put up waits for it, so the start page never replaces it", async () => {
+  const order: string[] = [];
+  let up: () => void = () => undefined;
+  let begun: () => void = () => undefined;
+  const putUp = new Promise<void>((r) => (up = r));
+  const began = new Promise<void>((r) => (begun = r));
+  const r = rig({
+    onStarted: async () => {
+      begun();
+      await putUp;
+      order.push("start page");
+    },
+  });
+  try {
+    const warm = r.m.ensure("agt_dex");
+    await began; // the browser runs, and its first tab is not on the start page yet
+    const opened = r.call("agt_dex", "chrome_open", { by: "person" }).then(() => order.push("address"));
+    await new Promise((res) => setImmediate(res));
+    assert.deepEqual(r.launched[0]?.tools, [], "nothing is opened in a browser that is not ready");
+    up();
+    await Promise.all([warm, opened]);
+    assert.deepEqual(order, ["start page", "address"]);
+    assert.equal(r.launched.length, 1);
   } finally {
     r.done();
   }

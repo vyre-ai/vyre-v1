@@ -4,6 +4,7 @@
 // CONTRACT NOTE for module gate (P-L6_02): a held act is a task of kind approve whose source is { kind: 'gate', id: <holdId> }. After tasks.create the Gate writes
 // two reserved working notes, decision_id and payload_hash (tasks.working_notes.set, once each); the claims below carry them. gate.release unseals the token
 // with ctx.seal.unseal, checks the claims (task, hold, decision, hash, device) and expiry, and only then re-invokes the parked capability.
+import { namesFor } from "./card-names.ts";
 import { byId } from "./person-named.ts";
 import { refuseHandover } from "./read-words.ts";
 import { shownDigest } from "../shown.ts";
@@ -202,7 +203,9 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   const def = t.actions.find((a) => a.key === key) ?? KIND_ACTIONS[t.kind].find((a) => a.key === key);
   // a choice picked on a question is the answer: a note is only needed where nothing was given
   const answered = key === "answer" && input.answer !== undefined && input.answer !== null;
-  if (def?.note === "required" && !note && !answered)
+  // a no to a request needs no reason: with one the agent learns from it, without one it means not now. The action still says "required", because the screens offer the field by it
+  const plainNo = t.kind === "approve" && key === "reject";
+  if (def?.note === "required" && !note && !answered && !plainNo)
     raise(ctx, "validation.precondition_failed", key === "answer" ? "Pick a choice or write the answer." : "Add a note so the sender knows what to change.", {
       reason: "note_required",
     });
@@ -274,7 +277,7 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
       if (leaves !== undefined) t.workingNotes = { ...t.workingNotes, "gate.leaves_at": leaves };
       if (r && r.result !== undefined) result.sent = r.result;
     } else if (ctx.call) {
-      await ctx.call("gate.deny", clean({ holdId: gate.id, taskId: t.id, mode: "send_back", note }));
+      await ctx.call("gate.deny", clean({ holdId: gate.id, taskId: t.id, mode: "send_back", note: note || undefined }));
       result.denied = true;
     }
   }
@@ -443,6 +446,7 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
     });
   }
   await refuseHandover(ctx, t, passedTo);
+  await namesFor(ctx, t, passedTo);
   const from = ctx.principal.id;
   t[slot] = passedTo;
   delete t.takenBy;
@@ -471,6 +475,7 @@ export async function escalate(ctx: TasksCtx, input: In): Promise<unknown> {
   if (!target || sameAssignee(target, holder))
     raise(ctx, "validation.precondition_failed", "There is nobody to pass it to.", { reason: "no_delegate" });
   await refuseHandover(ctx, t, target);
+  await namesFor(ctx, t, target);
   t[slot] = target;
   delete t.takenBy;
   delete t.takenAt;

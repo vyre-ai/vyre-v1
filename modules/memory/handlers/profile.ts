@@ -7,6 +7,7 @@ import { canSee } from "./lifecycle.ts";
 import { actorOf, loadFact, makeAccess, raise, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { openToAll } from "../read-words.ts";
+import { UNCONFIRMED, unconfirmedOf } from "../outside.ts";
 
 /** Lines of the profile a turn loads, and the most characters a line may have. */
 export const PUBLIC_LINES = 15;
@@ -81,11 +82,13 @@ export async function profileGet(ctx: MemCtx, input: { threadId?: string; person
   }
   const priv = await privateHere(ctx, input.threadId);
   const all = profileFacts(ctx, me, priv ? "all" : "public");
+  const closed = priv ? all.filter((p) => p.place === "private") : [];
+  const outside = await unconfirmedOf(ctx, closed.map((p) => p.fact.id));
   return {
     audience: priv ? ("private" as const) : ("shared" as const),
     basics: await basicsOf(ctx),
     public: all.filter((p) => p.place === "public").map(profileOut),
-    private: priv ? all.filter((p) => p.place === "private").map(profileOut) : [],
+    private: closed.map((p) => ({ ...profileOut(p), ...(outside.has(p.fact.id) ? { unconfirmed: UNCONFIRMED } : {}) })),
   };
 }
 
@@ -117,6 +120,8 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
   // a public line is there by the person's own yes; a private one made from a closed place is found by memory_profile, which knows where it came from
   for (const p of profileFacts(ctx, me, priv ? "all" : "public"))
     if (p.place === "public" || (await openToAll(ctx, { kind: "fact", id: p.fact.id }))) mine.push(p);
+  const shown = priv ? inTurn(mine.filter((p) => p.place === "private")).slice(0, PRIVATE_LINES) : [];
+  const outside = await unconfirmedOf(ctx, shown.map((p) => p.fact.id));
   const people: Array<{ personId: string; self: boolean; basics: string[]; public: string[]; private: string[] }> = [
     {
       personId: me,
@@ -125,11 +130,7 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
       public: inTurn(mine.filter((p) => p.place === "public"))
         .slice(0, PUBLIC_LINES)
         .map(lineOf),
-      private: priv
-        ? inTurn(mine.filter((p) => p.place === "private"))
-            .slice(0, PRIVATE_LINES)
-            .map(lineOf)
-        : [],
+      private: shown.map((p) => lineOf(p) + (outside.has(p.fact.id) ? ` (${UNCONFIRMED})` : "")),
     },
   ];
   for (const other of a.people.filter((p) => p !== me && p.startsWith("usr_")).slice(0, OTHER_PEOPLE)) {

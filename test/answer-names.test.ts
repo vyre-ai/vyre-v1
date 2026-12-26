@@ -1,7 +1,8 @@
 // What an agent gets of a list and of a search, and what then counts as read (host/src/seams/answer-names.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { givenTo } from "../host/src/seams/answer-names.ts";
+import { givenTo, withoutClosed } from "../host/src/seams/answer-names.ts";
+import { closedFor, type ClosedDeps } from "../lib/answer-closed.ts";
 import { hasReads, hasShown, noteReads, peekReads, takeReads } from "../host/src/seams/answer-reads.ts";
 
 const KNOWN: Record<string, string> = {
@@ -122,3 +123,26 @@ test("a long list of names does not make the chat count as one that read too muc
   assert.deepEqual(peekReads(...at).map((r) => `${r.type}:${r.id}`), ["task:tsk_2shut"]);
   assert.equal(takeReads(...at).some((r) => r.type === "*"), true);
 });
+
+/** What is left out of a list for a chat that somebody else reads too, judged by the real rule: here both may open whatever does not end in "shut". */
+const forBoth = async (cap: string, answer: unknown): Promise<Record<string, unknown> | null> => {
+  const d: ClosedDeps = { call: async () => ({}), mayAll: (_p, _a, r) => r.id?.endsWith("shut") !== true, readsChat: () => true };
+  return withoutClosed(cap, answer, typeOf, async (things) => {
+    const out = [];
+    for (const r of things) if (await closedFor(d, r, ["usr_other"], "usr_asker")) out.push(r);
+    return out;
+  });
+};
+
+test("in a chat others read, a line nobody can place is left out like a closed one", async () => {
+  const known = { id: "tsk_1open", title: "Call Cedar" };
+  const less = await forBoth("tasks.list", { tasks: [known, { id: "zzz_9", title: "Nobody knows what this is" }] });
+  assert.deepEqual(less, { tasks: [known] });
+});
+
+test("a list that lost a line no longer says how many there were", async () => {
+  const known = { id: "tsk_1open", title: "Call Cedar" };
+  const less = await forBoth("tasks.list", { tasks: [known, { id: "tsk_2shut", title: "Call Birch" }], total: 2, count: 2, more: "x" });
+  assert.deepEqual(less, { tasks: [known], more: "x" });
+});
+

@@ -1,0 +1,8 @@
+/* a fresh start in one chat, computer and phone: the older talk stays, faded; a touch or a pointer brings a message back */
+:is(.v2-room, .v2-phone) .fr-old > * { opacity: .36; filter: saturate(.25); transition: opacity .3s, filter .3s; }
+:is(.v2-room, .v2-phone) .fr-old > :is(:hover, :active, :focus-within, [data-askcard]) { opacity: 1; filter: none; }
+:is(.v2-room, .v2-phone) .fr-gap { height: 24px; }
+/* the new talk sits high, with the older one just above it */
+.v2-room .fr-now { min-height: calc(100dvh - 400px); }
+.v2-phone .fr-now { min-height: calc(100dvh - 380px); }
+@media (prefers-reduced-motion: reduce) { :is(.v2-room, .v2-phone) .fr-old > * { transition: none; } }

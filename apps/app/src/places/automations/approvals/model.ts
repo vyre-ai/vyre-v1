@@ -52,16 +52,16 @@ export function approvalCard(i: {
   };
 }
 
-/** The one capability call an answer makes: tasks.act on the approval, a no with its reason (the task asks for the note). */
+/** The one capability call an answer makes: tasks.act on the approval, a no with its reason when the person wrote one. */
 export function answerFor(
   taskId: string,
   answer: "allow" | "deny",
   reason = "",
 ): {
   cap: "tasks.act";
-  input: { taskId: string; action: "approve" } | { taskId: string; action: "reject"; note: string };
+  input: { taskId: string; action: "approve" } | { taskId: string; action: "reject"; note?: string };
 } {
   if (answer === "allow") return { cap: "tasks.act", input: { taskId, action: "approve" } };
-  if (reason.trim() === "") throw new Error("Say why, so the person who started it can read it.");
-  return { cap: "tasks.act", input: { taskId, action: "reject", note: reason.trim() } };
+  const note = reason.trim();
+  return { cap: "tasks.act", input: { taskId, action: "reject", ...(note !== "" ? { note } : {}) } };
 }

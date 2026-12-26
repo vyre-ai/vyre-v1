@@ -1,5 +1,6 @@
 // The shapes of the phone. One surface, several screens; the Home cards come first.
 import type { Replies } from '../room/replies.ts';
+import type { Worked } from '../room/queries.ts';
 import type { AskMessage } from '../room/card.ts';
 import type { Made } from '../begin.ts';
 
@@ -7,7 +8,7 @@ import type { Need } from '../mail/queries.ts';
 
 /** A question waiting for the person: the amber line on a card. */
 import type { Absent } from '../room/absent.ts';
-import type { FileLine } from "../shell/types.ts";
+import type { FileLine, Project } from "../shell/types.ts";
 export interface Ask {
   id: string;
   q: string;
@@ -33,6 +34,8 @@ export interface Card {
   of: string;
   /** One word for how it stands. */
   st: string;
+  /** The project the figure is read from by the tile's rule (stages, days), so the phone and the tile say the same. */
+  facts?: Project;
   /** Trajectory as a thin line. */
   series?: number[];
   /** A project that moves by steps draws them instead of a line. */
@@ -110,9 +113,10 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked }
   | { k: 'since'; t: string }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
+  | { k: 'fresh' }
   | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }

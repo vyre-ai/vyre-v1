@@ -5,6 +5,7 @@ import { archiveHandlers } from "./archive.ts";
 import { messagePerson, mute as agentDmMute, peopleStatus } from "./agent-dm.ts";
 import { threadsMain } from "./agent-main.ts";
 import { toAssistant } from "./to-assistant.ts";
+import { talk } from "./fresh-context.ts";
 import { catchUp } from "./catch-up.ts";
 import { chaptersRead, chaptersWrite } from "./chapters.ts";
 import { paceOfPerson } from "./pace.ts";
@@ -60,6 +61,7 @@ const all = {
   "threads.start": startSeated,
   "threads.main": threadsMain,
   "chat.to_assistant": toAssistant,
+  "chat.talk": talk,
   "threads.continue_from": continueSeated,
   "threads.set_reach": setReach,
   "threads.read_summary": readSummary,

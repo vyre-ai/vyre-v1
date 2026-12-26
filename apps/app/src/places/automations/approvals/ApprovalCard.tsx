@@ -1,5 +1,5 @@
 // The card of an Automation that waits for a person's approval (rc.32 lane r32-auto, item 6), on the first page and in the run: what is asked, and Allow and Deny with a line for what happens on each. A Deny asks for its reason
-// first and sends nothing until it is written. One answer is one call (approvals/model.ts answerFor); a refusal reads as one sentence under the card.
+// first; it may stay empty. One answer is one call (approvals/model.ts answerFor); a refusal reads as one sentence under the card.
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -26,13 +26,7 @@ export function ApprovalCard({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const answer = (which: "allow" | "deny"): void => {
-    let call;
-    try {
-      call = answerFor(card.taskId, which, reason);
-    } catch (e) {
-      setNote(e instanceof Error ? e.message : "That did not work.");
-      return;
-    }
+    const call = answerFor(card.taskId, which, reason);
     setBusy(true);
     setNote(null);
     void data.call(call.cap, call.input).then(

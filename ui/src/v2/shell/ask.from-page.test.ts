@@ -14,17 +14,17 @@ const askFrom = async (fail: string[]) => {
   return h;
 };
 
-test("the words are posted in your main chat, which opens", { skip: ok ? false : "no Chromium on this machine" }, async () => {
+test("the words are said to your Assistant, and its chat opens", { skip: ok ? false : "no Chromium on this machine" }, async () => {
   const h = await askFrom([]);
   await h.page.waitForSelector('.sg-pane[data-key="room.c:th_new"]');
-  const posts = await h.page.evaluate(() => window.__shell.acts.filter((a) => a.a === "shell.chat.post").map((a) => (a.input as { text: string }).text));
+  const posts = await h.page.evaluate(() => window.__shell.acts.filter((a) => a.a === "shell.home.say").map((a) => (a.input as { text: string }).text));
   assert.deepEqual(posts, ["Write to these"]);
   assert.deepEqual(h.errors, []);
   await h.close();
 });
 
 test("words that did not go come back to the message box, and it says so", { skip: ok ? false : "no Chromium on this machine" }, async () => {
-  const h = await askFrom(["shell.chat.main"]);
+  const h = await askFrom(["shell.home.say"]);
   await h.page.waitForSelector(".x7-askn");
   await h.page.waitForFunction(() => (document.querySelector(".x7-field") as HTMLInputElement).value === "Write to these");
   // the page they were typed on is there again, not an empty screen
