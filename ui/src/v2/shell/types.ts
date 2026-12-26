@@ -57,6 +57,8 @@ export interface Ask {
   goes?: { line: string; to: string; subject: string; body: string } | undefined;
   /** It must be read whole before a yes: the button opens its chat (where the card is) and approves nothing. */
   readIn?: { threadId?: string | undefined } | undefined;
+  /** The chat it was asked in, when the server names one. */
+  chat?: string | undefined;
   /** A goal that waits for its Start: its id. The one button starts it, and there is nothing to refuse. */
   start?: string | undefined;
   /** What its Start allows, as short as a card needs it; the whole line is `detail`. */

@@ -51,7 +51,9 @@ export function card(p: Card, clock: () => number = () => 0): string {
   const waits = a?.start
     ? `<div class="pca pca-start"><span>${E(a.q)}${a.allows ? `<small>${E(a.allows)}</small>` : ''}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
     : '';
-  return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${a?.start ? '' : mid(p, clock)}<span class="pc-s">${E(p.now)}</span></button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
+  /* "Missed its date" already says it, so neither the figure nor the sentence of how it ended says it again, as on the computer */
+  const figureRow = a?.start || (a?.missed && p.word) ? '' : mid(a?.missed ? { ...p, st: '' } : p, clock);
+  return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${figureRow}${a?.missed ? '' : `<span class="pc-s">${E(p.now)}</span>`}</button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
 }
 
 const count = (icon: string, n: number, act: string, label: string, amber: boolean): string =>

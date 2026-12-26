@@ -1746,3 +1746,9 @@ test("a sign-in on the morning the next check-in is due starts one check-in, not
   const open = w.db.all("SELECT reason, state FROM goals_wake WHERE state IN ('pending', 'sent', 'claimed', 'waiting')");
   assert.equal(open.length, 1, JSON.stringify(open));
 });
+
+test("one turn is said as one turn", async () => {
+  const { budgetLine } = await import("../handlers/life.ts");
+  const said = (turns: number, most?: number) => budgetLine({ spentMicros: 0, turns, budget: most ? { turns: most } : {} } as unknown as Parameters<typeof budgetLine>[0]);
+  assert.deepEqual([said(1), said(2), said(1, 20)], ["$0.00 and 1 turn", "$0.00 and 2 turns", "$0.00 and 1 of 20 turns"]);
+});

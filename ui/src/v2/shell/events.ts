@@ -18,7 +18,7 @@ export function attach(app: App, a: Actions): () => void {
   const onClick = (e: Event): void => {
     const t = e.target as HTMLElement;
     /* a press anywhere else puts a menu away */
-    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add")) {
+    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add, .x7-ov")) {
       S.menu = null;
       app.renderTop();
       app.renderLayers();
@@ -57,6 +57,16 @@ export function attach(app: App, a: Actions): () => void {
         if (h) return a.palPick(h);
         return a.table["pal-ask"]?.(t);
       }
+    }
+    /* the windows menu: up and down between windows, right and left to a row's close button and back */
+    const wins = t.closest(".x7-winm");
+    if (wins && e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const row = t.closest(".x7-wr"), side = t.classList.contains("x7-wx") ? ".x7-wx" : ".x7-wgo";
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") return row?.querySelector<HTMLElement>(e.key === "ArrowLeft" ? ".x7-wgo" : ".x7-wx")?.focus();
+      const all = Array.from(wins.querySelectorAll<HTMLElement>(side));
+      all[(all.indexOf(t) + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+      return;
     }
     /* arrow keys in the account menu */
     const menu = t.closest(".x7-acct, .x7-more, .x7-addm, .x7-unread");
@@ -109,13 +119,15 @@ export function attach(app: App, a: Actions): () => void {
       return void app.goNav(e.key === "[" ? -1 : 1);
     }
     if (e.key === "Escape") {
-      if (S.pal || S.menu || S.tray || S.ov) {
+      if (S.pal || S.menu || S.tray) {
+        const wins = S.menu === "windows";
         app.closeLayers();
         const seen = S.catchup?.id;
         S.catchup = null;
         if (seen) void app.tell("shell.catchup.seen", { id: seen });
         app.renderTop();
         app.renderStage();
+        if (wins) root.querySelector<HTMLElement>(".x7-ov")?.focus();
         return;
       }
       if ((S.stage.wallOver || !S.stage.panes.length) && !(t === field && field.value) && closeOldWork(app)) return;
@@ -136,8 +148,7 @@ export function attach(app: App, a: Actions): () => void {
       }
       if (e.key === "m" || e.key === "M") {
         e.preventDefault();
-        S.ov = !S.ov;
-        return app.renderStage();
+        return void a.table["ov"]?.(t);
       }
     }
     if (mod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) {

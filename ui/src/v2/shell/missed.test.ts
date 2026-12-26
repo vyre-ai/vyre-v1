@@ -85,3 +85,37 @@ t("someone who may not decide sees that it missed, and is asked nothing", () =>
     },
     { reads: reads(false) },
   ));
+
+/** How often the tile says it: its figure row and its line together. */
+const saidMissed = async (h: Harness) => ((await texts(h, ".x7-tile")).join(" ").match(/Missed/g) ?? []).length;
+const noNumber = { ...late, num: "", of: "", word: "Missed", trend: "" };
+
+t("a missed goal says it once: the line says it, and the number stands alone with the money still on it", () =>
+  withShell(
+    async (h) => {
+      assert.deepEqual(await texts(h, ".x7-pask b"), ["Missed its date"]);
+      assert.equal(await saidMissed(h), 1);
+      assert.match((await texts(h, ".x7-c2n"))[0] ?? "", /^4\s*of 10$/);
+      assert.equal(await h.page.getAttribute(".x7-c2n>b", "title"), "$12 spent so far");
+    },
+    { reads: reads(true), spend: { g_late: 12_000_000 } },
+  ));
+
+t("a missed goal without a number says it once too, and leaves no empty row", () =>
+  withShell(
+    async (h) => {
+      assert.deepEqual(await texts(h, ".x7-pask b"), ["Missed its date"]);
+      assert.equal(await saidMissed(h), 1);
+      assert.equal(await h.page.$$eval(".x7-c2n", (e) => e.length), 0);
+    },
+    { reads: { ...reads(true), "shell.projects": [noNumber] } },
+  ));
+
+t("without a number, someone who may not decide still sees that it missed", () =>
+  withShell(
+    async (h) => {
+      assert.equal(await h.page.$$eval(".x7-pask", (e) => e.length), 0);
+      assert.equal(await saidMissed(h), 1);
+    },
+    { reads: { ...reads(false), "shell.projects": [noNumber] } },
+  ));

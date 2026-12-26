@@ -19,12 +19,14 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
   const own = !!ask && !!(ask.start || ask.missed);
   const open = !!ask && (openAsk === p.id || own);
   const fig = figure(p, now);
-  const word = state(p);
+  /* "Missed its date" already says it, so the figure's row does not say it again */
+  const said = ask?.missed ? "" : state(p);
+  const word = said === fig.big ? "" : said;
   const cost = moneyOf(p);
   const spent = cost ? ` title="${esc(cost)} spent so far"` : "";
   const hot = word === "Needs you" ? " ask" : /^(Behind|Stuck|Failed|Missed)$/.test(word) ? " hot" : "";
   const head = `<span class="x7-c2h"><b class="x7-pn">${esc(p.title)}</b></span>`
-    + (ask?.start ? "" : `<span class="x7-c2n${fig.word ? " word" : ""}"><b>${esc(fig.big)}</b><span title="${esc(fig.of)}"><i>${esc(fig.of)}</i></span><i class="tr${hot}"${spent}>${esc(word === fig.big ? "" : word)}</i></span>`);
+    + (ask?.start || (ask?.missed && fig.word) ? "" : `<span class="x7-c2n${fig.word ? " word" : ""}"><b${word ? "" : spent}>${esc(fig.big)}</b><span title="${esc(fig.of)}"><i>${esc(fig.of)}</i></span><i class="tr${hot}"${word ? spent : ""}>${esc(word)}</i></span>`);
   /* before Start the card says who is behind it: the lead's face and what they did */
   const lead = ask?.start ? p.team[0] : undefined;
   const behind = lead ? `<span class="x7-who">${faceHtml(lead, 24)}<span>${esc(p.line)}</span></span>` : "";

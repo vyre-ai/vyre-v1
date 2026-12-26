@@ -16,6 +16,8 @@ export interface Ask {
   urgent?: string;
   /** A goal that waits for its Start: its id. */
   start?: string;
+  /** A goal that missed its date: its id. */
+  missed?: string;
   /** What that Start also allows, as a sentence. */
   allows?: string;
 }

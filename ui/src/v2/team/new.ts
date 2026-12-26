@@ -3,7 +3,7 @@ import { faceSeed, newFace, recipeOf } from "../../../../lib/faces.ts";
 import { suggestName } from "../../../../lib/words/agent-name.ts";
 import { esc, setText } from "../esc.ts";
 import { COLOURS } from "../faces/shapes.ts";
-import { face } from "./face.ts";
+import { bigFace, face } from "./face.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { nameFor } from "./live.ts";
 import type { Draft, Member, NewAgent } from "./queries.ts";
@@ -127,7 +127,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "Instructions", "")}</p></div>` : "";
     const field = `<input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off" enterkeyhint="done"${busy ? " readonly" : ""}>`;
     const acts = `<div class="acts go"><button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(addLabel(p))}</button><button class="lk sm" data-a="again">Back</button></div>`;
-    return `<div class="on mk"><aside><span class="big">${face(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
+    return `<div class="on mk"><aside><span class="big">${bigFace(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
   }
 
   function draw(focus?: string): void {
@@ -157,7 +157,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     showError("");
     const seed = faceOf(x, o.members);
     const big = q(".big");
-    if (big) big.innerHTML = face(seed, 220, "awake"); // standard-ok: face() draws from a hash of the name, and every text in the markup goes through esc()
+    if (big) big.innerHTML = bigFace(seed, 220, "awake"); // standard-ok: face() draws from a hash of the name, and every text in the markup goes through esc()
     const who = q(".who");
     if (who) setText(who, shownName(x));
     const lead = q(".nl");

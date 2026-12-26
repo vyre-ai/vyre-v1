@@ -18,3 +18,10 @@ test("a chat with a name keeps the agent beside it", () => {
   const html = recentHtml({ chats: [{ ...chat("Launch plan") }], people: {} }, "", 0);
   assert.match(words(html), /Launch plan\|Mira/);
 });
+
+test("an agent whose name has a comma is still said once", () => {
+  knowFaces([{ agentId: "agt_long", name: "Records money, checks accounts and keeps the books" }]);
+  const title = "Records money, checks accounts and keeps the books";
+  const html = recentHtml({ chats: [{ id: "cht_2", title, at: 0, agents: ["agt_long"], people: [] }], people: {} }, "", 0);
+  assert.equal(words(html).split("|").filter((w) => w === title).length, 1);
+});

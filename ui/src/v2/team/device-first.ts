@@ -1,7 +1,7 @@
 // The team and an agent's page from what this device saved, and the page's own shape while nothing is saved. Nothing is sent or changed from here.
 import { esc } from "../esc.ts";
 import type { SurfaceData } from "../surface.ts";
-import { face } from "./face.ts";
+import { bigFace } from "./face.ts";
 import { loadEveryone, loadSheet } from "./model.ts";
 import type { Everyone, Sheet } from "./model.ts";
 
@@ -21,6 +21,6 @@ const bars = (...widths: number[]): string => widths.map((w) => `<span class="gh
 
 /** The page's own shape, with the name and face when the list already gave them. */
 export function agentShape(name: string, look?: string): string {
-  const who = name && look !== undefined ? `<span class="big">${face(look, 176, "idle")}</span><span class="nmp">${esc(name)}</span>` : `<span class="big ghost"></span>${name ? `<span class="nmp">${esc(name)}</span>` : bars(60)}`;
+  const who = name && look !== undefined ? `<span class="big">${bigFace(look, 176, "idle")}</span><span class="nmp">${esc(name)}</span>` : `<span class="big ghost"></span>${name ? `<span class="nmp">${esc(name)}</span>` : bars(60)}`;
   return `<div class="on" aria-busy="true"><aside>${who}</aside><div class="pg">${bars(40, 85, 70, 90, 55)}</div></div>`;
 }

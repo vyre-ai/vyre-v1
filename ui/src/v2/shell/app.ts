@@ -72,10 +72,10 @@ export interface ShellState {
   /** Which of the two reads behind Home's headline have answered. */
   read: { projects: boolean; needs: boolean; failed: boolean };
   tray: boolean;
-  /** The minimised overlay is open. */
-  ov: boolean;
-  /** The account menu, a history list, or a window's "More" is open. */
-  menu: "me" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
+  /** What the windows menu reads when it opens: the chats, and which of them an agent is working in. */
+  winLive: { chats: ChatRow[]; working: string[] };
+  /** The account menu, the windows menu, a history list, or a window's "More" is open. */
+  menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
   pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; chats: ChatRow[]; people: Record<string, string> } | null;
   stage: Stage;
@@ -206,7 +206,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     lost: "",
     read: { projects: false, needs: false, failed: false },
     tray: false,
-    ov: false,
+    winLive: { chats: [], working: [] },
     menu: null,
     pal: null,
     stage: newStage(),

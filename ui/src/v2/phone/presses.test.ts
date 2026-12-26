@@ -11,6 +11,7 @@ import { bodyOf, emptyData, loadScreen } from "./screens.ts";
 import { openHit } from "./send.ts";
 import { viewThread, who } from "./threads.ts";
 import { faceSvg, normState } from "../faces/draw.ts";
+import { knowFaces } from "../faces/shapes.ts";
 import type { Account, Thread } from "./types.ts";
 
 const calls: { cap: string; input: unknown }[] = [];
@@ -80,11 +81,12 @@ test("words from a chat name an agent once the names are there, and never an age
   assert.match(viewThread(thread, {}, "", { me: "usr_ben", names, closed: ["agt_anna", "agt_mira"] }), /placeholder="Ask or tell the team"/);
 });
 
-test("the Assistant has the same face as on the computer, whatever its id", () => {
-  const people = { me: "", names: { agt_x1: "Assistant", agt_x2: "Mira" } };
-  assert.match(who("agt_x1", 22, "awake", people), /data-agent="assistant"/);
-  assert.ok(who("agt_x1", 22, "awake", people).includes(faceSvg("assistant", 22, normState("awake"))));
-  assert.match(who("agt_x2", 22, "awake", people), /data-agent="agt_x2"/);
+test("the Assistant has the same face as on the computer: the one saved for it", () => {
+  const people = { me: "", names: { agt_x1: "Assistant" } };
+  knowFaces([{ agentId: "agt_x1", face: "ivan-s-assistant" }]);
+  assert.match(who("agt_x1", 22, "awake", people), /data-agent="agt_x1"/);
+  assert.ok(who("agt_x1", 22, "awake", people).includes(faceSvg("agt_x1", 22, normState("awake"))));
+  assert.ok(who("agt_x1", 22, "awake", people).includes(faceSvg("ivan-s-assistant", 22, normState("awake"))));
 });
 
 test("a chat opened by its address learns names that come late, and the faces agents chose", async () => {

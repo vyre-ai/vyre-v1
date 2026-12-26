@@ -647,7 +647,7 @@ export function dropWait(ctx: GoalsCtx, g: Goal, taskId: string, how: string): b
 export function budgetLine(g: Goal): string {
   const parts: string[] = [];
   parts.push(g.budget.spendMicros ? `${money(g.spentMicros)} of ${money(g.budget.spendMicros)}` : money(g.spentMicros));
-  parts.push(g.budget.turns ? `${g.turns} of ${g.budget.turns} turns` : `${g.turns} turns`);
+  parts.push(g.budget.turns ? `${g.turns} of ${g.budget.turns} turns` : `${g.turns} ${g.turns === 1 ? "turn" : "turns"}`);
   return parts.join(" and ");
 }
 

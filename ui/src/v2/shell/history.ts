@@ -91,7 +91,6 @@ export function installHistory(app: App): void {
     S.tray = false;
     S.menu = null;
     S.pal = null;
-    S.ov = false;
   };
   const move = (j: number): void => {
     const e = nav.list[j];

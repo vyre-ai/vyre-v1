@@ -173,28 +173,6 @@ export function createNotch(host: NotchHost): Notch {
     lineFor(el, o, cx, cy);
     return o;
   }
-  /* The windows behind the open wall. The wall's own veil blurs whatever is under it, so their outlines are drawn inside the wall,
-     over the veil and under its contents: the same outline as each window, its hairline at 60 percent. */
-  function stack(sg: HTMLElement, floor: HTMLElement, focus: number): void {
-    const gs = sg.querySelectorAll<Cut>(".x7-under > .x7-ghost7");
-    if (!gs.length) return;
-    let sv = floor.querySelector(":scope > .vn-stack") as (SVGElement & { __h?: string }) | null;
-    if (!sv) {
-      floor.insertAdjacentHTML("beforeend", '<svg class="vn-stack" aria-hidden="true"></svg>');
-      sv = floor.lastElementChild as SVGElement & { __h?: string };
-      const svg = sv;
-      floor.addEventListener("scroll", () => { (svg as unknown as ElementCSSInlineStyle).style.transform = `translateY(${floor.scrollTop}px)`; }, { passive: true });
-    }
-    const sr = sg.getBoundingClientRect(), fx = sr.left + floor.offsetLeft + floor.clientLeft, fy = sr.top + floor.offsetTop + floor.clientTop, r = RW;
-    let h = "";
-    gs.forEach((g, i) => {
-      const e = g.getBoundingClientRect(), w = Math.round(e.width * 100) / 100, ht = Math.round(e.height * 100) / 100;
-      const d = g.__vn || `M${r},0H${f2(w - r)}A${r},${r} 0 0 1 ${f2(w)},${r}V${f2(ht - r)}A${r},${r} 0 0 1 ${f2(w - r)},${f2(ht)}H${r}A${r},${r} 0 0 1 0,${f2(ht - r)}V${r}A${r},${r} 0 0 1 ${r},0Z`;
-      h += `<g transform="translate(${f2(e.left - fx)},${f2(e.top - fy)})"><clipPath id="vn-sc${i}"><path d="${d}"/></clipPath><path class="${i === focus ? "on" : ""}" d="${d}" clip-path="url(#vn-sc${i})"/></g>`;
-    });
-    if (sv.__h !== h) { sv.innerHTML = h; sv.__h = h; } // standard-ok: h is svg paths and numbers from window geometry, no outside text
-    (sv as unknown as ElementCSSInlineStyle).style.transform = `translateY(${floor.scrollTop}px)`;
-  }
   function fit(): void {
     if (busy) return;
     busy = true;
@@ -208,8 +186,8 @@ export function createNotch(host: NotchHost): Notch {
       if (mark.parentNode !== btn) { btn.textContent = ""; btn.appendChild(mark); }
       const b = btn.getBoundingClientRect();
       M.cx = b.left + b.width / 2; M.cy = b.top + b.height / 2;
-      /* the first window, its shadow, and the ghosts under the wall all take the one outline */
-      const ps = sg.querySelector(".sg-panes") as HTMLElement | null, gh = sg.querySelector(".x7-under > .x7-ghost7") as Cut | null;
+      /* the first window and its shadow take the one outline */
+      const ps = sg.querySelector(".sg-panes") as HTMLElement | null;
       const p0 = pickWindow(sg) as (Cut & { __w?: number; __h?: number }) | null;
       /* the window's true size, to a hundredth: two windows side by side are rarely a whole number of pixels wide */
       const cut = (el: Cut) => {
@@ -227,14 +205,12 @@ export function createNotch(host: NotchHost): Notch {
         }
         p0.__w = p0.offsetWidth; p0.__h = p0.offsetHeight;
       }
-      if (gh) { gh.classList.add("x7-notched"); cut(gh); }
       /* the wall grows from the mark, once, when it opens */
       const floor = over ? (sg.querySelector(".sg-floor") as HTMLElement | null) : null;
       if (floor) {
         const sr = sg.getBoundingClientRect();
         floor.style.transformOrigin = `${f2(M.cx - sr.left - floor.offsetLeft)}px ${f2(M.cy - sr.top - floor.offsetTop)}px`;
         floor.classList.toggle("vn-noanim", wasOver || still());
-        stack(sg, floor, Number(sg.dataset.focus ?? -1));
       }
       /* the keyboard opened or closed the wall: the new mark keeps the focus, and what the pointer or the focus had shown is put back */
       if (M.refocus) { M.refocus = false; btn.focus({ preventScroll: true }); }
@@ -275,7 +251,7 @@ export function createNotch(host: NotchHost): Notch {
     if (first) return first;
     let best: HTMLElement | null = null, bd = 48 * 48;
     sg.querySelectorAll<HTMLElement>(".sg-pane, .x7-roomv, .sg-win, [data-pane]").forEach((el) => {
-      if (el.closest(".x7-under, .sg-tray, .sg-pop")) return;
+      if (el.closest(".sg-tray, .sg-pop")) return;
       const e = el.getBoundingClientRect();
       if (e.width < 200 || e.height < 160) return; // a real window, not a chip
       const dx = e.left + RW - M.cx, dy = e.top + RW - M.cy, d = dx * dx + dy * dy;
@@ -286,7 +262,7 @@ export function createNotch(host: NotchHost): Notch {
   /* anything that redraws the frame without a full render */
   const mo = new MutationObserver(() => {
     const b = root.querySelector(".sg .x7-home"), p = root.querySelector(".sg-panes > .sg-pane");
-    if ((b && mark.parentNode !== b) || (p && !p.classList.contains("vn-cut")) || root.querySelector(".sg.x7-over .sg-floor:not(:has(> .vn-stack))")) fit();
+    if ((b && mark.parentNode !== b) || (p && !p.classList.contains("vn-cut"))) fit();
   });
   mo.observe(root, { childList: true, subtree: true });
 
@@ -316,7 +292,7 @@ export function createNotch(host: NotchHost): Notch {
   on(document, "pointerover", (e: PointerEvent) => {
     const b = home(e.target); if (!b || M.hover) return;
     M.hover = true; tip(true); wake();
-    const cutEl = root.querySelector(".sg-pane.vn-cut, .x7-ghost7.vn-cut");
+    const cutEl = root.querySelector(".sg-pane.vn-cut");
     if (cutEl && !still()) { cutEl.classList.remove("vn-glint"); void (cutEl as HTMLElement).offsetWidth; cutEl.classList.add("vn-glint"); } // one soft light along the pocket's edge
   });
   on(document, "pointerout", (e: PointerEvent) => { if (home(e.target) && !home(e.relatedTarget)) { M.hover = false; tip(false); wake(); } });

@@ -9,7 +9,6 @@ import { whoName } from "../../../../lib/who.ts";
 import { COPY_ICON } from '../copy-context.ts';
 import { esc } from '../esc.ts';
 import { mdHtml } from '../md.ts';
-import { lookFor } from '../faces/draw.ts';
 import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedFor } from '../room/work.ts';
@@ -44,7 +43,7 @@ interface Faces {
 }
 /** An agent has a face, a person a picture; with neither available the name's first letter stands in. */
 export const who = (k: string, s: number, state = 'awake', people: People = NOBODY): string => {
-  if (AG[k] || k.startsWith('agt_')) return face(lookFor(k, people.names[k]), s, state);
+  if (AG[k] || k.startsWith('agt_')) return face(k, s, state);
   const p = (globalThis as unknown as { VyFaces?: Faces }).VyFaces?.person;
   return p ? p(k, { size: s }) : `<span class="vf" data-size="${s}" style="--s:${s}px" aria-hidden="true">${E(nameOf(k, people).charAt(0))}</span>`;
 };

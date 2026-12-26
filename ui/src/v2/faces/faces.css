@@ -8,9 +8,9 @@
 .v2-faces .ks{fill:none;stroke:var(--k);stroke-linecap:round;stroke-linejoin:round}
 .v2-faces .sh{fill:#000;opacity:.12} /* standard-ok: the face's own soft shadow, the same in light and dark */
 .v2-faces .tl{fill:#fff;opacity:.11} /* standard-ok: the face's own highlight, the same in light and dark */
-.v2-faces .vf-tr{fill:none;stroke:var(--vf-line);stroke-opacity:.24;stroke-width:1.5px}
-.v2-faces .vf-arc{fill:none;stroke:var(--vf-line);stroke-width:1.6px;stroke-linecap:round}
-.v2-faces .vf-sp{transform-origin:50px 50px;animation:vf-spin 2.4s linear infinite}
+.v2-faces .vf-tr{fill:none;stroke:var(--vf-line);stroke-opacity:.24}
+.v2-faces .vf-arc{fill:none;stroke:var(--vf-line);stroke-linecap:round}
+.v2-faces .vf-sp{animation:vf-spin 2.4s linear infinite}
 @keyframes vf-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.v2-faces .vf-sp{animation:none}}
 html[data-vf-still] .v2-faces .vf-sp{animation:none}

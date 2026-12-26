@@ -24,7 +24,7 @@ t("back shows the wall over the windows, which stay as they were; forward comes 
     assert.deepEqual(await keys(h), ["room.calls", "work.calls"], "nothing else moved");
     await h.page.click(".x7-back"); // before that, the wall
     assert.equal(await h.page.$eval(".sg", (e) => e.classList.contains("x7-over")), true);
-    assert.deepEqual(await h.page.$$eval(".x7-ghost7", (e) => e.length), 2);
+    assert.deepEqual(await h.page.$$eval(".x7-ghost7, .x7-under, .vn-stack", (e) => e.length), 0, "no window frame is drawn on Home");
     assert.equal(await h.page.getAttribute(".x7-fwd", "aria-label"), "Forward to Book 10 demo calls");
     await h.page.click(".x7-fwd");
     await h.page.click(".x7-fwd");

@@ -177,7 +177,7 @@
   --amber: #e2a33b;
   --green: #4cb86b;
   --red: #f0605a;
-  --shadow: none;
+  --shadow: 0 0 #0000;
   --shadow2: 0 16px 48px rgba(0, 0, 0, 0.45);
   --pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.6);
   --facebg: #3a3a3a;

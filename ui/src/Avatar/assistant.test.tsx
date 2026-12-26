@@ -82,22 +82,9 @@ test("a look set in Settings replaces the mark, and clearing it brings the mark 
   );
 });
 
-test("the assistant has one name: Assistant until its person renames it, whatever the server filed it under", () => {
-  for (const filed of [
-    "Assistant",
-    "Assistant 3f9a2b",
-    "My Assistant",
-    "Nadia\u2019s Assistant",
-    "Nadia's Assistant",
-    "nadia\u2019s assistant",
-    "Nadia\u2019s Assistant 3f9a",
-    "Nadia Assistant",
-  ])
-    assert.equal(assistantName(filed, "Nadia Noor"), "Assistant", filed);
-  assert.equal(assistantName("James\u2019 Assistant", "James Cross"), "Assistant");
-  for (const chosen of ["Jarvis", "Billing Assistant", "Sam\u2019s Assistant", "Assistant to the regional manager"])
-    assert.equal(assistantName(chosen, "Nadia Noor"), chosen, chosen);
-  assert.equal(assistantName("Assistant", ""), "Assistant", "a person with no name yet");
+test("the assistant is called what it is filed under, so its chat and its page say the same", () => {
+  for (const filed of ["Assistant", "Assistant 3f9a2b", "My Assistant", "Nadia\u2019s Assistant", "Nadia Assistant", "Jarvis"])
+    assert.equal(assistantName(filed), filed, filed);
 });
 
 test("a list read straight from the server shows that one name for the assistant and nobody else's changes", () => {
@@ -108,9 +95,7 @@ test("a list read straight from the server shows that one name for the assistant
   resetAssistant();
 });
 
-test("an assistant or a person with no name does not break the app: it reads Assistant", () => {
-  const none = undefined as unknown as string;
-  assert.equal(assistantName(none, "Nadia Noor"), "Assistant");
-  assert.equal(assistantName("", "Nadia Noor"), "Assistant");
-  assert.equal(assistantName("Jarvis", none), "Jarvis");
+test("an assistant with no name does not break the app: it reads Assistant", () => {
+  assert.equal(assistantName(undefined as unknown as string), "Assistant");
+  assert.equal(assistantName(""), "Assistant");
 });

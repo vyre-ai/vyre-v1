@@ -62,16 +62,19 @@ function mark(st: FaceState, size: number, s: Shape): string {
   return `${size >= 40 ? `<circle cx="${cx}" cy="${cy}" r="${(r + sw / 2).toFixed(1)}" fill="var(--vf-ring)"/>` : ""}<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${c}"/>`;
 }
 
-/** Working: a thin arc travelling on a faint ring around the face (from 19 px up). */
-const ring = (st: FaceState, size: number): string =>
-  st !== "working" || size < 19
-    ? ""
-    : `<circle class="vf-tr" cx="50" cy="50" r="49" vector-effect="non-scaling-stroke"/><g class="vf-sp"><circle class="vf-arc" cx="50" cy="50" r="49" pathLength="100" stroke-dasharray="18 82" transform="rotate(-90 50 50)" vector-effect="non-scaling-stroke"/></g>`;
+/** Working: a thin arc travelling on a faint ring around the face (from 19 px up). The lengths are in the drawing's own units and it turns about its own 0,0: `pathLength`, a non-scaling stroke and a px turn
+ * origin are each worked out differently by browser engines inside a resized or zoomed box, which drew the arc off the face, twice, or almost all the way round. */
+const RING_R = 49;
+const ARC = 0.18;
+function ring(st: FaceState, size: number): string {
+  if (st !== "working" || size < 19) return "";
+  const px = (n: number): string => ((n * 100) / size).toFixed(2),
+    round = 2 * Math.PI * RING_R,
+    dash = `${(round * ARC).toFixed(2)} ${(round * (1 - ARC)).toFixed(2)}`;
+  return `<circle class="vf-tr" cx="50" cy="50" r="${RING_R}" stroke-width="${px(1.5)}"/><g transform="translate(50 50)"><g class="vf-sp"><circle class="vf-arc" r="${RING_R}" stroke-dasharray="${dash}" transform="rotate(-90)" stroke-width="${px(1.6)}"/></g></g>`;
+}
 
 /** One face as an SVG string, `size` px square. */
-/** Which look an id is drawn with: the default Assistant always has its one fixed mark, whatever its id. */
-export const lookFor = (id: string, name: string | undefined): string => (name?.trim().toLowerCase() === "assistant" ? "assistant" : id);
-
 export function faceSvg(id: string, size: number, state: FaceState = "idle"): string {
   const r = recipe(id),
     s = SHAPES[r.shape] ?? SHAPES["pebble"]!,
@@ -84,16 +87,17 @@ export function faceSvg(id: string, size: number, state: FaceState = "idle"): st
   const k = size < 19 ? "#140E0B" : (c.ink ?? INK);
   const vars = `--b0:${c.body};--s0:${c.shade};--d0:${c.deep};--k0:${k};--vf-l:${tones.light};--vf-d:${tones.dark}`;
   const tl = s.tl ?? [40, s.top + 9, 20, 7.5, -12];
-  const clip = `vfc-${r.shape}`;
+  // The shading is trimmed to the body with the body's own path, never through an id: two faces of one shape would share the id, and Chromium does not trim at all when the first of them is hidden.
+  const clip = `clip-path:path('${s.d}') view-box`;
   const body =
     `${feat && f.back ? f.back(s) : ""}<path class="b" d="${s.d}"/>` +
-    (t < 0 ? "" : `<g clip-path="url(#${clip})"><ellipse class="s" cx="50" cy="${s.ey + 44}" rx="52" ry="25"/>${t >= 3 ? `<ellipse class="tl" cx="${tl[0]}" cy="${tl[1]}" rx="${tl[2]}" ry="${tl[3]}" transform="rotate(${tl[4]} ${tl[0]} ${tl[1]})"/>` : ""}</g>`) +
+    (t < 0 ? "" : `<g style="${clip}"><ellipse class="s" cx="50" cy="${s.ey + 44}" rx="52" ry="25"/>${t >= 3 ? `<ellipse class="tl" cx="${tl[0]}" cy="${tl[1]}" rx="${tl[2]}" ry="${tl[3]}" transform="rotate(${tl[4]} ${tl[0]} ${tl[1]})"/>` : ""}</g>`) +
     (feat && f.over ? f.over(s) : "");
   const parts = `${cheeks}${feat && f.face ? f.face(s) : ""}${t >= 2 ? brows(state, s) + mouth(state, s) : ""}<g class="vf-e">${eyes(state, s, t)}</g>${feat && f.front && !f.still ? f.front(s) : ""}`;
   const fixed = feat && f.front && f.still ? f.front(s) : "";
   return (
     `<svg class="vf-svg" width="${size}" height="${size}" viewBox="0 0 100 100" style="${vars}" aria-hidden="true" focusable="false">` +
-    `<defs><clipPath id="${clip}"><path d="${s.d}"/></clipPath></defs>${t >= 3 ? `<ellipse class="sh" cx="50" cy="91.5" rx="27" ry="3.4"/>` : ""}` +
+    `${t >= 3 ? `<ellipse class="sh" cx="50" cy="91.5" rx="27" ry="3.4"/>` : ""}` +
     `<g class="vf-b">${body}<g class="vf-f">${parts}</g>${fixed}</g>${mark(state, size, s)}${ring(state, size)}</svg>`
   );
 }

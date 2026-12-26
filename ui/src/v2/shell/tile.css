@@ -24,8 +24,9 @@
 .v2-shell .x7-tile .x7-pic .fc{position:absolute;left:0;top:0;width:28px;height:28px;offset-rotate:0deg;offset-anchor:50% 100%;offset-distance:100%}
 .v2-shell .x7-tile .x7-pic .fc>*{display:block;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 .v2-shell .x7-tile:hover .x7-pic .fc>*{transform:translateY(-3px)}
-.v2-shell .x7-tile .x7-pic small{position:absolute;bottom:4px;left:var(--e);font-size:12px;line-height:16px;color:var(--ink3);opacity:0;transition:opacity .2s;font-variant-numeric:tabular-nums;white-space:nowrap}
-.v2-shell .x7-tile .x7-pic small.r{left:auto;right:var(--e)}
+.v2-shell .x7-tile .x7-pic .ends{position:absolute;bottom:8px;left:var(--e);right:var(--e);display:flex;gap:12px}
+.v2-shell .x7-tile .x7-pic small{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:16px;color:var(--ink3);opacity:0;transition:opacity .2s;font-variant-numeric:tabular-nums;white-space:nowrap}
+.v2-shell .x7-tile .x7-pic small.r{flex:none;margin-left:auto}
 .v2-shell .x7-tile:hover small,.v2-shell .x7-tile:focus-visible small{opacity:1}
 .v2-shell .x7-tile.paused .x7-pic .fc{filter:grayscale(1);opacity:.6}
 .v2-shell .x7-panel.x7-c2.x7-tile.paused .x7-c2n>b{color:var(--ink3)}

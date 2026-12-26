@@ -230,7 +230,7 @@ function askOf(t: Rec): Ask {
   const read = { readIn: askedIn(t) ? { threadId: askedIn(t) } : {} };
   const choices = choicesOf(t);
   const goes = goesOf(t);
-  const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}) };
+  const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}), ...(askedIn(t) ? { chat: askedIn(t) } : {}) };
   const opens = warningAt(t);
   if (opens) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Open", opens, no: { key: "cannot", label: "Not now" } };
   if (str(t.kind) === "work") return { ...base, ...workOf(t) };
@@ -371,6 +371,7 @@ export const maps: LiveMaps = {
     "shell.count.messages": { cap: "spaces.switcher", out: (a) => ({ count: num(rec(a).unread) }) },
     "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
     "shell.chats": { cap: "chat.recent", input: () => ({ filter: "all", limit: 500 }), out: chatRows },
+    "shell.working": { cap: "engine.now", out: (a) => list(rec(a).working).map((w) => str(rec(w).threadId)).filter(Boolean) },
     "shell.people": { cap: "access.principals.list", input: () => ({ kind: "person", status: "active", limit: 500 }), out: (a) => Object.fromEntries(list(rec(a).principals).map(rec).map((p) => [str(p.id), str(p.name)])) },
     "shell.old_work": { cap: "sessions.old_work", input: () => ({}), out: (a) => ({ work: list(rec(a).work) as OldWork[] }) },
     "shell.dashboard": { cap: "dashboard.get", input: () => ({}), out: (a) => ({ has: rec(a).page !== undefined }) },

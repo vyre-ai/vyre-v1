@@ -9,7 +9,6 @@ import { materialize } from '../room/vnode.ts';
 import { POLL_MS } from '../room/watches.ts';
 import { liveBody, writingDots } from '../room/work.ts';
 import { holdFold } from '../room/fold.ts';
-import { lookFor } from '../faces/draw.ts';
 import { COLOURS, recipe } from '../faces/shapes.ts';
 import type { LiveNow } from '../room/queries.ts';
 import type { SurfaceCtx } from '../surface.ts';
@@ -72,7 +71,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const body = doc.createElement('div');
     body.className = 'ms-t';
     if (l.words && !walks) head.append(materialize(doc, writingDots()));
-    const colour = COLOURS[recipe(lookFor(l.by, host.people().names[l.by])).colour]?.body ?? 'currentColor';
+    const colour = COLOURS[recipe(l.by).colour]?.body ?? 'currentColor';
     const walker = walks ? { face: { tag: 'span', cls: 'wface', children: [] }, colour } : undefined;
     body.append(...liveBody(l, steps, { name: named(host.people()) }, true, walker).flatMap((n) => (n ? [materialize(doc, n)] : [])));
     const face = body.querySelector('.wface');

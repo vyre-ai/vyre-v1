@@ -104,12 +104,22 @@
 /* Home, the way the drawing next-new-talk has it: a 912 column, three tiles a row, the last talks above the box */
 .v2-shell .sg-floor:has(>.fl-in>.x7-wall){display:flex;flex-direction:column}
 .v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:172px;padding-bottom:12px}
-.v2-shell .sg-floor>.fl-in:has(>.x7-wall){width:100%;margin:auto}
+/* the menu stands at the top, at the same height however much is under it (owner, beta 10) */
+.v2-shell .sg-floor>.fl-in:has(>.x7-wall){width:100%;margin:0 auto}
+/* Home is Home with windows open behind it: one plain colour to every edge, no veil and no outline of a window (beta 10) */
+.v2-shell .sg.x7-over .sg-floor{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.v2-shell .sg.x7-over .sg-dockbar{background:none}
+/* the way back to those windows is a plain arrow where the logo stands, never the logo caught between two shapes */
+.v2-shell .sg.x7-over .x7-home[data-vn]>*{opacity:0}
+.v2-shell .sg.x7-over .x7-home[data-vn]::before{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:var(--ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E") center/contain no-repeat}
 @media (max-width:620px){.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){padding-left:12px;padding-right:12px}.v2-shell .x7-wall .x7-sh{margin-left:60px}}
 .v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:264px}
 .v2-shell .x7-wall{max-width:912px}
 .v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:24px}
 .v2-shell .x7-wall .x7-wgrid .x7-wg.p{grid-column:auto;grid-row:auto}
+/* the row of tiles clips what hangs out of it: it keeps room for the shadow of a tile under the mouse, and takes no more space */
+.v2-shell .x7-wall .x7-screens{margin-top:-12px;margin-bottom:-24px}
+.v2-shell .x7-wall .x7-screen{padding-top:16px;padding-bottom:32px}
 .v2-shell .x7-wall .x7-say{margin:0 0 24px;padding:0 24px;font-size:var(--fs-30);line-height:40px;font-weight:600;letter-spacing:-.024em;text-wrap:balance}
 .v2-shell .sg-dockbar{flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
 .v2-shell .sg-comp{width:912px}
@@ -128,3 +138,6 @@
 @media (max-height:760px){.v2-shell .x7-go button:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:208px}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
 @media (max-width:860px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
 @media (max-width:620px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:minmax(0,1fr)}.v2-shell .x7-wall .x7-say{padding:0 20px;font-size:var(--fs-26);line-height:32px}.v2-shell .x7-go button{padding:0 20px}}
+/* the windows end above the message box, also when it grows to more lines (beta 10) */
+.v2-shell .sg .sg-stage:not(:where(.v2-sf *)){padding-bottom:max(98px,calc(var(--x7-dock,0px) + 10px))}
+.v2-shell .sg.x7-inroom .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}

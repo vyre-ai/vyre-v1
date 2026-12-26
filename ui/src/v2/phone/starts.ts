@@ -1,6 +1,7 @@
 // Goals that wait for this person, on the phone: one nobody has started yet, and one that missed its date. They stand among the questions.
 import type { SurfaceData } from '../surface.ts';
 import { MISSED, readMissed } from '../missed.ts';
+import { figure, kind } from '../shell/tile.ts';
 import { DRAFT_LINE, READY, readDrafts, startAllows } from '../start.ts';
 import type { AskFull, Asks, Card, Home, Piece, ProjectState } from './types.ts';
 
@@ -12,8 +13,16 @@ export async function readStarts(data: SurfaceData, home: Home | null): Promise<
   return [...starts, ...late.filter((c) => missed.includes(c.id)).map(missedOf)];
 }
 
+/** How far a goal got: its number or its stages. A word or a day says nothing of that, so then there is nothing. */
+function gotTo(c: Card): string {
+  if (!c.facts) return c.word ? '' : `${c.num} ${c.of}`.trim();
+  if (kind(c.facts) !== 'stops') return '';
+  const f = figure(c.facts, 0); // stages do not read the clock
+  return `${f.big} ${f.of}`;
+}
+
 /** A goal that missed its date, with how far it got. */
-const missedOf = (c: Card): AskFull => ({ id: `missed:${c.id}`, missed: c.id, by: '', job: c.id, jobN: c.n, q: MISSED, evS: c.word ? '' : `${c.num} ${c.of}`.trim(), more: [], reach: {}, ch: [], reply: 'none', done: '' });
+const missedOf = (c: Card): AskFull => ({ id: `missed:${c.id}`, missed: c.id, by: '', job: c.id, jobN: c.n, q: MISSED, evS: gotTo(c), more: [], reach: {}, ch: [], reply: 'none', done: '' });
 
 /** What Start will begin: who leads, the steps, and the budget when there is one. What cannot be read is left out. */
 async function startOf(data: SurfaceData, id: string, name: string, allows: string): Promise<AskFull> {

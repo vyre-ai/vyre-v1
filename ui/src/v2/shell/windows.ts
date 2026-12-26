@@ -1,4 +1,4 @@
-// Markup for windows: the head of a tool window, the pill of a conversation, the minimised overlay. Pure functions; every value from data goes through esc().
+// Markup for windows: the head of a tool window, the pill of a conversation. Pure functions; every value from data goes through esc().
 import type { Pane, Stage } from "./stage.ts";
 import { isSolo } from "./stage.ts";
 import type { Project } from "./types.ts";
@@ -46,14 +46,4 @@ function sparkHtml(v: number[]): string {
   const W = 44, H = 16, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
   const pts = v.map((q, i) => `${(1 + (i / (v.length - 1)) * (W - 2)).toFixed(1)},${(2 + (1 - (q - lo) / span) * (H - 4)).toFixed(1)}`).join(" ");
   return `<svg class="x7-capsp" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${pts}"/></svg>`;
-}
-
-/** The overlay of what is open and what is set aside, opened from the minimised count. */
-export function overlayHtml(st: Stage): string {
-  const tile = (p: Pane, act: string, i: number): string => `<button class="x7-ovt" data-act="${act}" data-id="${i}"><span class="x7-ovp" aria-hidden="true">${ic(p.icon)}</span><b>${esc(p.title)}</b></button>`;
-  const open = st.panes.map((p, i) => tile(p, "ov-go", i)).join("");
-  const aside = st.shelf
-    .map((p, j) => `<span class="x7-ovrow">${tile(p, "ov-un", j)}<button class="ib" data-act="ov-x" data-id="${j}" aria-label="Close ${esc(p.title)}" title="Close ${esc(p.title)}">${ic("close")}</button></span>`)
-    .join("");
-  return `<div class="x7-ovl" data-act="ov"><div class="x7-ovin" data-act="ov-keep"><h5>Open</h5><div class="x7-ovg">${open || '<span class="dim">Nothing open</span>'}</div>${aside ? `<h5>Minimized</h5><div class="x7-ovg">${aside}</div>` : ""}</div></div>`;
 }

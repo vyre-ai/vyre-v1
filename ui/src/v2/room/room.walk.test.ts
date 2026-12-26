@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTestClock } from "../clock.ts";
-import { recipe } from "../faces/shapes.ts";
+import { knowFaces, recipe } from "../faces/shapes.ts";
 import { createLiveProvider } from "../provider/index.ts";
 import type { LiveClient } from "../provider/types.ts";
 import { maps } from "./live.ts";
@@ -57,7 +57,19 @@ test("the default Assistant has one fixed, neutral face, and no hashed face is b
     if (v.draw?.kind === "face") looks.push(v.draw.id);
     if (v.draw?.kind === "stack") looks.push(...v.draw.ids);
   });
-  assert.ok(looks.length > 0 && looks.every((l) => l === "assistant"), "the Assistant is drawn with its fixed look whatever its id: " + looks.join());
+  assert.ok(looks.length > 0 && looks.every((l) => l === "agt_9f2c4a1b7d3e"), "the chat draws the agent by its id, whatever it is called: " + looks.join());
+});
+
+test("an agent called Assistant wears in its chat the face saved for it, the one its page shows", async () => {
+  knowFaces([{ agentId: "agt_9f2c4a1b7d3e", face: "ivan-s-assistant" }]);
+  const rg = rig();
+  const room = await open(rg);
+  const looks: string[] = [];
+  walk(room.tree(), (v) => {
+    if (v.draw?.kind === "face") looks.push(v.draw.id);
+  });
+  assert.ok(looks.length > 0);
+  for (const l of looks) assert.deepEqual(recipe(l), recipe("ivan-s-assistant"));
 });
 
 test("a chat's name is its title, else its agent, and the shell is told it", async () => {

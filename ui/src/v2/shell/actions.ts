@@ -231,6 +231,13 @@ export function installActions(app: App): Actions {
     });
   };
 
+  /** The menu shows at once with what is known; who is working arrives a moment later. */
+  const readWindows = async (): Promise<void> => {
+    const [chats, working] = await Promise.all([app.get("shell.chats").catch(() => null), app.get("shell.working").catch(() => null)]);
+    S.winLive = { chats: chats ?? [], working: working ?? [] };
+    if (S.menu === "windows") app.renderLayers();
+  };
+
   const goScreen = (i: number, smooth: boolean): void => {
     S.screen = Math.max(0, Math.min(S.screens.length - 1, i));
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
@@ -714,25 +721,32 @@ export function installActions(app: App): Actions {
       l?.surface?.rename?.(() => l.article.querySelector(".x7-cap")?.getBoundingClientRect() ?? null);
     },
     ov: () => {
-      const open = S.ov;
+      const open = S.menu === "windows";
+      if (!open && !S.stage.panes.length && !S.stage.shelf.length) return;
       app.closeLayers();
-      S.ov = !open;
+      S.menu = open ? null : "windows";
       app.renderStage();
+      if (!open) void readWindows();
     },
-    "ov-keep": () => undefined,
     "ov-go": (b) => {
-      S.ov = false;
+      S.menu = null;
       focusPane(S.stage, idOf(b));
+      toggleWall(S.stage, false);
       app.renderStage();
     },
     "ov-un": (b) => {
-      S.ov = false;
+      S.menu = null;
       unshelve(S.stage, idOf(b));
+      app.renderStage();
+    },
+    "ov-shut": (b) => {
+      closePane(S.stage, idOf(b));
+      if (!S.stage.panes.length && !S.stage.shelf.length) S.menu = null;
       app.renderStage();
     },
     "ov-x": (b) => {
       S.stage.shelf.splice(idOf(b), 1);
-      if (!S.stage.shelf.length) S.ov = false;
+      if (!S.stage.shelf.length) S.menu = null;
       app.renderStage();
     },
     "notice-retry": (b) => {

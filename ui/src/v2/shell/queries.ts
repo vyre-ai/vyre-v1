@@ -36,6 +36,8 @@ export type Queries = {
   "shell.chats": { in: void; out: ChatRow[] | null };
   /** The people here by id, to name a chat nobody named. Null: the person may not list them. */
   "shell.people": { in: void; out: Record<string, string> | null };
+  /** The chats an agent is working in right now. */
+  "shell.working": { in: void; out: string[] | null };
   /** What happened while the person was away. Null: only the questions waiting. */
   "shell.catchup": { in: void; out: CatchUp | null };
   /** The person's own Assistant, who answers the one composer. Null: none found. */

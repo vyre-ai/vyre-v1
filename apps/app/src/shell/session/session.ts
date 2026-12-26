@@ -721,7 +721,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const assistant = (): { id: string; name: string } => {
     const s = agentsList.getSnapshot();
     const a = s.status === "ready" ? chiefRow(s.data.agents) : undefined;
-    return a ? { id: a.agentId, name: assistantName(a.name, who.name) } : { id: NO_AGENT_ID, name: "Chief of Staff" };
+    return a ? { id: a.agentId, name: assistantName(a.name) } : { id: NO_AGENT_ID, name: "Chief of Staff" };
   };
 
   // every click that opens something goes through this one door, and reach decides: the Console page or the item must be one this person can open (shell/reach/target.ts)

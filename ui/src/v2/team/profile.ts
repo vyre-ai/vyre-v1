@@ -2,7 +2,7 @@
 import { looksLikeDescription, suggestName } from "../../../../lib/words/agent-name.ts";
 import { modelName } from "../../../../lib/model-names.ts";
 import { esc } from "../esc.ts";
-import { face } from "./face.ts";
+import { bigFace, face } from "./face.ts";
 import { initials, stateOf, statusWord } from "./list.ts";
 import type { Everyone, Person, Sheet } from "./model.ts";
 import { projectsLine } from "./projects.ts";
@@ -153,7 +153,7 @@ export function agentHtml(sheet: Sheet, everyone: Everyone, l: Look): string {
   const state = paused ? (w.pausedReason ? `Paused: ${w.pausedReason}` : "Paused") : need ? "Waiting for you" : statusWord(w);
   const tabs = (["threads", "work", "about"] as const).map((t) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? "on2" : ""}" data-a="tab" data-k="${t}">${{ threads: "Threads", work: "Work", about: "About" }[t]}</button>`).join("");
   const talk = l.tab === "threads" && !sheet.chats.length ? "" : `<button class="b1" data-a="talk">Talk</button><button class="lk sm hu" data-a="huddle">Huddle</button>`;
-  return `<div class="on"><aside><span class="big">${face(w.face, 176, stateOf(w.status))}</span><span class="nmp" dir="auto" title="${esc(w.name)}">${esc(w.name)}</span>${shorter(sheet, everyone, l)}<span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
+  return `<div class="on"><aside><span class="big">${bigFace(w.face, 176, stateOf(w.status))}</span><span class="nmp" dir="auto" title="${esc(w.name)}">${esc(w.name)}</span>${shorter(sheet, everyone, l)}<span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
 }
 
 function standing(p: Person, everyone: Everyone, asking: boolean): string {

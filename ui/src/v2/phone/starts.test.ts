@@ -3,6 +3,8 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeOwn, text, withHome } from './tests/phone-kit.ts';
 import type { Ev } from './tests/phone-kit.ts';
+import { projectOf } from '../shell/live.ts';
+import { cardOf } from './live.ts';
 
 after(closeOwn);
 
@@ -78,6 +80,28 @@ test('a missed goal is not offered to someone who may not change it', async () =
   await p.close();
 });
 
+const lateCard = LATE['phone.home'].cards[0]!;
+const lateAs = (card: Record<string, unknown>, may = true) => ({ ...LATE, 'phone.home': { ...LATE['phone.home'], cards: [{ ...lateCard, ...card }] }, 'phone.pause': { ...LATE['phone.pause'], may } });
+for (const [name, given, row] of [
+  ['with a number', { st: 'Missed' }, /^4\s*of 10 calls$/],
+  ['with a line', { st: 'Missed', series: [1, 2, 4] }, /^4\s*of 10 calls$/],
+  ['without a number', { word: true, num: 'Missed', of: '' }, null],
+] as const) {
+  test(`a missed goal ${name} says it once on the phone, and still says it to someone who may not decide`, async () => {
+    const p = await withHome(() => {}, lateAs(given));
+    await p.waitForSelector('.pca');
+    const all = await text(p, '[data-card=g_late]');
+    assert.equal(all.match(/Missed/g)?.length, 1, all);
+    if (row) assert.match((await text(p, '.pc-m')).trim(), row);
+    else assert.equal(await p.locator('.pc-m').count(), 0, 'no empty row');
+    await p.close();
+    const other = await withHome(() => {}, lateAs(given, false));
+    await other.waitForSelector('[data-card=g_late]');
+    assert.equal((await text(other, '[data-card=g_late]')).match(/Missed/g)?.length, 1);
+    await other.close();
+  });
+}
+
 test('the question page gives a missed goal a new date, picked in place', async () => {
   const p = await withHome(() => {}, LATE, 'ask');
   await p.waitForSelector('.ak-go', { timeout: 5000 });
@@ -126,3 +150,37 @@ test('the question page says what Start will begin: who leads, the steps and the
   assert.match(await text(p, '.ak-body'), /Budget \$50/);
   await p.close();
 });
+
+/* the goal as the server sends it, with the sentence it writes when a date passes, through the phone's own reading */
+const DAY = 86_400_000;
+const ended = (o: Record<string, unknown>, rest: string) => {
+  const now = Date.now();
+  return cardOf(projectOf({ id: 'g_late', projectId: 'g_late', title: 'Open the shop', status: 'missed', state: 'Missed', from: now - 3 * DAY, deadline: now - DAY, days: Array.from({ length: 14 }, () => 1), now: `Missed. ${rest} 0 of 0 tasks done. Used $0.00 and 2 turns.`, ...o })) as unknown as Record<string, unknown>;
+};
+for (const [name, given, rest, box] of [
+  ['with a number', { progress: { value: 4, target: 10, tasks: 0, tasksDone: 0 }, finish: { kind: 'number', unit: 'calls', line: '10 calls' } }, 'Got to 4 of 10 calls by the deadline.', /^4\s*of 10$/],
+  ['with stages', { stops: { done: 1, total: 2, what: 'stages' } }, '1 of 2 conditions met.', /^1 of 2 stages$/],
+  ['with only days', {}, 'The number was never read.', null],
+  ['with nothing to count', { from: undefined, days: undefined }, '', null],
+] as const) {
+  test(`a missed goal ${name}, as the server sends it, says it once on Home and on its question page`, async () => {
+    const card = ended(given, rest);
+    const home = await withHome(() => {}, lateAs(card));
+    await home.waitForSelector('.pca');
+    const all = await text(home, '[data-card=g_late]');
+    assert.equal(all.match(/Missed/g)?.length, 1, all);
+    assert.doesNotMatch(all, /tasks done/);
+    await home.close();
+    const other = await withHome(() => {}, lateAs(card, false));
+    await other.waitForSelector('[data-card=g_late]');
+    assert.match(await text(other, '[data-card=g_late]'), /Missed\. .*tasks done/s, 'who may not decide still reads how it ended');
+    await other.close();
+    const p = await withHome(() => {}, lateAs(card), 'ask');
+    await p.waitForSelector('.ak-go');
+    const page = await text(p, '.ak-body');
+    assert.equal(page.match(/Missed/g)?.length, 1, page);
+    if (box) assert.match((await text(p, '.ak-ev')).trim(), box);
+    else assert.equal(await p.locator('.ak-ev').count(), 0, 'no box that says nothing of how far it got');
+    await p.close();
+  });
+}

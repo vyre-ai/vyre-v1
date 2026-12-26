@@ -72,7 +72,7 @@ t("never more than two windows; the older tool is set aside and counted in the t
     assert.equal(await h.page.getAttribute(".x7-ov", "title"), "1 minimized");
     assert.equal((await log(h)).filter((l) => l.startsWith("unmount")).length, 0, "set aside is not closed");
     await h.page.click(".x7-ov");
-    await h.page.click('.x7-ovl [data-act="ov-un"]');
+    await h.page.click('.x7-winm [data-act="ov-un"]');
     assert.deepEqual(await h.page.$$eval(".sg-pane", (e) => e.map((x) => (x as HTMLElement).dataset.key)), ["room.calls", "work.calls"]);
     assert.equal(await h.page.$$eval(".x7-ov", (e) => e.length), 1, "mail is now the one set aside");
   }));
@@ -85,7 +85,7 @@ t("close unmounts the surface; minimise keeps it; closing the last window shows 
     assert.equal(await h.page.$eval(".sg-floor", (e) => (e as HTMLElement).hidden), false, "no window: the wall");
     assert.deepEqual(await texts(h, ".x7-ov"), ["1"]);
     await h.page.click(".x7-ov");
-    await h.page.click('.x7-ovl [data-act="ov-un"]');
+    await h.page.click('.x7-winm [data-act="ov-un"]');
     await h.page.click('.sg-pane .sg-ph [data-act="close"]');
     assert.deepEqual(await log(h), ["mount room", "unmount room"]);
     assert.equal(await h.page.$$eval(".x7-ov", (e) => e.length), 0, "a count of zero is not shown");
@@ -139,7 +139,7 @@ t("the wall comes over the windows from the mark, and Esc puts it away; the wind
     await h.page.click(".x7-home");
     assert.equal(await h.page.$eval(".sg", (e) => e.classList.contains("x7-over")), true);
     assert.equal(await h.page.getAttribute(".x7-home", "aria-label"), "Back to your windows");
-    assert.equal(await h.page.$$eval(".x7-ghost7", (e) => e.length), 2);
+    assert.equal(await h.page.$$eval(".x7-ghost7, .x7-under, .vn-stack", (e) => e.length), 0, "no window frame is drawn on Home");
     await h.page.keyboard.press("Escape");
     assert.equal(await h.page.$eval(".sg", (e) => e.classList.contains("x7-over")), false);
     assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 2);

@@ -17,8 +17,18 @@
 /* The mark says what it does only after the pointer has rested on it for 600 ms (a delay on the way in, none on the way out). */
 .v2-shell .x7-home[data-vn][data-tip]::after{transition-delay:.6s}
 .v2-shell kbd{font:500 var(--fs-11)/1.5 var(--font);color:var(--ink2);border:1px solid var(--line2);border-radius:5px;padding:0 6px}
-.v2-shell .x7-ovrow{display:flex;align-items:center;gap:4px}
-.v2-shell .x7-ovrow .x7-ovt{flex:1}
+/* The windows menu under the count: a row a window, the name on one line; it scrolls when there are many. */
+.v2-shell .sg-menu.x7-winm{width:min(320px,calc(100% - 16px));max-height:min(420px,70vh);overflow-y:auto}
+.v2-shell .x7-winm .x7-wh{padding:8px 10px 4px;font:600 var(--fs-12)/1.2 var(--font);color:var(--ink3)}
+.v2-shell .x7-winm .x7-wr{display:flex;align-items:center;gap:2px;flex:none}
+.v2-shell .sg-menu.x7-winm button.x7-wgo{flex:1;min-width:0;justify-content:flex-start}
+.v2-shell .x7-winm .x7-wm{flex:none;display:grid;place-items:center;width:20px;height:20px}
+/* A face is drawn low in its square: lifted so it sits level with the name. */
+.v2-shell .x7-winm .x7-wm>.v2-faces{transform:translateY(-4px)}
+.v2-shell .x7-winm .x7-wn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-shell .x7-winm .x7-ws{flex:none;font-size:var(--fs-12);color:var(--ink3)}
+.v2-shell .x7-winm .x7-ws.am{color:var(--amber)}
+.v2-shell .sg-menu.x7-winm button.x7-wx{flex:none;width:32px;height:32px;padding:0;justify-content:center}
 /* The one composer's notice: why nothing was sent, with a button when there is something to do. It sits just above the bar. */
 .v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--x7-dock,126px) + 8px);z-index:42;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
 .v2-shell .x7-askn-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);white-space:nowrap}

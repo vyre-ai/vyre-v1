@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
+import { picture } from "./tile.ts";
+import type { Project } from "./types.ts";
 
 after(closeBrowser);
 
@@ -46,6 +48,61 @@ for (const width of [1440, 1000, 420]) {
       assert.deepEqual([seen[0]!.figure, seen[0]!.over], ["1,003,450", 0]);
       assert.ok(seen[0]!.size >= 20 && seen[0]!.size <= 38, "readable");
       for (const other of seen.slice(1)) assert.equal(other.over, 0);
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+test("the shadow of a tile under the mouse is whole, with no straight edge", async () => {
+  const s = await openSurface("shell", { now: "2026-12-26T11:00:00Z", size: { width: 1440, height: 900 } });
+  try {
+    await s.waitFor(".x7-tile .x7-pic");
+    /* one project: the row is only as tall as its one tile */
+    await s.page.evaluate(() => document.querySelectorAll(".x7-screen:not(:first-child), .x7-wgrid > :not(:first-child)").forEach((e) => e.remove()));
+    await (s.page as unknown as { hover(sel: string): Promise<void> }).hover(".x7-tile");
+    await s.page.waitForTimeout(500);
+    const room = await s.page.evaluate(() => {
+      const tile = document.querySelector<HTMLElement>(".x7-tile")!;
+      const [, y, blur] = getComputedStyle(tile).boxShadow.match(/0px (\d+)px (\d+)px/)!.map(Number);
+      const clip = tile.closest<HTMLElement>(".x7-screens")!.getBoundingClientRect();
+      return { below: Math.round(clip.bottom - tile.getBoundingClientRect().bottom), needs: y! + blur! };
+    });
+    assert.ok(room.below >= room.needs, `the shadow reaches ${room.needs}px below the tile, the row shows ${room.below}px`);
+  } finally {
+    await s.close();
+  }
+});
+
+const long = "Agency-level access to Amicus Pro established and checked soon"; // 62 letters
+const walking: Project = { id: "long", name: "A goal", status: "running", line: "", team: [], to: Date.parse("2028-09-28T12:00:00Z"), stops: { done: 0, total: 7, what: "stages", now: long } };
+
+for (const width of [1440, 1000, 420]) {
+  test(`at ${width} a long stage ends in dots, and the date stands whole beside it inside the tile`, async () => {
+    const s = await openSurface("shell", { now: "2026-12-26T11:00:00Z", size: { width, height: 900 } });
+    try {
+      await s.waitFor(".x7-tile .x7-pic");
+      await s.page.waitForTimeout(300);
+      const wide = await s.page.evaluate(() => document.querySelector<HTMLElement>(".x7-tile")!.clientWidth);
+      await s.page.evaluate(`document.querySelector(".x7-tile .x7-pic").innerHTML = ${JSON.stringify(picture(walking, wide, width > 620 ? 24 : 20))}`);
+      const seen = await s.page.evaluate(() => {
+        const tile = document.querySelector<HTMLElement>(".x7-tile")!;
+        const t = tile.getBoundingClientRect();
+        const edge = parseFloat(getComputedStyle(tile).getPropertyValue("--e"));
+        const [a, b] = Array.from(tile.querySelectorAll<HTMLElement>(".x7-pic small"));
+        b!.textContent = "by 28 September 2028"; // the longest a date could be written
+        const l = a!.getBoundingClientRect();
+        const r = b!.getBoundingClientRect();
+        return {
+          apart: r.left - l.right >= 8,
+          inside: l.left >= t.left + edge - 1 && r.right <= t.right - edge + 1,
+          clear: t.bottom - Math.max(l.bottom, r.bottom) >= 7,
+          dots: getComputedStyle(a!).textOverflow === "ellipsis" && a!.scrollWidth > a!.clientWidth,
+          date: b!.scrollWidth <= b!.clientWidth && /2028/.test(b!.textContent ?? ""),
+          oneLine: l.height < 20 && r.height < 20,
+        };
+      });
+      assert.deepEqual(seen, { apart: true, inside: true, clear: true, dots: true, date: true, oneLine: true });
     } finally {
       await s.close();
     }

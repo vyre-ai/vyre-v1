@@ -17,21 +17,13 @@ function emit(): void {
   for (const l of [...listeners]) l();
 }
 
-const quote = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * The one name a person sees for their own assistant. The server has to keep agent names unique in a Space, so it files the assistant under a default such as "Ilian’s Assistant" or "Assistant 3f9a"; to its
- * person it is Assistant until they rename it. A name they chose is shown as it is.
- */
-export function assistantName(name: string, person: string): string {
+/** The name to show for an assistant: the one it is filed under, the same everywhere (its page, Home and its chat). Only a row with no name reads Assistant. */
+export function assistantName(name: string): string {
   // the types promise a name, but a row can arrive without one: this runs in the frame around every screen, so it must not throw
-  if (!name) return "Assistant";
-  const first = (person ?? "").trim().split(/\s+/)[0] ?? "";
-  const owner = first === "" ? "" : `|${quote(first)}(?:['\u2019]s?)?`;
-  return new RegExp(`^(?:(?:my${owner}) )?assistant(?: [a-z0-9]+)?$`, "i").test(name.trim()) ? "Assistant" : name;
+  return name || "Assistant";
 }
 
-/** The name to show for any agent: the assistant's by the rule above, everyone else's as it is. For a list read straight from the server. */
+/** The name to show for any agent: the assistant's as the shell was told it, everyone else's as it is. For a list read straight from the server. */
 export const agentName = (id: string, name: string): string =>
   id === state.id && state.name !== "" ? state.name : name;
 

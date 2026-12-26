@@ -10,6 +10,7 @@ import { lookNow } from "../look.ts";
 import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
 import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
+import { windowsHtml } from "./window-menu.ts";
 import { recentHtml } from "./recent.ts";
 import type { TopState } from "./view.ts";
 
@@ -35,12 +36,13 @@ export function installRender(app: App): void {
       fwdTip: f != null ? "Forward to " + (app.nav.list[f]?.title ?? "") : "Forward",
       quietNeed: !!roomPane(S.stage),
       minimized: S.stage.shelf.length,
-      ovOpen: S.ov,
+      ovOpen: S.menu === "windows",
     };
   };
   app.renderTop = () => {
     const menu = S.menu === "me" && S.space ? accountHtml({ me: S.space.me, spaces: S.spaces, away: S.awayOn !== null, awaySince: S.awayOn ?? undefined, role: S.account?.role, email: S.email ?? undefined, look: lookNow() }) : "";
     setHtml(top, topHtml(topState()) + menu);
+    top.querySelector(".x7-ov")?.setAttribute("aria-expanded", String(S.menu === "windows"));
     top.querySelector(".sg-me")?.setAttribute("aria-expanded", String(S.menu === "me"));
     top.querySelector(".sg-space")?.setAttribute("aria-expanded", String(typeof S.menu === "object" && S.menu !== null && "nav" in S.menu));
   };
@@ -77,7 +79,10 @@ export function installRender(app: App): void {
     /* the words a person opened on a card stay open, at the line they were reading */
     const opened = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-goes[open]")).map((n) => ({ id: n.closest<HTMLElement>(".dcard")?.dataset["id"], top: n.querySelector("div")?.scrollTop ?? 0 }));
     const reading = document.activeElement?.matches(".sg-tray .x7-goes summary") ? document.activeElement.closest<HTMLElement>(".dcard")?.dataset["id"] : undefined;
-    sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm").forEach((n) => n.remove());
+    const had = sg.querySelector<HTMLElement>(".x7-winm");
+    const wat = had ? Array.from(had.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement) : -1;
+    const wtop = had?.scrollTop ?? 0;
+    sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm, .x7-winm").forEach((n) => n.remove());
     if (S.tray) {
       addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
@@ -102,7 +107,23 @@ export function installRender(app: App): void {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));
       addHtml(sg, "beforeend", historyHtml(items, S.menu.hist.x, S.menu.hist.y));
     }
+    if (S.menu === "windows") drawWindows(!had, wat, wtop);
     app.drawPalette(false);
+  };
+  /** Under the count, inside the frame; without a count (opened by its key) at the top right. */
+  const drawWindows = (opened: boolean, at: number, scrolled: number): void => {
+    addHtml(sg, "beforeend", windowsHtml(S.stage, { asks: S.asks, projects: S.projects, ...S.winLive }));
+    const m = sg.querySelector<HTMLElement>(".x7-winm")!;
+    const b = top.querySelector(".x7-ov")?.getBoundingClientRect();
+    if (b) {
+      const base = sg.getBoundingClientRect();
+      m.style.right = "auto";
+      m.style.left = Math.max(8, Math.min(b.right - base.left - m.offsetWidth, base.width - m.offsetWidth - 8)) + "px";
+      m.style.top = b.bottom - base.top + 6 + "px";
+    }
+    m.scrollTop = scrolled;
+    const buttons = m.querySelectorAll<HTMLElement>("button");
+    if (opened || at >= 0) (buttons[Math.max(0, Math.min(at, buttons.length - 1))] ?? m).focus({ preventScroll: !opened });
   };
   app.drawPalette = (keepInput) => {
     const have = sg.querySelector<HTMLElement>(".pal");

@@ -9,7 +9,7 @@ import type { SurfaceCtx } from "./types.ts";
 import { esc, ic } from "./util.ts";
 import { hasMore } from "../more.ts";
 import { moreWindow } from "./stage.ts";
-import { capHtml, chatCapHtml, headHtml, overlayHtml } from "./windows.ts";
+import { capHtml, chatCapHtml, headHtml } from "./windows.ts";
 
 /** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice with the latest words, never a second one. */
 const GROUP_MS = 10_000;
@@ -171,7 +171,7 @@ export function installStage(app: App): void {
     sg.dataset["focus"] = String(st.focus ?? -1);
     /* a conversation on stage carries its own composer, so the stage runs to the bottom edge */
     sg.classList.toggle("x7-inroom", !!roomPane(st));
-    stageEl.hidden = st.panes.length === 0 || over; // over the wall the windows are only their outlines (the .x7-under ghosts); their surfaces stay alive
+    stageEl.hidden = st.panes.length === 0 || over; // over the wall the windows are not drawn at all; their surfaces stay alive
     stageEl.className = `sg-stage n${Math.max(1, st.panes.length)}`;
     floor.hidden = !whole;
     home.classList.toggle("vn-alone", st.panes.length === 0);
@@ -231,15 +231,10 @@ export function installStage(app: App): void {
       (arts[1] as HTMLElement).classList.add("x7-resside");
       if (!st.grow[(st.panes[0] as Pane).key]) (arts[0] as HTMLElement).classList.add("x7-chatdef");
     }
-    /* the under-layer the notch draws behind the wall */
-    app.root.querySelector(".x7-under")?.remove();
-    if (over) addHtml(sg, "afterbegin", `<div class="x7-under" aria-hidden="true">${st.panes.map((_, i) => `<div class="x7-ghost7${i === 0 ? " x7-notched" : ""}"></div>`).join("")}</div>`);
     /* the floating composer is for the wall and for a window with no conversation beside it; a conversation has its own inside its window */
     dock.hidden = !!roomPane(st) && !st.wallOver;
     tellOwnBox(app);
     boxWords(app);
-    app.root.querySelector(".x7-ovl")?.remove();
-    if (S.ov) addHtml(sg, "beforeend", overlayHtml(st));
     /* coming back to Home: what a window did meanwhile (a file asked about) is on it */
     if (came) app.renderWall();
     app.attach.sync();

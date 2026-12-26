@@ -6,7 +6,6 @@ import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
-import { lookFor } from "../faces/draw.ts";
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { questionView } from "./question.ts";
@@ -187,18 +186,16 @@ export const firstName = (s: CardState, id: string): string => {
 const FACE_PX = [16, 20, 24, 28, 32, 44];
 const nearestPx = (n: number): number => FACE_PX.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
 
-const lookOf = (s: CardState, id: string): string => lookFor(id, s.people.get(id)?.name);
-
 /** An agent's face. The shared faces module draws it when the room is mounted; the initial is what shows without it. */
 export function face(s: CardState, id: string, size = 28, extra = ""): VNode {
   const state = extra === "needs" || extra === "thinking" ? extra : undefined;
   const shown = nameOf(s, id);
-  return h("span", { cls: "face" + (extra ? " " + extra : ""), draw: { kind: "face", id: lookOf(s, id), size: nearestPx(size), name: nameOf(s, id), ...(state ? { state } : {}) }, attrs: { title: nameOf(s, id) } }, initial(shown));
+  return h("span", { cls: "face" + (extra ? " " + extra : ""), draw: { kind: "face", id, size: nearestPx(size), name: nameOf(s, id), ...(state ? { state } : {}) }, attrs: { title: nameOf(s, id) } }, initial(shown));
 }
 
 /** Up to three faces, then +N (the shared faceStack draws it at mount). */
 export const faceStack = (s: RoomState, ids: string[], size: number): VNode =>
-  h("span", { cls: "faces", draw: { kind: "stack", ids: ids.map((i) => lookOf(s, i)), size: nearestPx(size), names: ids.map((i) => nameOf(s, i)) } }, ids.slice(0, 3).map((i) => face(s, i, size)), ids.length > 3 ? h("span", { cls: "more" }, "+" + (ids.length - 3)) : null);
+  h("span", { cls: "faces", draw: { kind: "stack", ids, size: nearestPx(size), names: ids.map((i) => nameOf(s, i)) } }, ids.slice(0, 3).map((i) => face(s, i, size)), ids.length > 3 ? h("span", { cls: "more" }, "+" + (ids.length - 3)) : null);
 
 /* ---------------- the head ---------------- */
 const onMain = (s: RoomState): boolean => !!s.head && s.threads.some((t) => t.main && t.id === s.head?.thread.id);
@@ -411,7 +408,7 @@ export function listView(s: RoomState): VNode {
     const many = new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
     const named = walks ? many : !!live.words;
     const name = named ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), walks ? null : writingDots()) : null;
-    const body = liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true, walks ? { face: who, colour: COLOURS[recipe(lookOf(s, live.by)).colour]?.body ?? "currentColor" } : undefined);
+    const body = liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true, walks ? { face: who, colour: COLOURS[recipe(live.by).colour]?.body ?? "currentColor" } : undefined);
     out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, walks ? null : who, h("div", { cls: "bd" }, name, body)));
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];

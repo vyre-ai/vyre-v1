@@ -113,7 +113,7 @@ export function picture(p: Project, width: number, edge = 24): string {
   const line = (d: string): string => `<path class="ln" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`;
   const draw = (g: string, path: string, left: string, right: string): string => {
     const face = lead ? `<i class="fc" style="offset-path:path('${path}')">${faceHtml(lead, 28)}</i>` : "";
-    return `${g ? `<svg class="g" aria-hidden="true">${g}</svg>` : ""}${face}${left ? `<small>${esc(left)}</small>` : ""}${right ? `<small class="r">${esc(right)}</small>` : ""}`;
+    return `${g ? `<svg class="g" aria-hidden="true">${g}</svg>` : ""}${face}${left || right ? `<span class="ends">${left ? `<small>${esc(left)}</small>` : ""}${right ? `<small class="r">${esc(right)}</small>` : ""}</span>` : ""}`;
   };
   const k = kind(p);
   if (k === "number" && p.from != null && p.to != null && p.to > p.from && p.start != null && p.target != null && p.readings) {
